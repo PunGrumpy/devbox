@@ -8,6 +8,8 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
+    "dev:worker": "turbo run build --filter hub && wrangler dev",
+    "smoke:worker": "bun apps/cli/test/worker-smoke.ts",
     "typecheck": "turbo run typecheck",
     "check": "ultracite check",
     "fix": "ultracite fix",
@@ -24,7 +26,8 @@
     "oxlint-tsgolint": "7.0.2007",
     "react-doctor": "0.9.23",
     "turbo": "^2.11.13",
-    "ultracite": "8.3.1"
+    "ultracite": "8.3.1",
+    "wrangler": "4.169.1"
   },
   "devEngines": {
     "packageManager": {

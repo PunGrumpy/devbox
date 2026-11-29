@@ -88,9 +88,13 @@ const validSession = (value: string, token: string, now: number) => {
 
 const BEARER = /^Bearer (?<token>\S+)$/u;
 
+/** The token a request carries as `Authorization: Bearer <token>`, or undefined. */
+export const bearerOf = (request: HubRequest) =>
+  BEARER.exec(request.headers.authorization ?? "")?.groups?.token;
+
 /** Whether the request carries the hub token as a bearer, or a session cookie the hub made. */
 export const loggedIn = (request: HubRequest, token: string, now: number) => {
-  const sent = BEARER.exec(request.headers.authorization ?? "")?.groups?.token;
+  const sent = bearerOf(request);
 
   if (sent !== undefined && hashedConstantTimeEqual(sent, token)) {
     return true;
@@ -137,8 +141,18 @@ export const crossSite = (request: HubRequest) => {
   return new URL(origin).host.toLowerCase() !== host.toLowerCase();
 };
 
-const cookie = (value: string, maxAge: number) =>
-  `${COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
+const overHttps = (request: HubRequest) =>
+  new URL(request.url, "http://hub").protocol === "https:";
+
+const cookie = (request: HubRequest, value: string, maxAge: number) =>
+  [
+    `${COOKIE}=${value}`,
+    "HttpOnly",
+    ...(overHttps(request) ? ["Secure"] : []),
+    "SameSite=Strict",
+    "Path=/",
+    `Max-Age=${maxAge}`,
+  ].join("; ");
 
 const Login = Schema.fromJsonString(Schema.Struct({ token: Schema.String }));
 
@@ -166,15 +180,23 @@ export const login = (request: HubRequest, token: string, now: number) => {
     status: 204,
     headers: {
       "cache-control": "no-store",
-      "set-cookie": cookie(sessionValue(expiry, token), SESSION_SECONDS),
+      "set-cookie": cookie(
+        request,
+        sessionValue(expiry, token),
+        SESSION_SECONDS
+      ),
     },
     body: "",
   } satisfies Reply;
 };
 
 /** `POST /api/logout`: the browser forgets its cookie. */
-export const logout: Reply = {
-  status: 204,
-  headers: { "cache-control": "no-store", "set-cookie": cookie("", 0) },
-  body: "",
-};
+export const logout = (request: HubRequest) =>
+  ({
+    status: 204,
+    headers: {
+      "cache-control": "no-store",
+      "set-cookie": cookie(request, "", 0),
+    },
+    body: "",
+  }) satisfies Reply;

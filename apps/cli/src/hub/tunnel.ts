@@ -9,7 +9,7 @@ import type { CloudflareApi, DnsRecord, NewRule } from "./cloudflare.ts";
 import { json, refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
 import { origin } from "./machines.ts";
-import type { Machine } from "./machines.ts";
+import type { Machine } from "./snapshot.ts";
 import { HubStore } from "./store.ts";
 
 /**

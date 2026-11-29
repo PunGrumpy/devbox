@@ -1,32 +1,33 @@
 import { DateTime, Schema } from "effect";
 
 import { SpokeFields } from "../spoke/vitals.ts";
-import { BARE_METAL, merge, T3Link, Tailnet } from "./machines.ts";
-import type { Seen, Snapshot } from "./machines.ts";
+import { BARE_METAL, merge, T3Link, Tailnet } from "./snapshot.ts";
+import type { Seen, Snapshot } from "./snapshot.ts";
 
 const Peer = Schema.Struct({ name: Schema.String, ...Tailnet.fields });
 
-/** What one spoke tells the hub about itself and the tailnet it sees, parsed where the hub reads it. */
-export const Report = Schema.fromJsonString(
-  Schema.Struct({
-    ...SpokeFields.fields,
-    name: Schema.String,
-    t3: Schema.NullOr(
-      Schema.Struct({
-        environmentId: Schema.String,
-        label: Schema.String,
-        version: Schema.NullOr(Schema.String),
-        url: Schema.NullOr(Schema.String),
-        latencyMs: Schema.Number,
-      })
-    ),
-    platform: Schema.NullOr(Schema.String),
-    links: Schema.Array(T3Link),
-    tailnet: Schema.NullOr(
-      Schema.Struct({ self: Tailnet, peers: Schema.Array(Peer) })
-    ),
-  })
-);
+/** What one spoke tells the hub about itself and the tailnet it sees. */
+export const ReportFields = Schema.Struct({
+  ...SpokeFields.fields,
+  name: Schema.String,
+  t3: Schema.NullOr(
+    Schema.Struct({
+      environmentId: Schema.String,
+      label: Schema.String,
+      version: Schema.NullOr(Schema.String),
+      url: Schema.NullOr(Schema.String),
+      latencyMs: Schema.Number,
+    })
+  ),
+  platform: Schema.NullOr(Schema.String),
+  links: Schema.Array(T3Link),
+  tailnet: Schema.NullOr(
+    Schema.Struct({ self: Tailnet, peers: Schema.Array(Peer) })
+  ),
+});
+
+/** A report as JSON text, parsed where the hub reads it. */
+export const Report = Schema.fromJsonString(ReportFields);
 
 export type Report = typeof Report.Type;
 

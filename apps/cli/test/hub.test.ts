@@ -6,9 +6,9 @@ import path from "node:path";
 
 import { Effect, Option, Schema } from "effect";
 
-import { HISTORY_LIMIT, nextHistory } from "../src/hub/hub.ts";
-import type { MachineState, Snapshot } from "../src/hub/machines.ts";
+import { HISTORY_LIMIT, nextHistory } from "../src/hub/history.ts";
 import { restore, serialize } from "../src/hub/saved.ts";
+import type { MachineState, Snapshot } from "../src/hub/snapshot.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";

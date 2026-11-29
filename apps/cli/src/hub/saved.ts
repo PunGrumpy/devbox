@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect";
 
-import type { History } from "./hub.ts";
+import type { History } from "./history.ts";
 import type { Watch } from "./watch.ts";
 
 const State = Schema.Literals(["t3", "online", "offline"]);

@@ -5,9 +5,9 @@ import path from "node:path";
 
 import { Effect, Option, Schema } from "effect";
 
-import { HISTORY_LIMIT } from "../src/hub/hub.ts";
-import type { MachineState, Snapshot } from "../src/hub/machines.ts";
+import { HISTORY_LIMIT } from "../src/hub/history.ts";
 import { restore, serialize } from "../src/hub/saved.ts";
+import type { MachineState, Snapshot } from "../src/hub/snapshot.ts";
 import { nextWatch, sentence, webhookBody } from "../src/hub/watch.ts";
 import type { Watch } from "../src/hub/watch.ts";
 import { freePort } from "../src/machine/proxy.ts";

@@ -13,6 +13,7 @@ apps/cli/                The `devbox` command, on Bun and Effect
   src/cli.ts             Entry. Every command is registered here
   src/machine/           `up`, `serve`, `pair`, `link`: what sets up one machine
   src/hub/               `hub`: the API behind the page, the Cloudflare client, tunnels
+  src/hub/worker.ts      The hub as a Cloudflare Worker and its one Durable Object
   src/spoke/             `spoke`: what each machine answers the hub with, and the signed actions it takes
   src/backup/            `backup`: agent memory to a restic repository
   src/migrate/           `migrate`: moves T3 Code's threads and Claude's files between paths
@@ -24,6 +25,7 @@ apps/hub/                The hub page, a Next.js app that exports static files
   test/                  bun:test for lib/
 scripts/                 Start scripts for hosted boxes (Upstash Box, instabox)
 install.sh               What a machine runs to install or update devbox
+wrangler.jsonc           The Worker that Workers Builds deploys from this repo
 ```
 
 ## Commands
@@ -36,6 +38,8 @@ bun run fix          # format, and fix what a tool can
 bun run typecheck
 bun run test
 bun run build        # apps/cli/dist/devbox and apps/hub/out
+bun run dev:worker   # the hub as a Worker, in local workerd on port 8787
+bun run smoke:worker # drives that Worker end to end, after bun run build
 ```
 
 `typecheck`, `test` and `build` run through `turbo`. Add `-- --filter devbox` or `-- --filter hub` for one package. `check` and `fix` run Ultracite once for the repo. All four of `check`, `typecheck`, `test` and `build` must pass before a change is done.
@@ -45,6 +49,7 @@ bun run build        # apps/cli/dist/devbox and apps/hub/out
 - **The repo is public.** No real hostname, tailnet name, IP address, environment id, URL or token goes into any file. Write `edge-7`, `tail1234.ts.net`, `example.com`. The page's lint forbids IP literals, so write `tailscale-ip-21` there.
 - **Never print or log a secret.** Tokens, keys and pairing links stay out of logs, snapshots, error messages and tests. Tests use made-up values.
 - **Do not run `devbox up` to try a change.** It installs software and writes systemd units on the machine it runs on. Tests drive it against the fake machine in `apps/cli/test/support`.
+- **Do not deploy the Worker by hand.** Workers Builds deploys it from GitHub. Run `npx wrangler deploy --dry-run` to check a bundle.
 - **Never call a real service from a test.** Cloudflare, Tailscale and T3 Code are each replaced by a fake.
 - **One lint config covers both apps.** `oxlint.config.ts` at the root is Ultracite, which is strict. `bun run fix` formats and fixes what a tool can. The CLI is exempt from the rules that misread Effect code, and each exemption gives its reason in that file. Do not turn off another rule to let a finding through.
 - **The CLI follows Effect's style**: services, `Schema` at every boundary, the `Host` service for everything that touches the machine.
@@ -60,7 +65,8 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | `apps/cli/src/cli.ts` | The `devbox` wrapper in `~/.local/bin` and every systemd unit |
 | `apps/cli/shell/*` | Links from `~/.zshrc`, `~/.zprofile` and `~/.config/starship.toml` |
 | `apps/cli/instructions/AGENTS.md` | Links named `CLAUDE.md` in every Claude home |
-| `apps/hub/out` | `devbox hub`, which serves the built page from there |
+| `apps/hub/out` | `devbox hub`, which serves the built page from there, and the Worker's static assets |
+| `wrangler.jsonc` | Workers Builds, which reads it from the repo root and deploys the Worker named in it |
 | `scripts/upstash-start.sh` | The Init Command pasted into the Upstash Console |
 | `scripts/instabox-setup.sh` | The setup command in the README |
 

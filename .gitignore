@@ -4,3 +4,5 @@ dist/
 *.sqlite-wal
 *.sqlite-shm
 .turbo/
+.wrangler/
+.dev.vars*

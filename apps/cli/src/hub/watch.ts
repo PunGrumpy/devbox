@@ -1,4 +1,4 @@
-import type { MachineState, Snapshot } from "./machines.ts";
+import type { MachineState, Snapshot } from "./snapshot.ts";
 
 /** What has been said about each machine, and what has been seen since but not yet said. */
 export interface Watch {
