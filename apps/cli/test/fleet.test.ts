@@ -109,6 +109,21 @@ describe("the snapshot built from spoke reports", () => {
     });
   });
 
+  test("a machine off the tailnet that reports is online, with its vitals", () => {
+    const [machine] = fleetSnapshot(
+      [receivedAgo(20, reportText("box-3", "", { tailnet: null }))],
+      NOW,
+      HUB_KEY
+    ).machines;
+
+    expect(machine).toMatchObject({
+      name: "box-3",
+      state: "online",
+      tailscale: null,
+      vitals: VITALS,
+    });
+  });
+
   test("a report older than 150 s counts as no report", () => {
     expect(
       names([

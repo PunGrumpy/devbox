@@ -1,0 +1,320 @@
+import path from "node:path";
+
+import {
+  Clock,
+  Effect,
+  FileSystem,
+  Option,
+  Queue,
+  Random,
+  Schema,
+} from "effect";
+
+import { Down } from "../hub/wire.ts";
+import type { Up } from "../hub/wire.ts";
+import { Http } from "../machine/http.ts";
+import type { Ended } from "../machine/http.ts";
+import { Output } from "../output.ts";
+import { newNonce } from "./signed.ts";
+
+/** Where a spoke keeps the join token the hub gave it, readable by its owner alone. */
+export const hubJoinFile = (home: string) =>
+  path.join(home, ".config", "devbox", "hub-join");
+
+/** Writes `text` to `file`, readable by its owner alone, all at once or not at all. */
+export const writeSecret = (file: string, text: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const temp = `${file}.${newNonce()}`;
+    yield* fs.makeDirectory(path.dirname(file), {
+      recursive: true,
+      mode: 0o700,
+    });
+    yield* fs.writeFileString(temp, text, { flag: "wx", mode: 0o600 }).pipe(
+      Effect.andThen(fs.rename(temp, file)),
+      Effect.tapError(() =>
+        fs.remove(temp, { force: true }).pipe(Effect.ignore)
+      )
+    );
+  });
+
+export class JoinFailed extends Schema.TaggedError<JoinFailed>()("JoinFailed", {
+  message: Schema.String,
+  hint: Schema.optional(Schema.String),
+}) {}
+
+const Joined = Schema.fromJsonString(
+  Schema.Struct({ name: Schema.String, token: Schema.String })
+);
+
+const JOIN_MS = 15_000;
+
+/**
+ * Trades a one-time code from the hub's page for this machine's join token, and saves the token.
+ * Gives the name the hub knows this machine by. Neither the code nor the token is ever said.
+ */
+export const joinHub = (hub: string, code: string, home: string) =>
+  Effect.gen(function* () {
+    const http = yield* Http;
+
+    const answer = yield* http.request(
+      `${hub}/api/enroll/take`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code }),
+      },
+      JOIN_MS
+    );
+
+    if (Option.isNone(answer)) {
+      return yield* new JoinFailed({
+        message: `the hub at ${hub} did not answer`,
+        hint: "check the URL, and that this machine can reach it",
+      });
+    }
+
+    const joined = Schema.decodeUnknownOption(Joined)(answer.value.body);
+
+    if (answer.value.status === 403) {
+      return yield* new JoinFailed({
+        message: `the hub at ${hub} refused the code: it is spent, expired or unknown`,
+        hint: "make a new code on the hub's page",
+      });
+    }
+
+    if (answer.value.status !== 200 || Option.isNone(joined)) {
+      return yield* new JoinFailed({
+        message: `the hub at ${hub} answered ${answer.value.status} and gave no join token`,
+      });
+    }
+
+    const file = hubJoinFile(home);
+
+    yield* writeSecret(file, joined.value.token).pipe(
+      Effect.mapError(() => new JoinFailed({ message: `cannot write ${file}` }))
+    );
+
+    return joined.value.name;
+  });
+
+const readToken = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs
+      .readFileString(hubJoinFile(home))
+      .pipe(Effect.option);
+
+    return Option.filter(
+      Option.map(text, (t) => t.trim()),
+      (t) => t !== ""
+    );
+  });
+
+const REPORT_MS = 60_000;
+
+/** The longest a spoke waits before it dials again. */
+export const MOST_WAIT_MS = 5 * 60_000;
+
+/** The close code of a socket the hub replaced with a newer one of the same machine. */
+export const REPLACED = 4000;
+
+const FIRST_WAIT_MS = 1000;
+
+const backoff = (attempt: number) =>
+  Effect.map(Random.next, (r) => {
+    const most = Math.min(MOST_WAIT_MS, FIRST_WAIT_MS * 2 ** attempt);
+
+    return Math.round(most / 2 + (r * most) / 2);
+  });
+
+type Event =
+  | { readonly kind: "opened" }
+  | { readonly kind: "frame"; readonly text: string }
+  | { readonly kind: "ended"; readonly end: Ended };
+
+type Outcome =
+  | { readonly kind: "no token" }
+  | { readonly kind: "ended"; readonly end: Ended; readonly lastedMs: number };
+
+export interface Dialing<RReport, RAnswer> {
+  /** The hub's origin, such as https://hub.example.com. */
+  readonly hub: string;
+  readonly home: string;
+  /** The report to send, as its frame. */
+  readonly report: Effect.Effect<string, never, RReport>;
+  readonly answer: (down: Down) => Effect.Effect<Up, never, RAnswer>;
+}
+
+const session = <RReport, RAnswer>(
+  options: Dialing<RReport, RAnswer>,
+  token: string,
+  say: (line: string) => Effect.Effect<void>
+) =>
+  Effect.gen(function* () {
+    const http = yield* Http;
+    const events = yield* Queue.unbounded<Event>();
+    const url = `${options.hub.replace(/^http/u, "ws")}/api/spoke`;
+
+    const line = yield* Effect.acquireRelease(
+      http.dial(
+        url,
+        { authorization: `Bearer ${token}` },
+        {
+          opened: () => {
+            Queue.offerUnsafe(events, { kind: "opened" });
+          },
+          frame: (text) => {
+            Queue.offerUnsafe(events, { kind: "frame", text });
+          },
+          ended: (end) => {
+            Queue.offerUnsafe(events, { kind: "ended", end });
+          },
+        }
+      ),
+      (dialed) =>
+        Effect.sync(() => {
+          dialed.close();
+        })
+    );
+
+    const send = (text: string) =>
+      Effect.sync(() => {
+        line.send(text);
+      });
+
+    let openedAt: number | undefined;
+
+    for (;;) {
+      const event = yield* Queue.take(events);
+
+      if (event.kind === "ended") {
+        const now = yield* Clock.currentTimeMillis;
+
+        return {
+          kind: "ended",
+          end: event.end,
+          lastedMs: openedAt === undefined ? 0 : now - openedAt,
+        } satisfies Outcome;
+      }
+
+      if (event.kind === "opened") {
+        openedAt = yield* Clock.currentTimeMillis;
+        yield* say(`spoke: reporting to ${options.hub}`);
+        yield* Effect.forkScoped(
+          Effect.forever(
+            options.report.pipe(
+              Effect.flatMap(send),
+              Effect.andThen(Effect.sleep(REPORT_MS))
+            )
+          )
+        );
+      } else {
+        const down = Schema.decodeUnknownOption(Down)(event.text);
+
+        if (Option.isSome(down)) {
+          yield* Effect.forkScoped(
+            options
+              .answer(down.value)
+              .pipe(Effect.flatMap((up) => send(JSON.stringify(up))))
+          );
+        }
+      }
+    }
+  }).pipe(Effect.scoped);
+
+const REFUSED_TOKEN = new Set([401, 403]);
+
+const lost = (hub: string, end: Ended) => {
+  if (end.kind === "refused") {
+    return `the hub at ${hub} answered ${end.status}`;
+  }
+
+  if (end.kind === "unreachable") {
+    return `cannot reach the hub at ${hub}`;
+  }
+
+  return `lost the hub at ${hub} (${end.code})`;
+};
+
+const afterDial = (
+  hub: string,
+  home: string,
+  outcome: Outcome,
+  attempt: number
+) => {
+  const rejoin = `make a new code on the hub's page and run devbox up --hub-url ${hub} --join <code>`;
+
+  if (outcome.kind === "no token") {
+    return {
+      say: `spoke: no join token in ${hubJoinFile(home)}, so this machine cannot report to ${hub}. To join, ${rejoin}`,
+      wait: Effect.succeed(MOST_WAIT_MS),
+      attempt,
+    };
+  }
+
+  const { end, lastedMs } = outcome;
+
+  if (end.kind === "refused" && REFUSED_TOKEN.has(end.status)) {
+    return {
+      say: `spoke: the hub at ${hub} refused this machine's join token. To join again, ${rejoin}`,
+      wait: Effect.succeed(MOST_WAIT_MS),
+      attempt,
+    };
+  }
+
+  if (end.kind === "closed" && end.code === REPLACED) {
+    return {
+      say: `spoke: another connection with this machine's join token took its place at ${hub}, so it waits ${MOST_WAIT_MS / 60_000} minutes before it dials again`,
+      wait: Effect.succeed(MOST_WAIT_MS),
+      attempt: 0,
+    };
+  }
+
+  const from = lastedMs >= REPORT_MS ? 0 : attempt;
+
+  return {
+    say: `spoke: ${lost(hub, end)}, dialing again`,
+    wait: backoff(from),
+    attempt: from + 1,
+  };
+};
+
+/**
+ * Holds one socket to the hub for as long as it runs: a report when it opens and each minute
+ * after, and an answer to each frame the hub sends. A dropped socket is dialed again, sooner at
+ * first and later each time it fails. A line is said only when it differs from the last.
+ */
+export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+    let said: string | undefined;
+    let attempt = 0;
+
+    const say = (line: string) =>
+      Effect.suspend(() => {
+        if (line === said) {
+          return Effect.void;
+        }
+
+        said = line;
+
+        return out.log(line);
+      });
+
+    return yield* Effect.forever(
+      Effect.gen(function* () {
+        const token = yield* readToken(options.home);
+
+        const outcome: Outcome = Option.isNone(token)
+          ? { kind: "no token" }
+          : yield* session(options, token.value, say);
+
+        const then = afterDial(options.hub, options.home, outcome, attempt);
+        yield* say(then.say);
+        ({ attempt } = then);
+        yield* Effect.sleep(yield* then.wait);
+      })
+    );
+  });

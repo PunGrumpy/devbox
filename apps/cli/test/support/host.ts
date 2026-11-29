@@ -7,7 +7,13 @@ import { constUndefined } from "effect/Function";
 
 import { AGENTS } from "../../src/machine/agents.ts";
 import type { Host, Proc, Ran } from "../../src/machine/host.ts";
-import type { Answer, Http, Request } from "../../src/machine/http.ts";
+import type {
+  Answer,
+  Ended,
+  Http,
+  Listener,
+  Request,
+} from "../../src/machine/http.ts";
 import type { Vitals } from "../../src/spoke/vitals.ts";
 
 export interface Posted {
@@ -15,6 +21,19 @@ export interface Posted {
   readonly body: string;
   readonly contentType: string;
   readonly headers?: Readonly<Record<string, string>>;
+}
+
+/** A socket the code under test dialed. A test plays the hub through it. */
+export interface FakeSocket {
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+  /** Every frame sent on it, in order. */
+  readonly sent: string[];
+  /** Whether the code under test closed it. */
+  closed: boolean;
+  readonly open: () => void;
+  readonly frame: (text: string) => void;
+  readonly end: (end: Ended) => void;
 }
 
 export interface FakeMachine {
@@ -47,6 +66,10 @@ export interface FakeMachine {
   answer: (url: string, request: Request) => Answer | undefined;
   /** Every `http.request`, in order. */
   requests: ({ readonly url: string } & Request)[];
+  /** Every socket dialed, in order. */
+  sockets: FakeSocket[];
+  /** Plays the hub when a socket is dialed. By default nothing answers, and nothing ends. */
+  onDial: (socket: FakeSocket) => void;
   platform: string;
   vitals: Vitals;
   /** The directories vitals were asked for. */
@@ -264,6 +287,31 @@ const TOOLS = new Map<string, Tool>([
   ["loginctl", loginctl],
 ]);
 
+const fakeSocket = (
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  listener: Listener
+) => {
+  let ended = false;
+
+  const socket: FakeSocket = {
+    url,
+    headers,
+    sent: [],
+    closed: false,
+    open: listener.opened,
+    frame: listener.frame,
+    end: (end) => {
+      if (!ended) {
+        ended = true;
+        listener.ended(end);
+      }
+    },
+  };
+
+  return socket;
+};
+
 export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
   const base = realpathSync(
     mkdtempSync(path.join(tmpdir(), "devbox-machine-"))
@@ -296,6 +344,8 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     answerPost: constUndefined,
     answer: constUndefined,
     requests: [],
+    sockets: [],
+    onDial: constUndefined,
     platform: "linux",
     vitals: {
       load: 0.25,
@@ -429,6 +479,21 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
         machine.requests.push({ url, ...request });
 
         return Option.fromUndefinedOr(machine.answer(url, request));
+      }),
+    dial: (url, headers, listener) =>
+      Effect.sync(() => {
+        const socket = fakeSocket(url, headers, listener);
+        machine.sockets.push(socket);
+        machine.onDial(socket);
+
+        return {
+          send: (text) => {
+            socket.sent.push(text);
+          },
+          close: () => {
+            socket.closed = true;
+          },
+        };
       }),
   };
 

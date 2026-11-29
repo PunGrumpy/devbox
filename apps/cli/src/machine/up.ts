@@ -7,6 +7,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import { backupPaths, resticRepositoryOf } from "../backup/config.ts";
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
+import { hubJoinFile, joinHub } from "../spoke/dial.ts";
 import {
   AgentInstallFailed,
   agentBin,
@@ -832,6 +833,24 @@ export const up = Command.make("up", upFlags, (flags) =>
         message: `--tunnel needs the tunnel's token in ${token}, and there is none`,
         hint: "the hub saves it when it publishes this machine. Without a hub, see Reach T3 without Tailscale in the README",
       });
+    }
+
+    if (Option.isSome(config.hubUrl)) {
+      const hub = config.hubUrl.value;
+
+      if (Option.isSome(flags.join)) {
+        const name = yield* joinHub(hub, flags.join.value, home);
+        yield* out.check(true, `joined the hub at ${hub} as ${name}`);
+      } else if (
+        !(yield* fs
+          .exists(hubJoinFile(home))
+          .pipe(Effect.orElseSucceed(() => false)))
+      ) {
+        return yield* new UpFailed({
+          message: `--hub-url needs this machine's join token in ${hubJoinFile(home)}, and there is none`,
+          hint: "make a code on the hub's page and pass it with --join",
+        });
+      }
     }
 
     const npm = yield* resolveNpm(config);
