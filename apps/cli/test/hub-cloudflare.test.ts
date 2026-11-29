@@ -1,6 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -236,6 +243,8 @@ const savedText = (m: FakeMachine) =>
   readFileSync(cloudflareFile(m.home), "utf-8");
 
 const savedFile = (m: FakeMachine) => readJson(Schema.Unknown, savedText(m));
+
+const modeOf = (file: string) => statSync(file).mode & 0o777;
 
 const oauthAccount = (expiresAt: number) =>
   ({
@@ -961,6 +970,20 @@ for (const running of [byToken, byOAuth]) {
         expect(hub.out()).not.toContain(secret);
         expect(remembered).not.toContain(secret);
       }
+    });
+
+    test("the hub keeps its login, tunnels and history under ~/.local/state/devbox, the login for the owner alone", () => {
+      const dir = path.join(m.home, ".local", "state", "devbox");
+
+      const plain = path.join(mkdtempSync(path.join(tmpdir(), "umask-")), "f");
+      writeFileSync(plain, "");
+
+      expect(modeOf(path.join(dir, "cloudflare.json"))).toBe(0o600);
+      expect(modeOf(path.join(dir, "tunnels.json"))).toBe(modeOf(plain));
+      expect(modeOf(path.join(dir, "hub.json"))).toBe(modeOf(plain));
+      expect(readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual(
+        []
+      );
     });
 
     test("when Cloudflare refuses a step: 502 that names it and what Cloudflare said", async () => {
