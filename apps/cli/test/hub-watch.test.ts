@@ -246,7 +246,7 @@ const running = async (
     { HOME: m.home, ...env },
     ["hub", "--port", String(port), "--ui", empty],
     {
-      host: m.host,
+      machine: m,
     }
   );
 

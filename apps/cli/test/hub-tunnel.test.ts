@@ -44,7 +44,7 @@ const setUp = async (cf: FakeCloudflare = makeCloudflare()) => {
   const m = makeMachine();
   m.answer = (url, request) => cf.answer(url, request);
   await runWith(
-    m.host,
+    m,
     saveCloudflare(m.home, {
       login: { kind: "token", token: CLOUDFLARE_TOKEN },
       accountId: ACCOUNT.id,
@@ -101,22 +101,19 @@ const publishing = async (
   name?: string,
   others?: readonly string[]
 ) => {
-  const { value } = await runWith(
-    m.host,
-    publish(jobFor(m, spoke, name, others))
-  );
+  const { value } = await runWith(m, publish(jobFor(m, spoke, name, others)));
 
   return value;
 };
 
 const unpublishing = async (m: FakeMachine, spoke: Spoke, name?: string) => {
-  const { value } = await runWith(m.host, unpublish(jobFor(m, spoke, name)));
+  const { value } = await runWith(m, unpublish(jobFor(m, spoke, name)));
 
   return value;
 };
 
 const made = async (m: FakeMachine) => {
-  const { value } = await runWith(m.host, loadTunnels(m.home));
+  const { value } = await runWith(m, loadTunnels(m.home));
 
   return value;
 };

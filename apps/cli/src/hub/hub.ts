@@ -15,7 +15,7 @@ import {
 import { Command, Flag } from "effect/cli";
 
 import { BindHost, Port } from "../machine/config.ts";
-import { Host } from "../machine/host.ts";
+import { Http } from "../machine/http.ts";
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
 import {
@@ -380,9 +380,9 @@ const Manifest = Schema.fromJsonString(
 const ASK_LATEST_EVERY = (60 * 60) / SAMPLE_SECONDS;
 
 const latestT3 = Effect.gen(function* () {
-  const host = yield* Host;
+  const http = yield* Http;
 
-  return Option.flatMap(yield* host.fetchText(REGISTRY, 10_000), ({ body }) =>
+  return Option.flatMap(yield* http.fetchText(REGISTRY, 10_000), ({ body }) =>
     Option.map(
       Schema.decodeUnknownOption(Manifest)(body),
       ({ version }) => version
@@ -437,12 +437,12 @@ export const hub = Command.make(
   ({ host, port, ui, t3, t3Port, spokePort }) =>
     Effect.gen(function* () {
       const out = yield* Output;
-      const computer = yield* Host;
+      const http = yield* Http;
       const fs = yield* FileSystem.FileSystem;
       const { home } = yield* Locations;
       const file = stateFile(home);
       const secrets = yield* hubSecrets(home);
-      const context = yield* Effect.context<Host | FileSystem.FileSystem>();
+      const context = yield* Effect.context<Http | FileSystem.FileSystem>();
       const tunnels = yield* Semaphore.make(1);
       const notify = yield* webhook;
 
@@ -460,7 +460,7 @@ export const hub = Command.make(
 
       const send = (url: URL, notice: Notice) =>
         Effect.gen(function* () {
-          const sent = yield* computer.post(
+          const sent = yield* http.post(
             url.href,
             webhookBody(url, sentence(notice)),
             10_000

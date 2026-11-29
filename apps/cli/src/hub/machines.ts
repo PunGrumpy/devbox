@@ -3,6 +3,7 @@ import { Command, Flag } from "effect/cli";
 
 import { Port } from "../machine/config.ts";
 import { Host } from "../machine/host.ts";
+import { Http } from "../machine/http.ts";
 import { LINUX_T3_SERVER } from "../migrate/t3-process.ts";
 import { Output } from "../output.ts";
 import type { Column, Tone } from "../output.ts";
@@ -391,10 +392,10 @@ const PROBE_MS = 2000;
 
 const askSpoke = (seen: Seen, port: number) =>
   Effect.gen(function* () {
-    const host = yield* Host;
+    const http = yield* Http;
 
     for (const address of spokeAddresses(seen)) {
-      const fetched = yield* host.fetchText(
+      const fetched = yield* http.fetchText(
         `${origin(address, port)}/api/spoke`,
         PROBE_MS
       );
@@ -413,7 +414,7 @@ const askSpoke = (seen: Seen, port: number) =>
 
 const probe = (seen: Seen, port: number, spokePort: number) =>
   Effect.gen(function* () {
-    const host = yield* Host;
+    const http = yield* Http;
     const { tailscale } = seen;
     const address = tailscale === null ? LOOPBACK : tailscale.ip;
 
@@ -423,7 +424,7 @@ const probe = (seen: Seen, port: number, spokePort: number) =>
 
     const [fetched, spoke] = yield* Effect.all(
       [
-        host.fetchText(
+        http.fetchText(
           `${origin(address, port)}/.well-known/t3/environment`,
           PROBE_MS
         ),

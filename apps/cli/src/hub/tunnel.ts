@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { Effect, FileSystem, Option, Schema } from "effect";
 
-import type { Host } from "../machine/host.ts";
+import type { Http } from "../machine/http.ts";
 import type { Fields } from "../spoke/signed.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareAccount } from "./cloudflare-auth.ts";
@@ -147,7 +147,7 @@ export interface TunnelJob {
   readonly tell: (
     action: "tunnel" | "untunnel",
     fields: Fields
-  ) => Effect.Effect<boolean, never, Host>;
+  ) => Effect.Effect<boolean, never, Http>;
 }
 
 export const NO_LOGIN = refuse(

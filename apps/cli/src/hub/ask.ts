@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import type { FileSystem, Semaphore } from "effect";
 
-import { Host } from "../machine/host.ts";
+import { Http } from "../machine/http.ts";
 import { Nonce, signRequest } from "../spoke/signed.ts";
 import type { Do, Fields } from "../spoke/signed.ts";
 import { PAIR_MS } from "../spoke/spoke.ts";
@@ -45,7 +45,7 @@ export interface AskContext {
 type Run = (
   machine: Machine,
   context: AskContext
-) => Effect.Effect<Reply, never, Host | FileSystem.FileSystem>;
+) => Effect.Effect<Reply, never, Http | FileSystem.FileSystem>;
 
 const spokeAnswers = (
   action: "update" | "pair",
@@ -350,13 +350,13 @@ const tellSpoke = (
   timeoutMs: number
 ) =>
   Effect.gen(function* () {
-    const host = yield* Host;
+    const http = yield* Http;
 
     for (const address of spokeAddresses(machine)) {
       const spoke = origin(address, spokePort);
 
       const challenge = Option.flatMap(
-        yield* host.fetchText(`${spoke}/api/challenge`, 2000),
+        yield* http.fetchText(`${spoke}/api/challenge`, 2000),
         ({ body }) => Schema.decodeUnknownOption(Challenge)(body)
       );
 
@@ -372,7 +372,7 @@ const tellSpoke = (
         fields
       );
 
-      const answered = yield* host.post(
+      const answered = yield* http.post(
         `${spoke}/api/do`,
         {
           body: signed.body,

@@ -35,7 +35,7 @@ const up = async (m: Machine, ...args: string[]) =>
     { HOME: m.home, PATH: "/usr/bin:/bin" },
     ["up", "--supervisor", "detached", ...args],
     {
-      host: m.host,
+      machine: m,
     }
   );
 
@@ -48,7 +48,7 @@ const upPicking = async (
     { HOME: m.home, PATH: "/usr/bin:/bin" },
     ["up", "--supervisor", "detached", ...args],
     {
-      host: m.host,
+      machine: m,
       pick,
     }
   );
@@ -236,13 +236,13 @@ describe("--agents", () => {
     expect(curled(m, "https://claude.ai/install.sh")).toBe(false);
     expect(m.calls.some((c) => c.includes("@openai/codex@latest"))).toBe(false);
 
-    const ids = await runWith(m.host, currentAgents(m.home));
+    const ids = await runWith(m, currentAgents(m.home));
     expect([...ids.value]).toEqual([]);
     expect(skillsAgentsOf(ids.value)).toEqual([]);
     const before = m.calls.length;
 
     const skills = await runWith(
-      m.host,
+      m,
       installSkills(m.home, {}, skillsAgentsOf(ids.value))
     );
 
@@ -430,16 +430,16 @@ describe("skills follow the choice", () => {
         : undefined;
     const npx = () => m.calls.filter((c) => c[0] === "npx");
 
-    await runWith(m.host, installSkills(m.home, {}, BOTH));
+    await runWith(m, installSkills(m.home, {}, BOTH));
     expect(
       readFileSync(path.join(m.home, ".devbox-skills"), "utf-8").trim()
     ).toBe(`${list.hash} claude-code,codex`);
     expect(npx()).toHaveLength(2);
 
-    await runWith(m.host, installSkills(m.home, {}, BOTH));
+    await runWith(m, installSkills(m.home, {}, BOTH));
     expect(npx()).toHaveLength(2);
 
-    await runWith(m.host, installSkills(m.home, {}, [...BOTH, "devin"]));
+    await runWith(m, installSkills(m.home, {}, [...BOTH, "devin"]));
     expect(npx()).toHaveLength(4);
     expect(npx().at(-1)?.slice(-4)).toEqual([
       "--agent",
@@ -478,7 +478,7 @@ describe("devbox serve keeps the chosen agents current", () => {
     };
 
     const { err } = await runWith(
-      m.host,
+      m,
       Effect.flatMap(serving(m), (config) => postStart(config, m.home))
     );
 
@@ -509,7 +509,7 @@ describe("devbox serve keeps the chosen agents current", () => {
 
   test("with no saved file it updates the defaults, and never asks", async () => {
     const m = makeMachine();
-    const ids = await runWith(m.host, currentAgents(m.home));
+    const ids = await runWith(m, currentAgents(m.home));
     expect([...ids.value]).toEqual(["claude", "codex"]);
   });
 
@@ -522,7 +522,7 @@ describe("devbox serve keeps the chosen agents current", () => {
         mkdirSync(path.join(m.home, ".local/bin"), { recursive: true });
         writeFileSync(path.join(m.home, ".local/bin/mise"), "");
         await runWith(
-          m.host,
+          m,
           Effect.flatMap(serving(m), (config) => postStart(config, m.home))
         );
       })

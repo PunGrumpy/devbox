@@ -81,7 +81,7 @@ const recordedUp = (m: ReturnType<typeof makeMachine>) =>
 
 const up = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
   await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    host: m.host,
+    machine: m,
   });
 
 const readmeUnit = () => {

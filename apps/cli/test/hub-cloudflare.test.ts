@@ -39,7 +39,7 @@ import type { Answer, PostForm } from "../src/hub/cloudflare-oauth.ts";
 import { route } from "../src/hub/hub.ts";
 import type { HubMachine, HubRequest, HubSnapshot } from "../src/hub/hub.ts";
 import { tunnelsFile } from "../src/hub/tunnel.ts";
-import { Host } from "../src/machine/host.ts";
+import { Http } from "../src/machine/http.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { Locations } from "../src/migrate/locations.ts";
 import { T3Process } from "../src/migrate/t3-process.ts";
@@ -61,6 +61,7 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import {
   devbox,
+  machineLayer,
   poll,
   runWith,
   start,
@@ -102,7 +103,7 @@ const piped = async (
         Layer.mergeAll(
           Layer.succeed(Output, output),
           Locations.layer,
-          Layer.succeed(Host, m.host),
+          machineLayer(m),
           Layer.succeed(T3Process, { running: Effect.succeed(Option.none()) })
         ).pipe(
           Layer.provideMerge(Layer.merge(BunServices.layer, stdio)),
@@ -212,7 +213,7 @@ const logIn = async (m: FakeMachine, flags: readonly string[] = []) => {
         Layer.mergeAll(
           Layer.succeed(Output, output),
           Locations.layer,
-          Layer.succeed(Host, m.host)
+          machineLayer(m)
         ).pipe(
           Layer.provideMerge(BunServices.layer),
           Layer.provideMerge(
@@ -287,7 +288,7 @@ describe("devbox hub cloudflare", () => {
     const none = await devbox(
       { HOME: m.home },
       ["hub", "cloudflare", "status"],
-      { host: m.host }
+      { machine: m }
     );
 
     expect(none.out).toBe("No Cloudflare login is saved.\n");
@@ -297,7 +298,7 @@ describe("devbox hub cloudflare", () => {
       { HOME: m.home },
       ["hub", "cloudflare", "status"],
       {
-        host: m.host,
+        machine: m,
       }
     );
 
@@ -311,13 +312,13 @@ describe("devbox hub cloudflare", () => {
   test("status for an OAuth login says oauth, the client and the zone, and never a token", async () => {
     const m = makeMachine();
     const account = oauthAccount(Date.parse("2026-11-27T13:00:00.000Z"));
-    await runWith(m.host, saveCloudflare(m.home, account));
+    await runWith(m, saveCloudflare(m.home, account));
 
     const status = await devbox(
       { HOME: m.home },
       ["hub", "cloudflare", "status"],
       {
-        host: m.host,
+        machine: m,
       }
     );
 
@@ -413,7 +414,7 @@ describe("devbox hub cloudflare", () => {
     const out = await devbox(
       { HOME: m.home },
       ["hub", "cloudflare", "logout"],
-      { host: m.host }
+      { machine: m }
     );
 
     expect(out.code).toBe(0);
@@ -422,7 +423,7 @@ describe("devbox hub cloudflare", () => {
     const again = await devbox(
       { HOME: m.home },
       ["hub", "cloudflare", "logout"],
-      { host: m.host }
+      { machine: m }
     );
 
     expect(again.out).toBe("No Cloudflare login was saved.\n");
@@ -518,7 +519,7 @@ describe("devbox hub cloudflare", () => {
 const savedWith = async (endsInMs: number) => {
   const m = makeMachine();
   const account = oauthAccount(Date.now() + endsInMs);
-  await runWith(m.host, saveCloudflare(m.home, account));
+  await runWith(m, saveCloudflare(m.home, account));
 
   return { m, account };
 };
@@ -528,10 +529,7 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
     const { m, account } = await savedWith(3_600_000);
     const { post, sent } = tokenEndpoint(tokenAnswer(NEW_ACCESS, NEW_REFRESH));
 
-    const { value: bearer } = await runWith(
-      m.host,
-      bearerOf(m.home, account, post)
-    );
+    const { value: bearer } = await runWith(m, bearerOf(m.home, account, post));
 
     expect(bearer).toBe(OAUTH_ACCESS);
     expect(sent).toEqual([]);
@@ -542,10 +540,7 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
     const { m, account } = await savedWith(60_000);
     const { post, sent } = tokenEndpoint(tokenAnswer(NEW_ACCESS, NEW_REFRESH));
 
-    const { value: bearer } = await runWith(
-      m.host,
-      bearerOf(m.home, account, post)
-    );
+    const { value: bearer } = await runWith(m, bearerOf(m.home, account, post));
 
     expect(bearer).toBe(NEW_ACCESS);
     expect(sent).toEqual([
@@ -585,7 +580,7 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
     });
 
     const { value: error } = await runWith(
-      m.host,
+      m,
       Effect.flip(bearerOf(m.home, account, post))
     );
 
@@ -609,7 +604,7 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
     );
 
     const bearers = await runWith(
-      m.host,
+      m,
       Effect.all(
         [bearerOf(m.home, account, post), bearerOf(m.home, account, post)],
         {
@@ -803,13 +798,10 @@ const tunnelHub = async (kind: "token" | "oauth") => {
 
   await (kind === "token"
     ? saveToken(m)
-    : runWith(
-        m.host,
-        saveCloudflare(m.home, oauthAccount(Date.now() + 3_600_000))
-      ));
+    : runWith(m, saveCloudflare(m.home, oauthAccount(Date.now() + 3_600_000))));
 
   const made = await devbox({ HOME: m.home }, ["hub", "key"], {
-    host: m.host,
+    machine: m,
   });
 
   const key = made.out.trim();
@@ -865,13 +857,13 @@ const tunnelHub = async (kind: "token" | "oauth") => {
   const hub = start(
     { HOME: m.home },
     ["hub", "--port", String(port), "--spoke-port", SPOKE_PORT, "--ui", empty],
-    { host: m.host }
+    { machine: m }
   );
 
   await untilListening(hub);
 
   const issued = await devbox({ HOME: m.home }, ["hub", "token"], {
-    host: m.host,
+    machine: m,
   });
 
   return { kind, cf, m, key, hub, port, token: issued.out.trim() };
@@ -1189,14 +1181,14 @@ const pageHub = async () => {
     { HOME: m.home },
     ["hub", "--port", String(port), "--ui", empty],
     {
-      host: m.host,
+      machine: m,
     }
   );
 
   await untilListening(hub);
 
   const issued = await devbox({ HOME: m.home }, ["hub", "token"], {
-    host: m.host,
+    machine: m,
   });
 
   return { cf, m, hub, port, token: issued.out.trim() };
@@ -1357,14 +1349,12 @@ describe("a request devbox makes", () => {
     const request = async (pathname: string) =>
       await Effect.runPromise(
         Effect.gen(function* () {
-          const host = yield* Host;
-
-          return yield* host.request(
+          return yield* (yield* Http).request(
             `http://127.0.0.1:${port}${pathname}`,
             { method: "DELETE" },
             5000
           );
-        }).pipe(Effect.provide(Host.layer))
+        }).pipe(Effect.provide(Http.layer))
       );
 
     try {

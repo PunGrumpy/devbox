@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
-import type { Answer, Request } from "../../src/machine/host.ts";
+import type { Answer, Request } from "../../src/machine/http.ts";
 
 const API = "https://api.cloudflare.com/client/v4";
 

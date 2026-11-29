@@ -40,7 +40,7 @@ import { devbox } from "./support/run.ts";
 
 const backup = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
   await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["backup", ...args], {
-    host: m.host,
+    machine: m,
   });
 
 const ENV = `RESTIC_REPOSITORY=s3:https://acct.r2.cloudflarestorage.com/bucket/box

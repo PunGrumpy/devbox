@@ -148,7 +148,7 @@ describe("the skills list is data", () => {
       }
     };
 
-    const { err } = await runWith(m.host, installSkills(m.home, {}, BOTH));
+    const { err } = await runWith(m, installSkills(m.home, {}, BOTH));
     expect(existsSync(marker)).toBe(false);
     expect(m.calls.filter((c) => c[0] === "npx").map((c) => c[4])).toEqual([
       "mattpocock/skills",
@@ -169,12 +169,12 @@ describe("the skills list is data", () => {
       argv[0] === "curl" || argv[0] === "npx"
         ? { code: 0, stdout: TEMPLATE, stderr: "" }
         : undefined;
-    await runWith(m.host, installSkills(m.home, {}, BOTH));
+    await runWith(m, installSkills(m.home, {}, BOTH));
     expect(
       readFileSync(path.join(m.home, ".devbox-skills"), "utf-8").trim()
     ).toBe(`${parseSkillsList(TEMPLATE).hash} ${BOTH.join(",")}`);
     const before = m.calls.length;
-    const { err } = await runWith(m.host, installSkills(m.home, {}, BOTH));
+    const { err } = await runWith(m, installSkills(m.home, {}, BOTH));
     expect(err).toContain("skills: up to date");
     expect(m.calls.slice(before).filter((c) => c[0] === "npx")).toEqual([]);
     writeFileSync(path.join(m.home, ".devbox-skills"), "stale\n");
@@ -205,7 +205,7 @@ describe("browser libraries", () => {
       }
     };
 
-    await runWith(m.host, browserLibraries);
+    await runWith(m, browserLibraries);
     const install = m.calls.find((c) => c.includes("install"));
     expect(install).toContain("libasound2t64");
     expect(install).not.toContain("libasound2");

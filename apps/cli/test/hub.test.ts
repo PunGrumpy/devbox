@@ -120,7 +120,7 @@ const startHub = async () => {
     { HOME: m.home },
     ["hub", "--port", String(port), "--ui", builtPageBesideSecret()],
     {
-      host: m.host,
+      machine: m,
     }
   );
 
