@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import path from "node:path";
 
 import { Effect, Schema } from "effect";
 import { constUndefined } from "effect/Function";
@@ -14,7 +15,6 @@ import {
   publish,
   RECORD_COMMENT,
   StepFailed,
-  tunnelsFile,
   unpublish,
 } from "../src/hub/tunnel.ts";
 import type { TunnelJob } from "../src/hub/tunnel.ts";
@@ -35,6 +35,9 @@ import { runWith, statusOf } from "./support/run.ts";
 
 const HOSTNAME = "t3-edge-7.example.com";
 
+const tunnelsFile = (home: string) =>
+  path.join(home, ".local", "state", "devbox", "tunnels.json");
+
 interface Spoke {
   took: boolean;
   told: { readonly action: string; readonly fields: Fields }[];
@@ -45,7 +48,7 @@ const setUp = async (cf: FakeCloudflare = makeCloudflare()) => {
   m.answer = (url, request) => cf.answer(url, request);
   await runWith(
     m,
-    saveCloudflare(m.home, {
+    saveCloudflare({
       login: { kind: "token", token: CLOUDFLARE_TOKEN },
       accountId: ACCOUNT.id,
       zoneId: ZONE.id,
@@ -58,14 +61,12 @@ const setUp = async (cf: FakeCloudflare = makeCloudflare()) => {
 };
 
 const jobFor = (
-  m: FakeMachine,
   spoke: Spoke,
   name = "edge-7",
   others: readonly string[] = []
 ) =>
   ({
     others,
-    home: m.home,
     machine: {
       name,
       tailscale: {
@@ -79,7 +80,7 @@ const jobFor = (
     t3Port: 3773,
     cloudflare: (account) =>
       Effect.map(
-        bearerOf(m.home, account).pipe(
+        bearerOf(account).pipe(
           Effect.mapError(
             (e) =>
               new StepFailed({ step: "sign in to Cloudflare", said: e.message })
@@ -101,19 +102,19 @@ const publishing = async (
   name?: string,
   others?: readonly string[]
 ) => {
-  const { value } = await runWith(m, publish(jobFor(m, spoke, name, others)));
+  const { value } = await runWith(m, publish(jobFor(spoke, name, others)));
 
   return value;
 };
 
 const unpublishing = async (m: FakeMachine, spoke: Spoke, name?: string) => {
-  const { value } = await runWith(m, unpublish(jobFor(m, spoke, name)));
+  const { value } = await runWith(m, unpublish(jobFor(spoke, name)));
 
   return value;
 };
 
 const made = async (m: FakeMachine) => {
-  const { value } = await runWith(m, loadTunnels(m.home));
+  const { value } = await runWith(m, loadTunnels);
 
   return value;
 };

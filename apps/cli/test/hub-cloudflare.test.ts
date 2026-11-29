@@ -27,18 +27,14 @@ import { constUndefined } from "effect/Function";
 
 import { runCli } from "../src/cli.ts";
 import { hintOf } from "../src/errors.ts";
-import {
-  bearerOf,
-  cloudflareFile,
-  saveCloudflare,
-} from "../src/hub/cloudflare-auth.ts";
+import { bearerOf, saveCloudflare } from "../src/hub/cloudflare-auth.ts";
 import type { CloudflareAccount } from "../src/hub/cloudflare-auth.ts";
 import { saveLogin } from "../src/hub/cloudflare-command.ts";
 import { CLOUDFLARE_FLOW, loginCommand } from "../src/hub/cloudflare-oauth.ts";
 import type { Answer, PostForm } from "../src/hub/cloudflare-oauth.ts";
 import { route } from "../src/hub/hub.ts";
 import type { HubMachine, HubRequest, HubSnapshot } from "../src/hub/hub.ts";
-import { tunnelsFile } from "../src/hub/tunnel.ts";
+import { HubStore } from "../src/hub/store.ts";
 import { Http } from "../src/machine/http.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { Locations } from "../src/migrate/locations.ts";
@@ -104,6 +100,7 @@ const piped = async (
           Layer.succeed(Output, output),
           Locations.layer,
           machineLayer(m),
+          HubStore.layer.pipe(Layer.provide(Locations.layer)),
           Layer.succeed(T3Process, { running: Effect.succeed(Option.none()) })
         ).pipe(
           Layer.provideMerge(Layer.merge(BunServices.layer, stdio)),
@@ -213,7 +210,8 @@ const logIn = async (m: FakeMachine, flags: readonly string[] = []) => {
         Layer.mergeAll(
           Layer.succeed(Output, output),
           Locations.layer,
-          machineLayer(m)
+          machineLayer(m),
+          HubStore.layer.pipe(Layer.provide(Locations.layer))
         ).pipe(
           Layer.provideMerge(BunServices.layer),
           Layer.provideMerge(
@@ -239,6 +237,13 @@ const logIn = async (m: FakeMachine, flags: readonly string[] = []) => {
 
   return { code: await done, out: out.join(""), err: err.join("") };
 };
+
+const stateDir = (home: string) => path.join(home, ".local", "state", "devbox");
+
+const cloudflareFile = (home: string) =>
+  path.join(stateDir(home), "cloudflare.json");
+
+const tunnelsFile = (home: string) => path.join(stateDir(home), "tunnels.json");
 
 const savedText = (m: FakeMachine) =>
   readFileSync(cloudflareFile(m.home), "utf-8");
@@ -312,7 +317,7 @@ describe("devbox hub cloudflare", () => {
   test("status for an OAuth login says oauth, the client and the zone, and never a token", async () => {
     const m = makeMachine();
     const account = oauthAccount(Date.parse("2026-11-27T13:00:00.000Z"));
-    await runWith(m, saveCloudflare(m.home, account));
+    await runWith(m, saveCloudflare(account));
 
     const status = await devbox(
       { HOME: m.home },
@@ -519,7 +524,7 @@ describe("devbox hub cloudflare", () => {
 const savedWith = async (endsInMs: number) => {
   const m = makeMachine();
   const account = oauthAccount(Date.now() + endsInMs);
-  await runWith(m, saveCloudflare(m.home, account));
+  await runWith(m, saveCloudflare(account));
 
   return { m, account };
 };
@@ -529,7 +534,7 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
     const { m, account } = await savedWith(3_600_000);
     const { post, sent } = tokenEndpoint(tokenAnswer(NEW_ACCESS, NEW_REFRESH));
 
-    const { value: bearer } = await runWith(m, bearerOf(m.home, account, post));
+    const { value: bearer } = await runWith(m, bearerOf(account, post));
 
     expect(bearer).toBe(OAUTH_ACCESS);
     expect(sent).toEqual([]);
@@ -540,7 +545,7 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
     const { m, account } = await savedWith(60_000);
     const { post, sent } = tokenEndpoint(tokenAnswer(NEW_ACCESS, NEW_REFRESH));
 
-    const { value: bearer } = await runWith(m, bearerOf(m.home, account, post));
+    const { value: bearer } = await runWith(m, bearerOf(account, post));
 
     expect(bearer).toBe(NEW_ACCESS);
     expect(sent).toEqual([
@@ -581,7 +586,7 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
 
     const { value: error } = await runWith(
       m,
-      Effect.flip(bearerOf(m.home, account, post))
+      Effect.flip(bearerOf(account, post))
     );
 
     expect(error.message).toBe(
@@ -605,12 +610,9 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
 
     const bearers = await runWith(
       m,
-      Effect.all(
-        [bearerOf(m.home, account, post), bearerOf(m.home, account, post)],
-        {
-          concurrency: "unbounded",
-        }
-      )
+      Effect.all([bearerOf(account, post), bearerOf(account, post)], {
+        concurrency: "unbounded",
+      })
     );
 
     expect(bearers.value).toEqual([NEW_ACCESS, NEW_ACCESS]);
@@ -798,7 +800,7 @@ const tunnelHub = async (kind: "token" | "oauth") => {
 
   await (kind === "token"
     ? saveToken(m)
-    : runWith(m, saveCloudflare(m.home, oauthAccount(Date.now() + 3_600_000))));
+    : runWith(m, saveCloudflare(oauthAccount(Date.now() + 3_600_000))));
 
   const made = await devbox({ HOME: m.home }, ["hub", "key"], {
     machine: m,

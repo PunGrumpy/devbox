@@ -5,6 +5,7 @@ import { ConfigProvider, Effect, Fiber, Layer, Option } from "effect";
 
 import { runCli } from "../../src/cli.ts";
 import { tokenFile } from "../../src/hub/secrets.ts";
+import { HubStore } from "../../src/hub/store.ts";
 import { Host } from "../../src/machine/host.ts";
 import { Http } from "../../src/machine/http.ts";
 import { Locations } from "../../src/migrate/locations.ts";
@@ -29,7 +30,7 @@ export interface Result {
   asked: readonly Asked[];
 }
 
-type Machine = Host | Http;
+type Provided = Host | Http | HubStore;
 
 /** The fake machine as the services that touch a machine. */
 export const machineLayer = (machine: FakeMachine) =>
@@ -103,6 +104,7 @@ const layerFor = (
     Layer.succeed(Output, output),
     Locations.layer,
     machineLayer(options.machine ?? makeMachine()),
+    HubStore.layer.pipe(Layer.provide(Locations.layer)),
     Layer.succeed(T3Process, {
       running: Effect.succeed(Option.fromUndefinedOr(options.t3)),
     })
@@ -137,7 +139,7 @@ export const migrate = async (env: Record<string, string>, ...args: string[]) =>
 
 export const runWith = async <A, E>(
   machine: FakeMachine,
-  effect: Effect.Effect<A, E, Machine | Output | BunServices.BunServices>
+  effect: Effect.Effect<A, E, Provided | Output | BunServices.BunServices>
 ) => {
   const { err, output } = capture();
 
@@ -146,7 +148,15 @@ export const runWith = async <A, E>(
       Effect.provide(
         Layer.mergeAll(
           Layer.succeed(Output, output),
-          machineLayer(machine)
+          machineLayer(machine),
+          HubStore.layer.pipe(
+            Layer.provide(Locations.layer),
+            Layer.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromEnv({ env: { HOME: machine.home } })
+              )
+            )
+          )
         ).pipe(Layer.provideMerge(BunServices.layer))
       )
     )

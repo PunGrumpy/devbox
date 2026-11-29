@@ -408,7 +408,6 @@ export const placeOf = (
  * come here.
  */
 export const saveToken = (
-  home: string,
   token: string,
   wanted: {
     readonly account: Option.Option<string>;
@@ -435,7 +434,7 @@ export const saveToken = (
       ...place,
     };
 
-    yield* saveCloudflare(home, account);
+    yield* saveCloudflare(account);
 
     return account;
   });

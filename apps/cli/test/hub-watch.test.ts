@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { Effect, Option, Schema } from "effect";
 
-import { HISTORY_LIMIT, stateFile } from "../src/hub/hub.ts";
+import { HISTORY_LIMIT } from "../src/hub/hub.ts";
 import type { MachineState, Snapshot } from "../src/hub/machines.ts";
 import { restore, serialize } from "../src/hub/saved.ts";
 import { nextWatch, sentence, webhookBody } from "../src/hub/watch.ts";
@@ -14,6 +14,9 @@ import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { asOwner, start, untilListening } from "./support/run.ts";
+
+const stateFile = (home: string) =>
+  path.join(home, ".local", "state", "devbox", "hub.json");
 
 const T0 = "2026-11-27T00:00:00.000Z";
 

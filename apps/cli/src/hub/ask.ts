@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect";
-import type { FileSystem, Semaphore } from "effect";
+import type { Semaphore } from "effect";
 
 import { Http } from "../machine/http.ts";
 import { Nonce, signRequest } from "../spoke/signed.ts";
@@ -13,6 +13,7 @@ import type { HubRequest, Reply } from "./login.ts";
 import { origin, spokeAddresses } from "./machines.ts";
 import type { Machine, Snapshot } from "./machines.ts";
 import type { HubSecrets } from "./secrets.ts";
+import type { HubStore } from "./store.ts";
 import {
   NO_LOGIN,
   publish,
@@ -33,7 +34,6 @@ const Paired = Schema.fromJsonString(
 /** What a request for a machine needs besides the machine. */
 export interface AskContext {
   readonly secrets: HubSecrets;
-  readonly home: string;
   readonly spokePort: number;
   readonly t3Port: number;
   /** Held by a publish or an unpublish, so two never interleave, whatever machine they are for. */
@@ -45,7 +45,7 @@ export interface AskContext {
 type Run = (
   machine: Machine,
   context: AskContext
-) => Effect.Effect<Reply, never, Http | FileSystem.FileSystem>;
+) => Effect.Effect<Reply, never, Http | HubStore>;
 
 const spokeAnswers = (
   action: "update" | "pair",
@@ -65,12 +65,11 @@ const spokeAnswers = (
 const tunnelJob = (machine: Machine, context: AskContext) =>
   ({
     machine,
-    home: context.home,
     others: context.names.filter((name) => name !== machine.name),
     t3Port: context.t3Port,
     cloudflare: (account) =>
       Effect.map(
-        bearerOf(context.home, account).pipe(
+        bearerOf(account).pipe(
           Effect.mapError(
             (error) =>
               new StepFailed({
@@ -240,8 +239,8 @@ const pickSentence = ({ what, choices, named }: PickOne) => {
   return `The token sees ${choices.length} ${what}s. Name one as "${what}".`;
 };
 
-const connect = (asked: Extract<Ask, { ask: "connect" }>, home: string) =>
-  saveToken(home, asked.token, asked).pipe(
+const connect = (asked: Extract<Ask, { ask: "connect" }>) =>
+  saveToken(asked.token, asked).pipe(
     Effect.map(({ zone }) => json(200, { zone, kind: "token" })),
     Effect.catchTags({
       PickOne: (pick) =>
@@ -261,15 +260,14 @@ const NO_CONTENT: Reply = {
   body: "",
 };
 
-const disconnect = (home: string) =>
-  forgetCloudflare(home).pipe(
-    Effect.as(NO_CONTENT),
-    Effect.catchTag("CloudflareFailed", () =>
-      Effect.succeed(
-        refuse(500, "The hub could not delete its Cloudflare login.")
-      )
+const disconnect = forgetCloudflare.pipe(
+  Effect.as(NO_CONTENT),
+  Effect.catchTag("CloudflareFailed", () =>
+    Effect.succeed(
+      refuse(500, "The hub could not delete its Cloudflare login.")
     )
-  );
+  )
+);
 
 const TUNNELS: ReadonlySet<Action> = new Set(["tunnel", "untunnel"]);
 
@@ -329,11 +327,11 @@ export const admit = (
 /** Runs what an admitted request asks for. */
 export const answer = (asked: Ask, context: AskContext) => {
   if (asked.ask === "connect") {
-    return connect(asked, context.home);
+    return connect(asked);
   }
 
   if (asked.ask === "disconnect") {
-    return disconnect(context.home);
+    return disconnect;
   }
 
   return ACTIONS[asked.ask](asked.machine, context);

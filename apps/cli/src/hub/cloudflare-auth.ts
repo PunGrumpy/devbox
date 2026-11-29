@@ -1,9 +1,8 @@
-import path from "node:path";
-
-import { Clock, Effect, FileSystem, Option, Schema, Semaphore } from "effect";
+import { Clock, Effect, Option, Schema, Semaphore } from "effect";
 
 import { postForm, renew } from "./cloudflare-oauth.ts";
 import type { PostForm } from "./cloudflare-oauth.ts";
+import { HubStore } from "./store.ts";
 
 export interface OAuthLogin {
   readonly kind: "oauth";
@@ -35,9 +34,6 @@ export class CloudflareFailed extends Schema.TaggedError<CloudflareFailed>()(
   }
 ) {}
 
-export const cloudflareFile = (home: string) =>
-  path.join(home, ".local", "state", "devbox", "cloudflare.json");
-
 const Login = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("token"), token: Schema.String }),
   Schema.Struct({
@@ -58,72 +54,34 @@ const Saved = Schema.fromJsonString(
   })
 );
 
-const OWNER_ONLY = 0o600;
-
 /** The saved login, or none when there is none or the file does not hold one. */
-export const loadCloudflare = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
+export const loadCloudflare = Effect.gen(function* () {
+  const text = yield* (yield* HubStore).get("cloudflare");
 
-    const text = yield* fs
-      .readFileString(cloudflareFile(home))
-      .pipe(Effect.option);
+  return Option.flatMap(text, (t) => {
+    const saved: Option.Option<CloudflareAccount> =
+      Schema.decodeUnknownOption(Saved)(t);
 
-    return Option.flatMap(text, (t) => {
-      const saved: Option.Option<CloudflareAccount> =
-        Schema.decodeUnknownOption(Saved)(t);
-
-      return saved;
-    });
+    return saved;
   });
+});
+
+const asCloudflareFailed = ({ message }: { readonly message: string }) =>
+  new CloudflareFailed({ message });
 
 /** Writes the login for this user alone, so no reader ever sees a half written or open file. */
-export const saveCloudflare = (home: string, account: CloudflareAccount) =>
+export const saveCloudflare = (account: CloudflareAccount) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const file = cloudflareFile(home);
-    const temporary = `${file}.tmp`;
-    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-    yield* fs.remove(temporary, { force: true });
-    yield* fs.writeFileString(
-      temporary,
-      `${JSON.stringify(account, null, 2)}\n`,
-      {
-        flag: "wx",
-        mode: OWNER_ONLY,
-      }
+    yield* (yield* HubStore).put(
+      "cloudflare",
+      `${JSON.stringify(account, null, 2)}\n`
     );
-    yield* fs.chmod(temporary, OWNER_ONLY);
-    yield* fs.rename(temporary, file);
-  }).pipe(
-    Effect.mapError(
-      () =>
-        new CloudflareFailed({
-          message: `cannot write ${cloudflareFile(home)}`,
-        })
-    )
-  );
+  }).pipe(Effect.mapError(asCloudflareFailed));
 
 /** Deletes the saved login. Whether there was one to delete. */
-export const forgetCloudflare = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const file = cloudflareFile(home);
-
-    if (!(yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false)))) {
-      return false;
-    }
-
-    yield* fs
-      .remove(file)
-      .pipe(
-        Effect.mapError(
-          () => new CloudflareFailed({ message: `cannot delete ${file}` })
-        )
-      );
-
-    return true;
-  });
+export const forgetCloudflare = Effect.gen(function* () {
+  return yield* (yield* HubStore).remove("cloudflare");
+}).pipe(Effect.mapError(asCloudflareFailed));
 
 const RENEW_BEFORE_MS = 5 * 60 * 1000;
 
@@ -137,7 +95,6 @@ const renewing = Semaphore.makeUnsafe(1);
  * saved first. A refusal says to sign in again, and never holds a token.
  */
 export const bearerOf = (
-  home: string,
   account: CloudflareAccount,
   post: PostForm = postForm
 ) =>
@@ -154,10 +111,7 @@ export const bearerOf = (
 
     return yield* renewing.withPermits(1)(
       Effect.gen(function* () {
-        const saved = Option.getOrElse(
-          yield* loadCloudflare(home),
-          () => account
-        );
+        const saved = Option.getOrElse(yield* loadCloudflare, () => account);
 
         const current = saved.login;
 
@@ -181,7 +135,7 @@ export const bearerOf = (
           )
         );
 
-        yield* saveCloudflare(home, {
+        yield* saveCloudflare({
           ...saved,
           login: { ...current, ...tokens },
         });
