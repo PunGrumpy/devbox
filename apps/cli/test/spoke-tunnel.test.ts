@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { generateKeyPairSync } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -18,6 +17,7 @@ import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
 import type { Do, Fields, Signed } from "../src/spoke/signed.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
 import { devbox, start } from "./support/run.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
@@ -28,7 +28,7 @@ const MachineRecordSchema = Schema.Struct({
   url: Schema.optional(Schema.String),
 });
 
-const hubKey = generateKeyPairSync("ed25519").privateKey;
+const hubKey = dashedHubKey();
 const KEY = publicKeyOf(hubKey);
 
 const TOKEN = Buffer.from(
@@ -75,8 +75,7 @@ const setUpMachine = async () => {
   const r = await up(
     m,
     "--spoke",
-    "--trust",
-    KEY,
+    `--trust=${KEY}`,
     "--name",
     "edge-7",
     "--no-setup"
@@ -97,7 +96,7 @@ const running = async (m: Machine) => {
 
   const spoke = start(
     { HOME: m.home },
-    ["spoke", "--port", String(port), "--trust", KEY],
+    ["spoke", "--port", String(port), `--trust=${KEY}`],
     {
       machine: m,
     }
@@ -371,7 +370,7 @@ test("a machine on its Tailscale address keeps it, so the hub still reaches the 
   const m = makeMachine({ userBus: true });
   m.respond = (argv) =>
     argv[0] === "systemd-detect-virt" ? ok("kvm\n") : undefined;
-  await up(m, "--spoke", "--trust", KEY, "--host", TAILNET, "--no-setup");
+  await up(m, "--spoke", `--trust=${KEY}`, "--host", TAILNET, "--no-setup");
   const { spoke, base } = await running(m);
 
   try {

@@ -295,7 +295,7 @@ export const upArgs = (config: MachineConfig) => [
   config.supervisor,
   ...(config.hub ? ["--hub"] : []),
   ...(config.spoke ? ["--spoke"] : []),
-  ...config.trust.flatMap((key) => ["--trust", key]),
+  ...config.trust.map((key) => `--trust=${key}`),
   ...(config.tunnel ? ["--tunnel"] : []),
 ];
 

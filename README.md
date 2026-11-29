@@ -34,7 +34,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--channel` | `nightly` | The npm dist-tag T3 Code installs and updates from. |
 | `--hub` | off | Also keeps [`devbox hub`](#see-your-machines) running, on `--host` when that is one address and on `127.0.0.1` otherwise. |
 | `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, memory and disk. |
-| `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here. Repeatable. |
+| `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. |
 | `--agents` | ask once | The agent CLIs to install: `pick`, `none`, or a list like `claude,codex`. Saved in `<data>`, so later runs ask nothing. |
@@ -238,7 +238,7 @@ To keep it running, pass `--spoke` to `devbox up`. It listens where the hub does
 The hub can update T3 Code on a machine whose spoke trusts it. On first start the hub makes an Ed25519 key in `~/.local/state/devbox/hub-key` and a login token in `~/.local/state/devbox/hub-token`, both readable by you alone. Neither is ever logged. On each machine, trust the hub's key:
 
 ```sh
-devbox up --spoke --trust "$(ssh hub-machine devbox hub key)"
+devbox up --spoke --trust="$(ssh hub-machine devbox hub key)"
 ```
 
 Under **Settings**, **Add a machine** on the hub page gives that command with the key and the machine's Tailscale address filled in, for every machine online on the tailnet whose spoke does not answer. Run it with the flags you set the machine up with, since `devbox up` keeps only the ones you pass.
