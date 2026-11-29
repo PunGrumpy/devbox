@@ -14,13 +14,15 @@ export type { Vitals } from "../spoke/vitals.ts";
 
 export type MachineState = "t3" | "online" | "offline";
 
-export interface Tailnet {
-  readonly ip: string;
-  readonly dns: string;
-  readonly os: string;
-  readonly online: boolean;
-  readonly lastSeen: string | null;
-}
+export const Tailnet = Schema.Struct({
+  ip: Schema.String,
+  dns: Schema.String,
+  os: Schema.String,
+  online: Schema.Boolean,
+  lastSeen: Schema.NullOr(Schema.String),
+});
+
+export type Tailnet = typeof Tailnet.Type;
 
 export interface LinkSummary {
   readonly status: string;
@@ -101,7 +103,7 @@ const Descriptor = Schema.fromJsonString(
   })
 );
 
-const T3Link = Schema.Struct({
+export const T3Link = Schema.Struct({
   environmentId: Schema.String,
   label: Schema.String,
   urls: Schema.Array(Schema.String),
