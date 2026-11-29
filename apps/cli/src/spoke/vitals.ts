@@ -46,13 +46,13 @@ const NonNegative = Schema.Number.pipe(
 
 const Used = Schema.Struct({ used: NonNegative, total: NonNegative });
 
+export const SpokeFields = Schema.Struct({
+  kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
+  vitals: Schema.Struct({ load: NonNegative, memory: Used, disk: Used }),
+  trusts: Schema.Array(Schema.String),
+});
+
 /** `GET /api/spoke`, parsed where the hub reads it. */
-export const SpokeAnswer = Schema.fromJsonString(
-  Schema.Struct({
-    kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
-    vitals: Schema.Struct({ load: NonNegative, memory: Used, disk: Used }),
-    trusts: Schema.Array(Schema.String),
-  })
-);
+export const SpokeAnswer = Schema.fromJsonString(SpokeFields);
 
 export type SpokeAnswer = typeof SpokeAnswer.Type;
