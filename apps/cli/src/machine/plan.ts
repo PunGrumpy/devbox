@@ -304,7 +304,7 @@ export const spokeArgs = (config: MachineConfig) => [
   neverAllInterfaces(config.host),
   "--port",
   String(SPOKE_PORT),
-  ...config.trust.flatMap((key) => ["--trust", key]),
+  ...config.trust.map((key) => `--trust=${key}`),
 ];
 
 /** KillMode=process, because the `devbox up` the spoke starts for an update must outlive a restart of the spoke itself. */
