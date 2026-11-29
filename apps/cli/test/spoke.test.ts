@@ -109,7 +109,7 @@ const running = async (
     { HOME: m.home },
     ["spoke", "--port", String(port), ...args],
     {
-      host: m.host,
+      machine: m,
     }
   );
 

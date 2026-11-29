@@ -5,12 +5,15 @@ import { ConfigProvider, Effect, Fiber, Layer, Option } from "effect";
 
 import { runCli } from "../../src/cli.ts";
 import { tokenFile } from "../../src/hub/secrets.ts";
+import { HubStore } from "../../src/hub/store.ts";
 import { Host } from "../../src/machine/host.ts";
+import { Http } from "../../src/machine/http.ts";
 import { Locations } from "../../src/migrate/locations.ts";
 import { T3Process } from "../../src/migrate/t3-process.ts";
 import type { RunningServer } from "../../src/migrate/t3-process.ts";
 import { Output } from "../../src/output.ts";
 import { makeMachine } from "./host.ts";
+import type { FakeMachine } from "./host.ts";
 
 export interface Asked {
   readonly question: string;
@@ -26,6 +29,15 @@ export interface Result {
   err: string;
   asked: readonly Asked[];
 }
+
+type Provided = Host | Http | HubStore;
+
+/** The fake machine as the services that touch a machine. */
+export const machineLayer = (machine: FakeMachine) =>
+  Layer.mergeAll(
+    Layer.succeed(Host, machine.host),
+    Layer.succeed(Http, machine.http)
+  );
 
 const capture = (pick?: readonly (readonly string[])[]) => {
   const out: string[] = [];
@@ -70,7 +82,7 @@ export const devbox = async (
   args: readonly string[],
   options: {
     t3?: RunningServer;
-    host?: Host["Service"];
+    machine?: FakeMachine;
     pick?: readonly (readonly string[])[];
   } = {}
 ) => {
@@ -86,12 +98,13 @@ export const devbox = async (
 const layerFor = (
   env: Record<string, string>,
   output: Output["Service"],
-  options: { t3?: RunningServer; host?: Host["Service"] }
+  options: { t3?: RunningServer; machine?: FakeMachine }
 ) =>
   Layer.mergeAll(
     Layer.succeed(Output, output),
     Locations.layer,
-    Layer.succeed(Host, options.host ?? makeMachine().host),
+    machineLayer(options.machine ?? makeMachine()),
+    HubStore.layer.pipe(Layer.provide(Locations.layer)),
     Layer.succeed(T3Process, {
       running: Effect.succeed(Option.fromUndefinedOr(options.t3)),
     })
@@ -104,7 +117,7 @@ const layerFor = (
 export const start = (
   env: Record<string, string>,
   args: readonly string[],
-  options: { host?: Host["Service"] } = {}
+  options: { machine?: FakeMachine } = {}
 ) => {
   const { out, err, output } = capture();
 
@@ -125,8 +138,8 @@ export const migrate = async (env: Record<string, string>, ...args: string[]) =>
   await devbox(env, ["migrate", ...args]);
 
 export const runWith = async <A, E>(
-  host: Host["Service"],
-  effect: Effect.Effect<A, E, Host | Output | BunServices.BunServices>
+  machine: FakeMachine,
+  effect: Effect.Effect<A, E, Provided | Output | BunServices.BunServices>
 ) => {
   const { err, output } = capture();
 
@@ -135,7 +148,15 @@ export const runWith = async <A, E>(
       Effect.provide(
         Layer.mergeAll(
           Layer.succeed(Output, output),
-          Layer.succeed(Host, host)
+          machineLayer(machine),
+          HubStore.layer.pipe(
+            Layer.provide(Locations.layer),
+            Layer.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromEnv({ env: { HOME: machine.home } })
+              )
+            )
+          )
         ).pipe(Layer.provideMerge(BunServices.layer))
       )
     )

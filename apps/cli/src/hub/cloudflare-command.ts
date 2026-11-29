@@ -2,7 +2,6 @@ import { Effect, Option, Schema, Stdio, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 
 import { UsageError } from "../errors.ts";
-import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
 import {
   CloudflareFailed,
@@ -101,10 +100,9 @@ const tokenCommand = Command.make(
   (wanted) =>
     Effect.gen(function* () {
       const out = yield* Output;
-      const { home } = yield* Locations;
       const token = yield* tokenFromStdin;
 
-      const saved = yield* saveToken(home, token, wanted).pipe(
+      const saved = yield* saveToken(token, wanted).pipe(
         Effect.catchTag("PickOne", (pick) => Effect.fail(asCommandError(pick)))
       );
 
@@ -119,8 +117,6 @@ const tokenCommand = Command.make(
 /** Saves what an OAuth login hands over, in the account and zone the flags name. */
 export const saveLogin = ({ clientId, tokens, account, zone }: SignedIn) =>
   Effect.gen(function* () {
-    const { home } = yield* Locations;
-
     const place = yield* placeOf(cloudflareApi(tokens.accessToken), {
       account,
       zone,
@@ -128,7 +124,7 @@ export const saveLogin = ({ clientId, tokens, account, zone }: SignedIn) =>
       Effect.catchTag("PickOne", (pick) => Effect.fail(asCommandError(pick)))
     );
 
-    yield* saveCloudflare(home, {
+    yield* saveCloudflare({
       login: { kind: "oauth", clientId, ...tokens },
       ...place,
     });
@@ -137,7 +133,7 @@ export const saveLogin = ({ clientId, tokens, account, zone }: SignedIn) =>
 const statusCommand = Command.make("status", {}, () =>
   Effect.gen(function* () {
     const out = yield* Output;
-    const saved = yield* loadCloudflare((yield* Locations).home);
+    const saved = yield* loadCloudflare;
 
     if (Option.isNone(saved)) {
       return yield* out.stdout("No Cloudflare login is saved.\n");
@@ -164,14 +160,13 @@ const statusCommand = Command.make("status", {}, () =>
 const logoutCommand = Command.make("logout", {}, () =>
   Effect.gen(function* () {
     const out = yield* Output;
-    const { home } = yield* Locations;
 
-    if (!(yield* forgetCloudflare(home))) {
+    if (!(yield* forgetCloudflare)) {
       return yield* out.stdout("No Cloudflare login was saved.\n");
     }
 
     yield* out.success("forgot the Cloudflare login");
-    const published = Object.keys(yield* loadTunnels(home));
+    const published = Object.keys(yield* loadTunnels);
 
     if (published.length > 0) {
       yield* out.warn(

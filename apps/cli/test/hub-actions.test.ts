@@ -63,7 +63,7 @@ const tailnet = async () => {
   const m = makeMachine();
 
   const made = await devbox({ HOME: m.home }, ["hub", "key"], {
-    host: m.host,
+    machine: m,
   });
 
   const key = made.out.trim();
@@ -102,14 +102,14 @@ const startHub = async () => {
   const hub = start(
     { HOME: m.home },
     ["hub", "--port", String(port), "--spoke-port", SPOKE_PORT, "--ui", empty],
-    { host: m.host }
+    { machine: m }
   );
 
   await untilListening(hub);
   const base = `http://127.0.0.1:${port}`;
 
   const issued = await devbox({ HOME: m.home }, ["hub", "token"], {
-    host: m.host,
+    machine: m,
   });
 
   const token = issued.out.trim();
@@ -454,7 +454,7 @@ test("devbox machines has no hub key, so it says nothing about trust", async () 
     { HOME: m.home },
     ["machines", "--json", "--spoke-port", SPOKE_PORT],
     {
-      host: m.host,
+      machine: m,
     }
   );
 

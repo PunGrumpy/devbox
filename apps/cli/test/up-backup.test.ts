@@ -10,7 +10,7 @@ type Machine = ReturnType<typeof makeMachine>;
 
 const up = async (m: Machine, ...args: string[]) =>
   await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    host: m.host,
+    machine: m,
   });
 
 const MUTATING =

@@ -14,7 +14,9 @@ import { backup } from "./backup/command.ts";
 import { hintOf } from "./errors.ts";
 import { hub } from "./hub/hub.ts";
 import { machines } from "./hub/machines.ts";
+import { HubStore } from "./hub/store.ts";
 import { Host } from "./machine/host.ts";
+import { Http } from "./machine/http.ts";
 import { link } from "./machine/link.ts";
 import { pair } from "./machine/pair.ts";
 import { serve } from "./machine/serve.ts";
@@ -117,6 +119,8 @@ export const MainLayer = Layer.mergeAll(
   Output.layer,
   Locations.layer,
   Host.layer,
+  Http.layer,
+  HubStore.layer.pipe(Layer.provide(Locations.layer)),
   T3Process.layer.pipe(Layer.provide(Locations.layer))
 ).pipe(Layer.provideMerge(BunServices.layer));
 

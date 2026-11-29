@@ -6,13 +6,8 @@ import { Effect, Option } from "effect";
 import { constUndefined } from "effect/Function";
 
 import { AGENTS } from "../../src/machine/agents.ts";
-import type {
-  Answer,
-  Host,
-  Proc,
-  Ran,
-  Request,
-} from "../../src/machine/host.ts";
+import type { Host, Proc, Ran } from "../../src/machine/host.ts";
+import type { Answer, Http, Request } from "../../src/machine/http.ts";
 import type { Vitals } from "../../src/spoke/vitals.ts";
 
 export interface Posted {
@@ -48,9 +43,9 @@ export interface FakeMachine {
    * empty body, and a string the body of a 2xx.
    */
   answerPost: (posted: Posted) => boolean | string | undefined;
-  /** Answers `host.request`, by default with nothing, as if no server answered. */
+  /** Answers `http.request`, by default with nothing, as if no server answered. */
   answer: (url: string, request: Request) => Answer | undefined;
-  /** Every `host.request`, in order. */
+  /** Every `http.request`, in order. */
   requests: ({ readonly url: string } & Request)[];
   platform: string;
   vitals: Vitals;
@@ -67,6 +62,7 @@ export interface FakeMachine {
   respond: (argv: readonly string[]) => Ran | undefined;
   nextPid: number;
   host: Host["Service"];
+  http: Http["Service"];
 }
 
 const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
@@ -83,7 +79,7 @@ const writeBin = (dir: string, bin: string) => {
 
 export const SELF = ["/opt/bun", "/opt/devbox/apps/cli/src/cli.ts"] as const;
 
-type Machine = Omit<FakeMachine, "host">;
+type Machine = Omit<FakeMachine, "host" | "http">;
 
 type Tool = (
   m: Machine,
@@ -393,6 +389,20 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
           [...machine.units.values()].some((u) => u.active)
         );
       }),
+    vitals: (dir) =>
+      Effect.sync(() => {
+        machine.vitalsAsked.push(dir);
+
+        return machine.vitals;
+      }),
+    readLine: Effect.sync(() => {
+      machine.calls.push(["<enter>"]);
+
+      return "";
+    }),
+  };
+
+  const http: Http["Service"] = {
     fetchText: (url) =>
       Effect.sync(() => {
         machine.fetches.push(url);
@@ -420,20 +430,9 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
 
         return Option.fromUndefinedOr(machine.answer(url, request));
       }),
-    vitals: (dir) =>
-      Effect.sync(() => {
-        machine.vitalsAsked.push(dir);
-
-        return machine.vitals;
-      }),
-    readLine: Effect.sync(() => {
-      machine.calls.push(["<enter>"]);
-
-      return "";
-    }),
   };
 
-  const m: FakeMachine = Object.assign(machine, { host });
+  const m: FakeMachine = Object.assign(machine, { host, http });
 
   return m;
 };

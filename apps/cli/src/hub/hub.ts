@@ -7,7 +7,6 @@ import {
   DateTime,
   Effect,
   Exit,
-  FileSystem,
   Option,
   Schema,
   Semaphore,
@@ -15,7 +14,7 @@ import {
 import { Command, Flag } from "effect/cli";
 
 import { BindHost, Port } from "../machine/config.ts";
-import { Host } from "../machine/host.ts";
+import { Http } from "../machine/http.ts";
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
 import {
@@ -45,6 +44,7 @@ import { origin, snapshotFlags, takeSnapshot } from "./machines.ts";
 import type { Machine, MachineState, Snapshot } from "./machines.ts";
 import { restore, serialize } from "./saved.ts";
 import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
+import { HubStore } from "./store.ts";
 import { loadTunnels, tunnelOf } from "./tunnel.ts";
 import { nextWatch, sentence, webhookBody } from "./watch.ts";
 import type { Notice, Watch } from "./watch.ts";
@@ -350,10 +350,10 @@ export const route = (
 
 const BUILT_PAGE = fileURLToPath(new URL("../../../hub/out", import.meta.url));
 
-const current = (sample: Sample, home: string) =>
+const current = (sample: Sample) =>
   Effect.gen(function* () {
-    const tunnels = yield* loadTunnels(home);
-    const saved = yield* loadCloudflare(home);
+    const tunnels = yield* loadTunnels;
+    const saved = yield* loadCloudflare;
 
     return {
       ...sample,
@@ -368,9 +368,6 @@ const current = (sample: Sample, home: string) =>
     } satisfies HubSnapshot;
   });
 
-export const stateFile = (home: string) =>
-  path.join(home, ".local", "state", "devbox", "hub.json");
-
 const REGISTRY = "https://registry.npmjs.org/t3/nightly";
 
 const Manifest = Schema.fromJsonString(
@@ -380,9 +377,9 @@ const Manifest = Schema.fromJsonString(
 const ASK_LATEST_EVERY = (60 * 60) / SAMPLE_SECONDS;
 
 const latestT3 = Effect.gen(function* () {
-  const host = yield* Host;
+  const http = yield* Http;
 
-  return Option.flatMap(yield* host.fetchText(REGISTRY, 10_000), ({ body }) =>
+  return Option.flatMap(yield* http.fetchText(REGISTRY, 10_000), ({ body }) =>
     Option.map(
       Schema.decodeUnknownOption(Manifest)(body),
       ({ version }) => version
@@ -437,18 +434,15 @@ export const hub = Command.make(
   ({ host, port, ui, t3, t3Port, spokePort }) =>
     Effect.gen(function* () {
       const out = yield* Output;
-      const computer = yield* Host;
-      const fs = yield* FileSystem.FileSystem;
-      const { home } = yield* Locations;
-      const file = stateFile(home);
-      const secrets = yield* hubSecrets(home);
-      const context = yield* Effect.context<Host | FileSystem.FileSystem>();
+      const http = yield* Http;
+      const store = yield* HubStore;
+      const secrets = yield* hubSecrets((yield* Locations).home);
+      const context = yield* Effect.context<Http | HubStore>();
       const tunnels = yield* Semaphore.make(1);
       const notify = yield* webhook;
 
-      const resumed = yield* fs.readFileString(file).pipe(
-        Effect.map((text) => restore(text, Date.now(), HISTORY_LIMIT)),
-        Effect.orElseSucceed(() => Option.none())
+      const resumed = Option.flatMap(yield* store.get("hub"), (text) =>
+        restore(text, Date.now(), HISTORY_LIMIT)
       );
 
       let history: History | undefined =
@@ -460,7 +454,7 @@ export const hub = Command.make(
 
       const send = (url: URL, notice: Notice) =>
         Effect.gen(function* () {
-          const sent = yield* computer.post(
+          const sent = yield* http.post(
             url.href,
             webhookBody(url, sentence(notice)),
             10_000
@@ -496,18 +490,12 @@ export const hub = Command.make(
           };
 
           ({ history, watch } = saved);
-          yield* fs
-            .makeDirectory(path.dirname(file), { recursive: true })
-            .pipe(
-              Effect.andThen(
-                fs.writeFileString(
-                  `${file}.tmp`,
-                  serialize(saved, DateTime.formatIso(yield* DateTime.now))
-                )
-              ),
-              Effect.andThen(fs.rename(`${file}.tmp`, file)),
-              Effect.ignore
-            );
+          yield* store
+            .put(
+              "hub",
+              serialize(saved, DateTime.formatIso(yield* DateTime.now))
+            )
+            .pipe(Effect.ignore);
 
           if (Option.isSome(notify)) {
             yield* Effect.forkScoped(
@@ -549,7 +537,7 @@ export const hub = Command.make(
         const body =
           limit === undefined ? Promise.resolve("") : readBody(req, limit);
 
-        const state = current(latest, home);
+        const state = current(latest);
 
         const replied = Effect.gen(function* () {
           const [text, snapshot] = yield* Effect.all(
@@ -580,7 +568,6 @@ export const hub = Command.make(
 
           return yield* answer(routed, {
             secrets,
-            home,
             spokePort,
             t3Port,
             tunnels,

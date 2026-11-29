@@ -166,7 +166,7 @@ const machinesJson = async (
   ...args: string[]
 ) => {
   const r = await devbox({ HOME: m.home }, ["machines", "--json", ...args], {
-    host: m.host,
+    machine: m,
   });
 
   expect(r.code).toBe(0);
@@ -432,7 +432,7 @@ describe("devbox machines --json", () => {
   test("a Tailscale that fails counts as no Tailscale, and the table says so on stderr", async () => {
     const m = computer();
     m.binaries.add("tailscale");
-    const r = await devbox({ HOME: m.home }, ["machines"], { host: m.host });
+    const r = await devbox({ HOME: m.home }, ["machines"], { machine: m });
     expect(r.code).toBe(0);
     expect(r.out).toBe("");
     expect(r.err).toContain("Tailscale did not answer");

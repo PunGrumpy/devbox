@@ -76,7 +76,7 @@ const machine = () => {
 
   const run = async () =>
     await runWith(
-      m.host,
+      m,
       linkInstructions(
         { data: absolutePath(m.home), baseDir: absolutePath(baseDir) },
         m.home,

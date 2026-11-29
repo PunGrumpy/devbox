@@ -425,14 +425,14 @@ const startHub = async () => {
     { HOME: m.home },
     ["hub", "--port", String(port), "--ui", empty],
     {
-      host: m.host,
+      machine: m,
     }
   );
 
   await untilListening(hub);
 
   const issued = await devbox({ HOME: m.home }, ["hub", "token"], {
-    host: m.host,
+    machine: m,
   });
 
   return { hub, port, token: issued.out.trim() };

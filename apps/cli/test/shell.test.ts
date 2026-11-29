@@ -24,8 +24,7 @@ const passwd = (shell: string) => (argv: readonly string[]) => {
   }
 };
 
-const setup = async (m: FakeMachine) =>
-  await runWith(m.host, setupShell(m.home));
+const setup = async (m: FakeMachine) => await runWith(m, setupShell(m.home));
 
 describe("setupShell", () => {
   test("links the zsh and Starship files, then changes nothing", async () => {

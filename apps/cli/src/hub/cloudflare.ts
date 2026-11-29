@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from "effect";
 
-import { Host } from "../machine/host.ts";
+import { Http } from "../machine/http.ts";
 import { CloudflareFailed, saveCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareAccount } from "./cloudflare-auth.ts";
 import { CloudflareRefused } from "./cloudflare-refused.ts";
@@ -54,11 +54,11 @@ const urlOf = ({ path, query = {} }: CloudflareRequest) => {
  */
 export const call = (bearer: string, request: CloudflareRequest) =>
   Effect.gen(function* () {
-    const host = yield* Host;
+    const http = yield* Http;
     const { method } = request;
     const authorization = `Bearer ${bearer}`;
 
-    const answered = yield* host.request(
+    const answered = yield* http.request(
       urlOf(request),
       request.body === undefined
         ? { method, headers: { authorization } }
@@ -408,7 +408,6 @@ export const placeOf = (
  * come here.
  */
 export const saveToken = (
-  home: string,
   token: string,
   wanted: {
     readonly account: Option.Option<string>;
@@ -435,7 +434,7 @@ export const saveToken = (
       ...place,
     };
 
-    yield* saveCloudflare(home, account);
+    yield* saveCloudflare(account);
 
     return account;
   });

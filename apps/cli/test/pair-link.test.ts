@@ -86,7 +86,7 @@ describe("devbox pair", () => {
       { HOME: m.home },
       ["pair", "--json", "--label", "laptop"],
       {
-        host: m.host,
+        machine: m,
       }
     );
 
@@ -113,7 +113,7 @@ describe("devbox pair", () => {
     const m = boxWith(MACHINE_WITHOUT_URL);
 
     const r = await devbox({ HOME: m.home }, ["pair", "--json"], {
-      host: m.host,
+      machine: m,
     });
 
     expect(readJson(PairJsonSchema, r.out).url).toBe(
@@ -128,7 +128,7 @@ describe("devbox pair", () => {
     );
 
     const r = await devbox({ HOME: m.home }, ["pair", "--json"], {
-      host: m.host,
+      machine: m,
     });
 
     expect(readJson(PairJsonSchema, r.out).url).toBe(
@@ -144,7 +144,7 @@ describe("devbox pair", () => {
     );
 
     const r = await devbox({ HOME: m.home }, ["pair", "--json"], {
-      host: m.host,
+      machine: m,
     });
 
     expect(readJson(PairJsonSchema, r.out).url).toBe(
@@ -163,7 +163,7 @@ describe("devbox pair", () => {
       { HOME: m.home },
       ["pair", "--json", "--url", "https://t.example.com"],
       {
-        host: m.host,
+        machine: m,
       }
     );
 
@@ -181,7 +181,7 @@ describe("devbox pair", () => {
       { HOME: m.home },
       ["pair", "--json", "--url", "https://t.example.com"],
       {
-        host: m.host,
+        machine: m,
       }
     );
 
@@ -195,7 +195,7 @@ describe("devbox pair", () => {
       { HOME: m.home },
       ["pair", "--url", "https://t.example.com/"],
       {
-        host: m.host,
+        machine: m,
       }
     );
 
@@ -210,7 +210,7 @@ describe("devbox pair", () => {
       const m = boxWith(MACHINE);
 
       const r = await devbox({ HOME: m.home }, ["pair", "--url", url], {
-        host: m.host,
+        machine: m,
       });
 
       expect(r.code).toBe(2);
@@ -243,7 +243,7 @@ describe("devbox pair", () => {
     const m = boxWith(MACHINE_WITHOUT_URL, tailscale);
 
     const r = await devbox({ HOME: m.home }, ["pair", "--json"], {
-      host: m.host,
+      machine: m,
     });
 
     expect(r.code).toBe(0);
@@ -256,7 +256,7 @@ describe("devbox pair", () => {
     const fresh = makeMachine();
 
     const missing = await devbox({ HOME: fresh.home }, ["pair", "--json"], {
-      host: fresh.host,
+      machine: fresh,
     });
 
     expect(missing.code).toBe(1);
@@ -267,7 +267,7 @@ describe("devbox pair", () => {
     m.respond = () => ({ code: 1, stdout: "", stderr: "no server is running" });
 
     const noToken = await devbox({ HOME: m.home }, ["pair", "--json"], {
-      host: m.host,
+      machine: m,
     });
 
     expect(noToken.code).toBe(1);
@@ -313,7 +313,7 @@ describe("devbox link", () => {
       { HOME: m.home },
       ["link", "--access", "read-only", "a", "b"],
       {
-        host: m.host,
+        machine: m,
       }
     );
 
@@ -378,7 +378,7 @@ describe("devbox link", () => {
   ])("refuses %s and links nothing", async (_, stdout) => {
     const m = makeMachine();
     sshAnswers(m, () => stdout);
-    const r = await devbox({ HOME: m.home }, ["link", "a"], { host: m.host });
+    const r = await devbox({ HOME: m.home }, ["link", "a"], { machine: m });
     expect(r.code).toBe(1);
     expect(r.err).toContain(
       "devbox pair printed something other than {url, token}"
@@ -393,7 +393,7 @@ describe("devbox link", () => {
     );
 
     const r = await devbox({ HOME: m.home }, ["link", "--app", "a"], {
-      host: m.host,
+      machine: m,
     });
 
     expect(r.code).toBe(0);
@@ -417,7 +417,7 @@ describe("devbox link", () => {
     );
 
     const r = await devbox({ HOME: m.home }, ["link", "--app", "a"], {
-      host: m.host,
+      machine: m,
     });
 
     expect(r.code).toBe(0);

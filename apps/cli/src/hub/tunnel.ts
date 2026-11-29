@@ -1,8 +1,6 @@
-import path from "node:path";
+import { Effect, Option, Schema } from "effect";
 
-import { Effect, FileSystem, Option, Schema } from "effect";
-
-import type { Host } from "../machine/host.ts";
+import type { Http } from "../machine/http.ts";
 import type { Fields } from "../spoke/signed.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareAccount } from "./cloudflare-auth.ts";
@@ -12,6 +10,7 @@ import { json, refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
 import { origin } from "./machines.ts";
 import type { Machine } from "./machines.ts";
+import { HubStore } from "./store.ts";
 
 /**
  * The machine name in lower case, with anything outside a-z and 0-9 turned into a dash, one for
@@ -64,38 +63,26 @@ const Tunnels = Schema.fromJsonString(Schema.Record(Schema.String, Made));
 
 export type Tunnels = Readonly<Record<string, Made>>;
 
-export const tunnelsFile = (home: string) =>
-  path.join(home, ".local", "state", "devbox", "tunnels.json");
-
 /** What the hub made, by machine name. A file that does not parse holds nothing. */
-export const loadTunnels = (home: string) =>
+export const loadTunnels = Effect.gen(function* () {
+  const text = yield* (yield* HubStore).get("tunnels");
+
+  const tunnels: Tunnels = Option.getOrElse(
+    Option.flatMap(text, (t) => Schema.decodeUnknownOption(Tunnels)(t)),
+    () => ({})
+  );
+
+  return tunnels;
+});
+
+const remember = (name: string, made: Made | undefined) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
-    const text = yield* fs
-      .readFileString(tunnelsFile(home))
-      .pipe(Effect.option);
-
-    const tunnels: Tunnels = Option.getOrElse(
-      Option.flatMap(text, (t) => Schema.decodeUnknownOption(Tunnels)(t)),
-      () => ({})
-    );
-
-    return tunnels;
-  });
-
-const remember = (home: string, name: string, made: Made | undefined) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const file = tunnelsFile(home);
-    const { [name]: _, ...others } = yield* loadTunnels(home);
+    const { [name]: _, ...others } = yield* loadTunnels;
     const next = made === undefined ? others : { ...others, [name]: made };
-    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-    yield* fs.writeFileString(
-      `${file}.tmp`,
+    yield* (yield* HubStore).put(
+      "tunnels",
       `${JSON.stringify(next, null, 2)}\n`
     );
-    yield* fs.rename(`${file}.tmp`, file);
   }).pipe(Effect.orDie);
 
 /** The tunnel's address for the snapshot, once it answers. */
@@ -135,19 +122,18 @@ const at =
 
 /** What a tunnel job needs: the machine, a way to Cloudflare, and a way to its spoke. */
 export interface TunnelJob {
-  readonly home: string;
   readonly machine: Pick<Machine, "name" | "tailscale">;
   /** The names of the hub's other machines, none of which may make the same hostname. */
   readonly others: readonly string[];
   readonly t3Port: number;
   readonly cloudflare: (
     account: CloudflareAccount
-  ) => Effect.Effect<CloudflareApi, StepFailed, FileSystem.FileSystem>;
+  ) => Effect.Effect<CloudflareApi, StepFailed, HubStore>;
   /** Sends a signed request to the machine's spoke, true when it took it. */
   readonly tell: (
     action: "tunnel" | "untunnel",
     fields: Fields
-  ) => Effect.Effect<boolean, never, Host>;
+  ) => Effect.Effect<boolean, never, Http>;
 }
 
 export const NO_LOGIN = refuse(
@@ -185,9 +171,9 @@ const ours = (record: DnsRecord, targets: readonly string[]) =>
  */
 export const publish = (job: TunnelJob) =>
   Effect.gen(function* () {
-    const { home, machine } = job;
+    const { machine } = job;
     const { name } = machine;
-    const saved = yield* loadCloudflare(home);
+    const saved = yield* loadCloudflare;
 
     if (Option.isNone(saved)) {
       return NO_LOGIN;
@@ -211,7 +197,7 @@ export const publish = (job: TunnelJob) =>
     }
 
     const hostname = hostnameOf(name, account.zone);
-    const tunnels = yield* loadTunnels(home);
+    const tunnels = yield* loadTunnels;
 
     const sharing = [
       ...Object.keys(tunnels).filter(
@@ -267,7 +253,7 @@ export const publish = (job: TunnelJob) =>
       return foreign(hostname);
     }
 
-    yield* remember(home, name, made);
+    yield* remember(name, made);
 
     const rule: NewRule = {
       ref: ruleRef(name),
@@ -338,7 +324,7 @@ export const publish = (job: TunnelJob) =>
       });
     }
 
-    yield* remember(home, name, { ...made, published: true });
+    yield* remember(name, { ...made, published: true });
 
     return json(202, { url });
   }).pipe(
@@ -353,9 +339,9 @@ export const publish = (job: TunnelJob) =>
  */
 export const unpublish = (job: TunnelJob) =>
   Effect.gen(function* () {
-    const { home, machine } = job;
+    const { machine } = job;
     const { name } = machine;
-    const saved = yield* loadCloudflare(home);
+    const saved = yield* loadCloudflare;
 
     if (Option.isNone(saved)) {
       return NO_LOGIN;
@@ -368,7 +354,7 @@ export const unpublish = (job: TunnelJob) =>
       );
     }
 
-    const tunnels = yield* loadTunnels(home);
+    const tunnels = yield* loadTunnels;
     const before = Object.hasOwn(tunnels, name) ? tunnels[name] : undefined;
     const account = saved.value;
     const accountId = before?.accountId ?? account.accountId;
@@ -384,7 +370,7 @@ export const unpublish = (job: TunnelJob) =>
     }
 
     if (before !== undefined) {
-      yield* remember(home, name, { ...before, published: false });
+      yield* remember(name, { ...before, published: false });
     }
 
     const named = tunnelsNamed(
@@ -433,7 +419,7 @@ export const unpublish = (job: TunnelJob) =>
         );
       })
     );
-    yield* remember(home, name, undefined);
+    yield* remember(name, undefined);
 
     return {
       status: 204,

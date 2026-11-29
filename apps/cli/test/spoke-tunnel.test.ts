@@ -89,7 +89,7 @@ const setUpMachine = async () => {
 
 const up = async (m: Machine, ...args: readonly string[]) =>
   await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    host: m.host,
+    machine: m,
   });
 
 const running = async (m: Machine) => {
@@ -99,7 +99,7 @@ const running = async (m: Machine) => {
     { HOME: m.home },
     ["spoke", "--port", String(port), "--trust", KEY],
     {
-      host: m.host,
+      machine: m,
     }
   );
 
