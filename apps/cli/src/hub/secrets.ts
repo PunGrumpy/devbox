@@ -143,7 +143,7 @@ export const keyCommand = Command.make("key", {}, () =>
   })
 ).pipe(
   Command.withDescription(
-    "Print the hub's public key, which `devbox up --spoke --trust <key>` on a machine trusts"
+    "Print the hub's public key, which `devbox up --spoke --trust=<key>` on a machine trusts"
   )
 );
 

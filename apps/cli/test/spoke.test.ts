@@ -187,7 +187,7 @@ const kindOf = async (m: ReturnType<typeof makeMachine>) => {
 
 const startSpokeFixture = async () => {
   const m = setUpMachine();
-  const { spoke, base } = await running(m, "--trust", KEY);
+  const { spoke, base } = await running(m, `--trust=${KEY}`);
 
   return { m, spoke, base };
 };
@@ -411,8 +411,8 @@ test("a request signed for one spoke is refused by another that trusts the same 
   const [one, two] = [setUpMachine(), setUpMachine()];
 
   const [first, second] = await Promise.all([
-    running(one, "--trust", KEY),
-    running(two, "--trust", KEY),
+    running(one, `--trust=${KEY}`),
+    running(two, `--trust=${KEY}`),
   ]);
 
   try {
@@ -441,7 +441,7 @@ describe("what a spoke says it is", () => {
 
 test("a machine devbox up has not recorded refuses an update it cannot run", async () => {
   const m = setUpMachine({ recorded: false });
-  const { spoke, base } = await running(m, "--trust", KEY);
+  const { spoke, base } = await running(m, `--trust=${KEY}`);
 
   try {
     const response = await post(base);
@@ -488,7 +488,7 @@ test("a pairing request devbox pair cannot answer is refused, and says nothing o
           stderr: `t3 pair printed no token ${PAIRING_TOKEN}`,
         }
       : undefined;
-  const { spoke, base } = await running(m, "--trust", KEY);
+  const { spoke, base } = await running(m, `--trust=${KEY}`);
 
   try {
     const response = await post(
