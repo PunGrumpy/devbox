@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { Schema } from "effect";
@@ -22,6 +28,33 @@ const up = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
   await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
     machine: m,
   });
+
+const HUB = "https://hub.example.com";
+const CODE = "made-up-join-code-4711";
+const JOIN_TOKEN = "made-up-join-token-0123456789";
+
+const joinFile = (m: ReturnType<typeof makeMachine>) =>
+  path.join(m.home, ".config/devbox/hub-join");
+
+const hubThatTakes = (m: ReturnType<typeof makeMachine>) => {
+  let spent = false;
+  m.answer = (url, request) => {
+    if (url !== `${HUB}/api/enroll/take` || request.method !== "POST") {
+      return;
+    }
+
+    if (spent || request.body !== JSON.stringify({ code: CODE })) {
+      return { status: 403, body: '{"error":"spent"}' };
+    }
+
+    spent = true;
+
+    return {
+      status: 200,
+      body: JSON.stringify({ name: "edge-7", token: JOIN_TOKEN }),
+    };
+  };
+};
 
 const unitPath = (m: ReturnType<typeof makeMachine>) =>
   path.join(m.home, ".config/systemd/user/devbox-spoke.service");
@@ -155,5 +188,113 @@ describe("devbox up --spoke", () => {
     const r = await up(makeMachine(), "--spoke");
     expect(r.code).toBe(0);
     expect(r.err).toContain("no systemd here, run `devbox spoke` yourself");
+  });
+
+  test("--join trades the code for a join token only its owner can read, and says neither", async () => {
+    const m = makeMachine({ userBus: true });
+    hubThatTakes(m);
+
+    const r = await up(
+      m,
+      "--spoke",
+      `--trust=${KEY_A}`,
+      "--hub-url",
+      `${HUB}/`,
+      "--join",
+      CODE
+    );
+
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(`joined the hub at ${HUB} as edge-7`);
+    expect(readFileSync(joinFile(m), "utf-8")).toBe(JOIN_TOKEN);
+    expect(statSync(joinFile(m)).mode & 0o777).toBe(0o600);
+
+    const unit = readFileSync(unitPath(m), "utf-8");
+    expect(unit).toContain(
+      `spoke --host 127.0.0.1 --port 3782 --trust=${KEY_A} --hub-url ${HUB} --t3 ${m.home}/.local/bin/t3 --t3-port 3773\n`
+    );
+
+    for (const said of [r.out, r.err, unit, JSON.stringify(recorded(m))]) {
+      expect(said).not.toContain(JOIN_TOKEN);
+      expect(said).not.toContain(CODE);
+    }
+  });
+
+  test("the recorded flags carry --hub-url and not --join, so an update runs again cleanly", async () => {
+    const m = makeMachine({ userBus: true });
+    hubThatTakes(m);
+    await up(
+      m,
+      "--spoke",
+      `--trust=${KEY_A}`,
+      "--hub-url",
+      HUB,
+      "--join",
+      CODE
+    );
+
+    expect(recorded(m)).toContain("--hub-url");
+    expect(recorded(m)).toContain(HUB);
+    expect(recorded(m)).not.toContain("--join");
+
+    const again = await up(m, ...recorded(m));
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("No changes.");
+    expect(m.requests).toHaveLength(1);
+  });
+
+  test("a code the hub refuses fails before anything changes, and saves nothing", async () => {
+    const m = makeMachine({ userBus: true });
+    hubThatTakes(m);
+
+    const r = await up(
+      m,
+      "--spoke",
+      "--hub-url",
+      HUB,
+      "--join",
+      "made-up-wrong-code"
+    );
+
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain("refused the code");
+    expect(r.err).not.toContain("made-up-wrong-code");
+    expect(existsSync(joinFile(m))).toBe(false);
+    expect(existsSync(unitPath(m))).toBe(false);
+  });
+
+  test("--hub-url with no join token saved and no --join says how to join", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, "--spoke", "--hub-url", HUB);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain("needs this machine's join token");
+    expect(r.err).toContain("--join");
+    expect(existsSync(unitPath(m))).toBe(false);
+  });
+
+  test("--hub-url reuses a join token saved before", async () => {
+    const m = makeMachine({ userBus: true });
+    mkdirSync(path.dirname(joinFile(m)), { recursive: true });
+    writeFileSync(joinFile(m), JOIN_TOKEN, { mode: 0o600 });
+    const r = await up(m, "--spoke", "--hub-url", HUB);
+    expect(r.code).toBe(0);
+    expect(m.requests).toEqual([]);
+  });
+
+  test("--hub-url needs --spoke, --join needs --hub-url, and the hub is https", async () => {
+    const m = makeMachine({ userBus: true });
+
+    const noSpoke = await up(m, "--hub-url", HUB);
+    expect(noSpoke.code).toBe(2);
+    expect(noSpoke.err).toContain("--hub-url needs --spoke");
+
+    const noHub = await up(m, "--spoke", "--join", CODE);
+    expect(noHub.code).toBe(2);
+    expect(noHub.err).toContain("--join needs --hub-url");
+
+    const plain = await up(m, "--spoke", "--hub-url", "http://hub.example.com");
+    expect(plain.code).not.toBe(0);
+    expect(plain.err).toContain("expected an https origin");
+    expect(m.requests).toEqual([]);
   });
 });

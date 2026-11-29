@@ -5,8 +5,15 @@ import { Effect, Exit, FileSystem, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
 import { header, listen, readBody } from "../hub/listen.ts";
-import { BARE_METAL, origin } from "../hub/machines.ts";
-import { BindHost, machineFile, pathsOf, Port } from "../machine/config.ts";
+import { BARE_METAL, origin, snapshotFlags } from "../hub/machines.ts";
+import type { Down, Up } from "../hub/wire.ts";
+import {
+  BindHost,
+  hubUrlFlag,
+  machineFile,
+  pathsOf,
+  Port,
+} from "../machine/config.ts";
 import { Host } from "../machine/host.ts";
 import { Pairing, pairingUrl } from "../machine/pair.ts";
 import {
@@ -17,6 +24,8 @@ import {
 } from "../machine/tunnel.ts";
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
+import { dial, writeSecret } from "./dial.ts";
+import { reportHere } from "./report.ts";
 import {
   fingerprint,
   handOut,
@@ -98,21 +107,7 @@ type Action = (
 ) => Effect.Effect<Reply, never, FileSystem.FileSystem>;
 
 const saveToken = (home: string, token: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const file = tunnelTokenFile(home);
-    const temp = `${file}.${newNonce()}`;
-    yield* fs.makeDirectory(path.dirname(file), {
-      recursive: true,
-      mode: 0o700,
-    });
-    yield* fs.writeFileString(temp, token, { flag: "wx", mode: 0o600 }).pipe(
-      Effect.andThen(fs.rename(temp, file)),
-      Effect.tapError(() =>
-        fs.remove(temp, { force: true }).pipe(Effect.ignore)
-      )
-    );
-  }).pipe(Effect.option);
+  writeSecret(tunnelTokenFile(home), token).pipe(Effect.option);
 
 const removeToken = (home: string) =>
   Effect.gen(function* () {
@@ -164,8 +159,13 @@ export const spoke = Command.make(
       Flag.withSchema(PublicKey),
       Flag.atLeast(0)
     ),
+    hubUrl: hubUrlFlag(
+      "the hub to report to, over one socket, with the join token `devbox up --join` saved"
+    ),
+    t3: snapshotFlags.t3,
+    t3Port: snapshotFlags.t3Port,
   },
-  ({ host, port, trust }) =>
+  ({ host, port, trust, hubUrl, t3, t3Port }) =>
     Effect.gen(function* () {
       const out = yield* Output;
       const computer = yield* Host;
@@ -308,6 +308,39 @@ export const spoke = Command.make(
         ["untunnel", untunnel],
       ]);
 
+      const challenge = Effect.sync(() => {
+        const nonce = newNonce();
+        challenges = handOut(challenges, nonce, Date.now());
+
+        return nonce;
+      });
+
+      const take = (signed: {
+        readonly body: string;
+        readonly key: string | undefined;
+        readonly signature: string | undefined;
+      }) =>
+        Effect.gen(function* () {
+          if (Buffer.byteLength(signed.body) > MAX_BODY_BYTES) {
+            return refuse(413, "a signed request is not that long");
+          }
+
+          const verdict = verifyRequest(signed, trust, Date.now(), challenges);
+
+          if (!verdict.ok) {
+            return refuse(403, verdict.why);
+          }
+
+          ({ challenges } = verdict);
+          const action = actions.get(verdict.do);
+
+          if (action === undefined) {
+            return refuse(400, "this spoke does not do that");
+          }
+
+          return yield* action(verdict.fields);
+        });
+
       const answer = (req: http.IncomingMessage) =>
         Effect.gen(function* () {
           const { pathname } = new URL(req.url ?? "/", "http://spoke");
@@ -327,10 +360,7 @@ export const spoke = Command.make(
               return refuse(405, "use GET");
             }
 
-            const nonce = newNonce();
-            challenges = handOut(challenges, nonce, Date.now());
-
-            return reply(200, { nonce });
+            return reply(200, { nonce: yield* challenge });
           }
 
           if (pathname !== "/api/do") {
@@ -349,30 +379,28 @@ export const spoke = Command.make(
             return refuse(413, "a signed request is not that long");
           }
 
-          const verdict = verifyRequest(
-            {
-              body,
-              key: header(req, KEY_HEADER),
-              signature: header(req, SIGNATURE_HEADER),
-            },
-            trust,
-            Date.now(),
-            challenges
-          );
-
-          if (!verdict.ok) {
-            return refuse(403, verdict.why);
-          }
-
-          ({ challenges } = verdict);
-          const action = actions.get(verdict.do);
-
-          if (action === undefined) {
-            return refuse(400, "this spoke does not do that");
-          }
-
-          return yield* action(verdict.fields);
+          return yield* take({
+            body,
+            key: header(req, KEY_HEADER),
+            signature: header(req, SIGNATURE_HEADER),
+          });
         });
+
+      const answerDown = (down: Down) =>
+        down.ask === "challenge"
+          ? Effect.map(
+              challenge,
+              (nonce) => ({ nonce, id: down.id }) satisfies Up
+            )
+          : Effect.map(
+              take(down),
+              ({ status, body }) =>
+                ({
+                  status,
+                  id: down.id,
+                  body: JSON.stringify(body),
+                }) satisfies Up
+            );
 
       const respond = (
         res: http.ServerResponse,
@@ -410,6 +438,24 @@ export const spoke = Command.make(
       yield* out.log(
         `spoke: ${origin(host, port)}/api/spoke, taking requests from ${trusts.length} hub key${trusts.length === 1 ? "" : "s"}`
       );
+
+      if (Option.isSome(hubUrl)) {
+        yield* Effect.forkScoped(
+          dial({
+            home,
+            hub: hubUrl.value,
+            report: reportHere({
+              kind,
+              trusts,
+              home,
+              t3Port,
+              t3,
+              t3Host: host,
+            }),
+            answer: answerDown,
+          })
+        );
+      }
 
       return yield* Effect.never;
     }).pipe(Effect.scoped)

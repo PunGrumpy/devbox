@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option } from "effect";
+import { Context, Effect, Layer, Option, Schema } from "effect";
 
 export interface Fetched {
   readonly body: string;
@@ -16,6 +16,30 @@ export interface Answer {
   readonly status: number;
   readonly body: string;
 }
+
+/** How a WebSocket ended: refused with an HTTP status, never opened, or closed after it opened. */
+export type Ended =
+  | { readonly kind: "refused"; readonly status: number }
+  | { readonly kind: "unreachable" }
+  | { readonly kind: "closed"; readonly code: number; readonly reason: string };
+
+/** What a WebSocket tells whoever dialed it. `ended` comes once, last. */
+export interface Listener {
+  readonly opened: () => void;
+  readonly frame: (text: string) => void;
+  readonly ended: (end: Ended) => void;
+}
+
+export interface Line {
+  readonly send: (text: string) => void;
+  readonly close: () => void;
+}
+
+const OPEN_MS = 15_000;
+
+const textOf = Schema.decodeUnknownOption(Schema.String);
+
+const REFUSED = /Expected 101 status code: (?<status>\d{3})/u;
 
 const MAX_ANSWER_BYTES = 1024 * 1024;
 
@@ -79,6 +103,12 @@ export class Http extends Context.Service<
       request: Request,
       timeoutMs: number
     ) => Effect.Effect<Option.Option<Answer>>;
+    /** Opens a WebSocket, which tells `listener` what happens to it until it ends. */
+    readonly dial: (
+      url: string,
+      headers: Readonly<Record<string, string>>,
+      listener: Listener
+    ) => Effect.Effect<Line>;
   }
 >()("devbox/machine/Http") {
   static readonly layer = Layer.succeed(Http, {
@@ -146,6 +176,61 @@ export class Http extends Context.Service<
         } catch {
           return Option.none();
         }
+      }),
+    dial: (url, headers, listener) =>
+      Effect.sync(() => {
+        const socket = new WebSocket(url, { headers });
+        let opened = false;
+        let status: number | undefined;
+        let ended = false;
+
+        const timer = setTimeout(() => {
+          socket.close();
+        }, OPEN_MS);
+
+        socket.addEventListener("open", () => {
+          opened = true;
+          clearTimeout(timer);
+          listener.opened();
+        });
+        socket.addEventListener("message", (event) => {
+          Option.map(textOf(event.data), listener.frame);
+        });
+        socket.addEventListener("error", (event) => {
+          const refused = REFUSED.exec(event.message)?.groups?.status;
+          status = refused === undefined ? status : Number(refused);
+        });
+        socket.addEventListener("close", (event) => {
+          clearTimeout(timer);
+
+          if (ended) {
+            return;
+          }
+
+          ended = true;
+
+          if (opened) {
+            listener.ended({
+              kind: "closed",
+              code: event.code,
+              reason: event.reason,
+            });
+          } else if (status === undefined) {
+            listener.ended({ kind: "unreachable" });
+          } else {
+            listener.ended({ kind: "refused", status });
+          }
+        });
+
+        return {
+          send: (text) => {
+            socket.send(text);
+          },
+          close: () => {
+            clearTimeout(timer);
+            socket.close();
+          },
+        } satisfies Line;
       }),
   });
 }

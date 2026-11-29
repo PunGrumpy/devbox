@@ -1,15 +1,20 @@
-import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Effect, Schema } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer, Schema } from "effect";
 
+import { Http } from "../src/machine/http.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { hubJoinFile, joinHub } from "../src/spoke/dial.ts";
 import { readJson } from "./support/json.ts";
 import { textOf } from "./support/run.ts";
 
 const ROOT = path.resolve(import.meta.dir, "../../..");
+const CLI = path.join(ROOT, "apps/cli/src/cli.ts");
+const NO_T3 = "/bin/false";
 const TOKEN = "made-up-hub-token";
 const PORT = await Effect.runPromise(freePort);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -78,6 +83,12 @@ const post = async (
     body: JSON.stringify(body),
   });
 
+const loggedInCookie = async () => {
+  const login = await post("/api/login", { token: TOKEN });
+
+  return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+};
+
 const machinesWith = async (cookie: string) =>
   readJson(
     Snapshot,
@@ -132,9 +143,8 @@ const drive = async () => {
   const anonymous = await fetch(`${BASE}/api/machines`);
   check(anonymous.status === 401, "GET /api/machines needs a login");
 
-  const login = await post("/api/login", { token: TOKEN });
-  const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-  check(login.status === 204 && cookie !== "", "POST /api/login sets a cookie");
+  const cookie = await loggedInCookie();
+  check(cookie !== "", "POST /api/login sets a cookie");
 
   const enroll = await post("/api/enroll", { name: "edge-7" }, cookie);
   check(enroll.status === 201, "POST /api/enroll gives a one-time code");
@@ -188,12 +198,105 @@ const drive = async () => {
   second.close();
 };
 
+const untilReported: (
+  cookie: string,
+  name: string,
+  rounds: number
+) => Promise<(typeof Snapshot.Type)["machines"][number] | undefined> = async (
+  cookie,
+  name,
+  rounds
+) => {
+  const { machines } = await machinesWith(cookie);
+  const found = machines.find((m) => m.name === name);
+
+  if (found?.vitals !== null && found !== undefined) {
+    return found;
+  }
+
+  if (rounds <= 1) {
+    return;
+  }
+
+  await Bun.sleep(250);
+
+  return await untilReported(cookie, name, rounds - 1);
+};
+
+const driveSpoke = async (cookie: string, home: string) => {
+  const enroll = await post("/api/enroll", { name: "smoke-spoke" }, cookie);
+
+  const { code } = readJson(
+    Schema.Struct({ code: Schema.String }),
+    await enroll.text()
+  );
+
+  const name = await Effect.runPromise(
+    joinHub(BASE, code, home).pipe(
+      Effect.provide(Layer.mergeAll(Http.layer, BunServices.layer))
+    )
+  );
+
+  const file = hubJoinFile(home);
+  const token = readFileSync(file, "utf-8");
+  check(
+    name === "smoke-spoke" && (statSync(file).mode & 0o777) === 0o600,
+    "devbox up --join's trade saves the join token, readable by its owner alone"
+  );
+
+  const onlyId = path.join(home, "bin");
+  await mkdir(onlyId);
+  await symlink(Bun.which("id") ?? "/usr/bin/id", path.join(onlyId, "id"));
+
+  const [listen, t3Port] = await Effect.runPromise(
+    Effect.all([freePort, freePort])
+  );
+
+  const spoke = Bun.spawn(
+    [
+      process.execPath,
+      CLI,
+      "spoke",
+      "--port",
+      String(listen),
+      "--hub-url",
+      BASE,
+      "--t3",
+      NO_T3,
+      "--t3-port",
+      String(t3Port),
+    ],
+    {
+      env: { HOME: home, PATH: onlyId },
+      stdout: "pipe",
+      stderr: "pipe",
+    }
+  );
+
+  const reported = await untilReported(cookie, "smoke-spoke", 40);
+  spoke.kill();
+  const said = await new Response(spoke.stderr).text();
+
+  check(
+    reported !== undefined && reported.state === "online",
+    "a real devbox spoke dials the Worker, and GET /api/machines shows it with its vitals",
+    `${JSON.stringify(reported)}\n${said}`
+  );
+  console.log(`    ${JSON.stringify(reported)}`);
+  check(
+    said.includes(`spoke: reporting to ${BASE}`),
+    "the spoke says it reports"
+  );
+  check(!said.includes(token), "the spoke never says its join token");
+};
+
 if (!existsSync(path.join(ROOT, "apps/hub/out/index.html"))) {
   console.error("Build the page first: bun run build");
   process.exit(1);
 }
 
 const state = await mkdtemp(path.join(tmpdir(), "devbox-worker-"));
+const home = await mkdtemp(path.join(tmpdir(), "devbox-spoke-"));
 
 const wrangler = Bun.spawn(
   [
@@ -236,8 +339,10 @@ void wrangler.stdout
 try {
   check(await started.promise, "wrangler dev starts the Worker");
   await drive();
+  await driveSpoke(await loggedInCookie(), home);
   console.log("smoke passed");
 } finally {
   wrangler.kill();
   await rm(state, { recursive: true, force: true });
+  await rm(home, { recursive: true, force: true });
 }

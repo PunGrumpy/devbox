@@ -34,6 +34,24 @@ export const originFlag = (name: string, description: string) =>
     Flag.optional
   );
 
+/** A hub's origin: https, or plain http on this machine's loopback alone. */
+export const HubUrl = Schema.String.pipe(
+  Schema.check(
+    Schema.isPattern(
+      /^(?:https:\/\/[^/\s?#@:]+(?::\d+)?|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?)\/?$/u,
+      { message: "expected an https origin such as https://hub.example.com" }
+    )
+  )
+);
+
+export const hubUrlFlag = (description: string) =>
+  Flag.String("hub-url").pipe(
+    Flag.withDescription(description),
+    Flag.withSchema(HubUrl),
+    Flag.map((url) => url.replace(/\/$/u, "")),
+    Flag.optional
+  );
+
 export const BindHost = Schema.String.pipe(
   Schema.check(
     Schema.isPattern(/^[A-Za-z0-9._:-]+$/u, {
@@ -139,6 +157,15 @@ export const upFlags = {
     ),
     Flag.withDefault(false)
   ),
+  hubUrl: hubUrlFlag(
+    "with --spoke, the hub on Cloudflare this machine reports to over one socket"
+  ),
+  join: Flag.String("join").pipe(
+    Flag.withDescription(
+      "with --hub-url, a one-time code from the hub's page, traded once for this machine's join token"
+    ),
+    Flag.optional
+  ),
   trust: Flag.String("trust").pipe(
     Flag.withDescription(
       "with --spoke, a hub key (`devbox hub key` prints it) whose hub may update T3 Code here (repeatable)"
@@ -187,6 +214,8 @@ export type MachineConfig = ServeConfig & {
   readonly spoke: boolean;
   /** Hub keys the spoke takes updates from. */
   readonly trust: readonly string[];
+  /** The hub the spoke reports to over its socket. */
+  readonly hubUrl: Option.Option<string>;
   /** Keep `cloudflared-t3.service` running. */
   readonly tunnel: boolean;
 };
@@ -209,6 +238,8 @@ type UpFlags = ServeFlags & {
   readonly hub: boolean;
   readonly spoke: boolean;
   readonly trust: readonly string[];
+  readonly hubUrl: Option.Option<string>;
+  readonly join: Option.Option<string>;
   readonly tunnel: boolean;
 };
 
@@ -247,6 +278,20 @@ export const machineConfig = (
       });
     }
 
+    if (Option.isSome(flags.hubUrl) && !flags.spoke) {
+      return yield* new UsageError({
+        message: "--hub-url needs --spoke",
+        hint: "the spoke is what reports to the hub",
+      });
+    }
+
+    if (Option.isSome(flags.join) && Option.isNone(flags.hubUrl)) {
+      return yield* new UsageError({
+        message: "--join needs --hub-url",
+        hint: "the code is traded at the hub that made it",
+      });
+    }
+
     const config = yield* serveConfig(flags, home);
 
     return {
@@ -258,6 +303,7 @@ export const machineConfig = (
       hub: flags.hub,
       spoke: flags.spoke,
       trust: [...new Set(flags.trust)],
+      hubUrl: flags.hubUrl,
       tunnel: flags.tunnel,
     } satisfies MachineConfig;
   });
@@ -283,7 +329,7 @@ export const serveArgs = (config: ServeConfig) => [
 /**
  * The flags of `devbox up` that make this config again, for the spoke to run when the hub asks for
  * an update. Paths are absolute, so it does not matter where it runs from. The agents are left
- * out: a later run reads the ones saved in <data>.
+ * out: a later run reads the ones saved in <data>. So is --join, whose code is spent.
  */
 export const upArgs = (config: MachineConfig) => [
   ...serveArgs(config).slice(1),
@@ -296,6 +342,10 @@ export const upArgs = (config: MachineConfig) => [
   ...(config.hub ? ["--hub"] : []),
   ...(config.spoke ? ["--spoke"] : []),
   ...config.trust.map((key) => `--trust=${key}`),
+  ...Option.match(config.hubUrl, {
+    onNone: () => [],
+    onSome: (url) => ["--hub-url", url],
+  }),
   ...(config.tunnel ? ["--tunnel"] : []),
 ];
 

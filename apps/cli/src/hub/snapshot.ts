@@ -133,7 +133,11 @@ const summary = (link: T3Link) =>
     urls: link.urls,
   }) satisfies LinkSummary;
 
-const stateOf = (machine: Pick<Machine, "here" | "tailscale" | "t3">) => {
+const stateOf = (
+  machine: Pick<Machine, "here" | "tailscale" | "t3"> & {
+    readonly spoke: SpokeAnswer | null;
+  }
+) => {
   if (
     machine.t3 !== null &&
     (machine.t3.latencyMs !== null || machine.t3.link?.status === "reachable")
@@ -142,7 +146,9 @@ const stateOf = (machine: Pick<Machine, "here" | "tailscale" | "t3">) => {
   }
 
   return (
-    machine.here || machine.tailscale?.online === true ? "online" : "offline"
+    machine.here || machine.tailscale?.online === true || machine.spoke !== null
+      ? "online"
+      : "offline"
   ) satisfies MachineState;
 };
 

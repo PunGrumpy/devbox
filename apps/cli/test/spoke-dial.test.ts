@@ -1,0 +1,467 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { Effect, Fiber, Schema } from "effect";
+import { TestClock } from "effect/testing";
+
+import { Report } from "../src/hub/fleet.ts";
+import { Up } from "../src/hub/wire.ts";
+import { freePort } from "../src/machine/proxy.ts";
+import { dial, MOST_WAIT_MS, REPLACED } from "../src/spoke/dial.ts";
+import {
+  fingerprint,
+  KEY_HEADER,
+  publicKeyOf,
+  SIGNATURE_HEADER,
+  signRequest,
+} from "../src/spoke/signed.ts";
+import type { Do } from "../src/spoke/signed.ts";
+import { makeMachine, SELF } from "./support/host.ts";
+import type { FakeMachine, FakeSocket } from "./support/host.ts";
+import { dashedHubKey } from "./support/keys.ts";
+import { poll, runWith, start } from "./support/run.ts";
+
+const HUB = "https://hub.example.com";
+const JOIN_TOKEN = "made-up-join-token-0123456789";
+const hubKey = dashedHubKey();
+const KEY = publicKeyOf(hubKey);
+const SET_UP = ["--data", "/srv/data", "--spoke", "--hub-url", HUB];
+
+const saveJoinToken = (m: FakeMachine) => {
+  const dir = path.join(m.home, ".config", "devbox");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "hub-join"), `${JOIN_TOKEN}\n`, {
+    mode: 0o600,
+  });
+};
+
+const recordSetUp = (m: FakeMachine) => {
+  writeFileSync(
+    path.join(m.home, ".config", "devbox", "machine.json"),
+    JSON.stringify({
+      name: "edge-7",
+      port: 3773,
+      data: "/srv/data",
+      baseDir: "/srv/data/.t3",
+      t3: "/srv/data/.local/bin/t3",
+      up: SET_UP,
+    })
+  );
+};
+
+const PEERS = {
+  "node-a": {
+    HostName: "edge-8",
+    DNSName: "edge-8.tail1234.ts.net.",
+    TailscaleIPs: ["100.64.0.22"],
+    OS: "linux",
+    Online: true,
+  },
+  "node-b": {
+    HostName: "phone-1",
+    DNSName: "phone-1.tail1234.ts.net.",
+    TailscaleIPs: ["100.64.0.23"],
+    OS: "iOS",
+    Online: true,
+  },
+};
+
+const LINK = {
+  environmentId: "env-edge-8",
+  label: "edge-8",
+  urls: ["https://t3-edge-8.example.com"],
+  access: "full",
+  expiresAt: "2026-12-31T00:00:00.000Z",
+  status: "active",
+};
+
+const said = (stdout: string) => ({ stdout, code: 0, stderr: "" });
+
+const joinedMachine = () => {
+  const m = makeMachine();
+  m.binaries.add("tailscale");
+  m.binaries.add("t3");
+  m.pages.set(
+    "http://127.0.0.1:3773/.well-known/t3/environment",
+    JSON.stringify({
+      environmentId: "env-edge-7",
+      label: "edge-7",
+      serverVersion: "0.2.0",
+      platform: { os: "linux" },
+    })
+  );
+  m.respond = (argv) => {
+    if (argv[0] === "systemd-detect-virt") {
+      return said("kvm\n");
+    }
+
+    if (argv.join(" ") === "tailscale status --json") {
+      return said(
+        JSON.stringify({
+          Self: {
+            HostName: "edge-7",
+            DNSName: "edge-7.tail1234.ts.net.",
+            TailscaleIPs: ["100.64.0.21"],
+            OS: "linux",
+          },
+          Peer: PEERS,
+        })
+      );
+    }
+
+    if (argv.join(" ") === "t3 environment list --json") {
+      return said(JSON.stringify([LINK]));
+    }
+  };
+
+  saveJoinToken(m);
+  recordSetUp(m);
+
+  return m;
+};
+
+const reportsOn = (socket: FakeSocket) =>
+  socket.sent.flatMap((frame) => {
+    const report = Schema.decodeUnknownOption(Report)(frame);
+
+    return report._tag === "Some" ? [report.value] : [];
+  });
+
+const answersOn = (socket: FakeSocket) =>
+  socket.sent.flatMap((frame) => {
+    const up = Schema.decodeUnknownOption(Schema.fromJsonString(Up))(frame);
+
+    return up._tag === "Some" ? [up.value] : [];
+  });
+
+const spokeDialing = async (m: FakeMachine) => {
+  const port = await Effect.runPromise(freePort);
+  m.onDial = (socket) => {
+    socket.open();
+  };
+
+  const spoke = start(
+    { HOME: m.home },
+    ["spoke", "--port", String(port), `--trust=${KEY}`, "--hub-url", HUB],
+    { machine: m }
+  );
+
+  const socket = await poll(
+    () => {
+      const [first] = m.sockets;
+
+      return first !== undefined && reportsOn(first).length > 0
+        ? first
+        : undefined;
+    },
+    100,
+    20
+  );
+
+  if (socket === undefined) {
+    await spoke.stop();
+    throw new Error(`the spoke sent no report: ${spoke.err()}`);
+  }
+
+  return { spoke, socket };
+};
+
+const answerTo = async (socket: FakeSocket, id: string) =>
+  await poll(() => answersOn(socket).find((a) => a.id === id), 100, 20);
+
+const challenge = async (socket: FakeSocket, id: string) => {
+  socket.frame(JSON.stringify({ id, ask: "challenge" }));
+  const answer = await answerTo(socket, id);
+
+  if (answer === undefined || !("nonce" in answer)) {
+    throw new Error("the spoke handed out no nonce");
+  }
+
+  return answer.nonce;
+};
+
+const signedDown = (id: string, nonce: string, action: Do) => {
+  const signed = signRequest(hubKey, new Date(), nonce, action);
+
+  return JSON.stringify({
+    id,
+    ask: "do",
+    body: signed.body,
+    key: signed.headers[KEY_HEADER],
+    signature: signed.headers[SIGNATURE_HEADER],
+  });
+};
+
+const updates = (m: FakeMachine) =>
+  m.calls.filter((argv) => argv[0] === "<detached>");
+
+describe("devbox spoke --hub-url", () => {
+  test("dials the hub with its join token and reports what the machine is and sees", async () => {
+    const m = joinedMachine();
+    const { spoke, socket } = await spokeDialing(m);
+
+    try {
+      expect(socket.url).toBe("wss://hub.example.com/api/spoke");
+      expect(socket.headers).toEqual({
+        authorization: `Bearer ${JOIN_TOKEN}`,
+      });
+      expect(reportsOn(socket)[0]).toEqual({
+        name: "box-1.example.internal",
+        kind: "vm",
+        vitals: m.vitals,
+        trusts: [fingerprint(KEY)],
+        t3: {
+          environmentId: "env-edge-7",
+          label: "edge-7",
+          version: "0.2.0",
+          url: "http://edge-7.tail1234.ts.net:3773",
+          latencyMs: 12,
+        },
+        platform: "linux",
+        links: [LINK],
+        tailnet: {
+          self: {
+            ip: "100.64.0.21",
+            dns: "edge-7.tail1234.ts.net",
+            os: "linux",
+            online: true,
+            lastSeen: null,
+          },
+          peers: [
+            {
+              name: "edge-8",
+              ip: "100.64.0.22",
+              dns: "edge-8.tail1234.ts.net",
+              os: "linux",
+              online: true,
+              lastSeen: null,
+            },
+          ],
+        },
+      });
+      expect(spoke.err()).toContain(`spoke: reporting to ${HUB}`);
+      expect(spoke.err()).not.toContain(JOIN_TOKEN);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("a request the hub signed runs once, and the same request sent again is refused", async () => {
+    const m = joinedMachine();
+    const { spoke, socket } = await spokeDialing(m);
+
+    try {
+      const update = signedDown(
+        "u-1",
+        await challenge(socket, "c-1"),
+        "update"
+      );
+
+      socket.frame(update);
+      expect(await answerTo(socket, "u-1")).toEqual({
+        id: "u-1",
+        status: 202,
+        body: JSON.stringify({ asked: true }),
+      });
+      expect(updates(m)).toEqual([["<detached>", ...SELF, "up", ...SET_UP]]);
+      m.processes = [];
+
+      socket.frame(update.replace('"u-1"', '"u-2"'));
+      expect(await answerTo(socket, "u-2")).toEqual({
+        id: "u-2",
+        status: 403,
+        body: JSON.stringify({
+          error: "this spoke did not hand out that nonce, or already took it",
+        }),
+      });
+      expect(updates(m)).toHaveLength(1);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("a request signed for the spoke's HTTP challenge cannot be replayed over the socket", async () => {
+    const m = joinedMachine();
+    const { spoke, socket } = await spokeDialing(m);
+
+    try {
+      const update = signedDown(
+        "u-1",
+        "made-up-nonce-never-handed-out",
+        "update"
+      );
+
+      socket.frame(update);
+      expect(await answerTo(socket, "u-1")).toMatchObject({ status: 403 });
+      expect(updates(m)).toEqual([]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+});
+
+const onlyNonce = () => Effect.succeed({ id: "x", nonce: "made-up" });
+
+const onTestClock = async (m: FakeMachine, play: () => Effect.Effect<void>) =>
+  await runWith(
+    m,
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(
+        dial({
+          hub: HUB,
+          home: m.home,
+          report: Effect.succeed("made-up-report"),
+          answer: onlyNonce,
+        })
+      );
+
+      yield* settle;
+      yield* play();
+      yield* Fiber.interrupt(fiber);
+    }).pipe(Effect.provide(TestClock.layer()))
+  );
+
+const settle = Effect.promise(async () => {
+  await Bun.sleep(20);
+});
+
+const STEP_MS = 5000;
+
+const diskRead = Effect.promise(async () => {
+  await Bun.sleep(3);
+});
+
+const after = (ms: number) =>
+  Effect.gen(function* () {
+    for (let left = ms; left > 0; left -= STEP_MS) {
+      yield* TestClock.adjust(Math.min(left, STEP_MS));
+      yield* diskRead;
+    }
+  });
+
+describe("how a spoke holds its socket", () => {
+  test("it reports when the socket opens and each minute after", async () => {
+    const m = makeMachine();
+    saveJoinToken(m);
+    m.onDial = (socket) => {
+      socket.open();
+    };
+
+    await onTestClock(m, () =>
+      Effect.gen(function* () {
+        expect(m.sockets[0]?.sent).toEqual(["made-up-report"]);
+        yield* after(59_000);
+        expect(m.sockets[0]?.sent).toHaveLength(1);
+        yield* after(1000);
+        expect(m.sockets[0]?.sent).toHaveLength(2);
+        yield* after(60_000);
+        expect(m.sockets[0]?.sent).toHaveLength(3);
+        expect(m.sockets).toHaveLength(1);
+      })
+    );
+  });
+
+  test("a dropped socket is dialed again within a second, with the token read again", async () => {
+    const m = makeMachine();
+    saveJoinToken(m);
+    m.onDial = (socket) => {
+      socket.open();
+    };
+
+    const { err } = await onTestClock(m, () =>
+      Effect.gen(function* () {
+        yield* after(90_000);
+        m.sockets[0]?.end({ kind: "closed", code: 1006, reason: "" });
+        yield* settle;
+        expect(m.sockets).toHaveLength(1);
+        yield* after(1000);
+        expect(m.sockets).toHaveLength(2);
+        expect(m.sockets[1]?.headers).toEqual({
+          authorization: `Bearer ${JOIN_TOKEN}`,
+        });
+        expect(m.sockets[1]?.sent).toEqual(["made-up-report"]);
+      })
+    );
+
+    expect(err).toContain(
+      `spoke: lost the hub at ${HUB} (1006), dialing again`
+    );
+  });
+
+  test("a hub that cannot be reached is dialed less often each time, up to five minutes apart", async () => {
+    const m = makeMachine();
+    saveJoinToken(m);
+    m.onDial = (socket) => {
+      socket.end({ kind: "unreachable" });
+    };
+
+    const { err } = await onTestClock(m, () =>
+      Effect.gen(function* () {
+        yield* after(60 * 60_000);
+        const dialed = m.sockets.length;
+        expect(dialed).toBeGreaterThan(10);
+        expect(dialed).toBeLessThan(30);
+        yield* after(MOST_WAIT_MS);
+        expect(m.sockets.length - dialed).toBeLessThanOrEqual(2);
+      })
+    );
+
+    expect(err.split(`cannot reach the hub at ${HUB}`)).toHaveLength(2);
+  });
+
+  test("a socket replaced by a newer one waits five minutes before it dials again, and says so once each time", async () => {
+    const m = makeMachine();
+    saveJoinToken(m);
+    m.onDial = (socket) => {
+      socket.open();
+      socket.end({ kind: "closed", code: REPLACED, reason: "replaced" });
+    };
+
+    const { err } = await onTestClock(m, () =>
+      Effect.gen(function* () {
+        expect(m.sockets).toHaveLength(1);
+        yield* after(MOST_WAIT_MS - 1000);
+        expect(m.sockets).toHaveLength(1);
+        yield* after(1000);
+        expect(m.sockets).toHaveLength(2);
+        yield* after(MOST_WAIT_MS);
+        expect(m.sockets).toHaveLength(3);
+      })
+    );
+
+    expect(err.split("took its place")).toHaveLength(4);
+  });
+
+  test("a join token the hub refuses is said once, and tried again only every five minutes", async () => {
+    const m = makeMachine();
+    saveJoinToken(m);
+    m.onDial = (socket) => {
+      socket.end({ kind: "refused", status: 401 });
+    };
+
+    const { err } = await onTestClock(m, () =>
+      Effect.gen(function* () {
+        yield* after(3 * MOST_WAIT_MS);
+        expect(m.sockets).toHaveLength(4);
+      })
+    );
+
+    expect(err.split("refused this machine's join token")).toHaveLength(2);
+    expect(err).toContain(`--hub-url ${HUB} --join <code>`);
+    expect(err).not.toContain(JOIN_TOKEN);
+  });
+
+  test("with no join token saved it dials nothing and says how to join", async () => {
+    const m = makeMachine();
+
+    const { err } = await onTestClock(m, () =>
+      Effect.gen(function* () {
+        yield* after(2 * MOST_WAIT_MS);
+        expect(m.sockets).toEqual([]);
+      })
+    );
+
+    expect(err.split("no join token")).toHaveLength(2);
+  });
+});

@@ -90,7 +90,8 @@ const tailscaleBinary = Effect.gen(function* () {
   return Option.none<string>();
 });
 
-const tailnet = Effect.gen(function* () {
+/** This machine and its peers as Tailscale lists them, or none when Tailscale is not here. */
+export const tailnet = Effect.gen(function* () {
   const host = yield* Host;
   const bin = yield* tailscaleBinary;
 
@@ -175,9 +176,35 @@ const askSpoke = (seen: Seen, port: number) =>
     return null;
   });
 
-const probe = (seen: Seen, port: number, spokePort: number) =>
+/**
+ * What T3 Code at `address` says it is, with the URL to reach it by, which names it `reachedAs`.
+ * None when it does not answer.
+ */
+export const askT3 = (address: string, port: number, reachedAs: string) =>
   Effect.gen(function* () {
     const http = yield* Http;
+
+    const fetched = yield* http.fetchText(
+      `${origin(address, port)}/.well-known/t3/environment`,
+      PROBE_MS
+    );
+
+    return Option.flatMap(fetched, ({ body, ms }) =>
+      Option.map(Schema.decodeUnknownOption(Descriptor)(body), (d) => ({
+        platform: d.platform?.os ?? null,
+        t3: {
+          environmentId: d.environmentId,
+          label: d.label,
+          version: d.serverVersion ?? null,
+          url: origin(reachedAs, port),
+          latencyMs: ms,
+        },
+      }))
+    );
+  });
+
+const probe = (seen: Seen, port: number, spokePort: number) =>
+  Effect.gen(function* () {
     const { tailscale } = seen;
     const address = tailscale === null ? LOOPBACK : tailscale.ip;
 
@@ -185,44 +212,22 @@ const probe = (seen: Seen, port: number, spokePort: number) =>
       return seen;
     }
 
-    const [fetched, spoke] = yield* Effect.all(
+    const [t3, spoke] = yield* Effect.all(
       [
-        http.fetchText(
-          `${origin(address, port)}/.well-known/t3/environment`,
-          PROBE_MS
+        askT3(
+          address,
+          port,
+          tailscale === null ? address : tailscale.dns || address
         ),
         askSpoke(seen, spokePort),
       ],
       { concurrency: 2 }
     );
 
-    return Option.match(
-      Option.flatMap(fetched, ({ body, ms }) =>
-        Option.map(Schema.decodeUnknownOption(Descriptor)(body), (d) => ({
-          ...d,
-          ms,
-        }))
-      ),
-      {
-        onNone: () => ({ ...seen, spoke }) satisfies Seen,
-        onSome: (d) =>
-          ({
-            ...seen,
-            spoke,
-            platform: d.platform?.os ?? null,
-            t3: {
-              environmentId: d.environmentId,
-              label: d.label,
-              version: d.serverVersion ?? null,
-              url: origin(
-                tailscale === null ? address : tailscale.dns || address,
-                port
-              ),
-              latencyMs: d.ms,
-            },
-          }) satisfies Seen,
-      }
-    );
+    return Option.match(t3, {
+      onNone: () => ({ ...seen, spoke }) satisfies Seen,
+      onSome: (said) => ({ ...seen, spoke, ...said }) satisfies Seen,
+    });
   });
 
 const SERVER = new RegExp(LINUX_T3_SERVER, "u");
@@ -246,7 +251,8 @@ const t3Binary = (flag: Option.Option<string>) =>
     return Option.fromUndefinedOr(running?.argv[0]);
   });
 
-const linksOf = (flag: Option.Option<string>) =>
+/** The links T3 Code lists here, through the `t3` in `flag` or the one found on this machine. */
+export const linksOf = (flag: Option.Option<string>) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const bin = yield* t3Binary(flag);

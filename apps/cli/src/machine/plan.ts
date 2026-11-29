@@ -305,6 +305,17 @@ export const spokeArgs = (config: MachineConfig) => [
   "--port",
   String(SPOKE_PORT),
   ...config.trust.map((key) => `--trust=${key}`),
+  ...Option.match(config.hubUrl, {
+    onNone: () => [],
+    onSome: (url) => [
+      "--hub-url",
+      url,
+      "--t3",
+      pathsOf(config.data).t3,
+      "--t3-port",
+      String(config.port),
+    ],
+  }),
 ];
 
 /** KillMode=process, because the `devbox up` the spoke starts for an update must outlive a restart of the spoke itself. */
