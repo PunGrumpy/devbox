@@ -1,0 +1,92 @@
+import { createHash, randomBytes } from "node:crypto";
+
+import { Option, Schema } from "effect";
+
+/** Text the hub keeps under a key, such as a Durable Object's storage. */
+export interface Kv {
+  readonly get: (key: string) => string | undefined;
+  readonly put: (key: string, value: string) => void;
+  readonly delete: (key: string) => void;
+  /** Every key with the prefix and its text, as they are now, so a caller can delete as it goes. */
+  readonly list: (prefix: string) => readonly (readonly [string, string])[];
+}
+
+/** How long a one-time code can be exchanged for a join token. */
+export const CODE_MS = 10 * 60 * 1000;
+
+/** A machine's name as Tailscale and the page write it. */
+export const MachineName = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u))
+);
+
+const Pending = Schema.fromJsonString(
+  Schema.Struct({ name: MachineName, expiresAt: Schema.Number })
+);
+
+const CODE = "code:";
+const JOIN = "join:";
+
+const sha256 = (text: string) =>
+  createHash("sha256").update(text).digest("base64url");
+
+const secret = (bytes: number) => randomBytes(bytes).toString("base64url");
+
+const pending = (text: string) => Schema.decodeUnknownOption(Pending)(text);
+
+/**
+ * A one-time code that `take` exchanges for a join token for `name`, until it expires. Codes
+ * that have expired are dropped. Only a hash of the code is kept.
+ */
+export const enroll = (kv: Kv, name: string, now: number) => {
+  for (const [key, text] of kv.list(CODE)) {
+    if (
+      Option.match(pending(text), {
+        onNone: () => true,
+        onSome: (p) => p.expiresAt <= now,
+      })
+    ) {
+      kv.delete(key);
+    }
+  }
+
+  const code = secret(16);
+  const expiresAt = now + CODE_MS;
+  kv.put(
+    `${CODE}${sha256(code)}`,
+    Schema.encodeSync(Pending)({ name, expiresAt })
+  );
+
+  return { code, expiresAt };
+};
+
+/**
+ * The join token for the machine a code was made for, once. The code is spent whether or not it
+ * had expired, and a token the machine held before stops working. Only a hash of the token is
+ * kept.
+ */
+export const take = (kv: Kv, code: string, now: number) => {
+  const key = `${CODE}${sha256(code)}`;
+  const found = Option.flatMap(Option.fromNullishOr(kv.get(key)), pending);
+  kv.delete(key);
+
+  return Option.flatMap(found, ({ name, expiresAt }) => {
+    if (expiresAt <= now) {
+      return Option.none();
+    }
+
+    for (const [joined, holder] of kv.list(JOIN)) {
+      if (holder.toLowerCase() === name.toLowerCase()) {
+        kv.delete(joined);
+      }
+    }
+
+    const token = secret(32);
+    kv.put(`${JOIN}${sha256(token)}`, name);
+
+    return Option.some({ name, token });
+  });
+};
+
+/** The machine a join token was given to, if it still holds. */
+export const joined = (kv: Kv, token: string) =>
+  Option.fromNullishOr(kv.get(`${JOIN}${sha256(token)}`));

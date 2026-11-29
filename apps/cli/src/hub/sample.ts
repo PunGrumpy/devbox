@@ -1,0 +1,128 @@
+import { DateTime, Option, Schema } from "effect";
+
+import type { Kv } from "./enroll.ts";
+import { fleetSnapshot, ReportFields } from "./fleet.ts";
+import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
+import type { History } from "./history.ts";
+import type { HubSnapshot } from "./hub.ts";
+import { restore, serialize } from "./saved.ts";
+import { nextWatch } from "./watch.ts";
+
+/** What the hub keeps on a spoke's socket: the machine it was enrolled as, and its latest report. */
+export const Attachment = Schema.Struct({
+  name: Schema.String,
+  latest: Schema.NullOr(
+    Schema.Struct({ report: ReportFields, receivedAt: Schema.Number })
+  ),
+});
+
+export type Attachment = typeof Attachment.Type;
+
+/** The snapshot the page reads. This hub has no signing key, tunnels or Cloudflare login yet. */
+export type Served = Omit<HubSnapshot, "key"> & { readonly key: null };
+
+const SAMPLE_MS = SAMPLE_SECONDS * 1000;
+const SAMPLED = "sampled";
+const SAVED = "saved";
+
+/** When the sample after the one due at `now` is due: the start of the next minute. */
+export const nextSampleAt = (now: number) =>
+  (Math.floor(now / SAMPLE_MS) + 1) * SAMPLE_MS;
+
+const snapshotOf = (attachments: readonly Attachment[], now: number) =>
+  fleetSnapshot(
+    attachments.flatMap(({ latest }) =>
+      latest === null
+        ? []
+        : [
+            {
+              report: latest.report,
+              receivedAt: DateTime.makeUnsafe(latest.receivedAt),
+            },
+          ]
+    ),
+    DateTime.makeUnsafe(now)
+  );
+
+const sampledMinute = (kv: Kv) =>
+  Option.filter(
+    Option.map(Option.fromNullishOr(kv.get(SAMPLED)), Number),
+    Number.isSafeInteger
+  );
+
+const resumedAt = (kv: Kv, at: number) =>
+  Option.flatMap(Option.fromNullishOr(kv.get(SAVED)), (text) =>
+    restore(text, at, HISTORY_LIMIT)
+  );
+
+/**
+ * Takes the sample for the minute `now` falls in, and the notices it brings. A minute already
+ * sampled is skipped, since an alarm can run twice. Each minute between the last sample and this
+ * one becomes unknown.
+ */
+export const tick = (
+  kv: Kv,
+  attachments: readonly Attachment[],
+  now: number
+) => {
+  const minute = Math.floor(now / SAMPLE_MS);
+  const last = sampledMinute(kv);
+
+  if (Option.isSome(last) && last.value >= minute) {
+    return [];
+  }
+
+  const resumed = Option.getOrUndefined(
+    resumedAt(kv, (minute - 1) * SAMPLE_MS)
+  );
+
+  const snapshot = snapshotOf(attachments, now);
+  const watched = nextWatch(resumed?.watch, snapshot);
+
+  kv.put(
+    SAVED,
+    serialize(
+      {
+        history: nextHistory(resumed?.history, snapshot),
+        watch: watched.watch,
+      },
+      new Date(minute * SAMPLE_MS).toISOString()
+    )
+  );
+  kv.put(SAMPLED, String(minute));
+
+  return watched.notices;
+};
+
+const noHistory = (startedAt: string) =>
+  ({
+    startedAt,
+    sampleSeconds: SAMPLE_SECONDS,
+    states: {},
+    latency: {},
+  }) satisfies History;
+
+/** The machines whose sockets are open, as their reports say, and the history of the samples. */
+export const served = (
+  kv: Kv,
+  attachments: readonly Attachment[],
+  now: number
+) => {
+  const snapshot = snapshotOf(attachments, now);
+
+  const history = Option.flatMap(sampledMinute(kv), (minute) =>
+    resumedAt(kv, Math.max(minute * SAMPLE_MS, now - SAMPLE_MS))
+  );
+
+  return {
+    ...snapshot,
+    machines: snapshot.machines.map((m) => ({ ...m, tunnel: null })),
+    history: Option.match(history, {
+      onNone: () => noHistory(snapshot.generatedAt),
+      onSome: (resumed) => resumed.history,
+    }),
+    latest: { t3: null },
+    key: null,
+    cloudflare: null,
+  } satisfies Served;
+};

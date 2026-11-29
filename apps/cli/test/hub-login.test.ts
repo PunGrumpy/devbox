@@ -14,7 +14,7 @@ import type {
   HubSnapshot,
   Reply,
 } from "../src/hub/hub.ts";
-import type { Machine } from "../src/hub/machines.ts";
+import type { Machine } from "../src/hub/snapshot.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -114,6 +114,26 @@ describe("logging in", () => {
   test("the cookie names its expiry, signed with the hub token, and never holds the token", () => {
     expect(SESSION).toBe(`devbox_hub=${EXPIRY}.${mac(String(EXPIRY))}`);
     expect(SESSION).not.toContain(TOKEN);
+  });
+
+  test("over HTTPS the cookie, and the one a logout sends, is Secure", () => {
+    const https = "https://hub.example.com";
+
+    const r = reply(
+      request("POST", `${https}/api/login`, {}, loginBody(TOKEN))
+    );
+
+    expect(r.headers["set-cookie"]).toBe(
+      `devbox_hub=${EXPIRY}.${mac(String(EXPIRY))}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000`
+    );
+
+    const out = reply(
+      request("POST", `${https}/api/logout`, { cookie: SESSION })
+    );
+
+    expect(out.headers["set-cookie"]).toBe(
+      "devbox_hub=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"
+    );
   });
 
   test("a wrong token: 403, and no cookie", () => {

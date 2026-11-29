@@ -11,8 +11,8 @@ import type { PickOne } from "./cloudflare.ts";
 import { json, LOGGED_OUT, loggedIn, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { origin, spokeAddresses } from "./machines.ts";
-import type { Machine, Snapshot } from "./machines.ts";
 import type { HubSecrets } from "./secrets.ts";
+import type { Machine, Snapshot } from "./snapshot.ts";
 import type { HubStore } from "./store.ts";
 import {
   NO_LOGIN,
