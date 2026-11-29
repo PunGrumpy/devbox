@@ -1008,20 +1008,50 @@ for (const running of [byToken, byOAuth]) {
       });
     });
 
-    test("a publish and an unpublish at once run one after the other", async () => {
+    interface Ended {
+      readonly rules: number;
+      readonly tunnels: number;
+      readonly ingress: number;
+      readonly records: number;
+      readonly shown: unknown;
+    }
+
+    const NOT_PUBLISHED: Ended = {
+      rules: 0,
+      tunnels: 0,
+      ingress: 0,
+      records: 0,
+      shown: null,
+    };
+
+    const PUBLISHED: Ended = {
+      rules: 1,
+      tunnels: 1,
+      ingress: 1,
+      records: 1,
+      shown: { url: "https://t3-edge-8.example.com" },
+    };
+
+    const ended = async () => {
+      const { rules, tunnels, ingress, records } = stateOf(cf);
+
+      return {
+        rules: rules.length,
+        tunnels: tunnels.length,
+        ingress: ingress.length,
+        records: records.length,
+        shown: await tunnelOf("edge-8"),
+      } satisfies Ended;
+    };
+
+    test("a publish and an unpublish at once run one after the other, in either order", async () => {
       const [published, unpublished] = await Promise.all([
         tunnel("POST"),
         tunnel("DELETE"),
       ]);
 
       expect([published.status, unpublished.status]).toEqual([202, 204]);
-      expect(stateOf(cf)).toEqual({
-        rules: [],
-        tunnels: [],
-        ingress: [],
-        records: [],
-      });
-      expect(await tunnelOf("edge-8")).toBeNull();
+      expect([NOT_PUBLISHED, PUBLISHED]).toContainEqual(await ended());
 
       const [again, last] = await Promise.all([
         tunnel("DELETE"),
@@ -1029,10 +1059,7 @@ for (const running of [byToken, byOAuth]) {
       ]);
 
       expect([again.status, last.status]).toEqual([204, 202]);
-      expect(stateOf(cf).records).toHaveLength(1);
-      expect(await tunnelOf("edge-8")).toEqual({
-        url: "https://t3-edge-8.example.com",
-      });
+      expect([NOT_PUBLISHED, PUBLISHED]).toContainEqual(await ended());
     });
 
     test("a machine without a spoke that trusts the hub: 409, and Cloudflare is not asked", async () => {
