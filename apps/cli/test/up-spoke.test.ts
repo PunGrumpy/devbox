@@ -8,9 +8,10 @@ import { Schema } from "effect";
 import { publicKeyOf } from "../src/spoke/signed.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
 import { devbox } from "./support/run.ts";
 
-const KEY_A = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
+const KEY_A = publicKeyOf(dashedHubKey());
 const KEY_B = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
 
 const MachineRecordSchema = Schema.Struct({
@@ -61,15 +62,13 @@ describe("devbox up --spoke", () => {
       "--spoke",
       "--host",
       "100.64.0.21",
-      "--trust",
-      KEY_A,
-      "--trust",
-      KEY_B
+      `--trust=${KEY_A}`,
+      `--trust=${KEY_B}`
     );
 
     expect(r.code).toBe(0);
     expect(readFileSync(unitPath(m), "utf-8")).toContain(
-      `spoke --host 100.64.0.21 --port 3782 --trust ${KEY_A} --trust ${KEY_B}\n`
+      `spoke --host 100.64.0.21 --port 3782 --trust=${KEY_A} --trust=${KEY_B}\n`
     );
     expect(recorded(m)).toEqual([
       "--data",
@@ -89,16 +88,21 @@ describe("devbox up --spoke", () => {
       "--supervisor",
       "auto",
       "--spoke",
-      "--trust",
-      KEY_A,
-      "--trust",
-      KEY_B,
+      `--trust=${KEY_A}`,
+      `--trust=${KEY_B}`,
     ]);
   });
 
   test("the recorded flags set the machine up the same way again", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, "--spoke", "--trust", KEY_A, "--name", "edge-7", "--no-setup");
+    await up(
+      m,
+      "--spoke",
+      `--trust=${KEY_A}`,
+      "--name",
+      "edge-7",
+      "--no-setup"
+    );
     const again = await up(m, ...recorded(m));
     expect(again.code).toBe(0);
     expect(again.err).toContain("No changes.");
@@ -106,9 +110,9 @@ describe("devbox up --spoke", () => {
 
   test("another key restarts the spoke with it", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, "--spoke", "--trust", KEY_A);
+    await up(m, "--spoke", `--trust=${KEY_A}`);
     m.units.set("user:devbox-spoke.service", { active: true, enabled: true });
-    const second = await up(m, "--spoke", "--trust", KEY_B);
+    const second = await up(m, "--spoke", `--trust=${KEY_B}`);
     expect(second.err).toContain("enabled devbox-spoke.service");
     expect(readFileSync(unitPath(m), "utf-8")).not.toContain(KEY_A);
   });
@@ -130,7 +134,7 @@ describe("devbox up --spoke", () => {
 
   test("--trust without --spoke is a usage error", async () => {
     const m = makeMachine({ userBus: true });
-    const r = await up(m, "--trust", KEY_A);
+    const r = await up(m, `--trust=${KEY_A}`);
     expect(r.code).toBe(2);
     expect(r.err).toContain("--trust needs --spoke");
   });

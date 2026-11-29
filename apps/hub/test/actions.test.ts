@@ -73,9 +73,9 @@ describe("needsUpdate", () => {
 });
 
 describe("trustCommand", () => {
-  test("puts the hub key into the spoke trust command", () => {
-    expect(trustCommand("pub-key-123")).toBe(
-      "devbox up --spoke --trust pub-key-123"
+  test("puts the hub key into the spoke trust command, even one that starts with a dash", () => {
+    expect(trustCommand("-pub-key-123")).toBe(
+      "devbox up --spoke --trust=-pub-key-123"
     );
   });
 });
@@ -626,8 +626,8 @@ describe("spokeCommand and withoutSpoke", () => {
   };
 
   test("the command listens on the machine's Tailscale address and trusts the hub's key", () => {
-    expect(spokeCommand("tailscale-ip-21", "pub-key-123")).toBe(
-      "devbox up --host tailscale-ip-21 --spoke --trust pub-key-123"
+    expect(spokeCommand("tailscale-ip-21", "-pub-key-123")).toBe(
+      "devbox up --host tailscale-ip-21 --spoke --trust=-pub-key-123"
     );
   });
 
