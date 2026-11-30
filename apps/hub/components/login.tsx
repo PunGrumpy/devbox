@@ -57,7 +57,7 @@ export const LoginGate = () => {
   const submitting = form.phase === "submitting";
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-[26rem] flex-col justify-center px-6 py-16">
+    <main className="mx-auto flex min-h-dvh max-w-[26rem] flex-col justify-center px-6 py-16">
       <HubLogo className="size-12" />
       <form
         className="mt-6 flex flex-col gap-4"
