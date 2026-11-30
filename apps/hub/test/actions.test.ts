@@ -8,10 +8,12 @@ import {
   describeActionReply,
   eligibleActions,
   HUB_ACTIONS,
+  joinCommand,
   needsUpdate,
   PAIR_TTL_MS,
   requestAction,
   requestConnect,
+  requestEnroll,
   spokeCommand,
   trustCommand,
   tunnelHostname,
@@ -862,5 +864,72 @@ describe("requestConnect and the disconnect request", () => {
     expect(
       await requestConnect({ token: madeUpToken() }, failingRequest)
     ).toEqual(outcome("The hub is not answering."));
+  });
+});
+
+const CODE = "made-up-join-code";
+
+describe("joinCommand and requestEnroll", () => {
+  test("the command trusts the hub's key, names this hub and carries the code", () => {
+    expect(joinCommand("-pub-key-123", "https://hub.example.com", CODE)).toBe(
+      `devbox up --spoke --trust=-pub-key-123 --hub-url https://hub.example.com --join ${CODE}`
+    );
+  });
+
+  test("asks POST /api/enroll for the name and gives the code and its expiry", async () => {
+    const expiresAt = "2026-11-30T12:10:30.000Z";
+
+    const { request, seen } = recorder(() =>
+      Response.json({ expiresAt, code: CODE, name: "edge-7" }, { status: 201 })
+    );
+
+    const result = await requestEnroll("edge-7", request);
+
+    expect(
+      seen.map(({ init, url }) => [url, init?.method, init?.body])
+    ).toEqual([["/api/enroll", "POST", JSON.stringify({ name: "edge-7" })]]);
+    expect(result).toEqual({ expiresAt, code: CODE, name: "edge-7", ok: true });
+  });
+
+  test("a name the hub refuses, an ended session and a hub that does not answer each say so", async () => {
+    const refused = await requestEnroll(
+      "not a name",
+      recorder(() => Response.json({ error: "x" }, { status: 400 })).request
+    );
+
+    const signedOut = await requestEnroll(
+      "edge-7",
+      recorder(() => new Response(null, { status: 401 })).request
+    );
+
+    const offline = await requestEnroll("edge-7", failingRequest);
+
+    expect(refused).toEqual({
+      message:
+        "That is not a machine name. Use letters, digits, dots and dashes.",
+      ok: false,
+      signedOut: false,
+    });
+    expect(signedOut).toMatchObject({ ok: false, signedOut: true });
+    expect(offline).toMatchObject({
+      message: "The hub is not answering.",
+      ok: false,
+    });
+  });
+});
+
+describe("describeActionReply for a hub on Cloudflare", () => {
+  test("a hub with no key says which secret to set", () => {
+    expect(
+      describeActionReply("update", "edge-7", 503, {
+        error: "Set the HUB_KEY secret on the Worker.",
+      })
+    ).toEqual(outcome("Set the HUB_KEY secret on the Worker."));
+  });
+
+  test("a machine that answers too late can be asked again", () => {
+    expect(describeActionReply("pair", "edge-7", 504)).toEqual(
+      outcome("edge-7 did not answer in time. Try again.")
+    );
   });
 });

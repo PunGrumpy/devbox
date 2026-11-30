@@ -290,6 +290,33 @@ Each machine gets one tunnel and one hostname, `t3-<name>.<zone>`, the name in l
 
 `DELETE /api/machines/<name>/tunnel` asks the spoke to stop the tunnel. Then it deletes the CNAME, the tunnel and the WAF rule, and answers 204. The hub records what it made in `~/.local/state/devbox/tunnels.json`, which holds no token. It changes or deletes only what it made: a WAF rule whose `ref` is `devbox-t3-<name>`, a remotely managed tunnel named `devbox-<name>`, and a DNS record with its comment or one pointing at that tunnel. If the hostname already has a record that devbox did not make, it refuses with 409 and makes nothing. It also refuses two machines whose names give the same hostname. One publish or unpublish runs at a time.
 
+### Run the hub on Cloudflare Workers
+
+The hub can also run as a Cloudflare Worker with one Durable Object, so no machine has to stay up to be the hub. Workers Static Assets serve the page from `apps/hub/out`. Each machine's spoke dials out to the Worker and holds one WebSocket, so nothing on the tailnet has to be reachable from outside. `wrangler.jsonc` at the root of this checkout describes the Worker.
+
+Workers Builds deploys it on every merge to `main`. Set the project up once in the Cloudflare dashboard:
+
+- Project name `devbox`, the `name` in `wrangler.jsonc`. Root directory blank, which is the root of the repo. `bun.lock` makes the build use Bun.
+- Build command `bun run build`. Deploy command `npx wrangler deploy`.
+- Build watch paths: `apps/hub/*`, `apps/cli/src/*`, `apps/cli/package.json`, `wrangler.jsonc`, `package.json`, `bun.lock`.
+- Leave Cloudflare Access off. Spokes reach `/api/spoke` and `/api/enroll/take` without it.
+
+Then set the Worker's secrets, under **Settings** > **Variables and Secrets** or with `npx wrangler secret put`:
+
+- `HUB_TOKEN` is the login the page asks for. `devbox hub token` prints the one a hub machine has, so browsers that are signed in to it stay signed in. Until it is set, every request under `/api/` answers 503.
+- `HUB_KEY` is the Ed25519 private key the hub signs Update and Pair with, in PEM. To keep every spoke that trusts a hub machine's key, give it that machine's key file: `npx wrangler secret put HUB_KEY < ~/.local/state/devbox/hub-key`. For a new key, run `openssl genpkey -algorithm ed25519 | npx wrangler secret put HUB_KEY`. The Worker never logs the key and never answers with it. `/api/machines` serves the public half in `key`. Without `HUB_KEY`, `key` is `null` and Update and Pair answer 503.
+- `DEVBOX_HUB_NOTIFY` is optional, the same webhook as above.
+
+To join a machine, open **Settings**, **Add a machine** on the Worker's page, type the machine's name and select **Make a command**. The page asks `POST /api/enroll {"name": "edge-7"}` for a one-time code and shows the command:
+
+```sh
+devbox up --spoke --trust=<hub key> --hub-url https://hub.example.com --join <code>
+```
+
+Run it on that machine with the flags you set it up with. The code works once, for ten minutes. `devbox up` trades it for a join token, which it keeps in `~/.config/devbox/hub-join`, readable by you alone. The spoke then sends a report each minute over its socket. Making a code for the same name again and joining with it stops the token the machine held before.
+
+Update and Pair go over the machine's socket, with the same steps and checks as over HTTP. The hub asks for a challenge, the spoke answers with a nonce, and the hub sends the request signed with its key. The page gets 409 when the machine has no socket open or does not trust the hub's key, 502 when the spoke refuses or its socket closes first, and 504 when it does not answer in time. A signed request is taken once, so asking again never runs an action twice. Publishing a machine and the Cloudflare login do not work on the Worker yet and answer 501.
+
 ## Back up agent memory
 
 Agents keep their memory and threads in files under `~`. `devbox backup` copies them every night to an encrypted [restic](https://restic.net) repository. The repository can be a Cloudflare R2 bucket.
