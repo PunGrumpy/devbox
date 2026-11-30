@@ -1,5 +1,5 @@
 import { BAR_COUNT } from "@/lib/machines";
-import type { BarState } from "@/lib/machines";
+import type { BarState, MachineState } from "@/lib/machines";
 
 const BAR_IDS = Array.from({ length: BAR_COUNT }, (_, bar) => `bar-${bar}`);
 
@@ -9,6 +9,13 @@ const BAR_CLASS = {
   t3: "bg-accent",
   unknown: "shadow-[inset_0_-1px_0_var(--rule)]",
 } satisfies Record<BarState, string>;
+
+export const StateDot = ({ state }: { state: MachineState }) => (
+  <span
+    aria-hidden="true"
+    className={`size-2 shrink-0 rounded-full ${BAR_CLASS[state]}`}
+  />
+);
 
 interface StripProps {
   bars: readonly BarState[];
