@@ -31,6 +31,7 @@ import {
   handOut,
   KEY_HEADER,
   newNonce,
+  PAIR_MS,
   PublicKey,
   SIGNATURE_HEADER,
   verifyRequest,
@@ -116,7 +117,6 @@ const removeToken = (home: string) =>
   }).pipe(Effect.option);
 
 const Paired = Schema.fromJsonString(Pairing);
-export const PAIR_MS = 25_000;
 
 const singleFlight = <A>(whileRunning: A) => {
   let running = false;

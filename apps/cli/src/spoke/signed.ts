@@ -45,6 +45,9 @@ export interface Signed {
   >;
 }
 
+/** How long a spoke gives `devbox pair` to print a pairing link. */
+export const PAIR_MS = 25_000;
+
 /** What a hub may ask a spoke to do. A spoke does only the ones it has an entry for. */
 export type Do = "update" | "pair" | "tunnel" | "untunnel";
 
