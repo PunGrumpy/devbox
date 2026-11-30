@@ -3,14 +3,13 @@ import { Effect, Option, Schema } from "effect";
 import type { Http } from "../machine/http.ts";
 import type { Fields } from "../spoke/signed.ts";
 import { NO_LOGIN } from "./act.ts";
-import { loadCloudflare } from "./cloudflare-auth.ts";
+import { bearerOf, loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareAccount } from "./cloudflare-auth.ts";
 import type { CloudflareRefused } from "./cloudflare-refused.ts";
-import type { CloudflareApi, DnsRecord, NewRule } from "./cloudflare.ts";
+import { cloudflareApi } from "./cloudflare.ts";
+import type { DnsRecord, NewRule } from "./cloudflare.ts";
 import { json, refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
-import { origin } from "./machines.ts";
-import type { Machine } from "./snapshot.ts";
 import { HubStore } from "./store.ts";
 
 /**
@@ -121,21 +120,33 @@ const at =
       (error) => new StepFailed({ step, said: error.said })
     );
 
-/** What a tunnel job needs: the machine, a way to Cloudflare, and a way to its spoke. */
+/** What a tunnel job needs: the machine, where its T3 Code answers, and a way to its spoke. */
 export interface TunnelJob {
-  readonly machine: Pick<Machine, "name" | "tailscale">;
+  readonly name: string;
+  /**
+   * The origin the tunnel sends the hostname's requests to. cloudflared runs on the machine, so
+   * this is an address of T3 Code there, or null when the hub knows none.
+   */
+  readonly service: string | null;
   /** The names of the hub's other machines, none of which may make the same hostname. */
   readonly others: readonly string[];
-  readonly t3Port: number;
-  readonly cloudflare: (
-    account: CloudflareAccount
-  ) => Effect.Effect<CloudflareApi, StepFailed, HubStore>;
   /** Sends a signed request to the machine's spoke, true when it took it. */
   readonly tell: (
     action: "tunnel" | "untunnel",
     fields: Fields
   ) => Effect.Effect<boolean, never, Http>;
 }
+
+const signedIn = (account: CloudflareAccount) =>
+  Effect.map(
+    bearerOf(account).pipe(
+      Effect.mapError(
+        (error) =>
+          new StepFailed({ step: "sign in to Cloudflare", said: error.message })
+      )
+    ),
+    cloudflareApi
+  );
 
 const asReply = (name: string, doing: string) => (error: StepFailed) =>
   json(502, {
@@ -167,8 +178,7 @@ const ours = (record: DnsRecord, targets: readonly string[]) =>
  */
 export const publish = (job: TunnelJob) =>
   Effect.gen(function* () {
-    const { machine } = job;
-    const { name } = machine;
+    const { name, service } = job;
     const saved = yield* loadCloudflare;
 
     if (Option.isNone(saved)) {
@@ -176,13 +186,9 @@ export const publish = (job: TunnelJob) =>
     }
 
     const account = saved.value;
-    const ip = machine.tailscale?.ip ?? "";
 
-    if (ip === "") {
-      return refuse(
-        409,
-        `${name} has no Tailscale address to send the tunnel to.`
-      );
+    if (service === null) {
+      return refuse(409, `${name} reports no T3 Code for a tunnel to reach.`);
     }
 
     if (!hostable(name, account.zone)) {
@@ -220,7 +226,7 @@ export const publish = (job: TunnelJob) =>
       );
     }
 
-    const api = yield* job.cloudflare(account);
+    const api = yield* signedIn(account);
     const { accountId, zoneId } = account;
 
     const made: Made = {
@@ -280,7 +286,7 @@ export const publish = (job: TunnelJob) =>
       ));
 
     yield* at("route the tunnel")(
-      api.putIngress(accountId, tunnel.id, hostname, origin(ip, job.t3Port))
+      api.putIngress(accountId, tunnel.id, hostname, service)
     );
 
     const target = `${tunnel.id}.cfargotunnel.com`;
@@ -325,7 +331,7 @@ export const publish = (job: TunnelJob) =>
     return json(202, { url });
   }).pipe(
     Effect.catchTag("StepFailed", (error) =>
-      Effect.succeed(asReply(job.machine.name, "Publishing")(error))
+      Effect.succeed(asReply(job.name, "Publishing")(error))
     )
   );
 
@@ -335,19 +341,11 @@ export const publish = (job: TunnelJob) =>
  */
 export const unpublish = (job: TunnelJob) =>
   Effect.gen(function* () {
-    const { machine } = job;
-    const { name } = machine;
+    const { name } = job;
     const saved = yield* loadCloudflare;
 
     if (Option.isNone(saved)) {
       return NO_LOGIN;
-    }
-
-    if ((machine.tailscale?.ip ?? "") === "") {
-      return refuse(
-        409,
-        `${name} has no Tailscale address to take the tunnel from.`
-      );
     }
 
     const tunnels = yield* loadTunnels;
@@ -356,7 +354,7 @@ export const unpublish = (job: TunnelJob) =>
     const accountId = before?.accountId ?? account.accountId;
     const zoneId = before?.zoneId ?? account.zoneId;
     const hostname = before?.hostname ?? hostnameOf(name, account.zone);
-    const api = yield* job.cloudflare(account);
+    const api = yield* signedIn(account);
 
     if (!(yield* job.tell("untunnel", {}))) {
       return yield* new StepFailed({
@@ -424,6 +422,6 @@ export const unpublish = (job: TunnelJob) =>
     } satisfies Reply;
   }).pipe(
     Effect.catchTag("StepFailed", (error) =>
-      Effect.succeed(asReply(job.machine.name, "Unpublishing")(error))
+      Effect.succeed(asReply(job.name, "Unpublishing")(error))
     )
   );

@@ -15,9 +15,7 @@ import {
   CALLBACK_PORT,
   challengeOf,
   CLOUDFLARE,
-  CLOUDFLARE_FLOW,
   exchange,
-  loginCommand,
   makePkce,
   makeState,
   OAuthFailed,
@@ -27,12 +25,9 @@ import {
   renew,
   SCOPES,
 } from "../src/hub/cloudflare-oauth.ts";
-import type {
-  Answer,
-  Flow,
-  PostForm,
-  SignedIn,
-} from "../src/hub/cloudflare-oauth.ts";
+import type { Answer, PostForm } from "../src/hub/cloudflare-oauth.ts";
+import { CLOUDFLARE_FLOW, loginCommand } from "../src/hub/cloudflare-signin.ts";
+import type { Flow, SignedIn } from "../src/hub/cloudflare-signin.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { Output } from "../src/output.ts";
 import { poll, statusOf } from "./support/run.ts";

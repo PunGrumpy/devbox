@@ -14,6 +14,7 @@ import { Down, FromSpoke } from "../src/hub/wire.ts";
 import type { Up } from "../src/hub/wire.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
+import { memoryKv } from "./support/kv.ts";
 
 const TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
@@ -57,23 +58,6 @@ const reportOf = (
 const seeing = (online: boolean, at: number) =>
   reported("edge-7", at, reportOf("edge-7", [{ name: "edge-8", online }]));
 
-const memoryKv = () => {
-  const map = new Map<string, string>();
-
-  const kv: Kv = {
-    get: (key) => map.get(key),
-    put: (key, value) => {
-      map.set(key, value);
-    },
-    delete: (key) => {
-      map.delete(key);
-    },
-    list: (prefix) => [...map].filter(([key]) => key.startsWith(prefix)),
-  };
-
-  return kv;
-};
-
 const reported = (name: string, receivedAt = NOW, report = reportOf(name)) =>
   ({ name, latest: { report, receivedAt } }) satisfies Attachment;
 
@@ -111,6 +95,8 @@ const hubWith = (
   ({
     token: TOKEN,
     attachments: () => attachments,
+    sealed: false,
+    saved: { tunnels: {}, cloudflare: null },
     kv,
     now,
     signer,
@@ -428,28 +414,6 @@ describe("the hub with no HUB_TOKEN", () => {
     );
 
     expect(r.status).toBe(503);
-  });
-});
-
-describe("actions the Worker does not take yet", () => {
-  test("answer 501 to a logged-in page", () => {
-    const kv = memoryKv();
-    const cookie = loggedIn(kv);
-
-    for (const [method, url] of [
-      ["POST", "/api/machines/edge-7/tunnel"],
-      ["DELETE", "/api/machines/edge-7/tunnel"],
-      ["PUT", "/api/cloudflare"],
-    ] as const) {
-      expect(
-        replyOf(
-          route(
-            request(method, url, { cookie }),
-            hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
-          )
-        ).status
-      ).toBe(501);
-    }
   });
 });
 

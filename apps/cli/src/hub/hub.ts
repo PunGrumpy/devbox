@@ -17,14 +17,14 @@ import { BindHost, Port } from "../machine/config.ts";
 import { Http } from "../machine/http.ts";
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
-import { admit, machineAction } from "./act.ts";
+import { admit, machineAction, TUNNELS } from "./act.ts";
+import { answer } from "./ask.ts";
+import type { Ask } from "./ask.ts";
 import {
-  answer,
   CLOUDFLARE_PATH,
   cloudflareAsk,
   MAX_CLOUDFLARE_BYTES,
-} from "./ask.ts";
-import type { Ask } from "./ask.ts";
+} from "./cloudflare-ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareLogin } from "./cloudflare-auth.ts";
 import { cloudflareCommand } from "./cloudflare-command.ts";
@@ -181,6 +181,24 @@ export interface HubState {
   readonly now: number;
 }
 
+const overTailscale = (
+  admitted: Extract<Ask, { readonly machine: Machine }>
+) => {
+  const { machine } = admitted;
+
+  if (
+    TUNNELS.has(admitted.ask) &&
+    (machine.tailscale === null || machine.tailscale.ip === "")
+  ) {
+    return refuse(
+      409,
+      `${machine.name} has no Tailscale address for a tunnel to reach.`
+    );
+  }
+
+  return admitted;
+};
+
 const replyOrAsk = (
   request: HubRequest,
   hub: HubState,
@@ -204,13 +222,15 @@ const replyOrAsk = (
   const wanted = machineAction(pathname, method);
 
   if (wanted?.action !== undefined) {
-    return admit(
+    const admitted = admit(
       request,
       { name: wanted.name, action: wanted.action },
       hub.snapshot,
       hub.token,
       hub.now
     );
+
+    return "status" in admitted ? admitted : overTailscale(admitted);
   }
 
   if (!loggedIn(request, hub.token, hub.now)) {
