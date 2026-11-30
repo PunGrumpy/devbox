@@ -1,9 +1,11 @@
 import path from "node:path";
 
-import { Context, Effect, FileSystem, Layer, Schema } from "effect";
-import type { Option } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Schema } from "effect";
 
 import { Locations } from "../migrate/locations.ts";
+import type { Kv } from "./enroll.ts";
+import { NO_STORE_KEY } from "./sealed.ts";
+import type { Sealer } from "./sealed.ts";
 
 /** What the hub saves: its Cloudflare login, the tunnels it made, and its history. */
 export type HubDocument = "cloudflare" | "tunnels" | "hub";
@@ -16,7 +18,9 @@ export class HubStoreFailed extends Schema.TaggedError<HubStoreFailed>()(
 
 const OWNER_MODE = 0o600;
 
-const OWNER_ONLY: Readonly<Record<HubDocument, boolean>> = {
+const keyOf = (name: HubDocument) => `store:${name}`;
+
+const SECRET: Readonly<Record<HubDocument, boolean>> = {
   cloudflare: true,
   tunnels: false,
   hub: false,
@@ -52,7 +56,7 @@ export class HubStore extends Context.Service<
         put: (key, text) => {
           const file = fileOf(key);
           const temporary = `${file}.tmp`;
-          const owned = OWNER_ONLY[key];
+          const owned = SECRET[key];
 
           return Effect.gen(function* () {
             yield* fs.makeDirectory(dir, { recursive: true });
@@ -98,4 +102,50 @@ export class HubStore extends Context.Service<
       };
     })
   );
+
+  /**
+   * Each document under `store:<name>` in a Durable Object's storage, a secret one sealed with
+   * `sealer`. Without a sealer a secret document is never written, and reads as none.
+   */
+  static readonly inKv = (kv: Kv, sealer: Option.Option<Sealer>) =>
+    Layer.succeed(HubStore, {
+      get: (name) => {
+        const text = Option.fromUndefinedOr(kv.get(keyOf(name)));
+
+        if (!SECRET[name] || Option.isNone(text)) {
+          return Effect.succeed(text);
+        }
+
+        return Option.match(sealer, {
+          onNone: () => Effect.succeed(Option.none<string>()),
+          onSome: (s) =>
+            Effect.promise(async () => await s.open(name, text.value)),
+        });
+      },
+      put: (name, text) => {
+        if (!SECRET[name]) {
+          return Effect.sync(() => {
+            kv.put(keyOf(name), text);
+          });
+        }
+
+        return Option.match(sealer, {
+          onNone: () =>
+            Effect.fail(new HubStoreFailed({ message: NO_STORE_KEY })),
+          onSome: (s) =>
+            Effect.promise(async () => await s.seal(name, text)).pipe(
+              Effect.map((sealed) => {
+                kv.put(keyOf(name), sealed);
+              })
+            ),
+        });
+      },
+      remove: (name) =>
+        Effect.sync(() => {
+          const had = kv.get(keyOf(name)) !== undefined;
+          kv.delete(keyOf(name));
+
+          return had;
+        }),
+    });
 }

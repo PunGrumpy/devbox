@@ -9,8 +9,8 @@ import {
   loadCloudflare,
   saveCloudflare,
 } from "./cloudflare-auth.ts";
-import { loginCommand } from "./cloudflare-oauth.ts";
-import type { SignedIn } from "./cloudflare-oauth.ts";
+import { loginCommand } from "./cloudflare-signin.ts";
+import type { SignedIn } from "./cloudflare-signin.ts";
 import { ApiToken, cloudflareApi, placeOf, saveToken } from "./cloudflare.ts";
 import type { PickOne } from "./cloudflare.ts";
 import { loadTunnels } from "./tunnel.ts";

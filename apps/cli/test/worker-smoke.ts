@@ -224,8 +224,25 @@ const drive = async () => {
     "a machine that does not trust the hub's key gets 409"
   );
 
-  const tunnel = await post("/api/machines/edge-7/tunnel", {}, cookie);
-  check(tunnel.status === 501, "publishing still answers 501");
+  const saving = await fetch(`${BASE}/api/cloudflare`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ token: "made-up-cloudflare-token" }),
+  });
+
+  const savingBody = await saving.text();
+  check(
+    saving.status === 503 && savingBody.includes("HUB_STORE_KEY"),
+    "saving a Cloudflare login without HUB_STORE_KEY answers 503 naming it",
+    `${saving.status} ${savingBody}`
+  );
+
+  const forgetting = await fetch(`${BASE}/api/cloudflare`, {
+    method: "DELETE",
+    headers: { cookie },
+  });
+
+  check(forgetting.status === 204, "forgetting the Cloudflare login gives 204");
 
   const states = await untilSampled(cookie, 40);
   check(states === "1", "the alarm samples edge-7 at the next minute", states);
@@ -341,6 +358,9 @@ const driveSpoke = async (cookie: string, home: string) => {
   const updated = await post("/api/machines/smoke-spoke/update", {}, cookie);
   const updatedBody = await updated.text();
 
+  const published = await post("/api/machines/smoke-spoke/tunnel", {}, cookie);
+  const publishedBody = await published.text();
+
   spoke.kill();
   const said = await new Response(spoke.stderr).text();
 
@@ -373,6 +393,11 @@ const driveSpoke = async (cookie: string, home: string) => {
     updated.status === 502 && updatedBody.includes("did not take the update"),
     "an update the spoke refuses (no devbox up recorded here) gives 502, and runs nothing",
     `${updated.status} ${updatedBody}`
+  );
+  check(
+    published.status === 409 && publishedBody.includes("no Cloudflare login"),
+    "publishing a trusted machine without a Cloudflare login gives 409",
+    `${published.status} ${publishedBody}`
   );
   check(!said.includes(PEM_BODY), "the spoke never says the hub's private key");
 };

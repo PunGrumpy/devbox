@@ -54,12 +54,13 @@ export const NO_LOGIN = refuse(
   "The hub has no Cloudflare login. Connect one under Settings on the hub page, or run devbox hub cloudflare token."
 );
 
-const TUNNELS: ReadonlySet<Action> = new Set(["tunnel", "untunnel"]);
+/** Publishing a machine or taking it off the internet, which needs a Cloudflare login. */
+export const TUNNELS: ReadonlySet<Action> = new Set(["tunnel", "untunnel"]);
 
 /**
  * The one step every request for a machine passes: the caller is logged in, the machine exists,
- * and its spoke trusts this hub. A tunnel also needs a Cloudflare login and the machine's
- * Tailscale address. The reply when it does not, or the machine.
+ * and its spoke trusts this hub. A tunnel also needs a Cloudflare login. The reply when it does
+ * not, or the machine.
  */
 export const admit = (
   request: HubRequest,
@@ -93,17 +94,8 @@ export const admit = (
 
   const [machine] = trusted;
 
-  if (TUNNELS.has(wanted.action)) {
-    if (snapshot.cloudflare === null) {
-      return NO_LOGIN;
-    }
-
-    if (machine.tailscale === null || machine.tailscale.ip === "") {
-      return refuse(
-        409,
-        `${machine.name} has no Tailscale address for a tunnel to reach.`
-      );
-    }
+  if (TUNNELS.has(wanted.action) && snapshot.cloudflare === null) {
+    return NO_LOGIN;
   }
 
   return { ask: wanted.action, machine } satisfies {

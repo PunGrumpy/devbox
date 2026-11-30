@@ -5,8 +5,7 @@ import path from "node:path";
 import { Effect, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
-import { bearerOf, saveCloudflare } from "../src/hub/cloudflare-auth.ts";
-import { cloudflareApi } from "../src/hub/cloudflare.ts";
+import { saveCloudflare } from "../src/hub/cloudflare-auth.ts";
 import type { Reply } from "../src/hub/login.ts";
 import {
   expressionFor,
@@ -14,7 +13,6 @@ import {
   loadTunnels,
   publish,
   RECORD_COMMENT,
-  StepFailed,
   unpublish,
 } from "../src/hub/tunnel.ts";
 import type { TunnelJob } from "../src/hub/tunnel.ts";
@@ -66,28 +64,9 @@ const jobFor = (
   others: readonly string[] = []
 ) =>
   ({
+    name,
     others,
-    machine: {
-      name,
-      tailscale: {
-        ip: "100.64.0.22",
-        dns: `${name}.tail1234.ts.net`,
-        os: "linux",
-        online: true,
-        lastSeen: null,
-      },
-    },
-    t3Port: 3773,
-    cloudflare: (account) =>
-      Effect.map(
-        bearerOf(account).pipe(
-          Effect.mapError(
-            (e) =>
-              new StepFailed({ step: "sign in to Cloudflare", said: e.message })
-          )
-        ),
-        cloudflareApi
-      ),
+    service: "http://100.64.0.22:3773",
     tell: (action, fields) =>
       Effect.sync(() => {
         spoke.told.push({ action, fields });

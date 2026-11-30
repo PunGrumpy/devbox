@@ -11,9 +11,11 @@ import {
   SIGNATURE_HEADER,
   signRequest,
 } from "../spoke/signed.ts";
+import type { Do, Fields } from "../spoke/signed.ts";
 import { SPOKE_ACTIONS, spokeReply } from "./act.ts";
 import type { SpokeAction } from "./act.ts";
 import { refuse } from "./login.ts";
+import type { Reply } from "./login.ts";
 import type { Down, Up } from "./wire.ts";
 
 /** The hub's signing key, from the `HUB_KEY` secret. */
@@ -149,21 +151,41 @@ export interface Relayed {
   readonly signer: Signer;
 }
 
+/** A signed request for a machine's spoke, and how long to wait for its answer. */
+export interface Signing {
+  readonly name: string;
+  readonly action: Do;
+  readonly fields: Fields;
+  readonly signer: Signer;
+  readonly timeoutMs: number;
+}
+
+/**
+ * What came of a signed request: the body of the spoke's 2xx answer, none for any other answer,
+ * or the page's reply when the spoke never answered it.
+ */
+export type Told =
+  | { readonly kind: "answered"; readonly body: Option.Option<string> }
+  | { readonly kind: "unanswered"; readonly reply: Reply };
+
 /**
  * Asks the spoke on the machine's socket to do the action, the same two steps as
  * `GET /api/challenge` and `POST /api/do`: a nonce, then a request signed with it. The spoke
  * takes a signed request once, so asking again never runs an action twice.
  */
-export const relay = async (
+export const tell = async (
   calls: Calls,
   linesOf: (name: string) => readonly Line[],
-  { name, action, signer }: Relayed,
+  { name, action, fields, signer, timeoutMs }: Signing,
   now: () => number
 ) => {
   const [line] = linesOf(name);
 
   if (line === undefined) {
-    return refuse(409, `${name} has no open socket to this hub.`);
+    return {
+      kind: "unanswered",
+      reply: refuse(409, `${name} has no open socket to this hub.`),
+    } satisfies Told;
   }
 
   const challenged = await calls.ask(
@@ -173,20 +195,27 @@ export const relay = async (
   );
 
   if (challenged.kind !== "answered") {
-    return unanswered(name, challenged);
+    return {
+      kind: "unanswered",
+      reply: unanswered(name, challenged),
+    } satisfies Told;
   }
 
   const nonce = nonceOf(challenged.up);
 
   if (Option.isNone(nonce)) {
-    return refuse(502, `${name} gave no challenge to sign.`);
+    return {
+      kind: "unanswered",
+      reply: refuse(502, `${name} gave no challenge to sign.`),
+    } satisfies Told;
   }
 
   const signed = signRequest(
     signer.privateKey,
     new Date(now()),
     nonce.value,
-    action
+    action,
+    fields
   );
 
   const done = await calls.ask(
@@ -198,20 +227,48 @@ export const relay = async (
       key: signed.headers[KEY_HEADER],
       signature: signed.headers[SIGNATURE_HEADER],
     }),
-    SPOKE_ACTIONS[action].timeoutMs
+    timeoutMs
   );
 
   if (done.kind !== "answered") {
-    return unanswered(name, done);
+    return {
+      kind: "unanswered",
+      reply: unanswered(name, done),
+    } satisfies Told;
   }
 
   const { up } = done;
 
-  return spokeReply(
-    action,
-    name,
-    "status" in up && up.status >= OK_MIN && up.status <= OK_MAX
-      ? Option.some(up.body)
-      : Option.none()
+  return {
+    kind: "answered",
+    body:
+      "status" in up && up.status >= OK_MIN && up.status <= OK_MAX
+        ? Option.some(up.body)
+        : Option.none(),
+  } satisfies Told;
+};
+
+/** Update or pair, asked over the machine's socket, and the page's reply. */
+export const relay = async (
+  calls: Calls,
+  linesOf: (name: string) => readonly Line[],
+  { name, action, signer }: Relayed,
+  now: () => number
+) => {
+  const told = await tell(
+    calls,
+    linesOf,
+    {
+      name,
+      action,
+      signer,
+      fields: {},
+      timeoutMs: SPOKE_ACTIONS[action].timeoutMs,
+    },
+    now
   );
+
+  return told.kind === "answered"
+    ? spokeReply(action, name, told.body)
+    : told.reply;
 };

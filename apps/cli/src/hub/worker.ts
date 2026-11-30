@@ -5,14 +5,17 @@ import type {
   WebSocket as WorkerSocket,
   WebSocketPair as WorkerSocketPair,
 } from "@cloudflare/workers-types";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema, Semaphore } from "effect";
 
-import { heard, MAX_BODY_BYTES, route } from "./api.ts";
+import { Http } from "../machine/http.ts";
+import { answerRequest, heard, MAX_BODY_BYTES } from "./api.ts";
+import type { Edge } from "./api.ts";
+import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
 import type { Kv } from "./enroll.ts";
 import type { HubRequest, Reply } from "./login.ts";
-import { Calls, relay, signerOf } from "./relay.ts";
-import type { Signer } from "./relay.ts";
+import { Calls, signerOf } from "./relay.ts";
 import { Attachment, nextSampleAt, tick } from "./sample.ts";
+import { sealerOf } from "./sealed.ts";
 import { sentence, webhookBody } from "./watch.ts";
 import type { Notice } from "./watch.ts";
 
@@ -20,6 +23,7 @@ interface Env {
   readonly HUB: DurableObjectNamespace;
   readonly HUB_TOKEN?: string;
   readonly HUB_KEY?: string;
+  readonly HUB_STORE_KEY?: string;
   readonly DEVBOX_HUB_NOTIFY?: string;
 }
 
@@ -38,13 +42,18 @@ const bodyOf = async (request: WorkerRequest) => {
     return "";
   }
 
-  if (Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) {
+  const limit =
+    new URL(request.url).pathname === CLOUDFLARE_PATH
+      ? MAX_CLOUDFLARE_BYTES
+      : MAX_BODY_BYTES;
+
+  if (Number(request.headers.get("content-length") ?? "0") > limit) {
     return null;
   }
 
   const text = await request.text();
 
-  return new TextEncoder().encode(text).length > MAX_BODY_BYTES ? null : text;
+  return new TextEncoder().encode(text).length > limit ? null : text;
 };
 
 const read = async (request: WorkerRequest) => {
@@ -129,19 +138,32 @@ const notify = async (
   }
 };
 
-/** The one hub: the machines' sockets, their enrollment, and the samples taken each minute. */
+/**
+ * The one hub: the machines' sockets, their enrollment, the samples taken each minute, its
+ * Cloudflare login and what it publishes.
+ */
 export class Hub {
   readonly #state: DurableObjectState;
   readonly #env: Env;
   readonly #kv: Kv;
-  readonly #signer: Signer | null;
   readonly #calls = new Calls();
+  readonly #edge: Edge;
 
   constructor(state: DurableObjectState, env: Env) {
     this.#state = state;
     this.#env = env;
     this.#kv = kvOf(state);
-    this.#signer = Option.getOrNull(signerOf(env.HUB_KEY));
+    this.#edge = {
+      token: env.HUB_TOKEN ?? null,
+      signer: Option.getOrNull(signerOf(env.HUB_KEY)),
+      sealer: sealerOf(env.HUB_STORE_KEY),
+      kv: this.#kv,
+      attachments: () => this.#attachments(),
+      calls: this.#calls,
+      linesOf: (name) => state.getWebSockets(tagOf(name)),
+      tunnels: Semaphore.makeUnsafe(1),
+      now: Date.now,
+    };
     void state.blockConcurrencyWhile(async () => {
       if ((await state.storage.getAlarm()) === null) {
         await state.storage.setAlarm(nextSampleAt(Date.now()));
@@ -156,30 +178,15 @@ export class Hub {
   }
 
   async fetch(request: WorkerRequest) {
-    const routed = route(await read(request), {
-      token: this.#env.HUB_TOKEN ?? null,
-      signer: this.#signer,
-      kv: this.#kv,
-      attachments: () => this.#attachments(),
-      now: Date.now(),
-    });
+    const answered = await Effect.runPromise(
+      answerRequest(await read(request), this.#edge).pipe(
+        Effect.provide(Http.layer)
+      )
+    );
 
-    if ("accept" in routed) {
-      return this.#accept(routed.accept);
-    }
-
-    if ("relay" in routed) {
-      return responseOf(
-        await relay(
-          this.#calls,
-          (name) => this.#state.getWebSockets(tagOf(name)),
-          routed.relay,
-          Date.now
-        )
-      );
-    }
-
-    return responseOf(routed);
+    return "accept" in answered
+      ? this.#accept(answered.accept)
+      : responseOf(answered);
   }
 
   #accept(name: string) {

@@ -1,6 +1,14 @@
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
+import type { Semaphore } from "effect";
 
 import { admit, machineAction } from "./act.ts";
+import {
+  answerCloudflare,
+  CLOUDFLARE_PATH,
+  cloudflareAsk,
+} from "./cloudflare-ask.ts";
+import type { CloudflareAsk } from "./cloudflare-ask.ts";
+import { loadCloudflare } from "./cloudflare-auth.ts";
 import { enroll, joined, MachineName, take } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import {
@@ -14,10 +22,15 @@ import {
   refuse,
 } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
-import { NO_KEY } from "./relay.ts";
-import type { Relayed, Signer } from "./relay.ts";
+import { NO_KEY, relay, tell } from "./relay.ts";
+import type { Calls, Line, Relayed, Signer } from "./relay.ts";
 import { served } from "./sample.ts";
-import type { Attachment } from "./sample.ts";
+import type { Attachment, Saved } from "./sample.ts";
+import { NO_STORE_KEY } from "./sealed.ts";
+import type { Sealer } from "./sealed.ts";
+import { HubStore } from "./store.ts";
+import { loadTunnels, publish, TUNNEL_MS, unpublish } from "./tunnel.ts";
+import type { TunnelJob } from "./tunnel.ts";
 import { FromSpoke } from "./wire.ts";
 import type { Up } from "./wire.ts";
 
@@ -27,17 +40,35 @@ export interface EdgeHub {
   readonly token: string | null;
   /** The `HUB_KEY` secret, null when it is not set or holds no Ed25519 key. */
   readonly signer: Signer | null;
+  /** Whether the `HUB_STORE_KEY` secret is set, which the Cloudflare login is sealed with. */
+  readonly sealed: boolean;
+  readonly saved: Saved;
   readonly kv: Kv;
   readonly attachments: () => readonly Attachment[];
   /** Milliseconds since the epoch. */
   readonly now: number;
 }
 
-/** The reply, the machine whose socket to accept, or what to ask a machine over its socket. */
+/** A publish or an unpublish the hub admitted. */
+export interface Tunneling {
+  readonly action: "tunnel" | "untunnel";
+  readonly name: string;
+  /** The T3 Code origin the machine's spoke reports, which cloudflared on the machine reaches. */
+  readonly service: string | null;
+  readonly others: readonly string[];
+  readonly signer: Signer;
+}
+
+/**
+ * The reply, the machine whose socket to accept, what to ask a machine over its socket, or a
+ * change to the Cloudflare login or to what the hub publishes.
+ */
 export type Routed =
   | Reply
   | { readonly accept: string }
-  | { readonly relay: Relayed };
+  | { readonly relay: Relayed }
+  | { readonly cloudflare: CloudflareAsk }
+  | { readonly tunnel: Tunneling };
 
 /** The most of a request body the hub reads. */
 export const MAX_BODY_BYTES = 1024;
@@ -115,11 +146,6 @@ const spoke = (request: HubRequest, hub: EdgeHub) => {
   });
 };
 
-const NOT_YET = refuse(
-  501,
-  "The hub on Cloudflare does not publish machines or keep a Cloudflare login yet."
-);
-
 const acting = (
   request: HubRequest,
   hub: EdgeHub & { readonly token: string },
@@ -131,29 +157,63 @@ const acting = (
     return refuse(405, `Use ${allow}.`, { allow });
   }
 
-  if (action === "tunnel" || action === "untunnel") {
-    return NOT_YET;
-  }
-
   if (hub.signer === null) {
     return NO_KEY;
   }
 
-  const snapshot = served(hub.kv, hub.attachments(), hub.now, hub.signer);
+  const snapshot = served(
+    hub.kv,
+    hub.attachments(),
+    hub.now,
+    hub.signer,
+    hub.saved
+  );
 
   const admitted = admit(
     request,
     { name, action },
-    { ...snapshot, cloudflare: null },
+    snapshot,
     hub.token,
     hub.now
   );
 
-  return "status" in admitted
-    ? admitted
-    : ({
-        relay: { action, name: admitted.machine.name, signer: hub.signer },
-      } satisfies Routed);
+  if ("status" in admitted) {
+    return admitted;
+  }
+
+  const { machine } = admitted;
+
+  if (action === "tunnel" || action === "untunnel") {
+    return {
+      tunnel: {
+        action,
+        name: machine.name,
+        service: machine.t3?.url ?? null,
+        others: snapshot.machines.flatMap((m) =>
+          m.name === machine.name ? [] : [m.name]
+        ),
+        signer: hub.signer,
+      },
+    } satisfies Routed;
+  }
+
+  return {
+    relay: { action, name: machine.name, signer: hub.signer },
+  } satisfies Routed;
+};
+
+const cloudflareRoute = (request: HubRequest, hub: EdgeHub) => {
+  const asked = cloudflareAsk(request);
+
+  if ("status" in asked) {
+    return asked;
+  }
+
+  if (asked.ask === "connect" && !hub.sealed) {
+    return refuse(503, NO_STORE_KEY);
+  }
+
+  return { cloudflare: asked } satisfies Routed;
 };
 
 const loggedInRoute = (
@@ -175,7 +235,7 @@ const loggedInRoute = (
             "cache-control": "no-store",
             "content-type": "application/json; charset=utf-8",
           },
-          body: `${JSON.stringify(served(hub.kv, hub.attachments(), hub.now, hub.signer), null, 2)}\n`,
+          body: `${JSON.stringify(served(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved), null, 2)}\n`,
         } satisfies Reply)
       : onlyGet;
   }
@@ -190,19 +250,14 @@ const loggedInRoute = (
     return acting(request, hub, wanted);
   }
 
-  if (pathname === "/api/cloudflare") {
-    return NOT_YET;
+  if (pathname === CLOUDFLARE_PATH) {
+    return cloudflareRoute(request, hub);
   }
 
   return refuse(404, "Nothing is here.");
 };
 
-/**
- * The reply to a request to the hub on Cloudflare. A login, a one-time code and a spoke's
- * socket need no login. Everything else does, and nothing that changes something is taken from a
- * page on another site.
- */
-export const route = (request: HubRequest, hub: EdgeHub) => {
+const routeOf = (request: HubRequest, hub: EdgeHub) => {
   const { token } = hub;
   const { pathname } = new URL(request.url, "http://hub");
 
@@ -234,6 +289,109 @@ export const route = (request: HubRequest, hub: EdgeHub) => {
 
   return loggedInRoute(request, { ...hub, token }, pathname);
 };
+
+/**
+ * The reply to a request to the hub on Cloudflare. A login, a one-time code and a spoke's
+ * socket need no login. Everything else does, and nothing that changes something is taken from a
+ * page on another site.
+ */
+export const route = (request: HubRequest, hub: EdgeHub) => {
+  const routed: Routed = routeOf(request, hub);
+
+  return routed;
+};
+
+/** What the hub on Cloudflare holds between requests. */
+export interface Edge {
+  readonly token: string | null;
+  readonly signer: Signer | null;
+  readonly sealer: Option.Option<Sealer>;
+  readonly kv: Kv;
+  readonly attachments: () => readonly Attachment[];
+  readonly calls: Calls;
+  readonly linesOf: (name: string) => readonly Line[];
+  /** Held by a publish or an unpublish, so two never interleave, whatever machine they are for. */
+  readonly tunnels: Semaphore.Semaphore;
+  /** Milliseconds since the epoch. */
+  readonly now: () => number;
+}
+
+const savedNow = Effect.gen(function* () {
+  const tunnels = yield* loadTunnels;
+  const saved = yield* loadCloudflare;
+
+  return {
+    tunnels,
+    cloudflare: Option.match(saved, {
+      onNone: () => null,
+      onSome: ({ zone, login: { kind } }) => ({ zone, kind }),
+    }),
+  } satisfies Saved;
+});
+
+const tunnelling = (tunneling: Tunneling, edge: Edge) => {
+  const { action, name, signer } = tunneling;
+
+  const job: TunnelJob = {
+    name,
+    service: tunneling.service,
+    others: tunneling.others,
+    tell: (asked, fields) =>
+      Effect.promise(
+        async () =>
+          await tell(
+            edge.calls,
+            edge.linesOf,
+            { name, fields, signer, action: asked, timeoutMs: TUNNEL_MS },
+            edge.now
+          )
+      ).pipe(
+        Effect.map(
+          (told) => told.kind === "answered" && Option.isSome(told.body)
+        )
+      ),
+  };
+
+  return edge.tunnels.withPermits(1)(
+    action === "tunnel" ? publish(job) : unpublish(job)
+  );
+};
+
+/**
+ * The reply to a request to the hub on Cloudflare, or the machine whose socket to accept. What it
+ * saves goes to the Durable Object's storage, the Cloudflare login sealed with `HUB_STORE_KEY`.
+ */
+export const answerRequest = (request: HubRequest, edge: Edge) =>
+  Effect.gen(function* () {
+    const routed = route(request, {
+      token: edge.token,
+      signer: edge.signer,
+      sealed: Option.isSome(edge.sealer),
+      saved: yield* savedNow,
+      kv: edge.kv,
+      attachments: edge.attachments,
+      now: edge.now(),
+    });
+
+    if ("relay" in routed) {
+      return yield* Effect.promise(
+        async () =>
+          await relay(edge.calls, edge.linesOf, routed.relay, edge.now)
+      );
+    }
+
+    if ("cloudflare" in routed) {
+      return yield* answerCloudflare(routed.cloudflare);
+    }
+
+    if ("tunnel" in routed) {
+      return yield* tunnelling(routed.tunnel, edge);
+    }
+
+    const answered: Reply | { readonly accept: string } = routed;
+
+    return answered;
+  }).pipe(Effect.provide(HubStore.inKv(edge.kv, edge.sealer)));
 
 /** The most of one frame the hub reads, which leaves room in a socket's 16 KiB attachment. */
 export const MAX_FRAME_BYTES = 12 * 1024;

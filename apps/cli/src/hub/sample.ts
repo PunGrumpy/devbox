@@ -7,6 +7,8 @@ import type { History } from "./history.ts";
 import type { HubSnapshot } from "./hub.ts";
 import type { Signer } from "./relay.ts";
 import { restore, serialize } from "./saved.ts";
+import { tunnelOf } from "./tunnel.ts";
+import type { Tunnels } from "./tunnel.ts";
 import { nextWatch } from "./watch.ts";
 
 /** What the hub keeps on a spoke's socket: the machine it was enrolled as, and its latest report. */
@@ -20,14 +22,21 @@ export const Attachment = Schema.Struct({
 export type Attachment = typeof Attachment.Type;
 
 /**
- * The snapshot the page reads. This hub has no tunnels or Cloudflare login yet. It hands out
- * join codes, which `enroll` tells the page, so the page offers one where the hub on a machine
- * shows a command per machine on the tailnet.
+ * The snapshot the page reads. This hub hands out join codes, which `enroll` tells the page, so
+ * the page offers one where the hub on a machine shows a command per machine on the tailnet.
  */
 export type Served = Omit<HubSnapshot, "key"> & {
   readonly key: string | null;
   readonly enroll: true;
 };
+
+/** What the hub has saved that the snapshot shows: the tunnels it made and its Cloudflare login. */
+export interface Saved {
+  readonly tunnels: Tunnels;
+  readonly cloudflare: HubSnapshot["cloudflare"];
+}
+
+const NOTHING_SAVED: Saved = { tunnels: {}, cloudflare: null };
 
 const SAMPLE_MS = SAMPLE_SECONDS * 1000;
 const SAMPLED = "sampled";
@@ -123,7 +132,8 @@ export const served = (
   kv: Kv,
   attachments: readonly Attachment[],
   now: number,
-  signer: Pick<Signer, "key" | "fingerprint"> | null = null
+  signer: Pick<Signer, "key" | "fingerprint"> | null = null,
+  saved: Saved = NOTHING_SAVED
 ) => {
   const snapshot = snapshotOf(attachments, now, signer?.fingerprint);
 
@@ -133,14 +143,17 @@ export const served = (
 
   return {
     ...snapshot,
-    machines: snapshot.machines.map((m) => ({ ...m, tunnel: null })),
+    machines: snapshot.machines.map((m) => ({
+      ...m,
+      tunnel: tunnelOf(saved.tunnels, m.name),
+    })),
     history: Option.match(history, {
       onNone: () => noHistory(snapshot.generatedAt),
       onSome: (resumed) => resumed.history,
     }),
     latest: { t3: null },
     key: signer?.key ?? null,
-    cloudflare: null,
+    cloudflare: saved.cloudflare,
     enroll: true,
   } satisfies Served;
 };
