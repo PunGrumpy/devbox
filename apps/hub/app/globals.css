@@ -294,6 +294,7 @@
   }
 
   .machine-table {
+    font-size: var(--text-nav);
     line-height: 1.45;
 
     & :where(th, td) {

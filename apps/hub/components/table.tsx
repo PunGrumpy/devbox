@@ -98,7 +98,7 @@ export const MachineTable = ({ onSort, rows, sort }: MachineTableProps) => {
 
   return (
     <div className="edge squircle rounded-panel @container relative mt-4 overflow-x-auto overscroll-x-contain">
-      <table className="machine-table text-nav w-full border-collapse">
+      <table className="machine-table w-full border-collapse">
         <caption className="sr-only">
           {`Machines, sorted by ${by}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine.`}
         </caption>
