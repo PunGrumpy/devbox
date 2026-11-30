@@ -146,6 +146,22 @@ Use one tunnel and one hostname for each machine. T3 answers at the root of its 
 
 `devbox link` needs `/mcp`, so keep linking machines over Tailscale. `t3 auth session revoke` on a Mac or PC session also ends that device's other sessions, so pair it again after you use the command.
 
+### Turn on T3 Connect
+
+T3 Connect reaches a machine through T3's relay, with no Tailscale and no domain of your own. It opens only under `t3code.service`, so first run `devbox up` without `--public-url` (see [T3's own service](#t3s-own-service)). Then turn it on once:
+
+```sh
+t3 connect   # the same as t3 up --connect
+```
+
+It signs you in to T3 Connect. Over SSH or without a terminal it prints a URL and a code to enter on any device, and `--headless` does that anywhere. `t3 connect unlink` turns it off and keeps the sign-in. `t3 connect logout` turns it off and forgets the sign-in.
+
+To check it, `t3 status --json` should show `"connect": { "enabled": true, "revoked": false }`. `t3 connect status` then checks from outside that the tunnel is up, and its last line reads:
+
+```text
+✓ Other devices can reach this machine · Tunnel connected · 4 connections · QUIC
+```
+
 ### Upstash Box
 
 Only `/workspace` survives a rebuild, so the box sets itself up on every start. In the Upstash Console, under **Settings → Init Command**, paste:
