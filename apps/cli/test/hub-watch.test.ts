@@ -13,7 +13,7 @@ import type { Watch } from "../src/hub/watch.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { asOwner, start, untilListening } from "./support/run.ts";
+import { asOwner, poll, start, untilListening } from "./support/run.ts";
 
 const stateFile = (home: string) =>
   path.join(home, ".local", "state", "devbox", "hub.json");
@@ -159,7 +159,7 @@ const saved = (savedAt: string) =>
         states: { a: "2222", gone: "1   " },
         latency: {},
       },
-      watch: { announced: { a: "t3" }, pending: {} },
+      watch: { announced: { a: "t3" }, pending: {}, down: {} },
     },
     savedAt
   );
@@ -291,6 +291,7 @@ describe("devbox hub over a restart", () => {
           watch: {
             announced: { "edge-7": "offline" },
             pending: { "edge-7": { state: "online", samples: 1 } },
+            down: {},
           },
         },
         new Date().toISOString()
@@ -329,6 +330,7 @@ describe("devbox hub over a restart", () => {
           watch: {
             announced: { "edge-7": "offline" },
             pending: { "edge-7": { state: "online", samples: 1 } },
+            down: {},
           },
         },
         new Date().toISOString()
@@ -339,9 +341,18 @@ describe("devbox hub over a restart", () => {
       DEVBOX_HUB_NOTIFY: "https://ntfy.example.com/secret",
     });
 
-    const logged = hub.err();
+    const logged = await poll(
+      () =>
+        hub.err().includes("a notification could not be sent")
+          ? hub.err()
+          : undefined,
+      60,
+      100
+    );
+
     await hub.stop();
     expect(json.machines).toHaveLength(1);
+    expect(m.posts).toHaveLength(3);
     expect(logged).toContain("a notification could not be sent");
     expect(logged).not.toContain("ntfy.example.com");
   });

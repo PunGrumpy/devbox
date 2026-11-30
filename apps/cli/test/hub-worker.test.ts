@@ -395,6 +395,7 @@ describe("the sample each minute", () => {
       tick(kv, [seeing(false, NOW + 2 * MINUTE)], NOW + 2 * MINUTE)
     ).toEqual([
       {
+        kind: "change",
         machine: "edge-8",
         from: "online",
         to: "offline",

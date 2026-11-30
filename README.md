@@ -215,7 +215,7 @@ It writes a `devbox-hub.service` unit beside the one for T3, builds the page in 
 
 The hub saves its history to `~/.local/state/devbox/hub.json` after every check and takes it up again when it starts. The time it was down shows as unknown. Under each machine the page says how much of the last 24 hours it was online, and names a newer T3 Code when the nightly channel has one. Ctrl K, Command K on a Mac, or a slash opens a search over machine names, addresses, systems and states.
 
-To hear when a machine drops off, set `DEVBOX_HUB_NOTIFY` to one webhook URL in the hub's environment. A change is sent once it has held for two checks, so one missed answer is not news. Discord gets `{"content": "edge-7 went offline"}`, Slack gets `{"text": ...}`, and any other address, such as an [ntfy](https://ntfy.sh) topic, gets the sentence as plain text. The address is never logged.
+To hear when a machine drops off, set `DEVBOX_HUB_NOTIFY` to one webhook URL in the hub's environment. A change is sent once it has held for two checks, so one missed answer is not news. Discord gets `{"content": "edge-7 went offline"}`, Slack gets `{"text": ...}`, and any other address, such as an [ntfy](https://ntfy.sh) topic, gets the sentence as plain text. While a machine stays offline, the hub says so again every 30 minutes, as in `edge-7 has been offline for 30 minutes`, and stops once it is back. A send that gets no 2xx answer in 10 seconds is tried twice more, 1 and then 2 seconds later. The address is never logged.
 
 The page is a Next.js app that builds to static files, so the hub needs no Node server. Build it once on the machine that runs the hub, and again after an update:
 
@@ -228,6 +228,44 @@ bun install --frozen-lockfile --filter hub && bun run --cwd apps/hub build
 To work on the page, run `bun run dev` at the root of this checkout and open `http://localhost:3790`. It starts two things: the hub from source on port 3780, restarted whenever the CLI's code changes, and Next, which serves the page on port 3790 and forwards everything under `/api/` to the hub at `DEVBOX_HUB_URL` (default `http://127.0.0.1:3780`). Sign in with the token that `bun apps/cli/src/cli.ts hub token` prints. When a hub already listens on port 3780, the page talks to that one. The whole repo is linted and formatted with [Ultracite](https://www.ultracite.dev) from one config at the root, and typechecked with [tsrs](https://github.com/oxc-project/tsrs). See [Develop](#develop).
 
 The page's line icons come from [Hugeicons](https://hugeicons.com) (MIT) and its Linux mark from [Unicons](https://github.com/Iconscout/unicons) (Apache 2.0).
+
+### Check that a notice came from the hub
+
+Set `DEVBOX_HUB_NOTIFY_SECRET` beside `DEVBOX_HUB_NOTIFY` and every notice is signed the way [Standard Webhooks](https://www.standardwebhooks.com) signs, so any of its libraries can check it. The secret is base64, with or without the `whsec_` prefix those libraries write. Make one with `echo "whsec_$(openssl rand -base64 32)"`. The body stays what it was. Three headers come with it:
+
+- `webhook-id` names the notice, as in `msg_3f…`. A retry carries the same id, so drop a notice whose id you have seen.
+- `webhook-timestamp` is when this attempt was sent, in Unix seconds. Refuse one more than five minutes from your clock.
+- `webhook-signature` is `v1,` and then the base64 HMAC-SHA256 of `<id>.<timestamp>.<body>`, keyed with the secret's bytes after base64 decoding. The body is the exact bytes received, before any parsing.
+
+In Node or Bun:
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const verify = (secret: string, headers: Headers, body: string) => {
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const id = headers.get("webhook-id");
+  const timestamp = headers.get("webhook-timestamp");
+  const expected = createHmac("sha256", key)
+    .update(`${id}.${timestamp}.${body}`)
+    .digest();
+  const fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) < 300;
+
+  return (
+    fresh &&
+    (headers.get("webhook-signature") ?? "").split(" ").some((entry) => {
+      const given = Buffer.from(entry.replace(/^v1,/, ""), "base64");
+      return (
+        entry.startsWith("v1,") &&
+        given.length === expected.length &&
+        timingSafeEqual(given, expected)
+      );
+    })
+  );
+};
+```
+
+Without the secret, a notice goes out with none of these headers, as before. A secret that is not base64 stops every notice, and the hub says so without printing it.
 
 ### Vitals, updates and pairing
 
@@ -306,7 +344,7 @@ Then set the Worker's secrets, under **Settings** > **Variables and Secrets** or
 - `HUB_TOKEN` is the login the page asks for. `devbox hub token` prints the one a hub machine has, so browsers that are signed in to it stay signed in. Until it is set, every request under `/api/` answers 503.
 - `HUB_KEY` is the Ed25519 private key the hub signs Update and Pair with, in PEM. To keep every spoke that trusts a hub machine's key, give it that machine's key file: `npx wrangler secret put HUB_KEY < ~/.local/state/devbox/hub-key`. For a new key, run `openssl genpkey -algorithm ed25519 | npx wrangler secret put HUB_KEY`. The Worker never logs the key and never answers with it. `/api/machines` serves the public half in `key`. Without `HUB_KEY`, `key` is `null` and Update and Pair answer 503.
 - `HUB_STORE_KEY` seals the hub's Cloudflare login where the Worker keeps it, with AES-256-GCM under a key derived from this secret. Give it 32 or more random characters: `openssl rand -base64 32 | npx wrangler secret put HUB_STORE_KEY`. Without it, saving a Cloudflare login answers 503. A new value cannot open the login sealed with the old one, so paste the API token again after you change it. It is not `HUB_KEY`, so a new signing key keeps the login and a new store key keeps every spoke's trust.
-- `DEVBOX_HUB_NOTIFY` is optional, the same webhook as above.
+- `DEVBOX_HUB_NOTIFY` is optional, the same webhook as above, and so is `DEVBOX_HUB_NOTIFY_SECRET`, which signs what it is sent.
 
 Workers Builds also builds every other branch as a Preview, with `npx wrangler preview`. A Preview gets its own Durable Object, so it never reads or writes production's machines, history or Cloudflare login. It gets none of production's secrets either. Until you give Previews their own, every request under `/api/` on a Preview answers 503. Set them once for all new Previews with `npx wrangler preview base-config secret put <NAME>`, or for one branch with `npx wrangler preview secret put <NAME> --name <branch>`. Use values that differ from production's, above all a different `HUB_KEY`. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret the Preview holds. With production's `HUB_KEY` it could sign Update and Pair that every production spoke accepts.
 

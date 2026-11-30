@@ -8,6 +8,7 @@ import {
   Effect,
   Exit,
   Option,
+  Result,
   Schema,
   Semaphore,
 } from "effect";
@@ -42,12 +43,14 @@ import {
 } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { origin, snapshotFlags, takeSnapshot } from "./machines.ts";
+import { hookOf, notify } from "./notify.ts";
+import type { Hook } from "./notify.ts";
 import { restore, serialize } from "./saved.ts";
 import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
 import type { Machine, Snapshot } from "./snapshot.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, tunnelOf } from "./tunnel.ts";
-import { nextWatch, sentence, webhookBody } from "./watch.ts";
+import { nextWatch } from "./watch.ts";
 import type { Notice, Watch } from "./watch.ts";
 
 /** A machine as the hub shows it, with the address of its tunnel once it answers. */
@@ -318,25 +321,24 @@ const latestT3 = Effect.gen(function* () {
   );
 });
 
+const setting = (name: string) =>
+  Effect.map(Config.option(Config.String(name)), Option.getOrUndefined);
+
 const webhook = Effect.gen(function* () {
   const out = yield* Output;
 
-  const named = Option.getOrElse(
-    yield* Config.option(Config.String("DEVBOX_HUB_NOTIFY")),
-    () => ""
+  const hooked = hookOf(
+    yield* setting("DEVBOX_HUB_NOTIFY"),
+    yield* setting("DEVBOX_HUB_NOTIFY_SECRET")
   );
 
-  if (named === "") {
-    return Option.none<URL>();
+  if (Result.isSuccess(hooked)) {
+    return hooked.success;
   }
 
-  if (URL.canParse(named)) {
-    return Option.some(new URL(named));
-  }
+  yield* out.warn(hooked.failure);
 
-  yield* out.warn("DEVBOX_HUB_NOTIFY is not a URL, so nothing will be sent");
-
-  return Option.none<URL>();
+  return Option.none<Hook>();
 }).pipe(Effect.orDie);
 
 export const hub = Command.make(
@@ -365,12 +367,11 @@ export const hub = Command.make(
   ({ host, port, ui, t3, t3Port, spokePort }) =>
     Effect.gen(function* () {
       const out = yield* Output;
-      const http = yield* Http;
       const store = yield* HubStore;
       const secrets = yield* hubSecrets((yield* Locations).home);
       const context = yield* Effect.context<Http | HubStore>();
       const tunnels = yield* Semaphore.make(1);
-      const notify = yield* webhook;
+      const hook = yield* webhook;
 
       const resumed = Option.flatMap(yield* store.get("hub"), (text) =>
         restore(text, Date.now(), HISTORY_LIMIT)
@@ -383,15 +384,9 @@ export const hub = Command.make(
       let newest: string | null = null;
       let sendFailed = false;
 
-      const send = (url: URL, notice: Notice) =>
+      const send = (to: Hook, notices: readonly Notice[]) =>
         Effect.gen(function* () {
-          const sent = yield* http.post(
-            url.href,
-            webhookBody(url, sentence(notice)),
-            10_000
-          );
-
-          const failed = Option.isNone(sent);
+          const failed = !(yield* notify(to, notices));
 
           if (failed && !sendFailed) {
             yield* out.warn("a notification could not be sent");
@@ -428,16 +423,8 @@ export const hub = Command.make(
             )
             .pipe(Effect.ignore);
 
-          if (Option.isSome(notify)) {
-            yield* Effect.forkScoped(
-              Effect.forEach(
-                watched.notices,
-                (notice) => send(notify.value, notice),
-                {
-                  discard: true,
-                }
-              )
-            );
+          if (Option.isSome(hook) && watched.notices.length > 0) {
+            yield* Effect.forkScoped(send(hook.value, watched.notices));
           }
 
           return {

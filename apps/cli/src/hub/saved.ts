@@ -22,6 +22,12 @@ const Saved = Schema.fromJsonString(
         Schema.String,
         Schema.Struct({ state: State, samples: Schema.Number })
       ),
+      down: Schema.optional(
+        Schema.Record(
+          Schema.String,
+          Schema.Struct({ since: Schema.String, told: Schema.String })
+        )
+      ),
     }),
   })
 );
@@ -39,7 +45,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * What a hub that starts again takes over from the one before. A file that does not parse, or one
  * older than the history's own 24 hours, gives nothing. The time the hub was down becomes unknown
- * samples, so the bars before it do not slide into the present.
+ * samples, so the bars before it do not slide into the present. A file saved before the hub kept
+ * reminders has no `down`, so a machine already offline then is not reminded about until it changes.
  */
 export const restore = (text: string, now: number, limit: number) =>
   Option.flatMap(
@@ -88,7 +95,7 @@ export const restore = (text: string, now: number, limit: number) =>
           states,
           latency,
         },
-        watch,
+        watch: { ...watch, down: watch.down ?? {} },
       });
     }
   );
