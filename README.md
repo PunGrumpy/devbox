@@ -61,7 +61,7 @@ Logs of a detached `devbox serve` go to `<data>/.devbox-logs/serve.log`. A `devb
 
 On a systemd user unit without `--public-url`, `devbox up` runs `t3 service install --base-dir <base dir>`, which writes `~/.config/systemd/user/t3code.service`. T3 Connect, the relay that `t3 up --connect` turns on, opens only under that service. Only one server can own `<base dir>/userdata`, so `devbox up` stops, disables and deletes a `devbox.service` user unit left from before.
 
-T3 rewrites its unit on every update, so devbox never edits it. It writes `~/.config/systemd/user/t3code.service.d/devbox.conf` instead, with what `devbox serve` gives `t3 serve`: `PATH`, `SHELL=/bin/bash`, the browser sandbox setting, `T3CODE_PORT`, `T3CODE_HOST` when `--host` is set, and the workspace as the working directory. `devbox up` restarts `t3code.service` when that file changes, when T3 Code updates, or when it is not running, and then runs the setup above itself. `<base dir>/service.env` is T3's: `t3 up` keeps the network choice there, and a value it sets wins over the drop-in. T3 logs to `<base dir>/userdata/logs/boot-service.log`, and `systemctl --user status t3code.service` shows the unit.
+T3 rewrites its unit on every update, so devbox never edits it. It writes `~/.config/systemd/user/t3code.service.d/devbox.conf` instead, with what `devbox serve` gives `t3 serve`: `PATH`, `SHELL=/bin/bash`, the browser sandbox setting, `T3CODE_PORT`, and the workspace as the working directory. `devbox up` restarts `t3code.service` when that file changes, when T3 Code updates, or when it is not running, and then runs the setup above itself. `<base dir>/service.env` is T3's: `t3 up` keeps the network choice there, and a value it sets wins over the drop-in. `--host` does not reach this unit: T3 Connect refuses a link whose origin is a named address, so T3 listens where `t3 up` says (`--lan` for every interface, loopback otherwise), and `devbox up` probes `127.0.0.1`. T3 logs to `<base dir>/userdata/logs/boot-service.log`, and `systemctl --user status t3code.service` shows the unit.
 
 ### Shell
 
@@ -102,7 +102,7 @@ By default T3 listens on every interface, including a cloud's private network. T
 devbox up --host "$(tailscale ip -4)"
 ```
 
-`devbox up` and `devbox serve` pass `--host` to `t3 serve`. `devbox up` also probes that address, not `127.0.0.1`, to see whether T3 answers, and a changed `--host` restarts `devbox serve` or `t3code.service`. `--host 0.0.0.0` or `::` listens on every interface. Run `devbox up` after Tailscale is up, because T3 cannot bind an address the machine does not have yet.
+`devbox up` and `devbox serve` pass `--host` to `t3 serve`. `devbox up` also probes that address, not `127.0.0.1`, to see whether T3 answers, and a changed `--host` restarts `devbox serve`. Under [T3's own service](#t3s-own-service) `--host` sets only where the hub and spoke listen; run `t3 up --lan` for T3 to listen beyond loopback. `--host 0.0.0.0` or `::` listens on every interface. Run `devbox up` after Tailscale is up, because T3 cannot bind an address the machine does not have yet.
 
 ### Reach T3 without Tailscale
 

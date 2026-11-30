@@ -272,17 +272,15 @@ describe("--host", () => {
     ).not.toHaveProperty("host");
   });
 
-  test("it reaches T3's unit, machine.json, and the probe knocks on that address", async () => {
+  test("T3's own unit leaves it out, since T3 Connect refuses a named origin, and the probe uses loopback", async () => {
     const m = makeMachine({ userBus: true });
     const r = await up(m, "--host", TAILNET);
     expect(r.code).toBe(0);
 
-    expect(readFileSync(dropIn(m), "utf-8")).toContain(
-      `Environment=T3CODE_HOST=${TAILNET}\n`
-    );
+    expect(readFileSync(dropIn(m), "utf-8")).not.toContain("T3CODE_HOST");
     expect(readMachineRecord(m).host).toBe(TAILNET);
-    expect(m.probes.at(-1)).toEqual({ address: TAILNET, port: 3773 });
-    expect(r.err).toContain(`T3 Code answers on http://${TAILNET}:3773`);
+    expect(m.probes.at(-1)).toEqual({ address: "127.0.0.1", port: 3773 });
+    expect(r.err).toContain("T3 Code answers on http://127.0.0.1:3773");
 
     const before = m.calls.length;
     const second = await up(m, "--host", TAILNET);
@@ -729,7 +727,7 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     expect(r.err).toContain("T3 Code answers on http://127.0.0.1:3773");
   });
 
-  test("the drop-in follows the sandbox probe, --port, --workspace and --host", async () => {
+  test("the drop-in follows the sandbox probe, --port and --workspace, and never sets T3CODE_HOST", async () => {
     const m = makeMachine({ userBus: true });
     m.respond = (argv) =>
       argv[0] === "unshare" ? { code: 0, stdout: "", stderr: "" } : undefined;
@@ -751,9 +749,9 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     const conf = readFileSync(dropIn(m), "utf-8");
     expect(conf).toContain("Environment=T3CODE_SERVER_BROWSER_SANDBOX=1\n");
     expect(conf).toContain("Environment=T3CODE_PORT=3799\n");
-    expect(conf).toContain("Environment=T3CODE_HOST=100.64.0.7\n");
+    expect(conf).not.toContain("T3CODE_HOST");
     expect(conf).toContain(`WorkingDirectory=${workspace}\n`);
-    expect(m.probes.at(-1)).toEqual({ address: "100.64.0.7", port: 3799 });
+    expect(m.probes.at(-1)).toEqual({ address: "127.0.0.1", port: 3799 });
   });
 
   test("--no-setup leaves the setup out", async () => {

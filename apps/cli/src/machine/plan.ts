@@ -258,8 +258,9 @@ export const unitFile = (
   ].join("\n");
 
 /**
- * What `devbox serve` gives `t3 serve`, for T3's own unit. The network choice stays in T3's
- * service.env, so T3CODE_HOST is set only when --host names an address.
+ * What `devbox serve` gives `t3 serve`, for T3's own unit. There is no T3CODE_HOST: T3 Connect
+ * refuses a link whose origin is a named address (CloudLinkOriginInvalidError), so where T3
+ * listens stays the choice `t3 up` keeps in service.env.
  */
 export const dropInFile = (config: MachineConfig, sandbox: boolean) =>
   [
@@ -268,11 +269,6 @@ export const dropInFile = (config: MachineConfig, sandbox: boolean) =>
     "Environment=SHELL=/bin/bash",
     `Environment=T3CODE_SERVER_BROWSER_SANDBOX=${sandbox ? "1" : "0"}`,
     `Environment=T3CODE_PORT=${config.port}`,
-    ...(config.host === ALL_INTERFACES
-      ? []
-      : [
-          `Environment=${systemdQuote(["T3CODE_HOST", config.host].join("="))}`,
-        ]),
     `WorkingDirectory=${config.workspace.replaceAll("%", "%%")}`,
     "",
   ].join("\n");
