@@ -10,6 +10,8 @@ import { Option, Schema } from "effect";
 import { heard, MAX_BODY_BYTES, route } from "./api.ts";
 import type { Kv } from "./enroll.ts";
 import type { HubRequest, Reply } from "./login.ts";
+import { Calls, relay, signerOf } from "./relay.ts";
+import type { Signer } from "./relay.ts";
 import { Attachment, nextSampleAt, tick } from "./sample.ts";
 import { sentence, webhookBody } from "./watch.ts";
 import type { Notice } from "./watch.ts";
@@ -17,6 +19,7 @@ import type { Notice } from "./watch.ts";
 interface Env {
   readonly HUB: DurableObjectNamespace;
   readonly HUB_TOKEN?: string;
+  readonly HUB_KEY?: string;
   readonly DEVBOX_HUB_NOTIFY?: string;
 }
 
@@ -131,11 +134,14 @@ export class Hub {
   readonly #state: DurableObjectState;
   readonly #env: Env;
   readonly #kv: Kv;
+  readonly #signer: Signer | null;
+  readonly #calls = new Calls();
 
   constructor(state: DurableObjectState, env: Env) {
     this.#state = state;
     this.#env = env;
     this.#kv = kvOf(state);
+    this.#signer = Option.getOrNull(signerOf(env.HUB_KEY));
     void state.blockConcurrencyWhile(async () => {
       if ((await state.storage.getAlarm()) === null) {
         await state.storage.setAlarm(nextSampleAt(Date.now()));
@@ -152,18 +158,33 @@ export class Hub {
   async fetch(request: WorkerRequest) {
     const routed = route(await read(request), {
       token: this.#env.HUB_TOKEN ?? null,
+      signer: this.#signer,
       kv: this.#kv,
       attachments: () => this.#attachments(),
       now: Date.now(),
     });
 
-    return "status" in routed
-      ? responseOf(routed)
-      : this.#accept(routed.accept);
+    if ("accept" in routed) {
+      return this.#accept(routed.accept);
+    }
+
+    if ("relay" in routed) {
+      return responseOf(
+        await relay(
+          this.#calls,
+          (name) => this.#state.getWebSockets(tagOf(name)),
+          routed.relay,
+          Date.now
+        )
+      );
+    }
+
+    return responseOf(routed);
   }
 
   #accept(name: string) {
     for (const older of this.#state.getWebSockets(tagOf(name))) {
+      this.#calls.drop(older);
       older.close(4000, "A newer connection took this machine's place.");
     }
 
@@ -193,9 +214,20 @@ export class Hub {
 
     if (meant.kind === "report") {
       socket.serializeAttachment(meant.attachment);
+    } else if (meant.kind === "answer") {
+      this.#calls.answer(socket, meant.answer);
     } else if (meant.kind === "refused") {
+      this.#calls.drop(socket);
       socket.close(meant.code, meant.reason);
     }
+  }
+
+  webSocketClose(socket: WorkerSocket) {
+    this.#calls.drop(socket);
+  }
+
+  webSocketError(socket: WorkerSocket) {
+    this.#calls.drop(socket);
   }
 
   async alarm() {

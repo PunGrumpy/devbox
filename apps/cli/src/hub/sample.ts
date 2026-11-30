@@ -5,6 +5,7 @@ import { fleetSnapshot, ReportFields } from "./fleet.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubSnapshot } from "./hub.ts";
+import type { Signer } from "./relay.ts";
 import { restore, serialize } from "./saved.ts";
 import { nextWatch } from "./watch.ts";
 
@@ -18,8 +19,15 @@ export const Attachment = Schema.Struct({
 
 export type Attachment = typeof Attachment.Type;
 
-/** The snapshot the page reads. This hub has no signing key, tunnels or Cloudflare login yet. */
-export type Served = Omit<HubSnapshot, "key"> & { readonly key: null };
+/**
+ * The snapshot the page reads. This hub has no tunnels or Cloudflare login yet. It hands out
+ * join codes, which `enroll` tells the page, so the page offers one where the hub on a machine
+ * shows a command per machine on the tailnet.
+ */
+export type Served = Omit<HubSnapshot, "key"> & {
+  readonly key: string | null;
+  readonly enroll: true;
+};
 
 const SAMPLE_MS = SAMPLE_SECONDS * 1000;
 const SAMPLED = "sampled";
@@ -29,7 +37,11 @@ const SAVED = "saved";
 export const nextSampleAt = (now: number) =>
   (Math.floor(now / SAMPLE_MS) + 1) * SAMPLE_MS;
 
-const snapshotOf = (attachments: readonly Attachment[], now: number) =>
+const snapshotOf = (
+  attachments: readonly Attachment[],
+  now: number,
+  hubFingerprint?: string
+) =>
   fleetSnapshot(
     attachments.flatMap(({ latest }) =>
       latest === null
@@ -41,7 +53,8 @@ const snapshotOf = (attachments: readonly Attachment[], now: number) =>
             },
           ]
     ),
-    DateTime.makeUnsafe(now)
+    DateTime.makeUnsafe(now),
+    hubFingerprint
   );
 
 const sampledMinute = (kv: Kv) =>
@@ -102,13 +115,17 @@ const noHistory = (startedAt: string) =>
     latency: {},
   }) satisfies History;
 
-/** The machines whose sockets are open, as their reports say, and the history of the samples. */
+/**
+ * The machines whose sockets are open, as their reports say, and the history of the samples.
+ * With the hub's key, it says which machines trust it.
+ */
 export const served = (
   kv: Kv,
   attachments: readonly Attachment[],
-  now: number
+  now: number,
+  signer: Pick<Signer, "key" | "fingerprint"> | null = null
 ) => {
-  const snapshot = snapshotOf(attachments, now);
+  const snapshot = snapshotOf(attachments, now, signer?.fingerprint);
 
   const history = Option.flatMap(sampledMinute(kv), (minute) =>
     resumedAt(kv, Math.max(minute * SAMPLE_MS, now - SAMPLE_MS))
@@ -122,7 +139,8 @@ export const served = (
       onSome: (resumed) => resumed.history,
     }),
     latest: { t3: null },
-    key: null,
+    key: signer?.key ?? null,
     cloudflare: null,
+    enroll: true,
   } satisfies Served;
 };

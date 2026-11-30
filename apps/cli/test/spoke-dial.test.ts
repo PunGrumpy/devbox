@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { Effect, Fiber, Schema } from "effect";
+import { Effect, Fiber, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { Report } from "../src/hub/fleet.ts";
-import { Up } from "../src/hub/wire.ts";
+import { Calls, relay, signerOf } from "../src/hub/relay.ts";
+import type { Line } from "../src/hub/relay.ts";
+import { Down, Up } from "../src/hub/wire.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { dial, MOST_WAIT_MS, REPLACED } from "../src/spoke/dial.ts";
 import {
@@ -296,6 +298,106 @@ describe("devbox spoke --hub-url", () => {
       expect(await answerTo(socket, "u-1")).toMatchObject({ status: 403 });
       expect(updates(m)).toEqual([]);
     } finally {
+      await spoke.stop();
+    }
+  });
+});
+
+const hubOn = (socket: FakeSocket) => {
+  const calls = new Calls();
+  const down: string[] = [];
+
+  const line: Line = {
+    send: (text) => {
+      down.push(text);
+      socket.frame(text);
+    },
+  };
+
+  let read = 0;
+
+  const timer = setInterval(() => {
+    for (const up of answersOn({ ...socket, sent: socket.sent.slice(read) })) {
+      calls.answer(line, up);
+    }
+
+    read = socket.sent.length;
+  }, 10);
+
+  return {
+    calls,
+    down,
+    line,
+    stop: () => {
+      clearInterval(timer);
+    },
+  };
+};
+
+const signerFrom = (privateKey: typeof hubKey) =>
+  Option.getOrThrow(
+    signerOf(privateKey.export({ format: "pem", type: "pkcs8" }))
+  );
+
+describe("a signed action the hub relays over the socket", () => {
+  test("runs on the spoke once, and the same signed frame sent again is refused", async () => {
+    const m = joinedMachine();
+    const { spoke, socket } = await spokeDialing(m);
+    const hub = hubOn(socket);
+
+    try {
+      const r = await relay(
+        hub.calls,
+        () => [hub.line],
+        { name: "edge-7", action: "update", signer: signerFrom(hubKey) },
+        Date.now
+      );
+
+      expect(r.status).toBe(202);
+      expect(updates(m)).toEqual([["<detached>", ...SELF, "up", ...SET_UP]]);
+      m.processes = [];
+
+      const signed = hub.down.find((frame) => frame.includes('"ask":"do"'));
+
+      if (signed === undefined) {
+        throw new Error("the hub sent no signed request");
+      }
+
+      const again = await hub.calls.ask(
+        hub.line,
+        (id) => ({ ...Schema.decodeUnknownSync(Down)(signed), id }),
+        2000
+      );
+
+      expect(again).toMatchObject({ kind: "answered", up: { status: 403 } });
+      expect(updates(m)).toHaveLength(1);
+    } finally {
+      hub.stop();
+      await spoke.stop();
+    }
+  });
+
+  test("a hub whose key the spoke does not trust gets 502, and nothing runs", async () => {
+    const m = joinedMachine();
+    const { spoke, socket } = await spokeDialing(m);
+    const hub = hubOn(socket);
+
+    try {
+      const r = await relay(
+        hub.calls,
+        () => [hub.line],
+        {
+          name: "edge-7",
+          action: "update",
+          signer: signerFrom(dashedHubKey()),
+        },
+        Date.now
+      );
+
+      expect(r.status).toBe(502);
+      expect(updates(m)).toEqual([]);
+    } finally {
+      hub.stop();
       await spoke.stop();
     }
   });

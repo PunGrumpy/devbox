@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 
+import { admit, machineAction } from "./act.ts";
 import { enroll, joined, MachineName, take } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import {
@@ -13,6 +14,8 @@ import {
   refuse,
 } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
+import { NO_KEY } from "./relay.ts";
+import type { Relayed, Signer } from "./relay.ts";
 import { served } from "./sample.ts";
 import type { Attachment } from "./sample.ts";
 import { FromSpoke } from "./wire.ts";
@@ -22,14 +25,19 @@ import type { Up } from "./wire.ts";
 export interface EdgeHub {
   /** The `HUB_TOKEN` secret, null when it is not set. */
   readonly token: string | null;
+  /** The `HUB_KEY` secret, null when it is not set or holds no Ed25519 key. */
+  readonly signer: Signer | null;
   readonly kv: Kv;
   readonly attachments: () => readonly Attachment[];
   /** Milliseconds since the epoch. */
   readonly now: number;
 }
 
-/** The reply, or the machine whose socket to accept. */
-export type Routed = Reply | { readonly accept: string };
+/** The reply, the machine whose socket to accept, or what to ask a machine over its socket. */
+export type Routed =
+  | Reply
+  | { readonly accept: string }
+  | { readonly relay: Relayed };
 
 /** The most of a request body the hub reads. */
 export const MAX_BODY_BYTES = 1024;
@@ -109,10 +117,50 @@ const spoke = (request: HubRequest, hub: EdgeHub) => {
 
 const NOT_YET = refuse(
   501,
-  "The hub on Cloudflare does not act on machines or keep a Cloudflare login yet."
+  "The hub on Cloudflare does not publish machines or keep a Cloudflare login yet."
 );
 
-const loggedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
+const acting = (
+  request: HubRequest,
+  hub: EdgeHub & { readonly token: string },
+  wanted: NonNullable<ReturnType<typeof machineAction>>
+) => {
+  const { name, action, allow } = wanted;
+
+  if (action === undefined) {
+    return refuse(405, `Use ${allow}.`, { allow });
+  }
+
+  if (action === "tunnel" || action === "untunnel") {
+    return NOT_YET;
+  }
+
+  if (hub.signer === null) {
+    return NO_KEY;
+  }
+
+  const snapshot = served(hub.kv, hub.attachments(), hub.now, hub.signer);
+
+  const admitted = admit(
+    request,
+    { name, action },
+    { ...snapshot, cloudflare: null },
+    hub.token,
+    hub.now
+  );
+
+  return "status" in admitted
+    ? admitted
+    : ({
+        relay: { action, name: admitted.machine.name, signer: hub.signer },
+      } satisfies Routed);
+};
+
+const loggedInRoute = (
+  request: HubRequest,
+  hub: EdgeHub & { readonly token: string },
+  pathname: string
+) => {
   const { method } = request;
 
   if (pathname === "/api/logout") {
@@ -127,7 +175,7 @@ const loggedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
             "cache-control": "no-store",
             "content-type": "application/json; charset=utf-8",
           },
-          body: `${JSON.stringify(served(hub.kv, hub.attachments(), hub.now), null, 2)}\n`,
+          body: `${JSON.stringify(served(hub.kv, hub.attachments(), hub.now, hub.signer), null, 2)}\n`,
         } satisfies Reply)
       : onlyGet;
   }
@@ -136,7 +184,13 @@ const loggedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
     return method === "POST" ? enrolling(request, hub) : onlyPost;
   }
 
-  if (pathname.startsWith("/api/machines/") || pathname === "/api/cloudflare") {
+  const wanted = machineAction(pathname, method);
+
+  if (wanted !== undefined) {
+    return acting(request, hub, wanted);
+  }
+
+  if (pathname === "/api/cloudflare") {
     return NOT_YET;
   }
 
@@ -178,7 +232,7 @@ export const route = (request: HubRequest, hub: EdgeHub) => {
     return LOGGED_OUT;
   }
 
-  return loggedInRoute(request, hub, pathname);
+  return loggedInRoute(request, { ...hub, token }, pathname);
 };
 
 /** The most of one frame the hub reads, which leaves room in a socket's 16 KiB attachment. */

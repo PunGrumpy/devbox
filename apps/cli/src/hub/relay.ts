@@ -1,0 +1,217 @@
+import { createPrivateKey, randomUUID } from "node:crypto";
+import type { KeyObject } from "node:crypto";
+
+import { Option, Schema } from "effect";
+
+import {
+  fingerprint,
+  KEY_HEADER,
+  Nonce,
+  publicKeyOf,
+  SIGNATURE_HEADER,
+  signRequest,
+} from "../spoke/signed.ts";
+import { SPOKE_ACTIONS, spokeReply } from "./act.ts";
+import type { SpokeAction } from "./act.ts";
+import { refuse } from "./login.ts";
+import type { Down, Up } from "./wire.ts";
+
+/** The hub's signing key, from the `HUB_KEY` secret. */
+export interface Signer {
+  readonly privateKey: KeyObject;
+  /** Public, base64url: what `--trust=` takes. */
+  readonly key: string;
+  /** What a spoke reports in `trusts` when it trusts `key`. */
+  readonly fingerprint: string;
+}
+
+/** The hub's key from an Ed25519 private key in PKCS8 PEM, the format of `devbox hub`'s `hub-key`. */
+export const signerOf = (pem: string | undefined) => {
+  if (pem === undefined || pem.trim() === "") {
+    return Option.none<Signer>();
+  }
+
+  return Option.flatMap(
+    Option.liftThrowable(createPrivateKey)(pem),
+    (privateKey) => {
+      if (privateKey.asymmetricKeyType !== "ed25519") {
+        return Option.none<Signer>();
+      }
+
+      const key = publicKeyOf(privateKey);
+
+      return Option.some({
+        privateKey,
+        key,
+        fingerprint: fingerprint(key),
+      } satisfies Signer);
+    }
+  );
+};
+
+export const NO_KEY = refuse(
+  503,
+  "Set the HUB_KEY secret on the Worker to an Ed25519 private key in PEM, such as the hub-key file of devbox hub."
+);
+
+/** One machine's socket, as far as the hub sends on it. */
+export interface Line {
+  readonly send: (text: string) => void;
+}
+
+/** What came of one frame sent down a line. */
+export type Asked =
+  | { readonly kind: "answered"; readonly up: Up }
+  | { readonly kind: "gone" }
+  | { readonly kind: "timeout" };
+
+interface Waiting {
+  readonly line: Line;
+  readonly settle: (asked: Asked) => void;
+}
+
+/**
+ * The frames sent down and not yet answered, by id. They live only in memory: when the hub
+ * forgets them, the page's request ends and the page may ask again.
+ */
+export class Calls {
+  readonly #waiting = new Map<string, Waiting>();
+
+  /** Sends the frame `make` builds with a fresh id, and resolves with its answer. */
+  async ask(line: Line, make: (id: string) => Down, timeoutMs: number) {
+    const id = randomUUID();
+    const { promise, resolve } = Promise.withResolvers<Asked>();
+
+    const timer = setTimeout(() => {
+      this.#settle(id, { kind: "timeout" });
+    }, timeoutMs);
+
+    this.#waiting.set(id, {
+      line,
+      settle: (asked) => {
+        clearTimeout(timer);
+        resolve(asked);
+      },
+    });
+
+    try {
+      line.send(JSON.stringify(make(id)));
+    } catch {
+      this.#settle(id, { kind: "gone" });
+    }
+
+    return await promise;
+  }
+
+  /** An answer that came up `line`. One for a frame sent down another line is ignored. */
+  answer(line: Line, up: Up) {
+    if (this.#waiting.get(up.id)?.line === line) {
+      this.#settle(up.id, { kind: "answered", up });
+    }
+  }
+
+  /** `line` closed, so nothing sent down it will be answered. */
+  drop(line: Line) {
+    for (const [id, waiting] of this.#waiting) {
+      if (waiting.line === line) {
+        this.#settle(id, { kind: "gone" });
+      }
+    }
+  }
+
+  #settle(id: string, asked: Asked) {
+    const waiting = this.#waiting.get(id);
+    this.#waiting.delete(id);
+    waiting?.settle(asked);
+  }
+}
+
+const CHALLENGE_MS = 5000;
+
+const unanswered = (
+  name: string,
+  asked: Exclude<Asked, { kind: "answered" }>
+) =>
+  asked.kind === "timeout"
+    ? refuse(504, `${name} did not answer in time. Try again.`)
+    : refuse(502, `${name} went away before it answered. Try again.`);
+
+const nonceOf = (up: Up) =>
+  "nonce" in up ? Schema.decodeUnknownOption(Nonce)(up.nonce) : Option.none();
+
+const OK_MIN = 200;
+const OK_MAX = 299;
+
+/** What the page asked a machine to do, once the hub admitted it. */
+export interface Relayed {
+  readonly name: string;
+  readonly action: SpokeAction;
+  readonly signer: Signer;
+}
+
+/**
+ * Asks the spoke on the machine's socket to do the action, the same two steps as
+ * `GET /api/challenge` and `POST /api/do`: a nonce, then a request signed with it. The spoke
+ * takes a signed request once, so asking again never runs an action twice.
+ */
+export const relay = async (
+  calls: Calls,
+  linesOf: (name: string) => readonly Line[],
+  { name, action, signer }: Relayed,
+  now: () => number
+) => {
+  const [line] = linesOf(name);
+
+  if (line === undefined) {
+    return refuse(409, `${name} has no open socket to this hub.`);
+  }
+
+  const challenged = await calls.ask(
+    line,
+    (id) => ({ id, ask: "challenge" }),
+    CHALLENGE_MS
+  );
+
+  if (challenged.kind !== "answered") {
+    return unanswered(name, challenged);
+  }
+
+  const nonce = nonceOf(challenged.up);
+
+  if (Option.isNone(nonce)) {
+    return refuse(502, `${name} gave no challenge to sign.`);
+  }
+
+  const signed = signRequest(
+    signer.privateKey,
+    new Date(now()),
+    nonce.value,
+    action
+  );
+
+  const done = await calls.ask(
+    line,
+    (id) => ({
+      id,
+      ask: "do",
+      body: signed.body,
+      key: signed.headers[KEY_HEADER],
+      signature: signed.headers[SIGNATURE_HEADER],
+    }),
+    SPOKE_ACTIONS[action].timeoutMs
+  );
+
+  if (done.kind !== "answered") {
+    return unanswered(name, done);
+  }
+
+  const { up } = done;
+
+  return spokeReply(
+    action,
+    name,
+    "status" in up && up.status >= OK_MIN && up.status <= OK_MAX
+      ? Option.some(up.body)
+      : Option.none()
+  );
+};
