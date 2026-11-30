@@ -323,9 +323,21 @@ describe("vitalsMeters", () => {
         memory: { total: 32 * GB, used: 11 * GB },
       })
     ).toEqual([
-      { fill: 61, high: false, label: "Load", value: "61%" },
-      { fill: 34, high: false, label: "Memory", value: "11 of 32 GB" },
-      { fill: 42, high: false, label: "Disk", value: "210 of 500 GB" },
+      { fill: 61, high: false, label: "Load", percent: "61%", value: "61%" },
+      {
+        fill: 34,
+        high: false,
+        label: "Memory",
+        percent: "34%",
+        value: "11 of 32 GB",
+      },
+      {
+        fill: 42,
+        high: false,
+        label: "Disk",
+        percent: "42%",
+        value: "210 of 500 GB",
+      },
     ]);
   });
 
@@ -352,6 +364,7 @@ describe("vitalsMeters", () => {
       fill: 100,
       high: true,
       label: "Load",
+      percent: "125%",
       value: "125%",
     });
   });
@@ -368,6 +381,7 @@ describe("vitalsMeters", () => {
       fill: 0,
       high: false,
       label: "Disk",
+      percent: "0%",
       value: "0.0 of 100 GB",
     });
   });
