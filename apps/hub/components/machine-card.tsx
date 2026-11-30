@@ -17,6 +17,7 @@ import { Meters } from "@/components/vitals";
 import { eligibleActions, needsUpdate } from "@/lib/actions";
 import { linkSentence, STATE_LABEL, t3Sentence } from "@/lib/machines";
 import type { BarState, Cloudflare, Machine } from "@/lib/machines";
+import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 
 export const Badge = ({ children }: PropsWithChildren) => (
@@ -50,6 +51,121 @@ export interface MachineDetailProps {
   now: number;
 }
 
+type MachineControls = ReturnType<typeof useMachineControls>;
+
+export const useMachineControls = (
+  machine: Machine,
+  latest: string | null,
+  cloudflare: Cloudflare | null
+) => ({
+  action: useMachineAction(machine.name),
+  actions: eligibleActions(machine, latest, cloudflare),
+});
+
+interface MachineHeadProps extends PropsWithChildren {
+  controls: MachineControls;
+  machine: Machine;
+}
+
+export const MachineHead = ({
+  children,
+  controls: { action, actions },
+  machine,
+}: MachineHeadProps) => {
+  const url = machine.t3?.url ?? null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <KindIcon kind={machine.kind} state={machine.state} />
+      <div className="min-w-0 flex-[1_1_9rem] @md:flex-[1_1_13rem]">
+        {children}
+      </div>
+      <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+        {actions.map((kind) => (
+          <ActionButton
+            action={kind}
+            key={kind}
+            onTrigger={action.handleTrigger}
+            state={action.state}
+          />
+        ))}
+        {url === null ? (
+          <Badge>{STATE_LABEL[machine.state]}</Badge>
+        ) : (
+          <a
+            className="bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 transition-opacity duration-100 hover:opacity-80"
+            href={url}
+            rel="noreferrer"
+            target="_blank"
+          >
+            Open T3 Code
+          </a>
+        )}
+      </div>
+    </div>
+  );
+};
+
+interface MachineNoticeProps {
+  cloudflare: Cloudflare | null;
+  controls: MachineControls;
+  name: string;
+}
+
+export const MachineNotice = ({
+  cloudflare,
+  controls: { action, actions },
+  name,
+}: MachineNoticeProps) => (
+  <ActionNotice
+    eligible={actions}
+    name={name}
+    onCancel={action.handleCancel}
+    onConfirm={action.handleConfirm}
+    state={action.state}
+    zone={cloudflare?.zone ?? null}
+  />
+);
+
+type MachineNoteProps = Required<
+  Pick<MachineDetailProps, "cloudflare" | "day" | "hubKey" | "latest">
+> &
+  Pick<MachineDetailProps, "machine" | "now">;
+
+export const MachineNote = ({
+  cloudflare,
+  day,
+  hubKey,
+  latest,
+  machine,
+  now,
+}: MachineNoteProps) => {
+  const publicUrl = cloudflare === null ? null : (machine.tunnel?.url ?? null);
+
+  return (
+    <>
+      <Address machine={machine} />{" "}
+      {linkSentence(machine.t3?.link ?? null, now)}
+      {day === "" ? null : ` ${day}`}
+      {publicUrl === null ? null : (
+        <>
+          {" "}
+          Public at{" "}
+          <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
+            <CopyLink text={publicUrl} />
+          </span>
+          .
+        </>
+      )}
+      <UntrustedNote
+        hubKey={hubKey}
+        name={machine.name}
+        show={needsUpdate(machine, latest) && machine.spoke === "untrusted"}
+      />
+    </>
+  );
+};
+
 export const MachineDetail = ({
   bars,
   cloudflare = null,
@@ -60,79 +176,42 @@ export const MachineDetail = ({
   machine,
   now,
 }: MachineDetailProps) => {
-  const url = machine.t3?.url ?? null;
-  const outdated = needsUpdate(machine, latest);
-  const actions = eligibleActions(machine, latest, cloudflare);
-  const action = useMachineAction(machine.name);
-  const publicUrl = cloudflare === null ? null : (machine.tunnel?.url ?? null);
+  const controls = useMachineControls(machine, latest, cloudflare);
 
   return (
     <>
       <div className="edge squircle rounded-card @container mt-4 p-4">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <KindIcon kind={machine.kind} state={machine.state} />
-          <div className="min-w-0 flex-[1_1_9rem] @md:flex-[1_1_13rem]">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate">{machine.name}</span>
-              {machine.here ? <Badge>this machine</Badge> : null}
-            </div>
-            <div className="text-nav text-muted mt-0.5 truncate">
-              {t3Sentence(machine, now)}
-            </div>
+        <MachineHead controls={controls} machine={machine}>
+          <div className="flex min-w-0 items-center gap-2">
+            <a
+              className="hover:text-soft truncate transition-[color] duration-100"
+              href={hrefOf({ kind: "machine", name: machine.name })}
+            >
+              {machine.name}
+            </a>
+            {machine.here ? <Badge>this machine</Badge> : null}
           </div>
-          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
-            {actions.map((kind) => (
-              <ActionButton
-                action={kind}
-                key={kind}
-                onTrigger={action.handleTrigger}
-                state={action.state}
-              />
-            ))}
-            {url === null ? (
-              <Badge>{STATE_LABEL[machine.state]}</Badge>
-            ) : (
-              <a
-                className="bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 transition-opacity duration-100 hover:opacity-80"
-                href={url}
-                rel="noreferrer"
-                target="_blank"
-              >
-                Open T3 Code
-              </a>
-            )}
+          <div className="text-nav text-muted mt-0.5 truncate">
+            {t3Sentence(machine, now)}
           </div>
-        </div>
+        </MachineHead>
         <Strip bars={bars} />
         <Latency {...latency} />
         <Meters vitals={machine.vitals} />
-        <ActionNotice
-          eligible={actions}
+        <MachineNotice
+          cloudflare={cloudflare}
+          controls={controls}
           name={machine.name}
-          onCancel={action.handleCancel}
-          onConfirm={action.handleConfirm}
-          state={action.state}
-          zone={cloudflare?.zone ?? null}
         />
       </div>
       <p className="text-nav text-soft mt-4">
-        <Address machine={machine} />{" "}
-        {linkSentence(machine.t3?.link ?? null, now)}
-        {day === "" ? null : ` ${day}`}
-        {publicUrl === null ? null : (
-          <>
-            {" "}
-            Public at{" "}
-            <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
-              <CopyLink text={publicUrl} />
-            </span>
-            .
-          </>
-        )}
-        <UntrustedNote
+        <MachineNote
+          cloudflare={cloudflare}
+          day={day}
           hubKey={hubKey}
-          name={machine.name}
-          show={outdated && machine.spoke === "untrusted"}
+          latest={latest}
+          machine={machine}
+          now={now}
         />
       </p>
     </>

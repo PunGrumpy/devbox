@@ -6,7 +6,8 @@ import type { KeyboardEvent, PropsWithChildren } from "react";
 import { CloseIcon, SearchIcon } from "@/components/icons";
 import type { Machine } from "@/lib/machines";
 import { morph } from "@/lib/morph";
-import { anchorOf, search } from "@/lib/search";
+import { hrefOf } from "@/lib/route";
+import { search } from "@/lib/search";
 import type { Part } from "@/lib/search";
 
 const Marked = ({ parts }: { parts: readonly Part[] }) =>
@@ -170,7 +171,7 @@ const Results = ({
                 <a
                   aria-current={index === active ? "true" : undefined}
                   className="group rounded-panel aria-[current=true]:bg-hover flex items-start gap-3 px-3 py-2.5"
-                  href={`#${anchorOf(machine.name)}`}
+                  href={hrefOf({ kind: "machine", name: machine.name })}
                   onClick={(event) => {
                     event.preventDefault();
                     onPick(machine.name);

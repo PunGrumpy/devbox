@@ -1,0 +1,99 @@
+import { describe, expect, test } from "bun:test";
+
+import { createRouter, hrefOf, parseRoute } from "@/lib/route";
+
+const fakeWindow = (hash = "") => {
+  const listeners = new Set<() => void>();
+  const location = { hash };
+
+  return {
+    location,
+    addEventListener: (_type: "hashchange", listener: () => void) => {
+      listeners.add(listener);
+    },
+    go: (next: string) => {
+      location.hash = next;
+
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+    removeEventListener: (_type: "hashchange", listener: () => void) => {
+      listeners.delete(listener);
+    },
+  };
+};
+
+describe("route", () => {
+  test("a machine's link opens that machine", () => {
+    expect(parseRoute(hrefOf({ kind: "machine", name: "edge-7" }))).toEqual({
+      kind: "machine",
+      name: "edge-7",
+    });
+  });
+
+  test("a name with characters a URL escapes survives the round trip", () => {
+    const route = { kind: "machine", name: "edge 7 #2" } as const;
+
+    expect(parseRoute(hrefOf(route))).toEqual(route);
+  });
+
+  test("anything that is not a machine's link shows the fleet", () => {
+    for (const hash of [
+      "",
+      "#",
+      "#/",
+      "#agents",
+      "#settings",
+      "#/machines/",
+      "#/machines/%E0%A4%A",
+      "#machine-edge-7",
+    ]) {
+      expect(parseRoute(hash)).toEqual({ kind: "fleet" });
+    }
+  });
+
+  test("the fleet's link reads back as the fleet", () => {
+    expect(parseRoute(hrefOf({ kind: "fleet" }))).toEqual({ kind: "fleet" });
+  });
+});
+
+describe("router", () => {
+  test("starts on the fleet before the browser is known", () => {
+    expect(createRouter(fakeWindow).getServerRoute()).toEqual({
+      kind: "fleet",
+    });
+  });
+
+  test("reads the route from the address and keeps it until the address changes", () => {
+    const place = fakeWindow("#/machines/edge-2");
+    const router = createRouter(() => place);
+    const first = router.getRoute();
+
+    expect(first).toEqual({ kind: "machine", name: "edge-2" });
+    expect(router.getRoute()).toBe(first);
+  });
+
+  test("going to a machine changes the address, and back and forward are heard", () => {
+    const place = fakeWindow();
+    const router = createRouter(() => place);
+    const heard: unknown[] = [];
+
+    const stop = router.subscribe(() => {
+      heard.push(router.getRoute());
+    });
+
+    router.navigate({ kind: "machine", name: "edge-3" });
+    expect(place.location.hash).toBe("#/machines/edge-3");
+
+    place.go("#/machines/edge-3");
+    place.go("#/");
+    stop();
+    place.go("#/machines/edge-4");
+
+    expect(heard).toEqual([
+      { kind: "machine", name: "edge-3" },
+      { kind: "fleet" },
+    ]);
+  });
+});

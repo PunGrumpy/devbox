@@ -1,11 +1,18 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { CommandTabs } from "@/components/command";
 import { HubLogo, OsIcon } from "@/components/icons";
 import { LoginGate } from "@/components/login";
 import { MachineCard } from "@/components/machine-card";
+import { MachineView } from "@/components/machine-view";
 import { Menu } from "@/components/menu";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
@@ -21,6 +28,7 @@ import {
   summarize,
 } from "@/lib/machines";
 import type { FilterKey, Machine, Snapshot } from "@/lib/machines";
+import { router } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import {
   getHubState,
@@ -83,6 +91,37 @@ const daysOf = ({ generatedAt, history, latest, machines }: Snapshot) =>
 
 const TABLE_SECTION = { key: "table", label: "All machines" };
 
+const PROSE_SECTIONS = [
+  { key: "agents", label: "For agents" },
+  { key: "settings", label: "Settings" },
+];
+
+const useScrollOnRoute = (viewing: string | null) => {
+  const last = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    const left = last.current;
+    last.current = viewing;
+
+    if (viewing !== null) {
+      window.scrollTo(0, 0);
+
+      return;
+    }
+
+    if (left === null) {
+      return;
+    }
+
+    const anchor = window.location.hash.slice(1);
+    const section = PROSE_SECTIONS.some(({ key }) => key === anchor);
+
+    document
+      .querySelector(`#${CSS.escape(section ? anchor : anchorOf(left))}`)
+      ?.scrollIntoView({ block: section ? "start" : "center" });
+  }, [viewing]);
+};
+
 interface ViewToggleProps {
   onView: (view: View) => void;
   view: View;
@@ -94,7 +133,7 @@ const ViewToggle = ({ onView, view }: ViewToggleProps) => (
     {VIEWS.map(({ key, label }) => (
       <button
         aria-pressed={key === view}
-        className="text-soft hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink cursor-pointer rounded-full px-3 py-1.5 transition-colors duration-100"
+        className="text-soft hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink cursor-pointer rounded-full px-3 py-1.5 transition-[color,background-color] duration-100"
         key={key}
         onClick={() => {
           onView(key);
@@ -152,9 +191,14 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
     viewPreference.getServerView
   );
 
+  const route = useSyncExternalStore(
+    router.subscribe,
+    router.getRoute,
+    router.getServerRoute
+  );
+
   const [filter, setFilter] = useState<FilterKey>("all");
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
-  const [open, setOpen] = useState<string | null>(null);
   const { machines } = snapshot;
   const days = useMemo(() => daysOf(snapshot), [snapshot]);
 
@@ -162,6 +206,13 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
     () => tableRows(snapshot.machines, snapshot.history),
     [snapshot]
   );
+
+  const viewing =
+    route.kind === "machine"
+      ? (machines.find(({ name }) => name === route.name) ?? null)
+      : null;
+
+  useScrollOnRoute(viewing?.name ?? null);
 
   const shown = matching(machines, filter);
   const visible = new Set(shown);
@@ -172,33 +223,36 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
 
   const jump = (name: string) => {
     setFilter("all");
-    setOpen(name);
-    requestAnimationFrame(() => {
-      document
-        .querySelector(`#${CSS.escape(anchorOf(name))}`)
-        ?.scrollIntoView();
-    });
+    router.navigate({ kind: "machine", name });
   };
+
+  const fleetSections = table ? [TABLE_SECTION] : groups;
 
   const nav = {
     filter,
     machines,
-    onFilter: setFilter,
+    onFilter: (next: FilterKey) => {
+      setFilter(next);
+
+      if (viewing !== null) {
+        router.navigate({ kind: "fleet" });
+      }
+    },
     onRefresh: () => {
       void refresh();
     },
     onSignOut: () => {
       void signOut();
     },
-    sections: table ? [TABLE_SECTION] : groups,
+    sections: viewing === null ? [...fleetSections, ...PROSE_SECTIONS] : [],
     status: statusText(snapshot, status, now),
   };
 
-  return (
-    <div className="side:mr-auto side:ml-[max(15rem,calc(50vw-18rem))] side:pt-20 side:pr-8 side:pl-0 docs:mx-auto docs:px-4 mx-auto min-h-dvh max-w-(--measure) px-6 pt-8 pb-16">
-      <Sidebar {...nav} now={now} onJump={jump} shortcut={shortcut} />
-      <Menu {...nav} now={now} onJump={jump} />
-      <main className="side:pt-0 pt-10">
+  const day = viewing === null ? undefined : days.get(viewing.name);
+
+  const fleet = (
+    <>
+      <div className="max-w-(--measure)">
         <h1 className="text-title side:before:inline-block side:before:h-12 pb-2 before:content-['']">
           Machines
         </h1>
@@ -218,80 +272,76 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
             that machine and its links.
           </p>
         )}
+      </div>
 
-        <div className="flex justify-end pt-10">
-          <ViewToggle
-            onView={(next) => {
-              viewPreference.choose(next);
+      <div className="flex justify-end pt-10">
+        <ViewToggle
+          onView={(next) => {
+            viewPreference.choose(next);
+          }}
+          view={view}
+        />
+      </div>
+
+      {table ? (
+        <section>
+          <h2
+            className="text-heading flex items-center pt-4"
+            id={TABLE_SECTION.key}
+          >
+            {TABLE_SECTION.label}
+            <span className="text-nav text-soft ml-auto tracking-normal tabular-nums">
+              {shown.length}
+            </span>
+          </h2>
+          <MachineTable
+            onSort={(key) => {
+              setSort(nextSort(sort, key));
             }}
-            view={view}
+            rows={rows.filter((row) => visible.has(row.machine))}
+            sort={sort}
           />
-        </div>
+        </section>
+      ) : null}
 
-        {table ? (
-          <section className="docs:-mr-[min(24rem,calc((100vw-var(--measure))/2-2rem))]">
-            <h2
-              className="text-heading flex items-center pt-4"
-              id={TABLE_SECTION.key}
-            >
-              {TABLE_SECTION.label}
-              <span className="text-nav text-soft ml-auto tracking-normal tabular-nums">
-                {shown.length}
-              </span>
-            </h2>
-            <MachineTable
-              cloudflare={snapshot.cloudflare}
-              days={days}
-              hubKey={snapshot.key}
-              latest={snapshot.latest.t3}
-              now={now}
-              onOpen={setOpen}
-              onSort={(key) => {
-                setSort(nextSort(sort, key));
-              }}
-              open={open}
-              rows={rows.filter((row) => visible.has(row.machine))}
-              sort={sort}
-            />
-          </section>
-        ) : null}
+      {view === "cards"
+        ? groups.map(({ key, label, machines: members }, position) => (
+            <section key={key}>
+              <h2
+                className={`text-heading flex items-center ${position === 0 ? "pt-4" : "pt-16"}`}
+                id={key}
+              >
+                <OsIcon
+                  className="-mt-0.5 mr-1.5 size-[1.2em] shrink-0"
+                  os={key}
+                />
+                {label}
+                <span className="text-nav text-soft ml-auto tracking-normal tabular-nums">
+                  {members.length}
+                </span>
+              </h2>
+              <ul className="docs:grid-cols-2 grid gap-x-4">
+                {members.map((machine) => {
+                  const facts = days.get(machine.name);
 
-        {view === "cards"
-          ? groups.map(({ key, label, machines: members }, position) => (
-              <section key={key}>
-                <h2
-                  className={`text-heading flex items-center ${position === 0 ? "pt-4" : "pt-16"}`}
-                  id={key}
-                >
-                  <OsIcon
-                    className="-mt-0.5 mr-1.5 size-[1.2em] shrink-0"
-                    os={key}
-                  />
-                  {label}
-                  <span className="text-nav text-soft ml-auto tracking-normal tabular-nums">
-                    {members.length}
-                  </span>
-                </h2>
-                <ul>
-                  {members.map((machine) => {
-                    const day = days.get(machine.name);
+                  return facts === undefined ? null : (
+                    <MachineCard
+                      {...facts}
+                      cloudflare={snapshot.cloudflare}
+                      hubKey={snapshot.key}
+                      key={machine.name}
+                      latest={snapshot.latest.t3}
+                      machine={machine}
+                      now={now}
+                    />
+                  );
+                })}
+              </ul>
+            </section>
+          ))
+        : null}
 
-                    return day === undefined ? null : (
-                      <MachineCard
-                        {...day}
-                        cloudflare={snapshot.cloudflare}
-                        hubKey={snapshot.key}
-                        key={machine.name}
-                        latest={snapshot.latest.t3}
-                        machine={machine}
-                        now={now}
-                      />
-                    );
-                  })}
-                </ul>
-              </section>
-            ))
-          : null}
+      <div className="max-w-(--measure)">
         {groups.length === 0 ? (
           <p className="border-rule rounded-panel text-nav text-soft mt-10 border p-4">
             No machine matches this filter.
@@ -305,7 +355,29 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
           hubKey={snapshot.key}
           machines={machines}
         />
-      </main>
+      </div>
+    </>
+  );
+
+  const page =
+    viewing === null || day === undefined ? (
+      fleet
+    ) : (
+      <MachineView
+        {...day}
+        cloudflare={snapshot.cloudflare}
+        hubKey={snapshot.key}
+        latest={snapshot.latest.t3}
+        machine={viewing}
+        now={now}
+      />
+    );
+
+  return (
+    <div className="side:mx-0 side:max-w-none side:pt-20 side:pr-[max(2rem,var(--gutter))] side:pl-[calc(var(--gutter)+14.5rem)] mx-auto min-h-dvh max-w-(--measure) px-6 pt-8 pb-16">
+      <Sidebar {...nav} now={now} onJump={jump} shortcut={shortcut} />
+      <Menu {...nav} now={now} onJump={jump} />
+      <main className="side:pt-0 pt-10">{page}</main>
     </div>
   );
 };
@@ -317,7 +389,7 @@ const PendingGate = ({ failing }: { failing: boolean }) => (
     {failing ? (
       <div className="mt-4">
         <button
-          className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-4 py-1.5 transition-colors duration-100 [--fill:var(--surface)]"
+          className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-4 py-1.5 transition-[color] duration-100 [--fill:var(--surface)]"
           onClick={() => {
             void refresh();
           }}
