@@ -22,11 +22,15 @@ export const parseRoute = (hash: string) => {
 export const hrefOf = (route: Route) =>
   route.kind === "fleet" ? "#/" : `${MACHINE}${encodeURIComponent(route.name)}`;
 
+type Change = "hashchange" | "popstate";
+
 interface Place {
-  addEventListener: (type: "hashchange", listener: () => void) => void;
+  addEventListener: (type: Change, listener: () => void) => void;
   location: { hash: string };
-  removeEventListener: (type: "hashchange", listener: () => void) => void;
+  removeEventListener: (type: Change, listener: () => void) => void;
 }
+
+const CHANGES = ["popstate", "hashchange"] as const;
 
 export const createRouter = (place: () => Place) => {
   let hash: string | null = null;
@@ -48,10 +52,14 @@ export const createRouter = (place: () => Place) => {
       place().location.hash = hrefOf(to);
     },
     subscribe: (listener: () => void) => {
-      place().addEventListener("hashchange", listener);
+      for (const change of CHANGES) {
+        place().addEventListener(change, listener);
+      }
 
       return () => {
-        place().removeEventListener("hashchange", listener);
+        for (const change of CHANGES) {
+          place().removeEventListener(change, listener);
+        }
       };
     },
   };

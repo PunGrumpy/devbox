@@ -3,23 +3,33 @@ import { describe, expect, test } from "bun:test";
 import { createRouter, hrefOf, parseRoute } from "@/lib/route";
 
 const fakeWindow = (hash = "") => {
-  const listeners = new Set<() => void>();
+  const listeners = new Map<string, Set<() => void>>();
+
+  const of = (type: string) => {
+    const set = listeners.get(type) ?? new Set<() => void>();
+    listeners.set(type, set);
+
+    return set;
+  };
+
   const location = { hash };
 
   return {
     location,
-    addEventListener: (_type: "hashchange", listener: () => void) => {
-      listeners.add(listener);
+    addEventListener: (type: string, listener: () => void) => {
+      of(type).add(listener);
     },
     go: (next: string) => {
       location.hash = next;
 
-      for (const listener of listeners) {
-        listener();
+      for (const type of ["popstate", "hashchange"]) {
+        for (const listener of of(type)) {
+          listener();
+        }
       }
     },
-    removeEventListener: (_type: "hashchange", listener: () => void) => {
-      listeners.delete(listener);
+    removeEventListener: (type: string, listener: () => void) => {
+      of(type).delete(listener);
     },
   };
 };
@@ -91,7 +101,7 @@ describe("router", () => {
     stop();
     place.go("#/machines/edge-4");
 
-    expect(heard).toEqual([
+    expect(heard.filter((route, at) => route !== heard[at - 1])).toEqual([
       { kind: "machine", name: "edge-3" },
       { kind: "fleet" },
     ]);
