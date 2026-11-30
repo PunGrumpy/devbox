@@ -146,7 +146,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
   };
 
   return (
-    <div className="side:mr-auto side:ml-[max(15rem,calc(50vw-18rem))] side:pt-20 side:pr-8 side:pl-0 docs:mx-auto docs:px-4 mx-auto min-h-screen max-w-(--measure) px-6 pt-8 pb-16">
+    <div className="side:mr-auto side:ml-[max(15rem,calc(50vw-18rem))] side:pt-20 side:pr-8 side:pl-0 docs:mx-auto docs:px-4 mx-auto min-h-dvh max-w-(--measure) px-6 pt-8 pb-16">
       <Sidebar {...nav} now={now} onJump={jump} shortcut={shortcut} />
       <Menu {...nav} now={now} onJump={jump} />
       <main className="side:pt-0 pt-10">
@@ -223,7 +223,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
 };
 
 const PendingGate = ({ failing }: { failing: boolean }) => (
-  <main className="mx-auto flex min-h-screen max-w-[26rem] flex-col justify-center px-6 py-16">
+  <main className="mx-auto flex min-h-dvh max-w-[26rem] flex-col justify-center px-6 py-16">
     <HubLogo className="size-12" />
     <p className="text-nav text-soft mt-6">{lead(null, failing)}</p>
     {failing ? (
