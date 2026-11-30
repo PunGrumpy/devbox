@@ -308,6 +308,8 @@ Then set the Worker's secrets, under **Settings** > **Variables and Secrets** or
 - `HUB_STORE_KEY` seals the hub's Cloudflare login where the Worker keeps it, with AES-256-GCM under a key derived from this secret. Give it 32 or more random characters: `openssl rand -base64 32 | npx wrangler secret put HUB_STORE_KEY`. Without it, saving a Cloudflare login answers 503. A new value cannot open the login sealed with the old one, so paste the API token again after you change it. It is not `HUB_KEY`, so a new signing key keeps the login and a new store key keeps every spoke's trust.
 - `DEVBOX_HUB_NOTIFY` is optional, the same webhook as above.
 
+Workers Builds also builds every other branch as a Preview, with `npx wrangler preview`. A Preview gets its own Durable Object, so it never reads or writes production's machines, history or Cloudflare login. It gets none of production's secrets either. Until you give Previews their own, every request under `/api/` on a Preview answers 503. Set them once for all new Previews with `npx wrangler preview base-config secret put <NAME>`, or for one branch with `npx wrangler preview secret put <NAME> --name <branch>`. Use values that differ from production's, above all a different `HUB_KEY`. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret the Preview holds. With production's `HUB_KEY` it could sign Update and Pair that every production spoke accepts.
+
 To join a machine, open **Settings**, **Add a machine** on the Worker's page, type the machine's name and select **Make a command**. The page asks `POST /api/enroll {"name": "edge-7"}` for a one-time code and shows the command:
 
 ```sh
