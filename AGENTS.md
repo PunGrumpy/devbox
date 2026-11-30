@@ -49,6 +49,7 @@ bun run smoke:worker # drives that Worker end to end, after bun run build
 - **The repo is public.** No real hostname, tailnet name, IP address, environment id, URL or token goes into any file. Write `edge-7`, `tail1234.ts.net`, `example.com`. The page's lint forbids IP literals, so write `tailscale-ip-21` there.
 - **Never print or log a secret.** Tokens, keys and pairing links stay out of logs, snapshots, error messages and tests. Tests use made-up values.
 - **Do not run `devbox up` to try a change.** It installs software and writes systemd units on the machine it runs on. Tests drive it against the fake machine in `apps/cli/test/support`.
+- **Leave T3's files to T3.** On a systemd user box without `--public-url`, T3 runs as its own `t3code.service`. T3 rewrites that unit on update and owns `<base dir>/service.env`, so devbox changes only its drop-in, `t3code.service.d/devbox.conf`. The fake `t3 service install` in `test/support/host.ts` models what the real one does; keep it in step.
 - **Do not deploy the Worker by hand.** Workers Builds deploys it from GitHub. Run `npx wrangler deploy --dry-run` to check a bundle.
 - **Never call a real service from a test.** Cloudflare, Tailscale and T3 Code are each replaced by a fake.
 - **One lint config covers both apps.** `oxlint.config.ts` at the root is Ultracite, which is strict. `bun run fix` formats and fixes what a tool can. The CLI is exempt from the rules that misread Effect code, and each exemption gives its reason in that file. Do not turn off another rule to let a finding through.

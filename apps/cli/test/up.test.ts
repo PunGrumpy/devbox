@@ -15,7 +15,7 @@ import { Option, Schema } from "effect";
 
 import { t3Bind } from "../src/machine/serve.ts";
 import { absolutePath } from "../src/migrate/paths.ts";
-import { makeMachine, SELF } from "./support/host.ts";
+import { makeMachine, SELF, t3ServiceUnit } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox } from "./support/run.ts";
 
@@ -50,6 +50,15 @@ const readMachineRecord = (m: ReturnType<typeof makeMachine>) =>
     MachineRecordSchema,
     readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8")
   );
+
+const dropIn = (m: ReturnType<typeof makeMachine>) =>
+  path.join(m.home, ".config/systemd/user/t3code.service.d/devbox.conf");
+
+const userUnit = (m: ReturnType<typeof makeMachine>, unit: string) =>
+  path.join(m.home, ".config/systemd/user", unit);
+
+const serviceInstalls = (m: ReturnType<typeof makeMachine>) =>
+  m.calls.filter((argv) => argv[1] === "service" && argv[2] === "install");
 
 describe("flags become one machine config", () => {
   test("defaults come from the hostname and $HOME", async () => {
@@ -263,18 +272,13 @@ describe("--host", () => {
     ).not.toHaveProperty("host");
   });
 
-  test("it reaches serve, the unit file and machine.json, and the probe knocks on that address", async () => {
+  test("it reaches T3's unit, machine.json, and the probe knocks on that address", async () => {
     const m = makeMachine({ userBus: true });
     const r = await up(m, "--host", TAILNET);
     expect(r.code).toBe(0);
 
-    const unit = readFileSync(
-      path.join(m.home, ".config/systemd/user/devbox.service"),
-      "utf-8"
-    );
-
-    expect(unit).toContain(
-      `--port 3773 --base-dir ${m.home}/.t3 --workspace ${m.home} --host ${TAILNET}\n`
+    expect(readFileSync(dropIn(m), "utf-8")).toContain(
+      `Environment=T3CODE_HOST=${TAILNET}\n`
     );
     expect(readMachineRecord(m).host).toBe(TAILNET);
     expect(m.probes.at(-1)).toEqual({ address: TAILNET, port: 3773 });
@@ -676,5 +680,175 @@ describe("devbox up converges", () => {
     expect(
       seen.every((dir) => dir === path.join(data, ".local/share/mise"))
     ).toBe(true);
+  });
+});
+
+const machinePath = (home: string) =>
+  `${home}/.local/bin:${home}/.local/share/mise/shims:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`;
+
+describe("a systemd user box runs T3 as its own t3code.service", () => {
+  test("a fresh box installs T3's service and gives it what devbox serve gave t3 serve", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("supervisor: systemd user unit t3code.service");
+
+    expect(serviceInstalls(m)).toEqual([
+      [
+        `${m.home}/.local/bin/t3`,
+        "service",
+        "install",
+        "--base-dir",
+        `${m.home}/.t3`,
+      ],
+    ]);
+    expect(readFileSync(userUnit(m, "t3code.service"), "utf-8")).toBe(
+      t3ServiceUnit(`${m.home}/.t3`, "0.2.0")
+    );
+    expect(readFileSync(dropIn(m), "utf-8")).toBe(
+      [
+        "[Service]",
+        `Environment=PATH=${machinePath(m.home)}`,
+        "Environment=SHELL=/bin/bash",
+        "Environment=T3CODE_SERVER_BROWSER_SANDBOX=0",
+        "Environment=T3CODE_PORT=3773",
+        `WorkingDirectory=${m.home}`,
+        "",
+      ].join("\n")
+    );
+    expect(m.units.get("user:t3code.service")).toEqual({
+      active: true,
+      enabled: true,
+    });
+    expect(m.linger).toBe(true);
+    expect(existsSync(userUnit(m, "devbox.service"))).toBe(false);
+    expect(readFileSync(path.join(m.home, ".t3/service.env"), "utf-8")).toBe(
+      "T3CODE_LAN=false\n"
+    );
+    expect(r.err).toContain("setup: done");
+    expect(r.err).toContain("T3 Code answers on http://127.0.0.1:3773");
+  });
+
+  test("the drop-in follows the sandbox probe, --port, --workspace and --host", async () => {
+    const m = makeMachine({ userBus: true });
+    m.respond = (argv) =>
+      argv[0] === "unshare" ? { code: 0, stdout: "", stderr: "" } : undefined;
+    const workspace = path.join(m.base, "work");
+
+    const r = await up(
+      m,
+      "--port",
+      "3799",
+      "--workspace",
+      workspace,
+      "--host",
+      "100.64.0.7",
+      "--no-setup"
+    );
+
+    expect(r.code).toBe(0);
+
+    const conf = readFileSync(dropIn(m), "utf-8");
+    expect(conf).toContain("Environment=T3CODE_SERVER_BROWSER_SANDBOX=1\n");
+    expect(conf).toContain("Environment=T3CODE_PORT=3799\n");
+    expect(conf).toContain("Environment=T3CODE_HOST=100.64.0.7\n");
+    expect(conf).toContain(`WorkingDirectory=${workspace}\n`);
+    expect(m.probes.at(-1)).toEqual({ address: "100.64.0.7", port: 3799 });
+  });
+
+  test("--no-setup leaves the setup out", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, "--no-setup");
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("setup:");
+  });
+
+  test("a box that ran devbox.service stops, disables and deletes it before T3's service starts", async () => {
+    const m = makeMachine({ userBus: true, linger: true });
+    mkdirSync(path.dirname(userUnit(m, "devbox.service")), { recursive: true });
+    writeFileSync(userUnit(m, "devbox.service"), "[Service]\n");
+    m.units.set("user:devbox.service", { active: true, enabled: true });
+
+    const r = await up(m, "--no-setup");
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "removed devbox.service, because T3 Code runs as t3code.service"
+    );
+    expect(existsSync(userUnit(m, "devbox.service"))).toBe(false);
+    expect(m.units.get("user:devbox.service")).toEqual({
+      active: false,
+      enabled: false,
+    });
+
+    const at = (argv: readonly string[]) =>
+      m.calls.findIndex((call) => call.join(" ") === argv.join(" "));
+
+    const disabled = at([
+      "systemctl",
+      "--user",
+      "disable",
+      "--now",
+      "devbox.service",
+    ]);
+
+    expect(disabled).toBeGreaterThan(-1);
+    expect(disabled).toBeLessThan(
+      m.calls.findIndex((call) => call[1] === "service")
+    );
+    expect(m.units.get("user:t3code.service")?.active).toBe(true);
+  });
+
+  test("a second run changes nothing and does not reinstall the service", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m);
+    const before = m.calls.length;
+    const second = await up(m);
+    expect(second.err).toContain("No changes.");
+    expect(second.err).not.toContain("setup:");
+    expect(mutations(m, before)).toEqual([]);
+    expect(serviceInstalls(m)).toHaveLength(1);
+  });
+
+  test("a new release reinstalls the service on it, and a changed drop-in restarts it", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, "--no-setup");
+    m.latest = "0.3.0";
+    const updated = await up(m, "--no-setup");
+    expect(updated.err).toContain(
+      "started T3 Code, because T3 Code was updated"
+    );
+    expect(serviceInstalls(m)).toHaveLength(2);
+    expect(readFileSync(userUnit(m, "t3code.service"), "utf-8")).toBe(
+      t3ServiceUnit(`${m.home}/.t3`, "0.3.0")
+    );
+
+    const before = m.calls.length;
+    const moved = await up(m, "--no-setup", "--port", "3800");
+    expect(moved.err).toContain("started T3 Code, because the unit changed");
+    expect(readFileSync(dropIn(m), "utf-8")).toContain("T3CODE_PORT=3800\n");
+    expect(m.calls.slice(before)).toContainEqual([
+      "systemctl",
+      "--user",
+      "restart",
+      "t3code.service",
+    ]);
+  });
+
+  test("with --public-url it keeps devbox.service, which runs the proxy", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, "--public-url", "https://edge-7.example.com");
+    expect(r.code).toBe(0);
+    expect(existsSync(userUnit(m, "devbox.service"))).toBe(true);
+    expect(existsSync(dropIn(m))).toBe(false);
+    expect(serviceInstalls(m)).toEqual([]);
+  });
+
+  test("a system unit stays devbox.service", async () => {
+    const m = makeMachine({ systemd: true, sudo: true, userBus: true });
+    const r = await up(m);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("supervisor: systemd system unit devbox.service");
+    expect(existsSync(dropIn(m))).toBe(false);
+    expect(serviceInstalls(m)).toEqual([]);
   });
 });

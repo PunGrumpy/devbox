@@ -36,7 +36,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, memory and disk. |
 | `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
-| `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. |
+| `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. A user unit without `--public-url` is T3's own `t3code.service`. |
 | `--agents` | ask once | The agent CLIs to install: `pick`, `none`, or a list like `claude,codex`. Saved in `<data>`, so later runs ask nothing. |
 | `--no-setup` | setup runs | Skips the slow setup that runs after T3 starts. |
 
@@ -49,12 +49,19 @@ What it does:
 - Installs or updates T3 Code from npm into `<data>/.local`, and installs the [agent CLIs](#agent-clis) you chose that are missing.
 - When `~/.config/devbox/backup/env` sets `RESTIC_REPOSITORY`, installs `restic` and `sqlite3` with apt if they are missing, and enables a nightly backup timer. See [Back up agent memory](#back-up-agent-memory). Without that file it prints one line saying backups are off.
 - Keeps `devbox serve` running under the supervisor, and restarts it when T3 Code updates or the flags change. It waits until T3 answers on the port.
+- With a systemd user unit and no `--public-url`, runs T3 as T3's own `t3code.service` instead, because T3 Connect starts only there. See [T3's own service](#t3s-own-service).
 
 `devbox serve` takes the same flags. It probes user namespaces and turns off Chrome's sandbox when the machine blocks them, starts the proxy when `--public-url` is set, and runs `t3 serve`. Once T3 answers it installs the browser's libraries with apt, Go, Rust and Starship with [mise](https://mise.jdx.dev/) (and `gh` when the machine has none), updates the agent CLIs it keeps current, and installs the agent skills from [my dotfiles](https://github.com/PunGrumpy/dotfiles) for the chosen agents that take skills. It also sets up [the shell](#shell). That never blocks T3. The skills list is parsed as data, never run, and installs again when it changes or when you choose another agent.
 
 When Claude Code is one of the agents, it also links `CLAUDE.md` in every Claude home to [`apps/cli/instructions/AGENTS.md`](apps/cli/instructions/AGENTS.md) in this checkout: `$CLAUDE_CONFIG_DIR`, and the `homePath` of each Claude provider instance in T3's `settings.json`. A new machine has none of the memory agents built up elsewhere, and that memory holds paths, shells and credentials of the machine it was written on, so the rules travel and the memory does not. Because they are links, updating this checkout updates every home. `devbox` replaces a `CLAUDE.md` that is an exact copy of the file, and leaves any other `CLAUDE.md` or link alone with a note.
 
-Logs of a detached `devbox serve` go to `<data>/.devbox-logs/serve.log`. A systemd unit logs to the journal: `journalctl -u devbox` or `journalctl --user -u devbox`.
+Logs of a detached `devbox serve` go to `<data>/.devbox-logs/serve.log`. A `devbox.service` unit logs to the journal: `journalctl -u devbox` or `journalctl --user -u devbox`.
+
+### T3's own service
+
+On a systemd user unit without `--public-url`, `devbox up` runs `t3 service install --base-dir <base dir>`, which writes `~/.config/systemd/user/t3code.service`. T3 Connect, the relay that `t3 up --connect` turns on, opens only under that service. Only one server can own `<base dir>/userdata`, so `devbox up` stops, disables and deletes a `devbox.service` user unit left from before.
+
+T3 rewrites its unit on every update, so devbox never edits it. It writes `~/.config/systemd/user/t3code.service.d/devbox.conf` instead, with what `devbox serve` gives `t3 serve`: `PATH`, `SHELL=/bin/bash`, the browser sandbox setting, `T3CODE_PORT`, `T3CODE_HOST` when `--host` is set, and the workspace as the working directory. `devbox up` restarts `t3code.service` when that file changes, when T3 Code updates, or when it is not running, and then runs the setup above itself. `<base dir>/service.env` is T3's: `t3 up` keeps the network choice there, and a value it sets wins over the drop-in. T3 logs to `<base dir>/userdata/logs/boot-service.log`, and `systemctl --user status t3code.service` shows the unit.
 
 ### Shell
 
@@ -95,7 +102,7 @@ By default T3 listens on every interface, including a cloud's private network. T
 devbox up --host "$(tailscale ip -4)"
 ```
 
-`devbox up` and `devbox serve` pass `--host` to `t3 serve`. `devbox up` also probes that address, not `127.0.0.1`, to see whether T3 answers, and a changed `--host` restarts `devbox serve`. `--host 0.0.0.0` or `::` listens on every interface. Run `devbox up` after Tailscale is up, because T3 cannot bind an address the machine does not have yet.
+`devbox up` and `devbox serve` pass `--host` to `t3 serve`. `devbox up` also probes that address, not `127.0.0.1`, to see whether T3 answers, and a changed `--host` restarts `devbox serve` or `t3code.service`. `--host 0.0.0.0` or `::` listens on every interface. Run `devbox up` after Tailscale is up, because T3 cannot bind an address the machine does not have yet.
 
 ### Reach T3 without Tailscale
 

@@ -36,6 +36,22 @@ export type Supervisor = Data.TaggedEnum<{
 
 export const Supervisor = Data.taggedEnum<Supervisor>();
 
+/** T3's own user unit. `t3 service install` writes and rewrites it, so devbox only adds a drop-in. */
+export const T3_UNIT = "t3code.service";
+
+/**
+ * What keeps T3 Code running. T3 Connect opens only under T3's own service launcher, so a systemd
+ * user box without --public-url runs T3 as t3code.service. Everything else runs `devbox serve`,
+ * which starts the proxy that --public-url needs.
+ */
+export type T3Runner = Data.TaggedEnum<{
+  Devbox: { readonly supervisor: Supervisor };
+  /** `sandbox` is whether user namespaces work here, which Chrome's sandbox needs. */
+  T3Service: { readonly sandbox: boolean };
+}>;
+
+export const T3Runner = Data.taggedEnum<T3Runner>();
+
 export type ServeState = Data.TaggedEnum<{
   Running: { readonly pids: readonly number[] };
   Stale: { readonly pids: readonly number[] };
@@ -76,6 +92,7 @@ export interface Facts {
     readonly latest: Option.Option<string>;
   };
   readonly supervisor: Supervisor;
+  readonly runner: T3Runner;
   readonly serve: ServeState;
   readonly linger: Option.Option<boolean>;
   readonly backup: BackupFact;
@@ -117,6 +134,8 @@ export type Change = Data.TaggedEnum<{
   InstallTools: { readonly packages: readonly string[] };
   EnableTimer: {};
   Start: { readonly why: string; readonly stop: readonly number[] };
+  /** devbox.service from before T3 ran as t3code.service. It would hold T3's lock. */
+  RemoveServe: { readonly path: string };
   BuildHub: { readonly checkout: string };
   EnableHub: { readonly address: string };
   RemoveHub: { readonly path: string; readonly privileged: boolean };
@@ -186,6 +205,10 @@ export const unitPath = (scope: "system" | "user", ctx: Context, unit = UNIT) =>
     ? path.join(ctx.etc, "systemd", "system", unit)
     : path.join(ctx.home, ".config", "systemd", "user", unit);
 
+/** devbox's part of t3code.service. T3 rewrites the unit on update and leaves this file alone. */
+export const dropInPath = (ctx: Context) =>
+  path.join(`${unitPath("user", ctx, T3_UNIT)}.d`, "devbox.conf");
+
 /** T3 Code names the environment after PRETTY_HOSTNAME in /etc/machine-info before the hostname. */
 export const withPrettyHostname = (current: string, name: string) =>
   [
@@ -231,6 +254,26 @@ export const unitFile = (
     "",
     "[Install]",
     `WantedBy=${scope === "system" ? "multi-user.target" : "default.target"}`,
+    "",
+  ].join("\n");
+
+/**
+ * What `devbox serve` gives `t3 serve`, for T3's own unit. The network choice stays in T3's
+ * service.env, so T3CODE_HOST is set only when --host names an address.
+ */
+export const dropInFile = (config: MachineConfig, sandbox: boolean) =>
+  [
+    "[Service]",
+    pathLine(config),
+    "Environment=SHELL=/bin/bash",
+    `Environment=T3CODE_SERVER_BROWSER_SANDBOX=${sandbox ? "1" : "0"}`,
+    `Environment=T3CODE_PORT=${config.port}`,
+    ...(config.host === ALL_INTERFACES
+      ? []
+      : [
+          `Environment=${systemdQuote(["T3CODE_HOST", config.host].join("="))}`,
+        ]),
+    `WorkingDirectory=${config.workspace.replaceAll("%", "%%")}`,
     "",
   ].join("\n");
 
@@ -497,14 +540,26 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
       }),
   });
 
-  const unitChanged = Supervisor.$match(facts.supervisor, {
-    Systemd: ({ scope }) =>
-      write(
-        unitPath(scope, ctx),
-        unitFile(scope, config, ctx),
-        scope === "system"
-      ),
-    Detached: () => false,
+  const unitChanged = T3Runner.$match(facts.runner, {
+    Devbox: ({ supervisor }) =>
+      Supervisor.$match(supervisor, {
+        Systemd: ({ scope }) =>
+          write(
+            unitPath(scope, ctx),
+            unitFile(scope, config, ctx),
+            scope === "system"
+          ),
+        Detached: () => false,
+      }),
+    T3Service: ({ sandbox }) => {
+      const old = unitPath("user", ctx);
+
+      if (Option.isSome(current(old))) {
+        changes.push(Change.RemoveServe({ path: old }));
+      }
+
+      return write(dropInPath(ctx), dropInFile(config, sandbox), false);
+    },
   });
 
   const { installed, latest } = facts.t3;
