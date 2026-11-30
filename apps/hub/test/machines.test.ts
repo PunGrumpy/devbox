@@ -267,6 +267,7 @@ describe("snapshotSchema", () => {
 
     expect(parsed.key).toBeNull();
     expect(parsed.cloudflare).toBeNull();
+    expect(parsed.enroll).toBe(false);
     expect(parsed.machines[0]?.vitals).toBeNull();
     expect(parsed.machines[0]?.spoke).toBeNull();
     expect(parsed.machines[0]?.tunnel).toBeNull();

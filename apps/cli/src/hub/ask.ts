@@ -4,32 +4,19 @@ import type { Semaphore } from "effect";
 import { Http } from "../machine/http.ts";
 import { Nonce, signRequest } from "../spoke/signed.ts";
 import type { Do, Fields } from "../spoke/signed.ts";
-import { PAIR_MS } from "../spoke/spoke.ts";
+import { SPOKE_ACTIONS, spokeReply } from "./act.ts";
+import type { Action, SpokeAction } from "./act.ts";
 import { bearerOf, forgetCloudflare } from "./cloudflare-auth.ts";
 import { ApiToken, cloudflareApi, saveToken } from "./cloudflare.ts";
 import type { PickOne } from "./cloudflare.ts";
-import { json, LOGGED_OUT, loggedIn, refuse } from "./login.ts";
+import { json, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { origin, spokeAddresses } from "./machines.ts";
 import type { HubSecrets } from "./secrets.ts";
-import type { Machine, Snapshot } from "./snapshot.ts";
+import type { Machine } from "./snapshot.ts";
 import type { HubStore } from "./store.ts";
-import {
-  NO_LOGIN,
-  publish,
-  StepFailed,
-  TUNNEL_MS,
-  unpublish,
-} from "./tunnel.ts";
+import { publish, StepFailed, TUNNEL_MS, unpublish } from "./tunnel.ts";
 import type { TunnelJob } from "./tunnel.ts";
-
-const Paired = Schema.fromJsonString(
-  Schema.Struct({
-    url: Schema.String.pipe(
-      Schema.check(Schema.isPattern(/^https?:\/\/\S+$/u))
-    ),
-  })
-);
 
 /** What a request for a machine needs besides the machine. */
 export interface AskContext {
@@ -47,19 +34,18 @@ type Run = (
   context: AskContext
 ) => Effect.Effect<Reply, never, Http | HubStore>;
 
-const spokeAnswers = (
-  action: "update" | "pair",
-  timeoutMs: number,
-  took: (body: string) => Option.Option<Reply>,
-  failed: (name: string) => string
-) =>
+const spokeAnswers = (action: SpokeAction) =>
   ((machine, { secrets, spokePort }) =>
     Effect.map(
-      tellSpoke(machine, action, {}, secrets, spokePort, timeoutMs),
-      (answered) =>
-        Option.getOrElse(Option.flatMap(answered, took), () =>
-          refuse(502, failed(machine.name))
-        )
+      tellSpoke(
+        machine,
+        action,
+        {},
+        secrets,
+        spokePort,
+        SPOKE_ACTIONS[action].timeoutMs
+      ),
+      (answered) => spokeReply(action, machine.name, answered)
     )) satisfies Run;
 
 const tunnelJob = (machine: Machine, context: AskContext) =>
@@ -94,69 +80,13 @@ const tunnelJob = (machine: Machine, context: AskContext) =>
       ),
   }) satisfies TunnelJob;
 
-const ACTIONS: Readonly<Record<Do, Run>> = {
-  update: spokeAnswers(
-    "update",
-    5000,
-    () => Option.some(json(202, { asked: true })),
-    (name) => `${name} did not take the update.`
-  ),
-  pair: spokeAnswers(
-    "pair",
-    PAIR_MS + 5000,
-    (body) =>
-      Option.map(Schema.decodeUnknownOption(Paired)(body), ({ url }) =>
-        json(200, { url })
-      ),
-    (name) => `${name} gave no pairing link.`
-  ),
+const ACTIONS: Readonly<Record<Action, Run>> = {
+  update: spokeAnswers("update"),
+  pair: spokeAnswers("pair"),
   tunnel: (machine, context) =>
     context.tunnels.withPermits(1)(publish(tunnelJob(machine, context))),
   untunnel: (machine, context) =>
     context.tunnels.withPermits(1)(unpublish(tunnelJob(machine, context))),
-};
-
-export type Action = Do;
-
-interface Methods {
-  readonly [method: string]: Action;
-}
-
-interface MethodsByPath {
-  readonly [last: string]: Methods;
-}
-
-const PATHS: MethodsByPath = {
-  update: { POST: "update" },
-  pair: { POST: "pair" },
-  tunnel: { POST: "tunnel", DELETE: "untunnel" },
-};
-
-const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel)$/u;
-
-const decoded = Option.liftThrowable(decodeURIComponent);
-
-/**
- * The machine a path names, the action its method asks for (undefined for a method the path does
- * not take), and the methods it takes. Undefined when the path names no machine.
- */
-export const machineAction = (pathname: string, method: string) => {
-  const groups = MACHINE_PATH.exec(pathname)?.groups;
-  const methods = groups?.last === undefined ? undefined : PATHS[groups.last];
-
-  if (groups?.name === undefined || methods === undefined) {
-    return;
-  }
-
-  const action = Object.hasOwn(methods, method) ? methods[method] : undefined;
-  const allow = Object.keys(methods).join(", ");
-
-  return {
-    name: Option.getOrUndefined(decoded(groups.name)),
-    action,
-    allow,
-  };
 };
 
 /**
@@ -268,61 +198,6 @@ const disconnect = forgetCloudflare.pipe(
     )
   )
 );
-
-const TUNNELS: ReadonlySet<Action> = new Set(["tunnel", "untunnel"]);
-
-/**
- * The one step every request for a machine passes: the caller is logged in, the machine exists,
- * and its spoke trusts this hub. A tunnel also needs a Cloudflare login and the machine's
- * Tailscale address. The reply when it does not, or what to ask.
- */
-export const admit = (
-  request: HubRequest,
-  wanted: { readonly name: string | undefined; readonly action: Action },
-  snapshot: Snapshot & {
-    readonly cloudflare: { readonly zone: string } | null;
-  },
-  token: string,
-  now: number
-) => {
-  if (!loggedIn(request, token, now)) {
-    return LOGGED_OUT;
-  }
-
-  const named = snapshot.machines.filter((m) => m.name === wanted.name);
-
-  if (named.length === 0) {
-    return refuse(404, "No machine has that name.");
-  }
-
-  const trusted = named.filter((m) => m.spoke === "trusted");
-
-  if (trusted.length !== 1 || trusted[0] === undefined) {
-    return refuse(
-      409,
-      named.some((m) => m.spoke === "untrusted")
-        ? `${wanted.name} does not trust this hub's key.`
-        : `${wanted.name} has no devbox spoke that answers.`
-    );
-  }
-
-  const [machine] = trusted;
-
-  if (TUNNELS.has(wanted.action)) {
-    if (snapshot.cloudflare === null) {
-      return NO_LOGIN;
-    }
-
-    if (machine.tailscale === null || machine.tailscale.ip === "") {
-      return refuse(
-        409,
-        `${machine.name} has no Tailscale address for a tunnel to reach.`
-      );
-    }
-  }
-
-  return { ask: wanted.action, machine } satisfies Ask;
-};
 
 /** Runs what an admitted request asks for. */
 export const answer = (asked: Ask, context: AskContext) => {

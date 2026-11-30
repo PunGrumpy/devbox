@@ -1,15 +1,19 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 import { heard, route } from "../src/hub/api.ts";
 import type { EdgeHub, Routed } from "../src/hub/api.ts";
 import type { Kv } from "../src/hub/enroll.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
+import { Calls, relay, signerOf } from "../src/hub/relay.ts";
+import type { Line, Signer } from "../src/hub/relay.ts";
 import { nextSampleAt, served, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { Down, FromSpoke } from "../src/hub/wire.ts";
+import type { Up } from "../src/hub/wire.ts";
 import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
 
 const TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
@@ -31,12 +35,13 @@ const tailnetOf = (name: string, online = true) => ({
 
 const reportOf = (
   name: string,
-  peers: readonly { readonly name: string; readonly online: boolean }[] = []
+  peers: readonly { readonly name: string; readonly online: boolean }[] = [],
+  trusts: readonly string[] = []
 ) => ({
   name,
+  trusts,
   kind: "computer" as const,
   vitals: VITALS,
-  trusts: [],
   t3: null,
   platform: "linux",
   links: [],
@@ -97,12 +102,18 @@ const Joined = Schema.Struct({ name: Schema.String, token: Schema.String });
 const bodyOf = <T, E>(schema: Schema.Codec<T, E>, reply: Reply) =>
   readJson(schema, String(reply.body));
 
-const hubWith = (kv: Kv, attachments: readonly Attachment[] = [], now = NOW) =>
+const hubWith = (
+  kv: Kv,
+  attachments: readonly Attachment[] = [],
+  now = NOW,
+  signer: Signer | null = null
+) =>
   ({
     token: TOKEN,
     attachments: () => attachments,
     kv,
     now,
+    signer,
   }) satisfies EdgeHub;
 
 const loggedIn = (kv: Kv) => {
@@ -339,6 +350,7 @@ describe("the machines the page reads", () => {
       latest: { t3: null },
       key: null,
       cloudflare: null,
+      enroll: true,
     });
   });
 
@@ -425,12 +437,387 @@ describe("actions the Worker does not take yet", () => {
     const cookie = loggedIn(kv);
 
     for (const [method, url] of [
-      ["POST", "/api/machines/edge-7/pair"],
+      ["POST", "/api/machines/edge-7/tunnel"],
+      ["DELETE", "/api/machines/edge-7/tunnel"],
       ["PUT", "/api/cloudflare"],
     ] as const) {
       expect(
-        replyOf(route(request(method, url, { cookie }), hubWith(kv))).status
+        replyOf(
+          route(
+            request(method, url, { cookie }),
+            hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
+          )
+        ).status
       ).toBe(501);
     }
+  });
+});
+
+const PEM = dashedHubKey().export({ format: "pem", type: "pkcs8" });
+
+const SIGNER = Option.getOrThrow(signerOf(PEM));
+
+const PEM_BODY = PEM.split("\n")
+  .filter((line) => line !== "" && !line.startsWith("-----"))
+  .join("");
+
+const trusting = (name: string) =>
+  reported(name, NOW, reportOf(name, [], [SIGNER.fingerprint]));
+
+const relayedFrom = (routed: Routed) => {
+  if (!("relay" in routed)) {
+    throw new Error(`expected a relay, got ${JSON.stringify(routed)}`);
+  }
+
+  return routed.relay;
+};
+
+const NONCE = "made-up-nonce-0123456789";
+
+const spokeLine = (
+  calls: Calls,
+  answer: (down: Down) => Up | undefined = (down) =>
+    down.ask === "challenge"
+      ? { id: down.id, nonce: NONCE }
+      : { id: down.id, status: 202, body: JSON.stringify({ asked: true }) }
+) => {
+  const down: Down[] = [];
+
+  const line: Line = {
+    send: (text) => {
+      const frame = Schema.decodeUnknownSync(Down)(text);
+      down.push(frame);
+      const up = answer(frame);
+
+      if (up !== undefined) {
+        queueMicrotask(() => {
+          calls.answer(line, up);
+        });
+      }
+    },
+  };
+
+  return { line, down };
+};
+
+const askUpdate = (
+  kv: Kv,
+  name: string,
+  attachments: readonly Attachment[],
+  signer: Signer | null = SIGNER
+) =>
+  route(
+    request("POST", `/api/machines/${name}/update`, { cookie: loggedIn(kv) }),
+    hubWith(kv, attachments, NOW, signer)
+  );
+
+describe("a signed action over a machine's socket", () => {
+  test("reaches the socket of the machine it names, and only that one", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+    const edge7 = spokeLine(calls);
+    const edge8 = spokeLine(calls);
+
+    const lines = new Map([
+      ["edge-7", [edge7.line]],
+      ["edge-8", [edge8.line]],
+    ]);
+
+    const asked = relayedFrom(
+      askUpdate(kv, "edge-7", [trusting("edge-7"), trusting("edge-8")])
+    );
+
+    const r = await relay(
+      calls,
+      (name) => lines.get(name) ?? [],
+      asked,
+      () => NOW
+    );
+
+    expect(r.status).toBe(202);
+    expect(bodyOf(Schema.Unknown, r)).toEqual({ asked: true });
+    expect(edge7.down.map((d) => d.ask)).toEqual(["challenge", "do"]);
+    expect(edge8.down).toEqual([]);
+  });
+
+  test("sends a request signed with the spoke's nonce, for that action alone", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+    const edge7 = spokeLine(calls);
+
+    await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(askUpdate(kv, "edge-7", [trusting("edge-7")])),
+      () => NOW
+    );
+
+    const [, signed] = edge7.down;
+
+    if (signed?.ask !== "do") {
+      throw new Error("the hub sent no signed request");
+    }
+
+    expect(JSON.parse(signed.body)).toEqual({
+      at: new Date(NOW).toISOString(),
+      nonce: NONCE,
+      do: "update",
+    });
+    expect(signed.key).toBe(SIGNER.fingerprint);
+  });
+
+  test("a pairing link comes back to the page", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+    const url = "https://t3.example.com/pair#token=made-up";
+
+    const edge7 = spokeLine(calls, (down) =>
+      down.ask === "challenge"
+        ? { id: down.id, nonce: NONCE }
+        : { id: down.id, status: 200, body: JSON.stringify({ url }) }
+    );
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(
+        route(
+          request("POST", "/api/machines/edge-7/pair", {
+            cookie: loggedIn(kv),
+          }),
+          hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
+        )
+      ),
+      () => NOW
+    );
+
+    expect(r.status).toBe(200);
+    expect(bodyOf(Schema.Unknown, r)).toEqual({ url });
+  });
+
+  test("a spoke that refuses the signed request gives the page 502", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+
+    const edge7 = spokeLine(calls, (down) =>
+      down.ask === "challenge"
+        ? { id: down.id, nonce: NONCE }
+        : {
+            id: down.id,
+            status: 403,
+            body: JSON.stringify({ error: "the signature does not match" }),
+          }
+    );
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(askUpdate(kv, "edge-7", [trusting("edge-7")])),
+      () => NOW
+    );
+
+    expect(r.status).toBe(502);
+  });
+
+  test("a socket that closes before it answers gives the page 502, and one that is gone 409", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+
+    const edge7 = spokeLine(calls, () => {
+      queueMicrotask(() => {
+        calls.drop(edge7.line);
+      });
+    });
+
+    const asked = relayedFrom(askUpdate(kv, "edge-7", [trusting("edge-7")]));
+
+    const closed = await relay(
+      calls,
+      () => [edge7.line],
+      asked,
+      () => NOW
+    );
+
+    expect(closed.status).toBe(502);
+
+    const gone = await relay(
+      calls,
+      () => [],
+      asked,
+      () => NOW
+    );
+
+    expect(gone.status).toBe(409);
+  });
+
+  test("an answer that comes up another machine's socket is not taken", async () => {
+    const calls = new Calls();
+    const sent: string[] = [];
+
+    const line: Line = {
+      send: (text) => {
+        sent.push(text);
+      },
+    };
+
+    const other: Line = {
+      send: (text) => {
+        sent.push(text);
+      },
+    };
+
+    const asked = calls.ask(line, (id) => ({ id, ask: "challenge" }), 50);
+    const { id } = Schema.decodeUnknownSync(Down)(sent[0]);
+    calls.answer(other, { id, nonce: NONCE });
+
+    expect(await asked).toEqual({ kind: "timeout" });
+  });
+
+  test("a machine whose socket is not open, or that does not trust the key, gets 409", () => {
+    const kv = memoryKv();
+
+    const peer = reported(
+      "edge-7",
+      NOW,
+      reportOf(
+        "edge-7",
+        [{ name: "edge-8", online: true }],
+        [SIGNER.fingerprint]
+      )
+    );
+
+    const noSocket = replyOf(askUpdate(kv, "edge-8", [peer]));
+    expect(noSocket.status).toBe(409);
+    expect(String(noSocket.body)).toContain("edge-8 has no devbox spoke");
+
+    const untrusting = replyOf(askUpdate(kv, "edge-7", [reported("edge-7")]));
+    expect(untrusting.status).toBe(409);
+    expect(String(untrusting.body)).toContain("does not trust this hub's key");
+
+    expect(replyOf(askUpdate(kv, "edge-9", [peer])).status).toBe(404);
+  });
+
+  test("a method the path does not take is told which it does", () => {
+    const kv = memoryKv();
+
+    const r = replyOf(
+      route(
+        request("GET", "/api/machines/edge-7/update", { cookie: loggedIn(kv) }),
+        hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
+      )
+    );
+
+    expect(r.status).toBe(405);
+    expect(r.headers.allow).toBe("POST");
+  });
+});
+
+describe("the hub's key", () => {
+  test("is the public half of HUB_KEY in the snapshot, and tells which machines trust it", () => {
+    const kv = memoryKv();
+
+    const snapshot = bodyOf(
+      Schema.Struct({
+        key: Schema.NullOr(Schema.String),
+        machines: Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            spoke: Schema.NullOr(Schema.String),
+          })
+        ),
+      }),
+      replyOf(
+        route(
+          request("GET", "/api/machines", { cookie: loggedIn(kv) }),
+          hubWith(kv, [trusting("edge-7"), reported("edge-8")], NOW, SIGNER)
+        )
+      )
+    );
+
+    expect(snapshot.key).toBe(SIGNER.key);
+    expect(snapshot.key?.startsWith("-")).toBe(true);
+    expect(snapshot.machines).toEqual([
+      { name: "edge-7", spoke: "trusted" },
+      { name: "edge-8", spoke: "untrusted" },
+    ]);
+  });
+
+  test("without HUB_KEY, an action answers 503 naming the secret, and the key is null", () => {
+    const kv = memoryKv();
+    const r = replyOf(askUpdate(kv, "edge-7", [trusting("edge-7")], null));
+
+    expect(r.status).toBe(503);
+    expect(String(r.body)).toContain("HUB_KEY");
+    expect(served(kv, [trusting("edge-7")], NOW).key).toBeNull();
+  });
+
+  test("a HUB_KEY that holds no Ed25519 private key counts as none", () => {
+    expect(signerOf(undefined)).toEqual(Option.none());
+    expect(signerOf("")).toEqual(Option.none());
+    expect(signerOf("made-up-not-a-pem")).toEqual(Option.none());
+    expect(signerOf(PEM)).toEqual(Option.some(SIGNER));
+  });
+});
+
+describe("the hub's private key", () => {
+  const spies = (["log", "info", "warn", "error", "debug"] as const).map(
+    (level) => spyOn(console, level)
+  );
+
+  afterAll(() => {
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
+  });
+
+  test("appears in no reply, no frame and no log line", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+    const edge7 = spokeLine(calls);
+    const attachments = [trusting("edge-7")];
+    const cookie = loggedIn(kv);
+
+    const replies = await Promise.all(
+      (
+        [
+          ["GET", "/api/machines"],
+          ["POST", "/api/machines/edge-7/pair"],
+          ["POST", "/api/machines/edge-7/tunnel"],
+          ["POST", "/api/machines/edge-9/update"],
+          ["PUT", "/api/cloudflare"],
+          ["POST", "/api/nothing"],
+        ] as const
+      ).map(async ([method, url]) => {
+        const routed = route(
+          request(method, url, { cookie }),
+          hubWith(kv, attachments, NOW, SIGNER)
+        );
+
+        return JSON.stringify(
+          "relay" in routed
+            ? await relay(
+                calls,
+                () => [edge7.line],
+                routed.relay,
+                () => NOW
+              )
+            : routed
+        );
+      })
+    );
+
+    const everything = [
+      ...replies,
+      ...edge7.down.map((d) => JSON.stringify(d)),
+      ...spies.flatMap((spy) => spy.mock.calls.flat().map(String)),
+    ].join("\n");
+
+    expect(replies).toHaveLength(6);
+    expect(everything).toContain(SIGNER.key);
+    expect(everything).not.toContain(PEM_BODY);
+    expect(everything).not.toContain(PEM_BODY.slice(-40));
+    expect(everything).not.toContain(
+      String(SIGNER.privateKey.export({ format: "jwk" }).d)
+    );
   });
 });

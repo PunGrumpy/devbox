@@ -1,5 +1,12 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -9,7 +16,9 @@ import { Effect, Layer, Schema } from "effect";
 import { Http } from "../src/machine/http.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { hubJoinFile, joinHub } from "../src/spoke/dial.ts";
+import { publicKeyOf } from "../src/spoke/signed.ts";
 import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
 import { textOf } from "./support/run.ts";
 
 const ROOT = path.resolve(import.meta.dir, "../../..");
@@ -18,6 +27,16 @@ const NO_T3 = "/bin/false";
 const TOKEN = "made-up-hub-token";
 const PORT = await Effect.runPromise(freePort);
 const BASE = `http://127.0.0.1:${PORT}`;
+const PRIVATE_KEY = dashedHubKey();
+const PEM = PRIVATE_KEY.export({ format: "pem", type: "pkcs8" });
+const HUB_KEY = publicKeyOf(PRIVATE_KEY);
+
+const PEM_BODY = PEM.split("\n")
+  .filter((line) => line !== "" && !line.startsWith("-----"))
+  .join("");
+
+const PAIR_TOKEN = "made-up-pair-token";
+const T3_URL = "https://t3-smoke.example.com";
 
 const VITALS = {
   load: 0.12,
@@ -46,10 +65,13 @@ const REPORT = JSON.stringify({
 });
 
 const Snapshot = Schema.Struct({
+  key: Schema.NullOr(Schema.String),
+  enroll: Schema.Boolean,
   machines: Schema.Array(
     Schema.Struct({
       name: Schema.String,
       state: Schema.String,
+      spoke: Schema.NullOr(Schema.String),
       vitals: Schema.NullOr(
         Schema.Struct({
           load: Schema.Number,
@@ -190,8 +212,20 @@ const drive = async () => {
   check((await replaced) === 4000, "a newer socket of edge-7 closes the older");
   second.send(REPORT);
 
-  const action = await post("/api/machines/edge-7/pair", {}, cookie);
-  check(action.status === 501, "a machine action answers 501 for now");
+  const snapshot = await machinesWith(cookie);
+  check(
+    snapshot.key === HUB_KEY && snapshot.enroll,
+    "GET /api/machines serves the public half of HUB_KEY, and says this hub enrolls"
+  );
+
+  const untrusting = await post("/api/machines/edge-7/pair", {}, cookie);
+  check(
+    untrusting.status === 409,
+    "a machine that does not trust the hub's key gets 409"
+  );
+
+  const tunnel = await post("/api/machines/edge-7/tunnel", {}, cookie);
+  check(tunnel.status === 501, "publishing still answers 501");
 
   const states = await untilSampled(cookie, 40);
   check(states === "1", "the alarm samples edge-7 at the next minute", states);
@@ -223,8 +257,33 @@ const untilReported: (
   return await untilReported(cookie, name, rounds - 1);
 };
 
+const fakeT3 = async (home: string) => {
+  const t3 = path.join(home, "t3");
+  await writeFile(t3, `#!/bin/sh\necho "Token: ${PAIR_TOKEN}"\n`);
+  await chmod(t3, 0o755);
+  await mkdir(path.join(home, ".config", "devbox"), { recursive: true });
+  await writeFile(
+    path.join(home, ".config", "devbox", "machine.json"),
+    JSON.stringify({
+      t3,
+      name: "smoke-spoke",
+      url: T3_URL,
+      port: 3773,
+      data: home,
+      baseDir: path.join(home, ".t3"),
+    })
+  );
+};
+
 const driveSpoke = async (cookie: string, home: string) => {
-  const enroll = await post("/api/enroll", { name: "smoke-spoke" }, cookie);
+  const enroll = await fetch(`${BASE}/api/enroll`, {
+    method: "POST",
+    cache: "no-store",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ name: "smoke-spoke" }),
+  });
+
+  check(enroll.status === 201, "the page's enroll call gives a one-time code");
 
   const { code } = readJson(
     Schema.Struct({ code: Schema.String }),
@@ -259,6 +318,7 @@ const driveSpoke = async (cookie: string, home: string) => {
       "spoke",
       "--port",
       String(listen),
+      `--trust=${HUB_KEY}`,
       "--hub-url",
       BASE,
       "--t3",
@@ -274,6 +334,13 @@ const driveSpoke = async (cookie: string, home: string) => {
   );
 
   const reported = await untilReported(cookie, "smoke-spoke", 40);
+
+  const paired = await post("/api/machines/smoke-spoke/pair", {}, cookie);
+  const pairedBody = await paired.text();
+
+  const updated = await post("/api/machines/smoke-spoke/update", {}, cookie);
+  const updatedBody = await updated.text();
+
   spoke.kill();
   const said = await new Response(spoke.stderr).text();
 
@@ -288,6 +355,26 @@ const driveSpoke = async (cookie: string, home: string) => {
     "the spoke says it reports"
   );
   check(!said.includes(token), "the spoke never says its join token");
+  check(
+    reported?.spoke === "trusted",
+    "the spoke that trusts the hub's key shows as trusted"
+  );
+  check(
+    paired.status === 200 &&
+      pairedBody.includes(`${T3_URL}/pair#token=${PAIR_TOKEN}`),
+    "the hub signs pair over the socket, and the spoke's pairing link comes back",
+    `${paired.status} ${said}`
+  );
+  check(
+    said.includes("spoke: the hub asked for a pairing link"),
+    "the spoke says it took the pair request"
+  );
+  check(
+    updated.status === 502 && updatedBody.includes("did not take the update"),
+    "an update the spoke refuses (no devbox up recorded here) gives 502, and runs nothing",
+    `${updated.status} ${updatedBody}`
+  );
+  check(!said.includes(PEM_BODY), "the spoke never says the hub's private key");
 };
 
 if (!existsSync(path.join(ROOT, "apps/hub/out/index.html"))) {
@@ -297,6 +384,13 @@ if (!existsSync(path.join(ROOT, "apps/hub/out/index.html"))) {
 
 const state = await mkdtemp(path.join(tmpdir(), "devbox-worker-"));
 const home = await mkdtemp(path.join(tmpdir(), "devbox-spoke-"));
+const secrets = path.join(state, "secrets.env");
+
+await writeFile(secrets, `HUB_TOKEN="${TOKEN}"\nHUB_KEY="${PEM}"\n`, {
+  mode: 0o600,
+});
+
+await fakeT3(home);
 
 const wrangler = Bun.spawn(
   [
@@ -310,8 +404,8 @@ const wrangler = Bun.spawn(
     String(PORT),
     "--persist-to",
     state,
-    "--var",
-    `HUB_TOKEN:${TOKEN}`,
+    "--env-file",
+    secrets,
     "--show-interactive-dev-session=false",
   ],
   { cwd: ROOT, stdout: "pipe", stderr: "inherit" }
@@ -340,6 +434,10 @@ try {
   check(await started.promise, "wrangler dev starts the Worker");
   await drive();
   await driveSpoke(await loggedInCookie(), home);
+  check(
+    !said.includes(PEM_BODY),
+    "wrangler dev never says the hub's private key"
+  );
   console.log("smoke passed");
 } finally {
   wrangler.kill();

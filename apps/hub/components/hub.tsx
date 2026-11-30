@@ -213,6 +213,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
         <Agents />
         <Settings
           cloudflare={snapshot.cloudflare}
+          enroll={snapshot.enroll}
           hubKey={snapshot.key}
           machines={machines}
         />

@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from "effect";
 
 import type { Http } from "../machine/http.ts";
 import type { Fields } from "../spoke/signed.ts";
+import { NO_LOGIN } from "./act.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareAccount } from "./cloudflare-auth.ts";
 import type { CloudflareRefused } from "./cloudflare-refused.ts";
@@ -135,11 +136,6 @@ export interface TunnelJob {
     fields: Fields
   ) => Effect.Effect<boolean, never, Http>;
 }
-
-export const NO_LOGIN = refuse(
-  409,
-  "The hub has no Cloudflare login. Connect one under Settings on the hub page, or run devbox hub cloudflare token."
-);
 
 const asReply = (name: string, doing: string) => (error: StepFailed) =>
   json(502, {

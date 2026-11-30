@@ -4,6 +4,7 @@ import type { FetchLike } from "@/lib/auth";
 import type { Cloudflare, Machine } from "@/lib/machines";
 
 const HTTP_OK = 200;
+const HTTP_CREATED = 201;
 const HTTP_ACCEPTED = 202;
 const HTTP_NO_CONTENT = 204;
 const HTTP_UNAUTHORIZED = 401;
@@ -13,6 +14,8 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const HTTP_TOO_LARGE = 413;
 const HTTP_BAD_GATEWAY = 502;
+const HTTP_UNAVAILABLE = 503;
+const HTTP_GATEWAY_TIMEOUT = 504;
 
 const MINUTES_VALID = 15;
 const SECONDS_PER_MINUTE = 60;
@@ -179,6 +182,9 @@ export const trustCommand = (key: string) => `devbox up --spoke --trust=${key}`;
 export const spokeCommand = (ip: string, key: string) =>
   `devbox up --host ${ip} --spoke --trust=${key}`;
 
+export const joinCommand = (key: string, hubUrl: string, code: string) =>
+  `devbox up --spoke --trust=${key} --hub-url ${hubUrl} --join ${code}`;
+
 export const withoutSpoke = (machines: readonly Machine[]) =>
   machines.flatMap(({ name, spoke, tailscale }) =>
     spoke === null && tailscale?.online === true && tailscale.ip !== ""
@@ -227,11 +233,6 @@ export const eligibleActions = (
 const updateAccepted: ReplyHandler = (name) =>
   ok(`Asked ${name} to update. Its version changes here within a few minutes.`);
 
-const SHARED_REPLIES = new Map<number, ReplyHandler>([
-  [HTTP_NOT_FOUND, (name) => fail(`The hub no longer lists ${name}.`)],
-  [HTTP_UNAUTHORIZED, () => fail("Your session ended. Sign in again.", true)],
-]);
-
 const sentenceOf = (text: string | null | undefined, fallback: string) => {
   const trimmed = text?.trim() ?? "";
 
@@ -241,6 +242,20 @@ const sentenceOf = (text: string | null | undefined, fallback: string) => {
 
   return SENTENCE_END.test(trimmed) ? trimmed : `${trimmed}.`;
 };
+
+const SHARED_REPLIES = new Map<number, ReplyHandler>([
+  [
+    HTTP_GATEWAY_TIMEOUT,
+    (name) => fail(`${name} did not answer in time. Try again.`),
+  ],
+  [HTTP_NOT_FOUND, (name) => fail(`The hub no longer lists ${name}.`)],
+  [HTTP_UNAUTHORIZED, () => fail("Your session ended. Sign in again.", true)],
+  [
+    HTTP_UNAVAILABLE,
+    (_name, reply) =>
+      fail(sentenceOf(reply.error, "The hub is not set up to do that yet.")),
+  ],
+]);
 
 const choicesOf = (reply: ActionReply) => {
   if (reply.accounts !== null && reply.accounts !== undefined) {
@@ -525,6 +540,65 @@ export const requestAction = async (
   name: string,
   request: FetchLike = fetch
 ) => await send(action, name, request);
+
+export type EnrollOutcome =
+  | {
+      readonly code: string;
+      readonly expiresAt: string;
+      readonly name: string;
+      readonly ok: true;
+    }
+  | {
+      readonly message: string;
+      readonly ok: false;
+      readonly signedOut: boolean;
+    };
+
+const enrolledSchema = z.object({
+  code: z.string().min(1),
+  expiresAt: z.string(),
+  name: z.string(),
+});
+
+const notEnrolled = (message: string, signedOut = false) =>
+  ({ message, signedOut, ok: false }) satisfies EnrollOutcome;
+
+/** Asks the hub for a one-time code that lets the machine `name` join it. */
+export const requestEnroll = async (
+  name: string,
+  request: FetchLike = fetch
+) => {
+  try {
+    const response = await request("/api/enroll", {
+      body: JSON.stringify({ name }),
+      cache: "no-store",
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+
+    if (response.status === HTTP_UNAUTHORIZED) {
+      return notEnrolled("Your session ended. Sign in again.", true);
+    }
+
+    if (response.status === HTTP_BAD_REQUEST) {
+      return notEnrolled(
+        "That is not a machine name. Use letters, digits, dots and dashes."
+      );
+    }
+
+    const enrolled = enrolledSchema.safeParse(
+      await response.json().catch(() => null)
+    );
+
+    if (response.status !== HTTP_CREATED || !enrolled.success) {
+      return notEnrolled(`The hub answered with status ${response.status}.`);
+    }
+
+    return { ...enrolled.data, ok: true } satisfies EnrollOutcome;
+  } catch {
+    return notEnrolled("The hub is not answering.");
+  }
+};
 
 export const requestConnect = async (
   connect: ConnectRequest,

@@ -60,6 +60,7 @@ const machineSchema = z.object({
 
 export const snapshotSchema = z.object({
   cloudflare: cloudflareSchema.nullable().default(null),
+  enroll: z.boolean().default(false),
   generatedAt: z.string(),
   history: z.object({
     latency: z.record(z.string(), z.array(z.number().nullable())).default({}),

@@ -17,13 +17,12 @@ import { BindHost, Port } from "../machine/config.ts";
 import { Http } from "../machine/http.ts";
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
+import { admit, machineAction } from "./act.ts";
 import {
-  admit,
   answer,
   CLOUDFLARE_PATH,
   cloudflareAsk,
   MAX_CLOUDFLARE_BYTES,
-  machineAction,
 } from "./ask.ts";
 import type { Ask } from "./ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
