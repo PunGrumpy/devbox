@@ -1,8 +1,15 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
 import { AGENTS } from "../../src/machine/agents.ts";
@@ -15,6 +22,7 @@ import type {
   Request,
 } from "../../src/machine/http.ts";
 import type { Vitals } from "../../src/spoke/vitals.ts";
+import { readJson } from "./json.ts";
 
 export interface Posted {
   readonly url: string;
@@ -108,7 +116,8 @@ type Tool = (
   m: Machine,
   args: readonly string[],
   stdin: string | undefined,
-  env: Readonly<Record<string, string>>
+  env: Readonly<Record<string, string>>,
+  command: string
 ) => Ran | undefined;
 
 const curl: Tool = (_, args) => {
@@ -264,6 +273,79 @@ const systemctl: Tool = (m, args) => {
   }
 };
 
+/**
+ * The unit the fake `t3 service install --base-dir <dir>` writes, as T3 does: it pins the CLI's
+ * version and sets `T3CODE_HOME`. The fake changes nothing when that unit is in place and running.
+ * Otherwise it writes the unit, enables it and restarts it, and on a first install it writes
+ * `T3CODE_LAN=false` to `<dir>/service.env` unless that file already chooses a network.
+ */
+export const t3ServiceUnit = (baseDir: string, version: string) =>
+  [
+    "[Unit]",
+    "Description=T3 Code server",
+    "",
+    "[Service]",
+    "WorkingDirectory=%h",
+    `Environment=T3CODE_HOME=${baseDir}`,
+    `ExecStart=${baseDir}/runtime/versions/${version}/bin/t3 __service-launcher`,
+    "Restart=always",
+    "",
+    "[Install]",
+    "WantedBy=default.target",
+    "",
+  ].join("\n");
+
+const T3Package = Schema.Struct({ version: Schema.String });
+
+const t3: Tool = (m, args, _, __, command) => {
+  const baseDir = args[args.indexOf("--base-dir") + 1];
+
+  if (args[0] !== "service" || args[1] !== "install" || baseDir === undefined) {
+    return;
+  }
+
+  const pkg = path.join(
+    path.dirname(command),
+    "..",
+    "lib",
+    "node_modules",
+    "t3",
+    "package.json"
+  );
+
+  if (!existsSync(pkg)) {
+    return fail(127, `fake host: no ${command}`);
+  }
+
+  const { version } = readJson(T3Package, readFileSync(pkg, "utf-8"));
+
+  const unit = path.join(m.home, ".config/systemd/user/t3code.service");
+  const content = t3ServiceUnit(baseDir, version);
+  const state = m.units.get("user:t3code.service");
+
+  if (
+    existsSync(unit) &&
+    readFileSync(unit, "utf-8") === content &&
+    state?.active === true &&
+    state.enabled
+  ) {
+    return ok(`T3 Code service is already installed with t3@${version}\n`);
+  }
+
+  const serviceEnv = path.join(baseDir, "service.env");
+
+  if (!existsSync(unit) && !existsSync(serviceEnv)) {
+    mkdirSync(baseDir, { recursive: true });
+    writeFileSync(serviceEnv, "T3CODE_LAN=false\n");
+  }
+
+  mkdirSync(path.dirname(unit), { recursive: true });
+  writeFileSync(unit, content);
+  m.units.set("user:t3code.service", { active: true, enabled: true });
+
+  return ok(`Service installed · t3@${version}\n`);
+};
+
 const loginctl: Tool = (m, args) => {
   if (args[0] === "show-user") {
     return ok(`Linger=${m.linger ? "yes" : "no"}\n`);
@@ -285,6 +367,7 @@ const TOOLS = new Map<string, Tool>([
   ["npm", npm],
   ["systemctl", systemctl],
   ["loginctl", loginctl],
+  ["t3", t3],
 ]);
 
 const fakeSocket = (
@@ -386,8 +469,13 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     }
 
     return (
-      TOOLS.get(bin ?? "")?.(machine, args, stdin, env) ??
-      fail(127, `fake host: no ${argv.join(" ")}`)
+      TOOLS.get(bin ?? "")?.(
+        machine,
+        args,
+        stdin,
+        env,
+        (sudo ? rest[1] : cmd) ?? ""
+      ) ?? fail(127, `fake host: no ${argv.join(" ")}`)
     );
   };
 
