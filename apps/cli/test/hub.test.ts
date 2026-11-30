@@ -412,7 +412,7 @@ describe("history", () => {
           states: { a: "2222", gone: "1   " },
           latency: { a: [10, 20, 30, 40], gone: [12, null, null, null] },
         },
-        watch: { announced: { a: "t3" }, pending: {} },
+        watch: { announced: { a: "t3" }, pending: {}, down: {} },
       },
       T0
     );
@@ -438,7 +438,7 @@ describe("history", () => {
     const legacy = JSON.stringify({
       savedAt: T0,
       history: { sampleSeconds: 60, startedAt: T0, states: { a: "22" } },
-      watch: { announced: { a: "t3" }, pending: {} },
+      watch: { announced: { a: "t3" }, pending: {}, down: {} },
     });
 
     const resumed = Option.getOrThrow(

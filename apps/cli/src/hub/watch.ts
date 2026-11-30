@@ -1,41 +1,84 @@
 import type { MachineState, Snapshot } from "./snapshot.ts";
 
+/** A machine that was said to be offline: when that was said, and when it was last said again. */
+export interface Down {
+  readonly since: string;
+  readonly told: string;
+}
+
 /** What has been said about each machine, and what has been seen since but not yet said. */
 export interface Watch {
   readonly announced: Readonly<Record<string, MachineState>>;
   readonly pending: Readonly<
     Record<string, { readonly state: MachineState; readonly samples: number }>
   >;
+  readonly down: Readonly<Record<string, Down>>;
 }
 
-export interface Notice {
-  readonly machine: string;
-  readonly from: MachineState;
-  readonly to: MachineState;
-  readonly at: string;
-}
+/** A change of state that has held, or a reminder that a machine is still offline. */
+export type Notice =
+  | {
+      readonly kind: "change";
+      readonly machine: string;
+      readonly from: MachineState;
+      readonly to: MachineState;
+      readonly at: string;
+    }
+  | {
+      readonly kind: "reminder";
+      readonly machine: string;
+      readonly since: string;
+      readonly at: string;
+    };
 
 const HOLD_SAMPLES = 2;
+
+const REMIND_MS = 30 * 60 * 1000;
 
 interface Said {
   [machine: string]: MachineState;
 }
 
+interface StillDown {
+  [machine: string]: Down;
+}
+
+const remindAt = (down: Down) => Date.parse(down.told) + REMIND_MS;
+
 /**
  * A change of state is announced once it has held for two samples in a row, since one missed probe
  * is not news. The first sample of a machine sets its baseline and says nothing. A machine missing
- * from a sample keeps what was last said about it.
+ * from a sample keeps what was last said about it. A machine that stays offline is mentioned again
+ * every 30 minutes until it comes back.
  */
 export const nextWatch = (previous: Watch | undefined, snapshot: Snapshot) => {
+  const at = snapshot.generatedAt;
   const announced: Said = { ...previous?.announced };
   const pending: Record<string, { state: MachineState; samples: number }> = {};
+  const down: StillDown = { ...previous?.down };
   const notices: Notice[] = [];
 
   for (const { name, state } of snapshot.machines) {
     const said = announced[name];
+    const wasDown = down[name];
 
     if (said === undefined) {
       announced[name] = state;
+    }
+
+    if (
+      said === "offline" &&
+      state === "offline" &&
+      wasDown !== undefined &&
+      Date.parse(at) >= remindAt(wasDown)
+    ) {
+      notices.push({
+        kind: "reminder",
+        machine: name,
+        since: wasDown.since,
+        at,
+      });
+      down[name] = { since: wasDown.since, told: at };
     }
 
     if (said === undefined || said === state) {
@@ -49,16 +92,29 @@ export const nextWatch = (previous: Watch | undefined, snapshot: Snapshot) => {
       pending[name] = { state, samples };
     } else {
       announced[name] = state;
+
+      if (state === "offline") {
+        down[name] = { since: at, told: at };
+      }
+
       notices.push({
+        kind: "change",
         machine: name,
         from: said,
         to: state,
-        at: snapshot.generatedAt,
+        at,
       });
     }
   }
 
-  return { watch: { announced, pending } satisfies Watch, notices };
+  const stillDown = Object.fromEntries(
+    Object.entries(down).filter(([name]) => announced[name] === "offline")
+  );
+
+  return {
+    watch: { announced, pending, down: stillDown } satisfies Watch,
+    notices,
+  };
 };
 
 interface Sentences {
@@ -74,8 +130,28 @@ const SENTENCES: Sentences = {
   "online>t3": (m) => `T3 Code answers on ${m} again`,
 };
 
-export const sentence = ({ machine, from, to }: Notice) =>
-  SENTENCES[`${from}>${to}`]?.(machine) ?? `${machine} is now ${to}`;
+const counted = (n: number, unit: string) =>
+  `${n} ${unit}${n === 1 ? "" : "s"}`;
+
+const lasted = (since: string, at: string) => {
+  const minutes = Math.floor((Date.parse(at) - Date.parse(since)) / 60_000);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+
+  if (hours === 0) {
+    return counted(minutes, "minute");
+  }
+
+  return rest === 0
+    ? counted(hours, "hour")
+    : `${counted(hours, "hour")} ${counted(rest, "minute")}`;
+};
+
+export const sentence = (notice: Notice) =>
+  notice.kind === "reminder"
+    ? `${notice.machine} has been offline for ${lasted(notice.since, notice.at)}`
+    : (SENTENCES[`${notice.from}>${notice.to}`]?.(notice.machine) ??
+      `${notice.machine} is now ${notice.to}`);
 
 interface MessageFieldByHost {
   readonly [host: string]: string;

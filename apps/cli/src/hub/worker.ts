@@ -5,7 +5,7 @@ import type {
   WebSocket as WorkerSocket,
   WebSocketPair as WorkerSocketPair,
 } from "@cloudflare/workers-types";
-import { Effect, Option, Schema, Semaphore } from "effect";
+import { Effect, Option, Result, Schema, Semaphore } from "effect";
 
 import { Http } from "../machine/http.ts";
 import { answerRequest, heard, MAX_BODY_BYTES } from "./api.ts";
@@ -13,10 +13,10 @@ import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
 import type { Kv } from "./enroll.ts";
 import type { HubRequest, Reply } from "./login.ts";
+import { hookOf, notify } from "./notify.ts";
 import { Calls, signerOf } from "./relay.ts";
 import { Attachment, nextSampleAt, tick } from "./sample.ts";
 import { sealerOf } from "./sealed.ts";
-import { sentence, webhookBody } from "./watch.ts";
 import type { Notice } from "./watch.ts";
 
 interface Env {
@@ -25,6 +25,7 @@ interface Env {
   readonly HUB_KEY?: string;
   readonly HUB_STORE_KEY?: string;
   readonly DEVBOX_HUB_NOTIFY?: string;
+  readonly DEVBOX_HUB_NOTIFY_SECRET?: string;
 }
 
 declare global {
@@ -104,36 +105,24 @@ const kvOf = (state: DurableObjectState) => {
 const attachmentOf = (socket: WorkerSocket) =>
   Schema.decodeUnknownOption(Attachment)(socket.deserializeAttachment());
 
-const notify = async (
-  named: string | undefined,
-  notices: readonly Notice[]
-) => {
-  if (named === undefined || named === "" || notices.length === 0) {
-    return;
-  }
+const sent = async (env: Env, notices: readonly Notice[]) => {
+  const hooked = hookOf(env.DEVBOX_HUB_NOTIFY, env.DEVBOX_HUB_NOTIFY_SECRET);
 
-  if (!URL.canParse(named)) {
-    console.warn("DEVBOX_HUB_NOTIFY is not a URL, so nothing was sent");
+  if (Result.isFailure(hooked)) {
+    console.warn(hooked.failure);
 
     return;
   }
 
-  const url = new URL(named);
+  if (Option.isNone(hooked.success)) {
+    return;
+  }
 
-  const sent = await Promise.allSettled(
-    notices.map(async (notice) => {
-      const { body, contentType } = webhookBody(url, sentence(notice));
-
-      return await fetch(url, {
-        body,
-        method: "POST",
-        headers: { "content-type": contentType },
-        signal: AbortSignal.timeout(10_000),
-      });
-    })
+  const all = await Effect.runPromise(
+    notify(hooked.success.value, notices).pipe(Effect.provide(Http.layer))
   );
 
-  if (sent.some((s) => s.status === "rejected" || !s.value.ok)) {
+  if (!all) {
     console.warn("a notification could not be sent");
   }
 };
@@ -241,7 +230,10 @@ export class Hub {
     const now = Date.now();
     const notices = tick(this.#kv, this.#attachments(), now);
     await this.#state.storage.setAlarm(nextSampleAt(now));
-    await notify(this.#env.DEVBOX_HUB_NOTIFY, notices);
+
+    if (notices.length > 0) {
+      this.#state.waitUntil(sent(this.#env, notices));
+    }
   }
 }
 
