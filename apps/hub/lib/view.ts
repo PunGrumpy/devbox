@@ -1,12 +1,12 @@
 export const VIEWS = [
-  { key: "cards", label: "Cards" },
   { key: "table", label: "Table" },
+  { key: "cards", label: "Cards" },
 ] as const;
 
 export type View = (typeof VIEWS)[number]["key"];
 
 const KEY = "devbox.view";
-const FIRST: View = "cards";
+const FIRST: View = "table";
 
 const isView = (value: string | null): value is View =>
   VIEWS.some(({ key }) => key === value);
