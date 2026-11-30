@@ -260,11 +260,19 @@ const rank = (key: string) => {
   return index === -1 ? OS_ORDER.length : index;
 };
 
+const osKey = (machine: Machine) =>
+  machine.tailscale?.os.toLowerCase() ?? ELSEWHERE;
+
+const labelOf = (key: string) =>
+  key === ELSEWHERE ? "Elsewhere" : (OS_LABELS.get(key) ?? key);
+
+export const osLabel = (machine: Machine) => labelOf(osKey(machine));
+
 export const groupByOs = (machines: readonly Machine[]) => {
   const groups = new Map<string, Machine[]>();
 
   for (const machine of machines) {
-    const key = machine.tailscale?.os.toLowerCase() ?? ELSEWHERE;
+    const key = osKey(machine);
     groups.set(key, [...(groups.get(key) ?? []), machine]);
   }
 
@@ -272,7 +280,7 @@ export const groupByOs = (machines: readonly Machine[]) => {
     .toSorted(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
     .map(([key, members]) => ({
       key,
-      label: key === ELSEWHERE ? "Elsewhere" : (OS_LABELS.get(key) ?? key),
+      label: labelOf(key),
       machines: members,
     }));
 };
@@ -331,6 +339,7 @@ const meter = (label: string, share: number, size?: string) => {
     label,
     fill: Math.min(PERCENT, percent),
     high: percent >= HIGH_PERCENT,
+    percent: `${percent}%`,
     value: size ?? `${percent}%`,
   };
 };
@@ -340,8 +349,9 @@ const shareOf = ({ total, used }: Usage) => (total > 0 ? used / total : 0);
 const sizeOf = ({ total, used }: Usage) =>
   `${formatGb(used)} of ${formatGb(total)} GB`;
 
-export const vitalsMeters = (vitals: Vitals) => [
-  meter("Load", vitals.load),
-  meter("Memory", shareOf(vitals.memory), sizeOf(vitals.memory)),
-  meter("Disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
-];
+export const vitalsMeters = (vitals: Vitals) =>
+  [
+    meter("Load", vitals.load),
+    meter("Memory", shareOf(vitals.memory), sizeOf(vitals.memory)),
+    meter("Disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
+  ] as const;

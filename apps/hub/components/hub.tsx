@@ -9,6 +9,7 @@ import { MachineCard } from "@/components/machine-card";
 import { Menu } from "@/components/menu";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
+import { MachineTable } from "@/components/table";
 import { latencyBuckets, latencyPercentiles } from "@/lib/latency";
 import {
   ago,
@@ -31,6 +32,10 @@ import {
   subscribe,
 } from "@/lib/store";
 import type { HubStatus } from "@/lib/store";
+import { DEFAULT_SORT, nextSort, tableRows } from "@/lib/table";
+import type { Sort } from "@/lib/table";
+import { viewPreference, VIEWS } from "@/lib/view";
+import type { View } from "@/lib/view";
 
 const FALLBACK_ORIGIN = "http://127.0.0.1:3780";
 const getOrigin = () => window.location.origin;
@@ -76,6 +81,32 @@ const daysOf = ({ generatedAt, history, latest, machines }: Snapshot) =>
     })
   );
 
+const TABLE_SECTION = { key: "table", label: "All machines" };
+
+interface ViewToggleProps {
+  onView: (view: View) => void;
+  view: View;
+}
+
+const ViewToggle = ({ onView, view }: ViewToggleProps) => (
+  <fieldset className="text-nav flex gap-1">
+    <legend className="sr-only">View</legend>
+    {VIEWS.map(({ key, label }) => (
+      <button
+        aria-pressed={key === view}
+        className="text-soft hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink cursor-pointer rounded-full px-3 py-1.5 transition-colors duration-100"
+        key={key}
+        onClick={() => {
+          onView(key);
+        }}
+        type="button"
+      >
+        {label}
+      </button>
+    ))}
+  </fieldset>
+);
+
 const Agents = () => {
   const origin = useSyncExternalStore(subscribe, getOrigin, getServerOrigin);
 
@@ -115,15 +146,33 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
     getServerShortcut
   );
 
+  const view = useSyncExternalStore(
+    viewPreference.subscribe,
+    viewPreference.getView,
+    viewPreference.getServerView
+  );
+
   const [filter, setFilter] = useState<FilterKey>("all");
+  const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
+  const [open, setOpen] = useState<string | null>(null);
   const { machines } = snapshot;
   const days = useMemo(() => daysOf(snapshot), [snapshot]);
-  const groups = groupByOs(matching(machines, filter));
+
+  const rows = useMemo(
+    () => tableRows(snapshot.machines, snapshot.history),
+    [snapshot]
+  );
+
+  const shown = matching(machines, filter);
+  const visible = new Set(shown);
+  const groups = groupByOs(shown);
+  const table = view === "table" && shown.length > 0;
   const { linked, ready } = summarize(machines);
   const failing = status === "not-answering";
 
   const jump = (name: string) => {
     setFilter("all");
+    setOpen(name);
     requestAnimationFrame(() => {
       document
         .querySelector(`#${CSS.escape(anchorOf(name))}`)
@@ -141,7 +190,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
     onSignOut: () => {
       void signOut();
     },
-    sections: groups,
+    sections: table ? [TABLE_SECTION] : groups,
     status: statusText(snapshot, status, now),
   };
 
@@ -170,40 +219,79 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
           </p>
         )}
 
-        {groups.map(({ key, label, machines: members }, position) => (
-          <section key={key}>
+        <div className="flex justify-end pt-10">
+          <ViewToggle
+            onView={(next) => {
+              viewPreference.choose(next);
+            }}
+            view={view}
+          />
+        </div>
+
+        {table ? (
+          <section className="docs:-mr-[min(24rem,calc((100vw-var(--measure))/2-2rem))]">
             <h2
-              className={`text-heading flex items-center ${position === 0 ? "pt-10" : "pt-16"}`}
-              id={key}
+              className="text-heading flex items-center pt-4"
+              id={TABLE_SECTION.key}
             >
-              <OsIcon
-                className="-mt-0.5 mr-1.5 size-[1.2em] shrink-0"
-                os={key}
-              />
-              {label}
+              {TABLE_SECTION.label}
               <span className="text-nav text-soft ml-auto tracking-normal tabular-nums">
-                {members.length}
+                {shown.length}
               </span>
             </h2>
-            <ul>
-              {members.map((machine) => {
-                const day = days.get(machine.name);
-
-                return day === undefined ? null : (
-                  <MachineCard
-                    {...day}
-                    cloudflare={snapshot.cloudflare}
-                    hubKey={snapshot.key}
-                    key={machine.name}
-                    latest={snapshot.latest.t3}
-                    machine={machine}
-                    now={now}
-                  />
-                );
-              })}
-            </ul>
+            <MachineTable
+              cloudflare={snapshot.cloudflare}
+              days={days}
+              hubKey={snapshot.key}
+              latest={snapshot.latest.t3}
+              now={now}
+              onOpen={setOpen}
+              onSort={(key) => {
+                setSort(nextSort(sort, key));
+              }}
+              open={open}
+              rows={rows.filter((row) => visible.has(row.machine))}
+              sort={sort}
+            />
           </section>
-        ))}
+        ) : null}
+
+        {view === "cards"
+          ? groups.map(({ key, label, machines: members }, position) => (
+              <section key={key}>
+                <h2
+                  className={`text-heading flex items-center ${position === 0 ? "pt-4" : "pt-16"}`}
+                  id={key}
+                >
+                  <OsIcon
+                    className="-mt-0.5 mr-1.5 size-[1.2em] shrink-0"
+                    os={key}
+                  />
+                  {label}
+                  <span className="text-nav text-soft ml-auto tracking-normal tabular-nums">
+                    {members.length}
+                  </span>
+                </h2>
+                <ul>
+                  {members.map((machine) => {
+                    const day = days.get(machine.name);
+
+                    return day === undefined ? null : (
+                      <MachineCard
+                        {...day}
+                        cloudflare={snapshot.cloudflare}
+                        hubKey={snapshot.key}
+                        key={machine.name}
+                        latest={snapshot.latest.t3}
+                        machine={machine}
+                        now={now}
+                      />
+                    );
+                  })}
+                </ul>
+              </section>
+            ))
+          : null}
         {groups.length === 0 ? (
           <p className="border-rule rounded-panel text-nav text-soft mt-10 border p-4">
             No machine matches this filter.

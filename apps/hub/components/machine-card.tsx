@@ -39,7 +39,7 @@ const Address = ({ machine }: { machine: Machine }) => {
   return url === undefined ? "Not on the tailnet." : `Reached at ${url}.`;
 };
 
-interface MachineCardProps {
+export interface MachineDetailProps {
   bars: readonly BarState[];
   cloudflare?: Cloudflare | null;
   day: string;
@@ -50,7 +50,7 @@ interface MachineCardProps {
   now: number;
 }
 
-export const MachineCard = ({
+export const MachineDetail = ({
   bars,
   cloudflare = null,
   day,
@@ -59,7 +59,7 @@ export const MachineCard = ({
   latest = null,
   machine,
   now,
-}: MachineCardProps) => {
+}: MachineDetailProps) => {
   const url = machine.t3?.url ?? null;
   const outdated = needsUpdate(machine, latest);
   const actions = eligibleActions(machine, latest, cloudflare);
@@ -67,76 +67,82 @@ export const MachineCard = ({
   const publicUrl = cloudflare === null ? null : (machine.tunnel?.url ?? null);
 
   return (
-    <li className="scroll-mt-10" id={anchorOf(machine.name)}>
-      <div className="animate-rise">
-        <div className="edge squircle rounded-card @container mt-4 p-4">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <KindIcon kind={machine.kind} state={machine.state} />
-            <div className="min-w-0 flex-[1_1_9rem] @md:flex-[1_1_13rem]">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate">{machine.name}</span>
-                {machine.here ? <Badge>this machine</Badge> : null}
-              </div>
-              <div className="text-nav text-muted mt-0.5 truncate">
-                {t3Sentence(machine, now)}
-              </div>
+    <>
+      <div className="edge squircle rounded-card @container mt-4 p-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <KindIcon kind={machine.kind} state={machine.state} />
+          <div className="min-w-0 flex-[1_1_9rem] @md:flex-[1_1_13rem]">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate">{machine.name}</span>
+              {machine.here ? <Badge>this machine</Badge> : null}
             </div>
-            <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
-              {actions.map((kind) => (
-                <ActionButton
-                  action={kind}
-                  key={kind}
-                  onTrigger={action.handleTrigger}
-                  state={action.state}
-                />
-              ))}
-              {url === null ? (
-                <Badge>{STATE_LABEL[machine.state]}</Badge>
-              ) : (
-                <a
-                  className="bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 transition-opacity duration-100 hover:opacity-80"
-                  href={url}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  Open T3 Code
-                </a>
-              )}
+            <div className="text-nav text-muted mt-0.5 truncate">
+              {t3Sentence(machine, now)}
             </div>
           </div>
-          <Strip bars={bars} />
-          <Latency {...latency} />
-          <Meters vitals={machine.vitals} />
-          <ActionNotice
-            eligible={actions}
-            name={machine.name}
-            onCancel={action.handleCancel}
-            onConfirm={action.handleConfirm}
-            state={action.state}
-            zone={cloudflare?.zone ?? null}
-          />
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+            {actions.map((kind) => (
+              <ActionButton
+                action={kind}
+                key={kind}
+                onTrigger={action.handleTrigger}
+                state={action.state}
+              />
+            ))}
+            {url === null ? (
+              <Badge>{STATE_LABEL[machine.state]}</Badge>
+            ) : (
+              <a
+                className="bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 transition-opacity duration-100 hover:opacity-80"
+                href={url}
+                rel="noreferrer"
+                target="_blank"
+              >
+                Open T3 Code
+              </a>
+            )}
+          </div>
         </div>
-        <p className="text-nav text-soft mt-4">
-          <Address machine={machine} />{" "}
-          {linkSentence(machine.t3?.link ?? null, now)}
-          {day === "" ? null : ` ${day}`}
-          {publicUrl === null ? null : (
-            <>
-              {" "}
-              Public at{" "}
-              <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
-                <CopyLink text={publicUrl} />
-              </span>
-              .
-            </>
-          )}
-          <UntrustedNote
-            hubKey={hubKey}
-            name={machine.name}
-            show={outdated && machine.spoke === "untrusted"}
-          />
-        </p>
+        <Strip bars={bars} />
+        <Latency {...latency} />
+        <Meters vitals={machine.vitals} />
+        <ActionNotice
+          eligible={actions}
+          name={machine.name}
+          onCancel={action.handleCancel}
+          onConfirm={action.handleConfirm}
+          state={action.state}
+          zone={cloudflare?.zone ?? null}
+        />
       </div>
-    </li>
+      <p className="text-nav text-soft mt-4">
+        <Address machine={machine} />{" "}
+        {linkSentence(machine.t3?.link ?? null, now)}
+        {day === "" ? null : ` ${day}`}
+        {publicUrl === null ? null : (
+          <>
+            {" "}
+            Public at{" "}
+            <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
+              <CopyLink text={publicUrl} />
+            </span>
+            .
+          </>
+        )}
+        <UntrustedNote
+          hubKey={hubKey}
+          name={machine.name}
+          show={outdated && machine.spoke === "untrusted"}
+        />
+      </p>
+    </>
   );
 };
+
+export const MachineCard = (props: MachineDetailProps) => (
+  <li className="scroll-mt-10" id={anchorOf(props.machine.name)}>
+    <div className="animate-rise">
+      <MachineDetail {...props} />
+    </div>
+  </li>
+);
