@@ -441,6 +441,7 @@ try {
   console.log("smoke passed");
 } finally {
   wrangler.kill();
+  await wrangler.exited;
   await rm(state, { recursive: true, force: true });
   await rm(home, { recursive: true, force: true });
 }
