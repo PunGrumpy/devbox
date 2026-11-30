@@ -954,8 +954,13 @@ export const up = Command.make("up", upFlags, (flags) =>
       );
     }
 
+    const knock = T3Runner.$match(facts.runner, {
+      Devbox: () => config.host,
+      T3Service: () => "127.0.0.1",
+    });
+
     const [elapsed, answers] = yield* Effect.timed(
-      answering(config.host, config.port, 600)
+      answering(knock, config.port, 600)
     );
 
     if (!answers) {
@@ -982,7 +987,7 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     const where = Option.getOrElse(
       config.publicUrl,
-      () => `http://${probeHost(config.host)}:${config.port}`
+      () => `http://${probeHost(knock)}:${config.port}`
     );
 
     yield* out.success(
