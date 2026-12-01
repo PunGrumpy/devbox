@@ -9,7 +9,9 @@ import { INSTALL_URL } from "@/lib/recipe";
 const KEY = "-pub-key-123";
 
 const waiting: Machine = {
+  apps: [],
   here: false,
+  rex: null,
   kind: "computer",
   name: "edge-7",
   spoke: null,

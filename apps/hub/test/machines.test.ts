@@ -19,7 +19,9 @@ import {
 import type { Machine, Snapshot } from "@/lib/machines";
 
 const base: Machine = {
+  apps: [],
   here: false,
+  rex: null,
   kind: "computer",
   name: "edge-7",
   spoke: null,
@@ -290,6 +292,29 @@ describe("daySentences", () => {
 
 const GB = 1024 ** 3;
 
+const withApps = (fields: { apps?: readonly unknown[]; rex?: unknown }) =>
+  snapshotSchema.parse({
+    generatedAt: "2026-12-02T02:49:48Z",
+    history: {
+      sampleSeconds: 60,
+      startedAt: "2026-12-01T02:50:00Z",
+      states: {},
+    },
+    latest: { t3: null },
+    machines: [
+      {
+        here: false,
+        kind: "computer",
+        name: "edge-7",
+        state: "online",
+        t3: null,
+        tailscale: null,
+        ...fields,
+      },
+    ],
+    tailscale: true,
+  }).machines[0];
+
 describe("snapshotSchema", () => {
   test("parses a snapshot from an older hub without vitals, spoke, key, tunnel or cloudflare", () => {
     const parsed = snapshotSchema.parse({
@@ -319,6 +344,8 @@ describe("snapshotSchema", () => {
     expect(parsed.machines[0]?.vitals).toBeNull();
     expect(parsed.machines[0]?.spoke).toBeNull();
     expect(parsed.machines[0]?.tunnel).toBeNull();
+    expect(parsed.machines[0]?.rex).toBeNull();
+    expect(parsed.machines[0]?.apps).toEqual([]);
   });
 
   test("keeps vitals, spoke, key, tunnel and cloudflare when present", () => {
@@ -359,6 +386,84 @@ describe("snapshotSchema", () => {
       url: "https://t3-edge-7.example.com",
     });
     expect(parsed.machines[0]?.vitals?.load).toBeCloseTo(0.12, 5);
+  });
+
+  test("keeps a machine's Rex server and apps", () => {
+    const parsed = withApps({
+      apps: [
+        { id: "rex", running: true, version: "0.9.2" },
+        { id: "orca", running: false, version: null },
+      ],
+      rex: {
+        address: "https://edge-7-rex.tail1234.ts.net",
+        dnsName: "edge-7-rex.tail1234.ts.net",
+        sessions: [
+          {
+            id: "s1",
+            label: "api",
+            programs: [
+              { app: "claude", block: "b1", name: "claude", status: "blocked" },
+            ],
+          },
+        ],
+        startedAt: "2026-12-02T01:00:00Z",
+        version: "0.9.2",
+      },
+    });
+
+    expect(parsed?.apps).toEqual([
+      { id: "rex", running: true, version: "0.9.2" },
+      { id: "orca", running: false, version: null },
+    ]);
+    expect(parsed?.rex?.sessions[0]?.programs[0]).toEqual({
+      app: "claude",
+      name: "claude",
+      status: "blocked",
+    });
+    expect(parsed?.rex?.address).toBe("https://edge-7-rex.tail1234.ts.net");
+  });
+
+  test("a Rex from a spoke without dnsName or labels still parses", () => {
+    const parsed = withApps({
+      rex: {
+        address: null,
+        sessions: [{ id: "s1", programs: [{ name: "/usr/bin/vim" }] }],
+        startedAt: "2026-12-02T01:00:00Z",
+        version: "0.9.2",
+      },
+    });
+
+    expect(parsed?.rex).toEqual({
+      address: null,
+      dnsName: null,
+      sessions: [
+        {
+          id: "s1",
+          label: null,
+          programs: [{ app: null, name: "/usr/bin/vim", status: null }],
+        },
+      ],
+      startedAt: "2026-12-02T01:00:00Z",
+      version: "0.9.2",
+    });
+  });
+
+  test("keeps an app id this page does not know, and drops a Rex or an app it cannot read, not the machine", () => {
+    const parsed = withApps({
+      apps: [
+        { id: "rex", running: true, version: "0.9.2" },
+        { id: "zed", running: true, version: "1" },
+        { id: 7, running: "yes" },
+      ],
+      rex: { version: 3 },
+    });
+
+    expect(parsed?.name).toBe("edge-7");
+    expect(parsed?.rex).toBeNull();
+    expect(parsed?.apps).toEqual([
+      { id: "rex", running: true, version: "0.9.2" },
+      { id: "zed", running: true, version: "1" },
+    ]);
   });
 });
 

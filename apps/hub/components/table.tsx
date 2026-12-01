@@ -2,8 +2,10 @@
 
 import type { ReactNode } from "react";
 
+import { AppChips } from "@/components/apps";
 import { Badge, Dot } from "@/components/frame";
 import { MiniStrip } from "@/components/strip";
+import { appsOf } from "@/lib/apps";
 import { linePath } from "@/lib/chart";
 import type { rangeOf } from "@/lib/chart";
 import { osLabel, STATE_LABEL, vitalsMeters } from "@/lib/machines";
@@ -85,6 +87,8 @@ const Spark = ({ range, row }: { range: Range; row: Row }) => {
 };
 
 const CELLS = {
+  apps: ({ row: { machine } }) =>
+    appsOf(machine).length === 0 ? <Unknown /> : <AppChips machine={machine} />,
   disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
   latency: ({ range, row }) => <Spark range={range} row={row} />,
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
@@ -116,6 +120,7 @@ const CELLS = {
 >;
 
 const WIDE_ONLY = new Set<SortKey>([
+  "apps",
   "disk",
   "latency",
   "system",

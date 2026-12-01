@@ -46,12 +46,53 @@ const cloudflareSchema = z.object({
   zone: z.string(),
 });
 
+const PROGRAM_STATES = [
+  "working",
+  "blocked",
+  "done",
+  "failed",
+  "idle",
+] as const;
+
+const programSchema = z.object({
+  app: z.string().nullable().catch(null),
+  name: z.string(),
+  status: z.enum(PROGRAM_STATES).nullable().catch(null),
+});
+
+const rexSchema = z.object({
+  address: z.string().nullable().catch(null),
+  dnsName: z.string().nullable().catch(null),
+  sessions: z
+    .array(
+      z.object({
+        id: z.string(),
+        label: z.string().nullable().catch(null),
+        programs: z.array(programSchema).catch([]),
+      })
+    )
+    .catch([]),
+  startedAt: z.string(),
+  version: z.string(),
+});
+
+const appSchema = z.object({
+  id: z.string(),
+  running: z.boolean(),
+  version: z.string().nullable().catch(null),
+});
+
 const machineSchema = z.object({
+  apps: z
+    .array(appSchema.nullable().catch(null))
+    .catch([])
+    .transform((apps) => apps.filter((app) => app !== null)),
   here: z.boolean(),
   kind: z
     .enum(["mac", "windows", "wsl", "vm", "computer", "remote"])
     .catch("computer"),
   name: z.string(),
+  rex: rexSchema.nullable().catch(null),
   spoke: z.enum(["trusted", "untrusted"]).nullable().default(null),
   state: z.enum(["t3", "online", "offline"]),
   t3: t3Schema.nullable(),
@@ -83,6 +124,10 @@ export type Tunnel = z.infer<typeof tunnelSchema>;
 export type Vitals = z.infer<typeof vitalsSchema>;
 
 export type Machine = z.infer<typeof machineSchema>;
+
+export type Rex = z.infer<typeof rexSchema>;
+
+export type App = z.infer<typeof appSchema>;
 
 export type MachineState = Machine["state"];
 

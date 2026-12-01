@@ -8,7 +8,9 @@ const GIB = 1024 ** 3;
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
   ({
+    apps: [],
     here: false,
+    rex: null,
     kind: "computer",
     name,
     spoke: null,

@@ -23,7 +23,9 @@ import type { Cloudflare, Machine } from "@/lib/machines";
 const CLOUDFLARE: Cloudflare = { kind: "token", zone: "example.com" };
 
 const base: Machine = {
+  apps: [],
   here: false,
+  rex: null,
   kind: "computer",
   name: "edge-7",
   spoke: "trusted",

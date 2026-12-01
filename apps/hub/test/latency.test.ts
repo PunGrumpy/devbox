@@ -11,7 +11,9 @@ import { BAR_COUNT, snapshotSchema } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 
 const sampleMachine: Machine = {
+  apps: [],
   here: false,
+  rex: null,
   kind: "computer",
   name: "edge-7",
   spoke: null,
