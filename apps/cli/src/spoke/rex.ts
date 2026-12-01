@@ -25,9 +25,7 @@ const TERMINAL = "com.superlogical.terminal";
 
 type NoArgs = Readonly<Record<string, never>>;
 
-export type BlockRead =
-  | `${typeof TERMINAL}.process`
-  | `${typeof TERMINAL}.program_status`;
+export type BlockRead = "process" | "program_status";
 
 export type RexCall =
   | { readonly method: "server.version"; readonly payload: NoArgs }
@@ -284,13 +282,10 @@ const programOf = (call: Call, sessionId: string, blockId: string) =>
     const [processes, statuses] = yield* Effect.all(
       [
         Effect.option(
-          call(blockRead(sessionId, blockId, `${TERMINAL}.process`), Processes)
+          call(blockRead(sessionId, blockId, "process"), Processes)
         ),
         Effect.option(
-          call(
-            blockRead(sessionId, blockId, `${TERMINAL}.program_status`),
-            Statuses
-          )
+          call(blockRead(sessionId, blockId, "program_status"), Statuses)
         ),
       ],
       { concurrency: 2 }

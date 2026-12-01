@@ -166,7 +166,7 @@ const answer = (rex: FakeRex, attached: boolean, message: Message) => {
         break;
       }
 
-      if (payload.method === "com.superlogical.terminal.process") {
+      if (payload.method === "process") {
         return {
           last_exit: null,
           child: SHELL,
@@ -175,7 +175,7 @@ const answer = (rex: FakeRex, attached: boolean, message: Message) => {
         };
       }
 
-      if (payload.method === "com.superlogical.terminal.program_status") {
+      if (payload.method === "program_status") {
         return { records: block.records ?? [] };
       }
 

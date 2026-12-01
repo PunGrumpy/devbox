@@ -101,8 +101,8 @@ const READS = [
   "session.list",
   "session.attach_all",
   "session.list_blocks",
-  "block.method com.superlogical.terminal.process",
-  "block.method com.superlogical.terminal.program_status",
+  "block.method process",
+  "block.method program_status",
 ];
 
 const METHODS = [
@@ -114,10 +114,7 @@ const METHODS = [
   "block.method",
 ] as const;
 
-const BLOCK_READS = [
-  "com.superlogical.terminal.process",
-  "com.superlogical.terminal.program_status",
-] as const;
+const BLOCK_READS = ["process", "program_status"] as const;
 
 const blocks = (session: number) =>
   Array.from({ length: 12 }, (_, i) => ({ id: `block:${session}-${i}` }));
@@ -231,11 +228,9 @@ describe("reading a Rex server", () => {
     const read = await reading(m, "edge-7-rex.tail1234.ts.net");
 
     expect(read?.sessions.map((s) => s.programs.length)).toEqual([12, 8, 0]);
-    expect(
-      rex.heard.filter(
-        (h) => h === "block.method com.superlogical.terminal.process"
-      )
-    ).toHaveLength(MOST_BLOCKS);
+    expect(rex.heard.filter((h) => h === "block.method process")).toHaveLength(
+      MOST_BLOCKS
+    );
   });
 
   test("names a failed program failed, and a state it does not know idle", async () => {
