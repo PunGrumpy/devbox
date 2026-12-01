@@ -94,14 +94,18 @@ const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>
     rex: null,
   }) satisfies Seen;
 
+const dnsElseAddress = (at: { readonly ip: string; readonly dns: string }) => {
+  if (at.dns !== "") {
+    return [`dns:${dnsKey(at.dns)}`];
+  }
+
+  return at.ip === "" ? [] : [`ip:${at.ip}`];
+};
+
 const identities = (
   name: string,
   at: { readonly ip: string; readonly dns: string } | null
-) => [
-  `name:${keyOf(name)}`,
-  ...(at === null || at.ip === "" ? [] : [`ip:${at.ip}`]),
-  ...(at === null || at.dns === "" ? [] : [`dns:${dnsKey(at.dns)}`]),
-];
+) => [`name:${keyOf(name)}`, ...(at === null ? [] : dnsElseAddress(at))];
 
 const seenFrom = (reports: readonly Report[]) => {
   const peers = new Map<string, typeof Peer.Type>();
