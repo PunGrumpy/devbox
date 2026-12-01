@@ -41,7 +41,7 @@ describe("one settings list, three sinks", () => {
       RUSTUP_HOME: "/data/.rustup",
       CARGO_HOME: "/data/.cargo",
       CLAUDE_CONFIG_DIR: "/data/.claude",
-      PATH: "/data/.local/bin:/data/.local/share/mise/shims:/usr/bin",
+      PATH: "/data/.local/bin:/data/.local/share/mise/shims:/data/.bun/bin:/data/.cargo/bin:/usr/bin",
     });
   });
 
@@ -53,7 +53,7 @@ describe("one settings list, three sinks", () => {
         `  export RUSTUP_HOME='/it'\\''s/.rustup'`,
         `  export CARGO_HOME='/it'\\''s/.cargo'`,
         `  export CLAUDE_CONFIG_DIR='/it'\\''s/.claude'`,
-        `  export PATH='/it'\\''s/.local/bin':'/it'\\''s/.local/share/mise/shims':"$PATH"`,
+        `  export PATH='/it'\\''s/.local/bin':'/it'\\''s/.local/share/mise/shims':'/it'\\''s/.bun/bin':'/it'\\''s/.cargo/bin':"$PATH"`,
         "fi",
         "",
       ].join("\n")

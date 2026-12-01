@@ -43,7 +43,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 What it does:
 
 - Sets Git to commit as me without signing, and to log in to github.com through `gh`, in `~/.gitconfig`.
-- With passwordless sudo, writes `/etc/machine-info` and `/etc/profile.d/devbox.sh`, which puts the languages on `PATH` and keeps tool data in `--data` for login shells. Without it, it skips both with a note.
+- With passwordless sudo, writes `/etc/machine-info` and `/etc/profile.d/devbox.sh`, which puts the languages and what `bun add -g` and `cargo install` add on `PATH`, and keeps tool data in `--data` for login shells. Without it, it skips both with a note.
 - When `--data` is not `$HOME`, links `~/.agents` into it, and `~/.config/gh` once a gh login is saved there.
 - Turns on `"linkedEnvironmentsEnabled"` in `<base dir>/userdata/settings.json`, which `t3 environment link` needs on the machine being linked. It keeps every other key, creates the file with mode 600 when it is missing, and leaves a file that is not a JSON object alone with a note. A running T3 reads the file when it changes, so this does not restart it.
 - Installs or updates T3 Code from npm into `<data>/.local`, and installs the [agent CLIs](#agent-clis) you chose that are missing.
@@ -51,7 +51,7 @@ What it does:
 - Keeps `devbox serve` running under the supervisor, and restarts it when T3 Code updates or the flags change. It waits until T3 answers on the port.
 - With a systemd user unit and no `--public-url`, runs T3 as T3's own `t3code.service` instead, because T3 Connect starts only there. See [T3's own service](#t3s-own-service).
 
-`devbox serve` takes the same flags. It probes user namespaces and turns off Chrome's sandbox when the machine blocks them, starts the proxy when `--public-url` is set, and runs `t3 serve`. Once T3 answers it installs the browser's libraries with apt, Go, Rust and Starship with [mise](https://mise.jdx.dev/) (and `gh` when the machine has none), updates the agent CLIs it keeps current, and installs the agent skills from [my dotfiles](https://github.com/PunGrumpy/dotfiles) for the chosen agents that take skills. It also sets up [the shell](#shell). That never blocks T3. The skills list is parsed as data, never run, and installs again when it changes or when you choose another agent.
+`devbox serve` takes the same flags. It probes user namespaces and turns off Chrome's sandbox when the machine blocks them, starts the proxy when `--public-url` is set, and runs `t3 serve`. Once T3 answers it installs the browser's libraries with apt, Go, Rust and Starship with [mise](https://mise.jdx.dev/) (and `gh` when the machine has none), [`cafe`](https://git.cafe) with the bun in `<data>/.bun` when there is one, updates the agent CLIs it keeps current, and installs the agent skills from [my dotfiles](https://github.com/PunGrumpy/dotfiles) for the chosen agents that take skills. It also sets up [the shell](#shell). That never blocks T3. The skills list is parsed as data, never run, and installs again when it changes or when you choose another agent.
 
 When Claude Code is one of the agents, it also links `CLAUDE.md` in every Claude home to [`apps/cli/instructions/AGENTS.md`](apps/cli/instructions/AGENTS.md) in this checkout: `$CLAUDE_CONFIG_DIR`, and the `homePath` of each Claude provider instance in T3's `settings.json`. A new machine has none of the memory agents built up elsewhere, and that memory holds paths, shells and credentials of the machine it was written on, so the rules travel and the memory does not. Because they are links, updating this checkout updates every home. `devbox` replaces a `CLAUDE.md` that is an exact copy of the file, and leaves any other `CLAUDE.md` or link alone with a note.
 
@@ -84,7 +84,8 @@ T3 rewrites its unit on every update, so devbox never edits it. It writes `~/.co
 `devbox serve` gives you zsh with a [Starship](https://starship.rs) prompt in the style of the [Geist terminal](https://vercel.com/geist/terminal). The prompt adds the host name, so a devbox never looks like your laptop. Colors and the font come from your own terminal app.
 
 - With passwordless sudo it installs zsh with apt and makes it your login shell. Without it, it prints the command for an admin to run.
-- It links `~/.zprofile`, `~/.zshrc` and `~/.config/starship.toml` to [`apps/cli/shell/`](apps/cli/shell) in this checkout, and leaves a file that is not its own alone with a note. Put settings for one machine in `~/.zshrc.local`.
+- It links `~/.zshenv`, `~/.zprofile`, `~/.zshrc` and `~/.config/starship.toml` to [`apps/cli/shell/`](apps/cli/shell) in this checkout, and leaves a file that is not its own alone with a note. Put settings for one machine in `~/.zshrc.local`.
+- `~/.zshenv` sets `PATH` for every zsh, so `ssh <machine> <command>` finds the same tools as a login shell.
 - T3 Code and its agents keep `SHELL=/bin/bash`, so agent commands run as before.
 
 ### Agent CLIs

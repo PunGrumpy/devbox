@@ -94,6 +94,9 @@ const serving = (m: Machine) =>
 
 const miseUse = (m: Machine) => m.calls.find((c) => c.includes("--global"));
 
+const cafeAdd = (m: Machine) =>
+  m.runs.find((r) => r.argv.includes("@gitcafe/cli@latest"));
+
 const starts = (m: Machine) =>
   m.calls.filter((c) => c[0] === "<detached>").length;
 
@@ -530,6 +533,36 @@ describe("devbox serve keeps the chosen agents current", () => {
 
     expect(miseUse(without)).toContain("gh@latest");
     expect(miseUse(withGh)).not.toContain("gh@latest");
+  });
+
+  test("cafe comes from the bun in --data, and is skipped when there is none", async () => {
+    const withBun = makeMachine();
+    const without = makeMachine();
+    const bun = path.join(withBun.home, ".bun/bin/bun");
+    mkdirSync(path.dirname(bun), { recursive: true });
+    writeFileSync(bun, "");
+
+    const [, skipped] = await Promise.all(
+      [withBun, without].map(
+        async (m) =>
+          await runWith(
+            m,
+            Effect.flatMap(serving(m), (config) => postStart(config, m.home))
+          )
+      )
+    );
+
+    expect(cafeAdd(withBun)?.argv).toEqual([
+      bun,
+      "add",
+      "-g",
+      "@gitcafe/cli@latest",
+    ]);
+    expect(cafeAdd(withBun)?.env?.BUN_INSTALL).toBe(
+      path.join(withBun.home, ".bun")
+    );
+    expect(cafeAdd(without)).toBeUndefined();
+    expect(skipped?.err).toContain("cafe skipped");
   });
 });
 

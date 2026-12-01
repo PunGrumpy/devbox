@@ -10,7 +10,10 @@ export type Setting = Data.TaggedEnum<{
 
 export const Setting = Data.taggedEnum<Setting>();
 
-/** CLAUDE_CONFIG_DIR is under `data` because Claude Code moves .claude.json into it when it is set. */
+/**
+ * CLAUDE_CONFIG_DIR is under `data` because Claude Code moves .claude.json into it when it is set.
+ * The last two PATH entries hold what `bun add -g` and `cargo install` put on the machine.
+ */
 export const settingsFor = (data: string) =>
   [
     Setting.Git({ key: "user.name", values: ["PunGrumpy"] }),
@@ -37,6 +40,8 @@ export const settingsFor = (data: string) =>
       dirs: [
         path.join(data, ".local", "bin"),
         path.join(data, ".local", "share", "mise", "shims"),
+        path.join(data, ".bun", "bin"),
+        path.join(data, ".cargo", "bin"),
       ],
     }),
   ] satisfies readonly Setting[];

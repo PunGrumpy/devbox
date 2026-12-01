@@ -11,6 +11,7 @@ const ZSH = "/usr/bin/zsh";
 export const SHELL_DIR = fileURLToPath(new URL("../../shell", import.meta.url));
 
 const FILES = [
+  { source: "zshenv", target: ".zshenv" },
   { source: "zprofile", target: ".zprofile" },
   { source: "zshrc", target: ".zshrc" },
   { source: "starship.toml", target: path.join(".config", "starship.toml") },
@@ -123,7 +124,7 @@ const loginShell = Effect.gen(function* () {
     : out.warn(`shell: an admin can run: sudo chsh -s ${ZSH} ${host.user}`);
 });
 
-/** The files come first, so zsh never starts without the PATH that zprofile sets. */
+/** The files come first, so zsh never starts without the PATH that zshenv sets. */
 export const setupShell = (home: string, dir: string = SHELL_DIR) =>
   Effect.gen(function* () {
     yield* linkFiles(home, dir);
