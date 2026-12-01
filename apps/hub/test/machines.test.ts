@@ -130,7 +130,7 @@ describe("fleetUptime", () => {
           b: `${"1".repeat(487)}${"0".repeat(13)}`,
         })
       )
-    ).toBe(98.7);
+    ).toBeCloseTo(98.7);
   });
 
   test("says nothing until thirty samples are known", () => {

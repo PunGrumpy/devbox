@@ -1,0 +1,189 @@
+/** What a new machine gets and how to reach it, and the one command that sets it up. */
+
+export const INSTALL_URL =
+  "https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh";
+
+export const AGENTS = [
+  { id: "claude", name: "Claude Code", why: "Anthropic's coding agent." },
+  { id: "codex", name: "Codex", why: "OpenAI's coding agent." },
+  { id: "devin", name: "Devin", why: "Cognition's agent, for the terminal." },
+  { id: "opencode", name: "OpenCode", why: "Open source, with any model." },
+  { id: "agy", name: "Antigravity CLI", why: "Google's coding agent." },
+  { id: "grok", name: "Grok Build", why: "xAI's coding agent." },
+] as const;
+
+export type AgentId = (typeof AGENTS)[number]["id"];
+
+export const DEFAULT_AGENTS: readonly AgentId[] = ["claude", "codex"];
+
+export const APPS = [
+  {
+    id: "rex",
+    name: "Rex",
+    why: "Terminals you open from any device on the tailnet.",
+  },
+  {
+    id: "herdr",
+    name: "herdr",
+    why: "Runs several agents side by side in one terminal.",
+  },
+  {
+    id: "orca",
+    name: "Orca",
+    why: "Keeps worktrees and agents running for the Orca app.",
+  },
+] as const;
+
+export type AppId = (typeof APPS)[number]["id"];
+
+export const SSH_PORT = 22;
+
+export type Access =
+  | { readonly kind: "paste" }
+  | {
+      readonly kind: "ssh";
+      readonly user: string;
+      readonly host: string;
+      readonly port: number;
+      readonly jump: string | null;
+      readonly identity: string | null;
+    };
+
+/** The hub the machine trusts, and on Cloudflare the one-time code it joins with. */
+export interface RecipeHub {
+  readonly key: string;
+  readonly join: { readonly url: string; readonly code: string } | null;
+}
+
+export interface Recipe {
+  readonly name: string;
+  readonly agents: readonly AgentId[];
+  readonly apps: readonly AppId[];
+  readonly access: Access;
+  readonly hub: RecipeHub;
+}
+
+export type Field =
+  | "name"
+  | "user"
+  | "host"
+  | "port"
+  | "jump"
+  | "identity"
+  | "hub";
+
+export type Problems = Partial<Record<Field, string>>;
+
+export type Built =
+  | { readonly ok: true; readonly command: string }
+  | { readonly ok: false; readonly problems: Problems };
+
+// WARNING: these patterns keep shell words and ssh options out of the command; loosen none without a test in recipe.test.ts.
+const NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
+const USER = /^[A-Za-z_][A-Za-z0-9._-]{0,31}$/u;
+const HOST = /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/u;
+
+const HOP =
+  /^(?:[A-Za-z_][A-Za-z0-9._-]{0,31}@)?[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?::\d{1,5})?$/u;
+
+const IDENTITY = /^(?:~\/|[A-Za-z0-9/._])[A-Za-z0-9/._+-]*$/u;
+const TOKEN = /^[A-Za-z0-9_-]+$/u;
+const ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/u;
+const MAX_PORT = 65_535;
+
+const pasteCommand = ({ agents, apps, hub, name }: Recipe) =>
+  [
+    `curl -fsSL ${INSTALL_URL} | sh -s -- up`,
+    `--name ${name}`,
+    `--agents ${agents.length === 0 ? "none" : agents.join(",")}`,
+    apps.length === 0 ? null : `--apps ${apps.join(",")}`,
+    `--spoke --trust=${hub.key}`,
+    hub.join === null
+      ? null
+      : `--hub-url ${hub.join.url} --join ${hub.join.code}`,
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
+
+const sshCommand = (access: Extract<Access, { kind: "ssh" }>, remote: string) =>
+  [
+    "ssh",
+    access.port === SSH_PORT ? null : `-p ${access.port}`,
+    access.jump === null ? null : `-J ${access.jump}`,
+    access.identity === null ? null : `-i ${access.identity}`,
+    `-t ${access.user}@${access.host}`,
+    `'${remote}'`,
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
+
+const accessProblems = (access: Access) => {
+  const problems: Problems = {};
+
+  if (access.kind === "paste") {
+    return problems;
+  }
+
+  if (!USER.test(access.user)) {
+    problems.user =
+      "A user is letters, digits, '.', '_' and '-', starting with a letter.";
+  }
+
+  if (!HOST.test(access.host)) {
+    problems.host = "A host is a name or an address, such as edge-7.";
+  }
+
+  if (
+    !Number.isInteger(access.port) ||
+    access.port < 1 ||
+    access.port > MAX_PORT
+  ) {
+    problems.port = "A port is a number from 1 to 65535.";
+  }
+
+  if (
+    access.jump !== null &&
+    !access.jump.split(",").every((hop) => HOP.test(hop))
+  ) {
+    problems.jump = "A jump host is [user@]host[:port], comma between hops.";
+  }
+
+  if (access.identity !== null && !IDENTITY.test(access.identity)) {
+    problems.identity =
+      "A key path has no spaces or quotes, such as ~/.ssh/id_ed25519.";
+  }
+
+  return problems;
+};
+
+const joinFits = (join: RecipeHub["join"]) =>
+  join === null || (ORIGIN.test(join.url) && TOKEN.test(join.code));
+
+/**
+ * The one command that installs devbox on the machine and joins it to the hub, or what is wrong
+ * with the recipe. Nothing is built from a value that could carry a shell word or an ssh option.
+ */
+export const commandFor = (recipe: Recipe) => {
+  const problems = accessProblems(recipe.access);
+
+  if (!NAME.test(recipe.name)) {
+    problems.name =
+      "A name is letters, digits, '.' and '-', starting with a letter or digit.";
+  }
+
+  if (!TOKEN.test(recipe.hub.key) || !joinFits(recipe.hub.join)) {
+    problems.hub = "The hub gave a key, address or code this page cannot use.";
+  }
+
+  if (Object.keys(problems).length > 0) {
+    return { ok: false, problems } satisfies Built;
+  }
+
+  const paste = pasteCommand(recipe);
+
+  return {
+    ok: true,
+    command:
+      recipe.access.kind === "ssh" ? sshCommand(recipe.access, paste) : paste,
+  } satisfies Built;
+};
