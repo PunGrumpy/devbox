@@ -100,7 +100,7 @@ const pasteCommand = ({ agents, apps, hub, name }: Recipe) =>
     `--spoke --trust=${hub.key}`,
     hub.join === null
       ? null
-      : `--hub-url ${hub.join.url} --join ${hub.join.code}`,
+      : `--hub-url ${hub.join.url} --join=${hub.join.code}`,
   ]
     .filter((part) => part !== null)
     .join(" ");

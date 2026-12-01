@@ -93,8 +93,17 @@ const upWords = (input: Recipe) => {
 describe("commandFor on the machine", () => {
   test("installs devbox, names the machine, and joins the hub with its code", () => {
     expect(built(recipe())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --spoke --trust=${KEY} --hub-url ${URL} --join ${CODE}`
+      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --spoke --trust=${KEY} --hub-url ${URL} --join=${CODE}`
     );
+  });
+
+  test("a code that starts with '-' stays one word with --join, so devbox reads it as the code", () => {
+    const words = upWords(
+      recipe({ hub: { join: { code: "-made-up-code", url: URL }, key: KEY } })
+    );
+
+    expect(words).toContain("--join=-made-up-code");
+    expect(words).not.toContain("--join");
   });
 
   test("on a hub without Cloudflare, it trusts the hub's key and joins nothing", () => {
@@ -152,7 +161,7 @@ const expectedUp = ({ agents, apps, hub, name }: Recipe) => [
   `--trust=${hub.key}`,
   ...(hub.join === null
     ? []
-    : ["--hub-url", hub.join.url, "--join", hub.join.code]),
+    : ["--hub-url", hub.join.url, `--join=${hub.join.code}`]),
 ];
 
 const expectedSsh = (access: Extract<Access, { kind: "ssh" }>) => [
