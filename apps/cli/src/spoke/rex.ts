@@ -300,6 +300,7 @@ const programOf = (call: Call, sessionId: string, blockId: string) =>
         Option.fromNullishOr(p.foreground ?? p.child)
       ),
       (running) => ({
+        block: blockId,
         name: path.basename(running.name),
         status: Option.match(record, {
           onNone: () => null,

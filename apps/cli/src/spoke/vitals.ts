@@ -65,6 +65,7 @@ export const Rex = Schema.Struct({
       label: Schema.NullOr(Schema.String),
       programs: Schema.Array(
         Schema.Struct({
+          block: Schema.String,
           name: Schema.String,
           status: Schema.NullOr(ProgramState),
           app: Schema.NullOr(Schema.String),
