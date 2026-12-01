@@ -42,7 +42,7 @@ export const nextPrograms = (
 
     for (const session of rex.sessions) {
       for (const { block, name: file, app, status } of session.programs) {
-        if (!alarming(status)) {
+        if (block === undefined || !alarming(status)) {
           continue;
         }
 

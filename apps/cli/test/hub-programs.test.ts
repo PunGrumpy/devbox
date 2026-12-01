@@ -1,16 +1,19 @@
 import { describe, expect, test } from "bun:test";
 
+import { Schema } from "effect";
+
 import { nextPrograms } from "../src/hub/programs.ts";
 import type { Programs } from "../src/hub/programs.ts";
 import type { Rex, Snapshot } from "../src/hub/snapshot.ts";
 import { sentence } from "../src/hub/watch.ts";
+import { SpokeAnswer } from "../src/spoke/vitals.ts";
 import type { ProgramState } from "../src/spoke/vitals.ts";
 
 const T0 = Date.parse("2026-11-30T12:00:00.000Z");
 const MINUTE = 60_000;
 
 type Program = readonly [
-  block: string,
+  block: string | undefined,
   name: string,
   app: string | null,
   status: ProgramState | null,
@@ -168,10 +171,44 @@ const CASES: [string, Poll[], (readonly [number, string])[]][] = [
       [1, "deploy on edge-7 failed"],
     ],
   ],
+  [
+    "a program from a spoke too old to name its block says nothing",
+    [
+      on7([undefined, "claude", "claude", "working"]),
+      on7([undefined, "claude", "claude", "blocked"]),
+    ],
+    [],
+  ],
 ];
 
 describe("what is said about the programs in Rex terminals", () => {
   test.each(CASES)("%s", (_, polls, expected) => {
     expect(said(polls)).toEqual(expected);
+  });
+
+  test("a spoke too old to name its blocks still gives its vitals", () => {
+    const answer = Schema.decodeUnknownSync(SpokeAnswer)(
+      JSON.stringify({
+        kind: "computer",
+        vitals: {
+          load: 0.1,
+          memory: { used: 1, total: 2 },
+          disk: { used: 1, total: 2 },
+        },
+        trusts: [],
+        rex: {
+          ...rexOf([]),
+          sessions: [
+            {
+              id: "session:1",
+              label: null,
+              programs: [{ name: "claude", status: "blocked", app: "claude" }],
+            },
+          ],
+        },
+      })
+    );
+
+    expect(answer.vitals.load).toBe(0.1);
   });
 });
