@@ -1,7 +1,5 @@
 import { Effect, Schema } from "effect";
 
-import { APP_IDS } from "../machine/app-list.ts";
-
 export interface Vitals {
   /** The one minute load average divided by the number of cores. */
   readonly load: number;
@@ -91,9 +89,13 @@ export const Rex = Schema.Struct({
 
 export type Rex = typeof Rex.Type;
 
-/** An app installed beside T3 Code. herdr has no server, so it never runs. */
+/**
+ * An app installed beside T3 Code. herdr has no server, so it never runs. The id is any string on the
+ * wire: a spoke newer than the hub may report an app the hub does not know, and one unknown id must
+ * not make the hub drop the whole report.
+ */
 export const AppStatus = Schema.Struct({
-  id: Schema.Literals(APP_IDS),
+  id: Schema.String,
   version: Schema.NullOr(Schema.String),
   running: Schema.Boolean,
 });

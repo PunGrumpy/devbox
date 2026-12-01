@@ -122,4 +122,12 @@ describe("apps in the snapshot", () => {
     );
     expect(machineFrom(JSON.stringify(FIELDS))?.apps).toEqual([]);
   });
+
+  test("an app this hub does not know still keeps the rest of the report", () => {
+    const apps = [{ id: "later-app", version: null, running: true }];
+
+    expect(machineFrom(JSON.stringify({ ...FIELDS, apps }))?.apps).toEqual(
+      apps
+    );
+  });
 });
