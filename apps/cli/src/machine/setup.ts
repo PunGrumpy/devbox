@@ -151,6 +151,31 @@ const languages = (data: string, env: Record<string, string>) =>
       : out.warn("tools: mise failed");
   });
 
+const CAFE = "@gitcafe/cli";
+const FIVE_MINUTES = 300_000;
+
+const cafe = (data: string, env: Record<string, string>) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const { bunHome } = pathsOf(data);
+    const bun = path.join(bunHome, "bin", "bun");
+
+    if (!(yield* fs.exists(bun).pipe(Effect.orElseSucceed(() => false)))) {
+      return yield* out.log(`tools: no bun at ${bun}, cafe skipped`);
+    }
+
+    const added = yield* host.run([bun, "add", "-g", `${CAFE}@latest`], {
+      env: { ...env, BUN_INSTALL: bunHome },
+      timeoutMs: FIVE_MINUTES,
+    });
+
+    yield* added.code === 0
+      ? out.log("tools: cafe ready")
+      : out.warn(`tools: cafe did not install, exit ${added.code}`);
+  });
+
 export const installSkills = (
   data: string,
   env: Record<string, string>,
@@ -285,6 +310,7 @@ export const postStart = (config: ServeConfig, home: string) =>
     yield* out.log("setup: starting");
     yield* browserLibraries;
     yield* languages(config.data, env);
+    yield* cafe(config.data, env);
     yield* setupShell(home);
     const ids = yield* currentAgents(config.data);
     const host = yield* Host;

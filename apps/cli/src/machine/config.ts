@@ -362,6 +362,7 @@ export const pathsOf = (data: string) => ({
   ),
   mise: path.join(data, ".local", "bin", "mise"),
   npmShim: path.join(data, ".local", "share", "mise", "shims", "npm"),
+  bunHome: path.join(data, ".bun"),
   logs: path.join(data, ".devbox-logs"),
   skillsStamp: path.join(data, ".devbox-skills"),
   agents: agentsFile(data),

@@ -413,7 +413,7 @@ describe("devbox up converges", () => {
 
     expect(profile).toContain(`export CLAUDE_CONFIG_DIR='${m.home}/.claude'`);
     expect(profile).toContain(
-      `export PATH='${m.home}/.local/bin':'${m.home}/.local/share/mise/shims':"$PATH"`
+      `export PATH='${m.home}/.local/bin':'${m.home}/.local/share/mise/shims':'${m.home}/.bun/bin':'${m.home}/.cargo/bin':"$PATH"`
     );
     expect(profile).not.toContain("GIT_CONFIG");
     expect(m.git.get("user.name")).toEqual(["PunGrumpy"]);
@@ -491,7 +491,7 @@ describe("devbox up converges", () => {
       `ExecStart=/opt/bun /opt/devbox/apps/cli/src/cli.ts serve --data ${m.home} --port 3773 --base-dir ${m.home}/.t3 --workspace ${m.home} --public-url https://edge-7.example.com\n`
     );
     expect(unit).toContain(
-      `Environment=PATH=${m.home}/.local/bin:${m.home}/.local/share/mise/shims:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n`
+      `Environment=PATH=${m.home}/.local/bin:${m.home}/.local/share/mise/shims:${m.home}/.bun/bin:${m.home}/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n`
     );
     expect(unit).toContain("WantedBy=default.target");
     expect(unit).not.toContain("User=");
@@ -682,7 +682,7 @@ describe("devbox up converges", () => {
 });
 
 const machinePath = (home: string) =>
-  `${home}/.local/bin:${home}/.local/share/mise/shims:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`;
+  `${home}/.local/bin:${home}/.local/share/mise/shims:${home}/.bun/bin:${home}/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`;
 
 describe("a systemd user box runs T3 as its own t3code.service", () => {
   test("a fresh box installs T3's service and gives it what devbox serve gave t3 serve", async () => {

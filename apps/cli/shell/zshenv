@@ -1,0 +1,9 @@
+# Linked by devbox. Every zsh reads this file, so `ssh host command` finds the same tools as a login shell.
+typeset -U path PATH
+path=(
+  "$HOME/.local/bin"(N)
+  "${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims"(N)
+  "$HOME/.bun/bin"(N)
+  "${CARGO_HOME:-$HOME/.cargo}/bin"(N)
+  $path
+)

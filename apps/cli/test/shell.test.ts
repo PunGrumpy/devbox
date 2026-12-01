@@ -31,6 +31,9 @@ describe("setupShell", () => {
     const m = makeMachine({ binaries: new Set(["zsh"]) });
     m.respond = passwd("/usr/bin/zsh");
     await setup(m);
+    expect(readlinkSync(path.join(m.home, ".zshenv"))).toBe(
+      path.join(SHELL_DIR, "zshenv")
+    );
     expect(readlinkSync(path.join(m.home, ".zprofile"))).toBe(
       path.join(SHELL_DIR, "zprofile")
     );
