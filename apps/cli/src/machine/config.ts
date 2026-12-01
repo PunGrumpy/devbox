@@ -157,6 +157,12 @@ export const upFlags = {
     ),
     Flag.withDefault(false)
   ),
+  rex: Flag.Boolean("rex").pipe(
+    Flag.withDescription(
+      "also install Rex Server and keep it on the tailnet as <name>-rex, with the one-time auth key in ~/.config/devbox/rex-tailscale-key when there is one"
+    ),
+    Flag.withDefault(false)
+  ),
   hubUrl: hubUrlFlag(
     "with --spoke, the hub on Cloudflare this machine reports to over one socket"
   ),
@@ -218,6 +224,8 @@ export type MachineConfig = ServeConfig & {
   readonly hubUrl: Option.Option<string>;
   /** Keep `cloudflared-t3.service` running. */
   readonly tunnel: boolean;
+  /** Keep Rex Server on the tailnet as `<name>-rex`. */
+  readonly rex: boolean;
 };
 
 interface ServeFlags {
@@ -241,6 +249,7 @@ type UpFlags = ServeFlags & {
   readonly hubUrl: Option.Option<string>;
   readonly join: Option.Option<string>;
   readonly tunnel: boolean;
+  readonly rex: boolean;
 };
 
 export const serveConfig = (flags: ServeFlags, home: AbsolutePath) =>
@@ -305,6 +314,7 @@ export const machineConfig = (
       trust: [...new Set(flags.trust)],
       hubUrl: flags.hubUrl,
       tunnel: flags.tunnel,
+      rex: flags.rex,
     } satisfies MachineConfig;
   });
 
@@ -347,6 +357,7 @@ export const upArgs = (config: MachineConfig) => [
     onSome: (url) => ["--hub-url", url],
   }),
   ...(config.tunnel ? ["--tunnel"] : []),
+  ...(config.rex ? ["--rex"] : []),
 ];
 
 export const pathsOf = (data: string) => ({

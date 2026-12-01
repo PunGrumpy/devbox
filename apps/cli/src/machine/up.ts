@@ -50,6 +50,7 @@ import {
   unitPath,
 } from "./plan.ts";
 import type { Context, Facts } from "./plan.ts";
+import { ensureRex } from "./rex.ts";
 import { answering } from "./serve.ts";
 import { gitEntries, processEnv, settingsFor } from "./settings.ts";
 import { ensureMise, postStart } from "./setup.ts";
@@ -985,13 +986,15 @@ export const up = Command.make("up", upFlags, (flags) =>
       yield* postStart(config, home);
     }
 
+    const rexChanges = config.rex ? yield* ensureRex(config.name, home) : 0;
+
     const where = Option.getOrElse(
       config.publicUrl,
       () => `http://${probeHost(knock)}:${config.port}`
     );
 
     yield* out.success(
-      `${changes.length === 0 ? "No changes. " : ""}T3 Code answers on ${where}`,
+      `${changes.length + rexChanges === 0 ? "No changes. " : ""}T3 Code answers on ${where}`,
       elapsed
     );
   })

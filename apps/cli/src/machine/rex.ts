@@ -1,0 +1,290 @@
+import path from "node:path";
+
+import { Effect, FileSystem, Option, Schema } from "effect";
+
+import { Output } from "../output.ts";
+import { Host } from "./host.ts";
+import type { RunOptions } from "./host.ts";
+
+export class RexFailed extends Schema.TaggedError<RexFailed>()("RexFailed", {
+  message: Schema.String,
+  hint: Schema.optional(Schema.String),
+}) {}
+
+export const REX_INSTALLER = "https://pkgs.superlogical.com/rex/install.sh";
+
+const FIVE_MINUTES = 300_000;
+
+export const rexDevice = (name: string) =>
+  `${(name.split(".")[0] ?? name).toLowerCase().replaceAll("_", "-")}-rex`;
+
+export const rexKeyFile = (home: string) =>
+  path.join(home, ".config", "devbox", "rex-tailscale-key");
+
+const userBin = (home: string) => path.join(home, ".local", "bin", "rex");
+
+export const rexDropInPath = (home: string) =>
+  path.join(home, ".config", "systemd", "user", "rex.service.d", "devbox.conf");
+
+export const rexDropInFile = (exec: string, device: string) =>
+  [
+    "[Service]",
+    "ExecStart=",
+    `ExecStart=${exec} --tailscale --tailscale-hostname ${device}`,
+    "",
+  ].join("\n");
+
+const Tailscale = Schema.Struct({
+  state: Schema.String,
+  dns_name: Schema.optional(Schema.String),
+  auth_url: Schema.optional(Schema.String),
+  https: Schema.optional(
+    Schema.Struct({ url: Schema.optional(Schema.String) })
+  ),
+});
+
+type Tailscale = typeof Tailscale.Type;
+
+const Status = Schema.fromJsonString(
+  Schema.Struct({ tailscale: Schema.optional(Tailscale) })
+);
+
+interface Fragment {
+  readonly path: string;
+  readonly lines: readonly string[];
+}
+
+export const fragmentsOf = (text: string) => {
+  const fragments: { path: string; lines: string[] }[] = [];
+
+  for (const line of text.split("\n")) {
+    const header = /^# (?<file>\/\S+\.(?:service|conf))$/u.exec(line)?.groups
+      ?.file;
+
+    if (header === undefined) {
+      fragments.at(-1)?.lines.push(line);
+    } else {
+      fragments.push({ path: header, lines: [] });
+    }
+  }
+
+  return fragments satisfies readonly Fragment[];
+};
+
+const execLines = (fragment: Fragment) =>
+  fragment.lines.flatMap((line) =>
+    line.startsWith("ExecStart=") ? [line.slice("ExecStart=".length)] : []
+  );
+
+export const execOf = (fragments: readonly Fragment[]) =>
+  Option.filter(
+    Option.fromUndefinedOr(fragments.flatMap(execLines).at(-1)),
+    (exec) => exec !== ""
+  );
+
+const onTailnet = (tailscale: Option.Option<Tailscale>) =>
+  Option.exists(tailscale, (t) => t.state !== "disabled");
+
+const settling = (tailscale: Option.Option<Tailscale>) =>
+  Option.exists(
+    tailscale,
+    (t) =>
+      t.state === "starting" ||
+      (t.state === "needs_login" && t.auth_url === undefined)
+  );
+
+export const ensureRex = (name: string, home: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const device = rexDevice(name);
+
+    const exists = (file: string) =>
+      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+
+    const must = (argv: readonly string[], options?: RunOptions) =>
+      Effect.flatMap(host.run(argv, options), (r) =>
+        r.code === 0
+          ? Effect.succeed(r)
+          : Effect.fail(
+              new RexFailed({
+                message: `${argv.join(" ")} exited with ${r.code}`,
+                hint: r.stderr.trim() || undefined,
+              })
+            )
+      );
+
+    const skip = (why: string) =>
+      Effect.as(out.note(`skipped Rex Server: ${why}`), 0);
+
+    if (host.platform !== "linux") {
+      return yield* skip(
+        `devbox sets it up on Linux, and this is ${host.platform}`
+      );
+    }
+
+    if (
+      (yield* host.run(["systemctl", "--user", "show-environment"])).code !== 0
+    ) {
+      return yield* skip(
+        `no systemd user manager answers here. Run \`rex server start --tailscale --tailscale-hostname ${device}\` yourself`
+      );
+    }
+
+    const locate = Effect.gen(function* () {
+      if (yield* host.which("rex")) {
+        return Option.some("rex");
+      }
+
+      return (yield* exists(userBin(home)))
+        ? Option.some(userBin(home))
+        : Option.none<string>();
+    });
+
+    let changes = 0;
+    let found = yield* locate;
+
+    if (Option.isNone(found)) {
+      const script = yield* must(["curl", "-fsSL", REX_INSTALLER]);
+      yield* must(["sh", "-s", "--", "--user"], {
+        stdin: script.stdout,
+        timeoutMs: FIVE_MINUTES,
+      });
+      found = yield* locate;
+      changes += 1;
+      yield* out.check(true, `installed Rex in ${path.dirname(userBin(home))}`);
+    }
+
+    if (Option.isNone(found)) {
+      return yield* new RexFailed({
+        message: `Rex's installer ran, and there is no rex on PATH or in ${userBin(home)}`,
+      });
+    }
+
+    const rex = found.value;
+
+    const status = Effect.map(
+      host.run([rex, "server", "status", "--json"]),
+      (r) =>
+        Option.flatMap(
+          r.code === 0
+            ? Schema.decodeUnknownOption(Status)(r.stdout)
+            : Option.none(),
+          (s) => Option.fromUndefinedOr(s.tailscale)
+        )
+    );
+
+    const before = yield* status;
+
+    if (!onTailnet(before)) {
+      const enabled = yield* Effect.forEach(
+        ["rex.socket", "rex.service"],
+        (unit) =>
+          Effect.map(
+            host.run(["systemctl", "--user", "is-enabled", unit]),
+            (r) => r.stdout.trim() === "enabled"
+          )
+      );
+
+      if (!enabled.includes(true)) {
+        yield* must([rex, "server", "install"]);
+        changes += 1;
+        yield* out.check(
+          true,
+          "set Rex Server to start at boot with `rex server install`"
+        );
+      }
+
+      const key = rexKeyFile(home);
+
+      yield* must([
+        rex,
+        "server",
+        "tailscale",
+        "on",
+        "--hostname",
+        device,
+        ...((yield* exists(key)) ? ["--auth-key-file", key] : []),
+      ]);
+      changes += 1;
+      yield* out.check(true, `turned on Tailscale in Rex Server as ${device}`);
+
+      const unit = yield* must(["systemctl", "--user", "cat", "rex.service"]);
+
+      const dropIn = rexDropInPath(home);
+      const theirs = fragmentsOf(unit.stdout).filter((f) => f.path !== dropIn);
+      const exec = execOf(theirs);
+
+      if (Option.isNone(exec)) {
+        return yield* new RexFailed({
+          message: "rex.service has no ExecStart",
+          hint: "run `systemctl --user cat rex.service` to see it",
+        });
+      }
+
+      const own = theirs.slice(1).find((f) => execLines(f).length > 0);
+
+      if (exec.value.split(/\s+/u).includes("--tailscale")) {
+        yield* out.log(
+          "rex.service already starts Rex Server with --tailscale"
+        );
+      } else if (own === undefined) {
+        const content = rexDropInFile(exec.value, device);
+        const current = yield* fs.readFileString(dropIn).pipe(Effect.option);
+
+        if (!Option.contains(current, content)) {
+          yield* fs.makeDirectory(path.dirname(dropIn), { recursive: true });
+          yield* fs.writeFileString(dropIn, content);
+          yield* must(["systemctl", "--user", "daemon-reload"]);
+          changes += 1;
+          yield* out.check(
+            true,
+            `wrote ${dropIn}, so Rex Server joins the tailnet each time it starts`
+          );
+        }
+      } else {
+        yield* out.note(
+          `skipped ${dropIn}: ${own.path} sets ExecStart, so add --tailscale --tailscale-hostname ${device} there to keep Tailscale on after a restart`
+        );
+      }
+    }
+
+    let after = yield* status;
+
+    for (let i = 0; i < 10 && settling(after); i += 1) {
+      yield* Effect.sleep("500 millis");
+      after = yield* status;
+    }
+
+    yield* Option.match(after, {
+      onNone: () => out.warn("Rex Server does not answer `rex server status`"),
+      onSome: (t) => {
+        if (t.state === "running") {
+          return out.log(
+            `rex: ${device} is on the tailnet at ${t.https?.url ?? t.dns_name ?? device}`
+          );
+        }
+
+        if (t.state === "needs_login" && t.auth_url !== undefined) {
+          return out.note(`sign Rex Server in to Tailscale at ${t.auth_url}`);
+        }
+
+        if (t.state === "needs_machine_approval") {
+          return out.note(
+            `a tailnet admin must approve ${device} before Rex answers on the tailnet`
+          );
+        }
+
+        return out.note(
+          `Rex Server is ${t.state} on Tailscale. \`rex server status\` shows its sign-in link`
+        );
+      },
+    });
+
+    return changes;
+  }).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      Effect.fail(new RexFailed({ message: error.message }))
+    )
+  );
