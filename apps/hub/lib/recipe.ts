@@ -32,6 +32,11 @@ export const APPS = [
     name: "Orca",
     why: "Keeps worktrees and agents running for the Orca app.",
   },
+  {
+    id: "agent-browser",
+    name: "agent-browser",
+    why: "A browser your agents can drive to check web work.",
+  },
 ] as const;
 
 export type AppId = (typeof APPS)[number]["id"];

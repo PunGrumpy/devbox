@@ -271,6 +271,16 @@ const npmInstall = (m: Machine, args: readonly string[]) => {
     return fail(1, "fake host: npm install needs a prefix and a package");
   }
 
+  if (target === "agent-browser@latest") {
+    if (m.brokenInstallers.has("agent-browser")) {
+      return fail(1, "agent-browser: install failed");
+    }
+
+    writeBin(path.join(prefix, "bin"), "agent-browser");
+
+    return ok();
+  }
+
   const agent = AGENTS.find(
     (a) => a.install._tag === "Npm" && target === `${a.install.pkg}@latest`
   );
@@ -673,8 +683,35 @@ const orcaIde: Tool = (m, args, _, __, command) => {
 const herdrTool: Tool = (_, args) =>
   args[0] === "--version" ? ok("herdr 0.4.1\n") : undefined;
 
+export const FAKE_CHROME = "chrome-158.0.8127.91";
+
+const agentBrowser: Tool = (_, args, __, env) => {
+  if (args[0] === "--version") {
+    return ok("agent-browser 0.45.0\n");
+  }
+
+  if (args[0] === "install" && env.HOME !== undefined) {
+    writeBin(
+      path.join(
+        env.HOME,
+        ".agent-browser/browsers",
+        FAKE_CHROME,
+        "chrome-linux64"
+      ),
+      "chrome"
+    );
+
+    return ok(`Chrome ${FAKE_CHROME} installed successfully\n`);
+  }
+};
+
+const npx: Tool = (_, args) =>
+  args[1] === "skills" && args[2] === "add" ? ok() : undefined;
+
 const TOOLS = new Map<string, Tool>([
   ["herdr", herdrTool],
+  ["agent-browser", agentBrowser],
+  ["npx", npx],
   ["tar", tar],
   ["orca-ide", orcaIde],
   ["true", () => ok()],

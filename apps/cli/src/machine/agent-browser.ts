@@ -1,0 +1,209 @@
+import path from "node:path";
+
+import { Effect, FileSystem, Option } from "effect";
+
+import { Output } from "../output.ts";
+import { AppFailed } from "./apps.ts";
+import { Host } from "./host.ts";
+import type { RunOptions } from "./host.ts";
+import { processEnv, settingsFor } from "./settings.ts";
+import { browserLibraries } from "./setup.ts";
+import { skillsAddArgs } from "./skills.ts";
+
+export const AGENT_BROWSER_SKILL = {
+  repo: "vercel-labs/agent-browser",
+  skills: [],
+} as const;
+
+const FIVE_MINUTES = 300_000;
+
+const TWENTY_MINUTES = 1_200_000;
+
+export const agentBrowserBin = (data: string) =>
+  path.join(data, ".local", "bin", "agent-browser");
+
+/** Where `agent-browser install` unpacks each Chrome for Testing, as `chrome-<version>`. */
+export const agentBrowserBrowsers = (home: string) =>
+  path.join(home, ".agent-browser", "browsers");
+
+const NO_VERSIONS: readonly string[] = [];
+
+const CHROME_IN_VERSION = [
+  "chrome",
+  "chrome-linux64/chrome",
+  "chrome-linux-arm64/chrome",
+  "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+  "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+  "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+];
+
+/** Which agents the skill went to, so the next run adds it only when that list changes. */
+export const agentBrowserSkillStamp = (data: string) =>
+  path.join(data, ".config", "devbox", "agent-browser-skill");
+
+interface At {
+  readonly home: string;
+  readonly data: string;
+  readonly npm: string;
+  /** The `npx skills --agent` names of the chosen agents that take skills. */
+  readonly skillAgents: readonly string[];
+  readonly setup: boolean;
+}
+
+/**
+ * agent-browser from npm into `<data>/.local`, its Chrome for Testing into
+ * `~/.agent-browser/browsers`, and its skill for the chosen agents. It starts a browser daemon
+ * per use, so there is nothing to keep running. The browser's libraries come from the same apt
+ * step as T3's preview, which needs passwordless sudo.
+ */
+export const ensureAgentBrowser = (at: At) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
+
+    const must = (argv: readonly string[], options?: RunOptions) =>
+      Effect.flatMap(host.run(argv, options), (r) =>
+        r.code === 0
+          ? Effect.succeed(r)
+          : Effect.fail(
+              new AppFailed({
+                id: "agent-browser",
+                message: `${argv.join(" ")} exited with ${r.code}`,
+                hint: r.stderr.trim() || undefined,
+              })
+            )
+      );
+
+    const exists = (file: string) =>
+      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+
+    const located = Effect.gen(function* () {
+      if (yield* host.which("agent-browser")) {
+        return Option.some("agent-browser");
+      }
+
+      return (yield* exists(agentBrowserBin(at.data)))
+        ? Option.some(agentBrowserBin(at.data))
+        : Option.none();
+    });
+
+    const chromeHere = Effect.gen(function* () {
+      const versions = yield* fs
+        .readDirectory(agentBrowserBrowsers(at.home))
+        .pipe(Effect.orElseSucceed(() => NO_VERSIONS));
+
+      for (const version of versions.filter((name) =>
+        name.startsWith("chrome-")
+      )) {
+        for (const binary of CHROME_IN_VERSION) {
+          if (
+            yield* exists(
+              path.join(agentBrowserBrowsers(at.home), version, binary)
+            )
+          ) {
+            return true;
+          }
+        }
+      }
+
+      return false;
+    });
+
+    let changes = 0;
+    let bin = yield* located;
+
+    if (Option.isNone(bin)) {
+      yield* must(
+        [
+          at.npm,
+          "install",
+          "-g",
+          "--prefix",
+          path.join(at.data, ".local"),
+          "agent-browser@latest",
+        ],
+        { env, timeoutMs: FIVE_MINUTES }
+      );
+      bin = yield* located;
+
+      if (Option.isNone(bin)) {
+        return yield* new AppFailed({
+          id: "agent-browser",
+          message: `npm installed agent-browser, and there is none on PATH or in ${agentBrowserBin(at.data)}`,
+        });
+      }
+
+      changes += 1;
+      yield* out.check(
+        true,
+        `installed agent-browser in ${path.dirname(agentBrowserBin(at.data))}`
+      );
+    }
+
+    if (at.setup) {
+      yield* browserLibraries;
+    }
+
+    if (!(yield* chromeHere)) {
+      yield* out.log(
+        "agent-browser: downloading Chrome for Testing, about 200 MB"
+      );
+      yield* must([bin.value, "install"], {
+        env: { ...env, HOME: at.home },
+        timeoutMs: TWENTY_MINUTES,
+      });
+
+      if (!(yield* chromeHere)) {
+        return yield* new AppFailed({
+          id: "agent-browser",
+          message: `agent-browser install finished, and there is no Chrome in ${agentBrowserBrowsers(at.home)}`,
+        });
+      }
+
+      changes += 1;
+      yield* out.check(
+        true,
+        `downloaded agent-browser's Chrome into ${agentBrowserBrowsers(at.home)}`
+      );
+    }
+
+    const wanted = at.skillAgents.join(",");
+
+    const stamp = yield* fs
+      .readFileString(agentBrowserSkillStamp(at.data))
+      .pipe(Effect.option);
+
+    if (
+      at.skillAgents.length > 0 &&
+      !Option.contains(
+        Option.map(stamp, (s) => s.trim()),
+        wanted
+      )
+    ) {
+      yield* Effect.scoped(
+        Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
+          must(skillsAddArgs(AGENT_BROWSER_SKILL, at.skillAgents), {
+            env,
+            cwd,
+            timeoutMs: FIVE_MINUTES,
+          })
+        )
+      );
+      yield* fs.makeDirectory(path.dirname(agentBrowserSkillStamp(at.data)), {
+        recursive: true,
+      });
+      yield* fs.writeFileString(agentBrowserSkillStamp(at.data), `${wanted}\n`);
+      changes += 1;
+      yield* out.check(true, `added agent-browser's skill for ${wanted}`);
+    }
+
+    return changes;
+  }).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      Effect.fail(
+        new AppFailed({ id: "agent-browser", message: error.message })
+      )
+    )
+  );
