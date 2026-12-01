@@ -17,14 +17,18 @@ export interface HubState {
 const HTTP_UNAUTHORIZED = 401;
 const POLL_MS = 15_000;
 const TICK_MS = 1000;
+const TIMEOUT_MS = 10_000;
 
 type FetchResult =
   | { readonly kind: "failed" }
   | { readonly kind: "ok"; readonly snapshot: Snapshot }
   | { readonly kind: "unauthorized" };
 
-const fetchSnapshot = async (request: FetchLike) => {
-  const response = await request("/api/machines", { cache: "no-store" });
+const fetchSnapshot = async (request: FetchLike, signal: AbortSignal) => {
+  const response = await request("/api/machines", {
+    cache: "no-store",
+    signal,
+  });
 
   if (response.status === HTTP_UNAUTHORIZED) {
     return { kind: "unauthorized" } satisfies FetchResult;
@@ -41,11 +45,30 @@ const fetchSnapshot = async (request: FetchLike) => {
     : ({ kind: "failed" } satisfies FetchResult);
 };
 
-export const createHubStore = (request: FetchLike = fetch) => {
+const failedOnAbort = async (signal: AbortSignal) => {
+  const { promise, resolve } = Promise.withResolvers<FetchResult>();
+
+  signal.addEventListener(
+    "abort",
+    () => {
+      resolve({ kind: "failed" });
+    },
+    { once: true }
+  );
+
+  return await promise;
+};
+
+/** A hub that takes longer than `timeoutMs` to answer counts as not answering. */
+export const createHubStore = (
+  request: FetchLike = fetch,
+  { timeoutMs = TIMEOUT_MS }: { timeoutMs?: number } = {}
+) => {
   const listeners = new Set<() => void>();
   let state: HubState = { snapshot: null, status: "loading" };
   let now = 0;
   let generation = 0;
+  let inFlight: Promise<HubState> | null = null;
   let poll: ReturnType<typeof setInterval> | undefined;
   let clock: ReturnType<typeof setInterval> | undefined;
 
@@ -57,21 +80,29 @@ export const createHubStore = (request: FetchLike = fetch) => {
 
   const markSignedOut = () => {
     generation += 1;
+    inFlight = null;
     state = { snapshot: null, status: "signed-out" };
     now = Date.now();
     emit();
   };
 
-  const refresh = async () => {
+  const ask = async () => {
     const turn = generation;
 
-    const result = await fetchSnapshot(request).catch(
-      () => ({ kind: "failed" }) satisfies FetchResult
-    );
+    const signal = AbortSignal.timeout(timeoutMs);
+
+    const result = await Promise.race([
+      fetchSnapshot(request, signal).catch(
+        () => ({ kind: "failed" }) satisfies FetchResult
+      ),
+      failedOnAbort(signal),
+    ]);
 
     if (turn !== generation) {
       return state;
     }
+
+    inFlight = null;
 
     if (result.kind === "unauthorized") {
       state = { snapshot: null, status: "signed-out" };
@@ -87,8 +118,15 @@ export const createHubStore = (request: FetchLike = fetch) => {
     return state;
   };
 
+  const refresh = async () => {
+    inFlight ??= ask();
+
+    return await inFlight;
+  };
+
   const signOut = async () => {
     generation += 1;
+    inFlight = null;
     await requestLogout(request);
     state = { snapshot: null, status: "signed-out" };
     now = Date.now();

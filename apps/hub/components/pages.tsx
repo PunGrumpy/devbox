@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { ComponentProps } from "react";
 
 import { LineChart, Legend, StepChart } from "@/components/chart";
@@ -18,16 +18,35 @@ import { subscribe } from "@/lib/store";
 
 type MachinesPanelProps = ComponentProps<typeof MachinesPanel>;
 
-export const Refresh = ({ onRefresh }: { onRefresh: () => void }) => (
-  <button
-    className={`${PILL} cursor-pointer`}
-    onClick={onRefresh}
-    type="button"
-  >
-    <RefreshIcon />
-    Refresh
-  </button>
-);
+/** Spins while the hub is asked, so a click that changes nothing still shows it was heard. */
+export const Refresh = ({
+  label = "Refresh",
+  onRefresh,
+}: {
+  label?: string;
+  onRefresh: () => Promise<void>;
+}) => {
+  const [pending, setPending] = useState(false);
+
+  return (
+    <button
+      aria-busy={pending}
+      className={`${PILL} press cursor-pointer`}
+      onClick={() => {
+        setPending(true);
+        void onRefresh().finally(() => {
+          setPending(false);
+        });
+      }}
+      type="button"
+    >
+      <RefreshIcon
+        className={pending ? "animate-spin motion-reduce:animate-none" : ""}
+      />
+      {label}
+    </button>
+  );
+};
 
 export const Note = ({ children }: { children: string }) => (
   <p className="border-rule rounded-panel text-nav text-soft border p-4">
@@ -82,7 +101,7 @@ interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   bands: ReturnType<typeof latencyBands>;
   counts: Record<MachineState, number>;
   online: Series;
-  onRefresh: () => void;
+  onRefresh: () => Promise<void>;
   tailscale: boolean;
   uptime: number | null;
 }
@@ -152,7 +171,7 @@ export const Overview = ({
 };
 
 interface MachineListProps extends Omit<MachinesPanelProps, "empty"> {
-  onRefresh: () => void;
+  onRefresh: () => Promise<void>;
   state: MachineState | null;
 }
 

@@ -14,7 +14,7 @@ import { LoginGate } from "@/components/login";
 import { MachineView } from "@/components/machine-view";
 import type { Day } from "@/components/machines";
 import { Menu } from "@/components/menu";
-import { Agents, MachineList, Overview } from "@/components/pages";
+import { Agents, MachineList, Overview, Refresh } from "@/components/pages";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
 import { rangeOf } from "@/lib/chart";
@@ -104,8 +104,8 @@ const fleetOf = (snapshot: Snapshot) => {
   };
 };
 
-const onRefresh = () => {
-  void refresh();
+const onRefresh = async () => {
+  await refresh();
 };
 
 const onSignOut = () => {
@@ -198,6 +198,17 @@ const useScrollOnRoute = (route: Route) => {
     }
   }, [route]);
 };
+
+const Stale = ({ checked }: { checked: string }) => (
+  <output className="edge rounded-panel squircle text-nav flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 [--fill:var(--hover)]">
+    <span aria-hidden="true" className="bg-accent size-[7px] rounded-full" />
+    <p className="min-w-0 flex-[1_1_16rem]">
+      The hub stopped answering.{" "}
+      <span className="text-soft">{`What you see is from ${checked}.`}</span>
+    </p>
+    <Refresh label="Try again" onRefresh={onRefresh} />
+  </output>
+);
 
 interface HubContentProps {
   snapshot: Snapshot;
@@ -332,6 +343,9 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
           />
         </div>
         <div className="side:px-6 side:pt-7 side:pb-8 flex flex-col gap-4 px-4 py-5">
+          {status === "not-answering" ? (
+            <Stale checked={ago(snapshot.generatedAt, now)} />
+          ) : null}
           {page()}
         </div>
       </main>
@@ -345,15 +359,7 @@ const PendingGate = ({ failing }: { failing: boolean }) => (
     <p className="text-nav text-soft mt-6">{waiting(failing)}</p>
     {failing ? (
       <div className="mt-4">
-        <button
-          className="edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-4 py-1.5 [--fill:var(--surface)]"
-          onClick={() => {
-            void refresh();
-          }}
-          type="button"
-        >
-          Try again
-        </button>
+        <Refresh label="Try again" onRefresh={onRefresh} />
       </div>
     ) : null}
   </main>
