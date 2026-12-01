@@ -234,6 +234,9 @@ const pathLine = (config: MachineConfig) => {
   return `Environment=${systemdQuote(assignment)}`;
 };
 
+/** Effect's runtime exits 130 when systemd stops the CLI, and that stop is a clean one. */
+const CLEAN_STOP = "SuccessExitStatus=130";
+
 export const unitFile = (
   scope: "system" | "user",
   config: MachineConfig,
@@ -249,6 +252,7 @@ export const unitFile = (
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
     `ExecStart=${[...ctx.self, ...serveArgs(config)].map(systemdQuote).join(" ")}`,
+    CLEAN_STOP,
     "Restart=always",
     "RestartSec=5",
     "",
@@ -329,6 +333,7 @@ export const hubUnitFile = (
     pathLine(config),
     `EnvironmentFile=-${hubEnvPath(ctx.home)}`,
     `ExecStart=${[...ctx.self, ...hubArgs(config)].map(systemdQuote).join(" ")}`,
+    CLEAN_STOP,
     "Restart=always",
     "RestartSec=5",
     "",
@@ -374,6 +379,7 @@ export const spokeUnitFile = (
     pathLine(config),
     `ExecStart=${[...ctx.self, ...spokeArgs(config)].map(systemdQuote).join(" ")}`,
     "KillMode=process",
+    CLEAN_STOP,
     "Restart=always",
     "RestartSec=5",
     "",
