@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { Effect, Option, Result, Schema } from "effect";
+import { Effect, FileSystem, Option, Result, Schema } from "effect";
 import { Flag } from "effect/cli";
 
 import { UsageError } from "../errors.ts";
@@ -381,3 +381,26 @@ export const MachineFile = Schema.Struct({
 });
 
 export type MachineFile = typeof MachineFile.Type;
+
+const SetUp = Schema.fromJsonString(
+  Schema.Struct({
+    data: Schema.String,
+    up: Schema.optional(Schema.Array(Schema.String)),
+  })
+);
+
+/** The data directory and the flags of this machine's last `devbox up`, when it recorded them. */
+export const lastSetUp = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs
+      .readFileString(machineFile(home))
+      .pipe(Effect.option);
+
+    return Option.flatMap(text, (t) =>
+      Option.flatMap(Schema.decodeUnknownOption(SetUp)(t), ({ data, up }) =>
+        up === undefined ? Option.none() : Option.some({ data, up })
+      )
+    );
+  });
