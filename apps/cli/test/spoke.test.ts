@@ -222,6 +222,7 @@ describe("devbox spoke", () => {
       kind: "vm",
       vitals: m.vitals,
       trusts: [fingerprint(KEY)],
+      rex: null,
     });
     expect(m.vitalsAsked.at(-1)).toBe(m.home);
   });

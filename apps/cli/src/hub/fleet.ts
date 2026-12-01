@@ -73,7 +73,13 @@ const reported = (report: Report) =>
     tailscale: report.tailnet?.self ?? null,
     t3: report.t3,
     platform: report.platform,
-    spoke: { kind: report.kind, vitals: report.vitals, trusts: report.trusts },
+    spoke: {
+      kind: report.kind,
+      vitals: report.vitals,
+      trusts: report.trusts,
+      rex: report.rex,
+    },
+    rex: null,
   }) satisfies Seen;
 
 const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>
@@ -84,6 +90,7 @@ const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>
     t3: null,
     platform: null,
     spoke: null,
+    rex: null,
   }) satisfies Seen;
 
 const seenFrom = (reports: readonly Report[]) => {

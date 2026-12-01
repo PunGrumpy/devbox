@@ -7,6 +7,7 @@ import { Http } from "../machine/http.ts";
 import { LINUX_T3_SERVER } from "../migrate/t3-process.ts";
 import { Output } from "../output.ts";
 import type { Column, Tone } from "../output.ts";
+import { rexAt } from "../spoke/rex.ts";
 import { SPOKE_PORT, SpokeAnswer } from "../spoke/vitals.ts";
 import { BARE_METAL, merge, T3Link } from "./snapshot.ts";
 import type { Machine, MachineState, Seen, Snapshot } from "./snapshot.ts";
@@ -59,6 +60,7 @@ const tailnetOf = (node: TailscaleNode, here: boolean) => {
     t3: null,
     platform: null,
     spoke: null,
+    rex: null,
     tailscale: {
       ip: ips.find((ip) => ip.includes(".")) ?? ips[0] ?? "",
       dns: node.DNSName.replace(/\.$/u, ""),
@@ -203,6 +205,16 @@ export const askT3 = (address: string, port: number, reachedAs: string) =>
     );
   });
 
+const REX_DEVICE = /-rex$/iu;
+
+const askRex = (seen: Seen) => {
+  const dns = seen.tailscale?.dns ?? "";
+
+  return REX_DEVICE.test(seen.name) && dns !== ""
+    ? rexAt(dns)
+    : Effect.succeed(null);
+};
+
 const probe = (seen: Seen, port: number, spokePort: number) =>
   Effect.gen(function* () {
     const { tailscale } = seen;
@@ -212,7 +224,7 @@ const probe = (seen: Seen, port: number, spokePort: number) =>
       return seen;
     }
 
-    const [t3, spoke] = yield* Effect.all(
+    const [t3, spoke, rex] = yield* Effect.all(
       [
         askT3(
           address,
@@ -220,13 +232,14 @@ const probe = (seen: Seen, port: number, spokePort: number) =>
           tailscale === null ? address : tailscale.dns || address
         ),
         askSpoke(seen, spokePort),
+        askRex(seen),
       ],
-      { concurrency: 2 }
+      { concurrency: 3 }
     );
 
     return Option.match(t3, {
-      onNone: () => ({ ...seen, spoke }) satisfies Seen,
-      onSome: (said) => ({ ...seen, spoke, ...said }) satisfies Seen,
+      onNone: () => ({ ...seen, spoke, rex }) satisfies Seen,
+      onSome: (said) => ({ ...seen, spoke, rex, ...said }) satisfies Seen,
     });
   });
 
@@ -303,6 +316,7 @@ export const takeSnapshot = ({
         t3: null,
         platform: null,
         spoke: null,
+        rex: null,
       },
     ]);
 

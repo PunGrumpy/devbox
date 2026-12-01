@@ -30,6 +30,7 @@ const sampleAt = (minute: number, state: MachineState) =>
         t3: null,
         vitals: null,
         spoke: null,
+        rex: null,
         state,
       },
     ],

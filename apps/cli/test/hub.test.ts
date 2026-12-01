@@ -314,6 +314,7 @@ const sample = (
             },
       vitals: null,
       spoke: null,
+      rex: null,
     })),
   }) satisfies Snapshot;
 
