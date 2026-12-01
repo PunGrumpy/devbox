@@ -56,6 +56,20 @@ describe("appsOf", () => {
     ]);
   });
 
+  test("agent-browser keeps no server, so it shows as installed, with its version", () => {
+    const [app] = appsOf({
+      ...base,
+      apps: [{ id: "agent-browser", running: false, version: "0.45.0" }],
+    });
+
+    expect(app).toMatchObject({
+      id: "agent-browser",
+      name: "agent-browser",
+      state: "installed",
+      version: "0.45.0",
+    });
+  });
+
   test("Rex says its sessions and links to its address", () => {
     const [app] = appsOf({
       ...base,

@@ -85,6 +85,15 @@ describe("the apps a spoke reports", () => {
     ]);
   });
 
+  test("agent-browser installed under <data> is reported with its version, and as not running, since it keeps no server", async () => {
+    const m = setUp();
+    put(path.join(dataOf(m), ".local/bin/agent-browser"));
+
+    expect(await appsOf(m)).toEqual([
+      { id: "agent-browser", version: "0.45.0", running: false },
+    ]);
+  });
+
   test("a machine with no app reports an empty list", async () => {
     expect(await appsOf(setUp())).toEqual([]);
   });
