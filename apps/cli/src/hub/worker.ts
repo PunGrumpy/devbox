@@ -26,6 +26,7 @@ interface Env {
   readonly HUB_STORE_KEY?: string;
   readonly DEVBOX_HUB_NOTIFY?: string;
   readonly DEVBOX_HUB_NOTIFY_SECRET?: string;
+  readonly DEVBOX_HUB_NOTIFY_REX?: string;
 }
 
 declare global {
@@ -106,7 +107,11 @@ const attachmentOf = (socket: WorkerSocket) =>
   Schema.decodeUnknownOption(Attachment)(socket.deserializeAttachment());
 
 const sent = async (env: Env, notices: readonly Notice[]) => {
-  const hooked = hookOf(env.DEVBOX_HUB_NOTIFY, env.DEVBOX_HUB_NOTIFY_SECRET);
+  const hooked = hookOf(
+    env.DEVBOX_HUB_NOTIFY,
+    env.DEVBOX_HUB_NOTIFY_SECRET,
+    env.DEVBOX_HUB_NOTIFY_REX
+  );
 
   if (Result.isFailure(hooked)) {
     console.warn(hooked.failure);

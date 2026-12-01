@@ -45,6 +45,8 @@ import type { HubRequest, Reply } from "./login.ts";
 import { origin, snapshotFlags, takeSnapshot } from "./machines.ts";
 import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
+import { nextPrograms } from "./programs.ts";
+import type { Programs } from "./programs.ts";
 import { restore, serialize } from "./saved.ts";
 import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
 import type { Machine, Snapshot } from "./snapshot.ts";
@@ -329,7 +331,8 @@ const webhook = Effect.gen(function* () {
 
   const hooked = hookOf(
     yield* setting("DEVBOX_HUB_NOTIFY"),
-    yield* setting("DEVBOX_HUB_NOTIFY_SECRET")
+    yield* setting("DEVBOX_HUB_NOTIFY_SECRET"),
+    yield* setting("DEVBOX_HUB_NOTIFY_REX")
   );
 
   if (Result.isSuccess(hooked)) {
@@ -381,6 +384,10 @@ export const hub = Command.make(
         Option.getOrUndefined(resumed)?.history;
 
       let watch: Watch | undefined = Option.getOrUndefined(resumed)?.watch;
+
+      let programs: Programs | undefined =
+        Option.getOrUndefined(resumed)?.programs;
+
       let newest: string | null = null;
       let sendFailed = false;
 
@@ -409,13 +416,16 @@ export const hub = Command.make(
           }
 
           const watched = nextWatch(watch, snapshot);
+          const told = nextPrograms(programs, snapshot);
+          const notices = [...watched.notices, ...told.notices];
 
           const saved = {
             history: nextHistory(history, snapshot),
             watch: watched.watch,
+            programs: told.programs,
           };
 
-          ({ history, watch } = saved);
+          ({ history, watch, programs } = saved);
           yield* store
             .put(
               "hub",
@@ -423,8 +433,8 @@ export const hub = Command.make(
             )
             .pipe(Effect.ignore);
 
-          if (Option.isSome(hook) && watched.notices.length > 0) {
-            yield* Effect.forkScoped(send(hook.value, watched.notices));
+          if (Option.isSome(hook) && notices.length > 0) {
+            yield* Effect.forkScoped(send(hook.value, notices));
           }
 
           return {

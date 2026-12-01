@@ -73,8 +73,8 @@ const WORK: Rex = {
       id: "session:1",
       label: "work",
       programs: [
-        { name: "zsh", status: null, app: null },
-        { name: "claude", status: "blocked", app: "claude" },
+        { block: "block:1", name: "zsh", status: null, app: null },
+        { block: "block:2", name: "claude", status: "blocked", app: "claude" },
       ],
     },
     { id: "session:2", label: "", programs: [] },
@@ -202,11 +202,12 @@ describe("reading a Rex server", () => {
     >().toEqualTypeOf<{ readonly event_scope: "session" }>();
   });
 
-  test("keeps only a program's file name, its status and its app, never its arguments, folder or message", async () => {
+  test("keeps only a program's block, file name, status and app, never its arguments, folder or message", async () => {
     const m = withRex({ [controlAt("edge-7-rex.tail1234.ts.net")]: work() });
     const rex = await reading(m, "edge-7-rex.tail1234.ts.net");
 
     expect(rex?.sessions[0]?.programs[1]).toEqual({
+      block: "block:2",
       name: "claude",
       status: "blocked",
       app: "claude",

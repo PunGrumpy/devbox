@@ -10,6 +10,7 @@ import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
 import { nextSampleAt, served, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
+import type { Rex } from "../src/hub/snapshot.ts";
 import { Down, FromSpoke } from "../src/hub/wire.ts";
 import type { Up } from "../src/hub/wire.ts";
 import { readJson } from "./support/json.ts";
@@ -60,6 +61,31 @@ const seeing = (online: boolean, at: number) =>
 
 const reported = (name: string, receivedAt = NOW, report = reportOf(name)) =>
   ({ name, latest: { report, receivedAt } }) satisfies Attachment;
+
+const minuteAt = (minute: number) => NOW + minute * MINUTE;
+
+const claudeIs = (status: "working" | "blocked", receivedAt: number) =>
+  ({
+    name: "edge-7",
+    latest: {
+      receivedAt,
+      report: { ...reportOf("edge-7"), rex: rexWith(status) },
+    },
+  }) satisfies Attachment;
+
+const rexWith = (status: "working" | "blocked") =>
+  ({
+    version: "0.1.0-preview.25",
+    startedAt: "2026-11-30T08:00:00.000Z",
+    sessions: [
+      {
+        id: "session:1",
+        label: null,
+        programs: [{ block: "block:2", name: "claude", app: "claude", status }],
+      },
+    ],
+    address: null,
+  }) satisfies Rex;
 
 const request = (
   method: string,
@@ -385,6 +411,28 @@ describe("the sample each minute", () => {
     expect(served(kv, [], NOW + 3 * MINUTE).history.states).toEqual({
       "edge-7": "1  1",
     });
+  });
+
+  test("a program that blocks is announced once, from what the hub kept between alarms", () => {
+    const kv = memoryKv();
+
+    expect(tick(kv, [claudeIs("working", minuteAt(0))], minuteAt(0))).toEqual(
+      []
+    );
+    expect(tick(kv, [claudeIs("blocked", minuteAt(1))], minuteAt(1))).toEqual([
+      {
+        kind: "program",
+        machine: "edge-7",
+        session: "session:1",
+        program: "claude",
+        to: "blocked",
+        at: "2026-11-30T12:01:30.000Z",
+        block: "block:2",
+      },
+    ]);
+    expect(tick(kv, [claudeIs("blocked", minuteAt(2))], minuteAt(2))).toEqual(
+      []
+    );
   });
 
   test("a peer that goes offline is announced once it holds for two samples", () => {
