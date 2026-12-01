@@ -670,7 +670,11 @@ const orcaIde: Tool = (m, args, _, __, command) => {
   }
 };
 
+const herdrTool: Tool = (_, args) =>
+  args[0] === "--version" ? ok("herdr 0.4.1\n") : undefined;
+
 const TOOLS = new Map<string, Tool>([
+  ["herdr", herdrTool],
   ["tar", tar],
   ["orca-ide", orcaIde],
   ["true", () => ok()],

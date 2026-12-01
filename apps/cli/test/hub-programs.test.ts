@@ -54,6 +54,7 @@ const snapshotOf = (minute: number, poll: Poll) =>
       vitals: null,
       spoke: null,
       rex: programs === null ? null : rexOf(programs),
+      apps: [],
     })),
   }) satisfies Snapshot;
 

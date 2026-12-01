@@ -4,6 +4,7 @@ import { Report } from "../hub/fleet.ts";
 import { askT3, linksOf, tailnet } from "../hub/machines.ts";
 import type { Seen } from "../hub/snapshot.ts";
 import { Host } from "../machine/host.ts";
+import { appsHere } from "./apps.ts";
 import { rexHere } from "./rex.ts";
 import type { SelfKind } from "./vitals.ts";
 
@@ -51,6 +52,7 @@ export const reportHere = (options: ReportOptions) =>
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
+    const apps = yield* appsHere(options.home, rex);
 
     const said = yield* askT3(
       options.t3Host,
@@ -62,6 +64,7 @@ export const reportHere = (options: ReportOptions) =>
       vitals,
       links,
       rex,
+      apps,
       name: host.hostname,
       kind: options.kind,
       trusts: options.trusts,

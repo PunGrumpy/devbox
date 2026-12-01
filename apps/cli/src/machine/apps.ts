@@ -2,27 +2,14 @@ import path from "node:path";
 
 import { Brand, Data, Effect, Option, Result, Schema } from "effect";
 
+import { APP_IDS, appName } from "./app-list.ts";
+import type { AppId } from "./app-list.ts";
 import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
 import type { Registry } from "./choice.ts";
 
-/** Programs a machine can run beside T3 Code. The order is the display order and the order of apps.json. */
-export const APPS = [
-  { id: "rex", name: "Rex Server" },
-  { id: "herdr", name: "herdr" },
-  { id: "orca", name: "Orca" },
-] as const;
-
-export type AppId = (typeof APPS)[number]["id"];
-
-export const isAppId = (word: string): word is AppId =>
-  APPS.some((app) => app.id === word);
-
-export const appName = (id: AppId) =>
-  APPS.find((app) => app.id === id)?.name ?? id;
-
 const REGISTRY: Registry<AppId> = {
   noun: "app",
-  ids: APPS.map((app) => app.id),
+  ids: APP_IDS,
   nameOf: appName,
   example: "rex,herdr",
 };
@@ -35,7 +22,7 @@ const AppIds = Brand.nominal<AppIds>();
 export const normalizeApps = (ids: Iterable<AppId>) => {
   const wanted = new Set(ids);
 
-  return AppIds(APPS.flatMap((app) => (wanted.has(app.id) ? [app.id] : [])));
+  return AppIds(APP_IDS.filter((id) => wanted.has(id)));
 };
 
 export type AppsFlag = Data.TaggedEnum<{

@@ -2,8 +2,9 @@ import { Effect } from "effect";
 import type { FileSystem } from "effect";
 
 import { Output } from "../output.ts";
-import { appName } from "./apps.ts";
-import type { AppFailed, AppId, AppIds } from "./apps.ts";
+import { appName } from "./app-list.ts";
+import type { AppId } from "./app-list.ts";
+import type { AppFailed, AppIds } from "./apps.ts";
 import { ensureHerdr, herdrBin } from "./herdr.ts";
 import type { Host } from "./host.ts";
 import { ensureOrca, orcaBin, orcaDir } from "./orca.ts";

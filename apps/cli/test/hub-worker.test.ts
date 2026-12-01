@@ -351,6 +351,7 @@ describe("the machines the page reads", () => {
           vitals: VITALS,
           spoke: null,
           rex: null,
+          apps: [],
           tunnel: null,
         },
       ],

@@ -21,7 +21,7 @@ export const rexDevice = (name: string) =>
 export const rexKeyFile = (home: string) =>
   path.join(home, ".config", "devbox", "rex-tailscale-key");
 
-const userBin = (home: string) => path.join(home, ".local", "bin", "rex");
+export const rexBin = (home: string) => path.join(home, ".local", "bin", "rex");
 
 export const rexDropInPath = (home: string) =>
   path.join(home, ".config", "systemd", "user", "rex.service.d", "devbox.conf");
@@ -137,8 +137,8 @@ export const ensureRex = (name: string, home: string) =>
         return Option.some("rex");
       }
 
-      return (yield* exists(userBin(home)))
-        ? Option.some(userBin(home))
+      return (yield* exists(rexBin(home)))
+        ? Option.some(rexBin(home))
         : Option.none<string>();
     });
 
@@ -153,12 +153,12 @@ export const ensureRex = (name: string, home: string) =>
       });
       found = yield* locate;
       changes += 1;
-      yield* out.check(true, `installed Rex in ${path.dirname(userBin(home))}`);
+      yield* out.check(true, `installed Rex in ${path.dirname(rexBin(home))}`);
     }
 
     if (Option.isNone(found)) {
       return yield* new RexFailed({
-        message: `Rex's installer ran, and there is no rex on PATH or in ${userBin(home)}`,
+        message: `Rex's installer ran, and there is no rex on PATH or in ${rexBin(home)}`,
       });
     }
 

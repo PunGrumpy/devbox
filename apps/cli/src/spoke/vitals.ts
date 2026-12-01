@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { APP_IDS } from "../machine/app-list.ts";
+
 export interface Vitals {
   /** The one minute load average divided by the number of cores. */
   readonly load: number;
@@ -78,11 +80,21 @@ export const Rex = Schema.Struct({
 
 export type Rex = typeof Rex.Type;
 
+/** An app installed beside T3 Code. herdr has no server, so it never runs. */
+export const AppStatus = Schema.Struct({
+  id: Schema.Literals(APP_IDS),
+  version: Schema.NullOr(Schema.String),
+  running: Schema.Boolean,
+});
+
+export type AppStatus = typeof AppStatus.Type;
+
 export const SpokeFields = Schema.Struct({
   kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
   vitals: Schema.Struct({ load: NonNegative, memory: Used, disk: Used }),
   trusts: Schema.Array(Schema.String),
   rex: Schema.optional(Schema.NullOr(Rex)),
+  apps: Schema.optional(Schema.Array(AppStatus)),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

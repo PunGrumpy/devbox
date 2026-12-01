@@ -78,6 +78,7 @@ const reported = (report: Report) =>
       vitals: report.vitals,
       trusts: report.trusts,
       rex: report.rex,
+      apps: report.apps,
     },
     rex: null,
   }) satisfies Seen;
