@@ -376,6 +376,12 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const run = runOf(sheet, hubKey, enroll);
   const problems = run.kind === "fix" ? run.problems : {};
 
+  useEffect(() => {
+    if (sheet.minted !== null) {
+      copyRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [sheet.minted]);
+
   const ids = {
     hub: `${base}-hub`,
     host: `${base}-host`,
@@ -492,6 +498,7 @@ export const AddMachine = (props: AddMachineProps) => {
         className={`${PILL} press ml-auto cursor-pointer`}
         onClick={() => {
           dialog.current?.showModal();
+          dialog.current?.querySelector("input")?.focus();
         }}
         type="button"
       >

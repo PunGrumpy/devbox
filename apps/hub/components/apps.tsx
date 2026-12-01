@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "react";
 
-import { Badge, PANEL } from "@/components/frame";
+import { PANEL } from "@/components/frame";
 import { appsOf } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
@@ -70,9 +70,7 @@ const AppRow = ({ app, children }: PropsWithChildren<{ app: AppView }>) => (
             .join(", ")}
         </div>
       </div>
-      {app.url === null ? (
-        <Badge>{STATE_LABEL[app.state]}</Badge>
-      ) : (
+      {app.url === null ? null : (
         <a
           className="press bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"
           href={app.url}
