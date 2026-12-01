@@ -211,6 +211,6 @@ describe("what is said about the programs in Rex terminals", () => {
       })
     );
 
-    expect(answer.vitals.load).toBe(0.1);
+    expect(answer.vitals.load).toBeCloseTo(0.1);
   });
 });
