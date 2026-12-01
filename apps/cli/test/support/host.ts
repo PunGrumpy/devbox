@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   writeFileSync,
@@ -44,6 +45,20 @@ export interface FakeSocket {
   readonly end: (end: Ended) => void;
 }
 
+export interface FakeRexServer {
+  tailscale: "disabled" | "needs_login" | "running";
+  hostname: string;
+}
+
+export interface FakeRex {
+  installed: "package" | "user" | null;
+  server: FakeRexServer | null;
+  enrolled: boolean;
+  starts: number;
+}
+
+export const REX_LOGIN = "https://login.tailscale.com/a/made-up-link";
+
 export interface FakeMachine {
   base: string;
   home: string;
@@ -79,6 +94,7 @@ export interface FakeMachine {
   /** Plays the hub when a socket is dialed. By default nothing answers, and nothing ends. */
   onDial: (socket: FakeSocket) => void;
   platform: string;
+  rex: FakeRex;
   vitals: Vitals;
   /** The directories vitals were asked for. */
   vitalsAsked: string[];
@@ -120,8 +136,14 @@ type Tool = (
   command: string
 ) => Ran | undefined;
 
+const REX_SCRIPT = "#!/bin/sh\n# installs Rex from pkgs.superlogical.com\n";
+
 const curl: Tool = (_, args) => {
   const url = args.at(-1);
+
+  if (url === "https://pkgs.superlogical.com/rex/install.sh") {
+    return ok(REX_SCRIPT);
+  }
 
   const agent = AGENTS.find(
     (a) => a.install._tag === "Script" && a.install.url === url
@@ -236,6 +258,10 @@ const systemctl: Tool = (m, args) => {
     return m.userBus ? ok("PATH=/usr/bin\n") : fail(1);
   }
 
+  if (verb === "cat") {
+    return rexCat(m);
+  }
+
   const key = `${scope}:${unit}`;
   const state = m.units.get(key) ?? { active: false, enabled: false };
 
@@ -346,6 +372,203 @@ const t3: Tool = (m, args, _, __, command) => {
   return ok(`Service installed · t3@${version}\n`);
 };
 
+const rexUnit = (bin: string) =>
+  [
+    "[Unit]",
+    "Description=Rex Personal Server",
+    "[Service]",
+    "Type=notify",
+    "# To change the server's options, clear ExecStart and set it again:",
+    "#   ExecStart=/usr/bin/rex server run --log-format text --block-dir %h/rex-blocks",
+    "Environment=GODEBUG=",
+    `ExecStart=${bin} server run --log-format text`,
+    "Restart=on-failure",
+    "",
+  ].join("\n");
+
+const rexUserUnit = (m: Machine) =>
+  path.join(m.home, ".config/systemd/user/rex.service");
+
+const rexBaseUnit = (m: Machine) => {
+  if (m.rex.installed === "package") {
+    return [
+      {
+        file: "/usr/lib/systemd/user/rex.service",
+        text: rexUnit("/usr/bin/rex"),
+      },
+    ];
+  }
+
+  if (existsSync(rexUserUnit(m))) {
+    return [
+      { file: rexUserUnit(m), text: readFileSync(rexUserUnit(m), "utf-8") },
+    ];
+  }
+
+  return [];
+};
+
+const rexUnitFiles = (m: Machine) => {
+  const unit = rexBaseUnit(m);
+  const dir = `${rexUserUnit(m)}.d`;
+
+  const dropIns = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((name) => name.endsWith(".conf"))
+        .toSorted()
+        .map((name) => ({
+          file: path.join(dir, name),
+          text: readFileSync(path.join(dir, name), "utf-8"),
+        }))
+    : [];
+
+  return unit.length === 0 ? [] : [...unit, ...dropIns];
+};
+
+const rexCat = (m: Machine) => {
+  const files = rexUnitFiles(m);
+
+  return files.length === 0
+    ? fail(1, "No files found for rex.service.")
+    : ok(files.map(({ file, text }) => `# ${file}\n${text}\n`).join("\n"));
+};
+
+const rexCommand = (m: Machine) =>
+  (
+    rexUnitFiles(m)
+      .flatMap(({ text }) => text.split("\n"))
+      .findLast((line) => line.startsWith("ExecStart=")) ?? ""
+  )
+    .slice("ExecStart=".length)
+    .split(" ");
+
+const tailscaleAtStart = (m: Machine, argv: readonly string[]) => {
+  if (!argv.includes("--tailscale")) {
+    return "disabled";
+  }
+
+  return m.rex.enrolled ? "running" : "needs_login";
+};
+
+const rexServer = (m: Machine) => {
+  if (
+    m.rex.server === null &&
+    m.units.get("user:rex.socket")?.active === true
+  ) {
+    const argv = rexCommand(m);
+    const named = argv.indexOf("--tailscale-hostname");
+
+    m.rex.starts += 1;
+    m.rex.server = {
+      tailscale: tailscaleAtStart(m, argv),
+      hostname: named === -1 ? "rex" : (argv[named + 1] ?? ""),
+    };
+    m.units.set("user:rex.service", { active: true, enabled: false });
+  }
+
+  return m.rex.server;
+};
+
+interface RexTailscaleStatus {
+  state: FakeRexServer["tailscale"];
+  allow_tailnet_members: boolean;
+  auth_url?: string;
+  dns_name?: string;
+  https?: { state: string; url: string };
+}
+
+const rexStatus = (server: FakeRexServer) => {
+  const tailscale: RexTailscaleStatus = {
+    state: server.tailscale,
+    allow_tailnet_members: false,
+  };
+
+  if (server.tailscale === "needs_login") {
+    tailscale.auth_url = REX_LOGIN;
+  }
+
+  if (server.tailscale === "running") {
+    tailscale.dns_name = `${server.hostname}.tail1234.ts.net`;
+    tailscale.https = {
+      state: "available",
+      url: `https://${server.hostname}.tail1234.ts.net`,
+    };
+  }
+
+  return JSON.stringify({
+    pid: 4242,
+    exit_empty: false,
+    session_count: 1,
+    tailscale,
+  });
+};
+
+const rexServerInstall = (m: Machine, bin: string) => {
+  if (m.rex.installed === "user") {
+    mkdirSync(path.dirname(rexUserUnit(m)), { recursive: true });
+    writeFileSync(rexUserUnit(m), rexUnit(bin));
+  }
+
+  m.units.set("user:rex.socket", { active: true, enabled: true });
+  m.linger = true;
+
+  return ok(`systemctl --user enable --now rex.socket\n`);
+};
+
+const rex: Tool = (m, args, stdin, _, command) => {
+  const [noun, verb, ...rest] = args;
+
+  if (noun !== "server") {
+    return;
+  }
+
+  if (verb === "install") {
+    return rexServerInstall(m, command);
+  }
+
+  const server = rexServer(m);
+
+  if (verb === "status") {
+    return server === null
+      ? fail(1, "Error: rex server is not running\n")
+      : ok(`${rexStatus(server)}\n`);
+  }
+
+  if (verb === "tailscale" && rest[0] === "on" && server !== null) {
+    const key = rest[rest.indexOf("--auth-key-file") + 1];
+    const hostname = rest[rest.indexOf("--hostname") + 1];
+
+    if (server.tailscale !== "disabled") {
+      return ok();
+    }
+
+    if (
+      rest.includes("--auth-key-file") &&
+      key !== undefined &&
+      (key === "-" ? stdin !== undefined : existsSync(key))
+    ) {
+      m.rex.enrolled = true;
+    }
+
+    server.tailscale = m.rex.enrolled ? "running" : "needs_login";
+    server.hostname = hostname ?? server.hostname;
+
+    return ok();
+  }
+};
+
+const sh: Tool = (m, args, stdin) => {
+  if (stdin !== REX_SCRIPT || !args.includes("--user")) {
+    return fail(1, "fake host: sh");
+  }
+
+  const bin = path.join(m.home, ".local", "bin", "rex");
+  writeBin(path.dirname(bin), "rex");
+  m.rex.installed = "user";
+
+  return m.userBus ? rexServerInstall(m, bin) : ok();
+};
+
 const loginctl: Tool = (m, args) => {
   if (args[0] === "show-user") {
     return ok(`Linger=${m.linger ? "yes" : "no"}\n`);
@@ -368,6 +591,8 @@ const TOOLS = new Map<string, Tool>([
   ["systemctl", systemctl],
   ["loginctl", loginctl],
   ["t3", t3],
+  ["rex", rex],
+  ["sh", sh],
 ]);
 
 const fakeSocket = (
@@ -430,6 +655,12 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     sockets: [],
     onDial: constUndefined,
     platform: "linux",
+    rex: {
+      installed: null,
+      server: null,
+      enrolled: false,
+      starts: 0,
+    },
     vitals: {
       load: 0.25,
       memory: { used: 2_000_000_000, total: 8_000_000_000 },

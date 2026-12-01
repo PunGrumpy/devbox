@@ -36,6 +36,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, memory and disk. |
 | `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
+| `--rex` | off | Also installs [Rex Server](#rex-server) and keeps it on the tailnet as `<name>-rex`. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. A user unit without `--public-url` is T3's own `t3code.service`. |
 | `--agents` | ask once | The agent CLIs to install: `pick`, `none`, or a list like `claude,codex`. Saved in `<data>`, so later runs ask nothing. |
 | `--no-setup` | setup runs | Skips the slow setup that runs after T3 starts. |
@@ -120,6 +121,25 @@ devbox up --host "$(tailscale ip -4)"
 ```
 
 `devbox up` and `devbox serve` pass `--host` to `t3 serve`. `devbox up` also probes that address, not `127.0.0.1`, to see whether T3 answers, and a changed `--host` restarts `devbox serve`. Under [T3's own service](#t3s-own-service) `--host` sets only where the hub and spoke listen; run `t3 up --lan` for T3 to listen beyond loopback. `--host 0.0.0.0` or `::` listens on every interface. Run `devbox up` after Tailscale is up, because T3 cannot bind an address the machine does not have yet.
+
+### Rex Server
+
+```sh
+devbox up --rex
+```
+
+`devbox up --rex` sets up [Rex](https://docs.superlogical.com/rex/docs/linux/installation) as a personal server that joins the tailnet as its own device, `<name>-rex`, using the first label of `--name`. The hub folds that device into the machine. It runs only Rex's own commands, in this order, and skips each step that is already done:
+
+1. Without `rex` on `PATH` or in `~/.local/bin`, it runs Rex's install script with `--user`, which puts `rex` in `~/.local/bin` and needs no sudo.
+2. Without `rex.socket` or `rex.service` enabled, it runs `rex server install`, which starts the server at boot.
+3. It runs `rex server tailscale on --hostname <name>-rex`, which turns Tailscale on in the running server without a restart.
+4. Rex takes no server flags from `rex server install` on Linux, so to keep Tailscale on after a restart it writes `~/.config/systemd/user/rex.service.d/devbox.conf`. That file runs the command line from Rex's own unit with `--tailscale --tailscale-hostname <name>-rex` added. Rex upgrades its unit and leaves this file alone. When a drop-in of your own sets `ExecStart`, devbox leaves it and prints what to add.
+
+When the server already runs with Tailscale on, `devbox up --rex` only asks `rex server status` and changes nothing. It never restarts Rex, because a restart ends every session.
+
+The first time, Rex needs to sign in to Tailscale. To sign in without a browser, put a one-time auth key in `~/.config/devbox/rex-tailscale-key` before the first run. devbox passes its path to Rex and never reads it. Without a key, `devbox up` prints the sign-in link that `rex server status` gives. Your tailnet needs MagicDNS and HTTPS certificates turned on.
+
+Rex on Linux needs a systemd user manager. On macOS, or a machine where `systemctl --user` does not answer, `devbox up --rex` prints why it skipped Rex and goes on.
 
 ### Reach T3 without Tailscale
 
