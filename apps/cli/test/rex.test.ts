@@ -90,7 +90,7 @@ const reading = async (m: FakeMachine, dns: string) => {
 
 const withRex = (rex: Record<string, FakeRex>) => {
   const m = makeMachine();
-  m.rex = new Map(Object.entries(rex));
+  m.rexServers = new Map(Object.entries(rex));
 
   return m;
 };

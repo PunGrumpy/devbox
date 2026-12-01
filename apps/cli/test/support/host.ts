@@ -25,7 +25,7 @@ import type {
 import type { Vitals } from "../../src/spoke/vitals.ts";
 import { readJson } from "./json.ts";
 import { playRex } from "./rex.ts";
-import type { FakeRex } from "./rex.ts";
+import type { FakeRex as FakeRexApi } from "./rex.ts";
 
 export interface Posted {
   readonly url: string;
@@ -96,7 +96,7 @@ export interface FakeMachine {
   sockets: FakeSocket[];
   /** Plays the hub when a socket is dialed. By default nothing answers, and nothing ends. */
   onDial: (socket: FakeSocket) => void;
-  rex: Map<string, FakeRex>;
+  rexServers: Map<string, FakeRexApi>;
   platform: string;
   rex: FakeRex;
   vitals: Vitals;
@@ -659,7 +659,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     requests: [],
     sockets: [],
     onDial: constUndefined,
-    rex: new Map(),
+    rexServers: new Map(),
     platform: "linux",
     rex: {
       installed: null,
@@ -810,10 +810,10 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
       Effect.sync(() => {
         const socket = fakeSocket(url, headers, listener);
         machine.sockets.push(socket);
-        const rex = machine.rex.get(url);
+        const server = machine.rexServers.get(url);
 
-        if (rex !== undefined) {
-          playRex(rex, socket, protocol);
+        if (server !== undefined) {
+          playRex(server, socket, protocol);
         } else if (url.endsWith("/api/control")) {
           socket.end({ kind: "unreachable" });
         } else {
