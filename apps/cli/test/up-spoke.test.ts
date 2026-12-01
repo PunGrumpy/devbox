@@ -75,6 +75,7 @@ describe("devbox up --spoke", () => {
       `ExecStart=${SELF.join(" ")} spoke --host 127.0.0.1 --port 3782\n`
     );
     expect(unit).toContain("KillMode=process\n");
+    expect(unit).toContain("SuccessExitStatus=130\n");
     expect(unit).toContain("Restart=always");
     expect(m.units.get("user:devbox-spoke.service")).toEqual({
       active: true,

@@ -63,6 +63,7 @@ describe("devbox up --hub", () => {
     expect(unit).toContain(
       `EnvironmentFile=-${m.home}/.config/devbox/hub/env\n`
     );
+    expect(unit).toContain("SuccessExitStatus=130\n");
     expect(unit).toContain("Restart=always");
     expect(m.units.get("user:devbox-hub.service")).toEqual({
       active: true,
