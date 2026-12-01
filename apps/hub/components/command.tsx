@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, Ref } from "react";
 
 import { useCopied } from "@/components/copy";
 import { CopyIcon } from "@/components/icons";
@@ -28,11 +28,12 @@ const fitOf = (code: HTMLElement) =>
   }) satisfies Fit;
 
 interface CommandProps {
+  copyRef?: Ref<HTMLButtonElement>;
   selected: number;
   texts: readonly string[];
 }
 
-const Command = ({ selected, texts }: CommandProps) => {
+export const Command = ({ copyRef, selected, texts }: CommandProps) => {
   const text = texts[selected] ?? "";
   const { copied, copy } = useCopied(text);
   const overlay = useRef<HTMLSpanElement>(null);
@@ -100,6 +101,7 @@ const Command = ({ selected, texts }: CommandProps) => {
           onClick={() => {
             void handleCopy();
           }}
+          ref={copyRef}
           type="button"
         >
           <CopyIcon className="size-4" copied={copied} />

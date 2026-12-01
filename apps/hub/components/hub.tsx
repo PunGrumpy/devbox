@@ -8,8 +8,8 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { PILL } from "@/components/frame";
-import { HubLogo, PlusIcon } from "@/components/icons";
+import { AddMachine } from "@/components/add-machine";
+import { HubLogo } from "@/components/icons";
 import { LoginGate } from "@/components/login";
 import { MachineView } from "@/components/machine-view";
 import type { Day } from "@/components/machines";
@@ -273,12 +273,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
       return (
         <>
           <h1 className="text-title mb-2">Settings</h1>
-          <Settings
-            cloudflare={snapshot.cloudflare}
-            enroll={snapshot.enroll}
-            hubKey={snapshot.key}
-            machines={machines}
-          />
+          <Settings cloudflare={snapshot.cloudflare} />
         </>
       );
     }
@@ -330,10 +325,11 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
       <main className="edge squircle rounded-panel side:m-2 side:ml-0 mx-2 mb-2 min-w-0">
         <div className="border-rule-half text-soft side:px-6 flex h-13 items-center gap-2 border-b px-4 text-sm">
           <Crumb route={route} viewing={viewing?.name ?? null} />
-          <a className={`${PILL} ml-auto`} href={hrefOf({ kind: "settings" })}>
-            <PlusIcon />
-            Add a machine
-          </a>
+          <AddMachine
+            enroll={snapshot.enroll}
+            hubKey={snapshot.key}
+            machines={machines}
+          />
         </div>
         <div className="side:px-6 side:pt-7 side:pb-8 flex flex-col gap-4 px-4 py-5">
           {page()}

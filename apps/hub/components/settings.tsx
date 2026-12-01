@@ -3,24 +3,14 @@
 import { useId, useRef, useState } from "react";
 
 import { ActionConfirm } from "@/components/actions";
-import { CommandTabs } from "@/components/command";
 import {
   connectedSentence,
   HUB_ACTIONS,
-  joinCommand,
   requestAction,
   requestConnect,
-  requestEnroll,
-  spokeCommand,
-  withoutSpoke,
 } from "@/lib/actions";
-import type {
-  ActionOutcome,
-  ConnectRequest,
-  EnrollOutcome,
-  Named,
-} from "@/lib/actions";
-import type { Cloudflare, Machine } from "@/lib/machines";
+import type { ActionOutcome, ConnectRequest, Named } from "@/lib/actions";
+import type { Cloudflare } from "@/lib/machines";
 import { markSignedOut, refresh } from "@/lib/store";
 
 interface Notice {
@@ -312,186 +302,8 @@ const CloudflareSettings = ({
   );
 };
 
-interface JoinMachineProps {
-  hubKey: string;
-  machines: readonly Machine[];
-}
-
-const untilTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-const JoinMachine = ({ hubKey, machines }: JoinMachineProps) => {
-  const inputId = useId();
-  const input = useRef<HTMLInputElement>(null);
-
-  const [name, setName] = useState(() => withoutSpoke(machines)[0]?.name ?? "");
-
-  const [hubUrl, setHubUrl] = useState("");
-  const [phase, setPhase] = useState<"idle" | "sending">("idle");
-  const [made, setMade] = useState<EnrollOutcome | null>(null);
-
-  const handleSubmit = async () => {
-    const wanted = name.trim();
-
-    if (wanted === "") {
-      input.current?.focus();
-
-      return;
-    }
-
-    setPhase("sending");
-    setHubUrl(window.location.origin);
-
-    const outcome = await requestEnroll(wanted);
-
-    setPhase("idle");
-
-    if (!outcome.ok && outcome.signedOut) {
-      markSignedOut();
-
-      return;
-    }
-
-    setMade(outcome);
-  };
-
-  const sending = phase === "sending";
-
-  return (
-    <>
-      <p className="text-soft mt-4">
-        Name the machine, then run the command on it. The command holds a code
-        that works once, for ten minutes.
-      </p>
-      <form
-        className="mt-4 flex items-center gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void handleSubmit();
-        }}
-      >
-        <label className="sr-only" htmlFor={inputId}>
-          Machine name
-        </label>
-        <input
-          autoComplete="off"
-          className={`${FIELD} placeholder:text-muted caret-accent font-mono`}
-          id={inputId}
-          onChange={(event) => {
-            setName(event.target.value);
-          }}
-          placeholder="Machine name"
-          readOnly={sending}
-          ref={input}
-          spellCheck={false}
-          value={name}
-        />
-        <button
-          className="bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 transition-opacity duration-100 hover:opacity-80 disabled:cursor-default disabled:opacity-40"
-          disabled={sending || name.trim() === ""}
-          type="submit"
-        >
-          {sending ? "Making…" : "Make a command"}
-        </button>
-      </form>
-      {made?.ok === false ? (
-        <p aria-live="polite" className="text-nav text-ink mt-4" role="alert">
-          {made.message}
-        </p>
-      ) : null}
-      {made?.ok === true ? (
-        <CommandTabs
-          items={[
-            {
-              label: made.name,
-              lead: `Run this on ${made.name}, with the flags you set it up with. The code works until ${untilTime(made.expiresAt)}.`,
-              text: joinCommand(hubKey, hubUrl, made.code),
-            },
-          ]}
-          key={made.code}
-        />
-      ) : null}
-    </>
-  );
-};
-
-interface AddMachineProps {
-  enroll: boolean;
-  hubKey: string | null;
-  machines: readonly Machine[];
-}
-
-const AddMachine = ({ enroll, hubKey, machines }: AddMachineProps) => {
-  const waiting = withoutSpoke(machines);
-
-  if (enroll) {
-    return (
-      <>
-        <h2 className="text-heading pt-10 first:pt-0" id="add-a-machine">
-          Add a machine
-        </h2>
-        {hubKey === null || hubKey === "" ? (
-          <p className="text-soft mt-4">
-            Set the HUB_KEY secret on the Worker to see the command that adds a
-            machine.
-          </p>
-        ) : (
-          <JoinMachine hubKey={hubKey} machines={machines} />
-        )}
-      </>
-    );
-  }
-
-  return (
-    <>
-      <h2 className="text-heading pt-10 first:pt-0" id="add-a-machine">
-        Add a machine
-      </h2>
-      {waiting.length === 0 ? (
-        <p className="text-soft mt-4">
-          Every machine online on the tailnet has a devbox spoke.
-        </p>
-      ) : null}
-      {waiting.length > 0 && (hubKey === null || hubKey === "") ? (
-        <p className="text-soft mt-4">
-          This hub does not say its key. Update devbox on the hub machine to see
-          the command that adds a machine.
-        </p>
-      ) : null}
-      {waiting.length === 0 || hubKey === null || hubKey === "" ? null : (
-        <>
-          <p className="text-soft mt-4">
-            A machine without a devbox spoke shows no vitals, and the hub cannot
-            update, pair or publish it.
-          </p>
-          <CommandTabs
-            items={waiting.map(({ ip, name }) => ({
-              label: name,
-              lead: `Run this on ${name}, with the flags you set it up with.`,
-              text: spokeCommand(ip, hubKey),
-            }))}
-          />
-        </>
-      )}
-    </>
-  );
-};
-
-interface SettingsProps {
-  cloudflare: Cloudflare | null;
-  enroll: boolean;
-  hubKey: string | null;
-  machines: readonly Machine[];
-}
-
-export const Settings = ({
-  cloudflare,
-  enroll,
-  hubKey,
-  machines,
-}: SettingsProps) => (
+export const Settings = ({ cloudflare }: { cloudflare: Cloudflare | null }) => (
   <div className="max-w-(--measure)">
-    <AddMachine enroll={enroll} hubKey={hubKey} machines={machines} />
     <CloudflareSettings cloudflare={cloudflare} />
   </div>
 );

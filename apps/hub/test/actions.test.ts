@@ -8,13 +8,11 @@ import {
   describeActionReply,
   eligibleActions,
   HUB_ACTIONS,
-  joinCommand,
   needsUpdate,
   PAIR_TTL_MS,
   requestAction,
   requestConnect,
   requestEnroll,
-  spokeCommand,
   trustCommand,
   tunnelHostname,
   withoutSpoke,
@@ -618,7 +616,7 @@ const ZONES = [
 
 const madeUpToken = () => ["made", "up", "cloudflare", "token", "42"].join("-");
 
-describe("spokeCommand and withoutSpoke", () => {
+describe("withoutSpoke", () => {
   const tailnet = {
     dns: "edge-7.example.com",
     ip: "tailscale-ip-21",
@@ -626,12 +624,6 @@ describe("spokeCommand and withoutSpoke", () => {
     online: true,
     os: "linux",
   };
-
-  test("the command listens on the machine's Tailscale address and trusts the hub's key", () => {
-    expect(spokeCommand("tailscale-ip-21", "-pub-key-123")).toBe(
-      "devbox up --host tailscale-ip-21 --spoke --trust=-pub-key-123"
-    );
-  });
 
   test("lists machines online on the tailnet with no spoke, and no other", () => {
     expect(
@@ -869,13 +861,7 @@ describe("requestConnect and the disconnect request", () => {
 
 const CODE = "made-up-join-code";
 
-describe("joinCommand and requestEnroll", () => {
-  test("the command trusts the hub's key, names this hub and carries the code", () => {
-    expect(joinCommand("-pub-key-123", "https://hub.example.com", CODE)).toBe(
-      `devbox up --spoke --trust=-pub-key-123 --hub-url https://hub.example.com --join ${CODE}`
-    );
-  });
-
+describe("requestEnroll", () => {
   test("asks POST /api/enroll for the name and gives the code and its expiry", async () => {
     const expiresAt = "2026-11-30T12:10:30.000Z";
 

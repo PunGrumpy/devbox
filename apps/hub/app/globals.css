@@ -8,6 +8,12 @@
   }
 }
 
+@theme static {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
 @theme inline {
   --font-sans:
     "Suisse Intl", var(--font-geist-sans), -apple-system, BlinkMacSystemFont,
@@ -334,6 +340,61 @@
       inset 0 0 5px color-mix(in srgb, var(--sheen) 22%, transparent),
       inset 0 3px 4px -2px color-mix(in srgb, var(--sheen) 20%, transparent);
     mask-repeat: no-repeat;
+  }
+
+  .press {
+    transition:
+      transform 160ms var(--ease-out),
+      color 100ms,
+      background-color 100ms,
+      opacity 100ms;
+
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+  }
+
+  .sheet {
+    inset-block: 0;
+    inset-inline: auto 0;
+    width: min(34rem, calc(100vw - 1rem));
+    max-width: none;
+    height: calc(100dvh - 1rem);
+    max-height: none;
+    margin: 0.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: var(--shadow-search);
+    translate: calc(100% + 1rem);
+    transition:
+      translate 300ms var(--ease-drawer),
+      overlay 300ms allow-discrete,
+      display 300ms allow-discrete;
+
+    &[open] {
+      translate: none;
+
+      @starting-style {
+        translate: calc(100% + 1rem);
+      }
+    }
+
+    &::backdrop {
+      background: var(--backdrop);
+      opacity: 0;
+      transition:
+        opacity 300ms var(--ease-drawer),
+        overlay 300ms allow-discrete,
+        display 300ms allow-discrete;
+    }
+
+    &[open]::backdrop {
+      opacity: 1;
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
   }
 
   .menu {
