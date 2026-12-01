@@ -2,17 +2,13 @@
 
 import { useEffect, useState } from "react";
 
-import { HubLogo } from "@/components/icons";
 import { MenuSearch } from "@/components/search";
-import { Nav } from "@/components/sidebar";
-import type { NavProps } from "@/components/sidebar";
+import { Brand, Nav } from "@/components/sidebar";
+import type { FootProps, NavProps } from "@/components/sidebar";
 
-interface MenuProps extends NavProps {
+interface MenuProps extends NavProps, Omit<FootProps, "failing"> {
   now: number;
   onJump: (name: string) => void;
-  onRefresh: () => void;
-  onSignOut: () => void;
-  status: string;
 }
 
 export const Menu = ({
@@ -41,13 +37,13 @@ export const Menu = ({
 
   return (
     <>
-      <header className="side:hidden flex h-12 items-center justify-between">
-        <HubLogo className="size-12" />
+      <header className="side:hidden flex items-center justify-between p-4">
+        <Brand />
         <button
           aria-controls="menu"
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}
-          className="menu-toggle bg-paper fixed top-9 right-[max(1rem,calc(50%-var(--measure)/2+1rem))] z-50 flex size-10 cursor-pointer items-center justify-center rounded-full"
+          className="menu-toggle bg-paper fixed top-3.5 right-2 z-50 flex size-10 cursor-pointer items-center justify-center rounded-full"
           onClick={() => {
             setOpen(!open);
           }}
@@ -74,7 +70,9 @@ export const Menu = ({
         id="menu"
         inert={!open}
       >
-        <HubLogo className="absolute top-8 left-[max(1.5rem,calc(50%-var(--measure)/2+1.5rem))] size-12" />
+        <div className="absolute top-4 left-4">
+          <Brand />
+        </div>
         <div className="menu-scroll absolute inset-0 overflow-y-auto overscroll-contain">
           <div className="mx-auto max-w-[38rem] px-6 pt-[6.75rem] pb-16">
             <MenuSearch
@@ -85,17 +83,13 @@ export const Menu = ({
                 onJump(name);
               }}
             >
-              <nav
-                aria-label="Machines"
-                className="text-menu flex flex-col gap-9"
-              >
-                <Nav
-                  {...nav}
-                  onNavigate={() => {
-                    setOpen(false);
-                  }}
-                />
-              </nav>
+              <Nav
+                {...nav}
+                onNavigate={() => {
+                  setOpen(false);
+                }}
+                size="menu"
+              />
               <div className="flex flex-col items-start gap-3 pt-8">
                 <button
                   className="text-menu text-soft hover:text-ink cursor-pointer text-left tabular-nums transition-[color] duration-100"

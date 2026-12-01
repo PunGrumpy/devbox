@@ -1,0 +1,199 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import type { ComponentProps } from "react";
+
+import { LineChart, Legend, StepChart } from "@/components/chart";
+import type { Band } from "@/components/chart";
+import { CommandTabs } from "@/components/command";
+import { PageHead, Panel, PILL, Tiles } from "@/components/frame";
+import { ClockIcon, RefreshIcon } from "@/components/icons";
+import { MachinesPanel } from "@/components/machines";
+import { niceMax } from "@/lib/chart";
+import type { Series } from "@/lib/chart";
+import type { latencyBands } from "@/lib/latency";
+import type { MachineState } from "@/lib/machines";
+import { STATE_LABEL } from "@/lib/machines";
+import { subscribe } from "@/lib/store";
+
+type MachinesPanelProps = ComponentProps<typeof MachinesPanel>;
+
+export const Refresh = ({ onRefresh }: { onRefresh: () => void }) => (
+  <button
+    className={`${PILL} cursor-pointer`}
+    onClick={onRefresh}
+    type="button"
+  >
+    <RefreshIcon />
+    Refresh
+  </button>
+);
+
+export const Note = ({ children }: { children: string }) => (
+  <p className="border-rule rounded-panel text-nav text-soft border p-4">
+    {children}
+  </p>
+);
+
+const bandsOf = (bands: ReturnType<typeof latencyBands>) =>
+  [
+    { className: "stroke-soft", name: "p50", values: bands.p50 },
+    { className: "stroke-code-property", name: "p95", values: bands.p95 },
+    { className: "stroke-accent", name: "p99", values: bands.p99 },
+  ] satisfies Band[];
+
+const highest = (values: Series) =>
+  Math.max(0, ...values.filter((value) => value !== null));
+
+export const LatencyPanel = ({
+  bands,
+}: {
+  bands: ReturnType<typeof latencyBands>;
+}) => {
+  const lines = bandsOf(bands);
+  const max = niceMax(highest(bands.p99));
+
+  return (
+    <Panel
+      aside={<Legend bands={lines.toReversed()} />}
+      title="Latency to T3 Code"
+    >
+      {max === 0 ? (
+        <p className="text-nav text-muted grid h-42 place-items-center">
+          No answer from T3 Code in the last 24 hours.
+        </p>
+      ) : (
+        <LineChart
+          bands={lines}
+          label="Latency to T3 Code, p50, p95 and p99, over the last 24 hours"
+          max={max}
+        />
+      )}
+    </Panel>
+  );
+};
+
+export const Uptime = ({ uptime }: { uptime: number | null }) =>
+  uptime === null ? null : (
+    <span className="text-ink ml-auto tabular-nums">{`${uptime}% uptime`}</span>
+  );
+
+interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
+  bands: ReturnType<typeof latencyBands>;
+  counts: Record<MachineState, number>;
+  online: Series;
+  onRefresh: () => void;
+  tailscale: boolean;
+  uptime: number | null;
+}
+
+export const Overview = ({
+  bands,
+  counts,
+  online,
+  onRefresh,
+  tailscale,
+  uptime,
+  ...panel
+}: OverviewProps) => {
+  const total = panel.rows.length;
+
+  return (
+    <>
+      <PageHead title="Overview">
+        <span className={`${PILL} max-side:hidden`}>
+          <ClockIcon />
+          Last 24 hours
+        </span>
+        <Refresh onRefresh={onRefresh} />
+      </PageHead>
+      {tailscale ? null : (
+        <Note>
+          Tailscale did not answer on the hub machine, so this list holds only
+          that machine and its links.
+        </Note>
+      )}
+      <Tiles
+        tiles={[
+          { label: "Machines", value: total },
+          { label: STATE_LABEL.t3, state: "t3", value: counts.t3 },
+          {
+            label: STATE_LABEL.online,
+            of: `of ${total}`,
+            state: "online",
+            value: counts.t3 + counts.online,
+          },
+          {
+            label: STATE_LABEL.offline,
+            state: "offline",
+            value: counts.offline,
+          },
+        ]}
+      />
+      <div className="side:grid-cols-2 grid gap-4">
+        <Panel aside={<Uptime uptime={uptime} />} title="Machines online">
+          {total === 0 ? (
+            <p className="text-nav text-muted grid h-42 place-items-center">
+              The hub knows no machines.
+            </p>
+          ) : (
+            <StepChart
+              label="Machines online over the last 24 hours"
+              max={total}
+              values={online}
+            />
+          )}
+        </Panel>
+        <LatencyPanel bands={bands} />
+      </div>
+      <MachinesPanel {...panel} empty="The hub knows no machines." />
+    </>
+  );
+};
+
+interface MachineListProps extends Omit<MachinesPanelProps, "empty"> {
+  onRefresh: () => void;
+  state: MachineState | null;
+}
+
+export const MachineList = ({
+  onRefresh,
+  state,
+  ...panel
+}: MachineListProps) => (
+  <>
+    <PageHead title={state === null ? "Machines" : STATE_LABEL[state]}>
+      <Refresh onRefresh={onRefresh} />
+    </PageHead>
+    <MachinesPanel {...panel} empty="No machine matches this filter." />
+  </>
+);
+
+const FALLBACK_ORIGIN = "http://127.0.0.1:3780";
+const getOrigin = () => window.location.origin;
+const getServerOrigin = () => FALLBACK_ORIGIN;
+
+export const Agents = () => {
+  const origin = useSyncExternalStore(subscribe, getOrigin, getServerOrigin);
+
+  return (
+    <>
+      <PageHead title="For agents" />
+      <div className="max-w-(--measure)">
+        <p className="text-soft">
+          The same list is available as JSON. An agent reads it before it picks
+          a machine, then reaches a linked one by its environment id.
+        </p>
+        <CommandTabs
+          items={[
+            { label: "devbox", text: "devbox machines --json" },
+            {
+              label: "curl",
+              text: `curl -s -H "authorization: Bearer $(devbox hub token)" ${origin}/api/machines`,
+            },
+          ]}
+        />
+      </div>
+    </>
+  );
+};

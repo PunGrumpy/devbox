@@ -1,12 +1,21 @@
-import { latencyPercentiles } from "@/lib/latency";
-import { osLabel, uptime } from "@/lib/machines";
-import type { Machine, MachineState, Snapshot, Vitals } from "@/lib/machines";
+import type { Series } from "@/lib/chart";
+import { latencyBuckets, latencyPercentiles } from "@/lib/latency";
+import { bars, osLabel, uptime } from "@/lib/machines";
+import type {
+  BarState,
+  Machine,
+  MachineState,
+  Snapshot,
+  Vitals,
+} from "@/lib/machines";
 
 export type SortDirection = "ascending" | "descending";
 
 export interface Row {
+  hourly: Series;
   latency: number | null;
   machine: Machine;
+  strip: readonly BarState[];
   uptime: number | null;
 }
 
@@ -16,7 +25,7 @@ interface Column {
   first: SortDirection;
   key: string;
   label: string;
-  numeric: boolean;
+  end: boolean;
   order: Order;
 }
 
@@ -55,63 +64,63 @@ export const COLUMNS = [
     first: "ascending",
     key: "name",
     label: "Name",
-    numeric: false,
+    end: false,
     order: byText(({ machine }) => machine.name),
   },
   {
     first: "ascending",
     key: "state",
     label: "State",
-    numeric: false,
+    end: false,
     order: byNumber(({ machine }) => STATE_RANK[machine.state]),
   },
   {
     first: "ascending",
     key: "system",
     label: "System",
-    numeric: false,
+    end: false,
     order: byText(({ machine }) => `${osLabel(machine)} ${machine.kind}`),
   },
   {
     first: "descending",
     key: "load",
     label: "Load",
-    numeric: true,
+    end: true,
     order: byNumber(({ machine }) => machine.vitals?.load ?? null),
   },
   {
     first: "descending",
     key: "memory",
     label: "Memory",
-    numeric: true,
+    end: true,
     order: byNumber(({ machine }) => share(machine.vitals?.memory)),
   },
   {
     first: "descending",
     key: "disk",
     label: "Disk",
-    numeric: true,
+    end: true,
     order: byNumber(({ machine }) => share(machine.vitals?.disk)),
   },
   {
     first: "descending",
     key: "latency",
-    label: "Latency",
-    numeric: true,
+    label: "Latency, 24h",
+    end: false,
     order: byNumber(({ latency }) => latency),
   },
   {
     first: "ascending",
     key: "uptime",
-    label: "Uptime",
-    numeric: true,
+    label: "Uptime, 24h",
+    end: false,
     order: byNumber((row) => row.uptime),
   },
   {
     first: "ascending",
     key: "version",
     label: "T3 Code",
-    numeric: false,
+    end: true,
     order: byText(({ machine }) => machine.t3?.version ?? null),
   },
 ] as const satisfies readonly Column[];
@@ -150,16 +159,21 @@ export const nextSort = (sort: Sort, key: SortKey) => {
   } satisfies Sort;
 };
 
+const HOURS = 24;
+
 export const tableRows = (
   machines: readonly Machine[],
-  history: Snapshot["history"]
+  { latency, sampleSeconds, states }: Snapshot["history"]
 ) =>
-  machines.map(
-    (machine) =>
-      ({
-        latency:
-          latencyPercentiles(history.latency[machine.name] ?? [])?.p50 ?? null,
-        uptime: uptime(history.states[machine.name] ?? ""),
-        machine,
-      }) satisfies Row
-  );
+  machines.map((machine) => {
+    const samples = latency[machine.name] ?? [];
+    const line = states[machine.name] ?? "";
+
+    return {
+      hourly: latencyBuckets(samples, sampleSeconds, HOURS),
+      latency: latencyPercentiles(samples)?.p50 ?? null,
+      strip: bars(line, sampleSeconds, HOURS),
+      uptime: uptime(line),
+      machine,
+    } satisfies Row;
+  });

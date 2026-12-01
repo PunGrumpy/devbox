@@ -1,49 +1,46 @@
 "use client";
 
-import type { PropsWithChildren } from "react";
-
-import { Latency } from "@/components/latency";
+import { StripChart } from "@/components/chart";
+import { Badge, PageHead, Panel, PANEL, Tiles } from "@/components/frame";
+import type { TileProps } from "@/components/frame";
 import {
-  Badge,
   MachineHead,
   MachineNote,
   MachineNotice,
   useMachineControls,
 } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
-import { Strip } from "@/components/strip";
-import { Meters } from "@/components/vitals";
-import { osLabel, t3Sentence } from "@/lib/machines";
-import { hrefOf } from "@/lib/route";
+import { LatencyPanel, Uptime } from "@/components/pages";
+import type { latencyBands } from "@/lib/latency";
+import { osLabel, t3Sentence, vitalsMeters } from "@/lib/machines";
+import type { Vitals } from "@/lib/machines";
 
-const Chevron = () => (
-  <svg
-    aria-hidden="true"
-    className="ml-[0.1em] inline-block size-[0.85em] align-[-0.08em]"
-    fill="none"
-    stroke="currentColor"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    strokeWidth="2"
-    viewBox="0 0 24 24"
-  >
-    <path d="M9 5l7 7-7 7" />
-  </svg>
-);
+const UNKNOWN = "–";
 
-interface PanelProps extends PropsWithChildren {
-  className?: string;
-  title: string;
+const vitalTiles = (vitals: Vitals | null) => {
+  if (vitals === null) {
+    return ["Load", "Memory", "Disk"].map(
+      (label) => ({ label, value: UNKNOWN }) satisfies TileProps
+    );
+  }
+
+  return vitalsMeters(vitals).map(
+    ({ label, percent, value }) =>
+      ({
+        label,
+        of: value === percent ? undefined : value,
+        value: percent,
+      }) satisfies TileProps
+  );
+};
+
+interface MachineViewProps extends MachineDetailProps {
+  bands: ReturnType<typeof latencyBands>;
+  uptime: number | null;
 }
 
-const Panel = ({ children, className = "", title }: PanelProps) => (
-  <section className={`edge squircle rounded-card @container p-4 ${className}`}>
-    <h2 className="text-nav text-label">{title}</h2>
-    {children}
-  </section>
-);
-
 export const MachineView = ({
+  bands,
   bars,
   cloudflare = null,
   day,
@@ -52,22 +49,22 @@ export const MachineView = ({
   latest = null,
   machine,
   now,
-}: MachineDetailProps) => {
+  uptime,
+}: MachineViewProps) => {
   const controls = useMachineControls(machine, latest, cloudflare);
+  const p50 = latency.percentiles?.p50 ?? null;
 
   return (
     <>
-      <h1 className="text-title side:before:inline-block side:before:h-12 max-w-(--measure) pb-2 before:content-['']">
-        <a
-          className="text-muted hover:text-ink transition-[color] duration-100"
-          href={hrefOf({ kind: "fleet" })}
-        >
-          Machines
-          <Chevron />
-        </a>{" "}
-        {machine.name}
-      </h1>
-      <p className="text-soft mt-4 max-w-(--measure)">
+      <PageHead
+        title={
+          <span className="flex items-center gap-2.5">
+            <span className="truncate">{machine.name}</span>
+            {machine.here ? <Badge>this machine</Badge> : null}
+          </span>
+        }
+      />
+      <p className="text-soft text-nav -mt-2 mb-2 max-w-(--measure) leading-normal">
         <MachineNote
           cloudflare={cloudflare}
           day={day}
@@ -77,45 +74,34 @@ export const MachineView = ({
           now={now}
         />
       </p>
-      <div className="docs:grid-cols-2 mt-10 grid gap-4">
-        <div className="edge squircle rounded-card docs:col-span-2 @container p-4">
-          <MachineHead controls={controls} machine={machine}>
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate">{t3Sentence(machine, now)}</span>
-              {machine.here ? <Badge>this machine</Badge> : null}
-            </div>
-            <div className="text-nav text-muted mt-0.5 truncate">
-              {osLabel(machine)} {machine.kind}
-            </div>
-          </MachineHead>
-          <MachineNotice
-            cloudflare={cloudflare}
-            controls={controls}
-            name={machine.name}
-          />
-        </div>
-        <Panel title="Last 24 hours">
-          <Strip bars={bars} />
+      <Tiles
+        tiles={[
+          {
+            label: "Latency, p50",
+            value: p50 === null ? UNKNOWN : `${p50} ms`,
+          },
+          ...vitalTiles(machine.vitals),
+        ]}
+      />
+      <div className="side:grid-cols-2 grid gap-4">
+        <Panel aside={<Uptime uptime={uptime} />} title="State">
+          <StripChart bars={bars} label="State over the last 24 hours" />
         </Panel>
-        <Panel title="Latency">
-          {latency.percentiles === null ? (
-            <p className="text-nav text-muted mt-4">
-              No answer from T3 Code in the last 24 hours.
-            </p>
-          ) : (
-            <Latency {...latency} />
-          )}
-        </Panel>
-        <Panel className="docs:col-span-2" title="Vitals">
-          {machine.vitals === null ? (
-            <p className="text-nav text-muted mt-4">
-              This machine has not reported its load, memory or disk.
-            </p>
-          ) : (
-            <Meters vitals={machine.vitals} />
-          )}
-        </Panel>
+        <LatencyPanel bands={bands} />
       </div>
+      <section className={`${PANEL} @container p-4`}>
+        <MachineHead controls={controls} machine={machine}>
+          <div className="truncate">{t3Sentence(machine, now)}</div>
+          <div className="text-nav text-muted mt-0.5 truncate">
+            {osLabel(machine)} {machine.kind}
+          </div>
+        </MachineHead>
+        <MachineNotice
+          cloudflare={cloudflare}
+          controls={controls}
+          name={machine.name}
+        />
+      </section>
     </>
   );
 };

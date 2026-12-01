@@ -1,0 +1,112 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+import { PANEL } from "@/components/frame";
+import { MachineCard } from "@/components/machine-card";
+import type { MachineDetailProps } from "@/components/machine-card";
+import { MachineTable } from "@/components/table";
+import type { rangeOf } from "@/lib/chart";
+import type { Cloudflare } from "@/lib/machines";
+import { nextSort, sortRows } from "@/lib/table";
+import type { Row, Sort } from "@/lib/table";
+import { viewPreference, VIEWS } from "@/lib/view";
+
+export type Day = Omit<MachineDetailProps, "machine" | "now">;
+
+interface MachinesPanelProps {
+  cloudflare: Cloudflare | null;
+  days: ReadonlyMap<string, Day>;
+  empty: string;
+  hubKey: string | null;
+  latest: string | null;
+  now: number;
+  onSort: (sort: Sort) => void;
+  range: ReturnType<typeof rangeOf>;
+  rows: readonly Row[];
+  sort: Sort;
+}
+
+export const MachinesPanel = ({
+  cloudflare,
+  days,
+  empty,
+  hubKey,
+  latest,
+  now,
+  onSort,
+  range,
+  rows,
+  sort,
+}: MachinesPanelProps) => {
+  const view = useSyncExternalStore(
+    viewPreference.subscribe,
+    viewPreference.getView,
+    viewPreference.getServerView
+  );
+
+  const body = () => {
+    if (rows.length === 0) {
+      return <p className="text-soft text-nav px-3.5 py-6">{empty}</p>;
+    }
+
+    if (view === "table") {
+      return (
+        <MachineTable
+          onSort={(key) => {
+            onSort(nextSort(sort, key));
+          }}
+          range={range}
+          rows={rows}
+          sort={sort}
+        />
+      );
+    }
+
+    return (
+      <ul className="docs:grid-cols-2 grid gap-x-4 px-3.5 pb-4">
+        {sortRows(rows, sort).map(({ machine }) => {
+          const day = days.get(machine.name);
+
+          return day === undefined ? null : (
+            <MachineCard
+              {...day}
+              cloudflare={cloudflare}
+              hubKey={hubKey}
+              key={machine.name}
+              latest={latest}
+              machine={machine}
+              now={now}
+            />
+          );
+        })}
+      </ul>
+    );
+  };
+
+  return (
+    <section className={`${PANEL} overflow-hidden`}>
+      <header className="border-rule text-label flex items-center gap-3 border-b px-3.5 py-3 text-[0.8125rem]">
+        <h2>Machines</h2>
+        <span className="text-soft tabular-nums">{rows.length}</span>
+        <fieldset className="bg-wash ml-auto flex gap-0.5 rounded-full p-0.5">
+          <legend className="sr-only">View</legend>
+          {VIEWS.map(({ key, label }) => (
+            <button
+              aria-pressed={key === view}
+              className="text-soft hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink cursor-pointer rounded-full px-2.5 py-0.5 transition-[color,background-color] duration-100 aria-pressed:shadow-(--shadow-search)"
+              key={key}
+              onClick={() => {
+                viewPreference.choose(key);
+              }}
+              type="button"
+            >
+              {label}
+            </button>
+          ))}
+        </fieldset>
+      </header>
+      {body()}
+    </section>
+  );
+};

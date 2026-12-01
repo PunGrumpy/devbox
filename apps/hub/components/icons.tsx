@@ -236,3 +236,61 @@ export const HubLogo = ({ className = "" }: { className?: string }) => (
     width={48}
   />
 );
+
+const Glyph = ({ children, strokeWidth = 1.75, ...props }: IconProps) => (
+  <svg
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={strokeWidth}
+    viewBox="0 0 24 24"
+    {...props}
+  >
+    {children}
+  </svg>
+);
+
+export const OverviewIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <path d="M3 11.5 12 4l9 7.5V20H3z" />
+  </Glyph>
+);
+
+export const MachinesIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <rect height="7" rx="2" width="18" x="3" y="4" />
+    <rect height="7" rx="2" width="18" x="3" y="13" />
+  </Glyph>
+);
+
+export const AgentsIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <path d="m8 9-4 3 4 3M16 9l4 3-4 3" />
+  </Glyph>
+);
+
+export const SettingsIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" />
+  </Glyph>
+);
+
+export const PlusIcon = (props: IconProps) => (
+  <Glyph strokeWidth={2} {...props}>
+    <path d="M12 5v14M5 12h14" />
+  </Glyph>
+);
+
+export const ClockIcon = (props: IconProps) => (
+  <Glyph strokeWidth={2} {...props}>
+    <circle cx="12" cy="12" r="8" />
+    <path d="M12 8v4l2.5 2" />
+  </Glyph>
+);
+
+export const RefreshIcon = (props: IconProps) => (
+  <Glyph strokeWidth={2} {...props}>
+    <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4" />
+  </Glyph>
+);

@@ -1,77 +1,168 @@
-import { HubLogo } from "@/components/icons";
+import type { ReactNode } from "react";
+
+import { Dot } from "@/components/frame";
+import {
+  AgentsIcon,
+  HubLogo,
+  MachinesIcon,
+  OverviewIcon,
+  SettingsIcon,
+} from "@/components/icons";
 import { Search } from "@/components/search";
-import { FILTERS } from "@/lib/machines";
-import type { FilterKey, Machine } from "@/lib/machines";
+import { STATE_LABEL, STATES } from "@/lib/machines";
+import type { Machine, MachineState } from "@/lib/machines";
+import { hrefOf } from "@/lib/route";
+import type { Route } from "@/lib/route";
+
+export const Brand = () => (
+  <div className="flex items-center gap-2.5">
+    <HubLogo className="size-8" />
+    <div>
+      <b className="text-sm font-normal tracking-[-0.01em]">devbox</b>
+      <span className="text-soft block text-xs/[1.2]">hub</span>
+    </div>
+  </div>
+);
+
+const isCurrent = (route: Route, target: Route) => {
+  if (target.kind === "machines" && target.state === null) {
+    return (
+      route.kind === "machine" ||
+      (route.kind === "machines" && route.state === null)
+    );
+  }
+
+  return hrefOf(route) === hrefOf(target);
+};
+
+interface Item {
+  count?: number;
+  icon: ReactNode;
+  label: string;
+  to: Route;
+}
+
+interface Group {
+  items: readonly Item[];
+  title: string | null;
+}
+
+const groupsOf = (
+  machines: readonly Machine[],
+  counts: Record<MachineState, number>
+) => {
+  const groups: Group[] = [
+    {
+      items: [
+        { icon: <OverviewIcon />, label: "Overview", to: { kind: "overview" } },
+        {
+          count: machines.length,
+          icon: <MachinesIcon />,
+          label: "Machines",
+          to: { kind: "machines", state: null },
+        },
+      ],
+      title: null,
+    },
+    {
+      items: STATES.map((state) => ({
+        count: counts[state],
+        icon: <Dot state={state} />,
+        label: STATE_LABEL[state],
+        to: { kind: "machines", state },
+      })),
+      title: "State",
+    },
+    {
+      items: [
+        { icon: <AgentsIcon />, label: "For agents", to: { kind: "agents" } },
+        { icon: <SettingsIcon />, label: "Settings", to: { kind: "settings" } },
+      ],
+      title: "Hub",
+    },
+  ];
+
+  return groups;
+};
+
+const SIZES = {
+  menu: {
+    count: "text-nav text-muted ml-auto tabular-nums",
+    group: "flex flex-col gap-1",
+    link: "[&>svg]:size-5 [&>svg]:shrink-0 text-menu text-soft aria-[current=page]:text-ink hover:text-ink flex items-center gap-3 py-1 transition-[color] duration-100",
+    list: "flex flex-col gap-8",
+    title: "text-nav text-muted pb-1",
+  },
+  side: {
+    count: "text-muted ml-auto text-xs tabular-nums",
+    group: "flex flex-col gap-px",
+    link: "[&>svg]:size-[15px] [&>svg]:shrink-0 text-soft aria-[current=page]:bg-wash aria-[current=page]:text-ink hover:text-ink flex items-center gap-2 rounded-lg px-2 py-[0.3125rem] text-sm/normal tracking-[-0.01em] transition-[color] duration-100",
+    list: "flex flex-col gap-5",
+    title: "text-muted px-2 pb-1 text-xs/normal",
+  },
+};
 
 export interface NavProps {
-  filter: FilterKey;
+  counts: Record<MachineState, number>;
   machines: readonly Machine[];
-  onFilter: (filter: FilterKey) => void;
   onNavigate?: () => void;
-  sections: readonly { key: string; label: string }[];
+  route: Route;
 }
 
 export const Nav = ({
-  filter,
+  counts,
   machines,
-  onFilter,
   onNavigate,
-  sections,
-}: NavProps) => (
-  <>
-    <div>
-      <ul>
-        {FILTERS.map(({ key, label, test }) => (
-          <li key={key}>
-            <button
-              aria-pressed={key === filter}
-              className="nav-link text-soft aria-pressed:text-ink"
-              onClick={() => {
-                onFilter(key);
-                onNavigate?.();
-              }}
-              type="button"
-            >
-              {label}{" "}
-              <span className="text-muted tabular-nums">
-                {machines.filter(test).length}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-    {sections.length === 0 ? null : (
-      <div>
-        <h2 className="text-muted pb-3">On this page</h2>
-        <ul>
-          {sections.map(({ key, label }) => (
-            <li key={key}>
-              <a
-                className="nav-link text-soft"
-                href={`#${key}`}
-                onClick={onNavigate}
-              >
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    )}
-  </>
-);
+  route,
+  size,
+}: NavProps & { size: keyof typeof SIZES }) => {
+  const classes = SIZES[size];
 
-interface SidebarProps extends NavProps {
-  now: number;
-  onJump: (name: string) => void;
+  return (
+    <div className={classes.list}>
+      {groupsOf(machines, counts).map(({ items, title }) => (
+        <nav
+          aria-label={title ?? "Pages"}
+          className={classes.group}
+          key={title ?? "pages"}
+        >
+          {title === null ? null : <h2 className={classes.title}>{title}</h2>}
+          {items.map(({ count, icon, label, to }) => (
+            <a
+              aria-current={isCurrent(route, to) ? "page" : undefined}
+              className={classes.link}
+              href={hrefOf(to)}
+              key={label}
+              onClick={onNavigate}
+            >
+              {icon}
+              {label}
+              {count === undefined ? null : (
+                <span className={classes.count}>{count}</span>
+              )}
+            </a>
+          ))}
+        </nav>
+      ))}
+    </div>
+  );
+};
+
+export interface FootProps {
+  failing: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
-  shortcut: string;
   status: string;
 }
 
+interface SidebarProps extends NavProps, FootProps {
+  now: number;
+  onJump: (name: string) => void;
+  shortcut: string;
+}
+
 export const Sidebar = ({
+  failing,
   now,
   onJump,
   onRefresh,
@@ -80,29 +171,29 @@ export const Sidebar = ({
   status,
   ...nav
 }: SidebarProps) => (
-  <aside className="max-side:hidden side:fixed side:top-0 side:left-(--gutter) side:max-h-screen side:w-50 side:overflow-y-auto side:pt-20 side:pr-2 side:pl-4 side:[scrollbar-width:none]">
-    <HubLogo className="size-12" />
-    <div className="pt-7">
-      <Search
-        machines={nav.machines}
-        now={now}
-        onJump={onJump}
-        shortcut={shortcut}
-      />
-    </div>
-    <nav aria-label="Machines" className="text-nav flex flex-col gap-7 pt-7">
-      <Nav {...nav} />
-    </nav>
-    <div className="bg-paper before:to-paper sticky bottom-0 mt-6 flex flex-col items-start gap-2 pt-2 pb-8 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-b before:from-transparent">
+  <aside className="max-side:hidden sticky top-0 flex h-dvh [scrollbar-width:none] flex-col gap-5 overflow-y-auto pt-5 pr-3 pb-4 pl-5">
+    <Brand />
+    <Search
+      machines={nav.machines}
+      now={now}
+      onJump={onJump}
+      shortcut={shortcut}
+    />
+    <Nav {...nav} size="side" />
+    <div className="text-soft mt-auto flex flex-col items-start gap-1 px-2 text-xs/normal">
       <button
-        className="text-nav text-soft hover:text-ink cursor-pointer text-left tabular-nums transition-[color] duration-100"
+        className="hover:text-ink flex cursor-pointer items-center gap-1.5 text-left tabular-nums transition-[color] duration-100"
         onClick={onRefresh}
         type="button"
       >
+        <span
+          aria-hidden="true"
+          className={`size-1.5 shrink-0 rounded-full ${failing ? "bg-rule" : "bg-accent"}`}
+        />
         {status}
       </button>
       <button
-        className="text-nav text-muted hover:text-ink cursor-pointer text-left transition-[color] duration-100"
+        className="hover:text-ink cursor-pointer text-left transition-[color] duration-100"
         onClick={onSignOut}
         type="button"
       >
