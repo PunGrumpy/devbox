@@ -52,6 +52,7 @@ export class Host extends Context.Service<
   {
     readonly hostname: string;
     readonly user: string;
+    readonly uid: number;
     readonly etc: string;
     readonly path: string;
     readonly self: readonly string[];
@@ -83,6 +84,7 @@ export class Host extends Context.Service<
     user:
       Bun.spawnSync(["id", "-un"]).stdout.toString().trim() ||
       userInfo().username,
+    uid: process.getuid?.() ?? userInfo().uid,
     etc: "/etc",
     path: process.env.PATH ?? "",
     self: Bun.main.endsWith(".ts")

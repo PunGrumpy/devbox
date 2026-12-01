@@ -24,6 +24,8 @@ import type {
 } from "../../src/machine/http.ts";
 import type { Vitals } from "../../src/spoke/vitals.ts";
 import { readJson } from "./json.ts";
+import { playRex } from "./rex.ts";
+import type { FakeRex } from "./rex.ts";
 
 export interface Posted {
   readonly url: string;
@@ -40,6 +42,7 @@ export interface FakeSocket {
   readonly sent: string[];
   /** Whether the code under test closed it. */
   closed: boolean;
+  onSent: (text: string) => void;
   readonly open: () => void;
   readonly frame: (text: string) => void;
   readonly end: (end: Ended) => void;
@@ -93,6 +96,7 @@ export interface FakeMachine {
   sockets: FakeSocket[];
   /** Plays the hub when a socket is dialed. By default nothing answers, and nothing ends. */
   onDial: (socket: FakeSocket) => void;
+  rex: Map<string, FakeRex>;
   platform: string;
   rex: FakeRex;
   vitals: Vitals;
@@ -607,6 +611,7 @@ const fakeSocket = (
     headers,
     sent: [],
     closed: false,
+    onSent: constUndefined,
     open: listener.opened,
     frame: listener.frame,
     end: (end) => {
@@ -654,6 +659,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     requests: [],
     sockets: [],
     onDial: constUndefined,
+    rex: new Map(),
     platform: "linux",
     rex: {
       installed: null,
@@ -714,6 +720,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     etc,
     hostname: "box-1.example.internal",
     user: "agent",
+    uid: 1000,
     path: "/usr/bin:/bin",
     self: SELF,
     systemd: machine.systemd,
@@ -799,15 +806,24 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
 
         return Option.fromUndefinedOr(machine.answer(url, request));
       }),
-    dial: (url, headers, listener) =>
+    dial: (url, { headers = {}, protocol }, listener) =>
       Effect.sync(() => {
         const socket = fakeSocket(url, headers, listener);
         machine.sockets.push(socket);
-        machine.onDial(socket);
+        const rex = machine.rex.get(url);
+
+        if (rex !== undefined) {
+          playRex(rex, socket, protocol);
+        } else if (url.endsWith("/api/control")) {
+          socket.end({ kind: "unreachable" });
+        } else {
+          machine.onDial(socket);
+        }
 
         return {
           send: (text) => {
             socket.sent.push(text);
+            socket.onSent(text);
           },
           close: () => {
             socket.closed = true;

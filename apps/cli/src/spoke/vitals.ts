@@ -46,10 +46,42 @@ const NonNegative = Schema.Number.pipe(
 
 const Used = Schema.Struct({ used: NonNegative, total: NonNegative });
 
+const ProgramState = Schema.Literals([
+  "working",
+  "blocked",
+  "done",
+  "failed",
+  "idle",
+]);
+
+export type ProgramState = typeof ProgramState.Type;
+
+export const Rex = Schema.Struct({
+  version: Schema.String,
+  startedAt: Schema.String,
+  sessions: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      label: Schema.NullOr(Schema.String),
+      programs: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          status: Schema.NullOr(ProgramState),
+          app: Schema.NullOr(Schema.String),
+        })
+      ),
+    })
+  ),
+  address: Schema.NullOr(Schema.String),
+});
+
+export type Rex = typeof Rex.Type;
+
 export const SpokeFields = Schema.Struct({
   kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
   vitals: Schema.Struct({ load: NonNegative, memory: Used, disk: Used }),
   trusts: Schema.Array(Schema.String),
+  rex: Schema.optional(Schema.NullOr(Rex)),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

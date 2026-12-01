@@ -160,7 +160,7 @@ const session = <RReport, RAnswer>(
     const line = yield* Effect.acquireRelease(
       http.dial(
         url,
-        { authorization: `Bearer ${token}` },
+        { headers: { authorization: `Bearer ${token}` } },
         {
           opened: () => {
             Queue.offerUnsafe(events, { kind: "opened" });

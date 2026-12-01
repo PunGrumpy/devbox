@@ -30,6 +30,11 @@ export interface Listener {
   readonly ended: (end: Ended) => void;
 }
 
+export interface Dialed {
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly protocol?: string;
+}
+
 export interface Line {
   readonly send: (text: string) => void;
   readonly close: () => void;
@@ -106,7 +111,7 @@ export class Http extends Context.Service<
     /** Opens a WebSocket, which tells `listener` what happens to it until it ends. */
     readonly dial: (
       url: string,
-      headers: Readonly<Record<string, string>>,
+      options: Dialed,
       listener: Listener
     ) => Effect.Effect<Line>;
   }
@@ -177,9 +182,13 @@ export class Http extends Context.Service<
           return Option.none();
         }
       }),
-    dial: (url, headers, listener) =>
+    dial: (url, { headers, protocol }, listener) =>
       Effect.sync(() => {
-        const socket = new WebSocket(url, { headers });
+        const socket = new WebSocket(url, {
+          headers,
+          protocols: protocol === undefined ? undefined : [protocol],
+        });
+
         let opened = false;
         let status: number | undefined;
         let ended = false;
