@@ -391,6 +391,7 @@ describe("devbox hub over a restart", () => {
             },
           ],
           address: null,
+          dnsName: null,
         },
       })
     );

@@ -3,6 +3,7 @@ import path from "node:path";
 import { Effect, FileSystem, Option, Schema } from "effect";
 
 import { Output } from "../output.ts";
+import { rexDevice } from "../spoke/vitals.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
 
@@ -14,9 +15,6 @@ export class RexFailed extends Schema.TaggedError<RexFailed>()("RexFailed", {
 export const REX_INSTALLER = "https://pkgs.superlogical.com/rex/install.sh";
 
 const FIVE_MINUTES = 300_000;
-
-export const rexDevice = (name: string) =>
-  `${(name.split(".")[0] ?? name).toLowerCase().replaceAll("_", "-")}-rex`;
 
 export const rexKeyFile = (home: string) =>
   path.join(home, ".config", "devbox", "rex-tailscale-key");

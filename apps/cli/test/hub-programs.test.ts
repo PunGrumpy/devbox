@@ -38,6 +38,7 @@ const rexOf = (programs: readonly Program[]) =>
       },
     ],
     address: null,
+    dnsName: null,
   }) satisfies Rex;
 
 const snapshotOf = (minute: number, poll: Poll) =>

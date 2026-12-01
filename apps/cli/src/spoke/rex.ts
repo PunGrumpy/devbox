@@ -13,6 +13,7 @@ import {
 import packageJson from "../../package.json" with { type: "json" };
 import { Host } from "../machine/host.ts";
 import { Http } from "../machine/http.ts";
+import { dnsKey } from "./vitals.ts";
 import type { ProgramState, Rex } from "./vitals.ts";
 
 export const REX_PROTOCOL = "rex.control.v1";
@@ -78,6 +79,7 @@ const Status = Schema.Struct({
   started_at: Schema.String,
   tailscale: Schema.optional(
     Schema.Struct({
+      dns_name: Schema.optional(Schema.String),
       https: Schema.optional(
         Schema.Struct({
           state: Schema.String,
@@ -330,6 +332,24 @@ const terminalsIn = (call: Call, sessionId: string) =>
     Effect.orElseSucceed(() => [])
   );
 
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+};
+
+const dnsNameOf = (status: Status) => {
+  const name =
+    status.tailscale?.dns_name ??
+    (status.tailscale?.https?.url === undefined
+      ? null
+      : hostOf(status.tailscale.https.url));
+
+  return name === null || name === "" ? null : dnsKey(name);
+};
+
 const read = (url: string, addressOf: (status: Status) => string | null) =>
   Effect.gen(function* () {
     const connected = yield* connect(url);
@@ -392,6 +412,7 @@ const read = (url: string, addressOf: (status: Status) => string | null) =>
         ),
       })),
       address: addressOf(status),
+      dnsName: dnsNameOf(status),
     } satisfies Rex);
   }).pipe(
     Effect.scoped,

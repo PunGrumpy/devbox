@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import { APP_IDS } from "../machine/app-list.ts";
 
@@ -58,6 +58,13 @@ const ProgramState = Schema.Literals([
 
 export type ProgramState = typeof ProgramState.Type;
 
+/** The device Rex Server joins the tailnet as, for a machine named `name`: its first label, then `-rex`. */
+export const rexDevice = (name: string) =>
+  `${(name.split(".")[0] ?? name).toLowerCase().replaceAll("_", "-")}-rex`;
+
+/** A tailnet DNS name as one key: lower case, no trailing dot. */
+export const dnsKey = (dns: string) => dns.toLowerCase().replace(/\.$/u, "");
+
 export const Rex = Schema.Struct({
   version: Schema.String,
   startedAt: Schema.String,
@@ -76,6 +83,10 @@ export const Rex = Schema.Struct({
     })
   ),
   address: Schema.NullOr(Schema.String),
+  /** The tailnet name Rex answers on, as `dnsKey` writes it. A spoke too old to send it reads as null. */
+  dnsName: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null))
+  ),
 });
 
 export type Rex = typeof Rex.Type;
