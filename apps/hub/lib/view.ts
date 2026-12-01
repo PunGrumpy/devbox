@@ -7,12 +7,14 @@ export type View = (typeof VIEWS)[number]["key"];
 
 const KEY = "devbox.view";
 const FIRST: View = "table";
+const FIRST_NARROW: View = "cards";
 
 const isView = (value: string | null): value is View =>
   VIEWS.some(({ key }) => key === value);
 
 export const createViewPreference = (
-  storage: () => Pick<Storage, "getItem" | "setItem">
+  storage: () => Pick<Storage, "getItem" | "setItem">,
+  narrow: () => boolean = () => false
 ) => {
   const listeners = new Set<() => void>();
   let unsaved: View | null = null;
@@ -41,7 +43,7 @@ export const createViewPreference = (
       }
     },
     getServerView: () => FIRST,
-    getView: () => unsaved ?? saved() ?? FIRST,
+    getView: () => unsaved ?? saved() ?? (narrow() ? FIRST_NARROW : FIRST),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
 
@@ -52,4 +54,7 @@ export const createViewPreference = (
   };
 };
 
-export const viewPreference = createViewPreference(() => localStorage);
+export const viewPreference = createViewPreference(
+  () => localStorage,
+  () => !matchMedia("(min-width: 46rem)").matches
+);
