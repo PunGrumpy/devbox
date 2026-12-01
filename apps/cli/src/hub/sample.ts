@@ -5,6 +5,7 @@ import { fleetSnapshot, ReportFields } from "./fleet.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubSnapshot } from "./hub.ts";
+import { nextPrograms } from "./programs.ts";
 import type { Signer } from "./relay.ts";
 import { restore, serialize } from "./saved.ts";
 import { tunnelOf } from "./tunnel.ts";
@@ -100,6 +101,7 @@ export const tick = (
 
   const snapshot = snapshotOf(attachments, now);
   const watched = nextWatch(resumed?.watch, snapshot);
+  const told = nextPrograms(resumed?.programs, snapshot);
 
   kv.put(
     SAVED,
@@ -107,13 +109,14 @@ export const tick = (
       {
         history: nextHistory(resumed?.history, snapshot),
         watch: watched.watch,
+        programs: told.programs,
       },
       new Date(minute * SAMPLE_MS).toISOString()
     )
   );
   kv.put(SAMPLED, String(minute));
 
-  return watched.notices;
+  return [...watched.notices, ...told.notices];
 };
 
 const noHistory = (startedAt: string) =>

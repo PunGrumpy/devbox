@@ -7,10 +7,11 @@ import { Http } from "../machine/http.ts";
 import { sentence, webhookBody } from "./watch.ts";
 import type { Notice } from "./watch.ts";
 
-/** Where notices go, and the key that signs them when the hub has a secret. */
+/** Where notices go, the key that signs them when the hub has a secret, and whether programs are told about. */
 export interface Hook {
   readonly url: URL;
   readonly key: Uint8Array | null;
+  readonly programs: boolean;
 }
 
 const SECRET_PREFIX = /^whsec_/u;
@@ -18,10 +19,12 @@ const SECRET_PREFIX = /^whsec_/u;
 /**
  * The hook that `DEVBOX_HUB_NOTIFY` and `DEVBOX_HUB_NOTIFY_SECRET` name: none when no URL is set,
  * or why nothing will be sent. The secret is base64, with or without Standard Webhooks' `whsec_`.
+ * `DEVBOX_HUB_NOTIFY_REX=0` leaves out the programs in Rex terminals.
  */
 export const hookOf = (
   named: string | undefined,
-  secret: string | undefined
+  secret: string | undefined,
+  rex?: string
 ) => {
   if (named === undefined || named === "") {
     return Result.succeed(Option.none<Hook>());
@@ -34,15 +37,16 @@ export const hookOf = (
   }
 
   const url = new URL(named);
+  const programs = rex !== "0";
 
   if (secret === undefined || secret === "") {
-    return Result.succeed(Option.some<Hook>({ url, key: null }));
+    return Result.succeed(Option.some<Hook>({ url, programs, key: null }));
   }
 
   const key = Base64.decode(secret.replace(SECRET_PREFIX, ""));
 
   return Result.isSuccess(key) && key.success.length > 0
-    ? Result.succeed(Option.some<Hook>({ url, key: key.success }))
+    ? Result.succeed(Option.some<Hook>({ url, programs, key: key.success }))
     : Result.fail(
         "DEVBOX_HUB_NOTIFY_SECRET is not base64, so nothing will be sent"
       );
@@ -79,10 +83,15 @@ const sendOne = (hook: Hook, notice: Notice) =>
     const id = idOf(notice);
 
     const attempt = Effect.gen(function* () {
-      const headers =
-        hook.key === null
-          ? {}
-          : { headers: yield* signed(hook.key, id, message.body) };
+      const signature =
+        hook.key === null ? {} : yield* signed(hook.key, id, message.body);
+
+      const all =
+        notice.kind === "program"
+          ? { ...signature, "devbox-kind": "program" }
+          : signature;
+
+      const headers = Object.keys(all).length === 0 ? {} : { headers: all };
 
       const sent = yield* http.post(
         hook.url.href,
@@ -101,11 +110,16 @@ const sendOne = (hook: Hook, notice: Notice) =>
     );
   });
 
-/** Sends each notice, trying one that fails twice more. Says whether every notice went. */
+/**
+ * Sends each notice, trying one that fails twice more. Says whether every notice went. Notices
+ * about programs are dropped when the hook leaves them out.
+ */
 export const notify = (hook: Hook, notices: readonly Notice[]) =>
   Effect.map(
-    Effect.forEach(notices, (notice) => sendOne(hook, notice), {
-      concurrency: "unbounded",
-    }),
+    Effect.forEach(
+      notices.filter((n) => hook.programs || n.kind !== "program"),
+      (notice) => sendOne(hook, notice),
+      { concurrency: "unbounded" }
+    ),
     (sent) => sent.every(Boolean)
   );

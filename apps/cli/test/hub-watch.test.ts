@@ -239,6 +239,8 @@ const Saved = Schema.Struct({
   watch: Schema.Struct({ announced: Schema.Unknown }),
 });
 
+const SavedPrograms = Schema.Struct({ programs: Schema.Unknown });
+
 const running = async (
   m: ReturnType<typeof makeMachine>,
   env: Record<string, string> = {}
@@ -356,6 +358,76 @@ describe("devbox hub over a restart", () => {
     expect(m.posts).toHaveLength(3);
     expect(logged).toContain("a notification could not be sent");
     expect(logged).not.toContain("ntfy.example.com");
+  });
+
+  test("it carries on from the saved programs and announces one that now waits", async () => {
+    const m = onlineComputer();
+    m.pages.set(
+      "http://100.64.0.21:3782/api/spoke",
+      JSON.stringify({
+        kind: "computer",
+        vitals: {
+          load: 0.1,
+          memory: { used: 1, total: 2 },
+          disk: { used: 1, total: 2 },
+        },
+        trusts: [],
+        rex: {
+          version: "0.1.0-preview.25",
+          startedAt: "2026-11-30T08:00:00.000Z",
+          sessions: [
+            {
+              id: "session:1",
+              label: null,
+              programs: [
+                {
+                  block: "block:2",
+                  name: "claude",
+                  status: "blocked",
+                  app: "claude",
+                },
+              ],
+            },
+          ],
+          address: null,
+        },
+      })
+    );
+    mkdirSync(path.dirname(stateFile(m.home)), { recursive: true });
+    writeFileSync(
+      stateFile(m.home),
+      serialize(
+        {
+          history: {
+            sampleSeconds: 60,
+            startedAt: T0,
+            states: {},
+            latency: {},
+          },
+          watch: { announced: { "edge-7": "online" }, pending: {}, down: {} },
+          programs: { "edge-7": {} },
+        },
+        new Date().toISOString()
+      )
+    );
+
+    const { hub } = await running(m, {
+      DEVBOX_HUB_NOTIFY: "https://ntfy.example.com/hub",
+    });
+
+    await poll(() => (m.posts.length > 0 ? true : undefined), 60, 100);
+    await hub.stop();
+    expect(m.posts).toEqual([
+      {
+        url: "https://ntfy.example.com/hub",
+        body: "claude on edge-7 is waiting for you",
+        contentType: "text/plain; charset=utf-8",
+        headers: { "devbox-kind": "program" },
+      },
+    ]);
+    expect(
+      readJson(SavedPrograms, readFileSync(stateFile(m.home), "utf-8")).programs
+    ).toEqual({ "edge-7": { "session:1/block:2": "blocked" } });
   });
 
   test("a value that is not a URL sends nothing and says so", async () => {

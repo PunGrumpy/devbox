@@ -1,9 +1,12 @@
 import { Option, Schema } from "effect";
 
 import type { History } from "./history.ts";
+import type { Programs } from "./programs.ts";
 import type { Watch } from "./watch.ts";
 
 const State = Schema.Literals(["t3", "online", "offline"]);
+
+const Alarming = Schema.Literals(["blocked", "failed"]);
 
 const Saved = Schema.fromJsonString(
   Schema.Struct({
@@ -29,12 +32,16 @@ const Saved = Schema.fromJsonString(
         )
       ),
     }),
+    programs: Schema.optional(
+      Schema.Record(Schema.String, Schema.Record(Schema.String, Alarming))
+    ),
   })
 );
 
 export interface Resumed {
   readonly history: History;
   readonly watch: Watch;
+  readonly programs?: Programs;
 }
 
 export const serialize = (resumed: Resumed, savedAt: string) =>
@@ -51,7 +58,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const restore = (text: string, now: number, limit: number) =>
   Option.flatMap(
     Schema.decodeUnknownOption(Saved)(text),
-    ({ savedAt, history, watch }) => {
+    ({ savedAt, history, watch, programs }) => {
       const away = now - Date.parse(savedAt);
 
       if (!(away >= 0 && away < DAY_MS && history.sampleSeconds > 0)) {
@@ -96,6 +103,7 @@ export const restore = (text: string, now: number, limit: number) =>
           latency,
         },
         watch: { ...watch, down: watch.down ?? {} },
+        programs,
       });
     }
   );

@@ -6,6 +6,7 @@ import { TestClock } from "effect/testing";
 
 import { HISTORY_LIMIT } from "../src/hub/history.ts";
 import { hookOf, notify } from "../src/hub/notify.ts";
+import type { Hook } from "../src/hub/notify.ts";
 import { restore } from "../src/hub/saved.ts";
 import type { MachineState, Snapshot } from "../src/hub/snapshot.ts";
 import { nextWatch, sentence } from "../src/hub/watch.ts";
@@ -155,16 +156,29 @@ const verifies = (
 const hook = (secret?: string) =>
   Option.getOrThrow(Result.getOrThrow(hookOf(URL_, secret)));
 
-const notified = async (m: FakeMachine, secret?: string) =>
+const sentAll = async (m: FakeMachine, to: Hook, notices: readonly Notice[]) =>
   await runWith(
     m,
     Effect.gen(function* () {
-      const fiber = yield* Effect.forkChild(notify(hook(secret), [WENT]));
+      const fiber = yield* Effect.forkChild(notify(to, notices));
       yield* TestClock.adjust("1 minute");
 
       return yield* Fiber.join(fiber);
     }).pipe(Effect.provide(TestClock.layer()))
   );
+
+const notified = async (m: FakeMachine, secret?: string) =>
+  await sentAll(m, hook(secret), [WENT]);
+
+const BLOCKED: Notice = {
+  kind: "program",
+  machine: "edge-7",
+  session: "session:1",
+  block: "block:2",
+  program: "claude",
+  to: "blocked",
+  at: "2026-11-27T00:02:00.000Z",
+};
 
 describe("what a receiver is sent", () => {
   test("with no secret, the request is what it was before signing", async () => {
@@ -225,6 +239,38 @@ describe("what a receiver is sent", () => {
     const { value } = await notified(m, SECRET);
     expect(value).toBe(false);
     expect(m.posts).toHaveLength(3);
+  });
+
+  test("a program notice says its kind in a header, and is signed like any other", async () => {
+    const m = makeMachine();
+    await sentAll(m, hook(SECRET), [BLOCKED]);
+    const [posted] = m.posts;
+
+    expect(posted?.body).toBe("claude on edge-7 is waiting for you");
+    expect(posted?.headers?.["devbox-kind"]).toBe("program");
+    expect(verifies(SECRET, posted?.headers ?? {}, posted?.body ?? "")).toBe(
+      true
+    );
+  });
+
+  test("two programs that block in one poll get two ids", async () => {
+    const m = makeMachine();
+    await sentAll(m, hook(SECRET), [BLOCKED, { ...BLOCKED, block: "block:5" }]);
+    const ids = m.posts.map((p) => p.headers?.["webhook-id"]);
+
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  test("DEVBOX_HUB_NOTIFY_REX=0 sends machine notices and no program notices", async () => {
+    const m = makeMachine();
+
+    const quiet = Option.getOrThrow(
+      Result.getOrThrow(hookOf(URL_, undefined, "0"))
+    );
+
+    await sentAll(m, quiet, [BLOCKED, WENT]);
+
+    expect(m.posts.map((p) => p.body)).toEqual(["edge-7 went offline"]);
   });
 
   test("a secret that is not base64 sends nothing, and says so without the secret", () => {
