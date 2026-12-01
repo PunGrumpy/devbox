@@ -15,6 +15,7 @@ import {
   Port,
 } from "../machine/config.ts";
 import { Host } from "../machine/host.ts";
+import { Http } from "../machine/http.ts";
 import { Pairing, pairingUrl } from "../machine/pair.ts";
 import {
   isTunnelToken,
@@ -26,6 +27,7 @@ import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
 import { dial, writeSecret } from "./dial.ts";
 import { reportHere } from "./report.ts";
+import { rexHere } from "./rex.ts";
 import {
   fingerprint,
   handOut,
@@ -38,7 +40,7 @@ import {
 } from "./signed.ts";
 import type { Challenges, Do, Fields } from "./signed.ts";
 import { SPOKE_PORT } from "./vitals.ts";
-import type { SelfKind, Vitals } from "./vitals.ts";
+import type { Rex, SelfKind, Vitals } from "./vitals.ts";
 
 /** What this machine is, from what it can see of itself. */
 export const kindHere = Effect.gen(function* () {
@@ -67,6 +69,7 @@ type ReplyBody =
       readonly kind: SelfKind;
       readonly vitals: Vitals;
       readonly trusts: readonly string[];
+      readonly rex: Rex | null;
     };
 
 interface Reply {
@@ -150,6 +153,8 @@ export const spoke = Command.make(
       const { home } = yield* Locations;
       const kind = yield* kindHere;
       const trusts = trust.map(fingerprint);
+
+      const http = yield* Http;
 
       const context = yield* Effect.context<
         Host | FileSystem.FileSystem | Output
@@ -328,9 +333,15 @@ export const spoke = Command.make(
               return refuse(405, "use GET");
             }
 
-            const vitals = yield* computer.vitals(home);
+            const [vitals, rex] = yield* Effect.all(
+              [
+                computer.vitals(home),
+                Effect.provideService(rexHere(home), Http, http),
+              ],
+              { concurrency: 2 }
+            );
 
-            return reply(200, { kind, vitals, trusts });
+            return reply(200, { kind, vitals, trusts, rex });
           }
 
           if (pathname === "/api/challenge") {

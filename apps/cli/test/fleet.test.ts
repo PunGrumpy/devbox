@@ -104,6 +104,7 @@ describe("the snapshot built from spoke reports", () => {
           t3: { ...t3Of("env-7", "edge-7"), link: null },
           vitals: VITALS,
           spoke: "trusted",
+          rex: null,
         },
       ],
     });
@@ -175,6 +176,7 @@ describe("the snapshot built from spoke reports", () => {
         t3: null,
         vitals: null,
         spoke: null,
+        rex: null,
       },
       {
         name: "edge-9",
@@ -185,6 +187,7 @@ describe("the snapshot built from spoke reports", () => {
         t3: null,
         vitals: null,
         spoke: null,
+        rex: null,
       },
     ]);
   });

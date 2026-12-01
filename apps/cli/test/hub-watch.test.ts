@@ -33,6 +33,7 @@ const sample = (states: Record<string, MachineState>) =>
       t3: null,
       vitals: null,
       spoke: null,
+      rex: null,
     })),
   }) satisfies Snapshot;
 

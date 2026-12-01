@@ -4,6 +4,7 @@ import { Report } from "../hub/fleet.ts";
 import { askT3, linksOf, tailnet } from "../hub/machines.ts";
 import type { Seen } from "../hub/snapshot.ts";
 import { Host } from "../machine/host.ts";
+import { rexHere } from "./rex.ts";
 import type { SelfKind } from "./vitals.ts";
 
 export interface ReportOptions {
@@ -39,9 +40,14 @@ export const reportHere = (options: ReportOptions) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
-    const [nodes, links, vitals] = yield* Effect.all(
-      [tailnet, linksOf(options.t3), host.vitals(options.home)],
-      { concurrency: 3 }
+    const [nodes, links, vitals, rex] = yield* Effect.all(
+      [
+        tailnet,
+        linksOf(options.t3),
+        host.vitals(options.home),
+        rexHere(options.home),
+      ],
+      { concurrency: 4 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
@@ -55,6 +61,7 @@ export const reportHere = (options: ReportOptions) =>
     return Schema.encodeSync(Report)({
       vitals,
       links,
+      rex,
       name: host.hostname,
       kind: options.kind,
       trusts: options.trusts,

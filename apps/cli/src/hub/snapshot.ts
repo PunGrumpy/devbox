@@ -1,8 +1,8 @@
 import { Schema } from "effect";
 
-import type { SpokeAnswer, Vitals } from "../spoke/vitals.ts";
+import type { Rex, SpokeAnswer, Vitals } from "../spoke/vitals.ts";
 
-export type { Vitals } from "../spoke/vitals.ts";
+export type { Rex, Vitals } from "../spoke/vitals.ts";
 
 export type MachineState = "t3" | "online" | "offline";
 
@@ -56,6 +56,7 @@ export interface Machine {
   readonly vitals: Vitals | null;
   /** Whether the machine's spoke takes signed requests from this hub, or null when no spoke answered. */
   readonly spoke: "trusted" | "untrusted" | null;
+  readonly rex: Rex | null;
 }
 
 export interface Snapshot {
@@ -87,6 +88,7 @@ export interface Seen {
   readonly platform: string | null;
   /** What the machine's `devbox spoke` answered. */
   readonly spoke: SpokeAnswer | null;
+  readonly rex: Rex | null;
 }
 
 /** `systemd-detect-virt` when this machine is not virtual, or has no such command. */
@@ -124,6 +126,8 @@ const RANK: Record<MachineState, number> = { t3: 0, online: 1, offline: 2 };
 
 const compareNames = (a: string, b: string) =>
   a.localeCompare(b, undefined, { sensitivity: "base" });
+
+const REX_DEVICE = /-rex$/iu;
 
 const summary = (link: T3Link) =>
   ({
@@ -174,6 +178,19 @@ export const merge = (
     t3: s.t3 === null ? null : { ...s.t3, link: null },
   }));
 
+  for (const device of drafts.filter((d) => REX_DEVICE.test(d.name))) {
+    const base = device.name.replace(REX_DEVICE, "");
+
+    const owner = drafts.find(
+      (d) => d !== device && compareNames(d.name, base) === 0
+    );
+
+    if (owner !== undefined) {
+      owner.rex ??= device.rex;
+      drafts.splice(drafts.indexOf(device), 1);
+    }
+  }
+
   const unmatched: T3Link[] = [];
 
   for (const link of links) {
@@ -213,6 +230,7 @@ export const merge = (
         tailscale: null,
         platform: null,
         spoke: null,
+        rex: null,
       });
     } else {
       node.t3 = t3;
@@ -231,6 +249,7 @@ export const merge = (
           t3: d.t3,
           vitals: d.spoke?.vitals ?? null,
           spoke: trustOf(d.spoke, hubKey),
+          rex: d.spoke?.rex ?? d.rex,
         }) satisfies Machine
     )
     .toSorted(

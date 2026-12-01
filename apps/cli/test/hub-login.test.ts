@@ -35,6 +35,7 @@ const machine = (machineName: string, trust: Machine["spoke"]) =>
     t3: null,
     vitals: null,
     spoke: trust,
+    rex: null,
     tunnel: null,
   }) satisfies HubMachine;
 
