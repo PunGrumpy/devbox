@@ -97,7 +97,7 @@ export const LoginGate = () => {
         />
         <div className="flex justify-end">
           <button
-            className="bg-ink text-nav text-paper cursor-pointer rounded-full px-4 py-1.5 transition-opacity duration-100 hover:opacity-80 disabled:cursor-default disabled:opacity-40"
+            className="bg-ink text-nav text-paper press cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40"
             disabled={submitting || value.trim() === ""}
             type="submit"
           >

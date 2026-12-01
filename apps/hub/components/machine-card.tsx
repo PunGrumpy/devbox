@@ -89,7 +89,7 @@ export const MachineHead = ({
           <Badge>{STATE_LABEL[machine.state]}</Badge>
         ) : (
           <a
-            className="bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 transition-opacity duration-100 hover:opacity-80"
+            className="bg-ink text-nav text-paper press shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"
             href={url}
             rel="noreferrer"
             target="_blank"

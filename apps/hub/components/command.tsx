@@ -97,7 +97,7 @@ export const Command = ({ copyRef, selected, texts }: CommandProps) => {
       <div className="absolute top-2 right-2">
         <button
           aria-label={copied ? "Copied" : "Copy command"}
-          className="rounded-panel text-muted hover:text-ink grid size-7 shrink-0 cursor-pointer place-items-center transition-[color] duration-100"
+          className="press rounded-panel text-muted hover:text-ink grid size-7 shrink-0 cursor-pointer place-items-center"
           onClick={() => {
             void handleCopy();
           }}
@@ -148,9 +148,10 @@ export const CommandTabs = ({ items }: { items: readonly CommandTab[] }) => {
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const [selected, setSelected] = useState(0);
   const [pill, setPill] = useState<Pill | null>(null);
+  const byKey = useRef(false);
 
   useEffect(() => {
-    let settled = false;
+    let settled = byKey.current;
 
     const observer = new ResizeObserver(() => {
       const tab = tabs.current[selected];
@@ -181,6 +182,7 @@ export const CommandTabs = ({ items }: { items: readonly CommandTab[] }) => {
 
     if (next !== undefined) {
       event.preventDefault();
+      byKey.current = true;
       setSelected(next);
       tabs.current[next]?.focus();
     }
@@ -202,7 +204,7 @@ export const CommandTabs = ({ items }: { items: readonly CommandTab[] }) => {
         {pill ? (
           <span
             aria-hidden="true"
-            className={`bg-wash absolute inset-y-0 left-0 rounded-full ${pill.instant ? "" : "ease-spring transition-[transform,width] duration-250"}`}
+            className={`bg-wash absolute inset-y-0 left-0 rounded-full ${pill.instant ? "" : "ease-spring transition-transform duration-250 motion-reduce:transition-none"}`}
             style={{
               transform: `translateX(${pill.left}px)`,
               width: pill.width,
@@ -220,6 +222,7 @@ export const CommandTabs = ({ items }: { items: readonly CommandTab[] }) => {
               id={`${id}-tab-${index}`}
               key={label}
               onClick={() => {
+                byKey.current = false;
                 setSelected(index);
               }}
               onKeyDown={handleKeyDown}

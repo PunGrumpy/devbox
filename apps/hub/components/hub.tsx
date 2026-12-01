@@ -346,7 +346,7 @@ const PendingGate = ({ failing }: { failing: boolean }) => (
     {failing ? (
       <div className="mt-4">
         <button
-          className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-4 py-1.5 transition-[color] duration-100 [--fill:var(--surface)]"
+          className="edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-4 py-1.5 [--fill:var(--surface)]"
           onClick={() => {
             void refresh();
           }}

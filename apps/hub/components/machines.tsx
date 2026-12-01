@@ -94,7 +94,7 @@ export const MachinesPanel = ({
           {VIEWS.map(({ key, label }) => (
             <button
               aria-pressed={key === view}
-              className="text-soft hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink cursor-pointer rounded-full px-2.5 py-0.5 transition-[color,background-color] duration-100 aria-pressed:shadow-(--shadow-search)"
+              className="text-soft hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink press cursor-pointer rounded-full px-2.5 py-0.5 aria-pressed:shadow-(--shadow-search)"
               key={key}
               onClick={() => {
                 viewPreference.choose(key);

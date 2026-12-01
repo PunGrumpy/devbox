@@ -131,7 +131,7 @@ const WIDE_ONLY = new Set<SortKey>([
 const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
   <svg
     aria-hidden="true"
-    className={`size-3 shrink-0 transition-transform duration-100 ${direction === "ascending" ? "" : "rotate-180"}`}
+    className={`size-3 shrink-0 transition-transform duration-100 motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
     fill="none"
     stroke="currentColor"
     strokeLinecap="round"

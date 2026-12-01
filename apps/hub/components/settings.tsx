@@ -19,7 +19,7 @@ interface Notice {
 }
 
 const QUIET_BUTTON =
-  "edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 transition-[color] duration-100 [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50";
+  "edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 press [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50";
 
 const FIELD =
   "edge text-nav text-ink rounded-panel w-full px-3 py-2 [--fill:var(--surface)]";
@@ -195,7 +195,7 @@ const ConnectForm = ({ onNotice }: ConnectFormProps) => {
           </p>
         ) : null}
         <button
-          className="bg-ink text-nav text-paper cursor-pointer rounded-full px-4 py-1.5 transition-opacity duration-100 hover:opacity-80 disabled:cursor-default disabled:opacity-40"
+          className="bg-ink text-nav text-paper press cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40"
           disabled={sending || value.trim() === ""}
           type="submit"
         >

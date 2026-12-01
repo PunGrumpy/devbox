@@ -110,7 +110,7 @@ export const ActionButton = ({
   return (
     <button
       aria-expanded={spec.confirm === null ? undefined : confirming}
-      className="edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 transition-[color] duration-100 [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50"
+      className="edge text-nav text-soft hover:text-ink press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50"
       disabled={disabled}
       onClick={() => {
         onTrigger(action);
@@ -139,14 +139,14 @@ export const ActionConfirm = ({
     <p className="text-nav text-soft min-w-0 flex-[1_1_14rem]">{message}</p>
     <div className="flex shrink-0 items-center gap-2">
       <button
-        className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 transition-[color] duration-100 [--fill:var(--paper)]"
+        className="edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)]"
         onClick={onCancel}
         type="button"
       >
         Cancel
       </button>
       <button
-        className="bg-ink text-nav text-paper cursor-pointer rounded-full px-3.5 py-1 transition-opacity duration-100 hover:opacity-80"
+        className="bg-ink text-nav text-paper press cursor-pointer rounded-full px-3.5 py-1 hover:opacity-80"
         onClick={onConfirm}
         type="button"
       >
@@ -173,7 +173,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
       <p className="text-nav text-soft min-w-0 flex-[1_1_12rem]">{message}</p>
       <div className="flex shrink-0 items-center gap-2">
         <a
-          className="bg-ink text-nav text-paper rounded-full px-3.5 py-1 transition-opacity duration-100 hover:opacity-80"
+          className="bg-ink text-nav text-paper press rounded-full px-3.5 py-1 hover:opacity-80"
           href={url}
           rel="noreferrer"
           target="_blank"
@@ -182,7 +182,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
         </a>
         <button
           aria-label={copied ? "Copied" : "Copy pairing link"}
-          className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 transition-[color] duration-100 [--fill:var(--paper)]"
+          className="edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)]"
           onClick={() => {
             void copy();
           }}
@@ -192,7 +192,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
         </button>
         <button
           aria-label="Close pairing link"
-          className="text-muted hover:text-ink grid size-7 cursor-pointer place-items-center rounded-full transition-[color] duration-100"
+          className="text-muted hover:text-ink press grid size-7 cursor-pointer place-items-center rounded-full"
           onClick={onDismiss}
           type="button"
         >
