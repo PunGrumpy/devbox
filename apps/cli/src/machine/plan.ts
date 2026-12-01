@@ -234,8 +234,8 @@ const pathLine = (config: MachineConfig) => {
   return `Environment=${systemdQuote(assignment)}`;
 };
 
-/** Effect's runtime exits 130 when systemd stops the CLI, and that stop is a clean one. */
-const CLEAN_STOP = "SuccessExitStatus=130";
+const EFFECT_INTERRUPT_EXIT = 130;
+const CLEAN_STOP = `SuccessExitStatus=${EFFECT_INTERRUPT_EXIT}`;
 
 export const unitFile = (
   scope: "system" | "user",
