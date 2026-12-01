@@ -7,7 +7,9 @@ const NOW = Date.parse("2026-01-01T00:00:00Z");
 
 const machine = (name: string, os: string, over: Partial<Machine> = {}) =>
   ({
+    apps: [],
     here: false,
+    rex: null,
     kind: "computer",
     name,
     spoke: null,

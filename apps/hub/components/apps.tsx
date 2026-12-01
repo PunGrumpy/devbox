@@ -1,0 +1,109 @@
+import type { PropsWithChildren } from "react";
+
+import { PANEL } from "@/components/frame";
+import { appsOf } from "@/lib/apps";
+import type { AppView } from "@/lib/apps";
+import type { Machine } from "@/lib/machines";
+
+const STATE_LABEL = {
+  installed: "Installed",
+  running: "Running",
+  stopped: "Not running",
+} satisfies Record<AppView["state"], string>;
+
+const dotClass = ({ attention, state }: AppView) => {
+  if (attention.length > 0) {
+    return "bg-accent";
+  }
+
+  return state === "stopped" ? "bg-rule" : "bg-soft";
+};
+
+const chipTitle = (app: AppView) => {
+  if (app.attention.length > 0) {
+    return `${app.name}: ${app.attention.map(({ sentence }) => sentence).join(", ")}`;
+  }
+
+  return `${app.name}, ${STATE_LABEL[app.state].toLowerCase()}`;
+};
+
+/** One small pill per app, for the table and the machine cards. */
+export const AppChips = ({ machine }: { machine: Machine }) => {
+  const apps = appsOf(machine);
+
+  if (apps.length === 0) {
+    return null;
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1">
+      {apps.map((app) => (
+        <span
+          className="bg-wash text-soft inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 text-xs/[1.45]"
+          key={app.id}
+        >
+          <span
+            aria-hidden="true"
+            className={`size-[5px] rounded-full ${dotClass(app)}`}
+          />
+          {app.name}
+          <span className="sr-only">{` ${chipTitle(app)}`}</span>
+        </span>
+      ))}
+    </span>
+  );
+};
+
+const AppRow = ({ app, children }: PropsWithChildren<{ app: AppView }>) => (
+  <section className={`${PANEL} p-4`}>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <div className="min-w-0 flex-[1_1_13rem]">
+        <div className="flex items-center gap-2">
+          <span className="truncate">{app.name}</span>
+          {app.version === null ? null : (
+            <span className="text-muted text-nav font-mono">{app.version}</span>
+          )}
+        </div>
+        <div className="text-nav text-muted mt-0.5 truncate">
+          {[STATE_LABEL[app.state], app.detail]
+            .filter((part) => part !== null)
+            .join(", ")}
+        </div>
+      </div>
+      {app.url === null ? null : (
+        <a
+          className="press bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"
+          href={app.url}
+          rel="noreferrer"
+          target="_blank"
+        >
+          Open {app.name}
+        </a>
+      )}
+    </div>
+    {children}
+  </section>
+);
+
+/** Every app on the machine after T3 Code, with Rex's programs that need you first in its row. */
+export const AppRows = ({ machine }: { machine: Machine }) => (
+  <>
+    {appsOf(machine).map((app) => (
+      <AppRow app={app} key={app.id}>
+        {app.attention.length === 0 ? null : (
+          <ul className="border-rule-half text-nav mt-3 flex flex-col gap-1 border-t pt-3">
+            {app.attention.map(({ key, sentence }) => (
+              <li className="flex items-center gap-2" key={key}>
+                <span
+                  aria-hidden="true"
+                  className="bg-accent size-[7px] shrink-0 rounded-full"
+                />
+                <span className="text-ink">{sentence}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </AppRow>
+    ))}
+  </>
+);

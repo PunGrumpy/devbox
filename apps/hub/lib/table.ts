@@ -1,3 +1,4 @@
+import { appsOf } from "@/lib/apps";
 import type { Series } from "@/lib/chart";
 import { latencyBuckets, latencyPercentiles } from "@/lib/latency";
 import { bars, osLabel, uptime } from "@/lib/machines";
@@ -73,6 +74,13 @@ export const COLUMNS = [
     label: "State",
     end: false,
     order: byNumber(({ machine }) => STATE_RANK[machine.state]),
+  },
+  {
+    first: "descending",
+    key: "apps",
+    label: "Apps",
+    end: false,
+    order: byNumber(({ machine }) => appsOf(machine).length),
   },
   {
     first: "ascending",

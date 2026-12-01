@@ -1,0 +1,180 @@
+import { createHash } from "node:crypto";
+import path from "node:path";
+
+import { Effect, FileSystem, Option } from "effect";
+
+import { Output } from "../output.ts";
+import { AppFailed } from "./apps.ts";
+import { Host } from "./host.ts";
+import type { RunOptions } from "./host.ts";
+
+export const ORCA_RELEASES =
+  "https://github.com/stablyai/orca/releases/latest/download";
+
+export const ORCA_SUMS = "orca-server-sha256sums.txt";
+
+/** The user unit `orca-ide serve service install` writes and enables. */
+export const ORCA_UNIT = "orca-serve.service";
+
+const FIVE_MINUTES = 300_000;
+
+const ARCHES: ReadonlyMap<string, string> = new Map([
+  ["x64", "x64"],
+  ["arm64", "arm64"],
+]);
+
+export const orcaDir = (data: string) =>
+  path.join(data, ".local", "opt", "orca-server");
+
+export const orcaBin = (data: string) =>
+  path.join(orcaDir(data), "bin", "orca-ide");
+
+export const orcaTarball = (arch: string) => `orca-server-linux-${arch}.tar.gz`;
+
+/** The sum `sha256sum` printed for `file`, from a file of its lines. */
+export const sumOf = (sums: string, file: string) =>
+  Option.fromUndefinedOr(
+    sums
+      .split("\n")
+      .map((line) => line.trim().split(/\s+/u))
+      .find((words) => words.at(-1)?.replace(/^\*/u, "") === file)?.[0]
+      ?.toLowerCase()
+  );
+
+/**
+ * Orca's headless server, from its release tarball into `<data>/.local/opt/orca-server`, kept
+ * running by the user unit Orca writes itself. Orca does not update this copy; deleting the
+ * directory and running `devbox up` again fetches the latest.
+ */
+export const ensureOrca = (data: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const bin = orcaBin(data);
+
+    const must = (argv: readonly string[], options?: RunOptions) =>
+      Effect.flatMap(host.run(argv, options), (r) =>
+        r.code === 0
+          ? Effect.succeed(r)
+          : Effect.fail(
+              new AppFailed({
+                id: "orca",
+                message: `${argv.join(" ")} exited with ${r.code}`,
+                hint: r.stderr.trim() || undefined,
+              })
+            )
+      );
+
+    const skip = (why: string) =>
+      Effect.as(out.note(`skipped Orca: ${why}`), 0);
+
+    if (host.platform !== "linux") {
+      return yield* skip(
+        `devbox sets up its server on Linux, and this is ${host.platform}`
+      );
+    }
+
+    const arch = ARCHES.get(host.arch);
+
+    if (arch === undefined) {
+      return yield* skip(`Orca ships no Linux server for ${host.arch}`);
+    }
+
+    if (
+      (yield* host.run(["systemctl", "--user", "show-environment"])).code !== 0
+    ) {
+      return yield* skip(
+        `no systemd user manager answers here, and Orca's server runs as a user unit`
+      );
+    }
+
+    let changes = 0;
+
+    if (!(yield* fs.exists(bin))) {
+      const tarball = orcaTarball(arch);
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const tmp = yield* fs.makeTempDirectoryScoped();
+          const archive = path.join(tmp, tarball);
+          const sums = path.join(tmp, ORCA_SUMS);
+
+          for (const [file, name] of [
+            [archive, tarball],
+            [sums, ORCA_SUMS],
+          ] as const) {
+            yield* must(
+              ["curl", "-fsSL", "-o", file, `${ORCA_RELEASES}/${name}`],
+              { timeoutMs: FIVE_MINUTES }
+            );
+          }
+
+          const expected = sumOf(yield* fs.readFileString(sums), tarball);
+
+          const actual = createHash("sha256")
+            .update(yield* fs.readFile(archive))
+            .digest("hex");
+
+          if (!Option.contains(expected, actual)) {
+            return yield* new AppFailed({
+              id: "orca",
+              message: `${tarball} does not match its sum in ${ORCA_SUMS}`,
+              hint: "nothing was unpacked. Run devbox up again to download it again",
+            });
+          }
+
+          const parent = path.dirname(orcaDir(data));
+
+          yield* fs.makeDirectory(parent, { recursive: true });
+
+          const unpacked = yield* fs.makeTempDirectoryScoped({
+            directory: parent,
+          });
+
+          yield* must([
+            "tar",
+            "-xzf",
+            archive,
+            "-C",
+            unpacked,
+            "--strip-components=1",
+          ]);
+          yield* fs.remove(orcaDir(data), { force: true, recursive: true });
+          yield* fs.rename(unpacked, orcaDir(data));
+        })
+      );
+
+      if (!(yield* fs.exists(bin))) {
+        return yield* new AppFailed({
+          id: "orca",
+          message: `the release unpacked, and there is no ${bin}`,
+        });
+      }
+
+      changes += 1;
+      yield* out.check(true, `installed Orca's server in ${orcaDir(data)}`);
+    }
+
+    const enabled = yield* host.run([
+      "systemctl",
+      "--user",
+      "is-enabled",
+      ORCA_UNIT,
+    ]);
+
+    if (enabled.stdout.trim() !== "enabled") {
+      yield* must([bin, "serve", "service", "install", "--command", bin]);
+      changes += 1;
+      yield* out.check(
+        true,
+        `set Orca's server to start at boot as ${ORCA_UNIT}`
+      );
+    }
+
+    return changes;
+  }).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      Effect.fail(new AppFailed({ id: "orca", message: error.message }))
+    )
+  );

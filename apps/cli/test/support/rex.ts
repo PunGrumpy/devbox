@@ -41,6 +41,8 @@ export interface FakeRex {
   readonly version: string;
   readonly startedAt: string;
   readonly httpsUrl?: string;
+  /** The tailnet name `server.status` gives, or null for a Rex that gives none. */
+  readonly dnsName?: string | null;
   readonly sessions: readonly FakeSession[];
   readonly refuse?: number;
   readonly silent?: boolean;
@@ -86,6 +88,19 @@ const SHELL: FakeProcess = {
   cwd: "/home/agent",
 };
 
+const tailscaleOf = (rex: FakeRex) => ({
+  state: "running",
+  dns_name:
+    rex.dnsName === null
+      ? undefined
+      : (rex.dnsName ?? "edge-7-rex.tail1234.ts.net."),
+  account: { login_name: "someone@example.com" },
+  https:
+    rex.httpsUrl === undefined
+      ? { state: "pending" }
+      : { state: "available", url: rex.httpsUrl },
+});
+
 const answer = (rex: FakeRex, attached: boolean, message: Message) => {
   const payload = message.payload ?? {};
   const session = rex.sessions.find((s) => s.id === payload.session_id);
@@ -108,15 +123,7 @@ const answer = (rex: FakeRex, attached: boolean, message: Message) => {
         started_at: rex.startedAt,
         exit_empty: false,
         session_count: rex.sessions.length,
-        tailscale: {
-          state: "running",
-          dns_name: "edge-7-rex.tail1234.ts.net",
-          account: { login_name: "someone@example.com" },
-          https:
-            rex.httpsUrl === undefined
-              ? { state: "pending" }
-              : { state: "available", url: rex.httpsUrl },
-        },
+        tailscale: tailscaleOf(rex),
         listeners: [
           {
             endpoint: "unix:///run/user/1000/rex/server.sock",

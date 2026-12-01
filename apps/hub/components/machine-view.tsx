@@ -1,5 +1,6 @@
 "use client";
 
+import { AppRows } from "@/components/apps";
 import { StripChart } from "@/components/chart";
 import { Badge, PageHead, Panel, PANEL, Tiles } from "@/components/frame";
 import type { TileProps } from "@/components/frame";
@@ -89,6 +90,7 @@ export const MachineView = ({
         </Panel>
         <LatencyPanel bands={bands} />
       </div>
+      <h2 className="text-heading pt-4">Apps</h2>
       <section className={`${PANEL} @container p-4`}>
         <MachineHead controls={controls} machine={machine}>
           <div className="truncate">{t3Sentence(machine, now)}</div>
@@ -102,6 +104,7 @@ export const MachineView = ({
           name={machine.name}
         />
       </section>
+      <AppRows machine={machine} />
     </>
   );
 };

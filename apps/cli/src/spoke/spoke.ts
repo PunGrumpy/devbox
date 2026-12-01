@@ -25,6 +25,7 @@ import {
 } from "../machine/tunnel.ts";
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
+import { appsOf, probeApps } from "./apps.ts";
 import { dial, writeSecret } from "./dial.ts";
 import { reportHere } from "./report.ts";
 import { rexHere } from "./rex.ts";
@@ -40,7 +41,7 @@ import {
 } from "./signed.ts";
 import type { Challenges, Do, Fields } from "./signed.ts";
 import { SPOKE_PORT } from "./vitals.ts";
-import type { Rex, SelfKind, Vitals } from "./vitals.ts";
+import type { AppStatus, Rex, SelfKind, Vitals } from "./vitals.ts";
 
 /** What this machine is, from what it can see of itself. */
 export const kindHere = Effect.gen(function* () {
@@ -70,6 +71,7 @@ type ReplyBody =
       readonly vitals: Vitals;
       readonly trusts: readonly string[];
       readonly rex: Rex | null;
+      readonly apps: readonly AppStatus[];
     };
 
 interface Reply {
@@ -333,15 +335,18 @@ export const spoke = Command.make(
               return refuse(405, "use GET");
             }
 
-            const [vitals, rex] = yield* Effect.all(
+            const [vitals, rex, probed] = yield* Effect.all(
               [
                 computer.vitals(home),
                 Effect.provideService(rexHere(home), Http, http),
+                probeApps(home),
               ],
-              { concurrency: 2 }
+              { concurrency: 3 }
             );
 
-            return reply(200, { kind, vitals, trusts, rex });
+            const apps = appsOf(probed, rex);
+
+            return reply(200, { kind, vitals, trusts, rex, apps });
           }
 
           if (pathname === "/api/challenge") {

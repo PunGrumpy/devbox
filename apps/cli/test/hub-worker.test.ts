@@ -27,9 +27,12 @@ const VITALS = {
   disk: { used: 61, total: 100 },
 };
 
+const ipOf = (name: string) =>
+  `100.64.${name.length}.${name.codePointAt(name.length - 1) ?? 0}`;
+
 const tailnetOf = (name: string, online = true) => ({
   online,
-  ip: "100.64.0.21",
+  ip: ipOf(name),
   dns: `${name}.tail1234.ts.net`,
   os: "linux",
   lastSeen: null,
@@ -85,6 +88,7 @@ const rexWith = (status: "working" | "blocked") =>
       },
     ],
     address: null,
+    dnsName: null,
   }) satisfies Rex;
 
 const request = (
@@ -351,6 +355,7 @@ describe("the machines the page reads", () => {
           vitals: VITALS,
           spoke: null,
           rex: null,
+          apps: [],
           tunnel: null,
         },
       ],

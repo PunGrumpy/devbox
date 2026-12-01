@@ -10,8 +10,9 @@ import {
   Schema,
 } from "effect";
 
-import { UsageError } from "../errors.ts";
 import { Output } from "../output.ts";
+import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
+import type { Registry } from "./choice.ts";
 import { Host } from "./host.ts";
 import { processEnv, settingsFor } from "./settings.ts";
 
@@ -113,7 +114,12 @@ const agentOf = (id: AgentId) => {
 export const isAgentId = (word: string): word is AgentId =>
   AGENTS.some((agent) => agent.id === word);
 
-const KNOWN = AGENTS.map((agent) => agent.id).join(", ");
+const REGISTRY: Registry<AgentId> = {
+  noun: "agent",
+  ids: AGENTS.map((agent) => agent.id),
+  nameOf: (id) => agentOf(id).name,
+  example: "claude,codex",
+};
 
 /** Unique and in AGENTS order, so two lists that mean the same set serialize the same. Only `normalize` builds one. */
 export type AgentIds = Brand.Branded<readonly AgentId[], "AgentIds">;
@@ -140,30 +146,10 @@ export type AgentsFlag = Data.TaggedEnum<{
 export const AgentsFlag = Data.taggedEnum<AgentsFlag>();
 
 /** `--agents`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
-export const parseAgentsFlag = (text: string) => {
-  if (text.trim() === "pick") {
-    return Result.succeed<AgentsFlag>(AgentsFlag.Pick());
-  }
-
-  if (text.trim() === "none") {
-    return Result.succeed<AgentsFlag>(AgentsFlag.Set({ ids: normalize([]) }));
-  }
-
-  const words = text.split(",").map((word) => word.trim());
-  const bad = words.find((word) => !isAgentId(word));
-
-  if (bad !== undefined) {
-    return Result.fail(
-      bad === ""
-        ? `empty agent name in "${text}"; known: ${KNOWN}`
-        : `unknown agent "${bad}"; known: ${KNOWN}`
-    );
-  }
-
-  return Result.succeed<AgentsFlag>(
-    AgentsFlag.Set({ ids: normalize(words.filter(isAgentId)) })
+export const parseAgentsFlag = (text: string) =>
+  Result.map(parseIdsFlag(REGISTRY, text), (ids) =>
+    ids === "pick" ? AgentsFlag.Pick() : AgentsFlag.Set({ ids: normalize(ids) })
   );
-};
 
 const CHOICE_SOURCES = ["flag", "picked", "saved", "default"] as const;
 
@@ -186,43 +172,11 @@ export const agentsFile = (data: string) =>
 export const agentBin = (data: string, id: AgentId) =>
   path.join(data, ".local", "bin", agentOf(id).bin);
 
-const SavedFile = Schema.fromJsonString(
-  Schema.Struct({ agents: Schema.Array(Schema.String) })
-);
-
-export const agentsJson = (ids: AgentIds) =>
-  `${JSON.stringify({ agents: ids }, null, 2)}\n`;
+export const agentsJson = (ids: AgentIds) => idsJson(REGISTRY, ids);
 
 /** Ids that AGENTS no longer lists are dropped with a warning, and a file that does not decode counts as absent. */
 export const readSavedAgents = (data: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const out = yield* Output;
-    const file = agentsFile(data);
-    const text = yield* fs.readFileString(file).pipe(Effect.option);
-
-    if (Option.isNone(text)) {
-      return Option.none<AgentIds>();
-    }
-
-    const decoded = Schema.decodeUnknownOption(SavedFile)(text.value);
-
-    if (Option.isNone(decoded)) {
-      yield* out.warn(`${file} is not {"agents": [...]}, ignoring it`);
-
-      return Option.none<AgentIds>();
-    }
-
-    const unknown = decoded.value.agents.filter((word) => !isAgentId(word));
-
-    if (unknown.length > 0) {
-      yield* out.warn(
-        `${file} names agents this devbox does not know, ignoring ${unknown.join(", ")}`
-      );
-    }
-
-    return Option.some(normalize(decoded.value.agents.filter(isAgentId)));
-  });
+  Effect.map(readSavedIds(REGISTRY, agentsFile(data)), Option.map(normalize));
 
 /** Saved, else the defaults. `serve` uses this; it never asks. */
 export const currentAgents = (data: string) =>
@@ -232,28 +186,9 @@ export const currentAgents = (data: string) =>
   );
 
 const pickAgents = (ticked: AgentIds) =>
-  Effect.gen(function* () {
-    const out = yield* Output;
-
-    const chosen = yield* out.pick(
-      "Which agent CLIs should this machine have?",
-      AGENTS.map((agent) => ({
-        title: agent.name,
-        value: agent.id,
-        selected: ticked.includes(agent.id),
-      }))
-    );
-
-    return normalize(chosen);
-  }).pipe(
-    Effect.catchTag("NotATerminal", () =>
-      Effect.fail(
-        new UsageError({
-          message: "--agents pick needs a terminal",
-          hint: "name them instead, for example --agents claude,codex",
-        })
-      )
-    )
+  Effect.map(
+    pickIds(REGISTRY, "Which agent CLIs should this machine have?", ticked),
+    normalize
   );
 
 /** The flag wins, then the saved list. With neither, a terminal gets the picker and no terminal gets the defaults. */

@@ -1,8 +1,9 @@
 import { Schema } from "effect";
 
-import type { Rex, SpokeAnswer, Vitals } from "../spoke/vitals.ts";
+import { dnsKey, rexDevice } from "../spoke/vitals.ts";
+import type { AppStatus, Rex, SpokeAnswer, Vitals } from "../spoke/vitals.ts";
 
-export type { Rex, Vitals } from "../spoke/vitals.ts";
+export type { AppStatus, Rex, Vitals } from "../spoke/vitals.ts";
 
 export type MachineState = "t3" | "online" | "offline";
 
@@ -57,6 +58,8 @@ export interface Machine {
   /** Whether the machine's spoke takes signed requests from this hub, or null when no spoke answered. */
   readonly spoke: "trusted" | "untrusted" | null;
   readonly rex: Rex | null;
+  /** The apps the machine's spoke reports installed, empty when no spoke answered. */
+  readonly apps: readonly AppStatus[];
 }
 
 export interface Snapshot {
@@ -127,8 +130,6 @@ const RANK: Record<MachineState, number> = { t3: 0, online: 1, offline: 2 };
 const compareNames = (a: string, b: string) =>
   a.localeCompare(b, undefined, { sensitivity: "base" });
 
-const REX_DEVICE = /-rex$/iu;
-
 const summary = (link: T3Link) =>
   ({
     status: link.status,
@@ -156,9 +157,73 @@ const stateOf = (
   ) satisfies MachineState;
 };
 
+interface Draft {
+  readonly name: string;
+  readonly tailscale: Tailnet | null;
+  readonly t3: { readonly label: string } | null;
+  readonly spoke: SpokeAnswer | null;
+  readonly rex: Rex | null;
+}
+
+const firstLabel = (dns: string) => dnsKey(dns).split(".")[0] ?? "";
+
+const rexDevicesOf = <D extends Draft>(drafts: readonly D[]) => {
+  const free = new Set(drafts.filter((d) => d.spoke === null && d.t3 === null));
+  const pairs: (readonly [D, D])[] = [];
+
+  const take = (owner: D, matches: (device: D) => boolean) => {
+    const device = [...free].find((d) => d !== owner && matches(d));
+
+    if (device !== undefined) {
+      free.delete(device);
+      pairs.push([owner, device]);
+    }
+
+    return device !== undefined;
+  };
+
+  const unmatched = drafts.filter((owner) => {
+    const dns = (owner.spoke?.rex ?? owner.rex)?.dnsName ?? null;
+
+    return !(
+      dns !== null &&
+      take(
+        owner,
+        (d) => d.tailscale !== null && dnsKey(d.tailscale.dns) === dns
+      )
+    );
+  });
+
+  for (const owner of unmatched) {
+    const names = new Set(
+      [
+        owner.name,
+        owner.tailscale === null ? null : firstLabel(owner.tailscale.dns),
+        owner.t3?.label ?? null,
+      ].flatMap((name) =>
+        name === null || name === "" ? [] : [rexDevice(name)]
+      )
+    );
+
+    take(
+      owner,
+      (d) =>
+        names.has(d.name.toLowerCase()) ||
+        (d.tailscale !== null && names.has(firstLabel(d.tailscale.dns)))
+    );
+  }
+
+  return pairs;
+};
+
 /**
  * A link joins the machine whose descriptor has its environment id, else the tailnet node named
  * like its label that has no T3 yet, else it stands alone.
+ *
+ * A machine's Rex Server joins the tailnet as a device of its own, which folds into the machine.
+ * Only a device with no spoke and no T3 folds. It is the device at the DNS name the machine's Rex
+ * reports, else, when Rex did not answer, the device named `<name>-rex` after the machine's name,
+ * the first label of its DNS name, or its T3 label.
  */
 export const merge = (
   seen: readonly Seen[],
@@ -168,7 +233,7 @@ export const merge = (
 ) => {
   const drafts: ({
     -readonly [
-      K in keyof Omit<Machine, "state" | "kind" | "vitals" | "spoke">
+      K in keyof Omit<Machine, "state" | "kind" | "vitals" | "spoke" | "apps">
     ]: Machine[K];
   } & {
     readonly platform: string | null;
@@ -178,17 +243,9 @@ export const merge = (
     t3: s.t3 === null ? null : { ...s.t3, link: null },
   }));
 
-  for (const device of drafts.filter((d) => REX_DEVICE.test(d.name))) {
-    const base = device.name.replace(REX_DEVICE, "");
-
-    const owner = drafts.find(
-      (d) => d !== device && compareNames(d.name, base) === 0
-    );
-
-    if (owner !== undefined) {
-      owner.rex ??= device.rex;
-      drafts.splice(drafts.indexOf(device), 1);
-    }
+  for (const [owner, device] of rexDevicesOf(drafts)) {
+    owner.rex ??= device.rex;
+    drafts.splice(drafts.indexOf(device), 1);
   }
 
   const unmatched: T3Link[] = [];
@@ -250,6 +307,7 @@ export const merge = (
           vitals: d.spoke?.vitals ?? null,
           spoke: trustOf(d.spoke, hubKey),
           rex: d.spoke?.rex ?? d.rex,
+          apps: d.spoke?.apps ?? [],
         }) satisfies Machine
     )
     .toSorted(

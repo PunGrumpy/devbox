@@ -179,12 +179,6 @@ export const needsUpdate = (machine: Machine, latest: string | null) => {
 
 export const trustCommand = (key: string) => `devbox up --spoke --trust=${key}`;
 
-export const spokeCommand = (ip: string, key: string) =>
-  `devbox up --host ${ip} --spoke --trust=${key}`;
-
-export const joinCommand = (key: string, hubUrl: string, code: string) =>
-  `devbox up --spoke --trust=${key} --hub-url ${hubUrl} --join ${code}`;
-
 export const withoutSpoke = (machines: readonly Machine[]) =>
   machines.flatMap(({ name, spoke, tailscale }) =>
     spoke === null && tailscale?.online === true && tailscale.ip !== ""

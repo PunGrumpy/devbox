@@ -105,6 +105,7 @@ describe("the snapshot built from spoke reports", () => {
           vitals: VITALS,
           spoke: "trusted",
           rex: null,
+          apps: [],
         },
       ],
     });
@@ -177,6 +178,7 @@ describe("the snapshot built from spoke reports", () => {
         vitals: null,
         spoke: null,
         rex: null,
+        apps: [],
       },
       {
         name: "edge-9",
@@ -188,6 +190,7 @@ describe("the snapshot built from spoke reports", () => {
         vitals: null,
         spoke: null,
         rex: null,
+        apps: [],
       },
     ]);
   });
@@ -214,6 +217,36 @@ describe("the snapshot built from spoke reports", () => {
       ["edge-7", VITALS],
       ["edge-8", VITALS],
     ]);
+  });
+
+  test("a peer on another tailnet that reuses a reporting machine's address still shows", () => {
+    const elsewhere = {
+      ...peer("build-1", "100.64.0.21"),
+      dns: "build-1.tail5678.ts.net",
+    };
+
+    const shown = names([
+      receivedAgo(
+        10,
+        reportText("edge-7", "100.64.0.21", {
+          tailnet: { self: tailnetOf("edge-7", "100.64.0.21"), peers: [] },
+        })
+      ),
+      receivedAgo(
+        10,
+        reportText("edge-8", "100.64.0.22", {
+          tailnet: {
+            self: {
+              ...tailnetOf("edge-8", "100.64.0.22"),
+              dns: "edge-8.tail5678.ts.net",
+            },
+            peers: [elsewhere],
+          },
+        })
+      ),
+    ]);
+
+    expect(shown).toContain("build-1");
   });
 
   test("the newest of two reports with one name wins", () => {

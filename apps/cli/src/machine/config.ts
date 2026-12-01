@@ -9,6 +9,8 @@ import type { AbsolutePath } from "../migrate/paths.ts";
 import { PublicKey } from "../spoke/signed.ts";
 import { agentsFile, parseAgentsFlag } from "./agents.ts";
 import type { AgentChoice, AgentsFlag } from "./agents.ts";
+import { appsFile, parseAppsFlag } from "./apps.ts";
+import type { AppChoice, AppsFlag } from "./apps.ts";
 
 export const Name = Schema.String.pipe(
   Schema.check(
@@ -159,7 +161,7 @@ export const upFlags = {
   ),
   rex: Flag.Boolean("rex").pipe(
     Flag.withDescription(
-      "also install Rex Server and keep it on the tailnet as <name>-rex, with the one-time auth key in ~/.config/devbox/rex-tailscale-key when there is one"
+      "the same as --apps rex on a machine that has saved no apps yet, kept for the machines set up with it"
     ),
     Flag.withDefault(false)
   ),
@@ -199,6 +201,20 @@ export const upFlags = {
     ),
     Flag.optional
   ),
+  apps: Flag.String("apps").pipe(
+    Flag.withDescription(
+      "apps to run beside T3 Code: pick, none, or a list like rex,herdr,orca. Saved in <data>, so later runs ask nothing (default: none)"
+    ),
+    Flag.filterMap(
+      (text) => Result.getSuccess(parseAppsFlag(text)),
+      (text) =>
+        Result.match(parseAppsFlag(text), {
+          onSuccess: () => "",
+          onFailure: (why) => why,
+        })
+    ),
+    Flag.optional
+  ),
 };
 
 export interface ServeConfig {
@@ -224,8 +240,8 @@ export type MachineConfig = ServeConfig & {
   readonly hubUrl: Option.Option<string>;
   /** Keep `cloudflared-t3.service` running. */
   readonly tunnel: boolean;
-  /** Keep Rex Server on the tailnet as `<name>-rex`. */
-  readonly rex: boolean;
+  /** What runs beside T3 Code. Rex Server joins the tailnet as `<name>-rex`. */
+  readonly apps: AppChoice;
 };
 
 interface ServeFlags {
@@ -249,6 +265,7 @@ type UpFlags = ServeFlags & {
   readonly hubUrl: Option.Option<string>;
   readonly join: Option.Option<string>;
   readonly tunnel: boolean;
+  readonly apps: Option.Option<AppsFlag>;
   readonly rex: boolean;
 };
 
@@ -277,7 +294,8 @@ export const machineConfig = (
   flags: UpFlags,
   home: AbsolutePath,
   hostname: string,
-  agents: AgentChoice
+  agents: AgentChoice,
+  apps: AppChoice
 ) =>
   Effect.gen(function* () {
     if (flags.trust.length > 0 && !flags.spoke) {
@@ -314,7 +332,7 @@ export const machineConfig = (
       trust: [...new Set(flags.trust)],
       hubUrl: flags.hubUrl,
       tunnel: flags.tunnel,
-      rex: flags.rex,
+      apps,
     } satisfies MachineConfig;
   });
 
@@ -338,8 +356,8 @@ export const serveArgs = (config: ServeConfig) => [
 
 /**
  * The flags of `devbox up` that make this config again, for the spoke to run when the hub asks for
- * an update. Paths are absolute, so it does not matter where it runs from. The agents are left
- * out: a later run reads the ones saved in <data>. So is --join, whose code is spent.
+ * an update. Paths are absolute, so it does not matter where it runs from. The agents and apps
+ * are left out: a later run reads the ones saved in <data>. So is --join, whose code is spent.
  */
 export const upArgs = (config: MachineConfig) => [
   ...serveArgs(config).slice(1),
@@ -357,7 +375,6 @@ export const upArgs = (config: MachineConfig) => [
     onSome: (url) => ["--hub-url", url],
   }),
   ...(config.tunnel ? ["--tunnel"] : []),
-  ...(config.rex ? ["--rex"] : []),
 ];
 
 export const pathsOf = (data: string) => ({
@@ -377,6 +394,7 @@ export const pathsOf = (data: string) => ({
   logs: path.join(data, ".devbox-logs"),
   skillsStamp: path.join(data, ".devbox-skills"),
   agents: agentsFile(data),
+  apps: appsFile(data),
 });
 
 export const machineFile = (home: string) =>

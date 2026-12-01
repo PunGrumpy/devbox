@@ -245,7 +245,7 @@ export const Search = ({
     }
   };
 
-  const open = () => {
+  const open = (animate: boolean) => {
     const panel = dialog.current;
     const button = trigger.current;
 
@@ -265,7 +265,7 @@ export const Search = ({
       input.current?.select();
     };
 
-    if (matchMedia("(pointer: coarse)").matches) {
+    if (!animate || matchMedia("(pointer: coarse)").matches) {
       show();
 
       return;
@@ -289,7 +289,7 @@ export const Search = ({
       isShown(dialog.current?.open === true ? dialog.current : trigger.current)
     ) {
       event.preventDefault();
-      open();
+      open(false);
     }
   });
 
@@ -313,7 +313,9 @@ export const Search = ({
     <>
       <button
         className="search-trigger text-muted rounded-search flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 bg-(--fill,var(--surface)) px-3 text-sm shadow-(--shadow-search)"
-        onClick={open}
+        onClick={() => {
+          open(true);
+        }}
         ref={trigger}
         type="button"
       >
@@ -326,7 +328,7 @@ export const Search = ({
         className="search bg-surface text-ink rounded-search mx-auto mt-[12vh] w-[min(32rem,calc(100vw-2rem))] overflow-hidden font-sans"
         onCancel={(event) => {
           event.preventDefault();
-          close(true);
+          close(false);
         }}
         onClose={() => {
           palette.onQuery("");

@@ -34,6 +34,7 @@ const sample = (states: Record<string, MachineState>) =>
       vitals: null,
       spoke: null,
       rex: null,
+      apps: [],
     })),
   }) satisfies Snapshot;
 
@@ -390,6 +391,7 @@ describe("devbox hub over a restart", () => {
             },
           ],
           address: null,
+          dnsName: null,
         },
       })
     );

@@ -19,6 +19,7 @@ import {
   presentAgents,
   readSavedAgents,
 } from "./agents.ts";
+import { appsBefore, chooseApps, readSavedApps } from "./apps.ts";
 import {
   machineConfig,
   machineFile,
@@ -29,6 +30,7 @@ import {
   upFlags,
 } from "./config.ts";
 import type { MachineConfig } from "./config.ts";
+import { ensureApps } from "./ensure-apps.ts";
 import { Host } from "./host.ts";
 import {
   BACKUP_SERVICE,
@@ -50,7 +52,6 @@ import {
   unitPath,
 } from "./plan.ts";
 import type { Context, Facts } from "./plan.ts";
-import { ensureRex } from "./rex.ts";
 import { answering } from "./serve.ts";
 import { gitEntries, processEnv, settingsFor } from "./settings.ts";
 import { ensureMise, postStart } from "./setup.ts";
@@ -200,6 +201,7 @@ const gather = (
       profilePath(ctx.etc),
       machineFile(ctx.home),
       pathsOf(config.data).agents,
+      pathsOf(config.data).apps,
       t3SettingsPath(config.baseDir),
       backupPaths(ctx.home).env,
       ...Supervisor.$match(supervisor, {
@@ -845,7 +847,16 @@ export const up = Command.make("up", upFlags, (flags) =>
     const served = yield* serveConfig(flags, home);
     const saved = yield* readSavedAgents(served.data);
     const agents = yield* chooseAgents(flags.agents, saved);
-    const config = yield* machineConfig(flags, home, host.hostname, agents);
+    const savedApps = yield* readSavedApps(served.data);
+    const apps = yield* chooseApps(flags.apps, savedApps, flags.rex);
+
+    const config = yield* machineConfig(
+      flags,
+      home,
+      host.hostname,
+      agents,
+      apps
+    );
 
     const ctx: Context = {
       home,
@@ -869,6 +880,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       ["workspace", config.workspace],
       ["channel", config.channel],
       ["agents", `${agents.ids.join(", ") || "none"} (${agents.from})`],
+      ["apps", `${apps.ids.join(", ") || "none"} (${apps.from})`],
     ]);
 
     if (agents.from === "default") {
@@ -986,7 +998,11 @@ export const up = Command.make("up", upFlags, (flags) =>
       yield* postStart(config, home);
     }
 
-    const rexChanges = config.rex ? yield* ensureRex(config.name, home) : 0;
+    const appChanges = yield* ensureApps(
+      apps.ids,
+      appsBefore(savedApps, flags.rex),
+      { home, name: config.name, data: config.data }
+    );
 
     const where = Option.getOrElse(
       config.publicUrl,
@@ -994,7 +1010,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     );
 
     yield* out.success(
-      `${changes.length + rexChanges === 0 ? "No changes. " : ""}T3 Code answers on ${where}`,
+      `${changes.length + appChanges === 0 ? "No changes. " : ""}T3 Code answers on ${where}`,
       elapsed
     );
   })

@@ -1,6 +1,6 @@
 import { DateTime, Schema } from "effect";
 
-import { SpokeFields } from "../spoke/vitals.ts";
+import { dnsKey, SpokeFields } from "../spoke/vitals.ts";
 import { BARE_METAL, merge, T3Link, Tailnet } from "./snapshot.ts";
 import type { Seen, Snapshot } from "./snapshot.ts";
 
@@ -78,6 +78,7 @@ const reported = (report: Report) =>
       vitals: report.vitals,
       trusts: report.trusts,
       rex: report.rex,
+      apps: report.apps,
     },
     rex: null,
   }) satisfies Seen;
@@ -93,6 +94,19 @@ const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>
     rex: null,
   }) satisfies Seen;
 
+const dnsElseAddress = (at: { readonly ip: string; readonly dns: string }) => {
+  if (at.dns !== "") {
+    return [`dns:${dnsKey(at.dns)}`];
+  }
+
+  return at.ip === "" ? [] : [`ip:${at.ip}`];
+};
+
+const identities = (
+  name: string,
+  at: { readonly ip: string; readonly dns: string } | null
+) => [`name:${keyOf(name)}`, ...(at === null ? [] : dnsElseAddress(at))];
+
 const seenFrom = (reports: readonly Report[]) => {
   const peers = new Map<string, typeof Peer.Type>();
 
@@ -102,12 +116,16 @@ const seenFrom = (reports: readonly Report[]) => {
     }
   }
 
-  const names = new Set(reports.map((r) => keyOf(r.name)));
+  const reporting = new Set(
+    reports.flatMap((r) => identities(r.name, r.tailnet?.self ?? null))
+  );
 
   return [
     ...reports.map(reported),
     ...[...peers.values()].flatMap((peer) =>
-      names.has(keyOf(peer.name)) ? [] : [rostered(peer)]
+      identities(peer.name, peer).some((id) => reporting.has(id))
+        ? []
+        : [rostered(peer)]
     ),
   ];
 };

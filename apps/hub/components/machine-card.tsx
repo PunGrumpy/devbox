@@ -8,6 +8,7 @@ import {
   UntrustedNote,
   useMachineAction,
 } from "@/components/actions";
+import { AppChips } from "@/components/apps";
 import { CopyLink } from "@/components/copy";
 import { Badge } from "@/components/frame";
 import { KindIcon } from "@/components/icons";
@@ -88,7 +89,7 @@ export const MachineHead = ({
           <Badge>{STATE_LABEL[machine.state]}</Badge>
         ) : (
           <a
-            className="bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 transition-opacity duration-100 hover:opacity-80"
+            className="bg-ink text-nav text-paper press shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"
             href={url}
             rel="noreferrer"
             target="_blank"
@@ -185,6 +186,7 @@ export const MachineDetail = ({
               {machine.name}
             </a>
             {machine.here ? <Badge>this machine</Badge> : null}
+            <AppChips machine={machine} />
           </div>
           <div className="text-nav text-muted mt-0.5 truncate">
             {t3Sentence(machine, now)}

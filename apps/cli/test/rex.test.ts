@@ -80,6 +80,7 @@ const WORK: Rex = {
     { id: "session:2", label: "", programs: [] },
   ],
   address: "https://edge-7-rex.tail1234.ts.net",
+  dnsName: "edge-7-rex.tail1234.ts.net",
 };
 
 const reading = async (m: FakeMachine, dns: string) => {
@@ -157,6 +158,17 @@ const readOver = async (env: Record<string, string>) =>
     )
   );
 
+const HTTPS = "https://edge-7-rex.tail1234.ts.net";
+
+const dnsNameFrom = async (rex: FakeRex) => {
+  const read = await reading(
+    withRex({ [controlAt("edge-7-rex.tail1234.ts.net")]: rex }),
+    "edge-7-rex.tail1234.ts.net"
+  );
+
+  return read?.dnsName;
+};
+
 describe("reading a Rex server", () => {
   test("gives its version, start, sessions, what each terminal runs, and where to reach it", async () => {
     const rex = work();
@@ -167,6 +179,18 @@ describe("reading a Rex server", () => {
 
     expect(await reading(m, "edge-7-rex.tail1234.ts.net")).toEqual(WORK);
     expect(m.sockets.map((s) => s.closed)).toEqual([true]);
+  });
+
+  test("names the tailnet name Rex gives, else the host of its HTTPS address, else none", async () => {
+    expect(
+      await dnsNameFrom(
+        fakeRex({ httpsUrl: HTTPS, dnsName: "Edge-7-Rex.tail1234.ts.net." })
+      )
+    ).toBe("edge-7-rex.tail1234.ts.net");
+    expect(await dnsNameFrom(fakeRex({ httpsUrl: HTTPS, dnsName: null }))).toBe(
+      "edge-7-rex.tail1234.ts.net"
+    );
+    expect(await dnsNameFrom(fakeRex({ dnsName: null }))).toBeNull();
   });
 
   test("skips every message whose type it does not know, before and after the welcome", async () => {

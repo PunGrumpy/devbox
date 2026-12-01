@@ -214,6 +214,7 @@ describe("devbox spoke --hub-url", () => {
         vitals: m.vitals,
         trusts: [fingerprint(KEY)],
         rex: null,
+        apps: [],
         t3: {
           environmentId: "env-edge-7",
           label: "edge-7",

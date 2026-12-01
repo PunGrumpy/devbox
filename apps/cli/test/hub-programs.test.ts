@@ -38,6 +38,7 @@ const rexOf = (programs: readonly Program[]) =>
       },
     ],
     address: null,
+    dnsName: null,
   }) satisfies Rex;
 
 const snapshotOf = (minute: number, poll: Poll) =>
@@ -54,6 +55,7 @@ const snapshotOf = (minute: number, poll: Poll) =>
       vitals: null,
       spoke: null,
       rex: programs === null ? null : rexOf(programs),
+      apps: [],
     })),
   }) satisfies Snapshot;
 
@@ -209,6 +211,6 @@ describe("what is said about the programs in Rex terminals", () => {
       })
     );
 
-    expect(answer.vitals.load).toBe(0.1);
+    expect(answer.vitals.load).toBeCloseTo(0.1);
   });
 });

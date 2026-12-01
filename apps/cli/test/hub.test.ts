@@ -315,6 +315,7 @@ const sample = (
       vitals: null,
       spoke: null,
       rex: null,
+      apps: [],
     })),
   }) satisfies Snapshot;
 
