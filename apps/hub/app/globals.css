@@ -281,7 +281,7 @@
     line-height: 1.45;
 
     & :where(th, td) {
-      padding: 0.5rem 0.875rem;
+      padding: 0.5rem 0.75rem;
       vertical-align: middle;
       white-space: nowrap;
     }

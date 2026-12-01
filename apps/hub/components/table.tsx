@@ -120,14 +120,20 @@ const CELLS = {
   (cell: { range: Range; row: Row }) => ReactNode
 >;
 
-const WIDE_ONLY = new Set<SortKey>([
-  "apps",
-  "disk",
-  "latency",
-  "system",
-  "uptime",
-  "version",
-]);
+const HIDDEN_BELOW = {
+  apps: "max-side:hidden",
+  disk: "max-side:hidden",
+  latency: "max-side:hidden",
+  load: "max-side:hidden",
+  memory: "max-side:hidden",
+  name: "",
+  state: "",
+  system: "@max-7xl:hidden",
+  uptime: "max-side:hidden",
+  version: "max-side:hidden",
+} satisfies Record<SortKey, string>;
+
+const hiddenBelow = (key: SortKey) => HIDDEN_BELOW[key];
 
 const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
   <svg
@@ -201,7 +207,7 @@ export const MachineTable = ({
               return (
                 <th
                   aria-sort={active ? sort.direction : undefined}
-                  className={`first:bg-surface font-normal first:sticky first:left-0 first:z-10 ${end ? "text-right" : "text-left"} ${WIDE_ONLY.has(key) ? "max-side:hidden" : ""}`}
+                  className={`first:bg-surface font-normal first:sticky first:left-0 first:z-10 ${end ? "text-right" : "text-left"} ${hiddenBelow(key)}`}
                   key={key}
                   scope="col"
                 >
@@ -250,13 +256,15 @@ export const MachineTable = ({
                         onKeyDown={moveFrom}
                         tabIndex={machine.name === stop ? 0 : -1}
                       >
-                        {machine.name}
+                        <span className="max-w-40 truncate">
+                          {machine.name}
+                        </span>
                         {machine.here ? <Badge>this machine</Badge> : null}
                       </a>
                     </th>
                   ) : (
                     <td
-                      className={`tabular-nums ${end ? "text-right" : ""} ${WIDE_ONLY.has(key) ? "max-side:hidden" : ""}`}
+                      className={`tabular-nums ${end ? "text-right" : ""} ${hiddenBelow(key)}`}
                       key={key}
                     >
                       {CELLS[key]({ range, row })}
