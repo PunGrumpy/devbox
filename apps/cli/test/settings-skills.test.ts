@@ -211,4 +211,27 @@ describe("browser libraries", () => {
     expect(install).not.toContain("libasound2");
     expect(install).toContain("libnss3");
   });
+
+  test("installs the libraries Chrome for Testing links against beyond the preview's", async () => {
+    const m = makeMachine({ binaries: new Set(["apt-get"]) });
+    m.respond = (argv) => {
+      if (argv[0] === "apt-cache") {
+        return { code: 0, stdout: "Candidate: (none)\n", stderr: "" };
+      }
+
+      if (argv[0] === "dpkg") {
+        return { code: 1, stdout: "", stderr: "" };
+      }
+
+      if (argv[0] === "sudo") {
+        return { code: 0, stdout: "", stderr: "" };
+      }
+    };
+
+    await runWith(m, browserLibraries);
+    const install = m.calls.find((c) => c.includes("install"));
+    expect(install).toContain("libcairo2");
+    expect(install).toContain("libcups2");
+    expect(install).toContain("libpango-1.0-0");
+  });
 });
