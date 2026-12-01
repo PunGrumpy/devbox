@@ -69,7 +69,7 @@ devbox update
 2. Runs `mise upgrade`, which moves every tool set to `latest`, `lts` or a version prefix. A tool pinned to an exact version stays where it is.
 3. Runs `devbox up` again with the recorded flags, which installs the newest T3 Code and restarts it.
 
-Run it when no agent is working, because step 3 restarts T3 Code and step 2 can replace a runtime a build is using. It does not touch operating system packages. Those need root, so leave them to the system's own updater. On a machine that `devbox up` never set up, it fails and changes nothing.
+Run it when no agent is working, because step 3 restarts T3 Code and step 2 can replace a runtime a build is using. It does not upgrade operating system packages, so leave that to the system's own updater. Step 3 can still install a package `devbox up` needs, such as the libraries a browser runs on, when the user has passwordless `sudo`. On a machine that `devbox up` never set up, it fails and changes nothing.
 
 The **Update** button on the [hub](#vitals-updates-and-pairing) does step 3 only.
 
