@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  latencyBands,
   latencyBuckets,
   latencyChart,
   latencyLabels,
@@ -67,6 +68,36 @@ describe("latencyBuckets", () => {
 
     const result = latencyBuckets([...first, ...second, ...third], 60);
     expect(result.slice(-3)).toEqual([20, null, 15]);
+  });
+});
+
+describe("latencyBands", () => {
+  test("pools every machine's answers in a half hour before it takes the percentiles", () => {
+    const fast = Array.from({ length: 30 }, (_, index) => index + 1);
+    const slow = Array.from({ length: 30 }, () => 1000);
+    const bands = latencyBands([fast, slow], 60);
+
+    expect(bands.p50).toHaveLength(BAR_COUNT);
+    expect(bands.p50.at(-1)).toBe(515);
+    expect(bands.p95.at(-1)).toBe(1000);
+    expect(bands.p99.at(-1)).toBe(1000);
+  });
+
+  test("a half hour with no answer from any machine is left empty", () => {
+    const bands = latencyBands([[null, null], [42]], 60);
+
+    expect(bands.p50.slice(-2)).toEqual([null, 42]);
+    expect(bands.p99.slice(0, -1).every((value) => value === null)).toBe(true);
+  });
+
+  test("lines up machines whose histories differ in length by their newest sample", () => {
+    const long = Array.from({ length: 60 }, (_, index) =>
+      index < 30 ? 10 : 20
+    );
+
+    const bands = latencyBands([long, [20]], 60);
+
+    expect(bands.p50.slice(-2)).toEqual([10, 20]);
   });
 });
 

@@ -1,6 +1,7 @@
+import { bucketRanges } from "@/lib/buckets";
+
 const BUCKET_COUNT = 48;
-const BUCKET_SECONDS = 1800;
-const BUCKET_MS = BUCKET_SECONDS * 1000;
+const BUCKET_MS = 1_800_000;
 const DAY_MIN_SAMPLES = 30;
 const CENTER_OFFSET = 0.5;
 const MEDIAN = 0.5;
@@ -39,17 +40,34 @@ const sortedAnswers = (samples: readonly (number | null)[]) =>
 
 export const latencyBuckets = (
   samples: readonly (number | null)[],
+  sampleSeconds: number,
+  count: number = BUCKET_COUNT
+) =>
+  bucketRanges(samples.length, sampleSeconds, count).map(
+    ([start, end]) =>
+      quantileOf(sortedAnswers(samples.slice(start, end)), MEDIAN) satisfies
+        | number
+        | null
+  );
+
+export const latencyBands = (
+  lists: readonly (readonly (number | null)[])[],
   sampleSeconds: number
 ) => {
-  const perBucket = Math.max(1, Math.round(BUCKET_SECONDS / sampleSeconds));
+  const slices = lists.map((samples) =>
+    bucketRanges(samples.length, sampleSeconds, BUCKET_COUNT).map(
+      ([start, end]) => samples.slice(start, end)
+    )
+  );
 
-  return Array.from({ length: BUCKET_COUNT }, (_, bucket) => {
-    const end = samples.length - (BUCKET_COUNT - 1 - bucket) * perBucket;
+  const answers = Array.from({ length: BUCKET_COUNT }, (_, bucket) =>
+    sortedAnswers(slices.flatMap((buckets) => buckets[bucket] ?? []))
+  );
 
-    const slice = samples.slice(Math.max(0, end - perBucket), Math.max(0, end));
+  const band = (quantile: number) =>
+    answers.map((sorted) => quantileOf(sorted, quantile));
 
-    return quantileOf(sortedAnswers(slice), MEDIAN) satisfies number | null;
-  });
+  return { p50: band(MEDIAN), p95: band(P95), p99: band(P99) };
 };
 
 export const latencyPercentiles = (samples: readonly (number | null)[]) => {
