@@ -57,6 +57,22 @@ When Claude Code is one of the agents, it also links `CLAUDE.md` in every Claude
 
 Logs of a detached `devbox serve` go to `<data>/.devbox-logs/serve.log`. A `devbox.service` unit logs to the journal: `journalctl -u devbox` or `journalctl --user -u devbox`.
 
+### Update a machine
+
+```sh
+devbox update
+```
+
+`devbox update` takes no flags. It reads the flags of the last `devbox up` from `~/.config/devbox/machine.json` and does three things in order:
+
+1. Updates mise itself. A mise that a package manager installed refuses, and the command says so and goes on.
+2. Runs `mise upgrade`, which moves every tool set to `latest`, `lts` or a version prefix. A tool pinned to an exact version stays where it is.
+3. Runs `devbox up` again with the recorded flags, which installs the newest T3 Code and restarts it.
+
+Run it when no agent is working, because step 3 restarts T3 Code and step 2 can replace a runtime a build is using. It does not touch operating system packages. Those need root, so leave them to the system's own updater. On a machine that `devbox up` never set up, it fails and changes nothing.
+
+The **Update** button on the [hub](#vitals-updates-and-pairing) does step 3 only.
+
 ### T3's own service
 
 On a systemd user unit without `--public-url`, `devbox up` runs `t3 service install --base-dir <base dir>`, which writes `~/.config/systemd/user/t3code.service`. T3 Connect, the relay that `t3 up --connect` turns on, opens only under that service. Only one server can own `<base dir>/userdata`, so `devbox up` stops, disables and deletes a `devbox.service` user unit left from before.

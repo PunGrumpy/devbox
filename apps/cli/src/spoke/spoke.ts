@@ -10,7 +10,7 @@ import type { Down, Up } from "../hub/wire.ts";
 import {
   BindHost,
   hubUrlFlag,
-  machineFile,
+  lastSetUp,
   pathsOf,
   Port,
 } from "../machine/config.ts";
@@ -57,28 +57,6 @@ export const kindHere = Effect.gen(function* () {
 
   return (virt === BARE_METAL ? "computer" : "vm") satisfies SelfKind;
 });
-
-const SetUp = Schema.fromJsonString(
-  Schema.Struct({
-    data: Schema.String,
-    up: Schema.optional(Schema.Array(Schema.String)),
-  })
-);
-
-const lastSetUp = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
-    const text = yield* fs
-      .readFileString(machineFile(home))
-      .pipe(Effect.option);
-
-    return Option.flatMap(text, (t) =>
-      Option.flatMap(Schema.decodeUnknownOption(SetUp)(t), ({ data, up }) =>
-        up === undefined ? Option.none() : Option.some({ data, up })
-      )
-    );
-  });
 
 type ReplyBody =
   | { readonly error: string }

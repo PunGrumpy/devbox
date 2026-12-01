@@ -21,6 +21,7 @@ import { link } from "./machine/link.ts";
 import { pair } from "./machine/pair.ts";
 import { serve } from "./machine/serve.ts";
 import { up } from "./machine/up.ts";
+import { update } from "./machine/update.ts";
 import { migrateRoot } from "./migrate/command.ts";
 import { doctor } from "./migrate/doctor.ts";
 import { Locations } from "./migrate/locations.ts";
@@ -36,6 +37,7 @@ export const devbox = Command.make("devbox").pipe(
   ),
   Command.withSubcommands([
     up,
+    update,
     backup,
     serve,
     pair,
