@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Machine, Snapshot } from "@/lib/machines";
-import { DEFAULT_SORT, nextSort, sortRows, tableRows } from "@/lib/table";
+import {
+  DEFAULT_SORT,
+  nextSort,
+  rowAfter,
+  sortRows,
+  tableRows,
+} from "@/lib/table";
 import type { Sort, SortKey } from "@/lib/table";
 
 const GIB = 1024 ** 3;
@@ -240,5 +246,28 @@ describe("nextSort", () => {
       direction: "descending",
       key: "name",
     });
+  });
+});
+
+describe("rowAfter", () => {
+  test("arrows move one row and stop at either end", () => {
+    expect(rowAfter("ArrowDown", 0, 3)).toBe(1);
+    expect(rowAfter("ArrowUp", 1, 3)).toBe(0);
+    expect(rowAfter("ArrowUp", 0, 3)).toBe(0);
+    expect(rowAfter("ArrowDown", 2, 3)).toBe(2);
+  });
+
+  test("Home and End jump to the first and last row, Page keys ten rows", () => {
+    expect(rowAfter("Home", 7, 150)).toBe(0);
+    expect(rowAfter("End", 7, 150)).toBe(149);
+    expect(rowAfter("PageDown", 7, 150)).toBe(17);
+    expect(rowAfter("PageUp", 7, 150)).toBe(0);
+    expect(rowAfter("PageDown", 145, 150)).toBe(149);
+  });
+
+  test("other keys, and an empty table, move nowhere", () => {
+    expect(rowAfter("Enter", 0, 3)).toBeNull();
+    expect(rowAfter("a", 0, 3)).toBeNull();
+    expect(rowAfter("ArrowDown", 0, 0)).toBeNull();
   });
 });

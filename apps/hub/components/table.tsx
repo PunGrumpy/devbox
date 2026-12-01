@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
 import { AppChips } from "@/components/apps";
 import { Badge, Dot } from "@/components/frame";
@@ -12,7 +13,7 @@ import { osLabel, STATE_LABEL, vitalsMeters } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
-import { COLUMNS, sortRows } from "@/lib/table";
+import { COLUMNS, rowAfter, sortRows } from "@/lib/table";
 import type { Row, Sort, SortKey } from "@/lib/table";
 
 type Range = ReturnType<typeof rangeOf>;
@@ -158,12 +159,39 @@ export const MachineTable = ({
 }: MachineTableProps) => {
   const sorted = sortRows(rows, sort);
   const by = COLUMNS.find(({ key }) => key === sort.key)?.label ?? "";
+  const body = useRef<HTMLTableSectionElement>(null);
+  const [current, setCurrent] = useState<string | null>(null);
+
+  const stop = sorted.some(({ machine }) => machine.name === current)
+    ? current
+    : (sorted[0]?.machine.name ?? null);
+
+  const moveFrom = (event: KeyboardEvent<HTMLAnchorElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+
+    const links = [
+      ...(body.current?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []),
+    ];
+
+    const next = rowAfter(
+      event.key,
+      links.indexOf(event.currentTarget),
+      links.length
+    );
+
+    if (next !== null) {
+      event.preventDefault();
+      links[next]?.focus();
+    }
+  };
 
   return (
     <div className="@container relative overflow-x-auto overscroll-x-contain">
       <table className="machine-table w-full border-collapse">
         <caption className="sr-only">
-          {`Machines, sorted by ${by}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine.`}
+          {`Machines, sorted by ${by}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine. Arrow keys move between machines.`}
         </caption>
         <thead>
           <tr>
@@ -196,7 +224,7 @@ export const MachineTable = ({
             })}
           </tr>
         </thead>
-        <tbody>
+        <tbody ref={body}>
           {sorted.map((row) => {
             const { machine } = row;
 
@@ -216,6 +244,11 @@ export const MachineTable = ({
                       <a
                         className="text-ink inline-flex items-center gap-2 text-left outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
                         href={hrefOf({ kind: "machine", name: machine.name })}
+                        onFocus={() => {
+                          setCurrent(machine.name);
+                        }}
+                        onKeyDown={moveFrom}
+                        tabIndex={machine.name === stop ? 0 : -1}
                       >
                         {machine.name}
                         {machine.here ? <Badge>this machine</Badge> : null}
