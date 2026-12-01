@@ -4,7 +4,7 @@ import { Report } from "../hub/fleet.ts";
 import { askT3, linksOf, tailnet } from "../hub/machines.ts";
 import type { Seen } from "../hub/snapshot.ts";
 import { Host } from "../machine/host.ts";
-import { appsHere } from "./apps.ts";
+import { appsOf, probeApps } from "./apps.ts";
 import { rexHere } from "./rex.ts";
 import type { SelfKind } from "./vitals.ts";
 
@@ -41,18 +41,19 @@ export const reportHere = (options: ReportOptions) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
-    const [nodes, links, vitals, rex] = yield* Effect.all(
+    const [nodes, links, vitals, rex, probed] = yield* Effect.all(
       [
         tailnet,
         linksOf(options.t3),
         host.vitals(options.home),
         rexHere(options.home),
+        probeApps(options.home),
       ],
-      { concurrency: 4 }
+      { concurrency: 5 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
-    const apps = yield* appsHere(options.home, rex);
+    const apps = appsOf(probed, rex);
 
     const said = yield* askT3(
       options.t3Host,

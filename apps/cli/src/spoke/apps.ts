@@ -18,11 +18,22 @@ export const versionIn = (text: string) => {
   return word === undefined ? null : word.replace(/^v/u, "");
 };
 
+/** What the probes below found. Rex's own answer comes from `rexHere`, which runs beside them. */
+export interface Probed {
+  readonly rexBinary: boolean;
+  /** herdr's version (null when it printed none), when herdr is installed. */
+  readonly herdr: Option.Option<string | null>;
+  /** Whether Orca's unit is active, when Orca is installed. */
+  readonly orca: Option.Option<boolean>;
+}
+
+export const PROBE_MS = 1000;
+
 /**
- * The apps installed here, from probes cheap enough to run each minute. Rex is installed when it
- * answered, or when its binary is here; what it answered is `rex`.
+ * The apps' binaries and units, probed at once and each cut short at PROBE_MS, well inside the 2 s
+ * the hub waits for `GET /api/spoke`.
  */
-export const appsHere = (home: string, rex: Rex | null) =>
+export const probeApps = (home: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -44,51 +55,54 @@ export const appsHere = (home: string, rex: Rex | null) =>
       onSome: (setUp) => setUp.data,
     });
 
-    const rexThere =
-      rex !== null || Option.isSome(yield* located("rex", rexBin(home)));
+    const rexBinary = Effect.map(located("rex", rexBin(home)), Option.isSome);
 
-    const herdr = yield* located("herdr", herdrBin(home));
+    const herdr = Effect.flatMap(located("herdr", herdrBin(home)), (bin) =>
+      Option.match(bin, {
+        onNone: () => Effect.succeed(Option.none<string | null>()),
+        onSome: (found) =>
+          Effect.map(
+            host.run([found, "--version"], { timeoutMs: PROBE_MS }),
+            (ran) => Option.some(ran.code === 0 ? versionIn(ran.stdout) : null)
+          ),
+      })
+    );
 
-    const orca = (yield* exists(orcaBin(data)))
-      ? Option.some(
-          (yield* host.run(["systemctl", "--user", "is-active", ORCA_UNIT], {
-            timeoutMs: 3000,
-          })).stdout.trim() === "active"
-        )
-      : Option.none();
-
-    const herdrVersion = Option.isSome(herdr)
-      ? Option.some(
-          yield* Effect.map(
-            host.run([herdr.value, "--version"], { timeoutMs: 3000 }),
-            (ran) => (ran.code === 0 ? versionIn(ran.stdout) : null)
+    const orca = Effect.flatMap(exists(orcaBin(data)), (installed) =>
+      installed
+        ? Effect.map(
+            host.run(["systemctl", "--user", "is-active", ORCA_UNIT], {
+              timeoutMs: PROBE_MS,
+            }),
+            (ran) => Option.some(ran.stdout.trim() === "active")
           )
-        )
-      : Option.none();
+        : Effect.succeed(Option.none<boolean>())
+    );
 
-    return [
-      ...(rexThere
-        ? [
-            {
-              id: "rex" as const,
-              version: rex?.version ?? null,
-              running: rex !== null,
-            },
-          ]
-        : []),
-      ...Option.toArray(
-        Option.map(herdrVersion, (version) => ({
-          version,
-          id: "herdr" as const,
-          running: false,
-        }))
-      ),
-      ...Option.toArray(
-        Option.map(orca, (running) => ({
-          id: "orca" as const,
-          version: null,
-          running,
-        }))
-      ),
-    ] satisfies readonly AppStatus[];
+    return yield* Effect.all(
+      { rexBinary, herdr, orca },
+      { concurrency: "unbounded" }
+    );
   });
+
+/** The apps installed here. Rex is installed when it answered, or when its binary is here. */
+export const appsOf = (probed: Probed, rex: Rex | null) =>
+  [
+    ...(rex !== null || probed.rexBinary
+      ? [{ id: "rex", version: rex?.version ?? null, running: rex !== null }]
+      : []),
+    ...Option.toArray(
+      Option.map(probed.herdr, (version) => ({
+        version,
+        id: "herdr",
+        running: false,
+      }))
+    ),
+    ...Option.toArray(
+      Option.map(probed.orca, (running) => ({
+        id: "orca",
+        version: null,
+        running,
+      }))
+    ),
+  ] satisfies readonly AppStatus[];

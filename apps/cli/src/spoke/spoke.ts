@@ -25,7 +25,7 @@ import {
 } from "../machine/tunnel.ts";
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
-import { appsHere } from "./apps.ts";
+import { appsOf, probeApps } from "./apps.ts";
 import { dial, writeSecret } from "./dial.ts";
 import { reportHere } from "./report.ts";
 import { rexHere } from "./rex.ts";
@@ -335,15 +335,16 @@ export const spoke = Command.make(
               return refuse(405, "use GET");
             }
 
-            const [vitals, rex] = yield* Effect.all(
+            const [vitals, rex, probed] = yield* Effect.all(
               [
                 computer.vitals(home),
                 Effect.provideService(rexHere(home), Http, http),
+                probeApps(home),
               ],
-              { concurrency: 2 }
+              { concurrency: 3 }
             );
 
-            const apps = yield* appsHere(home, rex);
+            const apps = appsOf(probed, rex);
 
             return reply(200, { kind, vitals, trusts, rex, apps });
           }
