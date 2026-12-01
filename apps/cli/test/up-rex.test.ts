@@ -22,6 +22,8 @@ const MachineRecordSchema = Schema.Struct({
   up: Schema.Array(Schema.String),
 });
 
+const AppsFileSchema = Schema.Struct({ apps: Schema.Array(Schema.String) });
+
 const up = async (m: FakeMachine, ...args: string[]) =>
   await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
     machine: m,
@@ -84,10 +86,16 @@ describe("devbox up --rex", () => {
     expect(r.err).toContain(`sign Rex Server in to Tailscale at ${REX_LOGIN}`);
     expect(
       readJson(
+        AppsFileSchema,
+        readFileSync(path.join(m.home, ".config/devbox/apps.json"), "utf-8")
+      ).apps
+    ).toEqual(["rex"]);
+    expect(
+      readJson(
         MachineRecordSchema,
         readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8")
       ).up
-    ).toContain("--rex");
+    ).not.toContain("--rex");
   });
 
   test("a second run before anyone signs in changes nothing, restarts nothing, and repeats the link", async () => {

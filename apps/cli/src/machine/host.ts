@@ -59,6 +59,8 @@ export class Host extends Context.Service<
     readonly systemd: boolean;
     /** `process.platform`, such as linux or darwin. */
     readonly platform: string;
+    /** `process.arch`, such as x64 or arm64. */
+    readonly arch: string;
     readonly run: (
       argv: readonly string[],
       options?: RunOptions
@@ -92,6 +94,7 @@ export class Host extends Context.Service<
       : [process.execPath],
     systemd: existsSync("/run/systemd/system"),
     platform: process.platform,
+    arch: process.arch,
     run: (argv, options = {}) =>
       Effect.promise(async () => {
         try {

@@ -5,6 +5,7 @@ import { Data, Option, Schema } from "effect";
 import { SPOKE_PORT } from "../spoke/vitals.ts";
 import { agentName, agentsJson, remembered, removeHint } from "./agents.ts";
 import type { AgentId, AgentIds } from "./agents.ts";
+import { appsJson, rememberedApps } from "./apps.ts";
 import {
   ALL_INTERFACES,
   machineFile,
@@ -528,6 +529,10 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
   if (remembered(config.agents)) {
     write(pathsOf(config.data).agents, agentsJson(config.agents.ids), false);
+  }
+
+  if (rememberedApps(config.apps)) {
+    write(pathsOf(config.data).apps, appsJson(config.apps.ids), false);
   }
 
   const t3Settings = t3SettingsPath(config.baseDir);

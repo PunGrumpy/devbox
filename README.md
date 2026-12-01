@@ -36,7 +36,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, memory and disk. |
 | `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
-| `--rex` | off | Also installs [Rex Server](#rex-server) and keeps it on the tailnet as `<name>-rex`. |
+| `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a list like `rex,herdr,orca`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. A user unit without `--public-url` is T3's own `t3code.service`. |
 | `--agents` | ask once | The agent CLIs to install: `pick`, `none`, or a list like `claude,codex`. Saved in `<data>`, so later runs ask nothing. |
 | `--no-setup` | setup runs | Skips the slow setup that runs after T3 starts. |
@@ -122,24 +122,58 @@ devbox up --host "$(tailscale ip -4)"
 
 `devbox up` and `devbox serve` pass `--host` to `t3 serve`. `devbox up` also probes that address, not `127.0.0.1`, to see whether T3 answers, and a changed `--host` restarts `devbox serve`. Under [T3's own service](#t3s-own-service) `--host` sets only where the hub and spoke listen; run `t3 up --lan` for T3 to listen beyond loopback. `--host 0.0.0.0` or `::` listens on every interface. Run `devbox up` after Tailscale is up, because T3 cannot bind an address the machine does not have yet.
 
+### Apps beside T3 Code
+
+```sh
+devbox up --apps rex,herdr,orca   # set the list; it is saved
+devbox up --apps pick             # ask, with the saved list ticked
+devbox up --apps none             # set up no app
+```
+
+| App | `--apps` id | What it is |
+| --- | --- | --- |
+| [Rex Server](#rex-server) | `rex` | A personal terminal server on the tailnet as `<name>-rex` |
+| [herdr](#herdr) | `herdr` | A terminal multiplexer for agents |
+| [Orca](#orca) | `orca` | Orca's headless server, which the Orca app on a laptop pairs with |
+
+`devbox up` sets up each chosen app after T3 Code answers. It asks only with `--apps pick`; with nothing saved and no flag it sets up no app. An app that fails to install prints a failed check and does not fail `up`, and the next run tries again. A dropped app stays installed, and `devbox up` prints how to remove it. `devbox up --rex`, which machines set up before `--apps` still record, saves `rex` the first time, so `--apps none` can turn it off later.
+
 ### Rex Server
 
 ```sh
-devbox up --rex
+devbox up --apps rex
 ```
 
-`devbox up --rex` sets up [Rex](https://docs.superlogical.com/rex/docs/linux/installation) as a personal server that joins the tailnet as its own device, `<name>-rex`, using the first label of `--name`. The hub folds that device into the machine. It runs only Rex's own commands, in this order, and skips each step that is already done:
+`devbox up --apps rex` sets up [Rex](https://docs.superlogical.com/rex/docs/linux/installation) as a personal server that joins the tailnet as its own device, `<name>-rex`, using the first label of `--name`. The hub folds that device into the machine. It runs only Rex's own commands, in this order, and skips each step that is already done:
 
 1. Without `rex` on `PATH` or in `~/.local/bin`, it runs Rex's install script with `--user`, which puts `rex` in `~/.local/bin` and needs no sudo.
 2. Without `rex.socket` or `rex.service` enabled, it runs `rex server install`, which starts the server at boot.
 3. It runs `rex server tailscale on --hostname <name>-rex`, which turns Tailscale on in the running server without a restart.
 4. Rex takes no server flags from `rex server install` on Linux, so to keep Tailscale on after a restart it writes `~/.config/systemd/user/rex.service.d/devbox.conf`. That file runs the command line from Rex's own unit with `--tailscale --tailscale-hostname <name>-rex` added. Rex upgrades its unit and leaves this file alone. When a drop-in of your own sets `ExecStart`, devbox leaves it and prints what to add.
 
-When the server already runs with Tailscale on, `devbox up --rex` only asks `rex server status` and changes nothing. It never restarts Rex, because a restart ends every session.
+When the server already runs with Tailscale on, `devbox up` only asks `rex server status` and changes nothing. It never restarts Rex, because a restart ends every session.
 
 The first time, Rex needs to sign in to Tailscale. To sign in without a browser, put a one-time auth key in `~/.config/devbox/rex-tailscale-key` before the first run. devbox passes its path to Rex and never reads it. Without a key, `devbox up` prints the sign-in link that `rex server status` gives. Your tailnet needs MagicDNS and HTTPS certificates turned on.
 
-Rex on Linux needs a systemd user manager. On macOS, or a machine where `systemctl --user` does not answer, `devbox up --rex` prints why it skipped Rex and goes on.
+Rex on Linux needs a systemd user manager. On macOS, or a machine where `systemctl --user` does not answer, `devbox up` prints why it skipped Rex and goes on.
+
+### herdr
+
+```sh
+devbox up --apps herdr
+```
+
+Without `herdr` on `PATH` or in `~/.local/bin`, `devbox up` runs [herdr's install script](https://herdr.dev/install.sh), which puts `herdr` in `~/.local/bin` and needs no sudo. herdr is a program you run in a terminal and has no server, so there is nothing to start. `herdr update` keeps it current.
+
+### Orca
+
+```sh
+devbox up --apps orca
+```
+
+`devbox up` downloads Orca's Linux server from its [latest release](https://github.com/stablyai/orca/releases/latest), checks it against the release's `orca-server-sha256sums.txt`, and unpacks it into `<data>/.local/opt/orca-server` with no sudo. A download that does not match its sum is never unpacked. It then runs `orca-ide serve service install`, which writes and starts the user unit `orca-serve.service`, unless that unit is already enabled. It needs Linux and a systemd user manager, and prints why it skipped Orca otherwise. To update Orca, delete that directory and run `devbox up` again.
+
+Orca's service starts with pairing off. To pair the Orca app on your laptop over Tailscale, follow [Remote Orca Servers](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/remote-servers.mdx): `orca-ide serve --pairing-address <tailscale address>` prints a link to paste into **Settings → Remote Orca Servers** on the laptop. Never forward Orca's port to the public internet.
 
 ### Reach T3 without Tailscale
 

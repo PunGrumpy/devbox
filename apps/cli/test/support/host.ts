@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -98,6 +99,8 @@ export interface FakeMachine {
   onDial: (socket: FakeSocket) => void;
   rexServers: Map<string, FakeRexApi>;
   platform: string;
+  /** `process.arch` on the fake machine. */
+  arch: string;
   rex: FakeRex;
   vitals: Vitals;
   /** The directories vitals were asked for. */
@@ -108,8 +111,10 @@ export interface FakeMachine {
     timeoutMs: number | undefined;
   }[];
   stdin: Map<string, string>;
-  /** Agent binaries whose installer exits non-zero. */
+  /** Agent and app binaries whose installer exits non-zero. */
   brokenInstallers: Set<string>;
+  /** Orca's published sums do not match its tarball. */
+  orcaTampered: boolean;
   respond: (argv: readonly string[]) => Ran | undefined;
   nextPid: number;
   host: Host["Service"];
@@ -142,11 +147,56 @@ type Tool = (
 
 const REX_SCRIPT = "#!/bin/sh\n# installs Rex from pkgs.superlogical.com\n";
 
-const curl: Tool = (_, args) => {
+const HERDR_SCRIPT = "#!/bin/sh\n# installs herdr from herdr.dev\n";
+
+const ORCA = "https://github.com/stablyai/orca/releases/latest/download/";
+
+const orcaTarball = (arch: string) => `fake orca-server for linux-${arch}\n`;
+
+const sha256 = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
+
+const orcaDownload = (m: Machine, file: string, asset: string) => {
+  const arch = /^orca-server-linux-(?<arch>x64|arm64)\.tar\.gz$/u.exec(asset)
+    ?.groups?.arch;
+
+  if (asset === "orca-server-sha256sums.txt") {
+    writeFileSync(
+      file,
+      ["x64", "arm64"]
+        .map(
+          (a) =>
+            `${m.orcaTampered ? sha256("tampered") : sha256(orcaTarball(a))}  orca-server-linux-${a}.tar.gz\n`
+        )
+        .join("")
+    );
+
+    return ok();
+  }
+
+  if (arch === undefined) {
+    return fail(22, `fake host: no ${ORCA}${asset}`);
+  }
+
+  writeFileSync(file, orcaTarball(arch));
+
+  return ok();
+};
+
+const curl: Tool = (m, args) => {
   const url = args.at(-1);
+  const output = args.indexOf("-o");
+
+  if (url !== undefined && url.startsWith(ORCA) && output !== -1) {
+    return orcaDownload(m, args[output + 1] ?? "", url.slice(ORCA.length));
+  }
 
   if (url === "https://pkgs.superlogical.com/rex/install.sh") {
     return ok(REX_SCRIPT);
+  }
+
+  if (url === "https://herdr.dev/install.sh") {
+    return ok(HERDR_SCRIPT);
   }
 
   const agent = AGENTS.find(
@@ -562,6 +612,16 @@ const rex: Tool = (m, args, stdin, _, command) => {
 };
 
 const sh: Tool = (m, args, stdin) => {
+  if (stdin === HERDR_SCRIPT) {
+    if (m.brokenInstallers.has("herdr")) {
+      return fail(1, "herdr: install failed");
+    }
+
+    writeBin(path.join(m.home, ".local", "bin"), "herdr");
+
+    return ok();
+  }
+
   if (stdin !== REX_SCRIPT || !args.includes("--user")) {
     return fail(1, "fake host: sh");
   }
@@ -585,7 +645,34 @@ const loginctl: Tool = (m, args) => {
   }
 };
 
+const tar: Tool = (_, args) => {
+  const archive = args[args.indexOf("-xzf") + 1] ?? "";
+  const dir = args[args.indexOf("-C") + 1] ?? "";
+
+  if (
+    !args.includes("--strip-components=1") ||
+    !existsSync(archive) ||
+    !readFileSync(archive, "utf-8").startsWith("fake orca-server")
+  ) {
+    return fail(2, "fake host: tar");
+  }
+
+  writeBin(path.join(dir, "bin"), "orca-ide");
+
+  return ok();
+};
+
+const orcaIde: Tool = (m, args, _, __, command) => {
+  if (args.join(" ") === `serve service install --command ${command}`) {
+    m.units.set("user:orca-serve.service", { active: true, enabled: true });
+
+    return ok("Installed orca-serve.service.\n");
+  }
+};
+
 const TOOLS = new Map<string, Tool>([
+  ["tar", tar],
+  ["orca-ide", orcaIde],
   ["true", () => ok()],
   ["curl", curl],
   ["bash", bash],
@@ -661,6 +748,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     onDial: constUndefined,
     rexServers: new Map(),
     platform: "linux",
+    arch: "x64",
     rex: {
       installed: null,
       server: null,
@@ -676,6 +764,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     runs: [],
     stdin: new Map(),
     brokenInstallers: new Set(),
+    orcaTampered: false,
     respond: constUndefined,
     nextPid: 4000,
     ...overrides,
@@ -725,6 +814,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     self: SELF,
     systemd: machine.systemd,
     platform: machine.platform,
+    arch: machine.arch,
     run: (argv, options = {}) =>
       Effect.sync(() => {
         machine.calls.push(argv);
