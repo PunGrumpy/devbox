@@ -29,7 +29,7 @@ interface Notice {
 }
 
 const QUIET_BUTTON =
-  "edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 transition-colors duration-100 [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50";
+  "edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 transition-[color] duration-100 [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50";
 
 const FIELD =
   "edge text-nav text-ink rounded-panel w-full px-3 py-2 [--fill:var(--surface)]";

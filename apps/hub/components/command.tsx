@@ -96,7 +96,7 @@ const Command = ({ selected, texts }: CommandProps) => {
       <div className="absolute top-2 right-2">
         <button
           aria-label={copied ? "Copied" : "Copy command"}
-          className="rounded-panel text-muted hover:text-ink grid size-7 shrink-0 cursor-pointer place-items-center transition-colors duration-100"
+          className="rounded-panel text-muted hover:text-ink grid size-7 shrink-0 cursor-pointer place-items-center transition-[color] duration-100"
           onClick={() => {
             void handleCopy();
           }}
@@ -214,7 +214,7 @@ export const CommandTabs = ({ items }: { items: readonly CommandTab[] }) => {
             <button
               aria-controls={`${id}-panel`}
               aria-selected={active}
-              className={`hover:text-ink relative shrink-0 cursor-pointer rounded-full px-3 py-1.5 whitespace-nowrap transition-colors duration-100 ${active ? "text-ink" : "text-soft"} ${active && !pill ? "bg-wash" : ""}`}
+              className={`hover:text-ink relative shrink-0 cursor-pointer rounded-full px-3 py-1.5 whitespace-nowrap transition-[color,background-color] duration-100 ${active ? "text-ink" : "text-soft"} ${active && !pill ? "bg-wash" : ""}`}
               id={`${id}-tab-${index}`}
               key={label}
               onClick={() => {

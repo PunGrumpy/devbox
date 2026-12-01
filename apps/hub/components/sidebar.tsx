@@ -41,26 +41,24 @@ export const Nav = ({
         ))}
       </ul>
     </div>
-    <div>
-      <h2 className="text-muted pb-3">On this page</h2>
-      <ul>
-        {[
-          ...sections,
-          { key: "agents", label: "For agents" },
-          { key: "settings", label: "Settings" },
-        ].map(({ key, label }) => (
-          <li key={key}>
-            <a
-              className="nav-link text-soft"
-              href={`#${key}`}
-              onClick={onNavigate}
-            >
-              {label}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </div>
+    {sections.length === 0 ? null : (
+      <div>
+        <h2 className="text-muted pb-3">On this page</h2>
+        <ul>
+          {sections.map(({ key, label }) => (
+            <li key={key}>
+              <a
+                className="nav-link text-soft"
+                href={`#${key}`}
+                onClick={onNavigate}
+              >
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
   </>
 );
 
@@ -82,7 +80,7 @@ export const Sidebar = ({
   status,
   ...nav
 }: SidebarProps) => (
-  <aside className="max-side:hidden side:fixed side:top-0 side:left-[clamp(0.5rem,calc(50vw-33rem),4rem)] side:max-h-screen side:w-50 side:overflow-y-auto side:pt-20 side:pr-2 side:pl-4 side:[scrollbar-width:none]">
+  <aside className="max-side:hidden side:fixed side:top-0 side:left-(--gutter) side:max-h-screen side:w-50 side:overflow-y-auto side:pt-20 side:pr-2 side:pl-4 side:[scrollbar-width:none]">
     <HubLogo className="size-12" />
     <div className="pt-7">
       <Search
@@ -97,14 +95,14 @@ export const Sidebar = ({
     </nav>
     <div className="bg-paper before:to-paper sticky bottom-0 mt-6 flex flex-col items-start gap-2 pt-2 pb-8 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-b before:from-transparent">
       <button
-        className="text-nav text-soft hover:text-ink cursor-pointer text-left tabular-nums transition-colors duration-100"
+        className="text-nav text-soft hover:text-ink cursor-pointer text-left tabular-nums transition-[color] duration-100"
         onClick={onRefresh}
         type="button"
       >
         {status}
       </button>
       <button
-        className="text-nav text-muted hover:text-ink cursor-pointer text-left transition-colors duration-100"
+        className="text-nav text-muted hover:text-ink cursor-pointer text-left transition-[color] duration-100"
         onClick={onSignOut}
         type="button"
       >

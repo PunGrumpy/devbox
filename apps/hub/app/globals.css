@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   --font-sans:
     "Suisse Intl", var(--font-geist-sans), -apple-system, BlinkMacSystemFont,
@@ -14,6 +22,7 @@
   --color-surface: var(--surface);
   --color-soft: var(--soft);
   --color-muted: var(--muted);
+  --color-label: var(--label);
   --color-rule: var(--rule);
   --color-wash: var(--wash);
   --color-accent: var(--accent);
@@ -77,6 +86,7 @@
   color-scheme: light dark;
 
   --measure: clamp(38rem, calc(38rem + (100vw - 90rem) * 0.2667), 46rem);
+  --gutter: clamp(0.5rem, calc(50vw - 33rem), 4rem);
 
   --ink: light-dark(#181d16, #ececea);
   --paper: light-dark(#f5f5f4, #10120f);
@@ -84,6 +94,7 @@
   --soft: light-dark(#181d169e, #ececea9e);
   --muted: light-dark(#b3b3b3, #737b6f);
   --rule: light-dark(#181d161f, #ececea24);
+  --label: color-mix(in srgb, var(--muted) 85%, var(--ink));
   --wash: light-dark(#181d160d, #ececea12);
   --edge-top: light-dark(#181d160a, #ececea2e);
   --edge-bottom: light-dark(#181d1621, #ececea0f);
@@ -151,8 +162,10 @@
   cursor: pointer;
   transition: color 100ms;
 
-  &:hover {
-    color: var(--ink);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: var(--ink);
+    }
   }
 
   &:focus-visible {
@@ -235,8 +248,10 @@
   .search-trigger {
     transition: filter 100ms;
 
-    &:hover {
-      filter: brightness(0.96);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        filter: brightness(0.96);
+      }
     }
 
     &:focus-visible {
@@ -244,7 +259,7 @@
       color: var(--ink);
     }
 
-    @media (prefers-color-scheme: dark) {
+    @media (prefers-color-scheme: dark) and (hover: hover) and (pointer: fine) {
       &:hover {
         filter: brightness(1.25);
       }
@@ -276,6 +291,25 @@
     border-radius: 0.1875rem;
     background: var(--mark);
     box-decoration-break: clone;
+  }
+
+  .machine-table {
+    font-size: var(--text-nav);
+    line-height: 1.45;
+
+    & :where(th, td) {
+      padding: 0.5rem 0.875rem;
+      vertical-align: top;
+    }
+
+    & thead th {
+      border-bottom: 1px solid var(--rule);
+      color: var(--label);
+    }
+
+    & tbody tr + tr > * {
+      border-top: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
+    }
   }
 
   .command-stack {
@@ -348,8 +382,10 @@
     color: color-mix(in srgb, var(--ink) 62%, var(--paper));
     transition: color 100ms;
 
-    &:hover {
-      color: var(--ink);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--ink);
+      }
     }
 
     & path {

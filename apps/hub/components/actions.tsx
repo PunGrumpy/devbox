@@ -110,7 +110,7 @@ export const ActionButton = ({
   return (
     <button
       aria-expanded={spec.confirm === null ? undefined : confirming}
-      className="edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 transition-colors duration-100 [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50"
+      className="edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 transition-[color] duration-100 [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50"
       disabled={disabled}
       onClick={() => {
         onTrigger(action);
@@ -139,7 +139,7 @@ export const ActionConfirm = ({
     <p className="text-nav text-soft min-w-0 flex-[1_1_14rem]">{message}</p>
     <div className="flex shrink-0 items-center gap-2">
       <button
-        className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 transition-colors duration-100 [--fill:var(--paper)]"
+        className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 transition-[color] duration-100 [--fill:var(--paper)]"
         onClick={onCancel}
         type="button"
       >
@@ -182,7 +182,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
         </a>
         <button
           aria-label={copied ? "Copied" : "Copy pairing link"}
-          className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 transition-colors duration-100 [--fill:var(--paper)]"
+          className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 transition-[color] duration-100 [--fill:var(--paper)]"
           onClick={() => {
             void copy();
           }}
@@ -192,7 +192,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
         </button>
         <button
           aria-label="Close pairing link"
-          className="text-muted hover:text-ink grid size-7 cursor-pointer place-items-center rounded-full transition-colors duration-100"
+          className="text-muted hover:text-ink grid size-7 cursor-pointer place-items-center rounded-full transition-[color] duration-100"
           onClick={onDismiss}
           type="button"
         >

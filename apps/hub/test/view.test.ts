@@ -22,20 +22,39 @@ const blockedStorage = () => ({
   },
 });
 
+const narrow = () => true;
+
 describe("view preference", () => {
-  test("shows cards until the browser picks another view", () => {
+  test("shows the table until the browser picks another view", () => {
     const preference = createViewPreference(memoryStorage);
 
-    expect(preference.getView()).toBe("cards");
-    expect(preference.getServerView()).toBe("cards");
+    expect(preference.getView()).toBe("table");
+    expect(preference.getServerView()).toBe("table");
+  });
+
+  test("shows cards first on a narrow screen, and a saved choice still wins", () => {
+    const storage = memoryStorage();
+
+    expect(createViewPreference(() => storage, narrow).getView()).toBe("cards");
+
+    storage.setItem("devbox.view", "table");
+
+    expect(createViewPreference(() => storage, narrow).getView()).toBe("table");
   });
 
   test("a choice outlives the page that made it", () => {
     const storage = memoryStorage();
 
-    createViewPreference(() => storage).choose("table");
+    createViewPreference(() => storage).choose("cards");
 
-    expect(createViewPreference(() => storage).getView()).toBe("table");
+    expect(createViewPreference(() => storage).getView()).toBe("cards");
+  });
+
+  test("a browser that chose cards before the table became the default keeps cards", () => {
+    const storage = memoryStorage();
+    storage.setItem("devbox.view", "cards");
+
+    expect(createViewPreference(() => storage).getView()).toBe("cards");
   });
 
   test("tells its listeners when the view changes, and stops when asked", () => {
@@ -47,27 +66,27 @@ describe("view preference", () => {
       heard.push(preference.getView());
     });
 
-    preference.choose("table");
-    stop();
     preference.choose("cards");
+    stop();
+    preference.choose("table");
 
-    expect(heard).toEqual(["table"]);
+    expect(heard).toEqual(["cards"]);
   });
 
   test("with storage blocked, the choice still holds on this page", () => {
     const preference = createViewPreference(blockedStorage);
 
-    expect(preference.getView()).toBe("cards");
-
-    preference.choose("table");
-
     expect(preference.getView()).toBe("table");
+
+    preference.choose("cards");
+
+    expect(preference.getView()).toBe("cards");
   });
 
   test("ignores a stored value that is not a view", () => {
     const storage = memoryStorage();
     storage.setItem("devbox.view", "grid");
 
-    expect(createViewPreference(() => storage).getView()).toBe("cards");
+    expect(createViewPreference(() => storage).getView()).toBe("table");
   });
 });
