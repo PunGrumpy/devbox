@@ -124,15 +124,24 @@ export const ensureOrca = (data: string) =>
             });
           }
 
-          yield* fs.makeDirectory(orcaDir(data), { recursive: true });
+          const parent = path.dirname(orcaDir(data));
+
+          yield* fs.makeDirectory(parent, { recursive: true });
+
+          const unpacked = yield* fs.makeTempDirectoryScoped({
+            directory: parent,
+          });
+
           yield* must([
             "tar",
             "-xzf",
             archive,
             "-C",
-            orcaDir(data),
+            unpacked,
             "--strip-components=1",
           ]);
+          yield* fs.remove(orcaDir(data), { force: true, recursive: true });
+          yield* fs.rename(unpacked, orcaDir(data));
         })
       );
 
