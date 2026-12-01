@@ -312,7 +312,7 @@ export const Search = ({
   return (
     <>
       <button
-        className="search-trigger edge text-nav text-muted -ml-3 flex w-[calc(100%+0.75rem)] cursor-pointer items-center gap-2 rounded-full px-2.5 py-1.5 [--fill:var(--paper)]"
+        className="search-trigger text-muted rounded-search flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 bg-(--fill,var(--surface)) px-3 text-sm shadow-(--shadow-search)"
         onClick={open}
         ref={trigger}
         type="button"

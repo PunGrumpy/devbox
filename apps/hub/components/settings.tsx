@@ -289,9 +289,9 @@ const CloudflareSettings = ({
 
   return (
     <>
-      <h3 className="pt-10" id="cloudflare">
+      <h2 className="text-heading pt-10 first:pt-0" id="cloudflare">
         Cloudflare
-      </h3>
+      </h2>
       <div className="edge squircle rounded-card mt-4 p-4">
         {cloudflare === null ? (
           <ConnectForm onNotice={setNotice} />
@@ -427,9 +427,9 @@ const AddMachine = ({ enroll, hubKey, machines }: AddMachineProps) => {
   if (enroll) {
     return (
       <>
-        <h3 className="pt-10" id="add-a-machine">
+        <h2 className="text-heading pt-10 first:pt-0" id="add-a-machine">
           Add a machine
-        </h3>
+        </h2>
         {hubKey === null || hubKey === "" ? (
           <p className="text-soft mt-4">
             Set the HUB_KEY secret on the Worker to see the command that adds a
@@ -444,9 +444,9 @@ const AddMachine = ({ enroll, hubKey, machines }: AddMachineProps) => {
 
   return (
     <>
-      <h3 className="pt-10" id="add-a-machine">
+      <h2 className="text-heading pt-10 first:pt-0" id="add-a-machine">
         Add a machine
-      </h3>
+      </h2>
       {waiting.length === 0 ? (
         <p className="text-soft mt-4">
           Every machine online on the tailnet has a devbox spoke.
@@ -490,11 +490,8 @@ export const Settings = ({
   hubKey,
   machines,
 }: SettingsProps) => (
-  <section>
-    <h2 className="text-heading pt-16" id="settings">
-      Settings
-    </h2>
-    <CloudflareSettings cloudflare={cloudflare} />
+  <div className="max-w-(--measure)">
     <AddMachine enroll={enroll} hubKey={hubKey} machines={machines} />
-  </section>
+    <CloudflareSettings cloudflare={cloudflare} />
+  </div>
 );

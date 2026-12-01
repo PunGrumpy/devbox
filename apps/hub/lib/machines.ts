@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { bucketRanges } from "@/lib/buckets";
+
 const tailnetSchema = z.object({
   dns: z.string(),
   ip: z.string(),
@@ -124,7 +126,6 @@ export const ago = (iso: string, now: number) =>
   `${span(now - Date.parse(iso))} ago`;
 
 export const BAR_COUNT = 48;
-const BAR_SECONDS = 1800;
 
 const SAMPLE = {
   offline: "0",
@@ -145,39 +146,33 @@ const worstState = (samples: string) => {
   return samples.includes(SAMPLE.t3) ? "t3" : "unknown";
 };
 
-export const bars = (states: string, sampleSeconds: number) => {
-  const perBar = Math.max(1, Math.round(BAR_SECONDS / sampleSeconds));
+export const bars = (
+  states: string,
+  sampleSeconds: number,
+  count: number = BAR_COUNT
+) =>
+  bucketRanges(states.length, sampleSeconds, count).map(
+    ([start, end]) => worstState(states.slice(start, end)) satisfies BarState
+  );
 
-  return Array.from({ length: BAR_COUNT }, (_, bar) => {
-    const end = states.length - (BAR_COUNT - 1 - bar) * perBar;
+export const STATES = [
+  "t3",
+  "online",
+  "offline",
+] as const satisfies readonly MachineState[];
 
-    return worstState(
-      states.slice(Math.max(0, end - perBar), Math.max(0, end))
-    ) satisfies BarState;
-  });
+export const countStates = (machines: readonly Machine[]) => {
+  const counts = { offline: 0, online: 0, t3: 0 } satisfies Record<
+    MachineState,
+    number
+  >;
+
+  for (const { state } of machines) {
+    counts[state] += 1;
+  }
+
+  return counts;
 };
-
-export const FILTERS = [
-  { key: "all", label: "All", test: () => true },
-  { key: "t3", label: "T3 Code", test: (m: Machine) => m.state === "t3" },
-  {
-    key: "online",
-    label: "Online",
-    test: (m: Machine) => m.state !== "offline",
-  },
-  {
-    key: "offline",
-    label: "Offline",
-    test: (m: Machine) => m.state === "offline",
-  },
-] as const;
-
-export type FilterKey = (typeof FILTERS)[number]["key"];
-
-export const summarize = (machines: readonly Machine[]) => ({
-  linked: machines.filter((m) => m.t3?.link).length,
-  ready: machines.filter((m) => m.state === "t3").length,
-});
 
 export const STATE_LABEL = {
   offline: "Offline",
@@ -221,24 +216,8 @@ export const linkSentence = (link: Link | null, now: number) => {
     : `Linked for agents but ${link.status}, ${left}.`;
 };
 
-export const lead = (machines: readonly Machine[] | null, failing: boolean) => {
-  if (machines === null) {
-    return failing
-      ? "The hub is not answering."
-      : "Asking the hub for its machines.";
-  }
-
-  if (machines.length === 0) {
-    return "The hub knows no machines.";
-  }
-
-  const online = machines.filter((m) => m.state !== "offline").length;
-  const noun = machines.length === 1 ? "machine is" : "machines are";
-
-  return online === machines.length
-    ? `All ${machines.length} ${noun} online.`
-    : `${online} of ${machines.length} ${noun} online.`;
-};
+export const waiting = (failing: boolean) =>
+  failing ? "The hub is not answering." : "Asking the hub for its machines.";
 
 const OS_LABELS = new Map([
   ["freebsd", "FreeBSD"],
@@ -288,7 +267,9 @@ export const groupByOs = (machines: readonly Machine[]) => {
 const UPTIME_MIN_SAMPLES = 30;
 const PERCENT = 100;
 
-export const uptime = (states: string) => {
+const TENTH = 10;
+
+const upShare = (states: string, scale: number) => {
   const known = states.replaceAll(SAMPLE.unknown, "");
 
   if (known.length < UPTIME_MIN_SAMPLES) {
@@ -297,7 +278,39 @@ export const uptime = (states: string) => {
 
   const up = known.replaceAll(SAMPLE.offline, "").length;
 
-  return Math.round((up / known.length) * PERCENT);
+  return Math.round((up / known.length) * PERCENT * scale) / scale;
+};
+
+export const uptime = (states: string) => upShare(states, 1);
+
+type Fleet = Pick<Snapshot, "history" | "machines">;
+
+const statesOf = ({ history, machines }: Fleet) =>
+  machines.map(({ name }) => history.states[name] ?? "");
+
+export const fleetUptime = (fleet: Fleet) =>
+  upShare(statesOf(fleet).join(""), TENTH);
+
+export const fleetOnline = (fleet: Fleet) => {
+  const strips = statesOf(fleet).map((line) =>
+    bars(line, fleet.history.sampleSeconds)
+  );
+
+  return Array.from({ length: BAR_COUNT }, (_, bar) => {
+    let known = 0;
+    let up = 0;
+
+    for (const strip of strips) {
+      const state = strip[bar] ?? "unknown";
+
+      if (state !== "unknown") {
+        known += 1;
+        up += state === "offline" ? 0 : 1;
+      }
+    }
+
+    return known === 0 ? null : up;
+  });
 };
 
 export const daySentences = (

@@ -1,7 +1,17 @@
-export type Route = { kind: "fleet" } | { kind: "machine"; name: string };
+import { STATES } from "@/lib/machines";
+import type { MachineState } from "@/lib/machines";
 
-const FLEET: Route = { kind: "fleet" };
-const MACHINE = "#/machines/";
+export type Route =
+  | { kind: "agents" }
+  | { kind: "machine"; name: string }
+  | { kind: "machines"; state: MachineState | null }
+  | { kind: "overview" }
+  | { kind: "settings" };
+
+const OVERVIEW: Route = { kind: "overview" };
+const MACHINES = "machines";
+const MACHINE = `${MACHINES}/`;
+const STATE = `${MACHINES}?state=`;
 
 const decoded = (text: string) => {
   try {
@@ -11,16 +21,61 @@ const decoded = (text: string) => {
   }
 };
 
-export const parseRoute = (hash: string) => {
-  const name = hash.startsWith(MACHINE)
-    ? decoded(hash.slice(MACHINE.length))
+const stateOf = (text: string) =>
+  STATES.find((state) => state === text) ?? null;
+
+const parsePath = (path: string) => {
+  if (path === "agents" || path === "settings") {
+    return { kind: path } satisfies Route;
+  }
+
+  if (path === MACHINES) {
+    return { kind: "machines", state: null } satisfies Route;
+  }
+
+  if (path.startsWith(STATE)) {
+    return {
+      kind: "machines",
+      state: stateOf(path.slice(STATE.length)),
+    } satisfies Route;
+  }
+
+  const name = path.startsWith(MACHINE)
+    ? decoded(path.slice(MACHINE.length))
     : "";
 
-  return name === "" ? FLEET : ({ kind: "machine", name } satisfies Route);
+  return name === "" ? OVERVIEW : ({ kind: "machine", name } satisfies Route);
 };
 
-export const hrefOf = (route: Route) =>
-  route.kind === "fleet" ? "#/" : `${MACHINE}${encodeURIComponent(route.name)}`;
+export const parseRoute = (hash: string) =>
+  parsePath(hash.replace(/^#\/?/u, ""));
+
+const pathOf = (route: Route) => {
+  switch (route.kind) {
+    case "machine": {
+      return `${MACHINE}${encodeURIComponent(route.name)}`;
+    }
+
+    case "machines": {
+      return route.state === null ? MACHINES : `${STATE}${route.state}`;
+    }
+
+    case "overview": {
+      return "";
+    }
+
+    case "agents":
+    case "settings": {
+      return route.kind;
+    }
+
+    default: {
+      return route satisfies never;
+    }
+  }
+};
+
+export const hrefOf = (route: Route) => `#/${pathOf(route)}`;
 
 type Change = "hashchange" | "popstate";
 
@@ -34,7 +89,7 @@ const CHANGES = ["popstate", "hashchange"] as const;
 
 export const createRouter = (place: () => Place) => {
   let hash: string | null = null;
-  let route: Route = FLEET;
+  let route: Route = OVERVIEW;
 
   return {
     getRoute: () => {
@@ -47,7 +102,7 @@ export const createRouter = (place: () => Place) => {
 
       return route;
     },
-    getServerRoute: () => FLEET,
+    getServerRoute: () => OVERVIEW,
     navigate: (to: Route) => {
       place().location.hash = hrefOf(to);
     },

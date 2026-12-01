@@ -2,8 +2,10 @@
 
 import type { ReactNode } from "react";
 
-import { Badge } from "@/components/machine-card";
-import { StateDot } from "@/components/strip";
+import { Badge, Dot } from "@/components/frame";
+import { MiniStrip } from "@/components/strip";
+import { linePath } from "@/lib/chart";
+import type { rangeOf } from "@/lib/chart";
 import { osLabel, STATE_LABEL, vitalsMeters } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -11,9 +13,11 @@ import { anchorOf } from "@/lib/search";
 import { COLUMNS, sortRows } from "@/lib/table";
 import type { Row, Sort, SortKey } from "@/lib/table";
 
+type Range = ReturnType<typeof rangeOf>;
+
 const Unknown = () => (
   <>
-    <span aria-hidden="true" className="text-muted">
+    <span aria-hidden="true" className="text-soft">
       –
     </span>
     <span className="sr-only">Unknown</span>
@@ -40,10 +44,10 @@ const Usage = ({
       {percent}
       <span
         aria-hidden="true"
-        className="bg-wash h-1 w-5 overflow-hidden rounded-full"
+        className="bg-wash h-1 w-11 overflow-hidden rounded-sm"
       >
         <span
-          className={`block h-full rounded-full ${high ? "bg-accent" : "bg-soft"}`}
+          className={`block h-full rounded-sm ${high ? "bg-accent" : "bg-soft"}`}
           style={{ width: `${fill}%` }}
         />
       </span>
@@ -51,25 +55,73 @@ const Usage = ({
   );
 };
 
+const SPARK = { height: 18, width: 72 };
+
+const Spark = ({ range, row }: { range: Range; row: Row }) => {
+  if (row.latency === null || range === null) {
+    return <Unknown />;
+  }
+
+  return (
+    <span className="flex items-center gap-2">
+      <svg
+        aria-hidden="true"
+        className="h-4.5 w-18 overflow-visible"
+        preserveAspectRatio="none"
+        viewBox={`0 -1.5 ${SPARK.width} ${SPARK.height + 3}`}
+      >
+        <path
+          className="stroke-code-property"
+          d={linePath(row.hourly, { ...SPARK, ...range })}
+          fill="none"
+          strokeLinejoin="round"
+          strokeWidth="1.25"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      {`${row.latency} ms`}
+    </span>
+  );
+};
+
 const CELLS = {
-  disk: ({ machine }) => <Usage machine={machine} usage="disk" />,
-  latency: ({ latency }) => (latency === null ? <Unknown /> : `${latency} ms`),
-  load: ({ machine }) => <Usage machine={machine} usage="load" />,
-  memory: ({ machine }) => <Usage machine={machine} usage="memory" />,
-  state: ({ machine }) => (
-    <span className="inline-flex items-center gap-2">
-      <StateDot state={machine.state} />
+  disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
+  latency: ({ range, row }) => <Spark range={range} row={row} />,
+  load: ({ row }) => <Usage machine={row.machine} usage="load" />,
+  memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
+  state: ({ row: { machine } }) => (
+    <span className="flex items-center gap-2">
+      <Dot state={machine.state} />
       {STATE_LABEL[machine.state]}
     </span>
   ),
-  system: ({ machine }) => (
+  system: ({ row: { machine } }) => (
     <>
-      {osLabel(machine)} <span className="text-muted">{machine.kind}</span>
+      {osLabel(machine)} <span className="text-soft">{machine.kind}</span>
     </>
   ),
-  uptime: ({ uptime }) => (uptime === null ? <Unknown /> : `${uptime}%`),
-  version: ({ machine }) => machine.t3?.version ?? <Unknown />,
-} satisfies Record<Exclude<SortKey, "name">, (row: Row) => ReactNode>;
+  uptime: ({ row }) =>
+    row.uptime === null ? (
+      <Unknown />
+    ) : (
+      <>
+        <MiniStrip bars={row.strip} />
+        <span className="sr-only">{`${row.uptime}%`}</span>
+      </>
+    ),
+  version: ({ row: { machine } }) => machine.t3?.version ?? <Unknown />,
+} satisfies Record<
+  Exclude<SortKey, "name">,
+  (cell: { range: Range; row: Row }) => ReactNode
+>;
+
+const WIDE_ONLY = new Set<SortKey>([
+  "disk",
+  "latency",
+  "system",
+  "uptime",
+  "version",
+]);
 
 const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
   <svg
@@ -88,34 +140,40 @@ const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
 
 interface MachineTableProps {
   onSort: (key: SortKey) => void;
+  range: Range;
   rows: readonly Row[];
   sort: Sort;
 }
 
-export const MachineTable = ({ onSort, rows, sort }: MachineTableProps) => {
+export const MachineTable = ({
+  onSort,
+  range,
+  rows,
+  sort,
+}: MachineTableProps) => {
   const sorted = sortRows(rows, sort);
   const by = COLUMNS.find(({ key }) => key === sort.key)?.label ?? "";
 
   return (
-    <div className="edge squircle rounded-panel @container relative mt-4 overflow-x-auto overscroll-x-contain">
+    <div className="@container relative overflow-x-auto overscroll-x-contain">
       <table className="machine-table w-full border-collapse">
         <caption className="sr-only">
           {`Machines, sorted by ${by}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine.`}
         </caption>
         <thead>
           <tr>
-            {COLUMNS.map(({ first, key, label, numeric }) => {
+            {COLUMNS.map(({ end, first, key, label }) => {
               const active = key === sort.key;
 
               return (
                 <th
                   aria-sort={active ? sort.direction : undefined}
-                  className={`first:bg-surface font-normal whitespace-nowrap first:sticky first:left-0 first:z-10 ${numeric ? "text-right" : "text-left"}`}
+                  className={`first:bg-surface font-normal first:sticky first:left-0 first:z-10 ${end ? "text-right" : "text-left"} ${WIDE_ONLY.has(key) ? "max-side:hidden" : ""}`}
                   key={key}
                   scope="col"
                 >
                   <button
-                    className={`group hover:text-ink inline-flex cursor-pointer items-center gap-1 transition-[color] duration-100 ${active ? "text-ink" : ""}`}
+                    className="group hover:text-ink relative cursor-pointer transition-[color] duration-100"
                     onClick={() => {
                       onSort(key);
                     }}
@@ -123,11 +181,7 @@ export const MachineTable = ({ onSort, rows, sort }: MachineTableProps) => {
                   >
                     {label}
                     <span
-                      className={
-                        active
-                          ? ""
-                          : "opacity-0 transition-opacity duration-100 group-hover:opacity-40"
-                      }
+                      className={`absolute top-1/2 -translate-y-1/2 ${end ? "right-full mr-0.5" : "left-full ml-0.5"} ${active ? "" : "opacity-0 transition-opacity duration-100 group-hover:opacity-40"}`}
                     >
                       <SortArrow direction={active ? sort.direction : first} />
                     </span>
@@ -143,14 +197,14 @@ export const MachineTable = ({ onSort, rows, sort }: MachineTableProps) => {
 
             return (
               <tr
-                className="group hover:bg-hover scroll-mt-10 transition-[background-color] duration-100"
+                className="group hover:bg-hover scroll-mt-16 transition-[background-color] duration-100"
                 id={anchorOf(machine.name)}
                 key={machine.name}
               >
-                {COLUMNS.map(({ key, numeric }) =>
+                {COLUMNS.map(({ end, key }) =>
                   key === "name" ? (
                     <th
-                      className="bg-surface group-hover:bg-hover sticky left-0 z-10 text-left font-normal whitespace-nowrap transition-[background-color] duration-100"
+                      className="bg-surface group-hover:bg-hover sticky left-0 z-10 text-left font-normal transition-[background-color] duration-100"
                       key={key}
                       scope="row"
                     >
@@ -164,10 +218,10 @@ export const MachineTable = ({ onSort, rows, sort }: MachineTableProps) => {
                     </th>
                   ) : (
                     <td
-                      className={`text-soft whitespace-nowrap tabular-nums ${numeric ? "text-right" : ""}`}
+                      className={`tabular-nums ${end ? "text-right" : ""} ${WIDE_ONLY.has(key) ? "max-side:hidden" : ""}`}
                       key={key}
                     >
-                      {CELLS[key](row)}
+                      {CELLS[key]({ range, row })}
                     </td>
                   )
                 )}

@@ -48,30 +48,54 @@ describe("route", () => {
     expect(parseRoute(hrefOf(route))).toEqual(route);
   });
 
-  test("anything that is not a machine's link shows the fleet", () => {
+  test("every page's link reads back as that page", () => {
+    for (const route of [
+      { kind: "overview" },
+      { kind: "machines", state: null },
+      { kind: "machines", state: "t3" },
+      { kind: "machines", state: "offline" },
+      { kind: "agents" },
+      { kind: "settings" },
+    ] as const) {
+      expect(parseRoute(hrefOf(route))).toEqual(route);
+    }
+  });
+
+  test("the overview is the page at the root", () => {
+    expect(hrefOf({ kind: "overview" })).toBe("#/");
+  });
+
+  test("the old section anchors open their pages", () => {
+    expect(parseRoute("#agents")).toEqual({ kind: "agents" });
+    expect(parseRoute("#settings")).toEqual({ kind: "settings" });
+  });
+
+  test("a state the hub does not know lists every machine", () => {
+    expect(parseRoute("#/machines?state=asleep")).toEqual({
+      kind: "machines",
+      state: null,
+    });
+  });
+
+  test("anything else shows the overview", () => {
     for (const hash of [
       "",
       "#",
       "#/",
-      "#agents",
-      "#settings",
       "#/machines/",
       "#/machines/%E0%A4%A",
       "#machine-edge-7",
+      "#/nowhere",
     ]) {
-      expect(parseRoute(hash)).toEqual({ kind: "fleet" });
+      expect(parseRoute(hash)).toEqual({ kind: "overview" });
     }
-  });
-
-  test("the fleet's link reads back as the fleet", () => {
-    expect(parseRoute(hrefOf({ kind: "fleet" }))).toEqual({ kind: "fleet" });
   });
 });
 
 describe("router", () => {
-  test("starts on the fleet before the browser is known", () => {
+  test("starts on the overview before the browser is known", () => {
     expect(createRouter(fakeWindow).getServerRoute()).toEqual({
-      kind: "fleet",
+      kind: "overview",
     });
   });
 
@@ -103,7 +127,7 @@ describe("router", () => {
 
     expect(heard.filter((route, at) => route !== heard[at - 1])).toEqual([
       { kind: "machine", name: "edge-3" },
-      { kind: "fleet" },
+      { kind: "overview" },
     ]);
   });
 });

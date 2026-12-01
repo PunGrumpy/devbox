@@ -117,6 +117,28 @@ describe("tableRows", () => {
   });
 });
 
+describe("tableRows by the hour", () => {
+  test("gives each machine 24 hourly medians and 24 hourly states, the newest last", () => {
+    const [row] = tableRows(
+      [machine("edge-1")],
+      history(
+        {
+          "edge-1": [
+            ...Array.from({ length: 60 }, () => 10),
+            ...Array.from({ length: 60 }, () => 90),
+          ],
+        },
+        { "edge-1": `${"1".repeat(60)}0${"1".repeat(59)}` }
+      )
+    );
+
+    expect(row?.hourly).toHaveLength(24);
+    expect(row?.hourly.slice(-3)).toEqual([null, 10, 90]);
+    expect(row?.strip).toHaveLength(24);
+    expect(row?.strip.slice(-3)).toEqual(["unknown", "online", "offline"]);
+  });
+});
+
 describe("sortRows", () => {
   test("sorts names the way people count, so edge-9 comes before edge-10", () => {
     expect(by("name")).toEqual(["attic", "edge-9", "edge-10", "studio"]);

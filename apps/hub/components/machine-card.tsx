@@ -9,6 +9,7 @@ import {
   useMachineAction,
 } from "@/components/actions";
 import { CopyLink } from "@/components/copy";
+import { Badge } from "@/components/frame";
 import { KindIcon } from "@/components/icons";
 import { Latency } from "@/components/latency";
 import type { LatencyProps } from "@/components/latency";
@@ -19,12 +20,6 @@ import { linkSentence, STATE_LABEL, t3Sentence } from "@/lib/machines";
 import type { BarState, Cloudflare, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
-
-export const Badge = ({ children }: PropsWithChildren) => (
-  <span className="bg-wash text-nav text-soft inline-block shrink-0 rounded-full px-2.5 py-0.5 tracking-normal">
-    {children}
-  </span>
-);
 
 const Address = ({ machine }: { machine: Machine }) => {
   if (machine.tailscale) {

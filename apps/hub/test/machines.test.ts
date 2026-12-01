@@ -3,18 +3,20 @@ import { describe, expect, test } from "bun:test";
 import {
   BAR_COUNT,
   bars,
+  countStates,
   daySentences,
+  fleetOnline,
+  fleetUptime,
   groupByOs,
-  lead,
   linkSentence,
   snapshotSchema,
   span,
-  summarize,
   t3Sentence,
   uptime,
   vitalsMeters,
+  waiting,
 } from "@/lib/machines";
-import type { Machine } from "@/lib/machines";
+import type { Machine, Snapshot } from "@/lib/machines";
 
 const base: Machine = {
   here: false,
@@ -65,6 +67,74 @@ describe("bars", () => {
   test("samples a machine was not known in are left out", () => {
     const result = bars(`${" ".repeat(30)}${"1".repeat(30)}`, 60);
     expect(result.slice(-2)).toEqual(["unknown", "online"]);
+  });
+
+  test("a day in 24 bars gives each bar an hour", () => {
+    const result = bars(`${"2".repeat(59)}0${"2".repeat(60)}`, 60, 24);
+    expect(result).toHaveLength(24);
+    expect(result.slice(-3)).toEqual(["unknown", "offline", "t3"]);
+  });
+});
+
+const fleetOf = (states: Record<string, string>) =>
+  ({
+    history: {
+      latency: {},
+      sampleSeconds: 60,
+      startedAt: "2026-01-01T00:00:00Z",
+      states,
+    },
+    machines: Object.keys(states).map((name) => machine({ name })),
+  }) satisfies Pick<Snapshot, "history" | "machines">;
+
+describe("fleetOnline", () => {
+  test("counts the machines up in each half hour, and an offline sample takes a machine out of its half hour", () => {
+    const counts = fleetOnline(
+      fleetOf({
+        a: "2".repeat(60),
+        b: `${"1".repeat(30)}${"1".repeat(29)}0`,
+        c: `${" ".repeat(30)}${"0".repeat(30)}`,
+      })
+    );
+
+    expect(counts).toHaveLength(BAR_COUNT);
+    expect(counts.slice(-2)).toEqual([2, 1]);
+  });
+
+  test("a half hour no machine was known in has no count", () => {
+    const counts = fleetOnline(fleetOf({ a: "2".repeat(30) }));
+    expect(counts.slice(-2)).toEqual([null, 1]);
+  });
+
+  test("leaves out history the hub keeps for a machine it no longer lists", () => {
+    const fleet = fleetOf({ a: "2".repeat(30) });
+
+    const counts = fleetOnline({
+      ...fleet,
+      history: {
+        ...fleet.history,
+        states: { a: "2".repeat(30), gone: "2".repeat(30) },
+      },
+    });
+
+    expect(counts.at(-1)).toBe(1);
+  });
+});
+
+describe("fleetUptime", () => {
+  test("is the share of every known sample across machines that was up, to a tenth of a percent", () => {
+    expect(
+      fleetUptime(
+        fleetOf({
+          a: "2".repeat(500),
+          b: `${"1".repeat(487)}${"0".repeat(13)}`,
+        })
+      )
+    ).toBe(98.7);
+  });
+
+  test("says nothing until thirty samples are known", () => {
+    expect(fleetUptime(fleetOf({ a: "2".repeat(29) }))).toBeNull();
   });
 });
 
@@ -120,18 +190,10 @@ describe("what the page says about a machine", () => {
   });
 });
 
-describe("lead", () => {
-  test("counts the machines that are online", () => {
-    expect(
-      lead([machine({}), machine({ name: "gone", state: "offline" })], false)
-    ).toBe("1 of 2 machines are online.");
-    expect(lead([machine({})], false)).toBe("All 1 machine is online.");
-  });
-
+describe("waiting", () => {
   test("before the first answer it says what it is waiting for", () => {
-    expect(lead(null, false)).toBe("Asking the hub for its machines.");
-    expect(lead(null, true)).toBe("The hub is not answering.");
-    expect(lead([], false)).toBe("The hub knows no machines.");
+    expect(waiting(false)).toBe("Asking the hub for its machines.");
+    expect(waiting(true)).toBe("The hub is not answering.");
   });
 });
 
@@ -168,30 +230,16 @@ describe("groupByOs", () => {
   });
 });
 
-describe("summarize", () => {
-  test("counts the machines that run T3 Code and the ones linked for agents", () => {
-    const linked = machine({
-      name: "linked",
-      state: "t3",
-      t3: {
-        environmentId: "id",
-        label: "linked",
-        latencyMs: null,
-        link: {
-          access: "full-access",
-          expiresAt: "2026-12-25T00:00:00Z",
-          status: "reachable",
-          urls: [],
-        },
-        url: null,
-        version: null,
-      },
-    });
-
-    expect(summarize([linked, machine({ name: "plain" })])).toEqual({
-      linked: 1,
-      ready: 1,
-    });
+describe("countStates", () => {
+  test("counts each machine once, under its own state", () => {
+    expect(
+      countStates([
+        machine({ name: "a", state: "t3" }),
+        machine({ name: "b", state: "t3" }),
+        machine({ name: "c", state: "online" }),
+        machine({ name: "d", state: "offline" }),
+      ])
+    ).toEqual({ offline: 1, online: 1, t3: 2 });
   });
 });
 
