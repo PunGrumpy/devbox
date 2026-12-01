@@ -1,3 +1,5 @@
+import { programSentence } from "./programs.ts";
+import type { ProgramNotice } from "./programs.ts";
 import type { MachineState, Snapshot } from "./snapshot.ts";
 
 /** A machine that was said to be offline: when that was said, and when it was last said again. */
@@ -15,7 +17,7 @@ export interface Watch {
   readonly down: Readonly<Record<string, Down>>;
 }
 
-/** A change of state that has held, or a reminder that a machine is still offline. */
+/** A change of state that has held, a reminder that a machine is still offline, or a program that needs its user. */
 export type Notice =
   | {
       readonly kind: "change";
@@ -29,7 +31,8 @@ export type Notice =
       readonly machine: string;
       readonly since: string;
       readonly at: string;
-    };
+    }
+  | ProgramNotice;
 
 const HOLD_SAMPLES = 2;
 
@@ -147,11 +150,16 @@ const lasted = (since: string, at: string) => {
     : `${counted(hours, "hour")} ${counted(rest, "minute")}`;
 };
 
-export const sentence = (notice: Notice) =>
-  notice.kind === "reminder"
+export const sentence = (notice: Notice) => {
+  if (notice.kind === "program") {
+    return programSentence(notice);
+  }
+
+  return notice.kind === "reminder"
     ? `${notice.machine} has been offline for ${lasted(notice.since, notice.at)}`
     : (SENTENCES[`${notice.from}>${notice.to}`]?.(notice.machine) ??
-      `${notice.machine} is now ${notice.to}`);
+        `${notice.machine} is now ${notice.to}`);
+};
 
 interface MessageFieldByHost {
   readonly [host: string]: string;
