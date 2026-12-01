@@ -48,6 +48,7 @@ export type SheetEvent =
   | { readonly type: "app"; readonly id: AppId }
   | { readonly type: "minting" }
   | { readonly type: "minted"; readonly minted: Minted }
+  | { readonly type: "expired"; readonly code: string }
   | { readonly type: "failed"; readonly message: string };
 
 export const startSheet = (name: string) => {
@@ -119,9 +120,15 @@ export const sheetReducer: (sheet: Sheet, event: SheetEvent) => Sheet = (
     case "minted": {
       return {
         ...sheet,
-        minted: event.minted.name === sheet.name ? event.minted : null,
+        minted: event.minted.name === sheet.name.trim() ? event.minted : null,
         minting: false,
       };
+    }
+
+    case "expired": {
+      return sheet.minted?.code === event.code
+        ? { ...sheet, minted: null }
+        : sheet;
     }
 
     case "failed": {

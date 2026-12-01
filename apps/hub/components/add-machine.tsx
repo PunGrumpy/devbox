@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import type { Dispatch, PropsWithChildren, ReactNode, RefObject } from "react";
 
 import { Command } from "@/components/command";
@@ -361,6 +368,29 @@ interface SheetFormProps {
   machines: readonly Machine[];
 }
 
+interface ExpiryProps {
+  code: string;
+  expiresAt: string;
+  onExpired: (code: string) => void;
+}
+
+const Expiry = ({ code, expiresAt, onExpired }: ExpiryProps) => {
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => {
+        onExpired(code);
+      },
+      Math.max(0, Date.parse(expiresAt) - Date.now())
+    );
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [code, expiresAt, onExpired]);
+
+  return null;
+};
+
 const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const base = useId();
   const copyRef = useRef<HTMLButtonElement>(null);
@@ -381,6 +411,10 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
       copyRef.current?.scrollIntoView({ block: "nearest" });
     }
   }, [sheet.minted]);
+
+  const expire = useCallback((code: string) => {
+    dispatch({ code, type: "expired" });
+  }, []);
 
   const ids = {
     hub: `${base}-hub`,
@@ -444,6 +478,13 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
       />
       <WhatStep dispatch={dispatch} sheet={sheet} />
       <RunStep copyRef={copyRef} enroll={enroll} run={run} sheet={sheet} />
+      {sheet.minted === null ? null : (
+        <Expiry
+          code={sheet.minted.code}
+          expiresAt={sheet.minted.expiresAt}
+          onExpired={expire}
+        />
+      )}
     </form>
   );
 };

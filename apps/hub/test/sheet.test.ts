@@ -69,7 +69,7 @@ describe("the sheet", () => {
     expect(run).toMatchObject({ expiresAt: MINTED.expiresAt, kind: "ready" });
     expect(
       commandOf(after({ minted: MINTED, type: "minted" }), true)
-    ).toEndWith(`--hub-url ${MINTED.url} --join ${MINTED.code}`);
+    ).toEndWith(`--hub-url ${MINTED.url} --join=${MINTED.code}`);
   });
 
   test("a code is for one name: renaming drops it, and a code for an older name is not kept", () => {
@@ -89,6 +89,33 @@ describe("the sheet", () => {
         { minted: MINTED, type: "minted" }
       ).minted
     ).toBeNull();
+  });
+
+  test("a name typed with spaces around it keeps the code made for it", () => {
+    expect(
+      commandOf(
+        after(
+          { type: "name", value: " edge-7 " },
+          { minted: MINTED, type: "minted" }
+        ),
+        true
+      )
+    ).toContain(`--join=${MINTED.code}`);
+  });
+
+  test("once its code expires, the sheet asks for a new one", () => {
+    const expired = after(
+      { minted: MINTED, type: "minted" },
+      { code: MINTED.code, type: "expired" }
+    );
+
+    expect(runOf(expired, KEY, true)).toEqual({ kind: "mint" });
+    expect(
+      after(
+        { minted: MINTED, type: "minted" },
+        { code: "an-older-code", type: "expired" }
+      ).minted
+    ).toEqual(MINTED);
   });
 
   test("changing agents after the code keeps the code", () => {
