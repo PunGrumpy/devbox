@@ -89,7 +89,11 @@ export type BackupFact = Data.TaggedEnum<{
 export const BackupFact = Data.taggedEnum<BackupFact>();
 
 export interface Facts {
-  /** The git tree of `apps/cli` in the checkout this devbox runs from, or none where git cannot say. */
+  /**
+   * The git tree of `apps/cli` in the checkout this devbox runs from, or none where git cannot say.
+   * The hub's unit and the spoke's carry it, so new code changes the unit and the unit restarts.
+   * `devbox serve`'s unit carries none, because restarting it ends T3 Code and every agent session in it.
+   */
   readonly revision: Option.Option<string>;
   readonly board: BoardPlan;
   readonly sudo: boolean;
@@ -239,14 +243,7 @@ const pathLine = (config: MachineConfig) => {
   return `Environment=${systemdQuote(assignment)}`;
 };
 
-/**
- * The hub's unit and the spoke's carry the revision of devbox's code, so new code changes the unit and
- * the unit restarts. `devbox serve`'s unit carries none, because restarting it ends T3 Code and every
- * agent session in it.
- */
-export const REVISION = "DEVBOX_REVISION";
-
-const REVISION_LINE = `Environment=${REVISION}=`;
+const REVISION_LINE = "Environment=DEVBOX_REVISION=";
 
 const revisionLines = (revision: Option.Option<string>) =>
   Option.match(revision, {
