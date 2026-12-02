@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { bucketRanges } from "@/lib/buckets";
+import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 
 const tailnetSchema = z.object({
   dns: z.string(),
@@ -82,11 +83,33 @@ const appSchema = z.object({
   version: z.string().nullable().catch(null),
 });
 
+const idsOf = <Id extends string>(items: readonly { id: Id }[]) => {
+  const known = new Map<string, Id>(items.map(({ id }) => [id, id]));
+
+  return z
+    .array(z.string().nullable().catch(null))
+    .catch([])
+    .transform((ids) =>
+      ids.flatMap((id) => {
+        const found = id === null ? undefined : known.get(id);
+
+        return found === undefined ? [] : [found];
+      })
+    );
+};
+
+const chosenSchema = z.object({
+  agents: idsOf(AGENTS),
+  apps: idsOf(APPS),
+  tools: idsOf(TOOLS),
+});
+
 const machineSchema = z.object({
   apps: z
     .array(appSchema.nullable().catch(null))
     .catch([])
     .transform((apps) => apps.filter((app) => app !== null)),
+  chosen: chosenSchema.nullable().catch(null),
   here: z.boolean(),
   kind: z
     .enum(["mac", "windows", "wsl", "vm", "computer", "remote"])

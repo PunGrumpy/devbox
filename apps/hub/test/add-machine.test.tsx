@@ -24,6 +24,7 @@ const waiting: Machine = {
     online: true,
     os: "linux",
   },
+  chosen: null,
   tunnel: null,
   vitals: null,
 };

@@ -35,6 +35,7 @@ const base: Machine = {
     online: true,
     os: "linux",
   },
+  chosen: null,
   tunnel: null,
   vitals: null,
 };
@@ -296,7 +297,11 @@ describe("daySentences", () => {
 
 const GB = 1024 ** 3;
 
-const withApps = (fields: { apps?: readonly unknown[]; rex?: unknown }) =>
+const withApps = (fields: {
+  apps?: readonly unknown[];
+  chosen?: unknown;
+  rex?: unknown;
+}) =>
   snapshotSchema.parse({
     generatedAt: "2026-12-02T02:49:48Z",
     history: {
@@ -350,6 +355,7 @@ describe("snapshotSchema", () => {
     expect(parsed.machines[0]?.tunnel).toBeNull();
     expect(parsed.machines[0]?.rex).toBeNull();
     expect(parsed.machines[0]?.apps).toEqual([]);
+    expect(parsed.machines[0]?.chosen).toBeNull();
   });
 
   test("keeps vitals, spoke, key, tunnel and cloudflare when present", () => {
@@ -425,6 +431,23 @@ describe("snapshotSchema", () => {
       status: "blocked",
     });
     expect(parsed?.rex?.address).toBe("https://edge-7-rex.tail1234.ts.net");
+  });
+
+  test("keeps what a machine chose, without an id this page does not know", () => {
+    expect(
+      withApps({
+        chosen: {
+          agents: ["claude", "vim"],
+          apps: ["herdr"],
+          tools: ["go", 7],
+        },
+      })?.chosen
+    ).toEqual({ agents: ["claude"], apps: ["herdr"], tools: ["go"] });
+  });
+
+  test("reads a choice it cannot parse as unknown, not as nothing chosen", () => {
+    expect(withApps({ chosen: "claude" })?.chosen).toBeNull();
+    expect(withApps({ chosen: null })?.chosen).toBeNull();
   });
 
   test("a Rex from a spoke without dnsName or labels still parses", () => {
