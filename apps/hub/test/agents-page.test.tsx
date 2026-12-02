@@ -132,6 +132,20 @@ describe("the Agents page", () => {
     expect(textOf(html)).not.toContain("vim");
   });
 
+  test("marks an agent waiting for you and one that failed with marks of different shapes", () => {
+    const html = page(fleet);
+
+    const markOf = (session: string) => {
+      const row = rowOf(html, session);
+
+      return row.slice(row.indexOf("<span"), row.indexOf("</span>"));
+    };
+
+    expect(markOf("api refactor")).toContain("bg-destructive");
+    expect(markOf("migrations")).toContain("<svg");
+    expect(markOf("migrations")).not.toContain("bg-destructive");
+  });
+
   test("a session with no name says so", () => {
     expect(textOf(rowOf(page(fleet), "Devin"))).toContain(
       "A session with no name"

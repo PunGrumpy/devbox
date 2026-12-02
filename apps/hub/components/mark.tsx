@@ -1,4 +1,4 @@
-import { CheckIcon } from "@/components/icons";
+import { CheckIcon, CrossIcon } from "@/components/icons";
 import type { AgentStatus } from "@/lib/agents";
 import type { Severity } from "@/lib/attention";
 
@@ -51,16 +51,29 @@ const AGENT_MARK = {
 } satisfies Record<Exclude<AgentStatus, "blocked" | "failed">, string>;
 
 /**
- * How an agent is doing, by its look alone. Waiting for you and failed are the red of a severity
- * that needs the person now; working is a grey square, done a small grey dot, idle a grey ring,
- * and a status the page cannot read a dash. Say the status in words beside it.
+ * How an agent is doing, by its look alone. Waiting for you is the solid red dot of a severity
+ * that needs the person now, as the sidebar counts it; failed is a red cross; working is a grey
+ * square, done a small grey dot, idle a grey ring, and a status the page cannot read a dash. Say
+ * the status in words beside it.
  */
-export const AgentMark = ({ status }: { status: AgentStatus }) =>
-  status === "blocked" || status === "failed" ? (
-    <SeverityMark severity="urgent" />
-  ) : (
+export const AgentMark = ({ status }: { status: AgentStatus }) => {
+  if (status === "blocked") {
+    return <SeverityMark severity="urgent" />;
+  }
+
+  if (status === "failed") {
+    return (
+      <CrossIcon
+        className="text-destructive size-2.5 shrink-0"
+        strokeWidth={3}
+      />
+    );
+  }
+
+  return (
     <span
       aria-hidden="true"
       className={`inline-block shrink-0 ${AGENT_MARK[status]}`}
     />
   );
+};

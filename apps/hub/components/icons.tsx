@@ -314,6 +314,12 @@ export const CheckIcon = (props: IconProps) => (
   </Glyph>
 );
 
+export const CrossIcon = (props: IconProps) => (
+  <Glyph strokeWidth={2} {...props}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </Glyph>
+);
+
 export const ReturnIcon = (props: IconProps) => (
   <Glyph strokeWidth={2} {...props}>
     <path d="M19 5v7a3 3 0 0 1-3 3H6M10 11l-4 4 4 4" />
