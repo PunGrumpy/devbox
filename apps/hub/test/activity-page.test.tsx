@@ -1,0 +1,238 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { FleetActivity } from "@/components/activity";
+import { openTails, runKey } from "@/lib/activity";
+import type { ActivityFilter } from "@/lib/activity";
+import type { Machine, Run } from "@/lib/machines";
+
+const NOW = new Date(2026, 11, 2, 0, 10).getTime();
+
+const local = (...parts: [number, number, number, number, number, number?]) =>
+  new Date(...parts).toISOString();
+
+const run = (id: string, fields: Partial<Run> = {}) =>
+  ({
+    endedAt: null,
+    id,
+    startedAt: local(2026, 11, 2, 0, 5),
+    status: "ok",
+    tail: [],
+    what: "update",
+    ...fields,
+  }) satisfies Run;
+
+const machine = (name: string, over: Partial<Machine> = {}) =>
+  ({
+    apps: [],
+    chosen: null,
+    here: false,
+    installed: null,
+    kind: "vm",
+    name,
+    rex: null,
+    runs: [],
+    spoke: "trusted",
+    state: "online",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    vitals: null,
+    ...over,
+  }) satisfies Machine;
+
+const EVERY: ActivityFilter = { machine: null, status: "all" };
+
+const page = (machines: readonly Machine[], filter = EVERY, now = NOW) =>
+  renderToStaticMarkup(
+    <FleetActivity filter={filter} machines={machines} now={now} />
+  );
+
+const rowOf = (html: string, text: string) =>
+  html.split("<li").find((row) => row.includes(text)) ?? "";
+
+const OPEN = /<details[^>]* open=""/u;
+
+const failing = run("r2", {
+  endedAt: local(2026, 11, 2, 0, 3, 48),
+  startedAt: local(2026, 11, 2, 0, 2),
+  status: "failed",
+  tail: ["==> rust: rustup 1.27.1", "error: no space left on device"],
+  what: "apply",
+});
+
+const fleet = [
+  machine("edge-7", {
+    runs: [
+      run("r3", {
+        startedAt: local(2026, 11, 2, 0, 8),
+        status: "running",
+        tail: ["==> installing uv"],
+        what: "apply",
+      }),
+      run("r1", {
+        endedAt: local(2026, 11, 1, 23, 59, 41),
+        startedAt: local(2026, 11, 1, 23, 59),
+        what: "tunnel",
+      }),
+    ],
+  }),
+  machine("edge-9", { runs: [failing] }),
+  machine("edge-3", { runs: null, spoke: null, state: "offline" }),
+  machine("mac-3", { runs: null, spoke: null }),
+];
+
+afterEach(() => {
+  for (const key of openTails.getOpen()) {
+    openTails.setOpen(key, false);
+  }
+});
+
+describe("the Activity page", () => {
+  test("says the hub has only each machine's newest runs, and names every machine that reports none", () => {
+    const html = page(fleet);
+
+    expect(html).toContain("<h1");
+    expect(html).toContain(
+      "Each machine reports only its 5 newest runs, so older ones are not here."
+    );
+    expect(html).toContain(
+      "edge-3 is offline, so the hub has none of its runs until it is back."
+    );
+    expect(html).toContain(
+      "mac-3 does not run the devbox spoke, so it reports no runs."
+    );
+  });
+
+  test("groups runs by the day they started in local time, newest first, across midnight", () => {
+    const html = page(fleet);
+
+    const order = [
+      ">Today</h2>",
+      "Changed agents, apps and tools",
+      "no space left on device",
+      ">Yesterday</h2>",
+      "Published",
+    ].map((text) => html.indexOf(text));
+
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
+
+  test("each row says what ran, where, how it went, when and for how long", () => {
+    const html = page(fleet);
+    const published = rowOf(html, "Published");
+
+    expect(published).toContain('href="#/machines/edge-7/activity">edge-7</a>');
+    expect(published).toContain("Done</span>");
+    expect(published).toContain(
+      `<time dateTime="${local(2026, 11, 1, 23, 59)}"`
+    );
+    expect(published).toContain("11m ago");
+    expect(published).toContain("took 41s");
+    expect(published).toMatch(/title="Dec 1, 2026, 11:59\s?PM"/u);
+    expect(published).toMatch(
+      /<span class="sr-only">, Dec 1, 2026, 11:59\s?PM<\/span>/u
+    );
+    expect(rowOf(html, "installing uv")).toContain("running for 2m");
+    expect(rowOf(html, "installing uv")).toContain("Running</span>");
+  });
+
+  test("a failed run shows its last line without opening anything", () => {
+    const row = rowOf(page(fleet), "no space left on device");
+
+    expect(row).toContain("Failed</span>");
+    expect(row).toContain("took 1m 48s");
+    expect(row.indexOf("error: no space left on device")).toBeLessThan(
+      row.indexOf("<details")
+    );
+    expect(row).not.toMatch(OPEN);
+  });
+
+  test("with no runs anywhere, says how runs get here", () => {
+    const html = page([machine("edge-7")]);
+
+    expect(html).toContain(
+      "No runs yet. Each time this hub updates, publishes or changes a machine, the run shows here."
+    );
+    expect(html).not.toContain("<ol");
+    expect(html).not.toContain("Show every run");
+  });
+
+  test("a filter that matches nothing says so and offers every run", () => {
+    const html = page(fleet, { machine: "edge-9", status: "running" });
+
+    expect(html).toContain("No run is going on edge-9.");
+    expect(html).toContain('href="#/activity">Show every run</a>');
+    expect(html).not.toContain("<ol");
+  });
+
+  test("a machine filter shows only that machine's runs, and counts its runs by status", () => {
+    const html = page(fleet, { machine: "edge-7", status: "all" });
+
+    expect(html).toContain("Published");
+    expect(html).not.toContain("no space left on device");
+    expect(html).toContain(
+      '<option value="edge-7" selected="">edge-7</option>'
+    );
+    expect(html).toContain('aria-current="page" class="text-soft');
+    expect(html).toMatch(
+      /href="#\/activity\?machine=edge-7&amp;status=running">Running <span[^>]*>1<\/span>/u
+    );
+    expect(html).toMatch(
+      /href="#\/activity\?machine=edge-7&amp;status=failed">Failed <span[^>]*>0<\/span>/u
+    );
+  });
+
+  test("an offline machine chosen in the filter says why it shows nothing", () => {
+    const html = page(fleet, { machine: "edge-3", status: "all" });
+
+    expect(html).toContain("No runs on edge-3.");
+    expect(html).toContain(
+      "edge-3 is offline, so the hub has none of its runs until it is back."
+    );
+    expect(html).not.toContain("mac-3 does not run");
+  });
+
+  test("a machine the hub does not know shows every machine and says so", () => {
+    const html = page(fleet, { machine: "edge-99", status: "all" });
+
+    expect(html).toContain(
+      "The hub knows no machine called “edge-99”, so this shows every machine."
+    );
+    expect(html).toContain("Published");
+    expect(html).toContain("no space left on device");
+    expect(html).toContain(
+      '<option value="" selected="">All machines</option>'
+    );
+  });
+
+  test("an open log tail stays open when the next poll brings new runs and new lines", () => {
+    openTails.setOpen(runKey("edge-7", run("r3")), true);
+
+    const before = rowOf(page(fleet), "installing uv");
+
+    const after = page(
+      [
+        machine("edge-7", {
+          runs: [
+            run("r4", { startedAt: local(2026, 11, 2, 0, 9), tail: ["new"] }),
+            run("r3", {
+              startedAt: local(2026, 11, 2, 0, 8),
+              status: "running",
+              tail: ["==> installing uv", "==> installing rust"],
+              what: "apply",
+            }),
+          ],
+        }),
+      ],
+      EVERY,
+      NOW + 15_000
+    );
+
+    expect(before).toMatch(OPEN);
+    expect(rowOf(after, "installing rust")).toMatch(OPEN);
+    expect(rowOf(after, ">new</pre>")).not.toMatch(OPEN);
+  });
+});

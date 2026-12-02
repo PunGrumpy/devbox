@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Dot } from "@/components/frame";
 import {
+  ActivityIcon,
   AgentsIcon,
   HubLogo,
   MachinesIcon,
@@ -25,6 +26,10 @@ export const Brand = () => (
 );
 
 const isCurrent = (route: Route, target: Route) => {
+  if (target.kind === "activity") {
+    return route.kind === "activity";
+  }
+
   if (target.kind === "machines" && target.state === null) {
     return (
       route.kind === "machine" ||
@@ -60,6 +65,11 @@ const groupsOf = (
           icon: <MachinesIcon />,
           label: "Machines",
           to: { kind: "machines", state: null },
+        },
+        {
+          icon: <ActivityIcon />,
+          label: "Activity",
+          to: { kind: "activity", machine: null, status: "all" },
         },
       ],
       title: null,

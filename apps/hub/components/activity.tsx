@@ -1,6 +1,24 @@
-import { PANEL } from "@/components/frame";
-import { runStatus, runTitle, runWhen } from "@/lib/activity";
-import type { Run } from "@/lib/machines";
+import { useId, useSyncExternalStore } from "react";
+
+import { PageHead, PANEL } from "@/components/frame";
+import {
+  exactTime,
+  fleetActivity,
+  openTails,
+  RUN_FILTERS,
+  runDays,
+  runKey,
+  runLength,
+  runStatus,
+  runTitle,
+  runWhen,
+  SHOWN_RUNS,
+  silentSentences,
+} from "@/lib/activity";
+import type { ActivityFilter, FleetRun, RunFilter } from "@/lib/activity";
+import { ago } from "@/lib/machines";
+import type { Machine, Run } from "@/lib/machines";
+import { hrefOf, router } from "@/lib/route";
 
 const MARK = new Map([
   ["failed", "bg-accent"],
@@ -20,16 +38,33 @@ const Status = ({ run }: { run: Run }) => (
   </span>
 );
 
-const Tail = ({ tail }: { tail: Run["tail"] }) => (
-  <details className="mt-2">
-    <summary className="text-nav text-soft hover:text-ink w-fit cursor-pointer">
-      {tail.length === 1 ? "Last line" : `Last ${tail.length} lines`} it printed
-    </summary>
-    <pre className="bg-wash rounded-panel text-soft mt-2 overflow-x-auto px-3 py-2 font-mono text-[0.8125em] leading-normal wrap-anywhere whitespace-pre-wrap">
-      {tail.join("\n")}
-    </pre>
-  </details>
-);
+const Tail = ({ machine, run }: { machine: string; run: Run }) => {
+  const open = useSyncExternalStore(
+    openTails.subscribe,
+    openTails.getOpen,
+    openTails.getOpen
+  );
+
+  const key = runKey(machine, run);
+
+  return (
+    <details
+      className="mt-2"
+      onToggle={(event) => {
+        openTails.setOpen(key, event.currentTarget.open);
+      }}
+      open={open.has(key)}
+    >
+      <summary className="text-nav text-soft hover:text-ink w-fit cursor-pointer">
+        {run.tail.length === 1 ? "Last line" : `Last ${run.tail.length} lines`}{" "}
+        it printed
+      </summary>
+      <pre className="bg-wash rounded-panel text-soft mt-2 overflow-x-auto px-3 py-2 font-mono text-[0.8125em] leading-normal wrap-anywhere whitespace-pre-wrap">
+        {run.tail.join("\n")}
+      </pre>
+    </details>
+  );
+};
 
 interface ActivityProps {
   name: string;
@@ -58,10 +93,222 @@ export const Activity = ({ name, now, runs }: ActivityProps) => (
             <div className="text-nav text-muted mt-0.5">
               {runWhen(run, now)}
             </div>
-            {run.tail.length === 0 ? null : <Tail tail={run.tail} />}
+            {run.tail.length === 0 ? null : <Tail machine={name} run={run} />}
           </li>
         ))}
       </ol>
     )}
   </section>
 );
+
+const FILTER_LABEL = {
+  all: "All",
+  failed: "Failed",
+  ok: "Done",
+  running: "Running",
+} satisfies Record<RunFilter, string>;
+
+const NONE = {
+  all: "No runs",
+  failed: "No run failed",
+  ok: "No run is done",
+  running: "No run is going",
+} satisfies Record<RunFilter, string>;
+
+const EVERY_RUN = hrefOf({ kind: "activity", machine: null, status: "all" });
+
+interface FiltersProps extends ActivityFilter {
+  counts: Record<RunFilter, number>;
+  machines: readonly Machine[];
+}
+
+const Filters = ({ counts, machine, machines, status }: FiltersProps) => {
+  const id = useId();
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="sr-only" htmlFor={id}>
+        Machine
+      </label>
+      <select
+        className="edge text-nav text-ink h-7.5 max-w-full cursor-pointer rounded-full px-3 [--fill:var(--surface)]"
+        id={id}
+        onChange={(event) => {
+          router.navigate({
+            kind: "activity",
+            machine: event.target.value === "" ? null : event.target.value,
+            status,
+          });
+        }}
+        value={machine ?? ""}
+      >
+        <option value="">All machines</option>
+        {machines.map(({ name }) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <nav
+        aria-label="Status"
+        className="bg-wash text-nav flex max-w-full flex-wrap gap-0.5 rounded-[0.9375rem] p-0.5"
+      >
+        {RUN_FILTERS.map((each) => (
+          <a
+            aria-current={each === status ? "page" : undefined}
+            className="text-soft hover:text-ink aria-[current=page]:bg-surface aria-[current=page]:text-ink press rounded-full px-2.5 py-1 whitespace-nowrap transition-[color] duration-150 ease-out aria-[current=page]:shadow-(--shadow-search)"
+            href={hrefOf({ kind: "activity", status: each, machine })}
+            key={each}
+          >
+            {FILTER_LABEL[each]}{" "}
+            <span className="text-muted tabular-nums">{counts[each]}</span>
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+};
+
+const Started = ({ at, now }: { at: string; now: number }) => {
+  const exact = exactTime(at);
+
+  return Number.isNaN(Date.parse(at)) ? (
+    <span>{`Started “${at}”`}</span>
+  ) : (
+    <time dateTime={at} title={exact}>
+      {ago(at, now)}
+      <span className="sr-only">{`, ${exact}`}</span>
+    </time>
+  );
+};
+
+const FleetRow = ({ machine, now, run }: FleetRun & { now: number }) => {
+  const length = runLength(run, now);
+  const last = run.status === "failed" ? run.tail.at(-1) : undefined;
+
+  return (
+    <li className="border-rule-half border-t px-4 py-3 first:border-t-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <span className="min-w-0 wrap-anywhere">
+          {runTitle(run)}{" "}
+          <a
+            className="text-nav text-soft hover:text-ink ml-1 transition-[color] duration-150 ease-out"
+            href={hrefOf({ kind: "machine", name: machine, tab: "activity" })}
+          >
+            {machine}
+          </a>
+        </span>
+        <Status run={run} />
+      </div>
+      <p className="text-nav text-muted mt-0.5 tabular-nums">
+        <Started at={run.startedAt} now={now} />
+        {length === null ? null : ` · ${length}`}
+      </p>
+      {last === undefined ? null : (
+        <p className="text-soft mt-1.5 font-mono text-[0.8125rem] leading-normal wrap-anywhere">
+          {last}
+        </p>
+      )}
+      {run.tail.length === 0 ? null : <Tail machine={machine} run={run} />}
+    </li>
+  );
+};
+
+const emptyText = ({ machine, status }: ActivityFilter, filtered: boolean) => {
+  if (!filtered) {
+    return "No runs yet. Each time this hub updates, publishes or changes a machine, the run shows here.";
+  }
+
+  return machine === null
+    ? `${NONE[status]}.`
+    : `${NONE[status]} on ${machine}.`;
+};
+
+interface FleetActivityProps {
+  filter: ActivityFilter;
+  machines: readonly Machine[];
+  now: number;
+}
+
+/**
+ * Every run of devbox up the hub asked any machine for, newest first and by day, with a filter
+ * for one machine and one status that lives in the address. It says which machines report none.
+ */
+export const FleetActivity = ({
+  filter,
+  machines,
+  now,
+}: FleetActivityProps) => {
+  const id = useId();
+  const view = fleetActivity({ machines }, filter);
+  const days = runDays(view.runs, now);
+  const silent = silentSentences(view.silent);
+  const filtered = view.machine !== null || filter.status !== "all";
+
+  return (
+    <>
+      <PageHead title="Activity" />
+      <div className="text-nav text-soft flex max-w-(--measure) flex-col gap-1.5 leading-normal">
+        <p>
+          {`Every run of devbox up this hub asked a machine for, newest first. Each machine reports only its ${SHOWN_RUNS} newest runs, so older ones are not here.`}
+        </p>
+        {view.unknown === null ? null : (
+          <p className="text-ink">{`The hub knows no machine called “${view.unknown}”, so this shows every machine.`}</p>
+        )}
+        {silent.map((sentence) => (
+          <p key={sentence}>{sentence}</p>
+        ))}
+      </div>
+      <Filters
+        counts={view.counts}
+        machine={view.machine}
+        machines={machines}
+        status={filter.status}
+      />
+      {days.length === 0 ? (
+        <div
+          className={`${PANEL} text-nav text-soft flex flex-wrap items-center gap-x-3 gap-y-2 p-4`}
+        >
+          <p className="max-w-(--measure)">
+            {emptyText({ ...filter, machine: view.machine }, filtered)}
+          </p>
+          {filtered ? (
+            <a
+              className="text-ink hover:text-soft underline underline-offset-3 transition-[color] duration-150 ease-out"
+              href={EVERY_RUN}
+            >
+              Show every run
+            </a>
+          ) : null}
+        </div>
+      ) : (
+        <div className={`${PANEL} overflow-hidden`}>
+          {days.map((day) => (
+            <section
+              aria-labelledby={`${id}-${day.key}`}
+              className="border-rule-half border-t first:border-t-0"
+              key={day.key}
+            >
+              <h2
+                className="text-label px-4 pt-3 pb-0.5 text-[0.8125rem]"
+                id={`${id}-${day.key}`}
+              >
+                {day.label}
+              </h2>
+              <ol>
+                {day.runs.map((each) => (
+                  <FleetRow
+                    key={runKey(each.machine, each.run)}
+                    machine={each.machine}
+                    now={now}
+                    run={each.run}
+                  />
+                ))}
+              </ol>
+            </section>
+          ))}
+        </div>
+      )}
+    </>
+  );
+};
