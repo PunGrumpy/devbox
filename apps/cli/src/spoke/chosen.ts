@@ -1,10 +1,15 @@
 import { Effect, Option } from "effect";
 
-import { currentAgents } from "../machine/agents.ts";
+import { currentAgents, presentAgents } from "../machine/agents.ts";
 import { appsBefore, readSavedApps } from "../machine/apps.ts";
 import { lastSetUp } from "../machine/config.ts";
-import { currentTools } from "../machine/tools.ts";
-import type { Chosen } from "./vitals.ts";
+import { currentTools, toolsOnDisk } from "../machine/tools.ts";
+import type { Chosen, Installed } from "./vitals.ts";
+
+const dataOf = (
+  home: string,
+  setUp: Option.Option<{ readonly data: string }>
+) => Option.match(setUp, { onNone: () => home, onSome: ({ data }) => data });
 
 /**
  * The agents, apps and tools this machine has chosen: what the next `devbox up` with its recorded
@@ -14,12 +19,7 @@ import type { Chosen } from "./vitals.ts";
 export const chosenHere = (home: string) =>
   Effect.gen(function* () {
     const setUp = yield* lastSetUp(home);
-
-    const data = Option.match(setUp, {
-      onNone: () => home,
-      onSome: ({ data: dir }) => dir,
-    });
-
+    const data = dataOf(home, setUp);
     const rex = Option.exists(setUp, ({ up }) => up.includes("--rex"));
 
     return {
@@ -27,4 +27,20 @@ export const chosenHere = (home: string) =>
       apps: appsBefore(yield* readSavedApps(data), rex),
       tools: yield* currentTools(data),
     } satisfies Chosen;
+  });
+
+/**
+ * The agents and tools this machine has, by the rules `devbox up` uses: an agent whose binary is in
+ * `<data>/.local/bin` or on the PATH, and a tool mise has a version of under `<data>`. Each is a
+ * file check, and nothing runs.
+ */
+export const installedHere = (home: string) =>
+  Effect.gen(function* () {
+    const data = dataOf(home, yield* lastSetUp(home));
+    const present = yield* presentAgents(data);
+
+    return {
+      agents: [...present].flatMap(([id, has]) => (has ? [id] : [])),
+      tools: yield* toolsOnDisk(data),
+    } satisfies Installed;
   });

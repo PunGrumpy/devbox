@@ -20,7 +20,7 @@ import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
 import { choicesOf, withChoices } from "./apply.ts";
 import { appsOf, probeApps } from "./apps.ts";
-import { chosenHere } from "./chosen.ts";
+import { chosenHere, installedHere } from "./chosen.ts";
 import { dial, writeSecret } from "./dial.ts";
 import { reportHere } from "./report.ts";
 import { rexHere } from "./rex.ts";
@@ -42,6 +42,7 @@ import { SPOKE_PORT } from "./vitals.ts";
 import type {
   AppStatus,
   Chosen,
+  Installed,
   Rex,
   Run,
   RunWhat,
@@ -79,6 +80,7 @@ type ReplyBody =
       readonly rex: Rex | null;
       readonly apps: readonly AppStatus[];
       readonly chosen: Chosen;
+      readonly installed: Installed;
       readonly runs: readonly Run[];
     };
 
@@ -366,16 +368,18 @@ export const spoke = Command.make(
               return refuse(405, "use GET");
             }
 
-            const [vitals, rex, probed, chosen, runs] = yield* Effect.all(
-              [
-                computer.vitals(home),
-                Effect.provideService(rexHere(home), Http, http),
-                probeApps(home),
-                chosenHere(home),
-                runsHere(home),
-              ],
-              { concurrency: 5 }
-            );
+            const [vitals, rex, probed, chosen, installed, runs] =
+              yield* Effect.all(
+                [
+                  computer.vitals(home),
+                  Effect.provideService(rexHere(home), Http, http),
+                  probeApps(home),
+                  chosenHere(home),
+                  installedHere(home),
+                  runsHere(home),
+                ],
+                { concurrency: 6 }
+              );
 
             const apps = appsOf(probed, rex);
 
@@ -386,6 +390,7 @@ export const spoke = Command.make(
               rex,
               apps,
               chosen,
+              installed,
               runs,
             });
           }

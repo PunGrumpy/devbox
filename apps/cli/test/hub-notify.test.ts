@@ -34,6 +34,7 @@ const sampleAt = (minute: number, state: MachineState) =>
         rex: null,
         apps: [],
         chosen: null,
+        installed: null,
         runs: null,
         state,
       },

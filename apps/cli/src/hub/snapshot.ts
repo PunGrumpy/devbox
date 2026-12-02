@@ -4,13 +4,21 @@ import { dnsKey, rexDevice } from "../spoke/vitals.ts";
 import type {
   AppStatus,
   Chosen,
+  Installed,
   Run,
   Rex,
   SpokeAnswer,
   Vitals,
 } from "../spoke/vitals.ts";
 
-export type { AppStatus, Chosen, Rex, Run, Vitals } from "../spoke/vitals.ts";
+export type {
+  AppStatus,
+  Chosen,
+  Installed,
+  Rex,
+  Run,
+  Vitals,
+} from "../spoke/vitals.ts";
 
 export type MachineState = "t3" | "online" | "offline";
 
@@ -69,6 +77,8 @@ export interface Machine {
   readonly apps: readonly AppStatus[];
   /** The agents, apps and tools the machine has chosen, or null when its spoke did not say. */
   readonly chosen: Chosen | null;
+  /** The agents and tools on the machine, or null when its spoke did not say. */
+  readonly installed: Installed | null;
   /** The runs of `devbox up` a hub asked the machine for, newest first, or null when its spoke did not say. */
   readonly runs: readonly Run[] | null;
 }
@@ -246,7 +256,14 @@ export const merge = (
     -readonly [
       K in keyof Omit<
         Machine,
-        "state" | "kind" | "vitals" | "spoke" | "apps" | "chosen" | "runs"
+        | "state"
+        | "kind"
+        | "vitals"
+        | "spoke"
+        | "apps"
+        | "chosen"
+        | "installed"
+        | "runs"
       >
     ]: Machine[K];
   } & {
@@ -323,6 +340,7 @@ export const merge = (
           rex: d.spoke?.rex ?? d.rex,
           apps: d.spoke?.apps ?? [],
           chosen: d.spoke?.chosen ?? null,
+          installed: d.spoke?.installed ?? null,
           runs: d.spoke?.runs ?? null,
         }) satisfies Machine
     )

@@ -80,6 +80,12 @@ const Snapshot = Schema.Struct({
           tools: Schema.Array(Schema.String),
         })
       ),
+      installed: Schema.NullOr(
+        Schema.Struct({
+          agents: Schema.Array(Schema.String),
+          tools: Schema.Array(Schema.String),
+        })
+      ),
       runs: Schema.NullOr(Schema.Array(Run)),
       vitals: Schema.NullOr(
         Schema.Struct({
@@ -348,6 +354,15 @@ const pastRuns = async (home: string) => {
   ]);
 };
 
+const somethingInstalled = async (home: string) => {
+  await mkdir(path.join(home, ".local", "bin"), { recursive: true });
+  await writeFile(path.join(home, ".local", "bin", "codex"), "");
+  await mkdir(
+    path.join(home, ".local", "share", "mise", "installs", "go", "1.27.4"),
+    { recursive: true }
+  );
+};
+
 const driveSpoke = async (cookie: string, home: string) => {
   const enroll = await fetch(`${BASE}/api/enroll`, {
     method: "POST",
@@ -496,6 +511,12 @@ const driveSpoke = async (cookie: string, home: string) => {
     JSON.stringify(reported?.chosen)
   );
   check(
+    JSON.stringify(reported?.installed) ===
+      JSON.stringify({ agents: ["codex"], tools: ["go"] }),
+    "the spoke reports what is installed, from the files on its disk, and it passes through the Worker",
+    JSON.stringify(reported?.installed)
+  );
+  check(
     appliedLoose.status === 400 && appliedUnknown.status === 400,
     "an apply whose body is not three lists of known ids gives 400, before the spoke is asked",
     `${appliedLoose.status} ${appliedLoose.body} ${appliedUnknown.status} ${appliedUnknown.body}`
@@ -529,6 +550,8 @@ await writeFile(secrets, `HUB_TOKEN="${TOKEN}"\nHUB_KEY="${PEM}"\n`, {
 await fakeT3(home);
 
 await pastRuns(home);
+
+await somethingInstalled(home);
 
 const wrangler = Bun.spawn(
   [

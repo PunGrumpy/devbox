@@ -107,6 +107,7 @@ describe("the snapshot built from spoke reports", () => {
           rex: null,
           apps: [],
           chosen: null,
+          installed: null,
           runs: null,
         },
       ],
@@ -182,6 +183,7 @@ describe("the snapshot built from spoke reports", () => {
         rex: null,
         apps: [],
         chosen: null,
+        installed: null,
         runs: null,
       },
       {
@@ -196,6 +198,7 @@ describe("the snapshot built from spoke reports", () => {
         rex: null,
         apps: [],
         chosen: null,
+        installed: null,
         runs: null,
       },
     ]);

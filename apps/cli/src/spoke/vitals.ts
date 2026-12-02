@@ -114,6 +114,18 @@ export const Chosen = Schema.Struct({
 
 export type Chosen = typeof Chosen.Type;
 
+/**
+ * The agents and tools on a machine, judged as `devbox up` judges them. Apps need no list here,
+ * since `apps` says which are installed and running. Ids are any string on the wire, for the reason
+ * AppStatus gives.
+ */
+export const Installed = Schema.Struct({
+  agents: Schema.Array(Schema.String),
+  tools: Schema.Array(Schema.String),
+});
+
+export type Installed = typeof Installed.Type;
+
 /** What a hub asked a machine for that ran `devbox up` there. */
 export type RunWhat = "update" | "apply" | "tunnel" | "untunnel";
 
@@ -146,6 +158,8 @@ export const SpokeFields = Schema.Struct({
   apps: Schema.optional(Schema.Array(AppStatus)),
   /** Absent from a spoke too old to take an apply. */
   chosen: Schema.optional(Chosen),
+  /** Absent from a spoke too old to say. */
+  installed: Schema.optional(Installed),
   /** The newest runs first. Absent from a spoke too old to record them. */
   runs: Schema.optional(Schema.Array(Run)),
 });

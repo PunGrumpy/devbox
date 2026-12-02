@@ -10,7 +10,10 @@ import { Report } from "../src/hub/fleet.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
 import { Down, Up } from "../src/hub/wire.ts";
+import { AGENT_IDS, AGENTS } from "../src/machine/agent-list.ts";
+import { APPS } from "../src/machine/app-list.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { TOOL_IDS } from "../src/machine/tool-list.ts";
 import { dial, MOST_WAIT_MS, REPLACED } from "../src/spoke/dial.ts";
 import {
   fingerprint,
@@ -200,10 +203,33 @@ const updates = (m: FakeMachine) =>
   m.calls.filter((argv) => argv[0] === "<detached>");
 
 describe("devbox spoke --hub-url", () => {
-  test("a report with the longest runs a spoke keeps is still one frame the hub reads, and keeps the newest run whole", async () => {
+  test("a report with the longest runs a spoke keeps, and every agent, app and tool chosen and installed, is still one frame the hub reads, and keeps the newest run whole", async () => {
     const m = joinedMachine();
-    const runs = path.join(m.base, "data", ".devbox-logs", "runs");
+    const data = path.join(m.base, "data");
+    const runs = path.join(data, ".devbox-logs", "runs");
     mkdirSync(runs, { recursive: true });
+    const config = path.join(data, ".config", "devbox");
+    mkdirSync(config, { recursive: true });
+    mkdirSync(path.join(data, ".local", "bin"), { recursive: true });
+
+    for (const [file, key, ids] of [
+      ["agents.json", "agents", AGENT_IDS],
+      ["apps.json", "apps", APPS.map(({ id }) => id)],
+      ["tools.json", "tools", TOOL_IDS],
+    ] as const) {
+      writeFileSync(path.join(config, file), JSON.stringify({ [key]: ids }));
+    }
+
+    for (const { bin } of AGENTS) {
+      writeFileSync(path.join(data, ".local", "bin", bin), "");
+    }
+
+    for (const id of TOOL_IDS) {
+      mkdirSync(
+        path.join(data, ".local", "share", "mise", "installs", id, "1.0.0"),
+        { recursive: true }
+      );
+    }
 
     for (const i of [1, 2, 3, 4, 5, 6]) {
       const id = `20261202T10000${i}000Z-00000${i}`;
@@ -231,6 +257,11 @@ describe("devbox spoke --hub-url", () => {
       const [report] = reportsOn(socket);
 
       expect(Buffer.byteLength(frame)).toBeLessThanOrEqual(MAX_FRAME_BYTES);
+      expect(report?.installed).toEqual({
+        agents: AGENT_IDS,
+        tools: TOOL_IDS,
+      });
+      expect(report?.chosen?.apps).toHaveLength(APPS.length);
       expect(report?.runs?.map((r) => r.id.at(-1))).toEqual([
         "6",
         "5",
@@ -266,6 +297,7 @@ describe("devbox spoke --hub-url", () => {
           apps: [],
           tools: ["go", "rust"],
         },
+        installed: { agents: [], tools: [] },
         runs: [],
         t3: {
           environmentId: "env-edge-7",
