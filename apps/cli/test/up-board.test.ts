@@ -495,9 +495,48 @@ describe("Board", () => {
     await up(m, ["--apps", "board"]);
     const r = await up(m, ["--apps", "none"]);
     expect(r.err).toContain(
-      `skipped Board: no longer chosen, left installed. \`systemctl --user disable --now devbox-board.service\` stops it, \`npm rm -g --prefix ${path.join(m.home, ".local")} @vercel/board\` removes it, and deleting ${path.join(m.home, ".local/share/board")} removes its messages`
+      `skipped Board: no longer chosen, left installed. \`systemctl --user disable --now devbox-board.service && rm '${unitPath(m)}'\` stops it and removes its unit, \`npm rm -g --prefix '${path.join(m.home, ".local")}' @vercel/board\` removes it, \`npx -y skills remove board --global --yes\` removes its skill from your agents, and \`rm -rf '${path.join(m.home, ".local/share/board")}' '${path.join(m.home, ".config/devbox/board-skill")}'\` removes its messages and devbox's note of the skill`
     );
     expect(existsSync(vb(m))).toBe(true);
     expect(m.units.get("user:devbox-board.service")?.active).toBe(true);
+  });
+
+  test("dropped where it ran as a system unit, up says to stop and remove that unit with sudo", async () => {
+    const m = makeMachine({ systemd: true, sudo: true });
+    await up(m, ["--apps", "board"]);
+    const r = await up(m, ["--apps", "none"]);
+    expect(r.err).toContain(
+      `skipped Board: no longer chosen, left installed. \`sudo systemctl disable --now devbox-board.service && sudo rm '${systemUnitPath(m)}'\` stops it and removes its unit, `
+    );
+  });
+
+  test("dropped with no systemd, up names no unit to remove", async () => {
+    const m = makeMachine();
+    await up(m, ["--apps", "board", "--supervisor", "detached"]);
+    const r = await up(m, ["--apps", "none", "--supervisor", "detached"]);
+    expect(r.err).toContain(
+      `skipped Board: no longer chosen, left installed. \`npm rm -g --prefix '${path.join(m.home, ".local")}' @vercel/board\` removes it, `
+    );
+  });
+
+  test("chosen again after it was dropped, Board's skill goes in again, even when devbox's note says the agents had it", async () => {
+    const m = makeMachine({ userBus: true });
+
+    const run = async (apps: string) =>
+      await devbox(
+        { HOME: m.home, PATH: "/usr/bin:/bin" },
+        ["up", "--agents", "claude", "--apps", apps],
+        { machine: m }
+      );
+
+    await run("board");
+    await run("none");
+    const before = m.calls.length;
+    const r = await run("board");
+    expect(r.code).toBe(0);
+    expect(skillAdds(m, before).map((argv) => argv.join(" "))).toEqual([
+      `${SKILL_ADD} claude-code`,
+    ]);
+    expect(r.err).toContain("added Board's skill for claude-code");
   });
 });

@@ -91,7 +91,8 @@ export const unitEnvironment = (env: Readonly<Record<string, string>>) =>
     return `Environment=${systemdQuote(assignment)}`;
   });
 
-const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+export const shellQuote = (value: string) =>
+  `'${value.replaceAll("'", "'\\''")}'`;
 
 const profileLine = (setting: Setting) =>
   Setting.$match(setting, {

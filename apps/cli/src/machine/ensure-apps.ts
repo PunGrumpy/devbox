@@ -1,15 +1,15 @@
 import path from "node:path";
 
 import { Effect } from "effect";
-import type { FileSystem } from "effect";
+import type { Option, FileSystem } from "effect";
 
 import { Output } from "../output.ts";
 import { agentBrowserBrowsers, ensureAgentBrowser } from "./agent-browser.ts";
 import { appName } from "./app-list.ts";
 import type { AppId } from "./app-list.ts";
 import type { AppFailed, AppIds } from "./apps.ts";
-import { BOARD_PACKAGE, BOARD_UNIT, boardDir, ensureBoard } from "./board.ts";
-import type { BoardPlan } from "./board.ts";
+import { boardRemoval, ensureBoard } from "./board.ts";
+import type { BoardPlan, BoardScope } from "./board.ts";
 import { ensureHerdr, herdrBin } from "./herdr.ts";
 import type { Host } from "./host.ts";
 import { ensureOrca, orcaBin, orcaDir } from "./orca.ts";
@@ -20,17 +20,21 @@ import type { ToolId } from "./tool-list.ts";
 interface At {
   readonly name: string;
   readonly home: string;
+  readonly etc: string;
   readonly data: string;
   readonly npm: string;
   readonly skillAgents: readonly string[];
   readonly tools: readonly ToolId[];
   readonly setup: boolean;
   readonly board: BoardPlan;
+  /** The systemd scope that runs T3 Code here, if any. */
+  readonly scope: Option.Option<BoardScope>;
 }
 
 interface Setup {
   readonly ensure: (
-    at: At
+    at: At,
+    added: boolean
   ) => Effect.Effect<
     number,
     AppFailed | RexFailed,
@@ -61,8 +65,7 @@ const SETUP: Record<AppId, Setup> = {
   },
   board: {
     ensure: ensureBoard,
-    remove: (at: At) =>
-      `\`systemctl --user disable --now ${BOARD_UNIT}\` stops it, \`npm rm -g --prefix ${path.join(at.data, ".local")} ${BOARD_PACKAGE}\` removes it, and deleting ${boardDir(at.data)} removes its messages`,
+    remove: boardRemoval,
   },
 };
 
@@ -99,7 +102,7 @@ export const ensureApps = (chosen: AppIds, before: AppIds, at: At) =>
         );
 
       changes += yield* SETUP[id]
-        .ensure(at)
+        .ensure(at, !before.includes(id))
         .pipe(Effect.catchTags({ AppFailed: failed, RexFailed: failed }));
     }
 

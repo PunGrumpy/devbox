@@ -119,6 +119,12 @@ const resolveSupervisor = (config: MachineConfig, sudo: boolean) =>
     return Supervisor.Detached();
   });
 
+const scopeOf = (supervisor: Supervisor) =>
+  Supervisor.$match(supervisor, {
+    Systemd: ({ scope }) => Option.some(scope),
+    Detached: () => Option.none<"system" | "user">(),
+  });
+
 const servedBy = (on: boolean) =>
   on ? ServeState.Running({ pids: [] }) : ServeState.Stopped();
 
@@ -449,10 +455,7 @@ const gather = (
 
     const board = yield* planBoard(
       config.apps.ids,
-      Supervisor.$match(supervisor, {
-        Systemd: ({ scope }) => Option.some(scope),
-        Detached: () => Option.none(),
-      }),
+      scopeOf(supervisor),
       config.data
     );
 
@@ -1055,6 +1058,8 @@ export const up = Command.make("up", upFlags, (flags) =>
         tools: tools.ids,
         setup: config.setup,
         board: facts.board,
+        etc: host.etc,
+        scope: scopeOf(facts.supervisor),
       }
     );
 

@@ -10,6 +10,7 @@ import type { RunOptions } from "./host.ts";
 import {
   processEnv,
   settingsFor,
+  shellQuote,
   SYSTEM_PATH,
   systemctl,
   systemdQuote,
@@ -179,6 +180,39 @@ export const planBoard = (
     });
   });
 
+/**
+ * The commands that take Board off a machine that no longer chooses it. `scope` is where its unit
+ * was written: the scope that runs T3 here, if any.
+ */
+export const boardRemoval = (at: {
+  readonly home: string;
+  readonly etc: string;
+  readonly data: string;
+  readonly scope: Option.Option<BoardScope>;
+}) => {
+  const unit = Option.match(at.scope, {
+    onNone: () => [],
+    onSome: (scope) => {
+      const sudo = scope === "system" ? "sudo " : "";
+      const manager = scope === "user" ? "--user " : "";
+      const file = shellQuote(boardUnitPath(scope, at.home, at.etc));
+
+      return [
+        `\`${sudo}systemctl ${manager}disable --now ${BOARD_UNIT} && ${sudo}rm ${file}\` stops it and removes its unit`,
+      ];
+    },
+  });
+
+  const parts = [
+    ...unit,
+    `\`npm rm -g --prefix ${shellQuote(path.join(at.data, ".local"))} ${BOARD_PACKAGE}\` removes it`,
+    `\`npx -y skills remove ${BOARD_SKILL.skills.join(" ")} --global --yes\` removes its skill from your agents`,
+    `\`rm -rf ${shellQuote(boardDir(at.data))} ${shellQuote(boardSkillStamp(at.data))}\` removes its messages and devbox's note of the skill`,
+  ];
+
+  return `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1) ?? ""}`;
+};
+
 const must = (argv: readonly string[], options?: RunOptions) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -306,11 +340,54 @@ interface At {
   readonly board: BoardPlan;
 }
 
+const addSkill = (
+  at: At,
+  added: boolean,
+  env: Readonly<Record<string, string>>
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const wanted = at.skillAgents.join(",");
+
+    const stamp = yield* fs
+      .readFileString(boardSkillStamp(at.data))
+      .pipe(Effect.option);
+
+    const had = Option.contains(
+      Option.map(stamp, (s) => s.trim()),
+      wanted
+    );
+
+    if (at.skillAgents.length === 0 || (had && !added)) {
+      return 0;
+    }
+
+    yield* Effect.scoped(
+      Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
+        must(skillsAddArgs(BOARD_SKILL, at.skillAgents), {
+          env,
+          cwd,
+          timeoutMs: FIVE_MINUTES,
+        })
+      )
+    );
+    yield* fs.makeDirectory(path.dirname(boardSkillStamp(at.data)), {
+      recursive: true,
+    });
+    yield* fs.writeFileString(boardSkillStamp(at.data), `${wanted}\n`);
+    yield* out.check(true, `added Board's skill for ${wanted}`);
+
+    return 1;
+  });
+
 /**
  * Vercel Board from npm into `<data>/.local`, updated when npm has a newer one, its skill for the
  * chosen agents, and `vb serve` on loopback as devbox-board.service in the scope `at.board` names.
+ * `added` is whether Board was not chosen before this run, so its skill goes in again even when
+ * devbox's note says the agents had it.
  */
-export const ensureBoard = (at: At) =>
+export const ensureBoard = (at: At, added: boolean) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -385,35 +462,7 @@ export const ensureBoard = (at: At) =>
       );
     }
 
-    const wanted = at.skillAgents.join(",");
-
-    const stamp = yield* fs
-      .readFileString(boardSkillStamp(at.data))
-      .pipe(Effect.option);
-
-    if (
-      at.skillAgents.length > 0 &&
-      !Option.contains(
-        Option.map(stamp, (s) => s.trim()),
-        wanted
-      )
-    ) {
-      yield* Effect.scoped(
-        Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
-          must(skillsAddArgs(BOARD_SKILL, at.skillAgents), {
-            env,
-            cwd,
-            timeoutMs: FIVE_MINUTES,
-          })
-        )
-      );
-      yield* fs.makeDirectory(path.dirname(boardSkillStamp(at.data)), {
-        recursive: true,
-      });
-      yield* fs.writeFileString(boardSkillStamp(at.data), `${wanted}\n`);
-      changes += 1;
-      yield* out.check(true, `added Board's skill for ${wanted}`);
-    }
+    changes += yield* addSkill(at, added, env);
 
     if (at.board._tag === "Unsupervised") {
       yield* out.note(
