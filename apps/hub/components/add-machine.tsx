@@ -16,7 +16,7 @@ import { CloseIcon, PlusIcon } from "@/components/icons";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { Machine } from "@/lib/machines";
-import { AGENTS, APPS } from "@/lib/recipe";
+import { AGENTS, APPS, TEMPLATES, templateOf, TOOLS } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
 import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
 import type { Run, Sheet, SheetEvent, SshFields, Where } from "@/lib/sheet";
@@ -259,43 +259,109 @@ const WhereStep = ({
   );
 };
 
+interface ChipGroupProps<Id extends string> {
+  items: readonly { id: Id; name: string; why: string }[];
+  legend: string;
+  on: readonly Id[];
+  onToggle: (id: Id) => void;
+}
+
+const ChipGroup = <Id extends string>({
+  items,
+  legend,
+  on,
+  onToggle,
+}: ChipGroupProps<Id>) => {
+  const pressed = new Set(on);
+
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-nav text-soft mb-2">{legend}</legend>
+      <div className="grid grid-cols-2 gap-2">
+        {items.map(({ id, name, why }) => (
+          <Chip
+            key={id}
+            name={name}
+            on={pressed.has(id)}
+            onToggle={() => {
+              onToggle(id);
+            }}
+            why={why}
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
+};
+
+const TemplatePicker = ({
+  dispatch,
+  sheet,
+}: Pick<StepProps, "dispatch" | "sheet">) => {
+  const current = templateOf(sheet);
+
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-nav text-soft mb-2">Start from</legend>
+      <div className="bg-wash text-nav inline-flex self-start rounded-full p-0.5">
+        {TEMPLATES.map(({ id, name }) => (
+          <label
+            className="text-soft has-checked:bg-surface has-checked:text-ink hover:text-ink cursor-pointer rounded-full px-3 py-1.5 transition-[color] duration-100 has-checked:shadow-(--shadow-icon) has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)"
+            key={id}
+          >
+            <input
+              checked={current?.id === id}
+              className="sr-only"
+              name="template"
+              onChange={() => {
+                dispatch({ id, type: "template" });
+              }}
+              type="radio"
+              value={id}
+            />
+            {name}
+          </label>
+        ))}
+      </div>
+      <p aria-live="polite" className="text-nav text-soft">
+        {current === null
+          ? "Custom. Your own choices below; a template starts them over."
+          : current.why}
+      </p>
+    </fieldset>
+  );
+};
+
 const WhatStep = ({
   dispatch,
   sheet,
 }: Pick<StepProps, "dispatch" | "sheet">) => (
   <Step number="02" title="What">
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-nav text-soft mb-2">Agents</legend>
-      <div className="grid grid-cols-2 gap-2">
-        {AGENTS.map(({ id, name, why }) => (
-          <Chip
-            key={id}
-            name={name}
-            on={sheet.agents.includes(id)}
-            onToggle={() => {
-              dispatch({ id, type: "agent" });
-            }}
-            why={why}
-          />
-        ))}
-      </div>
-    </fieldset>
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-nav text-soft mb-2">Apps</legend>
-      <div className="grid grid-cols-2 gap-2">
-        {APPS.map(({ id, name, why }) => (
-          <Chip
-            key={id}
-            name={name}
-            on={sheet.apps.includes(id)}
-            onToggle={() => {
-              dispatch({ id, type: "app" });
-            }}
-            why={why}
-          />
-        ))}
-      </div>
-    </fieldset>
+    <TemplatePicker dispatch={dispatch} sheet={sheet} />
+    <ChipGroup
+      items={AGENTS}
+      legend="Agents"
+      on={sheet.agents}
+      onToggle={(id) => {
+        dispatch({ id, type: "agent" });
+      }}
+    />
+    <ChipGroup
+      items={APPS}
+      legend="Apps"
+      on={sheet.apps}
+      onToggle={(id) => {
+        dispatch({ id, type: "app" });
+      }}
+    />
+    <ChipGroup
+      items={TOOLS}
+      legend="Tools"
+      on={sheet.tools}
+      onToggle={(id) => {
+        dispatch({ id, type: "tool" });
+      }}
+    />
   </Step>
 );
 

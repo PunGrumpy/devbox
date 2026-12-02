@@ -58,11 +58,18 @@ describe("Add a machine", () => {
     expect(html).toContain("Copy command");
   });
 
-  test("offers every agent and app, with the defaults pressed", () => {
+  test("offers every agent, app and tool, with the Agents server template picked and pressed", () => {
     const html = sheet(false);
 
-    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(2);
+    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(7);
     expect(html.match(/aria-pressed="false"/gu)?.length).toBe(8);
+
+    for (const name of ["Agents server", "Web work", "Bare", "Node.js", "uv"]) {
+      expect(html).toContain(name);
+    }
+
+    expect(html).toMatch(/<input[^>]*checked=""[^>]*value="agents-server"/u);
+    expect(html).toContain(">node,python,uv<");
   });
 
   test("never asks for a password", () => {

@@ -41,6 +41,76 @@ export const APPS = [
 
 export type AppId = (typeof APPS)[number]["id"];
 
+export const TOOLS = [
+  { id: "node", name: "Node.js", why: "JavaScript, with npm." },
+  { id: "python", name: "Python", why: "The latest CPython." },
+  { id: "uv", name: "uv", why: "Python packages and projects, fast." },
+  { id: "go", name: "Go", why: "The Go toolchain." },
+  { id: "rust", name: "Rust", why: "rustc and cargo." },
+] as const;
+
+export type ToolId = (typeof TOOLS)[number]["id"];
+
+/** What a machine gets. */
+export interface Spec {
+  readonly agents: readonly AgentId[];
+  readonly apps: readonly AppId[];
+  readonly tools: readonly ToolId[];
+}
+
+/** A starting point in the page. It only fills the choices, and nothing records which one was used. */
+export const TEMPLATES = [
+  {
+    id: "agents-server",
+    name: "Agents server",
+    why: "Claude Code and Codex, herdr and agent-browser, with Node, Python and uv.",
+    spec: {
+      agents: ["claude", "codex"],
+      apps: ["herdr", "agent-browser"],
+      tools: ["node", "python", "uv"],
+    },
+  },
+  {
+    id: "web",
+    name: "Web work",
+    why: "Claude Code and Codex, agent-browser to check pages, and Node.",
+    spec: {
+      agents: ["claude", "codex"],
+      apps: ["agent-browser"],
+      tools: ["node"],
+    },
+  },
+  {
+    id: "bare",
+    name: "Bare",
+    why: "Claude Code and Codex, and nothing else.",
+    spec: { agents: DEFAULT_AGENTS, apps: [], tools: [] },
+  },
+] as const satisfies readonly {
+  id: string;
+  name: string;
+  why: string;
+  spec: Spec;
+}[];
+
+export type Template = (typeof TEMPLATES)[number];
+
+const sameSet = (a: readonly string[], b: readonly string[]) => {
+  const inA = new Set(a);
+  const inB = new Set(b);
+
+  return inA.size === inB.size && [...inA].every((item) => inB.has(item));
+};
+
+/** The template whose choices are exactly these, in any order, or null when they are your own. */
+export const templateOf = (spec: Spec) =>
+  TEMPLATES.find(
+    (template) =>
+      sameSet(template.spec.agents, spec.agents) &&
+      sameSet(template.spec.apps, spec.apps) &&
+      sameSet(template.spec.tools, spec.tools)
+  ) ?? null;
+
 export const SSH_PORT = 22;
 
 export type Access =
@@ -60,10 +130,8 @@ export interface RecipeHub {
   readonly join: { readonly url: string; readonly code: string } | null;
 }
 
-export interface Recipe {
+export interface Recipe extends Spec {
   readonly name: string;
-  readonly agents: readonly AgentId[];
-  readonly apps: readonly AppId[];
   readonly access: Access;
   readonly hub: RecipeHub;
 }
@@ -96,12 +164,16 @@ const TOKEN = /^[A-Za-z0-9_-]+$/u;
 const ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/u;
 const MAX_PORT = 65_535;
 
-const pasteCommand = ({ agents, apps, hub, name }: Recipe) =>
+const listed = (ids: readonly string[]) =>
+  ids.length === 0 ? "none" : ids.join(",");
+
+const pasteCommand = ({ agents, apps, hub, name, tools }: Recipe) =>
   [
     `curl -fsSL ${INSTALL_URL} | sh -s -- up`,
     `--name ${name}`,
-    `--agents ${agents.length === 0 ? "none" : agents.join(",")}`,
-    apps.length === 0 ? null : `--apps ${apps.join(",")}`,
+    `--agents ${listed(agents)}`,
+    `--apps ${listed(apps)}`,
+    `--tools ${listed(tools)}`,
     `--spoke --trust=${hub.key}`,
     hub.join === null
       ? null

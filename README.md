@@ -39,6 +39,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a comma-separated list of `rex`, `herdr`, `orca`, `agent-browser`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. A user unit without `--public-url` is T3's own `t3code.service`. |
 | `--agents` | ask once | The agent CLIs to install: `pick`, `none`, or a list like `claude,codex`. Saved in `<data>`, so later runs ask nothing. |
+| `--tools` | `go,rust` | [Languages and tools](#tools) mise installs: `pick`, `none`, or a comma-separated list of `node`, `python`, `uv`, `go`, `rust`. Saved in `<data>`, so later runs ask nothing. |
 | `--no-setup` | setup runs | Skips the slow setup that runs after T3 starts. |
 
 What it does:
@@ -52,7 +53,7 @@ What it does:
 - Keeps `devbox serve` running under the supervisor, and restarts it when T3 Code updates or the flags change. It waits until T3 answers on the port.
 - With a systemd user unit and no `--public-url`, runs T3 as T3's own `t3code.service` instead, because T3 Connect starts only there. See [T3's own service](#t3s-own-service).
 
-`devbox serve` takes the same flags. It probes user namespaces and turns off Chrome's sandbox when the machine blocks them, starts the proxy when `--public-url` is set, and runs `t3 serve`. Once T3 answers it installs the browser's libraries with apt, Go, Rust and Starship with [mise](https://mise.jdx.dev/) (and `gh` when the machine has none), [`cafe`](https://git.cafe) with the bun in `<data>/.bun` when there is one, updates the agent CLIs it keeps current, and installs the agent skills from [my dotfiles](https://github.com/PunGrumpy/dotfiles) for the chosen agents that take skills. It also sets up [the shell](#shell). That never blocks T3. The skills list is parsed as data, never run, and installs again when it changes or when you choose another agent.
+`devbox serve` takes the same flags. It probes user namespaces and turns off Chrome's sandbox when the machine blocks them, starts the proxy when `--public-url` is set, and runs `t3 serve`. Once T3 answers it installs the browser's libraries with apt, the [chosen tools](#tools) and Starship with [mise](https://mise.jdx.dev/) (and `gh` when the machine has none), [`cafe`](https://git.cafe) with the bun in `<data>/.bun` when there is one, updates the agent CLIs it keeps current, and installs the agent skills from [my dotfiles](https://github.com/PunGrumpy/dotfiles) for the chosen agents that take skills. It also sets up [the shell](#shell). That never blocks T3. The skills list is parsed as data, never run, and installs again when it changes or when you choose another agent.
 
 When Claude Code is one of the agents, it also links `CLAUDE.md` in every Claude home to [`apps/cli/instructions/AGENTS.md`](apps/cli/instructions/AGENTS.md) in this checkout: `$CLAUDE_CONFIG_DIR`, and the `homePath` of each Claude provider instance in T3's `settings.json`. A new machine has none of the memory agents built up elsewhere, and that memory holds paths, shells and credentials of the machine it was written on, so the rules travel and the memory does not. Because they are links, updating this checkout updates every home. `devbox` replaces a `CLAUDE.md` that is an exact copy of the file, and leaves any other `CLAUDE.md` or link alone with a note.
 
@@ -121,6 +122,24 @@ devbox up --host "$(tailscale ip -4)"
 ```
 
 `devbox up` and `devbox serve` pass `--host` to `t3 serve`. `devbox up` also probes that address, not `127.0.0.1`, to see whether T3 answers, and a changed `--host` restarts `devbox serve`. Under [T3's own service](#t3s-own-service) `--host` sets only where the hub and spoke listen; run `t3 up --lan` for T3 to listen beyond loopback. `--host 0.0.0.0` or `::` listens on every interface. Run `devbox up` after Tailscale is up, because T3 cannot bind an address the machine does not have yet.
+
+### Tools
+
+```sh
+devbox up --tools node,python,uv   # set the list; it is saved
+devbox up --tools pick             # ask, with the saved list ticked
+devbox up --tools none             # no language, only Starship
+```
+
+| Tool    | `--tools` id | What mise installs |
+| ------- | ------------ | ------------------ |
+| Node.js | `node`       | `node@lts`         |
+| Python  | `python`     | `python@latest`    |
+| uv      | `uv`         | `uv@latest`        |
+| Go      | `go`         | `go@latest`        |
+| Rust    | `rust`       | `rust@latest`      |
+
+The setup that runs after T3 starts installs the chosen tools with `mise use --global`, beside Starship, which the shell's prompt needs, and `gh` when the machine has none. It asks only with `--tools pick`. With nothing saved and no flag it installs Go and Rust and saves nothing, which is what every machine got before `--tools`. When a chosen tool is not installed yet and T3 keeps running, `devbox up` installs it then rather than at T3's next start, unless `--no-setup` is set. A mise that fails prints a warning, and the next run tries again. A dropped tool stays installed, and `devbox up` prints the `mise unuse --global <tool>` that removes it.
 
 ### Apps beside T3 Code
 
@@ -396,7 +415,7 @@ The hub can update T3 Code on a machine whose spoke trusts it. On first start th
 devbox up --spoke --trust="$(ssh hub-machine devbox hub key)"
 ```
 
-Under **Settings**, **Add a machine** on the hub page gives that command with the key and the machine's Tailscale address filled in, for every machine online on the tailnet whose spoke does not answer. Run it with the flags you set the machine up with, since `devbox up` keeps only the ones you pass.
+Under **Settings**, **Add a machine** on the hub page gives that command with the key and the machine's Tailscale address filled in, for every machine online on the tailnet whose spoke does not answer. Its What step starts from a template: **Agents server** (Claude Code and Codex, herdr and agent-browser, Node, Python and uv), **Web work** (Claude Code and Codex, agent-browser and Node) or **Bare** (Claude Code and Codex alone). A template only ticks the agents, apps and tools below it. Change any of them and the page says Custom. The command always names `--agents`, `--apps` and `--tools`, so the machine gets what the page shows, not devbox's defaults. Run it with the flags you set the machine up with, since `devbox up` keeps only the ones you pass.
 
 The page sends `POST /api/machines/<name>/update` or `POST /api/machines/<name>/pair` with its login. The hub refuses a request without a login, one from a page on another site, and one for a machine whose spoke does not trust it. It then asks the spoke for a challenge, a random nonce the spoke hands out at `GET /api/challenge` and keeps for a minute, and signs a request to `POST /api/do` that answers it with its key. The body names what it asks for, `{"at": ..., "nonce": ..., "do": "update"}`, so a signature for one action cannot be used for another. The spoke takes a request only when the key is one it trusts, the signature matches the exact body, the time in it is within a minute of its clock, its nonce is one this spoke handed out and has not used, and it knows the action. So a request is taken once, and only by the spoke it was signed for. There is no shared secret, so a machine that is broken into holds nothing that asks the others for anything.
 
@@ -465,7 +484,7 @@ Then set the Worker's secrets, under **Settings** > **Variables and Secrets** or
 
 Workers Builds also builds every other branch as a Preview, with `npx wrangler preview`. A Preview gets its own Durable Object, so it never reads or writes production's machines, history or Cloudflare login. It gets none of production's secrets either. Until you give Previews their own, every request under `/api/` on a Preview answers 503. Set them once for all new Previews with `npx wrangler preview base-config secret put <NAME>`, or for one branch with `npx wrangler preview secret put <NAME> --name <branch>`. Use values that differ from production's, above all a different `HUB_KEY`. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret the Preview holds. With production's `HUB_KEY` it could sign Update and Pair that every production spoke accepts.
 
-To join a machine, open **Settings**, **Add a machine** on the Worker's page, type the machine's name and select **Make a command**. The page asks `POST /api/enroll {"name": "edge-7"}` for a one-time code and shows the command:
+To join a machine, open **Settings**, **Add a machine** on the Worker's page, type the machine's name, choose what it gets, and select **Make a command**. The page asks `POST /api/enroll {"name": "edge-7"}` for a one-time code and shows the command:
 
 ```sh
 devbox up --spoke --trust=<hub key> --hub-url https://hub.example.com --join <code>

@@ -24,6 +24,9 @@ import {
   skillsAddArgs,
   skillsStamp,
 } from "./skills.ts";
+import { toolName, toolSpec } from "./tool-list.ts";
+import { currentTools, toolsStamp } from "./tools.ts";
+import type { ToolIds } from "./tools.ts";
 
 const BROWSER_PACKAGES = [
   "libnss3",
@@ -123,17 +126,34 @@ export const ensureMise = (data: string, env: Record<string, string>) =>
     return ran.code === 0;
   });
 
-const languages = (data: string, env: Record<string, string>) =>
+const inWords = (words: readonly string[]) =>
+  words.length < 2
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
+
+/**
+ * The chosen tools with mise, and starship, which the shell's prompt needs. gh joins when the
+ * machine has none. Whether mise installed them, which the stamp then records.
+ */
+export const installTools = (
+  data: string,
+  env: Record<string, string>,
+  tools: ToolIds
+) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const out = yield* Output;
-    const { mise } = pathsOf(data);
+    const fs = yield* FileSystem.FileSystem;
+    const { mise, toolsStamp: stamp } = pathsOf(data);
 
     if (!(yield* ensureMise(data, env))) {
-      return yield* out.warn("tools: cannot download mise");
+      yield* out.warn("tools: cannot download mise");
+
+      return false;
     }
 
-    const gh = (yield* host.which("gh")) ? [] : ["gh@latest"];
+    const gh = (yield* host.which("gh")) ? [] : ["gh"];
+    const names = [...tools.map(toolName), "starship", ...gh];
 
     const use = yield* host.run(
       [
@@ -141,17 +161,52 @@ const languages = (data: string, env: Record<string, string>) =>
         "use",
         "--global",
         "--yes",
-        "go@latest",
-        "rust@latest",
+        ...tools.map(toolSpec),
         "starship@latest",
-        ...gh,
+        ...gh.map((name) => `${name}@latest`),
       ],
       { env, inherit: true }
     );
 
-    yield* use.code === 0
-      ? out.log("tools: go, rust and starship ready")
-      : out.warn("tools: mise failed");
+    if (use.code !== 0) {
+      yield* out.warn("tools: mise failed");
+
+      return false;
+    }
+
+    yield* fs.writeFileString(stamp, toolsStamp(tools)).pipe(Effect.ignore);
+    yield* out.log(`tools: ${inWords(names)} ready`);
+
+    return true;
+  });
+
+/**
+ * Installs the tools when mise has not installed every chosen one and T3 did not start. A T3 that
+ * starts runs the setup, which installs them; one that keeps running would wait for its next
+ * start. Returns how many things changed.
+ */
+export const installAddedTools = (
+  config: Pick<ServeConfig, "data" | "setup">,
+  chosen: ToolIds,
+  installed: ToolIds,
+  started: boolean
+) =>
+  Effect.gen(function* () {
+    if (
+      !config.setup ||
+      started ||
+      chosen.every((id) => installed.includes(id))
+    ) {
+      return 0;
+    }
+
+    const ready = yield* installTools(
+      config.data,
+      processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+      chosen
+    );
+
+    return ready ? 1 : 0;
   });
 
 const CAFE = "@gitcafe/cli";
@@ -312,7 +367,7 @@ export const postStart = (config: ServeConfig, home: string) =>
     const env = processEnv(settingsFor(config.data), process.env.PATH ?? "");
     yield* out.log("setup: starting");
     yield* browserLibraries;
-    yield* languages(config.data, env);
+    yield* installTools(config.data, env, yield* currentTools(config.data));
     yield* cafe(config.data, env);
     yield* setupShell(home);
     const ids = yield* currentAgents(config.data);
