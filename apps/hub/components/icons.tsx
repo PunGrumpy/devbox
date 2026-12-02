@@ -295,6 +295,12 @@ export const RefreshIcon = (props: IconProps) => (
   </Glyph>
 );
 
+export const CheckIcon = (props: IconProps) => (
+  <Glyph strokeWidth={2} {...props}>
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </Glyph>
+);
+
 export const ReturnIcon = (props: IconProps) => (
   <Glyph strokeWidth={2} {...props}>
     <path d="M19 5v7a3 3 0 0 1-3 3H6M10 11l-4 4 4 4" />

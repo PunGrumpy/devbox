@@ -8,7 +8,6 @@ import {
   describeActionReply,
   eligibleActions,
   HUB_ACTIONS,
-  needsUpdate,
   PAIR_TTL_MS,
   requestAction,
   requestApply,
@@ -20,6 +19,7 @@ import {
 } from "@/lib/actions";
 import type { FetchLike } from "@/lib/auth";
 import type { Cloudflare, Machine } from "@/lib/machines";
+import { needsUpdate } from "@/lib/version";
 
 const CLOUDFLARE: Cloudflare = { kind: "token", zone: "example.com" };
 
@@ -52,7 +52,58 @@ const machineWith = (over: Partial<Machine>) => ({ ...base, ...over });
 const SAMPLE_LINK = "https://edge-7.example.com/pair?token=sample-pair-secret";
 const PUBLIC_URL = "https://t3-edge-7.example.com";
 
+const on = (version: string) =>
+  machineWith({
+    t3: {
+      environmentId: "id",
+      label: "edge-7",
+      latencyMs: 18,
+      link: null,
+      url: null,
+      version,
+    },
+  });
+
 describe("needsUpdate", () => {
+  test("is true only when the latest is a higher version than the machine's", () => {
+    expect(needsUpdate(on("0.9.2"), "0.9.4")).toBe(true);
+    expect(needsUpdate(on("0.9.4"), "0.9.4")).toBe(false);
+    expect(needsUpdate(on("0.10.0"), "0.9.4")).toBe(false);
+    expect(needsUpdate(on("0.9.4"), "0.10.0")).toBe(true);
+  });
+
+  test("reads a leading v as the same version", () => {
+    expect(needsUpdate(on("v0.9.4"), "0.9.4")).toBe(false);
+    expect(needsUpdate(on("v0.9.2"), "0.9.4")).toBe(true);
+  });
+
+  test("orders nightly builds by their date, and a release after its nightlies", () => {
+    expect(
+      needsUpdate(
+        on("0.1.14-nightly.20261201.5580"),
+        "0.1.14-nightly.20261202.5597"
+      )
+    ).toBe(true);
+    expect(
+      needsUpdate(
+        on("0.1.14-nightly.20261202.5597"),
+        "0.1.14-nightly.20261202.5597"
+      )
+    ).toBe(false);
+    expect(needsUpdate(on("0.1.13"), "0.1.14-nightly.20261202.5597")).toBe(
+      true
+    );
+    expect(needsUpdate(on("0.1.14"), "0.1.14-nightly.20261202.5597")).toBe(
+      false
+    );
+  });
+
+  test("raises nothing for a version it cannot read", () => {
+    expect(needsUpdate(on("dev"), "0.9.4")).toBe(false);
+    expect(needsUpdate(on("0.9.2"), "latest")).toBe(false);
+    expect(needsUpdate(on(""), "0.9.4")).toBe(false);
+  });
+
   test("is true only when both versions are known and differ", () => {
     expect(needsUpdate(base, "0.1.14")).toBe(true);
     expect(needsUpdate(base, "0.1.13")).toBe(false);
@@ -128,6 +179,42 @@ describe("action eligibility", () => {
         CLOUDFLARE
       )
     ).toBe(false);
+  });
+
+  test("eligibleActions offers nothing that starts a run while the machine has one going or sets itself up", () => {
+    const going = {
+      endedAt: null,
+      id: "20261202T095900000Z-aaa",
+      startedAt: "2026-12-02T09:59:00Z",
+      status: "running",
+      tail: [],
+      what: "update",
+    };
+
+    expect(
+      eligibleActions(machineWith({ runs: [going] }), "0.1.14", CLOUDFLARE)
+    ).toEqual(["pair"]);
+    expect(
+      eligibleActions(
+        machineWith({ runs: [{ ...going, what: "apply" }] }),
+        "0.1.14",
+        CLOUDFLARE
+      )
+    ).toEqual(["pair"]);
+    expect(
+      eligibleActions(
+        machineWith({ settingUp: true, tunnel: { url: PUBLIC_URL } }),
+        "0.1.14",
+        CLOUDFLARE
+      )
+    ).toEqual(["pair"]);
+    expect(
+      eligibleActions(
+        machineWith({ runs: [{ ...going, status: "ok" }] }),
+        "0.1.14",
+        CLOUDFLARE
+      )
+    ).toEqual(["update", "pair", "publish"]);
   });
 
   test("eligibleActions lists quiet actions in display order", () => {

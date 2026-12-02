@@ -17,7 +17,7 @@ import { Menu } from "@/components/menu";
 import { Agents, MachineList, Overview, Refresh } from "@/components/pages";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
-import { rangeOf } from "@/lib/chart";
+import { attention, worstOf } from "@/lib/attention";
 import {
   latencyBands,
   latencyBuckets,
@@ -96,7 +96,9 @@ const fleetOf = (snapshot: Snapshot) => {
     ),
     counts: countStates(machines),
     online: fleetOnline(snapshot),
-    range: rangeOf(rows.map(({ hourly }) => hourly)),
+    p50:
+      latencyPercentiles(machines.flatMap(({ name }) => samplesOf(name)))
+        ?.p50 ?? null,
     uptime: fleetUptime(snapshot),
     days,
     rows,
@@ -233,6 +235,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const fleet = useMemo(() => fleetOf(snapshot), [snapshot]);
   const { machines } = snapshot;
+  const items = attention(snapshot, now);
 
   const viewing =
     route.kind === "machine"
@@ -255,8 +258,8 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
     days: fleet.days,
     hubKey: snapshot.key,
     latest: snapshot.latest.t3,
+    marks: worstOf(items),
     onSort: setSort,
-    range: fleet.range,
     now,
     sort,
   };
@@ -314,8 +317,11 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
         {...panel}
         bands={fleet.bands}
         counts={fleet.counts}
+        items={items}
+        machines={machines}
         online={fleet.online}
         onRefresh={onRefresh}
+        p50={fleet.p50}
         rows={fleet.rows}
         tailscale={snapshot.tailscale}
         uptime={fleet.uptime}

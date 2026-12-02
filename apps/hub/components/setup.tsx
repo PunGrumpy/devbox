@@ -8,6 +8,7 @@ import { SpecPicker } from "@/components/spec-picker";
 import { requestApply } from "@/lib/actions";
 import { driftSentences, missingNote } from "@/lib/drift";
 import type { Machine } from "@/lib/machines";
+import type { Spec } from "@/lib/recipe";
 import {
   applyLabel,
   canApply,
@@ -25,6 +26,36 @@ const unknownSentence = ({ name, spoke }: Machine) =>
     ? `${name}'s agents, apps and tools show here once it runs the devbox spoke.`
     : `${name} runs an older devbox. Update it, then its agents, apps and tools show here.`;
 
+/**
+ * One request to a machine to set itself up with a spec, followed until its run ends. `state`
+ * holds what the Setup section shows, and `apply` sends a spec.
+ */
+export const useApply = (machine: Machine) => {
+  const [state, dispatch] = useReducer(setupReducer, machine, setupStart);
+
+  if (isNewReport(state, machine)) {
+    dispatch({ chosen: machine.chosen, runs: machine.runs, type: "reported" });
+  }
+
+  const apply = async (spec: Spec) => {
+    dispatch({ runs: machine.runs, type: "sending" });
+    const outcome = await requestApply(machine.name, spec);
+
+    if (outcome.signedOut) {
+      markSignedOut();
+    }
+
+    dispatch({
+      ok: outcome.ok,
+      sent: spec,
+      text: outcome.message,
+      type: "answered",
+    });
+  };
+
+  return { apply, dispatch, state };
+};
+
 interface SetupSectionProps {
   hubKey: string | null;
   machine: Machine;
@@ -32,12 +63,7 @@ interface SetupSectionProps {
 
 /** What a machine has, and a form that asks it to set itself up with something else. */
 export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
-  const [state, dispatch] = useReducer(setupReducer, machine, setupStart);
-
-  if (isNewReport(state, machine)) {
-    dispatch({ chosen: machine.chosen, runs: machine.runs, type: "reported" });
-  }
-
+  const { apply, dispatch, state } = useApply(machine);
   const ticks = ticksOf(state, machine.chosen);
 
   if (ticks === null) {
@@ -50,22 +76,6 @@ export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
     );
   }
 
-  const apply = async () => {
-    dispatch({ runs: machine.runs, type: "sending" });
-    const outcome = await requestApply(machine.name, ticks);
-
-    if (outcome.signedOut) {
-      markSignedOut();
-    }
-
-    dispatch({
-      ok: outcome.ok,
-      sent: ticks,
-      text: outcome.message,
-      type: "answered",
-    });
-  };
-
   const status = setupStatus(machine, state);
   const untrusted = machine.spoke !== "trusted";
   const drift = shownDrift(machine, state);
@@ -76,7 +86,7 @@ export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
       className={`${PANEL} flex flex-col gap-5 p-4`}
       onSubmit={(event) => {
         event.preventDefault();
-        void apply();
+        void apply(ticks);
       }}
     >
       <SpecPicker

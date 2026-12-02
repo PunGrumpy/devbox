@@ -17,11 +17,12 @@ import { Latency } from "@/components/latency";
 import type { LatencyProps } from "@/components/latency";
 import { Strip } from "@/components/strip";
 import { Meters } from "@/components/vitals";
-import { eligibleActions, needsUpdate } from "@/lib/actions";
+import { eligibleActions } from "@/lib/actions";
 import { linkSentence, STATE_LABEL, t3Sentence } from "@/lib/machines";
 import type { BarState, Cloudflare, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
+import { needsUpdate } from "@/lib/version";
 
 const Address = ({ machine }: { machine: Machine }) => {
   if (machine.tailscale) {

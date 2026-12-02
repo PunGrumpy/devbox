@@ -7,7 +7,7 @@ import { PANEL } from "@/components/frame";
 import { MachineCard } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { MachineTable } from "@/components/table";
-import type { rangeOf } from "@/lib/chart";
+import type { Severity } from "@/lib/attention";
 import type { Cloudflare } from "@/lib/machines";
 import { nextSort, sortRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
@@ -21,9 +21,9 @@ interface MachinesPanelProps {
   empty: ReactNode;
   hubKey: string | null;
   latest: string | null;
+  marks: ReadonlyMap<string, Severity>;
   now: number;
   onSort: (sort: Sort) => void;
-  range: ReturnType<typeof rangeOf>;
   rows: readonly Row[];
   sort: Sort;
 }
@@ -34,9 +34,9 @@ export const MachinesPanel = ({
   empty,
   hubKey,
   latest,
+  marks,
   now,
   onSort,
-  range,
   rows,
   sort,
 }: MachinesPanelProps) => {
@@ -58,11 +58,11 @@ export const MachinesPanel = ({
     if (view === "table") {
       return (
         <MachineTable
+          marks={marks}
           now={now}
           onSort={(key) => {
             onSort(nextSort(sort, key));
           }}
-          range={range}
           rows={rows}
           sort={sort}
         />

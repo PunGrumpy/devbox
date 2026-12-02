@@ -1,0 +1,483 @@
+import { eligibleActions } from "@/lib/actions";
+import { newestRun } from "@/lib/activity";
+import { appsOf } from "@/lib/apps";
+import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
+import { span, vitalsMeters } from "@/lib/machines";
+import type { Level, Machine, Snapshot } from "@/lib/machines";
+import { hrefOf } from "@/lib/route";
+import { canApply, setupStart } from "@/lib/setup";
+import { compareVersions, needsUpdate } from "@/lib/version";
+
+export type Severity = "urgent" | "warning" | "info";
+
+/**
+ * What the page can do about an update: send it, nothing while one runs, nothing until the run the
+ * machine has going ends, or nothing from here at all.
+ */
+type UpdateOffer = "update" | "updating" | "waiting" | "off";
+
+type Fact =
+  | {
+      readonly kind: "run";
+      readonly lastLine: string | null;
+      readonly what: string;
+    }
+  | {
+      readonly kind: "agent";
+      readonly key: string;
+      readonly sentence: string;
+    }
+  | {
+      readonly kind: "usage";
+      readonly percent: string;
+      readonly size: string;
+      readonly usage: "disk" | "memory";
+    }
+  | { readonly kind: "load"; readonly percent: string }
+  | {
+      readonly kind: "missing";
+      readonly count: number;
+      readonly detail: string | null;
+      readonly retry: boolean;
+    }
+  | { readonly kind: "offline"; readonly for: string | null }
+  | {
+      readonly kind: "update";
+      readonly latest: string;
+      readonly offer: UpdateOffer;
+      readonly version: string;
+    }
+  | { readonly kind: "untrusted" };
+
+/**
+ * One thing on a machine that needs the person, with only what its sentence and its action need.
+ * `at` is when it happened, when the snapshot says.
+ */
+export type Item = {
+  readonly at: string | null;
+  readonly machine: string;
+  readonly severity: Severity;
+} & Fact;
+
+export type ItemKind = Item["kind"];
+
+const SEVERITY = {
+  agent: "urgent",
+  missing: "warning",
+  offline: "warning",
+  run: "urgent",
+  untrusted: "info",
+  update: "info",
+} satisfies Record<Exclude<ItemKind, "load" | "usage">, Severity>;
+
+/**
+ * How much a reading needs the person, by its level: a high reading needs them now, as the table
+ * colours it red, and a warning warns.
+ */
+export const LEVEL_SEVERITY = {
+  high: "urgent",
+  ok: null,
+  warning: "warning",
+} satisfies Record<Level, Severity | null>;
+
+const about = (
+  { name }: Machine,
+  kind: keyof typeof SEVERITY,
+  at: string | null = null
+) => ({ at, machine: name, severity: SEVERITY[kind] });
+
+const reading = ({ name }: Machine, level: "high" | "warning") => ({
+  at: null,
+  machine: name,
+  severity: LEVEL_SEVERITY[level],
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const SETTLED = new Map<
+  string,
+  (machine: Machine, latest: string | null) => boolean
+>([
+  [
+    "apply",
+    (machine) => {
+      const drift = driftOf(machine);
+
+      return drift !== null && countOf(drift.missing) === 0;
+    },
+  ],
+  [
+    "update",
+    (machine, latest) => {
+      const version = machine.t3?.version ?? null;
+
+      if (latest === null || version === null) {
+        return false;
+      }
+
+      const order = compareVersions(latest, version);
+
+      return order !== null && order <= 0;
+    },
+  ],
+]);
+
+const failedRun = (machine: Machine, latest: string | null, now: number) => {
+  const run = newestRun(machine);
+
+  if (run?.status !== "failed") {
+    return [];
+  }
+
+  const at = run.endedAt ?? run.startedAt;
+  const recent = now - Date.parse(at) < DAY_MS;
+  const settled = SETTLED.get(run.what)?.(machine, latest) ?? false;
+
+  if (settled || !recent) {
+    return [];
+  }
+
+  return [
+    {
+      ...about(machine, "run", at),
+      kind: "run",
+      lastLine: run.tail.at(-1) ?? null,
+      what: run.what,
+    } satisfies Item,
+  ];
+};
+
+const agents = (machine: Machine) =>
+  appsOf(machine).flatMap(({ attention }) =>
+    attention.map(
+      ({ key, sentence }) =>
+        ({
+          ...about(machine, "agent"),
+          key,
+          kind: "agent",
+          sentence,
+        }) satisfies Item
+    )
+  );
+
+const vitals = (machine: Machine) => {
+  if (machine.vitals === null) {
+    return [];
+  }
+
+  return vitalsMeters(machine.vitals).flatMap<Item>(
+    ({ key, level, percent, value }) => {
+      if (key === "load") {
+        return level === "high"
+          ? [
+              {
+                ...reading(machine, level),
+                kind: "load",
+                percent,
+              } satisfies Item,
+            ]
+          : [];
+      }
+
+      return level === "ok"
+        ? []
+        : [
+            {
+              ...reading(machine, level),
+              kind: "usage",
+              percent,
+              size: value,
+              usage: key,
+            } satisfies Item,
+          ];
+    }
+  );
+};
+
+const missing = (machine: Machine) => {
+  const drift = driftOf(machine);
+
+  if (drift === null || isSettingUp(machine) || countOf(drift.missing) === 0) {
+    return [];
+  }
+
+  return [
+    {
+      ...about(machine, "missing"),
+      count: countOf(drift.missing),
+      detail: driftSentences(machine, drift).missing,
+      kind: "missing",
+      retry: canApply(machine, setupStart(machine)),
+    } satisfies Item,
+  ];
+};
+
+const offerOf = (machine: Machine, latest: string) => {
+  const run = newestRun(machine);
+  let offer: UpdateOffer = isSettingUp(machine) ? "waiting" : "off";
+
+  if (run?.status === "running" && run.what === "update") {
+    offer = "updating";
+  } else if (eligibleActions(machine, latest, null).includes("update")) {
+    offer = "update";
+  }
+
+  return offer;
+};
+
+const update = (machine: Machine, latest: string | null) => {
+  const version = machine.t3?.version ?? null;
+
+  if (latest === null || version === null || !needsUpdate(machine, latest)) {
+    return [];
+  }
+
+  return [
+    {
+      ...about(machine, "update"),
+      kind: "update",
+      latest,
+      offer: offerOf(machine, latest),
+      version,
+    } satisfies Item,
+  ];
+};
+
+const itemsOf = (machine: Machine, latest: string | null, now: number) => {
+  if (machine.state === "offline") {
+    const seen = machine.tailscale?.lastSeen ?? null;
+
+    return [
+      {
+        ...about(machine, "offline", seen),
+        for: seen === null ? null : span(now - Date.parse(seen)),
+        kind: "offline",
+      } satisfies Item,
+    ];
+  }
+
+  return [
+    ...failedRun(machine, latest, now),
+    ...agents(machine),
+    ...vitals(machine),
+    ...missing(machine),
+    ...update(machine, latest),
+    ...(machine.spoke === "untrusted"
+      ? [{ ...about(machine, "untrusted"), kind: "untrusted" } satisfies Item]
+      : []),
+  ];
+};
+
+const RANK = { info: 2, urgent: 0, warning: 1 } satisfies Record<
+  Severity,
+  number
+>;
+
+const collator = new Intl.Collator("en", { numeric: true });
+
+const newer = (a: string | null, b: string | null) => {
+  if (a === null || b === null) {
+    return (a === null ? 1 : 0) - (b === null ? 1 : 0);
+  }
+
+  return Date.parse(b) - Date.parse(a);
+};
+
+const order = (a: Item, b: Item) =>
+  RANK[a.severity] - RANK[b.severity] ||
+  newer(a.at, b.at) ||
+  collator.compare(a.machine, b.machine);
+
+/**
+ * What needs the person across the fleet, most urgent first, then newest first, then by machine
+ * name and in the order each machine raises them. Each item is only
+ * there when the snapshot says it is true, so a field an older spoke does not send raises nothing.
+ * An offline machine raises only that it is offline, since the rest of what the hub knows of it is
+ * old. A machine that is setting itself up raises nothing about what it chose and lacks, since that
+ * may be on its way. A failed run is shown for 24 hours after it ended, and not once what it was
+ * for is evidently done: an update when no update is out, an apply when nothing chosen is missing.
+ * After that, what is still wrong raises its own item.
+ */
+export const attention = (snapshot: Snapshot, now: number) =>
+  snapshot.machines
+    .flatMap<Item>((machine) => itemsOf(machine, snapshot.latest.t3, now))
+    .toSorted(order);
+
+/**
+ * The items `attention` gives, by machine: the machine with the most urgent item first, and each
+ * machine's items in the order they came.
+ */
+export const byMachine = (items: readonly Item[]) => {
+  const groups = new Map<string, Item[]>();
+
+  for (const item of items) {
+    groups.set(item.machine, [...(groups.get(item.machine) ?? []), item]);
+  }
+
+  return [...groups].map(([machine, own]) => ({ items: own, machine }));
+};
+
+/** The most urgent item each machine has, by machine name. */
+export const worstOf = (items: readonly Item[]) => {
+  const worst = new Map<string, Severity>();
+
+  for (const { machine, severity } of items) {
+    const seen = worst.get(machine);
+
+    if (seen === undefined || RANK[severity] < RANK[seen]) {
+      worst.set(machine, severity);
+    }
+  }
+
+  return worst;
+};
+
+/** A key for an item that stays the same from one snapshot to the next. */
+export const keyOf = (item: Item) => {
+  if (item.kind === "agent") {
+    return `${item.machine}/agent/${item.key}`;
+  }
+
+  if (item.kind === "usage") {
+    return `${item.machine}/usage/${item.usage}`;
+  }
+
+  return `${item.machine}/${item.kind}`;
+};
+
+export const SEVERITY_LABEL = {
+  info: "For your information",
+  urgent: "Needs you now",
+  warning: "Warning",
+} satisfies Record<Severity, string>;
+
+const FAILED = new Map([
+  ["apply", "Could not change its agents, apps and tools."],
+  ["tunnel", "Could not go public."],
+  ["untunnel", "Could not leave the internet."],
+  ["update", "Could not update T3 Code."],
+]);
+
+export type ItemAction =
+  | { readonly href: string; readonly kind: "link"; readonly label: string }
+  | { readonly kind: "retry" }
+  | { readonly kind: "update" };
+
+const link = (machine: string, label = "View machine") =>
+  ({
+    href: hrefOf({ kind: "machine", name: machine }),
+    kind: "link",
+    label,
+  }) satisfies ItemAction;
+
+interface Said {
+  readonly action: ItemAction;
+  readonly detail: string | null;
+  readonly sentence: string;
+}
+
+const UPDATE_DETAIL = {
+  off: (runs) => runs,
+  update: (runs) => runs,
+  updating: (runs) => `${runs} An update is running.`,
+  waiting: (runs) => `${runs} It can update once it is done setting itself up.`,
+} satisfies Record<UpdateOffer, (runs: string) => string>;
+
+const updateAction = (machine: string, offer: UpdateOffer) => {
+  if (offer === "update") {
+    return { kind: "update" } satisfies ItemAction;
+  }
+
+  return offer === "updating" ? link(machine, "View log") : link(machine);
+};
+
+const thingsChosen = (count: number) =>
+  count === 1
+    ? "One thing it chose is missing."
+    : `${count} things it chose are missing.`;
+
+/**
+ * What an item says, as a sentence that ends with its full stop, a quieter detail that reads as
+ * its own sentence after it, and the one thing to do about it.
+ */
+export const saidOf = (item: Item) => {
+  const view = link(item.machine);
+
+  switch (item.kind) {
+    case "run": {
+      return {
+        action: link(item.machine, "View log"),
+        detail: item.lastLine,
+        sentence: FAILED.get(item.what) ?? "A run of devbox up failed.",
+      } satisfies Said;
+    }
+
+    case "agent": {
+      return {
+        action: view,
+        detail: "In a Rex session.",
+        sentence: `${item.sentence}.`,
+      } satisfies Said;
+    }
+
+    case "usage": {
+      return {
+        action: view,
+        detail: `${item.size}.`,
+        sentence:
+          item.usage === "disk"
+            ? `Disk is ${item.percent} full.`
+            : `Memory is ${item.percent} used.`,
+      } satisfies Said;
+    }
+
+    case "load": {
+      return {
+        action: view,
+        detail: "The one-minute load average for each core.",
+        sentence: `Load is ${item.percent}, more than its cores keep up with.`,
+      } satisfies Said;
+    }
+
+    case "missing": {
+      return {
+        action: item.retry ? { kind: "retry" } : view,
+        detail: item.detail,
+        sentence: thingsChosen(item.count),
+      } satisfies Said;
+    }
+
+    case "offline": {
+      return {
+        action: view,
+        detail:
+          item.for === null
+            ? "The tailnet does not say when it was last seen."
+            : null,
+        sentence: item.for === null ? "Offline." : `Offline for ${item.for}.`,
+      } satisfies Said;
+    }
+
+    case "update": {
+      const runs = `${item.machine} runs ${item.version}.`;
+
+      return {
+        action: updateAction(item.machine, item.offer),
+        detail: UPDATE_DETAIL[item.offer](runs),
+        sentence: `T3 Code ${item.latest} is out.`,
+      } satisfies Said;
+    }
+
+    case "untrusted": {
+      return {
+        action: link(item.machine, "Show how"),
+        detail: `One command on ${item.machine} fixes it.`,
+        sentence: "Does not trust this hub, so changes from here are off.",
+      } satisfies Said;
+    }
+
+    default: {
+      return item satisfies never;
+    }
+  }
+};

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { MachineCard } from "@/components/machine-card";
 import { MachineTable } from "@/components/table";
+import type { Severity } from "@/lib/attention";
 import type { Machine, Run } from "@/lib/machines";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
@@ -39,15 +40,18 @@ const textOf = (html: string) =>
     .filter((_, i) => i % 2 === 0)
     .join("");
 
-const table = (machines: readonly Machine[]) =>
+const table = (
+  machines: readonly Machine[],
+  marks: ReadonlyMap<string, Severity> = new Map()
+) =>
   textOf(
     renderToStaticMarkup(
       <MachineTable
+        marks={marks}
         now={Date.parse("2026-12-02T10:00:00Z")}
         onSort={() => {
           throw new Error("nothing sorts in this test");
         }}
-        range={null}
         rows={tableRows(machines, HISTORY)}
         sort={DEFAULT_SORT}
       />
@@ -121,5 +125,38 @@ describe("the machine list", () => {
     ]);
 
     expect(text).not.toContain("missing");
+  });
+});
+
+describe("the machine table", () => {
+  test("says a machine is setting itself up while it is, or while a run goes", () => {
+    const text = table([
+      machine("edge-9", { runs: [running] }),
+      machine("edge-10", { settingUp: true, state: "t3" }),
+      machine("edge-11", { chosen: null }),
+      machine("edge-12", { runs: [running], state: "offline" }),
+    ]);
+
+    expect(text.match(/Setting up…/gu)).toHaveLength(2);
+    expect(text).toContain("edge-11Online");
+    expect(text).toContain("edge-12Offline");
+  });
+
+  test("names how much a machine needs you beside its name", () => {
+    const text = table(
+      [machine("edge-9"), machine("edge-21"), machine("edge-7")],
+      new Map<string, Severity>([
+        ["edge-9", "urgent"],
+        ["edge-21", "info"],
+      ])
+    );
+
+    expect(text).toContain("edge-9, needs you now");
+    expect(text).toContain("edge-21, for your information");
+    expect(text).not.toContain("edge-7,");
+  });
+
+  test("has no Latency column, which stays on the machine's page", () => {
+    expect(table([machine("edge-9")])).not.toContain("Latency");
   });
 });
