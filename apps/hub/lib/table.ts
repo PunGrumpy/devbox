@@ -1,9 +1,11 @@
 import { appsOf } from "@/lib/apps";
+import { SEVERITY_LABEL } from "@/lib/attention";
 import type { Severity } from "@/lib/attention";
-import { isSettingUp, missingCount } from "@/lib/drift";
+import { isSettingUp, missingCount, missingWords } from "@/lib/drift";
 import {
   bars,
   lastSeen,
+  LEVEL_WORD,
   osLabel,
   STATE_LABEL,
   uptime,
@@ -182,8 +184,32 @@ export const tableRows = (
     } satisfies Row;
   });
 
-/** One fact on the second line of a machine in the phone list, and how worrying it is. */
+/**
+ * What a link to a machine is called for assistive tech: its name, how much it needs the person,
+ * what it chose and lacks, whether it is this machine, then each of `facts`, every part apart.
+ */
+export const machineLabel = (
+  machine: Machine,
+  mark: Severity | null,
+  facts: readonly string[] = []
+) => {
+  const missing = missingCount(machine);
+
+  return [
+    machine.name,
+    ...(mark === null ? [] : [SEVERITY_LABEL[mark].toLowerCase()]),
+    ...(missing === 0 ? [] : [missingWords(missing)]),
+    ...(machine.here ? ["this machine"] : []),
+    ...facts,
+  ].join(", ");
+};
+
+/**
+ * One fact on the second line of a machine in the phone list, how worrying it is, and what it
+ * says when heard, which can say more than the line has room for.
+ */
 export interface Fact {
+  readonly heard: string;
   readonly level: Level;
   readonly text: string;
 }
@@ -191,6 +217,7 @@ export interface Fact {
 interface Lines {
   readonly facts: readonly Fact[];
   readonly here: boolean;
+  readonly label: string;
   readonly mark: Severity | null;
   readonly missing: number;
   readonly name: string;
@@ -202,14 +229,19 @@ const LEVEL_RANK = { high: 2, ok: 0, warning: 1 } satisfies Record<
   number
 >;
 
+const plain = (text: string, heard = text) =>
+  ({ level: "ok", heard, text }) satisfies Fact;
+
 const stateFact = (machine: Machine, now: number) => {
   if (machine.state === "offline") {
     const seen = lastSeen(machine, now);
 
-    return seen === null ? "Offline" : `Offline, last seen ${seen}`;
+    return plain(seen === null ? "Offline" : `Offline, last seen ${seen}`);
   }
 
-  return isSettingUp(machine) ? "Setting up…" : STATE_LABEL[machine.state];
+  return plain(
+    isSettingUp(machine) ? "Setting up…" : STATE_LABEL[machine.state]
+  );
 };
 
 const worstReading = ({ state, vitals }: Machine) => {
@@ -221,12 +253,17 @@ const worstReading = ({ state, vitals }: Machine) => {
     (a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level] || b.fill - a.fill
   );
 
-  return worst === undefined || worst.level === "ok"
-    ? null
-    : ({
-        level: worst.level,
-        text: `${worst.label.toLowerCase()} ${worst.percent}`,
-      } satisfies Fact);
+  if (worst === undefined || worst.level === "ok") {
+    return null;
+  }
+
+  const text = `${worst.label.toLowerCase()} ${worst.percent}`;
+
+  return {
+    heard: `${text}, ${LEVEL_WORD[worst.level]}`,
+    level: worst.level,
+    text,
+  } satisfies Fact;
 };
 
 /**
@@ -235,7 +272,8 @@ const worstReading = ({ state, vitals }: Machine) => {
  * state in words, `Setting up…` while it sets itself up and when an offline machine was last seen,
  * then the T3 Code version that answers, then its most worrying reading when one warns. An
  * offline machine says only that it is offline, since what else the hub knows of it is old.
- * `mark` is the most urgent thing the machine raises, as `worstOf` gives it.
+ * `mark` is the most urgent thing the machine raises, as `worstOf` gives it, and `label` is what
+ * its link is called, as `machineLabel` says it.
  */
 export const linesOf = (
   machine: Machine,
@@ -245,16 +283,25 @@ export const linesOf = (
   const version = machine.state === "t3" ? (machine.t3?.version ?? null) : null;
   const reading = worstReading(machine);
 
+  const facts = [
+    stateFact(machine, now),
+    ...(version === null ? [] : [plain(version, `T3 Code ${version}`)]),
+    ...(reading === null ? [] : [reading]),
+  ];
+
+  const label = machineLabel(
+    machine,
+    mark,
+    facts.map(({ heard }) => heard)
+  );
+
   return {
-    facts: [
-      { level: "ok", text: stateFact(machine, now) },
-      ...(version === null ? [] : [{ level: "ok", text: version } as const]),
-      ...(reading === null ? [] : [reading]),
-    ],
     here: machine.here,
     missing: missingCount(machine),
     name: machine.name,
     state: machine.state,
+    facts,
+    label,
     mark,
   } satisfies Lines;
 };

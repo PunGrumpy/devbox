@@ -83,7 +83,9 @@ const elementsOf = (html: string, selector: string) => {
 };
 
 const namesOf = (html: string, selector: string) =>
-  elementsOf(html, selector).map(({ text }) => text);
+  elementsOf(html, selector).map(({ attributes }) =>
+    attributes.get("aria-label")
+  );
 
 const card = (m: Machine) =>
   textOf(
@@ -197,20 +199,24 @@ describe("the machine table", () => {
     expect(text).toContain("edge-12Offline");
   });
 
-  test("names how much a machine needs you beside its name", () => {
-    const text = table(
-      ["edge-9", "edge-21", "edge-7"].map((name) =>
-        machine(name, { chosen: null })
-      ),
+  test("names how much a machine needs you beside its name, and this machine apart from it", () => {
+    const html = tableHtml(
+      [
+        machine("edge-9", { chosen: null, here: true }),
+        machine("edge-21", { chosen: null }),
+        machine("edge-7", { chosen: null }),
+      ],
       new Map<string, Severity>([
         ["edge-9", "urgent"],
         ["edge-21", "info"],
       ])
     );
 
-    expect(text).toContain("edge-9, needs you now");
-    expect(text).toContain("edge-21, for your information");
-    expect(text).not.toContain("edge-7,");
+    expect(namesOf(html, "a[data-row]")).toEqual([
+      "edge-7",
+      "edge-9, needs you now, this machine",
+      "edge-21, for your information",
+    ]);
   });
 
   test("has no Latency column, which stays on the machine's page", () => {

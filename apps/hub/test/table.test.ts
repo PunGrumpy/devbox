@@ -4,6 +4,7 @@ import type { Machine, Snapshot } from "@/lib/machines";
 import {
   DEFAULT_SORT,
   linesOf,
+  machineLabel,
   nextSort,
   rowAfter,
   sortRows,
@@ -303,20 +304,20 @@ describe("linesOf", () => {
     expect(
       linesOf(machine("edge-1", { vitals: vitals(0.5, 4, 70) }), null, NOW)
         .facts
-    ).toEqual([{ level: "ok", text: "Online" }]);
+    ).toEqual([{ heard: "Online", level: "ok", text: "Online" }]);
 
     expect(
       linesOf(machine("edge-2", { vitals: vitals(0.5, 4, 86) }), null, NOW)
         .facts
     ).toEqual([
-      { level: "ok", text: "Online" },
-      { level: "warning", text: "disk 86%" },
+      { heard: "Online", level: "ok", text: "Online" },
+      { heard: "disk 86%, warning", level: "warning", text: "disk 86%" },
     ]);
 
     expect(
       linesOf(machine("edge-3", { vitals: vitals(0.9, 15.5, 86) }), null, NOW)
         .facts[1]
-    ).toEqual({ level: "high", text: "memory 97%" });
+    ).toEqual({ heard: "memory 97%, high", level: "high", text: "memory 97%" });
   });
 
   test("an offline machine says when it was last seen and nothing it said before", () => {
@@ -337,9 +338,7 @@ describe("linesOf", () => {
       NOW
     );
 
-    expect(lines.facts).toEqual([
-      { level: "ok", text: "Offline, last seen 2h ago" },
-    ]);
+    expect(texts(lines)).toEqual(["Offline, last seen 2h ago"]);
     expect(lines.mark).toBe("warning");
     expect(
       texts(
@@ -365,5 +364,39 @@ describe("linesOf", () => {
       linesOf(machine("edge-9", { ...drifting, settingUp: true }), null, NOW)
         .missing
     ).toBe(0);
+  });
+});
+
+describe("machineLabel", () => {
+  const drifting = {
+    chosen: { agents: ["claude", "codex"], apps: [], tools: [] },
+    installed: { agents: ["claude"], tools: [] },
+  } satisfies Partial<Machine>;
+
+  test("is the machine's name alone when nothing more is true of it", () => {
+    expect(machineLabel(machine("edge-7"), null)).toBe("edge-7");
+  });
+
+  test("says each part apart: how much it needs you, what it lacks, that it is this machine, then its facts", () => {
+    expect(
+      machineLabel(machine("edge-7", { ...drifting, here: true }), "urgent", [
+        "T3 Code ready",
+        "T3 Code 0.9.4",
+      ])
+    ).toBe(
+      "edge-7, needs you now, missing one thing it chose, this machine, T3 Code ready, T3 Code 0.9.4"
+    );
+  });
+
+  test("a phone row is named by its facts as heard, with the version as T3 Code's", () => {
+    expect(
+      linesOf(
+        machine("edge-7", { here: true, state: "t3", t3: t3("0.9.4") }),
+        "info",
+        NOW
+      ).label
+    ).toBe(
+      "edge-7, for your information, this machine, T3 Code ready, T3 Code 0.9.4"
+    );
   });
 });

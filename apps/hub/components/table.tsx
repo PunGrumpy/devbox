@@ -10,14 +10,12 @@ import { SeverityMark } from "@/components/mark";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
-import { SEVERITY_LABEL } from "@/lib/attention";
 import type { Severity } from "@/lib/attention";
-import { missingCount, missingWords } from "@/lib/drift";
 import { LEVEL_WORD, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, VitalKey } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
-import { COLUMNS, rowAfter, sortRows } from "@/lib/table";
+import { COLUMNS, machineLabel, rowAfter, sortRows } from "@/lib/table";
 import type { Row, Sort, SortKey } from "@/lib/table";
 
 const Unknown = () => (
@@ -208,7 +206,6 @@ export const MachineTable = ({
           {sorted.map((row) => {
             const { machine } = row;
             const mark = marks.get(machine.name);
-            const missing = missingCount(machine);
 
             const own = {
               onFocus: () => {
@@ -232,6 +229,7 @@ export const MachineTable = ({
                       scope="row"
                     >
                       <a
+                        aria-label={machineLabel(machine, mark ?? null)}
                         data-row
                         className="text-ink inline-flex items-center gap-2 text-left outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
                         href={hrefOf({
@@ -251,12 +249,6 @@ export const MachineTable = ({
                         <span className="max-w-36 truncate">
                           {machine.name}
                         </span>
-                        {mark === undefined ? null : (
-                          <span className="sr-only">{`, ${SEVERITY_LABEL[mark].toLowerCase()}`}</span>
-                        )}
-                        {missing === 0 ? null : (
-                          <span className="sr-only">{`, ${missingWords(missing)}`}</span>
-                        )}
                         {machine.here ? <Badge>this machine</Badge> : null}
                       </a>
                       <MissingBadge machine={machine} {...own} />

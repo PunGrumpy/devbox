@@ -255,11 +255,21 @@ describe("the Overview", () => {
   });
 
   test("marks the rows of machines that need you", () => {
-    const text = textOf(overview(fleet));
+    const names: (string | undefined)[] = [];
 
-    expect(text).toContain("edge-9, needs you now");
-    expect(text).toContain("edge-15, warning");
-    expect(text).not.toContain("edge-7,");
+    new HTMLRewriter()
+      .on("a[data-row]", {
+        element: (element) => {
+          names.push(element.getAttribute("aria-label") ?? undefined);
+        },
+      })
+      .transform(overview(fleet));
+
+    expect(names).toEqual([
+      "edge-7",
+      "edge-9, needs you now, missing one thing it chose",
+      "edge-15, warning",
+    ]);
   });
 });
 

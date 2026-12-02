@@ -113,16 +113,18 @@ describe("the machine list on a phone", () => {
       },
     });
 
-    const heard = new HTMLRewriter()
-      .on('[aria-hidden="true"]', {
-        element: (element) => {
-          element.remove();
-        },
-      })
-      .transform(rows([drifting], new Map([["edge-9", "urgent"]])));
+    const html = rows(
+      [drifting, machine("edge-7", { here: true })],
+      new Map([["edge-9", "urgent"]])
+    );
 
-    expect(elementsOf(heard, "a").map(({ text }) => text)).toEqual([
-      "edge-9, needs you now, missing one thing it chose, T3 Code ready, 0.9.2, disk 98%, high",
+    expect(
+      elementsOf(html, "a").map(({ attributes }) =>
+        attributes.get("aria-label")
+      )
+    ).toEqual([
+      "edge-9, needs you now, missing one thing it chose, T3 Code ready, T3 Code 0.9.2, disk 98%, high",
+      "edge-7, this machine, Online",
     ]);
   });
 
