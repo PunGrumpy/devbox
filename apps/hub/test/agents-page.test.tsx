@@ -92,21 +92,23 @@ const rowOf = (html: string, text: string) =>
   `<li${html.split("<li").find((row) => row.includes(text)) ?? ""}`;
 
 describe("the Agents page", () => {
-  test("groups agents waiting, failed, working, done, idle, then no status, each with its count", () => {
+  test("groups agents waiting, failed, working, done, idle, then status unknown, each with its count apart from its name", () => {
     expect(headings(page(fleet))).toEqual([
-      "Waiting for you1",
-      "Failed1",
-      "Working1",
-      "Done1",
-      "Idle1",
-      "Status unknown1",
+      "Waiting for you, 1",
+      "Failed, 1",
+      "Working, 1",
+      "Done, 1",
+      "Idle, 1",
+      "Status unknown, 1",
     ]);
   });
 
-  test("each row says how the agent is, its name, its session and the machine, which it links to", () => {
+  test("each row says the agent's name, its session and the machine, which it links to, and leaves its status to the group", () => {
     const row = rowOf(page(fleet), "Codex");
 
-    expect(textOf(row)).toContain("WaitingCodexapi refactorin Rex on edge-7");
+    const text = textOf(row.slice(0, row.indexOf("</li>")));
+
+    expect(text).toBe("Codex api refactor in Rex on edge-7");
     expect(row).toContain('href="#/machines/edge-7"');
   });
 
@@ -127,7 +129,7 @@ describe("the Agents page", () => {
       }),
     ]);
 
-    expect(headings(html)).toEqual(["Waiting for you0", "Working1"]);
+    expect(headings(html)).toEqual(["Waiting for you, 0", "Working, 1"]);
     expect(textOf(html)).not.toContain("zsh");
     expect(textOf(html)).not.toContain("vim");
   });
@@ -191,14 +193,14 @@ describe("the Agents page", () => {
       }),
     ]);
 
-    expect(headings(html)).toEqual(["Waiting for you0", "Working1"]);
+    expect(headings(html)).toEqual(["Waiting for you, 0", "Working, 1"]);
     expect(textOf(html)).toContain("No agent is waiting for you.");
   });
 
   test("shows one machine's agents, with that machine chosen", () => {
     const html = page(fleet, "edge-9");
 
-    expect(headings(html)).toEqual(["Waiting for you0", "Failed1"]);
+    expect(headings(html)).toEqual(["Waiting for you, 0", "Failed, 1"]);
     expect(html).toMatch(/<option value="edge-9" selected="">/u);
   });
 
@@ -288,7 +290,7 @@ describe("the sidebar's Agents link", () => {
     ];
 
     expect(agentsLink(nav(machines))).toBe("Agents2 waiting");
-    expect(headings(page(machines))[0]).toBe("Waiting for you2");
+    expect(headings(page(machines))[0]).toBe("Waiting for you, 2");
   });
 
   test("is the current page on the Agents page, whatever machine it shows", () => {

@@ -21,11 +21,6 @@ const GROUP_LABEL = {
   working: "Working",
 } satisfies Record<AgentStatus, string>;
 
-const STATUS_WORD = {
-  ...GROUP_LABEL,
-  blocked: "Waiting",
-} satisfies Record<AgentStatus, string>;
-
 const EVERY_AGENT = hrefOf({ kind: "agents", machine: null });
 
 interface MachineFilterProps {
@@ -67,25 +62,18 @@ const Row = ({ agent }: { agent: FleetAgent }) => {
   const { machine, name, session, status } = agent;
 
   return (
-    <li className="side:grid-cols-[0.5rem_6rem_minmax(0,11rem)_minmax(0,1fr)_auto] grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2">
+    <li className="side:grid-cols-[0.5rem_minmax(0,14rem)_minmax(0,1fr)_auto] grid grid-cols-[0.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 px-4 py-2">
       <span className="col-start-1 row-start-1 flex">
         <AgentMark status={status} />
       </span>
-      <span
-        className={`text-nav side:col-start-2 col-start-3 row-start-1 whitespace-nowrap ${status === "blocked" || status === "failed" ? "text-ink" : "text-soft"}`}
-      >
-        {STATUS_WORD[status]}
-      </span>
-      <span className="side:col-start-3 col-start-2 row-start-1 min-w-0 truncate">
-        {name}
-      </span>
-      <span className="text-nav text-soft side:contents col-span-2 col-start-2 row-start-2 flex min-w-0 flex-wrap gap-x-1.5">
+      <span className="col-start-2 row-start-1 min-w-0 truncate">{name}</span>{" "}
+      <span className="text-nav text-soft side:contents col-start-2 row-start-2 flex min-w-0 flex-wrap gap-x-1.5">
         <span
-          className={`side:col-start-4 side:row-start-1 min-w-0 truncate ${session.label === null ? "text-muted" : ""}`}
+          className={`side:col-start-3 side:row-start-1 min-w-0 truncate ${session.label === null ? "text-muted" : ""}`}
         >
           {session.label ?? "A session with no name"}
-        </span>
-        <span className="side:col-start-5 side:row-start-1 side:text-right whitespace-nowrap">
+        </span>{" "}
+        <span className="side:col-start-4 side:row-start-1 side:text-right whitespace-nowrap">
           <span className="text-muted">in Rex on </span>
           <a
             className="hover:text-ink motion-safe:transition-[color] motion-safe:duration-150 motion-safe:ease-out"
@@ -117,7 +105,10 @@ const Group = ({ agents, status }: GroupProps) => {
         id={heading}
       >
         {GROUP_LABEL[status]}
-        <span className="text-muted tabular-nums">{agents.length}</span>
+        <span className="text-muted tabular-nums">
+          <span className="sr-only">, </span>
+          {agents.length}
+        </span>
       </h2>
       {agents.length === 0 ? (
         <p className="text-nav text-muted px-4 pt-1 pb-3">
