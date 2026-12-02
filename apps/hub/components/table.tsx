@@ -92,7 +92,12 @@ const CELLS = {
           label="State over the last 24 hours"
           readouts={readouts}
         >
-          {(shown) => <MiniStrip bars={row.strip} shown={shown} />}
+          {(shown) => (
+            <MiniStrip
+              bars={row.strip}
+              shown={shown === null ? null : Math.floor(shown / 2)}
+            />
+          )}
         </ChartPeek>
         <span className="sr-only">{`${row.uptime}%`}</span>
       </>
