@@ -87,7 +87,7 @@ export const Segments = ({
     {segments.map(({ count, current, href, key, label: text }) => (
       <a
         aria-current={current ? "true" : undefined}
-        className="text-soft hover:text-ink aria-[current=true]:bg-surface aria-[current=true]:text-ink press inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 whitespace-nowrap transition-[color] duration-150 ease-out aria-[current=true]:shadow-(--shadow-search) pointer-coarse:py-2.5"
+        className="text-soft hover:text-ink aria-[current=true]:bg-surface aria-[current=true]:text-ink press inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 whitespace-nowrap transition-[color] duration-150 ease-out aria-[current=true]:shadow-(--shadow-search) pointer-coarse:min-h-11"
         href={href}
         key={key}
       >
