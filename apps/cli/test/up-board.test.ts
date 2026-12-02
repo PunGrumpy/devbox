@@ -60,6 +60,17 @@ const restarts = (m: FakeMachine, from = 0) =>
         argv.join(" ") === "systemctl --user restart devbox-board.service"
     );
 
+const refusedForPort = (r: { code: number; err: string }) => {
+  expect(r.code).toBe(0);
+  expect(r.err).toContain(
+    "Board is not set up. The next devbox up tries again"
+  );
+  expect(r.err).toContain(
+    "another program answers on 127.0.0.1:4100, where Board listens, so devbox did not start devbox-board.service"
+  );
+  expect(r.err).not.toContain("started Board");
+};
+
 const SKILL_ADD =
   "npx -y skills add vercel/board --skill board --global --yes --copy --agent";
 
@@ -414,6 +425,43 @@ describe("Board", () => {
     const again = await up(m, []);
     expect(again.code).toBe(0);
     expect(existsSync(vb(m))).toBe(true);
+  });
+
+  test("another program on port 4100 is a failed check, Board is not started, each run tries again, and once the port is free a run starts it and the next changes nothing", async () => {
+    const m = makeMachine({ userBus: true, boardPortHeld: true });
+
+    refusedForPort(await up(m, ["--apps", "board"]));
+    const from = m.calls.length;
+    refusedForPort(await up(m, []));
+    expect(restarts(m)).toEqual([]);
+    expect(
+      m.calls
+        .slice(from)
+        .filter((argv) => argv.join(" ").includes("is-active devbox-board"))
+    ).not.toEqual([]);
+
+    m.boardPortHeld = false;
+    const freed = await up(m, []);
+    expect(freed.err).toContain("started Board as devbox-board.service");
+    const settled = await up(m, []);
+    expect(settled.err).toContain("No changes.");
+  });
+
+  test("a board that exits right after it starts is a failed check that names its log, not a start, and the next run tries again", async () => {
+    const m = makeMachine({ userBus: true, boardStays: false });
+    const r = await up(m, ["--apps", "board"]);
+    expect(r.code).toBe(0);
+    expect(restarts(m)).toHaveLength(1);
+    expect(r.err).toContain(
+      "Board did not stay up: devbox-board.service is inactive right after it started, most often because another program holds port 4100: its log is in `journalctl --user -u devbox-board.service`"
+    );
+    expect(r.err).not.toContain("started Board");
+
+    m.boardStays = true;
+    const again = await up(m, []);
+    expect(again.err).toContain("started Board as devbox-board.service");
+    const settled = await up(m, []);
+    expect(settled.err).toContain("No changes.");
   });
 
   test("a stopped board is started again", async () => {

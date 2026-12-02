@@ -34,6 +34,12 @@ const NODE_AT_LEAST = { major: 22, minor: 18 } as const;
 
 const FIVE_MINUTES = 300_000;
 
+const LOOPBACK = "127.0.0.1";
+
+const SETTLE_ROUNDS = 20;
+
+const SETTLE_EVERY = "500 millis";
+
 const PLAIN_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 
 /** `vb` alone, because `vb` on npm is an unrelated package and one on PATH may be it. */
@@ -173,6 +179,123 @@ export const planBoard = (
     });
   });
 
+const must = (argv: readonly string[], options?: RunOptions) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const ran = yield* host.run(argv, options);
+
+    if (ran.code !== 0) {
+      return yield* new AppFailed({
+        id: "board",
+        message: `${argv.join(" ")} exited with ${ran.code}`,
+        hint: ran.stderr.trim() || undefined,
+      });
+    }
+
+    return ran;
+  });
+
+const tooOld = (found: Option.Option<string>, tools: readonly ToolId[]) =>
+  new AppFailed({
+    id: "board",
+    message: `Board needs Node.js ${NODE_AT_LEAST.major}.${NODE_AT_LEAST.minor} or later, and ${Option.match(
+      found,
+      {
+        onNone: () => "there is no node on PATH",
+        onSome: (version) => `node is ${version}`,
+      }
+    )}`,
+    hint: tools.includes("node")
+      ? "the node tool is chosen, and mise had not installed it when this run began. Run devbox up again"
+      : `add the node tool: devbox up --tools ${normalizeTools([...tools, "node"]).join(",")}`,
+  });
+
+const stayedUp = (scope: BoardScope, log: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    for (let round = 0; round < SETTLE_ROUNDS; round += 1) {
+      const ran = yield* host.run(systemctl(scope, ["is-active", BOARD_UNIT]));
+      const state = ran.stdout.trim();
+
+      if (state !== "active") {
+        return yield* new AppFailed({
+          id: "board",
+          message: `Board did not stay up: ${BOARD_UNIT} is ${state || "stopped"} right after it started, most often because another program holds port ${BOARD_PORT}`,
+          hint: `its log is in \`${log}\``,
+        });
+      }
+
+      if (yield* host.answers(BOARD_PORT, LOOPBACK)) {
+        return;
+      }
+
+      yield* Effect.sleep(SETTLE_EVERY);
+    }
+
+    return yield* new AppFailed({
+      id: "board",
+      message: `Board started but does not answer on ${LOOPBACK}:${BOARD_PORT}`,
+      hint: `its log is in \`${log}\``,
+    });
+  });
+
+const keepRunning = (
+  scope: BoardScope,
+  at: { readonly home: string; readonly data: string },
+  updated: boolean
+) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const unitAt = boardUnitPath(scope, at.home, host.etc);
+    const content = boardUnitFile(scope, at.data, host.user);
+    const current = yield* fs.readFileString(unitAt).pipe(Effect.option);
+    const wrote = !Option.contains(current, content);
+
+    if (wrote && scope === "system") {
+      yield* must(["sudo", "-n", "tee", unitAt], { stdin: content });
+    } else if (wrote) {
+      yield* fs.makeDirectory(path.dirname(unitAt), { recursive: true });
+      yield* fs.writeFileString(unitAt, content);
+    }
+
+    const [active, enabled] = yield* Effect.all([
+      host.run(systemctl(scope, ["is-active", BOARD_UNIT])),
+      host.run(systemctl(scope, ["is-enabled", BOARD_UNIT])),
+    ]);
+
+    const isActive = active.stdout.trim() === "active";
+
+    if (!wrote && !updated && isActive && enabled.stdout.trim() === "enabled") {
+      return 0;
+    }
+
+    yield* must(systemctl(scope, ["daemon-reload"]));
+    yield* must(systemctl(scope, ["enable", BOARD_UNIT]));
+
+    if (!isActive && (yield* host.answers(BOARD_PORT, LOOPBACK))) {
+      return yield* new AppFailed({
+        id: "board",
+        message: `another program answers on ${LOOPBACK}:${BOARD_PORT}, where Board listens, so devbox did not start ${BOARD_UNIT}`,
+        hint: `stop it and run devbox up again. \`ss -ltnp 'sport = :${BOARD_PORT}'\` names it`,
+      });
+    }
+
+    yield* must(systemctl(scope, ["restart", BOARD_UNIT]));
+    yield* stayedUp(
+      scope,
+      `journalctl ${scope === "user" ? "--user " : ""}-u ${BOARD_UNIT}`
+    );
+    yield* out.check(
+      true,
+      `started Board as ${BOARD_UNIT}, for this machine's agents at ${BOARD_URL}`
+    );
+
+    return 1;
+  });
+
 interface At {
   readonly home: string;
   readonly data: string;
@@ -194,38 +317,12 @@ export const ensureBoard = (at: At) =>
     const out = yield* Output;
     const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
 
-    const must = (argv: readonly string[], options?: RunOptions) =>
-      Effect.flatMap(host.run(argv, options), (r) =>
-        r.code === 0
-          ? Effect.succeed(r)
-          : Effect.fail(
-              new AppFailed({
-                id: "board",
-                message: `${argv.join(" ")} exited with ${r.code}`,
-                hint: r.stderr.trim() || undefined,
-              })
-            )
-      );
-
     if (at.board._tag === "Off") {
       return 0;
     }
 
     if (at.board._tag === "OldNode") {
-      const tools = normalizeTools([...at.tools, "node"]).join(",");
-
-      const found = Option.match(at.board.found, {
-        onNone: () => "there is no node on PATH",
-        onSome: (version) => `node is ${version}`,
-      });
-
-      return yield* new AppFailed({
-        id: "board",
-        message: `Board needs Node.js ${NODE_AT_LEAST.major}.${NODE_AT_LEAST.minor} or later, and ${found}`,
-        hint: at.tools.includes("node")
-          ? "the node tool is chosen, and mise had not installed it when this run began. Run devbox up again"
-          : `add the node tool: devbox up --tools ${tools}`,
-      });
+      return yield* tooOld(at.board.found, at.tools);
     }
 
     const installed = yield* fs
@@ -326,39 +423,7 @@ export const ensureBoard = (at: At) =>
       return changes;
     }
 
-    const { scope } = at.board;
-    const unitAt = boardUnitPath(scope, at.home, host.etc);
-    const content = boardUnitFile(scope, at.data, host.user);
-    const current = yield* fs.readFileString(unitAt).pipe(Effect.option);
-    const wrote = !Option.contains(current, content);
-
-    if (wrote && scope === "system") {
-      yield* must(["sudo", "-n", "tee", unitAt], { stdin: content });
-    } else if (wrote) {
-      yield* fs.makeDirectory(path.dirname(unitAt), { recursive: true });
-      yield* fs.writeFileString(unitAt, content);
-    }
-
-    const [active, enabled] = yield* Effect.all([
-      host.run(systemctl(scope, ["is-active", BOARD_UNIT])),
-      host.run(systemctl(scope, ["is-enabled", BOARD_UNIT])),
-    ]);
-
-    const running =
-      active.stdout.trim() === "active" && enabled.stdout.trim() === "enabled";
-
-    if (wrote || updated || !running) {
-      yield* must(systemctl(scope, ["daemon-reload"]));
-      yield* must(systemctl(scope, ["enable", BOARD_UNIT]));
-      yield* must(systemctl(scope, ["restart", BOARD_UNIT]));
-      changes += 1;
-      yield* out.check(
-        true,
-        `started Board as ${BOARD_UNIT}, for this machine's agents at ${BOARD_URL}`
-      );
-    }
-
-    return changes;
+    return changes + (yield* keepRunning(at.board.scope, at, updated));
   }).pipe(
     Effect.catchTag("PlatformError", (error) =>
       Effect.fail(new AppFailed({ id: "board", message: error.message }))

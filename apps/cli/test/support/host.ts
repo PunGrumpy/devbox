@@ -15,6 +15,7 @@ import { Effect, Option, Predicate, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
 import { AGENTS } from "../../src/machine/agent-list.ts";
+import { BOARD_PORT } from "../../src/machine/board.ts";
 import type { Host, Proc, Ran } from "../../src/machine/host.ts";
 import type {
   Answer,
@@ -124,6 +125,10 @@ export interface FakeMachine {
   node: string | null;
   /** The version `npm view @vercel/board version` answers, or null when npm does not answer. */
   boardLatest: string | null;
+  /** Whether `vb serve` stays up once systemctl starts it. */
+  boardStays: boolean;
+  /** Another program answers on Board's port, so `vb serve` exits as soon as it starts. */
+  boardPortHeld: boolean;
   respond: (argv: readonly string[]) => Ran | undefined;
   nextPid: number;
   host: Host["Service"];
@@ -385,7 +390,10 @@ const systemctl: Tool = (m, args) => {
   }
 
   if (verb === "restart") {
-    m.units.set(key, { ...state, active: true });
+    const exits =
+      unit === "devbox-board.service" && (!m.boardStays || m.boardPortHeld);
+
+    m.units.set(key, { ...state, active: !exits });
 
     return ok();
   }
@@ -874,6 +882,8 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     orcaTampered: false,
     node: "v24.11.1",
     boardLatest: "0.57.0",
+    boardStays: true,
+    boardPortHeld: false,
     respond: constUndefined,
     nextPid: 4000,
     ...overrides,
@@ -958,6 +968,17 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     answers: (port, address) =>
       Effect.sync(() => {
         machine.probes.push({ address, port });
+
+        if (port === BOARD_PORT) {
+          return (
+            machine.boardPortHeld ||
+            ["user", "system"].some(
+              (scope) =>
+                machine.units.get(`${scope}:devbox-board.service`)?.active ===
+                true
+            )
+          );
+        }
 
         return (
           machine.processes.some((p) => p.argv.includes("serve")) ||
