@@ -1,4 +1,5 @@
-import { CheckIcon } from "@/components/icons";
+import { CheckIcon, CrossIcon } from "@/components/icons";
+import type { AgentStatus } from "@/lib/agents";
 import type { Severity } from "@/lib/attention";
 
 const MARK = {
@@ -38,6 +39,41 @@ export const RunMark = ({ status }: { status: string }) => {
     <span
       aria-hidden="true"
       className={`inline-block shrink-0 rounded-full ${status === "running" ? "border-accent size-2 border-[1.5px] border-t-transparent motion-safe:animate-spin" : "bg-rule size-1.5"}`}
+    />
+  );
+};
+
+const AGENT_MARK = {
+  done: "m-px size-1.5 rounded-full bg-severity-info",
+  idle: "size-2 rounded-full shadow-[inset_0_0_0_1.5px_var(--severity-info)]",
+  unknown: "my-[3px] h-0.5 w-2 rounded-full bg-severity-info",
+  working: "size-2 rounded-[2px] bg-severity-info",
+} satisfies Record<Exclude<AgentStatus, "blocked" | "failed">, string>;
+
+/**
+ * How an agent is doing, by its look alone. Waiting for you is the solid red dot of a severity
+ * that needs the person now, as the sidebar counts it; failed is a red cross; working is a grey
+ * square, done a small grey dot, idle a grey ring, and a status the page cannot read a dash. Say
+ * the status in words beside it.
+ */
+export const AgentMark = ({ status }: { status: AgentStatus }) => {
+  if (status === "blocked") {
+    return <SeverityMark severity="urgent" />;
+  }
+
+  if (status === "failed") {
+    return (
+      <CrossIcon
+        className="text-destructive size-2.5 shrink-0"
+        strokeWidth={3}
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block shrink-0 ${AGENT_MARK[status]}`}
     />
   );
 };

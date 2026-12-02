@@ -58,16 +58,22 @@ const PAGES = [
     to: { kind: "machines", state: null },
   },
   {
+    excerpt: "Which coding agents run where, and which one waits for you.",
+    keywords: ["waiting", "blocked", "sessions", "rex", "working"],
+    title: "Agents",
+    to: { kind: "agents", machine: null },
+  },
+  {
     excerpt: "The newest runs each machine reports, by day.",
     keywords: ["runs", "log", "history", "failed", "running"],
     title: "Activity",
     to: { kind: "activity", machine: null, status: "all" },
   },
   {
-    excerpt: "The machine list as JSON, for agents.",
-    keywords: ["json", "api"],
-    title: "For agents",
-    to: { kind: "agents" },
+    excerpt: "The machine list as JSON, for agents and scripts.",
+    keywords: ["json", "scripts"],
+    title: "API",
+    to: { kind: "api" },
   },
   {
     excerpt: "The Cloudflare account that publishes machines.",

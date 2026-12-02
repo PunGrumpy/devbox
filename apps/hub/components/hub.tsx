@@ -10,12 +10,13 @@ import {
 
 import { FleetActivity } from "@/components/activity";
 import { AddMachine } from "@/components/add-machine";
+import { FleetAgents } from "@/components/agents";
 import { HubLogo } from "@/components/icons";
 import { LoginGate } from "@/components/login";
 import { MachineView } from "@/components/machine-view";
 import type { Day } from "@/components/machines";
 import { Menu } from "@/components/menu";
-import { Agents, MachineList, Overview, Refresh } from "@/components/pages";
+import { Api, MachineList, Overview, Refresh } from "@/components/pages";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
 import { attention, worstOf } from "@/lib/attention";
@@ -126,7 +127,11 @@ const crumbOf = (route: Route, viewing: string | null) => {
     }
 
     case "agents": {
-      return { page: "For agents", section: "Hub", to: null };
+      return { page: "Agents", section: "Machines", to: null };
+    }
+
+    case "api": {
+      return { page: "API", section: "Hub", to: null };
     }
 
     case "settings": {
@@ -301,7 +306,11 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
     }
 
     if (route.kind === "agents") {
-      return <Agents />;
+      return <FleetAgents machine={route.machine} machines={machines} />;
+    }
+
+    if (route.kind === "api") {
+      return <Api />;
     }
 
     if (route.kind === "settings") {

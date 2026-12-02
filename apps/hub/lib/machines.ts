@@ -58,6 +58,7 @@ const PROGRAM_STATES = [
 
 const programSchema = z.object({
   app: z.string().nullable().catch(null),
+  block: z.string().optional().catch(undefined),
   name: z.string(),
   status: z.enum(PROGRAM_STATES).nullable().catch(null),
 });

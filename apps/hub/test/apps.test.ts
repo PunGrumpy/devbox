@@ -103,7 +103,7 @@ describe("appsOf", () => {
     expect(appsOf({ ...base, rex: rex({ address: null }) })[0]?.url).toBeNull();
   });
 
-  test("names each program that waits for you or failed, by its app or its file name", () => {
+  test("names each program that waits for you or failed, by its agent's name or its file name", () => {
     const [app] = appsOf({
       ...base,
       rex: rex({
@@ -127,9 +127,9 @@ describe("appsOf", () => {
     });
 
     expect(app?.attention.map(({ sentence }) => sentence)).toEqual([
-      "claude in api is waiting for you",
+      "Claude Code in api is waiting for you",
       "deploy in api failed",
-      "codex is waiting for you",
+      "Codex is waiting for you",
     ]);
   });
 });
@@ -160,7 +160,7 @@ describe("Rex programs that need you", () => {
     });
 
     expect(app?.attention.map(({ sentence }) => sentence)).toEqual([
-      "claude in api is waiting for you, 12 times",
+      "Claude Code in api is waiting for you, 12 times",
       "deploy in api failed",
     ]);
   });
@@ -180,7 +180,7 @@ describe("Rex programs that need you", () => {
     const { more, shown } = attentionShown(app?.attention ?? []);
 
     expect(shown).toHaveLength(5);
-    expect(shown[0]?.sentence).toBe("claude in tab-0 is waiting for you");
+    expect(shown[0]?.sentence).toBe("Claude Code in tab-0 is waiting for you");
     expect(more).toBe(3);
   });
 });

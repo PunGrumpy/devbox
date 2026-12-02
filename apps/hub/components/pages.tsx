@@ -286,12 +286,12 @@ const FALLBACK_ORIGIN = "http://127.0.0.1:3780";
 const getOrigin = () => window.location.origin;
 const getServerOrigin = () => FALLBACK_ORIGIN;
 
-export const Agents = () => {
+export const Api = () => {
   const origin = useSyncExternalStore(subscribe, getOrigin, getServerOrigin);
 
   return (
     <>
-      <PageHead title="For agents" />
+      <PageHead title="API" />
       <div className="max-w-(--measure)">
         <p className="text-soft">
           The same list is available as JSON. An agent reads it before it picks

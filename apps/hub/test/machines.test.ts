@@ -437,6 +437,7 @@ describe("snapshotSchema", () => {
     ]);
     expect(parsed?.rex?.sessions[0]?.programs[0]).toEqual({
       app: "claude",
+      block: "b1",
       name: "claude",
       status: "blocked",
     });

@@ -118,7 +118,9 @@ describe("route", () => {
       { kind: "machines", state: null },
       { kind: "machines", state: "t3" },
       { kind: "machines", state: "offline" },
-      { kind: "agents" },
+      { kind: "agents", machine: null },
+      { kind: "agents", machine: "edge-7" },
+      { kind: "api" },
       { kind: "settings" },
       { kind: "activity", machine: null, status: "all" },
     ] as const) {
@@ -130,9 +132,48 @@ describe("route", () => {
     expect(hrefOf({ kind: "overview" })).toBe("#/");
   });
 
-  test("the old section anchors open their pages", () => {
-    expect(parseRoute("#agents")).toEqual({ kind: "agents" });
+  test("the old section anchor opens its page", () => {
     expect(parseRoute("#settings")).toEqual({ kind: "settings" });
+  });
+
+  test("the API page for programs lives at its own address", () => {
+    expect(hrefOf({ kind: "api" })).toBe("#/api");
+    expect(parseRoute("#api")).toEqual({ kind: "api" });
+  });
+
+  test("the old address of the API page now opens the Agents page", () => {
+    for (const hash of ["#/agents", "#agents", "#/agents?"]) {
+      expect(parseRoute(hash)).toEqual({ kind: "agents", machine: null });
+    }
+  });
+
+  test("the Agents page keeps its machine in the address, whatever the name holds", () => {
+    for (const machine of [
+      "edge 7 #2",
+      "lab/edge-7",
+      "a&machine=b",
+      "édge?x=1",
+    ]) {
+      const route = { kind: "agents", machine } as const;
+
+      expect(parseRoute(hrefOf(route))).toEqual(route);
+    }
+
+    expect(hrefOf({ kind: "agents", machine: "edge-7" })).toBe(
+      "#/agents?machine=edge-7"
+    );
+  });
+
+  test("an empty or missing machine on the Agents page shows every machine", () => {
+    for (const hash of [
+      "#/agents?machine=",
+      "#/agents?machine",
+      "#/agents?status=failed",
+    ]) {
+      expect(parseRoute(hash)).toEqual({ kind: "agents", machine: null });
+    }
+
+    expect(parseRoute("#/agents?machine=%E0%A4%A").kind).toBe("agents");
   });
 
   test("a state the hub does not know lists every machine", () => {
