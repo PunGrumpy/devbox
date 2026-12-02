@@ -45,6 +45,7 @@ import {
   plan,
   profilePath,
   ServeState,
+  serveRevisionPath,
   SPOKE_UNIT,
   Supervisor,
   T3_UNIT,
@@ -225,7 +226,7 @@ const gather = (
           unitPath(scope, ctx, SPOKE_UNIT),
           unitPath(scope, ctx, TUNNEL_UNIT),
         ],
-        Detached: () => [],
+        Detached: () => [serveRevisionPath(config.data)],
       }),
       ...T3Runner.$match(runner, {
         Devbox: () => [],
@@ -410,6 +411,15 @@ const gather = (
       path.resolve(path.dirname(file), "../../..")
     );
 
+    const revision = yield* Option.match(checkout, {
+      onNone: () => Effect.succeed(Option.none<string>()),
+      onSome: (dir) =>
+        Effect.map(
+          sourceTree(dir, CLI_DIR),
+          Option.flatMap(Schema.decodeUnknownOption(GitTree))
+        ),
+    });
+
     const running = (unit: string) =>
       Supervisor.$match(supervisor, {
         Systemd: ({ scope }) => unitRunning(scope, unit),
@@ -422,7 +432,7 @@ const gather = (
       onNone: () => Effect.succeed(false),
       onSome: (dir) =>
         Effect.map(
-          Effect.all([read(hubStamp(dir)), hubSourceTree(dir)]),
+          Effect.all([read(hubStamp(dir)), sourceTree(dir, HUB_DIR)]),
           ([stamp, tree]) =>
             Option.isSome(stamp) &&
             (Option.isNone(tree) || stamp.value.trim() === tree.value)
@@ -461,6 +471,7 @@ const gather = (
     );
 
     return {
+      revision,
       board,
       sudo,
       files,
@@ -481,12 +492,17 @@ const gather = (
     } satisfies Facts;
   });
 
-const HUB_DIR = path.join("apps", "hub");
+const HUB_DIR = "apps/hub";
+const CLI_DIR = "apps/cli";
+
+const GitTree = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[0-9a-f]{40,64}$/u))
+);
 
 const hubStamp = (checkout: string) =>
   path.join(checkout, HUB_DIR, "out", ".built");
 
-const hubSourceTree = (checkout: string) =>
+const sourceTree = (checkout: string, dir: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
@@ -495,7 +511,7 @@ const hubSourceTree = (checkout: string) =>
       "-C",
       checkout,
       "rev-parse",
-      "HEAD:apps/hub",
+      `HEAD:${dir}`,
     ]);
 
     return tree.code === 0
@@ -524,6 +540,7 @@ const describe = (change: Change) =>
     RemoveHub: () => `removed ${HUB_UNIT}, because --hub is off`,
     EnableSpoke: ({ address }) => `enabled ${SPOKE_UNIT} on ${address}`,
     RemoveSpoke: () => `removed ${SPOKE_UNIT}, because --spoke is off`,
+    Restart: ({ unit, why }) => `restarted ${unit}, because ${why}`,
     InstallCloudflared: ({ path: file }) =>
       `installed cloudflared at ${file} with mise`,
     EnableTunnel: () => `enabled ${TUNNEL_UNIT}`,
@@ -794,6 +811,7 @@ const apply = (
       EnableSpoke: () => enable(SPOKE_UNIT),
       RemoveSpoke: ({ path: file, privileged }) =>
         remove(SPOKE_UNIT, file, privileged),
+      Restart: ({ unit }) => enable(unit),
       InstallCloudflared: ({ path: file }) =>
         Effect.gen(function* () {
           const env = processEnv(
@@ -845,7 +863,7 @@ const apply = (
             }
           }
 
-          const tree = yield* hubSourceTree(checkout);
+          const tree = yield* sourceTree(checkout, HUB_DIR);
           yield* fs
             .writeFileString(
               hubStamp(checkout),

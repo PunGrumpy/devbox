@@ -89,6 +89,8 @@ export type BackupFact = Data.TaggedEnum<{
 export const BackupFact = Data.taggedEnum<BackupFact>();
 
 export interface Facts {
+  /** The git tree of `apps/cli` in the checkout this devbox runs from, or none where git cannot say. */
+  readonly revision: Option.Option<string>;
   readonly board: BoardPlan;
   readonly sudo: boolean;
   readonly files: ReadonlyMap<string, Option.Option<string>>;
@@ -149,6 +151,8 @@ export type Change = Data.TaggedEnum<{
   EnableHub: { readonly address: string };
   RemoveHub: { readonly path: string; readonly privileged: boolean };
   EnableSpoke: { readonly address: string };
+  /** A running unit of devbox's own whose file changed only in the code it runs. */
+  Restart: { readonly unit: string; readonly why: string };
   RemoveSpoke: { readonly path: string; readonly privileged: boolean };
   InstallCloudflared: { readonly path: string };
   EnableTunnel: {};
@@ -235,6 +239,32 @@ const pathLine = (config: MachineConfig) => {
   return `Environment=${systemdQuote(assignment)}`;
 };
 
+/**
+ * Each unit that runs devbox's own code carries the revision of that code, so new code changes the
+ * unit and the unit restarts. T3's units and cloudflared's carry none: they run no devbox code.
+ */
+export const REVISION = "DEVBOX_REVISION";
+
+const REVISION_LINE = `Environment=${REVISION}=`;
+
+const revisionLines = (revision: Option.Option<string>) =>
+  Option.match(revision, {
+    onNone: () => [],
+    onSome: (tree) => [`${REVISION_LINE}${tree}`],
+  });
+
+const revisionIn = (unit: string) =>
+  Option.fromUndefinedOr(
+    unit
+      .split("\n")
+      .find((line) => line.startsWith(REVISION_LINE))
+      ?.slice(REVISION_LINE.length)
+  );
+
+/** Where `devbox up` notes the revision a detached `devbox serve` started on, as a unit does in itself. */
+export const serveRevisionPath = (data: string) =>
+  path.join(pathsOf(data).logs, "serve.revision");
+
 const EFFECT_INTERRUPT_EXIT = 130;
 const CLEAN_STOP = `SuccessExitStatus=${EFFECT_INTERRUPT_EXIT}`;
 
@@ -242,7 +272,8 @@ export const unitFile = (
   scope: "system" | "user",
   config: MachineConfig,
   ctx: Context,
-  appEnv: Readonly<Record<string, string>>
+  appEnv: Readonly<Record<string, string>>,
+  revision: Option.Option<string>
 ) =>
   [
     "[Unit]",
@@ -254,6 +285,7 @@ export const unitFile = (
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
     ...unitEnvironment(appEnv),
+    ...revisionLines(revision),
     `ExecStart=${[...ctx.self, ...serveArgs(config)].map(systemdQuote).join(" ")}`,
     CLEAN_STOP,
     "Restart=always",
@@ -342,7 +374,8 @@ export const hubArgs = (config: MachineConfig) => [
 export const hubUnitFile = (
   scope: "system" | "user",
   config: MachineConfig,
-  ctx: Context
+  ctx: Context,
+  revision: Option.Option<string>
 ) =>
   [
     "[Unit]",
@@ -354,6 +387,7 @@ export const hubUnitFile = (
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
     `EnvironmentFile=-${hubEnvPath(ctx.home)}`,
+    ...revisionLines(revision),
     `ExecStart=${[...ctx.self, ...hubArgs(config)].map(systemdQuote).join(" ")}`,
     CLEAN_STOP,
     "Restart=always",
@@ -388,7 +422,8 @@ export const spokeArgs = (config: MachineConfig) => [
 export const spokeUnitFile = (
   scope: "system" | "user",
   config: MachineConfig,
-  ctx: Context
+  ctx: Context,
+  revision: Option.Option<string>
 ) =>
   [
     "[Unit]",
@@ -399,6 +434,7 @@ export const spokeUnitFile = (
     "[Service]",
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
+    ...revisionLines(revision),
     `ExecStart=${[...ctx.self, ...spokeArgs(config)].map(systemdQuote).join(" ")}`,
     "KillMode=process",
     CLEAN_STOP,
@@ -492,6 +528,8 @@ export const persistLinks = (
 const sameValues = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
+const UPDATED = "devbox was updated";
+
 export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   const changes: Change[] = [];
   const skips: Skip[] = [];
@@ -518,6 +556,24 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     changes.push(Change.Write({ path: file, content, privileged, mode }));
 
     return true;
+  };
+
+  const writeDevboxUnit = (
+    file: string,
+    render: (revision: Option.Option<string>) => string,
+    privileged: boolean
+  ) => {
+    const before = current(file);
+
+    if (!write(file, render(facts.revision), privileged)) {
+      return Option.none<string>();
+    }
+
+    return Option.some(
+      Option.exists(before, (text) => render(revisionIn(text)) === text)
+        ? UPDATED
+        : "the unit changed"
+    );
   };
 
   for (const link of persistLinks(config, ctx, facts)) {
@@ -590,12 +646,20 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     Devbox: ({ supervisor }) =>
       Supervisor.$match(supervisor, {
         Systemd: ({ scope }) =>
-          write(
+          writeDevboxUnit(
             unitPath(scope, ctx),
-            unitFile(scope, config, ctx, appEnv),
+            (revision) => unitFile(scope, config, ctx, appEnv, revision),
             scope === "system"
           ),
-        Detached: () => false,
+        Detached: () =>
+          Option.isSome(facts.revision) &&
+          write(
+            serveRevisionPath(config.data),
+            `${facts.revision.value}\n`,
+            false
+          )
+            ? Option.some(UPDATED)
+            : Option.none<string>(),
       }),
     T3Service: ({ sandbox }) => {
       const old = unitPath("user", ctx);
@@ -604,7 +668,9 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         changes.push(Change.RemoveServe({ path: old }));
       }
 
-      return write(dropInPath(ctx), dropInFile(config, sandbox, appEnv), false);
+      return write(dropInPath(ctx), dropInFile(config, sandbox, appEnv), false)
+        ? Option.some("the unit changed")
+        : Option.none<string>();
     },
   });
 
@@ -685,8 +751,8 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
   const why = ServeState.$match(facts.serve, {
     Running: () => {
-      if (unitChanged) {
-        return "the unit changed";
+      if (Option.isSome(unitChanged)) {
+        return unitChanged.value;
       }
 
       if (t3Changed) {
@@ -731,13 +797,15 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         return;
       }
 
-      const wrote = write(
+      const rewrote = writeDevboxUnit(
         unitAt,
-        hubUnitFile(scope, config, ctx),
+        (revision) => hubUnitFile(scope, config, ctx, revision),
         scope === "system"
       );
 
-      if (wrote || !facts.hub.running) {
+      if (facts.hub.running && Option.contains(rewrote, UPDATED)) {
+        changes.push(Change.Restart({ unit: HUB_UNIT, why: UPDATED }));
+      } else if (Option.isSome(rewrote) || !facts.hub.running) {
         changes.push(
           Change.EnableHub({ address: `${hubHost(config)}:${HUB_PORT}` })
         );
@@ -778,13 +846,15 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         return;
       }
 
-      const wrote = write(
+      const rewrote = writeDevboxUnit(
         unitAt,
-        spokeUnitFile(scope, config, ctx),
+        (revision) => spokeUnitFile(scope, config, ctx, revision),
         scope === "system"
       );
 
-      if (wrote || !facts.spoke.running) {
+      if (facts.spoke.running && Option.contains(rewrote, UPDATED)) {
+        changes.push(Change.Restart({ unit: SPOKE_UNIT, why: UPDATED }));
+      } else if (Option.isSome(rewrote) || !facts.spoke.running) {
         changes.push(
           Change.EnableSpoke({ address: `${hubHost(config)}:${SPOKE_PORT}` })
         );
