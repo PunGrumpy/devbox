@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MachineView } from "@/components/machine-view";
+import { MachineTop, MachineView } from "@/components/machine-view";
 import { attention } from "@/lib/attention";
 import { latencyBands } from "@/lib/latency";
 import type { Cloudflare, Machine, Run, Snapshot } from "@/lib/machines";
@@ -142,6 +142,54 @@ const buttonsOf = (html: string) =>
 
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 
+const top = (m: Machine, stuck: boolean) =>
+  renderToStaticMarkup(
+    <MachineTop
+      cloudflare={null}
+      idBase="m"
+      latest={LATEST}
+      machine={m}
+      now={NOW}
+      stuck={stuck}
+      tab="overview"
+    />
+  );
+
+const reachableLinks = (html: string) => {
+  const links: string[] = [];
+  const open: { inert: boolean; link: number | null }[] = [];
+
+  new HTMLRewriter()
+    .on("*", {
+      element: (element) => {
+        const inert =
+          element.hasAttribute("inert") || open.at(-1)?.inert === true;
+
+        const link =
+          element.tagName === "a" && !inert ? links.push("") - 1 : null;
+
+        if (element.canHaveContent) {
+          open.push({ inert, link });
+          element.onEndTag(() => {
+            open.pop();
+          });
+        }
+      },
+    })
+    .onDocument({
+      text: ({ text }) => {
+        for (const { link } of open) {
+          if (link !== null) {
+            links[link] += text;
+          }
+        }
+      },
+    })
+    .transform(html);
+
+  return links;
+};
+
 describe("a machine's header", () => {
   test("names the machine and says what state it is really in", () => {
     const cases = [
@@ -213,6 +261,18 @@ describe("a machine's header", () => {
         )
       )
     ).toEqual([]);
+  });
+});
+
+describe("Open T3 Code", () => {
+  test("can be reached once, whether the header shows or the bar that stands in for it", () => {
+    for (const stuck of [false, true]) {
+      expect(
+        reachableLinks(top(machine(), stuck)).filter((name) =>
+          name.startsWith("Open")
+        )
+      ).toEqual(["Open T3 Code"]);
+    }
   });
 });
 

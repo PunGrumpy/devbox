@@ -78,9 +78,21 @@ const runsSentence = ({ name, spoke }: Machine) =>
 
 type Controls = ReturnType<typeof useMachineControls>;
 
-const OpenT3 = ({ url }: { url: string | null }) =>
+const OpenT3 = ({
+  away = false,
+  url,
+}: {
+  away?: boolean;
+  url: string | null;
+}) =>
   url === null ? null : (
-    <a className={PRIMARY} href={url} rel="noreferrer" target="_blank">
+    <a
+      className={PRIMARY}
+      href={url}
+      inert={away}
+      rel="noreferrer"
+      target="_blank"
+    >
       Open T3 Code
     </a>
   );
@@ -96,7 +108,8 @@ interface HeaderProps {
   controls: Controls;
   machine: Machine;
   now: number;
-  ref: Ref<HTMLElement>;
+  ref: Ref<HTMLElement> | undefined;
+  stuck: boolean;
 }
 
 const Header = ({
@@ -105,6 +118,7 @@ const Header = ({
   machine,
   now,
   ref,
+  stuck,
 }: HeaderProps) => {
   const { action, actions } = controls;
   const url = machine.t3?.url ?? null;
@@ -126,7 +140,7 @@ const Header = ({
               state={action.state}
             />
           ))}
-          <OpenT3 url={url} />
+          <OpenT3 away={stuck} url={url} />
         </div>
       </div>
       <p className="text-nav text-soft leading-normal">
@@ -171,8 +185,12 @@ const TabMark = ({ machine, tab }: { machine: Machine; tab: MachineTab }) => {
   ) : null;
 };
 
+const shows = (element: HTMLElement | null) =>
+  element !== null && getComputedStyle(element).display !== "none";
+
 const useStuck = () => {
   const head = useRef<HTMLElement>(null);
+  const compact = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
 
   useEffect(() => {
@@ -181,7 +199,8 @@ const useStuck = () => {
         setStuck(
           entry !== undefined &&
             !entry.isIntersecting &&
-            entry.boundingClientRect.top < COMPACT_PX
+            entry.boundingClientRect.top < COMPACT_PX &&
+            shows(compact.current)
         );
       },
       { rootMargin: `-${COMPACT_PX}px 0px 0px 0px` }
@@ -196,7 +215,7 @@ const useStuck = () => {
     };
   }, []);
 
-  return { head, stuck };
+  return { compact, head, stuck };
 };
 
 const useUnderline = (tab: MachineTab) => {
@@ -341,11 +360,14 @@ const Tabs = ({ ids, machine, tab }: TabsProps) => {
 interface CompactProps {
   machine: Machine;
   now: number;
+  ref: Ref<HTMLDivElement> | undefined;
   stuck: boolean;
 }
 
-const Compact = ({ machine, now, stuck }: CompactProps) => (
+const Compact = ({ machine, now, ref, stuck }: CompactProps) => (
   <div
+    inert={!stuck}
+    ref={ref}
     className={`side:hidden bg-surface absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-14 pl-4 transition-[opacity,visibility] duration-150 ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
   >
     <span aria-hidden="true" className="flex min-w-0 items-center gap-2.5">
@@ -377,6 +399,59 @@ const TabPanel = ({ children, ids, shown }: PanelProps) => (
   </section>
 );
 
+interface MachineTopProps {
+  cloudflare: MachineDetailProps["cloudflare"];
+  compactRef?: Ref<HTMLDivElement>;
+  headRef?: Ref<HTMLElement>;
+  idBase: string;
+  latest: string | null;
+  machine: Machine;
+  now: number;
+  stuck: boolean;
+  tab: MachineTab;
+}
+
+/**
+ * The top of a machine's page: its header and tab list, and on a phone the one-line bar that
+ * stands in for the header once it has scrolled away (`stuck`). Only the copy of Open T3 Code
+ * a person can see is in the Tab order and the accessibility tree.
+ */
+export const MachineTop = ({
+  cloudflare = null,
+  compactRef,
+  headRef,
+  idBase,
+  latest,
+  machine,
+  now,
+  stuck,
+  tab,
+}: MachineTopProps) => {
+  const controls = useMachineControls(machine, latest, cloudflare);
+  const ids = idsOf(idBase);
+  const bar = useKeepPlace(ids[tab].panel);
+
+  return (
+    <div className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-surface side:border-b side:border-rule-half max-side:contents flex flex-col gap-3">
+      <Header
+        cloudflare={cloudflare}
+        controls={controls}
+        machine={machine}
+        now={now}
+        ref={headRef}
+        stuck={stuck}
+      />
+      <div
+        className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-surface max-side:border-b max-side:border-rule-half relative"
+        ref={bar}
+      >
+        <Compact machine={machine} now={now} ref={compactRef} stuck={stuck} />
+        <Tabs ids={ids} machine={machine} tab={tab} />
+      </div>
+    </div>
+  );
+};
+
 interface MachineViewProps extends MachineDetailProps {
   bands: ReturnType<typeof latencyBands>;
   items: readonly Item[];
@@ -403,30 +478,24 @@ export const MachineView = ({
   tab,
   uptime,
 }: MachineViewProps) => {
-  const controls = useMachineControls(machine, latest, cloudflare);
-  const { head, stuck } = useStuck();
-  const ids = idsOf(useId());
-  const bar = useKeepPlace(ids[tab].panel);
+  const { compact, head, stuck } = useStuck();
+  const idBase = useId();
+  const ids = idsOf(idBase);
   const p50 = latency.percentiles?.p50 ?? null;
 
   return (
     <>
-      <div className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-surface side:border-b side:border-rule-half max-side:contents flex flex-col gap-3">
-        <Header
-          cloudflare={cloudflare}
-          controls={controls}
-          machine={machine}
-          now={now}
-          ref={head}
-        />
-        <div
-          className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-surface max-side:border-b max-side:border-rule-half relative"
-          ref={bar}
-        >
-          <Compact machine={machine} now={now} stuck={stuck} />
-          <Tabs ids={ids} machine={machine} tab={tab} />
-        </div>
-      </div>
+      <MachineTop
+        cloudflare={cloudflare}
+        compactRef={compact}
+        headRef={head}
+        idBase={idBase}
+        latest={latest}
+        machine={machine}
+        now={now}
+        stuck={stuck}
+        tab={tab}
+      />
       <TabPanel ids={ids.overview} shown={tab === "overview"}>
         <MachineAttention items={items} machine={machine} now={now} />
         <p className="text-soft text-nav max-w-(--measure) leading-normal">
