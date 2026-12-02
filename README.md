@@ -34,7 +34,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--channel` | `nightly` | The npm dist-tag T3 Code installs and updates from. |
 | `--hub` | off | Also keeps [`devbox hub`](#see-your-machines) running, on `--host` when that is one address and on `127.0.0.1` otherwise. |
 | `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, memory and disk. |
-| `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
+| `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here and change the agents, apps and tools this machine has. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
 | `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a comma-separated list of `rex`, `herdr`, `orca`, `agent-browser`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. A user unit without `--public-url` is T3's own `t3code.service`. |
@@ -409,7 +409,7 @@ Without the secret, a notice goes out with none of these headers, as before. A s
 
 To keep it running, pass `--spoke` to `devbox up`. It listens where the hub does: on `--host` when that names one address, and on `127.0.0.1` otherwise. A later `devbox up` without `--spoke` removes the unit.
 
-The hub can update T3 Code on a machine whose spoke trusts it. On first start the hub makes an Ed25519 key in `~/.local/state/devbox/hub-key` and a login token in `~/.local/state/devbox/hub-token`, both readable by you alone. Neither is ever logged. On each machine, trust the hub's key:
+The hub can update T3 Code on a machine whose spoke trusts it, and [change its agents, apps and tools](#change-what-a-machine-has). On first start the hub makes an Ed25519 key in `~/.local/state/devbox/hub-key` and a login token in `~/.local/state/devbox/hub-token`, both readable by you alone. Neither is ever logged. On each machine, trust the hub's key:
 
 ```sh
 devbox up --spoke --trust="$(ssh hub-machine devbox hub key)"
@@ -422,6 +422,14 @@ The page sends `POST /api/machines/<name>/update` or `POST /api/machines/<name>/
 To update, the spoke runs `devbox up` again with the flags this machine was last set up with, which `devbox up` records in `~/.config/devbox/machine.json`. That installs the newest T3 Code and restarts it. The hub answers 202 once the spoke has taken the request.
 
 To pair, the spoke runs `devbox pair --json --label hub` on its machine and answers with the pairing link, which the hub hands to the page with `cache-control: no-store`. The link signs a device in to T3 Code on that machine for 15 minutes, so neither the hub nor the spoke logs it or keeps it.
+
+### Change what a machine has
+
+A machine's page on the hub has a **Setup** section. It ticks the agents, apps and tools the machine has, which the spoke reports as `chosen` each minute from what `devbox up` saved, or from devbox's defaults where it saved nothing. Tick others, or start from a template as in **Add a machine**, and select **Apply**. The machine sets itself up again, and the boxes follow within about a minute, once it reports the change. Dropping an agent, app or tool does not uninstall it.
+
+Only a hub the machine trusts with `--trust` can do this. A machine on an older devbox reports no `chosen`, so the page asks you to update it first, and the hub answers its request with 409 and `edge-7 runs an older devbox. Update it, then try again.`
+
+The page sends `POST /api/machines/<name>/apply` with `{"agents": ["claude"], "apps": ["herdr"], "tools": []}`. The hub admits it as it does an update, reads 1 KB of the body at most, and answers 400 for anything but those three lists, each naming only ids devbox knows. It signs `{"do": "apply", "agents": "claude", "apps": "herdr", "tools": "none"}` for the spoke, over Tailscale or over the spoke's socket on Workers, and answers 202 with `{"asked": true}` once the spoke takes it. The spoke reads each field with the parser of the matching flag, refuses `pick` and anything else the parser rejects with 400, and builds the flags from the ids it read, so no word from the page reaches a command line. It then runs `devbox up` with the flags this machine was last set up with, `--agents`, `--apps` and `--tools` replaced, under the same one-at-a-time rule as an update.
 
 ### Sign the hub in to Cloudflare
 
