@@ -7,6 +7,10 @@ export const PILL =
 
 export const PANEL = "edge squircle rounded-panel min-w-0";
 
+/** A quiet button or link that does one thing to a machine. */
+export const ACTION =
+  "edge text-nav text-soft hover:text-ink press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50";
+
 export const PRIMARY =
   "press bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40";
 

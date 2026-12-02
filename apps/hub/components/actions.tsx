@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { CopyLink, useCopied } from "@/components/copy";
+import { ACTION } from "@/components/frame";
 import { CloseIcon } from "@/components/icons";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
@@ -110,7 +111,7 @@ export const ActionButton = ({
   return (
     <button
       aria-expanded={spec.confirm === null ? undefined : confirming}
-      className="edge text-nav text-soft hover:text-ink press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50"
+      className={ACTION}
       disabled={disabled}
       onClick={() => {
         onTrigger(action);
