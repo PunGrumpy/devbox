@@ -7,6 +7,7 @@ import { Output } from "../output.ts";
 import { pathsOf, probeHost, serveConfig, serveFlags } from "./config.ts";
 import type { ServeConfig } from "./config.ts";
 import { Host } from "./host.ts";
+import { browserSandboxEnv } from "./plan.ts";
 import { freePort, proxy } from "./proxy.ts";
 import { processEnv, settingsFor } from "./settings.ts";
 import { postStart } from "./setup.ts";
@@ -38,8 +39,8 @@ export const answering = (bind: string, port: number, attempts: number) =>
 
 /**
  * T3 Code runs with SHELL=/bin/bash, since agents run their commands in $SHELL and keep bash when
- * the login shell is zsh. T3CODE_SERVER_BROWSER_SANDBOX is 0 on hosts that block user namespaces,
- * which makes T3 Code run Chrome with --no-sandbox.
+ * the login shell is zsh. On hosts that block user namespaces, browserSandboxEnv makes T3 Code and
+ * agent-browser run Chrome with --no-sandbox.
  */
 export const serve = Command.make("serve", serveFlags, (flags) =>
   Effect.gen(function* () {
@@ -61,7 +62,7 @@ export const serve = Command.make("serve", serveFlags, (flags) =>
       ...processEnv(settingsFor(config.data), process.env.PATH ?? ""),
       T3CODE_HOME: config.baseDir,
       SHELL: "/bin/bash",
-      T3CODE_SERVER_BROWSER_SANDBOX: sandbox ? "1" : "0",
+      ...browserSandboxEnv(sandbox),
     };
 
     const bind = t3Bind(config);

@@ -709,6 +709,7 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
         `Environment=PATH=${machinePath(m.home)}`,
         "Environment=SHELL=/bin/bash",
         "Environment=T3CODE_SERVER_BROWSER_SANDBOX=0",
+        "Environment=AGENT_BROWSER_ARGS=--no-sandbox",
         "Environment=T3CODE_PORT=3773",
         `WorkingDirectory=${m.home}`,
         "",
@@ -748,6 +749,7 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
 
     const conf = readFileSync(dropIn(m), "utf-8");
     expect(conf).toContain("Environment=T3CODE_SERVER_BROWSER_SANDBOX=1\n");
+    expect(conf).not.toContain("AGENT_BROWSER_ARGS");
     expect(conf).toContain("Environment=T3CODE_PORT=3799\n");
     expect(conf).not.toContain("T3CODE_HOST");
     expect(conf).toContain(`WorkingDirectory=${workspace}\n`);

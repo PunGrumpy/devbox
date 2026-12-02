@@ -190,6 +190,8 @@ devbox up --apps agent-browser
 
 agent-browser 0.45.0 has no Chrome for Testing for Linux arm64, so on an arm64 machine step 3 prints a note instead of a failed check. Point `AGENT_BROWSER_EXECUTABLE_PATH` at a Chromium, or update agent-browser once a release fetches one and the next `devbox up` downloads it.
 
+Where the machine blocks user namespaces, `devbox serve` and T3's drop-in set `AGENT_BROWSER_ARGS=--no-sandbox` beside T3's own sandbox setting, so agents T3 starts can open Chrome. Elsewhere Chrome keeps its sandbox.
+
 It needs no sudo of its own. Chrome's libraries come from the same apt list as T3's browser preview, which `devbox up` installs only with passwordless `sudo` and skips with `--no-setup`. Without them, run `agent-browser install --with-deps` yourself. agent-browser starts a browser for each use and stops it after an hour idle, so there is nothing to keep running. To update it, run the `npm install` above again.
 
 devbox leaves out agent-desktop, agent-browser's sibling for desktop apps. On Linux it needs a graphical session with an AT-SPI bus, and an SSH session on a server sees no apps ([Linux platforms](https://agent-browser.dev/desktop/platforms/linux)).
