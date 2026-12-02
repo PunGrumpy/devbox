@@ -33,7 +33,7 @@ import { spoke } from "./spoke/spoke.ts";
 
 export const devbox = Command.make("devbox").pipe(
   Command.withDescription(
-    "Set up machines for T3 Code coding agents and maintain T3 Code's local state"
+    "Set up machines to run T3 Code and coding agents, link them to the computers you use T3 from, and see them all on one page"
   ),
   Command.withSubcommands([
     up,

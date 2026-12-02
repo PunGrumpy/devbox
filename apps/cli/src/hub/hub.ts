@@ -349,13 +349,13 @@ export const hub = Command.make(
   {
     host: Flag.String("host").pipe(
       Flag.withDescription(
-        "address to listen on, for example a Tailscale IP (everything under /api/ needs a login)"
+        "address to listen on, for example a Tailscale IP; everything under /api/ needs a login (default 127.0.0.1)"
       ),
       Flag.withSchema(BindHost),
       Flag.withDefault("127.0.0.1")
     ),
     port: Flag.Int("port").pipe(
-      Flag.withDescription("port to listen on"),
+      Flag.withDescription("port to listen on (default 3780)"),
       Flag.withSchema(Port),
       Flag.withDefault(3780)
     ),

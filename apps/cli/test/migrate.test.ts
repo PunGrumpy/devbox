@@ -71,7 +71,16 @@ describe("help and usage", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("devbox <subcommand>");
     expect(r.out).toContain("migrate");
+    expect(r.out).toContain(
+      "Set up machines to run T3 Code and coding agents, link them to the computers you use T3 from, and see them all on one page"
+    );
     expect(r.err).toBe("");
+  });
+  test("hub --help says where the hub listens when no flag says", async () => {
+    const r = await devbox(f.env, ["hub", "--help"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("(default 127.0.0.1)");
+    expect(r.out).toContain("port to listen on (default 3780)");
   });
   test("migrate without a subcommand lists them", async () => {
     const r = await migrate(f.env);
