@@ -20,6 +20,7 @@ const machine = (fields: Partial<Machine> = {}) =>
     kind: "vm",
     name: "edge-7",
     rex: null,
+    runs: null,
     spoke: "trusted",
     state: "t3",
     t3: null,

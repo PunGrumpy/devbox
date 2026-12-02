@@ -17,7 +17,7 @@ import {
   vitalsMeters,
   waiting,
 } from "@/lib/machines";
-import type { Machine, Snapshot } from "@/lib/machines";
+import type { Machine, Run, Snapshot } from "@/lib/machines";
 
 const base: Machine = {
   apps: [],
@@ -36,6 +36,7 @@ const base: Machine = {
     os: "linux",
   },
   chosen: null,
+  runs: null,
   tunnel: null,
   vitals: null,
 };
@@ -301,6 +302,7 @@ const withApps = (fields: {
   apps?: readonly unknown[];
   chosen?: unknown;
   rex?: unknown;
+  runs?: unknown;
 }) =>
   snapshotSchema.parse({
     generatedAt: "2026-12-02T02:49:48Z",
@@ -448,6 +450,24 @@ describe("snapshotSchema", () => {
   test("reads a choice it cannot parse as unknown, not as nothing chosen", () => {
     expect(withApps({ chosen: "claude" })?.chosen).toBeNull();
     expect(withApps({ chosen: null })?.chosen).toBeNull();
+  });
+
+  test("keeps a machine's runs, drops one it cannot read, and reads none from an older hub as null", () => {
+    const failed = {
+      endedAt: null,
+      id: "20261202T100000000Z-a1b2c3",
+      startedAt: "2026-12-02T10:00:00.000Z",
+      status: "failed",
+      tail: ["herdr: install failed"],
+      what: "apply",
+    } satisfies Run;
+
+    expect(
+      withApps({ runs: [failed, { ...failed, status: "paused" }, 7] })?.runs
+    ).toEqual([failed]);
+    expect(withApps({ runs: [] })?.runs).toEqual([]);
+    expect(withApps({})?.runs).toBeNull();
+    expect(withApps({ runs: "lots" })?.runs).toBeNull();
   });
 
   test("a Rex from a spoke without dnsName or labels still parses", () => {

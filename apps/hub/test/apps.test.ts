@@ -14,6 +14,7 @@ const base: Machine = {
   t3: null,
   tailscale: null,
   chosen: null,
+  runs: null,
   tunnel: null,
   vitals: null,
 };

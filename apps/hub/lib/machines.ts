@@ -104,6 +104,19 @@ const chosenSchema = z.object({
   tools: idsOf(TOOLS),
 });
 
+const RUN_STATUSES = ["running", "ok", "failed"] as const;
+
+const runSchema = z.object({
+  endedAt: z.string().nullable().catch(null),
+  id: z.string(),
+  startedAt: z.string(),
+  status: z.enum(RUN_STATUSES),
+  tail: z.array(z.string()).catch([]),
+  what: z.string(),
+});
+
+export type Run = z.infer<typeof runSchema>;
+
 const machineSchema = z.object({
   apps: z
     .array(appSchema.nullable().catch(null))
@@ -116,6 +129,11 @@ const machineSchema = z.object({
     .catch("computer"),
   name: z.string(),
   rex: rexSchema.nullable().catch(null),
+  runs: z
+    .array(runSchema.nullable().catch(null))
+    .nullable()
+    .catch(null)
+    .transform((runs) => runs?.filter((run) => run !== null) ?? null),
   spoke: z.enum(["trusted", "untrusted"]).nullable().default(null),
   state: z.enum(["t3", "online", "offline"]),
   t3: t3Schema.nullable(),

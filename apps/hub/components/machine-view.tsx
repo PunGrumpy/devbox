@@ -1,5 +1,6 @@
 "use client";
 
+import { Activity } from "@/components/activity";
 import { AppRows } from "@/components/apps";
 import { StripChart } from "@/components/chart";
 import { Badge, PageHead, Panel, PANEL, Tiles } from "@/components/frame";
@@ -108,6 +109,12 @@ export const MachineView = ({
       <AppRows machine={machine} />
       <h2 className="text-heading pt-4">Setup</h2>
       <SetupSection hubKey={hubKey} key={machine.name} machine={machine} />
+      {machine.runs === null ? null : (
+        <>
+          <h2 className="text-heading pt-4">Activity</h2>
+          <Activity name={machine.name} now={now} runs={machine.runs} />
+        </>
+      )}
     </>
   );
 };
