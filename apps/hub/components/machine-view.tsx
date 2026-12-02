@@ -28,7 +28,6 @@ import {
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
 import { LatencyPanel, Uptime } from "@/components/pages";
-import { MetricPeek } from "@/components/popover";
 import { SetupSection, useApply } from "@/components/setup";
 import { newestRun, whyNoRuns } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
@@ -72,16 +71,8 @@ const vitalTiles = (vitals: Vitals | null) => {
       label,
       level,
       of: value === percent ? undefined : value,
-      value:
-        key === "load" ? (
-          <MetricPeek readout={vitalReadout(meter, vitals)}>
-            <span className="decoration-rule underline decoration-dotted decoration-2 underline-offset-6">
-              {percent}
-            </span>
-          </MetricPeek>
-        ) : (
-          percent
-        ),
+      readout: key === "load" ? vitalReadout(meter, vitals) : undefined,
+      value: percent,
     } satisfies TileProps;
   });
 };

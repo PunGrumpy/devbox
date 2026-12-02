@@ -3,8 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { MachineCard } from "@/components/machine-card";
+import { MachineView } from "@/components/machine-view";
 import { MachineTable } from "@/components/table";
-import { latencyBuckets, latencyPercentiles } from "@/lib/latency";
+import {
+  latencyBands,
+  latencyBuckets,
+  latencyPercentiles,
+} from "@/lib/latency";
 import { bars } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { latencyReadouts, stateReadouts } from "@/lib/readout";
@@ -201,5 +206,39 @@ describe("a machine's card", () => {
         "194 of 200 GB used, Warning from 80%, high from 95%",
       ],
     ]);
+  });
+});
+
+const page = () => {
+  const [first = machine("edge-7")] = FLEET;
+
+  return renderToStaticMarkup(
+    <MachineView
+      bands={latencyBands([LATENCY[first.name] ?? []], 60)}
+      barReadouts={stateReadouts(snapshot, first.name)}
+      bars={bars(STATES[first.name] ?? "", 60)}
+      day=""
+      items={[]}
+      latency={latencyOf(first.name)}
+      machine={first}
+      now={NOW}
+      tab="overview"
+      uptime={100}
+    />
+  );
+};
+
+describe("a machine's page", () => {
+  test("makes Load alone a button, described by what its popover says", () => {
+    const html = page();
+    const buttons = elementsOf(html, "dd button");
+
+    expect(buttons.map(({ text }) => text)).toEqual(["30%"]);
+
+    const described = buttons[0]?.attributes.get("aria-describedby") ?? "";
+
+    expect(elementsOf(html, `[id="${described}"]`)[0]?.text).toBe(
+      "One-minute load average, 0.30 per core, Warning from 80%, high past 100%"
+    );
   });
 });

@@ -83,6 +83,18 @@ describe("placeOf", () => {
       ).left
     ).toBe(8);
   });
+
+  test("sits below what it points at when it prefers to and there is room", () => {
+    expect(
+      placeOf({ bottom: 400, top: 300, x: 200 }, POPOVER, PHONE, "below").top
+    ).toBe(408);
+  });
+
+  test("goes above instead when there is no room below", () => {
+    expect(
+      placeOf({ bottom: 770, top: 700, x: 200 }, POPOVER, PHONE, "below").top
+    ).toBe(642);
+  });
 });
 
 const after = (...events: [PeekEvent, number?][]) => {

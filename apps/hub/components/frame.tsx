@@ -1,10 +1,13 @@
+import { useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { SeverityMark } from "@/components/mark";
+import { MetricPeek } from "@/components/popover";
 import { LEVEL_SEVERITY } from "@/lib/attention";
 import { isSettingUp } from "@/lib/drift";
 import { lastSeen, LEVEL_WORD, STATE_LABEL } from "@/lib/machines";
 import type { Level, Machine, MachineState } from "@/lib/machines";
+import type { Readout } from "@/lib/readout";
 
 export const PILL =
   "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap [&_svg]:size-3.5";
@@ -113,38 +116,62 @@ export interface TileProps {
   /** How worrying a reading is, marked and coloured as the table and Needs attention show it. */
   level?: Level;
   of?: ReactNode;
+  /** What the reading's popover says, below the tile so it covers neither the tile nor its label. */
+  readout?: Readout;
   state?: MachineState;
   value: ReactNode;
 }
 
+const Tile = ({
+  index,
+  label,
+  level = "ok",
+  of,
+  readout,
+  state,
+  value,
+}: TileProps & { index: number }) => {
+  const tile = useRef<HTMLDivElement>(null);
+
+  return (
+    <div
+      className={`border-rule-half flex flex-col gap-1.5 px-4 pt-3.5 pb-4 ${index % 2 === 1 ? "border-l" : ""} ${index >= 2 ? "max-side:border-t side:border-l" : ""}`}
+      ref={tile}
+    >
+      <dt className="text-label flex items-center gap-1.5 text-[0.8125rem]">
+        {state === undefined ? null : <Dot state={state} />}
+        {LEVEL_SEVERITY[level] === null ? null : (
+          <SeverityMark severity={LEVEL_SEVERITY[level]} />
+        )}
+        {label}
+      </dt>
+      <dd
+        className={`text-[1.75rem] leading-[1.1] tracking-[-0.02em] tabular-nums ${level === "high" ? "text-destructive" : ""}`}
+      >
+        {readout === undefined ? (
+          value
+        ) : (
+          <MetricPeek anchor={tile} readout={readout} side="below">
+            <span className="decoration-rule underline decoration-dotted decoration-2 underline-offset-6">
+              {value}
+            </span>
+          </MetricPeek>
+        )}
+        {LEVEL_WORD[level] === null ? null : (
+          <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
+        )}
+        {of === undefined ? null : (
+          <small className="text-soft ml-1 text-sm tracking-normal">{of}</small>
+        )}
+      </dd>
+    </div>
+  );
+};
+
 export const Tiles = ({ tiles }: { tiles: readonly TileProps[] }) => (
   <dl className={`${PANEL} side:grid-cols-4 grid grid-cols-2 overflow-hidden`}>
-    {tiles.map(({ label, level = "ok", of, state, value }, index) => (
-      <div
-        className={`border-rule-half flex flex-col gap-1.5 px-4 pt-3.5 pb-4 ${index % 2 === 1 ? "border-l" : ""} ${index >= 2 ? "max-side:border-t side:border-l" : ""}`}
-        key={label}
-      >
-        <dt className="text-label flex items-center gap-1.5 text-[0.8125rem]">
-          {state === undefined ? null : <Dot state={state} />}
-          {LEVEL_SEVERITY[level] === null ? null : (
-            <SeverityMark severity={LEVEL_SEVERITY[level]} />
-          )}
-          {label}
-        </dt>
-        <dd
-          className={`text-[1.75rem] leading-[1.1] tracking-[-0.02em] tabular-nums ${level === "high" ? "text-destructive" : ""}`}
-        >
-          {value}
-          {LEVEL_WORD[level] === null ? null : (
-            <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
-          )}
-          {of === undefined ? null : (
-            <small className="text-soft ml-1 text-sm tracking-normal">
-              {of}
-            </small>
-          )}
-        </dd>
-      </div>
+    {tiles.map((tile, index) => (
+      <Tile index={index} key={tile.label} {...tile} />
     ))}
   </dl>
 );

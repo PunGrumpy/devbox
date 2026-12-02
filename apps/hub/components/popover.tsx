@@ -19,7 +19,7 @@ import type {
 import { createPortal } from "react-dom";
 
 import { centerOf, nextPeek, placeOf, sampleAt, SHUT } from "@/lib/popover";
-import type { Layout, Peek, PeekEvent } from "@/lib/popover";
+import type { Layout, Peek, PeekEvent, Side } from "@/lib/popover";
 import { readoutText } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
 
@@ -188,11 +188,12 @@ const getServerBody = () => null;
 
 interface PopoverProps {
   readout: Readout;
+  side?: Side;
   target: RefObject<HTMLElement | null>;
   x: number;
 }
 
-const Popover = ({ readout, target, x }: PopoverProps) => {
+const Popover = ({ readout, side = "above", target, x }: PopoverProps) => {
   const node = useRef<HTMLDivElement>(null);
 
   const body = useSyncExternalStore(subscribeToNothing, getBody, getServerBody);
@@ -212,7 +213,8 @@ const Popover = ({ readout, target, x }: PopoverProps) => {
         {
           height: window.innerHeight,
           width: document.documentElement.clientWidth,
-        }
+        },
+        side
       );
 
       self.style.transform = `translate(${left + window.scrollX}px, ${top + window.scrollY}px)`;
@@ -231,7 +233,7 @@ const Popover = ({ readout, target, x }: PopoverProps) => {
     return () => {
       observer.disconnect();
     };
-  }, [target, x]);
+  }, [side, target, x]);
 
   return body === null
     ? null
@@ -342,6 +344,8 @@ export const ChartPeek = ({
 };
 
 interface MetricPeekProps {
+  /** The box the popover points at, when it is not the reading itself. */
+  anchor?: RefObject<HTMLElement | null>;
   children: ReactNode;
   className?: string;
   /**
@@ -351,6 +355,8 @@ interface MetricPeekProps {
    */
   focusable?: boolean;
   readout: Readout;
+  /** Which side of the anchor the popover goes to when there is room on both. */
+  side?: Side;
 }
 
 /**
@@ -358,17 +364,19 @@ interface MetricPeekProps {
  * holds the readout, so a screen reader hears it without the popover.
  */
 export const MetricPeek = ({
+  anchor,
   children,
   className = "",
   focusable = true,
   readout,
+  side,
 }: MetricPeekProps) => {
   const described = useId();
   const { ref, send, shown } = usePeek<HTMLButtonElement>(1, "bars");
 
   const popover =
     shown === null ? null : (
-      <Popover readout={readout} target={ref} x={1 / 2} />
+      <Popover readout={readout} side={side} target={anchor ?? ref} x={1 / 2} />
     );
 
   if (!focusable) {
