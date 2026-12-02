@@ -60,6 +60,43 @@ export const Badge = ({ children }: PropsWithChildren) => (
   </span>
 );
 
+/** One link of a filter, with how many items it shows. */
+export interface Segment {
+  count: number;
+  current: boolean;
+  href: string;
+  key: string;
+  label: ReactNode;
+}
+
+/**
+ * The links that filter a list, each with its count, the current one raised. The filter lives in
+ * the address, so each is a link and a bookmark opens the list filtered.
+ */
+export const Segments = ({
+  label,
+  segments,
+}: {
+  label: string;
+  segments: readonly Segment[];
+}) => (
+  <nav
+    aria-label={label}
+    className="bg-wash text-nav flex max-w-full flex-wrap gap-0.5 rounded-[0.9375rem] p-0.5"
+  >
+    {segments.map(({ count, current, href, key, label: text }) => (
+      <a
+        aria-current={current ? "true" : undefined}
+        className="text-soft hover:text-ink aria-[current=true]:bg-surface aria-[current=true]:text-ink press inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 whitespace-nowrap transition-[color] duration-150 ease-out aria-[current=true]:shadow-(--shadow-search) pointer-coarse:py-2.5"
+        href={href}
+        key={key}
+      >
+        {text} <span className="text-muted tabular-nums">{count}</span>
+      </a>
+    ))}
+  </nav>
+);
+
 interface PageHeadProps extends PropsWithChildren {
   title: ReactNode;
 }
