@@ -1,7 +1,7 @@
 import type { PropsWithChildren } from "react";
 
 import { PANEL } from "@/components/frame";
-import { appsOf } from "@/lib/apps";
+import { appsOf, attentionShown } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
 
@@ -21,7 +21,10 @@ const dotClass = ({ attention, state }: AppView) => {
 
 const chipTitle = (app: AppView) => {
   if (app.attention.length > 0) {
-    return `${app.name}: ${app.attention.map(({ sentence }) => sentence).join(", ")}`;
+    const { more, shown } = attentionShown(app.attention);
+    const rest = more === 0 ? "" : `, and ${more} more`;
+
+    return `${app.name}: ${shown.map(({ sentence }) => sentence).join(", ")}${rest}`;
   }
 
   return `${app.name}, ${STATE_LABEL[app.state].toLowerCase()}`;
@@ -85,24 +88,33 @@ const AppRow = ({ app, children }: PropsWithChildren<{ app: AppView }>) => (
   </section>
 );
 
+const Attention = ({ app }: { app: AppView }) => {
+  const { more, shown } = attentionShown(app.attention);
+
+  return (
+    <ul className="border-rule-half text-nav mt-3 flex flex-col gap-1 border-t pt-3">
+      {shown.map(({ key, sentence }) => (
+        <li className="flex items-center gap-2" key={key}>
+          <span
+            aria-hidden="true"
+            className="bg-accent size-[7px] shrink-0 rounded-full"
+          />
+          <span className="text-ink">{sentence}</span>
+        </li>
+      ))}
+      {more === 0 ? null : (
+        <li className="text-soft pl-[15px]">{`And ${more} more in ${app.name}.`}</li>
+      )}
+    </ul>
+  );
+};
+
 /** Every app on the machine after T3 Code, with Rex's programs that need you first in its row. */
 export const AppRows = ({ machine }: { machine: Machine }) => (
   <>
     {appsOf(machine).map((app) => (
       <AppRow app={app} key={app.id}>
-        {app.attention.length === 0 ? null : (
-          <ul className="border-rule-half text-nav mt-3 flex flex-col gap-1 border-t pt-3">
-            {app.attention.map(({ key, sentence }) => (
-              <li className="flex items-center gap-2" key={key}>
-                <span
-                  aria-hidden="true"
-                  className="bg-accent size-[7px] shrink-0 rounded-full"
-                />
-                <span className="text-ink">{sentence}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        {app.attention.length === 0 ? null : <Attention app={app} />}
       </AppRow>
     ))}
   </>
