@@ -65,3 +65,44 @@ export const placeOf = (anchor: Anchor, popover: Size, viewport: Size) => {
 
   return { left, top: below };
 };
+
+/**
+ * Which sample a popover shows, or null when it is shut. `quiet` holds it shut after Escape until
+ * the pointer leaves, so a pointer that has not moved away does not open it again.
+ */
+export interface Peek {
+  readonly quiet: boolean;
+  readonly shown: number | null;
+}
+
+export const SHUT: Peek = { quiet: false, shown: null };
+
+const NEXT = {
+  escape: () => ({ quiet: true, shown: null }),
+  focus: (peek, sample) => ({ ...peek, shown: peek.shown ?? sample }),
+  leave: () => SHUT,
+  pick: (_, sample) => ({ quiet: false, shown: sample }),
+  point: (peek, sample) =>
+    peek.quiet ? peek : { quiet: false, shown: sample },
+  shut: (peek) => ({ ...peek, shown: null }),
+  slide: (peek, sample) =>
+    peek.shown === null ? peek : { ...peek, shown: sample },
+  tap: (peek, sample) => ({
+    quiet: false,
+    shown: peek.shown === sample ? null : sample,
+  }),
+} satisfies Record<string, (peek: Peek, sample: number | null) => Peek>;
+
+/**
+ * What happens to a popover: a mouse or pen over a sample, or off the chart with no sample, a
+ * finger that taps or slides, a sample picked with the keyboard, focus arriving, the pointer
+ * leaving, Escape, and anything else that shuts it: focus leaving or a press elsewhere.
+ */
+export type PeekEvent = keyof typeof NEXT;
+
+/** The popover after `event` at `sample`. */
+export const nextPeek = (
+  peek: Peek,
+  event: PeekEvent,
+  sample: number | null = null
+) => NEXT[event](peek, sample);

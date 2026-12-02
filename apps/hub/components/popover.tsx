@@ -10,111 +10,150 @@ import {
 } from "react";
 import type {
   CSSProperties,
+  Dispatch,
   MouseEvent,
-  PointerEvent,
   ReactNode,
   RefObject,
+  SetStateAction,
 } from "react";
 import { createPortal } from "react-dom";
 
-import { centerOf, placeOf, sampleAt } from "@/lib/popover";
-import type { Layout } from "@/lib/popover";
+import { centerOf, nextPeek, placeOf, sampleAt, SHUT } from "@/lib/popover";
+import type { Layout, Peek, PeekEvent } from "@/lib/popover";
 import { readoutText } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
 
-interface PeekOptions {
-  count: number;
-  layout: Layout;
-  onPress?: () => void;
-}
+const isWithin = (box: DOMRect, x: number, y: number) =>
+  x >= box.left && x < box.right && y >= box.top && y < box.bottom;
 
-const usePeek = <Trigger extends HTMLElement>({
-  count,
-  layout,
-  onPress,
-}: PeekOptions) => {
-  const ref = useRef<Trigger>(null);
-  const quiet = useRef(false);
-  const [shown, setShown] = useState<number | null>(null);
-  const open = shown !== null;
+const isOver = (trigger: HTMLElement, x: number, y: number) => {
+  if (!isWithin(trigger.getBoundingClientRect(), x, y)) {
+    return false;
+  }
 
-  useEffect(() => {
-    const away = (event: globalThis.PointerEvent) => {
-      const inside =
-        event.target instanceof Node &&
-        ref.current?.contains(event.target) === true;
+  const top = document
+    .elementsFromPoint(x, y)
+    .find((each) => !(each instanceof HTMLAnchorElement));
 
-      if (!inside) {
-        setShown(null);
-      }
-    };
+  return top !== undefined && trigger.contains(top);
+};
 
-    const onEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        quiet.current = true;
-        setShown(null);
-      }
-    };
+const isPressOn = (trigger: HTMLElement, target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest("a") === null &&
+  trigger.contains(target);
 
-    if (open) {
-      document.addEventListener("pointerdown", away);
-      document.addEventListener("keydown", onEscape);
-    }
+const sendTo =
+  (set: Dispatch<SetStateAction<Peek>>) =>
+  (event: PeekEvent, sample: number | null = null) => {
+    set((now) => nextPeek(now, event, sample));
+  };
 
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", onEscape);
-    };
-  }, [open]);
+type Send = ReturnType<typeof sendTo>;
 
-  const sampleUnder = (event: PointerEvent) => {
-    const box = event.currentTarget.getBoundingClientRect();
+const doNothing = () => null;
+
+const followPointer = (
+  trigger: HTMLElement,
+  count: number,
+  layout: Layout,
+  send: Send
+) => {
+  const surface: HTMLElement = trigger.closest("tr") ?? trigger;
+
+  const sampleOf = (x: number) => {
+    const box = trigger.getBoundingClientRect();
 
     return sampleAt(
-      box.width > 0 ? (event.clientX - box.left) / box.width : 1,
+      box.width > 0 ? (x - box.left) / box.width : 1,
       count,
       layout
     );
   };
 
-  const show = (sample: number) => {
-    quiet.current = false;
-    setShown(sample);
+  const onDown = (event: PointerEvent) => {
+    if (event.pointerType === "touch" && isPressOn(trigger, event.target)) {
+      send("tap", sampleOf(event.clientX));
+    }
   };
 
-  const handlers = {
-    onBlur: () => {
-      setShown(null);
-    },
-    onFocus: () => {
-      setShown((now) => now ?? count - 1);
-    },
-    onPointerDown: (event: PointerEvent) => {
-      if (event.pointerType === "touch") {
-        const sample = sampleUnder(event);
-        quiet.current = false;
-        setShown((now) => (now === sample ? null : sample));
-      }
-    },
-    onPointerLeave: (event: PointerEvent) => {
-      if (event.pointerType !== "touch") {
-        quiet.current = false;
-        setShown(null);
-      }
-    },
-    onPointerMove: (event: PointerEvent) => {
-      if (!quiet.current && (event.pointerType !== "touch" || open)) {
-        setShown(sampleUnder(event));
-      }
-    },
-    onPointerUp: (event: PointerEvent) => {
-      if (event.pointerType !== "touch") {
-        onPress?.();
-      }
-    },
+  const onMove = (event: PointerEvent) => {
+    const { clientX, clientY, pointerType } = event;
+
+    if (pointerType === "touch") {
+      send("slide", sampleOf(clientX));
+    } else {
+      send(
+        "point",
+        isOver(trigger, clientX, clientY) ? sampleOf(clientX) : null
+      );
+    }
   };
 
-  return { handlers, ref, show, shown };
+  const onLeave = (event: PointerEvent) => {
+    if (event.pointerType !== "touch") {
+      send("leave");
+    }
+  };
+
+  surface.addEventListener("pointerdown", onDown);
+  surface.addEventListener("pointermove", onMove);
+  surface.addEventListener("pointerleave", onLeave);
+
+  return () => {
+    surface.removeEventListener("pointerdown", onDown);
+    surface.removeEventListener("pointermove", onMove);
+    surface.removeEventListener("pointerleave", onLeave);
+  };
+};
+
+const shutWhenAway = (trigger: HTMLElement, send: Send) => {
+  const away = (event: PointerEvent) => {
+    if (!(event.target instanceof Node && trigger.contains(event.target))) {
+      send("shut");
+    }
+  };
+
+  const onEscape = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      send("escape");
+    }
+  };
+
+  document.addEventListener("pointerdown", away);
+  document.addEventListener("keydown", onEscape);
+
+  return () => {
+    document.removeEventListener("pointerdown", away);
+    document.removeEventListener("keydown", onEscape);
+  };
+};
+
+const usePeek = <Trigger extends HTMLElement>(
+  count: number,
+  layout: Layout
+) => {
+  const ref = useRef<Trigger>(null);
+  const [peek, setPeek] = useState(SHUT);
+  const open = peek.shown !== null;
+
+  useEffect(() => {
+    const trigger = ref.current;
+
+    return trigger === null
+      ? doNothing
+      : followPointer(trigger, count, layout, sendTo(setPeek));
+  }, [count, layout]);
+
+  useEffect(() => {
+    const trigger = ref.current;
+
+    return !open || trigger === null
+      ? doNothing
+      : shutWhenAway(trigger, sendTo(setPeek));
+  }, [open]);
+
+  return { ref, send: sendTo(setPeek), shown: peek.shown };
 };
 
 const subscribeToNothing = () => () => null;
@@ -190,11 +229,13 @@ const Popover = ({ readout, target, x }: PopoverProps) => {
 interface ChartPeekProps {
   children: (shown: number | null) => ReactNode;
   className?: string;
-  /** False in a table that keeps one stop for each row, where the chart takes no keyboard stop. */
+  /**
+   * False in a table row, which keeps one stop for each row, so the chart takes no keyboard stop.
+   * The row's link takes every press, and the chart reads the pointer through it.
+   */
   focusable?: boolean;
   label: string;
   layout?: Layout;
-  onPress?: () => void;
   readouts: readonly Readout[];
   style?: CSSProperties;
 }
@@ -210,18 +251,11 @@ export const ChartPeek = ({
   focusable = true,
   label,
   layout = "bars",
-  onPress,
   readouts,
   style,
 }: ChartPeekProps) => {
   const count = readouts.length;
-
-  const { handlers, ref, show, shown } = usePeek<HTMLDivElement>({
-    count,
-    layout,
-    onPress,
-  });
-
+  const { ref, send, shown } = usePeek<HTMLDivElement>(count, layout);
   const readout = shown === null ? undefined : readouts[shown];
   const at = shown ?? count - 1;
   const atReadout = readouts[at];
@@ -237,25 +271,29 @@ export const ChartPeek = ({
 
   if (!focusable) {
     return (
-      <span
+      <div
         aria-hidden="true"
         className={`touch-pan-y ${className}`}
         ref={ref}
         style={style}
-        {...handlers}
       >
         {children(shown)}
         {popover}
-      </span>
+      </div>
     );
   }
 
   return (
     <div
       className={`touch-pan-y has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-(--focus) ${className}`}
+      onBlur={() => {
+        send("shut");
+      }}
+      onFocus={() => {
+        send("focus", count - 1);
+      }}
       ref={ref}
       style={style}
-      {...handlers}
     >
       <input
         aria-label={label}
@@ -266,7 +304,7 @@ export const ChartPeek = ({
         max={count - 1}
         min={0}
         onChange={(event) => {
-          show(Number(event.currentTarget.value));
+          send("pick", Number(event.currentTarget.value));
         }}
         type="range"
         value={at}
@@ -280,9 +318,11 @@ export const ChartPeek = ({
 interface MetricPeekProps {
   children: ReactNode;
   className?: string;
-  /** False in a table that keeps one stop for each row, where the reading takes no keyboard stop. */
+  /**
+   * False in a table row, which keeps one stop for each row, so the reading takes no keyboard
+   * stop. The row's link takes every press, and the reading reads the pointer through it.
+   */
   focusable?: boolean;
-  onPress?: () => void;
   readout: Readout;
 }
 
@@ -294,16 +334,10 @@ export const MetricPeek = ({
   children,
   className = "",
   focusable = true,
-  onPress,
   readout,
 }: MetricPeekProps) => {
   const described = useId();
-
-  const { handlers, ref, show, shown } = usePeek<HTMLButtonElement>({
-    count: 1,
-    layout: "bars",
-    onPress,
-  });
+  const { ref, send, shown } = usePeek<HTMLButtonElement>(1, "bars");
 
   const popover =
     shown === null ? null : (
@@ -312,7 +346,7 @@ export const MetricPeek = ({
 
   if (!focusable) {
     return (
-      <span className={className} ref={ref} {...handlers}>
+      <span className={className} ref={ref}>
         {children}
         {popover}
       </span>
@@ -324,14 +358,19 @@ export const MetricPeek = ({
       <button
         aria-describedby={described}
         className={`cursor-default text-left ${className}`}
+        onBlur={() => {
+          send("shut");
+        }}
         onClick={(event: MouseEvent) => {
           if (event.detail === 0) {
-            show(0);
+            send("pick", 0);
           }
+        }}
+        onFocus={() => {
+          send("focus", 0);
         }}
         ref={ref}
         type="button"
-        {...handlers}
       >
         {children}
         {popover}

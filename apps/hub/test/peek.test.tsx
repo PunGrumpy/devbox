@@ -1,0 +1,153 @@
+import { describe, expect, test } from "bun:test";
+
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { MachineTable } from "@/components/table";
+import type { Machine, Snapshot } from "@/lib/machines";
+import { stateReadouts } from "@/lib/readout";
+import { hrefOf } from "@/lib/route";
+import { DEFAULT_SORT, tableRows } from "@/lib/table";
+
+const GB = 1024 ** 3;
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+const DAY = 1440;
+
+const VITALS = {
+  disk: { total: 200 * GB, used: 194 * GB },
+  load: 0.3,
+  memory: { total: 32 * GB, used: 26.4 * GB },
+} satisfies Machine["vitals"];
+
+const machine = (name: string, over: Partial<Machine> = {}) =>
+  ({
+    apps: [],
+    chosen: null,
+    here: false,
+    installed: null,
+    kind: "vm",
+    name,
+    rex: null,
+    runs: null,
+    spoke: "trusted",
+    state: "t3",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    vitals: VITALS,
+    ...over,
+  }) satisfies Machine;
+
+const FLEET = [machine("edge-7"), machine("edge-9")];
+
+const LATENCY: Snapshot["history"]["latency"] = {
+  "edge-7": Array.from({ length: DAY }, () => 40),
+  "edge-9": Array.from({ length: DAY }, () => 60),
+};
+
+const STATES: Snapshot["history"]["states"] = {
+  "edge-7": "2".repeat(DAY),
+  "edge-9": "2".repeat(DAY),
+};
+
+const history = {
+  latency: LATENCY,
+  sampleSeconds: 60,
+  startedAt: "2026-12-01T10:00:00Z",
+  states: STATES,
+} satisfies Snapshot["history"];
+
+const snapshot = {
+  generatedAt: "2026-12-02T10:00:00Z",
+  machines: FLEET,
+  history,
+} satisfies Pick<Snapshot, "generatedAt" | "history" | "machines">;
+
+const elementsOf = (html: string, selector: string) => {
+  const found: { attributes: Map<string, string>; text: string }[] = [];
+
+  new HTMLRewriter()
+    .on(selector, {
+      element: (element) => {
+        found.push({ attributes: new Map(element.attributes), text: "" });
+      },
+      text: ({ text }) => {
+        const last = found.at(-1);
+
+        if (last !== undefined) {
+          last.text += text;
+        }
+      },
+    })
+    .transform(html);
+
+  return found;
+};
+
+const CONTROLS = "a, button, input, select, textarea, [tabindex]";
+
+const tabStopsOf = (html: string) =>
+  elementsOf(html, CONTROLS)
+    .filter(({ attributes }) => attributes.get("tabindex") !== "-1")
+    .map(({ attributes, text }) => attributes.get("aria-label") ?? text);
+
+const tableHtml = () =>
+  renderToStaticMarkup(
+    <MachineTable
+      barReadouts={
+        new Map(FLEET.map(({ name }) => [name, stateReadouts(snapshot, name)]))
+      }
+      marks={new Map()}
+      now={NOW}
+      onSort={() => {
+        throw new Error("nothing sorts in this test");
+      }}
+      rows={tableRows(FLEET, history)}
+      sort={DEFAULT_SORT}
+    />
+  );
+
+const rowsOf = (html: string) =>
+  html.slice(html.indexOf("<tbody")).split("<tr").slice(1);
+
+const cellsOf = (row: string) => row.split("<td").slice(1);
+
+describe("a reading or uptime strip in the machine table", () => {
+  test("leaves each row one stop for the keyboard, its link", () => {
+    const html = tableHtml();
+
+    expect(tabStopsOf(html.slice(html.indexOf("<tbody")))).toHaveLength(1);
+
+    for (const row of rowsOf(html)) {
+      expect(elementsOf(row, CONTROLS)).toHaveLength(1);
+    }
+  });
+
+  test("puts nothing above the row's link, so a click on it is a click on the link to the machine, whatever the button or key held", () => {
+    const html = tableHtml();
+
+    for (const [index, row] of rowsOf(html).entries()) {
+      const [link] = elementsOf(row, "a");
+
+      expect(link?.attributes.get("href")).toBe(
+        hrefOf({
+          kind: "machine",
+          name: FLEET[index]?.name ?? "",
+          tab: "overview",
+        })
+      );
+      expect(link?.attributes.get("class")).toContain("after:absolute");
+      expect(link?.attributes.get("class")).toContain("after:w-[100cqw]");
+
+      const cells = cellsOf(row);
+
+      expect(cells.filter((cell) => cell.includes("%"))).toHaveLength(4);
+
+      const lifted = cells
+        .flatMap((cell) => elementsOf(cell, "[class]"))
+        .flatMap(({ attributes }) => attributes.get("class")?.split(" ") ?? [])
+        .filter((name) => name === "relative" || name.startsWith("z-"));
+
+      expect(lifted).toEqual([]);
+    }
+  });
+});

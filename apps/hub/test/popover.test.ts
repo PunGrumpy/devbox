@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { centerOf, placeOf, sampleAt } from "@/lib/popover";
-import type { Layout } from "@/lib/popover";
+import { centerOf, nextPeek, placeOf, sampleAt, SHUT } from "@/lib/popover";
+import type { Layout, PeekEvent } from "@/lib/popover";
 
 const COUNT = 48;
 const LAYOUTS: readonly Layout[] = ["bars", "points"];
@@ -82,5 +82,52 @@ describe("placeOf", () => {
         PHONE
       ).left
     ).toBe(8);
+  });
+});
+
+const after = (...events: [PeekEvent, number?][]) => {
+  let peek = SHUT;
+
+  for (const [event, sample = null] of events) {
+    peek = nextPeek(peek, event, sample);
+  }
+
+  return peek.shown;
+};
+
+describe("a popover", () => {
+  test("follows a mouse across the chart and shuts when it leaves the chart", () => {
+    expect(after(["point", 3])).toBe(3);
+    expect(after(["point", 3], ["point", 5])).toBe(5);
+    expect(after(["point", 3], ["point"])).toBeNull();
+    expect(after(["point", 3], ["leave"])).toBeNull();
+  });
+
+  test("opens on a tap, moves on a tap elsewhere, and shuts on a tap on the same sample", () => {
+    expect(after(["tap", 3])).toBe(3);
+    expect(after(["tap", 3], ["tap", 7])).toBe(7);
+    expect(after(["tap", 3], ["tap", 3])).toBeNull();
+  });
+
+  test("follows a sliding finger only once a tap has opened it", () => {
+    expect(after(["slide", 4])).toBeNull();
+    expect(after(["tap", 3], ["slide", 4])).toBe(4);
+  });
+
+  test("shows the newest sample when focus arrives, unless the pointer already shows one", () => {
+    expect(after(["focus", 47])).toBe(47);
+    expect(after(["point", 10], ["focus", 47])).toBe(10);
+    expect(after(["focus", 47], ["pick", 46])).toBe(46);
+  });
+
+  test("stays shut after Escape while the pointer stays, until it leaves", () => {
+    expect(after(["point", 3], ["escape"], ["point", 4])).toBeNull();
+    expect(after(["point", 3], ["escape"], ["leave"], ["point", 4])).toBe(4);
+    expect(after(["escape"], ["pick", 2])).toBe(2);
+  });
+
+  test("shuts when focus leaves or a press lands elsewhere", () => {
+    expect(after(["tap", 3], ["shut"])).toBeNull();
+    expect(after(["shut"], ["tap", 3])).toBe(3);
   });
 });

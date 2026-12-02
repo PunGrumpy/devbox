@@ -16,7 +16,7 @@ import { LEVEL_WORD, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, VitalKey } from "@/lib/machines";
 import { vitalReadout } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
-import { hrefOf, router } from "@/lib/route";
+import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { COLUMNS, machineLabel, rowAfter, sortRows } from "@/lib/table";
 import type { Row, Sort, SortKey } from "@/lib/table";
@@ -29,12 +29,6 @@ const Unknown = () => (
     <span className="sr-only">Unknown</span>
   </>
 );
-
-const openMachine = (name: string) => () => {
-  router.navigate({ kind: "machine", tab: "overview", name });
-};
-
-const RAISED = "relative z-20 inline-flex items-center";
 
 const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
   const { vitals } = machine;
@@ -53,9 +47,8 @@ const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
 
   return (
     <MetricPeek
-      className={`${RAISED} gap-2`}
+      className="inline-flex items-center gap-2"
       focusable={false}
-      onPress={openMachine(machine.name)}
       readout={vitalReadout(meter, vitals)}
     >
       <span className={level === "high" ? "text-destructive" : ""}>
@@ -94,10 +87,9 @@ const CELLS = {
     ) : (
       <>
         <ChartPeek
-          className={`${RAISED} py-1`}
+          className="inline-flex items-center py-1"
           focusable={false}
           label="State over the last 24 hours"
-          onPress={openMachine(row.machine.name)}
           readouts={readouts}
         >
           {(shown) => <MiniStrip bars={row.strip} shown={shown} />}
