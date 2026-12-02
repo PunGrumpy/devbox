@@ -145,6 +145,15 @@ describe("the Overview", () => {
     expect(text).not.toContain("By urgency");
   });
 
+  test("claims no more than that nothing needs you, with a machine that has no T3 Code", () => {
+    const text = textOf(
+      overview([machine("edge-7"), machine("edge-3", { state: "online" })])
+    );
+
+    expect(text).toContain("Nothing needs you.");
+    expect(text).not.toContain("answers");
+  });
+
   test("has no Needs attention for a hub with no machines yet", () => {
     const text = textOf(overview([]));
 

@@ -282,9 +282,7 @@ const AllClear = () => (
     </span>
     <p>
       Nothing needs you.{" "}
-      <span className="text-soft">
-        Every machine answers, and no run or agent has failed or waits for you.
-      </span>
+      <span className="text-soft">When something does, it shows here.</span>
     </p>
   </div>
 );
