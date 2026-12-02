@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { appsOf } from "@/lib/apps";
+import { appsOf, attentionShown } from "@/lib/apps";
 import type { Machine, Rex } from "@/lib/machines";
 
 const base: Machine = {
@@ -128,5 +128,56 @@ describe("appsOf", () => {
       "deploy in api failed",
       "codex is waiting for you",
     ]);
+  });
+});
+
+const blocked = (count: number) =>
+  Array.from({ length: count }, () => ({
+    app: "claude",
+    name: "claude",
+    status: "blocked" as const,
+  }));
+
+describe("Rex programs that need you", () => {
+  test("the same program waiting in one session is one line with a count", () => {
+    const [app] = appsOf({
+      ...base,
+      rex: rex({
+        sessions: [
+          {
+            id: "s1",
+            label: "api",
+            programs: [
+              ...blocked(12),
+              { app: null, name: "/usr/bin/deploy", status: "failed" },
+            ],
+          },
+        ],
+      }),
+    });
+
+    expect(app?.attention.map(({ sentence }) => sentence)).toEqual([
+      "claude in api is waiting for you, 12 times",
+      "deploy in api failed",
+    ]);
+  });
+
+  test("shows five and counts the rest", () => {
+    const [app] = appsOf({
+      ...base,
+      rex: rex({
+        sessions: Array.from({ length: 8 }, (_, index) => ({
+          id: `s${index}`,
+          label: `tab-${index}`,
+          programs: blocked(1),
+        })),
+      }),
+    });
+
+    const { more, shown } = attentionShown(app?.attention ?? []);
+
+    expect(shown).toHaveLength(5);
+    expect(shown[0]?.sentence).toBe("claude in tab-0 is waiting for you");
+    expect(more).toBe(3);
   });
 });

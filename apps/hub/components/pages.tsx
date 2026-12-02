@@ -1,33 +1,54 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { ComponentProps } from "react";
 
 import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
 import { PageHead, Panel, PILL, Tiles } from "@/components/frame";
-import { ClockIcon, RefreshIcon } from "@/components/icons";
+import { ClockIcon, PlusIcon, RefreshIcon } from "@/components/icons";
 import { MachinesPanel } from "@/components/machines";
 import { niceMax } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
+import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { latencyBands } from "@/lib/latency";
 import type { MachineState } from "@/lib/machines";
 import { STATE_LABEL } from "@/lib/machines";
+import { hrefOf } from "@/lib/route";
 import { subscribe } from "@/lib/store";
 
 type MachinesPanelProps = ComponentProps<typeof MachinesPanel>;
 
-export const Refresh = ({ onRefresh }: { onRefresh: () => void }) => (
-  <button
-    className={`${PILL} cursor-pointer`}
-    onClick={onRefresh}
-    type="button"
-  >
-    <RefreshIcon />
-    Refresh
-  </button>
-);
+/** Spins while the hub is asked, so a click that changes nothing still shows it was heard. */
+export const Refresh = ({
+  label = "Refresh",
+  onRefresh,
+}: {
+  label?: string;
+  onRefresh: () => Promise<void>;
+}) => {
+  const [pending, setPending] = useState(false);
+
+  return (
+    <button
+      aria-busy={pending}
+      className={`${PILL} press cursor-pointer`}
+      onClick={() => {
+        setPending(true);
+        void onRefresh().finally(() => {
+          setPending(false);
+        });
+      }}
+      type="button"
+    >
+      <RefreshIcon
+        className={pending ? "animate-spin motion-reduce:animate-none" : ""}
+      />
+      {label}
+    </button>
+  );
+};
 
 export const Note = ({ children }: { children: string }) => (
   <p className="border-rule rounded-panel text-nav text-soft border p-4">
@@ -82,7 +103,7 @@ interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   bands: ReturnType<typeof latencyBands>;
   counts: Record<MachineState, number>;
   online: Series;
-  onRefresh: () => void;
+  onRefresh: () => Promise<void>;
   tailscale: boolean;
   uptime: number | null;
 }
@@ -146,13 +167,33 @@ export const Overview = ({
         </Panel>
         <LatencyPanel bands={bands} />
       </div>
-      <MachinesPanel {...panel} empty="The hub knows no machines." />
+      <MachinesPanel
+        {...panel}
+        empty={
+          <>
+            <p>
+              No machines yet. Run one command on a machine and it shows up
+              here.
+            </p>
+            <button
+              className={`${PILL} press cursor-pointer`}
+              onClick={() => {
+                openDialog(ADD_MACHINE);
+              }}
+              type="button"
+            >
+              <PlusIcon />
+              Add a machine
+            </button>
+          </>
+        }
+      />
     </>
   );
 };
 
 interface MachineListProps extends Omit<MachinesPanelProps, "empty"> {
-  onRefresh: () => void;
+  onRefresh: () => Promise<void>;
   state: MachineState | null;
 }
 
@@ -165,7 +206,26 @@ export const MachineList = ({
     <PageHead title={state === null ? "Machines" : STATE_LABEL[state]}>
       <Refresh onRefresh={onRefresh} />
     </PageHead>
-    <MachinesPanel {...panel} empty="No machine matches this filter." />
+    <MachinesPanel
+      {...panel}
+      empty={
+        <>
+          <p>
+            {state === null
+              ? "No machines yet."
+              : `No machine is ${STATE_LABEL[state].toLowerCase()} right now.`}
+          </p>
+          {state === null ? null : (
+            <a
+              className={PILL}
+              href={hrefOf({ kind: "machines", state: null })}
+            >
+              See all machines
+            </a>
+          )}
+        </>
+      }
+    />
   </>
 );
 

@@ -249,6 +249,13 @@ export const t3Sentence = (machine: Machine, now: number) => {
     : `Last seen ${ago(lastSeen, now)}`;
 };
 
+/** How long ago an offline machine was last seen on the tailnet, such as `10h ago`, or null. */
+export const lastSeen = ({ state, tailscale }: Machine, now: number) => {
+  const seen = tailscale?.lastSeen ?? null;
+
+  return state === "offline" && seen !== null ? ago(seen, now) : null;
+};
+
 export const linkSentence = (link: Link | null, now: number) => {
   if (link === null) {
     return "Not linked for agents.";

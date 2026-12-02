@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 
 import { PANEL } from "@/components/frame";
 import { MachineCard } from "@/components/machine-card";
@@ -17,7 +18,7 @@ export type Day = Omit<MachineDetailProps, "machine" | "now">;
 interface MachinesPanelProps {
   cloudflare: Cloudflare | null;
   days: ReadonlyMap<string, Day>;
-  empty: string;
+  empty: ReactNode;
   hubKey: string | null;
   latest: string | null;
   now: number;
@@ -47,12 +48,17 @@ export const MachinesPanel = ({
 
   const body = () => {
     if (rows.length === 0) {
-      return <p className="text-soft text-nav px-3.5 py-6">{empty}</p>;
+      return (
+        <div className="text-soft text-nav flex flex-col items-start gap-3 px-3.5 py-6">
+          {empty}
+        </div>
+      );
     }
 
     if (view === "table") {
       return (
         <MachineTable
+          now={now}
           onSort={(key) => {
             onSort(nextSort(sort, key));
           }}

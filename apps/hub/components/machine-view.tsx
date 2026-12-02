@@ -60,7 +60,7 @@ export const MachineView = ({
       <PageHead
         title={
           <span className="flex items-center gap-2.5">
-            <span className="truncate">{machine.name}</span>
+            <span className="min-w-0 wrap-anywhere">{machine.name}</span>
             {machine.here ? <Badge>this machine</Badge> : null}
           </span>
         }

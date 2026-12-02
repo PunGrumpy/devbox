@@ -18,31 +18,64 @@ export interface AppView {
   readonly version: string | null;
 }
 
+const ATTENTION_LIMIT = 5;
+
 const programName = (app: string | null, name: string) =>
   app ?? name.split("/").at(-1) ?? name;
 
-const attentionOf = (rex: Rex) =>
-  rex.sessions.flatMap(({ id, label, programs }) =>
-    programs.flatMap(({ app, name, status }, index) => {
-      if (status !== "blocked" && status !== "failed") {
-        return [];
+const sentenceOf = (
+  where: string,
+  status: Attention["status"],
+  count: number
+) => {
+  if (count === 1) {
+    return status === "blocked"
+      ? `${where} is waiting for you`
+      : `${where} failed`;
+  }
+
+  return status === "blocked"
+    ? `${where} is waiting for you, ${count} times`
+    : `${where} failed, ${count} times`;
+};
+
+const attentionOf = (rex: Rex) => {
+  const counts = new Map<
+    string,
+    { count: number; status: Attention["status"]; where: string }
+  >();
+
+  for (const { id, label, programs } of rex.sessions) {
+    for (const { app, name, status } of programs) {
+      if (status === "blocked" || status === "failed") {
+        const who = programName(app, name);
+        const where = label === null ? who : `${who} in ${label}`;
+        const key = `${id}/${status}/${who}`;
+        const seen = counts.get(key);
+
+        counts.set(key, { count: (seen?.count ?? 0) + 1, status, where });
       }
+    }
+  }
 
-      const who = programName(app, name);
-      const where = label === null ? who : `${who} in ${label}`;
-
-      return [
-        {
-          key: `${id}/${index}`,
-          sentence:
-            status === "blocked"
-              ? `${where} is waiting for you`
-              : `${where} failed`,
-          status,
-        } satisfies Attention,
-      ];
-    })
+  return [...counts].map(
+    ([key, { count, status, where }]) =>
+      ({
+        sentence: sentenceOf(where, status, count),
+        key,
+        status,
+      }) satisfies Attention
   );
+};
+
+/** At most `limit` programs that need you, and how many more Rex holds. */
+export const attentionShown = (
+  attention: readonly Attention[],
+  limit = ATTENTION_LIMIT
+) => ({
+  more: Math.max(0, attention.length - limit),
+  shown: attention.slice(0, limit),
+});
 
 const sessionsOf = (count: number) =>
   count === 1 ? "1 session" : `${count} sessions`;

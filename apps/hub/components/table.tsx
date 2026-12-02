@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
 import { AppChips } from "@/components/apps";
 import { Badge, Dot } from "@/components/frame";
@@ -8,11 +9,11 @@ import { MiniStrip } from "@/components/strip";
 import { appsOf } from "@/lib/apps";
 import { linePath } from "@/lib/chart";
 import type { rangeOf } from "@/lib/chart";
-import { osLabel, STATE_LABEL, vitalsMeters } from "@/lib/machines";
+import { lastSeen, osLabel, STATE_LABEL, vitalsMeters } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
-import { COLUMNS, sortRows } from "@/lib/table";
+import { COLUMNS, rowAfter, sortRows } from "@/lib/table";
 import type { Row, Sort, SortKey } from "@/lib/table";
 
 type Range = ReturnType<typeof rangeOf>;
@@ -93,12 +94,17 @@ const CELLS = {
   latency: ({ range, row }) => <Spark range={range} row={row} />,
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
   memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
-  state: ({ row: { machine } }) => (
-    <span className="flex items-center gap-2">
-      <Dot state={machine.state} />
-      {STATE_LABEL[machine.state]}
-    </span>
-  ),
+  state: ({ now, row: { machine } }) => {
+    const seen = lastSeen(machine, now);
+
+    return (
+      <span className="flex items-center gap-2">
+        <Dot state={machine.state} />
+        {STATE_LABEL[machine.state]}
+        {seen === null ? null : <span className="text-soft">{seen}</span>}
+      </span>
+    );
+  },
   system: ({ row: { machine } }) => (
     <>
       {osLabel(machine)} <span className="text-soft">{machine.kind}</span>
@@ -116,17 +122,23 @@ const CELLS = {
   version: ({ row: { machine } }) => machine.t3?.version ?? <Unknown />,
 } satisfies Record<
   Exclude<SortKey, "name">,
-  (cell: { range: Range; row: Row }) => ReactNode
+  (cell: { now: number; range: Range; row: Row }) => ReactNode
 >;
 
-const WIDE_ONLY = new Set<SortKey>([
-  "apps",
-  "disk",
-  "latency",
-  "system",
-  "uptime",
-  "version",
-]);
+const HIDDEN_BELOW = {
+  apps: "max-side:hidden",
+  disk: "max-side:hidden",
+  latency: "max-side:hidden",
+  load: "max-side:hidden",
+  memory: "max-side:hidden",
+  name: "",
+  state: "",
+  system: "@max-7xl:hidden",
+  uptime: "max-side:hidden",
+  version: "max-side:hidden",
+} satisfies Record<SortKey, string>;
+
+const hiddenBelow = (key: SortKey) => HIDDEN_BELOW[key];
 
 const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
   <svg
@@ -144,6 +156,7 @@ const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
 );
 
 interface MachineTableProps {
+  now: number;
   onSort: (key: SortKey) => void;
   range: Range;
   rows: readonly Row[];
@@ -151,6 +164,7 @@ interface MachineTableProps {
 }
 
 export const MachineTable = ({
+  now,
   onSort,
   range,
   rows,
@@ -158,12 +172,39 @@ export const MachineTable = ({
 }: MachineTableProps) => {
   const sorted = sortRows(rows, sort);
   const by = COLUMNS.find(({ key }) => key === sort.key)?.label ?? "";
+  const body = useRef<HTMLTableSectionElement>(null);
+  const [current, setCurrent] = useState<string | null>(null);
+
+  const stop = sorted.some(({ machine }) => machine.name === current)
+    ? current
+    : (sorted[0]?.machine.name ?? null);
+
+  const moveFrom = (event: KeyboardEvent<HTMLAnchorElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+
+    const links = [
+      ...(body.current?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []),
+    ];
+
+    const next = rowAfter(
+      event.key,
+      links.indexOf(event.currentTarget),
+      links.length
+    );
+
+    if (next !== null) {
+      event.preventDefault();
+      links[next]?.focus();
+    }
+  };
 
   return (
     <div className="@container relative overflow-x-auto overscroll-x-contain">
       <table className="machine-table w-full border-collapse">
         <caption className="sr-only">
-          {`Machines, sorted by ${by}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine.`}
+          {`Machines, sorted by ${by}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine. Arrow keys move between machines.`}
         </caption>
         <thead>
           <tr>
@@ -173,7 +214,7 @@ export const MachineTable = ({
               return (
                 <th
                   aria-sort={active ? sort.direction : undefined}
-                  className={`first:bg-surface font-normal first:sticky first:left-0 first:z-10 ${end ? "text-right" : "text-left"} ${WIDE_ONLY.has(key) ? "max-side:hidden" : ""}`}
+                  className={`first:bg-surface font-normal first:sticky first:left-0 first:z-10 ${end ? "text-right" : "text-left"} ${hiddenBelow(key)}`}
                   key={key}
                   scope="col"
                 >
@@ -196,7 +237,7 @@ export const MachineTable = ({
             })}
           </tr>
         </thead>
-        <tbody>
+        <tbody ref={body}>
           {sorted.map((row) => {
             const { machine } = row;
 
@@ -216,17 +257,24 @@ export const MachineTable = ({
                       <a
                         className="text-ink inline-flex items-center gap-2 text-left outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
                         href={hrefOf({ kind: "machine", name: machine.name })}
+                        onFocus={() => {
+                          setCurrent(machine.name);
+                        }}
+                        onKeyDown={moveFrom}
+                        tabIndex={machine.name === stop ? 0 : -1}
                       >
-                        {machine.name}
+                        <span className="max-w-36 truncate">
+                          {machine.name}
+                        </span>
                         {machine.here ? <Badge>this machine</Badge> : null}
                       </a>
                     </th>
                   ) : (
                     <td
-                      className={`tabular-nums ${end ? "text-right" : ""} ${WIDE_ONLY.has(key) ? "max-side:hidden" : ""}`}
+                      className={`tabular-nums ${end ? "text-right" : ""} ${hiddenBelow(key)}`}
                       key={key}
                     >
-                      {CELLS[key]({ range, row })}
+                      {CELLS[key]({ now, range, row })}
                     </td>
                   )
                 )}

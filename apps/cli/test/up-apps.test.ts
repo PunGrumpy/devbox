@@ -10,6 +10,8 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox } from "./support/run.ts";
 
+const APP_LIST = APPS.map((app) => app.id).join(", ");
+
 const REX = "https://pkgs.superlogical.com/rex/install.sh";
 const HERDR = "https://herdr.dev/install.sh";
 const ORCA = "https://github.com/stablyai/orca/releases/latest/download";
@@ -152,13 +154,15 @@ describe("devbox up --apps", () => {
     expect(r.err).toContain("--apps rex,herdr");
   });
 
-  test("--help names every app it knows", async () => {
-    const r = await devbox({ HOME: makeMachine().home }, ["up", "--help"]);
-    const help = `${r.out}${r.err}`;
-
-    for (const app of APPS) {
-      expect(help).toContain(app.id);
-    }
+  test("--help names every app and every agent the flags take", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--help"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pick, none, or a comma list of ${APP_LIST}`);
+    expect(r.out).toContain(
+      "pick, none, or a comma list of claude, codex, devin, opencode, agy, grok"
+    );
+    expect(m.calls).toEqual([]);
   });
 
   test("an unknown app is refused before anything runs", async () => {
@@ -166,8 +170,9 @@ describe("devbox up --apps", () => {
     const r = await up(m, ["--apps", "rex,vim"]);
     expect(r.code).not.toBe(0);
     expect(r.err).toContain(
-      'unknown app "vim"; known: rex, herdr, orca, agent-browser'
+      `Invalid value for flag --apps: "rex,vim". Expected pick, none, or a comma list of ${APP_LIST}. devbox has no app "vim".`
     );
+    expect(r.err).not.toContain("Expected:");
     expect(m.calls).toEqual([]);
   });
 

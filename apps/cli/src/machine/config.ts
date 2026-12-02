@@ -7,7 +7,7 @@ import { UsageError } from "../errors.ts";
 import { absolutePath } from "../migrate/paths.ts";
 import type { AbsolutePath } from "../migrate/paths.ts";
 import { PublicKey } from "../spoke/signed.ts";
-import { agentsFile, parseAgentsFlag } from "./agents.ts";
+import { AGENTS, agentsFile, parseAgentsFlag } from "./agents.ts";
 import type { AgentChoice, AgentsFlag } from "./agents.ts";
 import { APP_IDS } from "./app-list.ts";
 import { appsFile, parseAppsFlag } from "./apps.ts";
@@ -184,13 +184,13 @@ export const upFlags = {
   ),
   supervisor: Flag.Literals("supervisor", SUPERVISORS).pipe(
     Flag.withDescription(
-      "what keeps T3 running: a systemd system or user unit, or a detached process (default auto)"
+      "what keeps T3 running: a systemd system or user unit, a detached process, or auto to pick one (default auto)"
     ),
     Flag.withDefault("auto")
   ),
   agents: Flag.String("agents").pipe(
     Flag.withDescription(
-      "agent CLIs to install: pick, none, or a list like claude,codex. Saved in <data>, so later runs ask nothing (default: ask once on a terminal)"
+      `agent CLIs to install: pick, none, or a comma list of ${AGENTS.map(({ id }) => id).join(", ")}. Saved in <data>, so later runs ask nothing (default ask once on a terminal)`
     ),
     Flag.filterMap(
       (text) => Result.getSuccess(parseAgentsFlag(text)),
@@ -204,7 +204,7 @@ export const upFlags = {
   ),
   apps: Flag.String("apps").pipe(
     Flag.withDescription(
-      `apps to run beside T3 Code: pick, none, or a comma-separated list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default: none)`
+      `apps to run beside T3 Code: pick, none, or a comma list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default none)`
     ),
     Flag.filterMap(
       (text) => Result.getSuccess(parseAppsFlag(text)),

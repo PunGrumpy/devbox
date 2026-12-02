@@ -228,6 +228,48 @@ describe("createHubStore", () => {
     });
   });
 
+  test("a hub that never answers counts as not answering after the timeout, and keeps the last snapshot", async () => {
+    let answered = false;
+
+    const store = createHubStore(
+      async () => {
+        if (answered) {
+          return await Promise.withResolvers<Response>().promise;
+        }
+
+        answered = true;
+
+        return Response.json(sampleSnapshot, { status: 200 });
+      },
+      { timeoutMs: 20 }
+    );
+
+    await store.refresh();
+    await store.refresh();
+
+    expect(store.getHubState().status).toBe("not-answering");
+    expect(store.getHubState().snapshot?.machines[0]?.name).toBe("edge-7");
+  });
+
+  test("a second refresh while the hub is slow waits on the first request instead of sending another", async () => {
+    const deferred = Promise.withResolvers<Response>();
+    let requests = 0;
+
+    const store = createHubStore(async () => {
+      requests += 1;
+
+      return await deferred.promise;
+    });
+
+    const first = store.refresh();
+    const second = store.refresh();
+    deferred.resolve(Response.json(sampleSnapshot, { status: 200 }));
+    await Promise.all([first, second]);
+
+    expect(requests).toBe(1);
+    expect(store.getHubState().status).toBe("signed-in");
+  });
+
   test("markSignedOut drops the snapshot and ignores an older in-flight poll", async () => {
     const deferred = Promise.withResolvers<Response>();
     const store = createHubStore(async () => await deferred.promise);
