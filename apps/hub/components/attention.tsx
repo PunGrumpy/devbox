@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import type { ReactNode } from "react";
 
 import {
   ActionButton,
@@ -16,7 +17,7 @@ import type { MachineAction, MachineActionState } from "@/lib/actions";
 import { byMachine, keyOf, saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { ago } from "@/lib/machines";
-import type { Machine } from "@/lib/machines";
+import type { Machine, MachineState } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { hrefOf } from "@/lib/route";
 import { canApply, setupStatus } from "@/lib/setup";
@@ -241,20 +242,38 @@ const Row = ({ grouping, item, machine, now }: RowProps) => {
   );
 };
 
-const Header = ({ count, machine }: { count: number; machine: Machine }) => (
-  <li className="text-label border-rule-half mt-1 border-t px-3 pt-2.5 pb-0.5 text-[0.8125rem] first:mt-0 first:border-t-0 first:pt-2">
-    <h3 className="flex items-center gap-2">
-      <Dot state={machine.state} />
-      <a
-        className="hover:text-ink truncate transition-[color] duration-150"
-        href={hrefOf({ kind: "machine", name: machine.name })}
+interface GroupProps {
+  count: number;
+  machine: string;
+  rows: ReactNode;
+  state: MachineState | null;
+}
+
+const Group = ({ count, machine, rows, state }: GroupProps) => {
+  const heading = useId();
+
+  return (
+    <section
+      aria-labelledby={heading}
+      className="border-rule-half mt-1 border-t pt-2.5 first:mt-0 first:border-t-0 first:pt-2"
+    >
+      <h3
+        className="text-label flex items-center gap-2 px-3 pb-0.5 text-[0.8125rem]"
+        id={heading}
       >
-        {machine.name}
-      </a>
-      <span className="text-muted tabular-nums">{count}</span>
-    </h3>
-  </li>
-);
+        {state === null ? null : <Dot state={state} />}
+        <a
+          className="hover:text-ink truncate transition-[color] duration-150"
+          href={hrefOf({ kind: "machine", name: machine })}
+        >
+          {machine}
+        </a>
+        <span className="text-muted tabular-nums">{count}</span>
+      </h3>
+      <ol>{rows}</ol>
+    </section>
+  );
+};
 
 const AllClear = () => (
   <div className={`${PANEL} text-nav flex items-center gap-3 px-4 py-3.5`}>
@@ -283,8 +302,8 @@ interface NeedsAttentionProps {
 }
 
 /**
- * What needs the person across the fleet, each with one sentence and one thing to do. Rows stay
- * in one list whichever way they are grouped, so an action on its way keeps its state.
+ * What needs the person across the fleet, each with one sentence and one thing to do. By machine,
+ * each machine is a section named by its heading, with its own list; by urgency, one list.
  */
 export const NeedsAttention = ({
   items,
@@ -305,23 +324,22 @@ export const NeedsAttention = ({
     />
   );
 
-  const rows =
-    grouping === "urgency"
-      ? items.map(row)
-      : byMachine(items).flatMap(({ items: own, machine }) => {
-          const found = named.get(machine);
-
-          return [
-            found === undefined ? null : (
-              <Header
-                count={own.length}
-                key={`machine/${machine}`}
-                machine={found}
-              />
-            ),
-            ...own.map(row),
-          ];
-        });
+  const list =
+    grouping === "urgency" ? (
+      <ol className={`${PANEL} p-1`}>{items.map(row)}</ol>
+    ) : (
+      <div className={`${PANEL} p-1`}>
+        {byMachine(items).map(({ items: own, machine }) => (
+          <Group
+            count={own.length}
+            key={machine}
+            machine={machine}
+            rows={own.map(row)}
+            state={named.get(machine)?.state ?? null}
+          />
+        ))}
+      </div>
+    );
 
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-3">
@@ -353,11 +371,7 @@ export const NeedsAttention = ({
           </fieldset>
         )}
       </div>
-      {items.length === 0 ? (
-        <AllClear />
-      ) : (
-        <ol className={`${PANEL} p-1`}>{rows}</ol>
-      )}
+      {items.length === 0 ? <AllClear /> : list}
     </section>
   );
 };

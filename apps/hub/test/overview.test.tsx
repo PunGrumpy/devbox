@@ -182,6 +182,37 @@ describe("the Overview", () => {
     expect(text.indexOf("edge-9")).toBeLessThan(text.indexOf("edge-15"));
   });
 
+  test("groups each machine's items in a list of their own under its heading, as many as it shows", () => {
+    const html = overview(fleet);
+
+    const section = html.slice(
+      html.indexOf("Needs attention"),
+      html.indexOf('aria-label="Fleet"')
+    );
+
+    const groups = section
+      .split("<section")
+      .slice(1)
+      .map((group) => {
+        const label = /aria-labelledby="(?<id>[^"]+)"/u.exec(group)?.groups?.id;
+
+        return {
+          heading:
+            /<h3[^>]*id="(?<id>[^"]+)"/u.exec(group)?.groups?.id === label,
+          items: group.split("<li").length - 1,
+          shown: Number(
+            group.slice(0, group.indexOf("</span></h3>")).split(">").at(-1)
+          ),
+        };
+      });
+
+    expect(groups).toEqual([
+      { heading: true, items: 4, shown: 4 },
+      { heading: true, items: 1, shown: 1 },
+    ]);
+    expect(section.split("<li").length - 1).toBe(5);
+  });
+
   test("starts grouped by machine, with a switch to order by urgency", () => {
     const html = overview(fleet);
 
