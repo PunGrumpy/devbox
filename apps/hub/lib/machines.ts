@@ -221,7 +221,8 @@ export const ago = (iso: string, now: number) =>
 
 export const BAR_COUNT = 48;
 
-const SAMPLE = {
+/** The character that stands for each state in a machine's line of samples. */
+export const SAMPLE = {
   offline: "0",
   online: "1",
   t3: "2",
@@ -392,7 +393,11 @@ const statesOf = ({ history, machines }: Fleet) =>
 export const fleetUptime = (fleet: Fleet) =>
   upShare(statesOf(fleet).join(""), TENTH);
 
-export const fleetOnline = (fleet: Fleet) => {
+/**
+ * For each half hour of the last day, how many of the fleet's machines the hub has a sample of,
+ * and how many of those never went offline in it.
+ */
+export const fleetBuckets = (fleet: Fleet) => {
   const strips = statesOf(fleet).map((line) =>
     bars(line, fleet.history.sampleSeconds)
   );
@@ -410,9 +415,12 @@ export const fleetOnline = (fleet: Fleet) => {
       }
     }
 
-    return known === 0 ? null : up;
+    return { known, up };
   });
 };
+
+export const fleetOnline = (fleet: Fleet) =>
+  fleetBuckets(fleet).map(({ known, up }) => (known === 0 ? null : up));
 
 export const daySentences = (
   machine: Machine,
@@ -466,6 +474,12 @@ export const levelOf = (key: VitalKey, percent: number) => {
 
   return level;
 };
+
+/** The rule `levelOf` keeps for a reading, in words. */
+export const levelRule = (key: VitalKey) =>
+  key === "load"
+    ? `Warning from ${WARN_PERCENT}%, high past ${PERCENT}%`
+    : `Warning from ${WARN_PERCENT}%, high from ${HIGH_PERCENT}%`;
 
 /** The word that says a level without colour, or null for `ok`. */
 export const LEVEL_WORD = {

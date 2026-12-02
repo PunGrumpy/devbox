@@ -62,6 +62,7 @@ const marksOf = (machines: readonly Machine[]) =>
 const tableHtml = (machines: readonly Machine[]) =>
   renderToStaticMarkup(
     <MachineTable
+      barReadouts={new Map()}
       marks={marksOf(machines)}
       now={NOW}
       onSort={() => {
@@ -112,12 +113,13 @@ const card = (m: Machine) =>
   textOf(
     renderToStaticMarkup(
       <MachineCard
+        barReadouts={[]}
         bars={[]}
         day=""
         latency={{
           buckets: [],
-          generatedAt: "2026-12-02T10:00:00Z",
           percentiles: null,
+          readouts: [],
         }}
         machine={m}
         now={Date.parse("2026-12-02T10:00:00Z")}

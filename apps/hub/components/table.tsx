@@ -7,12 +7,15 @@ import { AppChips } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
+import { ChartPeek, MetricPeek } from "@/components/popover";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { LEVEL_WORD, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, VitalKey } from "@/lib/machines";
+import { vitalReadout } from "@/lib/readout";
+import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { COLUMNS, machineLabel, rowAfter, sortRows } from "@/lib/table";
@@ -28,12 +31,14 @@ const Unknown = () => (
 );
 
 const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
-  const meter =
-    machine.vitals === null
-      ? undefined
-      : vitalsMeters(machine.vitals).find(({ key }) => key === usage);
+  const { vitals } = machine;
 
-  if (meter === undefined) {
+  const meter =
+    vitals === null
+      ? undefined
+      : vitalsMeters(vitals).find(({ key }) => key === usage);
+
+  if (vitals === null || meter === undefined) {
     return <Unknown />;
   }
 
@@ -41,7 +46,11 @@ const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
   const word = LEVEL_WORD[level];
 
   return (
-    <span className="inline-flex items-center gap-2">
+    <MetricPeek
+      className="inline-flex items-center gap-2"
+      focusable={false}
+      readout={vitalReadout(meter, vitals)}
+    >
       <span className={level === "high" ? "text-destructive" : ""}>
         {percent}
       </span>
@@ -52,7 +61,7 @@ const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
       >
         <Fill className="rounded-sm" fill={fill} level={level} />
       </span>
-    </span>
+    </MetricPeek>
   );
 };
 
@@ -72,19 +81,31 @@ const CELLS = {
       {osLabel(machine)} <span className="text-soft">{machine.kind}</span>
     </>
   ),
-  uptime: ({ row }) =>
+  uptime: ({ readouts, row }) =>
     row.uptime === null ? (
       <Unknown />
     ) : (
       <>
-        <MiniStrip bars={row.strip} />
+        <ChartPeek
+          className="inline-flex items-center py-1"
+          focusable={false}
+          label="State over the last 24 hours"
+          readouts={readouts}
+        >
+          {(shown) => (
+            <MiniStrip
+              bars={row.strip}
+              shown={shown === null ? null : Math.floor(shown / 2)}
+            />
+          )}
+        </ChartPeek>
         <span className="sr-only">{`${row.uptime}%`}</span>
       </>
     ),
   version: ({ row: { machine } }) => machine.t3?.version ?? <Unknown />,
 } satisfies Record<
   Exclude<SortKey, "name">,
-  (cell: { now: number; row: Row }) => ReactNode
+  (cell: { now: number; readouts: readonly Readout[]; row: Row }) => ReactNode
 >;
 
 const HIDDEN_BELOW = {
@@ -117,6 +138,8 @@ const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
 );
 
 interface MachineTableProps {
+  /** What each bar of a machine's uptime strip says in its popover, by machine name. */
+  barReadouts: ReadonlyMap<string, readonly Readout[]>;
   marks: ReadonlyMap<string, Item>;
   now: number;
   onSort: (key: SortKey) => void;
@@ -125,6 +148,7 @@ interface MachineTableProps {
 }
 
 export const MachineTable = ({
+  barReadouts,
   marks,
   now,
   onSort,
@@ -258,7 +282,11 @@ export const MachineTable = ({
                       className={`tabular-nums ${end ? "text-right" : ""} ${hiddenBelow(key)}`}
                       key={key}
                     >
-                      {CELLS[key]({ now, row })}
+                      {CELLS[key]({
+                        now,
+                        row,
+                        readouts: barReadouts.get(machine.name) ?? [],
+                      })}
                     </td>
                   )
                 )}

@@ -1,9 +1,13 @@
-import type { PropsWithChildren } from "react";
+import type { ReactNode } from "react";
 
+import { ChartPeek } from "@/components/popover";
 import { TallStrip } from "@/components/strip";
 import { linePath, stepPaths } from "@/lib/chart";
 import type { Scale, Series } from "@/lib/chart";
 import type { BarState } from "@/lib/machines";
+import { centerOf } from "@/lib/popover";
+import type { Layout } from "@/lib/popover";
+import type { Readout } from "@/lib/readout";
 
 const TOP = 8;
 const HEIGHT = 138;
@@ -35,13 +39,35 @@ const Times = ({ gutter }: { gutter: string }) =>
 
 const BOX = "text-muted relative h-42 text-[11px] leading-none tabular-nums";
 
-interface FrameProps extends PropsWithChildren {
+interface FrameProps {
+  children: ReactNode;
   label: string;
+  layout: Layout;
   max: number;
+  readouts: readonly Readout[];
 }
 
-const Frame = ({ children, label, max }: FrameProps) => (
-  <figure aria-label={label} className={BOX}>
+interface GuideProps {
+  count: number;
+  layout: Layout;
+  shown: number | null;
+}
+
+const Guide = ({ count, layout, shown }: GuideProps) =>
+  shown === null ? null : (
+    <line
+      className="stroke-ink/40"
+      strokeWidth={1}
+      vectorEffect="non-scaling-stroke"
+      x1={centerOf(shown, count, layout) * WIDTH}
+      x2={centerOf(shown, count, layout) * WIDTH}
+      y1={0}
+      y2={HEIGHT}
+    />
+  );
+
+const Frame = ({ children, label, layout, max, readouts }: FrameProps) => (
+  <figure className={BOX}>
     {ticksOf(max).map((tick) => (
       <div aria-hidden="true" key={tick}>
         <span
@@ -56,20 +82,30 @@ const Frame = ({ children, label, max }: FrameProps) => (
         </span>
       </div>
     ))}
-    <svg
-      aria-hidden="true"
-      className="absolute overflow-visible"
-      preserveAspectRatio="none"
+    <ChartPeek
+      className="absolute rounded-sm"
+      label={label}
+      layout={layout}
+      readouts={readouts}
       style={{
         height: HEIGHT,
         left: GUTTER,
         top: TOP,
         width: `calc(100% - ${GUTTER} - 0.25rem)`,
       }}
-      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
     >
-      {children}
-    </svg>
+      {(shown) => (
+        <svg
+          aria-hidden="true"
+          className="block size-full overflow-visible"
+          preserveAspectRatio="none"
+          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        >
+          {children}
+          <Guide count={readouts.length} layout={layout} shown={shown} />
+        </svg>
+      )}
+    </ChartPeek>
     <Times gutter={GUTTER} />
   </figure>
 );
@@ -77,13 +113,19 @@ const Frame = ({ children, label, max }: FrameProps) => (
 interface StripChartProps {
   bars: readonly BarState[];
   label: string;
+  readouts: readonly Readout[];
 }
 
-export const StripChart = ({ bars, label }: StripChartProps) => (
-  <figure aria-label={label} className={BOX}>
-    <div className="absolute inset-x-0" style={{ height: HEIGHT, top: TOP }}>
-      <TallStrip bars={bars} />
-    </div>
+export const StripChart = ({ bars, label, readouts }: StripChartProps) => (
+  <figure className={BOX}>
+    <ChartPeek
+      className="absolute inset-x-0 rounded-sm"
+      label={label}
+      readouts={readouts}
+      style={{ height: HEIGHT, top: TOP }}
+    >
+      {(shown) => <TallStrip bars={bars} shown={shown} />}
+    </ChartPeek>
     <Times gutter="0px" />
   </figure>
 );
@@ -98,14 +140,15 @@ const STROKE = {
 interface StepChartProps {
   label: string;
   max: number;
+  readouts: readonly Readout[];
   values: Series;
 }
 
-export const StepChart = ({ label, max, values }: StepChartProps) => {
+export const StepChart = ({ label, max, readouts, values }: StepChartProps) => {
   const { area, line } = stepPaths(values, scaleOf(max));
 
   return (
-    <Frame label={label} max={max}>
+    <Frame label={label} layout="bars" max={max} readouts={readouts}>
       <path
         className="fill-[color-mix(in_srgb,var(--accent)_9%,transparent)]"
         d={area}
@@ -125,10 +168,11 @@ interface LineChartProps {
   bands: readonly Band[];
   label: string;
   max: number;
+  readouts: readonly Readout[];
 }
 
-export const LineChart = ({ bands, label, max }: LineChartProps) => (
-  <Frame label={label} max={max}>
+export const LineChart = ({ bands, label, max, readouts }: LineChartProps) => (
+  <Frame label={label} layout="points" max={max} readouts={readouts}>
     {bands.map(({ className, name, values }) => (
       <path
         className={className}

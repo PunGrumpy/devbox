@@ -1,22 +1,22 @@
 import { useId } from "react";
 
-import { latencyChart, latencyLabels } from "@/lib/latency";
+import { ChartPeek } from "@/components/popover";
+import { latencyChart } from "@/lib/latency";
 import type { latencyPercentiles } from "@/lib/latency";
+import { centerOf } from "@/lib/popover";
+import type { Readout } from "@/lib/readout";
 
 const WIDTH = 480;
 const HEIGHT = 36;
 
 export interface LatencyProps {
   buckets: readonly (number | null)[];
-  generatedAt: string;
   percentiles: ReturnType<typeof latencyPercentiles>;
+  /** What each bucket's popover says, in the order of `buckets`. */
+  readouts: readonly Readout[];
 }
 
-export const Latency = ({
-  buckets,
-  generatedAt,
-  percentiles,
-}: LatencyProps) => {
+export const Latency = ({ buckets, percentiles, readouts }: LatencyProps) => {
   const fade = useId();
   const chart = latencyChart(buckets, WIDTH, HEIGHT);
 
@@ -24,54 +24,66 @@ export const Latency = ({
     return null;
   }
 
-  const labels = latencyLabels(buckets, generatedAt);
-  const step = WIDTH / buckets.length;
+  const guide = (shown: number) =>
+    centerOf(shown, buckets.length, "bars") * WIDTH;
 
   return (
     <div className="mt-4">
       <div className="flex gap-3">
-        <svg
-          aria-hidden="true"
-          className="border-rule text-soft block h-9 min-w-0 flex-1 overflow-visible border-y"
-          preserveAspectRatio="none"
-          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        <ChartPeek
+          className="min-w-0 flex-1 rounded-sm"
+          focusable={false}
+          label="Latency to T3 Code over the last 24 hours"
+          readouts={readouts}
         >
-          <defs>
-            <linearGradient
-              gradientUnits="userSpaceOnUse"
-              id={fade}
-              x1="0"
-              x2="0"
-              y1="0"
-              y2={HEIGHT}
+          {(shown) => (
+            <svg
+              aria-hidden="true"
+              className="border-rule text-soft block h-9 w-full overflow-visible border-y"
+              preserveAspectRatio="none"
+              viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             >
-              <stop offset="0" stopColor="currentColor" stopOpacity="0.18" />
-              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={chart.area} fill={`url(#${fade})`} />
-          <path
-            d={chart.line}
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="1.5"
-            vectorEffect="non-scaling-stroke"
-          />
-          {labels.map((label, index) => (
-            <rect
-              fill="transparent"
-              height={HEIGHT}
-              key={label}
-              width={step}
-              x={index * step}
-              y="0"
-            >
-              <title>{label}</title>
-            </rect>
-          ))}
-        </svg>
+              <defs>
+                <linearGradient
+                  gradientUnits="userSpaceOnUse"
+                  id={fade}
+                  x1="0"
+                  x2="0"
+                  y1="0"
+                  y2={HEIGHT}
+                >
+                  <stop
+                    offset="0"
+                    stopColor="currentColor"
+                    stopOpacity="0.18"
+                  />
+                  <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <path d={chart.area} fill={`url(#${fade})`} />
+              <path
+                d={chart.line}
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.5"
+                vectorEffect="non-scaling-stroke"
+              />
+              {shown === null ? null : (
+                <line
+                  className="stroke-ink/40"
+                  strokeWidth={1}
+                  vectorEffect="non-scaling-stroke"
+                  x1={guide(shown)}
+                  x2={guide(shown)}
+                  y1={0}
+                  y2={HEIGHT}
+                />
+              )}
+            </svg>
+          )}
+        </ChartPeek>
         <div
           aria-hidden="true"
           className="text-muted -my-2 flex flex-col justify-between text-right text-xs tabular-nums"

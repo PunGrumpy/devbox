@@ -24,6 +24,7 @@ import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { latencyBands } from "@/lib/latency";
 import type { Machine, MachineState } from "@/lib/machines";
 import { STATE_LABEL, STATES } from "@/lib/machines";
+import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { subscribe } from "@/lib/store";
 
@@ -77,8 +78,13 @@ const highest = (values: Series) =>
 
 export const LatencyPanel = ({
   bands,
+  label,
+  readouts,
 }: {
   bands: ReturnType<typeof latencyBands>;
+  /** What a screen reader calls the chart, naming whose latency it is. */
+  label: string;
+  readouts: readonly Readout[];
 }) => {
   const lines = bandsOf(bands);
   const max = niceMax(highest(bands.p99));
@@ -93,11 +99,7 @@ export const LatencyPanel = ({
           No answer from T3 Code in the last 24 hours.
         </p>
       ) : (
-        <LineChart
-          bands={lines}
-          label="Latency to T3 Code, p50, p95 and p99, over the last 24 hours"
-          max={max}
-        />
+        <LineChart bands={lines} label={label} max={max} readouts={readouts} />
       )}
     </Panel>
   );
@@ -162,6 +164,8 @@ const FleetStrip = ({ counts, p50, total, uptime }: FleetStripProps) => (
 
 interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   bands: ReturnType<typeof latencyBands>;
+  /** What each half hour's popover says on the latency chart, then on the Machines online one. */
+  charts: { latency: readonly Readout[]; online: readonly Readout[] };
   counts: Record<MachineState, number>;
   items: readonly Item[];
   machines: readonly Machine[];
@@ -178,6 +182,7 @@ interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
  */
 export const Overview = ({
   bands,
+  charts,
   counts,
   items,
   machines,
@@ -242,11 +247,16 @@ export const Overview = ({
             <StepChart
               label="Machines online over the last 24 hours"
               max={total}
+              readouts={charts.online}
               values={online}
             />
           )}
         </Panel>
-        <LatencyPanel bands={bands} />
+        <LatencyPanel
+          bands={bands}
+          label="Latency to T3 Code across the fleet, p50, p95 and p99, over the last 24 hours"
+          readouts={charts.latency}
+        />
       </div>
     </>
   );

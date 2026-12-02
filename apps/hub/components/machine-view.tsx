@@ -40,6 +40,7 @@ import {
   vitalsMeters,
 } from "@/lib/machines";
 import type { Machine, Vitals } from "@/lib/machines";
+import { vitalReadout } from "@/lib/readout";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
@@ -63,15 +64,17 @@ const vitalTiles = (vitals: Vitals | null) => {
     );
   }
 
-  return vitalsMeters(vitals).map(
-    ({ label, level, percent, value }) =>
-      ({
-        label,
-        level,
-        of: value === percent ? undefined : value,
-        value: percent,
-      }) satisfies TileProps
-  );
+  return vitalsMeters(vitals).map((meter) => {
+    const { key, label, level, percent, value } = meter;
+
+    return {
+      label,
+      level,
+      of: value === percent ? undefined : value,
+      readout: key === "load" ? vitalReadout(meter, vitals) : undefined,
+      value: percent,
+    } satisfies TileProps;
+  });
 };
 
 type Controls = ReturnType<typeof useMachineControls>;
@@ -553,6 +556,7 @@ interface MachineViewProps extends MachineDetailProps {
  */
 export const MachineView = ({
   bands,
+  barReadouts,
   bars,
   cloudflare = null,
   day,
@@ -607,9 +611,17 @@ export const MachineView = ({
         />
         <div className="side:grid-cols-2 grid gap-4">
           <Panel aside={<Uptime uptime={uptime} />} title="State">
-            <StripChart bars={bars} label="State over the last 24 hours" />
+            <StripChart
+              bars={bars}
+              label={`State of ${machine.name} over the last 24 hours`}
+              readouts={barReadouts}
+            />
           </Panel>
-          <LatencyPanel bands={bands} />
+          <LatencyPanel
+            bands={bands}
+            label={`Latency to T3 Code on ${machine.name}, p50, p95 and p99, over the last 24 hours`}
+            readouts={latency.readouts}
+          />
         </div>
         <h2 className="text-heading pt-4">Apps</h2>
         <ul className={PANEL}>
