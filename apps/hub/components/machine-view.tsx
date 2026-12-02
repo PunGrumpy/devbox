@@ -29,7 +29,7 @@ import type { MachineDetailProps } from "@/components/machine-card";
 import { SeverityMark } from "@/components/mark";
 import { LatencyPanel, Uptime } from "@/components/pages";
 import { SetupSection, useApply } from "@/components/setup";
-import { newestRun } from "@/lib/activity";
+import { newestRun, whyNoRuns } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
 import type { latencyBands } from "@/lib/latency";
@@ -73,11 +73,6 @@ const vitalTiles = (vitals: Vitals | null) => {
       }) satisfies TileProps
   );
 };
-
-const runsSentence = ({ name, spoke }: Machine) =>
-  spoke === null
-    ? `${name}'s runs show here once it runs the devbox spoke.`
-    : `${name} runs an older devbox. Update it, then its runs show here.`;
 
 type Controls = ReturnType<typeof useMachineControls>;
 
@@ -640,7 +635,7 @@ export const MachineView = ({
         {machine.runs === null ? (
           <section className={`${PANEL} p-4`}>
             <p className="text-nav text-soft max-w-(--measure)">
-              {runsSentence(machine)}
+              {whyNoRuns(machine)}
             </p>
           </section>
         ) : (

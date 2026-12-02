@@ -8,6 +8,7 @@ import {
   runKey,
   runLength,
   silentSentences,
+  whyNoRuns,
 } from "@/lib/activity";
 import type { FleetRun, RunFilter } from "@/lib/activity";
 import type { Machine, Run } from "@/lib/machines";
@@ -199,19 +200,88 @@ describe("what the Activity page shows", () => {
   });
 });
 
+const VITALS = {
+  disk: { total: 100, used: 40 },
+  load: 0.2,
+  memory: { total: 100, used: 30 },
+} satisfies Machine["vitals"];
+
+const OFFLINE =
+  "edge-7 is offline, and the hub has no runs for a machine it cannot reach.";
+
+const NO_SPOKE =
+  "The hub has heard from no devbox spoke on edge-7, so it has none of its runs.";
+
+const OLD_SPOKE = "edge-7 runs an older devbox that reports no runs.";
+
 describe("why a machine reports no runs", () => {
+  const answers = [
+    { spoke: "trusted", vitals: VITALS },
+    { spoke: "untrusted", vitals: VITALS },
+    { spoke: null, vitals: VITALS },
+    { spoke: null, vitals: null },
+  ] satisfies Partial<Machine>[];
+
+  const reported = [[], [run("a", "2026-12-02T09:00:00Z")]];
+
+  test("a machine that reports runs, even none, needs no reason", () => {
+    for (const state of ["t3", "online", "offline"] as const) {
+      for (const answer of answers) {
+        for (const runs of reported) {
+          expect(
+            whyNoRuns(machine("edge-7", { ...answer, runs, state }))
+          ).toBeNull();
+        }
+      }
+    }
+  });
+
+  test("a machine the hub cannot reach is offline, and nothing more is claimed", () => {
+    expect(
+      whyNoRuns(
+        machine("edge-7", {
+          runs: null,
+          spoke: null,
+          state: "offline",
+          vitals: null,
+        })
+      )
+    ).toBe(OFFLINE);
+  });
+
+  test("a machine whose spoke answered without runs runs an older devbox, trusted or not, and with or without a hub key", () => {
+    for (const state of ["t3", "online"] as const) {
+      for (const answer of answers.slice(0, 3)) {
+        expect(
+          whyNoRuns(machine("edge-7", { ...answer, runs: null, state }))
+        ).toBe(OLD_SPOKE);
+      }
+    }
+  });
+
+  test("a reachable machine no spoke answered for says only that the hub has heard from none", () => {
+    for (const state of ["t3", "online"] as const) {
+      expect(
+        whyNoRuns(
+          machine("edge-7", { state, runs: null, spoke: null, vitals: null })
+        )
+      ).toBe(NO_SPOKE);
+    }
+  });
+
   test("one sentence to each reason, naming every machine it holds", () => {
     expect(
       silentSentences([
         machine("edge-3", { runs: null, spoke: null, state: "offline" }),
-        machine("edge-4", { runs: null, state: "offline" }),
+        machine("edge-4", { runs: null, spoke: null, state: "offline" }),
         machine("mac-3", { runs: null, spoke: null }),
         machine("edge-5", { runs: null, spoke: "untrusted" }),
+        machine("edge-6", { runs: null, spoke: null, vitals: VITALS }),
       ])
     ).toEqual([
-      "edge-3 and edge-4 are offline, so the hub has none of their runs until they are back.",
-      "mac-3 does not run the devbox spoke, so it reports no runs.",
-      "edge-5 runs an older devbox that reports no runs.",
+      "edge-3 and edge-4 are offline, and the hub has no runs for machines it cannot reach.",
+      "The hub has heard from no devbox spoke on mac-3, so it has none of its runs.",
+      "edge-5 and edge-6 run an older devbox that reports no runs.",
     ]);
   });
 

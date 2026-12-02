@@ -98,10 +98,10 @@ describe("the Activity page", () => {
       "Each machine reports only its 5 newest runs, so older ones are not here."
     );
     expect(html).toContain(
-      "edge-3 is offline, so the hub has none of its runs until it is back."
+      "edge-3 is offline, and the hub has no runs for a machine it cannot reach."
     );
     expect(html).toContain(
-      "mac-3 does not run the devbox spoke, so it reports no runs."
+      "The hub has heard from no devbox spoke on mac-3, so it has none of its runs."
     );
   });
 
@@ -190,9 +190,9 @@ describe("the Activity page", () => {
 
     expect(html).toContain("No runs on edge-3.");
     expect(html).toContain(
-      "edge-3 is offline, so the hub has none of its runs until it is back."
+      "edge-3 is offline, and the hub has no runs for a machine it cannot reach."
     );
-    expect(html).not.toContain("mac-3 does not run");
+    expect(html).not.toContain("spoke on mac-3");
   });
 
   test("a machine the hub does not know shows every machine and says so", () => {

@@ -127,27 +127,39 @@ type Reason = (typeof REASONS)[number];
 
 const SILENCE = {
   noSpoke: (list: string, one: boolean) =>
-    `${list} ${one ? "does" : "do"} not run the devbox spoke, so ${one ? "it reports" : "they report"} no runs.`,
+    `The hub has heard from no devbox spoke on ${list}, so it has none of ${one ? "its" : "their"} runs.`,
   offline: (list: string, one: boolean) =>
-    `${list} ${one ? "is" : "are"} offline, so the hub has none of ${one ? "its" : "their"} runs until ${one ? "it is" : "they are"} back.`,
+    `${list} ${one ? "is" : "are"} offline, and the hub has no runs for ${one ? "a machine" : "machines"} it cannot reach.`,
   oldSpoke: (list: string, one: boolean) =>
     `${list} ${one ? "runs" : "run"} an older devbox that reports no runs.`,
 } satisfies Record<Reason, (list: string, one: boolean) => string>;
 
-const silenceOf = ({ spoke, state }: Machine) => {
+const silenceOf = ({ runs, spoke, state, vitals }: Machine) => {
+  if (runs !== null) {
+    return null;
+  }
+
   if (state === "offline") {
     return "offline" satisfies Reason;
   }
 
-  return spoke === null
+  return spoke === null && vitals === null
     ? ("noSpoke" satisfies Reason)
     : ("oldSpoke" satisfies Reason);
 };
 
 /**
- * Why each machine that reports no runs has none, one sentence to a reason: an offline machine's
- * runs are not in the snapshot, and a machine with no spoke or an older one never sends any.
+ * Why a machine shows no runs, in one sentence, or null when it reports them. Vitals come only
+ * from a spoke, so a machine with vitals had a spoke answer even when the hub has no key to say
+ * whether that spoke trusts it.
  */
+export const whyNoRuns = (machine: Machine) => {
+  const reason = silenceOf(machine);
+
+  return reason === null ? null : SILENCE[reason](machine.name, true);
+};
+
+/** Why each machine that reports no runs has none, one sentence to a reason, as `whyNoRuns` says it. */
 export const silentSentences = (machines: readonly Machine[]) =>
   REASONS.flatMap((reason) => {
     const named = machines.flatMap((machine) =>
