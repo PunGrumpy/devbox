@@ -6,6 +6,7 @@ import { linePath, stepPaths } from "@/lib/chart";
 import type { Scale, Series } from "@/lib/chart";
 import type { BarState } from "@/lib/machines";
 import { centerOf } from "@/lib/popover";
+import type { Layout } from "@/lib/popover";
 import type { Readout } from "@/lib/readout";
 
 const TOP = 8;
@@ -41,24 +42,31 @@ const BOX = "text-muted relative h-42 text-[11px] leading-none tabular-nums";
 interface FrameProps {
   children: ReactNode;
   label: string;
+  layout: Layout;
   max: number;
   readouts: readonly Readout[];
 }
 
-const Guide = ({ count, shown }: { count: number; shown: number | null }) =>
+interface GuideProps {
+  count: number;
+  layout: Layout;
+  shown: number | null;
+}
+
+const Guide = ({ count, layout, shown }: GuideProps) =>
   shown === null ? null : (
     <line
       className="stroke-ink/40"
       strokeWidth={1}
       vectorEffect="non-scaling-stroke"
-      x1={centerOf(shown, count, "points") * WIDTH}
-      x2={centerOf(shown, count, "points") * WIDTH}
+      x1={centerOf(shown, count, layout) * WIDTH}
+      x2={centerOf(shown, count, layout) * WIDTH}
       y1={0}
       y2={HEIGHT}
     />
   );
 
-const Frame = ({ children, label, max, readouts }: FrameProps) => (
+const Frame = ({ children, label, layout, max, readouts }: FrameProps) => (
   <figure className={BOX}>
     {ticksOf(max).map((tick) => (
       <div aria-hidden="true" key={tick}>
@@ -77,7 +85,7 @@ const Frame = ({ children, label, max, readouts }: FrameProps) => (
     <ChartPeek
       className="absolute rounded-sm"
       label={label}
-      layout="points"
+      layout={layout}
       readouts={readouts}
       style={{
         height: HEIGHT,
@@ -94,7 +102,7 @@ const Frame = ({ children, label, max, readouts }: FrameProps) => (
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         >
           {children}
-          <Guide count={readouts.length} shown={shown} />
+          <Guide count={readouts.length} layout={layout} shown={shown} />
         </svg>
       )}
     </ChartPeek>
@@ -140,7 +148,7 @@ export const StepChart = ({ label, max, readouts, values }: StepChartProps) => {
   const { area, line } = stepPaths(values, scaleOf(max));
 
   return (
-    <Frame label={label} max={max} readouts={readouts}>
+    <Frame label={label} layout="bars" max={max} readouts={readouts}>
       <path
         className="fill-[color-mix(in_srgb,var(--accent)_9%,transparent)]"
         d={area}
@@ -164,7 +172,7 @@ interface LineChartProps {
 }
 
 export const LineChart = ({ bands, label, max, readouts }: LineChartProps) => (
-  <Frame label={label} max={max} readouts={readouts}>
+  <Frame label={label} layout="points" max={max} readouts={readouts}>
     {bands.map(({ className, name, values }) => (
       <path
         className={className}

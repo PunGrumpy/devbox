@@ -15,8 +15,12 @@ const BASE = 10;
 
 const round = (value: number) => Math.round(value * PRECISION) / PRECISION;
 
-const runsOf = (values: Series, { height, max, min, width }: Scale) => {
-  const step = values.length > 1 ? width / (values.length - 1) : 0;
+const runsOf = (
+  values: Series,
+  { height, max, min, width }: Scale,
+  slots: number
+) => {
+  const step = slots > 0 ? width / slots : 0;
   const span = max - min || 1;
   const runs: Point[][] = [];
   let run: Point[] = [];
@@ -44,22 +48,35 @@ const pair = ([x, y]: Point) => `${x} ${y}`;
 
 const stepTo = ([x, y]: Point) => `H${x}V${y}`;
 
+/** A line through the values, with the first on the left edge and the last on the right one. */
 export const linePath = (values: Series, scale: Scale) =>
-  runsOf(values, scale)
+  runsOf(values, scale, values.length - 1)
     .map((run) => `M${run.map(pair).join("L")}`)
     .join("");
 
-const stepRun = ([first = [0, 0], ...rest]: readonly Point[]) =>
-  `M${pair(first)}${rest.map(stepTo).join("")}`;
-
+/**
+ * Steps that give each value an equal slot of the width and hold it across the whole slot, the
+ * last one included, with the area under them.
+ */
 export const stepPaths = (values: Series, scale: Scale) => {
-  const runs = runsOf(values, scale);
+  const slot = values.length > 0 ? scale.width / values.length : 0;
+
+  const runs = runsOf(values, scale, values.length).map(
+    ([first = [0, 0], ...rest]) => {
+      const end = rest.at(-1) ?? first;
+
+      return {
+        left: first[0],
+        line: `M${pair(first)}${rest.map(stepTo).join("")}H${round(end[0] + slot)}`,
+      };
+    }
+  );
 
   return {
     area: runs
-      .map((run) => `${stepRun(run)}V${scale.height}H${run[0]?.[0]}Z`)
+      .map(({ left, line }) => `${line}V${scale.height}H${left}Z`)
       .join(""),
-    line: runs.map(stepRun).join(""),
+    line: runs.map(({ line }) => line).join(""),
   };
 };
 
