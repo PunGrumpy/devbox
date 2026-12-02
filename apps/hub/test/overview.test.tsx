@@ -169,12 +169,16 @@ describe("the Overview", () => {
 
     expect(text).toContain("5, 1 urgent");
     expect(text).toContain(
-      "Needs you now: Could not change its agents, apps and tools error: no space left on device"
+      "Needs you now: Could not change its agents, apps and tools. error: no space left on device"
     );
-    expect(text).toContain("Warning: Disk is 86% full 172 of 200 GB.");
-    expect(text).toContain("Warning: One thing it chose is missing");
-    expect(text).toContain("For your information: T3 Code 0.9.4 is out");
-    expect(text).toContain("Warning: Offline for 2h");
+    expect(text).toContain("Warning: Disk is 86% full. 172 of 200 GB.");
+    expect(text).toContain(
+      "Warning: One thing it chose is missing. edge-9 chose Grok Build but does not have it."
+    );
+    expect(text).toContain(
+      "For your information: T3 Code 0.9.4 is out. edge-9 runs 0.9.2."
+    );
+    expect(text).toContain("Warning: Offline for 2h.");
     expect(text.indexOf("edge-9")).toBeLessThan(text.indexOf("edge-15"));
   });
 

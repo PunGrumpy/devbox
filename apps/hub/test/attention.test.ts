@@ -151,7 +151,7 @@ describe("what needs attention", () => {
         action: "View log",
         detail: "error: no space left on device",
         machine: "edge-9",
-        sentence: "Could not change its agents, apps and tools",
+        sentence: "Could not change its agents, apps and tools.",
         severity: "urgent",
       },
     ]);
@@ -245,7 +245,7 @@ describe("what needs attention", () => {
           runs: [run({ status: "failed", what: "rebuild" })],
         }),
       ])[0]?.sentence
-    ).toBe("A run of devbox up failed");
+    ).toBe("A run of devbox up failed.");
   });
 
   test("an agent in Rex that waits for you or has failed is urgent, and leads to the machine", () => {
@@ -254,14 +254,14 @@ describe("what needs attention", () => {
         action: "View machine",
         detail: "In a Rex session.",
         machine: "edge-7",
-        sentence: "Codex in api refactor is waiting for you",
+        sentence: "Codex in api refactor is waiting for you.",
         severity: "urgent",
       },
       {
         action: "View machine",
         detail: "In a Rex session.",
         machine: "edge-7",
-        sentence: "Claude Code in migrations failed",
+        sentence: "Claude Code in migrations failed.",
         severity: "urgent",
       },
     ]);
@@ -298,14 +298,14 @@ describe("what needs attention", () => {
         action: "View machine",
         detail: "15 of 16 GB.",
         machine: "edge-9",
-        sentence: "Memory is 95% used",
+        sentence: "Memory is 95% used.",
         severity: "urgent",
       },
       {
         action: "View machine",
         detail: "160 of 200 GB.",
         machine: "edge-9",
-        sentence: "Disk is 80% full",
+        sentence: "Disk is 80% full.",
         severity: "warning",
       },
     ]);
@@ -325,7 +325,7 @@ describe("what needs attention", () => {
     expect(
       sentences([machine("edge-9", { vitals: vitals(1.01, 10, 10) })])[0]
         ?.sentence
-    ).toBe("Load is 101%, more than its cores keep up with");
+    ).toBe("Load is 101%, more than its cores keep up with.");
     expect(
       sentences([machine("edge-9", { vitals: vitals(3.6, 10, 10) })])
     ).toEqual([
@@ -333,7 +333,7 @@ describe("what needs attention", () => {
         action: "View machine",
         detail: "The one-minute load average for each core.",
         machine: "edge-9",
-        sentence: "Load is 360%, more than its cores keep up with",
+        sentence: "Load is 360%, more than its cores keep up with.",
         severity: "urgent",
       },
     ]);
@@ -345,7 +345,7 @@ describe("what needs attention", () => {
         action: "retry",
         detail: "edge-9 chose Grok Build and Rust but does not have them.",
         machine: "edge-9",
-        sentence: "2 things it chose are missing",
+        sentence: "2 things it chose are missing.",
         severity: "warning",
       },
     ]);
@@ -356,7 +356,7 @@ describe("what needs attention", () => {
       machine("edge-9", { ...lacking, spoke: "untrusted" }),
     ]);
 
-    expect(missing?.sentence).toBe("2 things it chose are missing");
+    expect(missing?.sentence).toBe("2 things it chose are missing.");
     expect(missing?.action).toBe("View machine");
   });
 
@@ -397,7 +397,7 @@ describe("what needs attention", () => {
         action: "View machine",
         detail: null,
         machine: "edge-15",
-        sentence: "Offline for 2h",
+        sentence: "Offline for 2h.",
         severity: "warning",
       },
     ]);
@@ -406,7 +406,7 @@ describe("what needs attention", () => {
   test("an offline machine the tailnet has no date for says only that it is offline", () => {
     const [offline] = sentences([machine("edge-15", { state: "offline" })]);
 
-    expect(offline?.sentence).toBe("Offline");
+    expect(offline?.sentence).toBe("Offline.");
     expect(offline?.detail).toBe(
       "The tailnet does not say when it was last seen."
     );
@@ -420,7 +420,7 @@ describe("what needs attention", () => {
         action: "update",
         detail: "edge-9 runs 0.9.2.",
         machine: "edge-9",
-        sentence: "T3 Code 0.9.4 is out",
+        sentence: "T3 Code 0.9.4 is out.",
         severity: "info",
       },
     ]);
@@ -442,7 +442,7 @@ describe("what needs attention", () => {
         action: "View log",
         detail: "edge-9 runs 0.9.2. An update is running.",
         machine: "edge-9",
-        sentence: "T3 Code 0.9.4 is out",
+        sentence: "T3 Code 0.9.4 is out.",
         severity: "info",
       },
     ]);
@@ -483,8 +483,8 @@ describe("what needs attention", () => {
         "0.9.4"
       ).map(({ action, sentence }) => [sentence, action])
     ).toEqual([
-      ["T3 Code 0.9.4 is out", "View machine"],
-      ["Does not trust this hub, so changes from here are off", "Show how"],
+      ["T3 Code 0.9.4 is out.", "View machine"],
+      ["Does not trust this hub, so changes from here are off.", "Show how"],
     ]);
   });
 

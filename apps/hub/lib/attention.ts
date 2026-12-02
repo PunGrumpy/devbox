@@ -352,10 +352,10 @@ export const SEVERITY_LABEL = {
 } satisfies Record<Severity, string>;
 
 const FAILED = new Map([
-  ["apply", "Could not change its agents, apps and tools"],
-  ["tunnel", "Could not go public"],
-  ["untunnel", "Could not leave the internet"],
-  ["update", "Could not update T3 Code"],
+  ["apply", "Could not change its agents, apps and tools."],
+  ["tunnel", "Could not go public."],
+  ["untunnel", "Could not leave the internet."],
+  ["update", "Could not update T3 Code."],
 ]);
 
 export type ItemAction =
@@ -393,10 +393,13 @@ const updateAction = (machine: string, offer: UpdateOffer) => {
 
 const thingsChosen = (count: number) =>
   count === 1
-    ? "One thing it chose is missing"
-    : `${count} things it chose are missing`;
+    ? "One thing it chose is missing."
+    : `${count} things it chose are missing.`;
 
-/** What an item says, a quieter detail, and the one thing to do about it. */
+/**
+ * What an item says, as a sentence that ends with its full stop, a quieter detail that reads as
+ * its own sentence after it, and the one thing to do about it.
+ */
 export const saidOf = (item: Item) => {
   const view = link(item.machine);
 
@@ -405,7 +408,7 @@ export const saidOf = (item: Item) => {
       return {
         action: link(item.machine, "View log"),
         detail: item.lastLine,
-        sentence: FAILED.get(item.what) ?? "A run of devbox up failed",
+        sentence: FAILED.get(item.what) ?? "A run of devbox up failed.",
       } satisfies Said;
     }
 
@@ -413,7 +416,7 @@ export const saidOf = (item: Item) => {
       return {
         action: view,
         detail: "In a Rex session.",
-        sentence: item.sentence,
+        sentence: `${item.sentence}.`,
       } satisfies Said;
     }
 
@@ -423,8 +426,8 @@ export const saidOf = (item: Item) => {
         detail: `${item.size}.`,
         sentence:
           item.usage === "disk"
-            ? `Disk is ${item.percent} full`
-            : `Memory is ${item.percent} used`,
+            ? `Disk is ${item.percent} full.`
+            : `Memory is ${item.percent} used.`,
       } satisfies Said;
     }
 
@@ -432,7 +435,7 @@ export const saidOf = (item: Item) => {
       return {
         action: view,
         detail: "The one-minute load average for each core.",
-        sentence: `Load is ${item.percent}, more than its cores keep up with`,
+        sentence: `Load is ${item.percent}, more than its cores keep up with.`,
       } satisfies Said;
     }
 
@@ -451,7 +454,7 @@ export const saidOf = (item: Item) => {
           item.for === null
             ? "The tailnet does not say when it was last seen."
             : null,
-        sentence: item.for === null ? "Offline" : `Offline for ${item.for}`,
+        sentence: item.for === null ? "Offline." : `Offline for ${item.for}.`,
       } satisfies Said;
     }
 
@@ -461,7 +464,7 @@ export const saidOf = (item: Item) => {
       return {
         action: updateAction(item.machine, item.offer),
         detail: UPDATE_DETAIL[item.offer](runs),
-        sentence: `T3 Code ${item.latest} is out`,
+        sentence: `T3 Code ${item.latest} is out.`,
       } satisfies Said;
     }
 
@@ -469,7 +472,7 @@ export const saidOf = (item: Item) => {
       return {
         action: link(item.machine, "Show how"),
         detail: `One command on ${item.machine} fixes it.`,
-        sentence: "Does not trust this hub, so changes from here are off",
+        sentence: "Does not trust this hub, so changes from here are off.",
       } satisfies Said;
     }
 
