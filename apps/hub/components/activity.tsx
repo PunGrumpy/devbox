@@ -1,6 +1,6 @@
 import { useId, useSyncExternalStore } from "react";
 
-import { PageHead, PANEL } from "@/components/frame";
+import { PageHead, PANEL, Segments } from "@/components/frame";
 import { RunMark } from "@/components/mark";
 import {
   exactTime,
@@ -160,22 +160,16 @@ const Filters = ({ counts, machine, machines, status }: FiltersProps) => {
           </option>
         ))}
       </select>
-      <nav
-        aria-label="Status"
-        className="bg-wash text-nav flex max-w-full flex-wrap gap-0.5 rounded-[0.9375rem] p-0.5"
-      >
-        {RUN_FILTERS.map((each) => (
-          <a
-            aria-current={each === status ? "true" : undefined}
-            className="text-soft hover:text-ink aria-[current=true]:bg-surface aria-[current=true]:text-ink press rounded-full px-2.5 py-1 whitespace-nowrap transition-[color] duration-150 ease-out aria-[current=true]:shadow-(--shadow-search)"
-            href={hrefOf({ kind: "activity", status: each, machine })}
-            key={each}
-          >
-            {FILTER_LABEL[each]}{" "}
-            <span className="text-muted tabular-nums">{counts[each]}</span>
-          </a>
-        ))}
-      </nav>
+      <Segments
+        label="Status"
+        segments={RUN_FILTERS.map((each) => ({
+          count: counts[each],
+          current: each === status,
+          href: hrefOf({ kind: "activity", status: each, machine }),
+          key: each,
+          label: FILTER_LABEL[each],
+        }))}
+      />
     </div>
   );
 };

@@ -1,5 +1,8 @@
 import { appsOf } from "@/lib/apps";
-import { bars, osLabel, uptime } from "@/lib/machines";
+import { saidOf, SEVERITY_LABEL, SEVERITY_RANK } from "@/lib/attention";
+import type { Item, Severity } from "@/lib/attention";
+import { isSettingUp, missingCount, missingWords } from "@/lib/drift";
+import { bars, lastSeen, osLabel, STATE_LABEL, uptime } from "@/lib/machines";
 import type {
   BarState,
   Machine,
@@ -8,7 +11,7 @@ import type {
   Vitals,
 } from "@/lib/machines";
 
-export type SortDirection = "ascending" | "descending";
+type SortDirection = "ascending" | "descending";
 
 export interface Row {
   machine: Machine;
@@ -145,6 +148,29 @@ export const sortRows = (rows: readonly Row[], { direction, key }: Sort) => {
   );
 };
 
+const UNMARKED = Object.keys(SEVERITY_RANK).length;
+
+const needOf = (marks: ReadonlyMap<string, Item>, row: Row) => {
+  const item = marks.get(row.machine.name);
+
+  return item === undefined ? UNMARKED : SEVERITY_RANK[item.severity];
+};
+
+/**
+ * The phone list's order, which has no sort to choose: the machines that need the person first,
+ * urgent, then warning, then news, then the rest, each by its most urgent item in `marks`, and by
+ * name within each as the table orders names.
+ */
+export const byNeed = (
+  rows: readonly Row[],
+  marks: ReadonlyMap<string, Item>
+) =>
+  rows.toSorted(
+    (left, right) =>
+      needOf(marks, left) - needOf(marks, right) ||
+      collator.compare(left.machine.name, right.machine.name)
+  );
+
 export const nextSort = (sort: Sort, key: SortKey) => {
   if (sort.key !== key) {
     return { direction: columnOf(key).first, key } satisfies Sort;
@@ -171,6 +197,108 @@ export const tableRows = (
       machine,
     } satisfies Row;
   });
+
+const reasonOf = (item: Item) => saidOf(item).sentence.replace(/\.$/u, "");
+
+/**
+ * What a link to a machine is called for assistive tech: its name, how much it needs the person
+ * and why, as its most urgent item says it, what it chose and lacks unless that is the why,
+ * whether it is this machine, then each of `facts`, every part apart.
+ */
+export const machineLabel = (
+  machine: Machine,
+  item: Item | null,
+  facts: readonly string[] = []
+) => {
+  const missing = item?.kind === "missing" ? 0 : missingCount(machine);
+
+  return [
+    machine.name,
+    ...(item === null
+      ? []
+      : [SEVERITY_LABEL[item.severity].toLowerCase(), reasonOf(item)]),
+    ...(missing === 0 ? [] : [missingWords(missing)]),
+    ...(machine.here ? ["this machine"] : []),
+    ...facts,
+  ].join(", ");
+};
+
+/**
+ * One fact on the second line of a machine in the phone list, how much it needs the person, or
+ * null for a plain fact, and what it says when heard, which can say more than the line has room
+ * for.
+ */
+export interface Fact {
+  readonly heard: string;
+  readonly severity: Severity | null;
+  readonly text: string;
+}
+
+interface Lines {
+  readonly facts: readonly Fact[];
+  readonly here: boolean;
+  readonly label: string;
+  readonly mark: Severity | null;
+  readonly missing: number;
+  readonly name: string;
+  readonly state: MachineState;
+}
+
+const plain = (text: string, heard = text) =>
+  ({ severity: null, heard, text }) satisfies Fact;
+
+const stateFact = (machine: Machine, now: number) => {
+  if (machine.state === "offline") {
+    const seen = lastSeen(machine, now);
+
+    return plain(seen === null ? "Offline" : `Offline, last seen ${seen}`);
+  }
+
+  return plain(
+    isSettingUp(machine) ? "Setting up…" : STATE_LABEL[machine.state]
+  );
+};
+
+/**
+ * A machine's two lines in the phone list. The first holds its state, its name, how much it needs
+ * the person and how many things it chose and lacks. The second says first why it needs the
+ * person, as `item`, its most urgent item, says it, so a mark never stands without its reason
+ * and the reason is the last thing a narrow screen cuts. Then come its state in words,
+ * `Setting up…` while it sets itself up and when an offline machine was last seen, unless its
+ * reason already says it is offline, then the T3 Code version that answers. A reading shows only
+ * as that reason, so the row warns of what Needs attention raises and nothing else. An offline
+ * machine says only that it is offline, since what else the hub knows of it is old. `label` is
+ * what its link is called, as `machineLabel` says it.
+ */
+export const linesOf = (machine: Machine, item: Item | null, now: number) => {
+  const version = machine.state === "t3" ? (machine.t3?.version ?? null) : null;
+
+  const rest = [
+    ...(item?.kind === "offline" ? [] : [stateFact(machine, now)]),
+    ...(version === null ? [] : [plain(version, `T3 Code ${version}`)]),
+  ];
+
+  const label = machineLabel(
+    machine,
+    item,
+    rest.map(({ heard }) => heard)
+  );
+
+  return {
+    facts: [
+      ...(item === null
+        ? []
+        : [{ ...plain(reasonOf(item)), severity: item.severity }]),
+      ...rest,
+    ],
+    here: machine.here,
+    mark: item?.severity ?? null,
+    missing: missingCount(machine),
+    name: machine.name,
+    state: machine.state,
+    label,
+  } satisfies Lines;
+};
 
 const PAGE_ROWS = 10;
 

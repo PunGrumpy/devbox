@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import { attention, worstOf } from "@/lib/attention";
 import type { Machine, Snapshot } from "@/lib/machines";
 import {
   DEFAULT_SORT,
+  linesOf,
+  machineLabel,
   nextSort,
   rowAfter,
   sortRows,
@@ -258,5 +261,195 @@ describe("rowAfter", () => {
     expect(rowAfter("Enter", 0, 3)).toBeNull();
     expect(rowAfter("a", 0, 3)).toBeNull();
     expect(rowAfter("ArrowDown", 0, 0)).toBeNull();
+  });
+});
+
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+
+const texts = (lines: ReturnType<typeof linesOf>) =>
+  lines.facts.map(({ text }) => text);
+
+const worst = (one: Machine) =>
+  worstOf(
+    attention(
+      {
+        cloudflare: null,
+        enroll: false,
+        generatedAt: "2026-12-02T10:00:00Z",
+        history: history({}, {}),
+        key: null,
+        latest: { t3: "0.9.4" },
+        machines: [one],
+        tailscale: true,
+      },
+      NOW
+    )
+  ).get(one.name) ?? null;
+
+const lined = (one: Machine) => linesOf(one, worst(one), NOW);
+
+const shown = (load: number, memory: number, disk: number) => {
+  const lines = lined(
+    machine("edge-1", { vitals: vitals(load, memory, disk) })
+  );
+
+  return [lines.mark, ...texts(lines)];
+};
+
+describe("linesOf", () => {
+  test("a machine with T3 Code says it is ready and which version answers", () => {
+    const lines = lined(machine("edge-7", { state: "t3", t3: t3("0.9.4") }));
+
+    expect(lines).toMatchObject({
+      here: false,
+      mark: null,
+      missing: 0,
+      name: "edge-7",
+      state: "t3",
+    });
+    expect(texts(lines)).toEqual(["T3 Code ready", "0.9.4"]);
+  });
+
+  test("a machine with no spoke says only its state", () => {
+    expect(texts(lined(machine("mac-3")))).toEqual(["Online"]);
+  });
+
+  test("says Setting up… while a machine sets itself up", () => {
+    const lines = lined(
+      machine("edge-12", { settingUp: true, state: "t3", t3: t3("0.9.4") })
+    );
+
+    expect(texts(lines)).toEqual(["Setting up…", "0.9.4"]);
+  });
+
+  test("says first why a machine needs you, as its most urgent item says it, then its state", () => {
+    const lines = lined(
+      machine("edge-9", {
+        state: "t3",
+        t3: t3("0.9.2"),
+        vitals: vitals(0.5, 4, 97),
+      })
+    );
+
+    expect(lines.mark).toBe("urgent");
+    expect(lines.facts[0]).toEqual({
+      heard: "Disk is 97% full",
+      severity: "urgent",
+      text: "Disk is 97% full",
+    });
+    expect(texts(lines).slice(1, 3)).toEqual(["T3 Code ready", "0.9.2"]);
+    expect(texts(lined(machine("edge-21", { spoke: "untrusted" })))).toEqual([
+      "Does not trust this hub, so changes from here are off",
+      "Online",
+    ]);
+  });
+
+  test("warns of a reading only when Needs attention raises it, and then with its mark", () => {
+    expect(shown(0.5, 4, 70)).toEqual([null, "Online"]);
+    expect(shown(0.85, 4, 70)).toEqual([null, "Online"]);
+    expect(shown(0.5, 4, 86)).toEqual([
+      "warning",
+      "Disk is 86% full",
+      "Online",
+    ]);
+    expect(shown(0.9, 15.5, 86)).toEqual([
+      "urgent",
+      "Memory is 97% used",
+      "Online",
+    ]);
+    expect(shown(1.5, 4, 70)).toEqual([
+      "urgent",
+      "Load is 150%, more than its cores keep up with",
+      "Online",
+    ]);
+  });
+
+  test("an offline machine says once that it is offline, for how long, and nothing it said before", () => {
+    const lines = lined(
+      machine("edge-15", {
+        state: "offline",
+        t3: t3("0.9.1"),
+        tailscale: {
+          dns: "edge-15.tail1234.ts.net",
+          ip: "tailscale-ip-21",
+          lastSeen: "2026-12-02T08:00:00Z",
+          online: false,
+          os: "linux",
+        },
+        vitals: vitals(4, 16, 99),
+      })
+    );
+
+    expect(texts(lines)).toEqual(["Offline for 2h"]);
+    expect(lines.mark).toBe("warning");
+    expect(
+      texts(
+        linesOf(
+          machine("edge-16", { state: "offline", tailscale: null }),
+          null,
+          NOW
+        )
+      )
+    ).toEqual(["Offline"]);
+  });
+
+  test("counts what a machine chose and lacks, but not while it sets itself up", () => {
+    const drifting = {
+      chosen: { agents: ["claude", "codex"], apps: [], tools: ["node"] },
+      installed: { agents: ["claude"], tools: [] },
+    } satisfies Partial<Machine>;
+
+    expect(lined(machine("edge-9", drifting)).missing).toBe(2);
+    expect(
+      lined(machine("edge-9", { ...drifting, settingUp: true })).missing
+    ).toBe(0);
+  });
+});
+
+describe("machineLabel", () => {
+  const drifting = {
+    chosen: { agents: ["claude", "codex"], apps: [], tools: [] },
+    installed: { agents: ["claude"], tools: [] },
+  } satisfies Partial<Machine>;
+
+  test("is the machine's name alone when nothing more is true of it", () => {
+    expect(machineLabel(machine("edge-7"), null)).toBe("edge-7");
+  });
+
+  test("says each part apart: how much it needs you and why, what it lacks, that it is this machine, then its facts", () => {
+    const edge7 = machine("edge-7", {
+      ...drifting,
+      here: true,
+      vitals: vitals(0.5, 4, 97),
+    });
+
+    expect(
+      machineLabel(edge7, worst(edge7), ["T3 Code ready", "T3 Code 0.9.4"])
+    ).toBe(
+      "edge-7, needs you now, Disk is 97% full, missing one thing it chose, this machine, T3 Code ready, T3 Code 0.9.4"
+    );
+  });
+
+  test("says what a machine lacks once, when that is why it needs you", () => {
+    const edge7 = machine("edge-7", drifting);
+
+    expect(machineLabel(edge7, worst(edge7))).toBe(
+      "edge-7, warning, One thing it chose is missing"
+    );
+  });
+
+  test("a phone row is named by its facts as heard, with the version as T3 Code's", () => {
+    expect(
+      lined(
+        machine("edge-7", {
+          here: true,
+          spoke: "untrusted",
+          state: "t3",
+          t3: t3("0.9.4"),
+        })
+      ).label
+    ).toBe(
+      "edge-7, for your information, Does not trust this hub, so changes from here are off, this machine, T3 Code ready, T3 Code 0.9.4"
+    );
   });
 });

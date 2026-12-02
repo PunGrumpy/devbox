@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { MachineCard } from "@/components/machine-card";
 import { MachineTable } from "@/components/table";
-import type { Severity } from "@/lib/attention";
+import { attention, worstOf } from "@/lib/attention";
 import type { Machine, Run } from "@/lib/machines";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
@@ -40,14 +40,30 @@ const textOf = (html: string) =>
     .filter((_, i) => i % 2 === 0)
     .join("");
 
-const tableHtml = (
-  machines: readonly Machine[],
-  marks: ReadonlyMap<string, Severity> = new Map()
-) =>
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+
+const marksOf = (machines: readonly Machine[]) =>
+  worstOf(
+    attention(
+      {
+        cloudflare: null,
+        enroll: false,
+        generatedAt: "2026-12-02T10:00:00Z",
+        history: HISTORY,
+        key: null,
+        latest: { t3: null },
+        machines: [...machines],
+        tailscale: true,
+      },
+      NOW
+    )
+  );
+
+const tableHtml = (machines: readonly Machine[]) =>
   renderToStaticMarkup(
     <MachineTable
-      marks={marks}
-      now={Date.parse("2026-12-02T10:00:00Z")}
+      marks={marksOf(machines)}
+      now={NOW}
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
@@ -56,10 +72,15 @@ const tableHtml = (
     />
   );
 
-const table = (
-  machines: readonly Machine[],
-  marks: ReadonlyMap<string, Severity> = new Map()
-) => textOf(tableHtml(machines, marks));
+const table = (machines: readonly Machine[]) => textOf(tableHtml(machines));
+
+const GB = 1024 ** 3;
+
+const fullDisk = {
+  disk: { total: 200 * GB, used: 194 * GB },
+  load: 0.3,
+  memory: { total: 16 * GB, used: 4 * GB },
+} satisfies Machine["vitals"];
 
 const elementsOf = (html: string, selector: string) => {
   const found: { attributes: Map<string, string>; text: string }[] = [];
@@ -83,7 +104,9 @@ const elementsOf = (html: string, selector: string) => {
 };
 
 const namesOf = (html: string, selector: string) =>
-  elementsOf(html, selector).map(({ text }) => text);
+  elementsOf(html, selector).map(({ attributes }) =>
+    attributes.get("aria-label")
+  );
 
 const card = (m: Machine) =>
   textOf(
@@ -112,25 +135,23 @@ const running = {
 } satisfies Run;
 
 describe("the machine list", () => {
-  test("a row's link says the machine lacks what it chose, after how much it needs you", () => {
-    const html = tableHtml(
-      [
-        machine("edge-7", { installed: { agents: [], tools: [] } }),
-        machine("edge-8", {
-          apps: [{ id: "herdr", running: false, version: null }],
-        }),
-        machine("edge-9", {
-          apps: [{ id: "herdr", running: false, version: null }],
-          installed: { agents: ["claude"], tools: [] },
-        }),
-      ],
-      new Map([["edge-9", "urgent"]])
-    );
+  test("a row's link says the machine lacks what it chose, after how much it needs you and why", () => {
+    const html = tableHtml([
+      machine("edge-7", { installed: { agents: [], tools: [] } }),
+      machine("edge-8", {
+        apps: [{ id: "herdr", running: false, version: null }],
+      }),
+      machine("edge-9", {
+        apps: [{ id: "herdr", running: false, version: null }],
+        installed: { agents: ["claude"], tools: [] },
+        vitals: fullDisk,
+      }),
+    ]);
 
     expect(namesOf(html, "a[data-row]")).toEqual([
-      "edge-7, missing 3 things it chose",
+      "edge-7, warning, 3 things it chose are missing",
       "edge-8",
-      "edge-9, needs you now, missing one thing it chose",
+      "edge-9, needs you now, Disk is 97% full, missing one thing it chose",
     ]);
   });
 
@@ -197,20 +218,18 @@ describe("the machine table", () => {
     expect(text).toContain("edge-12Offline");
   });
 
-  test("names how much a machine needs you beside its name", () => {
-    const text = table(
-      ["edge-9", "edge-21", "edge-7"].map((name) =>
-        machine(name, { chosen: null })
-      ),
-      new Map<string, Severity>([
-        ["edge-9", "urgent"],
-        ["edge-21", "info"],
-      ])
-    );
+  test("names how much a machine needs you and why beside its name, and this machine apart from it", () => {
+    const html = tableHtml([
+      machine("edge-9", { chosen: null, here: true, vitals: fullDisk }),
+      machine("edge-21", { chosen: null, spoke: "untrusted" }),
+      machine("edge-7", { chosen: null }),
+    ]);
 
-    expect(text).toContain("edge-9, needs you now");
-    expect(text).toContain("edge-21, for your information");
-    expect(text).not.toContain("edge-7,");
+    expect(namesOf(html, "a[data-row]")).toEqual([
+      "edge-7",
+      "edge-9, needs you now, Disk is 97% full, this machine",
+      "edge-21, for your information, Does not trust this hub, so changes from here are off",
+    ]);
   });
 
   test("has no Latency column, which stays on the machine's page", () => {

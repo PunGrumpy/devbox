@@ -269,10 +269,12 @@ const itemsOf = (machine: Machine, latest: string | null, now: number) => {
   ];
 };
 
-const RANK = { info: 2, urgent: 0, warning: 1 } satisfies Record<
-  Severity,
-  number
->;
+/** How soon each severity needs the person, the most urgent first, to order by. */
+export const SEVERITY_RANK = {
+  info: 2,
+  urgent: 0,
+  warning: 1,
+} satisfies Record<Severity, number>;
 
 const collator = new Intl.Collator("en", { numeric: true });
 
@@ -285,7 +287,7 @@ const newer = (a: string | null, b: string | null) => {
 };
 
 const order = (a: Item, b: Item) =>
-  RANK[a.severity] - RANK[b.severity] ||
+  SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
   newer(a.at, b.at) ||
   collator.compare(a.machine, b.machine);
 
@@ -318,15 +320,21 @@ export const byMachine = (items: readonly Item[]) => {
   return [...groups].map(([machine, own]) => ({ items: own, machine }));
 };
 
-/** The most urgent item each machine has, by machine name. */
+/**
+ * The most urgent item each machine has, by machine name: the first it raises at that severity,
+ * which in the order `attention` gives is the newest.
+ */
 export const worstOf = (items: readonly Item[]) => {
-  const worst = new Map<string, Severity>();
+  const worst = new Map<string, Item>();
 
-  for (const { machine, severity } of items) {
-    const seen = worst.get(machine);
+  for (const item of items) {
+    const seen = worst.get(item.machine);
 
-    if (seen === undefined || RANK[severity] < RANK[seen]) {
-      worst.set(machine, severity);
+    if (
+      seen === undefined ||
+      SEVERITY_RANK[item.severity] < SEVERITY_RANK[seen.severity]
+    ) {
+      worst.set(item.machine, item);
     }
   }
 

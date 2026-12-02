@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { Dot } from "@/components/frame";
 import {
   ActivityIcon,
   AgentsIcon,
@@ -12,8 +11,7 @@ import {
 } from "@/components/icons";
 import { Search } from "@/components/search";
 import { waitingCount } from "@/lib/agents";
-import { STATE_LABEL, STATES } from "@/lib/machines";
-import type { Machine, MachineState } from "@/lib/machines";
+import type { Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
 
@@ -36,11 +34,8 @@ const isCurrent = (route: Route, target: Route) => {
     return route.kind === "agents";
   }
 
-  if (target.kind === "machines" && target.state === null) {
-    return (
-      route.kind === "machine" ||
-      (route.kind === "machines" && route.state === null)
-    );
+  if (target.kind === "machines") {
+    return route.kind === "machine" || route.kind === "machines";
   }
 
   return hrefOf(route) === hrefOf(target);
@@ -59,10 +54,7 @@ interface Group {
   title: string | null;
 }
 
-const groupsOf = (
-  machines: readonly Machine[],
-  counts: Record<MachineState, number>
-) => {
+const groupsOf = (machines: readonly Machine[]) => {
   const groups: Group[] = [
     {
       items: [
@@ -86,15 +78,6 @@ const groupsOf = (
         },
       ],
       title: null,
-    },
-    {
-      items: STATES.map((state) => ({
-        count: counts[state],
-        icon: <Dot state={state} />,
-        label: STATE_LABEL[state],
-        to: { kind: "machines", state },
-      })),
-      title: "State",
     },
     {
       items: [
@@ -130,14 +113,12 @@ const SIZES = {
 };
 
 export interface NavProps {
-  counts: Record<MachineState, number>;
   machines: readonly Machine[];
   onNavigate?: () => void;
   route: Route;
 }
 
 export const Nav = ({
-  counts,
   machines,
   onNavigate,
   route,
@@ -147,7 +128,7 @@ export const Nav = ({
 
   return (
     <div className={classes.list}>
-      {groupsOf(machines, counts).map(({ items, title }) => (
+      {groupsOf(machines).map(({ items, title }) => (
         <nav
           aria-label={title ?? "Pages"}
           className={classes.group}

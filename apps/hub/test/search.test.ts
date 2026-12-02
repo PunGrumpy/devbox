@@ -41,6 +41,11 @@ const names = (query: string) =>
     hits.map(({ title }) => title.map(({ text }) => text).join(""))
   );
 
+const pageKeys = (query: string) =>
+  search(fleet, query, NOW)
+    .groups.filter(({ label }) => label === "Pages")
+    .flatMap(({ hits }) => hits.map(({ key }) => key));
+
 describe("mark", () => {
   test("splits text around what the query matched, whatever the case", () => {
     expect(mark("Edge-7 edge", "edge")).toEqual([
@@ -74,8 +79,18 @@ describe("search", () => {
     expect(names("studio")).toEqual(["studio"]);
     expect(names("studio.tail1234")).toEqual(["studio"]);
     expect(names("linux")).toEqual(["edge-7", "edge-9"]);
-    expect(names("offline")).toEqual(["edge-9"]);
+    expect(names("offline")).toEqual(["edge-9", "Offline"]);
     expect(names("mac")).toEqual(["studio", "Machines"]);
+  });
+
+  test("finds the list of machines in one state, as the Machines page filters it", () => {
+    expect(pageKeys("offline")).toEqual(["#/machines?state=offline"]);
+    expect(pageKeys("ready")).toEqual(["#/machines?state=t3"]);
+    expect(pageKeys("state")).toEqual([
+      "#/machines?state=t3",
+      "#/machines?state=online",
+      "#/machines?state=offline",
+    ]);
   });
 
   test("finds a page by its name, after the machines, and goes to it", () => {
@@ -120,7 +135,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search(fleet, "e", NOW);
 
-    expect(count).toBe(7);
+    expect(count).toBe(10);
     expect(groups.map(({ label }) => label)).toEqual([
       "macOS",
       "Linux",
@@ -136,8 +151,11 @@ describe("search", () => {
       "2:#/machines/edge-9",
       "3:#/",
       "4:#/machines",
-      "5:#/agents",
-      "6:#/settings",
+      "5:#/machines?state=t3",
+      "6:#/machines?state=online",
+      "7:#/machines?state=offline",
+      "8:#/agents",
+      "9:#/settings",
     ]);
   });
 

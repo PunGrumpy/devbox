@@ -38,33 +38,30 @@ export const Menu = ({
 
   return (
     <>
-      <header className="side:hidden flex items-center justify-between p-4">
-        <Brand />
-        <button
-          aria-controls="menu"
-          aria-expanded={open}
-          aria-label={open ? "Close menu" : "Open menu"}
-          className="menu-toggle bg-paper fixed top-3.5 right-2 z-50 flex size-10 cursor-pointer items-center justify-center rounded-full"
-          onClick={() => {
-            setOpen(!open);
-          }}
-          type="button"
+      <button
+        aria-controls="menu"
+        aria-expanded={open}
+        aria-label={open ? "Close menu" : "Open menu"}
+        className="menu-toggle bg-paper side:hidden fixed top-3.5 right-3 z-50 flex size-10 cursor-pointer items-center justify-center rounded-full"
+        onClick={() => {
+          setOpen(!open);
+        }}
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          fill="none"
+          height="20"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeWidth="1.5"
+          viewBox="0 0 20 20"
+          width="20"
         >
-          <svg
-            aria-hidden="true"
-            fill="none"
-            height="20"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeWidth="1.5"
-            viewBox="0 0 20 20"
-            width="20"
-          >
-            <path className="bar-top" d="M3.5 7.25h13" />
-            <path className="bar-bottom" d="M3.5 12.75h13" />
-          </svg>
-        </button>
-      </header>
+          <path className="bar-top" d="M3.5 7.25h13" />
+          <path className="bar-bottom" d="M3.5 12.75h13" />
+        </svg>
+      </button>
       <div
         className="menu side:hidden bg-paper fixed inset-0 z-40"
         data-open={open ? "" : undefined}

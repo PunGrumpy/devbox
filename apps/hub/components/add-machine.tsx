@@ -493,7 +493,7 @@ export const AddMachine = (props: AddMachineProps) => {
         type="button"
       >
         <PlusIcon />
-        Add a machine
+        Add<span className="max-side:sr-only"> a machine</span>
       </button>
       <dialog
         aria-labelledby={titleId}

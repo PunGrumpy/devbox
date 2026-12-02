@@ -147,11 +147,13 @@ const crumbOf = (route: Route, viewing: string | null) => {
     }
 
     case "machines": {
-      return {
-        page: route.state === null ? "All machines" : STATE_LABEL[route.state],
-        section: "Machines",
-        to: null,
-      };
+      return route.state === null
+        ? { page: null, section: "Machines", to: null }
+        : {
+            page: STATE_LABEL[route.state],
+            section: "Machines",
+            to: { kind: "machines", state: null } satisfies Route,
+          };
     }
 
     case "overview": {
@@ -164,7 +166,12 @@ const crumbOf = (route: Route, viewing: string | null) => {
   }
 };
 
-const Crumb = ({
+/**
+ * Where the page sits, in the top bar: its section, then the page itself when it is not the
+ * section's own, such as a machine or a filtered Machines list, with the section as the link
+ * back.
+ */
+export const Crumb = ({
   route,
   viewing,
 }: {
@@ -172,6 +179,10 @@ const Crumb = ({
   viewing: string | null;
 }) => {
   const { page, section, to } = crumbOf(route, viewing);
+
+  if (page === null) {
+    return <p className="text-ink min-w-0 truncate">{section}</p>;
+  }
 
   return (
     <p className="min-w-0 truncate">
@@ -267,7 +278,6 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
   }, [route]);
 
   const nav = {
-    counts: fleet.counts,
     status: statusText(snapshot, status, now),
     machines,
     onRefresh,
@@ -291,6 +301,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
       return (
         <MachineList
           {...panel}
+          counts={fleet.counts}
           onRefresh={onRefresh}
           rows={fleet.rows.filter(
             ({ machine }) =>
@@ -372,8 +383,15 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
         shortcut={shortcut}
       />
       <Menu {...nav} now={now} onJump={jump} />
-      <main className="edge squircle rounded-panel side:m-2 side:ml-0 mx-2 mb-2 min-w-0">
-        <div className="border-rule-half text-soft side:px-6 flex h-13 items-center gap-2 border-b px-4 text-sm">
+      <main className="edge squircle rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
+        <div className="border-rule-half text-soft side:px-6 flex h-13 items-center gap-2 border-b pr-14 pl-4 text-sm">
+          <a
+            aria-label="Overview"
+            className="side:hidden -ml-2.5 grid size-11 shrink-0 place-items-center"
+            href={hrefOf({ kind: "overview" })}
+          >
+            <HubLogo className="size-6" />
+          </a>
           <Crumb route={route} viewing={viewing?.name ?? null} />
           <AddMachine
             enroll={snapshot.enroll}
