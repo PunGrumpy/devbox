@@ -92,6 +92,8 @@ describe("route", () => {
     for (const hash of [
       "#/machines/edge-7/",
       "#/machines/edge-7/logs",
+      "#/machines/edge-7/Setup",
+      "#/machines/edge-7//setup",
       "#/machines/edge-7/setup/more",
     ]) {
       expect(parseRoute(hash)).toEqual({
@@ -100,6 +102,14 @@ describe("route", () => {
         tab: "overview",
       });
     }
+  });
+
+  test("a trailing slash opens the same tab", () => {
+    expect(parseRoute("#/machines/edge-7/setup/")).toEqual({
+      kind: "machine",
+      name: "edge-7",
+      tab: "setup",
+    });
   });
 
   test("every page's link reads back as that page", () => {
@@ -248,6 +258,43 @@ describe("router", () => {
     place.back();
 
     expect(router.getRoute()).toEqual({ kind: "machines", state: null });
+  });
+
+  test("an address for a tab the page does not know becomes the machine's own, in place", () => {
+    for (const [hash, tidy] of [
+      ["#/machines/edge-9/setup/", "#/machines/edge-9/setup"],
+      ["#/machines/edge-9/bogus", "#/machines/edge-9"],
+      ["#/machines/edge-9/Setup", "#/machines/edge-9"],
+      ["#/machines/edge-9//setup", "#/machines/edge-9"],
+    ] as const) {
+      const place = fakeWindow("#/machines");
+      const router = createRouter(() => place);
+
+      place.go(hash);
+      router.tidy(router.getRoute());
+
+      expect(place.history()).toEqual(["#/machines", tidy]);
+    }
+  });
+
+  test("an address that already says what the page shows stays as it is", () => {
+    for (const hash of [
+      "#/machines/edge-9/activity",
+      "#/machines/50%25%20%23x%3Fy%20z",
+      "#agents",
+      "#/nowhere",
+    ]) {
+      const place = fakeWindow(hash);
+      const router = createRouter(() => place);
+      let heard = 0;
+
+      router.subscribe(() => {
+        heard += 1;
+      });
+      router.tidy(router.getRoute());
+
+      expect([place.history(), heard]).toEqual([[hash], 0]);
+    }
   });
 
   test("a tab chosen by click adds to history, so Back returns to the tab before", () => {

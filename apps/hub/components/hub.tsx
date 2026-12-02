@@ -252,6 +252,10 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
 
   useScrollOnRoute(route);
 
+  useLayoutEffect(() => {
+    router.tidy(route);
+  }, [route]);
+
   const nav = {
     counts: fleet.counts,
     status: statusText(snapshot, status, now),

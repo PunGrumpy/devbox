@@ -29,8 +29,11 @@ const decoded = (text: string) => {
 const stateOf = (text: string) =>
   STATES.find((state) => state === text) ?? null;
 
-const tabOf = (text: string) =>
-  MACHINE_TABS.find((tab) => tab === text) ?? "overview";
+const tabOf = (text: string) => {
+  const bare = text.endsWith("/") ? text.slice(0, -1) : text;
+
+  return MACHINE_TABS.find((tab) => tab === bare) ?? "overview";
+};
 
 const machineOf = (rest: string) => {
   const cut = rest.indexOf("/");
@@ -136,33 +139,39 @@ const CHANGES = ["popstate", "hashchange"] as const;
 
 /**
  * The page's address as a store React can follow. `navigate` adds a history entry, or with
- * `replace` takes the place of the current one; either way subscribers hear the change.
+ * `replace` takes the place of the current one; either way subscribers hear the change. `tidy`
+ * replaces an address that names the machine the page shows some other way, such as a tab the
+ * page does not know, with that machine's own.
  */
 export const createRouter = (place: () => Place) => {
   let hash: string | null = null;
   let route: Route = OVERVIEW;
 
+  const getRoute = () => {
+    const next = place().location.hash;
+
+    if (next !== hash) {
+      hash = next;
+      route = parseRoute(next);
+    }
+
+    return route;
+  };
+
+  const navigate = (to: Route, { replace = false } = {}) => {
+    const { location } = place();
+
+    if (replace) {
+      location.replace(hrefOf(to));
+    } else {
+      location.hash = hrefOf(to);
+    }
+  };
+
   return {
-    getRoute: () => {
-      const next = place().location.hash;
-
-      if (next !== hash) {
-        hash = next;
-        route = parseRoute(next);
-      }
-
-      return route;
-    },
+    getRoute,
+    navigate,
     getServerRoute: () => OVERVIEW,
-    navigate: (to: Route, { replace = false }: { replace?: boolean } = {}) => {
-      const { location } = place();
-
-      if (replace) {
-        location.replace(hrefOf(to));
-      } else {
-        location.hash = hrefOf(to);
-      }
-    },
     subscribe: (listener: () => void) => {
       for (const change of CHANGES) {
         place().addEventListener(change, listener);
@@ -173,6 +182,11 @@ export const createRouter = (place: () => Place) => {
           place().removeEventListener(change, listener);
         }
       };
+    },
+    tidy: (shown: Route) => {
+      if (shown.kind === "machine" && place().location.hash !== hrefOf(shown)) {
+        navigate(shown, { replace: true });
+      }
     },
   };
 };
