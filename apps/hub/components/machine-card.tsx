@@ -10,6 +10,7 @@ import {
 } from "@/components/actions";
 import { AppChips } from "@/components/apps";
 import { CopyLink } from "@/components/copy";
+import { MissingBadge } from "@/components/drift";
 import { Badge } from "@/components/frame";
 import { KindIcon } from "@/components/icons";
 import { Latency } from "@/components/latency";
@@ -186,6 +187,7 @@ export const MachineDetail = ({
               {machine.name}
             </a>
             {machine.here ? <Badge>this machine</Badge> : null}
+            <MissingBadge machine={machine} />
             <AppChips machine={machine} />
           </div>
           <div className="text-nav text-muted mt-0.5 truncate">
