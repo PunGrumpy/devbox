@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
+import { APPS } from "../src/machine/app-list.ts";
 import { FAKE_CHROME, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -149,6 +150,15 @@ describe("devbox up --apps", () => {
     expect(r.code).not.toBe(0);
     expect(r.err).toContain("--apps pick needs a terminal");
     expect(r.err).toContain("--apps rex,herdr");
+  });
+
+  test("--help names every app it knows", async () => {
+    const r = await devbox({ HOME: makeMachine().home }, ["up", "--help"]);
+    const help = `${r.out}${r.err}`;
+
+    for (const app of APPS) {
+      expect(help).toContain(app.id);
+    }
   });
 
   test("an unknown app is refused before anything runs", async () => {

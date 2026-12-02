@@ -36,7 +36,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, memory and disk. |
 | `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
-| `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a list like `rex,herdr,orca`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
+| `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a comma-separated list of `rex`, `herdr`, `orca`, `agent-browser`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. A user unit without `--public-url` is T3's own `t3code.service`. |
 | `--agents` | ask once | The agent CLIs to install: `pick`, `none`, or a list like `claude,codex`. Saved in `<data>`, so later runs ask nothing. |
 | `--no-setup` | setup runs | Skips the slow setup that runs after T3 starts. |
