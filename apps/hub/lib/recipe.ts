@@ -172,7 +172,7 @@ const pasteCommand = ({ agents, apps, hub, name, tools }: Recipe) =>
     `curl -fsSL ${INSTALL_URL} | sh -s -- up`,
     `--name ${name}`,
     `--agents ${listed(agents)}`,
-    apps.length === 0 ? null : `--apps ${apps.join(",")}`,
+    `--apps ${listed(apps)}`,
     `--tools ${listed(tools)}`,
     `--spoke --trust=${hub.key}`,
     hub.join === null

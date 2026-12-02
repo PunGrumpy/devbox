@@ -115,7 +115,7 @@ const toolsWord = (tools: readonly ToolId[]) => {
 describe("commandFor on the machine", () => {
   test("installs devbox, names the machine, and joins the hub with its code", () => {
     expect(built(recipe())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --tools none --spoke --trust=${KEY} --hub-url ${URL} --join=${CODE}`
+      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps none --tools none --spoke --trust=${KEY} --hub-url ${URL} --join=${CODE}`
     );
   });
 
@@ -135,6 +135,8 @@ describe("commandFor on the machine", () => {
       "edge-7",
       "--agents",
       "claude,codex",
+      "--apps",
+      "none",
       "--tools",
       "none",
       "--spoke",
@@ -190,7 +192,8 @@ const expectedUp = ({ agents, apps, hub, name, tools }: Recipe) => [
   name,
   "--agents",
   agents.length === 0 ? "none" : agents.join(","),
-  ...(apps.length === 0 ? [] : ["--apps", apps.join(",")]),
+  "--apps",
+  apps.length === 0 ? "none" : apps.join(","),
   "--tools",
   tools.length === 0 ? "none" : tools.join(","),
   "--spoke",

@@ -65,7 +65,9 @@ describe("the sheet", () => {
 
     expect(bare.apps).toEqual([]);
     expect(bare.tools).toEqual([]);
-    expect(commandOf(bare)).toContain("--agents claude,codex --tools none");
+    expect(commandOf(bare)).toContain(
+      "--agents claude,codex --apps none --tools none"
+    );
   });
 
   test("a chip toggles, and the list keeps the catalog's order", () => {
