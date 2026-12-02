@@ -269,7 +269,9 @@ const fromProc = () =>
   });
 
 const psList = () =>
-  Bun.spawnSync(["ps", "-axww", "-o", "pid=,args="]).stdout.toString();
+  Bun.which("ps") === null
+    ? ""
+    : Bun.spawnSync(["ps", "-axww", "-o", "pid=,args="]).stdout.toString();
 
 /**
  * Processes as `ps -o pid=,args=` lists them, where there is no /proc, as on macOS. Its command
