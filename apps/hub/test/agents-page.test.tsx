@@ -221,6 +221,21 @@ describe("the sidebar's Agents link", () => {
     ).toEqual(["Agents", "Agents1 waiting", "Agents4 waiting"]);
   });
 
+  test("counts what the Agents page shows as waiting, and nothing from an offline machine", () => {
+    const machines = [
+      waitingOn(2),
+      machine("edge-3", {
+        rex: rex([
+          { id: "s1", label: null, programs: [program("claude", "blocked")] },
+        ]),
+        state: "offline",
+      }),
+    ];
+
+    expect(agentsLink(nav(machines))).toBe("Agents2 waiting");
+    expect(headings(page(machines))[0]).toBe("Waiting for you2");
+  });
+
   test("is the current page on the Agents page, whatever machine it shows", () => {
     const html = renderToStaticMarkup(
       <Nav

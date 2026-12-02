@@ -1,5 +1,7 @@
+import { machineAgents } from "@/lib/agents";
+import type { FleetAgent } from "@/lib/agents";
 import type { App, Machine, Rex } from "@/lib/machines";
-import { AGENTS, APPS } from "@/lib/recipe";
+import { APPS } from "@/lib/recipe";
 
 /** A program in a Rex terminal that waits for you or has failed. */
 export interface Attention {
@@ -20,23 +22,6 @@ export interface AppView {
 
 const ATTENTION_LIMIT = 5;
 
-const AGENT_NAMES = new Map<string, string>(
-  AGENTS.map(({ id, name }) => [id, name])
-);
-
-/**
- * What to call a program in a Rex terminal: the agent's own name when Rex says it is one devbox
- * sets up, such as Claude Code for `claude`, else the app Rex names as it came, else the program's
- * file name.
- */
-export const programName = (app: string | null, name: string) => {
-  if (app === null) {
-    return name.split("/").at(-1) ?? name;
-  }
-
-  return AGENT_NAMES.get(app) ?? app;
-};
-
 const sentenceOf = (
   where: string,
   status: Attention["status"],
@@ -53,22 +38,21 @@ const sentenceOf = (
     : `${where} failed, ${count} times`;
 };
 
-const attentionOf = (rex: Rex) => {
+const attentionOf = (agents: readonly FleetAgent[]) => {
   const counts = new Map<
     string,
     { count: number; status: Attention["status"]; where: string }
   >();
 
-  for (const { id, label, programs } of rex.sessions) {
-    for (const { app, name, status } of programs) {
-      if (status === "blocked" || status === "failed") {
-        const who = programName(app, name);
-        const where = label === null ? who : `${who} in ${label}`;
-        const key = `${id}/${status}/${who}`;
-        const seen = counts.get(key);
+  for (const { name, session, status } of agents) {
+    if (status === "blocked" || status === "failed") {
+      const where =
+        session.label === null ? name : `${name} in ${session.label}`;
 
-        counts.set(key, { count: (seen?.count ?? 0) + 1, status, where });
-      }
+      const key = `${session.id}/${status}/${name}`;
+      const seen = counts.get(key);
+
+      counts.set(key, { count: (seen?.count ?? 0) + 1, status, where });
     }
   }
 
@@ -113,12 +97,13 @@ const viewOf = (
   id: string,
   name: string,
   reported: App | null,
-  rex: Rex | null
+  rex: Rex | null,
+  agents: readonly FleetAgent[] = []
 ) =>
   ({
     id,
     name,
-    attention: rex === null ? [] : attentionOf(rex),
+    attention: attentionOf(agents),
     detail: rex === null ? null : sessionsOf(rex.sessions.length),
     state: stateOf(
       id,
@@ -141,7 +126,15 @@ export const appsOf = (machine: Machine) => [
 
     return reported === null && rex === null
       ? []
-      : [viewOf(id, name, reported, rex)];
+      : [
+          viewOf(
+            id,
+            name,
+            reported,
+            rex,
+            rex === null ? [] : machineAgents(machine)
+          ),
+        ];
   }),
   ...machine.apps.flatMap((app) =>
     KNOWN.has(app.id) ? [] : [viewOf(app.id, app.id, app, null)]

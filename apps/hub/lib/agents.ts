@@ -1,5 +1,5 @@
-import { programName } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
+import { AGENTS } from "@/lib/recipe";
 
 /**
  * How an agent is doing, in the order the Agents page groups them: waiting for you first, then
@@ -32,8 +32,35 @@ export interface Fleet {
 
 const collator = new Intl.Collator("en", { numeric: true });
 
-const agentsOf = ({ name: machine, rex, state }: Machine) => {
-  if (rex === null || state === "offline") {
+const AGENT_NAMES = new Map<string, string>(
+  AGENTS.map(({ id, name }) => [id, name])
+);
+
+/**
+ * What to call a program in a Rex terminal: the agent's own name when Rex says it is one devbox
+ * sets up, such as Claude Code for `claude`, else the app Rex names as it came, else the program's
+ * file name.
+ */
+export const programName = (app: string | null, name: string) => {
+  if (app === null) {
+    return name.split("/").at(-1) ?? name;
+  }
+
+  return AGENT_NAMES.get(app) ?? app;
+};
+
+const reportingRex = ({ rex, state }: Machine) =>
+  state === "offline" ? null : rex;
+
+/**
+ * The agents Rex reports on one machine, in the order it lists them. A machine with no Rex, or one
+ * that is offline, has none, since what the hub last heard from an offline machine is old. The
+ * Agents page, the sidebar's count and Needs attention all read this.
+ */
+export const machineAgents = (machine: Machine) => {
+  const rex = reportingRex(machine);
+
+  if (rex === null) {
     return [];
   }
 
@@ -41,8 +68,8 @@ const agentsOf = ({ name: machine, rex, state }: Machine) => {
     programs.map(
       ({ app, block, name, status }, index) =>
         ({
-          machine,
-          key: `${machine}\n${id}\n${block ?? index}`,
+          key: `${machine.name}\n${id}\n${block ?? index}`,
+          machine: machine.name,
           name: programName(app, name),
           session: { id, label },
           status: status ?? "unknown",
@@ -51,14 +78,10 @@ const agentsOf = ({ name: machine, rex, state }: Machine) => {
   );
 };
 
-/**
- * Every program Rex reports in a terminal across the fleet, by machine name, each machine's in the
- * order its Rex lists them. A machine with no Rex, or one that is offline, adds none, since what
- * the hub last heard from an offline machine is old.
- */
+/** Every agent across the fleet, as `machineAgents` gives each machine's, by machine name. */
 export const fleetAgents = ({ machines }: Fleet) =>
   machines
-    .flatMap(agentsOf)
+    .flatMap(machineAgents)
     .toSorted((a, b) => collator.compare(a.machine, b.machine));
 
 /** How many agents across the fleet wait for you. */
@@ -122,7 +145,10 @@ const emptyOf = (reporting: readonly Machine[], machine: string | null) => {
   }
 
   const list = names.format(reporting.map(({ name }) => name));
-  const open = reporting.some(({ rex }) => (rex?.sessions.length ?? 0) > 0);
+
+  const open = reporting.some(
+    (each) => (reportingRex(each)?.sessions.length ?? 0) > 0
+  );
 
   return open
     ? `Rex runs on ${list}, with nothing running in its sessions.`
@@ -140,9 +166,7 @@ export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
   const machines = chosen === undefined ? fleet.machines : [chosen];
   const agents = fleetAgents({ machines });
 
-  const reporting = machines.filter(
-    ({ rex, state }) => rex !== null && state !== "offline"
-  );
+  const reporting = machines.filter((each) => reportingRex(each) !== null);
 
   return {
     count: agents.length,
