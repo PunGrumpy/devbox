@@ -34,6 +34,8 @@
   --color-wash: var(--wash);
   --color-accent: var(--accent);
   --color-destructive: var(--destructive);
+  --color-severity-warning: var(--severity-warning);
+  --color-severity-info: var(--severity-info);
   --color-hover: var(--hover);
   --color-mark: var(--mark);
   --color-code-function: var(--code-function);
@@ -113,6 +115,8 @@
   --edge-bottom: light-dark(#181d1621, #ececea0f);
   --accent: #ff8b5d;
   --destructive: light-dark(#cf222e, #ff6b62);
+  --severity-warning: light-dark(#d9621e, #ff8b5d);
+  --severity-info: light-dark(#868686, #737b6f);
   --focus: light-dark(#873ac2, #c989fe);
   --focus-wash: light-dark(
     color-mix(in srgb, #873ac2 9%, transparent),
