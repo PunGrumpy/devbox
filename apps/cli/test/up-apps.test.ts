@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
-import { makeMachine } from "./support/host.ts";
+import { APPS } from "../src/machine/app-list.ts";
+import { FAKE_CHROME, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox } from "./support/run.ts";
@@ -136,6 +137,7 @@ describe("devbox up --apps", () => {
           { title: "Rex Server", selected: false },
           { title: "herdr", selected: true },
           { title: "Orca", selected: false },
+          { title: "agent-browser", selected: false },
         ],
       },
     ]);
@@ -150,11 +152,22 @@ describe("devbox up --apps", () => {
     expect(r.err).toContain("--apps rex,herdr");
   });
 
+  test("--help names every app it knows", async () => {
+    const r = await devbox({ HOME: makeMachine().home }, ["up", "--help"]);
+    const help = `${r.out}${r.err}`;
+
+    for (const app of APPS) {
+      expect(help).toContain(app.id);
+    }
+  });
+
   test("an unknown app is refused before anything runs", async () => {
     const m = makeMachine({ userBus: true });
     const r = await up(m, ["--apps", "rex,vim"]);
     expect(r.code).not.toBe(0);
-    expect(r.err).toContain('unknown app "vim"; known: rex, herdr, orca');
+    expect(r.err).toContain(
+      'unknown app "vim"; known: rex, herdr, orca, agent-browser'
+    );
     expect(m.calls).toEqual([]);
   });
 
@@ -248,5 +261,163 @@ describe("Orca", () => {
     expect(noBus.code).toBe(0);
     expect(noBus.err).toContain("skipped Orca: no systemd user manager");
     expect(bare.calls.some((argv) => argv[0] === "curl")).toBe(false);
+  });
+});
+
+const agentBrowser = (m: FakeMachine) =>
+  path.join(m.home, ".local/bin/agent-browser");
+
+const chrome = (m: FakeMachine) =>
+  path.join(
+    m.home,
+    ".agent-browser/browsers",
+    FAKE_CHROME,
+    "chrome-linux64/chrome"
+  );
+
+const npmInstalls = (m: FakeMachine, from = 0) =>
+  m.calls
+    .slice(from)
+    .filter(
+      (argv) =>
+        argv.includes("install") && argv.at(-1) === "agent-browser@latest"
+    );
+
+const chromeInstalls = (m: FakeMachine, from = 0) =>
+  m.calls
+    .slice(from)
+    .filter(
+      (argv) =>
+        argv[0]?.split("/").at(-1) === "agent-browser" && argv[1] === "install"
+    );
+
+const SKILL_ADD = [
+  "npx",
+  "-y",
+  "skills",
+  "add",
+  "vercel-labs/agent-browser",
+  "--global",
+  "--yes",
+  "--copy",
+  "--agent",
+];
+
+const skillAdds = (m: FakeMachine, from = 0) =>
+  m.calls
+    .slice(from)
+    .filter((argv) => argv.join(" ").startsWith(SKILL_ADD.join(" ")));
+
+describe("agent-browser", () => {
+  test("installs it under <data>/.local with npm and downloads its Chrome without sudo, and a later run changes nothing", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--apps", "agent-browser"]);
+    expect(r.code).toBe(0);
+    expect(existsSync(agentBrowser(m))).toBe(true);
+    expect(existsSync(chrome(m))).toBe(true);
+    expect(r.err).toContain(
+      `installed agent-browser in ${path.dirname(agentBrowser(m))}`
+    );
+    expect(
+      m.calls.some(
+        (argv) => argv[0] === "sudo" && argv.join(" ").includes("agent-browser")
+      )
+    ).toBe(false);
+
+    const before = m.calls.length;
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+    expect(npmInstalls(m, before)).toEqual([]);
+    expect(chromeInstalls(m, before)).toEqual([]);
+  });
+
+  test("on PATH with its Chrome downloaded, it is left alone", async () => {
+    const m = makeMachine({ userBus: true });
+    m.binaries.add("agent-browser");
+    mkdirSync(path.dirname(chrome(m)), { recursive: true });
+    writeFileSync(chrome(m), "");
+    const r = await up(m, ["--apps", "agent-browser"]);
+    expect(r.code).toBe(0);
+    expect(npmInstalls(m)).toEqual([]);
+    expect(chromeInstalls(m)).toEqual([]);
+  });
+
+  test("adds its skill for the chosen agents that take skills, once", async () => {
+    const m = makeMachine({ userBus: true });
+
+    const run = async () =>
+      await devbox(
+        { HOME: m.home, PATH: "/usr/bin:/bin" },
+        ["up", "--agents", "claude", "--apps", "agent-browser"],
+        { machine: m }
+      );
+
+    const first = await run();
+    expect(first.code).toBe(0);
+    expect(skillAdds(m)).toEqual([[...SKILL_ADD, "claude-code"]]);
+
+    const before = m.calls.length;
+    const again = await run();
+    expect(again.code).toBe(0);
+    expect(skillAdds(m, before)).toEqual([]);
+  });
+
+  test("a failed install is a failed check, up still succeeds, and the next run tries again", async () => {
+    const m = makeMachine({ userBus: true });
+    m.brokenInstallers.add("agent-browser");
+    const r = await up(m, ["--apps", "agent-browser"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "agent-browser is not set up. The next devbox up tries again"
+    );
+
+    m.brokenInstallers.delete("agent-browser");
+    const again = await up(m, []);
+    expect(again.code).toBe(0);
+    expect(existsSync(chrome(m))).toBe(true);
+  });
+
+  test("on Linux arm64, where this release has no Chrome, up notes it, still adds the skill, and fails no check", async () => {
+    const m = makeMachine({ userBus: true, arch: "arm64" });
+
+    const r = await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["up", "--agents", "claude", "--apps", "agent-browser"],
+      { machine: m }
+    );
+
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "skipped agent-browser's Chrome: this agent-browser release has no Chrome for Testing for Linux arm64. Set AGENT_BROWSER_EXECUTABLE_PATH"
+    );
+    expect(r.err).not.toContain("agent-browser is not set up");
+    expect(skillAdds(m)).toEqual([[...SKILL_ADD, "claude-code"]]);
+    expect(existsSync(agentBrowser(m))).toBe(true);
+  });
+
+  test("a Chrome download that fails for another reason is a failed check that names it", async () => {
+    const m = makeMachine({ userBus: true });
+    m.respond = (argv) =>
+      argv[0]?.split("/").at(-1) === "agent-browser" && argv[1] === "install"
+        ? { code: 1, stdout: "", stderr: "✗ download timed out" }
+        : undefined;
+
+    const r = await up(m, ["--apps", "agent-browser"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "agent-browser is not set up. The next devbox up tries again"
+    );
+    expect(r.err).toContain("download timed out");
+    expect(r.err).not.toContain("skipped agent-browser's Chrome");
+  });
+
+  test("dropped, it stays installed and up says how to remove it", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "agent-browser"]);
+    const r = await up(m, ["--apps", "none"]);
+    expect(r.err).toContain(
+      `skipped agent-browser: no longer chosen, left installed. \`npm rm -g --prefix ${path.join(m.home, ".local")} agent-browser\` removes it`
+    );
+    expect(existsSync(agentBrowser(m))).toBe(true);
   });
 });

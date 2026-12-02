@@ -52,7 +52,7 @@ const linkOf = (address: string | null) =>
 
 const KNOWN = new Set<string>(APPS.map(({ id }) => id));
 
-const WITHOUT_A_SERVER = new Set<string>(["herdr"]);
+const WITHOUT_A_SERVER = new Set<string>(["herdr", "agent-browser"]);
 
 const stateOf = (id: string, running: boolean) => {
   if (WITHOUT_A_SERVER.has(id)) {
@@ -79,8 +79,8 @@ const viewOf = (
   }) satisfies AppView;
 
 /**
- * The apps a machine reports: Rex, herdr and Orca in the order the Add a machine sheet offers
- * them, then any app a newer spoke names, by its id.
+ * The apps a machine reports, in the order the Add a machine sheet offers them, then any app a
+ * newer spoke names, by its id.
  */
 export const appsOf = (machine: Machine) => [
   ...APPS.flatMap(({ id, name }) => {

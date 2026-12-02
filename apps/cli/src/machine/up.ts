@@ -18,6 +18,7 @@ import {
   loginHint,
   presentAgents,
   readSavedAgents,
+  skillsAgentsOf,
 } from "./agents.ts";
 import { appsBefore, chooseApps, readSavedApps } from "./apps.ts";
 import {
@@ -1001,7 +1002,14 @@ export const up = Command.make("up", upFlags, (flags) =>
     const appChanges = yield* ensureApps(
       apps.ids,
       appsBefore(savedApps, flags.rex),
-      { home, name: config.name, data: config.data }
+      {
+        home,
+        npm,
+        name: config.name,
+        data: config.data,
+        skillAgents: skillsAgentsOf(agents.ids),
+        setup: config.setup,
+      }
     );
 
     const where = Option.getOrElse(

@@ -36,7 +36,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, memory and disk. |
 | `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
-| `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a list like `rex,herdr,orca`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
+| `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a comma-separated list of `rex`, `herdr`, `orca`, `agent-browser`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. A user unit without `--public-url` is T3's own `t3code.service`. |
 | `--agents` | ask once | The agent CLIs to install: `pick`, `none`, or a list like `claude,codex`. Saved in `<data>`, so later runs ask nothing. |
 | `--no-setup` | setup runs | Skips the slow setup that runs after T3 starts. |
@@ -135,6 +135,7 @@ devbox up --apps none             # set up no app
 | [Rex Server](#rex-server) | `rex` | A personal terminal server on the tailnet as `<name>-rex` |
 | [herdr](#herdr) | `herdr` | A terminal multiplexer for agents |
 | [Orca](#orca) | `orca` | Orca's headless server, which the Orca app on a laptop pairs with |
+| [agent-browser](#agent-browser) | `agent-browser` | A browser your agents can drive to check web work |
 
 `devbox up` sets up each chosen app after T3 Code answers. It asks only with `--apps pick`; with nothing saved and no flag it sets up no app. An app that fails to install prints a failed check and does not fail `up`, and the next run tries again. A dropped app stays installed, and `devbox up` prints how to remove it. `devbox up --rex`, which machines set up before `--apps` still record, saves `rex` the first time, so `--apps none` can turn it off later.
 
@@ -174,6 +175,26 @@ devbox up --apps orca
 `devbox up` downloads Orca's Linux server from its [latest release](https://github.com/stablyai/orca/releases/latest), checks it against the release's `orca-server-sha256sums.txt`, and unpacks it into `<data>/.local/opt/orca-server` with no sudo. A download that does not match its sum is never unpacked. It then runs `orca-ide serve service install`, which writes and starts the user unit `orca-serve.service`, unless that unit is already enabled. It needs Linux and a systemd user manager, and prints why it skipped Orca otherwise. To update Orca, delete that directory and run `devbox up` again.
 
 Orca's service starts with pairing off. To pair the Orca app on your laptop over Tailscale, follow [Remote Orca Servers](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/remote-servers.mdx): `orca-ide serve --pairing-address <tailscale address>` prints a link to paste into **Settings → Remote Orca Servers** on the laptop. Never forward Orca's port to the public internet.
+
+### agent-browser
+
+```sh
+devbox up --apps agent-browser
+```
+
+[agent-browser](https://agent-browser.dev) from Vercel Labs is a browser CLI that coding agents drive to open, read, click through and screenshot the web work they build. `devbox up` sets it up the way its [installation docs](https://agent-browser.dev/installation) say, and skips each step that is already done:
+
+1. Without `agent-browser` on `PATH` or in `<data>/.local/bin`, it runs `npm install -g --prefix <data>/.local agent-browser@latest`.
+2. For the chosen agents that take skills, it runs `npx skills add vercel-labs/agent-browser`, and runs it again only when that list of agents changes. The skill is a stub that tells the agent to run `agent-browser skills get core`, so what the agent reads matches the installed CLI.
+3. Without a Chrome for Testing under `~/.agent-browser/browsers`, it runs `agent-browser install`, which downloads one. The download is large: Chrome for Testing 158 for linux64 is a 200 MB zip that unpacks to 430 MB.
+
+agent-browser 0.45.0 has no Chrome for Testing for Linux arm64, so on an arm64 machine step 3 prints a note instead of a failed check. Point `AGENT_BROWSER_EXECUTABLE_PATH` at a Chromium, or update agent-browser once a release fetches one and the next `devbox up` downloads it.
+
+Where the machine blocks user namespaces, `devbox serve` and T3's drop-in set `AGENT_BROWSER_ARGS=--no-sandbox` beside T3's own sandbox setting, so agents T3 starts can open Chrome. Elsewhere Chrome keeps its sandbox.
+
+It needs no sudo of its own. Chrome's libraries come from the same apt list as T3's browser preview, which `devbox up` installs only with passwordless `sudo` and skips with `--no-setup`. Without them, run `agent-browser install --with-deps` yourself. agent-browser starts a browser for each use and stops it after an hour idle, so there is nothing to keep running. To update it, run the `npm install` above again.
+
+devbox leaves out agent-desktop, agent-browser's sibling for desktop apps. On Linux it needs a graphical session with an AT-SPI bus, and an SSH session on a server sees no apps ([Linux platforms](https://agent-browser.dev/desktop/platforms/linux)).
 
 ### Reach T3 without Tailscale
 

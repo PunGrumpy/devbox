@@ -62,7 +62,7 @@ describe("Add a machine", () => {
     const html = sheet(false);
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(2);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(7);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(8);
   });
 
   test("never asks for a password", () => {

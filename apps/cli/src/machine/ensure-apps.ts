@@ -1,7 +1,10 @@
+import path from "node:path";
+
 import { Effect } from "effect";
 import type { FileSystem } from "effect";
 
 import { Output } from "../output.ts";
+import { agentBrowserBrowsers, ensureAgentBrowser } from "./agent-browser.ts";
 import { appName } from "./app-list.ts";
 import type { AppId } from "./app-list.ts";
 import type { AppFailed, AppIds } from "./apps.ts";
@@ -15,6 +18,9 @@ interface At {
   readonly name: string;
   readonly home: string;
   readonly data: string;
+  readonly npm: string;
+  readonly skillAgents: readonly string[];
+  readonly setup: boolean;
 }
 
 interface Setup {
@@ -42,6 +48,11 @@ const SETUP: Record<AppId, Setup> = {
     ensure: (at: At) => ensureOrca(at.data),
     remove: (at: At) =>
       `\`${orcaBin(at.data)} serve service uninstall\` stops it, and deleting ${orcaDir(at.data)} removes it`,
+  },
+  "agent-browser": {
+    ensure: ensureAgentBrowser,
+    remove: (at: At) =>
+      `\`npm rm -g --prefix ${path.join(at.data, ".local")} agent-browser\` removes it, and deleting ${agentBrowserBrowsers(at.home)} removes its Chrome`,
   },
 };
 

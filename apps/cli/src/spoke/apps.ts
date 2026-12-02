@@ -1,5 +1,6 @@
 import { Effect, FileSystem, Option } from "effect";
 
+import { agentBrowserBin } from "../machine/agent-browser.ts";
 import { lastSetUp } from "../machine/config.ts";
 import { herdrBin } from "../machine/herdr.ts";
 import { Host } from "../machine/host.ts";
@@ -25,6 +26,8 @@ export interface Probed {
   readonly herdr: Option.Option<string | null>;
   /** Whether Orca's unit is active, when Orca is installed. */
   readonly orca: Option.Option<boolean>;
+  /** agent-browser's version (null when it printed none), when it is installed. */
+  readonly agentBrowser: Option.Option<string | null>;
 }
 
 export const PROBE_MS = 1000;
@@ -57,16 +60,21 @@ export const probeApps = (home: string) =>
 
     const rexBinary = Effect.map(located("rex", rexBin(home)), Option.isSome);
 
-    const herdr = Effect.flatMap(located("herdr", herdrBin(home)), (bin) =>
-      Option.match(bin, {
-        onNone: () => Effect.succeed(Option.none<string | null>()),
-        onSome: (found) =>
-          Effect.map(
-            host.run([found, "--version"], { timeoutMs: PROBE_MS }),
-            (ran) => Option.some(ran.code === 0 ? versionIn(ran.stdout) : null)
-          ),
-      })
-    );
+    const versionOf = (bin: string, file: string) =>
+      Effect.flatMap(located(bin, file), (found) =>
+        Option.match(found, {
+          onNone: () => Effect.succeed(Option.none<string | null>()),
+          onSome: (run) =>
+            Effect.map(
+              host.run([run, "--version"], { timeoutMs: PROBE_MS }),
+              (ran) =>
+                Option.some(ran.code === 0 ? versionIn(ran.stdout) : null)
+            ),
+        })
+      );
+
+    const herdr = versionOf("herdr", herdrBin(home));
+    const agentBrowser = versionOf("agent-browser", agentBrowserBin(data));
 
     const orca = Effect.flatMap(exists(orcaBin(data)), (installed) =>
       installed
@@ -80,7 +88,7 @@ export const probeApps = (home: string) =>
     );
 
     return yield* Effect.all(
-      { rexBinary, herdr, orca },
+      { rexBinary, herdr, orca, agentBrowser },
       { concurrency: "unbounded" }
     );
   });
@@ -103,6 +111,13 @@ export const appsOf = (probed: Probed, rex: Rex | null) =>
         id: "orca",
         version: null,
         running,
+      }))
+    ),
+    ...Option.toArray(
+      Option.map(probed.agentBrowser, (version) => ({
+        version,
+        id: "agent-browser",
+        running: false,
       }))
     ),
   ] satisfies readonly AppStatus[];

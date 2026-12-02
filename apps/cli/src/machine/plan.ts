@@ -263,6 +263,18 @@ export const unitFile = (
   ].join("\n");
 
 /**
+ * How T3's browser, and agent-browser in the agents T3 starts, run Chrome. Chrome's sandbox needs
+ * unprivileged user namespaces, so where `unshare -Ur true` fails both run it with --no-sandbox.
+ */
+export const browserSandboxEnv = (sandbox: boolean) =>
+  sandbox
+    ? { T3CODE_SERVER_BROWSER_SANDBOX: "1" }
+    : {
+        T3CODE_SERVER_BROWSER_SANDBOX: "0",
+        AGENT_BROWSER_ARGS: "--no-sandbox",
+      };
+
+/**
  * What `devbox serve` gives `t3 serve`, for T3's own unit. There is no T3CODE_HOST: T3 Connect
  * refuses a link whose origin is a named address (CloudLinkOriginInvalidError), so where T3
  * listens stays the choice `t3 up` keeps in service.env.
@@ -272,7 +284,9 @@ export const dropInFile = (config: MachineConfig, sandbox: boolean) =>
     "[Service]",
     pathLine(config),
     "Environment=SHELL=/bin/bash",
-    `Environment=T3CODE_SERVER_BROWSER_SANDBOX=${sandbox ? "1" : "0"}`,
+    ...Object.entries(browserSandboxEnv(sandbox)).map(
+      ([key, value]) => `Environment=${key}=${value}`
+    ),
     `Environment=T3CODE_PORT=${config.port}`,
     `WorkingDirectory=${config.workspace.replaceAll("%", "%%")}`,
     "",

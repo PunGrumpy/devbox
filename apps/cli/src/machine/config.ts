@@ -9,6 +9,7 @@ import type { AbsolutePath } from "../migrate/paths.ts";
 import { PublicKey } from "../spoke/signed.ts";
 import { agentsFile, parseAgentsFlag } from "./agents.ts";
 import type { AgentChoice, AgentsFlag } from "./agents.ts";
+import { APP_IDS } from "./app-list.ts";
 import { appsFile, parseAppsFlag } from "./apps.ts";
 import type { AppChoice, AppsFlag } from "./apps.ts";
 
@@ -203,7 +204,7 @@ export const upFlags = {
   ),
   apps: Flag.String("apps").pipe(
     Flag.withDescription(
-      "apps to run beside T3 Code: pick, none, or a list like rex,herdr,orca. Saved in <data>, so later runs ask nothing (default: none)"
+      `apps to run beside T3 Code: pick, none, or a comma-separated list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default: none)`
     ),
     Flag.filterMap(
       (text) => Result.getSuccess(parseAppsFlag(text)),
