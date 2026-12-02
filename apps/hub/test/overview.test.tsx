@@ -154,6 +154,31 @@ describe("the Overview", () => {
     expect(text).not.toContain("answers");
   });
 
+  test("an agent waiting for you opens the Agents page on its machine", () => {
+    const html = overview([
+      machine("edge-7", {
+        rex: {
+          address: null,
+          dnsName: null,
+          sessions: [
+            {
+              id: "s1",
+              label: "api",
+              programs: [{ app: "codex", name: "codex", status: "blocked" }],
+            },
+          ],
+          startedAt: "2026-12-02T08:00:00Z",
+          version: "0.1.0",
+        },
+      }),
+    ]);
+
+    const row = html.slice(html.indexOf("Codex in api"));
+
+    expect(textOf(row)).toContain("View agents");
+    expect(row).toContain('href="#/agents?machine=edge-7"');
+  });
+
   test("has no Needs attention for a hub with no machines yet", () => {
     const text = textOf(overview([]));
 

@@ -419,7 +419,11 @@ export const saidOf = (item: Item) => {
 
     case "agent": {
       return {
-        action: view,
+        action: {
+          href: hrefOf({ kind: "agents", machine: item.machine }),
+          kind: "link",
+          label: "View agents",
+        },
         detail: "In a Rex session.",
         sentence: `${item.sentence}.`,
       } satisfies Said;
