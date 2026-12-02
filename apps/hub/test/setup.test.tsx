@@ -126,7 +126,7 @@ describe("SetupSection", () => {
     const html = render(machine());
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(12);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(13);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*type="submit"/u);
     expect(html).toContain(
       "Dropping something leaves it installed on the machine."

@@ -68,7 +68,31 @@ export const processEnv = (
     )
   );
 
-const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+/** The PATH a systemd unit starts from, before devbox puts its own directories in front. */
+export const SYSTEM_PATH =
+  "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+export const systemdQuote = (arg: string) =>
+  /^[A-Za-z0-9_@+=:,./-]+$/u.test(arg)
+    ? arg
+    : `"${arg.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%").replaceAll("$", "$$$$")}"`;
+
+/** A system unit is managed through passwordless sudo, a user unit through the user's manager. */
+export const systemctl = (scope: "system" | "user", args: readonly string[]) =>
+  scope === "system"
+    ? ["sudo", "-n", "systemctl", ...args]
+    : ["systemctl", "--user", ...args];
+
+/** One `Environment=` line of a systemd unit for each variable. */
+export const unitEnvironment = (env: Readonly<Record<string, string>>) =>
+  Object.entries(env).map(([name, value]) => {
+    const assignment = `${name}=${value}`;
+
+    return `Environment=${systemdQuote(assignment)}`;
+  });
+
+export const shellQuote = (value: string) =>
+  `'${value.replaceAll("'", "'\\''")}'`;
 
 const profileLine = (setting: Setting) =>
   Setting.$match(setting, {

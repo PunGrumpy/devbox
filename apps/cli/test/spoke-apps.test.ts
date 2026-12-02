@@ -94,6 +94,66 @@ describe("the apps a spoke reports", () => {
     ]);
   });
 
+  test("Board installed under <data> is reported with the version npm installed, running while its unit is active, and with no URL", async () => {
+    const m = setUp();
+
+    const pkg = path.join(
+      dataOf(m),
+      ".local/lib/node_modules/@vercel/board/package.json"
+    );
+
+    mkdirSync(path.dirname(pkg), { recursive: true });
+    writeFileSync(
+      pkg,
+      JSON.stringify({ name: "@vercel/board", version: "0.57.0" })
+    );
+    m.units.set("user:devbox-board.service", { active: true, enabled: true });
+
+    expect(await appsOf(m)).toEqual([
+      { id: "board", version: "0.57.0", running: true },
+    ]);
+
+    m.units.set("user:devbox-board.service", { active: false, enabled: true });
+
+    expect(await appsOf(m)).toEqual([
+      { id: "board", version: "0.57.0", running: false },
+    ]);
+  });
+
+  test("Board kept by a system unit is running while that unit is active, whatever the user manager says", async () => {
+    const m = setUp();
+
+    const pkg = path.join(
+      dataOf(m),
+      ".local/lib/node_modules/@vercel/board/package.json"
+    );
+
+    mkdirSync(path.dirname(pkg), { recursive: true });
+    writeFileSync(
+      pkg,
+      JSON.stringify({ name: "@vercel/board", version: "0.57.0" })
+    );
+    put(path.join(m.etc, "systemd/system/devbox-board.service"));
+    m.units.set("system:devbox-board.service", {
+      active: true,
+      enabled: true,
+    });
+
+    expect(await appsOf(m)).toEqual([
+      { id: "board", version: "0.57.0", running: true },
+    ]);
+
+    m.units.set("system:devbox-board.service", {
+      active: false,
+      enabled: true,
+    });
+    m.units.set("user:devbox-board.service", { active: true, enabled: true });
+
+    expect(await appsOf(m)).toEqual([
+      { id: "board", version: "0.57.0", running: false },
+    ]);
+  });
+
   test("a machine with no app reports an empty list", async () => {
     expect(await appsOf(setUp())).toEqual([]);
   });

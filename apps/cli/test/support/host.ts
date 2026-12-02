@@ -16,6 +16,7 @@ import { Effect, Option, Predicate, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
 import { AGENTS } from "../../src/machine/agent-list.ts";
+import { BOARD_PORT } from "../../src/machine/board.ts";
 import { recordingExit } from "../../src/machine/host.ts";
 import type { Host, Proc, Ran } from "../../src/machine/host.ts";
 import type {
@@ -122,6 +123,14 @@ export interface FakeMachine {
   mise: Set<string>;
   /** Orca's published sums do not match its tarball. */
   orcaTampered: boolean;
+  /** What `node --version` prints, or null for a machine with no node. */
+  node: string | null;
+  /** The version `npm view @vercel/board version` answers, or null when npm does not answer. */
+  boardLatest: string | null;
+  /** Whether `vb serve` stays up once systemctl starts it. */
+  boardStays: boolean;
+  /** Another program answers on Board's port, so `vb serve` exits as soon as it starts. */
+  boardPortHeld: boolean;
   respond: (argv: readonly string[]) => Ran | undefined;
   nextPid: number;
   /** Every command started detached, in order, with where it logs and records its exit. */
@@ -285,6 +294,31 @@ const npmInstall = (m: Machine, args: readonly string[]) => {
     return fail(1, "fake host: npm install needs a prefix and a package");
   }
 
+  const board = /^@vercel\/board@(?<version>.+)$/u.exec(target)?.groups
+    ?.version;
+
+  if (board !== undefined) {
+    if (m.brokenInstallers.has("board")) {
+      return fail(1, "board: install failed");
+    }
+
+    writeBin(path.join(prefix, "bin"), "vb");
+    writeBin(path.join(prefix, "bin"), "board");
+
+    const pkg = path.join(
+      prefix,
+      "lib/node_modules/@vercel/board/package.json"
+    );
+
+    mkdirSync(path.dirname(pkg), { recursive: true });
+    writeFileSync(
+      pkg,
+      JSON.stringify({ name: "@vercel/board", version: board })
+    );
+
+    return ok();
+  }
+
   if (target === "agent-browser@latest") {
     if (m.brokenInstallers.has("agent-browser")) {
       return fail(1, "agent-browser: install failed");
@@ -319,7 +353,10 @@ const npmInstall = (m: Machine, args: readonly string[]) => {
 
 const npm: Tool = (m, args) => {
   if (args[0] === "view") {
-    return m.latest === undefined ? fail(1) : ok(`${m.latest}\n`);
+    const latest =
+      (args[1] === "@vercel/board" ? m.boardLatest : m.latest) ?? null;
+
+    return latest === null ? fail(1) : ok(`${latest}\n`);
   }
 
   if (args[0] === "install") {
@@ -362,7 +399,10 @@ const systemctl: Tool = (m, args) => {
   }
 
   if (verb === "restart") {
-    m.units.set(key, { ...state, active: true });
+    const exits =
+      unit === "devbox-board.service" && (!m.boardStays || m.boardPortHeld);
+
+    m.units.set(key, { ...state, active: !exits });
 
     return ok();
   }
@@ -740,7 +780,16 @@ const mise: Tool = (m, args) => {
 const npx: Tool = (_, args) =>
   args[1] === "skills" && args[2] === "add" ? ok() : undefined;
 
+const node: Tool = (m, args) => {
+  if (args[0] !== "--version") {
+    return;
+  }
+
+  return m.node === null ? fail(127, "fake host: no node") : ok(`${m.node}\n`);
+};
+
 const TOOLS = new Map<string, Tool>([
+  ["node", node],
   ["herdr", herdrTool],
   ["agent-browser", agentBrowser],
   ["npx", npx],
@@ -861,6 +910,10 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     brokenInstallers: new Set(),
     mise: new Set(),
     orcaTampered: false,
+    node: "v24.11.1",
+    boardLatest: "0.57.0",
+    boardStays: true,
+    boardPortHeld: false,
     respond: constUndefined,
     nextPid: 4000,
     detached: [],
@@ -950,6 +1003,17 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     answers: (port, address) =>
       Effect.sync(() => {
         machine.probes.push({ address, port });
+
+        if (port === BOARD_PORT) {
+          return (
+            machine.boardPortHeld ||
+            ["user", "system"].some(
+              (scope) =>
+                machine.units.get(`${scope}:devbox-board.service`)?.active ===
+                true
+            )
+          );
+        }
 
         return (
           machine.processes.some((p) => p.argv.includes("serve")) ||

@@ -1,31 +1,40 @@
 import path from "node:path";
 
 import { Effect } from "effect";
-import type { FileSystem } from "effect";
+import type { Option, FileSystem } from "effect";
 
 import { Output } from "../output.ts";
 import { agentBrowserBrowsers, ensureAgentBrowser } from "./agent-browser.ts";
 import { appName } from "./app-list.ts";
 import type { AppId } from "./app-list.ts";
 import type { AppFailed, AppIds } from "./apps.ts";
+import { boardRemoval, ensureBoard } from "./board.ts";
+import type { BoardPlan, BoardScope } from "./board.ts";
 import { ensureHerdr, herdrBin } from "./herdr.ts";
 import type { Host } from "./host.ts";
 import { ensureOrca, orcaBin, orcaDir } from "./orca.ts";
 import { ensureRex } from "./rex.ts";
 import type { RexFailed } from "./rex.ts";
+import type { ToolId } from "./tool-list.ts";
 
 interface At {
   readonly name: string;
   readonly home: string;
+  readonly etc: string;
   readonly data: string;
   readonly npm: string;
   readonly skillAgents: readonly string[];
+  readonly tools: readonly ToolId[];
   readonly setup: boolean;
+  readonly board: BoardPlan;
+  /** The systemd scope that runs T3 Code here, if any. */
+  readonly scope: Option.Option<BoardScope>;
 }
 
 interface Setup {
   readonly ensure: (
-    at: At
+    at: At,
+    added: boolean
   ) => Effect.Effect<
     number,
     AppFailed | RexFailed,
@@ -53,6 +62,10 @@ const SETUP: Record<AppId, Setup> = {
     ensure: ensureAgentBrowser,
     remove: (at: At) =>
       `\`npm rm -g --prefix ${path.join(at.data, ".local")} agent-browser\` removes it, and deleting ${agentBrowserBrowsers(at.home)} removes its Chrome`,
+  },
+  board: {
+    ensure: ensureBoard,
+    remove: boardRemoval,
   },
 };
 
@@ -89,7 +102,7 @@ export const ensureApps = (chosen: AppIds, before: AppIds, at: At) =>
         );
 
       changes += yield* SETUP[id]
-        .ensure(at)
+        .ensure(at, !before.includes(id))
         .pipe(Effect.catchTags({ AppFailed: failed, RexFailed: failed }));
     }
 
