@@ -17,6 +17,7 @@ import { Http } from "../src/machine/http.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { hubJoinFile, joinHub } from "../src/spoke/dial.ts";
 import { publicKeyOf } from "../src/spoke/signed.ts";
+import { Run } from "../src/spoke/vitals.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { textOf } from "./support/run.ts";
@@ -79,6 +80,7 @@ const Snapshot = Schema.Struct({
           tools: Schema.Array(Schema.String),
         })
       ),
+      runs: Schema.NullOr(Schema.Array(Run)),
       vitals: Schema.NullOr(
         Schema.Struct({
           load: Schema.Number,
@@ -281,6 +283,15 @@ const untilReported: (
   return await untilReported(cookie, name, rounds - 1);
 };
 
+const SMOKE_RUN = {
+  id: "20261202T100000000Z-5a0e01",
+  what: "apply",
+  startedAt: "2026-12-02T10:00:00.000Z",
+  endedAt: "2026-12-02T10:01:00Z",
+  status: "failed",
+  tail: ["checking herdr", "herdr: install failed"],
+} as const;
+
 const fakeT3 = async (home: string) => {
   const t3 = path.join(home, "t3");
   await writeFile(t3, `#!/bin/sh\necho "Token: ${PAIR_TOKEN}"\n`);
@@ -296,6 +307,23 @@ const fakeT3 = async (home: string) => {
       data: home,
       baseDir: path.join(home, ".t3"),
     })
+  );
+};
+
+const pastRun = async (home: string) => {
+  const runs = path.join(home, ".devbox-logs", "runs");
+  await mkdir(runs, { recursive: true });
+  await writeFile(
+    path.join(runs, `${SMOKE_RUN.id}.json`),
+    JSON.stringify({ what: SMOKE_RUN.what, startedAt: SMOKE_RUN.startedAt })
+  );
+  await writeFile(
+    path.join(runs, `${SMOKE_RUN.id}.log`),
+    `${SMOKE_RUN.tail.join("\n")}\n`
+  );
+  await writeFile(
+    path.join(runs, `${SMOKE_RUN.id}.exit`),
+    JSON.stringify({ code: 1, endedAt: SMOKE_RUN.endedAt })
   );
 };
 
@@ -424,6 +452,11 @@ const driveSpoke = async (cookie: string, home: string) => {
     `${updated.status} ${updatedBody}`
   );
   check(
+    JSON.stringify(reported?.runs) === JSON.stringify([SMOKE_RUN]),
+    "the spoke reports its runs, and they pass through the Worker to GET /api/machines",
+    JSON.stringify(reported?.runs)
+  );
+  check(
     JSON.stringify(reported?.chosen) ===
       JSON.stringify({
         agents: ["claude", "codex"],
@@ -465,6 +498,8 @@ await writeFile(secrets, `HUB_TOKEN="${TOKEN}"\nHUB_KEY="${PEM}"\n`, {
 });
 
 await fakeT3(home);
+
+await pastRun(home);
 
 const wrangler = Bun.spawn(
   [
