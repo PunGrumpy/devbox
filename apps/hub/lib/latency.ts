@@ -1,14 +1,12 @@
 import { bucketRanges } from "@/lib/buckets";
 
 const BUCKET_COUNT = 48;
-const BUCKET_MS = 1_800_000;
 const DAY_MIN_SAMPLES = 30;
 const CENTER_OFFSET = 0.5;
 const MEDIAN = 0.5;
 const P95 = 0.95;
 const P99 = 0.99;
 const PRECISION = 100;
-const TIME_DIGITS = 2;
 
 interface Point {
   x: number;
@@ -128,22 +126,4 @@ export const latencyChart = (
   });
 
   return { area: area.join(" "), line: line.join(" "), max: Math.round(max) };
-};
-
-const twoDigits = (value: number) => String(value).padStart(TIME_DIGITS, "0");
-
-export const latencyLabels = (
-  buckets: readonly (number | null)[],
-  generatedAt: string
-) => {
-  const newest = Date.parse(generatedAt);
-
-  return buckets.map((value, index) => {
-    const start = new Date(newest - (buckets.length - index) * BUCKET_MS);
-    const time = `${twoDigits(start.getHours())}:${twoDigits(start.getMinutes())}`;
-
-    return isFiniteNumber(value)
-      ? `${time}, ${Math.round(value)} ms`
-      : `${time}, no answer`;
-  });
 };

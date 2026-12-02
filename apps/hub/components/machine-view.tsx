@@ -553,6 +553,7 @@ interface MachineViewProps extends MachineDetailProps {
  */
 export const MachineView = ({
   bands,
+  barReadouts,
   bars,
   cloudflare = null,
   day,
@@ -607,9 +608,13 @@ export const MachineView = ({
         />
         <div className="side:grid-cols-2 grid gap-4">
           <Panel aside={<Uptime uptime={uptime} />} title="State">
-            <StripChart bars={bars} label="State over the last 24 hours" />
+            <StripChart
+              bars={bars}
+              label="State over the last 24 hours"
+              readouts={barReadouts}
+            />
           </Panel>
-          <LatencyPanel bands={bands} />
+          <LatencyPanel bands={bands} readouts={latency.readouts} />
         </div>
         <h2 className="text-heading pt-4">Apps</h2>
         <ul className={PANEL}>

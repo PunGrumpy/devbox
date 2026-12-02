@@ -15,11 +15,13 @@ import { Badge } from "@/components/frame";
 import { KindIcon } from "@/components/icons";
 import { Latency } from "@/components/latency";
 import type { LatencyProps } from "@/components/latency";
+import { ChartPeek } from "@/components/popover";
 import { Strip } from "@/components/strip";
 import { Meters } from "@/components/vitals";
 import { eligibleActions } from "@/lib/actions";
 import { linkSentence, STATE_LABEL, t3Sentence } from "@/lib/machines";
 import type { BarState, Cloudflare, Machine } from "@/lib/machines";
+import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { needsUpdate } from "@/lib/version";
@@ -62,6 +64,8 @@ export const PublicAt = ({
 };
 
 export interface MachineDetailProps {
+  /** What each bar's popover says, in the order of `bars`. */
+  barReadouts: readonly Readout[];
   bars: readonly BarState[];
   cloudflare?: Cloudflare | null;
   day: string;
@@ -174,6 +178,7 @@ export const MachineNote = ({
 );
 
 export const MachineDetail = ({
+  barReadouts,
   bars,
   cloudflare = null,
   day,
@@ -208,7 +213,13 @@ export const MachineDetail = ({
             {t3Sentence(machine, now)}
           </div>
         </MachineHead>
-        <Strip bars={bars} />
+        <ChartPeek
+          className="mt-4 rounded-sm"
+          label="State over the last 24 hours"
+          readouts={barReadouts}
+        >
+          {(shown) => <Strip bars={bars} shown={shown} />}
+        </ChartPeek>
         <Latency {...latency} />
         <Meters vitals={machine.vitals} />
         <MachineNotice

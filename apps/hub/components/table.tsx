@@ -7,13 +7,15 @@ import { AppChips } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
+import { ChartPeek } from "@/components/popover";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { LEVEL_WORD, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, VitalKey } from "@/lib/machines";
-import { hrefOf } from "@/lib/route";
+import type { Readout } from "@/lib/readout";
+import { hrefOf, router } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { COLUMNS, machineLabel, rowAfter, sortRows } from "@/lib/table";
 import type { Row, Sort, SortKey } from "@/lib/table";
@@ -26,6 +28,12 @@ const Unknown = () => (
     <span className="sr-only">Unknown</span>
   </>
 );
+
+const openMachine = (name: string) => () => {
+  router.navigate({ kind: "machine", tab: "overview", name });
+};
+
+const RAISED = "relative z-20 inline-flex items-center";
 
 const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
   const meter =
@@ -72,19 +80,27 @@ const CELLS = {
       {osLabel(machine)} <span className="text-soft">{machine.kind}</span>
     </>
   ),
-  uptime: ({ row }) =>
+  uptime: ({ readouts, row }) =>
     row.uptime === null ? (
       <Unknown />
     ) : (
       <>
-        <MiniStrip bars={row.strip} />
+        <ChartPeek
+          className={`${RAISED} py-1`}
+          focusable={false}
+          label="State over the last 24 hours"
+          onPress={openMachine(row.machine.name)}
+          readouts={readouts}
+        >
+          {(shown) => <MiniStrip bars={row.strip} shown={shown} />}
+        </ChartPeek>
         <span className="sr-only">{`${row.uptime}%`}</span>
       </>
     ),
   version: ({ row: { machine } }) => machine.t3?.version ?? <Unknown />,
 } satisfies Record<
   Exclude<SortKey, "name">,
-  (cell: { now: number; row: Row }) => ReactNode
+  (cell: { now: number; readouts: readonly Readout[]; row: Row }) => ReactNode
 >;
 
 const HIDDEN_BELOW = {
@@ -117,6 +133,8 @@ const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
 );
 
 interface MachineTableProps {
+  /** What each bar of a machine's uptime strip says in its popover, by machine name. */
+  barReadouts: ReadonlyMap<string, readonly Readout[]>;
   marks: ReadonlyMap<string, Item>;
   now: number;
   onSort: (key: SortKey) => void;
@@ -125,6 +143,7 @@ interface MachineTableProps {
 }
 
 export const MachineTable = ({
+  barReadouts,
   marks,
   now,
   onSort,
@@ -258,7 +277,11 @@ export const MachineTable = ({
                       className={`tabular-nums ${end ? "text-right" : ""} ${hiddenBelow(key)}`}
                       key={key}
                     >
-                      {CELLS[key]({ now, row })}
+                      {CELLS[key]({
+                        now,
+                        row,
+                        readouts: barReadouts.get(machine.name) ?? [],
+                      })}
                     </td>
                   )
                 )}

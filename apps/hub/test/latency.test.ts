@@ -4,7 +4,6 @@ import {
   latencyBands,
   latencyBuckets,
   latencyChart,
-  latencyLabels,
   latencyPercentiles,
 } from "@/lib/latency";
 import { BAR_COUNT, snapshotSchema } from "@/lib/machines";
@@ -153,19 +152,6 @@ describe("latencyChart", () => {
       "M 5 0 L 15 0 L 25 0"
     );
     expect(latencyChart([40.4, null, 85.6], 30, 30)?.max).toBe(86);
-  });
-});
-
-describe("latencyLabels", () => {
-  test("names each half hour by its local start time and its median", () => {
-    const generatedAt = new Date(2026, 10, 27, 14, 30).toISOString();
-    const buckets = [38, ...repeat(BAR_COUNT - 3, 40), null, 42.4];
-    const labels = latencyLabels(buckets, generatedAt);
-
-    expect(labels).toHaveLength(BAR_COUNT);
-    expect(labels[0]).toBe("14:30, 38 ms");
-    expect(labels[1]).toBe("15:00, 40 ms");
-    expect(labels.slice(-2)).toEqual(["13:30, no answer", "14:00, 42 ms"]);
   });
 });
 

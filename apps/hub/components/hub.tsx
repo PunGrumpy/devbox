@@ -37,6 +37,7 @@ import {
   waiting,
 } from "@/lib/machines";
 import type { Snapshot } from "@/lib/machines";
+import { latencyReadouts, onlineReadouts, stateReadouts } from "@/lib/readout";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -67,7 +68,7 @@ const statusText = (snapshot: Snapshot, status: HubStatus, now: number) => {
 };
 
 const fleetOf = (snapshot: Snapshot) => {
-  const { generatedAt, history, latest, machines } = snapshot;
+  const { history, latest, machines } = snapshot;
   const rows = tableRows(machines, history);
   const samplesOf = (name: string) => history.latency[name] ?? [];
 
@@ -79,12 +80,13 @@ const fleetOf = (snapshot: Snapshot) => {
       return [
         machine.name,
         {
+          barReadouts: stateReadouts(snapshot, machine.name),
           bars: bars(states, history.sampleSeconds),
           day: daySentences(machine, states, latest.t3),
           latency: {
             buckets: latencyBuckets(samples, history.sampleSeconds),
             percentiles: latencyPercentiles(samples),
-            generatedAt,
+            readouts: latencyReadouts(snapshot, [machine.name]),
           },
         } satisfies Day,
       ];
@@ -96,6 +98,13 @@ const fleetOf = (snapshot: Snapshot) => {
       machines.map(({ name }) => samplesOf(name)),
       history.sampleSeconds
     ),
+    charts: {
+      latency: latencyReadouts(
+        snapshot,
+        machines.map(({ name }) => name)
+      ),
+      online: onlineReadouts(snapshot),
+    },
     counts: countStates(machines),
     online: fleetOnline(snapshot),
     p50:
@@ -360,6 +369,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
       <Overview
         {...panel}
         bands={fleet.bands}
+        charts={fleet.charts}
         counts={fleet.counts}
         items={items}
         machines={machines}

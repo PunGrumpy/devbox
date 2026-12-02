@@ -81,6 +81,11 @@ export const MachinesLayout = ({
     if (view === "table") {
       return (
         <MachineTable
+          barReadouts={
+            new Map(
+              [...days].map(([name, { barReadouts }]) => [name, barReadouts])
+            )
+          }
           marks={marks}
           now={now}
           onSort={(key) => {

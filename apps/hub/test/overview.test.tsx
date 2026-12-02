@@ -68,6 +68,7 @@ const overview = (machines: readonly Machine[]) => {
   return renderToStaticMarkup(
     <Overview
       bands={latencyBands([], 60)}
+      charts={{ latency: [], online: [] }}
       cloudflare={null}
       counts={countStates(machines)}
       days={new Map()}

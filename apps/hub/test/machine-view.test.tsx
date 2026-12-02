@@ -88,6 +88,7 @@ const view = (
   renderToStaticMarkup(
     <MachineView
       bands={latencyBands([], 60)}
+      barReadouts={[]}
       bars={[]}
       cloudflare={cloudflare}
       day=""
@@ -95,8 +96,8 @@ const view = (
       items={attention(snapshot(m), NOW)}
       latency={{
         buckets: [],
-        generatedAt: "2026-12-02T10:00:00Z",
         percentiles: null,
+        readouts: [],
       }}
       latest={LATEST}
       machine={m}

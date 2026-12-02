@@ -12,14 +12,19 @@ const BAR_CLASS = {
 
 interface StripProps {
   bars: readonly BarState[];
+  /** The bar a popover reads out, marked with a ring, or null. */
+  shown?: number | null;
 }
 
-export const Strip = ({ bars }: StripProps) => (
-  <div aria-hidden="true" className="mt-4">
+const ringed = (bar: number, shown: number | null) =>
+  bar === shown ? "outline outline-offset-1 outline-ink" : "";
+
+export const Strip = ({ bars, shown = null }: StripProps) => (
+  <div aria-hidden="true">
     <div className="grid h-2 grid-cols-[repeat(48,minmax(0,1fr))] gap-0.5">
       {BAR_IDS.map((id, bar) => (
         <span
-          className={`rounded-[1px] ${BAR_CLASS[bars[bar] ?? "unknown"]}`}
+          className={`rounded-[1px] ${BAR_CLASS[bars[bar] ?? "unknown"]} ${ringed(bar, shown)}`}
           key={id}
         />
       ))}
@@ -31,25 +36,25 @@ export const Strip = ({ bars }: StripProps) => (
   </div>
 );
 
-export const MiniStrip = ({ bars }: StripProps) => (
+export const MiniStrip = ({ bars, shown = null }: StripProps) => (
   <span aria-hidden="true" className="inline-flex gap-px align-middle">
     {bars.map((state, bar) => (
       <span
-        className={`h-3.5 w-0.5 rounded-[1px] ${BAR_CLASS[state]}`}
+        className={`h-3.5 w-0.5 rounded-[1px] ${BAR_CLASS[state]} ${ringed(bar, shown)}`}
         key={BAR_IDS[bar]}
       />
     ))}
   </span>
 );
 
-export const TallStrip = ({ bars }: StripProps) => (
+export const TallStrip = ({ bars, shown = null }: StripProps) => (
   <div
     aria-hidden="true"
     className="grid h-full grid-cols-[repeat(48,minmax(0,1fr))] gap-0.5"
   >
     {bars.map((state, bar) => (
       <span
-        className={`rounded-[1px] ${BAR_CLASS[state]}`}
+        className={`rounded-[1px] ${BAR_CLASS[state]} ${ringed(bar, shown)}`}
         key={BAR_IDS[bar]}
       />
     ))}
