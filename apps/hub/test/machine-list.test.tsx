@@ -40,23 +40,50 @@ const textOf = (html: string) =>
     .filter((_, i) => i % 2 === 0)
     .join("");
 
-const table = (
+const tableHtml = (
   machines: readonly Machine[],
   marks: ReadonlyMap<string, Severity> = new Map()
 ) =>
-  textOf(
-    renderToStaticMarkup(
-      <MachineTable
-        marks={marks}
-        now={Date.parse("2026-12-02T10:00:00Z")}
-        onSort={() => {
-          throw new Error("nothing sorts in this test");
-        }}
-        rows={tableRows(machines, HISTORY)}
-        sort={DEFAULT_SORT}
-      />
-    )
+  renderToStaticMarkup(
+    <MachineTable
+      marks={marks}
+      now={Date.parse("2026-12-02T10:00:00Z")}
+      onSort={() => {
+        throw new Error("nothing sorts in this test");
+      }}
+      rows={tableRows(machines, HISTORY)}
+      sort={DEFAULT_SORT}
+    />
   );
+
+const table = (
+  machines: readonly Machine[],
+  marks: ReadonlyMap<string, Severity> = new Map()
+) => textOf(tableHtml(machines, marks));
+
+const elementsOf = (html: string, selector: string) => {
+  const found: { attributes: Map<string, string>; text: string }[] = [];
+
+  new HTMLRewriter()
+    .on(selector, {
+      element: (element) => {
+        found.push({ attributes: new Map(element.attributes), text: "" });
+      },
+      text: ({ text }) => {
+        const last = found.at(-1);
+
+        if (last !== undefined) {
+          last.text += text;
+        }
+      },
+    })
+    .transform(html);
+
+  return found;
+};
+
+const namesOf = (html: string, selector: string) =>
+  elementsOf(html, selector).map(({ text }) => text);
 
 const card = (m: Machine) =>
   textOf(
@@ -85,60 +112,53 @@ const running = {
 } satisfies Run;
 
 describe("the machine list", () => {
-  test("marks a machine that lacks what it chose, by name, and says how many in its accessible name", () => {
-    const text = table([
-      machine("edge-7", { installed: { agents: [], tools: [] } }),
-      machine("edge-8", {
-        apps: [{ id: "herdr", running: false, version: null }],
-      }),
-    ]);
-
-    expect(text).toContain(
-      "edge-73 missing, which is missing 3 things it chose"
+  test("a row's link says the machine lacks what it chose, after how much it needs you", () => {
+    const html = tableHtml(
+      [
+        machine("edge-7", { installed: { agents: [], tools: [] } }),
+        machine("edge-8", {
+          apps: [{ id: "herdr", running: false, version: null }],
+        }),
+        machine("edge-9", {
+          apps: [{ id: "herdr", running: false, version: null }],
+          installed: { agents: ["claude"], tools: [] },
+        }),
+      ],
+      new Map([["edge-9", "urgent"]])
     );
-    expect(text).not.toContain("edge-8 missing");
-    expect(text.match(/missing \d things it chose/gu)).toHaveLength(1);
+
+    expect(namesOf(html, "a[data-row]")).toEqual([
+      "edge-7, missing 3 things it chose",
+      "edge-8",
+      "edge-9, needs you now, missing one thing it chose",
+    ]);
   });
 
-  test("the mark opens the machine's Setup, outside the Tab order of the table's rows", () => {
-    const lacking = machine("edge-7", { installed: { agents: [], tools: [] } });
+  test("the mark is a link of its own to the machine's Setup, in the Tab order with its row", () => {
+    const html = tableHtml([
+      machine("edge-7", { installed: { agents: [], tools: [] } }),
+      machine("edge-8", { installed: { agents: [], tools: [] } }),
+    ]);
 
-    const html = renderToStaticMarkup(
-      <MachineTable
-        marks={new Map()}
-        now={Date.parse("2026-12-02T10:00:00Z")}
-        onSort={() => {
-          throw new Error("nothing sorts in this test");
-        }}
-        rows={tableRows([lacking], HISTORY)}
-        sort={DEFAULT_SORT}
-      />
-    );
+    const marks = elementsOf(html, 'a[href$="/setup"]');
 
-    expect(html).toMatch(
-      /<a [^>]*href="#\/machines\/edge-7\/setup"[^>]*tabindex="-1"[^>]*><span aria-hidden="true">3 missing/u
-    );
     expect(
-      renderToStaticMarkup(
-        <MachineCard
-          bars={[]}
-          day=""
-          latency={{
-            buckets: [],
-            generatedAt: "2026-12-02T10:00:00Z",
-            percentiles: null,
-          }}
-          machine={lacking}
-          now={Date.parse("2026-12-02T10:00:00Z")}
-        />
-      )
-    ).toContain('href="#/machines/edge-7/setup"');
+      marks.map(({ attributes, text }) => [
+        text,
+        attributes.get("href"),
+        attributes.get("tabindex"),
+      ])
+    ).toEqual([
+      ["3 missing, open Setup", "#/machines/edge-7/setup", "0"],
+      ["3 missing, open Setup", "#/machines/edge-8/setup", "-1"],
+    ]);
+    expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<a /u);
   });
 
   test("the card says the same beside the machine's name", () => {
     expect(
       card(machine("edge-7", { installed: { agents: [], tools: [] } }))
-    ).toContain("3 missing, which is missing 3 things it chose");
+    ).toContain("edge-73 missing, open Setup");
   });
 
   test("shows nothing for what is left over, for an older spoke, while a run goes, or while the machine still sets itself up", () => {
@@ -179,7 +199,9 @@ describe("the machine table", () => {
 
   test("names how much a machine needs you beside its name", () => {
     const text = table(
-      [machine("edge-9"), machine("edge-21"), machine("edge-7")],
+      ["edge-9", "edge-21", "edge-7"].map((name) =>
+        machine(name, { chosen: null })
+      ),
       new Map<string, Severity>([
         ["edge-9", "urgent"],
         ["edge-21", "info"],

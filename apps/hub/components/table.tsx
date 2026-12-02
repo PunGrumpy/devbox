@@ -12,6 +12,7 @@ import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
 import { SEVERITY_LABEL } from "@/lib/attention";
 import type { Severity } from "@/lib/attention";
+import { missingCount, missingWords } from "@/lib/drift";
 import { LEVEL_WORD, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, VitalKey } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -152,9 +153,11 @@ export const MachineTable = ({
         []),
     ];
 
+    const row = event.currentTarget.closest("tr");
+
     const next = rowAfter(
       event.key,
-      links.indexOf(event.currentTarget),
+      links.findIndex((link) => link.closest("tr") === row),
       links.length
     );
 
@@ -205,6 +208,15 @@ export const MachineTable = ({
           {sorted.map((row) => {
             const { machine } = row;
             const mark = marks.get(machine.name);
+            const missing = missingCount(machine);
+
+            const own = {
+              onFocus: () => {
+                setCurrent(machine.name);
+              },
+              onKeyDown: moveFrom,
+              tabIndex: machine.name === stop ? 0 : -1,
+            };
 
             return (
               <tr
@@ -227,11 +239,7 @@ export const MachineTable = ({
                           name: machine.name,
                           tab: "overview",
                         })}
-                        onFocus={() => {
-                          setCurrent(machine.name);
-                        }}
-                        onKeyDown={moveFrom}
-                        tabIndex={machine.name === stop ? 0 : -1}
+                        {...own}
                       >
                         {marked ? (
                           <span className="grid w-2 place-items-center">
@@ -246,9 +254,12 @@ export const MachineTable = ({
                         {mark === undefined ? null : (
                           <span className="sr-only">{`, ${SEVERITY_LABEL[mark].toLowerCase()}`}</span>
                         )}
+                        {missing === 0 ? null : (
+                          <span className="sr-only">{`, ${missingWords(missing)}`}</span>
+                        )}
                         {machine.here ? <Badge>this machine</Badge> : null}
                       </a>
-                      <MissingBadge machine={machine} tabIndex={-1} />
+                      <MissingBadge machine={machine} {...own} />
                     </th>
                   ) : (
                     <td
