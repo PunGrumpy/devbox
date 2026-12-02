@@ -1,20 +1,11 @@
 import {
-  AGENTS,
-  APPS,
   commandFor,
   SSH_PORT,
   TEMPLATES,
-  TOOLS,
+  templateSpec,
+  toggled,
 } from "@/lib/recipe";
-import type {
-  AgentId,
-  AppId,
-  Problems,
-  Recipe,
-  Spec,
-  Template,
-  ToolId,
-} from "@/lib/recipe";
+import type { Problems, Recipe, Spec, Template, Tick } from "@/lib/recipe";
 
 export type Where = "paste" | "ssh";
 
@@ -51,9 +42,7 @@ export type SheetEvent =
       readonly field: keyof SshFields;
       readonly value: string;
     }
-  | { readonly type: "agent"; readonly id: AgentId }
-  | { readonly type: "app"; readonly id: AppId }
-  | { readonly type: "tool"; readonly id: ToolId }
+  | { readonly type: "tick"; readonly tick: Tick }
   | { readonly type: "template"; readonly id: Template["id"] }
   | { readonly type: "minting" }
   | { readonly type: "minted"; readonly minted: Minted }
@@ -76,26 +65,6 @@ export const startSheet = (name: string) => {
   return sheet;
 };
 
-const AGENT_ORDER = AGENTS.map(({ id }) => id);
-const APP_ORDER = APPS.map(({ id }) => id);
-const TOOL_ORDER = TOOLS.map(({ id }) => id);
-
-const toggled = <Id extends string>(
-  list: readonly Id[],
-  id: Id,
-  order: readonly Id[]
-) => {
-  const on = new Set(list);
-
-  if (on.has(id)) {
-    on.delete(id);
-  } else {
-    on.add(id);
-  }
-
-  return order.filter((item) => on.has(item));
-};
-
 export const sheetReducer: (sheet: Sheet, event: SheetEvent) => Sheet = (
   sheet,
   event
@@ -113,25 +82,14 @@ export const sheetReducer: (sheet: Sheet, event: SheetEvent) => Sheet = (
       return { ...sheet, ssh: { ...sheet.ssh, [event.field]: event.value } };
     }
 
-    case "agent": {
-      return {
-        ...sheet,
-        agents: toggled(sheet.agents, event.id, AGENT_ORDER),
-      };
-    }
-
-    case "app": {
-      return { ...sheet, apps: toggled(sheet.apps, event.id, APP_ORDER) };
-    }
-
-    case "tool": {
-      return { ...sheet, tools: toggled(sheet.tools, event.id, TOOL_ORDER) };
+    case "tick": {
+      return { ...sheet, ...toggled(sheet, event.tick) };
     }
 
     case "template": {
-      const template = TEMPLATES.find(({ id }) => id === event.id);
+      const spec = templateSpec(event.id);
 
-      return template === undefined ? sheet : { ...sheet, ...template.spec };
+      return spec === null ? sheet : { ...sheet, ...spec };
     }
 
     case "minting": {

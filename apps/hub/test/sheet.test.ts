@@ -51,12 +51,20 @@ describe("the sheet", () => {
     });
     expect(templateOf(web)?.id).toBe("web");
 
-    const edited = sheetReducer(web, { id: "go", type: "tool" });
+    const edited = sheetReducer(web, {
+      tick: { id: "go", kind: "tools" },
+      type: "tick",
+    });
 
     expect(edited.tools).toEqual(["node", "go"]);
     expect(templateOf(edited)).toBeNull();
     expect(
-      templateOf(sheetReducer(edited, { id: "go", type: "tool" }))?.id
+      templateOf(
+        sheetReducer(edited, {
+          tick: { id: "go", kind: "tools" },
+          type: "tick",
+        })
+      )?.id
     ).toBe("web");
   });
 
@@ -72,13 +80,13 @@ describe("the sheet", () => {
 
   test("a chip toggles, and the list keeps the catalog's order", () => {
     const sheet = after(
-      { id: "grok", type: "agent" },
-      { id: "claude", type: "agent" },
-      { id: "agy", type: "agent" },
-      { id: "orca", type: "app" },
-      { id: "rex", type: "app" },
-      { id: "rust", type: "tool" },
-      { id: "node", type: "tool" }
+      { tick: { id: "grok", kind: "agents" }, type: "tick" },
+      { tick: { id: "claude", kind: "agents" }, type: "tick" },
+      { tick: { id: "agy", kind: "agents" }, type: "tick" },
+      { tick: { id: "orca", kind: "apps" }, type: "tick" },
+      { tick: { id: "rex", kind: "apps" }, type: "tick" },
+      { tick: { id: "rust", kind: "tools" }, type: "tick" },
+      { tick: { id: "node", kind: "tools" }, type: "tick" }
     );
 
     expect(sheet.agents).toEqual(["codex", "agy", "grok"]);
@@ -157,7 +165,7 @@ describe("the sheet", () => {
       commandOf(
         after(
           { minted: MINTED, type: "minted" },
-          { id: "devin", type: "agent" }
+          { tick: { id: "devin", kind: "agents" }, type: "tick" }
         ),
         true
       )
