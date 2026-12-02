@@ -313,6 +313,18 @@ describe("a machine's Overview", () => {
     expect(textOf(view(machine()))).not.toContain("Needs attention");
   });
 
+  test("sends a failed run to Activity, and a machine that does not trust this hub to Setup", () => {
+    const html = view(
+      machine({
+        runs: [run({ status: "failed" })],
+        spoke: "untrusted",
+      })
+    );
+
+    expect(html).toContain('href="#/machines/edge-7/activity">View log</a>');
+    expect(html).toContain('href="#/machines/edge-7/setup">Show how</a>');
+  });
+
   test("leads nowhere it already is", () => {
     const html = view(
       machine({

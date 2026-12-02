@@ -100,6 +100,41 @@ describe("the machine list", () => {
     expect(text.match(/missing \d things it chose/gu)).toHaveLength(1);
   });
 
+  test("the mark opens the machine's Setup, outside the Tab order of the table's rows", () => {
+    const lacking = machine("edge-7", { installed: { agents: [], tools: [] } });
+
+    const html = renderToStaticMarkup(
+      <MachineTable
+        marks={new Map()}
+        now={Date.parse("2026-12-02T10:00:00Z")}
+        onSort={() => {
+          throw new Error("nothing sorts in this test");
+        }}
+        rows={tableRows([lacking], HISTORY)}
+        sort={DEFAULT_SORT}
+      />
+    );
+
+    expect(html).toMatch(
+      /<a [^>]*href="#\/machines\/edge-7\/setup"[^>]*tabindex="-1"[^>]*><span aria-hidden="true">3 missing/u
+    );
+    expect(
+      renderToStaticMarkup(
+        <MachineCard
+          bars={[]}
+          day=""
+          latency={{
+            buckets: [],
+            generatedAt: "2026-12-02T10:00:00Z",
+            percentiles: null,
+          }}
+          machine={lacking}
+          now={Date.parse("2026-12-02T10:00:00Z")}
+        />
+      )
+    ).toContain('href="#/machines/edge-7/setup"');
+  });
+
   test("the card says the same beside the machine's name", () => {
     expect(
       card(machine("edge-7", { installed: { agents: [], tools: [] } }))

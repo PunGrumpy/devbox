@@ -148,7 +148,8 @@ export const MachineTable = ({
     }
 
     const links = [
-      ...(body.current?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []),
+      ...(body.current?.querySelectorAll<HTMLAnchorElement>("a[data-row]") ??
+        []),
     ];
 
     const next = rowAfter(
@@ -214,11 +215,12 @@ export const MachineTable = ({
                 {COLUMNS.map(({ end, key }) =>
                   key === "name" ? (
                     <th
-                      className="bg-surface group-hover:bg-hover sticky left-0 z-10 text-left font-normal transition-[background-color] duration-100"
+                      className="bg-surface group-hover:bg-hover sticky left-0 z-10 text-left font-normal transition-[background-color] duration-100 [&>a+a]:ml-2"
                       key={key}
                       scope="row"
                     >
                       <a
+                        data-row
                         className="text-ink inline-flex items-center gap-2 text-left outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
                         href={hrefOf({
                           kind: "machine",
@@ -245,8 +247,8 @@ export const MachineTable = ({
                           <span className="sr-only">{`, ${SEVERITY_LABEL[mark].toLowerCase()}`}</span>
                         )}
                         {machine.here ? <Badge>this machine</Badge> : null}
-                        <MissingBadge machine={machine} />
                       </a>
+                      <MissingBadge machine={machine} tabIndex={-1} />
                     </th>
                   ) : (
                     <td

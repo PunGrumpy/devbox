@@ -351,13 +351,13 @@ describe("what needs attention", () => {
     ]);
   });
 
-  test("leads to the machine instead when it does not trust this hub", () => {
+  test("leads to the machine's Setup instead when it does not trust this hub", () => {
     const [missing] = sentences([
       machine("edge-9", { ...lacking, spoke: "untrusted" }),
     ]);
 
     expect(missing?.sentence).toBe("2 things it chose are missing.");
-    expect(missing?.action).toBe("View machine");
+    expect(missing?.action).toBe("View setup");
   });
 
   test("says nothing missing while a machine sets itself up or a run goes", () => {
@@ -553,5 +553,35 @@ describe("the order of what needs attention", () => {
       "edge-7": "urgent",
       "edge-9": "urgent",
     });
+  });
+});
+
+const hrefs = (machines: readonly Machine[]) =>
+  of(machines).flatMap((item) => {
+    const { action } = saidOf(item);
+
+    return action.kind === "link" ? [[action.label, action.href]] : [];
+  });
+
+describe("where an item leads", () => {
+  test("a failed run opens the machine's Activity", () => {
+    expect(
+      hrefs([machine("edge-9", { runs: [run({ status: "failed" })] })])
+    ).toEqual([["View log", "#/machines/edge-9/activity"]]);
+  });
+
+  test("a machine that does not trust this hub opens its Setup, where the command is", () => {
+    expect(
+      hrefs([machine("edge-21", { ...lacking, spoke: "untrusted" })])
+    ).toEqual([
+      ["View setup", "#/machines/edge-21/setup"],
+      ["Show how", "#/machines/edge-21/setup"],
+    ]);
+  });
+
+  test("the rest open the machine's Overview", () => {
+    expect(hrefs([machine("edge-7", { vitals: vitals(0.2, 40, 96) })])).toEqual(
+      [["View machine", "#/machines/edge-7"]]
+    );
   });
 });

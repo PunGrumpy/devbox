@@ -5,6 +5,7 @@ import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
 import { span, vitalsMeters } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
+import type { MachineTab } from "@/lib/route";
 import { canApply, setupStart } from "@/lib/setup";
 import { compareVersions, needsUpdate } from "@/lib/version";
 
@@ -363,9 +364,13 @@ export type ItemAction =
   | { readonly kind: "retry" }
   | { readonly kind: "update" };
 
-const link = (machine: string, label = "View machine") =>
+const link = (
+  machine: string,
+  label = "View machine",
+  tab: MachineTab = "overview"
+) =>
   ({
-    href: hrefOf({ kind: "machine", name: machine, tab: "overview" }),
+    href: hrefOf({ kind: "machine", name: machine, tab }),
     kind: "link",
     label,
   }) satisfies ItemAction;
@@ -406,7 +411,7 @@ export const saidOf = (item: Item) => {
   switch (item.kind) {
     case "run": {
       return {
-        action: link(item.machine, "View log"),
+        action: link(item.machine, "View log", "activity"),
         detail: item.lastLine,
         sentence: FAILED.get(item.what) ?? "A run of devbox up failed.",
       } satisfies Said;
@@ -441,7 +446,9 @@ export const saidOf = (item: Item) => {
 
     case "missing": {
       return {
-        action: item.retry ? { kind: "retry" } : view,
+        action: item.retry
+          ? { kind: "retry" }
+          : link(item.machine, "View setup", "setup"),
         detail: item.detail,
         sentence: thingsChosen(item.count),
       } satisfies Said;
@@ -470,7 +477,7 @@ export const saidOf = (item: Item) => {
 
     case "untrusted": {
       return {
-        action: link(item.machine, "Show how"),
+        action: link(item.machine, "Show how", "setup"),
         detail: `One command on ${item.machine} fixes it.`,
         sentence: "Does not trust this hub, so changes from here are off.",
       } satisfies Said;
