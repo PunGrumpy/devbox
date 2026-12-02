@@ -26,7 +26,7 @@ import {
   useMachineControls,
 } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
-import { SeverityMark } from "@/components/mark";
+import { RunMark, SeverityMark } from "@/components/mark";
 import { LatencyPanel, Uptime } from "@/components/pages";
 import { SetupSection, useApply } from "@/components/setup";
 import { newestRun, whyNoRuns } from "@/lib/activity";
@@ -180,10 +180,7 @@ const Failed = ({ said }: { said: string }) => (
 
 const Going = ({ said }: { said: string }) => (
   <>
-    <span
-      aria-hidden="true"
-      className="bg-accent size-[7px] rounded-full motion-safe:animate-pulse"
-    />
+    <RunMark status="running" />
     <span className="sr-only">{`, ${said}`}</span>
   </>
 );

@@ -1,6 +1,7 @@
 import { useId, useSyncExternalStore } from "react";
 
 import { PageHead, PANEL } from "@/components/frame";
+import { RunMark } from "@/components/mark";
 import {
   exactTime,
   fleetActivity,
@@ -22,20 +23,11 @@ import { ago } from "@/lib/machines";
 import type { Machine, Run } from "@/lib/machines";
 import { hrefOf, router } from "@/lib/route";
 
-const MARK = new Map([
-  ["failed", "bg-accent"],
-  ["ok", "bg-soft"],
-  ["running", "bg-accent motion-safe:animate-pulse"],
-]);
-
 const Status = ({ run }: { run: Run }) => (
   <span
     className={`text-nav inline-flex shrink-0 items-center gap-1.5 ${run.status === "failed" ? "text-ink" : "text-soft"}`}
   >
-    <span
-      aria-hidden="true"
-      className={`size-[7px] rounded-full ${MARK.get(run.status) ?? "bg-rule"}`}
-    />
+    <RunMark status={run.status} />
     {runStatus(run)}
   </span>
 );
