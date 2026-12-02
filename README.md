@@ -139,7 +139,7 @@ devbox up --tools none             # no language, only Starship
 | Go      | `go`         | `go@latest`        |
 | Rust    | `rust`       | `rust@latest`      |
 
-The setup that runs after T3 starts installs the chosen tools with `mise use --global`, beside Starship, which the shell's prompt needs, and `gh` when the machine has none. It asks only with `--tools pick`. With nothing saved and no flag it installs Go and Rust and saves nothing, which is what every machine got before `--tools`. When a chosen tool is not installed yet and T3 keeps running, `devbox up` installs it then rather than at T3's next start, unless `--no-setup` is set. A mise that fails prints a warning, and the next run tries again. A dropped tool stays installed, and `devbox up` prints the `mise unuse --global <tool>` that removes it.
+The setup that runs after T3 starts installs the chosen tools with `mise use --global`, beside Starship, which the shell's prompt needs, and `gh` when the machine has none. It asks only with `--tools pick`. With nothing saved and no flag it installs Go and Rust and saves nothing, which is what every machine got before `--tools`. A tool counts as installed when mise holds a version of it under `<data>/.local/share/mise/installs`. When a chosen tool is not, and T3 keeps running, `devbox up` installs it then rather than at T3's next start, unless `--no-setup` is set. A mise that fails prints a warning, and the next run tries again. A dropped tool stays installed, and `devbox up` prints the `mise unuse --global <tool>` that removes it.
 
 ### Apps beside T3 Code
 
@@ -192,7 +192,7 @@ Without `herdr` on `PATH` or in `~/.local/bin`, `devbox up` runs [herdr's instal
 devbox up --apps orca
 ```
 
-`devbox up` downloads Orca's Linux server from its [latest release](https://github.com/stablyai/orca/releases/latest), checks it against the release's `orca-server-sha256sums.txt`, and unpacks it into `<data>/.local/opt/orca-server` with no sudo. A download that does not match its sum is never unpacked. It then runs `orca-ide serve service install`, which writes and starts the user unit `orca-serve.service`, unless that unit is already enabled. It needs Linux and a systemd user manager, and prints why it skipped Orca otherwise. To update Orca, delete that directory and run `devbox up` again.
+`devbox up` downloads Orca's Linux server from its [latest release](https://github.com/stablyai/orca/releases/latest), checks it against the release's `orca-server-sha256sums.txt`, and unpacks it into `<data>/.local/opt/orca-server` with no sudo. A download that does not match its sum is never unpacked. It then runs `orca-ide serve service install`, which writes and starts the user unit `orca-serve.service`, unless that unit is already enabled. An enabled unit that has stopped is started again. It needs Linux and a systemd user manager, and prints why it skipped Orca otherwise. To update Orca, delete that directory and run `devbox up` again.
 
 Orca's service starts with pairing off. To pair the Orca app on your laptop over Tailscale, follow [Remote Orca Servers](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/remote-servers.mdx): `orca-ide serve --pairing-address <tailscale address>` prints a link to paste into **Settings → Remote Orca Servers** on the laptop. Never forward Orca's port to the public internet.
 
@@ -482,6 +482,14 @@ A machine's page on the hub has a **Setup** section. It ticks the agents, apps a
 Only a hub the machine trusts with `--trust` can do this. A machine on an older devbox reports no `chosen`, so the page asks you to update it first, and the hub answers its request with 409 and `edge-7 runs an older devbox. Update it, then try again.`
 
 The page sends `POST /api/machines/<name>/apply` with `{"agents": ["claude"], "apps": ["herdr"], "tools": []}`. The hub admits it as it does an update, reads 1 KB of the body at most, and answers 400 for anything but those three lists, each naming only ids devbox knows. It signs `{"do": "apply", "agents": "claude", "apps": "herdr", "tools": "none"}` for the spoke, over Tailscale or over the spoke's socket on Workers, and answers 202 with `{"asked": true}` once the spoke takes it. The spoke reads each field with the parser of the matching flag, refuses `pick` and anything else the parser rejects with 400, and builds the flags from the ids it read, so no word from the page reaches a command line. It then runs `devbox up` with the flags this machine was last set up with, `--agents`, `--apps` and `--tools` replaced, under the same one-at-a-time rule as an update.
+
+### When a machine does not have what it chose
+
+`chosen` is what a machine was told, written before anything installs, so the spoke also reports what is on the machine as `installed`, by the rules `devbox up` itself uses. An agent is installed when its binary is in `<data>/.local/bin` or on the spoke's PATH, which is the PATH a run the hub asks for gets. A tool is installed when mise holds a version of it under `<data>`. An app counts when the spoke reports it installed and, for Rex, Orca and Board, which devbox keeps running, running. Each of these is a file check, made each minute with the rest of the report.
+
+Something the machine chose and does not have is missing. Its chip in **Setup** says `not installed`, or `not running` for an app that is installed and stopped, and a sentence under the chips names what is missing, such as `edge-7 chose herdr and Node.js but does not have them.` **Apply** then reads **Try again** and sends the same choice once more, and `devbox up` installs or starts what it lacks. In the list of machines, the machine's name carries a small `2 missing`.
+
+Something the machine has and no longer chose is listed in a quiet line, `Still installed, no longer chosen: Go, Rust.`, and nothing more, since dropping never uninstalls it. Nothing is called missing while the machine is working on it: from **Apply** until its run ends, and while its newest run goes. A machine on an older devbox reports no `installed`, and its page shows no difference at all.
 
 ### Activity
 
