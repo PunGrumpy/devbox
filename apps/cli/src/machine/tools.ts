@@ -1,10 +1,11 @@
 import path from "node:path";
 
-import { Brand, Data, Effect, Option, Result } from "effect";
+import { Brand, Data, Effect, FileSystem, Option, Result } from "effect";
 
 import { Output } from "../output.ts";
 import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
 import type { Registry } from "./choice.ts";
+import { miseDataDir } from "./settings.ts";
 import { TOOL_IDS, TOOLS, toolName, toolSpec } from "./tool-list.ts";
 import type { ToolId } from "./tool-list.ts";
 
@@ -82,25 +83,44 @@ export const currentTools = (data: string) =>
 export const toolsBefore = (saved: Option.Option<ToolIds>, setUp: boolean) =>
   Option.getOrElse(saved, () => (setUp ? DEFAULT_TOOLS : normalizeTools([])));
 
-const isToolId = (word: string): word is ToolId =>
-  TOOL_IDS.some((id) => id === word);
+const miseName = (id: ToolId) => toolSpec(id).split("@")[0] ?? id;
 
-export const toolsStamp = (ids: ToolIds) => `${ids.join(",")}\n`;
+const NO_NAMES: readonly string[] = [];
 
 /**
- * The tools mise is known to have installed. The stamp is written only after mise succeeds, so a
- * failed or skipped install is tried again. A machine from before the stamp, which saved no choice,
- * has the defaults.
+ * The tools mise has under `<data>`: those whose installs directory holds a version, as a
+ * directory or a link to one (Rust's points into CARGO_HOME). `devbox up` and the spoke both judge
+ * by this, so a tool the hub's page calls missing is one the next `devbox up` installs again. It
+ * reads one directory and stats its entries per tool, and runs nothing.
  */
-export const toolsInstalled = (
-  stamp: Option.Option<string>,
-  saved: Option.Option<ToolIds>,
-  setUp: boolean
-) =>
-  Option.match(stamp, {
-    onNone: () =>
-      Option.isNone(saved) && setUp ? DEFAULT_TOOLS : normalizeTools([]),
-    onSome: (text) => normalizeTools(text.trim().split(",").filter(isToolId)),
+export const toolsOnDisk = (data: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const installs = path.join(miseDataDir(data), "installs");
+
+    const hasVersion = (id: ToolId) =>
+      Effect.gen(function* () {
+        const dir = path.join(installs, miseName(id));
+
+        const names = yield* fs
+          .readDirectory(dir)
+          .pipe(Effect.orElseSucceed(() => NO_NAMES));
+
+        const found = yield* Effect.findFirst(
+          names.filter((name) => !name.startsWith(".")),
+          (name) =>
+            fs.stat(path.join(dir, name)).pipe(
+              Effect.map((info) => info.type === "Directory"),
+              Effect.orElseSucceed(() => false)
+            )
+        );
+
+        return Option.isSome(found);
+      });
+
+    const has = yield* Effect.filter(TOOL_IDS, hasVersion);
+
+    return normalizeTools(has);
   });
 
 /** The flag wins, then the saved list, then the defaults. Only `--tools pick` asks. */
@@ -132,8 +152,6 @@ export const chooseTools = (
 
     return { ids: DEFAULT_TOOLS, from: "default" } satisfies ToolChoice;
   });
-
-const miseName = (id: ToolId) => toolSpec(id).split("@")[0] ?? id;
 
 /** A tool no longer chosen stays installed, with a line on how to remove it. */
 export const noteDroppedTools = (chosen: ToolIds, before: ToolIds) =>

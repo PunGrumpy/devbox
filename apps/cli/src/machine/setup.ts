@@ -25,7 +25,7 @@ import {
   skillsStamp,
 } from "./skills.ts";
 import { toolName, toolSpec } from "./tool-list.ts";
-import { currentTools, toolsStamp } from "./tools.ts";
+import { currentTools } from "./tools.ts";
 import type { ToolIds } from "./tools.ts";
 
 const BROWSER_PACKAGES = [
@@ -133,7 +133,7 @@ const inWords = (words: readonly string[]) =>
 
 /**
  * The chosen tools with mise, and starship, which the shell's prompt needs. gh joins when the
- * machine has none. Whether mise installed them, which the stamp then records.
+ * machine has none. Whether mise installed them.
  */
 export const installTools = (
   data: string,
@@ -143,8 +143,7 @@ export const installTools = (
   Effect.gen(function* () {
     const host = yield* Host;
     const out = yield* Output;
-    const fs = yield* FileSystem.FileSystem;
-    const { mise, toolsStamp: stamp } = pathsOf(data);
+    const { mise } = pathsOf(data);
 
     if (!(yield* ensureMise(data, env))) {
       yield* out.warn("tools: cannot download mise");
@@ -174,7 +173,6 @@ export const installTools = (
       return false;
     }
 
-    yield* fs.writeFileString(stamp, toolsStamp(tools)).pipe(Effect.ignore);
     yield* out.log(`tools: ${inWords(names)} ready`);
 
     return true;

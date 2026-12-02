@@ -62,7 +62,7 @@ import {
   noteDroppedTools,
   readSavedTools,
   toolsBefore,
-  toolsInstalled,
+  toolsOnDisk,
 } from "./tools.ts";
 import { cloudflaredPath, TUNNEL_UNIT, tunnelTokenFile } from "./tunnel.ts";
 
@@ -888,13 +888,7 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     const toolsHad = toolsBefore(savedTools, setUpBefore);
 
-    const toolsReady = toolsInstalled(
-      yield* fs
-        .readFileString(pathsOf(served.data).toolsStamp)
-        .pipe(Effect.option),
-      savedTools,
-      setUpBefore
-    );
+    const toolsReady = yield* toolsOnDisk(served.data);
 
     const ctx: Context = {
       home,

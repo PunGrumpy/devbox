@@ -47,7 +47,11 @@ const machine = (
   mkdirSync(path.join(m.home, ".local", "bin"), { recursive: true });
   writeFileSync(path.join(m.home, ".local", "bin", "mise"), "");
   m.respond = (argv) => {
-    if (argv[0]?.endsWith("/mise") === true && argv[1] === "use") {
+    if (
+      argv[0]?.endsWith("/mise") === true &&
+      argv[1] === "use" &&
+      argv.includes("cloudflared")
+    ) {
       mkdirSync(path.dirname(installed), { recursive: true });
       writeFileSync(installed, "");
 

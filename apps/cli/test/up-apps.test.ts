@@ -231,9 +231,13 @@ describe("Orca", () => {
     const before = m.calls.length;
     const again = await up(m, []);
     expect(again.err).toContain("No changes.");
-    expect(m.calls.slice(before).some((argv) => argv[0] === "curl")).toBe(
-      false
-    );
+    expect(
+      m.calls
+        .slice(before)
+        .some(
+          (argv) => argv[0] === "curl" && argv.at(-1)?.startsWith(ORCA) === true
+        )
+    ).toBe(false);
   });
 
   test("a tarball that does not match its published sum is never unpacked", async () => {

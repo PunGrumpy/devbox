@@ -119,7 +119,11 @@ export interface FakeMachine {
   stdin: Map<string, string>;
   /** Agent and app binaries whose installer exits non-zero. */
   brokenInstallers: Set<string>;
-  /** What `mise use --global` has added, such as `node@lts`. `mise` itself is there once a test writes `<data>/.local/bin/mise`. */
+  /**
+   * What `mise use --global` has added, such as `node@lts`. `mise` itself is there once a test
+   * writes `<data>/.local/bin/mise`. Like the real one, it puts each version in a directory under
+   * `$MISE_DATA_DIR/installs`.
+   */
   mise: Set<string>;
   /** Orca's published sums do not match its tarball. */
   orcaTampered: boolean;
@@ -763,7 +767,7 @@ const agentBrowser: Tool = (m, args, __, env) => {
   }
 };
 
-const mise: Tool = (m, args) => {
+const mise: Tool = (m, args, _, env) => {
   if (args.slice(0, 3).join(" ") === "use --global --yes") {
     if (m.brokenInstallers.has("mise")) {
       return fail();
@@ -771,6 +775,13 @@ const mise: Tool = (m, args) => {
 
     for (const spec of args.slice(3)) {
       m.mise.add(spec);
+
+      if (env.MISE_DATA_DIR !== undefined) {
+        const [name = spec] = spec.split("@");
+        mkdirSync(path.join(env.MISE_DATA_DIR, "installs", name, "1.0.0"), {
+          recursive: true,
+        });
+      }
     }
 
     return ok();
