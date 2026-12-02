@@ -215,6 +215,7 @@ export const MachineDetail = ({
         </MachineHead>
         <ChartPeek
           className="mt-4 rounded-sm"
+          focusable={false}
           label="State over the last 24 hours"
           readouts={barReadouts}
         >

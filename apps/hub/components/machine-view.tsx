@@ -613,11 +613,15 @@ export const MachineView = ({
           <Panel aside={<Uptime uptime={uptime} />} title="State">
             <StripChart
               bars={bars}
-              label="State over the last 24 hours"
+              label={`State of ${machine.name} over the last 24 hours`}
               readouts={barReadouts}
             />
           </Panel>
-          <LatencyPanel bands={bands} readouts={latency.readouts} />
+          <LatencyPanel
+            bands={bands}
+            label={`Latency to T3 Code on ${machine.name}, p50, p95 and p99, over the last 24 hours`}
+            readouts={latency.readouts}
+          />
         </div>
         <h2 className="text-heading pt-4">Apps</h2>
         <ul className={PANEL}>

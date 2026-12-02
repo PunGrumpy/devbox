@@ -12,7 +12,8 @@ import {
 } from "@/lib/latency";
 import { bars } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
-import { latencyReadouts, stateReadouts } from "@/lib/readout";
+import { latencyReadouts, readoutText, stateReadouts } from "@/lib/readout";
+import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
@@ -69,6 +70,9 @@ const snapshot = {
   machines: FLEET,
   history,
 } satisfies Pick<Snapshot, "generatedAt" | "history" | "machines">;
+
+const newest = (readouts: readonly Readout[]) =>
+  readoutText(readouts.at(-1) ?? { head: "", lines: [] });
 
 const elementsOf = (html: string, selector: string) => {
   const found: { attributes: Map<string, string>; text: string }[] = [];
@@ -170,24 +174,40 @@ const latencyOf = (name: string) => {
   };
 };
 
-const cardHtml = () => {
+const cardHtml = (full: boolean) => {
   const [first = machine("edge-7")] = FLEET;
 
   return renderToStaticMarkup(
-    <MachineCard
-      barReadouts={stateReadouts(snapshot, first.name)}
-      bars={bars(STATES[first.name] ?? "", 60)}
-      day=""
-      latency={latencyOf(first.name)}
-      machine={first}
-      now={NOW}
-    />
+    full ? (
+      <MachineCard
+        barReadouts={stateReadouts(snapshot, first.name)}
+        bars={bars(STATES[first.name] ?? "", 60)}
+        day=""
+        latency={latencyOf(first.name)}
+        machine={first}
+        now={NOW}
+      />
+    ) : (
+      <MachineCard
+        barReadouts={[]}
+        bars={[]}
+        day=""
+        latency={{ buckets: [], percentiles: null, readouts: [] }}
+        machine={{ ...first, vitals: null }}
+        now={NOW}
+      />
+    )
   );
 };
 
 describe("a machine's card", () => {
+  test("takes no keyboard stop for its strip, latency or readings", () => {
+    expect(tabStopsOf(cardHtml(true))).toEqual(tabStopsOf(cardHtml(false)));
+    expect(elementsOf(cardHtml(true), "input")).toEqual([]);
+  });
+
   test("names each reading's meter with its percent and level, and gives the rest as its value", () => {
-    const meters = elementsOf(cardHtml(), "meter").map(({ attributes }) => [
+    const meters = elementsOf(cardHtml(true), "meter").map(({ attributes }) => [
       attributes.get("aria-label"),
       attributes.get("aria-valuetext"),
     ]);
@@ -229,6 +249,29 @@ const page = () => {
 };
 
 describe("a machine's page", () => {
+  test("keeps each chart one keyboard stop, named for the machine, that starts at the newest half hour", () => {
+    const charts = elementsOf(page(), 'input[type="range"]').map(
+      ({ attributes }) => [
+        attributes.get("aria-label"),
+        attributes.get("aria-valuetext"),
+        attributes.get("value"),
+      ]
+    );
+
+    expect(charts).toEqual([
+      [
+        "State of edge-7 over the last 24 hours",
+        newest(stateReadouts(snapshot, "edge-7")),
+        "47",
+      ],
+      [
+        "Latency to T3 Code on edge-7, p50, p95 and p99, over the last 24 hours",
+        newest(latencyReadouts(snapshot, ["edge-7"])),
+        "47",
+      ],
+    ]);
+  });
+
   test("makes Load alone a button, described by what its popover says", () => {
     const html = page();
     const buttons = elementsOf(html, "dd button");

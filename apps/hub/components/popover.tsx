@@ -258,8 +258,9 @@ interface ChartPeekProps {
   children: (shown: number | null) => ReactNode;
   className?: string;
   /**
-   * False in a table row, which keeps one stop for each row, so the chart takes no keyboard stop.
-   * The row's link takes every press, and the chart reads the pointer through it.
+   * False where the chart takes no keyboard stop: in a table row, which keeps one stop, and on a
+   * card. In a table row the row's link takes every press, and the chart reads the pointer
+   * through it.
    */
   focusable?: boolean;
   label: string;

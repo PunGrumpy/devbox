@@ -78,9 +78,12 @@ const highest = (values: Series) =>
 
 export const LatencyPanel = ({
   bands,
+  label,
   readouts,
 }: {
   bands: ReturnType<typeof latencyBands>;
+  /** What a screen reader calls the chart, naming whose latency it is. */
+  label: string;
   readouts: readonly Readout[];
 }) => {
   const lines = bandsOf(bands);
@@ -96,12 +99,7 @@ export const LatencyPanel = ({
           No answer from T3 Code in the last 24 hours.
         </p>
       ) : (
-        <LineChart
-          bands={lines}
-          label="Latency to T3 Code, p50, p95 and p99, over the last 24 hours"
-          max={max}
-          readouts={readouts}
-        />
+        <LineChart bands={lines} label={label} max={max} readouts={readouts} />
       )}
     </Panel>
   );
@@ -254,7 +252,11 @@ export const Overview = ({
             />
           )}
         </Panel>
-        <LatencyPanel bands={bands} readouts={charts.latency} />
+        <LatencyPanel
+          bands={bands}
+          label="Latency to T3 Code across the fleet, p50, p95 and p99, over the last 24 hours"
+          readouts={charts.latency}
+        />
       </div>
     </>
   );
