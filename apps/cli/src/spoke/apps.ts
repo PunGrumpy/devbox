@@ -1,7 +1,11 @@
 import { Effect, FileSystem, Option, Schema } from "effect";
 
 import { agentBrowserBin } from "../machine/agent-browser.ts";
-import { BOARD_UNIT, boardPackageJson } from "../machine/board.ts";
+import {
+  BOARD_UNIT,
+  boardPackageJson,
+  boardUnitPath,
+} from "../machine/board.ts";
 import { lastSetUp } from "../machine/config.ts";
 import { herdrBin } from "../machine/herdr.ts";
 import { Host } from "../machine/host.ts";
@@ -89,13 +93,24 @@ export const probeApps = (home: string) =>
     const herdr = versionOf("herdr", herdrBin(home));
     const agentBrowser = versionOf("agent-browser", agentBrowserBin(data));
 
-    const active = (unit: string) =>
+    const active = (unit: string, scope: "system" | "user" = "user") =>
       Effect.map(
-        host.run(["systemctl", "--user", "is-active", unit], {
-          timeoutMs: PROBE_MS,
-        }),
+        host.run(
+          [
+            "systemctl",
+            ...(scope === "user" ? ["--user"] : []),
+            "is-active",
+            unit,
+          ],
+          { timeoutMs: PROBE_MS }
+        ),
         (ran) => ran.stdout.trim() === "active"
       );
+
+    const boardActive = Effect.flatMap(
+      exists(boardUnitPath("system", home, host.etc)),
+      (system) => active(BOARD_UNIT, system ? "system" : "user")
+    );
 
     const orca = Effect.flatMap(exists(orcaBin(data)), (installed) =>
       installed
@@ -108,7 +123,7 @@ export const probeApps = (home: string) =>
       Option.match({
         onNone: () => Effect.succeed(Option.none<BoardProbe>()),
         onSome: (text) =>
-          Effect.map(active(BOARD_UNIT), (running) =>
+          Effect.map(boardActive, (running) =>
             Option.some({
               running,
               version: Option.getOrNull(
