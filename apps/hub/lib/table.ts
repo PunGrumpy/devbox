@@ -18,7 +18,7 @@ import type {
   Vitals,
 } from "@/lib/machines";
 
-export type SortDirection = "ascending" | "descending";
+type SortDirection = "ascending" | "descending";
 
 export interface Row {
   machine: Machine;
@@ -188,11 +188,7 @@ export interface Fact {
   readonly text: string;
 }
 
-/**
- * A machine as the phone list shows it, in two lines. The first holds its state, its name, how
- * much it needs the person and how many things it chose and lacks. The second holds its facts.
- */
-export interface Lines {
+interface Lines {
   readonly facts: readonly Fact[];
   readonly here: boolean;
   readonly mark: Severity | null;
@@ -234,11 +230,12 @@ const worstReading = ({ state, vitals }: Machine) => {
 };
 
 /**
- * A machine's two lines in the phone list. Its facts are its state in words, `Setting up…` while
- * it sets itself up and when an offline machine was last seen, then the T3 Code version that
- * answers, then its most worrying reading when one warns. An offline machine says only that it
- * is offline, since what else the hub knows of it is old. `mark` is the most urgent thing the
- * machine raises, as `worstOf` gives it.
+ * A machine's two lines in the phone list. The first holds its state, its name, how much it needs
+ * the person and how many things it chose and lacks. The second holds its facts, which are its
+ * state in words, `Setting up…` while it sets itself up and when an offline machine was last seen,
+ * then the T3 Code version that answers, then its most worrying reading when one warns. An
+ * offline machine says only that it is offline, since what else the hub knows of it is old.
+ * `mark` is the most urgent thing the machine raises, as `worstOf` gives it.
  */
 export const linesOf = (
   machine: Machine,
