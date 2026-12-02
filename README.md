@@ -227,7 +227,7 @@ devbox up --apps board
 `devbox up` skips each step that is already done:
 
 1. It checks that the `node` on the board's `PATH` is 22.18 or later, which Board needs. With an older Node or none, it prints a failed check that says to add the `node` tool (`devbox up --tools <your tools>,node`), and the next run tries again.
-2. When npm has a newer `@vercel/board` than the one in `<data>/.local`, it runs `npm install -g --prefix <data>/.local @vercel/board@<version>`. A run where npm does not answer keeps the installed one.
+2. When npm has a newer `@vercel/board` than the one in `<data>/.local`, it runs `npm install -g --prefix <data>/.local @vercel/board@<version>`. A run where npm does not answer with a plain version, such as `0.57.0`, keeps the installed one and still checks that the board runs.
 3. For the chosen agents that take skills, it runs `npx skills add vercel/board --skill board`, and runs it again only when that list of agents changes.
 4. It writes the user unit `~/.config/systemd/user/devbox-board.service`, which runs `vb serve --no-open --port 4100 --dir <data>/.local/share/board`, and starts it. It restarts the board when the unit changes or Board updates. A restart drops any scheduled message that has not been sent yet.
 

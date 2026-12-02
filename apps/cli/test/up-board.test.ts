@@ -216,7 +216,7 @@ describe("Board", () => {
     const kept = await up(m, []);
     expect(kept.code).toBe(0);
     expect(kept.err).toContain(
-      "skipped updating Board: npm did not answer, keeping 0.57.0"
+      "skipped updating Board: npm gave no version, keeping 0.57.0"
     );
 
     const fresh = makeMachine({ userBus: true, boardLatest: null });
@@ -226,6 +226,28 @@ describe("Board", () => {
       "Board is not set up. The next devbox up tries again"
     );
   });
+
+  test.each(['"0.58.0"', "npm warn config json\n0.58.0"])(
+    "npm printing %j keeps the installed Board and still starts a stopped one",
+    async (printed) => {
+      const m = makeMachine({ userBus: true });
+      await up(m, ["--apps", "board"]);
+      m.boardLatest = printed;
+      m.units.set("user:devbox-board.service", {
+        active: false,
+        enabled: true,
+      });
+      const before = m.calls.length;
+      const r = await up(m, []);
+      expect(r.code).toBe(0);
+      expect(r.err).toContain(
+        "skipped updating Board: npm gave no version, keeping 0.57.0"
+      );
+      expect(boardInstalls(m, before)).toEqual([]);
+      expect(restarts(m, before)).toHaveLength(1);
+      expect(m.units.get("user:devbox-board.service")?.active).toBe(true);
+    }
+  );
 
   test("a failed install is a failed check, up still succeeds, and the next run tries again", async () => {
     const m = makeMachine({ userBus: true });

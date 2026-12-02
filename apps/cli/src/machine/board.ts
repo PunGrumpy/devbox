@@ -33,6 +33,8 @@ const NODE_AT_LEAST = { major: 22, minor: 18 } as const;
 
 const FIVE_MINUTES = 300_000;
 
+const PLAIN_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
+
 /** `vb` alone, because `vb` on npm is an unrelated package and one on PATH may be it. */
 export const boardBin = (data: string) =>
   path.join(data, ".local", "bin", "vb");
@@ -186,7 +188,7 @@ export const ensureBoard = (at: At) =>
 
     const latest = Option.filter(
       Option.some(view.stdout.trim()),
-      (v) => view.code === 0 && v !== ""
+      (v) => view.code === 0 && PLAIN_VERSION.test(v)
     );
 
     let changes = 0;
@@ -218,13 +220,13 @@ export const ensureBoard = (at: At) =>
       if (Option.isNone(installed)) {
         return yield* new AppFailed({
           id: "board",
-          message: `npm view ${BOARD_PACKAGE} version exited with ${view.code}`,
+          message: `npm view ${BOARD_PACKAGE} version gave no version`,
           hint: view.stderr.trim() || "check that the npm registry answers",
         });
       }
 
       yield* out.note(
-        `skipped updating Board: npm did not answer, keeping ${installed.value}`
+        `skipped updating Board: npm gave no version, keeping ${installed.value}`
       );
     }
 
