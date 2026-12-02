@@ -32,14 +32,15 @@ const machine = (name: string) =>
 
 const snapshotOf = (
   states: Record<string, string>,
-  latency: Record<string, (number | null)[]> = {}
+  latency: Record<string, (number | null)[]> = {},
+  sampleSeconds = 60
 ) =>
   ({
     generatedAt: GENERATED_AT,
     history: {
-      sampleSeconds: 60,
       startedAt: GENERATED_AT,
       latency,
+      sampleSeconds,
       states,
     },
     machines: Object.keys(states).map((name) => machine(name)),
@@ -92,6 +93,36 @@ describe("stateReadouts", () => {
       "Online 20 min",
       "No sample 10 min",
     ]);
+  });
+
+  test("says a state lasted under a minute rather than 0 min, at any sample rate", () => {
+    const readouts = stateReadouts(
+      snapshotOf({ "edge-7": `${"2".repeat(1799)}0` }, {}, 1),
+      "edge-7"
+    );
+
+    expect(readouts.at(-1)?.lines).toEqual([
+      "Up 100%",
+      "T3 Code ready 30 min",
+      "Offline under 1 min",
+    ]);
+  });
+
+  test("never counts more minutes than the half hour holds", () => {
+    const readouts = stateReadouts(
+      snapshotOf(
+        { "edge-7": `${"2".repeat(2)}${"1".repeat(2)}${"0".repeat(36)}` },
+        {},
+        45
+      ),
+      "edge-7"
+    );
+
+    const minutes = (readouts.at(-1)?.lines ?? [])
+      .slice(1)
+      .map((line) => Number(line.split(" ").at(-2)));
+
+    expect(minutes.reduce((sum, each) => sum + each, 0)).toBe(30);
   });
 });
 

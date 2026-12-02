@@ -57,14 +57,28 @@ const headsOf = ({ generatedAt, history: { sampleSeconds } }: Sampled) => {
   });
 };
 
-const minutes = (samples: number, sampleSeconds: number) =>
-  `${Math.round((samples * sampleSeconds) / MINUTE_SECONDS)} min`;
-
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
 
 const countOf = (samples: string, state: MachineState) =>
   samples.split(SAMPLE[state]).length - 1;
+
+const minutesOf = (counts: readonly number[], sampleSeconds: number) => {
+  const toMinutes = (samples: number) =>
+    Math.round((samples * sampleSeconds) / MINUTE_SECONDS);
+
+  let before = 0;
+
+  return counts.map((count) => {
+    const start = toMinutes(before);
+    before += count;
+
+    return toMinutes(before) - start;
+  });
+};
+
+const forHowLong = (minutes: number) =>
+  minutes === 0 ? "under 1 min" : `${minutes} min`;
 
 /**
  * For each bar of a machine's state strip, the half hour it covers, the share of its samples that
@@ -93,18 +107,23 @@ export const stateReadouts = (snapshot: Sampled, name: string) => {
 
       const up = known - countOf(samples, "offline");
 
+      const spans = [
+        ...counts.map(([state, count]) => [STATE_LABEL[state], count] as const),
+        ["No sample", Math.max(0, per - known)] as const,
+      ];
+
+      const minutes = minutesOf(
+        spans.map(([, count]) => count),
+        sampleSeconds
+      );
+
       return {
         head,
         lines: [
           `Up ${Math.round((up / known) * PERCENT)}%`,
-          ...counts.flatMap(([state, count]) =>
-            count === 0
-              ? []
-              : [`${STATE_LABEL[state]} ${minutes(count, sampleSeconds)}`]
+          ...spans.flatMap(([what, count], index) =>
+            count === 0 ? [] : [`${what} ${forHowLong(minutes[index] ?? 0)}`]
           ),
-          ...(known < per
-            ? [`No sample ${minutes(per - known, sampleSeconds)}`]
-            : []),
         ],
       } satisfies Readout;
     }
