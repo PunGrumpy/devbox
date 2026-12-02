@@ -2,9 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { MachineCard } from "@/components/machine-card";
 import { MachineTable } from "@/components/table";
+import { latencyBuckets, latencyPercentiles } from "@/lib/latency";
+import { bars } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
-import { stateReadouts } from "@/lib/readout";
+import { latencyReadouts, stateReadouts } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
@@ -149,5 +152,54 @@ describe("a reading or uptime strip in the machine table", () => {
 
       expect(lifted).toEqual([]);
     }
+  });
+});
+
+const latencyOf = (name: string) => {
+  const samples = LATENCY[name] ?? [];
+
+  return {
+    buckets: latencyBuckets(samples, 60),
+    percentiles: latencyPercentiles(samples),
+    readouts: latencyReadouts(snapshot, [name]),
+  };
+};
+
+const cardHtml = () => {
+  const [first = machine("edge-7")] = FLEET;
+
+  return renderToStaticMarkup(
+    <MachineCard
+      barReadouts={stateReadouts(snapshot, first.name)}
+      bars={bars(STATES[first.name] ?? "", 60)}
+      day=""
+      latency={latencyOf(first.name)}
+      machine={first}
+      now={NOW}
+    />
+  );
+};
+
+describe("a machine's card", () => {
+  test("names each reading's meter with its percent and level, and gives the rest as its value", () => {
+    const meters = elementsOf(cardHtml(), "meter").map(({ attributes }) => [
+      attributes.get("aria-label"),
+      attributes.get("aria-valuetext"),
+    ]);
+
+    expect(meters).toEqual([
+      [
+        "Load, 30%",
+        "One-minute load average, 0.30 per core, Warning from 80%, high past 100%",
+      ],
+      [
+        "Memory, 83%, warning",
+        "26 of 32 GB used, Warning from 80%, high from 95%",
+      ],
+      [
+        "Disk, 97%, high",
+        "194 of 200 GB used, Warning from 80%, high from 95%",
+      ],
+    ]);
   });
 });

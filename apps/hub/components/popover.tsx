@@ -319,8 +319,9 @@ interface MetricPeekProps {
   children: ReactNode;
   className?: string;
   /**
-   * False in a table row, which keeps one stop for each row, so the reading takes no keyboard
-   * stop. The row's link takes every press, and the reading reads the pointer through it.
+   * False where the reading takes no keyboard stop: in a table row, which keeps one stop, and on
+   * a card, which says the same to a screen reader with a meter. In a table row the row's link
+   * takes every press, and the reading reads the pointer through it.
    */
   focusable?: boolean;
   readout: Readout;

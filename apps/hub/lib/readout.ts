@@ -212,7 +212,7 @@ export const vitalReadout = (
   const word = LEVEL_WORD[level];
 
   return {
-    head: [`${label} ${percent}`, ...(word === null ? [] : [word])].join(", "),
+    head: [label, percent, ...(word === null ? [] : [word])].join(", "),
     lines: [
       key === "load"
         ? `One-minute load average, ${vitals.load.toFixed(2)} per core`

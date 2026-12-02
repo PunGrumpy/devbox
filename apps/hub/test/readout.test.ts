@@ -217,14 +217,14 @@ const readoutOf = (key: "disk" | "load" | "memory") => {
 describe("vitalReadout", () => {
   test("gives memory in gigabytes as its tile does, with its level and the levels the page marks", () => {
     expect(readoutOf("memory")).toEqual({
-      head: "Memory 83%, warning",
+      head: "Memory, 83%, warning",
       lines: ["26 of 32 GB used", "Warning from 80%, high from 95%"],
     });
   });
 
   test("says load is for each core, and that it is high only past all the cores", () => {
     expect(readoutOf("load")).toEqual({
-      head: "Load 360%, high",
+      head: "Load, 360%, high",
       lines: [
         "One-minute load average, 3.60 per core",
         "Warning from 80%, high past 100%",
@@ -233,7 +233,7 @@ describe("vitalReadout", () => {
   });
 
   test("names no level for a reading that is fine", () => {
-    expect(readoutOf("disk").head).toBe("Disk 50%");
+    expect(readoutOf("disk").head).toBe("Disk, 50%");
   });
 });
 
