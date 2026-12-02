@@ -231,6 +231,11 @@ describe("devbox spoke --hub-url", () => {
       );
     }
 
+    const miseConfig = path.join(m.home, ".config", "mise", "config.toml");
+    const named = TOOL_IDS.map((id) => `${id} = "latest"\n`);
+    mkdirSync(path.dirname(miseConfig), { recursive: true });
+    writeFileSync(miseConfig, `[tools]\n${named.join("")}`);
+
     for (const i of [1, 2, 3, 4, 5, 6]) {
       const id = `20261202T10000${i}000Z-00000${i}`;
       writeFileSync(
