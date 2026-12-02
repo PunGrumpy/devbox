@@ -6,7 +6,7 @@ import { span, vitalsMeters } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { canApply, setupStart } from "@/lib/setup";
-import { needsUpdate } from "@/lib/version";
+import { compareVersions, needsUpdate } from "@/lib/version";
 
 export type Severity = "urgent" | "warning" | "info";
 
@@ -78,16 +78,54 @@ const about = (
   at: string | null = null
 ) => ({ at, machine: name, severity: SEVERITY[kind] });
 
-const failedRun = (machine: Machine) => {
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const SETTLED = new Map<
+  string,
+  (machine: Machine, latest: string | null) => boolean
+>([
+  [
+    "apply",
+    (machine) => {
+      const drift = driftOf(machine);
+
+      return drift !== null && countOf(drift.missing) === 0;
+    },
+  ],
+  [
+    "update",
+    (machine, latest) => {
+      const version = machine.t3?.version ?? null;
+
+      if (latest === null || version === null) {
+        return false;
+      }
+
+      const order = compareVersions(latest, version);
+
+      return order !== null && order <= 0;
+    },
+  ],
+]);
+
+const failedRun = (machine: Machine, latest: string | null, now: number) => {
   const run = newestRun(machine);
 
   if (run?.status !== "failed") {
     return [];
   }
 
+  const at = run.endedAt ?? run.startedAt;
+  const recent = now - Date.parse(at) < DAY_MS;
+  const settled = SETTLED.get(run.what)?.(machine, latest) ?? false;
+
+  if (settled || !recent) {
+    return [];
+  }
+
   return [
     {
-      ...about(machine, "run", run.endedAt ?? run.startedAt),
+      ...about(machine, "run", at),
       kind: "run",
       lastLine: run.tail.at(-1) ?? null,
       what: run.what,
@@ -205,7 +243,7 @@ const itemsOf = (machine: Machine, latest: string | null, now: number) => {
   }
 
   return [
-    ...failedRun(machine),
+    ...failedRun(machine, latest, now),
     ...agents(machine),
     ...vitals(machine),
     ...missing(machine),
@@ -242,7 +280,9 @@ const order = (a: Item, b: Item) =>
  * there when the snapshot says it is true, so a field an older spoke does not send raises nothing.
  * An offline machine raises only that it is offline, since the rest of what the hub knows of it is
  * old. A machine that is setting itself up raises nothing about what it chose and lacks, since that
- * may be on its way.
+ * may be on its way. A failed run is shown for 24 hours after it ended, and not once what it was
+ * for is evidently done: an update when no update is out, an apply when nothing chosen is missing.
+ * After that, what is still wrong raises its own item.
  */
 export const attention = (snapshot: Snapshot, now: number) =>
   snapshot.machines

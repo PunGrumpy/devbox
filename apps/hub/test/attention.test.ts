@@ -95,6 +95,18 @@ const rex = {
   version: "1.4.0",
 } satisfies Machine["rex"];
 
+const failed = (endedAt: string) =>
+  machine("edge-9", {
+    ...lacking,
+    runs: [run({ endedAt, status: "failed" })],
+  });
+
+const failedUpdate = (version: string) =>
+  machine("edge-9", {
+    runs: [run({ status: "failed", what: "update" })],
+    t3: t3(version),
+  });
+
 const of = (machines: readonly Machine[], latest: string | null = null) =>
   attention(snapshot(machines, latest), NOW);
 
@@ -156,6 +168,61 @@ describe("what needs attention", () => {
 
     expect(ended?.at).toBe("2026-12-02T09:48:00Z");
     expect(silent?.at).toBe("2026-12-02T09:46:00Z");
+  });
+
+  test("a failed run is shown for 24 hours after it ended, and then its cause speaks for itself", () => {
+    expect(
+      of([failed("2026-12-01T10:00:01Z")]).map(({ kind }) => kind)
+    ).toEqual(["run", "missing"]);
+    expect(
+      of([failed("2026-12-01T10:00:00Z")]).map(({ kind }) => kind)
+    ).toEqual(["missing"]);
+    expect(
+      of([failed("2026-11-02T10:00:00Z")]).map(({ kind }) => kind)
+    ).toEqual(["missing"]);
+  });
+
+  test("a failed run with no end is dated from its start for those 24 hours", () => {
+    expect(
+      of([
+        machine("edge-9", {
+          runs: [
+            run({
+              endedAt: null,
+              startedAt: "2026-12-01T09:00:00Z",
+              status: "failed",
+            }),
+          ],
+        }),
+      ])
+    ).toEqual([]);
+  });
+
+  test("a failed update goes once no update is out, and stays while that is unknown", () => {
+    expect(of([failedUpdate("0.9.4")], "0.9.4")).toEqual([]);
+    expect(
+      of([failedUpdate("0.9.2")], "0.9.4").map(({ kind }) => kind)
+    ).toEqual(["run", "update"]);
+    expect(of([failedUpdate("0.9.4")]).map(({ kind }) => kind)).toEqual([
+      "run",
+    ]);
+  });
+
+  test("a failed apply goes once nothing chosen is missing, and stays while that is unknown", () => {
+    expect(
+      of([
+        machine("edge-9", {
+          chosen: { agents: ["claude"], apps: [], tools: ["node"] },
+          installed: { agents: ["claude"], tools: ["node"] },
+          runs: [run({ status: "failed" })],
+        }),
+      ])
+    ).toEqual([]);
+    expect(
+      of([machine("edge-9", { runs: [run({ status: "failed" })] })]).map(
+        ({ kind }) => kind
+      )
+    ).toEqual(["run"]);
   });
 
   test("an older failed run under a newer one that worked raises nothing", () => {
