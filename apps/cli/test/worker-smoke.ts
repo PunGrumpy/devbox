@@ -72,6 +72,13 @@ const Snapshot = Schema.Struct({
       name: Schema.String,
       state: Schema.String,
       spoke: Schema.NullOr(Schema.String),
+      chosen: Schema.NullOr(
+        Schema.Struct({
+          agents: Schema.Array(Schema.String),
+          apps: Schema.Array(Schema.String),
+          tools: Schema.Array(Schema.String),
+        })
+      ),
       vitals: Schema.NullOr(
         Schema.Struct({
           load: Schema.Number,
@@ -96,7 +103,7 @@ const check = (ok: boolean, step: string, detail = "") => {
 
 const post = async (
   pathname: string,
-  body: Readonly<Record<string, string>>,
+  body: Readonly<Record<string, string | readonly string[]>>,
   cookie = ""
 ) =>
   await fetch(`${BASE}${pathname}`, {
@@ -361,6 +368,28 @@ const driveSpoke = async (cookie: string, home: string) => {
   const published = await post("/api/machines/smoke-spoke/tunnel", {}, cookie);
   const publishedBody = await published.text();
 
+  const apply = async (
+    body: Readonly<Record<string, string | readonly string[]>>
+  ) => {
+    const response = await post(
+      "/api/machines/smoke-spoke/apply",
+      body,
+      cookie
+    );
+
+    return { body: await response.text(), status: response.status };
+  };
+
+  const appliedLoose = await apply({ agents: "claude" });
+
+  const appliedUnknown = await apply({
+    agents: ["claude"],
+    apps: ["vim"],
+    tools: [],
+  });
+
+  const applied = await apply({ agents: ["claude"], apps: [], tools: [] });
+
   spoke.kill();
   const said = await new Response(spoke.stderr).text();
 
@@ -393,6 +422,26 @@ const driveSpoke = async (cookie: string, home: string) => {
     updated.status === 502 && updatedBody.includes("did not take the update"),
     "an update the spoke refuses (no devbox up recorded here) gives 502, and runs nothing",
     `${updated.status} ${updatedBody}`
+  );
+  check(
+    JSON.stringify(reported?.chosen) ===
+      JSON.stringify({
+        agents: ["claude", "codex"],
+        apps: [],
+        tools: ["go", "rust"],
+      }),
+    "the spoke reports what it has chosen, devbox's defaults when up saved nothing",
+    JSON.stringify(reported?.chosen)
+  );
+  check(
+    appliedLoose.status === 400 && appliedUnknown.status === 400,
+    "an apply whose body is not three lists of known ids gives 400, before the spoke is asked",
+    `${appliedLoose.status} ${appliedLoose.body} ${appliedUnknown.status} ${appliedUnknown.body}`
+  );
+  check(
+    applied.status === 502 && applied.body.includes("did not take the change"),
+    "an apply the spoke refuses (no devbox up recorded here) gives 502, and runs nothing",
+    `${applied.status} ${applied.body}`
   );
   check(
     published.status === 409 && publishedBody.includes("no Cloudflare login"),
