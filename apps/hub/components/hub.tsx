@@ -147,11 +147,13 @@ const crumbOf = (route: Route, viewing: string | null) => {
     }
 
     case "machines": {
-      return {
-        page: route.state === null ? "All machines" : STATE_LABEL[route.state],
-        section: "Machines",
-        to: null,
-      };
+      return route.state === null
+        ? { page: "All machines", section: "Machines", to: null }
+        : {
+            page: STATE_LABEL[route.state],
+            section: "Machines",
+            to: { kind: "machines", state: null } satisfies Route,
+          };
     }
 
     case "overview": {
@@ -267,7 +269,6 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
   }, [route]);
 
   const nav = {
-    counts: fleet.counts,
     status: statusText(snapshot, status, now),
     machines,
     onRefresh,
@@ -291,6 +292,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
       return (
         <MachineList
           {...panel}
+          counts={fleet.counts}
           onRefresh={onRefresh}
           rows={fleet.rows.filter(
             ({ machine }) =>

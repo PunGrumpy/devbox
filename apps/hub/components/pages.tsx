@@ -7,7 +7,14 @@ import { NeedsAttention } from "@/components/attention";
 import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
-import { Dot, PageHead, Panel, PANEL, PILL } from "@/components/frame";
+import {
+  Dot,
+  PageHead,
+  Panel,
+  PANEL,
+  PILL,
+  Segments,
+} from "@/components/frame";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import { MachinesPanel } from "@/components/machines";
 import type { Item } from "@/lib/attention";
@@ -245,18 +252,26 @@ export const Overview = ({
   );
 };
 
-interface MachineListProps extends Omit<MachinesPanelProps, "empty"> {
+const ALL_MACHINES = hrefOf({ kind: "machines", state: null });
+
+interface MachineListProps extends Omit<
+  MachinesPanelProps,
+  "empty" | "filter"
+> {
+  counts: Record<MachineState, number>;
   onRefresh: () => Promise<void>;
   state: MachineState | null;
 }
 
+/** Every machine, or those in one state, under links that filter by state and count each. */
 export const MachineList = ({
+  counts,
   onRefresh,
   state,
   ...panel
 }: MachineListProps) => (
   <>
-    <PageHead title={state === null ? "Machines" : STATE_LABEL[state]}>
+    <PageHead title="Machines">
       <Refresh onRefresh={onRefresh} />
     </PageHead>
     <MachinesPanel
@@ -269,14 +284,37 @@ export const MachineList = ({
               : `No machine is ${STATE_LABEL[state].toLowerCase()} right now.`}
           </p>
           {state === null ? null : (
-            <a
-              className={PILL}
-              href={hrefOf({ kind: "machines", state: null })}
-            >
+            <a className={PILL} href={ALL_MACHINES}>
               See all machines
             </a>
           )}
         </>
+      }
+      filter={
+        <Segments
+          label="State"
+          segments={[
+            {
+              count: STATES.reduce((sum, each) => sum + counts[each], 0),
+              current: state === null,
+              href: ALL_MACHINES,
+              key: "all",
+              label: "All",
+            },
+            ...STATES.map((each) => ({
+              count: counts[each],
+              current: each === state,
+              href: hrefOf({ kind: "machines", state: each }),
+              key: each,
+              label: (
+                <>
+                  <Dot state={each} />
+                  {STATE_LABEL[each]}
+                </>
+              ),
+            })),
+          ]}
+        />
       }
     />
   </>

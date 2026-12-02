@@ -20,6 +20,8 @@ interface MachinesPanelProps {
   cloudflare: Cloudflare | null;
   days: ReadonlyMap<string, Day>;
   empty: ReactNode;
+  /** What takes the place of the panel's title, such as the links that filter the list. */
+  filter?: ReactNode;
   hubKey: string | null;
   latest: string | null;
   marks: ReadonlyMap<string, Severity>;
@@ -33,6 +35,7 @@ export const MachinesPanel = ({
   cloudflare,
   days,
   empty,
+  filter,
   hubKey,
   latest,
   marks,
@@ -106,8 +109,12 @@ export const MachinesPanel = ({
   return (
     <section className={`${PANEL} overflow-hidden`}>
       <header className="border-rule text-label flex items-center gap-3 border-b px-3.5 py-3 text-[0.8125rem]">
-        <h2>Machines</h2>
-        <span className="text-soft tabular-nums">{rows.length}</span>
+        {filter ?? (
+          <>
+            <h2>Machines</h2>
+            <span className="text-soft tabular-nums">{rows.length}</span>
+          </>
+        )}
         {wide ? (
           <fieldset className="bg-wash ml-auto flex gap-0.5 rounded-full p-0.5">
             <legend className="sr-only">View</legend>

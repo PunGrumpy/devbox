@@ -284,12 +284,7 @@ describe("the Agents page", () => {
 
 const nav = (machines: readonly Machine[]) =>
   renderToStaticMarkup(
-    <Nav
-      counts={{ offline: 0, online: machines.length, t3: 0 }}
-      machines={machines}
-      route={{ kind: "overview" }}
-      size="side"
-    />
+    <Nav machines={machines} route={{ kind: "overview" }} size="side" />
   );
 
 const agentsLink = (html: string) => {
@@ -337,7 +332,6 @@ describe("the sidebar's Agents link", () => {
   test("is the current page on the Agents page, whatever machine it shows", () => {
     const html = renderToStaticMarkup(
       <Nav
-        counts={{ offline: 0, online: 0, t3: 0 }}
         machines={[]}
         route={{ kind: "agents", machine: "edge-7" }}
         size="side"
