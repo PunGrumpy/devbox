@@ -36,7 +36,10 @@ export const runWhen = (run: Run, now: number) => {
   return started;
 };
 
-/** How many of its newest runs a spoke reports, as `SHOWN_RUNS` in the CLI's `spoke/runs.ts` sets it. */
+/**
+ * The most of its newest runs a spoke reports, as `SHOWN_RUNS` in the CLI's
+ * `apps/cli/src/spoke/runs.ts` sets it. A report carries fewer when they would not fit.
+ */
 export const SHOWN_RUNS = 5;
 
 /** A run with the name of the machine it ran on. */
@@ -158,6 +161,10 @@ export const whyNoRuns = (machine: Machine) => {
 
   return reason === null ? null : SILENCE[reason](machine.name, true);
 };
+
+/** One line that names the machines that report no runs, such as `No runs from edge-3 and mac-3`. */
+export const noRunsFrom = (machines: readonly Machine[]) =>
+  `No runs from ${names.format(machines.map(({ name }) => name))}`;
 
 /** Why each machine that reports no runs has none, one sentence to a reason, as `whyNoRuns` says it. */
 export const silentSentences = (machines: readonly Machine[]) =>

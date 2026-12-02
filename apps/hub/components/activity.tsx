@@ -12,8 +12,10 @@ import {
   runStatus,
   runTitle,
   runWhen,
+  noRunsFrom,
   SHOWN_RUNS,
   silentSentences,
+  whyNoRuns,
 } from "@/lib/activity";
 import type { ActivityFilter, FleetRun, RunFilter } from "@/lib/activity";
 import { ago } from "@/lib/machines";
@@ -72,7 +74,7 @@ interface ActivityProps {
   runs: readonly Run[];
 }
 
-/** The runs of devbox up this hub asked the machine for, newest first, each with its last lines. */
+/** The runs of devbox up a hub asked the machine for, newest first, each with its last lines. */
 export const Activity = ({ name, now, runs }: ActivityProps) => (
   <section className={`${PANEL} p-4`} id="activity">
     {runs.length === 0 ? (
@@ -231,8 +233,8 @@ interface FleetActivityProps {
 }
 
 /**
- * Every run of devbox up the hub asked any machine for, newest first and by day, with a filter
- * for one machine and one status that lives in the address. It says which machines report none.
+ * The runs every machine reports, newest first and by day, with a filter for one machine and one
+ * status that lives in the address. Below them, one line names the machines that report none.
  */
 export const FleetActivity = ({
   filter,
@@ -242,22 +244,18 @@ export const FleetActivity = ({
   const id = useId();
   const view = fleetActivity({ machines }, filter);
   const days = runDays(view.runs, now);
-  const silent = silentSentences(view.silent);
   const filtered = view.machine !== null || filter.status !== "all";
+  const chosen = machines.find(({ name }) => name === view.machine);
+  const reason = chosen === undefined ? null : whyNoRuns(chosen);
 
   return (
     <>
       <PageHead title="Activity" />
       <div className="text-nav text-soft flex max-w-(--measure) flex-col gap-1.5 leading-normal">
-        <p>
-          {`Every run of devbox up this hub asked a machine for, newest first. Each machine reports only its ${SHOWN_RUNS} newest runs, so older ones are not here.`}
-        </p>
+        <p>{`The newest runs each machine reports, up to ${SHOWN_RUNS} from each.`}</p>
         {view.unknown === null ? null : (
           <p className="text-ink">{`The hub knows no machine called “${view.unknown}”, so this shows every machine.`}</p>
         )}
-        {silent.map((sentence) => (
-          <p key={sentence}>{sentence}</p>
-        ))}
       </div>
       <Filters
         counts={view.counts}
@@ -270,7 +268,8 @@ export const FleetActivity = ({
           className={`${PANEL} text-nav text-soft flex flex-wrap items-center gap-x-3 gap-y-2 p-4`}
         >
           <p className="max-w-(--measure)">
-            {emptyText({ ...filter, machine: view.machine }, filtered)}
+            {reason ??
+              emptyText({ ...filter, machine: view.machine }, filtered)}
           </p>
           {filtered ? (
             <a
@@ -308,6 +307,18 @@ export const FleetActivity = ({
             </section>
           ))}
         </div>
+      )}
+      {view.machine !== null || view.silent.length === 0 ? null : (
+        <details className="text-nav text-soft max-w-(--measure) leading-normal">
+          <summary className="hover:text-ink w-fit cursor-pointer transition-[color] duration-150 ease-out">
+            {noRunsFrom(view.silent)}
+          </summary>
+          <div className="mt-1.5 flex flex-col gap-1.5">
+            {silentSentences(view.silent).map((sentence) => (
+              <p key={sentence}>{sentence}</p>
+            ))}
+          </div>
+        </details>
       )}
     </>
   );

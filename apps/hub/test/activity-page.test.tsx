@@ -90,19 +90,32 @@ afterEach(() => {
 });
 
 describe("the Activity page", () => {
-  test("says the hub has only each machine's newest runs, and names every machine that reports none", () => {
+  test("says in one line that it holds each machine's newest runs, then starts the list", () => {
     const html = page(fleet);
+    const intro = "The newest runs each machine reports, up to 5 from each.";
 
     expect(html).toContain("<h1");
-    expect(html).toContain(
-      "Each machine reports only its 5 newest runs, so older ones are not here."
+    expect(html).toContain(`<p>${intro}</p>`);
+    expect(html.slice(html.indexOf("</h1>"), html.indexOf("<ol"))).not.toMatch(
+      /offline|spoke|No runs from/u
     );
-    expect(html).toContain(
+  });
+
+  test("names the machines that report no runs in one line under the list, with the reasons inside", () => {
+    const html = page(fleet);
+    const line = html.lastIndexOf("<details");
+
+    expect(line).toBeGreaterThan(html.lastIndexOf("</ol>"));
+    expect(html.slice(line)).toMatch(
+      /^<details[^>]*><summary[^>]*>No runs from edge-3 and mac-3<\/summary>/u
+    );
+    expect(html.slice(line)).toContain(
       "edge-3 is offline, and the hub has no runs for a machine it cannot reach."
     );
-    expect(html).toContain(
+    expect(html.slice(line)).toContain(
       "The hub has heard from no devbox spoke on mac-3, so it has none of its runs."
     );
+    expect(html.slice(html.lastIndexOf("<details"))).not.toMatch(OPEN);
   });
 
   test("groups runs by the day they started in local time, newest first, across midnight", () => {
@@ -188,10 +201,10 @@ describe("the Activity page", () => {
   test("an offline machine chosen in the filter says why it shows nothing", () => {
     const html = page(fleet, { machine: "edge-3", status: "all" });
 
-    expect(html).toContain("No runs on edge-3.");
     expect(html).toContain(
-      "edge-3 is offline, and the hub has no runs for a machine it cannot reach."
+      '<p class="max-w-(--measure)">edge-3 is offline, and the hub has no runs for a machine it cannot reach.</p>'
     );
+    expect(html).not.toContain("No runs from");
     expect(html).not.toContain("spoke on mac-3");
   });
 
