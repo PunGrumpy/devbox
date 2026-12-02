@@ -1,0 +1,302 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { Effect, Schema } from "effect";
+
+import type { Ran } from "../src/machine/host.ts";
+import { freePort } from "../src/machine/proxy.ts";
+import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
+import { SpokeAnswer } from "../src/spoke/vitals.ts";
+import { endRun, makeMachine } from "./support/host.ts";
+import type { FakeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
+import { devbox, poll, start } from "./support/run.ts";
+
+const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
+
+const OLD = "1".repeat(40);
+const NEW = "2".repeat(40);
+const HUB_TREE = "3".repeat(40);
+
+const hubKey = dashedHubKey();
+const KEY = publicKeyOf(hubKey);
+
+interface Checkout {
+  tree: string | null;
+}
+
+const onCode = (overrides: Partial<FakeMachine> = {}) => {
+  const m = makeMachine(overrides);
+  const checkout = path.join(m.base, "devbox");
+  const code: Checkout = { tree: OLD };
+  mkdirSync(path.join(checkout, "apps", "hub", "out"), { recursive: true });
+  m.host = {
+    ...m.host,
+    self: ["/opt/bun", path.join(checkout, "apps", "cli", "src", "cli.ts")],
+  };
+  m.respond = (argv) => {
+    if (argv[0] === "git" && argv[1] === "-C" && argv[3] === "rev-parse") {
+      if (argv[4] === "HEAD:apps/hub") {
+        return ok(`${HUB_TREE}\n`);
+      }
+
+      return code.tree === null
+        ? { code: 128, stdout: "", stderr: "fatal: not a git repository" }
+        : ok(`${code.tree}\n`);
+    }
+
+    if (
+      argv[0] === "/opt/bun" &&
+      (argv[1] === "install" || argv[1] === "run")
+    ) {
+      return ok();
+    }
+
+    if (argv[0] === "systemd-detect-virt") {
+      return ok("kvm\n");
+    }
+  };
+
+  return { m, code };
+};
+
+const up = async (m: FakeMachine, ...args: string[]) =>
+  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
+    machine: m,
+  });
+
+const userUnit = (m: FakeMachine, unit: string) =>
+  path.join(m.home, ".config", "systemd", "user", unit);
+
+const systemUnit = (m: FakeMachine, unit: string) =>
+  path.join(m.etc, "systemd", "system", unit);
+
+const byText = (a = "", b = "") => a.localeCompare(b);
+
+const restarts = (m: FakeMachine, from: number) =>
+  m.calls
+    .slice(from)
+    .filter((argv) => argv.includes("restart"))
+    .map((argv) => argv.at(-1));
+
+describe("devbox up after new devbox code", () => {
+  test("restarts devbox serve, the hub and the spoke under system units, says why, and then has nothing to do", async () => {
+    const { m, code } = onCode({ systemd: true, sudo: true });
+    const first = await up(m, "--hub", "--spoke", "--no-setup");
+    expect(first.code).toBe(0);
+
+    for (const unit of [
+      "devbox.service",
+      "devbox-hub.service",
+      "devbox-spoke.service",
+    ]) {
+      expect(readFileSync(systemUnit(m, unit), "utf-8")).toContain(
+        `Environment=DEVBOX_REVISION=${OLD}\n`
+      );
+    }
+
+    const same = await up(m, "--hub", "--spoke", "--no-setup");
+    expect(same.err).toContain("No changes.");
+
+    code.tree = NEW;
+    const before = m.calls.length;
+    const updated = await up(m, "--hub", "--spoke", "--no-setup");
+    expect(updated.code).toBe(0);
+    expect(updated.err).not.toContain("No changes.");
+    expect(updated.err).toContain(
+      "started T3 Code, because devbox was updated"
+    );
+    expect(updated.err).toContain(
+      "restarted devbox-hub.service, because devbox was updated"
+    );
+    expect(updated.err).toContain(
+      "restarted devbox-spoke.service, because devbox was updated"
+    );
+    expect(restarts(m, before).toSorted(byText)).toEqual([
+      "devbox-hub.service",
+      "devbox-spoke.service",
+      "devbox.service",
+    ]);
+    expect(
+      readFileSync(systemUnit(m, "devbox-spoke.service"), "utf-8")
+    ).toContain(`Environment=DEVBOX_REVISION=${NEW}\n`);
+
+    const after = m.calls.length;
+    const again = await up(m, "--hub", "--spoke", "--no-setup");
+    expect(again.err).toContain("No changes.");
+    expect(restarts(m, after)).toEqual([]);
+  });
+
+  test("restarts the hub and the spoke under user units, and leaves T3's own unit alone", async () => {
+    const { m, code } = onCode({ userBus: true });
+    await up(m, "--hub", "--spoke", "--no-setup");
+    const dropIn = userUnit(m, "t3code.service.d/devbox.conf");
+    const t3Unit = readFileSync(userUnit(m, "t3code.service"), "utf-8");
+    const dropInBefore = readFileSync(dropIn, "utf-8");
+    expect(dropInBefore).not.toContain("DEVBOX_REVISION");
+    expect(t3Unit).not.toContain("DEVBOX_REVISION");
+
+    code.tree = NEW;
+    const before = m.calls.length;
+    const updated = await up(m, "--hub", "--spoke", "--no-setup");
+    expect(updated.code).toBe(0);
+    expect(updated.err).toContain(
+      "restarted devbox-hub.service, because devbox was updated"
+    );
+    expect(updated.err).toContain(
+      "restarted devbox-spoke.service, because devbox was updated"
+    );
+    expect(updated.err).not.toContain("started T3 Code");
+    expect(restarts(m, before).toSorted(byText)).toEqual([
+      "devbox-hub.service",
+      "devbox-spoke.service",
+    ]);
+    expect(readFileSync(dropIn, "utf-8")).toBe(dropInBefore);
+    expect(readFileSync(userUnit(m, "t3code.service"), "utf-8")).toBe(t3Unit);
+  });
+
+  test("restarts a detached devbox serve once, and then has nothing to do", async () => {
+    const { m, code } = onCode();
+    const first = await up(m, "--no-setup");
+    expect(first.code).toBe(0);
+    const [served] = m.detached;
+    const same = await up(m, "--no-setup");
+    expect(same.err).toContain("No changes.");
+
+    code.tree = NEW;
+    const updated = await up(m, "--no-setup");
+    expect(updated.err).toContain(
+      "started T3 Code, because devbox was updated"
+    );
+    expect(m.calls).toContainEqual(["<stop>", String(served?.pid)]);
+    expect(m.detached).toHaveLength(2);
+    expect(m.processes.map((p) => p.pid)).not.toContain(served?.pid);
+
+    const again = await up(m, "--no-setup");
+    expect(again.err).toContain("No changes.");
+    expect(m.detached).toHaveLength(2);
+  });
+
+  test("a spoke that an older devbox set up, before units said what code they run, restarts once", async () => {
+    const { m, code } = onCode({ userBus: true });
+    code.tree = null;
+    await up(m, "--spoke", "--no-setup");
+    const unit = readFileSync(userUnit(m, "devbox-spoke.service"), "utf-8");
+    expect(unit).not.toContain("DEVBOX_REVISION");
+
+    code.tree = NEW;
+    const updated = await up(m, "--spoke", "--no-setup");
+    expect(updated.err).toContain(
+      "restarted devbox-spoke.service, because devbox was updated"
+    );
+    const again = await up(m, "--spoke", "--no-setup");
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("when the code's revision cannot be read, it restarts nothing and does not fail", async () => {
+    const { m, code } = onCode({ userBus: true });
+    code.tree = null;
+    const first = await up(m, "--hub", "--spoke", "--no-setup");
+    expect(first.code).toBe(0);
+    expect(
+      readFileSync(userUnit(m, "devbox-spoke.service"), "utf-8")
+    ).not.toContain("DEVBOX_REVISION");
+
+    const before = m.calls.length;
+    const again = await up(m, "--hub", "--spoke", "--no-setup");
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("No changes.");
+    expect(restarts(m, before)).toEqual([]);
+  });
+});
+
+const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
+
+const askUpdate = async (base: string) => {
+  const challenge = await fetch(`${base}/api/challenge`);
+  const { nonce } = readJson(ChallengeSchema, await challenge.text());
+  const signed = signRequest(hubKey, new Date(), nonce, "update", {});
+
+  const response = await fetch(`${base}/api/do`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...signed.headers },
+    body: signed.body,
+  });
+
+  return response.status;
+};
+
+const runsOf = async (base: string) => {
+  const response = await fetch(`${base}/api/spoke`);
+
+  return Schema.decodeUnknownSync(SpokeAnswer)(await response.text()).runs;
+};
+
+const spokeOn = async (m: FakeMachine) => {
+  const port = await Effect.runPromise(freePort);
+
+  const spoke = start(
+    { HOME: m.home },
+    ["spoke", "--port", String(port), `--trust=${KEY}`],
+    { machine: m }
+  );
+
+  await poll(
+    () => (spoke.err().includes("spoke:") ? true : undefined),
+    100,
+    20
+  );
+
+  return { spoke, base: `http://127.0.0.1:${port}` };
+};
+
+describe("an update the hub asks for, on new devbox code", () => {
+  test("the run restarts the spoke that started it, outlives that restart, and the new spoke reports how it ended", async () => {
+    const { m, code } = onCode({ userBus: true });
+    await up(m, "--spoke", `--trust=${KEY}`, "--no-setup");
+
+    code.tree = NEW;
+    const old = await spokeOn(m);
+    let run: FakeMachine["detached"][number] | undefined;
+
+    try {
+      expect(await askUpdate(old.base)).toBe(202);
+      run = m.detached.at(-1);
+    } finally {
+      await old.spoke.stop();
+    }
+
+    if (run === undefined) {
+      throw new Error("the spoke started no run");
+    }
+
+    m.cgroups.set("user:devbox-spoke.service", [run.pid]);
+    const args = run.argv.slice(m.host.self.length);
+
+    const ran = await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, args, {
+      machine: m,
+    });
+
+    expect(ran.code).toBe(0);
+    expect(ran.err).toContain(
+      "restarted devbox-spoke.service, because devbox was updated"
+    );
+    expect(m.processes.map((p) => p.pid)).toContain(run.pid);
+
+    endRun(m, ran.code, ran.err);
+    const fresh = await spokeOn(m);
+
+    try {
+      const [reported] = (await runsOf(fresh.base)) ?? [];
+      expect(reported?.what).toBe("update");
+      expect(reported?.status).toBe("ok");
+      expect(reported?.tail).toContain(
+        "✔ restarted devbox-spoke.service, because devbox was updated"
+      );
+    } finally {
+      await fresh.spoke.stop();
+    }
+  });
+});

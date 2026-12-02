@@ -85,6 +85,12 @@ export interface FakeMachine {
   latest: string | undefined;
   git: Map<string, string[]>;
   units: Map<string, { active: boolean; enabled: boolean }>;
+  /**
+   * The processes in a unit's control group besides its main one, keyed `<scope>:<unit>`, such as a
+   * `devbox up` the spoke started. As systemd does, stopping or restarting the unit ends them,
+   * unless its unit file says `KillMode=process`.
+   */
+  cgroups: Map<string, number[]>;
   processes: Proc[];
   binaries: Set<string>;
   calls: (readonly string[])[];
@@ -389,6 +395,27 @@ const exitsAtStart = (m: Machine, unit: string | undefined) => {
   return unit === "orca-serve.service" && !m.orcaStays;
 };
 
+const unitFileOf = (m: Machine, scope: "system" | "user", unit: string) =>
+  scope === "system"
+    ? path.join(m.etc, "systemd", "system", unit)
+    : path.join(m.home, ".config", "systemd", "user", unit);
+
+const stopGroup = (m: Machine, scope: "system" | "user", unit: string) => {
+  const file = unitFileOf(m, scope, unit);
+  const key = `${scope}:${unit}`;
+
+  if (
+    existsSync(file) &&
+    readFileSync(file, "utf-8").split("\n").includes("KillMode=process")
+  ) {
+    return;
+  }
+
+  const group = new Set(m.cgroups.get(key));
+  m.processes = m.processes.filter((p) => !group.has(p.pid));
+  m.cgroups.delete(key);
+};
+
 const systemctl: Tool = (m, args, _, env) => {
   const user = args[0] === "--user";
   const scope = user ? "user" : "system";
@@ -425,6 +452,10 @@ const systemctl: Tool = (m, args, _, env) => {
     m.units.set(key, { ...state, enabled: true });
 
     return ok();
+  }
+
+  if (verb === "restart" && unit !== undefined) {
+    stopGroup(m, scope, unit);
   }
 
   if (verb === "start" || verb === "restart") {
@@ -949,6 +980,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     latest: "0.2.0",
     git: new Map(),
     units: new Map(),
+    cgroups: new Map(),
     processes: [],
     binaries: new Set(["npm"]),
     calls: [],
