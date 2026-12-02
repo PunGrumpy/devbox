@@ -317,6 +317,7 @@ const sample = (
       rex: null,
       apps: [],
       chosen: null,
+      runs: null,
     })),
   }) satisfies Snapshot;
 

@@ -361,6 +361,7 @@ describe("the machines the page reads", () => {
           rex: null,
           apps: [],
           chosen: null,
+          runs: null,
           tunnel: null,
         },
       ],
@@ -391,6 +392,33 @@ describe("the machines the page reads", () => {
 
     expect(snapshot.machines.map((m) => [m.name, m.chosen])).toEqual([
       ["edge-7", chosen],
+      ["edge-8", null],
+    ]);
+  });
+
+  test("show a machine's runs when its report has them, and null from an older spoke", () => {
+    const runs = [
+      {
+        id: "20261202T100000000Z-a1b2c3",
+        what: "apply",
+        startedAt: "2026-12-02T10:00:00.000Z",
+        endedAt: "2026-12-02T10:02:00Z",
+        status: "failed",
+        tail: ["herdr: install failed"],
+      },
+    ] as const;
+
+    const snapshot = served(
+      memoryKv(),
+      [
+        reported("edge-7", NOW, { ...reportOf("edge-7"), runs }),
+        reported("edge-8"),
+      ],
+      NOW
+    );
+
+    expect(snapshot.machines.map((m) => [m.name, m.runs])).toEqual([
+      ["edge-7", runs],
       ["edge-8", null],
     ]);
   });
