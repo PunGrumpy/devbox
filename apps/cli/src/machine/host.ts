@@ -156,21 +156,7 @@ export class Host extends Context.Service<
       }),
     which: (name) => Effect.sync(() => Bun.which(name) !== null),
     processes: Effect.sync(() =>
-      readdirSync("/proc").flatMap((entry) => {
-        if (!/^\d+$/u.test(entry)) {
-          return [];
-        }
-
-        try {
-          const argv = readFileSync(`/proc/${entry}/cmdline`, "utf-8")
-            .split("\0")
-            .slice(0, -1);
-
-          return [{ pid: Number(entry), argv }];
-        } catch {
-          return [];
-        }
-      })
+      existsSync("/proc") ? fromProc() : procsOf(psList())
     ),
     spawnDetached: (argv, { env, log, exit }) =>
       Effect.sync(() => {
@@ -264,6 +250,51 @@ export class Host extends Context.Service<
     }),
   }));
 }
+
+const fromProc = () =>
+  readdirSync("/proc").flatMap((entry) => {
+    if (!/^\d+$/u.test(entry)) {
+      return [];
+    }
+
+    try {
+      const argv = readFileSync(`/proc/${entry}/cmdline`, "utf-8")
+        .split("\0")
+        .slice(0, -1);
+
+      return [{ pid: Number(entry), argv }];
+    } catch {
+      return [];
+    }
+  });
+
+const psList = () =>
+  Bun.spawnSync(["ps", "-axww", "-o", "pid=,args="]).stdout.toString();
+
+/**
+ * Processes as `ps -o pid=,args=` lists them, where there is no /proc, as on macOS. Its command
+ * lines are split at spaces, so an argument that holds one comes back in pieces.
+ */
+export const procsOf = (listed: string) =>
+  listed.split("\n").flatMap((line) => {
+    const trimmed = line.trimStart();
+    const space = trimmed.indexOf(" ");
+    const pid = Number(trimmed.slice(0, space));
+
+    if (space <= 0 || !Number.isInteger(pid)) {
+      return [];
+    }
+
+    return [
+      {
+        pid,
+        argv: trimmed
+          .slice(space + 1)
+          .split(" ")
+          .filter((arg) => arg !== ""),
+      } satisfies Proc,
+    ];
+  });
 
 const timedOut = (limit: number | undefined, started: number, code: number) =>
   limit !== undefined && code !== 0 && performance.now() - started >= limit;

@@ -85,7 +85,7 @@ const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
     }
 
     const ended = Option.flatMap(exit, Schema.decodeUnknownOption(Ended));
-    const running = alive.some((p) => p.argv.includes(at.exit));
+    const running = alive.some((p) => p.argv.join(" ").includes(at.exit));
 
     const status = Option.match(ended, {
       onNone: () => (running ? "running" : "failed"),
