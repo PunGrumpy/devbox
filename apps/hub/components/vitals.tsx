@@ -1,5 +1,7 @@
+import { MetricPeek } from "@/components/popover";
 import { LEVEL_WORD, vitalsMeters } from "@/lib/machines";
 import type { Level, Vitals } from "@/lib/machines";
+import { vitalReadout } from "@/lib/readout";
 
 const FILL = {
   high: "bg-destructive",
@@ -32,35 +34,33 @@ export const Meters = ({ vitals }: MetersProps) => {
 
   return (
     <div className="mt-4 grid gap-3 @md:grid-cols-3 @md:gap-6">
-      {vitalsMeters(vitals).map(({ fill, label, level, value }) => (
-        <div key={label}>
-          <meter
-            aria-label={label}
-            aria-valuetext={
-              LEVEL_WORD[level] === null
-                ? value
-                : `${value}, ${LEVEL_WORD[level]}`
-            }
-            className="sr-only"
-            max={100}
-            min={0}
-            value={fill}
-          />
-          <div
-            aria-hidden="true"
-            className="flex items-baseline justify-between gap-2 text-xs"
+      {vitalsMeters(vitals).map((meter) => {
+        const { fill, label, level, value } = meter;
+
+        return (
+          <MetricPeek
+            className="block w-full"
+            key={label}
+            readout={vitalReadout(meter, vitals)}
           >
-            <span className="text-muted">{label}</span>
-            <span className="text-soft tabular-nums">{value}</span>
-          </div>
-          <div
-            aria-hidden="true"
-            className="bg-wash mt-1.5 h-1 overflow-hidden rounded-full"
-          >
-            <Fill className="rounded-full" fill={fill} level={level} />
-          </div>
-        </div>
-      ))}
+            <span className="flex items-baseline justify-between gap-2 text-xs">
+              <span className="text-muted">{label}</span>
+              <span className="text-soft decoration-rule tabular-nums underline decoration-dotted underline-offset-4">
+                {value}
+              </span>
+              {LEVEL_WORD[level] === null ? null : (
+                <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
+              )}
+            </span>
+            <span
+              aria-hidden="true"
+              className="bg-wash mt-1.5 block h-1 overflow-hidden rounded-full"
+            >
+              <Fill className="rounded-full" fill={fill} level={level} />
+            </span>
+          </MetricPeek>
+        );
+      })}
     </div>
   );
 };

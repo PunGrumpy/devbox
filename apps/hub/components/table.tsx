@@ -7,13 +7,14 @@ import { AppChips } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
-import { ChartPeek } from "@/components/popover";
+import { ChartPeek, MetricPeek } from "@/components/popover";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { LEVEL_WORD, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, VitalKey } from "@/lib/machines";
+import { vitalReadout } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
 import { hrefOf, router } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -36,12 +37,14 @@ const openMachine = (name: string) => () => {
 const RAISED = "relative z-20 inline-flex items-center";
 
 const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
-  const meter =
-    machine.vitals === null
-      ? undefined
-      : vitalsMeters(machine.vitals).find(({ key }) => key === usage);
+  const { vitals } = machine;
 
-  if (meter === undefined) {
+  const meter =
+    vitals === null
+      ? undefined
+      : vitalsMeters(vitals).find(({ key }) => key === usage);
+
+  if (vitals === null || meter === undefined) {
     return <Unknown />;
   }
 
@@ -49,7 +52,12 @@ const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
   const word = LEVEL_WORD[level];
 
   return (
-    <span className="inline-flex items-center gap-2">
+    <MetricPeek
+      className={`${RAISED} gap-2`}
+      focusable={false}
+      onPress={openMachine(machine.name)}
+      readout={vitalReadout(meter, vitals)}
+    >
       <span className={level === "high" ? "text-destructive" : ""}>
         {percent}
       </span>
@@ -60,7 +68,7 @@ const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
       >
         <Fill className="rounded-sm" fill={fill} level={level} />
       </span>
-    </span>
+    </MetricPeek>
   );
 };
 

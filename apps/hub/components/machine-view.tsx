@@ -28,6 +28,7 @@ import {
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
 import { LatencyPanel, Uptime } from "@/components/pages";
+import { MetricPeek } from "@/components/popover";
 import { SetupSection, useApply } from "@/components/setup";
 import { newestRun, whyNoRuns } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
@@ -40,6 +41,7 @@ import {
   vitalsMeters,
 } from "@/lib/machines";
 import type { Machine, Vitals } from "@/lib/machines";
+import { vitalReadout } from "@/lib/readout";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
@@ -63,15 +65,25 @@ const vitalTiles = (vitals: Vitals | null) => {
     );
   }
 
-  return vitalsMeters(vitals).map(
-    ({ label, level, percent, value }) =>
-      ({
-        label,
-        level,
-        of: value === percent ? undefined : value,
-        value: percent,
-      }) satisfies TileProps
-  );
+  return vitalsMeters(vitals).map((meter) => {
+    const { key, label, level, percent, value } = meter;
+
+    return {
+      label,
+      level,
+      of: value === percent ? undefined : value,
+      value:
+        key === "load" ? (
+          <MetricPeek readout={vitalReadout(meter, vitals)}>
+            <span className="decoration-rule underline decoration-dotted decoration-2 underline-offset-6">
+              {percent}
+            </span>
+          </MetricPeek>
+        ) : (
+          percent
+        ),
+    } satisfies TileProps;
+  });
 };
 
 type Controls = ReturnType<typeof useMachineControls>;

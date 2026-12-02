@@ -2,12 +2,19 @@
 
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import type { CSSProperties, PointerEvent, ReactNode, RefObject } from "react";
+import type {
+  CSSProperties,
+  MouseEvent,
+  PointerEvent,
+  ReactNode,
+  RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { centerOf, placeOf, sampleAt } from "@/lib/popover";
@@ -267,5 +274,71 @@ export const ChartPeek = ({
       {children(shown)}
       {popover}
     </div>
+  );
+};
+
+interface MetricPeekProps {
+  children: ReactNode;
+  className?: string;
+  /** False in a table that keeps one stop for each row, where the reading takes no keyboard stop. */
+  focusable?: boolean;
+  onPress?: () => void;
+  readout: Readout;
+}
+
+/**
+ * A reading that says more on hover, focus or tap. On its own it is a button whose description
+ * holds the readout, so a screen reader hears it without the popover.
+ */
+export const MetricPeek = ({
+  children,
+  className = "",
+  focusable = true,
+  onPress,
+  readout,
+}: MetricPeekProps) => {
+  const described = useId();
+
+  const { handlers, ref, show, shown } = usePeek<HTMLButtonElement>({
+    count: 1,
+    layout: "bars",
+    onPress,
+  });
+
+  const popover =
+    shown === null ? null : (
+      <Popover readout={readout} target={ref} x={1 / 2} />
+    );
+
+  if (!focusable) {
+    return (
+      <span className={className} ref={ref} {...handlers}>
+        {children}
+        {popover}
+      </span>
+    );
+  }
+
+  return (
+    <>
+      <button
+        aria-describedby={described}
+        className={`cursor-default text-left ${className}`}
+        onClick={(event: MouseEvent) => {
+          if (event.detail === 0) {
+            show(0);
+          }
+        }}
+        ref={ref}
+        type="button"
+        {...handlers}
+      >
+        {children}
+        {popover}
+      </button>
+      <span hidden id={described}>
+        {readout.lines.join(", ")}
+      </span>
+    </>
   );
 };
