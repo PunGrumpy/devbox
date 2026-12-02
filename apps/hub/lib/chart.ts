@@ -75,16 +75,3 @@ export const niceMax = (value: number) => {
 
   return round(step * power * 2);
 };
-
-export const rangeOf = (series: readonly Series[]) => {
-  const values = series.flat().filter((value) => value !== null);
-
-  if (values.length === 0) {
-    return null;
-  }
-
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-
-  return { max: max === min ? min + 1 : max, min };
-};

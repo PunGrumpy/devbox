@@ -6,11 +6,13 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { AppChips } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
 import { Badge, Dot } from "@/components/frame";
+import { SeverityMark } from "@/components/mark";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
-import { linePath } from "@/lib/chart";
-import type { rangeOf } from "@/lib/chart";
+import { SEVERITY_LABEL } from "@/lib/attention";
+import type { Severity } from "@/lib/attention";
+import { isSettingUp } from "@/lib/drift";
 import {
   lastSeen,
   LEVEL_WORD,
@@ -23,8 +25,6 @@ import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { COLUMNS, rowAfter, sortRows } from "@/lib/table";
 import type { Row, Sort, SortKey } from "@/lib/table";
-
-type Range = ReturnType<typeof rangeOf>;
 
 const Unknown = () => (
   <>
@@ -64,49 +64,20 @@ const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
   );
 };
 
-const SPARK = { height: 18, width: 72 };
-
-const Spark = ({ range, row }: { range: Range; row: Row }) => {
-  if (row.latency === null || range === null) {
-    return <Unknown />;
-  }
-
-  return (
-    <span className="flex items-center gap-2">
-      <svg
-        aria-hidden="true"
-        className="h-4.5 w-18 overflow-visible"
-        preserveAspectRatio="none"
-        viewBox={`0 -1.5 ${SPARK.width} ${SPARK.height + 3}`}
-      >
-        <path
-          className="stroke-code-property"
-          d={linePath(row.hourly, { ...SPARK, ...range })}
-          fill="none"
-          strokeLinejoin="round"
-          strokeWidth="1.25"
-          vectorEffect="non-scaling-stroke"
-        />
-      </svg>
-      {`${row.latency} ms`}
-    </span>
-  );
-};
-
 const CELLS = {
   apps: ({ row: { machine } }) =>
     appsOf(machine).length === 0 ? <Unknown /> : <AppChips machine={machine} />,
   disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
-  latency: ({ range, row }) => <Spark range={range} row={row} />,
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
   memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
   state: ({ now, row: { machine } }) => {
     const seen = lastSeen(machine, now);
+    const settingUp = machine.state !== "offline" && isSettingUp(machine);
 
     return (
       <span className="flex items-center gap-2">
         <Dot state={machine.state} />
-        {STATE_LABEL[machine.state]}
+        {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
         {seen === null ? null : <span className="text-soft">{seen}</span>}
       </span>
     );
@@ -128,13 +99,12 @@ const CELLS = {
   version: ({ row: { machine } }) => machine.t3?.version ?? <Unknown />,
 } satisfies Record<
   Exclude<SortKey, "name">,
-  (cell: { now: number; range: Range; row: Row }) => ReactNode
+  (cell: { now: number; row: Row }) => ReactNode
 >;
 
 const HIDDEN_BELOW = {
   apps: "max-side:hidden",
   disk: "max-side:hidden",
-  latency: "max-side:hidden",
   load: "max-side:hidden",
   memory: "max-side:hidden",
   name: "",
@@ -162,17 +132,17 @@ const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
 );
 
 interface MachineTableProps {
+  marks: ReadonlyMap<string, Severity>;
   now: number;
   onSort: (key: SortKey) => void;
-  range: Range;
   rows: readonly Row[];
   sort: Sort;
 }
 
 export const MachineTable = ({
+  marks,
   now,
   onSort,
-  range,
   rows,
   sort,
 }: MachineTableProps) => {
@@ -180,6 +150,7 @@ export const MachineTable = ({
   const by = COLUMNS.find(({ key }) => key === sort.key)?.label ?? "";
   const body = useRef<HTMLTableSectionElement>(null);
   const [current, setCurrent] = useState<string | null>(null);
+  const marked = rows.some(({ machine }) => marks.has(machine.name));
 
   const stop = sorted.some(({ machine }) => machine.name === current)
     ? current
@@ -246,6 +217,7 @@ export const MachineTable = ({
         <tbody ref={body}>
           {sorted.map((row) => {
             const { machine } = row;
+            const mark = marks.get(machine.name);
 
             return (
               <tr
@@ -269,9 +241,19 @@ export const MachineTable = ({
                         onKeyDown={moveFrom}
                         tabIndex={machine.name === stop ? 0 : -1}
                       >
+                        {marked ? (
+                          <span className="grid w-2 place-items-center">
+                            {mark === undefined ? null : (
+                              <SeverityMark severity={mark} />
+                            )}
+                          </span>
+                        ) : null}
                         <span className="max-w-36 truncate">
                           {machine.name}
                         </span>
+                        {mark === undefined ? null : (
+                          <span className="sr-only">{`, ${SEVERITY_LABEL[mark].toLowerCase()}`}</span>
+                        )}
                         {machine.here ? <Badge>this machine</Badge> : null}
                         <MissingBadge machine={machine} />
                       </a>
@@ -281,7 +263,7 @@ export const MachineTable = ({
                       className={`tabular-nums ${end ? "text-right" : ""} ${hiddenBelow(key)}`}
                       key={key}
                     >
-                      {CELLS[key]({ now, range, row })}
+                      {CELLS[key]({ now, row })}
                     </td>
                   )
                 )}

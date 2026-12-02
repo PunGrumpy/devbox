@@ -112,39 +112,25 @@ const by = (key: SortKey, direction: Sort["direction"] = "ascending") =>
   order({ direction, key });
 
 describe("tableRows", () => {
-  test("carries each machine's median latency and share of the day online", () => {
+  test("carries each machine's share of the day online", () => {
     expect(
-      rows.map(({ latency, machine: { name }, uptime }) => ({
-        latency,
-        name,
-        uptime,
-      }))
+      rows.map(({ machine: { name }, uptime }) => ({ name, uptime }))
     ).toEqual([
-      { latency: 80, name: "edge-10", uptime: 100 },
-      { latency: 30, name: "edge-9", uptime: 50 },
-      { latency: null, name: "studio", uptime: null },
-      { latency: null, name: "attic", uptime: 0 },
+      { name: "edge-10", uptime: 100 },
+      { name: "edge-9", uptime: 50 },
+      { name: "studio", uptime: null },
+      { name: "attic", uptime: 0 },
     ]);
   });
 });
 
 describe("tableRows by the hour", () => {
-  test("gives each machine 24 hourly medians and 24 hourly states, the newest last", () => {
+  test("gives each machine 24 hourly states, the newest last", () => {
     const [row] = tableRows(
       [machine("edge-1")],
-      history(
-        {
-          "edge-1": [
-            ...Array.from({ length: 60 }, () => 10),
-            ...Array.from({ length: 60 }, () => 90),
-          ],
-        },
-        { "edge-1": `${"1".repeat(60)}0${"1".repeat(59)}` }
-      )
+      history({}, { "edge-1": `${"1".repeat(60)}0${"1".repeat(59)}` })
     );
 
-    expect(row?.hourly).toHaveLength(24);
-    expect(row?.hourly.slice(-3)).toEqual([null, 10, 90]);
     expect(row?.strip).toHaveLength(24);
     expect(row?.strip.slice(-3)).toEqual(["unknown", "online", "offline"]);
   });
@@ -162,8 +148,8 @@ describe("sortRows", () => {
   });
 
   test("puts a machine with no value last in both directions", () => {
-    expect(by("latency")).toEqual(["edge-9", "edge-10", "attic", "studio"]);
-    expect(by("latency", "descending")).toEqual([
+    expect(by("uptime")).toEqual(["attic", "edge-9", "edge-10", "studio"]);
+    expect(by("uptime", "descending")).toEqual([
       "edge-10",
       "edge-9",
       "attic",
@@ -239,11 +225,11 @@ describe("nextSort", () => {
   });
 
   test("the same column again flips its direction", () => {
-    const once = nextSort(DEFAULT_SORT, "latency");
+    const once = nextSort(DEFAULT_SORT, "disk");
 
-    expect(nextSort(once, "latency")).toEqual({
+    expect(nextSort(once, "disk")).toEqual({
       direction: "ascending",
-      key: "latency",
+      key: "disk",
     });
     expect(nextSort(DEFAULT_SORT, "name")).toEqual({
       direction: "descending",

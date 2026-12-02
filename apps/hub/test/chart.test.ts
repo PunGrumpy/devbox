@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { linePath, niceMax, rangeOf, stepPaths } from "@/lib/chart";
+import { linePath, niceMax, stepPaths } from "@/lib/chart";
 
 const scale = { height: 100, max: 10, min: 0, width: 300 };
 
@@ -45,24 +45,5 @@ describe("niceMax", () => {
 
   test("has no top for no latency", () => {
     expect(niceMax(0)).toBe(0);
-  });
-});
-
-describe("rangeOf", () => {
-  test("spans every known value across all series", () => {
-    expect(
-      rangeOf([
-        [40, null, 36],
-        [77, 80],
-      ])
-    ).toEqual({ max: 80, min: 36 });
-  });
-
-  test("has no range when nothing is known", () => {
-    expect(rangeOf([[null], []])).toBeNull();
-  });
-
-  test("a single value still gets a range to draw in", () => {
-    expect(rangeOf([[5, 5]])).toEqual({ max: 6, min: 5 });
   });
 });

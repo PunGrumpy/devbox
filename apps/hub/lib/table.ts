@@ -1,6 +1,4 @@
 import { appsOf } from "@/lib/apps";
-import type { Series } from "@/lib/chart";
-import { latencyBuckets, latencyPercentiles } from "@/lib/latency";
 import { bars, osLabel, uptime } from "@/lib/machines";
 import type {
   BarState,
@@ -13,8 +11,6 @@ import type {
 export type SortDirection = "ascending" | "descending";
 
 export interface Row {
-  hourly: Series;
-  latency: number | null;
   machine: Machine;
   strip: readonly BarState[];
   uptime: number | null;
@@ -111,13 +107,6 @@ export const COLUMNS = [
     order: byNumber(({ machine }) => share(machine.vitals?.disk)),
   },
   {
-    first: "descending",
-    key: "latency",
-    label: "Latency, 24h",
-    end: false,
-    order: byNumber(({ latency }) => latency),
-  },
-  {
     first: "ascending",
     key: "uptime",
     label: "Uptime, 24h",
@@ -171,15 +160,12 @@ const HOURS = 24;
 
 export const tableRows = (
   machines: readonly Machine[],
-  { latency, sampleSeconds, states }: Snapshot["history"]
+  { sampleSeconds, states }: Snapshot["history"]
 ) =>
   machines.map((machine) => {
-    const samples = latency[machine.name] ?? [];
     const line = states[machine.name] ?? "";
 
     return {
-      hourly: latencyBuckets(samples, sampleSeconds, HOURS),
-      latency: latencyPercentiles(samples)?.p50 ?? null,
       strip: bars(line, sampleSeconds, HOURS),
       uptime: uptime(line),
       machine,
