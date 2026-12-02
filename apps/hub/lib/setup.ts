@@ -51,7 +51,13 @@ const reported = (state: SetupState, chosen: Spec | null) => {
     chosen !== null &&
     sameSpec(state.asked, chosen)
   ) {
-    return setupStart(chosen);
+    const unsent =
+      state.edited !== null && !sameSpec(state.edited, state.asked);
+
+    return {
+      ...setupStart(chosen),
+      edited: unsent ? state.edited : null,
+    } satisfies SetupState;
   }
 
   return { ...state, seen: chosen } satisfies SetupState;

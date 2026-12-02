@@ -80,6 +80,24 @@ describe("the Setup section's state", () => {
     expect(settled.message).toBeNull();
   });
 
+  test("a report of what was sent settles the request but keeps ticks changed after sending", () => {
+    const changedSince = after([
+      ADD_HERDR,
+      { type: "sending" },
+      { ok: true, sent: WANTS, text: "taken", type: "answered" },
+      { tick: { id: "go", kind: "tools" }, type: "tick" },
+    ]);
+
+    const settled = setupReducer(changedSince, {
+      chosen: WANTS,
+      type: "reported",
+    });
+
+    expect(ticksOf(settled, WANTS)).toEqual({ ...WANTS, tools: [] });
+    expect(settled.asked).toBeNull();
+    expect(canApply(machine({ chosen: WANTS }), settled)).toBe(true);
+  });
+
   test("a refusal keeps the ticks and says why", () => {
     const refused = after([
       ADD_HERDR,
