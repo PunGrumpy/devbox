@@ -8,7 +8,7 @@ import { MachineCard } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { MachineRows } from "@/components/rows";
 import { MachineTable } from "@/components/table";
-import type { Severity } from "@/lib/attention";
+import type { Item } from "@/lib/attention";
 import type { Cloudflare } from "@/lib/machines";
 import { nextSort, sortRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
@@ -24,7 +24,7 @@ interface MachinesPanelProps {
   filter?: ReactNode;
   hubKey: string | null;
   latest: string | null;
-  marks: ReadonlyMap<string, Severity>;
+  marks: ReadonlyMap<string, Item>;
   now: number;
   onSort: (sort: Sort) => void;
   rows: readonly Row[];

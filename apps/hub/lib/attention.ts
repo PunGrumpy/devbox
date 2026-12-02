@@ -318,15 +318,18 @@ export const byMachine = (items: readonly Item[]) => {
   return [...groups].map(([machine, own]) => ({ items: own, machine }));
 };
 
-/** The most urgent item each machine has, by machine name. */
+/**
+ * The most urgent item each machine has, by machine name: the first it raises at that severity,
+ * which in the order `attention` gives is the newest.
+ */
 export const worstOf = (items: readonly Item[]) => {
-  const worst = new Map<string, Severity>();
+  const worst = new Map<string, Item>();
 
-  for (const { machine, severity } of items) {
-    const seen = worst.get(machine);
+  for (const item of items) {
+    const seen = worst.get(item.machine);
 
-    if (seen === undefined || RANK[severity] < RANK[seen]) {
-      worst.set(machine, severity);
+    if (seen === undefined || RANK[item.severity] < RANK[seen.severity]) {
+      worst.set(item.machine, item);
     }
   }
 

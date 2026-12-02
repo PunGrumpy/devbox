@@ -276,10 +276,10 @@ describe("what needs attention", () => {
       )
     ).toEqual([["warning"], ["urgent"], ["urgent"]]);
     expect(
-      Object.fromEntries(
-        worstOf(of([machine("edge-9", { vitals: vitals(0.1, 10, 97) })]))
-      )
-    ).toEqual({ "edge-9": "urgent" });
+      worstOf(of([machine("edge-9", { vitals: vitals(0.1, 10, 97) })])).get(
+        "edge-9"
+      )?.severity
+    ).toBe("urgent");
   });
 
   test("load past all of the machine's cores is urgent", () => {
@@ -548,11 +548,17 @@ describe("the order of what needs attention", () => {
   });
 
   test("knows the most urgent item of each machine", () => {
-    expect(Object.fromEntries(worstOf(of(fleet)))).toEqual({
-      "edge-21": "info",
-      "edge-7": "urgent",
-      "edge-9": "urgent",
-    });
+    expect(
+      [...worstOf(of(fleet))].map(([name, { kind, severity }]) => [
+        name,
+        severity,
+        kind,
+      ])
+    ).toEqual([
+      ["edge-9", "urgent", "run"],
+      ["edge-7", "urgent", "run"],
+      ["edge-21", "info", "untrusted"],
+    ]);
   });
 });
 

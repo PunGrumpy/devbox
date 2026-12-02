@@ -10,7 +10,7 @@ import { SeverityMark } from "@/components/mark";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
-import type { Severity } from "@/lib/attention";
+import type { Item } from "@/lib/attention";
 import { LEVEL_WORD, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, VitalKey } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -117,7 +117,7 @@ const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
 );
 
 interface MachineTableProps {
-  marks: ReadonlyMap<string, Severity>;
+  marks: ReadonlyMap<string, Item>;
   now: number;
   onSort: (key: SortKey) => void;
   rows: readonly Row[];
@@ -242,7 +242,7 @@ export const MachineTable = ({
                         {marked ? (
                           <span className="grid w-2 place-items-center">
                             {mark === undefined ? null : (
-                              <SeverityMark severity={mark} />
+                              <SeverityMark severity={mark.severity} />
                             )}
                           </span>
                         ) : null}

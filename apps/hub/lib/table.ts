@@ -1,6 +1,6 @@
 import { appsOf } from "@/lib/apps";
-import { SEVERITY_LABEL } from "@/lib/attention";
-import type { Severity } from "@/lib/attention";
+import { LEVEL_SEVERITY, saidOf, SEVERITY_LABEL } from "@/lib/attention";
+import type { Item, Severity } from "@/lib/attention";
 import { isSettingUp, missingCount, missingWords } from "@/lib/drift";
 import {
   bars,
@@ -184,20 +184,25 @@ export const tableRows = (
     } satisfies Row;
   });
 
+const reasonOf = (item: Item) => saidOf(item).sentence.replace(/\.$/u, "");
+
 /**
- * What a link to a machine is called for assistive tech: its name, how much it needs the person,
- * what it chose and lacks, whether it is this machine, then each of `facts`, every part apart.
+ * What a link to a machine is called for assistive tech: its name, how much it needs the person
+ * and why, as its most urgent item says it, what it chose and lacks unless that is the why,
+ * whether it is this machine, then each of `facts`, every part apart.
  */
 export const machineLabel = (
   machine: Machine,
-  mark: Severity | null,
+  item: Item | null,
   facts: readonly string[] = []
 ) => {
-  const missing = missingCount(machine);
+  const missing = item?.kind === "missing" ? 0 : missingCount(machine);
 
   return [
     machine.name,
-    ...(mark === null ? [] : [SEVERITY_LABEL[mark].toLowerCase()]),
+    ...(item === null
+      ? []
+      : [SEVERITY_LABEL[item.severity].toLowerCase(), reasonOf(item)]),
     ...(missing === 0 ? [] : [missingWords(missing)]),
     ...(machine.here ? ["this machine"] : []),
     ...facts,
@@ -205,12 +210,13 @@ export const machineLabel = (
 };
 
 /**
- * One fact on the second line of a machine in the phone list, how worrying it is, and what it
- * says when heard, which can say more than the line has room for.
+ * One fact on the second line of a machine in the phone list, how much it needs the person, or
+ * null for a plain fact, and what it says when heard, which can say more than the line has room
+ * for.
  */
 export interface Fact {
   readonly heard: string;
-  readonly level: Level;
+  readonly severity: Severity | null;
   readonly text: string;
 }
 
@@ -230,7 +236,7 @@ const LEVEL_RANK = { high: 2, ok: 0, warning: 1 } satisfies Record<
 >;
 
 const plain = (text: string, heard = text) =>
-  ({ level: "ok", heard, text }) satisfies Fact;
+  ({ severity: null, heard, text }) satisfies Fact;
 
 const stateFact = (machine: Machine, now: number) => {
   if (machine.state === "offline") {
@@ -261,48 +267,50 @@ const worstReading = ({ state, vitals }: Machine) => {
 
   return {
     heard: `${text}, ${LEVEL_WORD[worst.level]}`,
-    level: worst.level,
+    severity: LEVEL_SEVERITY[worst.level],
     text,
   } satisfies Fact;
 };
 
 /**
  * A machine's two lines in the phone list. The first holds its state, its name, how much it needs
- * the person and how many things it chose and lacks. The second holds its facts, which are its
- * state in words, `Setting up…` while it sets itself up and when an offline machine was last seen,
- * then the T3 Code version that answers, then its most worrying reading when one warns. An
- * offline machine says only that it is offline, since what else the hub knows of it is old.
- * `mark` is the most urgent thing the machine raises, as `worstOf` gives it, and `label` is what
- * its link is called, as `machineLabel` says it.
+ * the person and how many things it chose and lacks. The second says first why it needs the
+ * person, as `item`, its most urgent item, says it, so a mark never stands without its reason
+ * and the reason is the last thing a narrow screen cuts. Then come its state in words,
+ * `Setting up…` while it sets itself up and when an offline machine was last seen, unless its
+ * reason already says it is offline, then the T3 Code version that answers, then its most
+ * worrying reading when one warns. An offline machine says only that it is offline, since what
+ * else the hub knows of it is old. `label` is what its link is called, as `machineLabel` says it.
  */
-export const linesOf = (
-  machine: Machine,
-  mark: Severity | null,
-  now: number
-) => {
+export const linesOf = (machine: Machine, item: Item | null, now: number) => {
   const version = machine.state === "t3" ? (machine.t3?.version ?? null) : null;
   const reading = worstReading(machine);
 
-  const facts = [
-    stateFact(machine, now),
+  const rest = [
+    ...(item?.kind === "offline" ? [] : [stateFact(machine, now)]),
     ...(version === null ? [] : [plain(version, `T3 Code ${version}`)]),
     ...(reading === null ? [] : [reading]),
   ];
 
   const label = machineLabel(
     machine,
-    mark,
-    facts.map(({ heard }) => heard)
+    item,
+    rest.map(({ heard }) => heard)
   );
 
   return {
+    facts: [
+      ...(item === null
+        ? []
+        : [{ ...plain(reasonOf(item)), severity: item.severity }]),
+      ...rest,
+    ],
     here: machine.here,
+    mark: item?.severity ?? null,
     missing: missingCount(machine),
     name: machine.name,
     state: machine.state,
-    facts,
     label,
-    mark,
   } satisfies Lines;
 };
 

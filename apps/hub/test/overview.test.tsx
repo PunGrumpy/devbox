@@ -267,8 +267,8 @@ describe("the Overview", () => {
 
     expect(names).toEqual([
       "edge-7",
-      "edge-9, needs you now, missing one thing it chose",
-      "edge-15, warning",
+      "edge-9, needs you now, Could not change its agents, apps and tools, missing one thing it chose",
+      "edge-15, warning, Offline for 2h",
     ]);
   });
 });

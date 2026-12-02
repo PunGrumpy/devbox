@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { attention, worstOf } from "@/lib/attention";
 import type { Machine, Snapshot } from "@/lib/machines";
 import {
   DEFAULT_SORT,
@@ -268,13 +269,28 @@ const NOW = Date.parse("2026-12-02T10:00:00Z");
 const texts = (lines: ReturnType<typeof linesOf>) =>
   lines.facts.map(({ text }) => text);
 
+const worst = (one: Machine) =>
+  worstOf(
+    attention(
+      {
+        cloudflare: null,
+        enroll: false,
+        generatedAt: "2026-12-02T10:00:00Z",
+        history: history({}, {}),
+        key: null,
+        latest: { t3: "0.9.4" },
+        machines: [one],
+        tailscale: true,
+      },
+      NOW
+    )
+  ).get(one.name) ?? null;
+
+const lined = (one: Machine) => linesOf(one, worst(one), NOW);
+
 describe("linesOf", () => {
   test("a machine with T3 Code says it is ready and which version answers", () => {
-    const lines = linesOf(
-      machine("edge-7", { state: "t3", t3: t3("0.9.4") }),
-      null,
-      NOW
-    );
+    const lines = lined(machine("edge-7", { state: "t3", t3: t3("0.9.4") }));
 
     expect(lines).toMatchObject({
       here: false,
@@ -287,41 +303,63 @@ describe("linesOf", () => {
   });
 
   test("a machine with no spoke says only its state", () => {
-    expect(texts(linesOf(machine("mac-3"), null, NOW))).toEqual(["Online"]);
+    expect(texts(lined(machine("mac-3")))).toEqual(["Online"]);
   });
 
   test("says Setting up… while a machine sets itself up", () => {
-    const lines = linesOf(
-      machine("edge-12", { settingUp: true, state: "t3", t3: t3("0.9.4") }),
-      null,
-      NOW
+    const lines = lined(
+      machine("edge-12", { settingUp: true, state: "t3", t3: t3("0.9.4") })
     );
 
     expect(texts(lines)).toEqual(["Setting up…", "0.9.4"]);
   });
 
-  test("adds the most worrying reading once one warns, with its level", () => {
-    expect(
-      linesOf(machine("edge-1", { vitals: vitals(0.5, 4, 70) }), null, NOW)
-        .facts
-    ).toEqual([{ heard: "Online", level: "ok", text: "Online" }]);
+  test("says first why a machine needs you, as its most urgent item says it, then its state", () => {
+    const lines = lined(
+      machine("edge-9", {
+        state: "t3",
+        t3: t3("0.9.2"),
+        vitals: vitals(0.5, 4, 97),
+      })
+    );
 
-    expect(
-      linesOf(machine("edge-2", { vitals: vitals(0.5, 4, 86) }), null, NOW)
-        .facts
-    ).toEqual([
-      { heard: "Online", level: "ok", text: "Online" },
-      { heard: "disk 86%, warning", level: "warning", text: "disk 86%" },
+    expect(lines.mark).toBe("urgent");
+    expect(lines.facts[0]).toEqual({
+      heard: "Disk is 97% full",
+      severity: "urgent",
+      text: "Disk is 97% full",
+    });
+    expect(texts(lines).slice(1, 3)).toEqual(["T3 Code ready", "0.9.2"]);
+    expect(texts(lined(machine("edge-21", { spoke: "untrusted" })))).toEqual([
+      "Does not trust this hub, so changes from here are off",
+      "Online",
     ]);
-
-    expect(
-      linesOf(machine("edge-3", { vitals: vitals(0.9, 15.5, 86) }), null, NOW)
-        .facts[1]
-    ).toEqual({ heard: "memory 97%, high", level: "high", text: "memory 97%" });
   });
 
-  test("an offline machine says when it was last seen and nothing it said before", () => {
-    const lines = linesOf(
+  test("adds the most worrying reading once one warns, with its level", () => {
+    expect(
+      lined(machine("edge-1", { vitals: vitals(0.5, 4, 70) })).facts
+    ).toEqual([{ heard: "Online", severity: null, text: "Online" }]);
+
+    expect(
+      lined(machine("edge-2", { vitals: vitals(0.5, 4, 86) })).facts.at(-1)
+    ).toEqual({
+      heard: "disk 86%, warning",
+      severity: "warning",
+      text: "disk 86%",
+    });
+
+    expect(
+      lined(machine("edge-3", { vitals: vitals(0.9, 15.5, 86) })).facts.at(-1)
+    ).toEqual({
+      heard: "memory 97%, high",
+      severity: "urgent",
+      text: "memory 97%",
+    });
+  });
+
+  test("an offline machine says once that it is offline, for how long, and nothing it said before", () => {
+    const lines = lined(
       machine("edge-15", {
         state: "offline",
         t3: t3("0.9.1"),
@@ -333,12 +371,10 @@ describe("linesOf", () => {
           os: "linux",
         },
         vitals: vitals(4, 16, 99),
-      }),
-      "warning",
-      NOW
+      })
     );
 
-    expect(texts(lines)).toEqual(["Offline, last seen 2h ago"]);
+    expect(texts(lines)).toEqual(["Offline for 2h"]);
     expect(lines.mark).toBe("warning");
     expect(
       texts(
@@ -357,12 +393,9 @@ describe("linesOf", () => {
       installed: { agents: ["claude"], tools: [] },
     } satisfies Partial<Machine>;
 
-    expect(linesOf(machine("edge-9", drifting), "warning", NOW).missing).toBe(
-      2
-    );
+    expect(lined(machine("edge-9", drifting)).missing).toBe(2);
     expect(
-      linesOf(machine("edge-9", { ...drifting, settingUp: true }), null, NOW)
-        .missing
+      lined(machine("edge-9", { ...drifting, settingUp: true })).missing
     ).toBe(0);
   });
 });
@@ -377,26 +410,40 @@ describe("machineLabel", () => {
     expect(machineLabel(machine("edge-7"), null)).toBe("edge-7");
   });
 
-  test("says each part apart: how much it needs you, what it lacks, that it is this machine, then its facts", () => {
+  test("says each part apart: how much it needs you and why, what it lacks, that it is this machine, then its facts", () => {
+    const edge7 = machine("edge-7", {
+      ...drifting,
+      here: true,
+      vitals: vitals(0.5, 4, 97),
+    });
+
     expect(
-      machineLabel(machine("edge-7", { ...drifting, here: true }), "urgent", [
-        "T3 Code ready",
-        "T3 Code 0.9.4",
-      ])
+      machineLabel(edge7, worst(edge7), ["T3 Code ready", "T3 Code 0.9.4"])
     ).toBe(
-      "edge-7, needs you now, missing one thing it chose, this machine, T3 Code ready, T3 Code 0.9.4"
+      "edge-7, needs you now, Disk is 97% full, missing one thing it chose, this machine, T3 Code ready, T3 Code 0.9.4"
+    );
+  });
+
+  test("says what a machine lacks once, when that is why it needs you", () => {
+    const edge7 = machine("edge-7", drifting);
+
+    expect(machineLabel(edge7, worst(edge7))).toBe(
+      "edge-7, warning, One thing it chose is missing"
     );
   });
 
   test("a phone row is named by its facts as heard, with the version as T3 Code's", () => {
     expect(
-      linesOf(
-        machine("edge-7", { here: true, state: "t3", t3: t3("0.9.4") }),
-        "info",
-        NOW
+      lined(
+        machine("edge-7", {
+          here: true,
+          spoke: "untrusted",
+          state: "t3",
+          t3: t3("0.9.4"),
+        })
       ).label
     ).toBe(
-      "edge-7, for your information, this machine, T3 Code ready, T3 Code 0.9.4"
+      "edge-7, for your information, Does not trust this hub, so changes from here are off, this machine, T3 Code ready, T3 Code 0.9.4"
     );
   });
 });

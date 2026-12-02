@@ -2,29 +2,30 @@ import { Fragment } from "react";
 
 import { Badge, Dot } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
-import type { Severity } from "@/lib/attention";
-import type { Level } from "@/lib/machines";
+import type { Item, Severity } from "@/lib/attention";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { linesOf } from "@/lib/table";
 import type { Fact, Row } from "@/lib/table";
 
 const FACT_CLASS = {
-  high: "text-destructive",
-  ok: "",
+  info: "",
+  urgent: "text-destructive",
   warning: "text-ink",
-} satisfies Record<Level, string>;
+} satisfies Record<Severity, string>;
 
 const Facts = ({ facts }: { facts: readonly Fact[] }) =>
-  facts.map(({ level, text }, index) => (
+  facts.map(({ severity, text }, index) => (
     <Fragment key={text}>
       {index === 0 ? null : " · "}
-      <span className={FACT_CLASS[level]}>{text}</span>
+      <span className={severity === null ? "" : FACT_CLASS[severity]}>
+        {text}
+      </span>
     </Fragment>
   ));
 
 interface MachineRowsProps {
-  marks: ReadonlyMap<string, Severity>;
+  marks: ReadonlyMap<string, Item>;
   now: number;
   rows: readonly Row[];
 }
@@ -32,7 +33,7 @@ interface MachineRowsProps {
 /**
  * The machine list on a phone: one link of two lines for each machine, in the order given. The
  * first line holds its state, name, what it lacks and how much it needs the person, and the second
- * says its state in words and what else matters most.
+ * says why it needs them, its state in words and what else matters most.
  */
 export const MachineRows = ({ marks, now, rows }: MachineRowsProps) => (
   <ul>
