@@ -294,10 +294,15 @@ describe("what needs attention", () => {
     );
   });
 
-  test("warns about load from all of the machine's cores, and not below", () => {
-    expect(of([machine("edge-9", { vitals: vitals(0.99, 10, 10) })])).toEqual(
+  test("raises load only when the percent it shows is past all of the machine's cores", () => {
+    expect(of([machine("edge-9", { vitals: vitals(0.995, 10, 10) })])).toEqual(
       []
     );
+    expect(of([machine("edge-9", { vitals: vitals(1, 10, 10) })])).toEqual([]);
+    expect(
+      sentences([machine("edge-9", { vitals: vitals(1.01, 10, 10) })])[0]
+        ?.sentence
+    ).toBe("Load is 101%, more than its cores keep up with");
     expect(
       sentences([machine("edge-9", { vitals: vitals(3.6, 10, 10) })])
     ).toEqual([

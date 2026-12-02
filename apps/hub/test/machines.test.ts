@@ -621,9 +621,10 @@ describe("vitalsMeters", () => {
     expect(usageLevels(94.5, 95)).toEqual(["high", "high"]);
   });
 
-  test("calls load high from all of the machine's cores, and warns from 80%", () => {
-    expect([0.79, 0.8, 0.99, 1].map(loadLevel)).toEqual([
+  test("calls load high only past all of the machine's cores, and warns from 80%", () => {
+    expect([0.79, 0.8, 0.995, 1, 1.01].map(loadLevel)).toEqual([
       "ok",
+      "warning",
       "warning",
       "warning",
       "high",

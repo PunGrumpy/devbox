@@ -450,7 +450,7 @@ export type Level = "ok" | "warning" | "high";
 /**
  * The page's one rule for a reading, by the percent it shows: 80% and above warns, and 95% and
  * above is high. Load is the one-minute load average for each core, so 100% is all the machine's
- * cores and load is high from there.
+ * cores and load is high only past that.
  */
 export const levelOf = (key: VitalKey, percent: number) => {
   let level: Level = "ok";
@@ -459,7 +459,7 @@ export const levelOf = (key: VitalKey, percent: number) => {
     level = "warning";
   }
 
-  if (percent >= (key === "load" ? PERCENT : HIGH_PERCENT)) {
+  if (key === "load" ? percent > PERCENT : percent >= HIGH_PERCENT) {
     level = "high";
   }
 
