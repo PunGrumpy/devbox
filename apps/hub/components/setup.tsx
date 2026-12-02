@@ -29,14 +29,10 @@ interface SetupSectionProps {
 
 /** What a machine has, and a form that asks it to set itself up with something else. */
 export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
-  const [state, dispatch] = useReducer(
-    setupReducer,
-    machine.chosen,
-    setupStart
-  );
+  const [state, dispatch] = useReducer(setupReducer, machine, setupStart);
 
-  if (isNewReport(state, machine.chosen)) {
-    dispatch({ chosen: machine.chosen, type: "reported" });
+  if (isNewReport(state, machine)) {
+    dispatch({ chosen: machine.chosen, runs: machine.runs, type: "reported" });
   }
 
   const ticks = ticksOf(state, machine.chosen);
@@ -98,7 +94,7 @@ export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
           disabled={!canApply(machine, state)}
           type="submit"
         >
-          {state.sending
+          {state.request.phase === "sending"
             ? HUB_ACTIONS.apply.busyLabel
             : HUB_ACTIONS.apply.label}
         </button>

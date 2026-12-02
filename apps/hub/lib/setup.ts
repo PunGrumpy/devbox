@@ -3,17 +3,41 @@ import type { Machine, Run } from "@/lib/machines";
 import { sameSpec, templateSpec, toggled } from "@/lib/recipe";
 import type { Spec, Template, Tick } from "@/lib/recipe";
 
+/**
+ * One Apply, from the click until the machine's run of it ends. `after` is the newest run id the
+ * machine had reported at the click, or null when it had reported none. Ids sort by when a run
+ * started, so this Apply's run is the oldest apply run with a greater id, or with no `after` the
+ * oldest apply run reported. A run seen before the click never has a greater id, even when a
+ * report leaves it out and the next one shows it again.
+ *
+ * The run decides how a request ends: an ok, or a status this page does not know, ends it, and
+ * ticks changed after sending stay. A machine reports its new agents, apps and tools at the start
+ * of the run, so they end a request only from a machine too old to report runs.
+ */
+export type Request =
+  | { readonly phase: "idle" }
+  | { readonly phase: "sending"; readonly after: string | null }
+  | {
+      readonly phase: "sent";
+      readonly spec: Spec;
+      readonly after: string | null;
+    }
+  | { readonly phase: "running"; readonly spec: Spec; readonly run: string }
+  | { readonly phase: "failed"; readonly spec: Spec };
+
+interface Report {
+  readonly chosen: Spec | null;
+  readonly runs: readonly Run[] | null;
+}
+
 export interface SetupState {
-  /** What the hub last took for this machine, until the machine reports it has it. */
-  readonly asked: Spec | null;
-  /** The ids of the runs the machine had reported when Apply was pressed, so a newer one is its run. */
-  readonly before: readonly string[] | null;
+  readonly request: Request;
   /** The ticks on the page, or null while they follow what the machine reports. */
   readonly edited: Spec | null;
+  /** The hub's answer to the last Apply. */
   readonly message: { readonly ok: boolean; readonly text: string } | null;
-  readonly sending: boolean;
   /** What the machine reported last, so a new report is noticed once. */
-  readonly seen: Spec | null;
+  readonly seen: Report;
 }
 
 export type SetupEvent =
@@ -26,16 +50,16 @@ export type SetupEvent =
       readonly sent: Spec;
       readonly text: string;
     }
-  | { readonly type: "reported"; readonly chosen: Spec | null };
+  | ({ readonly type: "reported" } & Report);
 
-export const setupStart = (chosen: Spec | null) =>
+const IDLE = { phase: "idle" } satisfies Request;
+
+export const setupStart = ({ chosen, runs }: Report) =>
   ({
-    asked: null,
-    before: null,
     edited: null,
     message: null,
-    sending: false,
-    seen: chosen,
+    request: IDLE,
+    seen: { chosen, runs },
   }) satisfies SetupState;
 
 /** The ticks the page shows: the user's own, or what the machine has. */
@@ -45,26 +69,79 @@ export const ticksOf = (state: SetupState, chosen: Spec | null) =>
 const sameOrBothNull = (a: Spec | null, b: Spec | null) =>
   a === null || b === null ? a === b : sameSpec(a, b);
 
+const runsKey = (runs: readonly Run[] | null) =>
+  runs?.map(({ id, status }) => `${id} ${status}`).join("\n") ?? null;
+
 /** Whether a report differs from the last one the section saw. */
-export const isNewReport = (state: SetupState, chosen: Spec | null) =>
-  !sameOrBothNull(state.seen, chosen);
+export const isNewReport = (state: SetupState, report: Report) =>
+  !sameOrBothNull(state.seen.chosen, report.chosen) ||
+  runsKey(state.seen.runs) !== runsKey(report.runs);
 
-const reported = (state: SetupState, chosen: Spec | null) => {
-  if (
-    state.asked !== null &&
-    chosen !== null &&
-    sameSpec(state.asked, chosen)
-  ) {
-    const unsent =
-      state.edited !== null && !sameSpec(state.edited, state.asked);
+const newestId = (runs: readonly Run[] | null) =>
+  runs
+    ?.map(({ id }) => id)
+    .toSorted()
+    .at(-1) ?? null;
 
+const ownRun = (after: string | null, runs: readonly Run[]) => {
+  const [first] = runs
+    .flatMap(({ id, what }) =>
+      what === "apply" && (after === null || id > after) ? [id] : []
+    )
+    .toSorted();
+
+  return runs.find(({ id }) => id === first);
+};
+
+const settled = (state: SetupState, spec: Spec) =>
+  ({
+    ...state,
+    edited:
+      state.edited !== null && !sameSpec(state.edited, spec)
+        ? state.edited
+        : null,
+    message: null,
+    request: IDLE,
+  }) satisfies SetupState;
+
+const followed = (state: SetupState) => {
+  const { request, seen } = state;
+
+  if (request.phase !== "sent" && request.phase !== "running") {
+    return state;
+  }
+
+  if (seen.runs === null) {
+    return seen.chosen !== null && sameSpec(seen.chosen, request.spec)
+      ? settled(state, request.spec)
+      : state;
+  }
+
+  const run =
+    request.phase === "running"
+      ? seen.runs.find(({ id }) => id === request.run)
+      : ownRun(request.after, seen.runs);
+
+  if (run === undefined) {
+    return state;
+  }
+
+  if (run.status === "running") {
     return {
-      ...setupStart(chosen),
-      edited: unsent ? state.edited : null,
+      ...state,
+      request: { phase: "running", run: run.id, spec: request.spec },
     } satisfies SetupState;
   }
 
-  return { ...state, seen: chosen } satisfies SetupState;
+  if (run.status === "failed") {
+    return {
+      ...state,
+      edited: state.edited ?? request.spec,
+      request: { phase: "failed", spec: request.spec },
+    } satisfies SetupState;
+  }
+
+  return settled(state, request.spec);
 };
 
 export const setupReducer: (
@@ -73,7 +150,7 @@ export const setupReducer: (
 ) => SetupState = (state, event) => {
   switch (event.type) {
     case "tick": {
-      const ticks = state.edited ?? state.seen;
+      const ticks = state.edited ?? state.seen.chosen;
 
       return ticks === null
         ? state
@@ -89,23 +166,27 @@ export const setupReducer: (
     case "sending": {
       return {
         ...state,
-        before: event.runs?.map(({ id }) => id) ?? null,
         message: null,
-        sending: true,
+        request: { after: newestId(event.runs), phase: "sending" },
       };
     }
 
     case "answered": {
-      return {
+      const after =
+        state.request.phase === "sending" ? state.request.after : null;
+
+      return followed({
         ...state,
-        asked: event.ok ? event.sent : state.asked,
         message: { ok: event.ok, text: event.text },
-        sending: false,
-      };
+        request: event.ok ? { after, phase: "sent", spec: event.sent } : IDLE,
+      });
     }
 
     case "reported": {
-      return reported(state, event.chosen);
+      return followed({
+        ...state,
+        seen: { chosen: event.chosen, runs: event.runs },
+      });
     }
 
     default: {
@@ -114,64 +195,74 @@ export const setupReducer: (
   }
 };
 
-/** The newest apply run the machine started after Apply was pressed, once its report shows one. */
-export const applyRun = (state: SetupState, runs: readonly Run[] | null) => {
-  if (state.asked === null || state.before === null || runs === null) {
-    return null;
-  }
-
-  const before = new Set(state.before);
-
-  return (
-    runs.find(({ id, what }) => what === "apply" && !before.has(id)) ?? null
-  );
-};
-
-const pending = (state: SetupState, runs: readonly Run[] | null) =>
-  applyRun(state, runs)?.status === "failed" ? null : state.asked;
-
-const asksForMore = (ticks: Spec, machine: Machine, state: SetupState) => {
-  const asked = pending(state, machine.runs);
-
-  return (
-    machine.chosen !== null &&
-    !sameSpec(ticks, machine.chosen) &&
-    (asked === null || !sameSpec(ticks, asked))
-  );
-};
-
 /** The line under Apply: what is being sent, how the machine's run of it goes, or the hub's answer. */
-export const setupStatus = (machine: Machine, state: SetupState) => {
-  if (state.sending) {
-    return { ok: true, text: HUB_ACTIONS.apply.sending(machine.name) };
+export const setupStatus = (
+  machine: Machine,
+  { message, request }: SetupState
+) => {
+  switch (request.phase) {
+    case "sending": {
+      return { ok: true, text: HUB_ACTIONS.apply.sending(machine.name) };
+    }
+
+    case "running": {
+      return { ok: true, text: `${machine.name} is setting itself up.` };
+    }
+
+    case "failed": {
+      return {
+        ok: false,
+        text: `${machine.name} could not set itself up. What it printed last is under Activity, and Apply sends the same change again.`,
+      };
+    }
+
+    case "idle":
+    case "sent": {
+      return message;
+    }
+
+    default: {
+      return request satisfies never;
+    }
   }
-
-  const status = applyRun(state, machine.runs)?.status;
-
-  if (status === "running") {
-    return { ok: true, text: `${machine.name} is setting itself up.` };
-  }
-
-  if (status === "failed") {
-    return {
-      ok: false,
-      text: `${machine.name} could not set itself up. What it printed last is under Activity.`,
-    };
-  }
-
-  return state.message;
 };
 
 /**
  * Whether Apply can send: the machine trusts this hub, reports what it has, and the ticks ask
- * for something it neither has nor was already asked for.
+ * for something it neither has nor is setting itself up with. After a failed run, the same ticks
+ * can go again, even though the machine already reports them.
  */
 export const canApply = (machine: Machine, state: SetupState) => {
   const ticks = ticksOf(state, machine.chosen);
+  const { request } = state;
 
-  if (machine.spoke !== "trusted" || ticks === null || state.sending) {
+  if (
+    machine.spoke !== "trusted" ||
+    machine.chosen === null ||
+    ticks === null ||
+    request.phase === "sending"
+  ) {
     return false;
   }
 
-  return asksForMore(ticks, machine, state);
+  const more = !sameSpec(ticks, machine.chosen);
+
+  switch (request.phase) {
+    case "failed": {
+      return more || sameSpec(ticks, request.spec);
+    }
+
+    case "sent":
+    case "running": {
+      return more && !sameSpec(ticks, request.spec);
+    }
+
+    case "idle": {
+      return more;
+    }
+
+    default: {
+      return request satisfies never;
+    }
+  }
 };
