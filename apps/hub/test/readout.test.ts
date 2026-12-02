@@ -50,7 +50,7 @@ const repeat = <T>(count: number, value: T) =>
   Array.from({ length: count }, () => value);
 
 describe("stateReadouts", () => {
-  test("gives every bar the half hour it covers, on the person's clock, ending at the newest sample", () => {
+  test("gives every bar the half hour it covers, on the person's clock, ending when the hub took the snapshot, the chart's now", () => {
     const readouts = stateReadouts(snapshotOf({ "edge-7": "2" }), "edge-7");
 
     expect(readouts).toHaveLength(BAR_COUNT);
