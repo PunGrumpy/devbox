@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { FleetActivity } from "@/components/activity";
+import { Activity, FleetActivity, RunTail } from "@/components/activity";
 import { openTails, runKey } from "@/lib/activity";
 import type { ActivityFilter } from "@/lib/activity";
 import type { Machine, Run } from "@/lib/machines";
@@ -273,6 +274,29 @@ describe("the Activity page", () => {
     expect(html).toContain(
       '<option value="" selected="">All machines</option>'
     );
+  });
+
+  test("opening a run's last lines keeps them open on both pages through the next poll, and closing them keeps them closed", () => {
+    const going = fleet[0]?.runs?.[0] ?? run("r3");
+
+    const details: ReactElement<{
+      onToggle: (event: { currentTarget: { open: boolean } }) => void;
+    }> = RunTail({ machine: "edge-7", open: false, run: going });
+
+    const shown = () => [
+      rowOf(page(fleet), "installing uv"),
+      renderToStaticMarkup(<Activity name="edge-7" now={NOW} runs={[going]} />),
+    ];
+
+    expect(shown().map((html) => OPEN.test(html))).toEqual([false, false]);
+
+    details.props.onToggle({ currentTarget: { open: true } });
+
+    expect(shown().map((html) => OPEN.test(html))).toEqual([true, true]);
+
+    details.props.onToggle({ currentTarget: { open: false } });
+
+    expect(shown().map((html) => OPEN.test(html))).toEqual([false, false]);
   });
 
   test("an open log tail stays open when the next poll brings new runs and new lines", () => {

@@ -32,33 +32,40 @@ const Status = ({ run }: { run: Run }) => (
   </span>
 );
 
-const Tail = ({ machine, run }: { machine: string; run: Run }) => {
-  const open = useSyncExternalStore(
+const useOpenTails = () =>
+  useSyncExternalStore(
     openTails.subscribe,
     openTails.getOpen,
     openTails.getOpen
   );
 
-  const key = runKey(machine, run);
+interface RunTailProps {
+  machine: string;
+  open: boolean;
+  run: Run;
+}
 
-  return (
-    <details
-      className="mt-2"
-      onToggle={(event) => {
-        openTails.setOpen(key, event.currentTarget.open);
-      }}
-      open={open.has(key)}
-    >
-      <summary className="text-nav text-soft hover:text-ink w-fit cursor-pointer">
-        {run.tail.length === 1 ? "Last line" : `Last ${run.tail.length} lines`}{" "}
-        it printed
-      </summary>
-      <pre className="bg-wash rounded-panel text-soft mt-2 overflow-x-auto px-3 py-2 font-mono text-[0.8125em] leading-normal wrap-anywhere whitespace-pre-wrap">
-        {run.tail.join("\n")}
-      </pre>
-    </details>
-  );
-};
+/**
+ * The last lines a run printed, folded under a summary. Opening or closing it is kept in
+ * `openTails`, so it stays as the person left it through the next poll and between pages.
+ */
+export const RunTail = ({ machine, open, run }: RunTailProps) => (
+  <details
+    className="mt-2"
+    onToggle={(event) => {
+      openTails.setOpen(runKey(machine, run), event.currentTarget.open);
+    }}
+    open={open}
+  >
+    <summary className="text-nav text-soft hover:text-ink w-fit cursor-pointer">
+      {run.tail.length === 1 ? "Last line" : `Last ${run.tail.length} lines`} it
+      printed
+    </summary>
+    <pre className="bg-wash rounded-panel text-soft mt-2 overflow-x-auto px-3 py-2 font-mono text-[0.8125em] leading-normal wrap-anywhere whitespace-pre-wrap">
+      {run.tail.join("\n")}
+    </pre>
+  </details>
+);
 
 interface ActivityProps {
   name: string;
@@ -67,33 +74,43 @@ interface ActivityProps {
 }
 
 /** The runs of devbox up a hub asked the machine for, newest first, each with its last lines. */
-export const Activity = ({ name, now, runs }: ActivityProps) => (
-  <section className={`${PANEL} p-4`} id="activity">
-    {runs.length === 0 ? (
-      <p className="text-nav text-soft max-w-(--measure)">
-        {`Nothing yet. When this hub updates, publishes or changes ${name}, each run shows here.`}
-      </p>
-    ) : (
-      <ol className="flex flex-col">
-        {runs.map((run) => (
-          <li
-            className="border-rule-half border-t py-3 first:border-t-0 first:pt-0 last:pb-0"
-            key={run.id}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-x-3">
-              <span className="min-w-0 truncate">{runTitle(run)}</span>
-              <Status run={run} />
-            </div>
-            <div className="text-nav text-muted mt-0.5">
-              {runWhen(run, now)}
-            </div>
-            {run.tail.length === 0 ? null : <Tail machine={name} run={run} />}
-          </li>
-        ))}
-      </ol>
-    )}
-  </section>
-);
+export const Activity = ({ name, now, runs }: ActivityProps) => {
+  const open = useOpenTails();
+
+  return (
+    <section className={`${PANEL} p-4`} id="activity">
+      {runs.length === 0 ? (
+        <p className="text-nav text-soft max-w-(--measure)">
+          {`Nothing yet. When this hub updates, publishes or changes ${name}, each run shows here.`}
+        </p>
+      ) : (
+        <ol className="flex flex-col">
+          {runs.map((run) => (
+            <li
+              className="border-rule-half border-t py-3 first:border-t-0 first:pt-0 last:pb-0"
+              key={run.id}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <span className="min-w-0 truncate">{runTitle(run)}</span>
+                <Status run={run} />
+              </div>
+              <div className="text-nav text-muted mt-0.5">
+                {runWhen(run, now)}
+              </div>
+              {run.tail.length === 0 ? null : (
+                <RunTail
+                  machine={name}
+                  open={open.has(runKey(name, run))}
+                  run={run}
+                />
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+};
 
 const FILTER_LABEL = {
   all: "All",
@@ -189,7 +206,12 @@ const Started = ({ at, now, running }: StartedProps) => {
   );
 };
 
-const FleetRow = ({ machine, now, run }: FleetRun & { now: number }) => {
+interface FleetRowProps extends FleetRun {
+  now: number;
+  open: boolean;
+}
+
+const FleetRow = ({ machine, now, open, run }: FleetRowProps) => {
   const length = runLength(run, now);
   const running = run.status === "running" ? length : null;
   const last = run.status === "failed" ? run.tail.at(-1) : undefined;
@@ -217,7 +239,9 @@ const FleetRow = ({ machine, now, run }: FleetRun & { now: number }) => {
           {last}
         </p>
       )}
-      {run.tail.length === 0 ? null : <Tail machine={machine} run={run} />}
+      {run.tail.length === 0 ? null : (
+        <RunTail machine={machine} open={open} run={run} />
+      )}
     </li>
   );
 };
@@ -248,6 +272,7 @@ export const FleetActivity = ({
   now,
 }: FleetActivityProps) => {
   const id = useId();
+  const open = useOpenTails();
   const view = fleetActivity({ machines }, filter);
   const days = runDays(view.runs, now);
   const filtered = view.machine !== null || filter.status !== "all";
@@ -306,6 +331,7 @@ export const FleetActivity = ({
                     key={runKey(each.machine, each.run)}
                     machine={each.machine}
                     now={now}
+                    open={open.has(runKey(each.machine, each.run))}
                     run={each.run}
                   />
                 ))}
