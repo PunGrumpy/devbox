@@ -361,6 +361,11 @@ const somethingInstalled = async (home: string) => {
     path.join(home, ".local", "share", "mise", "installs", "go", "1.27.4"),
     { recursive: true }
   );
+  await mkdir(path.join(home, ".config", "mise"), { recursive: true });
+  await writeFile(
+    path.join(home, ".config", "mise", "config.toml"),
+    '[tools]\ngo = "1.27.4"\n'
+  );
 };
 
 const checkFrame = (reported: Awaited<ReturnType<typeof untilReported>>) => {
