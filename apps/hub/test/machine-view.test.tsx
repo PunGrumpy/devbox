@@ -1,0 +1,327 @@
+import { describe, expect, test } from "bun:test";
+
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { MachineView } from "@/components/machine-view";
+import { attention } from "@/lib/attention";
+import { latencyBands } from "@/lib/latency";
+import type { Cloudflare, Machine, Run, Snapshot } from "@/lib/machines";
+import type { MachineTab } from "@/lib/route";
+
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+const LATEST = "0.9.4";
+
+const t3 = (over: Partial<NonNullable<Machine["t3"]>> = {}) => ({
+  environmentId: "env-1",
+  label: "T3 Code",
+  latencyMs: 40,
+  link: null,
+  url: "https://edge-7.tail1234.ts.net:3773",
+  version: LATEST,
+  ...over,
+});
+
+const tailscale = (lastSeen: string | null = null) => ({
+  dns: "edge-7.tail1234.ts.net",
+  ip: "tailscale-ip-21",
+  online: lastSeen === null,
+  os: "linux",
+  lastSeen,
+});
+
+const machine = (over: Partial<Machine> = {}) =>
+  ({
+    apps: [],
+    chosen: { agents: ["claude"], apps: [], tools: ["node"] },
+    here: false,
+    installed: { agents: ["claude"], tools: ["node"] },
+    kind: "vm",
+    name: "edge-7",
+    rex: null,
+    runs: [],
+    spoke: "trusted",
+    state: "t3",
+    t3: t3(),
+    tailscale: tailscale(),
+    tunnel: null,
+    vitals: null,
+    ...over,
+  }) satisfies Machine;
+
+const run = (over: Partial<Run> = {}) =>
+  ({
+    endedAt: "2026-12-02T09:48:00Z",
+    id: "20261202T094600000Z-aaa",
+    startedAt: "2026-12-02T09:46:00Z",
+    status: "ok",
+    tail: [],
+    what: "apply",
+    ...over,
+  }) satisfies Run;
+
+const snapshot = (m: Machine) =>
+  ({
+    cloudflare: null,
+    enroll: false,
+    generatedAt: "2026-12-02T10:00:00Z",
+    history: {
+      latency: {},
+      sampleSeconds: 60,
+      startedAt: "2026-12-01T10:00:00Z",
+      states: {},
+    },
+    key: "hub-key-1",
+    latest: { t3: LATEST },
+    machines: [m],
+    tailscale: true,
+  }) satisfies Snapshot;
+
+const view = (
+  m: Machine,
+  tab: MachineTab = "overview",
+  cloudflare: Cloudflare | null = null
+) =>
+  renderToStaticMarkup(
+    <MachineView
+      bands={latencyBands([], 60)}
+      bars={[]}
+      cloudflare={cloudflare}
+      day=""
+      hubKey="hub-key-1"
+      items={attention(snapshot(m), NOW)}
+      latency={{
+        buckets: [],
+        generatedAt: "2026-12-02T10:00:00Z",
+        percentiles: null,
+      }}
+      latest={LATEST}
+      machine={m}
+      now={NOW}
+      tab={tab}
+      uptime={null}
+    />
+  );
+
+const textOf = (html: string) =>
+  html
+    .split(/[<>]/u)
+    .filter((_, i) => i % 2 === 0)
+    .join("");
+
+const headerOf = (html: string) =>
+  html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+
+const elementsOf = (html: string, selector: string) => {
+  const found: { attributes: Map<string, string>; text: string }[] = [];
+
+  new HTMLRewriter()
+    .on(selector, {
+      element: (element) => {
+        found.push({ attributes: new Map(element.attributes), text: "" });
+      },
+      text: ({ text }) => {
+        const last = found.at(-1);
+
+        if (last !== undefined) {
+          last.text += text;
+        }
+      },
+    })
+    .transform(html);
+
+  return found;
+};
+
+const attributesOf = (html: string, role: string) =>
+  elementsOf(html, `[role="${role}"]`).map(({ attributes }) => attributes);
+
+const buttonsOf = (html: string) =>
+  elementsOf(headerOf(html), "button, a").flatMap(({ attributes, text }) =>
+    attributes.get("aria-label")?.startsWith("Copy") === true ? [] : [text]
+  );
+
+const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
+
+describe("a machine's header", () => {
+  test("names the machine and says what state it is really in", () => {
+    const cases = [
+      [machine(), "T3 Code ready"],
+      [machine({ state: "online", t3: null }), "Online"],
+      [
+        machine({
+          state: "offline",
+          tailscale: tailscale("2026-12-02T08:00:00Z"),
+        }),
+        "Offline2h ago",
+      ],
+      [machine({ runs: [run({ status: "running" })] }), "Setting up…"],
+      [machine({ settingUp: true }), "Setting up…"],
+    ] as const;
+
+    for (const [m, words] of cases) {
+      const header = textOf(headerOf(view(m)));
+
+      expect(header).toStartWith(`edge-7${words}`);
+    }
+  });
+
+  test("gives the address to copy, and the public one once published", () => {
+    const html = view(
+      machine({ tunnel: { url: "https://t3-edge-7.example.com" } }),
+      "overview",
+      CLOUDFLARE
+    );
+
+    const header = textOf(headerOf(html));
+
+    expect(header).toContain("edge-7.tail1234.ts.net at tailscale-ip-21.");
+    expect(header).toContain("Public at https://t3-edge-7.example.com.");
+  });
+
+  test("shows each action only when it can run, as the machine page did", () => {
+    expect(buttonsOf(view(machine()))).toEqual([
+      "Pair this device",
+      "Open T3 Code",
+    ]);
+    expect(
+      buttonsOf(
+        view(machine({ t3: t3({ version: "0.9.2" }) }), "overview", CLOUDFLARE)
+      )
+    ).toEqual(["Update", "Pair this device", "Publish", "Open T3 Code"]);
+    expect(
+      buttonsOf(
+        view(
+          machine({ tunnel: { url: "https://t3-edge-7.example.com" } }),
+          "overview",
+          CLOUDFLARE
+        )
+      )
+    ).toContain("Unpublish");
+    expect(
+      buttonsOf(
+        view(machine({ spoke: "untrusted", t3: t3({ version: "0.9.2" }) }))
+      )
+    ).toEqual(["Open T3 Code"]);
+    expect(
+      buttonsOf(
+        view(
+          machine({
+            state: "offline",
+            t3: null,
+            tailscale: tailscale("2026-12-02T08:00:00Z"),
+          })
+        )
+      )
+    ).toEqual([]);
+  });
+});
+
+describe("a machine's tabs", () => {
+  test("are a tab list with the chosen tab alone in the Tab order", () => {
+    for (const tab of ["overview", "setup", "activity"] as const) {
+      const tabs = attributesOf(view(machine(), tab), "tab");
+
+      expect(tabs.map((attrs) => attrs.get("href"))).toEqual([
+        "#/machines/edge-7",
+        "#/machines/edge-7/setup",
+        "#/machines/edge-7/activity",
+      ]);
+      expect(
+        tabs.map((attrs) => [
+          attrs.get("data-tab"),
+          attrs.get("aria-selected"),
+          attrs.get("tabindex"),
+        ])
+      ).toEqual(
+        (["overview", "setup", "activity"] as const).map((key) =>
+          key === tab ? [key, "true", "0"] : [key, "false", "-1"]
+        )
+      );
+    }
+  });
+
+  test("label each panel by its tab, and show only the chosen one", () => {
+    const html = view(machine(), "setup");
+    const tabs = attributesOf(html, "tab");
+    const panels = attributesOf(html, "tabpanel");
+
+    expect(panels).toHaveLength(3);
+
+    for (const [at, panel] of panels.entries()) {
+      expect(panel.get("aria-labelledby")).toBe(tabs[at]?.get("id") ?? "");
+      expect(tabs[at]?.get("aria-controls")).toBe(panel.get("id") ?? "");
+      expect(panel.has("hidden")).toBe(at !== 1);
+    }
+  });
+
+  test("keep Setup in the page while another tab shows, so its ticks are there on the way back", () => {
+    for (const tab of ["overview", "activity"] as const) {
+      const html = view(machine(), tab);
+      const [tag = ""] = /<section [^>]*-setup-panel"[^>]*>/u.exec(html) ?? [];
+
+      const [own = ""] = html
+        .slice(html.indexOf(tag) + tag.length)
+        .split('role="tabpanel"');
+
+      expect(tag).toContain('hidden=""');
+      expect(own).toContain("<form");
+      expect(own).toMatch(/aria-pressed="true"[^>]*><span[^>]*>Claude Code/u);
+    }
+  });
+
+  test("Setup says how many things the machine chose and lacks", () => {
+    const tabs = textOf(
+      view(machine({ installed: { agents: [], tools: [] } }))
+    );
+
+    expect(tabs).toContain("Setup2 missing");
+  });
+
+  test("Activity says when the last run failed", () => {
+    const html = view(machine({ runs: [run({ status: "failed" })] }));
+
+    expect(textOf(html)).toContain("Activity, the last run failed");
+  });
+
+  test("Activity says what it cannot show for a machine with no runs to report", () => {
+    expect(
+      textOf(view(machine({ runs: null, spoke: null }), "activity"))
+    ).toContain("edge-7&#x27;s runs show here once it runs the devbox spoke.");
+  });
+});
+
+describe("a machine's Overview", () => {
+  test("starts with what needs you on this machine, then its numbers, charts and apps", () => {
+    const text = textOf(
+      view(
+        machine({
+          runs: [run({ status: "failed", tail: ["error: no space left"] })],
+        })
+      )
+    );
+
+    const at = (part: string) => text.indexOf(part);
+
+    expect(at("Needs attention")).toBeGreaterThan(-1);
+    expect(at("Needs attention")).toBeLessThan(at("Latency, p50"));
+    expect(at("Latency, p50")).toBeLessThan(at("Latency to T3 Code"));
+    expect(at("Latency to T3 Code")).toBeLessThan(at("Apps"));
+    expect(text).toContain("T3 Code 0.9.4 answered in 40 ms");
+  });
+
+  test("has no Needs attention when nothing needs you", () => {
+    expect(textOf(view(machine()))).not.toContain("Needs attention");
+  });
+
+  test("leads nowhere it already is", () => {
+    const html = view(
+      machine({
+        state: "offline",
+        tailscale: tailscale("2026-12-02T08:00:00Z"),
+      })
+    );
+
+    expect(textOf(html)).toContain("Offline for 2h");
+    expect(html).not.toContain("View machine");
+  });
+});

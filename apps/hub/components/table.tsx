@@ -5,21 +5,14 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 import { AppChips } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
-import { Badge, Dot } from "@/components/frame";
+import { Badge, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
 import { SEVERITY_LABEL } from "@/lib/attention";
 import type { Severity } from "@/lib/attention";
-import { isSettingUp } from "@/lib/drift";
-import {
-  lastSeen,
-  LEVEL_WORD,
-  osLabel,
-  STATE_LABEL,
-  vitalsMeters,
-} from "@/lib/machines";
+import { LEVEL_WORD, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, VitalKey } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -70,18 +63,11 @@ const CELLS = {
   disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
   memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
-  state: ({ now, row: { machine } }) => {
-    const seen = lastSeen(machine, now);
-    const settingUp = machine.state !== "offline" && isSettingUp(machine);
-
-    return (
-      <span className="flex items-center gap-2">
-        <Dot state={machine.state} />
-        {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
-        {seen === null ? null : <span className="text-soft">{seen}</span>}
-      </span>
-    );
-  },
+  state: ({ now, row: { machine } }) => (
+    <span className="flex items-center gap-2">
+      <StateText machine={machine} now={now} />
+    </span>
+  ),
   system: ({ row: { machine } }) => (
     <>
       {osLabel(machine)} <span className="text-soft">{machine.kind}</span>

@@ -188,6 +188,14 @@ const useScrollOnRoute = (route: Route) => {
     const left = last.current;
     last.current = route;
 
+    if (
+      left?.kind === "machine" &&
+      route.kind === "machine" &&
+      left.name === route.name
+    ) {
+      return;
+    }
+
     const row =
       left?.kind === "machine" && route.kind !== "machine"
         ? document.querySelector(`#${CSS.escape(anchorOf(left.name))}`)
@@ -294,7 +302,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
 
     const day = viewing === null ? undefined : fleet.days.get(viewing.name);
 
-    if (viewing !== null && day !== undefined) {
+    if (route.kind === "machine" && viewing !== null && day !== undefined) {
       return (
         <MachineView
           {...day}
@@ -304,9 +312,12 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
           )}
           cloudflare={snapshot.cloudflare}
           hubKey={snapshot.key}
+          items={items.filter(({ machine }) => machine === viewing.name)}
+          key={viewing.name}
           latest={snapshot.latest.t3}
           machine={viewing}
           now={now}
+          tab={route.tab}
           uptime={uptime(snapshot.history.states[viewing.name] ?? "")}
         />
       );

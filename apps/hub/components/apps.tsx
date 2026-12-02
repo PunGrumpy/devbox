@@ -1,6 +1,5 @@
 import type { PropsWithChildren } from "react";
 
-import { PANEL } from "@/components/frame";
 import { appsOf, attentionShown } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
@@ -57,8 +56,11 @@ export const AppChips = ({ machine }: { machine: Machine }) => {
   );
 };
 
+/** A row in the one panel that lists a machine's apps. */
+export const APP_ROW = "border-rule-half border-t p-4 first:border-t-0";
+
 const AppRow = ({ app, children }: PropsWithChildren<{ app: AppView }>) => (
-  <section className={`${PANEL} p-4`}>
+  <li className={APP_ROW}>
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <div className="min-w-0 flex-[1_1_13rem]">
         <div className="flex items-center gap-2">
@@ -85,7 +87,7 @@ const AppRow = ({ app, children }: PropsWithChildren<{ app: AppView }>) => (
       )}
     </div>
     {children}
-  </section>
+  </li>
 );
 
 const Attention = ({ app }: { app: AppView }) => {
@@ -109,7 +111,10 @@ const Attention = ({ app }: { app: AppView }) => {
   );
 };
 
-/** Every app on the machine after T3 Code, with Rex's programs that need you first in its row. */
+/**
+ * A row for every app on the machine, to follow T3 Code's in one list, with Rex's programs that
+ * need you first in its row.
+ */
 export const AppRows = ({ machine }: { machine: Machine }) => (
   <>
     {appsOf(machine).map((app) => (
