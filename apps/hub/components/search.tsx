@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { KeyboardEvent, PropsWithChildren } from "react";
 
-import { CloseIcon, SearchIcon } from "@/components/icons";
+import { CloseIcon, ReturnIcon, SearchIcon } from "@/components/icons";
 import type { Machine } from "@/lib/machines";
 import { morph } from "@/lib/morph";
 import { hrefOf } from "@/lib/route";
@@ -194,12 +194,7 @@ const Results = ({
                     </span>
                   </span>
                   {place === "dialog" ? (
-                    <span
-                      aria-hidden="true"
-                      className="text-muted mt-1.5 shrink-0 text-xs opacity-0 group-aria-[current=true]:opacity-100"
-                    >
-                      ↵
-                    </span>
+                    <ReturnIcon className="text-muted mt-1.5 size-3.5 shrink-0 opacity-0 group-aria-[current=true]:opacity-100" />
                   ) : null}
                 </a>
               </li>
