@@ -76,13 +76,10 @@ const layout = (view: View, wide: boolean, sort: Sort = BY_NAME_DOWN) => {
           fleet.map(({ name }) => [
             name,
             {
+              barReadouts: [],
               bars: [],
               day: "",
-              latency: {
-                buckets: [],
-                generatedAt: shot.generatedAt,
-                percentiles: null,
-              },
+              latency: { buckets: [], percentiles: null, readouts: [] },
             },
           ])
         )
