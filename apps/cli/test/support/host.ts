@@ -14,7 +14,7 @@ import path from "node:path";
 import { Effect, Option, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
-import { AGENTS } from "../../src/machine/agents.ts";
+import { AGENTS } from "../../src/machine/agent-list.ts";
 import type { Host, Proc, Ran } from "../../src/machine/host.ts";
 import type {
   Answer,

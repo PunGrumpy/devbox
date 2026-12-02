@@ -3,8 +3,9 @@ import path from "node:path";
 import { Data, Option, Schema } from "effect";
 
 import { SPOKE_PORT } from "../spoke/vitals.ts";
+import type { AgentId } from "./agent-list.ts";
 import { agentName, agentsJson, remembered, removeHint } from "./agents.ts";
-import type { AgentId, AgentIds } from "./agents.ts";
+import type { AgentIds } from "./agents.ts";
 import { appsJson, rememberedApps } from "./apps.ts";
 import {
   ALL_INTERFACES,
