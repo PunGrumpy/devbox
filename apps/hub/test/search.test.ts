@@ -38,7 +38,7 @@ const fleet = [
 
 const names = (query: string) =>
   search(fleet, query, NOW).groups.flatMap(({ hits }) =>
-    hits.map(({ machine: found }) => found.name)
+    hits.map(({ title }) => title.map(({ text }) => text).join(""))
   );
 
 describe("mark", () => {
@@ -75,7 +75,29 @@ describe("search", () => {
     expect(names("studio.tail1234")).toEqual(["studio"]);
     expect(names("linux")).toEqual(["edge-7", "edge-9"]);
     expect(names("offline")).toEqual(["edge-9"]);
-    expect(names("mac")).toEqual(["studio"]);
+    expect(names("mac")).toEqual(["studio", "Machines"]);
+  });
+
+  test("finds a page by its name, after the machines, and goes to it", () => {
+    const { groups } = search(fleet, "activ", NOW);
+
+    expect(groups.map(({ label }) => label)).toEqual(["Pages"]);
+    expect(groups[0]?.hits.map(({ key, to }) => [key, to])).toEqual([
+      ["#/activity", { kind: "activity", machine: null, status: "all" }],
+    ]);
+    expect(names("for agents")).toEqual(["For agents"]);
+    expect(names("settings")).toEqual(["Settings"]);
+  });
+
+  test("a machine's hit goes to the machine", () => {
+    const [hit] = search(fleet, "studio", NOW).groups[0]?.hits ?? [];
+
+    expect(hit?.key).toBe("#/machines/studio");
+    expect(hit?.to).toEqual({
+      kind: "machine",
+      name: "studio",
+      tab: "overview",
+    });
   });
 
   test("needs every word of the query", () => {
@@ -84,15 +106,27 @@ describe("search", () => {
   });
 
   test("groups hits by system and numbers them in the order shown", () => {
-    const { count, groups } = search(fleet, "tailscale-ip", NOW);
+    const { count, groups } = search(fleet, "e", NOW);
 
-    expect(count).toBe(3);
-    expect(groups.map(({ label }) => label)).toEqual(["macOS", "Linux"]);
+    expect(count).toBe(7);
+    expect(groups.map(({ label }) => label)).toEqual([
+      "macOS",
+      "Linux",
+      "Pages",
+    ]);
     expect(
       groups.flatMap(({ hits }) =>
-        hits.map(({ index, machine: found }) => `${index}:${found.name}`)
+        hits.map(({ index, key }) => `${index}:${key}`)
       )
-    ).toEqual(["0:studio", "1:edge-7", "2:edge-9"]);
+    ).toEqual([
+      "0:#/machines/studio",
+      "1:#/machines/edge-7",
+      "2:#/machines/edge-9",
+      "3:#/",
+      "4:#/machines",
+      "5:#/agents",
+      "6:#/settings",
+    ]);
   });
 
   test("marks the match in the title and in the excerpt", () => {

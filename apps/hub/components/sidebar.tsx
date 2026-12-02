@@ -167,7 +167,7 @@ export interface FootProps {
 
 interface SidebarProps extends NavProps, FootProps {
   now: number;
-  onJump: (name: string) => void;
+  onJump: (to: Route) => void;
   shortcut: string;
 }
 

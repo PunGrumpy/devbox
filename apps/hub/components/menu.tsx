@@ -5,10 +5,11 @@ import { useEffect, useState } from "react";
 import { MenuSearch } from "@/components/search";
 import { Brand, Nav } from "@/components/sidebar";
 import type { FootProps, NavProps } from "@/components/sidebar";
+import type { Route } from "@/lib/route";
 
 interface MenuProps extends NavProps, Omit<FootProps, "failing"> {
   now: number;
-  onJump: (name: string) => void;
+  onJump: (to: Route) => void;
 }
 
 export const Menu = ({
@@ -78,9 +79,9 @@ export const Menu = ({
             <MenuSearch
               machines={nav.machines}
               now={now}
-              onJump={(name) => {
+              onJump={(to) => {
                 setOpen(false);
-                onJump(name);
+                onJump(to);
               }}
             >
               <Nav
