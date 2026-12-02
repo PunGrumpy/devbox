@@ -2,10 +2,19 @@ import {
   AGENTS,
   APPS,
   commandFor,
-  DEFAULT_AGENTS,
   SSH_PORT,
+  TEMPLATES,
+  TOOLS,
 } from "@/lib/recipe";
-import type { AgentId, AppId, Problems, Recipe } from "@/lib/recipe";
+import type {
+  AgentId,
+  AppId,
+  Problems,
+  Recipe,
+  Spec,
+  Template,
+  ToolId,
+} from "@/lib/recipe";
 
 export type Where = "paste" | "ssh";
 
@@ -25,12 +34,10 @@ export interface Minted {
   readonly url: string;
 }
 
-export interface Sheet {
+export interface Sheet extends Spec {
   readonly name: string;
   readonly where: Where;
   readonly ssh: SshFields;
-  readonly agents: readonly AgentId[];
-  readonly apps: readonly AppId[];
   readonly minting: boolean;
   readonly minted: Minted | null;
   readonly failure: string | null;
@@ -46,16 +53,19 @@ export type SheetEvent =
     }
   | { readonly type: "agent"; readonly id: AgentId }
   | { readonly type: "app"; readonly id: AppId }
+  | { readonly type: "tool"; readonly id: ToolId }
+  | { readonly type: "template"; readonly id: Template["id"] }
   | { readonly type: "minting" }
   | { readonly type: "minted"; readonly minted: Minted }
   | { readonly type: "expired"; readonly code: string }
   | { readonly type: "failed"; readonly message: string };
 
+const [STARTING_TEMPLATE] = TEMPLATES;
+
 export const startSheet = (name: string) => {
   const sheet: Sheet = {
     name,
-    agents: DEFAULT_AGENTS,
-    apps: [],
+    ...STARTING_TEMPLATE.spec,
     failure: null,
     minted: null,
     minting: false,
@@ -68,6 +78,7 @@ export const startSheet = (name: string) => {
 
 const AGENT_ORDER = AGENTS.map(({ id }) => id);
 const APP_ORDER = APPS.map(({ id }) => id);
+const TOOL_ORDER = TOOLS.map(({ id }) => id);
 
 const toggled = <Id extends string>(
   list: readonly Id[],
@@ -111,6 +122,16 @@ export const sheetReducer: (sheet: Sheet, event: SheetEvent) => Sheet = (
 
     case "app": {
       return { ...sheet, apps: toggled(sheet.apps, event.id, APP_ORDER) };
+    }
+
+    case "tool": {
+      return { ...sheet, tools: toggled(sheet.tools, event.id, TOOL_ORDER) };
+    }
+
+    case "template": {
+      const template = TEMPLATES.find(({ id }) => id === event.id);
+
+      return template === undefined ? sheet : { ...sheet, ...template.spec };
     }
 
     case "minting": {
@@ -161,6 +182,7 @@ const recipeOf = (sheet: Sheet, key: string) =>
           },
     agents: sheet.agents,
     apps: sheet.apps,
+    tools: sheet.tools,
     hub: {
       join:
         sheet.minted === null

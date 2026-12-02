@@ -58,11 +58,11 @@ describe("Add a machine", () => {
     expect(html).toContain("Copy command");
   });
 
-  test("offers every agent and app, with the defaults pressed", () => {
+  test("offers every agent and app, with the Agents server template's pressed", () => {
     const html = sheet(false);
 
-    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(2);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(8);
+    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(4);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(6);
   });
 
   test("never asks for a password", () => {

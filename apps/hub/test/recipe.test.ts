@@ -3,8 +3,23 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { AGENTS, APPS, commandFor, INSTALL_URL } from "@/lib/recipe";
-import type { Access, AgentId, AppId, Recipe, RecipeHub } from "@/lib/recipe";
+import {
+  AGENTS,
+  APPS,
+  commandFor,
+  INSTALL_URL,
+  TEMPLATES,
+  templateOf,
+  TOOLS,
+} from "@/lib/recipe";
+import type {
+  Access,
+  AgentId,
+  AppId,
+  Recipe,
+  RecipeHub,
+  ToolId,
+} from "@/lib/recipe";
 
 const KEY = "-pub-key-123";
 const CODE = "code-abc_123";
@@ -33,6 +48,7 @@ const recipe = (fields: Partial<Recipe> = {}) => {
     apps: [],
     hub: JOIN,
     name: "edge-7",
+    tools: [],
     ...fields,
   };
 
@@ -90,10 +106,16 @@ const upWords = (input: Recipe) => {
   );
 };
 
+const toolsWord = (tools: readonly ToolId[]) => {
+  const words = upWords(recipe({ tools }));
+
+  return words[words.indexOf("--tools") + 1];
+};
+
 describe("commandFor on the machine", () => {
   test("installs devbox, names the machine, and joins the hub with its code", () => {
     expect(built(recipe())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --spoke --trust=${KEY} --hub-url ${URL} --join=${CODE}`
+      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --tools none --spoke --trust=${KEY} --hub-url ${URL} --join=${CODE}`
     );
   });
 
@@ -113,6 +135,8 @@ describe("commandFor on the machine", () => {
       "edge-7",
       "--agents",
       "claude,codex",
+      "--tools",
+      "none",
       "--spoke",
       `--trust=${KEY}`,
     ]);
@@ -120,6 +144,11 @@ describe("commandFor on the machine", () => {
 
   test("always says which agents, so devbox never stops to ask", () => {
     expect(upWords(recipe({ agents: [] }))).toContain("none");
+  });
+
+  test("always says which tools, so the page's choice wins over devbox's defaults", () => {
+    expect(toolsWord([])).toBe("none");
+    expect(toolsWord(["node", "uv"])).toBe("node,uv");
   });
 });
 
@@ -133,6 +162,11 @@ const APP_SETS: readonly (readonly AppId[])[] = [
   [],
   ["rex"],
   APPS.map(({ id }) => id),
+];
+
+const TOOL_SETS: readonly (readonly ToolId[])[] = [
+  [],
+  TOOLS.map(({ id }) => id),
 ];
 
 const ACCESSES: readonly Access[] = [
@@ -150,13 +184,15 @@ const ACCESSES: readonly Access[] = [
   }),
 ];
 
-const expectedUp = ({ agents, apps, hub, name }: Recipe) => [
+const expectedUp = ({ agents, apps, hub, name, tools }: Recipe) => [
   "up",
   "--name",
   name,
   "--agents",
   agents.length === 0 ? "none" : agents.join(","),
   ...(apps.length === 0 ? [] : ["--apps", apps.join(",")]),
+  "--tools",
+  tools.length === 0 ? "none" : tools.join(","),
   "--spoke",
   `--trust=${hub.key}`,
   ...(hub.join === null
@@ -178,27 +214,76 @@ describe("commandFor, every combination", () => {
   for (const access of ACCESSES) {
     for (const agents of AGENT_SETS) {
       for (const apps of APP_SETS) {
-        for (const hub of [JOIN, TRUST]) {
-          const input = recipe({ access, agents, apps, hub });
+        for (const tools of TOOL_SETS) {
+          for (const hub of [JOIN, TRUST]) {
+            const input = recipe({ access, agents, apps, hub, tools });
 
-          test(
-            JSON.stringify({ access, agents, apps, join: hub.join !== null }),
-            () => {
-              const command = built(input);
+            test(
+              JSON.stringify({
+                access,
+                agents,
+                apps,
+                tools,
+                join: hub.join !== null,
+              }),
+              () => {
+                const command = built(input);
 
-              if (access.kind === "ssh") {
-                const { options, remote } = sshWords(command);
-                expect(options).toEqual(expectedSsh(access));
-                expect(wordsOf(remote)).toEqual(expectedUp(input));
-              } else {
-                expect(wordsOf(command)).toEqual(expectedUp(input));
+                if (access.kind === "ssh") {
+                  const { options, remote } = sshWords(command);
+                  expect(options).toEqual(expectedSsh(access));
+                  expect(wordsOf(remote)).toEqual(expectedUp(input));
+                } else {
+                  expect(wordsOf(command)).toEqual(expectedUp(input));
+                }
               }
-            }
-          );
+            );
+          }
         }
       }
     }
   }
+});
+
+describe("templateOf", () => {
+  test("names the template whose choices these are, in any order", () => {
+    for (const template of TEMPLATES) {
+      expect(templateOf(template.spec)?.id).toBe(template.id);
+      expect(
+        templateOf({
+          agents: template.spec.agents.toReversed(),
+          apps: template.spec.apps.toReversed(),
+          tools: template.spec.tools.toReversed(),
+        })?.id
+      ).toBe(template.id);
+    }
+  });
+
+  test("is null for choices of your own: one more, one fewer, or another list", () => {
+    expect(
+      templateOf({ agents: ["claude", "codex"], apps: [], tools: ["go"] })
+    ).toBeNull();
+    expect(
+      templateOf({
+        agents: ["claude"],
+        apps: ["agent-browser"],
+        tools: ["node"],
+      })
+    ).toBeNull();
+    expect(
+      templateOf({
+        agents: ["claude", "codex"],
+        apps: ["agent-browser", "rex"],
+        tools: ["node"],
+      })
+    ).toBeNull();
+  });
+
+  test("no two templates are the same choices, so the page can always name one", () => {
+    expect(TEMPLATES.map((template) => templateOf(template.spec)?.id)).toEqual(
+      TEMPLATES.map((template) => template.id)
+    );
+  });
 });
 
 const refused = (input: Recipe) => {

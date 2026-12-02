@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { INSTALL_URL } from "@/lib/recipe";
+import { INSTALL_URL, templateOf } from "@/lib/recipe";
 import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
 import type { Sheet, SheetEvent } from "@/lib/sheet";
 
@@ -30,13 +30,42 @@ const commandOf = (sheet: Sheet, enroll = false) => {
 };
 
 describe("the sheet", () => {
-  test("starts on the machine, with Claude Code and Codex and no apps", () => {
+  test("starts on the machine, with the Agents server template", () => {
     expect(startSheet("edge-7")).toMatchObject({
       agents: ["claude", "codex"],
-      apps: [],
+      apps: ["herdr", "agent-browser"],
       name: "edge-7",
+      tools: ["node", "python", "uv"],
       where: "paste",
     });
+    expect(templateOf(startSheet("edge-7"))?.id).toBe("agents-server");
+  });
+
+  test("a template sets agents, apps and tools at once, and a chip after it makes the choice Custom", () => {
+    const web = after({ id: "web", type: "template" });
+
+    expect(web).toMatchObject({
+      agents: ["claude", "codex"],
+      apps: ["agent-browser"],
+      tools: ["node"],
+    });
+    expect(templateOf(web)?.id).toBe("web");
+
+    const edited = sheetReducer(web, { id: "go", type: "tool" });
+
+    expect(edited.tools).toEqual(["node", "go"]);
+    expect(templateOf(edited)).toBeNull();
+    expect(
+      templateOf(sheetReducer(edited, { id: "go", type: "tool" }))?.id
+    ).toBe("web");
+  });
+
+  test("Bare leaves every app and tool off, and says so in the command", () => {
+    const bare = after({ id: "bare", type: "template" });
+
+    expect(bare.apps).toEqual([]);
+    expect(bare.tools).toEqual([]);
+    expect(commandOf(bare)).toContain("--agents claude,codex --tools none");
   });
 
   test("a chip toggles, and the list keeps the catalog's order", () => {
@@ -45,19 +74,22 @@ describe("the sheet", () => {
       { id: "claude", type: "agent" },
       { id: "agy", type: "agent" },
       { id: "orca", type: "app" },
-      { id: "rex", type: "app" }
+      { id: "rex", type: "app" },
+      { id: "rust", type: "tool" },
+      { id: "node", type: "tool" }
     );
 
     expect(sheet.agents).toEqual(["codex", "agy", "grok"]);
-    expect(sheet.apps).toEqual(["rex", "orca"]);
+    expect(sheet.apps).toEqual(["rex", "herdr", "orca", "agent-browser"]);
+    expect(sheet.tools).toEqual(["python", "uv", "rust"]);
     expect(commandOf(sheet)).toContain(
-      "--agents codex,agy,grok --apps rex,orca"
+      "--agents codex,agy,grok --apps rex,herdr,orca,agent-browser --tools python,uv,rust"
     );
   });
 
   test("a hub on a machine has a command at once, which trusts its key and joins nothing", () => {
     expect(commandOf(after())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --spoke --trust=${KEY}`
+      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps herdr,agent-browser --tools node,python,uv --spoke --trust=${KEY}`
     );
   });
 
@@ -127,7 +159,7 @@ describe("the sheet", () => {
         ),
         true
       )
-    ).toContain(`--agents claude,codex,devin --spoke --trust=${KEY} --hub-url`);
+    ).toContain(`--agents claude,codex,devin --apps`);
   });
 
   test("over ssh, it needs a user and a host, and reads an empty port as 22", () => {
