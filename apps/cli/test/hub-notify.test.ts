@@ -243,6 +243,14 @@ describe("what a receiver is sent", () => {
     expect(m.posts).toHaveLength(3);
   });
 
+  test("a receiver that answers 500 has not taken the notice, and is tried three times", async () => {
+    const m = makeMachine();
+    m.answerPost = () => ({ status: 500, body: "" });
+    const { value } = await notified(m, SECRET);
+    expect(value).toBe(false);
+    expect(m.posts).toHaveLength(3);
+  });
+
   test("a program notice says its kind in a header, and is signed like any other", async () => {
     const m = makeMachine();
     await sentAll(m, hook(SECRET), [BLOCKED]);
