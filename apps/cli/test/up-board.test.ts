@@ -77,6 +77,7 @@ describe("Board", () => {
       `ExecStart=${vb(m)} serve --no-open --port 4100 --dir ${path.join(m.home, ".local/share/board")}`
     );
     expect(unit(m)).toContain("Restart=always");
+    expect(unit(m)).toContain("RuntimeMaxSec=7d");
     expect(unit(m)).toContain(
       `Environment=MISE_DATA_DIR=${path.join(m.home, ".local/share/mise")}`
     );

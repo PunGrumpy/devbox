@@ -83,6 +83,7 @@ export const boardEnv = (apps: readonly AppId[]) => {
  * `vb` starts with `#!/usr/bin/env node`, so the unit gives it the PATH devbox's other units get,
  * and MISE_DATA_DIR so a mise shim finds its Node when `<data>` is not `$HOME`. HOME stays the
  * user's: `vb serve` signs its token into `$HOME/.config/board/local/`, where the agents look.
+ * That token lasts 30 days and is signed only at start, so systemd restarts the board weekly.
  */
 export const boardUnitFile = (data: string) =>
   [
@@ -94,6 +95,7 @@ export const boardUnitFile = (data: string) =>
     `ExecStart=${boardServeArgv(data).map(systemdQuote).join(" ")}`,
     "Restart=always",
     "RestartSec=5",
+    "RuntimeMaxSec=7d",
     "",
     "[Install]",
     "WantedBy=default.target",
