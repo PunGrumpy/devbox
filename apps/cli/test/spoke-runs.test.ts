@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { Effect, Schema } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer, Schema } from "effect";
 
 import {
   heard,
@@ -12,8 +13,10 @@ import {
   storedBytes,
 } from "../src/hub/api.ts";
 import { Report } from "../src/hub/fleet.ts";
+import { recordingExit } from "../src/machine/host.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { fitRuns } from "../src/spoke/report.ts";
+import { beginRun } from "../src/spoke/runs.ts";
 import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
 import type { Do } from "../src/spoke/signed.ts";
 import { SpokeAnswer } from "../src/spoke/vitals.ts";
@@ -22,7 +25,7 @@ import { endRun, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { start } from "./support/run.ts";
+import { machineLayer, start } from "./support/run.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 
@@ -123,6 +126,15 @@ const withSpoke = async (
 };
 
 const byText = (a: string, b: string) => a.localeCompare(b);
+
+const pastRecord = (dir: string, id: string) => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    path.join(dir, `${id}.json`),
+    JSON.stringify({ what: "update", startedAt: "2026-12-02T09:00:00.000Z" })
+  );
+  writeFileSync(path.join(dir, `${id}.log`), "done\n");
+};
 
 const runEach: (
   m: FakeMachine,
@@ -225,6 +237,62 @@ describe("the runs a spoke reports", () => {
     } finally {
       await second.spoke.stop();
     }
+  });
+
+  test("a run still going refuses a second, though five newer ids sit beside it and its record no longer parses", async () => {
+    await withSpoke(async (m, base) => {
+      expect(await ask(base, "update")).toBe(202);
+
+      for (const n of [1, 2, 3, 4, 5]) {
+        pastRecord(runsDirOf(m), `20991231T00000${n}000Z-later${n}`);
+      }
+
+      expect(await ask(base, "update")).toBe(409);
+
+      const [live] = m.detached;
+      writeFileSync((live?.exit ?? "").replace(/\.exit$/u, ".json"), "{");
+
+      expect(await ask(base, "update")).toBe(409);
+      expect(m.detached).toHaveLength(1);
+
+      endRun(m, 0);
+      expect(await ask(base, "update")).toBe(202);
+    });
+  });
+
+  test("never prunes the files of a run whose process is alive", async () => {
+    const m = setUpMachine();
+    const dir = runsDirOf(m);
+    const live = "20010101T000000000Z-live00";
+    pastRecord(dir, live);
+    m.processes = [
+      {
+        pid: 7,
+        argv: recordingExit(["devbox", "up"], path.join(dir, `${live}.exit`)),
+      },
+    ];
+
+    const older = Array.from(
+      { length: 20 },
+      (_, n) => `20020101T0000${String(n).padStart(2, "0")}000Z-old000`
+    );
+
+    for (const id of older) {
+      pastRecord(dir, id);
+    }
+
+    await Effect.runPromise(
+      beginRun(dataOf(m), "update").pipe(
+        Effect.provide(Layer.merge(machineLayer(m), BunServices.layer))
+      )
+    );
+
+    const onDisk = new Set(readdirSync(dir).map((name) => name.split(".")[0]));
+
+    expect(onDisk.has(live)).toBe(true);
+    expect(readdirSync(dir)).toContain(`${live}.log`);
+    expect(onDisk.has(older[0] ?? "")).toBe(false);
+    expect(onDisk.size).toBe(21);
   });
 
   test("keeps the newest 20 runs on disk and reports the newest 5", async () => {

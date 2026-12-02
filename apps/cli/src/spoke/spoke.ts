@@ -24,7 +24,7 @@ import { chosenHere } from "./chosen.ts";
 import { dial, writeSecret } from "./dial.ts";
 import { reportHere } from "./report.ts";
 import { rexHere } from "./rex.ts";
-import { beginRun, runsDir, runsHere, runsIn } from "./runs.ts";
+import { anyRunning, beginRun, runsDir, runsHere } from "./runs.ts";
 import {
   ALREADY_RUNNING,
   fingerprint,
@@ -192,9 +192,8 @@ export const spoke = Command.make(
           }
 
           const { data, up } = setUp.value;
-          const runs = yield* runsIn(runsDir(data));
 
-          if (runs.some((run) => run.status === "running")) {
+          if (yield* anyRunning(runsDir(data))) {
             return busy;
           }
 

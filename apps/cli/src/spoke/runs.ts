@@ -47,6 +47,45 @@ const idOf = (name: string) => name.split(".")[0] ?? name;
 const newestFirst = (ids: Iterable<string>) =>
   [...new Set(ids)].toSorted().toReversed();
 
+const isAlive = (at: RunFiles, alive: readonly Proc[]) =>
+  alive.some((p) => p.argv.join(" ").includes(at.exit));
+
+const liveIn = (dir: string, names: readonly string[]) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    if (names.length === 0) {
+      return new Set<string>();
+    }
+
+    const alive = yield* host.processes;
+
+    return new Set(
+      newestFirst(names.map(idOf)).filter((id) =>
+        isAlive(filesOf(dir, id), alive)
+      )
+    );
+  });
+
+const namesIn = (dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    return yield* fs
+      .readDirectory(dir)
+      .pipe(Effect.orElseSucceed(() => NO_NAMES));
+  });
+
+/**
+ * Whether any run recorded in `dir` is still going, however old its id or broken its record: its
+ * wrapper's command line holds its exit path, and every file there names a run.
+ */
+export const anyRunning = (dir: string) =>
+  Effect.map(
+    Effect.flatMap(namesIn(dir), (names) => liveIn(dir, names)),
+    (live) => live.size > 0
+  );
+
 /** The last lines of `text` that say something, without terminal codes, each cut to its end. */
 export const tailOf = (text: string) =>
   stripVTControlCharacters(text)
@@ -85,7 +124,7 @@ const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
     }
 
     const ended = Option.flatMap(exit, Schema.decodeUnknownOption(Ended));
-    const running = alive.some((p) => p.argv.join(" ").includes(at.exit));
+    const running = isAlive(at, alive);
 
     const status = Option.match(ended, {
       onNone: () => (running ? "running" : "failed"),
@@ -113,12 +152,8 @@ const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
  */
 export const runsIn = (dir: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     const host = yield* Host;
-
-    const names = yield* fs
-      .readDirectory(dir)
-      .pipe(Effect.orElseSucceed(() => NO_NAMES));
+    const names = yield* namesIn(dir);
 
     const ids = newestFirst(
       names.filter((name) => name.endsWith(".json")).map(idOf)
@@ -142,7 +177,13 @@ const prune = (dir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const names = yield* fs.readDirectory(dir);
-    const old = new Set(newestFirst(names.map(idOf)).slice(KEPT_RUNS));
+    const live = yield* liveIn(dir, names);
+
+    const old = new Set(
+      newestFirst(names.map(idOf))
+        .slice(KEPT_RUNS)
+        .filter((id) => !live.has(id))
+    );
 
     yield* Effect.forEach(
       names.filter((name) => old.has(idOf(name))),
@@ -152,7 +193,8 @@ const prune = (dir: string) =>
 
 /**
  * Records that a run of `what` starts now, under `<data>`, and keeps only the newest
- * `KEPT_RUNS`. The record holds no flags, since flags can carry a join code or a key.
+ * `KEPT_RUNS`, besides any whose process is alive. The record holds no flags, since flags can carry
+ * a join code or a key.
  */
 export const beginRun = (data: string, what: RunWhat) =>
   Effect.gen(function* () {
