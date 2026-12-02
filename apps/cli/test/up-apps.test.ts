@@ -10,6 +10,8 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox } from "./support/run.ts";
 
+const APP_LIST = APPS.map((app) => app.id).join(", ");
+
 const REX = "https://pkgs.superlogical.com/rex/install.sh";
 const HERDR = "https://herdr.dev/install.sh";
 const ORCA = "https://github.com/stablyai/orca/releases/latest/download";
@@ -156,7 +158,7 @@ describe("devbox up --apps", () => {
     const m = makeMachine({ userBus: true });
     const r = await up(m, ["--help"]);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("pick, none, or a comma list of rex, herdr, orca, agent-browser");
+    expect(r.out).toContain(`pick, none, or a comma list of ${APP_LIST}`);
     expect(r.out).toContain(
       "pick, none, or a comma list of claude, codex, devin, opencode, agy, grok"
     );
@@ -168,7 +170,7 @@ describe("devbox up --apps", () => {
     const r = await up(m, ["--apps", "rex,vim"]);
     expect(r.code).not.toBe(0);
     expect(r.err).toContain(
-      'Invalid value for flag --apps: "rex,vim". Expected pick, none, or a comma list of rex, herdr, orca, agent-browser. devbox has no app "vim".'
+      `Invalid value for flag --apps: "rex,vim". Expected pick, none, or a comma list of ${APP_LIST}. devbox has no app "vim".`
     );
     expect(r.err).not.toContain("Expected:");
     expect(m.calls).toEqual([]);
