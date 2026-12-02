@@ -94,7 +94,9 @@ describe("search", () => {
     expect(names("runs")).toEqual(["Activity"]);
     expect(names("log")).toEqual(["Activity"]);
     expect(names("failed run")).toEqual(["Activity"]);
-    expect(names("json")).toEqual(["For agents"]);
+    expect(names("json")).toEqual(["API"]);
+    expect(names("waiting")).toEqual(["Agents"]);
+    expect(names("rex")).toEqual(["Agents"]);
     expect(names("cloudflare")).toEqual(["Settings"]);
     expect(names("home")).toEqual(["Overview"]);
   });

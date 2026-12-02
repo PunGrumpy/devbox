@@ -71,7 +71,7 @@ const PAGES = [
   },
   {
     excerpt: "The machine list as JSON, for agents and scripts.",
-    keywords: ["json", "agents", "scripts"],
+    keywords: ["json", "scripts"],
     title: "API",
     to: { kind: "api" },
   },
