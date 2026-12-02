@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -16,6 +17,7 @@ import { constUndefined } from "effect/Function";
 
 import { AGENTS } from "../../src/machine/agent-list.ts";
 import { BOARD_PORT } from "../../src/machine/board.ts";
+import { recordingExit } from "../../src/machine/host.ts";
 import type { Host, Proc, Ran } from "../../src/machine/host.ts";
 import type {
   Answer,
@@ -131,6 +133,13 @@ export interface FakeMachine {
   boardPortHeld: boolean;
   respond: (argv: readonly string[]) => Ran | undefined;
   nextPid: number;
+  /** Every command started detached, in order, with where it logs and records its exit. */
+  detached: {
+    readonly pid: number;
+    readonly argv: readonly string[];
+    readonly log: string;
+    readonly exit: string | undefined;
+  }[];
   host: Host["Service"];
   http: Http["Service"];
 }
@@ -826,6 +835,27 @@ const fakeSocket = (
   return socket;
 };
 
+/**
+ * Ends the newest command started detached, as the real wrapper does: what it printed goes to its
+ * log, then its exit code and the time to its exit record, then its process goes.
+ */
+export const endRun = (
+  m: FakeMachine,
+  code: number,
+  printed = "",
+  endedAt = "2026-12-02T10:20:00Z"
+) => {
+  const run = m.detached.at(-1);
+
+  if (run?.exit === undefined) {
+    throw new Error("fake host: no detached run records its exit");
+  }
+
+  appendFileSync(run.log, printed);
+  writeFileSync(run.exit, `${JSON.stringify({ code, endedAt })}\n`);
+  m.processes = m.processes.filter((p) => p.pid !== run.pid);
+};
+
 export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
   const base = realpathSync(
     mkdtempSync(path.join(tmpdir(), "devbox-machine-"))
@@ -886,6 +916,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     boardPortHeld: false,
     respond: constUndefined,
     nextPid: 4000,
+    detached: [],
     ...overrides,
   };
 
@@ -951,12 +982,16 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
       }),
     which: (name) => Effect.sync(() => machine.binaries.has(name)),
     processes: Effect.sync(() => [...machine.processes]),
-    spawnDetached: (argv) =>
+    spawnDetached: (argv, { log, exit }) =>
       Effect.sync(() => {
         machine.calls.push(["<detached>", ...argv]);
         machine.nextPid += 1;
         const pid = machine.nextPid;
-        machine.processes.push({ pid, argv });
+        machine.detached.push({ pid, argv, log, exit });
+        machine.processes.push({
+          pid,
+          argv: exit === undefined ? argv : recordingExit(argv, exit),
+        });
 
         return pid;
       }),

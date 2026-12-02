@@ -35,6 +35,13 @@ export const publicKeyOf = (privateKey: KeyObject) =>
 
 export const newNonce = () => randomBytes(18).toString("base64url");
 
+/** What a spoke answers, with 409, when a devbox up already runs on its machine. */
+export const ALREADY_RUNNING = "devbox up is already running here";
+
+/** What a spoke answers, with 409, when no devbox up recorded how to run again. */
+export const NOT_RECORDED =
+  "devbox up has not recorded how it set this machine up";
+
 export const KEY_HEADER = "x-devbox-key";
 export const SIGNATURE_HEADER = "x-devbox-signature";
 

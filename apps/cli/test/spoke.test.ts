@@ -82,9 +82,9 @@ const setUpMachine = (
   const record: MachineRecord = {
     name: "edge-7",
     port: 3773,
-    data: "/srv/data",
-    baseDir: "/srv/data/.t3",
-    t3: "/srv/data/.local/bin/t3",
+    data: path.join(m.base, "data"),
+    baseDir: path.join(m.base, "data", ".t3"),
+    t3: path.join(m.base, "data", ".local", "bin", "t3"),
   };
 
   if (options.recorded !== false) {
@@ -225,6 +225,7 @@ describe("devbox spoke", () => {
       rex: null,
       apps: [],
       chosen: { agents: ["claude", "codex"], apps: [], tools: ["go", "rust"] },
+      runs: [],
     });
     expect(m.vitalsAsked.at(-1)).toBe(m.home);
   });

@@ -36,6 +36,7 @@ const sample = (states: Record<string, MachineState>) =>
       rex: null,
       apps: [],
       chosen: null,
+      runs: null,
     })),
   }) satisfies Snapshot;
 

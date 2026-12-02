@@ -17,6 +17,7 @@ import { Http } from "../src/machine/http.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { hubJoinFile, joinHub } from "../src/spoke/dial.ts";
 import { publicKeyOf } from "../src/spoke/signed.ts";
+import { Run } from "../src/spoke/vitals.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { textOf } from "./support/run.ts";
@@ -79,6 +80,7 @@ const Snapshot = Schema.Struct({
           tools: Schema.Array(Schema.String),
         })
       ),
+      runs: Schema.NullOr(Schema.Array(Run)),
       vitals: Schema.NullOr(
         Schema.Struct({
           load: Schema.Number,
@@ -281,6 +283,30 @@ const untilReported: (
   return await untilReported(cookie, name, rounds - 1);
 };
 
+const SMOKE_RUN = {
+  id: "20261202T100000000Z-5a0e01",
+  what: "apply",
+  startedAt: "2026-12-02T10:00:00.000Z",
+  endedAt: "2026-12-02T10:01:00Z",
+  status: "failed",
+  tail: ["checking herdr", "herdr: install failed"],
+} as const;
+
+const TICKED_RUNS = [1, 2, 3, 4].map(
+  (n) =>
+    ({
+      id: `20261202T09${n}000000Z-5a0e0${n}`,
+      what: "update",
+      startedAt: `2026-12-02T09:${n}0:00.000Z`,
+      endedAt: `2026-12-02T09:${n}1:00Z`,
+      status: "ok",
+      tail: Array.from(
+        { length: 20 },
+        (_, i) => `\u2714 step ${n}.${i} ${"x".repeat(180)}`
+      ),
+    }) satisfies typeof Run.Type
+);
+
 const fakeT3 = async (home: string) => {
   const t3 = path.join(home, "t3");
   await writeFile(t3, `#!/bin/sh\necho "Token: ${PAIR_TOKEN}"\n`);
@@ -297,6 +323,29 @@ const fakeT3 = async (home: string) => {
       baseDir: path.join(home, ".t3"),
     })
   );
+};
+
+const pastRun = async (runs: string, run: typeof Run.Type, code: number) => {
+  await writeFile(
+    path.join(runs, `${run.id}.json`),
+    JSON.stringify({ what: run.what, startedAt: run.startedAt })
+  );
+  await writeFile(path.join(runs, `${run.id}.log`), `${run.tail.join("\n")}\n`);
+  await writeFile(
+    path.join(runs, `${run.id}.exit`),
+    JSON.stringify({ code, endedAt: run.endedAt })
+  );
+};
+
+const pastRuns = async (home: string) => {
+  const runs = path.join(home, ".devbox-logs", "runs");
+  await mkdir(runs, { recursive: true });
+  await Promise.all([
+    pastRun(runs, SMOKE_RUN, 1),
+    ...TICKED_RUNS.map(async (run) => {
+      await pastRun(runs, run, 0);
+    }),
+  ]);
 };
 
 const driveSpoke = async (cookie: string, home: string) => {
@@ -419,9 +468,22 @@ const driveSpoke = async (cookie: string, home: string) => {
     "the spoke says it took the pair request"
   );
   check(
-    updated.status === 502 && updatedBody.includes("did not take the update"),
-    "an update the spoke refuses (no devbox up recorded here) gives 502, and runs nothing",
+    updated.status === 409 && updatedBody.includes("Run devbox up on"),
+    "an update the spoke refuses (no devbox up recorded here) gives 409 saying to run devbox up there once, and runs nothing",
     `${updated.status} ${updatedBody}`
+  );
+  check(
+    JSON.stringify(reported?.runs?.[0]) === JSON.stringify(SMOKE_RUN) &&
+      (reported?.runs ?? [])
+        .slice(1)
+        .every(({ id, tail }) =>
+          TICKED_RUNS.some(
+            (run) =>
+              run.id === id && run.tail.join("\n").endsWith(tail.join("\n"))
+          )
+        ),
+    "the spoke reports its runs, trimmed to what a socket keeps though their lines hold \u2714, and they pass through the Worker to GET /api/machines",
+    JSON.stringify(reported?.runs?.map(({ id, tail }) => [id, tail.length]))
   );
   check(
     JSON.stringify(reported?.chosen) ===
@@ -439,8 +501,8 @@ const driveSpoke = async (cookie: string, home: string) => {
     `${appliedLoose.status} ${appliedLoose.body} ${appliedUnknown.status} ${appliedUnknown.body}`
   );
   check(
-    applied.status === 502 && applied.body.includes("did not take the change"),
-    "an apply the spoke refuses (no devbox up recorded here) gives 502, and runs nothing",
+    applied.status === 409 && applied.body.includes("Run devbox up on"),
+    "an apply the spoke refuses (no devbox up recorded here) gives 409 saying to run devbox up there once, and runs nothing",
     `${applied.status} ${applied.body}`
   );
   check(
@@ -465,6 +527,8 @@ await writeFile(secrets, `HUB_TOKEN="${TOKEN}"\nHUB_KEY="${PEM}"\n`, {
 });
 
 await fakeT3(home);
+
+await pastRuns(home);
 
 const wrangler = Bun.spawn(
   [

@@ -114,6 +114,30 @@ export const Chosen = Schema.Struct({
 
 export type Chosen = typeof Chosen.Type;
 
+/** What a hub asked a machine for that ran `devbox up` there. */
+export type RunWhat = "update" | "apply" | "tunnel" | "untunnel";
+
+/** How a run goes, as this spoke tells it. */
+export type RunStatus = "running" | "ok" | "failed";
+
+/**
+ * One `devbox up` a hub asked for, as its records on the machine show it. `what` and `status` are
+ * any string on the wire, for the reason AppStatus gives: this spoke sends a `RunStatus`, and a
+ * newer one may send a status this hub does not know. `endedAt` is null while it runs, and for a
+ * run that ended without saying how.
+ */
+export const Run = Schema.Struct({
+  id: Schema.String,
+  what: Schema.String,
+  startedAt: Schema.String,
+  endedAt: Schema.NullOr(Schema.String),
+  status: Schema.String,
+  /** The last lines it printed. */
+  tail: Schema.Array(Schema.String),
+});
+
+export type Run = typeof Run.Type;
+
 export const SpokeFields = Schema.Struct({
   kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
   vitals: Schema.Struct({ load: NonNegative, memory: Used, disk: Used }),
@@ -122,6 +146,8 @@ export const SpokeFields = Schema.Struct({
   apps: Schema.optional(Schema.Array(AppStatus)),
   /** Absent from a spoke too old to take an apply. */
   chosen: Schema.optional(Chosen),
+  /** The newest runs first. Absent from a spoke too old to record them. */
+  runs: Schema.optional(Schema.Array(Run)),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

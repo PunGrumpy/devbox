@@ -15,7 +15,7 @@ import type { Ran } from "../src/machine/host.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
 import type { Do, Fields, Signed } from "../src/spoke/signed.ts";
-import { makeMachine, SELF } from "./support/host.ts";
+import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { devbox, start } from "./support/run.ts";
@@ -142,7 +142,7 @@ const started = (m: Machine) => {
 
   const from = seen.get(m) ?? 0;
   seen.set(m, runs.length);
-  m.processes = m.processes.filter((p) => p.argv[SELF.length] !== "up");
+  m.processes = m.processes.filter((p) => !p.argv.includes("up"));
 
   return runs.slice(from).map((argv) => argv.slice(SELF.length + 2));
 };
@@ -235,6 +235,7 @@ describe("a tunnel request", () => {
     ).toEqual(["--tunnel", "--public-url"]);
     const done = await finish(m, flags);
     expect(done.err).toContain("No changes.");
+    endRun(m, 0, `${done.out}${done.err}`);
   });
 
   test("asked while a devbox up runs, it changes nothing", async () => {
@@ -251,8 +252,8 @@ describe("a tunnel request", () => {
     writeFileSync(tokenPath(m), TOKEN);
   });
 
-  test("the token is in no log, no reply, no machine.json and on no command line", () => {
-    const { m, spoke } = env();
+  test("the token is in no log, no reply, no machine.json, no run's record and on no command line", async () => {
+    const { m, spoke, base } = env();
     expect(spoke.err()).toContain(
       `the hub asked to publish this machine at ${URL}`
     );
@@ -261,6 +262,20 @@ describe("a tunnel request", () => {
     expect(JSON.stringify(m.calls)).not.toContain(TOKEN);
     expect(JSON.stringify(m.runs)).not.toContain(TOKEN);
     expect(JSON.stringify([...m.stdin.values()])).not.toContain(TOKEN);
+
+    const runs = path.join(m.home, ".devbox-logs", "runs");
+    const files = readdirSync(runs);
+    expect(files.some((name) => name.endsWith(".exit"))).toBe(true);
+
+    for (const name of files) {
+      expect(readFileSync(path.join(runs, name), "utf-8")).not.toContain(TOKEN);
+    }
+
+    const response = await fetch(`${base}/api/spoke`);
+    const answer = await response.text();
+    expect(answer).toContain('"what":"tunnel","startedAt"');
+    expect(answer).toContain("No changes.");
+    expect(answer).not.toContain(TOKEN);
   });
 
   test("an untunnel deletes the token and runs devbox up without the tunnel or its address", async () => {

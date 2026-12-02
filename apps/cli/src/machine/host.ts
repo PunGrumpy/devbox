@@ -44,6 +44,30 @@ export interface Proc {
   readonly argv: readonly string[];
 }
 
+const RECORD_EXIT = [
+  'exit_file="$1"',
+  "shift",
+  '"$@"',
+  "code=$?",
+  `printf '{"code":%d,"endedAt":"%s"}\\n' "$code" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$exit_file.tmp"`,
+  'mv -f "$exit_file.tmp" "$exit_file"',
+].join("\n");
+
+/**
+ * `argv` wrapped in a shell that runs it, then writes how it ended to `exit` as
+ * `{"code":<n>,"endedAt":"<ISO time>"}`. The shell renames the file into place, so a reader never
+ * sees half of one, and it outlives whatever started it, so the record does not depend on that
+ * process. Its command line holds `exit`, which tells its process apart from any other.
+ */
+export const recordingExit = (argv: readonly string[], exit: string) => [
+  "/bin/sh",
+  "-c",
+  RECORD_EXIT,
+  "devbox-run",
+  exit,
+  ...argv,
+];
+
 const bracketed = (address: string) =>
   address.includes(":") ? `[${address}]` : address;
 
@@ -72,6 +96,8 @@ export class Host extends Context.Service<
       options: {
         readonly env: Readonly<Record<string, string>>;
         readonly log: string;
+        /** A file the exit code is written to when the command ends, as `recordingExit` does. */
+        readonly exit?: string;
       }
     ) => Effect.Effect<number>;
     readonly stop: (pid: number) => Effect.Effect<void>;
@@ -130,27 +156,15 @@ export class Host extends Context.Service<
       }),
     which: (name) => Effect.sync(() => Bun.which(name) !== null),
     processes: Effect.sync(() =>
-      readdirSync("/proc").flatMap((entry) => {
-        if (!/^\d+$/u.test(entry)) {
-          return [];
-        }
-
-        try {
-          const argv = readFileSync(`/proc/${entry}/cmdline`, "utf-8")
-            .split("\0")
-            .slice(0, -1);
-
-          return [{ pid: Number(entry), argv }];
-        } catch {
-          return [];
-        }
-      })
+      existsSync("/proc") ? fromProc() : procsOf(psList())
     ),
-    spawnDetached: (argv, { env, log }) =>
+    spawnDetached: (argv, { env, log, exit }) =>
       Effect.sync(() => {
         mkdirSync(path.dirname(log), { recursive: true });
         const fd = openSync(log, "a");
-        const [command = "", ...args] = argv;
+
+        const [command = "", ...args] =
+          exit === undefined ? argv : recordingExit(argv, exit);
 
         const child = spawn(command, args, {
           detached: true,
@@ -236,6 +250,53 @@ export class Host extends Context.Service<
     }),
   }));
 }
+
+const fromProc = () =>
+  readdirSync("/proc").flatMap((entry) => {
+    if (!/^\d+$/u.test(entry)) {
+      return [];
+    }
+
+    try {
+      const argv = readFileSync(`/proc/${entry}/cmdline`, "utf-8")
+        .split("\0")
+        .slice(0, -1);
+
+      return [{ pid: Number(entry), argv }];
+    } catch {
+      return [];
+    }
+  });
+
+const psList = () =>
+  Bun.which("ps") === null
+    ? ""
+    : Bun.spawnSync(["ps", "-axww", "-o", "pid=,args="]).stdout.toString();
+
+/**
+ * Processes as `ps -o pid=,args=` lists them, where there is no /proc, as on macOS. Its command
+ * lines are split at spaces, so an argument that holds one comes back in pieces.
+ */
+export const procsOf = (listed: string) =>
+  listed.split("\n").flatMap((line) => {
+    const trimmed = line.trimStart();
+    const space = trimmed.indexOf(" ");
+    const pid = Number(trimmed.slice(0, space));
+
+    if (space <= 0 || !Number.isInteger(pid)) {
+      return [];
+    }
+
+    return [
+      {
+        pid,
+        argv: trimmed
+          .slice(space + 1)
+          .split(" ")
+          .filter((arg) => arg !== ""),
+      } satisfies Proc,
+    ];
+  });
 
 const timedOut = (limit: number | undefined, started: number, code: number) =>
   limit !== undefined && code !== 0 && performance.now() - started >= limit;

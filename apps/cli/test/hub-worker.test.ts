@@ -295,6 +295,30 @@ describe("a spoke's socket", () => {
     });
   });
 
+  test("a report whose run has a status this hub does not know is still kept", () => {
+    const runs = [
+      {
+        id: "20261202T100000000Z-a1b2c3",
+        what: "apply",
+        startedAt: "2026-12-02T10:00:00.000Z",
+        endedAt: null,
+        status: "paused",
+        tail: [],
+      },
+    ];
+
+    expect(
+      heard(
+        { name: "edge-7", latest: null },
+        JSON.stringify({ ...reportOf("edge-7"), runs }),
+        NOW
+      )
+    ).toMatchObject({
+      kind: "report",
+      attachment: { latest: { report: { runs } } },
+    });
+  });
+
   test("a frame that is not a report or an answer closes the socket", () => {
     expect(heard({ name: "edge-7", latest: null }, "{}", NOW)).toMatchObject({
       kind: "refused",
@@ -361,6 +385,7 @@ describe("the machines the page reads", () => {
           rex: null,
           apps: [],
           chosen: null,
+          runs: null,
           tunnel: null,
         },
       ],
@@ -391,6 +416,33 @@ describe("the machines the page reads", () => {
 
     expect(snapshot.machines.map((m) => [m.name, m.chosen])).toEqual([
       ["edge-7", chosen],
+      ["edge-8", null],
+    ]);
+  });
+
+  test("show a machine's runs when its report has them, and null from an older spoke", () => {
+    const runs = [
+      {
+        id: "20261202T100000000Z-a1b2c3",
+        what: "apply",
+        startedAt: "2026-12-02T10:00:00.000Z",
+        endedAt: "2026-12-02T10:02:00Z",
+        status: "failed",
+        tail: ["herdr: install failed"],
+      },
+    ] as const;
+
+    const snapshot = served(
+      memoryKv(),
+      [
+        reported("edge-7", NOW, { ...reportOf("edge-7"), runs }),
+        reported("edge-8"),
+      ],
+      NOW
+    );
+
+    expect(snapshot.machines.map((m) => [m.name, m.runs])).toEqual([
+      ["edge-7", runs],
       ["edge-8", null],
     ]);
   });
@@ -857,6 +909,36 @@ describe("a signed action over a machine's socket", () => {
     expect(r.status).toBe(409);
     expect(bodyOf(Schema.Unknown, r)).toEqual({
       error: "edge-7 runs an older devbox. Update it, then try again.",
+    });
+  });
+
+  test("a spoke already running devbox up gives the page 409 in the hub's words, through the relay", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+
+    const edge7 = spokeLine(calls, (down) =>
+      down.ask === "challenge"
+        ? { id: down.id, nonce: NONCE }
+        : {
+            id: down.id,
+            status: 409,
+            body: JSON.stringify({
+              error: "devbox up is already running here",
+            }),
+          }
+    );
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(askApply(kv, "edge-7", [trusting("edge-7")], CHOICE)),
+      () => NOW
+    );
+
+    expect(r.status).toBe(409);
+    expect(bodyOf(Schema.Unknown, r)).toEqual({
+      error:
+        "edge-7 is already running devbox up. Activity on its page shows how that run goes.",
     });
   });
 

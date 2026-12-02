@@ -5,7 +5,7 @@ import { APP_IDS } from "../machine/app-list.ts";
 import { okBody } from "../machine/http.ts";
 import type { Answer } from "../machine/http.ts";
 import { TOOL_IDS } from "../machine/tool-list.ts";
-import { PAIR_MS } from "../spoke/signed.ts";
+import { ALREADY_RUNNING, NOT_RECORDED, PAIR_MS } from "../spoke/signed.ts";
 import type { Do, Fields } from "../spoke/signed.ts";
 import { json, LOGGED_OUT, loggedIn, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
@@ -206,18 +206,49 @@ const UNKNOWN_TO_AN_OLDER_SPOKE = "this spoke does not do that";
 
 const BAD_REQUEST = 400;
 
-const tooOld = (answered: Option.Option<Answer>) =>
+const CONFLICT = 409;
+
+const refusedWith = (
+  answered: Option.Option<Answer>,
+  status: number,
+  error: string
+) =>
   Option.exists(
     answered,
-    ({ status, body }) =>
-      status === BAD_REQUEST &&
+    (a) =>
+      a.status === status &&
       Option.exists(
-        Schema.decodeUnknownOption(Refused)(body),
-        ({ error }) => error === UNKNOWN_TO_AN_OLDER_SPOKE
+        Schema.decodeUnknownOption(Refused)(a.body),
+        (r) => r.error === error
       )
   );
 
-/** The page's reply to a spoke's answer, or to none. A spoke too old for the action is told apart. */
+const KNOWN_REFUSALS = [
+  {
+    status: BAD_REQUEST,
+    error: UNKNOWN_TO_AN_OLDER_SPOKE,
+    say: (name: string) =>
+      `${name} runs an older devbox. Update it, then try again.`,
+  },
+  {
+    status: CONFLICT,
+    error: ALREADY_RUNNING,
+    say: (name: string) =>
+      `${name} is already running devbox up. Activity on its page shows how that run goes.`,
+  },
+  {
+    status: CONFLICT,
+    error: NOT_RECORDED,
+    say: (name: string) =>
+      `${name} has no record of how devbox up set it up. Run devbox up on ${name} once, then try again.`,
+  },
+];
+
+/**
+ * The page's reply to a spoke's answer, or to none. A spoke too old for the action, one already
+ * running devbox up, and one with no record of how to run it are told apart, each as a 409 in the
+ * hub's own words. Any other refusal is the hub's 502, so no text from a spoke reaches the page.
+ */
 export const spokeReply = (
   action: SpokeAction,
   name: string,
@@ -225,11 +256,12 @@ export const spokeReply = (
 ) => {
   const rule = SPOKE_ACTIONS[action];
 
-  if (tooOld(answered)) {
-    return refuse(
-      409,
-      `${name} runs an older devbox. Update it, then try again.`
-    );
+  const known = KNOWN_REFUSALS.find(({ status, error }) =>
+    refusedWith(answered, status, error)
+  );
+
+  if (known !== undefined) {
+    return refuse(CONFLICT, known.say(name));
   }
 
   return Option.getOrElse(Option.flatMap(okBody(answered), rule.took), () =>

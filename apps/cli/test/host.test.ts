@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 
-import { Host } from "../src/machine/host.ts";
+import { Host, procsOf } from "../src/machine/host.ts";
+import { poll } from "./support/run.ts";
 
 const answers = async (port: number, address: string) =>
   await Effect.runPromise(
@@ -75,5 +79,96 @@ describe("Host.vitals", () => {
     expect(v.memory.total).toBeGreaterThan(0);
     expect(v.disk.used).toBeLessThanOrEqual(v.disk.total);
     expect(v.disk.total).toBeGreaterThan(0);
+  });
+});
+
+const Exited = Schema.fromJsonString(
+  Schema.Struct({ code: Schema.Int, endedAt: Schema.String })
+);
+
+const ended = async (exit: string) =>
+  (await poll(
+    () => (existsSync(exit) ? readFileSync(exit, "utf-8") : undefined),
+    250,
+    20
+  )) ?? "";
+
+describe("Host.spawnDetached with an exit record", () => {
+  test("logs what the command prints, then writes its exit code and when it ended", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "devbox-run-"));
+    const log = path.join(dir, "run.log");
+    const exit = path.join(dir, "run.exit");
+
+    await host((h) =>
+      h.spawnDetached(["/bin/sh", "-c", "echo setting up; exit 3"], {
+        env: {},
+        log,
+        exit,
+      })
+    );
+
+    const record = Schema.decodeUnknownSync(Exited)(await ended(exit));
+
+    expect(record.code).toBe(3);
+    expect(Date.parse(record.endedAt)).not.toBeNaN();
+    expect(readFileSync(log, "utf-8")).toBe("setting up\n");
+  });
+
+  test("while the command runs, its process names the exit record and none is written yet", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "devbox-run-"));
+    const exit = path.join(dir, "run.exit");
+
+    const pid = await host((h) =>
+      h.spawnDetached(["sleep", "5"], {
+        env: {},
+        log: path.join(dir, "log"),
+        exit,
+      })
+    );
+
+    try {
+      const listed = await host((h) => h.processes);
+
+      expect(listed.some((p) => p.pid === pid && p.argv.includes(exit))).toBe(
+        true
+      );
+      expect(existsSync(exit)).toBe(false);
+    } finally {
+      await host((h) => h.stop(pid));
+    }
+  });
+
+  test("records 0 for a command that succeeds", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "devbox-run-"));
+    const exit = path.join(dir, "run.exit");
+
+    await host((h) =>
+      h.spawnDetached(["true"], { env: {}, log: path.join(dir, "log"), exit })
+    );
+
+    expect(Schema.decodeUnknownSync(Exited)(await ended(exit)).code).toBe(0);
+  });
+});
+
+describe("processes where there is no /proc", () => {
+  test("reads each pid and command line that ps lists, and skips its blank lines", () => {
+    expect(
+      procsOf(
+        "    1 /sbin/launchd\n  812 /bin/sh -c run devbox-run /Users/a b/runs/x.exit\n\n"
+      )
+    ).toEqual([
+      { pid: 1, argv: ["/sbin/launchd"] },
+      {
+        pid: 812,
+        argv: [
+          "/bin/sh",
+          "-c",
+          "run",
+          "devbox-run",
+          "/Users/a",
+          "b/runs/x.exit",
+        ],
+      },
+    ]);
   });
 });

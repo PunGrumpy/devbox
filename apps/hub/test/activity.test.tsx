@@ -1,0 +1,103 @@
+import { describe, expect, test } from "bun:test";
+
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { Activity } from "@/components/activity";
+import { runTitle, runWhen } from "@/lib/activity";
+import type { Run } from "@/lib/machines";
+
+const NOW = Date.parse("2026-12-02T10:30:00Z");
+
+const run = (fields: Partial<Run> = {}) =>
+  ({
+    endedAt: "2026-12-02T10:22:00Z",
+    id: "20261202T102000000Z-a1b2c3",
+    startedAt: "2026-12-02T10:20:00.000Z",
+    status: "ok",
+    tail: [],
+    what: "update",
+    ...fields,
+  }) satisfies Run;
+
+const render = (runs: readonly Run[]) =>
+  renderToStaticMarkup(<Activity name="edge-7" now={NOW} runs={runs} />);
+
+describe("a run in words", () => {
+  test("says what the hub asked for", () => {
+    expect(
+      ["apply", "update", "tunnel", "untunnel", "drift"].map((what) =>
+        runTitle(run({ what }))
+      )
+    ).toEqual([
+      "Changed agents, apps and tools",
+      "Updated T3 Code",
+      "Published",
+      "Taken off the internet",
+      "Ran devbox up",
+    ]);
+  });
+
+  test("says when it started, and that a failed run with no end ended without saying how", () => {
+    expect(runWhen(run(), NOW)).toBe("10m ago");
+    expect(runWhen(run({ endedAt: null, status: "failed" }), NOW)).toBe(
+      "10m ago, ended without saying how"
+    );
+  });
+});
+
+describe("Activity", () => {
+  test("with no runs, says so in one sentence", () => {
+    const html = render([]);
+
+    expect(html).toContain("Nothing yet.");
+    expect(html).toContain("changes edge-7, each run shows here");
+    expect(html).not.toContain("<ol");
+  });
+
+  test("lists each run newest first, with its status in words beside the mark", () => {
+    const html = render([
+      run({ endedAt: null, id: "c", status: "running", what: "apply" }),
+      run({ id: "b", status: "failed", what: "tunnel" }),
+      run({ id: "a", status: "ok", what: "update" }),
+    ]);
+
+    const order = ["Changed agents", "Published", "Updated T3 Code"].map((t) =>
+      html.indexOf(t)
+    );
+
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((x, y) => x - y));
+    expect(html).toContain("Running</span>");
+    expect(html).toContain("Failed</span>");
+    expect(html).toContain("Done</span>");
+    expect(html.match(/aria-hidden="true"/gu)?.length).toBe(3);
+  });
+
+  test("a status this page does not know is quoted as the machine sent it, neither done nor failed", () => {
+    const html = render([run({ status: "paused" })]);
+
+    expect(html).toContain("Reported “paused”</span>");
+    expect(html).not.toContain("Done</span>");
+    expect(html).not.toContain("Failed</span>");
+    expect(html).toContain("bg-rule");
+  });
+
+  test("the last lines a run printed fold away under a summary", () => {
+    const html = render([
+      run({
+        status: "failed",
+        tail: ["checking herdr", "herdr: install <failed>"],
+      }),
+    ]);
+
+    expect(html).toContain("<details");
+    expect(html).toContain("Last 2 lines it printed</summary>");
+    expect(html).toContain(
+      "checking herdr\nherdr: install &lt;failed&gt;</pre>"
+    );
+  });
+
+  test("a run that printed nothing has nothing to unfold", () => {
+    expect(render([run()])).not.toContain("<details");
+  });
+});

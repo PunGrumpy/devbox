@@ -1,5 +1,4 @@
 import type http from "node:http";
-import path from "node:path";
 
 import { Effect, Exit, FileSystem, Option, Result, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
@@ -7,13 +6,7 @@ import { Command, Flag } from "effect/cli";
 import { header, listen, readBody } from "../hub/listen.ts";
 import { BARE_METAL, origin, snapshotFlags } from "../hub/machines.ts";
 import type { Down, Up } from "../hub/wire.ts";
-import {
-  BindHost,
-  hubUrlFlag,
-  lastSetUp,
-  pathsOf,
-  Port,
-} from "../machine/config.ts";
+import { BindHost, hubUrlFlag, lastSetUp, Port } from "../machine/config.ts";
 import { Host } from "../machine/host.ts";
 import { Http } from "../machine/http.ts";
 import { Pairing, pairingUrl } from "../machine/pair.ts";
@@ -31,11 +24,14 @@ import { chosenHere } from "./chosen.ts";
 import { dial, writeSecret } from "./dial.ts";
 import { reportHere } from "./report.ts";
 import { rexHere } from "./rex.ts";
+import { anyRunning, beginRun, runsDir, runsHere } from "./runs.ts";
 import {
+  ALREADY_RUNNING,
   fingerprint,
   handOut,
   KEY_HEADER,
   newNonce,
+  NOT_RECORDED,
   PAIR_MS,
   PublicKey,
   SIGNATURE_HEADER,
@@ -43,7 +39,15 @@ import {
 } from "./signed.ts";
 import type { Challenges, Do, Fields } from "./signed.ts";
 import { SPOKE_PORT } from "./vitals.ts";
-import type { AppStatus, Chosen, Rex, SelfKind, Vitals } from "./vitals.ts";
+import type {
+  AppStatus,
+  Chosen,
+  Rex,
+  Run,
+  RunWhat,
+  SelfKind,
+  Vitals,
+} from "./vitals.ts";
 
 /** What this machine is, from what it can see of itself. */
 export const kindHere = Effect.gen(function* () {
@@ -75,6 +79,7 @@ type ReplyBody =
       readonly rex: Rex | null;
       readonly apps: readonly AppStatus[];
       readonly chosen: Chosen;
+      readonly runs: readonly Run[];
     };
 
 interface Reply {
@@ -91,7 +96,7 @@ export const MAX_BODY_BYTES = 4096;
 
 type Action = (
   fields: Fields
-) => Effect.Effect<Reply, never, FileSystem.FileSystem>;
+) => Effect.Effect<Reply, never, FileSystem.FileSystem | Host>;
 
 const saveToken = (home: string, token: string) =>
   writeSecret(tunnelTokenFile(home), token).pipe(Effect.option);
@@ -166,11 +171,11 @@ export const spoke = Command.make(
       >();
 
       let challenges: Challenges = new Map();
-      let updating: number | undefined;
-      const busy = refuse(409, "devbox up is already running here");
+      const busy = refuse(409, ALREADY_RUNNING);
       const oneDevboxUpAtATime = singleFlight(busy);
 
       const start = (
+        what: RunWhat,
         said: string,
         flags: (up: readonly string[]) => readonly string[],
         prepare: Effect.Effect<
@@ -180,22 +185,16 @@ export const spoke = Command.make(
         >
       ) =>
         Effect.gen(function* () {
-          const running = yield* computer.processes;
-
-          if (
-            updating !== undefined &&
-            running.some((p) => p.pid === updating)
-          ) {
-            return busy;
-          }
-
           const setUp = yield* lastSetUp(home);
 
           if (Option.isNone(setUp)) {
-            return refuse(
-              409,
-              "devbox up has not recorded how it set this machine up"
-            );
+            return refuse(409, NOT_RECORDED);
+          }
+
+          const { data, up } = setUp.value;
+
+          if (yield* anyRunning(runsDir(data))) {
+            return busy;
           }
 
           const failed = yield* prepare;
@@ -204,11 +203,18 @@ export const spoke = Command.make(
             return failed.value;
           }
 
-          updating = yield* computer.spawnDetached(
-            [...computer.self, "up", ...flags(setUp.value.up)],
+          const run = yield* beginRun(data, what).pipe(Effect.option);
+
+          if (Option.isNone(run)) {
+            return refuse(500, "this spoke could not record the run");
+          }
+
+          yield* computer.spawnDetached(
+            [...computer.self, "up", ...flags(up)],
             {
               env: {},
-              log: path.join(pathsOf(setUp.value.data).logs, "update.log"),
+              log: run.value.log,
+              exit: run.value.exit,
             }
           );
           yield* out.log(`spoke: ${said}, running devbox up again`);
@@ -220,7 +226,12 @@ export const spoke = Command.make(
 
       const update = () =>
         oneDevboxUpAtATime(
-          start("the hub asked for an update", (up) => up, nothingFirst)
+          start(
+            "update",
+            "the hub asked for an update",
+            (up) => up,
+            nothingFirst
+          )
         );
 
       const tunnel = ({ token, url }: Fields) => {
@@ -241,6 +252,7 @@ export const spoke = Command.make(
 
         return oneDevboxUpAtATime(
           start(
+            "tunnel",
             `the hub asked to publish this machine at ${url}`,
             (up) => withTunnel(up, Option.some(url)),
             Effect.map(saveToken(home, token), (saved) =>
@@ -257,6 +269,7 @@ export const spoke = Command.make(
       const untunnel = () =>
         oneDevboxUpAtATime(
           start(
+            "untunnel",
             "the hub asked to take this machine off the internet",
             (up) => withTunnel(up, Option.none()),
             Effect.map(removeToken(home), (removed) =>
@@ -275,6 +288,7 @@ export const spoke = Command.make(
           onSuccess: (choices) =>
             oneDevboxUpAtATime(
               start(
+                "apply",
                 "the hub asked to change what this machine has",
                 (up) => withChoices(up, choices),
                 nothingFirst
@@ -352,19 +366,28 @@ export const spoke = Command.make(
               return refuse(405, "use GET");
             }
 
-            const [vitals, rex, probed, chosen] = yield* Effect.all(
+            const [vitals, rex, probed, chosen, runs] = yield* Effect.all(
               [
                 computer.vitals(home),
                 Effect.provideService(rexHere(home), Http, http),
                 probeApps(home),
                 chosenHere(home),
+                runsHere(home),
               ],
-              { concurrency: 4 }
+              { concurrency: 5 }
             );
 
             const apps = appsOf(probed, rex);
 
-            return reply(200, { kind, vitals, trusts, rex, apps, chosen });
+            return reply(200, {
+              kind,
+              vitals,
+              trusts,
+              rex,
+              apps,
+              chosen,
+              runs,
+            });
           }
 
           if (pathname === "/api/challenge") {
