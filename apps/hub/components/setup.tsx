@@ -12,23 +12,15 @@ import {
   isNewReport,
   setupReducer,
   setupStart,
+  setupStatus,
   ticksOf,
 } from "@/lib/setup";
-import type { SetupState } from "@/lib/setup";
 import { markSignedOut } from "@/lib/store";
 
 const unknownSentence = ({ name, spoke }: Machine) =>
   spoke === null
     ? `${name}'s agents, apps and tools show here once it runs the devbox spoke.`
     : `${name} runs an older devbox. Update it, then its agents, apps and tools show here.`;
-
-const statusOf = (name: string, state: SetupState) => {
-  if (state.sending) {
-    return { ok: true, text: HUB_ACTIONS.apply.sending(name) };
-  }
-
-  return state.message;
-};
 
 interface SetupSectionProps {
   hubKey: string | null;
@@ -60,7 +52,7 @@ export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
   }
 
   const apply = async () => {
-    dispatch({ type: "sending" });
+    dispatch({ runs: machine.runs, type: "sending" });
     const outcome = await requestApply(machine.name, ticks);
 
     if (outcome.signedOut) {
@@ -75,7 +67,7 @@ export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
     });
   };
 
-  const status = statusOf(machine.name, state);
+  const status = setupStatus(machine, state);
   const untrusted = machine.spoke !== "trusted";
 
   return (

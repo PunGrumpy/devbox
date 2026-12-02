@@ -3,9 +3,15 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SetupSection } from "@/components/setup";
-import type { Machine } from "@/lib/machines";
+import type { Machine, Run } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
-import { canApply, setupReducer, setupStart, ticksOf } from "@/lib/setup";
+import {
+  canApply,
+  setupReducer,
+  setupStart,
+  setupStatus,
+  ticksOf,
+} from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
 
 type Chosen = NonNullable<Machine["chosen"]>;
@@ -66,7 +72,7 @@ describe("the Setup section's state", () => {
   test("after the hub takes the change, keeps the ticks until the machine reports them", () => {
     const sent = after([
       ADD_HERDR,
-      { type: "sending" },
+      { runs: null, type: "sending" },
       { ok: true, sent: WANTS, text: "taken", type: "answered" },
     ]);
 
@@ -83,7 +89,7 @@ describe("the Setup section's state", () => {
   test("a report of what was sent settles the request but keeps ticks changed after sending", () => {
     const changedSince = after([
       ADD_HERDR,
-      { type: "sending" },
+      { runs: null, type: "sending" },
       { ok: true, sent: WANTS, text: "taken", type: "answered" },
       { tick: { id: "go", kind: "tools" }, type: "tick" },
     ]);
@@ -101,7 +107,7 @@ describe("the Setup section's state", () => {
   test("a refusal keeps the ticks and says why", () => {
     const refused = after([
       ADD_HERDR,
-      { type: "sending" },
+      { runs: null, type: "sending" },
       { ok: false, sent: WANTS, text: "no", type: "answered" },
     ]);
 
@@ -123,15 +129,15 @@ describe("canApply", () => {
   });
 
   test("not while sending, nor again for what the hub already took", () => {
-    expect(canApply(machine(), after([ADD_HERDR, { type: "sending" }]))).toBe(
-      false
-    );
+    expect(
+      canApply(machine(), after([ADD_HERDR, { runs: null, type: "sending" }]))
+    ).toBe(false);
     expect(
       canApply(
         machine(),
         after([
           ADD_HERDR,
-          { type: "sending" },
+          { runs: null, type: "sending" },
           { ok: true, sent: WANTS, text: "taken", type: "answered" },
         ])
       )
@@ -167,5 +173,88 @@ describe("SetupSection", () => {
 
     expect(html).toContain("does not trust this hub yet");
     expect(html).toContain("--trust=-pub-key-123");
+  });
+});
+
+const applyRun = (fields: Partial<Run>) =>
+  ({
+    endedAt: null,
+    id: "20261202T102000000Z-new000",
+    startedAt: "2026-12-02T10:20:00.000Z",
+    status: "running",
+    tail: [],
+    what: "apply",
+    ...fields,
+  }) satisfies Run;
+
+const EARLIER = applyRun({
+  endedAt: "2026-12-02T09:01:00Z",
+  id: "20261202T090000000Z-old000",
+  status: "failed",
+});
+
+const sentWith = (runs: readonly Run[]) =>
+  after([
+    ADD_HERDR,
+    { runs, type: "sending" },
+    { ok: true, sent: WANTS, text: "taken", type: "answered" },
+  ]);
+
+describe("the Setup section after Apply, from the machine's runs", () => {
+  test("says the machine is setting itself up while its apply runs", () => {
+    const state = sentWith([EARLIER]);
+    const m = machine({ runs: [applyRun({}), EARLIER] });
+
+    expect(setupStatus(m, state)).toEqual({
+      ok: true,
+      text: "edge-7 is setting itself up.",
+    });
+  });
+
+  test("when the apply after the click failed, says so, points at Activity, keeps the ticks and lets Apply send again", () => {
+    const state = sentWith([EARLIER]);
+
+    const m = machine({
+      runs: [
+        applyRun({ endedAt: "2026-12-02T10:21:00Z", status: "failed" }),
+        EARLIER,
+      ],
+    });
+
+    const stale = setupReducer(state, { chosen: HAS, type: "reported" });
+
+    expect(setupStatus(m, stale)).toEqual({
+      ok: false,
+      text: "edge-7 could not set itself up. What it printed last is under Activity.",
+    });
+    expect(ticksOf(stale, HAS)).toEqual(WANTS);
+    expect(canApply(m, stale)).toBe(true);
+  });
+
+  test("a run that failed before the click, or another kind of run, says nothing about this apply", () => {
+    const state = sentWith([EARLIER]);
+
+    expect(setupStatus(machine({ runs: [EARLIER] }), state)?.text).toBe(
+      "taken"
+    );
+    expect(
+      setupStatus(
+        machine({
+          runs: [applyRun({ status: "failed", what: "update" }), EARLIER],
+        }),
+        state
+      )?.text
+    ).toBe("taken");
+    expect(canApply(machine({ runs: [EARLIER] }), state)).toBe(false);
+  });
+
+  test("a machine too old to report runs keeps the hub's answer", () => {
+    expect(setupStatus(machine(), sentWith([]))?.text).toBe("taken");
+  });
+
+  test("an apply that failed before this page sent anything is left to Activity", () => {
+    const html = render(machine({ runs: [applyRun({ status: "failed" })] }));
+
+    expect(html).not.toContain("could not set itself up");
   });
 });

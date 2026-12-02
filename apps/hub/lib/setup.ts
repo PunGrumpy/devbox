@@ -1,10 +1,13 @@
-import type { Machine } from "@/lib/machines";
+import { HUB_ACTIONS } from "@/lib/actions";
+import type { Machine, Run } from "@/lib/machines";
 import { sameSpec, templateSpec, toggled } from "@/lib/recipe";
 import type { Spec, Template, Tick } from "@/lib/recipe";
 
 export interface SetupState {
   /** What the hub last took for this machine, until the machine reports it has it. */
   readonly asked: Spec | null;
+  /** The ids of the runs the machine had reported when Apply was pressed, so a newer one is its run. */
+  readonly before: readonly string[] | null;
   /** The ticks on the page, or null while they follow what the machine reports. */
   readonly edited: Spec | null;
   readonly message: { readonly ok: boolean; readonly text: string } | null;
@@ -16,7 +19,7 @@ export interface SetupState {
 export type SetupEvent =
   | { readonly type: "tick"; readonly tick: Tick }
   | { readonly type: "template"; readonly id: Template["id"] }
-  | { readonly type: "sending" }
+  | { readonly type: "sending"; readonly runs: readonly Run[] | null }
   | {
       readonly type: "answered";
       readonly ok: boolean;
@@ -28,6 +31,7 @@ export type SetupEvent =
 export const setupStart = (chosen: Spec | null) =>
   ({
     asked: null,
+    before: null,
     edited: null,
     message: null,
     sending: false,
@@ -83,7 +87,12 @@ export const setupReducer: (
     }
 
     case "sending": {
-      return { ...state, message: null, sending: true };
+      return {
+        ...state,
+        before: event.runs?.map(({ id }) => id) ?? null,
+        message: null,
+        sending: true,
+      };
     }
 
     case "answered": {
@@ -105,10 +114,53 @@ export const setupReducer: (
   }
 };
 
-const asksForMore = (ticks: Spec, machine: Machine, state: SetupState) =>
-  machine.chosen !== null &&
-  !sameSpec(ticks, machine.chosen) &&
-  (state.asked === null || !sameSpec(ticks, state.asked));
+/** The newest apply run the machine started after Apply was pressed, once its report shows one. */
+export const applyRun = (state: SetupState, runs: readonly Run[] | null) => {
+  if (state.asked === null || state.before === null || runs === null) {
+    return null;
+  }
+
+  const before = new Set(state.before);
+
+  return (
+    runs.find(({ id, what }) => what === "apply" && !before.has(id)) ?? null
+  );
+};
+
+const pending = (state: SetupState, runs: readonly Run[] | null) =>
+  applyRun(state, runs)?.status === "failed" ? null : state.asked;
+
+const asksForMore = (ticks: Spec, machine: Machine, state: SetupState) => {
+  const asked = pending(state, machine.runs);
+
+  return (
+    machine.chosen !== null &&
+    !sameSpec(ticks, machine.chosen) &&
+    (asked === null || !sameSpec(ticks, asked))
+  );
+};
+
+/** The line under Apply: what is being sent, how the machine's run of it goes, or the hub's answer. */
+export const setupStatus = (machine: Machine, state: SetupState) => {
+  if (state.sending) {
+    return { ok: true, text: HUB_ACTIONS.apply.sending(machine.name) };
+  }
+
+  const status = applyRun(state, machine.runs)?.status;
+
+  if (status === "running") {
+    return { ok: true, text: `${machine.name} is setting itself up.` };
+  }
+
+  if (status === "failed") {
+    return {
+      ok: false,
+      text: `${machine.name} could not set itself up. What it printed last is under Activity.`,
+    };
+  }
+
+  return state.message;
+};
 
 /**
  * Whether Apply can send: the machine trusts this hub, reports what it has, and the ticks ask
