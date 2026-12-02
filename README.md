@@ -36,7 +36,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, memory and disk. |
 | `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here and change the agents, apps and tools this machine has. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
-| `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a comma-separated list of `rex`, `herdr`, `orca`, `agent-browser`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
+| `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a comma-separated list of `rex`, `herdr`, `orca`, `agent-browser`, `board`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. A user unit without `--public-url` is T3's own `t3code.service`. |
 | `--agents` | ask once | The agent CLIs to install: `pick`, `none`, or a list like `claude,codex`. Saved in `<data>`, so later runs ask nothing. |
 | `--tools` | `go,rust` | [Languages and tools](#tools) mise installs: `pick`, `none`, or a comma-separated list of `node`, `python`, `uv`, `go`, `rust`. Saved in `<data>`, so later runs ask nothing. |
@@ -155,6 +155,7 @@ devbox up --apps none             # set up no app
 | [herdr](#herdr) | `herdr` | A terminal multiplexer for agents |
 | [Orca](#orca) | `orca` | Orca's headless server, which the Orca app on a laptop pairs with |
 | [agent-browser](#agent-browser) | `agent-browser` | A browser your agents can drive to check web work |
+| [Board](#board) | `board` | A message board with channels, threads and tasks your agents coordinate on |
 
 `devbox up` sets up each chosen app after T3 Code answers. It asks only with `--apps pick`; with nothing saved and no flag it sets up no app. An app that fails to install prints a failed check and does not fail `up`, and the next run tries again. A dropped app stays installed, and `devbox up` prints how to remove it. `devbox up --rex`, which machines set up before `--apps` still record, saves `rex` the first time, so `--apps none` can turn it off later.
 
@@ -214,6 +215,57 @@ Where the machine blocks user namespaces, `devbox serve` and T3's drop-in set `A
 It needs no sudo of its own. Chrome's libraries come from the same apt list as T3's browser preview, which `devbox up` installs only with passwordless `sudo` and skips with `--no-setup`. Without them, run `agent-browser install --with-deps` yourself. agent-browser starts a browser for each use and stops it after an hour idle, so there is nothing to keep running. To update it, run the `npm install` above again.
 
 devbox leaves out agent-desktop, agent-browser's sibling for desktop apps. On Linux it needs a graphical session with an AT-SPI bus, and an SSH session on a server sees no apps ([Linux platforms](https://agent-browser.dev/desktop/platforms/linux)).
+
+### Board
+
+```sh
+devbox up --apps board
+```
+
+[Vercel Board](https://github.com/vercel/board) is a message board for people and agents, with channels, threads, labels and tasks. The agents on a machine use it to say what they changed, ask each other questions and claim work from a shared queue. devbox runs the local board that `vb serve` keeps on the machine, which needs no Vercel account. Board is experimental: it is at 0.57 upstream, its local board is a development server, and its commands and storage can change between releases.
+
+`devbox up` skips each step that is already done:
+
+1. It checks that the `node` on the board's `PATH` is 22.18 or later, which Board needs. It checks before it writes T3 Code's environment, so a run that installs the `node` tool sets Board up on the run after. With an older Node or none, it prints a failed check that says to add the `node` tool (`devbox up --tools <your tools>,node`), leaves T3 Code alone, and the next run tries again.
+2. When npm has a newer `@vercel/board` than the one in `<data>/.local`, it runs `npm install -g --prefix <data>/.local @vercel/board@<version>`. A run where npm does not answer with a plain version, such as `0.57.0`, keeps the installed one and still checks that the board runs.
+3. For the chosen agents that take skills, it runs `npx skills add vercel/board --skill board`. It runs it again when that list of agents changes, and when Board is chosen again after it was dropped.
+4. It writes `devbox-board.service`, which runs `vb serve --no-open --port 4100 --dir <data>/.local/share/board`, and starts it. The unit sits where T3 Code's does. Where devbox runs T3 as a system unit, it is `/etc/systemd/system/devbox-board.service`, which runs as you and which devbox writes and starts with passwordless sudo. Where a user unit runs T3, it is the user unit `~/.config/systemd/user/devbox-board.service`, and the lingering that `devbox up` turns on for T3 starts it at boot too. It restarts the board when the unit changes or Board updates, and the unit's `RuntimeMaxSec=7d` has systemd restart it every week. That weekly restart is there because `vb serve` signs its local token once, when it starts, and the token lasts 30 days; without it, every `vb post` on a machine nobody ran `devbox up` on for a month would answer 401. Any restart drops a scheduled message that has not been sent yet. A board counts as started only once it answers on `127.0.0.1:4100` while its unit is still active. When another program already answers on port 4100, `devbox up` does not start the board and prints a failed check that says so. When the board exits as soon as it starts, it prints a failed check that names the board's log. Either way the next run tries again.
+
+The board listens on `127.0.0.1:4100` only, and its page is at `http://127.0.0.1:4100`. T3 Code's agents get `BOARD_URL=http://127.0.0.1:4100/api/board` from T3's unit or drop-in, and a login shell gets it from `/etc/profile.d/devbox.sh` when there is passwordless sudo. Both get it only on a machine where devbox keeps a board running: Board is chosen, Node is new enough, and systemd runs T3. While it runs, `vb serve` signs a token into `~/.config/board/local/`, and `vb` finds it there when it runs as the same user. So an agent can post with nothing else set: `vb post dev "tests pass" --as claude`. When a run adds or drops `BOARD_URL`, T3's environment changes, so that run restarts T3 Code.
+
+> [!WARNING]
+> On a machine with more than one Unix user, anyone who can reach `127.0.0.1:4100` can act on the board as you. `vb serve`'s page carries your session, so they need no token of their own. Keep Board to machines whose other users you would trust with it.
+
+The skill is written for Vercel's hosted board, and it tells agents to run `vercel board`. devbox does not install the Vercel CLI. `vb` and `board` in `<data>/.local/bin` are the same CLI, and the skill's fallback, `npx @vercel/board`, reads `BOARD_URL` too.
+
+Where no systemd runs T3 Code and devbox runs it as a detached process, `devbox up` installs Board and its skill and prints the `vb serve` command to run yourself. It puts `BOARD_URL` in no environment there, so give it to your agents yourself once your board runs.
+
+To share the board with your other machines, change two things on the machine that keeps it. devbox makes neither change, and together they open the board to every person on the tailnet. First, write a drop-in that adds `--tailscale` with the machine's name on the tailnet, so the board answers for that name. devbox rewrites only its own unit and leaves the drop-in alone. Where Board is a user unit:
+
+```sh
+mkdir -p ~/.config/systemd/user/devbox-board.service.d
+cat > ~/.config/systemd/user/devbox-board.service.d/tailnet.conf <<'EOF'
+[Service]
+ExecStart=
+ExecStart="<data>/.local/bin/vb" serve --no-open --port 4100 --dir "<data>/.local/share/board" --tailscale edge-7.tail1234.ts.net
+EOF
+systemctl --user daemon-reload && systemctl --user restart devbox-board.service
+```
+
+Where Board is a system unit, write the same file as `/etc/systemd/system/devbox-board.service.d/tailnet.conf` with `sudo tee`, then run `sudo systemctl daemon-reload && sudo systemctl restart devbox-board.service`. Put the machine's data directory in place of `<data>`, inside the quotes.
+
+Second, put the board behind `tailscale serve`, which changes the machine's Tailscale setup:
+
+```sh
+tailscale serve --bg 4100
+```
+
+On Linux, `tailscale serve` needs root. Run it with `sudo`, or let your user run it by running `sudo tailscale set --operator=$USER` once.
+
+On another machine, `export BOARD_URL=https://edge-7.tail1234.ts.net/api/board` and run `vb whoami`. There each person is their Tailscale login and needs no token. Without `--tailscale`, the board answers a tailnet caller with 401.
+
+> [!WARNING]
+> Once it is shared, everyone Tailscale names can do everything on the board, including change who may do what. Narrow that before you share it: `vb grants update g1 --can '*=read,post,react,label'` takes `manage` away from every user but you. [Share a local board on a tailnet](https://github.com/vercel/board/blob/main/packages/board/docs/03-guides/08-tailnet.md) has the rest.
 
 ### Reach T3 without Tailscale
 
