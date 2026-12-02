@@ -248,6 +248,18 @@ const WORKING = new Set<Request["phase"]>(["sending", "sent", "running"]);
 export const shownDrift = (machine: Machine, { request }: SetupState) =>
   WORKING.has(request.phase) || isSettingUp(machine) ? null : driftOf(machine);
 
+/**
+ * What the Setup tab marks, so another tab shows it too: a change on its way from the click on
+ * Apply until its run ends, or the last one failed, whether the hub refused it or the run did.
+ */
+export const applyMark = ({ message, request }: SetupState) => {
+  if (WORKING.has(request.phase)) {
+    return "applying";
+  }
+
+  return request.phase === "failed" || message?.ok === false ? "failed" : null;
+};
+
 const lacksSomething = (machine: Machine, state: SetupState) => {
   const drift = shownDrift(machine, state);
 

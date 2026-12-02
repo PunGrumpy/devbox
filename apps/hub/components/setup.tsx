@@ -59,11 +59,15 @@ export const useApply = (machine: Machine) => {
 interface SetupSectionProps {
   hubKey: string | null;
   machine: Machine;
+  setup: ReturnType<typeof useApply>;
 }
 
-/** What a machine has, and a form that asks it to set itself up with something else. */
-export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
-  const { apply, dispatch, state } = useApply(machine);
+/**
+ * What a machine has, and a form that asks it to set itself up with something else. `setup` is
+ * the machine's `useApply`, held by the page so its tabs can tell how an Apply goes.
+ */
+export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
+  const { apply, dispatch, state } = setup;
   const ticks = ticksOf(state, machine.chosen);
 
   if (ticks === null) {

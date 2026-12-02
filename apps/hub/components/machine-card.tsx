@@ -24,7 +24,8 @@ import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { needsUpdate } from "@/lib/version";
 
-const Address = ({ machine }: { machine: Machine }) => {
+/** Where the machine answers on the tailnet, with its name to copy. */
+export const Address = ({ machine }: { machine: Machine }) => {
   if (machine.tailscale) {
     return (
       <>
@@ -36,6 +37,28 @@ const Address = ({ machine }: { machine: Machine }) => {
   const [url] = machine.t3?.link?.urls ?? [];
 
   return url === undefined ? "Not on the tailnet." : `Reached at ${url}.`;
+};
+
+/** Where the machine answers on the internet, to copy, once this hub published it. */
+export const PublicAt = ({
+  cloudflare,
+  machine,
+}: {
+  cloudflare: Cloudflare | null;
+  machine: Machine;
+}) => {
+  const url = cloudflare === null ? null : (machine.tunnel?.url ?? null);
+
+  return url === null ? null : (
+    <>
+      {" "}
+      Public at{" "}
+      <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
+        <CopyLink text={url} />
+      </span>
+      .
+    </>
+  );
 };
 
 export interface MachineDetailProps {
@@ -137,32 +160,18 @@ export const MachineNote = ({
   latest,
   machine,
   now,
-}: MachineNoteProps) => {
-  const publicUrl = cloudflare === null ? null : (machine.tunnel?.url ?? null);
-
-  return (
-    <>
-      <Address machine={machine} />{" "}
-      {linkSentence(machine.t3?.link ?? null, now)}
-      {day === "" ? null : ` ${day}`}
-      {publicUrl === null ? null : (
-        <>
-          {" "}
-          Public at{" "}
-          <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
-            <CopyLink text={publicUrl} />
-          </span>
-          .
-        </>
-      )}
-      <UntrustedNote
-        hubKey={hubKey}
-        name={machine.name}
-        show={needsUpdate(machine, latest) && machine.spoke === "untrusted"}
-      />
-    </>
-  );
-};
+}: MachineNoteProps) => (
+  <>
+    <Address machine={machine} /> {linkSentence(machine.t3?.link ?? null, now)}
+    {day === "" ? null : ` ${day}`}
+    <PublicAt cloudflare={cloudflare} machine={machine} />
+    <UntrustedNote
+      hubKey={hubKey}
+      name={machine.name}
+      show={needsUpdate(machine, latest) && machine.spoke === "untrusted"}
+    />
+  </>
+);
 
 export const MachineDetail = ({
   bars,
@@ -183,7 +192,11 @@ export const MachineDetail = ({
           <div className="flex min-w-0 items-center gap-2">
             <a
               className="hover:text-soft truncate transition-[color] duration-100"
-              href={hrefOf({ kind: "machine", name: machine.name })}
+              href={hrefOf({
+                kind: "machine",
+                name: machine.name,
+                tab: "overview",
+              })}
             >
               {machine.name}
             </a>

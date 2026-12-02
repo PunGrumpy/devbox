@@ -86,6 +86,13 @@ export const missingCount = (machine: Machine) => {
   return drift === null || isSettingUp(machine) ? 0 : countOf(drift.missing);
 };
 
+/** What a machine lacks, in the words that follow its name: "missing 3 things it chose". */
+export const missingWords = (count: number) => {
+  const things = count === 1 ? "one thing" : `${count} things`;
+
+  return `missing ${things} it chose`;
+};
+
 const NAMES = new Map<string, string>(
   [...AGENTS, ...APPS, ...TOOLS].map(({ id, name }) => [id, name])
 );

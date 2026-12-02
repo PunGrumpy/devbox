@@ -173,17 +173,22 @@ const RetryAction = ({
 
 interface RowProps {
   grouping: Grouping;
+  here?: string | null;
   item: Item;
   machine: Machine | undefined;
   now: number;
 }
 
-const Row = ({ grouping, item, machine, now }: RowProps) => {
+const Row = ({ grouping, here = null, item, machine, now }: RowProps) => {
   const { action, detail, sentence } = saidOf(item);
   const place = PLACE[grouping];
   const act = `${ACT_CELL} ${place.act}`;
 
   const doing = () => {
+    if (action.kind === "link" && action.href === here) {
+      return null;
+    }
+
     if (action.kind === "link") {
       return (
         <span className={act}>
@@ -223,7 +228,11 @@ const Row = ({ grouping, item, machine, now }: RowProps) => {
         {grouping === "urgency" ? (
           <a
             className="side:col-start-2 side:row-start-1 side:text-nav text-soft hover:text-ink truncate transition-[color] duration-150"
-            href={hrefOf({ kind: "machine", name: item.machine })}
+            href={hrefOf({
+              kind: "machine",
+              name: item.machine,
+              tab: "overview",
+            })}
           >
             {item.machine}
           </a>
@@ -264,7 +273,7 @@ const Group = ({ count, machine, rows, state }: GroupProps) => {
         {state === null ? null : <Dot state={state} />}
         <a
           className="hover:text-ink truncate transition-[color] duration-150"
-          href={hrefOf({ kind: "machine", name: machine })}
+          href={hrefOf({ kind: "machine", name: machine, tab: "overview" })}
         >
           {machine}
         </a>
@@ -370,6 +379,55 @@ export const NeedsAttention = ({
         )}
       </div>
       {items.length === 0 ? <AllClear /> : list}
+    </section>
+  );
+};
+
+interface MachineAttentionProps {
+  items: readonly Item[];
+  machine: Machine;
+  now: number;
+}
+
+/**
+ * What needs the person on one machine, for that machine's page: the same rows as the fleet's
+ * list, with nothing when nothing needs them, and no link back to the page they are on.
+ */
+export const MachineAttention = ({
+  items,
+  machine,
+  now,
+}: MachineAttentionProps) => {
+  const heading = useId();
+
+  if (items.length === 0) {
+    return null;
+  }
+
+  const here = hrefOf({ kind: "machine", name: machine.name, tab: "overview" });
+
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <h2 className="text-heading" id={heading}>
+          Needs attention
+        </h2>
+        <span className="text-nav text-muted tabular-nums">
+          {countOf(items)}
+        </span>
+      </div>
+      <ol className={`${PANEL} p-1`}>
+        {items.map((item) => (
+          <Row
+            grouping="machine"
+            here={here}
+            item={item}
+            key={keyOf(item)}
+            machine={machine}
+            now={now}
+          />
+        ))}
+      </ol>
     </section>
   );
 };

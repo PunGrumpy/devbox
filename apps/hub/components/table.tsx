@@ -5,21 +5,15 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 import { AppChips } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
-import { Badge, Dot } from "@/components/frame";
+import { Badge, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
 import { SEVERITY_LABEL } from "@/lib/attention";
 import type { Severity } from "@/lib/attention";
-import { isSettingUp } from "@/lib/drift";
-import {
-  lastSeen,
-  LEVEL_WORD,
-  osLabel,
-  STATE_LABEL,
-  vitalsMeters,
-} from "@/lib/machines";
+import { missingCount, missingWords } from "@/lib/drift";
+import { LEVEL_WORD, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, VitalKey } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -70,18 +64,11 @@ const CELLS = {
   disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
   memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
-  state: ({ now, row: { machine } }) => {
-    const seen = lastSeen(machine, now);
-    const settingUp = machine.state !== "offline" && isSettingUp(machine);
-
-    return (
-      <span className="flex items-center gap-2">
-        <Dot state={machine.state} />
-        {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
-        {seen === null ? null : <span className="text-soft">{seen}</span>}
-      </span>
-    );
-  },
+  state: ({ now, row: { machine } }) => (
+    <span className="flex items-center gap-2">
+      <StateText machine={machine} now={now} />
+    </span>
+  ),
   system: ({ row: { machine } }) => (
     <>
       {osLabel(machine)} <span className="text-soft">{machine.kind}</span>
@@ -162,12 +149,15 @@ export const MachineTable = ({
     }
 
     const links = [
-      ...(body.current?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []),
+      ...(body.current?.querySelectorAll<HTMLAnchorElement>("a[data-row]") ??
+        []),
     ];
+
+    const row = event.currentTarget.closest("tr");
 
     const next = rowAfter(
       event.key,
-      links.indexOf(event.currentTarget),
+      links.findIndex((link) => link.closest("tr") === row),
       links.length
     );
 
@@ -218,6 +208,15 @@ export const MachineTable = ({
           {sorted.map((row) => {
             const { machine } = row;
             const mark = marks.get(machine.name);
+            const missing = missingCount(machine);
+
+            const own = {
+              onFocus: () => {
+                setCurrent(machine.name);
+              },
+              onKeyDown: moveFrom,
+              tabIndex: machine.name === stop ? 0 : -1,
+            };
 
             return (
               <tr
@@ -228,18 +227,19 @@ export const MachineTable = ({
                 {COLUMNS.map(({ end, key }) =>
                   key === "name" ? (
                     <th
-                      className="bg-surface group-hover:bg-hover sticky left-0 z-10 text-left font-normal transition-[background-color] duration-100"
+                      className="bg-surface group-hover:bg-hover sticky left-0 z-10 text-left font-normal transition-[background-color] duration-100 [&>a+a]:ml-2"
                       key={key}
                       scope="row"
                     >
                       <a
+                        data-row
                         className="text-ink inline-flex items-center gap-2 text-left outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
-                        href={hrefOf({ kind: "machine", name: machine.name })}
-                        onFocus={() => {
-                          setCurrent(machine.name);
-                        }}
-                        onKeyDown={moveFrom}
-                        tabIndex={machine.name === stop ? 0 : -1}
+                        href={hrefOf({
+                          kind: "machine",
+                          name: machine.name,
+                          tab: "overview",
+                        })}
+                        {...own}
                       >
                         {marked ? (
                           <span className="grid w-2 place-items-center">
@@ -254,9 +254,12 @@ export const MachineTable = ({
                         {mark === undefined ? null : (
                           <span className="sr-only">{`, ${SEVERITY_LABEL[mark].toLowerCase()}`}</span>
                         )}
+                        {missing === 0 ? null : (
+                          <span className="sr-only">{`, ${missingWords(missing)}`}</span>
+                        )}
                         {machine.here ? <Badge>this machine</Badge> : null}
-                        <MissingBadge machine={machine} />
                       </a>
+                      <MissingBadge machine={machine} {...own} />
                     </th>
                   ) : (
                     <td

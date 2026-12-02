@@ -2,8 +2,9 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { SeverityMark } from "@/components/mark";
 import { LEVEL_SEVERITY } from "@/lib/attention";
-import { LEVEL_WORD } from "@/lib/machines";
-import type { Level, MachineState } from "@/lib/machines";
+import { isSettingUp } from "@/lib/drift";
+import { lastSeen, LEVEL_WORD, STATE_LABEL } from "@/lib/machines";
+import type { Level, Machine, MachineState } from "@/lib/machines";
 
 export const PILL =
   "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap [&_svg]:size-3.5";
@@ -29,6 +30,29 @@ export const Dot = ({ state }: { state: MachineState }) => (
     className={`inline-block size-[7px] shrink-0 rounded-full ${DOT_CLASS[state]}`}
   />
 );
+
+/**
+ * What state a machine is really in, in the words the machine list uses: Setting up… while it
+ * sets itself up, and how long ago an offline machine was last seen.
+ */
+export const StateText = ({
+  machine,
+  now,
+}: {
+  machine: Machine;
+  now: number;
+}) => {
+  const seen = lastSeen(machine, now);
+  const settingUp = machine.state !== "offline" && isSettingUp(machine);
+
+  return (
+    <>
+      <Dot state={machine.state} />
+      {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
+      {seen === null ? null : <span className="text-soft">{seen}</span>}
+    </>
+  );
+};
 
 export const Badge = ({ children }: PropsWithChildren) => (
   <span className="bg-wash text-soft inline-block shrink-0 rounded-full px-2 text-xs/[1.45]">

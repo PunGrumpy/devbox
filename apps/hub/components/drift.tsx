@@ -1,12 +1,22 @@
-import { Badge } from "@/components/frame";
+import type { ComponentProps } from "react";
+
 import { missingCount } from "@/lib/drift";
 import type { Machine } from "@/lib/machines";
+import { hrefOf } from "@/lib/route";
 
-const thingsOf = (count: number) =>
-  count === 1 ? "one thing" : `${count} things`;
+type LinkProps = Pick<
+  ComponentProps<"a">,
+  "onFocus" | "onKeyDown" | "tabIndex"
+>;
 
-/** A quiet mark beside a machine's name when it chose something it does not have. */
-export const MissingBadge = ({ machine }: { machine: Machine }) => {
+/**
+ * A quiet mark beside a machine's name when it chose something it does not have, which opens
+ * its Setup tab. A list that moves by arrow keys passes its own Tab stop and key handling.
+ */
+export const MissingBadge = ({
+  machine,
+  ...link
+}: { machine: Machine } & LinkProps) => {
   const count = missingCount(machine);
 
   if (count === 0) {
@@ -14,9 +24,13 @@ export const MissingBadge = ({ machine }: { machine: Machine }) => {
   }
 
   return (
-    <Badge>
-      <span aria-hidden="true">{`${count} missing`}</span>
-      <span className="sr-only">{`, which is missing ${thingsOf(count)} it chose`}</span>
-    </Badge>
+    <a
+      className="bg-wash text-soft hover:text-ink relative inline-block shrink-0 rounded-full px-2 text-xs/[1.45] transition-[color] duration-100"
+      href={hrefOf({ kind: "machine", name: machine.name, tab: "setup" })}
+      {...link}
+    >
+      {`${count} missing`}
+      <span className="sr-only">, open Setup</span>
+    </a>
   );
 };
