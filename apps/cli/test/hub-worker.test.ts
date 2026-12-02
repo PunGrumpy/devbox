@@ -888,6 +888,36 @@ describe("a signed action over a machine's socket", () => {
     });
   });
 
+  test("a spoke already running devbox up gives the page 409 in the hub's words, through the relay", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+
+    const edge7 = spokeLine(calls, (down) =>
+      down.ask === "challenge"
+        ? { id: down.id, nonce: NONCE }
+        : {
+            id: down.id,
+            status: 409,
+            body: JSON.stringify({
+              error: "devbox up is already running here",
+            }),
+          }
+    );
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(askApply(kv, "edge-7", [trusting("edge-7")], CHOICE)),
+      () => NOW
+    );
+
+    expect(r.status).toBe(409);
+    expect(bodyOf(Schema.Unknown, r)).toEqual({
+      error:
+        "edge-7 is already running devbox up. Activity on its page shows how that run goes.",
+    });
+  });
+
   test("a method the path does not take is told which it does", () => {
     const kv = memoryKv();
 

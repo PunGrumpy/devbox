@@ -124,6 +124,11 @@ const startHub = async () => {
 
 const running = await startHub();
 
+const refusing = (error: string) => () => ({
+  status: 409,
+  body: JSON.stringify({ error }),
+});
+
 describe("devbox hub with spokes", () => {
   const { m, key, hub, base, token, owner, listed } = running;
 
@@ -487,10 +492,37 @@ describe("devbox hub with spokes", () => {
     });
   });
 
-  test("a spoke that refuses the apply for another reason: 502", async () => {
+  test("a spoke already running devbox up, or with no record of it: 409 in the hub's words", async () => {
+    m.answerPost = refusing("devbox up is already running here");
+    const busy = await applyTo("edge-10", CHOICE);
+    const busyUpdate = await ask("edge-10");
+    m.answerPost = refusing(
+      "devbox up has not recorded how it set this machine up"
+    );
+    const unrecorded = await applyTo("edge-10", CHOICE);
+    m.answerPost = constUndefined;
+
+    expect([busy.status, busyUpdate.status, unrecorded.status]).toEqual([
+      409, 409, 409,
+    ]);
+
+    const alreadyRunning = {
+      error:
+        "edge-10 is already running devbox up. Activity on its page shows how that run goes.",
+    };
+
+    expect(await busy.json()).toEqual(alreadyRunning);
+    expect(await busyUpdate.json()).toEqual(alreadyRunning);
+    expect(await unrecorded.json()).toEqual({
+      error:
+        "edge-10 has no record of how devbox up set it up. Run devbox up on edge-10 once, then try again.",
+    });
+  });
+
+  test("a spoke that refuses the apply for any other reason: 502, without the spoke's words", async () => {
     m.answerPost = () => ({
       status: 409,
-      body: JSON.stringify({ error: "devbox up is already running here" }),
+      body: JSON.stringify({ error: "<b>something</b> the hub does not know" }),
     });
     const response = await applyTo("edge-10", CHOICE);
     m.answerPost = constUndefined;

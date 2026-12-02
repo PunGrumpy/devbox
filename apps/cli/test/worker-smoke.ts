@@ -419,8 +419,8 @@ const driveSpoke = async (cookie: string, home: string) => {
     "the spoke says it took the pair request"
   );
   check(
-    updated.status === 502 && updatedBody.includes("did not take the update"),
-    "an update the spoke refuses (no devbox up recorded here) gives 502, and runs nothing",
+    updated.status === 409 && updatedBody.includes("Run devbox up on"),
+    "an update the spoke refuses (no devbox up recorded here) gives 409 saying to run devbox up there once, and runs nothing",
     `${updated.status} ${updatedBody}`
   );
   check(
@@ -439,8 +439,8 @@ const driveSpoke = async (cookie: string, home: string) => {
     `${appliedLoose.status} ${appliedLoose.body} ${appliedUnknown.status} ${appliedUnknown.body}`
   );
   check(
-    applied.status === 502 && applied.body.includes("did not take the change"),
-    "an apply the spoke refuses (no devbox up recorded here) gives 502, and runs nothing",
+    applied.status === 409 && applied.body.includes("Run devbox up on"),
+    "an apply the spoke refuses (no devbox up recorded here) gives 409 saying to run devbox up there once, and runs nothing",
     `${applied.status} ${applied.body}`
   );
   check(

@@ -26,10 +26,12 @@ import { reportHere } from "./report.ts";
 import { rexHere } from "./rex.ts";
 import { beginRun, runsDir, runsHere, runsIn } from "./runs.ts";
 import {
+  ALREADY_RUNNING,
   fingerprint,
   handOut,
   KEY_HEADER,
   newNonce,
+  NOT_RECORDED,
   PAIR_MS,
   PublicKey,
   SIGNATURE_HEADER,
@@ -169,7 +171,7 @@ export const spoke = Command.make(
       >();
 
       let challenges: Challenges = new Map();
-      const busy = refuse(409, "devbox up is already running here");
+      const busy = refuse(409, ALREADY_RUNNING);
       const oneDevboxUpAtATime = singleFlight(busy);
 
       const start = (
@@ -186,10 +188,7 @@ export const spoke = Command.make(
           const setUp = yield* lastSetUp(home);
 
           if (Option.isNone(setUp)) {
-            return refuse(
-              409,
-              "devbox up has not recorded how it set this machine up"
-            );
+            return refuse(409, NOT_RECORDED);
           }
 
           const { data, up } = setUp.value;

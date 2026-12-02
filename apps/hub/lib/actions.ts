@@ -502,7 +502,13 @@ export const HUB_ACTIONS = {
       ],
       [
         HTTP_CONFLICT,
-        (name) => fail(`${name} is not ready to take an update from this hub.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} is not ready to take an update from this hub.`
+            )
+          ),
       ],
       [HTTP_FORBIDDEN, () => fail("The hub refused the update request.")],
       [HTTP_OK, updateAccepted],
