@@ -171,7 +171,11 @@ const Results = ({
                 <a
                   aria-current={index === active ? "true" : undefined}
                   className="group rounded-panel aria-[current=true]:bg-hover flex items-start gap-3 px-3 py-2.5"
-                  href={hrefOf({ kind: "machine", name: machine.name })}
+                  href={hrefOf({
+                    kind: "machine",
+                    name: machine.name,
+                    tab: "overview",
+                  })}
                   onClick={(event) => {
                     event.preventDefault();
                     onPick(machine.name);

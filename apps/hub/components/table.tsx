@@ -234,7 +234,11 @@ export const MachineTable = ({
                     >
                       <a
                         className="text-ink inline-flex items-center gap-2 text-left outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
-                        href={hrefOf({ kind: "machine", name: machine.name })}
+                        href={hrefOf({
+                          kind: "machine",
+                          name: machine.name,
+                          tab: "overview",
+                        })}
                         onFocus={() => {
                           setCurrent(machine.name);
                         }}

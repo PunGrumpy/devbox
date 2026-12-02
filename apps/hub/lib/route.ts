@@ -1,9 +1,14 @@
 import { STATES } from "@/lib/machines";
 import type { MachineState } from "@/lib/machines";
 
+/** The tabs of a machine's page, in the order they show. */
+export const MACHINE_TABS = ["overview", "setup", "activity"] as const;
+
+export type MachineTab = (typeof MACHINE_TABS)[number];
+
 export type Route =
   | { kind: "agents" }
-  | { kind: "machine"; name: string }
+  | { kind: "machine"; name: string; tab: MachineTab }
   | { kind: "machines"; state: MachineState | null }
   | { kind: "overview" }
   | { kind: "settings" };
@@ -24,6 +29,24 @@ const decoded = (text: string) => {
 const stateOf = (text: string) =>
   STATES.find((state) => state === text) ?? null;
 
+const tabOf = (text: string) =>
+  MACHINE_TABS.find((tab) => tab === text) ?? "overview";
+
+const machineOf = (rest: string) => {
+  const cut = rest.indexOf("/");
+  const name = decoded(cut === -1 ? rest : rest.slice(0, cut));
+
+  if (name === "") {
+    return OVERVIEW;
+  }
+
+  return {
+    tab: tabOf(cut === -1 ? "" : rest.slice(cut + 1)),
+    kind: "machine",
+    name,
+  } satisfies Route;
+};
+
 const parsePath = (path: string) => {
   if (path === "agents" || path === "settings") {
     return { kind: path } satisfies Route;
@@ -40,11 +63,9 @@ const parsePath = (path: string) => {
     } satisfies Route;
   }
 
-  const name = path.startsWith(MACHINE)
-    ? decoded(path.slice(MACHINE.length))
-    : "";
-
-  return name === "" ? OVERVIEW : ({ kind: "machine", name } satisfies Route);
+  return path.startsWith(MACHINE)
+    ? machineOf(path.slice(MACHINE.length))
+    : OVERVIEW;
 };
 
 export const parseRoute = (hash: string) =>
@@ -53,7 +74,9 @@ export const parseRoute = (hash: string) =>
 const pathOf = (route: Route) => {
   switch (route.kind) {
     case "machine": {
-      return `${MACHINE}${encodeURIComponent(route.name)}`;
+      const tab = route.tab === "overview" ? "" : `/${route.tab}`;
+
+      return `${MACHINE}${encodeURIComponent(route.name)}${tab}`;
     }
 
     case "machines": {
@@ -76,6 +99,30 @@ const pathOf = (route: Route) => {
 };
 
 export const hrefOf = (route: Route) => `#/${pathOf(route)}`;
+
+const TAB_KEYS = {
+  ArrowLeft: (index: number, count: number) => (index - 1 + count) % count,
+  ArrowRight: (index: number, count: number) => (index + 1) % count,
+  End: (_: number, count: number) => count - 1,
+  Home: () => 0,
+} satisfies Record<string, (index: number, count: number) => number>;
+
+const isTabKey = (key: string): key is keyof typeof TAB_KEYS =>
+  Object.hasOwn(TAB_KEYS, key);
+
+/**
+ * The tab a key moves to from `tab`, or null for a key that does not move. Left and Right wrap
+ * around, and Home and End go to the first and the last tab.
+ */
+export const tabAfter = (key: string, tab: MachineTab) => {
+  if (!isTabKey(key)) {
+    return null;
+  }
+
+  const count = MACHINE_TABS.length;
+
+  return MACHINE_TABS[TAB_KEYS[key](MACHINE_TABS.indexOf(tab), count)] ?? null;
+};
 
 type Change = "hashchange" | "popstate";
 

@@ -365,7 +365,7 @@ export type ItemAction =
 
 const link = (machine: string, label = "View machine") =>
   ({
-    href: hrefOf({ kind: "machine", name: machine }),
+    href: hrefOf({ kind: "machine", name: machine, tab: "overview" }),
     kind: "link",
     label,
   }) satisfies ItemAction;

@@ -223,7 +223,11 @@ const Row = ({ grouping, item, machine, now }: RowProps) => {
         {grouping === "urgency" ? (
           <a
             className="side:col-start-2 side:row-start-1 side:text-nav text-soft hover:text-ink truncate transition-[color] duration-150"
-            href={hrefOf({ kind: "machine", name: item.machine })}
+            href={hrefOf({
+              kind: "machine",
+              name: item.machine,
+              tab: "overview",
+            })}
           >
             {item.machine}
           </a>
@@ -264,7 +268,7 @@ const Group = ({ count, machine, rows, state }: GroupProps) => {
         {state === null ? null : <Dot state={state} />}
         <a
           className="hover:text-ink truncate transition-[color] duration-150"
-          href={hrefOf({ kind: "machine", name: machine })}
+          href={hrefOf({ kind: "machine", name: machine, tab: "overview" })}
         >
           {machine}
         </a>

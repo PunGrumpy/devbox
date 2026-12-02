@@ -115,7 +115,7 @@ const onSignOut = () => {
 };
 
 const jump = (name: string) => {
-  router.navigate({ kind: "machine", name });
+  router.navigate({ tab: "overview", kind: "machine", name });
 };
 
 const crumbOf = (route: Route, viewing: string | null) => {

@@ -183,7 +183,11 @@ export const MachineDetail = ({
           <div className="flex min-w-0 items-center gap-2">
             <a
               className="hover:text-soft truncate transition-[color] duration-100"
-              href={hrefOf({ kind: "machine", name: machine.name })}
+              href={hrefOf({
+                kind: "machine",
+                name: machine.name,
+                tab: "overview",
+              })}
             >
               {machine.name}
             </a>

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { createRouter, hrefOf, parseRoute } from "@/lib/route";
+import { createRouter, hrefOf, parseRoute, tabAfter } from "@/lib/route";
+import type { Route } from "@/lib/route";
 
 const fakeWindow = (hash = "") => {
   const listeners = new Map<string, Set<() => void>>();
@@ -35,17 +36,48 @@ const fakeWindow = (hash = "") => {
 };
 
 describe("route", () => {
-  test("a machine's link opens that machine", () => {
-    expect(parseRoute(hrefOf({ kind: "machine", name: "edge-7" }))).toEqual({
+  test("a machine's link opens that machine on its Overview", () => {
+    expect(hrefOf({ kind: "machine", name: "edge-7", tab: "overview" })).toBe(
+      "#/machines/edge-7"
+    );
+    expect(parseRoute("#/machines/edge-7")).toEqual({
       kind: "machine",
       name: "edge-7",
+      tab: "overview",
     });
   });
 
-  test("a name with characters a URL escapes survives the round trip", () => {
-    const route = { kind: "machine", name: "edge 7 #2" } as const;
+  test("each other tab of a machine has its own link", () => {
+    expect(hrefOf({ kind: "machine", name: "edge-7", tab: "setup" })).toBe(
+      "#/machines/edge-7/setup"
+    );
+    expect(hrefOf({ kind: "machine", name: "edge-7", tab: "activity" })).toBe(
+      "#/machines/edge-7/activity"
+    );
+  });
 
-    expect(parseRoute(hrefOf(route))).toEqual(route);
+  test("a name with characters a URL escapes survives the round trip on every tab", () => {
+    for (const name of ["edge 7 #2", "lab/edge-7", "setup", "edge-7/setup"]) {
+      for (const tab of ["overview", "setup", "activity"] as const) {
+        const route = { kind: "machine", name, tab } as const;
+
+        expect(parseRoute(hrefOf(route))).toEqual(route);
+      }
+    }
+  });
+
+  test("a tab the page does not know opens the machine's Overview", () => {
+    for (const hash of [
+      "#/machines/edge-7/",
+      "#/machines/edge-7/logs",
+      "#/machines/edge-7/setup/more",
+    ]) {
+      expect(parseRoute(hash)).toEqual({
+        kind: "machine",
+        name: "edge-7",
+        tab: "overview",
+      });
+    }
   });
 
   test("every page's link reads back as that page", () => {
@@ -83,6 +115,7 @@ describe("route", () => {
       "#",
       "#/",
       "#/machines/",
+      "#/machines//setup",
       "#/machines/%E0%A4%A",
       "#machine-edge-7",
       "#/nowhere",
@@ -104,20 +137,20 @@ describe("router", () => {
     const router = createRouter(() => place);
     const first = router.getRoute();
 
-    expect(first).toEqual({ kind: "machine", name: "edge-2" });
+    expect(first).toEqual({ kind: "machine", name: "edge-2", tab: "overview" });
     expect(router.getRoute()).toBe(first);
   });
 
   test("going to a machine changes the address, and back and forward are heard", () => {
     const place = fakeWindow();
     const router = createRouter(() => place);
-    const heard: unknown[] = [];
+    const heard: Route[] = [];
 
     const stop = router.subscribe(() => {
       heard.push(router.getRoute());
     });
 
-    router.navigate({ kind: "machine", name: "edge-3" });
+    router.navigate({ kind: "machine", name: "edge-3", tab: "overview" });
     expect(place.location.hash).toBe("#/machines/edge-3");
 
     place.go("#/machines/edge-3");
@@ -126,8 +159,54 @@ describe("router", () => {
     place.go("#/machines/edge-4");
 
     expect(heard.filter((route, at) => route !== heard[at - 1])).toEqual([
-      { kind: "machine", name: "edge-3" },
+      { kind: "machine", name: "edge-3", tab: "overview" },
       { kind: "overview" },
     ]);
+  });
+
+  test("back and forward move between a machine's tabs", () => {
+    const place = fakeWindow("#/machines/edge-3");
+    const router = createRouter(() => place);
+    const heard: Route[] = [];
+
+    router.subscribe(() => {
+      heard.push(router.getRoute());
+    });
+
+    for (const hash of [
+      "#/machines/edge-3/setup",
+      "#/machines/edge-3/activity",
+      "#/machines/edge-3/setup",
+      "#/machines/edge-3",
+    ]) {
+      place.go(hash);
+    }
+
+    expect(
+      heard.flatMap((route, at) =>
+        route === heard[at - 1] || route.kind !== "machine" ? [] : [route.tab]
+      )
+    ).toEqual(["setup", "activity", "setup", "overview"]);
+  });
+});
+
+describe("the tabs of a machine", () => {
+  test("Left and Right move to the tab beside, and wrap around", () => {
+    expect(tabAfter("ArrowRight", "overview")).toBe("setup");
+    expect(tabAfter("ArrowRight", "setup")).toBe("activity");
+    expect(tabAfter("ArrowRight", "activity")).toBe("overview");
+    expect(tabAfter("ArrowLeft", "overview")).toBe("activity");
+    expect(tabAfter("ArrowLeft", "activity")).toBe("setup");
+  });
+
+  test("Home and End go to the first and the last tab", () => {
+    expect(tabAfter("Home", "activity")).toBe("overview");
+    expect(tabAfter("End", "overview")).toBe("activity");
+  });
+
+  test("any other key leaves the tab where it is", () => {
+    for (const key of ["ArrowDown", "ArrowUp", "Enter", " ", "a"]) {
+      expect(tabAfter(key, "setup")).toBeNull();
+    }
   });
 });
