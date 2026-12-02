@@ -28,7 +28,6 @@ import type { MachineDetailProps } from "@/components/machine-card";
 import { SeverityMark } from "@/components/mark";
 import { LatencyPanel, Uptime } from "@/components/pages";
 import { SetupSection } from "@/components/setup";
-import { needsUpdate } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
@@ -42,6 +41,7 @@ import {
 import type { Machine, Vitals } from "@/lib/machines";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
+import { needsUpdate } from "@/lib/version";
 
 const UNKNOWN = "–";
 

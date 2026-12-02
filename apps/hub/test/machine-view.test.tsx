@@ -295,6 +295,7 @@ describe("a machine's Overview", () => {
     const text = textOf(
       view(
         machine({
+          installed: { agents: ["claude"], tools: [] },
           runs: [run({ status: "failed", tail: ["error: no space left"] })],
         })
       )
@@ -316,6 +317,7 @@ describe("a machine's Overview", () => {
   test("sends a failed run to Activity, and a machine that does not trust this hub to Setup", () => {
     const html = view(
       machine({
+        installed: { agents: ["claude"], tools: [] },
         runs: [run({ status: "failed" })],
         spoke: "untrusted",
       })
