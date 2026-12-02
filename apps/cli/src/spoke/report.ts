@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from "effect";
 
-import { MAX_FRAME_BYTES } from "../hub/api.ts";
+import { keepable } from "../hub/api.ts";
 import { Report } from "../hub/fleet.ts";
 import { askT3, linksOf, tailnet } from "../hub/machines.ts";
 import type { Seen } from "../hub/snapshot.ts";
@@ -24,8 +24,6 @@ export interface ReportOptions {
   readonly t3: Option.Option<string>;
 }
 
-const bytesOf = (text: string) => Buffer.byteLength(text);
-
 const withoutOldest = (runs: readonly Run[], lines: number) => {
   let left = lines;
 
@@ -41,11 +39,13 @@ const withoutOldest = (runs: readonly Run[], lines: number) => {
 };
 
 /**
- * The runs that fit in `room` bytes of JSON, so that a report stays one frame the hub reads. The
- * oldest lines of the oldest runs go first, then the oldest runs.
+ * The most of `runs` for which `fits` holds. The oldest lines of the oldest runs go first, then
+ * the oldest runs.
  */
-export const fitRuns = (runs: readonly Run[], room: number) => {
-  const fits = (kept: readonly Run[]) => bytesOf(JSON.stringify(kept)) <= room;
+export const fitRuns = (
+  runs: readonly Run[],
+  fits: (kept: readonly Run[]) => boolean
+) => {
   const lines = runs.reduce((sum, run) => sum + run.tail.length, 0);
 
   const dropped = Array.from({ length: lines + 1 }, (_, n) => n).find((n) =>
@@ -126,10 +126,8 @@ export const reportHere = (options: ReportOptions) =>
       runs: [],
     } satisfies Report;
 
-    const room =
-      MAX_FRAME_BYTES -
-      bytesOf(Schema.encodeSync(Report)(report)) +
-      "[]".length;
+    const frameOf = (kept: readonly Run[]) =>
+      Schema.encodeSync(Report)({ ...report, runs: kept });
 
-    return Schema.encodeSync(Report)({ ...report, runs: fitRuns(runs, room) });
+    return frameOf(fitRuns(runs, (kept) => keepable(frameOf(kept))));
   });

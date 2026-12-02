@@ -4,6 +4,14 @@ import path from "node:path";
 
 import { Effect, Schema } from "effect";
 
+import {
+  heard,
+  keepable,
+  MAX_ATTACHMENT_BYTES,
+  MAX_FRAME_BYTES,
+  storedBytes,
+} from "../src/hub/api.ts";
+import { Report } from "../src/hub/fleet.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { fitRuns } from "../src/spoke/report.ts";
 import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
@@ -296,16 +304,18 @@ describe("a run on the wire", () => {
   });
 });
 
+const within = (room: number) => (kept: readonly Run[]) => bytes(kept) <= room;
+
 describe("the runs a report to the hub carries", () => {
   const runs = ["e", "d", "c", "b", "a"].map((id) => run(id, 20));
 
   test("all of them when they fit", () => {
-    expect(fitRuns(runs, bytes(runs))).toEqual(runs);
+    expect(fitRuns(runs, within(bytes(runs)))).toEqual(runs);
   });
 
   test("drops the oldest lines of the oldest runs first, and keeps the newest run whole", () => {
     const room = 8 * 1024;
-    const kept = fitRuns(runs, room);
+    const kept = fitRuns(runs, within(room));
 
     expect(bytes(kept)).toBeLessThanOrEqual(room);
     expect(kept.map((r) => r.id)).toEqual(["e", "d", "c", "b", "a"]);
@@ -318,9 +328,68 @@ describe("the runs a report to the hub carries", () => {
   });
 
   test("drops the oldest runs when even their ids do not fit", () => {
-    const kept = fitRuns(runs, bytes([run("e", 0)]) + 10);
+    const kept = fitRuns(runs, within(bytes([run("e", 0)]) + 10));
 
     expect(kept.map((r) => r.id)).toEqual(["e"]);
     expect(kept[0]?.tail).toEqual([]);
+  });
+});
+
+const REPORT = {
+  name: "edge-7",
+  kind: "vm",
+  vitals: {
+    load: 0,
+    memory: { used: 1, total: 2 },
+    disk: { used: 1, total: 2 },
+  },
+  trusts: [],
+  t3: null,
+  platform: "linux",
+  links: [],
+  tailnet: null,
+} satisfies Report;
+
+const ticked = (id: string) =>
+  ({
+    ...run(id, 0),
+    tail: Array.from(
+      { length: 20 },
+      (_, i) => `\u2714 ${id} ${i} ${"x".repeat(190)}`
+    ),
+  }) satisfies Run;
+
+const kept = (frame: string) => {
+  const meant = heard({ name: "edge-7", latest: null }, frame, 0);
+
+  return meant.kind === "report" ? meant.attachment : null;
+};
+
+const frameOf = (fitted: readonly Run[]) =>
+  Schema.encodeSync(Report)({ ...REPORT, runs: fitted });
+
+describe("a report whose run lines hold \u2714", () => {
+  const runs = ["e", "d", "c", "b", "a"].map(ticked);
+
+  test("fits what the Worker stores on the socket, not only the frame", () => {
+    const attachment = kept(
+      frameOf(fitRuns(runs, (k) => keepable(frameOf(k))))
+    );
+
+    expect(attachment?.latest?.report.runs?.[0]).toEqual(runs[0]);
+    expect(storedBytes(JSON.stringify(attachment))).toBeLessThanOrEqual(
+      MAX_ATTACHMENT_BYTES
+    );
+  });
+
+  test("would not have fitted with the frame's 12 KiB alone", () => {
+    const byFrame = fitRuns(
+      runs,
+      (k) => Buffer.byteLength(frameOf(k)) <= MAX_FRAME_BYTES
+    );
+
+    expect(storedBytes(JSON.stringify(kept(frameOf(byFrame))))).toBeGreaterThan(
+      MAX_ATTACHMENT_BYTES
+    );
   });
 });

@@ -292,6 +292,21 @@ const SMOKE_RUN = {
   tail: ["checking herdr", "herdr: install failed"],
 } as const;
 
+const TICKED_RUNS = [1, 2, 3, 4].map(
+  (n) =>
+    ({
+      id: `20261202T09${n}000000Z-5a0e0${n}`,
+      what: "update",
+      startedAt: `2026-12-02T09:${n}0:00.000Z`,
+      endedAt: `2026-12-02T09:${n}1:00Z`,
+      status: "ok",
+      tail: Array.from(
+        { length: 20 },
+        (_, i) => `\u2714 step ${n}.${i} ${"x".repeat(180)}`
+      ),
+    }) satisfies typeof Run.Type
+);
+
 const fakeT3 = async (home: string) => {
   const t3 = path.join(home, "t3");
   await writeFile(t3, `#!/bin/sh\necho "Token: ${PAIR_TOKEN}"\n`);
@@ -310,21 +325,27 @@ const fakeT3 = async (home: string) => {
   );
 };
 
-const pastRun = async (home: string) => {
+const pastRun = async (runs: string, run: typeof Run.Type, code: number) => {
+  await writeFile(
+    path.join(runs, `${run.id}.json`),
+    JSON.stringify({ what: run.what, startedAt: run.startedAt })
+  );
+  await writeFile(path.join(runs, `${run.id}.log`), `${run.tail.join("\n")}\n`);
+  await writeFile(
+    path.join(runs, `${run.id}.exit`),
+    JSON.stringify({ code, endedAt: run.endedAt })
+  );
+};
+
+const pastRuns = async (home: string) => {
   const runs = path.join(home, ".devbox-logs", "runs");
   await mkdir(runs, { recursive: true });
-  await writeFile(
-    path.join(runs, `${SMOKE_RUN.id}.json`),
-    JSON.stringify({ what: SMOKE_RUN.what, startedAt: SMOKE_RUN.startedAt })
-  );
-  await writeFile(
-    path.join(runs, `${SMOKE_RUN.id}.log`),
-    `${SMOKE_RUN.tail.join("\n")}\n`
-  );
-  await writeFile(
-    path.join(runs, `${SMOKE_RUN.id}.exit`),
-    JSON.stringify({ code: 1, endedAt: SMOKE_RUN.endedAt })
-  );
+  await Promise.all([
+    pastRun(runs, SMOKE_RUN, 1),
+    ...TICKED_RUNS.map(async (run) => {
+      await pastRun(runs, run, 0);
+    }),
+  ]);
 };
 
 const driveSpoke = async (cookie: string, home: string) => {
@@ -452,9 +473,17 @@ const driveSpoke = async (cookie: string, home: string) => {
     `${updated.status} ${updatedBody}`
   );
   check(
-    JSON.stringify(reported?.runs) === JSON.stringify([SMOKE_RUN]),
-    "the spoke reports its runs, and they pass through the Worker to GET /api/machines",
-    JSON.stringify(reported?.runs)
+    JSON.stringify(reported?.runs?.[0]) === JSON.stringify(SMOKE_RUN) &&
+      (reported?.runs ?? [])
+        .slice(1)
+        .every(({ id, tail }) =>
+          TICKED_RUNS.some(
+            (run) =>
+              run.id === id && run.tail.join("\n").endsWith(tail.join("\n"))
+          )
+        ),
+    "the spoke reports its runs, trimmed to what a socket keeps though their lines hold \u2714, and they pass through the Worker to GET /api/machines",
+    JSON.stringify(reported?.runs?.map(({ id, tail }) => [id, tail.length]))
   );
   check(
     JSON.stringify(reported?.chosen) ===
@@ -499,7 +528,7 @@ await writeFile(secrets, `HUB_TOKEN="${TOKEN}"\nHUB_KEY="${PEM}"\n`, {
 
 await fakeT3(home);
 
-await pastRun(home);
+await pastRuns(home);
 
 const wrangler = Bun.spawn(
   [
