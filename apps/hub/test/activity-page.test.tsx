@@ -189,7 +189,11 @@ describe("the Activity page", () => {
     expect(html).toContain(
       '<option value="edge-7" selected="">edge-7</option>'
     );
-    expect(html).toContain('aria-current="page" class="text-soft');
+    expect(html).not.toContain('aria-current="page"');
+    expect(html.match(/aria-current="true"/gu)).toHaveLength(1);
+    expect(html).toMatch(
+      /aria-current="true"[^>]*href="#\/activity\?machine=edge-7">All /u
+    );
     expect(html).toMatch(
       /href="#\/activity\?machine=edge-7&amp;status=running">Running <span[^>]*>1<\/span>/u
     );

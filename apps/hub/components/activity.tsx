@@ -149,8 +149,8 @@ const Filters = ({ counts, machine, machines, status }: FiltersProps) => {
       >
         {RUN_FILTERS.map((each) => (
           <a
-            aria-current={each === status ? "page" : undefined}
-            className="text-soft hover:text-ink aria-[current=page]:bg-surface aria-[current=page]:text-ink press rounded-full px-2.5 py-1 whitespace-nowrap transition-[color] duration-150 ease-out aria-[current=page]:shadow-(--shadow-search)"
+            aria-current={each === status ? "true" : undefined}
+            className="text-soft hover:text-ink aria-[current=true]:bg-surface aria-[current=true]:text-ink press rounded-full px-2.5 py-1 whitespace-nowrap transition-[color] duration-150 ease-out aria-[current=true]:shadow-(--shadow-search)"
             href={hrefOf({ kind: "activity", status: each, machine })}
             key={each}
           >
