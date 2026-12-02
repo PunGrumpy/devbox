@@ -7,11 +7,18 @@ import { AppChips } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
 import { Badge, Dot } from "@/components/frame";
 import { MiniStrip } from "@/components/strip";
+import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
 import { linePath } from "@/lib/chart";
 import type { rangeOf } from "@/lib/chart";
-import { lastSeen, osLabel, STATE_LABEL, vitalsMeters } from "@/lib/machines";
-import type { Machine } from "@/lib/machines";
+import {
+  lastSeen,
+  LEVEL_WORD,
+  osLabel,
+  STATE_LABEL,
+  vitalsMeters,
+} from "@/lib/machines";
+import type { Machine, VitalKey } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { COLUMNS, rowAfter, sortRows } from "@/lib/table";
@@ -28,32 +35,30 @@ const Unknown = () => (
   </>
 );
 
-const USAGE = { disk: 2, load: 0, memory: 1 } as const;
+const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
+  const meter =
+    machine.vitals === null
+      ? undefined
+      : vitalsMeters(machine.vitals).find(({ key }) => key === usage);
 
-const Usage = ({
-  machine,
-  usage,
-}: {
-  machine: Machine;
-  usage: keyof typeof USAGE;
-}) => {
-  if (machine.vitals === null) {
+  if (meter === undefined) {
     return <Unknown />;
   }
 
-  const { fill, high, percent } = vitalsMeters(machine.vitals)[USAGE[usage]];
+  const { fill, level, percent } = meter;
+  const word = LEVEL_WORD[level];
 
   return (
     <span className="inline-flex items-center gap-2">
-      {percent}
+      <span className={level === "high" ? "text-destructive" : ""}>
+        {percent}
+      </span>
+      {word === null ? null : <span className="sr-only">{`, ${word}`}</span>}
       <span
         aria-hidden="true"
         className="bg-wash h-1 w-11 overflow-hidden rounded-sm"
       >
-        <span
-          className={`block h-full rounded-sm ${high ? "bg-accent" : "bg-soft"}`}
-          style={{ width: `${fill}%` }}
-        />
+        <Fill className="rounded-sm" fill={fill} level={level} />
       </span>
     </span>
   );

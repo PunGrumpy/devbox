@@ -1,5 +1,25 @@
-import { vitalsMeters } from "@/lib/machines";
-import type { Vitals } from "@/lib/machines";
+import { LEVEL_WORD, vitalsMeters } from "@/lib/machines";
+import type { Level, Vitals } from "@/lib/machines";
+
+const FILL = {
+  high: "bg-destructive",
+  ok: "bg-soft",
+  warning: "bg-accent",
+} satisfies Record<Level, string>;
+
+interface FillProps {
+  className: string;
+  fill: number;
+  level: Level;
+}
+
+/** The filled part of a reading's track, in the colour of its level. */
+export const Fill = ({ className, fill, level }: FillProps) => (
+  <span
+    className={`block h-full ${className} ${FILL[level]}`}
+    style={{ width: `${fill}%` }}
+  />
+);
 
 interface MetersProps {
   vitals: Vitals | null;
@@ -12,11 +32,15 @@ export const Meters = ({ vitals }: MetersProps) => {
 
   return (
     <div className="mt-4 grid gap-3 @md:grid-cols-3 @md:gap-6">
-      {vitalsMeters(vitals).map(({ fill, high, label, value }) => (
+      {vitalsMeters(vitals).map(({ fill, label, level, value }) => (
         <div key={label}>
           <meter
             aria-label={label}
-            aria-valuetext={value}
+            aria-valuetext={
+              LEVEL_WORD[level] === null
+                ? value
+                : `${value}, ${LEVEL_WORD[level]}`
+            }
             className="sr-only"
             max={100}
             min={0}
@@ -33,10 +57,7 @@ export const Meters = ({ vitals }: MetersProps) => {
             aria-hidden="true"
             className="bg-wash mt-1.5 h-1 overflow-hidden rounded-full"
           >
-            <div
-              className={`h-full rounded-full ${high ? "bg-accent" : "bg-soft"}`}
-              style={{ width: `${fill}%` }}
-            />
+            <Fill className="rounded-full" fill={fill} level={level} />
           </div>
         </div>
       ))}

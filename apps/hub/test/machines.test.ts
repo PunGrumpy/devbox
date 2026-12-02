@@ -558,6 +558,22 @@ describe("snapshotSchema", () => {
   });
 });
 
+const usageLevels = (memory: number, disk: number) =>
+  vitalsMeters({
+    disk: { total: 100 * GB, used: disk * GB },
+    load: 0,
+    memory: { total: 100 * GB, used: memory * GB },
+  })
+    .slice(1)
+    .map(({ level }) => level);
+
+const loadLevel = (load: number) =>
+  vitalsMeters({
+    disk: { total: 100 * GB, used: 0 },
+    memory: { total: 8 * GB, used: 0 },
+    load,
+  })[0].level;
+
 describe("vitalsMeters", () => {
   test("prints load as a percent and memory and disk as used of total", () => {
     expect(
@@ -567,34 +583,46 @@ describe("vitalsMeters", () => {
         memory: { total: 32 * GB, used: 11 * GB },
       })
     ).toEqual([
-      { fill: 61, high: false, label: "Load", percent: "61%", value: "61%" },
+      {
+        fill: 61,
+        key: "load",
+        label: "Load",
+        level: "ok",
+        percent: "61%",
+        value: "61%",
+      },
       {
         fill: 34,
-        high: false,
+        key: "memory",
         label: "Memory",
+        level: "ok",
         percent: "34%",
         value: "11 of 32 GB",
       },
       {
         fill: 42,
-        high: false,
+        key: "disk",
         label: "Disk",
+        level: "ok",
         percent: "42%",
         value: "210 of 500 GB",
       },
     ]);
   });
 
-  test("marks a meter at 90% and above, and not below", () => {
-    const [load, memory, disk] = vitalsMeters({
-      disk: { total: 500 * GB, used: 450 * GB },
-      load: 0.89,
-      memory: { total: 32 * GB, used: Math.round(28.8 * GB) },
-    });
+  test("warns from 80% and calls 95% and above high, by the percent it prints", () => {
+    expect(usageLevels(79.4, 79.5)).toEqual(["ok", "warning"]);
+    expect(usageLevels(80, 94.4)).toEqual(["warning", "warning"]);
+    expect(usageLevels(94.5, 95)).toEqual(["high", "high"]);
+  });
 
-    expect(load?.high).toBe(false);
-    expect(memory?.high).toBe(true);
-    expect(disk?.high).toBe(true);
+  test("calls load high from all of the machine's cores, and warns from 80%", () => {
+    expect([0.79, 0.8, 0.99, 1].map(loadLevel)).toEqual([
+      "ok",
+      "warning",
+      "warning",
+      "high",
+    ]);
   });
 
   test("fills the track for load above 100% and still prints the real number", () => {
@@ -606,8 +634,9 @@ describe("vitalsMeters", () => {
 
     expect(load).toEqual({
       fill: 100,
-      high: true,
+      key: "load",
       label: "Load",
+      level: "high",
       percent: "125%",
       value: "125%",
     });
@@ -623,8 +652,9 @@ describe("vitalsMeters", () => {
     expect(memory?.value).toBe("0.8 of 8.0 GB");
     expect(disk).toEqual({
       fill: 0,
-      high: false,
+      key: "disk",
       label: "Disk",
+      level: "ok",
       percent: "0%",
       value: "0.0 of 100 GB",
     });

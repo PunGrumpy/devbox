@@ -440,17 +440,56 @@ const formatGb = (bytes: number) => {
   return rounded < WHOLE_GB ? rounded.toFixed(1) : String(Math.round(gb));
 };
 
-const HIGH_PERCENT = 90;
+const WARN_PERCENT = 80;
+const HIGH_PERCENT = 95;
+
+export type VitalKey = keyof Vitals;
+
+/** How worrying a reading is, beside the plain `ok`. */
+export type Level = "ok" | "warning" | "high";
+
+/**
+ * The page's one rule for a reading, by the percent it shows: 80% and above warns, and 95% and
+ * above is high. Load is the one-minute load average for each core, so 100% is all the machine's
+ * cores and load is high from there.
+ */
+export const levelOf = (key: VitalKey, percent: number) => {
+  let level: Level = "ok";
+
+  if (percent >= WARN_PERCENT) {
+    level = "warning";
+  }
+
+  if (percent >= (key === "load" ? PERCENT : HIGH_PERCENT)) {
+    level = "high";
+  }
+
+  return level;
+};
+
+/** The word that says a level without colour, or null for `ok`. */
+export const LEVEL_WORD = {
+  high: "high",
+  ok: null,
+  warning: "warning",
+} satisfies Record<Level, string | null>;
 
 type Usage = Vitals["disk"];
 
-const meter = (label: string, share: number, size?: string) => {
+const LABELS = {
+  disk: "Disk",
+  load: "Load",
+  memory: "Memory",
+} satisfies Record<VitalKey, string>;
+
+const meter = (key: VitalKey, share: number, size?: string) => {
   const percent = Math.max(0, Math.round(share * PERCENT));
 
   return {
-    label,
+    key,
     fill: Math.min(PERCENT, percent),
-    high: percent >= HIGH_PERCENT,
+    label: LABELS[key],
+    level: levelOf(key, percent),
     percent: `${percent}%`,
     value: size ?? `${percent}%`,
   };
@@ -463,7 +502,7 @@ const sizeOf = ({ total, used }: Usage) =>
 
 export const vitalsMeters = (vitals: Vitals) =>
   [
-    meter("Load", vitals.load),
-    meter("Memory", shareOf(vitals.memory), sizeOf(vitals.memory)),
-    meter("Disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
+    meter("load", vitals.load),
+    meter("memory", shareOf(vitals.memory), sizeOf(vitals.memory)),
+    meter("disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
   ] as const;
