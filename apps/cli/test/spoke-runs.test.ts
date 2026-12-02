@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { BunServices } from "@effect/platform-bun";
@@ -21,7 +21,7 @@ import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
 import type { Do } from "../src/spoke/signed.ts";
 import { SpokeAnswer } from "../src/spoke/vitals.ts";
 import type { Run } from "../src/spoke/vitals.ts";
-import { endRun, makeMachine } from "./support/host.ts";
+import { endRun, makeMachine, REX_LOGIN } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
@@ -310,6 +310,38 @@ describe("the runs a spoke reports", () => {
       const runs = (await runsOf(base)) ?? [];
       expect(runs.map((r) => r.id)).toEqual(ids.slice(-5).toReversed());
       expect(runs[0]?.tail).toEqual(["run 20"]);
+    });
+  });
+
+  test("a tail leaves out one-time sign-in and pairing links, which stay in the log on the machine", async () => {
+    await withSpoke(async (m, base) => {
+      expect(await ask(base, "apply")).toBe(202);
+
+      const printed = [
+        `sign Rex Server in to Tailscale at ${REX_LOGIN}`,
+        "sign Rex Server in to Tailscale at https://hs.example.com/register/made-up-node",
+        "To authenticate, visit: https://login.tailscale.com/a/made-up-other",
+        "pair at https://t3.example.com/pair#token=made-up-pair-token",
+        "open https://app.example.com/device?user_code=MADE-UP&lang=en",
+        "fetched https://registry.npmjs.org/t3",
+      ];
+
+      endRun(m, 0, `${printed.join("\n")}\n`);
+
+      const [run] = (await runsOf(base)) ?? [];
+      const kept = "[link kept in the log on the machine]";
+
+      expect(run?.tail).toEqual([
+        `sign Rex Server in to Tailscale at ${kept}`,
+        `sign Rex Server in to Tailscale at ${kept}`,
+        `To authenticate, visit: ${kept}`,
+        `pair at https://t3.example.com/pair#token=${kept}`,
+        `open https://app.example.com/device?user_code=${kept}&lang=en`,
+        "fetched https://registry.npmjs.org/t3",
+      ]);
+      expect(readFileSync(m.detached[0]?.log ?? "", "utf-8")).toContain(
+        REX_LOGIN
+      );
     });
   });
 

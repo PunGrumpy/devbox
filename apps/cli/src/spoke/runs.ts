@@ -86,14 +86,38 @@ export const anyRunning = (dir: string) =>
     (live) => live.size > 0
   );
 
-/** The last lines of `text` that say something, without terminal codes, each cut to its end. */
+const KEPT_HERE = "[link kept in the log on the machine]";
+
+const ONE_TIME = [
+  /(?<=in to Tailscale at )\S+/gu,
+  /https?:\/\/login\.tailscale\.com\/\S*/gu,
+  /(?<=[?#&][\w-]*(?:token|code|key|secret|auth)[\w-]*=)[^&\s#]+/giu,
+];
+
+const withoutLinks = (line: string) => {
+  let kept = line;
+
+  for (const link of ONE_TIME) {
+    kept = kept.replaceAll(link, KEPT_HERE);
+  }
+
+  return kept;
+};
+
+/**
+ * The last lines of `text` that say something, without terminal codes or one-time links, each
+ * cut to its end. A one-time link lets whoever opens it sign a device in or pair with it: the one
+ * devbox up prints for Rex Server, whatever its control server, any Tailscale sign-in link, and
+ * any link with a token, code, key or secret in its query or fragment, such as T3's pairing link.
+ * The log on the machine keeps them.
+ */
 export const tailOf = (text: string) =>
   stripVTControlCharacters(text)
     .split("\n")
     .map((line) => line.split("\r").findLast((part) => part !== "") ?? "")
     .filter((line) => line.trim() !== "")
     .slice(-TAIL_LINES)
-    .map((line) => line.slice(0, LINE_CHARS));
+    .map((line) => withoutLinks(line).slice(0, LINE_CHARS));
 
 const dataOf = (home: string) =>
   Effect.map(lastSetUp(home), (setUp) =>
