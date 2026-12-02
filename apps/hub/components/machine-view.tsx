@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode, Ref } from "react";
+import type { KeyboardEvent, ReactNode, Ref, RefObject } from "react";
 
 import { ActionButton, UntrustedNote } from "@/components/actions";
 import { Activity } from "@/components/activity";
@@ -330,6 +330,47 @@ const useKeepPlace = (panel: string) => {
   return bar;
 };
 
+const stuckBottom = (blocks: readonly (HTMLElement | null)[]) => {
+  for (const block of blocks) {
+    const style = block === null ? null : getComputedStyle(block);
+
+    if (block !== null && style?.position === "sticky") {
+      return Number(style.top.replace(/px$/u, "")) + block.offsetHeight;
+    }
+  }
+
+  return null;
+};
+
+const useScrollPadding = (
+  top: RefObject<HTMLDivElement | null>,
+  bar: RefObject<HTMLDivElement | null>
+) => {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+
+    const place = () => {
+      const bottom = stuckBottom([top.current, bar.current]);
+
+      root.style.scrollPaddingTop = bottom === null ? "" : `${bottom}px`;
+    };
+
+    place();
+    const observer = new ResizeObserver(place);
+
+    for (const block of [top.current, bar.current]) {
+      if (block !== null) {
+        observer.observe(block);
+      }
+    }
+
+    return () => {
+      observer.disconnect();
+      root.style.scrollPaddingTop = "";
+    };
+  }, [top, bar]);
+};
+
 type Ids = Record<MachineTab, { panel: string; tab: string }>;
 
 const idsOf = (base: string) =>
@@ -459,7 +500,8 @@ interface MachineTopProps {
 /**
  * The top of a machine's page: its header and tab list, and on a phone the one-line bar that
  * stands in for the header once it has scrolled away (`stuck`). Only the copy of Open T3 Code
- * a person can see is in the Tab order and the accessibility tree. The Setup tab marks how the
+ * a person can see is in the Tab order and the accessibility tree. While it shows, the page keeps
+ * a scroll-padding-top as tall as what stays stuck, so focus never lands under it. The Setup tab marks how the
  * last Apply in `setup` goes, so a change that fails while another tab shows is not missed.
  */
 export const MachineTop = ({
@@ -477,9 +519,15 @@ export const MachineTop = ({
   const controls = useMachineControls(machine, latest, cloudflare);
   const ids = idsOf(idBase);
   const bar = useKeepPlace(ids[tab].panel);
+  const top = useRef<HTMLDivElement>(null);
+
+  useScrollPadding(top, bar);
 
   return (
-    <div className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-surface side:border-b side:border-rule-half max-side:contents flex flex-col gap-3">
+    <div
+      ref={top}
+      className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-surface side:border-b side:border-rule-half max-side:contents flex flex-col gap-3"
+    >
       <Header
         cloudflare={cloudflare}
         controls={controls}
