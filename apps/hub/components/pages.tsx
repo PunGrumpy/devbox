@@ -3,18 +3,20 @@
 import { useState, useSyncExternalStore } from "react";
 import type { ComponentProps } from "react";
 
+import { NeedsAttention } from "@/components/attention";
 import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
-import { PageHead, Panel, PILL, Tiles } from "@/components/frame";
-import { ClockIcon, PlusIcon, RefreshIcon } from "@/components/icons";
+import { Dot, PageHead, Panel, PANEL, PILL } from "@/components/frame";
+import { PlusIcon, RefreshIcon } from "@/components/icons";
 import { MachinesPanel } from "@/components/machines";
+import type { Item } from "@/lib/attention";
 import { niceMax } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { latencyBands } from "@/lib/latency";
-import type { MachineState } from "@/lib/machines";
-import { STATE_LABEL } from "@/lib/machines";
+import type { Machine, MachineState } from "@/lib/machines";
+import { STATE_LABEL, STATES } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { subscribe } from "@/lib/store";
 
@@ -99,20 +101,82 @@ export const Uptime = ({ uptime }: { uptime: number | null }) =>
     <span className="text-ink ml-auto tabular-nums">{`${uptime}% uptime`}</span>
   );
 
+const COUNTED = {
+  offline: "offline",
+  online: "online",
+  t3: "T3 Code ready",
+} satisfies Record<MachineState, string>;
+
+const STRONG = "text-ink font-normal tabular-nums";
+
+const LINK =
+  "inline-flex items-center gap-1.75 hover:text-ink transition-[color] duration-150";
+
+interface FleetStripProps {
+  counts: Record<MachineState, number>;
+  p50: number | null;
+  total: number;
+  uptime: number | null;
+}
+
+const FleetStrip = ({ counts, p50, total, uptime }: FleetStripProps) => (
+  <ul
+    aria-label="Fleet"
+    className={`${PANEL} text-nav text-soft flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2.5`}
+  >
+    <li>
+      <a className={LINK} href={hrefOf({ kind: "machines", state: null })}>
+        <b className={STRONG}>{total}</b> {total === 1 ? "machine" : "machines"}
+      </a>
+    </li>
+    {STATES.map((state) => (
+      <li key={state}>
+        <a className={LINK} href={hrefOf({ kind: "machines", state })}>
+          <Dot state={state} />
+          <b className={STRONG}>{counts[state]}</b> {COUNTED[state]}
+        </a>
+      </li>
+    ))}
+    {uptime === null && p50 === null ? null : (
+      <li aria-hidden="true" className="bg-rule max-side:hidden h-4 w-px" />
+    )}
+    {uptime === null ? null : (
+      <li>
+        <b className={STRONG}>{`${uptime}%`}</b> uptime, 24h
+      </li>
+    )}
+    {p50 === null ? null : (
+      <li>
+        <b className={STRONG}>{`${p50} ms`}</b> p50 to T3 Code
+      </li>
+    )}
+  </ul>
+);
+
 interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   bands: ReturnType<typeof latencyBands>;
   counts: Record<MachineState, number>;
+  items: readonly Item[];
+  machines: readonly Machine[];
   online: Series;
   onRefresh: () => Promise<void>;
+  p50: number | null;
   tailscale: boolean;
   uptime: number | null;
 }
 
+/**
+ * The fleet at a glance: what needs the person first, then the fleet in one line, every machine,
+ * and how the fleet did over the last day.
+ */
 export const Overview = ({
   bands,
   counts,
+  items,
+  machines,
   online,
   onRefresh,
+  p50,
   tailscale,
   uptime,
   ...panel
@@ -122,10 +186,6 @@ export const Overview = ({
   return (
     <>
       <PageHead title="Overview">
-        <span className={`${PILL} max-side:hidden`}>
-          <ClockIcon />
-          Last 24 hours
-        </span>
         <Refresh onRefresh={onRefresh} />
       </PageHead>
       {tailscale ? null : (
@@ -134,39 +194,10 @@ export const Overview = ({
           that machine and its links.
         </Note>
       )}
-      <Tiles
-        tiles={[
-          { label: "Machines", value: total },
-          { label: STATE_LABEL.t3, state: "t3", value: counts.t3 },
-          {
-            label: STATE_LABEL.online,
-            of: `of ${total}`,
-            state: "online",
-            value: counts.t3 + counts.online,
-          },
-          {
-            label: STATE_LABEL.offline,
-            state: "offline",
-            value: counts.offline,
-          },
-        ]}
-      />
-      <div className="side:grid-cols-2 grid gap-4">
-        <Panel aside={<Uptime uptime={uptime} />} title="Machines online">
-          {total === 0 ? (
-            <p className="text-nav text-muted grid h-42 place-items-center">
-              The hub knows no machines.
-            </p>
-          ) : (
-            <StepChart
-              label="Machines online over the last 24 hours"
-              max={total}
-              values={online}
-            />
-          )}
-        </Panel>
-        <LatencyPanel bands={bands} />
-      </div>
+      {total === 0 ? null : (
+        <NeedsAttention items={items} machines={machines} now={panel.now} />
+      )}
+      <FleetStrip counts={counts} p50={p50} total={total} uptime={uptime} />
       <MachinesPanel
         {...panel}
         empty={
@@ -188,6 +219,28 @@ export const Overview = ({
           </>
         }
       />
+      <h2 className="text-heading pt-4">
+        Fleet health{" "}
+        <span className="text-nav text-muted tracking-normal">
+          last 24 hours
+        </span>
+      </h2>
+      <div className="side:grid-cols-2 grid gap-4">
+        <Panel aside={<Uptime uptime={uptime} />} title="Machines online">
+          {total === 0 ? (
+            <p className="text-nav text-muted grid h-42 place-items-center">
+              The hub knows no machines.
+            </p>
+          ) : (
+            <StepChart
+              label="Machines online over the last 24 hours"
+              max={total}
+              values={online}
+            />
+          )}
+        </Panel>
+        <LatencyPanel bands={bands} />
+      </div>
     </>
   );
 };

@@ -96,6 +96,9 @@ const fleetOf = (snapshot: Snapshot) => {
     ),
     counts: countStates(machines),
     online: fleetOnline(snapshot),
+    p50:
+      latencyPercentiles(machines.flatMap(({ name }) => samplesOf(name)))
+        ?.p50 ?? null,
     uptime: fleetUptime(snapshot),
     days,
     rows,
@@ -314,8 +317,11 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
         {...panel}
         bands={fleet.bands}
         counts={fleet.counts}
+        items={items}
+        machines={machines}
         online={fleet.online}
         onRefresh={onRefresh}
+        p50={fleet.p50}
         rows={fleet.rows}
         tailscale={snapshot.tailscale}
         uptime={fleet.uptime}
