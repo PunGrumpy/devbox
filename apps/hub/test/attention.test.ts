@@ -331,6 +331,51 @@ describe("what needs attention", () => {
     ]);
   });
 
+  test("offers no Update while an update runs, and says it is running", () => {
+    expect(
+      sentences(
+        [
+          machine("edge-9", {
+            runs: [run({ endedAt: null, status: "running", what: "update" })],
+            t3: t3("0.9.2"),
+          }),
+        ],
+        "0.9.4"
+      )
+    ).toEqual([
+      {
+        action: "View log",
+        detail: "edge-9 runs 0.9.2. An update is running.",
+        machine: "edge-9",
+        sentence: "T3 Code 0.9.4 is out",
+        severity: "info",
+      },
+    ]);
+  });
+
+  test("offers no Update while another run goes or the machine sets itself up", () => {
+    const busy = [
+      machine("edge-9", {
+        runs: [run({ endedAt: null, status: "running", what: "tunnel" })],
+        t3: t3("0.9.2"),
+      }),
+      machine("edge-12", { settingUp: true, t3: t3("0.9.2") }),
+    ];
+
+    expect(
+      sentences(busy, "0.9.4").map(({ action, detail }) => [action, detail])
+    ).toEqual([
+      [
+        "View machine",
+        "edge-9 runs 0.9.2. It can update once it is done setting itself up.",
+      ],
+      [
+        "View machine",
+        "edge-12 runs 0.9.2. It can update once it is done setting itself up.",
+      ],
+    ]);
+  });
+
   test("says no update is out for a machine newer than the latest, or on it spelt with a v", () => {
     expect(of([machine("edge-9", { t3: t3("0.10.0") })], "0.9.4")).toEqual([]);
     expect(of([machine("edge-9", { t3: t3("v0.9.4") })], "0.9.4")).toEqual([]);

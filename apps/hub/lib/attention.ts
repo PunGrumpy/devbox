@@ -1,4 +1,4 @@
-import { eligibleActions, needsUpdate } from "@/lib/actions";
+import { eligibleActions } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
@@ -6,8 +6,15 @@ import { span, vitalsMeters } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { canApply, setupStart } from "@/lib/setup";
+import { needsUpdate } from "@/lib/version";
 
 export type Severity = "urgent" | "warning" | "info";
+
+/**
+ * What the page can do about an update: send it, nothing while one runs, nothing until the run the
+ * machine has going ends, or nothing from here at all.
+ */
+type UpdateOffer = "update" | "updating" | "waiting" | "off";
 
 type Fact =
   | {
@@ -37,7 +44,7 @@ type Fact =
   | {
       readonly kind: "update";
       readonly latest: string;
-      readonly update: boolean;
+      readonly offer: UpdateOffer;
       readonly version: string;
     }
   | { readonly kind: "untrusted" };
@@ -153,6 +160,19 @@ const missing = (machine: Machine) => {
   ];
 };
 
+const offerOf = (machine: Machine, latest: string) => {
+  const run = newestRun(machine);
+  let offer: UpdateOffer = isSettingUp(machine) ? "waiting" : "off";
+
+  if (run?.status === "running" && run.what === "update") {
+    offer = "updating";
+  } else if (eligibleActions(machine, latest, null).includes("update")) {
+    offer = "update";
+  }
+
+  return offer;
+};
+
 const update = (machine: Machine, latest: string | null) => {
   const version = machine.t3?.version ?? null;
 
@@ -165,7 +185,7 @@ const update = (machine: Machine, latest: string | null) => {
       ...about(machine, "update"),
       kind: "update",
       latest,
-      update: eligibleActions(machine, latest, null).includes("update"),
+      offer: offerOf(machine, latest),
       version,
     } satisfies Item,
   ];
@@ -302,6 +322,21 @@ interface Said {
   readonly sentence: string;
 }
 
+const UPDATE_DETAIL = {
+  off: (runs) => runs,
+  update: (runs) => runs,
+  updating: (runs) => `${runs} An update is running.`,
+  waiting: (runs) => `${runs} It can update once it is done setting itself up.`,
+} satisfies Record<UpdateOffer, (runs: string) => string>;
+
+const updateAction = (machine: string, offer: UpdateOffer) => {
+  if (offer === "update") {
+    return { kind: "update" } satisfies ItemAction;
+  }
+
+  return offer === "updating" ? link(machine, "View log") : link(machine);
+};
+
 const thingsChosen = (count: number) =>
   count === 1
     ? "One thing it chose is missing"
@@ -367,9 +402,11 @@ export const saidOf = (item: Item) => {
     }
 
     case "update": {
+      const runs = `${item.machine} runs ${item.version}.`;
+
       return {
-        action: item.update ? { kind: "update" } : view,
-        detail: `${item.machine} runs ${item.version}.`,
+        action: updateAction(item.machine, item.offer),
+        detail: UPDATE_DETAIL[item.offer](runs),
         sentence: `T3 Code ${item.latest} is out`,
       } satisfies Said;
     }

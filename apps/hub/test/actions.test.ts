@@ -8,7 +8,6 @@ import {
   describeActionReply,
   eligibleActions,
   HUB_ACTIONS,
-  needsUpdate,
   PAIR_TTL_MS,
   requestAction,
   requestApply,
@@ -20,6 +19,7 @@ import {
 } from "@/lib/actions";
 import type { FetchLike } from "@/lib/auth";
 import type { Cloudflare, Machine } from "@/lib/machines";
+import { needsUpdate } from "@/lib/version";
 
 const CLOUDFLARE: Cloudflare = { kind: "token", zone: "example.com" };
 
@@ -179,6 +179,42 @@ describe("action eligibility", () => {
         CLOUDFLARE
       )
     ).toBe(false);
+  });
+
+  test("eligibleActions offers nothing that starts a run while the machine has one going or sets itself up", () => {
+    const going = {
+      endedAt: null,
+      id: "20261202T095900000Z-aaa",
+      startedAt: "2026-12-02T09:59:00Z",
+      status: "running",
+      tail: [],
+      what: "update",
+    };
+
+    expect(
+      eligibleActions(machineWith({ runs: [going] }), "0.1.14", CLOUDFLARE)
+    ).toEqual(["pair"]);
+    expect(
+      eligibleActions(
+        machineWith({ runs: [{ ...going, what: "apply" }] }),
+        "0.1.14",
+        CLOUDFLARE
+      )
+    ).toEqual(["pair"]);
+    expect(
+      eligibleActions(
+        machineWith({ settingUp: true, tunnel: { url: PUBLIC_URL } }),
+        "0.1.14",
+        CLOUDFLARE
+      )
+    ).toEqual(["pair"]);
+    expect(
+      eligibleActions(
+        machineWith({ runs: [{ ...going, status: "ok" }] }),
+        "0.1.14",
+        CLOUDFLARE
+      )
+    ).toEqual(["update", "pair", "publish"]);
   });
 
   test("eligibleActions lists quiet actions in display order", () => {

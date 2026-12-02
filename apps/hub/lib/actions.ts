@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 import type { FetchLike } from "@/lib/auth";
+import { isSettingUp } from "@/lib/drift";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
+import { needsUpdate } from "@/lib/version";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
@@ -175,94 +177,6 @@ interface ActionSpec {
 export const tunnelHostname = (name: string, zone: string) =>
   `t3-${name.toLowerCase().replaceAll(/[^a-z0-9]/gu, "-")}.${zone}`;
 
-const VERSION =
-  /^v?(?<core>\d+(?:\.\d+)*)(?:-(?<pre>[0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
-
-const NUMERIC = /^\d+$/u;
-
-const parseVersion = (text: string) => {
-  const groups = VERSION.exec(text.trim())?.groups;
-
-  if (groups?.core === undefined) {
-    return null;
-  }
-
-  return {
-    core: groups.core.split(".").map(Number),
-    pre: groups.pre?.split(".") ?? [],
-  };
-};
-
-const comparePart = (a: string, b: string) => {
-  const aNumber = NUMERIC.test(a);
-  const bNumber = NUMERIC.test(b);
-
-  if (aNumber && bNumber) {
-    return Number(a) - Number(b);
-  }
-
-  if (aNumber !== bNumber) {
-    return aNumber ? -1 : 1;
-  }
-
-  return a < b ? -1 : Number(a > b);
-};
-
-const comparePre = (a: readonly string[], b: readonly string[]) => {
-  if (a.length === 0 || b.length === 0) {
-    return b.length - a.length;
-  }
-
-  for (let index = 0; index < Math.min(a.length, b.length); index += 1) {
-    const order = comparePart(a[index] ?? "", b[index] ?? "");
-
-    if (order !== 0) {
-      return order;
-    }
-  }
-
-  return a.length - b.length;
-};
-
-/**
- * How version `a` orders against `b`, below zero when it is older, or null when either is not a
- * version: dotted numbers with an optional leading `v`, then a prerelease such as
- * `-nightly.20261202.5597`, ordered as semver orders them.
- */
-export const compareVersions = (a: string, b: string) => {
-  const left = parseVersion(a);
-  const right = parseVersion(b);
-
-  if (left === null || right === null) {
-    return null;
-  }
-
-  for (
-    let index = 0;
-    index < Math.max(left.core.length, right.core.length);
-    index += 1
-  ) {
-    const order = (left.core[index] ?? 0) - (right.core[index] ?? 0);
-
-    if (order !== 0) {
-      return order;
-    }
-  }
-
-  return comparePre(left.pre, right.pre);
-};
-
-/** Whether `latest` is a higher version of T3 Code than the machine runs. Unreadable versions raise nothing. */
-export const needsUpdate = (machine: Machine, latest: string | null) => {
-  const version = machine.t3?.version ?? null;
-
-  if (latest === null || version === null) {
-    return false;
-  }
-
-  return (compareVersions(latest, version) ?? 0) > 0;
-};
-
 export const trustCommand = (key: string) => `devbox up --spoke --trust=${key}`;
 
 export const withoutSpoke = (machines: readonly Machine[]) =>
@@ -286,14 +200,20 @@ export const canPublish = (machine: Machine, cloudflare: Cloudflare | null) =>
 export const canUnpublish = (machine: Machine, cloudflare: Cloudflare | null) =>
   cloudflare !== null && machine.spoke === "trusted" && machine.tunnel !== null;
 
+/**
+ * What the page offers to do to a machine, in display order. Update, Publish and Unpublish each
+ * start a run of devbox up, so none is offered while the machine has a run going or is setting
+ * itself up.
+ */
 export const eligibleActions = (
   machine: Machine,
   latest: string | null,
   cloudflare: Cloudflare | null
 ) => {
   const list: MachineAction[] = [];
+  const free = !isSettingUp(machine);
 
-  if (needsUpdate(machine, latest) && machine.spoke === "trusted") {
+  if (free && needsUpdate(machine, latest) && machine.spoke === "trusted") {
     list.push("update");
   }
 
@@ -301,9 +221,9 @@ export const eligibleActions = (
     list.push("pair");
   }
 
-  if (canPublish(machine, cloudflare)) {
+  if (free && canPublish(machine, cloudflare)) {
     list.push("publish");
-  } else if (canUnpublish(machine, cloudflare)) {
+  } else if (free && canUnpublish(machine, cloudflare)) {
     list.push("unpublish");
   }
 

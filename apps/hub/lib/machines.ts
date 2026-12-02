@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { needsUpdate } from "@/lib/actions";
 import { bucketRanges } from "@/lib/buckets";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { needsUpdate } from "@/lib/version";
 
 const tailnetSchema = z.object({
   dns: z.string(),
