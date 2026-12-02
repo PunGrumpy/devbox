@@ -105,8 +105,8 @@ const FILTER_LABEL = {
 const NONE = {
   all: "No runs",
   failed: "No run failed",
-  ok: "No run is done",
-  running: "No run is going",
+  ok: "No run succeeded",
+  running: "Nothing is running",
 } satisfies Record<RunFilter, string>;
 
 const EVERY_RUN = hrefOf({ kind: "activity", machine: null, status: "all" });

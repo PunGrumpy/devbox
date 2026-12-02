@@ -208,9 +208,27 @@ describe("the Activity page", () => {
   test("a filter that matches nothing says so and offers every run", () => {
     const html = page(fleet, { machine: "edge-9", status: "running" });
 
-    expect(html).toContain("No run is going on edge-9.");
+    expect(html).toContain("Nothing is running on edge-9.");
     expect(html).toContain('href="#/activity">Show every run</a>');
     expect(html).not.toContain("<ol");
+  });
+
+  test("a status filter that matches nothing says so plainly", () => {
+    const ok = run("r1", { status: "ok" });
+    const runs = [machine("edge-7", { runs: [ok] })];
+
+    expect(page(runs, { machine: null, status: "running" })).toContain(
+      "Nothing is running."
+    );
+    expect(page(runs, { machine: null, status: "failed" })).toContain(
+      "No run failed."
+    );
+    expect(
+      page([machine("edge-7", { runs: [{ ...ok, status: "failed" }] })], {
+        machine: null,
+        status: "ok",
+      })
+    ).toContain("No run succeeded.");
   });
 
   test("a machine filter shows only that machine's runs, and counts its runs by status", () => {
