@@ -1,0 +1,206 @@
+import { bucketRanges, bucketSize } from "@/lib/buckets";
+import { latencyBands } from "@/lib/latency";
+import {
+  BAR_COUNT,
+  bars,
+  exactSize,
+  fleetBuckets,
+  LEVEL_WORD,
+  levelRule,
+  SAMPLE,
+  STATE_LABEL,
+  STATES,
+} from "@/lib/machines";
+import type {
+  MachineState,
+  Snapshot,
+  Vitals,
+  vitalsMeters,
+} from "@/lib/machines";
+
+/** What a popover says about one bar of a chart or one reading: a heading and the lines under it. */
+export interface Readout {
+  readonly head: string;
+  readonly lines: readonly string[];
+}
+
+/** A readout as one phrase, as a screen reader says it. */
+export const readoutText = ({ head, lines }: Readout) =>
+  [head, ...lines].join(", ");
+
+type Sampled = Pick<Snapshot, "generatedAt" | "history">;
+
+type Fleet = Pick<Snapshot, "generatedAt" | "history" | "machines">;
+
+const TIME_DIGITS = 2;
+const MS = 1000;
+const MINUTE_SECONDS = 60;
+const PERCENT = 100;
+const NO_SAMPLE = ["No sample"] as const;
+
+const twoDigits = (value: number) => String(value).padStart(TIME_DIGITS, "0");
+
+/** A time of day on the person's own clock, such as `14:32`. */
+export const clockTime = (ms: number) => {
+  const at = new Date(ms);
+
+  return `${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}`;
+};
+
+const headsOf = ({ generatedAt, history: { sampleSeconds } }: Sampled) => {
+  const per = bucketSize(sampleSeconds, BAR_COUNT) * sampleSeconds * MS;
+  const newest = Date.parse(generatedAt);
+
+  return Array.from({ length: BAR_COUNT }, (_, bar) => {
+    const to = newest - (BAR_COUNT - 1 - bar) * per;
+
+    return `${clockTime(to - per)} to ${clockTime(to)}`;
+  });
+};
+
+const minutes = (samples: number, sampleSeconds: number) =>
+  `${Math.round((samples * sampleSeconds) / MINUTE_SECONDS)} min`;
+
+const plural = (count: number, word: string) =>
+  `${count} ${word}${count === 1 ? "" : "s"}`;
+
+const countOf = (samples: string, state: MachineState) =>
+  samples.split(SAMPLE[state]).length - 1;
+
+/**
+ * For each bar of a machine's state strip, the half hour it covers, the share of its samples that
+ * were up, and how long the machine spent in each state. A half hour with no sample says so.
+ */
+export const stateReadouts = (snapshot: Sampled, name: string) => {
+  const { sampleSeconds, states } = snapshot.history;
+  const line = states[name] ?? "";
+  const per = bucketSize(sampleSeconds, BAR_COUNT);
+  const heads = headsOf(snapshot);
+
+  return bucketRanges(line.length, sampleSeconds, BAR_COUNT).map(
+    ([start, end], bar) => {
+      const head = heads[bar] ?? "";
+      const samples = line.slice(start, end);
+
+      const counts = STATES.map(
+        (state) => [state, countOf(samples, state)] as const
+      );
+
+      const known = counts.reduce((sum, [, count]) => sum + count, 0);
+
+      if (known === 0) {
+        return { head, lines: NO_SAMPLE } satisfies Readout;
+      }
+
+      const up = known - countOf(samples, "offline");
+
+      return {
+        head,
+        lines: [
+          `Up ${Math.round((up / known) * PERCENT)}%`,
+          ...counts.flatMap(([state, count]) =>
+            count === 0
+              ? []
+              : [`${STATE_LABEL[state]} ${minutes(count, sampleSeconds)}`]
+          ),
+          ...(known < per
+            ? [`No sample ${minutes(per - known, sampleSeconds)}`]
+            : []),
+        ],
+      } satisfies Readout;
+    }
+  );
+};
+
+/**
+ * For each bar of the fleet's Machines online chart, how many machines stayed online through the
+ * half hour, how many went offline in it, and how many the hub has no sample of.
+ */
+export const onlineReadouts = (fleet: Fleet) => {
+  const heads = headsOf(fleet);
+  const total = fleet.machines.length;
+
+  return fleetBuckets(fleet).map(({ known, up }, bar) => {
+    const head = heads[bar] ?? "";
+
+    if (known === 0) {
+      return { head, lines: NO_SAMPLE } satisfies Readout;
+    }
+
+    return {
+      head,
+      lines: [
+        `${up} of ${plural(known, "machine")} online`,
+        ...(known > up ? [`${known - up} offline at least once`] : []),
+        ...(total > known
+          ? [`No sample from ${plural(total - known, "machine")}`]
+          : []),
+      ],
+    } satisfies Readout;
+  });
+};
+
+const ms = (value: number) => `${Math.round(value)} ms`;
+
+/**
+ * For each bar of a latency chart over the named machines, the half hour it covers and T3 Code's
+ * p50, p95 and p99 in it. A half hour with no answer says whether the hub saw the machines then.
+ */
+export const latencyReadouts = (
+  snapshot: Sampled,
+  names: readonly string[]
+) => {
+  const { latency, sampleSeconds, states } = snapshot.history;
+
+  const bands = latencyBands(
+    names.map((name) => latency[name] ?? []),
+    sampleSeconds
+  );
+
+  const strips = names.map((name) => bars(states[name] ?? "", sampleSeconds));
+
+  return headsOf(snapshot).map((head, bar) => {
+    const p50 = bands.p50[bar] ?? null;
+
+    if (p50 === null) {
+      const seen = strips.some((strip) => strip[bar] !== "unknown");
+
+      return {
+        head,
+        lines: seen ? ["No answer from T3 Code"] : NO_SAMPLE,
+      } satisfies Readout;
+    }
+
+    return {
+      head,
+      lines: [
+        `p50 ${ms(p50)}`,
+        `p95 ${ms(bands.p95[bar] ?? p50)}`,
+        `p99 ${ms(bands.p99[bar] ?? p50)}`,
+      ],
+    } satisfies Readout;
+  });
+};
+
+type Meter = ReturnType<typeof vitalsMeters>[number];
+
+/**
+ * What one reading means beyond its percent: memory and disk in gigabytes, load for each core, and
+ * the levels at which the page marks it.
+ */
+export const vitalReadout = (
+  { key, label, level, percent }: Meter,
+  vitals: Vitals
+) => {
+  const word = LEVEL_WORD[level];
+
+  return {
+    head: [`${label} ${percent}`, ...(word === null ? [] : [word])].join(", "),
+    lines: [
+      key === "load"
+        ? `One-minute load average, ${vitals.load.toFixed(2)} per core`
+        : `${exactSize(vitals[key])} used`,
+      levelRule(key),
+    ],
+  } satisfies Readout;
+};
