@@ -141,7 +141,7 @@ describe("the machine list on a phone", () => {
     expect(
       labelsOf(rows([drifting, machine("edge-7", { here: true })]))
     ).toEqual([
-      "edge-9, needs you now, Disk is 98% full, missing one thing it chose, T3 Code ready, T3 Code 0.9.4, disk 98%, high",
+      "edge-9, needs you now, Disk is 98% full, missing one thing it chose, T3 Code ready, T3 Code 0.9.4",
       "edge-7, this machine, Online",
     ]);
   });
@@ -225,8 +225,8 @@ describe("the machine list on a phone", () => {
     expect(labelsOf(html)).toEqual([
       "edge-1, needs you now, Could not update T3 Code, T3 Code ready, T3 Code 0.9.2",
       "edge-2, needs you now, Codex in api is waiting for you, Online",
-      "edge-3, needs you now, Disk is 97% full, Online, disk 97%, high",
-      "edge-4, needs you now, Load is 150%, more than its cores keep up with, Online, load 150%, high",
+      "edge-3, needs you now, Disk is 97% full, Online",
+      "edge-4, needs you now, Load is 150%, more than its cores keep up with, Online",
       "edge-5, warning, One thing it chose is missing, Online",
       "edge-6, warning, Offline for 2h",
       "edge-7, for your information, T3 Code 0.9.4 is out, T3 Code ready, T3 Code 0.9.2",

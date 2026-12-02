@@ -288,6 +288,14 @@ const worst = (one: Machine) =>
 
 const lined = (one: Machine) => linesOf(one, worst(one), NOW);
 
+const shown = (load: number, memory: number, disk: number) => {
+  const lines = lined(
+    machine("edge-1", { vitals: vitals(load, memory, disk) })
+  );
+
+  return [lines.mark, ...texts(lines)];
+};
+
 describe("linesOf", () => {
   test("a machine with T3 Code says it is ready and which version answers", () => {
     const lines = lined(machine("edge-7", { state: "t3", t3: t3("0.9.4") }));
@@ -336,26 +344,24 @@ describe("linesOf", () => {
     ]);
   });
 
-  test("adds the most worrying reading once one warns, with its level", () => {
-    expect(
-      lined(machine("edge-1", { vitals: vitals(0.5, 4, 70) })).facts
-    ).toEqual([{ heard: "Online", severity: null, text: "Online" }]);
-
-    expect(
-      lined(machine("edge-2", { vitals: vitals(0.5, 4, 86) })).facts.at(-1)
-    ).toEqual({
-      heard: "disk 86%, warning",
-      severity: "warning",
-      text: "disk 86%",
-    });
-
-    expect(
-      lined(machine("edge-3", { vitals: vitals(0.9, 15.5, 86) })).facts.at(-1)
-    ).toEqual({
-      heard: "memory 97%, high",
-      severity: "urgent",
-      text: "memory 97%",
-    });
+  test("warns of a reading only when Needs attention raises it, and then with its mark", () => {
+    expect(shown(0.5, 4, 70)).toEqual([null, "Online"]);
+    expect(shown(0.85, 4, 70)).toEqual([null, "Online"]);
+    expect(shown(0.5, 4, 86)).toEqual([
+      "warning",
+      "Disk is 86% full",
+      "Online",
+    ]);
+    expect(shown(0.9, 15.5, 86)).toEqual([
+      "urgent",
+      "Memory is 97% used",
+      "Online",
+    ]);
+    expect(shown(1.5, 4, 70)).toEqual([
+      "urgent",
+      "Load is 150%, more than its cores keep up with",
+      "Online",
+    ]);
   });
 
   test("an offline machine says once that it is offline, for how long, and nothing it said before", () => {

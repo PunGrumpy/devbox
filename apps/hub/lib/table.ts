@@ -1,19 +1,10 @@
 import { appsOf } from "@/lib/apps";
-import { LEVEL_SEVERITY, saidOf, SEVERITY_LABEL } from "@/lib/attention";
+import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
 import { isSettingUp, missingCount, missingWords } from "@/lib/drift";
-import {
-  bars,
-  lastSeen,
-  LEVEL_WORD,
-  osLabel,
-  STATE_LABEL,
-  uptime,
-  vitalsMeters,
-} from "@/lib/machines";
+import { bars, lastSeen, osLabel, STATE_LABEL, uptime } from "@/lib/machines";
 import type {
   BarState,
-  Level,
   Machine,
   MachineState,
   Snapshot,
@@ -230,11 +221,6 @@ interface Lines {
   readonly state: MachineState;
 }
 
-const LEVEL_RANK = { high: 2, ok: 0, warning: 1 } satisfies Record<
-  Level,
-  number
->;
-
 const plain = (text: string, heard = text) =>
   ({ severity: null, heard, text }) satisfies Fact;
 
@@ -250,46 +236,23 @@ const stateFact = (machine: Machine, now: number) => {
   );
 };
 
-const worstReading = ({ state, vitals }: Machine) => {
-  if (state === "offline" || vitals === null) {
-    return null;
-  }
-
-  const [worst] = vitalsMeters(vitals).toSorted(
-    (a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level] || b.fill - a.fill
-  );
-
-  if (worst === undefined || worst.level === "ok") {
-    return null;
-  }
-
-  const text = `${worst.label.toLowerCase()} ${worst.percent}`;
-
-  return {
-    heard: `${text}, ${LEVEL_WORD[worst.level]}`,
-    severity: LEVEL_SEVERITY[worst.level],
-    text,
-  } satisfies Fact;
-};
-
 /**
  * A machine's two lines in the phone list. The first holds its state, its name, how much it needs
  * the person and how many things it chose and lacks. The second says first why it needs the
  * person, as `item`, its most urgent item, says it, so a mark never stands without its reason
  * and the reason is the last thing a narrow screen cuts. Then come its state in words,
  * `Setting up…` while it sets itself up and when an offline machine was last seen, unless its
- * reason already says it is offline, then the T3 Code version that answers, then its most
- * worrying reading when one warns. An offline machine says only that it is offline, since what
- * else the hub knows of it is old. `label` is what its link is called, as `machineLabel` says it.
+ * reason already says it is offline, then the T3 Code version that answers. A reading shows only
+ * as that reason, so the row warns of what Needs attention raises and nothing else. An offline
+ * machine says only that it is offline, since what else the hub knows of it is old. `label` is
+ * what its link is called, as `machineLabel` says it.
  */
 export const linesOf = (machine: Machine, item: Item | null, now: number) => {
   const version = machine.state === "t3" ? (machine.t3?.version ?? null) : null;
-  const reading = worstReading(machine);
 
   const rest = [
     ...(item?.kind === "offline" ? [] : [stateFact(machine, now)]),
     ...(version === null ? [] : [plain(version, `T3 Code ${version}`)]),
-    ...(reading === null ? [] : [reading]),
   ];
 
   const label = machineLabel(
