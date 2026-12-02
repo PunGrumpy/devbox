@@ -77,6 +77,23 @@ describe("driftOf", () => {
     });
   });
 
+  test("judges no tool on a machine that installs none, and still judges its agents and apps", () => {
+    const noSetup = machine(
+      { agents: ["claude"], apps: ["herdr"], tools: ["go", "rust"] },
+      { agents: [], tools: null }
+    );
+
+    expect(driftOf(noSetup)).toEqual({
+      extra: NONE,
+      missing: { agents: ["claude"], apps: ["herdr"], tools: [] },
+    });
+    expect(
+      missingCount(
+        machine({ ...NONE, tools: ["go"] }, { agents: [], tools: null })
+      )
+    ).toBe(0);
+  });
+
   test("an app is missing when it is not installed, or when devbox keeps it running and it is not", () => {
     const apps = machine(
       { ...NONE, apps: ["rex", "herdr", "orca", "board", "agent-browser"] },

@@ -116,12 +116,13 @@ export type Chosen = typeof Chosen.Type;
 
 /**
  * The agents and tools on a machine, judged as `devbox up` judges them. Apps need no list here,
- * since `apps` says which are installed and running. Ids are any string on the wire, for the reason
- * AppStatus gives.
+ * since `apps` says which are installed and running. `tools` is null on a machine set up with
+ * `--no-setup`, where `devbox up` installs no tools, so they are not judged. Ids are any string on
+ * the wire, for the reason AppStatus gives.
  */
 export const Installed = Schema.Struct({
   agents: Schema.Array(Schema.String),
-  tools: Schema.Array(Schema.String),
+  tools: Schema.NullOr(Schema.Array(Schema.String)),
 });
 
 export type Installed = typeof Installed.Type;

@@ -32,15 +32,19 @@ export const chosenHere = (home: string) =>
 /**
  * The agents and tools this machine has, by the rules `devbox up` uses: an agent whose binary is in
  * `<data>/.local/bin` or on the PATH, and a tool mise's global config names and has a version of
- * under `<data>`. Each is a file check, and nothing runs.
+ * under `<data>`. The tools are null when the recorded flags hold `--no-setup`: a run the hub
+ * starts gets those flags and installs no tools, so none is judged missing. Each is a file check,
+ * and nothing runs.
  */
 export const installedHere = (home: string) =>
   Effect.gen(function* () {
-    const data = dataOf(home, yield* lastSetUp(home));
+    const setUp = yield* lastSetUp(home);
+    const data = dataOf(home, setUp);
     const present = yield* presentAgents(data);
+    const noSetup = Option.exists(setUp, ({ up }) => up.includes("--no-setup"));
 
     return {
       agents: [...present].flatMap(([id, has]) => (has ? [id] : [])),
-      tools: yield* toolsOnDisk(data, home),
+      tools: noSetup ? null : yield* toolsOnDisk(data, home),
     } satisfies Installed;
   });

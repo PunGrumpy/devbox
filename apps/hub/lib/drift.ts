@@ -17,8 +17,10 @@ const kept = <Id extends string>(
 /**
  * The difference between what a machine chose and what is on it, each list in catalog order, or
  * null when either side is unknown: a spoke too old to say what is installed shows no drift. An
- * app is missing when it is not installed, or when devbox keeps it running and it is not.
- * Dropping something never uninstalls it, so `extra` is what was dropped and left behind.
+ * app is missing when it is not installed, or when devbox keeps it running and it is not. Tools
+ * the machine does not judge, since it was set up with `--no-setup` and installs none, are neither
+ * missing nor extra. Dropping something never uninstalls it, so `extra` is what was dropped and
+ * left behind.
  */
 export const driftOf = (machine: Machine) => {
   const { chosen, installed } = machine;
@@ -40,11 +42,16 @@ export const driftOf = (machine: Machine) => {
     tools: new Set(installed.tools),
   };
 
+  const judged = installed.tools !== null;
+
   return {
     extra: {
       agents: kept(AGENTS, (id) => has.agents.has(id) && !chose.agents.has(id)),
       apps: kept(APPS, (id) => apps.has(id) && !chose.apps.has(id)),
-      tools: kept(TOOLS, (id) => has.tools.has(id) && !chose.tools.has(id)),
+      tools: kept(
+        TOOLS,
+        (id) => judged && has.tools.has(id) && !chose.tools.has(id)
+      ),
     },
     missing: {
       agents: kept(AGENTS, (id) => chose.agents.has(id) && !has.agents.has(id)),
@@ -52,7 +59,10 @@ export const driftOf = (machine: Machine) => {
         APPS,
         (id) => chose.apps.has(id) && (apps.get(id) ?? "stopped") === "stopped"
       ),
-      tools: kept(TOOLS, (id) => chose.tools.has(id) && !has.tools.has(id)),
+      tools: kept(
+        TOOLS,
+        (id) => judged && chose.tools.has(id) && !has.tools.has(id)
+      ),
     },
   } satisfies Drift;
 };

@@ -319,6 +319,21 @@ describe("a spoke's socket", () => {
     });
   });
 
+  test("a report whose machine judges no tools is kept, with its tools as null", () => {
+    const installed = { agents: ["claude"], tools: null };
+
+    expect(
+      heard(
+        { name: "edge-7", latest: null },
+        JSON.stringify({ ...reportOf("edge-7"), installed }),
+        NOW
+      )
+    ).toMatchObject({
+      kind: "report",
+      attachment: { latest: { report: { installed } } },
+    });
+  });
+
   test("a report that names an agent or tool this hub does not know is still kept", () => {
     const installed = { agents: ["kiro"], tools: ["zig"] };
 

@@ -459,6 +459,12 @@ describe("snapshotSchema", () => {
     expect(withApps({ installed: "claude" })?.installed).toBeNull();
   });
 
+  test("keeps tools a machine does not judge as null, not as none installed", () => {
+    expect(
+      withApps({ installed: { agents: ["claude"], tools: null } })?.installed
+    ).toEqual({ agents: ["claude"], tools: null });
+  });
+
   test("reads a choice it cannot parse as unknown, not as nothing chosen", () => {
     expect(withApps({ chosen: "claude" })?.chosen).toBeNull();
     expect(withApps({ chosen: null })?.chosen).toBeNull();

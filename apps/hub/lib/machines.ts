@@ -106,7 +106,7 @@ const chosenSchema = z.object({
 
 const installedSchema = z.object({
   agents: idsOf(AGENTS),
-  tools: idsOf(TOOLS),
+  tools: idsOf(TOOLS).nullable(),
 });
 
 const runSchema = z.object({

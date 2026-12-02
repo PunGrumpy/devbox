@@ -124,6 +124,34 @@ describe("what a spoke reports installed", () => {
     expect(answer.installed).toEqual({ agents: [], tools: [] });
   });
 
+  test("a machine set up with --no-setup judges no tools, since a run the hub starts installs none there", async () => {
+    const m = makeMachine({ userBus: true });
+    put(path.join(dataOf(m), ".local/bin/mise"));
+
+    const up = await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      [
+        "up",
+        "--data",
+        dataOf(m),
+        "--agents",
+        "codex",
+        "--apps",
+        "none",
+        "--tools",
+        "go,rust",
+        "--no-setup",
+      ],
+      { machine: m }
+    );
+
+    expect(up.code).toBe(0);
+    expect(m.mise.size).toBe(0);
+    const answer = await answerOf(m);
+    expect(answer.chosen?.tools).toEqual(["go", "rust"]);
+    expect(answer.installed).toEqual({ agents: ["codex"], tools: null });
+  });
+
   test("what devbox up installed is reported, and an agent whose binary is removed since is not", async () => {
     const m = makeMachine({ userBus: true });
     put(path.join(dataOf(m), ".local/bin/mise"));
