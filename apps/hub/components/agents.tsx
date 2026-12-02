@@ -12,7 +12,7 @@ const GROUP_LABEL = {
   done: "Done",
   failed: "Failed",
   idle: "Idle",
-  unknown: "No status",
+  unknown: "Status unknown",
   working: "Working",
 } satisfies Record<AgentStatus, string>;
 

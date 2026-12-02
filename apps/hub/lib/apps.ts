@@ -3,7 +3,7 @@ import type { FleetAgent } from "@/lib/agents";
 import type { App, Machine, Rex } from "@/lib/machines";
 import { APPS } from "@/lib/recipe";
 
-/** A program in a Rex terminal that waits for you or has failed. */
+/** An agent in a Rex terminal that waits for you or has failed. */
 export interface Attention {
   readonly key: string;
   readonly sentence: string;

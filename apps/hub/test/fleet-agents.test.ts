@@ -151,7 +151,65 @@ describe("the fleet's agents", () => {
     ]);
   });
 
-  test("a program that reports no status is unknown, not idle", () => {
+  test("a shell, an editor or a monitor Rex names no app or status for is not an agent, and is not counted", () => {
+    const machines = [
+      machine("edge-7", {
+        rex: rex([
+          {
+            id: "s1",
+            label: "api",
+            programs: [
+              program(null, null, { name: "zsh" }),
+              program(null, null, { name: "/usr/bin/vim" }),
+              program("claude", "blocked"),
+              program(null, null, { name: "htop" }),
+            ],
+          },
+        ]),
+      }),
+    ];
+
+    expect(brief(machines)).toEqual(["edge-7 api Claude Code blocked"]);
+    expect(waitingCount({ machines })).toBe(1);
+  });
+
+  test("a program Rex gives a status but no app is an agent, named by its file", () => {
+    expect(
+      brief([
+        machine("edge-7", {
+          rex: rex([
+            {
+              id: "s1",
+              label: null,
+              programs: [program(null, "working", { name: "my-agent" })],
+            },
+          ]),
+        }),
+      ])
+    ).toEqual(["edge-7 - my-agent working"]);
+  });
+
+  test("never has an empty name, whatever file name Rex sends", () => {
+    expect(
+      fleetAgents({
+        machines: [
+          machine("edge-7", {
+            rex: rex([
+              {
+                id: "s1",
+                label: null,
+                programs: ["/usr/bin/", "/", ""].map((name) =>
+                  program(null, "idle", { name })
+                ),
+              },
+            ]),
+          }),
+        ],
+      }).map(({ name }) => name)
+    ).toEqual(["bin", "A program with no name", "A program with no name"]);
+  });
+
+  test("an agent whose status the page cannot read is unknown, not idle", () => {
     expect(
       brief([
         machine("edge-7", {

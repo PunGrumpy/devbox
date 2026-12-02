@@ -1,9 +1,9 @@
-import type { Machine } from "@/lib/machines";
+import type { Machine, Rex } from "@/lib/machines";
 import { AGENTS } from "@/lib/recipe";
 
 /**
  * How an agent is doing, in the order the Agents page groups them: waiting for you first, then
- * failed, working, done and idle, and last `unknown` for a program that reports no status to Rex.
+ * failed, working, done and idle, and last `unknown` for a status this page cannot read.
  */
 export const AGENT_STATUSES = [
   "blocked",
@@ -16,7 +16,7 @@ export const AGENT_STATUSES = [
 
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
 
-/** One program in a Rex terminal, with the machine and the session it runs in. */
+/** One coding agent in a Rex terminal, with the machine and the session it runs in. */
 export interface FleetAgent {
   readonly key: string;
   readonly machine: string;
@@ -39,23 +39,31 @@ const AGENT_NAMES = new Map<string, string>(
 /**
  * What to call a program in a Rex terminal: the agent's own name when Rex says it is one devbox
  * sets up, such as Claude Code for `claude`, else the app Rex names as it came, else the program's
- * file name.
+ * file name, and never an empty name.
  */
 export const programName = (app: string | null, name: string) => {
-  if (app === null) {
-    return name.split("/").at(-1) ?? name;
+  if (app !== null && app.trim() !== "") {
+    return AGENT_NAMES.get(app) ?? app;
   }
 
-  return AGENT_NAMES.get(app) ?? app;
+  return (
+    name.split("/").findLast((part) => part.trim() !== "") ??
+    "A program with no name"
+  );
 };
+
+type Program = Rex["sessions"][number]["programs"][number];
+
+const isAgent = ({ app, status }: Program) => app !== null || status !== null;
 
 const reportingRex = ({ rex, state }: Machine) =>
   state === "offline" ? null : rex;
 
 /**
- * The agents Rex reports on one machine, in the order it lists them. A machine with no Rex, or one
- * that is offline, has none, since what the hub last heard from an offline machine is old. The
- * Agents page, the sidebar's count and Needs attention all read this.
+ * The agents Rex reports on one machine, in the order it lists them. An agent is a program Rex
+ * names an app or a status for, so a shell or an editor in a terminal is not one. A machine with no
+ * Rex, or one that is offline, has none, since what the hub last heard from an offline machine is
+ * old. The Agents page, the sidebar's count and Needs attention all read this.
  */
 export const machineAgents = (machine: Machine) => {
   const rex = reportingRex(machine);
@@ -65,15 +73,18 @@ export const machineAgents = (machine: Machine) => {
   }
 
   return rex.sessions.flatMap(({ id, label, programs }) =>
-    programs.map(
-      ({ app, block, name, status }, index) =>
-        ({
-          key: `${machine.name}\n${id}\n${block ?? index}`,
-          machine: machine.name,
-          name: programName(app, name),
-          session: { id, label },
-          status: status ?? "unknown",
-        }) satisfies FleetAgent
+    programs.flatMap((program, index) =>
+      isAgent(program)
+        ? [
+            {
+              key: `${machine.name}\n${id}\n${program.block ?? index}`,
+              machine: machine.name,
+              name: programName(program.app, program.name),
+              session: { id, label },
+              status: program.status ?? "unknown",
+            } satisfies FleetAgent,
+          ]
+        : []
     )
   );
 };

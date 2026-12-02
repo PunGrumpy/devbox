@@ -99,7 +99,7 @@ describe("the Agents page", () => {
       "Working1",
       "Done1",
       "Idle1",
-      "No status1",
+      "Status unknown1",
     ]);
   });
 
@@ -108,6 +108,28 @@ describe("the Agents page", () => {
 
     expect(textOf(row)).toContain("WaitingCodexapi refactorin Rex on edge-7");
     expect(row).toContain('href="#/machines/edge-7"');
+  });
+
+  test("leaves out a shell or an editor in a terminal, and does not count it", () => {
+    const html = page([
+      machine("edge-7", {
+        rex: rex([
+          {
+            id: "s1",
+            label: "api",
+            programs: [
+              { app: null, name: "zsh", status: null },
+              { app: null, name: "vim", status: null },
+              program("claude", "working"),
+            ],
+          },
+        ]),
+      }),
+    ]);
+
+    expect(headings(html)).toEqual(["Waiting for you0", "Working1"]);
+    expect(textOf(html)).not.toContain("zsh");
+    expect(textOf(html)).not.toContain("vim");
   });
 
   test("a session with no name says so", () => {

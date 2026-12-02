@@ -53,7 +53,7 @@ const AGENT_MARK = {
 /**
  * How an agent is doing, by its look alone. Waiting for you and failed are the red of a severity
  * that needs the person now; working is a grey square, done a small grey dot, idle a grey ring,
- * and no status a dash. Say the status in words beside it.
+ * and a status the page cannot read a dash. Say the status in words beside it.
  */
 export const AgentMark = ({ status }: { status: AgentStatus }) =>
   status === "blocked" || status === "failed" ? (
