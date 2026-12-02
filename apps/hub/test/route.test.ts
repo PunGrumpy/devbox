@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { createRouter, hrefOf, parseRoute, tabAfter } from "@/lib/route";
-import type { Route } from "@/lib/route";
+import type { MachineTab, Route } from "@/lib/route";
 
 const fakeWindow = (hash = "") => {
   const listeners = new Map<string, Set<() => void>>();
+  const entries = [hash];
+  let at = 0;
 
   const of = (type: string) => {
     const set = listeners.get(type) ?? new Set<() => void>();
@@ -13,22 +15,42 @@ const fakeWindow = (hash = "") => {
     return set;
   };
 
-  const location = { hash };
+  const tell = () => {
+    for (const type of ["popstate", "hashchange"]) {
+      for (const listener of of(type)) {
+        listener();
+      }
+    }
+  };
+
+  const location = {
+    get hash() {
+      return entries[at] ?? "";
+    },
+    set hash(next: string) {
+      entries.splice(at + 1, entries.length, next);
+      at += 1;
+      tell();
+    },
+    replace: (next: string) => {
+      entries[at] = next;
+      tell();
+    },
+  };
 
   return {
     location,
     addEventListener: (type: string, listener: () => void) => {
       of(type).add(listener);
     },
+    back: () => {
+      at = Math.max(0, at - 1);
+      tell();
+    },
     go: (next: string) => {
       location.hash = next;
-
-      for (const type of ["popstate", "hashchange"]) {
-        for (const listener of of(type)) {
-          listener();
-        }
-      }
     },
+    history: () => entries.slice(0, at + 1),
     removeEventListener: (type: string, listener: () => void) => {
       of(type).delete(listener);
     },
@@ -187,6 +209,65 @@ describe("router", () => {
         route === heard[at - 1] || route.kind !== "machine" ? [] : [route.tab]
       )
     ).toEqual(["setup", "activity", "setup", "overview"]);
+  });
+  test("a tab chosen by key takes the place of the last one, so Back leaves the machine", () => {
+    const place = fakeWindow("#/machines");
+    const router = createRouter(() => place);
+    const heard: string[] = [];
+
+    router.subscribe(() => {
+      const route = router.getRoute();
+
+      heard.push(route.kind === "machine" ? route.tab : route.kind);
+    });
+
+    place.go(hrefOf({ kind: "machine", name: "edge-9", tab: "overview" }));
+    let tab: MachineTab = "overview";
+
+    for (const key of [
+      "ArrowRight",
+      "ArrowRight",
+      "ArrowLeft",
+      "End",
+      "Home",
+      "ArrowLeft",
+    ]) {
+      tab = tabAfter(key, tab) ?? tab;
+      router.navigate(
+        { kind: "machine", name: "edge-9", tab },
+        { replace: true }
+      );
+    }
+
+    expect(place.history()).toEqual([
+      "#/machines",
+      "#/machines/edge-9/activity",
+    ]);
+    expect(heard.at(-1)).toBe("activity");
+
+    place.back();
+
+    expect(router.getRoute()).toEqual({ kind: "machines", state: null });
+  });
+
+  test("a tab chosen by click adds to history, so Back returns to the tab before", () => {
+    const place = fakeWindow("#/machines/edge-9");
+    const router = createRouter(() => place);
+
+    router.navigate({ kind: "machine", name: "edge-9", tab: "setup" });
+
+    expect(place.history()).toEqual([
+      "#/machines/edge-9",
+      "#/machines/edge-9/setup",
+    ]);
+
+    place.back();
+
+    expect(router.getRoute()).toEqual({
+      kind: "machine",
+      name: "edge-9",
+      tab: "overview",
+    });
   });
 });
 

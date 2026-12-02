@@ -299,7 +299,10 @@ const Tabs = ({ ids, machine, tab }: TabsProps) => {
     list.current
       ?.querySelector<HTMLAnchorElement>(`[data-tab="${next}"]`)
       ?.focus();
-    router.navigate({ kind: "machine", name: machine.name, tab: next });
+    router.navigate(
+      { kind: "machine", name: machine.name, tab: next },
+      { replace: true }
+    );
   };
 
   return (

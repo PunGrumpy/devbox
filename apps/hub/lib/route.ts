@@ -128,12 +128,16 @@ type Change = "hashchange" | "popstate";
 
 interface Place {
   addEventListener: (type: Change, listener: () => void) => void;
-  location: { hash: string };
+  location: { hash: string; replace: (url: string) => void };
   removeEventListener: (type: Change, listener: () => void) => void;
 }
 
 const CHANGES = ["popstate", "hashchange"] as const;
 
+/**
+ * The page's address as a store React can follow. `navigate` adds a history entry, or with
+ * `replace` takes the place of the current one; either way subscribers hear the change.
+ */
 export const createRouter = (place: () => Place) => {
   let hash: string | null = null;
   let route: Route = OVERVIEW;
@@ -150,8 +154,14 @@ export const createRouter = (place: () => Place) => {
       return route;
     },
     getServerRoute: () => OVERVIEW,
-    navigate: (to: Route) => {
-      place().location.hash = hrefOf(to);
+    navigate: (to: Route, { replace = false }: { replace?: boolean } = {}) => {
+      const { location } = place();
+
+      if (replace) {
+        location.replace(hrefOf(to));
+      } else {
+        location.hash = hrefOf(to);
+      }
     },
     subscribe: (listener: () => void) => {
       for (const change of CHANGES) {
