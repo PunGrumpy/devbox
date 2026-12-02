@@ -1,5 +1,9 @@
 import { ago } from "@/lib/machines";
-import type { Run } from "@/lib/machines";
+import type { Machine, Run } from "@/lib/machines";
+
+/** The run the machine started last, as ids sort by when a run started, or undefined when it reports none. */
+export const newestRun = ({ runs }: Machine) =>
+  runs?.toSorted((a, b) => b.id.localeCompare(a.id)).at(0);
 
 const WHAT = new Map([
   ["apply", "Changed agents, apps and tools"],

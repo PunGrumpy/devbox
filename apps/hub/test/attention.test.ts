@@ -1,0 +1,412 @@
+import { describe, expect, test } from "bun:test";
+
+import { attention, byMachine, saidOf, worstOf } from "@/lib/attention";
+import type { Machine, Run, Snapshot } from "@/lib/machines";
+
+const GB = 1024 ** 3;
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+
+const machine = (name: string, over: Partial<Machine> = {}) =>
+  ({
+    apps: [],
+    chosen: null,
+    here: false,
+    installed: null,
+    kind: "vm",
+    name,
+    rex: null,
+    runs: null,
+    spoke: "trusted",
+    state: "t3",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    vitals: null,
+    ...over,
+  }) satisfies Machine;
+
+const snapshot = (machines: readonly Machine[], latest: string | null = null) =>
+  ({
+    cloudflare: null,
+    enroll: false,
+    generatedAt: "2026-12-02T10:00:00Z",
+    history: {
+      latency: {},
+      sampleSeconds: 60,
+      startedAt: "2026-12-01T10:00:00Z",
+      states: {},
+    },
+    key: null,
+    latest: { t3: latest },
+    machines: [...machines],
+    tailscale: true,
+  }) satisfies Snapshot;
+
+const run = (over: Partial<Run> = {}) =>
+  ({
+    endedAt: "2026-12-02T09:48:00Z",
+    id: "20261202T094600000Z-aaa",
+    startedAt: "2026-12-02T09:46:00Z",
+    status: "ok",
+    tail: [],
+    what: "apply",
+    ...over,
+  }) satisfies Run;
+
+const vitals = (load: number, memory: number, disk: number) => ({
+  load,
+  disk: { total: 200 * GB, used: (disk / 100) * 200 * GB },
+  memory: { total: 16 * GB, used: (memory / 100) * 16 * GB },
+});
+
+const t3 = (version: string) => ({
+  environmentId: "env-1",
+  label: "T3 Code",
+  latencyMs: 40,
+  link: null,
+  url: null,
+  version,
+});
+
+const lacking = {
+  chosen: { agents: ["claude", "grok"], apps: [], tools: ["node", "rust"] },
+  installed: { agents: ["claude"], tools: ["node"] },
+} satisfies Partial<Machine>;
+
+const rex = {
+  address: null,
+  dnsName: null,
+  sessions: [
+    {
+      id: "s1",
+      label: "api refactor",
+      programs: [
+        { app: "Codex", name: "codex", status: "blocked" },
+        { app: "Claude Code", name: "claude", status: "working" },
+      ],
+    },
+    {
+      id: "s2",
+      label: "migrations",
+      programs: [{ app: "Claude Code", name: "claude", status: "failed" }],
+    },
+  ],
+  startedAt: "2026-12-02T08:00:00Z",
+  version: "1.4.0",
+} satisfies Machine["rex"];
+
+const of = (machines: readonly Machine[], latest: string | null = null) =>
+  attention(snapshot(machines, latest), NOW);
+
+const sentences = (
+  machines: readonly Machine[],
+  latest: string | null = null
+) =>
+  of(machines, latest).map((item) => {
+    const { action, detail, sentence } = saidOf(item);
+
+    return {
+      detail,
+      sentence,
+      action: action.kind === "link" ? action.label : action.kind,
+      machine: item.machine,
+      severity: item.severity,
+    };
+  });
+
+describe("what needs attention", () => {
+  test("a fleet with nothing wrong raises nothing", () => {
+    expect(
+      of([machine("edge-7", { t3: t3("0.9.4"), vitals: vitals(0.2, 40, 40) })])
+    ).toEqual([]);
+  });
+
+  test("a newest run that failed says what it was doing and the last line it printed", () => {
+    expect(
+      sentences([
+        machine("edge-9", {
+          runs: [
+            run({ id: "20261202T080000000Z-old", status: "ok" }),
+            run({
+              status: "failed",
+              tail: ["installing rust", "error: no space left on device"],
+            }),
+          ],
+        }),
+      ])
+    ).toEqual([
+      {
+        action: "View log",
+        detail: "error: no space left on device",
+        machine: "edge-9",
+        sentence: "Could not change its agents, apps and tools",
+        severity: "urgent",
+      },
+    ]);
+  });
+
+  test("a failed run is dated by when it ended, or when it started if it never said", () => {
+    const [ended] = of([
+      machine("edge-9", { runs: [run({ status: "failed" })] }),
+    ]);
+
+    const [silent] = of([
+      machine("edge-9", { runs: [run({ endedAt: null, status: "failed" })] }),
+    ]);
+
+    expect(ended?.at).toBe("2026-12-02T09:48:00Z");
+    expect(silent?.at).toBe("2026-12-02T09:46:00Z");
+  });
+
+  test("an older failed run under a newer one that worked raises nothing", () => {
+    expect(
+      of([
+        machine("edge-9", {
+          runs: [
+            run({ id: "20261202T080000000Z-old", status: "failed" }),
+            run({ id: "20261202T090000000Z-new", status: "ok" }),
+          ],
+        }),
+      ])
+    ).toEqual([]);
+  });
+
+  test("a run of a kind the page does not know still says it failed", () => {
+    expect(
+      sentences([
+        machine("edge-9", {
+          runs: [run({ status: "failed", what: "rebuild" })],
+        }),
+      ])[0]?.sentence
+    ).toBe("A run of devbox up failed");
+  });
+
+  test("an agent in Rex that waits for you or has failed is urgent, and leads to the machine", () => {
+    expect(sentences([machine("edge-7", { rex })])).toEqual([
+      {
+        action: "View machine",
+        detail: "In a Rex session.",
+        machine: "edge-7",
+        sentence: "Codex in api refactor is waiting for you",
+        severity: "urgent",
+      },
+      {
+        action: "View machine",
+        detail: "In a Rex session.",
+        machine: "edge-7",
+        sentence: "Claude Code in migrations failed",
+        severity: "urgent",
+      },
+    ]);
+  });
+
+  test("warns about disk and memory from 80%, and says how much is used", () => {
+    expect(
+      sentences([machine("edge-9", { vitals: vitals(0.1, 95, 80) })])
+    ).toEqual([
+      {
+        action: "View machine",
+        detail: "15 of 16 GB.",
+        machine: "edge-9",
+        sentence: "Memory is 95% used",
+        severity: "warning",
+      },
+      {
+        action: "View machine",
+        detail: "160 of 200 GB.",
+        machine: "edge-9",
+        sentence: "Disk is 80% full",
+        severity: "warning",
+      },
+    ]);
+  });
+
+  test("says nothing about disk or memory below 80%", () => {
+    expect(of([machine("edge-9", { vitals: vitals(0.1, 79, 79) })])).toEqual(
+      []
+    );
+  });
+
+  test("warns about load from all of the machine's cores, and not below", () => {
+    expect(of([machine("edge-9", { vitals: vitals(0.99, 10, 10) })])).toEqual(
+      []
+    );
+    expect(
+      sentences([machine("edge-9", { vitals: vitals(3.6, 10, 10) })])
+    ).toEqual([
+      {
+        action: "View machine",
+        detail: "The one-minute load average for each core.",
+        machine: "edge-9",
+        sentence: "Load is 360%, more than its cores keep up with",
+        severity: "warning",
+      },
+    ]);
+  });
+
+  test("says what a machine chose and lacks, with Try again when the Setup section could send it", () => {
+    expect(sentences([machine("edge-9", lacking)])).toEqual([
+      {
+        action: "retry",
+        detail: "edge-9 chose Grok Build and Rust but does not have them.",
+        machine: "edge-9",
+        sentence: "2 things it chose are missing",
+        severity: "warning",
+      },
+    ]);
+  });
+
+  test("leads to the machine instead when it does not trust this hub", () => {
+    const [missing] = sentences([
+      machine("edge-9", { ...lacking, spoke: "untrusted" }),
+    ]);
+
+    expect(missing?.sentence).toBe("2 things it chose are missing");
+    expect(missing?.action).toBe("View machine");
+  });
+
+  test("says nothing missing while a machine sets itself up or a run goes", () => {
+    expect(
+      of([
+        machine("edge-9", { ...lacking, settingUp: true }),
+        machine("edge-12", {
+          ...lacking,
+          runs: [run({ endedAt: null, status: "running" })],
+        }),
+      ])
+    ).toEqual([]);
+  });
+
+  test("an offline machine raises only that it is offline, and for how long", () => {
+    expect(
+      sentences([
+        machine("edge-15", {
+          ...lacking,
+          rex,
+          runs: [run({ status: "failed" })],
+          spoke: "untrusted",
+          state: "offline",
+          t3: t3("0.9.2"),
+          tailscale: {
+            dns: "edge-15.tail1234.ts.net",
+            ip: "tailscale-ip-21",
+            lastSeen: "2026-12-02T08:00:00Z",
+            online: false,
+            os: "linux",
+          },
+          vitals: vitals(4, 99, 99),
+        }),
+      ])
+    ).toEqual([
+      {
+        action: "View machine",
+        detail: null,
+        machine: "edge-15",
+        sentence: "Offline for 2h",
+        severity: "warning",
+      },
+    ]);
+  });
+
+  test("an offline machine the tailnet has no date for says only that it is offline", () => {
+    const [offline] = sentences([machine("edge-15", { state: "offline" })]);
+
+    expect(offline?.sentence).toBe("Offline");
+    expect(offline?.detail).toBe(
+      "The tailnet does not say when it was last seen."
+    );
+  });
+
+  test("a T3 Code update is news, with Update when the machine trusts this hub", () => {
+    expect(
+      sentences([machine("edge-9", { t3: t3("0.9.2") })], "0.9.4")
+    ).toEqual([
+      {
+        action: "update",
+        detail: "edge-9 runs 0.9.2.",
+        machine: "edge-9",
+        sentence: "T3 Code 0.9.4 is out",
+        severity: "info",
+      },
+    ]);
+  });
+
+  test("a machine that does not trust this hub says so, and its update leads to the machine", () => {
+    expect(
+      sentences(
+        [machine("edge-21", { spoke: "untrusted", t3: t3("0.9.2") })],
+        "0.9.4"
+      ).map(({ action, sentence }) => [sentence, action])
+    ).toEqual([
+      ["T3 Code 0.9.4 is out", "View machine"],
+      ["Does not trust this hub, so changes from here are off", "Show how"],
+    ]);
+  });
+
+  test("a spoke too old to say anything raises nothing", () => {
+    expect(
+      of(
+        [
+          machine("edge-3", {
+            chosen: null,
+            installed: null,
+            rex: null,
+            runs: null,
+            spoke: null,
+            state: "online",
+            t3: null,
+            vitals: null,
+          }),
+        ],
+        "0.9.4"
+      )
+    ).toEqual([]);
+  });
+});
+
+describe("the order of what needs attention", () => {
+  const fleet = [
+    machine("edge-21", { spoke: "untrusted" }),
+    machine("edge-7", {
+      runs: [run({ endedAt: "2026-12-02T09:50:00Z", status: "failed" })],
+      vitals: vitals(0.1, 10, 90),
+    }),
+    machine("edge-9", {
+      ...lacking,
+      runs: [run({ endedAt: "2026-12-02T09:55:00Z", status: "failed" })],
+    }),
+  ];
+
+  test("puts the urgent first, newest first, then warnings, then news", () => {
+    expect(
+      of(fleet).map(({ kind, machine: name }) => `${name} ${kind}`)
+    ).toEqual([
+      "edge-9 run",
+      "edge-7 run",
+      "edge-7 usage",
+      "edge-9 missing",
+      "edge-21 untrusted",
+    ]);
+  });
+
+  test("groups by machine, the machine with the most urgent item first", () => {
+    expect(
+      byMachine(of(fleet)).map(({ items, machine: name }) => [
+        name,
+        items.map(({ kind }) => kind),
+      ])
+    ).toEqual([
+      ["edge-9", ["run", "missing"]],
+      ["edge-7", ["run", "usage"]],
+      ["edge-21", ["untrusted"]],
+    ]);
+  });
+
+  test("knows the most urgent item of each machine", () => {
+    expect(Object.fromEntries(worstOf(of(fleet)))).toEqual({
+      "edge-21": "info",
+      "edge-7": "urgent",
+      "edge-9": "urgent",
+    });
+  });
+});
