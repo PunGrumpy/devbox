@@ -8,11 +8,13 @@ import { agentBrowserBrowsers, ensureAgentBrowser } from "./agent-browser.ts";
 import { appName } from "./app-list.ts";
 import type { AppId } from "./app-list.ts";
 import type { AppFailed, AppIds } from "./apps.ts";
+import { BOARD_PACKAGE, BOARD_UNIT, boardDir, ensureBoard } from "./board.ts";
 import { ensureHerdr, herdrBin } from "./herdr.ts";
 import type { Host } from "./host.ts";
 import { ensureOrca, orcaBin, orcaDir } from "./orca.ts";
 import { ensureRex } from "./rex.ts";
 import type { RexFailed } from "./rex.ts";
+import type { ToolId } from "./tool-list.ts";
 
 interface At {
   readonly name: string;
@@ -20,6 +22,7 @@ interface At {
   readonly data: string;
   readonly npm: string;
   readonly skillAgents: readonly string[];
+  readonly tools: readonly ToolId[];
   readonly setup: boolean;
 }
 
@@ -53,6 +56,11 @@ const SETUP: Record<AppId, Setup> = {
     ensure: ensureAgentBrowser,
     remove: (at: At) =>
       `\`npm rm -g --prefix ${path.join(at.data, ".local")} agent-browser\` removes it, and deleting ${agentBrowserBrowsers(at.home)} removes its Chrome`,
+  },
+  board: {
+    ensure: ensureBoard,
+    remove: (at: At) =>
+      `\`systemctl --user disable --now ${BOARD_UNIT}\` stops it, \`npm rm -g --prefix ${path.join(at.data, ".local")} ${BOARD_PACKAGE}\` removes it, and deleting ${boardDir(at.data)} removes its messages`,
   },
 };
 

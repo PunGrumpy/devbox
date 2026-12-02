@@ -21,6 +21,7 @@ import {
   skillsAgentsOf,
 } from "./agents.ts";
 import { appsBefore, chooseApps, readSavedApps } from "./apps.ts";
+import { boardEnv } from "./board.ts";
 import {
   machineConfig,
   machineFile,
@@ -54,7 +55,7 @@ import {
 } from "./plan.ts";
 import type { Context, Facts } from "./plan.ts";
 import { answering } from "./serve.ts";
-import { gitEntries, processEnv, settingsFor } from "./settings.ts";
+import { gitEntries, processEnv, Setting, settingsFor } from "./settings.ts";
 import { ensureMise, installAddedTools, postStart } from "./setup.ts";
 import {
   chooseTools,
@@ -893,7 +894,12 @@ export const up = Command.make("up", upFlags, (flags) =>
       user: host.user,
       self: host.self,
       path: host.path,
-      settings: settingsFor(config.data),
+      settings: [
+        ...settingsFor(config.data),
+        ...Object.entries(boardEnv(apps.ids)).map(([name, value]) =>
+          Setting.Env({ name, value })
+        ),
+      ],
     };
 
     yield* out.line(
@@ -1046,6 +1052,7 @@ export const up = Command.make("up", upFlags, (flags) =>
         name: config.name,
         data: config.data,
         skillAgents: skillsAgentsOf(agents.ids),
+        tools: tools.ids,
         setup: config.setup,
       }
     );

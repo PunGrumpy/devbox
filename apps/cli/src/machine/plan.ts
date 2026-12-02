@@ -7,6 +7,7 @@ import type { AgentId } from "./agent-list.ts";
 import { agentName, agentsJson, remembered, removeHint } from "./agents.ts";
 import type { AgentIds } from "./agents.ts";
 import { appsJson, rememberedApps } from "./apps.ts";
+import { boardEnv } from "./board.ts";
 import {
   ALL_INTERFACES,
   machineFile,
@@ -22,6 +23,7 @@ import {
   settingsFor,
   SYSTEM_PATH,
   systemdQuote,
+  unitEnvironment,
 } from "./settings.ts";
 import type { Setting } from "./settings.ts";
 import { rememberedTools, toolsJson } from "./tools.ts";
@@ -234,6 +236,9 @@ const pathLine = (config: MachineConfig) => {
 const EFFECT_INTERRUPT_EXIT = 130;
 const CLEAN_STOP = `SuccessExitStatus=${EFFECT_INTERRUPT_EXIT}`;
 
+const appLines = (config: MachineConfig) =>
+  unitEnvironment(boardEnv(config.apps.ids));
+
 export const unitFile = (
   scope: "system" | "user",
   config: MachineConfig,
@@ -248,6 +253,7 @@ export const unitFile = (
     "[Service]",
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
+    ...appLines(config),
     `ExecStart=${[...ctx.self, ...serveArgs(config)].map(systemdQuote).join(" ")}`,
     CLEAN_STOP,
     "Restart=always",
@@ -283,6 +289,7 @@ export const dropInFile = (config: MachineConfig, sandbox: boolean) =>
     ...Object.entries(browserSandboxEnv(sandbox)).map(
       ([key, value]) => `Environment=${key}=${value}`
     ),
+    ...appLines(config),
     `Environment=T3CODE_PORT=${config.port}`,
     `WorkingDirectory=${config.workspace.replaceAll("%", "%%")}`,
     "",

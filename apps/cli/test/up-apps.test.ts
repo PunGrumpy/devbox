@@ -140,6 +140,7 @@ describe("devbox up --apps", () => {
           { title: "herdr", selected: true },
           { title: "Orca", selected: false },
           { title: "agent-browser", selected: false },
+          { title: "Board", selected: false },
         ],
       },
     ]);

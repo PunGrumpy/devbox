@@ -63,7 +63,7 @@ describe("Add a machine", () => {
     const html = sheet(false);
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(7);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(8);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(9);
 
     for (const name of ["Agents server", "Web work", "Bare", "Node.js", "uv"]) {
       expect(html).toContain(name);

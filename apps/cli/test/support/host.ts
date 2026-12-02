@@ -120,6 +120,10 @@ export interface FakeMachine {
   mise: Set<string>;
   /** Orca's published sums do not match its tarball. */
   orcaTampered: boolean;
+  /** What `node --version` prints, or null for a machine with no node. */
+  node: string | null;
+  /** The version `npm view @vercel/board version` answers, or null when npm does not answer. */
+  boardLatest: string | null;
   respond: (argv: readonly string[]) => Ran | undefined;
   nextPid: number;
   host: Host["Service"];
@@ -276,6 +280,31 @@ const npmInstall = (m: Machine, args: readonly string[]) => {
     return fail(1, "fake host: npm install needs a prefix and a package");
   }
 
+  const board = /^@vercel\/board@(?<version>.+)$/u.exec(target)?.groups
+    ?.version;
+
+  if (board !== undefined) {
+    if (m.brokenInstallers.has("board")) {
+      return fail(1, "board: install failed");
+    }
+
+    writeBin(path.join(prefix, "bin"), "vb");
+    writeBin(path.join(prefix, "bin"), "board");
+
+    const pkg = path.join(
+      prefix,
+      "lib/node_modules/@vercel/board/package.json"
+    );
+
+    mkdirSync(path.dirname(pkg), { recursive: true });
+    writeFileSync(
+      pkg,
+      JSON.stringify({ name: "@vercel/board", version: board })
+    );
+
+    return ok();
+  }
+
   if (target === "agent-browser@latest") {
     if (m.brokenInstallers.has("agent-browser")) {
       return fail(1, "agent-browser: install failed");
@@ -310,7 +339,10 @@ const npmInstall = (m: Machine, args: readonly string[]) => {
 
 const npm: Tool = (m, args) => {
   if (args[0] === "view") {
-    return m.latest === undefined ? fail(1) : ok(`${m.latest}\n`);
+    const latest =
+      (args[1] === "@vercel/board" ? m.boardLatest : m.latest) ?? null;
+
+    return latest === null ? fail(1) : ok(`${latest}\n`);
   }
 
   if (args[0] === "install") {
@@ -731,7 +763,16 @@ const mise: Tool = (m, args) => {
 const npx: Tool = (_, args) =>
   args[1] === "skills" && args[2] === "add" ? ok() : undefined;
 
+const node: Tool = (m, args) => {
+  if (args[0] !== "--version") {
+    return;
+  }
+
+  return m.node === null ? fail(127, "fake host: no node") : ok(`${m.node}\n`);
+};
+
 const TOOLS = new Map<string, Tool>([
+  ["node", node],
   ["herdr", herdrTool],
   ["agent-browser", agentBrowser],
   ["npx", npx],
@@ -831,6 +872,8 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     brokenInstallers: new Set(),
     mise: new Set(),
     orcaTampered: false,
+    node: "v24.11.1",
+    boardLatest: "0.57.0",
     respond: constUndefined,
     nextPid: 4000,
     ...overrides,

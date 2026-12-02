@@ -77,6 +77,14 @@ export const systemdQuote = (arg: string) =>
     ? arg
     : `"${arg.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%").replaceAll("$", "$$$$")}"`;
 
+/** One `Environment=` line of a systemd unit for each variable. */
+export const unitEnvironment = (env: Readonly<Record<string, string>>) =>
+  Object.entries(env).map(([name, value]) => {
+    const assignment = `${name}=${value}`;
+
+    return `Environment=${systemdQuote(assignment)}`;
+  });
+
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 const profileLine = (setting: Setting) =>

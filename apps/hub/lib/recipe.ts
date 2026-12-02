@@ -37,6 +37,11 @@ export const APPS = [
     name: "agent-browser",
     why: "A browser your agents can drive to check web work.",
   },
+  {
+    id: "board",
+    name: "Board",
+    why: "Channels, threads and tasks your agents coordinate on.",
+  },
 ] as const;
 
 export type AppId = (typeof APPS)[number]["id"];
