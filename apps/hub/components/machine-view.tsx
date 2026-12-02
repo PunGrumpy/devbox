@@ -28,9 +28,10 @@ const vitalTiles = (vitals: Vitals | null) => {
   }
 
   return vitalsMeters(vitals).map(
-    ({ label, percent, value }) =>
+    ({ label, level, percent, value }) =>
       ({
         label,
+        level,
         of: value === percent ? undefined : value,
         value: percent,
       }) satisfies TileProps

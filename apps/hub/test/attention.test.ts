@@ -267,6 +267,29 @@ describe("what needs attention", () => {
     ]);
   });
 
+  test("a disk or memory reading is urgent from 95%, as the table colours it, and a warning below", () => {
+    expect(
+      [94, 95, 97].map((disk) =>
+        of([machine("edge-9", { vitals: vitals(0.1, 10, disk) })]).map(
+          ({ severity }) => severity
+        )
+      )
+    ).toEqual([["warning"], ["urgent"], ["urgent"]]);
+    expect(
+      Object.fromEntries(
+        worstOf(of([machine("edge-9", { vitals: vitals(0.1, 10, 97) })]))
+      )
+    ).toEqual({ "edge-9": "urgent" });
+  });
+
+  test("load past all of the machine's cores is urgent", () => {
+    expect(
+      of([machine("edge-9", { vitals: vitals(1.01, 10, 10) })]).map(
+        ({ severity }) => severity
+      )
+    ).toEqual(["urgent"]);
+  });
+
   test("warns about disk and memory from 80%, and says how much is used", () => {
     expect(
       sentences([machine("edge-9", { vitals: vitals(0.1, 95, 80) })])
@@ -276,7 +299,7 @@ describe("what needs attention", () => {
         detail: "15 of 16 GB.",
         machine: "edge-9",
         sentence: "Memory is 95% used",
-        severity: "warning",
+        severity: "urgent",
       },
       {
         action: "View machine",
@@ -311,7 +334,7 @@ describe("what needs attention", () => {
         detail: "The one-minute load average for each core.",
         machine: "edge-9",
         sentence: "Load is 360%, more than its cores keep up with",
-        severity: "warning",
+        severity: "urgent",
       },
     ]);
   });

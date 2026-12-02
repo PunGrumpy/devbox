@@ -1,6 +1,9 @@
 import type { PropsWithChildren, ReactNode } from "react";
 
-import type { MachineState } from "@/lib/machines";
+import { SeverityMark } from "@/components/mark";
+import { LEVEL_SEVERITY } from "@/lib/attention";
+import { LEVEL_WORD } from "@/lib/machines";
+import type { Level, MachineState } from "@/lib/machines";
 
 export const PILL =
   "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap [&_svg]:size-3.5";
@@ -46,6 +49,8 @@ export const PageHead = ({ children, title }: PageHeadProps) => (
 
 export interface TileProps {
   label: string;
+  /** How worrying a reading is, marked and coloured as the table and Needs attention show it. */
+  level?: Level;
   of?: ReactNode;
   state?: MachineState;
   value: ReactNode;
@@ -53,17 +58,25 @@ export interface TileProps {
 
 export const Tiles = ({ tiles }: { tiles: readonly TileProps[] }) => (
   <dl className={`${PANEL} side:grid-cols-4 grid grid-cols-2 overflow-hidden`}>
-    {tiles.map(({ label, of, state, value }, index) => (
+    {tiles.map(({ label, level = "ok", of, state, value }, index) => (
       <div
         className={`border-rule-half flex flex-col gap-1.5 px-4 pt-3.5 pb-4 ${index % 2 === 1 ? "border-l" : ""} ${index >= 2 ? "max-side:border-t side:border-l" : ""}`}
         key={label}
       >
         <dt className="text-label flex items-center gap-1.5 text-[0.8125rem]">
           {state === undefined ? null : <Dot state={state} />}
+          {LEVEL_SEVERITY[level] === null ? null : (
+            <SeverityMark severity={LEVEL_SEVERITY[level]} />
+          )}
           {label}
         </dt>
-        <dd className="text-[1.75rem] leading-[1.1] tracking-[-0.02em] tabular-nums">
+        <dd
+          className={`text-[1.75rem] leading-[1.1] tracking-[-0.02em] tabular-nums ${level === "high" ? "text-destructive" : ""}`}
+        >
           {value}
+          {LEVEL_WORD[level] === null ? null : (
+            <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
+          )}
           {of === undefined ? null : (
             <small className="text-soft ml-1 text-sm tracking-normal">
               {of}

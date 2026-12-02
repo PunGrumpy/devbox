@@ -3,7 +3,7 @@ import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
 import { span, vitalsMeters } from "@/lib/machines";
-import type { Machine, Snapshot } from "@/lib/machines";
+import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { canApply, setupStart } from "@/lib/setup";
 import { compareVersions, needsUpdate } from "@/lib/version";
@@ -63,20 +63,34 @@ export type ItemKind = Item["kind"];
 
 const SEVERITY = {
   agent: "urgent",
-  load: "warning",
   missing: "warning",
   offline: "warning",
   run: "urgent",
   untrusted: "info",
   update: "info",
-  usage: "warning",
-} satisfies Record<ItemKind, Severity>;
+} satisfies Record<Exclude<ItemKind, "load" | "usage">, Severity>;
+
+/**
+ * How much a reading needs the person, by its level: a high reading needs them now, as the table
+ * colours it red, and a warning warns.
+ */
+export const LEVEL_SEVERITY = {
+  high: "urgent",
+  ok: null,
+  warning: "warning",
+} satisfies Record<Level, Severity | null>;
 
 const about = (
   { name }: Machine,
-  kind: ItemKind,
+  kind: keyof typeof SEVERITY,
   at: string | null = null
 ) => ({ at, machine: name, severity: SEVERITY[kind] });
+
+const reading = ({ name }: Machine, level: "high" | "warning") => ({
+  at: null,
+  machine: name,
+  severity: LEVEL_SEVERITY[level],
+});
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -157,7 +171,7 @@ const vitals = (machine: Machine) => {
         return level === "high"
           ? [
               {
-                ...about(machine, "load"),
+                ...reading(machine, level),
                 kind: "load",
                 percent,
               } satisfies Item,
@@ -169,7 +183,7 @@ const vitals = (machine: Machine) => {
         ? []
         : [
             {
-              ...about(machine, "usage"),
+              ...reading(machine, level),
               kind: "usage",
               percent,
               size: value,
