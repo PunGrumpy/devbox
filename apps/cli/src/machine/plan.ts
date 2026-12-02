@@ -8,6 +8,7 @@ import { agentName, agentsJson, remembered, removeHint } from "./agents.ts";
 import type { AgentIds } from "./agents.ts";
 import { appsJson, rememberedApps } from "./apps.ts";
 import { boardEnv } from "./board.ts";
+import type { BoardPlan } from "./board.ts";
 import {
   ALL_INTERFACES,
   machineFile,
@@ -24,8 +25,8 @@ import {
   SYSTEM_PATH,
   systemdQuote,
   unitEnvironment,
+  Setting,
 } from "./settings.ts";
-import type { Setting } from "./settings.ts";
 import { rememberedTools, toolsJson } from "./tools.ts";
 import { cloudflaredPath, TUNNEL_UNIT } from "./tunnel.ts";
 
@@ -88,6 +89,7 @@ export type BackupFact = Data.TaggedEnum<{
 export const BackupFact = Data.taggedEnum<BackupFact>();
 
 export interface Facts {
+  readonly board: BoardPlan;
   readonly sudo: boolean;
   readonly files: ReadonlyMap<string, Option.Option<string>>;
   readonly git: ReadonlyMap<string, readonly string[]>;
@@ -236,13 +238,11 @@ const pathLine = (config: MachineConfig) => {
 const EFFECT_INTERRUPT_EXIT = 130;
 const CLEAN_STOP = `SuccessExitStatus=${EFFECT_INTERRUPT_EXIT}`;
 
-const appLines = (config: MachineConfig) =>
-  unitEnvironment(boardEnv(config.apps.ids));
-
 export const unitFile = (
   scope: "system" | "user",
   config: MachineConfig,
-  ctx: Context
+  ctx: Context,
+  appEnv: Readonly<Record<string, string>>
 ) =>
   [
     "[Unit]",
@@ -253,7 +253,7 @@ export const unitFile = (
     "[Service]",
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
-    ...appLines(config),
+    ...unitEnvironment(appEnv),
     `ExecStart=${[...ctx.self, ...serveArgs(config)].map(systemdQuote).join(" ")}`,
     CLEAN_STOP,
     "Restart=always",
@@ -281,7 +281,11 @@ export const browserSandboxEnv = (sandbox: boolean) =>
  * refuses a link whose origin is a named address (CloudLinkOriginInvalidError), so where T3
  * listens stays the choice `t3 up` keeps in service.env.
  */
-export const dropInFile = (config: MachineConfig, sandbox: boolean) =>
+export const dropInFile = (
+  config: MachineConfig,
+  sandbox: boolean,
+  appEnv: Readonly<Record<string, string>>
+) =>
   [
     "[Service]",
     pathLine(config),
@@ -289,7 +293,7 @@ export const dropInFile = (config: MachineConfig, sandbox: boolean) =>
     ...Object.entries(browserSandboxEnv(sandbox)).map(
       ([key, value]) => `Environment=${key}=${value}`
     ),
-    ...appLines(config),
+    ...unitEnvironment(appEnv),
     `Environment=T3CODE_PORT=${config.port}`,
     `WorkingDirectory=${config.workspace.replaceAll("%", "%%")}`,
     "",
@@ -532,6 +536,8 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     }
   }
 
+  const appEnv = boardEnv(facts.board);
+
   const machineInfo = machineInfoPath(ctx.etc);
   write(
     machineInfo,
@@ -541,7 +547,19 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     ),
     true
   );
-  write(profilePath(ctx.etc), profileScript(ctx.settings, ctx.user), true);
+  write(
+    profilePath(ctx.etc),
+    profileScript(
+      [
+        ...ctx.settings,
+        ...Object.entries(appEnv).map(([name, value]) =>
+          Setting.Env({ name, value })
+        ),
+      ],
+      ctx.user
+    ),
+    true
+  );
   write(machineFile(ctx.home), machineJson(config), false);
 
   if (remembered(config.agents)) {
@@ -574,7 +592,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         Systemd: ({ scope }) =>
           write(
             unitPath(scope, ctx),
-            unitFile(scope, config, ctx),
+            unitFile(scope, config, ctx, appEnv),
             scope === "system"
           ),
         Detached: () => false,
@@ -586,7 +604,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         changes.push(Change.RemoveServe({ path: old }));
       }
 
-      return write(dropInPath(ctx), dropInFile(config, sandbox), false);
+      return write(dropInPath(ctx), dropInFile(config, sandbox, appEnv), false);
     },
   });
 

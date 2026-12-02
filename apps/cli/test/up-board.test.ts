@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { makeMachine } from "./support/host.ts";
@@ -20,7 +20,17 @@ const vb = (m: FakeMachine) => path.join(m.home, ".local/bin/vb");
 const unitPath = (m: FakeMachine) =>
   path.join(m.home, ".config/systemd/user/devbox-board.service");
 
+const systemUnitPath = (m: FakeMachine) =>
+  path.join(m.etc, "systemd/system/devbox-board.service");
+
 const unit = (m: FakeMachine) => readFileSync(unitPath(m), "utf-8");
+
+const t3Restarts = (m: FakeMachine, from = 0) =>
+  m.calls
+    .slice(from)
+    .filter(
+      (argv) => argv.join(" ") === "systemctl --user restart t3code.service"
+    );
 
 const execStart = (m: FakeMachine) =>
   unit(m)
@@ -122,27 +132,140 @@ describe("Board", () => {
     expect(t3DropIn(m)).not.toContain("BOARD_URL");
   });
 
-  test("puts BOARD_URL in devbox's own unit for T3, and in the login profile", async () => {
-    const m = makeMachine({ systemd: true, sudo: true });
-    const r = await up(m, ["--apps", "board"]);
+  test("where T3 runs as a system unit, Board does too, as the user and through sudo, even from a hub-started up with no user manager", async () => {
+    const m = makeMachine({ systemd: true, sudo: true, userBus: false });
+    const dropIn = path.join(`${systemUnitPath(m)}.d`, "tailnet.conf");
+    mkdirSync(path.dirname(dropIn), { recursive: true });
+    writeFileSync(dropIn, "[Service]\nEnvironment=MINE=1\n");
+
+    const r = await devbox(
+      { HOME: m.home },
+      ["up", "--agents", "none", "--apps", "board"],
+      { machine: m }
+    );
+
     expect(r.code).toBe(0);
+    const unitText = readFileSync(systemUnitPath(m), "utf-8");
+    expect(unitText).toContain("\nUser=agent\n");
+    expect(unitText).toContain("WantedBy=multi-user.target");
+    expect(unitText).toContain(
+      `ExecStart=${vb(m)} serve --no-open --port 4100 --dir ${path.join(m.home, ".local/share/board")}`
+    );
+    expect(m.calls).toContainEqual(["sudo", "-n", "tee", systemUnitPath(m)]);
+    expect(m.calls).toContainEqual([
+      "sudo",
+      "-n",
+      "systemctl",
+      "restart",
+      "devbox-board.service",
+    ]);
+    expect(
+      m.calls.some(
+        (argv) =>
+          argv[0] === "systemctl" && argv.includes("devbox-board.service")
+      )
+    ).toBe(false);
+    expect(existsSync(unitPath(m))).toBe(false);
+    expect(m.units.get("system:devbox-board.service")).toEqual({
+      active: true,
+      enabled: true,
+    });
     expect(
       readFileSync(path.join(m.etc, "systemd/system/devbox.service"), "utf-8")
     ).toContain(`Environment=BOARD_URL=${BOARD_URL}`);
     expect(
       readFileSync(path.join(m.etc, "profile.d/devbox.sh"), "utf-8")
     ).toContain(`export BOARD_URL='${BOARD_URL}'`);
+
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+    expect(readFileSync(dropIn, "utf-8")).toBe(
+      "[Service]\nEnvironment=MINE=1\n"
+    );
   });
 
-  test("a machine without Board has no BOARD_URL anywhere", async () => {
-    const m = makeMachine({ systemd: true, sudo: true });
-    await up(m, ["--apps", "herdr"]);
+  test("a drop-in of your own beside the user unit stays", async () => {
+    const m = makeMachine({ userBus: true });
+    const dropIn = path.join(`${unitPath(m)}.d`, "tailnet.conf");
+    mkdirSync(path.dirname(dropIn), { recursive: true });
+    writeFileSync(dropIn, "[Service]\nEnvironment=MINE=1\n");
+    await up(m, ["--apps", "board"]);
+    m.boardLatest = "0.58.0";
+    await up(m, []);
+    expect(readFileSync(dropIn, "utf-8")).toBe(
+      "[Service]\nEnvironment=MINE=1\n"
+    );
+  });
+
+  test("a machine that does not choose Board gets T3's unit, drop-in and login profile exactly as before Board existed", async () => {
+    const sys = makeMachine({ systemd: true, sudo: true });
+    const r = await up(sys, ["--apps", "none"]);
+    expect(r.code).toBe(0);
+    const home = (text: string) => text.replaceAll("<HOME>", sys.home);
+
+    const pathLine = home(
+      "Environment=PATH=<HOME>/.local/bin:<HOME>/.local/share/mise/shims:<HOME>/.bun/bin:<HOME>/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    );
+
     expect(
-      readFileSync(path.join(m.etc, "systemd/system/devbox.service"), "utf-8")
-    ).not.toContain("BOARD_URL");
+      readFileSync(path.join(sys.etc, "systemd/system/devbox.service"), "utf-8")
+    ).toBe(
+      [
+        "[Unit]",
+        "Description=T3 Code, kept running by devbox",
+        "After=network-online.target",
+        "Wants=network-online.target",
+        "",
+        "[Service]",
+        "User=agent",
+        pathLine,
+        home(
+          "ExecStart=/opt/bun /opt/devbox/apps/cli/src/cli.ts serve --data <HOME> --port 3773 --base-dir <HOME>/.t3 --workspace <HOME>"
+        ),
+        "SuccessExitStatus=130",
+        "Restart=always",
+        "RestartSec=5",
+        "",
+        "[Install]",
+        "WantedBy=multi-user.target",
+        "",
+      ].join("\n")
+    );
     expect(
-      readFileSync(path.join(m.etc, "profile.d/devbox.sh"), "utf-8")
-    ).not.toContain("BOARD_URL");
+      readFileSync(path.join(sys.etc, "profile.d/devbox.sh"), "utf-8")
+    ).toBe(
+      home(
+        [
+          `if [ "$(id -un)" = 'agent' ]; then`,
+          "  export MISE_DATA_DIR='<HOME>/.local/share/mise'",
+          "  export RUSTUP_HOME='<HOME>/.rustup'",
+          "  export CARGO_HOME='<HOME>/.cargo'",
+          "  export CLAUDE_CONFIG_DIR='<HOME>/.claude'",
+          `  export PATH='<HOME>/.local/bin':'<HOME>/.local/share/mise/shims':'<HOME>/.bun/bin':'<HOME>/.cargo/bin':"$PATH"`,
+          "fi",
+          "",
+        ].join("\n")
+      )
+    );
+    const settled = await up(sys, []);
+    expect(settled.err).toContain("No changes.");
+
+    const usr = makeMachine({ userBus: true });
+    await up(usr, ["--apps", "none"]);
+    expect(t3DropIn(usr)).toBe(
+      [
+        "[Service]",
+        pathLine.replaceAll(sys.home, usr.home),
+        "Environment=SHELL=/bin/bash",
+        "Environment=T3CODE_SERVER_BROWSER_SANDBOX=0",
+        "Environment=AGENT_BROWSER_ARGS=--no-sandbox",
+        "Environment=T3CODE_PORT=3773",
+        `WorkingDirectory=${usr.home}`,
+        "",
+      ].join("\n")
+    );
+    const userSettled = await up(usr, []);
+    expect(userSettled.err).toContain("No changes.");
   });
 
   test("adds the board skill for the chosen agents that take skills, once", async () => {
@@ -187,13 +310,40 @@ describe("Board", () => {
     expect(m.units.get("user:devbox-board.service")?.active).toBe(true);
   });
 
-  test("no node at all is the same failed check", async () => {
+  test("with no node, choosing Board leaves T3's environment alone and does not restart it, and once node is there one run adds BOARD_URL and the next changes nothing", async () => {
     const m = makeMachine({ userBus: true, node: null });
+    await up(m, ["--apps", "none"]);
+    const before = t3DropIn(m);
+    const from = m.calls.length;
+
     const r = await up(m, ["--apps", "board", "--tools", "none"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       "Board needs Node.js 22.18 or later, and there is no node on PATH: add the node tool: devbox up --tools node"
     );
+    expect(t3DropIn(m)).toBe(before);
+    expect(t3Restarts(m, from)).toEqual([]);
+
+    m.node = "v24.11.1";
+    const added = m.calls.length;
+    const fixed = await up(m, []);
+    expect(fixed.code).toBe(0);
+    expect(t3DropIn(m)).toContain(`Environment=BOARD_URL=${BOARD_URL}`);
+    expect(t3Restarts(m, added)).toHaveLength(1);
+    expect(m.units.get("user:devbox-board.service")?.active).toBe(true);
+
+    const settled = await up(m, []);
+    expect(settled.err).toContain("No changes.");
+  });
+
+  test("a fresh machine with a good Node ends its first run with Board running and BOARD_URL set, and the second run changes nothing", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--apps", "board"]);
+    expect(r.code).toBe(0);
+    expect(t3DropIn(m)).toContain(`Environment=BOARD_URL=${BOARD_URL}`);
+    expect(m.units.get("user:devbox-board.service")?.active).toBe(true);
+    const settled = await up(m, []);
+    expect(settled.err).toContain("No changes.");
   });
 
   test("a newer Board on npm is installed and the board restarts on it", async () => {
@@ -277,15 +427,19 @@ describe("Board", () => {
     expect(m.units.get("user:devbox-board.service")?.active).toBe(true);
   });
 
-  test("without a systemd user manager it installs Board and says how to run it", async () => {
-    const m = makeMachine();
+  test("with no systemd to run T3, it installs Board, says how to run it, and puts BOARD_URL nowhere", async () => {
+    const m = makeMachine({ sudo: true });
     const r = await up(m, ["--apps", "board", "--supervisor", "detached"]);
     expect(r.code).toBe(0);
     expect(existsSync(vb(m))).toBe(true);
     expect(r.err).toContain(
-      `skipped keeping Board running: no systemd user manager answers here. Run \`${vb(m)} serve --no-open --port 4100 --dir ${path.join(m.home, ".local/share/board")}\` yourself, and agents reach it with BOARD_URL=${BOARD_URL}`
+      `skipped keeping Board running: no systemd runs T3 Code here, so nothing keeps it up. Run \`${vb(m)} serve --no-open --port 4100 --dir ${path.join(m.home, ".local/share/board")}\` yourself, and give your agents BOARD_URL=${BOARD_URL}`
     );
     expect(existsSync(unitPath(m))).toBe(false);
+    expect(existsSync(systemUnitPath(m))).toBe(false);
+    expect(
+      readFileSync(path.join(m.etc, "profile.d/devbox.sh"), "utf-8")
+    ).not.toContain("BOARD_URL");
   });
 
   test("dropped, it stays installed and running, and up says how to stop and remove it", async () => {

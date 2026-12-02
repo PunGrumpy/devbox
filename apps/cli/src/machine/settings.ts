@@ -77,6 +77,12 @@ export const systemdQuote = (arg: string) =>
     ? arg
     : `"${arg.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%").replaceAll("$", "$$$$")}"`;
 
+/** A system unit is managed through passwordless sudo, a user unit through the user's manager. */
+export const systemctl = (scope: "system" | "user", args: readonly string[]) =>
+  scope === "system"
+    ? ["sudo", "-n", "systemctl", ...args]
+    : ["systemctl", "--user", ...args];
+
 /** One `Environment=` line of a systemd unit for each variable. */
 export const unitEnvironment = (env: Readonly<Record<string, string>>) =>
   Object.entries(env).map(([name, value]) => {

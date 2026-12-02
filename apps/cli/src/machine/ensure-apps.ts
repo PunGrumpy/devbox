@@ -9,6 +9,7 @@ import { appName } from "./app-list.ts";
 import type { AppId } from "./app-list.ts";
 import type { AppFailed, AppIds } from "./apps.ts";
 import { BOARD_PACKAGE, BOARD_UNIT, boardDir, ensureBoard } from "./board.ts";
+import type { BoardPlan } from "./board.ts";
 import { ensureHerdr, herdrBin } from "./herdr.ts";
 import type { Host } from "./host.ts";
 import { ensureOrca, orcaBin, orcaDir } from "./orca.ts";
@@ -24,6 +25,7 @@ interface At {
   readonly skillAgents: readonly string[];
   readonly tools: readonly ToolId[];
   readonly setup: boolean;
+  readonly board: BoardPlan;
 }
 
 interface Setup {

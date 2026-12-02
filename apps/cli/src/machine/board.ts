@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { Effect, FileSystem, Option, Schema } from "effect";
+import { Data, Effect, FileSystem, Option, Schema } from "effect";
 
 import { Output } from "../output.ts";
 import type { AppId } from "./app-list.ts";
@@ -11,6 +11,7 @@ import {
   processEnv,
   settingsFor,
   SYSTEM_PATH,
+  systemctl,
   systemdQuote,
   unitEnvironment,
 } from "./settings.ts";
@@ -53,8 +54,13 @@ export const boardPackageJson = (data: string) =>
 export const boardDir = (data: string) =>
   path.join(data, ".local", "share", "board");
 
-export const boardUnitPath = (home: string) =>
-  path.join(home, ".config", "systemd", "user", BOARD_UNIT);
+/** Board's unit runs where T3 Code's does: a system unit as the user, or a user unit. */
+export type BoardScope = "system" | "user";
+
+export const boardUnitPath = (scope: BoardScope, home: string, etc: string) =>
+  scope === "system"
+    ? path.join(etc, "systemd", "system", BOARD_UNIT)
+    : path.join(home, ".config", "systemd", "user", BOARD_UNIT);
 
 /** Which agents the skill went to, so the next run adds it only when that list changes. */
 export const boardSkillStamp = (data: string) =>
@@ -70,9 +76,22 @@ export const boardServeArgv = (data: string) => [
   boardDir(data),
 ];
 
-/** What the chosen apps add to the environment of T3 Code's agents and of a login shell. */
-export const boardEnv = (apps: readonly AppId[]) => {
-  const env: Readonly<Record<string, string>> = apps.includes("board")
+/** What this run of `devbox up` does with Board, settled before T3 Code's environment is written. */
+export type BoardPlan = Data.TaggedEnum<{
+  Off: {};
+  /** `found` is what `node --version` printed, when there is a node. */
+  OldNode: { readonly found: Option.Option<string> };
+  /** Installed, with no systemd here to keep it running. */
+  Unsupervised: {};
+  /** Kept running by a unit in `scope`, so T3 Code's agents get BOARD_URL. */
+  Served: { readonly scope: BoardScope };
+}>;
+
+export const BoardPlan = Data.taggedEnum<BoardPlan>();
+
+/** What Board adds to the environment of T3 Code's agents and of a login shell: BOARD_URL only while a board runs. */
+export const boardEnv = (board: BoardPlan) => {
+  const env: Readonly<Record<string, string>> = BoardPlan.$is("Served")(board)
     ? { BOARD_URL }
     : {};
 
@@ -81,16 +100,18 @@ export const boardEnv = (apps: readonly AppId[]) => {
 
 /**
  * `vb` starts with `#!/usr/bin/env node`, so the unit gives it the PATH devbox's other units get,
- * and MISE_DATA_DIR so a mise shim finds its Node when `<data>` is not `$HOME`. HOME stays the
- * user's: `vb serve` signs its token into `$HOME/.config/board/local/`, where the agents look.
- * That token lasts 30 days and is signed only at start, so systemd restarts the board weekly.
+ * and MISE_DATA_DIR so a mise shim finds its Node when `<data>` is not `$HOME`. HOME is the
+ * user's, which systemd sets for `User=`: `vb serve` signs its token into
+ * `$HOME/.config/board/local/`, where the agents look. That token lasts 30 days and is signed only
+ * at start, so systemd restarts the board weekly.
  */
-export const boardUnitFile = (data: string) =>
+export const boardUnitFile = (scope: BoardScope, data: string, user: string) =>
   [
     "[Unit]",
     "Description=Vercel Board for this machine's agents, kept running by devbox",
     "",
     "[Service]",
+    ...(scope === "system" ? [`User=${user}`] : []),
     ...unitEnvironment(processEnv(settingsFor(data), SYSTEM_PATH)),
     `ExecStart=${boardServeArgv(data).map(systemdQuote).join(" ")}`,
     "Restart=always",
@@ -98,7 +119,7 @@ export const boardUnitFile = (data: string) =>
     "RuntimeMaxSec=7d",
     "",
     "[Install]",
-    "WantedBy=default.target",
+    `WantedBy=${scope === "system" ? "multi-user.target" : "default.target"}`,
     "",
   ].join("\n");
 
@@ -106,10 +127,8 @@ const BoardPackage = Schema.fromJsonString(
   Schema.Struct({ version: Schema.String })
 );
 
-/** `node --version` prints `v22.18.0`. */
-export const nodeIsNewEnough = (version: string) => {
+const nodeIsNewEnough = (version: string) => {
   const [major = 0, minor = 0] = version
-    .trim()
     .replace(/^v/u, "")
     .split(".")
     .map(Number);
@@ -120,6 +139,40 @@ export const nodeIsNewEnough = (version: string) => {
   );
 };
 
+/**
+ * Board needs a Node the board's unit finds, and a unit to run in. `scope` is the systemd scope
+ * that runs T3 Code here, if any.
+ */
+export const planBoard = (
+  apps: readonly AppId[],
+  scope: Option.Option<BoardScope>,
+  data: string
+) =>
+  Effect.gen(function* () {
+    if (!apps.includes("board")) {
+      return BoardPlan.Off();
+    }
+
+    const host = yield* Host;
+
+    const node = yield* host.run(["node", "--version"], {
+      env: processEnv(settingsFor(data), SYSTEM_PATH),
+    });
+
+    const version = node.stdout.trim();
+
+    if (node.code !== 0 || !nodeIsNewEnough(version)) {
+      return BoardPlan.OldNode({
+        found: node.code === 0 ? Option.some(version) : Option.none(),
+      });
+    }
+
+    return Option.match(scope, {
+      onNone: () => BoardPlan.Unsupervised(),
+      onSome: (served) => BoardPlan.Served({ scope: served }),
+    });
+  });
+
 interface At {
   readonly home: string;
   readonly data: string;
@@ -127,11 +180,12 @@ interface At {
   /** The `npx skills --agent` names of the chosen agents that take skills. */
   readonly skillAgents: readonly string[];
   readonly tools: readonly ToolId[];
+  readonly board: BoardPlan;
 }
 
 /**
  * Vercel Board from npm into `<data>/.local`, updated when npm has a newer one, its skill for the
- * chosen agents, and `vb serve` on loopback as the user unit devbox-board.service.
+ * chosen agents, and `vb serve` on loopback as devbox-board.service in the scope `at.board` names.
  */
 export const ensureBoard = (at: At) =>
   Effect.gen(function* () {
@@ -139,7 +193,6 @@ export const ensureBoard = (at: At) =>
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
-    const unitEnv = processEnv(settingsFor(at.data), SYSTEM_PATH);
 
     const must = (argv: readonly string[], options?: RunOptions) =>
       Effect.flatMap(host.run(argv, options), (r) =>
@@ -154,20 +207,23 @@ export const ensureBoard = (at: At) =>
             )
       );
 
-    const node = yield* host.run(["node", "--version"], { env: unitEnv });
-    const nodeVersion = node.stdout.trim();
+    if (at.board._tag === "Off") {
+      return 0;
+    }
 
-    if (node.code !== 0 || !nodeIsNewEnough(nodeVersion)) {
+    if (at.board._tag === "OldNode") {
       const tools = normalizeTools([...at.tools, "node"]).join(",");
 
-      const found =
-        node.code === 0 ? `node is ${nodeVersion}` : "there is no node on PATH";
+      const found = Option.match(at.board.found, {
+        onNone: () => "there is no node on PATH",
+        onSome: (version) => `node is ${version}`,
+      });
 
       return yield* new AppFailed({
         id: "board",
         message: `Board needs Node.js ${NODE_AT_LEAST.major}.${NODE_AT_LEAST.minor} or later, and ${found}`,
         hint: at.tools.includes("node")
-          ? "the node tool is chosen, and mise has not installed it yet. Run devbox up again once it has"
+          ? "the node tool is chosen, and mise had not installed it when this run began. Run devbox up again"
           : `add the node tool: devbox up --tools ${tools}`,
       });
     }
@@ -262,39 +318,39 @@ export const ensureBoard = (at: At) =>
       yield* out.check(true, `added Board's skill for ${wanted}`);
     }
 
-    if (
-      host.platform !== "linux" ||
-      (yield* host.run(["systemctl", "--user", "show-environment"])).code !== 0
-    ) {
+    if (at.board._tag === "Unsupervised") {
       yield* out.note(
-        `skipped keeping Board running: no systemd user manager answers here. Run \`${boardServeArgv(at.data).join(" ")}\` yourself, and agents reach it with BOARD_URL=${BOARD_URL}`
+        `skipped keeping Board running: no systemd runs T3 Code here, so nothing keeps it up. Run \`${boardServeArgv(at.data).join(" ")}\` yourself, and give your agents BOARD_URL=${BOARD_URL}`
       );
 
       return changes;
     }
 
-    const unitAt = boardUnitPath(at.home);
-    const content = boardUnitFile(at.data);
+    const { scope } = at.board;
+    const unitAt = boardUnitPath(scope, at.home, host.etc);
+    const content = boardUnitFile(scope, at.data, host.user);
     const current = yield* fs.readFileString(unitAt).pipe(Effect.option);
     const wrote = !Option.contains(current, content);
 
-    if (wrote) {
+    if (wrote && scope === "system") {
+      yield* must(["sudo", "-n", "tee", unitAt], { stdin: content });
+    } else if (wrote) {
       yield* fs.makeDirectory(path.dirname(unitAt), { recursive: true });
       yield* fs.writeFileString(unitAt, content);
     }
 
     const [active, enabled] = yield* Effect.all([
-      host.run(["systemctl", "--user", "is-active", BOARD_UNIT]),
-      host.run(["systemctl", "--user", "is-enabled", BOARD_UNIT]),
+      host.run(systemctl(scope, ["is-active", BOARD_UNIT])),
+      host.run(systemctl(scope, ["is-enabled", BOARD_UNIT])),
     ]);
 
     const running =
       active.stdout.trim() === "active" && enabled.stdout.trim() === "enabled";
 
     if (wrote || updated || !running) {
-      yield* must(["systemctl", "--user", "daemon-reload"]);
-      yield* must(["systemctl", "--user", "enable", BOARD_UNIT]);
-      yield* must(["systemctl", "--user", "restart", BOARD_UNIT]);
+      yield* must(systemctl(scope, ["daemon-reload"]));
+      yield* must(systemctl(scope, ["enable", BOARD_UNIT]));
+      yield* must(systemctl(scope, ["restart", BOARD_UNIT]));
       changes += 1;
       yield* out.check(
         true,

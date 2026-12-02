@@ -21,7 +21,7 @@ import {
   skillsAgentsOf,
 } from "./agents.ts";
 import { appsBefore, chooseApps, readSavedApps } from "./apps.ts";
-import { boardEnv } from "./board.ts";
+import { planBoard } from "./board.ts";
 import {
   machineConfig,
   machineFile,
@@ -55,7 +55,7 @@ import {
 } from "./plan.ts";
 import type { Context, Facts } from "./plan.ts";
 import { answering } from "./serve.ts";
-import { gitEntries, processEnv, Setting, settingsFor } from "./settings.ts";
+import { gitEntries, processEnv, settingsFor, systemctl } from "./settings.ts";
 import { ensureMise, installAddedTools, postStart } from "./setup.ts";
 import {
   chooseTools,
@@ -74,11 +74,6 @@ export class UpFailed extends Schema.TaggedError<UpFailed>()("UpFailed", {
 const T3Package = Schema.fromJsonString(
   Schema.Struct({ version: Schema.String })
 );
-
-const systemctl = (scope: "system" | "user", args: readonly string[]) =>
-  scope === "system"
-    ? ["sudo", "-n", "systemctl", ...args]
-    : ["systemctl", "--user", ...args];
 
 const resolveSupervisor = (config: MachineConfig, sudo: boolean) =>
   Effect.gen(function* () {
@@ -452,7 +447,17 @@ const gather = (
 
     const agents = { saved, present: yield* presentAgents(config.data) };
 
+    const board = yield* planBoard(
+      config.apps.ids,
+      Supervisor.$match(supervisor, {
+        Systemd: ({ scope }) => Option.some(scope),
+        Detached: () => Option.none(),
+      }),
+      config.data
+    );
+
     return {
+      board,
       sudo,
       files,
       git,
@@ -894,12 +899,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       user: host.user,
       self: host.self,
       path: host.path,
-      settings: [
-        ...settingsFor(config.data),
-        ...Object.entries(boardEnv(apps.ids)).map(([name, value]) =>
-          Setting.Env({ name, value })
-        ),
-      ],
+      settings: settingsFor(config.data),
     };
 
     yield* out.line(
@@ -1054,6 +1054,7 @@ export const up = Command.make("up", upFlags, (flags) =>
         skillAgents: skillsAgentsOf(agents.ids),
         tools: tools.ids,
         setup: config.setup,
+        board: facts.board,
       }
     );
 
