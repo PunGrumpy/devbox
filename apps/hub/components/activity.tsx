@@ -163,21 +163,35 @@ const Filters = ({ counts, machine, machines, status }: FiltersProps) => {
   );
 };
 
-const Started = ({ at, now }: { at: string; now: number }) => {
+interface StartedProps {
+  at: string;
+  now: number;
+  running: string | null;
+}
+
+const Started = ({ at, now, running }: StartedProps) => {
   const exact = exactTime(at);
 
-  return Number.isNaN(Date.parse(at)) ? (
-    <span>{`Started “${at}”`}</span>
-  ) : (
+  if (Number.isNaN(Date.parse(at))) {
+    return <span>{`Started “${at}”`}</span>;
+  }
+
+  return running === null ? (
     <time dateTime={at} title={exact}>
       {ago(at, now)}
       <span className="sr-only">{`, ${exact}`}</span>
+    </time>
+  ) : (
+    <time dateTime={at} title={`Started ${exact}`}>
+      {running}
+      <span className="sr-only">{`, started ${exact}`}</span>
     </time>
   );
 };
 
 const FleetRow = ({ machine, now, run }: FleetRun & { now: number }) => {
   const length = runLength(run, now);
+  const running = run.status === "running" ? length : null;
   const last = run.status === "failed" ? run.tail.at(-1) : undefined;
 
   return (
@@ -195,8 +209,8 @@ const FleetRow = ({ machine, now, run }: FleetRun & { now: number }) => {
         <Status run={run} />
       </div>
       <p className="text-nav text-muted mt-0.5 tabular-nums">
-        <Started at={run.startedAt} now={now} />
-        {length === null ? null : ` · ${length}`}
+        <Started at={run.startedAt} now={now} running={running} />
+        {length === null || running !== null ? null : ` · ${length}`}
       </p>
       {last === undefined ? null : (
         <p className="text-soft mt-1.5 font-mono text-[0.8125rem] leading-normal wrap-anywhere">

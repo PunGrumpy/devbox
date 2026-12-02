@@ -148,8 +148,40 @@ describe("the Activity page", () => {
     expect(published).toMatch(
       /<span class="sr-only">, Dec 1, 2026, 11:59\s?PM<\/span>/u
     );
-    expect(rowOf(html, "installing uv")).toContain("running for 2m");
+    expect(rowOf(html, "installing uv")).toMatch(
+      /<time dateTime="[^"]+" title="Started Dec 2, 2026, 12:08\s?AM">running for 2m<span class="sr-only">, started Dec 2, 2026, 12:08\s?AM<\/span><\/time><\/p>/u
+    );
+    expect(rowOf(html, "installing uv")).not.toContain("ago");
     expect(rowOf(html, "installing uv")).toContain("Running</span>");
+  });
+
+  test("a run stamped after now, by a clock that runs ahead, sits under Today and claims no length", () => {
+    const html = page([
+      machine("edge-7", {
+        runs: [
+          run("r9", {
+            startedAt: local(2026, 11, 2, 0, 13),
+            status: "running",
+            what: "apply",
+          }),
+          run("r8", {
+            endedAt: local(2026, 11, 2, 0, 1),
+            startedAt: local(2026, 11, 2, 0, 4),
+            what: "tunnel",
+          }),
+        ],
+      }),
+    ]);
+
+    const ahead = rowOf(html, "Changed agents, apps and tools");
+    const backwards = rowOf(html, "Published");
+
+    expect(html.match(/<h2/gu)).toHaveLength(1);
+    expect(html).toContain(">Today</h2>");
+    expect(ahead).toContain(">0s ago<");
+    expect(ahead).not.toContain("running for");
+    expect(backwards).toContain(">6m ago<");
+    expect(backwards).not.toMatch(/took|· /u);
   });
 
   test("a failed run shows its last line without opening anything", () => {

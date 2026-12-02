@@ -321,6 +321,20 @@ describe("runs by day", () => {
     ).toEqual(["Nov 29: 1", "Dec 31, 2025: 1"]);
   });
 
+  test("a run stamped after now, by a clock that runs ahead, sits under Today", () => {
+    const late = new Date(2026, 11, 2, 23, 58).getTime();
+
+    expect(
+      runDays(
+        [
+          { machine: "edge-7", run: run("b", local(2026, 11, 3, 0, 2)) },
+          { machine: "edge-9", run: run("a", local(2026, 11, 2, 23, 50)) },
+        ],
+        late
+      ).map(({ label, runs }) => `${label}: ${runs.length}`)
+    ).toEqual(["Today: 2"]);
+  });
+
   test("a run whose start is not a time sits under When unknown", () => {
     expect(days(["soon"])).toEqual(["When unknown: 1"]);
   });
@@ -357,6 +371,12 @@ describe("how long a run took", () => {
     expect(runLength(run("a", started, { status: "running" }), NOW)).toBe(
       "running for 10m"
     );
+  });
+
+  test("a run still going that started after now, by its clock, claims no length", () => {
+    expect(
+      runLength(run("a", "2026-12-02T10:03:00Z", { status: "running" }), NOW)
+    ).toBeNull();
   });
 
   test("invents no length when the run gives none", () => {

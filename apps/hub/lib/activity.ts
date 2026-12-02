@@ -223,13 +223,14 @@ export interface RunDay {
 
 /**
  * Runs, newest first, cut into the days they started on in the person's own time zone: Today,
- * Yesterday, then a date. A run whose start does not read as a time sits under When unknown.
+ * Yesterday, then a date. A start after `now`, from a machine whose clock runs ahead, counts as
+ * now. A run whose start does not read as a time sits under When unknown.
  */
 export const runDays = (runs: readonly FleetRun[], now: number) => {
   const days: RunDay[] = [];
 
   for (const each of runs) {
-    const at = new Date(each.run.startedAt);
+    const at = new Date(Math.min(Date.parse(each.run.startedAt), now));
     const known = !Number.isNaN(at.getTime());
     const key = known ? dayKey(at) : "unknown";
     const last = days.at(-1);
@@ -270,7 +271,7 @@ const took = (seconds: number) => {
 
 /**
  * How long a run took, such as `took 1m 48s`, or how long one still going has run. Null when the
- * run says nothing that backs a length: no end, or an end before its start.
+ * run says nothing that backs a length: no end, an end before its start, or a start after `now`.
  */
 export const runLength = (run: Run, now: number) => {
   const started = Date.parse(run.startedAt);
@@ -280,7 +281,7 @@ export const runLength = (run: Run, now: number) => {
       return "ended without saying how";
     }
 
-    return run.status === "running" && !Number.isNaN(started)
+    return run.status === "running" && started <= now
       ? `running for ${span(now - started)}`
       : null;
   }
