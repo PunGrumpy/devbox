@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { Crumb } from "@/components/hub";
 import { MachineList } from "@/components/pages";
 import { Nav } from "@/components/sidebar";
 import { countStates } from "@/lib/machines";
@@ -192,5 +193,34 @@ describe("the Machines page", () => {
   test("names its list for assistive tech by what it shows, without showing a second title", () => {
     expect(named(list(null))).toEqual([["All machines", "sr-only"]]);
     expect(named(list("offline"))).toEqual([["Offline machines", "sr-only"]]);
+  });
+});
+
+const crumb = (route: Route, viewing: string | null = null) =>
+  renderToStaticMarkup(<Crumb route={route} viewing={viewing} />);
+
+describe("the crumb in the top bar", () => {
+  test("says only Machines on the whole list, which the page's title already names", () => {
+    const html = crumb({ kind: "machines", state: null });
+
+    expect(textOf(html)).toBe("Machines");
+    expect(links(html)).toEqual([]);
+  });
+
+  test("names a filtered list after Machines, which links back to every machine", () => {
+    const html = crumb({ kind: "machines", state: "offline" });
+
+    expect(textOf(html)).toBe("Machines / Offline");
+    expect(links(html)).toEqual(["#/machines"]);
+  });
+
+  test("names a machine after Machines, the same way", () => {
+    const html = crumb(
+      { kind: "machine", name: "edge-7", tab: "overview" },
+      "edge-7"
+    );
+
+    expect(textOf(html)).toBe("Machines / edge-7");
+    expect(links(html)).toEqual(["#/machines"]);
   });
 });

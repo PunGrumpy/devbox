@@ -148,7 +148,7 @@ const crumbOf = (route: Route, viewing: string | null) => {
 
     case "machines": {
       return route.state === null
-        ? { page: "All machines", section: "Machines", to: null }
+        ? { page: null, section: "Machines", to: null }
         : {
             page: STATE_LABEL[route.state],
             section: "Machines",
@@ -166,7 +166,12 @@ const crumbOf = (route: Route, viewing: string | null) => {
   }
 };
 
-const Crumb = ({
+/**
+ * Where the page sits, in the top bar: its section, then the page itself when it is not the
+ * section's own, such as a machine or a filtered Machines list, with the section as the link
+ * back.
+ */
+export const Crumb = ({
   route,
   viewing,
 }: {
@@ -174,6 +179,10 @@ const Crumb = ({
   viewing: string | null;
 }) => {
   const { page, section, to } = crumbOf(route, viewing);
+
+  if (page === null) {
+    return <p className="text-ink min-w-0 truncate">{section}</p>;
+  }
 
   return (
     <p className="min-w-0 truncate">
