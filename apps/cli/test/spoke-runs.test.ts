@@ -313,6 +313,36 @@ describe("the runs a spoke reports", () => {
     });
   });
 
+  test("a tail comes from the end of a log far longer than a report reads, without the line the read cut into", async () => {
+    await withSpoke(async (m, base) => {
+      expect(await ask(base, "update")).toBe(202);
+
+      const printed = Array.from(
+        { length: 40_000 },
+        (_, i) => `line ${String(i).padStart(5, "0")} ${"z".repeat(40)}`
+      ).join("\n");
+
+      endRun(m, 0, `${printed}\n`);
+
+      const [run] = (await runsOf(base)) ?? [];
+
+      expect(run?.tail).toHaveLength(20);
+      expect(run?.tail[0]?.startsWith("line 39980 ")).toBe(true);
+      expect(run?.tail.at(-1)?.startsWith("line 39999 ")).toBe(true);
+    });
+  });
+
+  test("a log shorter than a report reads keeps its first line", async () => {
+    await withSpoke(async (m, base) => {
+      expect(await ask(base, "update")).toBe(202);
+      endRun(m, 0, "only line");
+
+      const [run] = (await runsOf(base)) ?? [];
+
+      expect(run?.tail).toEqual(["only line"]);
+    });
+  });
+
   test("a tail leaves out one-time sign-in and pairing links, which stay in the log on the machine", async () => {
     await withSpoke(async (m, base) => {
       expect(await ask(base, "apply")).toBe(202);

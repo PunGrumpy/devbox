@@ -17,6 +17,9 @@ export const SHOWN_RUNS = 5;
 export const TAIL_LINES = 20;
 export const LINE_CHARS = 200;
 
+/** The most of the end of a run's log a report reads to find its tail. */
+export const TAIL_BYTES = 64 * 1024;
+
 /**
  * Where a hub's runs of `devbox up` are recorded, one run to an id: `<id>.json` says what it was
  * and when it started, `<id>.log` holds what it printed, and `<id>.exit` how it ended.
@@ -131,6 +134,24 @@ const readOption = (file: string) =>
     return yield* fs.readFileString(file).pipe(Effect.option);
   });
 
+const endOf = (file: string) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const handle = yield* fs.open(file);
+      const { size } = yield* handle.stat;
+      const from = size > BigInt(TAIL_BYTES) ? size - BigInt(TAIL_BYTES) : 0n;
+      const read = yield* handle.readAlloc(TAIL_BYTES, { position: from });
+
+      const text = Option.match(read, {
+        onNone: () => "",
+        onSome: (bytes) => new TextDecoder().decode(bytes),
+      });
+
+      return from === 0n ? text : text.slice(text.indexOf("\n") + 1);
+    })
+  ).pipe(Effect.option);
+
 const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
   Effect.gen(function* () {
     const at = filesOf(dir, id);
@@ -138,7 +159,7 @@ const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
     const [record, exit, log] = yield* Effect.all([
       readOption(at.record),
       readOption(at.exit),
-      readOption(at.log),
+      endOf(at.log),
     ]);
 
     const started = Option.flatMap(record, Schema.decodeUnknownOption(Started));
