@@ -122,7 +122,7 @@ export interface FakeMachine {
   /**
    * What `mise use --global` has added, such as `node@lts`. `mise` itself is there once a test
    * writes `<data>/.local/bin/mise`. Like the real one, it puts each version in a directory under
-   * `$MISE_DATA_DIR/installs`.
+   * `$MISE_DATA_DIR/installs`, and names each tool under `[tools]` in its global config.
    */
   mise: Set<string>;
   /** Orca's published sums do not match its tarball. */
@@ -773,22 +773,57 @@ const agentBrowser: Tool = (m, args, __, env) => {
   }
 };
 
+/** Where mise keeps its global config: `$MISE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/mise`, else `~/.config/mise`. */
+export const miseGlobalConfig = (
+  home: string,
+  env: Readonly<Record<string, string>> = {}
+) =>
+  path.join(
+    env.MISE_CONFIG_DIR ??
+      path.join(env.XDG_CONFIG_HOME ?? path.join(home, ".config"), "mise"),
+    "config.toml"
+  );
+
+const miseNamed = (file: string) =>
+  existsSync(file)
+    ? readFileSync(file, "utf-8")
+        .split("\n")
+        .flatMap((line) => {
+          const found = /^(?<name>[\w-]+) = "(?<version>[^"]*)"/u.exec(line);
+
+          return found?.groups === undefined
+            ? []
+            : [[found.groups.name ?? "", found.groups.version ?? ""] as const];
+        })
+    : [];
+
 const mise: Tool = (m, args, _, env) => {
   if (args.slice(0, 3).join(" ") === "use --global --yes") {
     if (m.brokenInstallers.has("mise")) {
       return fail();
     }
 
+    const config = miseGlobalConfig(env.HOME ?? m.home, env);
+    const named = new Map<string, string>(miseNamed(config));
+
     for (const spec of args.slice(3)) {
       m.mise.add(spec);
+      const [name = spec, version = "latest"] = spec.split("@");
+      named.set(name, version);
 
       if (env.MISE_DATA_DIR !== undefined) {
-        const [name = spec] = spec.split("@");
         mkdirSync(path.join(env.MISE_DATA_DIR, "installs", name, "1.0.0"), {
           recursive: true,
         });
       }
     }
+
+    const lines = [...named].map(
+      ([name, version]) => `${name} = "${version}"\n`
+    );
+
+    mkdirSync(path.dirname(config), { recursive: true });
+    writeFileSync(config, `[tools]\n${lines.join("")}`);
 
     return ok();
   }

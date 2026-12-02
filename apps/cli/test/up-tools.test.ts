@@ -186,6 +186,23 @@ describe("devbox up --tools", () => {
     expect(existsSync(installs(m, "node"))).toBe(true);
   });
 
+  test("a version one project asked mise for is not installed: up installs it for the user, and mise's global config names it", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "go"]);
+    mkdirSync(path.join(installs(m, "python"), "3.11.9"), { recursive: true });
+
+    const before = m.calls.length;
+    const added = await up(m, ["--tools", "go,python"]);
+    expect(added.err).not.toContain("No changes.");
+    expect(miseUses(m, before)).toHaveLength(1);
+    expect(
+      readFileSync(path.join(m.home, ".config/mise/config.toml"), "utf-8")
+    ).toContain('python = "latest"');
+
+    const settled = await up(m, []);
+    expect(settled.err).toContain("No changes.");
+  });
+
   test("a version mise keeps as a link to a directory elsewhere counts as installed, a dangling one does not", async () => {
     const m = withMise();
     await up(m, ["--tools", "rust", "--no-setup"]);

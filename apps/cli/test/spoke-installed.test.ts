@@ -39,6 +39,13 @@ const put = (file: string) => {
 const installs = (m: FakeMachine, name: string) =>
   path.join(dataOf(m), ".local/share/mise/installs", name);
 
+const miseGlobal = (m: FakeMachine, tools: readonly string[]) => {
+  const config = path.join(m.home, ".config/mise/config.toml");
+  mkdirSync(path.dirname(config), { recursive: true });
+  const lines = tools.map((name) => `${name} = "latest"\n`);
+  writeFileSync(config, `[tools]\n${lines.join("")}`);
+};
+
 const answerOf = async (m: FakeMachine) => {
   const port = await Effect.runPromise(freePort);
 
@@ -71,13 +78,14 @@ describe("what a spoke reports installed", () => {
     expect(answer.installed?.agents).toEqual(["claude", "opencode"]);
   });
 
-  test("a tool mise has a version of under <data>, and not one tools.json names that mise does not have", async () => {
+  test("a tool mise's global config names and has a version of under <data>, and not one tools.json names that mise does not have", async () => {
     const m = setUp();
     put(path.join(dataOf(m), ".config/devbox/tools.json"));
     writeFileSync(
       path.join(dataOf(m), ".config/devbox/tools.json"),
       JSON.stringify({ tools: ["node", "go"] })
     );
+    miseGlobal(m, ["go", "node"]);
     mkdirSync(path.join(installs(m, "go"), "1.27.4"), { recursive: true });
     mkdirSync(installs(m, "node"), { recursive: true });
 
@@ -85,6 +93,29 @@ describe("what a spoke reports installed", () => {
 
     expect(answer.chosen?.tools).toEqual(["node", "go"]);
     expect(answer.installed?.tools).toEqual(["go"]);
+  });
+
+  test("a version one project's .mise.toml asked for is not installed, since outside that project the tool is not there", async () => {
+    const m = setUp();
+    miseGlobal(m, ["go"]);
+    mkdirSync(path.join(installs(m, "go"), "1.27.4"), { recursive: true });
+    mkdirSync(path.join(installs(m, "python"), "3.11.9"), { recursive: true });
+
+    const answer = await answerOf(m);
+
+    expect(answer.installed?.tools).toEqual(["go"]);
+  });
+
+  test("a tool named in mise's conf.d counts, since mise reads those files as global too", async () => {
+    const m = setUp();
+    const confD = path.join(m.home, ".config/mise/conf.d/extra.toml");
+    mkdirSync(path.dirname(confD), { recursive: true });
+    writeFileSync(confD, '[tools]\nuv = "latest"\n');
+    mkdirSync(path.join(installs(m, "uv"), "0.9.1"), { recursive: true });
+
+    const answer = await answerOf(m);
+
+    expect(answer.installed?.tools).toEqual(["uv"]);
   });
 
   test("a machine with nothing installed reports empty lists, not nothing", async () => {

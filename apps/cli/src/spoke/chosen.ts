@@ -31,8 +31,8 @@ export const chosenHere = (home: string) =>
 
 /**
  * The agents and tools this machine has, by the rules `devbox up` uses: an agent whose binary is in
- * `<data>/.local/bin` or on the PATH, and a tool mise has a version of under `<data>`. Each is a
- * file check, and nothing runs.
+ * `<data>/.local/bin` or on the PATH, and a tool mise's global config names and has a version of
+ * under `<data>`. Each is a file check, and nothing runs.
  */
 export const installedHere = (home: string) =>
   Effect.gen(function* () {
@@ -41,6 +41,6 @@ export const installedHere = (home: string) =>
 
     return {
       agents: [...present].flatMap(([id, has]) => (has ? [id] : [])),
-      tools: yield* toolsOnDisk(data),
+      tools: yield* toolsOnDisk(data, home),
     } satisfies Installed;
   });
