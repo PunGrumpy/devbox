@@ -112,8 +112,9 @@ export const stateReadouts = (snapshot: Sampled, name: string) => {
 };
 
 /**
- * For each bar of the fleet's Machines online chart, how many machines stayed online through the
- * half hour, how many went offline in it, and how many the hub has no sample of.
+ * For each bar of the fleet's Machines online chart, how many of the fleet's machines stayed online
+ * through the half hour, counted against the whole fleet as the chart's axis is, how many went
+ * offline in it, and how many the hub has no sample of.
  */
 export const onlineReadouts = (fleet: Fleet) => {
   const heads = headsOf(fleet);
@@ -129,11 +130,9 @@ export const onlineReadouts = (fleet: Fleet) => {
     return {
       head,
       lines: [
-        `${up} of ${plural(known, "machine")} online`,
+        `${up} of ${plural(total, "machine")} online`,
         ...(known > up ? [`${known - up} offline at least once`] : []),
-        ...(total > known
-          ? [`No sample from ${plural(total - known, "machine")}`]
-          : []),
+        ...(total > known ? [`No sample from ${total - known}`] : []),
       ],
     } satisfies Readout;
   });
