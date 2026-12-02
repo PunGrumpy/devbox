@@ -51,8 +51,9 @@ interface At {
 }
 
 /**
- * agent-browser from npm into `<data>/.local`, its Chrome for Testing into
- * `~/.agent-browser/browsers`, and its skill for the chosen agents. It starts a browser daemon
+ * agent-browser from npm into `<data>/.local`, its skill for the chosen agents, and its Chrome for
+ * Testing into `~/.agent-browser/browsers`. The skill comes first, so agents get it on a machine
+ * where Chrome cannot be fetched. It starts a browser daemon
  * per use, so there is nothing to keep running. The browser's libraries come from the same apt
  * step as T3's preview, which needs passwordless sudo.
  */
@@ -146,29 +147,6 @@ export const ensureAgentBrowser = (at: At) =>
       yield* browserLibraries;
     }
 
-    if (!(yield* chromeHere)) {
-      yield* out.log(
-        "agent-browser: downloading Chrome for Testing, about 200 MB"
-      );
-      yield* must([bin.value, "install"], {
-        env: { ...env, HOME: at.home },
-        timeoutMs: TWENTY_MINUTES,
-      });
-
-      if (!(yield* chromeHere)) {
-        return yield* new AppFailed({
-          id: "agent-browser",
-          message: `agent-browser install finished, and there is no Chrome in ${agentBrowserBrowsers(at.home)}`,
-        });
-      }
-
-      changes += 1;
-      yield* out.check(
-        true,
-        `downloaded agent-browser's Chrome into ${agentBrowserBrowsers(at.home)}`
-      );
-    }
-
     const wanted = at.skillAgents.join(",");
 
     const stamp = yield* fs
@@ -197,6 +175,46 @@ export const ensureAgentBrowser = (at: At) =>
       yield* fs.writeFileString(agentBrowserSkillStamp(at.data), `${wanted}\n`);
       changes += 1;
       yield* out.check(true, `added agent-browser's skill for ${wanted}`);
+    }
+
+    if (!(yield* chromeHere)) {
+      yield* out.log(
+        "agent-browser: downloading Chrome for Testing, about 200 MB"
+      );
+
+      const fetched = yield* must([bin.value, "install"], {
+        env: { ...env, HOME: at.home },
+        timeoutMs: TWENTY_MINUTES,
+      }).pipe(
+        Effect.as(true),
+        Effect.catchIf(
+          () => host.platform === "linux" && host.arch === "arm64",
+          () =>
+            Effect.as(
+              out.note(
+                "skipped agent-browser's Chrome: this agent-browser release has no Chrome for Testing for Linux arm64. Set AGENT_BROWSER_EXECUTABLE_PATH to a Chromium, or update agent-browser and the next devbox up tries again"
+              ),
+              false
+            )
+        )
+      );
+
+      if (!fetched) {
+        return changes;
+      }
+
+      if (!(yield* chromeHere)) {
+        return yield* new AppFailed({
+          id: "agent-browser",
+          message: `agent-browser install finished, and there is no Chrome in ${agentBrowserBrowsers(at.home)}`,
+        });
+      }
+
+      changes += 1;
+      yield* out.check(
+        true,
+        `downloaded agent-browser's Chrome into ${agentBrowserBrowsers(at.home)}`
+      );
     }
 
     return changes;

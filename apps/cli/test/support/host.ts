@@ -685,9 +685,13 @@ const herdrTool: Tool = (_, args) =>
 
 export const FAKE_CHROME = "chrome-158.0.8127.91";
 
-const agentBrowser: Tool = (_, args, __, env) => {
+const agentBrowser: Tool = (m, args, __, env) => {
   if (args[0] === "--version") {
     return ok("agent-browser 0.45.0\n");
+  }
+
+  if (args[0] === "install" && m.arch === "arm64") {
+    return fail(1, "✗ Chrome for Testing does not provide Linux ARM64 builds.");
   }
 
   if (args[0] === "install" && env.HOME !== undefined) {

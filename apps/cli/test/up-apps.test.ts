@@ -377,6 +377,40 @@ describe("agent-browser", () => {
     expect(existsSync(chrome(m))).toBe(true);
   });
 
+  test("on Linux arm64, where this release has no Chrome, up notes it, still adds the skill, and fails no check", async () => {
+    const m = makeMachine({ userBus: true, arch: "arm64" });
+
+    const r = await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["up", "--agents", "claude", "--apps", "agent-browser"],
+      { machine: m }
+    );
+
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "skipped agent-browser's Chrome: this agent-browser release has no Chrome for Testing for Linux arm64. Set AGENT_BROWSER_EXECUTABLE_PATH"
+    );
+    expect(r.err).not.toContain("agent-browser is not set up");
+    expect(skillAdds(m)).toEqual([[...SKILL_ADD, "claude-code"]]);
+    expect(existsSync(agentBrowser(m))).toBe(true);
+  });
+
+  test("a Chrome download that fails for another reason is a failed check that names it", async () => {
+    const m = makeMachine({ userBus: true });
+    m.respond = (argv) =>
+      argv[0]?.split("/").at(-1) === "agent-browser" && argv[1] === "install"
+        ? { code: 1, stdout: "", stderr: "✗ download timed out" }
+        : undefined;
+
+    const r = await up(m, ["--apps", "agent-browser"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "agent-browser is not set up. The next devbox up tries again"
+    );
+    expect(r.err).toContain("download timed out");
+    expect(r.err).not.toContain("skipped agent-browser's Chrome");
+  });
+
   test("dropped, it stays installed and up says how to remove it", async () => {
     const m = makeMachine({ userBus: true });
     await up(m, ["--apps", "agent-browser"]);

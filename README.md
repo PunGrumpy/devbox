@@ -185,8 +185,10 @@ devbox up --apps agent-browser
 [agent-browser](https://agent-browser.dev) from Vercel Labs is a browser CLI that coding agents drive to open, read, click through and screenshot the web work they build. `devbox up` sets it up the way its [installation docs](https://agent-browser.dev/installation) say, and skips each step that is already done:
 
 1. Without `agent-browser` on `PATH` or in `<data>/.local/bin`, it runs `npm install -g --prefix <data>/.local agent-browser@latest`.
-2. Without a Chrome for Testing under `~/.agent-browser/browsers`, it runs `agent-browser install`, which downloads one. The download is large: Chrome for Testing 158 for linux64 is a 200 MB zip that unpacks to 430 MB.
-3. For the chosen agents that take skills, it runs `npx skills add vercel-labs/agent-browser`, and runs it again only when that list of agents changes. The skill is a stub that tells the agent to run `agent-browser skills get core`, so what the agent reads matches the installed CLI.
+2. For the chosen agents that take skills, it runs `npx skills add vercel-labs/agent-browser`, and runs it again only when that list of agents changes. The skill is a stub that tells the agent to run `agent-browser skills get core`, so what the agent reads matches the installed CLI.
+3. Without a Chrome for Testing under `~/.agent-browser/browsers`, it runs `agent-browser install`, which downloads one. The download is large: Chrome for Testing 158 for linux64 is a 200 MB zip that unpacks to 430 MB.
+
+agent-browser 0.45.0 has no Chrome for Testing for Linux arm64, so on an arm64 machine step 3 prints a note instead of a failed check. Point `AGENT_BROWSER_EXECUTABLE_PATH` at a Chromium, or update agent-browser once a release fetches one and the next `devbox up` downloads it.
 
 It needs no sudo of its own. Chrome's libraries come from the same apt list as T3's browser preview, which `devbox up` installs only with passwordless `sudo` and skips with `--no-setup`. Without them, run `agent-browser install --with-deps` yourself. agent-browser starts a browser for each use and stops it after an hour idle, so there is nothing to keep running. To update it, run the `npm install` above again.
 
