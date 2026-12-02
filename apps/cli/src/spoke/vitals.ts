@@ -117,17 +117,21 @@ export type Chosen = typeof Chosen.Type;
 /** What a hub asked a machine for that ran `devbox up` there. */
 export type RunWhat = "update" | "apply" | "tunnel" | "untunnel";
 
+/** How a run goes, as this spoke tells it. */
+export type RunStatus = "running" | "ok" | "failed";
+
 /**
- * One `devbox up` a hub asked for, as its records on the machine show it. `what` is any string on
- * the wire, for the reason AppStatus gives. `endedAt` is null while it runs, and for a run that
- * ended without saying how.
+ * One `devbox up` a hub asked for, as its records on the machine show it. `what` and `status` are
+ * any string on the wire, for the reason AppStatus gives: this spoke sends a `RunStatus`, and a
+ * newer one may send a status this hub does not know. `endedAt` is null while it runs, and for a
+ * run that ended without saying how.
  */
 export const Run = Schema.Struct({
   id: Schema.String,
   what: Schema.String,
   startedAt: Schema.String,
   endedAt: Schema.NullOr(Schema.String),
-  status: Schema.Literals(["running", "ok", "failed"]),
+  status: Schema.String,
   /** The last lines it printed. */
   tail: Schema.Array(Schema.String),
 });

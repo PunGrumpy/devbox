@@ -276,6 +276,26 @@ const run = (id: string, lines: number) =>
 
 const bytes = (kept: readonly Run[]) => Buffer.byteLength(JSON.stringify(kept));
 
+describe("a run on the wire", () => {
+  test("a status this hub does not know still decodes, and so does the rest of the answer", () => {
+    const answer = Schema.decodeUnknownSync(SpokeAnswer)(
+      JSON.stringify({
+        kind: "vm",
+        vitals: {
+          load: 0,
+          memory: { used: 1, total: 2 },
+          disk: { used: 1, total: 2 },
+        },
+        trusts: [],
+        runs: [{ ...run("a", 1), status: "paused" }],
+      })
+    );
+
+    expect(answer.kind).toBe("vm");
+    expect(answer.runs?.map((r) => r.status)).toEqual(["paused"]);
+  });
+});
+
 describe("the runs a report to the hub carries", () => {
   const runs = ["e", "d", "c", "b", "a"].map((id) => run(id, 20));
 

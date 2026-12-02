@@ -7,7 +7,7 @@ import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
 import { lastSetUp, pathsOf } from "../machine/config.ts";
 import { Host } from "../machine/host.ts";
 import type { Proc } from "../machine/host.ts";
-import type { Run, RunWhat } from "./vitals.ts";
+import type { Run, RunStatus, RunWhat } from "./vitals.ts";
 
 /** How many runs stay on disk, and how many a report carries. */
 export const KEPT_RUNS = 20;
@@ -90,7 +90,7 @@ const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
     const status = Option.match(ended, {
       onNone: () => (running ? "running" : "failed"),
       onSome: ({ code }) => (code === 0 ? "ok" : "failed"),
-    }) satisfies Run["status"];
+    }) satisfies RunStatus;
 
     return Option.some({
       id,

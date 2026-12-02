@@ -104,13 +104,11 @@ const chosenSchema = z.object({
   tools: idsOf(TOOLS),
 });
 
-const RUN_STATUSES = ["running", "ok", "failed"] as const;
-
 const runSchema = z.object({
   endedAt: z.string().nullable().catch(null),
   id: z.string(),
   startedAt: z.string(),
-  status: z.enum(RUN_STATUSES),
+  status: z.string(),
   tail: z.array(z.string()).catch([]),
   what: z.string(),
 });

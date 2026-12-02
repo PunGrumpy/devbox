@@ -1,22 +1,22 @@
 import { PANEL } from "@/components/frame";
-import { RUN_STATUS, runTitle, runWhen } from "@/lib/activity";
+import { runStatus, runTitle, runWhen } from "@/lib/activity";
 import type { Run } from "@/lib/machines";
 
-const MARK = {
-  failed: "bg-accent",
-  ok: "bg-soft",
-  running: "bg-accent motion-safe:animate-pulse",
-} satisfies Record<Run["status"], string>;
+const MARK = new Map([
+  ["failed", "bg-accent"],
+  ["ok", "bg-soft"],
+  ["running", "bg-accent motion-safe:animate-pulse"],
+]);
 
-const Status = ({ status }: { status: Run["status"] }) => (
+const Status = ({ run }: { run: Run }) => (
   <span
-    className={`text-nav inline-flex shrink-0 items-center gap-1.5 ${status === "failed" ? "text-ink" : "text-soft"}`}
+    className={`text-nav inline-flex shrink-0 items-center gap-1.5 ${run.status === "failed" ? "text-ink" : "text-soft"}`}
   >
     <span
       aria-hidden="true"
-      className={`size-[7px] rounded-full ${MARK[status]}`}
+      className={`size-[7px] rounded-full ${MARK.get(run.status) ?? "bg-rule"}`}
     />
-    {RUN_STATUS[status]}
+    {runStatus(run)}
   </span>
 );
 
@@ -53,7 +53,7 @@ export const Activity = ({ name, now, runs }: ActivityProps) => (
           >
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <span className="min-w-0 truncate">{runTitle(run)}</span>
-              <Status status={run.status} />
+              <Status run={run} />
             </div>
             <div className="text-nav text-muted mt-0.5">
               {runWhen(run, now)}

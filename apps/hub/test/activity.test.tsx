@@ -73,6 +73,15 @@ describe("Activity", () => {
     expect(html.match(/aria-hidden="true"/gu)?.length).toBe(3);
   });
 
+  test("a status this page does not know is quoted as the machine sent it, neither done nor failed", () => {
+    const html = render([run({ status: "paused" })]);
+
+    expect(html).toContain("Reported “paused”</span>");
+    expect(html).not.toContain("Done</span>");
+    expect(html).not.toContain("Failed</span>");
+    expect(html).toContain("bg-rule");
+  });
+
   test("the last lines a run printed fold away under a summary", () => {
     const html = render([
       run({

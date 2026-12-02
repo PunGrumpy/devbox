@@ -295,6 +295,30 @@ describe("a spoke's socket", () => {
     });
   });
 
+  test("a report whose run has a status this hub does not know is still kept", () => {
+    const runs = [
+      {
+        id: "20261202T100000000Z-a1b2c3",
+        what: "apply",
+        startedAt: "2026-12-02T10:00:00.000Z",
+        endedAt: null,
+        status: "paused",
+        tail: [],
+      },
+    ];
+
+    expect(
+      heard(
+        { name: "edge-7", latest: null },
+        JSON.stringify({ ...reportOf("edge-7"), runs }),
+        NOW
+      )
+    ).toMatchObject({
+      kind: "report",
+      attachment: { latest: { report: { runs } } },
+    });
+  });
+
   test("a frame that is not a report or an answer closes the socket", () => {
     expect(heard({ name: "edge-7", latest: null }, "{}", NOW)).toMatchObject({
       kind: "refused",

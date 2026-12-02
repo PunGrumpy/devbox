@@ -452,7 +452,7 @@ describe("snapshotSchema", () => {
     expect(withApps({ chosen: null })?.chosen).toBeNull();
   });
 
-  test("keeps a machine's runs, drops one it cannot read, and reads none from an older hub as null", () => {
+  test("keeps a machine's runs, a status it does not know among them, drops one it cannot read, and reads none from an older hub as null", () => {
     const failed = {
       endedAt: null,
       id: "20261202T100000000Z-a1b2c3",
@@ -462,9 +462,11 @@ describe("snapshotSchema", () => {
       what: "apply",
     } satisfies Run;
 
+    const paused = { ...failed, status: "paused" };
+
     expect(
-      withApps({ runs: [failed, { ...failed, status: "paused" }, 7] })?.runs
-    ).toEqual([failed]);
+      withApps({ runs: [failed, paused, { ...failed, status: 3 }, 7] })?.runs
+    ).toEqual([failed, paused]);
     expect(withApps({ runs: [] })?.runs).toEqual([]);
     expect(withApps({})?.runs).toBeNull();
     expect(withApps({ runs: "lots" })?.runs).toBeNull();
