@@ -7,13 +7,15 @@ import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
 import { PageHead, Panel, PILL, Tiles } from "@/components/frame";
-import { ClockIcon, RefreshIcon } from "@/components/icons";
+import { ClockIcon, PlusIcon, RefreshIcon } from "@/components/icons";
 import { MachinesPanel } from "@/components/machines";
 import { niceMax } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
+import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { latencyBands } from "@/lib/latency";
 import type { MachineState } from "@/lib/machines";
 import { STATE_LABEL } from "@/lib/machines";
+import { hrefOf } from "@/lib/route";
 import { subscribe } from "@/lib/store";
 
 type MachinesPanelProps = ComponentProps<typeof MachinesPanel>;
@@ -165,7 +167,27 @@ export const Overview = ({
         </Panel>
         <LatencyPanel bands={bands} />
       </div>
-      <MachinesPanel {...panel} empty="The hub knows no machines." />
+      <MachinesPanel
+        {...panel}
+        empty={
+          <>
+            <p>
+              No machines yet. Run one command on a machine and it shows up
+              here.
+            </p>
+            <button
+              className={`${PILL} press cursor-pointer`}
+              onClick={() => {
+                openDialog(ADD_MACHINE);
+              }}
+              type="button"
+            >
+              <PlusIcon />
+              Add a machine
+            </button>
+          </>
+        }
+      />
     </>
   );
 };
@@ -184,7 +206,26 @@ export const MachineList = ({
     <PageHead title={state === null ? "Machines" : STATE_LABEL[state]}>
       <Refresh onRefresh={onRefresh} />
     </PageHead>
-    <MachinesPanel {...panel} empty="No machine matches this filter." />
+    <MachinesPanel
+      {...panel}
+      empty={
+        <>
+          <p>
+            {state === null
+              ? "No machines yet."
+              : `No machine is ${STATE_LABEL[state].toLowerCase()} right now.`}
+          </p>
+          {state === null ? null : (
+            <a
+              className={PILL}
+              href={hrefOf({ kind: "machines", state: null })}
+            >
+              See all machines
+            </a>
+          )}
+        </>
+      }
+    />
   </>
 );
 

@@ -14,6 +14,7 @@ import { Command } from "@/components/command";
 import { PILL } from "@/components/frame";
 import { CloseIcon, PlusIcon } from "@/components/icons";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
+import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { Machine } from "@/lib/machines";
 import { AGENTS, APPS } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
@@ -538,8 +539,7 @@ export const AddMachine = (props: AddMachineProps) => {
       <button
         className={`${PILL} press ml-auto cursor-pointer`}
         onClick={() => {
-          dialog.current?.showModal();
-          dialog.current?.querySelector("input")?.focus();
+          openDialog(ADD_MACHINE);
         }}
         type="button"
       >
@@ -549,6 +549,7 @@ export const AddMachine = (props: AddMachineProps) => {
       <dialog
         aria-labelledby={titleId}
         className="sheet bg-surface text-ink rounded-panel squircle font-sans"
+        id={ADD_MACHINE}
         ref={dialog}
       >
         <div className="flex items-center justify-between px-5 pt-5 pb-4">
