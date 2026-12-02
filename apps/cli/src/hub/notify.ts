@@ -3,7 +3,7 @@ import { createHash, createHmac } from "node:crypto";
 import { Clock, Effect, Option, Result, Schedule } from "effect";
 import { Base64 } from "effect/encoding";
 
-import { Http } from "../machine/http.ts";
+import { Http, okBody } from "../machine/http.ts";
 import { sentence, webhookBody } from "./watch.ts";
 import type { Notice } from "./watch.ts";
 
@@ -99,7 +99,7 @@ const sendOne = (hook: Hook, notice: Notice) =>
         SEND_MS
       );
 
-      if (Option.isNone(sent)) {
+      if (Option.isNone(okBody(sent))) {
         return yield* Effect.fail("not sent");
       }
     });

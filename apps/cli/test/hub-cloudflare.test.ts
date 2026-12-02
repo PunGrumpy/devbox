@@ -647,6 +647,7 @@ const machine = (
     spoke: trust,
     rex: null,
     apps: [],
+    chosen: null,
     tunnel: null,
   }) satisfies HubMachine;
 

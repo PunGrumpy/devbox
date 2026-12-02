@@ -1,0 +1,358 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { Effect, Result, Schema } from "effect";
+
+import { freePort } from "../src/machine/proxy.ts";
+import { choicesOf, withChoices } from "../src/spoke/apply.ts";
+import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
+import type { Fields } from "../src/spoke/signed.ts";
+import { SpokeAnswer } from "../src/spoke/vitals.ts";
+import { makeMachine, SELF } from "./support/host.ts";
+import type { FakeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
+import { devbox, start } from "./support/run.ts";
+
+const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
+const ErrorSchema = Schema.Struct({ error: Schema.String });
+const AppsFile = Schema.Struct({ apps: Schema.Array(Schema.String) });
+
+const hubKey = dashedHubKey();
+const KEY = publicKeyOf(hubKey);
+const HERDR = "https://herdr.dev/install.sh";
+
+const CHOICES = { agents: "claude", apps: "herdr", tools: "none" };
+
+describe("the flags an apply runs devbox up with", () => {
+  test("adds the three choices to flags that named none of them", () => {
+    expect(withChoices(["--spoke", "--name", "edge-7"], CHOICES)).toEqual([
+      "--spoke",
+      "--name",
+      "edge-7",
+      "--agents",
+      "claude",
+      "--apps",
+      "herdr",
+      "--tools",
+      "none",
+    ]);
+  });
+
+  test("replaces a choice given as two words or as one, and keeps every other flag in order", () => {
+    expect(
+      withChoices(
+        [
+          "--agents",
+          "codex",
+          "--spoke",
+          "--apps=rex,orca",
+          "--tools",
+          "go",
+          "--name",
+          "edge-7",
+        ],
+        CHOICES
+      )
+    ).toEqual([
+      "--spoke",
+      "--name",
+      "edge-7",
+      "--agents",
+      "claude",
+      "--apps",
+      "herdr",
+      "--tools",
+      "none",
+    ]);
+  });
+
+  test("keeps a legacy --rex, which the --apps beside it overrides", () => {
+    expect(
+      withChoices(["--rex", "--spoke"], { ...CHOICES, apps: "none" })
+    ).toEqual([
+      "--rex",
+      "--spoke",
+      "--agents",
+      "claude",
+      "--apps",
+      "none",
+      "--tools",
+      "none",
+    ]);
+  });
+});
+
+describe("what an apply may ask for", () => {
+  test("each list is rebuilt from the ids it parses to, in catalog order and once each", () => {
+    expect(
+      choicesOf({
+        agents: " codex , claude,codex",
+        apps: "none",
+        tools: "rust,node",
+      })
+    ).toEqual(
+      Result.succeed({
+        agents: "claude,codex",
+        apps: "none",
+        tools: "node,rust",
+      })
+    );
+  });
+
+  test("a missing list, pick, an unknown id or a shell word is refused", () => {
+    for (const fields of [
+      { apps: "none", tools: "none" },
+      { agents: "pick", apps: "none", tools: "none" },
+      { agents: "claude", apps: "herdr,vim", tools: "none" },
+      { agents: "claude;rm -rf ~", apps: "none", tools: "none" },
+      { agents: "claude", apps: "none", tools: "$(id)" },
+      { agents: "", apps: "none", tools: "none" },
+    ] satisfies Fields[]) {
+      expect(Result.isFailure(choicesOf(fields))).toBe(true);
+    }
+  });
+});
+
+const waitForSpoke = async (err: () => string, attempts = 100) => {
+  if (attempts <= 0 || err().includes("spoke:")) {
+    return;
+  }
+
+  await Bun.sleep(20);
+  await waitForSpoke(err, attempts - 1);
+};
+
+const up = async (m: FakeMachine, ...args: readonly string[]) =>
+  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
+    machine: m,
+  });
+
+const machineFile = (m: FakeMachine) =>
+  path.join(m.home, ".config/devbox/machine.json");
+
+const appsFile = (m: FakeMachine) =>
+  path.join(m.home, ".config/devbox/apps.json");
+
+const savedApps = (m: FakeMachine) =>
+  readJson(AppsFile, readFileSync(appsFile(m), "utf-8")).apps;
+
+const setUp = async (...args: readonly string[]) => {
+  const m = makeMachine({ userBus: true });
+  m.respond = (argv) =>
+    argv[0] === "systemd-detect-virt"
+      ? { code: 0, stdout: "kvm\n", stderr: "" }
+      : undefined;
+
+  const r = await up(
+    m,
+    "--spoke",
+    `--trust=${KEY}`,
+    "--name",
+    "edge-7",
+    "--no-setup",
+    "--agents",
+    "none",
+    "--tools",
+    "none",
+    ...args
+  );
+
+  expect(r.code).toBe(0);
+
+  return m;
+};
+
+const running = async (m: FakeMachine) => {
+  const port = await Effect.runPromise(freePort);
+
+  const spoke = start(
+    { HOME: m.home },
+    ["spoke", "--port", String(port), `--trust=${KEY}`],
+    { machine: m }
+  );
+
+  await waitForSpoke(() => spoke.err());
+
+  return { spoke, base: `http://127.0.0.1:${port}` };
+};
+
+const apply = async (base: string, fields: Fields) => {
+  const challenge = await fetch(`${base}/api/challenge`);
+  const { nonce } = readJson(ChallengeSchema, await challenge.text());
+  const signed = signRequest(hubKey, new Date(), nonce, "apply", fields);
+
+  return await fetch(`${base}/api/do`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...signed.headers },
+    body: signed.body,
+  });
+};
+
+const chosenOf = async (base: string) => {
+  const response = await fetch(`${base}/api/spoke`);
+
+  return Schema.decodeUnknownSync(SpokeAnswer)(await response.text()).chosen;
+};
+
+const startedUps = (m: FakeMachine) => {
+  const runs = m.calls
+    .filter((argv) => argv[0] === "<detached>")
+    .map((argv) => argv.slice(SELF.length + 2));
+
+  m.processes = [];
+
+  return runs;
+};
+
+describe("an apply a trusted hub signed", () => {
+  test("runs devbox up with the machine's own flags and the new choices, and the spoke then reports them", async () => {
+    const m = await setUp();
+
+    const recorded = readJson(
+      Schema.Struct({ up: Schema.Array(Schema.String) }),
+      readFileSync(machineFile(m), "utf-8")
+    ).up;
+
+    const { spoke, base } = await running(m);
+
+    try {
+      expect(await chosenOf(base)).toEqual({ agents: [], apps: [], tools: [] });
+
+      const response = await apply(base, {
+        agents: "none",
+        apps: "herdr",
+        tools: "none",
+      });
+
+      expect(response.status).toBe(202);
+      expect(await response.json()).toEqual({ asked: true });
+      expect(spoke.err()).toContain(
+        "spoke: the hub asked to change what this machine has, running devbox up again"
+      );
+
+      const [flags, ...more] = startedUps(m);
+      expect(more).toEqual([]);
+      expect(flags).toEqual([
+        ...recorded,
+        "--agents",
+        "none",
+        "--apps",
+        "herdr",
+        "--tools",
+        "none",
+      ]);
+
+      const done = await up(m, ...(flags ?? []));
+      expect(done.code).toBe(0);
+      expect(
+        m.calls.some((argv) => argv[0] === "curl" && argv.at(-1) === HERDR)
+      ).toBe(true);
+      expect(await chosenOf(base)).toEqual({
+        agents: [],
+        apps: ["herdr"],
+        tools: [],
+      });
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("a second apply while devbox up runs starts nothing", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const fields = { agents: "claude", apps: "none", tools: "none" };
+      const first = await apply(base, fields);
+      const second = await apply(base, fields);
+      expect([first.status, second.status]).toEqual([202, 409]);
+      expect(startedUps(m)).toHaveLength(1);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("an unknown id, a shell word, pick or a missing list is refused with 400, and nothing runs", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const before = m.calls.length;
+
+      const refused = await Promise.all(
+        (
+          [
+            { agents: "claude", apps: "herdr,vim", tools: "none" },
+            { agents: "claude;rm -rf ~", apps: "none", tools: "none" },
+            { agents: "claude", apps: "none", tools: "$(id)" },
+            { agents: "claude", apps: "none", tools: "node --global" },
+            { agents: "pick", apps: "none", tools: "none" },
+            { agents: "claude", apps: "none" },
+          ] satisfies Fields[]
+        ).map(async (fields) => {
+          const response = await apply(base, fields);
+          readJson(ErrorSchema, await response.text());
+
+          return response.status;
+        })
+      );
+
+      expect(refused).toEqual([400, 400, 400, 400, 400, 400]);
+
+      expect(m.calls.slice(before)).toEqual([]);
+      expect(spoke.err()).not.toContain("rm -rf");
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("on a machine set up with the legacy --rex, dropping Rex keeps it off and says how to stop it", async () => {
+    const m = await setUp("--rex");
+
+    const record = readJson(
+      Schema.Struct({ up: Schema.Array(Schema.String) }),
+      readFileSync(machineFile(m), "utf-8")
+    );
+
+    writeFileSync(
+      machineFile(m),
+      JSON.stringify({
+        ...JSON.parse(readFileSync(machineFile(m), "utf-8")),
+        up: [...record.up, "--rex"],
+      })
+    );
+    rmSync(appsFile(m));
+    const { spoke, base } = await running(m);
+
+    try {
+      const before = await chosenOf(base);
+      expect(before?.apps).toEqual(["rex"]);
+
+      const response = await apply(base, {
+        agents: "none",
+        apps: "none",
+        tools: "none",
+      });
+
+      expect(response.status).toBe(202);
+
+      const [flags] = startedUps(m);
+      expect(flags).toContain("--rex");
+
+      const calls = m.calls.length;
+      const done = await up(m, ...(flags ?? []));
+      expect(done.code).toBe(0);
+      expect(savedApps(m)).toEqual([]);
+      expect(
+        m.calls
+          .slice(calls)
+          .some((argv) => argv[0]?.split("/").at(-1) === "rex")
+      ).toBe(false);
+      expect(done.err).toContain("skipped Rex Server: no longer chosen");
+    } finally {
+      await spoke.stop();
+    }
+  });
+});

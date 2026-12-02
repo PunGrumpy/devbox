@@ -1,7 +1,8 @@
 import { Effect, Option, Schema } from "effect";
 import type { Semaphore } from "effect";
 
-import { Http } from "../machine/http.ts";
+import { Http, okBody } from "../machine/http.ts";
+import type { Answer } from "../machine/http.ts";
 import { Nonce, signRequest } from "../spoke/signed.ts";
 import type { Do, Fields } from "../spoke/signed.ts";
 import { SPOKE_ACTIONS, spokeReply } from "./act.ts";
@@ -29,16 +30,17 @@ export interface AskContext {
 
 type Run = (
   machine: Machine,
-  context: AskContext
+  context: AskContext,
+  fields: Fields
 ) => Effect.Effect<Reply, never, Http | HubStore>;
 
 const spokeAnswers = (action: SpokeAction) =>
-  ((machine, { secrets, spokePort }) =>
+  ((machine, { secrets, spokePort }, fields) =>
     Effect.map(
       tellSpoke(
         machine,
         action,
-        {},
+        fields,
         secrets,
         spokePort,
         SPOKE_ACTIONS[action].timeoutMs
@@ -64,13 +66,14 @@ const tunnelJob = (machine: Machine, context: AskContext) =>
           context.spokePort,
           TUNNEL_MS
         ),
-        Option.isSome
+        (answered) => Option.isSome(okBody(answered))
       ),
   }) satisfies TunnelJob;
 
 const ACTIONS: Readonly<Record<Action, Run>> = {
   update: spokeAnswers("update"),
   pair: spokeAnswers("pair"),
+  apply: spokeAnswers("apply"),
   tunnel: (machine, context) =>
     context.tunnels.withPermits(1)(publish(tunnelJob(machine, context))),
   untunnel: (machine, context) =>
@@ -82,13 +85,17 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
  * or forgets the hub's Cloudflare login.
  */
 export type Ask =
-  | { readonly ask: Action; readonly machine: Machine }
+  | {
+      readonly ask: Action;
+      readonly machine: Machine;
+      readonly fields: Fields;
+    }
   | CloudflareAsk;
 
 /** Runs what an admitted request asks for. */
 export const answer = (asked: Ask, context: AskContext) =>
   "machine" in asked
-    ? ACTIONS[asked.ask](asked.machine, context)
+    ? ACTIONS[asked.ask](asked.machine, context, asked.fields)
     : answerCloudflare(asked);
 
 const Challenge = Schema.fromJsonString(Schema.Struct({ nonce: Nonce }));
@@ -139,5 +146,5 @@ const tellSpoke = (
       }
     }
 
-    return Option.none<string>();
+    return Option.none<Answer>();
   });

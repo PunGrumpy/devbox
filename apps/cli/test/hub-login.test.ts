@@ -37,6 +37,7 @@ const machine = (machineName: string, trust: Machine["spoke"]) =>
     spoke: trust,
     rex: null,
     apps: [],
+    chosen: null,
     tunnel: null,
   }) satisfies HubMachine;
 
@@ -387,7 +388,7 @@ describe("a request for a machine passes one admission step", () => {
         request("POST", `/api/machines/edge-7/${action}`, signedIn)
       );
 
-      expect(routed).toEqual({ ask: action, machine: EDGE_7 });
+      expect(routed).toEqual({ ask: action, machine: EDGE_7, fields: {} });
     }
   });
 

@@ -102,12 +102,26 @@ export const AppStatus = Schema.Struct({
 
 export type AppStatus = typeof AppStatus.Type;
 
+/**
+ * The agents, apps and tools a machine has chosen, which its next `devbox up` uses. Ids are any
+ * string on the wire, for the reason AppStatus gives.
+ */
+export const Chosen = Schema.Struct({
+  agents: Schema.Array(Schema.String),
+  apps: Schema.Array(Schema.String),
+  tools: Schema.Array(Schema.String),
+});
+
+export type Chosen = typeof Chosen.Type;
+
 export const SpokeFields = Schema.Struct({
   kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
   vitals: Schema.Struct({ load: NonNegative, memory: Used, disk: Used }),
   trusts: Schema.Array(Schema.String),
   rex: Schema.optional(Schema.NullOr(Rex)),
   apps: Schema.optional(Schema.Array(AppStatus)),
+  /** Absent from a spoke too old to take an apply. */
+  chosen: Schema.optional(Chosen),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */
