@@ -91,6 +91,15 @@ const headings = (html: string) =>
 const rowOf = (html: string, text: string) =>
   `<li${html.split("<li").find((row) => row.includes(text)) ?? ""}`;
 
+const options = (chosen: string | null) =>
+  page(fleet, chosen)
+    .split("<option")
+    .slice(1)
+    .map(
+      (option) =>
+        `${option.includes('selected=""') ? "* " : ""}${textOf(option.slice(option.indexOf(">") + 1, option.indexOf("</option>")))}`
+    );
+
 describe("the Agents page", () => {
   test("groups agents waiting, failed, working, done, idle, then status unknown, each with its count apart from its name", () => {
     expect(headings(page(fleet))).toEqual([
@@ -195,6 +204,38 @@ describe("the Agents page", () => {
 
     expect(headings(html)).toEqual(["Waiting for you, 0", "Working, 1"]);
     expect(textOf(html)).toContain("No agent is waiting for you.");
+  });
+
+  test("offers every machine the hub knows in its select, and chooses all of them by default or for a name it does not know", () => {
+    expect(options(null)).toEqual([
+      "* All machines",
+      "edge-7",
+      "edge-9",
+      "edge-6",
+      "edge-3",
+    ]);
+    expect(options("edge-6")).toEqual([
+      "All machines",
+      "edge-7",
+      "edge-9",
+      "* edge-6",
+      "edge-3",
+    ]);
+    expect(options("edge-99")[0]).toBe("* All machines");
+  });
+
+  test("lists the agents of a machine whose spoke does not trust this hub", () => {
+    const html = page([
+      machine("edge-7", {
+        rex: rex([
+          { id: "s1", label: "api", programs: [program("claude", "blocked")] },
+        ]),
+        spoke: "untrusted",
+      }),
+    ]);
+
+    expect(headings(html)).toEqual(["Waiting for you, 1"]);
+    expect(textOf(rowOf(html, "Claude Code"))).toContain("in Rex on edge-7");
   });
 
   test("shows one machine's agents, with that machine chosen", () => {
