@@ -58,6 +58,7 @@ export const MachinesPanel = ({
     if (view === "table") {
       return (
         <MachineTable
+          now={now}
           onSort={(key) => {
             onSort(nextSort(sort, key));
           }}

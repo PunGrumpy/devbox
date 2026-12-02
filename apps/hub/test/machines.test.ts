@@ -11,6 +11,7 @@ import {
   linkSentence,
   snapshotSchema,
   span,
+  lastSeen,
   t3Sentence,
   uptime,
   vitalsMeters,
@@ -189,6 +190,9 @@ describe("what the page says about a machine", () => {
     });
 
     expect(t3Sentence(offline, now)).toBe("Last seen 10h ago");
+    expect(lastSeen(offline, now)).toBe("10h ago");
+    expect(lastSeen({ ...offline, state: "online" }, now)).toBeNull();
+    expect(lastSeen({ ...offline, tailscale: null }, now)).toBeNull();
   });
 });
 

@@ -9,7 +9,7 @@ import { MiniStrip } from "@/components/strip";
 import { appsOf } from "@/lib/apps";
 import { linePath } from "@/lib/chart";
 import type { rangeOf } from "@/lib/chart";
-import { osLabel, STATE_LABEL, vitalsMeters } from "@/lib/machines";
+import { lastSeen, osLabel, STATE_LABEL, vitalsMeters } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -94,12 +94,17 @@ const CELLS = {
   latency: ({ range, row }) => <Spark range={range} row={row} />,
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
   memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
-  state: ({ row: { machine } }) => (
-    <span className="flex items-center gap-2">
-      <Dot state={machine.state} />
-      {STATE_LABEL[machine.state]}
-    </span>
-  ),
+  state: ({ now, row: { machine } }) => {
+    const seen = lastSeen(machine, now);
+
+    return (
+      <span className="flex items-center gap-2">
+        <Dot state={machine.state} />
+        {STATE_LABEL[machine.state]}
+        {seen === null ? null : <span className="text-soft">{seen}</span>}
+      </span>
+    );
+  },
   system: ({ row: { machine } }) => (
     <>
       {osLabel(machine)} <span className="text-soft">{machine.kind}</span>
@@ -117,7 +122,7 @@ const CELLS = {
   version: ({ row: { machine } }) => machine.t3?.version ?? <Unknown />,
 } satisfies Record<
   Exclude<SortKey, "name">,
-  (cell: { range: Range; row: Row }) => ReactNode
+  (cell: { now: number; range: Range; row: Row }) => ReactNode
 >;
 
 const HIDDEN_BELOW = {
@@ -151,6 +156,7 @@ const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
 );
 
 interface MachineTableProps {
+  now: number;
   onSort: (key: SortKey) => void;
   range: Range;
   rows: readonly Row[];
@@ -158,6 +164,7 @@ interface MachineTableProps {
 }
 
 export const MachineTable = ({
+  now,
   onSort,
   range,
   rows,
@@ -256,7 +263,7 @@ export const MachineTable = ({
                         onKeyDown={moveFrom}
                         tabIndex={machine.name === stop ? 0 : -1}
                       >
-                        <span className="max-w-40 truncate">
+                        <span className="max-w-36 truncate">
                           {machine.name}
                         </span>
                         {machine.here ? <Badge>this machine</Badge> : null}
@@ -267,7 +274,7 @@ export const MachineTable = ({
                       className={`tabular-nums ${end ? "text-right" : ""} ${hiddenBelow(key)}`}
                       key={key}
                     >
-                      {CELLS[key]({ range, row })}
+                      {CELLS[key]({ now, range, row })}
                     </td>
                   )
                 )}
