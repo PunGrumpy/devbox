@@ -1,6 +1,7 @@
-import { Effect, FileSystem, Option } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
 
 import { agentBrowserBin } from "../machine/agent-browser.ts";
+import { BOARD_UNIT, boardPackageJson } from "../machine/board.ts";
 import { lastSetUp } from "../machine/config.ts";
 import { herdrBin } from "../machine/herdr.ts";
 import { Host } from "../machine/host.ts";
@@ -28,7 +29,19 @@ export interface Probed {
   readonly orca: Option.Option<boolean>;
   /** agent-browser's version (null when it printed none), when it is installed. */
   readonly agentBrowser: Option.Option<string | null>;
+  /** Board's version and whether its unit is active, when Board is installed. */
+  readonly board: Option.Option<BoardProbe>;
 }
+
+interface BoardProbe {
+  /** Null when its package.json names none. */
+  readonly version: string | null;
+  readonly running: boolean;
+}
+
+const Package = Schema.fromJsonString(
+  Schema.Struct({ version: Schema.String })
+);
 
 export const PROBE_MS = 1000;
 
@@ -76,19 +89,41 @@ export const probeApps = (home: string) =>
     const herdr = versionOf("herdr", herdrBin(home));
     const agentBrowser = versionOf("agent-browser", agentBrowserBin(data));
 
+    const active = (unit: string) =>
+      Effect.map(
+        host.run(["systemctl", "--user", "is-active", unit], {
+          timeoutMs: PROBE_MS,
+        }),
+        (ran) => ran.stdout.trim() === "active"
+      );
+
     const orca = Effect.flatMap(exists(orcaBin(data)), (installed) =>
       installed
-        ? Effect.map(
-            host.run(["systemctl", "--user", "is-active", ORCA_UNIT], {
-              timeoutMs: PROBE_MS,
-            }),
-            (ran) => Option.some(ran.stdout.trim() === "active")
-          )
+        ? Effect.map(active(ORCA_UNIT), Option.some)
         : Effect.succeed(Option.none<boolean>())
     );
 
+    const board = Effect.flatMap(
+      fs.readFileString(boardPackageJson(data)).pipe(Effect.option),
+      Option.match({
+        onNone: () => Effect.succeed(Option.none<BoardProbe>()),
+        onSome: (text) =>
+          Effect.map(active(BOARD_UNIT), (running) =>
+            Option.some({
+              running,
+              version: Option.getOrNull(
+                Option.map(
+                  Schema.decodeUnknownOption(Package)(text),
+                  (pkg) => pkg.version
+                )
+              ),
+            })
+          ),
+      })
+    );
+
     return yield* Effect.all(
-      { rexBinary, herdr, orca, agentBrowser },
+      { rexBinary, herdr, orca, agentBrowser, board },
       { concurrency: "unbounded" }
     );
   });
@@ -118,6 +153,13 @@ export const appsOf = (probed: Probed, rex: Rex | null) =>
         version,
         id: "agent-browser",
         running: false,
+      }))
+    ),
+    ...Option.toArray(
+      Option.map(probed.board, ({ version, running }) => ({
+        id: "board",
+        version,
+        running,
       }))
     ),
   ] satisfies readonly AppStatus[];
