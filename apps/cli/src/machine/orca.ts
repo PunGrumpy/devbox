@@ -7,7 +7,13 @@ import { Output } from "../output.ts";
 import { AppFailed } from "./apps.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
-import { runSystemctl, userManagerAnswers, userManagerEnv } from "./systemd.ts";
+import {
+  runSystemctl,
+  Started,
+  userManagerAnswers,
+  userManagerEnv,
+  watchStarted,
+} from "./systemd.ts";
 
 export const ORCA_RELEASES =
   "https://github.com/stablyai/orca/releases/latest/download";
@@ -18,6 +24,8 @@ export const ORCA_SUMS = "orca-server-sha256sums.txt";
 export const ORCA_UNIT = "orca-serve.service";
 
 const FIVE_MINUTES = 300_000;
+
+const LOOKS_AFTER_START = 4;
 
 const ARCHES: ReadonlyMap<string, string> = new Map([
   ["x64", "x64"],
@@ -176,6 +184,22 @@ export const ensureOrca = (data: string) =>
       yield* must(["systemctl", "--user", "start", ORCA_UNIT], {
         env: yield* userManagerEnv,
       });
+
+      const started = yield* watchStarted(
+        "user",
+        ORCA_UNIT,
+        LOOKS_AFTER_START,
+        Effect.succeed(false)
+      );
+
+      if (Started.$is("Down")(started)) {
+        return yield* new AppFailed({
+          id: "orca",
+          message: `Orca's server did not stay up: ${ORCA_UNIT} is ${started.state} right after it started`,
+          hint: `its log is in \`journalctl --user -u ${ORCA_UNIT}\``,
+        });
+      }
+
       changes += 1;
       yield* out.check(true, `started Orca's server, ${ORCA_UNIT}`);
     }

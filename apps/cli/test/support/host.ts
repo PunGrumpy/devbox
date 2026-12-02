@@ -138,6 +138,8 @@ export interface FakeMachine {
   boardLatest: string | null;
   /** Whether `vb serve` stays up once systemctl starts it. */
   boardStays: boolean;
+  /** Whether Orca's server stays up once systemctl starts it. */
+  orcaStays: boolean;
   /** Another program answers on Board's port, so `vb serve` exits as soon as it starts. */
   boardPortHeld: boolean;
   respond: (argv: readonly string[]) => Ran | undefined;
@@ -377,6 +379,14 @@ const npm: Tool = (m, args) => {
 const NO_BUS =
   "Failed to connect to user scope bus via local transport: No such file or directory";
 
+const exitsAtStart = (m: Machine, unit: string | undefined) => {
+  if (unit === "devbox-board.service") {
+    return !m.boardStays || m.boardPortHeld;
+  }
+
+  return unit === "orca-serve.service" && !m.orcaStays;
+};
+
 const systemctl: Tool = (m, args, _, env) => {
   const user = args[0] === "--user";
   const scope = user ? "user" : "system";
@@ -415,17 +425,8 @@ const systemctl: Tool = (m, args, _, env) => {
     return ok();
   }
 
-  if (verb === "start") {
-    m.units.set(key, { ...state, active: true });
-
-    return ok();
-  }
-
-  if (verb === "restart") {
-    const exits =
-      unit === "devbox-board.service" && (!m.boardStays || m.boardPortHeld);
-
-    m.units.set(key, { ...state, active: !exits });
+  if (verb === "start" || verb === "restart") {
+    m.units.set(key, { ...state, active: !exitsAtStart(m, unit) });
 
     return ok();
   }
@@ -982,6 +983,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     node: "v24.11.1",
     boardLatest: "0.57.0",
     boardStays: true,
+    orcaStays: true,
     boardPortHeld: false,
     respond: constUndefined,
     nextPid: 4000,

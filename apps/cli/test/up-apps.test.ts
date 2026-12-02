@@ -220,6 +220,26 @@ describe("Orca", () => {
     expect(again.err).not.toContain("started Orca's server");
   });
 
+  test("a server that dies as it starts is a failed check, not a change, on every run", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "orca"]);
+    m.units.set("user:orca-serve.service", { active: false, enabled: true });
+    m.orcaStays = false;
+
+    const first = await up(m, []);
+    const second = await up(m, []);
+
+    for (const r of [first, second]) {
+      expect(r.code).toBe(0);
+      expect(r.err).not.toContain("started Orca's server");
+      expect(r.err).toContain(
+        "Orca's server did not stay up: orca-serve.service is inactive right after it started"
+      );
+      expect(r.err).toContain("journalctl --user -u orca-serve.service");
+      expect(r.err).toContain("No changes.");
+    }
+  });
+
   test("downloads the server for this machine's arch, checks its sum, unpacks it under <data>, and starts it at boot", async () => {
     const m = makeMachine({ userBus: true, arch: "arm64" });
     const r = await up(m, ["--apps", "orca"]);
