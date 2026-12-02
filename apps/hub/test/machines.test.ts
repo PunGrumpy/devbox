@@ -36,6 +36,7 @@ const base: Machine = {
     os: "linux",
   },
   chosen: null,
+  installed: null,
   runs: null,
   tunnel: null,
   vitals: null,
@@ -301,6 +302,7 @@ const GB = 1024 ** 3;
 const withApps = (fields: {
   apps?: readonly unknown[];
   chosen?: unknown;
+  installed?: unknown;
   rex?: unknown;
   runs?: unknown;
 }) =>
@@ -445,6 +447,16 @@ describe("snapshotSchema", () => {
         },
       })?.chosen
     ).toEqual({ agents: ["claude"], apps: ["herdr"], tools: ["go"] });
+  });
+
+  test("keeps what a machine has installed, without an id this page does not know, and reads none or garbage as unknown", () => {
+    expect(
+      withApps({
+        installed: { agents: ["claude", "kiro"], tools: ["zig", "go"] },
+      })?.installed
+    ).toEqual({ agents: ["claude"], tools: ["go"] });
+    expect(withApps({})?.installed).toBeNull();
+    expect(withApps({ installed: "claude" })?.installed).toBeNull();
   });
 
   test("reads a choice it cannot parse as unknown, not as nothing chosen", () => {

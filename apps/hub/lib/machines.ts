@@ -104,6 +104,11 @@ const chosenSchema = z.object({
   tools: idsOf(TOOLS),
 });
 
+const installedSchema = z.object({
+  agents: idsOf(AGENTS),
+  tools: idsOf(TOOLS),
+});
+
 const runSchema = z.object({
   endedAt: z.string().nullable().catch(null),
   id: z.string(),
@@ -122,6 +127,7 @@ const machineSchema = z.object({
     .transform((apps) => apps.filter((app) => app !== null)),
   chosen: chosenSchema.nullable().catch(null),
   here: z.boolean(),
+  installed: installedSchema.nullable().catch(null),
   kind: z
     .enum(["mac", "windows", "wsl", "vm", "computer", "remote"])
     .catch("computer"),

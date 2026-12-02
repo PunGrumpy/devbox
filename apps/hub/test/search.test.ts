@@ -23,6 +23,7 @@ const machine = (name: string, os: string, over: Partial<Machine> = {}) =>
       os,
     },
     chosen: null,
+    installed: null,
     runs: null,
     tunnel: null,
     vitals: null,

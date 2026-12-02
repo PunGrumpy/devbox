@@ -23,6 +23,7 @@ const machine = (fields: Partial<Machine> = {}) =>
     apps: [],
     chosen: HAS,
     here: false,
+    installed: null,
     kind: "vm",
     name: "edge-7",
     rex: null,
