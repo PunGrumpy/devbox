@@ -268,6 +268,28 @@ describe("Orca", () => {
     expect(existsSync(orcaIde(m))).toBe(false);
   });
 
+  test("a run without XDG_RUNTIME_DIR, as a system unit's process has, reaches the user's manager in /run/user/<uid>", async () => {
+    const m = makeMachine({ userBus: true, env: {} });
+    const r = await up(m, ["--apps", "orca", "--supervisor", "detached"]);
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("skipped Orca");
+    expect(m.units.get("user:orca-serve.service")).toEqual({
+      active: true,
+      enabled: true,
+    });
+
+    const none = makeMachine({ userBus: true, env: {}, runUserDir: false });
+
+    const skipped = await up(none, [
+      "--apps",
+      "orca",
+      "--supervisor",
+      "detached",
+    ]);
+
+    expect(skipped.err).toContain("skipped Orca: no systemd user manager");
+  });
+
   test("off Linux, or without a systemd user manager, it says why and finishes", async () => {
     const mac = makeMachine({ userBus: true, platform: "darwin" });
     const onMac = await up(mac, ["--apps", "orca"]);

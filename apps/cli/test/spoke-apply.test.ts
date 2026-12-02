@@ -259,6 +259,37 @@ describe("an apply a trusted hub signed", () => {
     }
   });
 
+  test("a spoke a system unit runs, without XDG_RUNTIME_DIR, gives its run the user's runtime directory, so the run starts Orca", async () => {
+    const m = await setUp();
+    m.env = {};
+    const { spoke, base } = await running(m);
+
+    try {
+      const response = await apply(base, {
+        agents: "none",
+        apps: "orca",
+        tools: "none",
+      });
+
+      expect(response.status).toBe(202);
+      expect(m.detached.at(-1)?.env).toEqual({
+        XDG_RUNTIME_DIR: "/run/user/1000",
+      });
+
+      const [flags] = startedUps(m);
+      m.env = { ...m.detached.at(-1)?.env };
+      const done = await up(m, ...(flags ?? []));
+      expect(done.code).toBe(0);
+      expect(done.err).not.toContain("skipped Orca");
+      expect(m.units.get("user:orca-serve.service")).toEqual({
+        active: true,
+        enabled: true,
+      });
+    } finally {
+      await spoke.stop();
+    }
+  });
+
   test("a second apply while devbox up runs starts nothing", async () => {
     const m = await setUp();
     const { spoke, base } = await running(m);

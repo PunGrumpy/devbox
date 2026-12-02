@@ -465,6 +465,22 @@ describe("snapshotSchema", () => {
     ).toEqual({ agents: ["claude"], tools: null });
   });
 
+  test("reads an app as judged unless its spoke says it could not tell, or says nonsense", () => {
+    const apps = withApps({
+      apps: [
+        { id: "orca", judged: false, running: false, version: null },
+        { id: "board", running: true, version: "0.57.0" },
+        { id: "herdr", judged: "maybe", running: false, version: "0.4.1" },
+      ],
+    })?.apps;
+
+    expect(apps?.map(({ id, judged }) => [id, judged !== false])).toEqual([
+      ["orca", false],
+      ["board", true],
+      ["herdr", true],
+    ]);
+  });
+
   test("reads a choice it cannot parse as unknown, not as nothing chosen", () => {
     expect(withApps({ chosen: "claude" })?.chosen).toBeNull();
     expect(withApps({ chosen: null })?.chosen).toBeNull();

@@ -10,6 +10,7 @@ import { BindHost, hubUrlFlag, lastSetUp, Port } from "../machine/config.ts";
 import { Host } from "../machine/host.ts";
 import { Http } from "../machine/http.ts";
 import { Pairing, pairingUrl } from "../machine/pair.ts";
+import { userManagerEnv } from "../machine/systemd.ts";
 import {
   isTunnelToken,
   isTunnelUrl,
@@ -214,7 +215,7 @@ export const spoke = Command.make(
           yield* computer.spawnDetached(
             [...computer.self, "up", ...flags(up)],
             {
-              env: {},
+              env: yield* userManagerEnv,
               log: run.value.log,
               exit: run.value.exit,
             }

@@ -7,6 +7,7 @@ import { Output } from "../output.ts";
 import { AppFailed } from "./apps.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
+import { runSystemctl, userManagerAnswers, userManagerEnv } from "./systemd.ts";
 
 export const ORCA_RELEASES =
   "https://github.com/stablyai/orca/releases/latest/download";
@@ -81,9 +82,7 @@ export const ensureOrca = (data: string) =>
       return yield* skip(`Orca ships no Linux server for ${host.arch}`);
     }
 
-    if (
-      (yield* host.run(["systemctl", "--user", "show-environment"])).code !== 0
-    ) {
+    if (!(yield* userManagerAnswers())) {
       return yield* skip(
         `no systemd user manager answers here, and Orca's server runs as a user unit`
       );
@@ -156,15 +155,12 @@ export const ensureOrca = (data: string) =>
       yield* out.check(true, `installed Orca's server in ${orcaDir(data)}`);
     }
 
-    const enabled = yield* host.run([
-      "systemctl",
-      "--user",
-      "is-enabled",
-      ORCA_UNIT,
-    ]);
+    const enabled = yield* runSystemctl("user", ["is-enabled", ORCA_UNIT]);
 
     if (enabled.stdout.trim() !== "enabled") {
-      yield* must([bin, "serve", "service", "install", "--command", bin]);
+      yield* must([bin, "serve", "service", "install", "--command", bin], {
+        env: yield* userManagerEnv,
+      });
       changes += 1;
       yield* out.check(
         true,
@@ -174,15 +170,12 @@ export const ensureOrca = (data: string) =>
       return changes;
     }
 
-    const active = yield* host.run([
-      "systemctl",
-      "--user",
-      "is-active",
-      ORCA_UNIT,
-    ]);
+    const active = yield* runSystemctl("user", ["is-active", ORCA_UNIT]);
 
     if (active.stdout.trim() !== "active") {
-      yield* must(["systemctl", "--user", "start", ORCA_UNIT]);
+      yield* must(["systemctl", "--user", "start", ORCA_UNIT], {
+        env: yield* userManagerEnv,
+      });
       changes += 1;
       yield* out.check(true, `started Orca's server, ${ORCA_UNIT}`);
     }

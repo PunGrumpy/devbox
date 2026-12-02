@@ -92,12 +92,15 @@ export type Rex = typeof Rex.Type;
 /**
  * An app installed beside T3 Code. herdr has no server, so it never runs. The id is any string on the
  * wire: a spoke newer than the hub may report an app the hub does not know, and one unknown id must
- * not make the hub drop the whole report.
+ * not make the hub drop the whole report. `judged` is false when the spoke could not tell whether
+ * the app runs, because the systemd manager that keeps it running does not answer there; `running`
+ * is then false, which is what a hub too old to read `judged` shows. Absent, it is true.
  */
 export const AppStatus = Schema.Struct({
   id: Schema.String,
   version: Schema.NullOr(Schema.String),
   running: Schema.Boolean,
+  judged: Schema.optional(Schema.Boolean),
 });
 
 export type AppStatus = typeof AppStatus.Type;

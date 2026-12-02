@@ -18,7 +18,7 @@ import {
 } from "node:os";
 import path from "node:path";
 
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 
 import { vitalsOf } from "../spoke/vitals.ts";
 import type { Vitals } from "../spoke/vitals.ts";
@@ -68,6 +68,26 @@ export const recordingExit = (argv: readonly string[], exit: string) => [
   ...argv,
 ];
 
+/**
+ * The directory through which a process of user `uid` reaches that user's systemd manager:
+ * `$XDG_RUNTIME_DIR`, else `/run/user/<uid>` when it exists. A process a login session started has
+ * the variable; one a system unit started as the user, with `User=`, does not, though the user's
+ * manager answers in that directory all the same while it runs.
+ */
+export const runtimeDirOf = (
+  fromEnv: string | undefined,
+  uid: number,
+  exists: (dir: string) => boolean
+) => {
+  if (fromEnv !== undefined && fromEnv !== "") {
+    return Option.some(fromEnv);
+  }
+
+  const dir = `/run/user/${uid}`;
+
+  return exists(dir) ? Option.some(dir) : Option.none<string>();
+};
+
 const bracketed = (address: string) =>
   address.includes(":") ? `[${address}]` : address;
 
@@ -81,6 +101,8 @@ export class Host extends Context.Service<
     readonly path: string;
     readonly self: readonly string[];
     readonly systemd: boolean;
+    /** Where this process reaches the user's systemd manager, as `runtimeDirOf` finds it, or none. */
+    readonly runtimeDir: Effect.Effect<Option.Option<string>>;
     /** `process.platform`, such as linux or darwin. */
     readonly platform: string;
     /** `process.arch`, such as x64 or arm64. */
@@ -119,6 +141,13 @@ export class Host extends Context.Service<
       ? [process.execPath, Bun.main]
       : [process.execPath],
     systemd: existsSync("/run/systemd/system"),
+    runtimeDir: Effect.sync(() =>
+      runtimeDirOf(
+        process.env.XDG_RUNTIME_DIR,
+        process.getuid?.() ?? userInfo().uid,
+        existsSync
+      )
+    ),
     platform: process.platform,
     arch: process.arch,
     run: (argv, options = {}) =>

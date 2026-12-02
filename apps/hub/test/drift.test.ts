@@ -110,6 +110,21 @@ describe("driftOf", () => {
     expect(driftOf(apps)?.missing.apps).toEqual(["rex", "herdr", "orca"]);
   });
 
+  test("an app the machine could not tell runs or not is not missing, since devbox up could not start it there either", () => {
+    const unsure = machine(
+      { ...NONE, apps: ["rex", "orca"] },
+      { agents: [], tools: [] },
+      {
+        apps: [
+          { id: "rex", judged: false, running: false, version: null },
+          { id: "orca", judged: false, running: false, version: null },
+        ],
+      }
+    );
+
+    expect(driftOf(unsure)).toEqual({ extra: NONE, missing: NONE });
+  });
+
   test("Rex that answers counts as running, though the spoke lists no app", () => {
     const rex = machine(
       { ...NONE, apps: ["rex"] },

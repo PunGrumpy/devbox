@@ -11,6 +11,7 @@ import { herdrBin } from "../machine/herdr.ts";
 import { Host } from "../machine/host.ts";
 import { ORCA_UNIT, orcaBin } from "../machine/orca.ts";
 import { rexBin } from "../machine/rex.ts";
+import { runSystemctl, userManagerAnswers } from "../machine/systemd.ts";
 import type { AppStatus, Rex } from "./vitals.ts";
 
 const VERSION = /^v?\d+\.\d/u;
@@ -24,13 +25,21 @@ export const versionIn = (text: string) => {
   return word === undefined ? null : word.replace(/^v/u, "");
 };
 
+/**
+ * Whether a unit is active, or null when its systemd manager does not answer this spoke, which
+ * then cannot tell, and a `devbox up` it starts cannot start the unit either.
+ */
+type Active = boolean | null;
+
 /** What the probes below found. Rex's own answer comes from `rexHere`, which runs beside them. */
 export interface Probed {
   readonly rexBinary: boolean;
+  /** Whether the user's systemd manager, which keeps Rex Server running, answers this spoke. */
+  readonly userManager: boolean;
   /** herdr's version (null when it printed none), when herdr is installed. */
   readonly herdr: Option.Option<string | null>;
   /** Whether Orca's unit is active, when Orca is installed. */
-  readonly orca: Option.Option<boolean>;
+  readonly orca: Option.Option<Active>;
   /** agent-browser's version (null when it printed none), when it is installed. */
   readonly agentBrowser: Option.Option<string | null>;
   /** Board's version and whether its unit is active, when Board is installed. */
@@ -40,7 +49,7 @@ export interface Probed {
 interface BoardProbe {
   /** Null when its package.json names none. */
   readonly version: string | null;
-  readonly running: boolean;
+  readonly running: Active;
 }
 
 const Package = Schema.fromJsonString(
@@ -93,19 +102,24 @@ export const probeApps = (home: string) =>
     const herdr = versionOf("herdr", herdrBin(home));
     const agentBrowser = versionOf("agent-browser", agentBrowserBin(data));
 
+    const userManager = yield* Effect.cached(
+      userManagerAnswers({ timeoutMs: PROBE_MS })
+    );
+
     const active = (unit: string, scope: "system" | "user" = "user") =>
-      Effect.map(
-        host.run(
-          [
-            "systemctl",
-            ...(scope === "user" ? ["--user"] : []),
-            "is-active",
-            unit,
-          ],
-          { timeoutMs: PROBE_MS }
-        ),
-        (ran) => ran.stdout.trim() === "active"
-      );
+      Effect.gen(function* () {
+        if (scope === "user" && !(yield* userManager)) {
+          return null;
+        }
+
+        const ran = yield* scope === "user"
+          ? runSystemctl("user", ["is-active", unit], { timeoutMs: PROBE_MS })
+          : host.run(["systemctl", "is-active", unit], {
+              timeoutMs: PROBE_MS,
+            });
+
+        return ran.stdout.trim() === "active";
+      });
 
     const boardActive = Effect.flatMap(
       exists(boardUnitPath("system", home, host.etc)),
@@ -115,7 +129,7 @@ export const probeApps = (home: string) =>
     const orca = Effect.flatMap(exists(orcaBin(data)), (installed) =>
       installed
         ? Effect.map(active(ORCA_UNIT), Option.some)
-        : Effect.succeed(Option.none<boolean>())
+        : Effect.succeed(Option.none<Active>())
     );
 
     const board = Effect.flatMap(
@@ -137,17 +151,40 @@ export const probeApps = (home: string) =>
       })
     );
 
-    return yield* Effect.all(
+    const probed = yield* Effect.all(
       { rexBinary, herdr, orca, agentBrowser, board },
       { concurrency: "unbounded" }
     );
+
+    return {
+      ...probed,
+      userManager: yield* userManager,
+    } satisfies Probed;
   });
 
-/** The apps installed here. Rex is installed when it answered, or when its binary is here. */
+const statusOf = (id: string, version: string | null, running: Active) => {
+  const status: AppStatus = { id, version, running: running === true };
+
+  return running === null ? { ...status, judged: false } : status;
+};
+
+const rexRunning = (probed: Probed, rex: Rex | null) => {
+  if (rex !== null) {
+    return true;
+  }
+
+  return probed.userManager ? false : null;
+};
+
+/**
+ * The apps installed here. Rex is installed when it answered, or when its binary is here, and runs
+ * when it answered. One that did not answer is judged only when the user's systemd manager, which
+ * starts it, answers this spoke.
+ */
 export const appsOf = (probed: Probed, rex: Rex | null) =>
   [
     ...(rex !== null || probed.rexBinary
-      ? [{ id: "rex", version: rex?.version ?? null, running: rex !== null }]
+      ? [statusOf("rex", rex?.version ?? null, rexRunning(probed, rex))]
       : []),
     ...Option.toArray(
       Option.map(probed.herdr, (version) => ({
@@ -157,11 +194,7 @@ export const appsOf = (probed: Probed, rex: Rex | null) =>
       }))
     ),
     ...Option.toArray(
-      Option.map(probed.orca, (running) => ({
-        id: "orca",
-        version: null,
-        running,
-      }))
+      Option.map(probed.orca, (running) => statusOf("orca", null, running))
     ),
     ...Option.toArray(
       Option.map(probed.agentBrowser, (version) => ({
@@ -171,10 +204,8 @@ export const appsOf = (probed: Probed, rex: Rex | null) =>
       }))
     ),
     ...Option.toArray(
-      Option.map(probed.board, ({ version, running }) => ({
-        id: "board",
-        version,
-        running,
-      }))
+      Option.map(probed.board, ({ version, running }) =>
+        statusOf("board", version, running)
+      )
     ),
   ] satisfies readonly AppStatus[];

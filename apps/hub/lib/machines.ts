@@ -79,6 +79,7 @@ const rexSchema = z.object({
 
 const appSchema = z.object({
   id: z.string(),
+  judged: z.boolean().optional().catch(undefined),
   running: z.boolean(),
   version: z.string().nullable().catch(null),
 });

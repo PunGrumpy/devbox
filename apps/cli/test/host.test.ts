@@ -3,9 +3,9 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
-import { Host, procsOf } from "../src/machine/host.ts";
+import { Host, procsOf, runtimeDirOf } from "../src/machine/host.ts";
 import { poll } from "./support/run.ts";
 
 const answers = async (port: number, address: string) =>
@@ -70,6 +70,22 @@ const host = async <A>(use: (h: Host["Service"]) => Effect.Effect<A>) =>
       return yield* use(yield* Host);
     }).pipe(Effect.provide(Host.layer))
   );
+
+const none = () => false;
+const all = () => true;
+
+describe("runtimeDirOf", () => {
+  test("is XDG_RUNTIME_DIR when the process has it, else /run/user/<uid> when that exists, else none", () => {
+    expect(runtimeDirOf("/run/user/1001", 1000, none)).toEqual(
+      Option.some("/run/user/1001")
+    );
+    expect(runtimeDirOf(undefined, 1000, all)).toEqual(
+      Option.some("/run/user/1000")
+    );
+    expect(runtimeDirOf("", 1000, all)).toEqual(Option.some("/run/user/1000"));
+    expect(runtimeDirOf(undefined, 1000, none)).toEqual(Option.none());
+  });
+});
 
 describe("Host.vitals", () => {
   test("reads this machine", async () => {

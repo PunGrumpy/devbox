@@ -469,6 +469,21 @@ describe("the machines the page reads", () => {
     ]);
   });
 
+  test("show an app its machine could not judge as such, and an app from an older spoke as it was sent", () => {
+    const apps = [
+      { id: "orca", version: null, running: false, judged: false },
+      { id: "herdr", version: "0.4.1", running: false },
+    ];
+
+    const snapshot = served(
+      memoryKv(),
+      [reported("edge-7", NOW, { ...reportOf("edge-7"), apps })],
+      NOW
+    );
+
+    expect(snapshot.machines[0]?.apps).toEqual(apps);
+  });
+
   test("show a machine's runs when its report has them, and null from an older spoke", () => {
     const runs = [
       {

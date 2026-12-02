@@ -6,6 +6,7 @@ import { Output } from "../output.ts";
 import { rexDevice } from "../spoke/vitals.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
+import { userManagerEnv } from "./systemd.ts";
 
 export class RexFailed extends Schema.TaggedError<RexFailed>()("RexFailed", {
   message: Schema.String,
@@ -97,12 +98,16 @@ export const ensureRex = (name: string, home: string) =>
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const device = rexDevice(name);
+    const userEnv = yield* userManagerEnv;
+
+    const run = (argv: readonly string[], options: RunOptions = {}) =>
+      host.run(argv, { ...options, env: { ...userEnv, ...options.env } });
 
     const exists = (file: string) =>
       fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
     const must = (argv: readonly string[], options?: RunOptions) =>
-      Effect.flatMap(host.run(argv, options), (r) =>
+      Effect.flatMap(run(argv, options), (r) =>
         r.code === 0
           ? Effect.succeed(r)
           : Effect.fail(
@@ -122,9 +127,7 @@ export const ensureRex = (name: string, home: string) =>
       );
     }
 
-    if (
-      (yield* host.run(["systemctl", "--user", "show-environment"])).code !== 0
-    ) {
+    if ((yield* run(["systemctl", "--user", "show-environment"])).code !== 0) {
       return yield* skip(
         `no systemd user manager answers here. Run \`rex server start --tailscale --tailscale-hostname ${device}\` yourself`
       );
@@ -162,15 +165,13 @@ export const ensureRex = (name: string, home: string) =>
 
     const rex = found.value;
 
-    const status = Effect.map(
-      host.run([rex, "server", "status", "--json"]),
-      (r) =>
-        Option.flatMap(
-          r.code === 0
-            ? Schema.decodeUnknownOption(Status)(r.stdout)
-            : Option.none(),
-          (s) => Option.fromUndefinedOr(s.tailscale)
-        )
+    const status = Effect.map(run([rex, "server", "status", "--json"]), (r) =>
+      Option.flatMap(
+        r.code === 0
+          ? Schema.decodeUnknownOption(Status)(r.stdout)
+          : Option.none(),
+        (s) => Option.fromUndefinedOr(s.tailscale)
+      )
     );
 
     const before = yield* status;
@@ -180,7 +181,7 @@ export const ensureRex = (name: string, home: string) =>
         ["rex.socket", "rex.service"],
         (unit) =>
           Effect.map(
-            host.run(["systemctl", "--user", "is-enabled", unit]),
+            run(["systemctl", "--user", "is-enabled", unit]),
             (r) => r.stdout.trim() === "enabled"
           )
       );
