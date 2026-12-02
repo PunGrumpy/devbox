@@ -149,7 +149,7 @@ describe("the Agents page", () => {
       "edge-6 has agents installed but no Rex, so the hub cannot see them run."
     );
     expect(text).toContain(
-      "edge-3 is offline, so the hub has none of its agents until it is back."
+      "edge-3 is offline, and the hub has no agents for a machine it cannot reach."
     );
   });
 

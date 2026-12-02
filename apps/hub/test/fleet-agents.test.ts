@@ -339,9 +339,23 @@ describe("why a machine shows no agents", () => {
         machine("mac-3", { installed: null }),
       ])
     ).toEqual([
-      "edge-3 and edge-4 are offline, so the hub has none of their agents until they are back.",
+      "edge-3 and edge-4 are offline, and the hub has no agents for machines it cannot reach.",
       "Rex is installed on edge-5 but did not answer, so its agents are not here.",
       "edge-6 has agents installed but no Rex, so the hub cannot see them run.",
+    ]);
+  });
+
+  test("names an offline machine with nothing installed, without saying it had agents", () => {
+    expect(
+      silentSentences([
+        machine("edge-3", {
+          apps: [],
+          installed: { agents: [], tools: null },
+          state: "offline",
+        }),
+      ])
+    ).toEqual([
+      "edge-3 is offline, and the hub has no agents for a machine it cannot reach.",
     ]);
   });
 
@@ -399,7 +413,7 @@ describe("what the Agents page shows", () => {
     expect(view.count).toBe(0);
     expect(view.empty).toBe("No agent shows for edge-3.");
     expect(view.silent).toEqual([
-      "edge-3 is offline, so the hub has none of its agents until it is back.",
+      "edge-3 is offline, and the hub has no agents for a machine it cannot reach.",
     ]);
   });
 

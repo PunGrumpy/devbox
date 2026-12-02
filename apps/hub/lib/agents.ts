@@ -132,14 +132,15 @@ const SILENCE = {
   noRex: (list: string, one: boolean) =>
     `${list} ${one ? "has" : "have"} agents installed but no Rex, so the hub cannot see them run.`,
   offline: (list: string, one: boolean) =>
-    `${list} ${one ? "is" : "are"} offline, so the hub has none of ${one ? "its" : "their"} agents until ${one ? "it is" : "they are"} back.`,
+    `${list} ${one ? "is" : "are"} offline, and the hub has no agents for ${one ? "a machine" : "machines"} it cannot reach.`,
   silentRex: (list: string, one: boolean) =>
     `Rex is installed on ${list} but did not answer, so ${one ? "its" : "their"} agents are not here.`,
 } satisfies Record<Reason, (list: string, one: boolean) => string>;
 
 /**
- * Why a machine that may run agents shows none, one sentence to a reason: it is offline, its Rex
- * did not answer, or it has agents installed and no Rex to report them. A machine with neither
+ * Why a machine shows no agents, one sentence to a reason: it is offline, its Rex did not answer,
+ * or it has agents installed and no Rex to report them. Every offline machine is named, as the hub
+ * keeps nothing from one that could say whether it runs agents. An online machine with neither
  * agents nor Rex is not named.
  */
 export const silentSentences = (machines: readonly Machine[]) =>
