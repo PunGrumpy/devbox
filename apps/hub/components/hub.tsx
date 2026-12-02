@@ -15,7 +15,7 @@ import { LoginGate } from "@/components/login";
 import { MachineView } from "@/components/machine-view";
 import type { Day } from "@/components/machines";
 import { Menu } from "@/components/menu";
-import { Agents, MachineList, Overview, Refresh } from "@/components/pages";
+import { Api, MachineList, Overview, Refresh } from "@/components/pages";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
 import { attention, worstOf } from "@/lib/attention";
@@ -125,8 +125,8 @@ const crumbOf = (route: Route, viewing: string | null) => {
       return { page: "Activity", section: "Machines", to: null };
     }
 
-    case "agents": {
-      return { page: "For agents", section: "Hub", to: null };
+    case "api": {
+      return { page: "API", section: "Hub", to: null };
     }
 
     case "settings": {
@@ -300,8 +300,8 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
       return <FleetActivity filter={route} machines={machines} now={now} />;
     }
 
-    if (route.kind === "agents") {
-      return <Agents />;
+    if (route.kind === "api") {
+      return <Api />;
     }
 
     if (route.kind === "settings") {

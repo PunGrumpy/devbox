@@ -10,7 +10,7 @@ export type MachineTab = (typeof MACHINE_TABS)[number];
 
 export type Route =
   | ({ kind: "activity" } & ActivityFilter)
-  | { kind: "agents" }
+  | { kind: "api" }
   | { kind: "machine"; name: string; tab: MachineTab }
   | { kind: "machines"; state: MachineState | null }
   | { kind: "overview" }
@@ -70,7 +70,7 @@ const parsePath = (path: string) => {
     return activityOf(path.slice(ACTIVITY.length));
   }
 
-  if (path === "agents" || path === "settings") {
+  if (path === "api" || path === "settings") {
     return { kind: path } satisfies Route;
   }
 
@@ -125,7 +125,7 @@ const pathOf = (route: Route) => {
       return "";
     }
 
-    case "agents":
+    case "api":
     case "settings": {
       return route.kind;
     }

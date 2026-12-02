@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Dot } from "@/components/frame";
 import {
   ActivityIcon,
-  AgentsIcon,
+  ApiIcon,
   HubLogo,
   MachinesIcon,
   OverviewIcon,
@@ -85,7 +85,7 @@ const groupsOf = (
     },
     {
       items: [
-        { icon: <AgentsIcon />, label: "For agents", to: { kind: "agents" } },
+        { icon: <ApiIcon />, label: "API", to: { kind: "api" } },
         { icon: <SettingsIcon />, label: "Settings", to: { kind: "settings" } },
       ],
       title: "Hub",

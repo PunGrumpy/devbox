@@ -118,7 +118,7 @@ describe("route", () => {
       { kind: "machines", state: null },
       { kind: "machines", state: "t3" },
       { kind: "machines", state: "offline" },
-      { kind: "agents" },
+      { kind: "api" },
       { kind: "settings" },
       { kind: "activity", machine: null, status: "all" },
     ] as const) {
@@ -130,9 +130,13 @@ describe("route", () => {
     expect(hrefOf({ kind: "overview" })).toBe("#/");
   });
 
-  test("the old section anchors open their pages", () => {
-    expect(parseRoute("#agents")).toEqual({ kind: "agents" });
+  test("the old section anchor opens its page", () => {
     expect(parseRoute("#settings")).toEqual({ kind: "settings" });
+  });
+
+  test("the API page for programs lives at its own address", () => {
+    expect(hrefOf({ kind: "api" })).toBe("#/api");
+    expect(parseRoute("#api")).toEqual({ kind: "api" });
   });
 
   test("a state the hub does not know lists every machine", () => {

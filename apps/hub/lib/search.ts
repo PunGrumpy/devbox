@@ -64,10 +64,10 @@ const PAGES = [
     to: { kind: "activity", machine: null, status: "all" },
   },
   {
-    excerpt: "The machine list as JSON, for agents.",
-    keywords: ["json", "api"],
-    title: "For agents",
-    to: { kind: "agents" },
+    excerpt: "The machine list as JSON, for agents and scripts.",
+    keywords: ["json", "agents", "scripts"],
+    title: "API",
+    to: { kind: "api" },
   },
   {
     excerpt: "The Cloudflare account that publishes machines.",
