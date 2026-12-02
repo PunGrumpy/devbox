@@ -107,6 +107,14 @@ const followPointer = (
   };
 };
 
+const pageSpotOf = (element: HTMLElement) => {
+  const box = element.getBoundingClientRect();
+
+  return { x: box.left + window.scrollX, y: box.top + window.scrollY };
+};
+
+const STILL_PX = 1;
+
 const shutWhenAway = (trigger: HTMLElement, send: Send) => {
   const away = (event: PointerEvent) => {
     if (!(event.target instanceof Node && trigger.contains(event.target))) {
@@ -120,12 +128,30 @@ const shutWhenAway = (trigger: HTMLElement, send: Send) => {
     }
   };
 
+  const start = pageSpotOf(trigger);
+  let frame = 0;
+
+  const watch = () => {
+    const now = pageSpotOf(trigger);
+
+    if (
+      Math.abs(now.x - start.x) > STILL_PX ||
+      Math.abs(now.y - start.y) > STILL_PX
+    ) {
+      send("shut");
+    } else {
+      frame = requestAnimationFrame(watch);
+    }
+  };
+
   document.addEventListener("pointerdown", away);
   document.addEventListener("keydown", onEscape);
+  frame = requestAnimationFrame(watch);
 
   return () => {
     document.removeEventListener("pointerdown", away);
     document.removeEventListener("keydown", onEscape);
+    cancelAnimationFrame(frame);
   };
 };
 

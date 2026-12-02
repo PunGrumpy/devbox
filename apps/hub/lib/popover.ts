@@ -96,7 +96,8 @@ const NEXT = {
 /**
  * What happens to a popover: a mouse or pen over a sample, or off the chart with no sample, a
  * finger that taps or slides, a sample picked with the keyboard, focus arriving, the pointer
- * leaving, Escape, and anything else that shuts it: focus leaving or a press elsewhere.
+ * leaving, Escape, and anything else that shuts it: focus leaving, a press elsewhere, or its chart
+ * moving on the page.
  */
 export type PeekEvent = keyof typeof NEXT;
 

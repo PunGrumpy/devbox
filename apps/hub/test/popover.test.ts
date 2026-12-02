@@ -126,7 +126,7 @@ describe("a popover", () => {
     expect(after(["escape"], ["pick", 2])).toBe(2);
   });
 
-  test("shuts when focus leaves or a press lands elsewhere", () => {
+  test("shuts when focus leaves, a press lands elsewhere, or its chart moves on the page", () => {
     expect(after(["tap", 3], ["shut"])).toBeNull();
     expect(after(["shut"], ["tap", 3])).toBe(3);
   });
