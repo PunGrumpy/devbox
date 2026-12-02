@@ -89,15 +89,17 @@ describe("the machine list", () => {
       }),
     ]);
 
-    expect(text).toContain("edge-73 missing, missing 3 it chose");
+    expect(text).toContain(
+      "edge-73 missing, which is missing 3 things it chose"
+    );
     expect(text).not.toContain("edge-8 missing");
-    expect(text.match(/missing \d it chose/gu)).toHaveLength(1);
+    expect(text.match(/missing \d things it chose/gu)).toHaveLength(1);
   });
 
   test("the card says the same beside the machine's name", () => {
     expect(
       card(machine("edge-7", { installed: { agents: [], tools: [] } }))
-    ).toContain("3 missing, missing 3 it chose");
+    ).toContain("3 missing, which is missing 3 things it chose");
   });
 
   test("shows nothing for what is left over, for an older spoke, while a run goes, or while the machine still sets itself up", () => {

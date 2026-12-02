@@ -102,7 +102,9 @@ export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
       <div className="border-rule flex flex-wrap items-center justify-between gap-3 border-t pt-3">
         <p className="text-nav text-muted min-w-0 flex-[1_1_14rem]">
           Dropping something leaves it installed on the machine.
-          {untrusted ? ` ${machine.name} does not trust this hub yet.` : null}
+          {untrusted
+            ? ` Apply is off because ${machine.name} does not trust this hub yet.`
+            : null}
           <UntrustedNote hubKey={hubKey} name={machine.name} show={untrusted} />
         </p>
         <button

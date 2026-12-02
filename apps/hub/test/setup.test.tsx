@@ -351,10 +351,10 @@ describe("the Setup section when a machine does not have what it chose", () => {
     const html = render(LACKS);
     const text = textOf(html);
 
-    expect(text).toContain("Node.js, chosen, not installed");
-    expect(text).toContain("herdr, chosen, not installed");
-    expect(text).toContain("Orca, chosen, not running");
-    expect(text).not.toContain("Go, chosen");
+    expect(text).toContain("Node.js, not installed");
+    expect(text).toContain("herdr, not installed");
+    expect(text).toContain("Orca, not running");
+    expect(text).not.toContain("Go, not");
     expect(text).toContain(LACKS_SENTENCE);
     expect(submitOf(html)?.label).toBe("Try again");
     expect(submitOf(html)?.attrs).not.toContain('disabled=""');
@@ -400,6 +400,16 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).not.toContain("does not have");
     expect(textOf(html)).toContain("edge-7 is still setting itself up.");
     expect(submitOf(html)?.label).toBe("Apply");
+    expect(submitOf(html)?.attrs).toContain('disabled=""');
+  });
+
+  test("on a machine that does not trust this hub, says what is missing and why the button is off", () => {
+    const html = render({ ...LACKS, spoke: "untrusted" });
+
+    expect(textOf(html)).toContain(LACKS_SENTENCE);
+    expect(textOf(html)).toContain(
+      "Apply is off because edge-7 does not trust this hub yet."
+    );
     expect(submitOf(html)?.attrs).toContain('disabled=""');
   });
 

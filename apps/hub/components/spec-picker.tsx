@@ -24,7 +24,7 @@ const Chip = ({ name, note, on, onToggle, why }: ChipProps) => (
       {name}
       {note === null ? null : (
         <span className="bg-wash text-ink shrink-0 rounded-full px-2 text-xs/[1.45]">
-          <span className="sr-only">, chosen, </span>
+          <span className="sr-only">, </span>
           {note}
         </span>
       )}
