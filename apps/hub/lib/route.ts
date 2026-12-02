@@ -1,3 +1,5 @@
+import { RUN_FILTERS } from "@/lib/activity";
+import type { ActivityFilter } from "@/lib/activity";
 import { STATES } from "@/lib/machines";
 import type { MachineState } from "@/lib/machines";
 
@@ -7,6 +9,7 @@ export const MACHINE_TABS = ["overview", "setup", "activity"] as const;
 export type MachineTab = (typeof MACHINE_TABS)[number];
 
 export type Route =
+  | ({ kind: "activity" } & ActivityFilter)
   | { kind: "agents" }
   | { kind: "machine"; name: string; tab: MachineTab }
   | { kind: "machines"; state: MachineState | null }
@@ -17,6 +20,7 @@ const OVERVIEW: Route = { kind: "overview" };
 const MACHINES = "machines";
 const MACHINE = `${MACHINES}/`;
 const STATE = `${MACHINES}?state=`;
+const ACTIVITY = "activity";
 
 const decoded = (text: string) => {
   try {
@@ -50,7 +54,22 @@ const machineOf = (rest: string) => {
   } satisfies Route;
 };
 
+const activityOf = (query: string) => {
+  const params = new URLSearchParams(query);
+  const machine = params.get("machine") ?? "";
+
+  return {
+    kind: "activity",
+    machine: machine === "" ? null : machine,
+    status: RUN_FILTERS.find((each) => each === params.get("status")) ?? "all",
+  } satisfies Route;
+};
+
 const parsePath = (path: string) => {
+  if (path === ACTIVITY || path.startsWith(`${ACTIVITY}?`)) {
+    return activityOf(path.slice(ACTIVITY.length));
+  }
+
   if (path === "agents" || path === "settings") {
     return { kind: path } satisfies Route;
   }
@@ -76,6 +95,22 @@ export const parseRoute = (hash: string) =>
 
 const pathOf = (route: Route) => {
   switch (route.kind) {
+    case "activity": {
+      const params = new URLSearchParams();
+
+      if (route.machine !== null) {
+        params.set("machine", route.machine);
+      }
+
+      if (route.status !== "all") {
+        params.set("status", route.status);
+      }
+
+      const query = params.toString();
+
+      return query === "" ? ACTIVITY : `${ACTIVITY}?${query}`;
+    }
+
     case "machine": {
       const tab = route.tab === "overview" ? "" : `/${route.tab}`;
 

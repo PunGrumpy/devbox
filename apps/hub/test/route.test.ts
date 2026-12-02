@@ -120,6 +120,7 @@ describe("route", () => {
       { kind: "machines", state: "offline" },
       { kind: "agents" },
       { kind: "settings" },
+      { kind: "activity", machine: null, status: "all" },
     ] as const) {
       expect(parseRoute(hrefOf(route))).toEqual(route);
     }
@@ -152,6 +153,75 @@ describe("route", () => {
       "#machine-edge-7",
       "#/nowhere",
     ]) {
+      expect(parseRoute(hash)).toEqual({ kind: "overview" });
+    }
+  });
+});
+
+describe("the Activity page's address", () => {
+  test("holds no filter when it shows every run", () => {
+    expect(hrefOf({ kind: "activity", machine: null, status: "all" })).toBe(
+      "#/activity"
+    );
+    expect(parseRoute("#/activity")).toEqual({
+      kind: "activity",
+      machine: null,
+      status: "all",
+    });
+  });
+
+  test("holds each filter it shows, and reads back the same", () => {
+    expect(
+      hrefOf({ kind: "activity", machine: "edge-9", status: "failed" })
+    ).toBe("#/activity?machine=edge-9&status=failed");
+
+    for (const machine of [null, "edge-9", "edge 7 #2", "lab/edge-7&x=1"]) {
+      for (const status of ["all", "running", "failed", "ok"] as const) {
+        const route = { kind: "activity", machine, status } as const;
+
+        expect(parseRoute(hrefOf(route))).toEqual(route);
+      }
+    }
+  });
+
+  test("reads its filters in any order", () => {
+    expect(parseRoute("#/activity?status=running&machine=edge-9")).toEqual({
+      kind: "activity",
+      machine: "edge-9",
+      status: "running",
+    });
+  });
+
+  test("a status it does not know, or none, shows every status", () => {
+    for (const hash of [
+      "#/activity?status=paused",
+      "#/activity?status=",
+      "#/activity?status=FAILED",
+      "#/activity?",
+      "#/activity?state=failed",
+    ]) {
+      expect(parseRoute(hash)).toEqual({
+        kind: "activity",
+        machine: null,
+        status: "all",
+      });
+    }
+  });
+
+  test("an empty machine shows every machine, and a badly escaped one still opens the page", () => {
+    expect(parseRoute("#/activity?machine=&status=ok")).toEqual({
+      kind: "activity",
+      machine: null,
+      status: "ok",
+    });
+    expect(parseRoute("#/activity?machine=%E0%A4%A&status=ok")).toMatchObject({
+      kind: "activity",
+      status: "ok",
+    });
+  });
+
+  test("anything that only starts like it is another page", () => {
+    for (const hash of ["#/activity/edge-9", "#/activityx", "#/activities"]) {
       expect(parseRoute(hash)).toEqual({ kind: "overview" });
     }
   });

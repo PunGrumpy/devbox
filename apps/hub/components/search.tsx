@@ -6,7 +6,7 @@ import type { KeyboardEvent, PropsWithChildren } from "react";
 import { CloseIcon, ReturnIcon, SearchIcon } from "@/components/icons";
 import type { Machine } from "@/lib/machines";
 import { morph } from "@/lib/morph";
-import { hrefOf } from "@/lib/route";
+import type { Route } from "@/lib/route";
 import { search } from "@/lib/search";
 import type { Part } from "@/lib/search";
 
@@ -64,17 +64,17 @@ const useSearchKey = (onAsk: (event: globalThis.KeyboardEvent) => void) => {
 const usePalette = (
   machines: readonly Machine[],
   now: number,
-  onPick: (name: string) => void
+  onPick: (to: Route) => void
 ) => {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const found = search(machines, query, now);
   const active = Math.min(selected, Math.max(found.count - 1, 0));
 
-  const pick = (name: string) => {
+  const pick = (to: Route) => {
     setQuery("");
     setSelected(0);
-    onPick(name);
+    onPick(to);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -96,7 +96,7 @@ const usePalette = (
       }
     } else if (event.key === "Enter" && hit !== undefined) {
       event.preventDefault();
-      pick(hit.machine.name);
+      pick(hit.to);
     }
   };
 
@@ -166,19 +166,15 @@ const Results = ({
             {label}
           </p>
           <ul>
-            {hits.map(({ excerpt, index, machine, title }) => (
-              <li key={machine.name}>
+            {hits.map(({ excerpt, index, key: hit, title, to }) => (
+              <li key={hit}>
                 <a
                   aria-current={index === active ? "true" : undefined}
                   className="group rounded-panel aria-[current=true]:bg-hover flex items-start gap-3 px-3 py-2.5"
-                  href={hrefOf({
-                    kind: "machine",
-                    name: machine.name,
-                    tab: "overview",
-                  })}
+                  href={hit}
                   onClick={(event) => {
                     event.preventDefault();
-                    onPick(machine.name);
+                    onPick(to);
                   }}
                   onPointerMove={() => {
                     onSelect(index);
@@ -213,7 +209,7 @@ const Results = ({
 interface SearchProps {
   machines: readonly Machine[];
   now: number;
-  onJump: (name: string) => void;
+  onJump: (to: Route) => void;
 }
 
 export const Search = ({
@@ -278,9 +274,9 @@ export const Search = ({
     });
   };
 
-  const palette = usePalette(machines, now, (name) => {
+  const palette = usePalette(machines, now, (to) => {
     close(false);
-    onJump(name);
+    onJump(to);
   });
 
   useSearchKey((event) => {
@@ -323,7 +319,7 @@ export const Search = ({
         <kbd className="text-muted ml-auto font-sans text-xs">{shortcut}</kbd>
       </button>
       <dialog
-        aria-label="Search machines"
+        aria-label="Search machines and pages"
         className="search bg-surface text-ink rounded-search mx-auto mt-[12vh] w-[min(32rem,calc(100vw-2rem))] overflow-hidden font-sans"
         onCancel={(event) => {
           event.preventDefault();
@@ -343,7 +339,7 @@ export const Search = ({
           <div className="flex items-center gap-[0.8125rem] px-[1.0625rem]">
             <SearchIcon className="text-muted size-5.5 shrink-0" />
             <input
-              aria-label="Search machines"
+              aria-label="Search machines and pages"
               autoComplete="off"
               className="placeholder:text-muted caret-accent h-12 min-w-0 flex-1 bg-transparent text-[1.375rem] tracking-[-0.01em] outline-none"
               onChange={(event) => {
@@ -397,7 +393,7 @@ export const MenuSearch = ({
       <label className="edge -ml-3 flex h-11 w-[calc(100%+0.75rem)] cursor-text items-center gap-2.5 rounded-full pr-1 pl-2.5 [--fill:var(--paper)] focus-within:[--fill:var(--surface)]">
         <SearchIcon className="text-muted size-4 shrink-0" />
         <input
-          aria-label="Search machines"
+          aria-label="Search machines and pages"
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"

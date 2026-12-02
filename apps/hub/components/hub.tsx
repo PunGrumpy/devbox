@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { FleetActivity } from "@/components/activity";
 import { AddMachine } from "@/components/add-machine";
 import { HubLogo } from "@/components/icons";
 import { LoginGate } from "@/components/login";
@@ -114,12 +115,16 @@ const onSignOut = () => {
   void signOut();
 };
 
-const jump = (name: string) => {
-  router.navigate({ tab: "overview", kind: "machine", name });
+const jump = (to: Route) => {
+  router.navigate(to);
 };
 
 const crumbOf = (route: Route, viewing: string | null) => {
   switch (route.kind) {
+    case "activity": {
+      return { page: "Activity", section: "Machines", to: null };
+    }
+
     case "agents": {
       return { page: "For agents", section: "Hub", to: null };
     }
@@ -289,6 +294,10 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
           state={route.state}
         />
       );
+    }
+
+    if (route.kind === "activity") {
+      return <FleetActivity filter={route} machines={machines} now={now} />;
     }
 
     if (route.kind === "agents") {

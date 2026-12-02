@@ -263,6 +263,12 @@ export const MachinesIcon = (props: IconProps) => (
   </Glyph>
 );
 
+export const ActivityIcon = (props: IconProps) => (
+  <Glyph strokeLinecap="round" strokeLinejoin="round" {...props}>
+    <path d="M3 12h4l3-7 4 14 3-7h4" />
+  </Glyph>
+);
+
 export const AgentsIcon = (props: IconProps) => (
   <Glyph {...props}>
     <path d="m8 9-4 3 4 3M16 9l4 3-4 3" />

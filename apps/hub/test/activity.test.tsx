@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Activity } from "@/components/activity";
+import { SeverityMark } from "@/components/mark";
 import { runTitle, runWhen } from "@/lib/activity";
 import type { Run } from "@/lib/machines";
 
@@ -21,6 +22,9 @@ const run = (fields: Partial<Run> = {}) =>
 
 const render = (runs: readonly Run[]) =>
   renderToStaticMarkup(<Activity name="edge-7" now={NOW} runs={runs} />);
+
+const STATUS_MARK =
+  /(?<mark><(?:span|svg)[^>]*aria-hidden="true"[^>]*>(?:<path[^>]*><\/path>)?<\/(?:span|svg)>)(?<word>[^<]*)<\/span>/u;
 
 describe("a run in words", () => {
   test("says what the hub asked for", () => {
@@ -80,6 +84,27 @@ describe("Activity", () => {
     expect(html).not.toContain("Done</span>");
     expect(html).not.toContain("Failed</span>");
     expect(html).toContain("bg-rule");
+  });
+
+  test("a failed run wears the urgent mark, and running and done each wear a mark of their own, hidden from assistive tech beside the word", () => {
+    const marks = ["failed", "running", "ok"].map((status) => {
+      const { mark = "", word = "" } =
+        STATUS_MARK.exec(render([run({ status })]))?.groups ?? {};
+
+      return { mark, word };
+    });
+
+    expect(marks.map(({ word }) => word)).toEqual([
+      "Failed",
+      "Running",
+      "Done",
+    ]);
+    expect(marks[0]?.mark).toBe(
+      renderToStaticMarkup(<SeverityMark severity="urgent" />)
+    );
+    expect(new Set(marks.map(({ mark }) => mark)).size).toBe(3);
+    expect(marks[2]?.mark).toStartWith("<svg");
+    expect(marks[1]?.mark).toContain("border-t-transparent");
   });
 
   test("the last lines a run printed fold away under a summary", () => {

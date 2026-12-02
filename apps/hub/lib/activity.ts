@@ -1,4 +1,4 @@
-import { ago } from "@/lib/machines";
+import { ago, span } from "@/lib/machines";
 import type { Machine, Run } from "@/lib/machines";
 
 /** The run the machine started last, as ids sort by when a run started, or undefined when it reports none. */
@@ -35,3 +35,314 @@ export const runWhen = (run: Run, now: number) => {
 
   return started;
 };
+
+/**
+ * The most of its newest runs a spoke reports, as `SHOWN_RUNS` in the CLI's
+ * `apps/cli/src/spoke/runs.ts` sets it. A report carries fewer when they would not fit.
+ */
+export const SHOWN_RUNS = 5;
+
+/** A run with the name of the machine it ran on. */
+export interface FleetRun {
+  readonly machine: string;
+  readonly run: Run;
+}
+
+const startOf = ({ run }: FleetRun) => {
+  const at = Date.parse(run.startedAt);
+
+  return Number.isNaN(at) ? Number.NEGATIVE_INFINITY : at;
+};
+
+const collator = new Intl.Collator("en", { numeric: true });
+
+/** The part of a snapshot that holds the fleet's runs. */
+export interface Fleet {
+  readonly machines: readonly Machine[];
+}
+
+/**
+ * Every run the machines in a snapshot report, each with its machine, newest first by when it
+ * started. Runs that started at the same moment go by id, newest first, then by machine name, and
+ * a run whose start does not read as a time goes last. A machine that reports no runs adds none.
+ */
+export const fleetRuns = ({ machines }: Fleet) =>
+  machines
+    .flatMap(({ name, runs }) =>
+      (runs ?? []).map((run) => ({ machine: name, run }) satisfies FleetRun)
+    )
+    .toSorted(
+      (a, b) =>
+        startOf(b) - startOf(a) ||
+        b.run.id.localeCompare(a.run.id) ||
+        collator.compare(a.machine, b.machine)
+    );
+
+/** The statuses the Activity page filters by, in the order it offers them. */
+export const RUN_FILTERS = ["all", "running", "failed", "ok"] as const;
+
+export type RunFilter = (typeof RUN_FILTERS)[number];
+
+/** Which runs the Activity page shows: one machine's or every machine's, of one status or all. */
+export interface ActivityFilter {
+  readonly machine: string | null;
+  readonly status: RunFilter;
+}
+
+const matches = (status: RunFilter, { run }: FleetRun) =>
+  status === "all" || run.status === status;
+
+/**
+ * What the Activity page shows for `filter`: the runs that match, how many runs of the chosen
+ * machines each status holds, and the chosen machines that report no runs. A machine the snapshot
+ * does not know chooses every machine, and comes back as `unknown`.
+ */
+export const fleetActivity = (
+  snapshot: Fleet,
+  { machine, status }: ActivityFilter
+) => {
+  const chosen = snapshot.machines.find(({ name }) => name === machine);
+  const machines = chosen === undefined ? snapshot.machines : [chosen];
+  const runs = fleetRuns({ machines });
+
+  const count = (each: RunFilter) =>
+    runs.filter((run) => matches(each, run)).length;
+
+  return {
+    counts: {
+      all: count("all"),
+      failed: count("failed"),
+      ok: count("ok"),
+      running: count("running"),
+    } satisfies Record<RunFilter, number>,
+    machine: chosen?.name ?? null,
+    runs: runs.filter((run) => matches(status, run)),
+    silent: machines.filter(({ runs: reported }) => reported === null),
+    unknown: chosen === undefined ? machine : null,
+  };
+};
+
+const names = new Intl.ListFormat("en", { type: "conjunction" });
+
+const REASONS = ["offline", "noSpoke", "oldSpoke"] as const;
+
+type Reason = (typeof REASONS)[number];
+
+const SILENCE = {
+  noSpoke: (list: string, one: boolean) =>
+    `The hub has heard from no devbox spoke on ${list}, so it has none of ${one ? "its" : "their"} runs.`,
+  offline: (list: string, one: boolean) =>
+    `${list} ${one ? "is" : "are"} offline, and the hub has no runs for ${one ? "a machine" : "machines"} it cannot reach.`,
+  oldSpoke: (list: string, one: boolean) =>
+    `${list} ${one ? "runs" : "run"} an older devbox that reports no runs.`,
+} satisfies Record<Reason, (list: string, one: boolean) => string>;
+
+const silenceOf = ({ runs, spoke, state, vitals }: Machine) => {
+  if (runs !== null) {
+    return null;
+  }
+
+  if (state === "offline") {
+    return "offline" satisfies Reason;
+  }
+
+  return spoke === null && vitals === null
+    ? ("noSpoke" satisfies Reason)
+    : ("oldSpoke" satisfies Reason);
+};
+
+/**
+ * Why a machine shows no runs, in one sentence, or null when it reports them. Vitals come only
+ * from a spoke, so a machine with vitals had a spoke answer even when the hub has no key to say
+ * whether that spoke trusts it.
+ */
+export const whyNoRuns = (machine: Machine) => {
+  const reason = silenceOf(machine);
+
+  return reason === null ? null : SILENCE[reason](machine.name, true);
+};
+
+/** One line that names the machines that report no runs, such as `No runs from edge-3 and mac-3`. */
+export const noRunsFrom = (machines: readonly Machine[]) =>
+  `No runs from ${names.format(machines.map(({ name }) => name))}`;
+
+/** Why each machine that reports no runs has none, one sentence to a reason, as `whyNoRuns` says it. */
+export const silentSentences = (machines: readonly Machine[]) =>
+  REASONS.flatMap((reason) => {
+    const named = machines.flatMap((machine) =>
+      silenceOf(machine) === reason ? [machine.name] : []
+    );
+
+    return named.length === 0
+      ? []
+      : [SILENCE[reason](names.format(named), named.length === 1)];
+  });
+
+const dayKey = (at: Date) =>
+  `${at.getFullYear()}-${at.getMonth() + 1}-${at.getDate()}`;
+
+const SHORT_DAY = new Intl.DateTimeFormat("en", {
+  day: "numeric",
+  month: "short",
+});
+
+const LONG_DAY = new Intl.DateTimeFormat("en", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+const dayLabel = (at: Date, now: number) => {
+  const today = new Date(now);
+
+  const yesterday = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() - 1
+  );
+
+  if (dayKey(at) === dayKey(today)) {
+    return "Today";
+  }
+
+  if (dayKey(at) === dayKey(yesterday)) {
+    return "Yesterday";
+  }
+
+  return (
+    at.getFullYear() === today.getFullYear() ? SHORT_DAY : LONG_DAY
+  ).format(at);
+};
+
+/** A day of runs: a key that stays the same as the day's label moves from Today to Yesterday. */
+export interface RunDay {
+  readonly key: string;
+  readonly label: string;
+  readonly runs: FleetRun[];
+}
+
+/**
+ * Runs, newest first, cut into the days they started on in the person's own time zone: Today,
+ * Yesterday, then a date. A start after `now`, from a machine whose clock runs ahead, counts as
+ * now. A run whose start does not read as a time sits under When unknown.
+ */
+export const runDays = (runs: readonly FleetRun[], now: number) => {
+  const days: RunDay[] = [];
+
+  for (const each of runs) {
+    const at = new Date(Math.min(Date.parse(each.run.startedAt), now));
+    const known = !Number.isNaN(at.getTime());
+    const key = known ? dayKey(at) : "unknown";
+    const last = days.at(-1);
+
+    if (last?.key === key) {
+      last.runs.push(each);
+    } else {
+      days.push({
+        key,
+        label: known ? dayLabel(at, now) : "When unknown",
+        runs: [each],
+      });
+    }
+  }
+
+  return days;
+};
+
+const SECONDS_IN = { hour: 3600, minute: 60 };
+
+const took = (seconds: number) => {
+  if (seconds < SECONDS_IN.minute) {
+    return `${seconds}s`;
+  }
+
+  if (seconds < SECONDS_IN.hour) {
+    const rest = seconds % SECONDS_IN.minute;
+    const minutes = `${Math.floor(seconds / SECONDS_IN.minute)}m`;
+
+    return rest === 0 ? minutes : `${minutes} ${rest}s`;
+  }
+
+  const rest = Math.floor((seconds % SECONDS_IN.hour) / SECONDS_IN.minute);
+  const hours = `${Math.floor(seconds / SECONDS_IN.hour)}h`;
+
+  return rest === 0 ? hours : `${hours} ${rest}m`;
+};
+
+/**
+ * How long a run took, such as `took 1m 48s`, or how long one still going has run. Null when the
+ * run says nothing that backs a length: no end, an end before its start, or a start after `now`.
+ */
+export const runLength = (run: Run, now: number) => {
+  const started = Date.parse(run.startedAt);
+
+  if (run.endedAt === null) {
+    if (run.status === "failed") {
+      return "ended without saying how";
+    }
+
+    return run.status === "running" && started <= now
+      ? `running for ${span(now - started)}`
+      : null;
+  }
+
+  const seconds = Math.round((Date.parse(run.endedAt) - started) / 1000);
+
+  return seconds >= 0 ? `took ${took(seconds)}` : null;
+};
+
+const EXACT = new Intl.DateTimeFormat("en", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+/** When a run started, to the minute, in the person's own time zone, such as `Dec 2, 2026, 10:20 AM`. */
+export const exactTime = (iso: string) => {
+  const at = new Date(iso);
+
+  return Number.isNaN(at.getTime()) ? iso : EXACT.format(at);
+};
+
+/** The key that names one run of one machine, as the open log tails keep it. */
+export const runKey = (machine: string, { id }: Run) => `${machine}\n${id}`;
+
+/**
+ * Which runs' log tails are open, kept outside any page so a tail stays open as new data arrives,
+ * as a filter hides and shows its run, and between the Activity page and a machine's tab.
+ */
+export const createOpenTails = () => {
+  let open: ReadonlySet<string> = new Set();
+  const listeners = new Set<() => void>();
+
+  return {
+    getOpen: () => open,
+    setOpen: (key: string, shown: boolean) => {
+      if (open.has(key) === shown) {
+        return;
+      }
+
+      const next = new Set(open);
+
+      if (shown) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+
+      open = next;
+
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+};
+
+export const openTails = createOpenTails();

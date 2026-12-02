@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { FleetActivity } from "@/components/activity";
 import { MachineTop, MachineView } from "@/components/machine-view";
 import { attention } from "@/lib/attention";
 import { latencyBands } from "@/lib/latency";
@@ -396,10 +397,46 @@ describe("a machine's tabs", () => {
     expect(textOf(html)).toContain("Activity, the last run failed");
   });
 
-  test("Activity says what it cannot show for a machine with no runs to report", () => {
-    expect(
-      textOf(view(machine({ runs: null, spoke: null }), "activity"))
-    ).toContain("edge-7&#x27;s runs show here once it runs the devbox spoke.");
+  test("Activity says why a machine shows no runs, in the same words as the fleet's Activity page", () => {
+    const vitals = {
+      disk: { total: 100, used: 40 },
+      load: 0.2,
+      memory: { total: 100, used: 30 },
+    };
+
+    const silent = [
+      [
+        machine({
+          runs: null,
+          spoke: null,
+          state: "offline",
+          t3: null,
+          tailscale: tailscale("2026-12-01T10:00:00Z"),
+        }),
+        "edge-7 is offline, and the hub has no runs for a machine it cannot reach.",
+      ],
+      [
+        machine({ runs: null, spoke: null, state: "online", t3: null }),
+        "The hub has heard from no devbox spoke on edge-7, so it has none of its runs.",
+      ],
+      [
+        machine({ runs: null, spoke: null, vitals }),
+        "edge-7 runs an older devbox that reports no runs.",
+      ],
+    ] as const;
+
+    for (const [m, sentence] of silent) {
+      const fleet = renderToStaticMarkup(
+        <FleetActivity
+          filter={{ machine: m.name, status: "all" }}
+          machines={[m]}
+          now={NOW}
+        />
+      );
+
+      expect(textOf(view(m, "activity"))).toContain(sentence);
+      expect(textOf(fleet)).toContain(sentence);
+    }
   });
 });
 
