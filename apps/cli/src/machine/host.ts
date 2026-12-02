@@ -97,6 +97,8 @@ export class Host extends Context.Service<
     readonly hostname: string;
     readonly user: string;
     readonly uid: number;
+    /** This process's id. */
+    readonly pid: number;
     readonly etc: string;
     readonly path: string;
     readonly self: readonly string[];
@@ -135,6 +137,7 @@ export class Host extends Context.Service<
       Bun.spawnSync(["id", "-un"]).stdout.toString().trim() ||
       userInfo().username,
     uid: process.getuid?.() ?? userInfo().uid,
+    pid: process.pid,
     etc: "/etc",
     path: process.env.PATH ?? "",
     self: Bun.main.endsWith(".ts")

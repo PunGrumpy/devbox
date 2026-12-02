@@ -3,6 +3,7 @@ import { Effect, Option } from "effect";
 import { currentAgents, presentAgents } from "../machine/agents.ts";
 import { appsBefore, readSavedApps } from "../machine/apps.ts";
 import { lastSetUp } from "../machine/config.ts";
+import { isSettingUp } from "../machine/setting-up.ts";
 import { currentTools, toolsOnDisk } from "../machine/tools.ts";
 import type { Chosen, Installed } from "./vitals.ts";
 
@@ -28,6 +29,10 @@ export const chosenHere = (home: string) =>
       tools: yield* currentTools(data),
     } satisfies Chosen;
   });
+
+/** Whether a process is setting this machine up, by the note it keeps under `<data>`. */
+export const settingUpHere = (home: string) =>
+  Effect.flatMap(lastSetUp(home), (setUp) => isSettingUp(dataOf(home, setUp)));
 
 /**
  * The agents and tools this machine has, by the rules `devbox up` uses: an agent whose binary is in

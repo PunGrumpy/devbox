@@ -21,7 +21,7 @@ import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
 import { choicesOf, withChoices } from "./apply.ts";
 import { appsOf, probeApps } from "./apps.ts";
-import { chosenHere, installedHere } from "./chosen.ts";
+import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { dial, writeSecret } from "./dial.ts";
 import { reportHere } from "./report.ts";
 import { rexHere } from "./rex.ts";
@@ -83,6 +83,7 @@ type ReplyBody =
       readonly chosen: Chosen;
       readonly installed: Installed;
       readonly runs: readonly Run[];
+      readonly settingUp: boolean;
     };
 
 interface Reply {
@@ -369,7 +370,7 @@ export const spoke = Command.make(
               return refuse(405, "use GET");
             }
 
-            const [vitals, rex, probed, chosen, installed, runs] =
+            const [vitals, rex, probed, chosen, installed, runs, settingUp] =
               yield* Effect.all(
                 [
                   computer.vitals(home),
@@ -378,8 +379,9 @@ export const spoke = Command.make(
                   chosenHere(home),
                   installedHere(home),
                   runsHere(home),
+                  settingUpHere(home),
                 ],
-                { concurrency: 6 }
+                { concurrency: 7 }
               );
 
             const apps = appsOf(probed, rex);
@@ -393,6 +395,7 @@ export const spoke = Command.make(
               chosen,
               installed,
               runs,
+              settingUp,
             });
           }
 

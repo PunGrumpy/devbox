@@ -81,6 +81,8 @@ export interface Machine {
   readonly installed: Installed | null;
   /** The runs of `devbox up` a hub asked the machine for, newest first, or null when its spoke did not say. */
   readonly runs: readonly Run[] | null;
+  /** Whether the machine is setting itself up after T3 Code started, false when its spoke did not say. */
+  readonly settingUp: boolean;
 }
 
 export interface Snapshot {
@@ -264,6 +266,7 @@ export const merge = (
         | "chosen"
         | "installed"
         | "runs"
+        | "settingUp"
       >
     ]: Machine[K];
   } & {
@@ -342,6 +345,7 @@ export const merge = (
           chosen: d.spoke?.chosen ?? null,
           installed: d.spoke?.installed ?? null,
           runs: d.spoke?.runs ?? null,
+          settingUp: d.spoke?.settingUp ?? false,
         }) satisfies Machine
     )
     .toSorted(

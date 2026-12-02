@@ -35,6 +35,7 @@ const sampleAt = (minute: number, state: MachineState) =>
         apps: [],
         chosen: null,
         installed: null,
+        settingUp: false,
         runs: null,
         state,
       },

@@ -139,6 +139,7 @@ const machineSchema = z.object({
     .nullable()
     .catch(null)
     .transform((runs) => runs?.filter((run) => run !== null) ?? null),
+  settingUp: z.boolean().optional().catch(undefined),
   spoke: z.enum(["trusted", "untrusted"]).nullable().default(null),
   state: z.enum(["t3", "online", "offline"]),
   t3: t3Schema.nullable(),

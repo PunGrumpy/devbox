@@ -340,6 +340,8 @@ const LACKS = machine({
 const LACKS_SENTENCE =
   "edge-7 chose herdr and Node.js but does not have them. Orca is installed but not running.";
 
+const MARK = /, not (?:installed|running)/u;
+
 const submitOf = (html: string) =>
   /<button(?<attrs>[^>]*)type="submit">(?<label>[^<]*)<\/button>/u.exec(html)
     ?.groups;
@@ -380,9 +382,23 @@ describe("the Setup section when a machine does not have what it chose", () => {
   test("says nothing about it while the machine's newest run still goes", () => {
     const html = render({ ...LACKS, runs: [OURS, EARLIER] });
 
-    expect(textOf(html)).not.toContain("chosen, not");
+    expect(textOf(html)).not.toMatch(MARK);
     expect(textOf(html)).not.toContain("does not have");
     expect(textOf(html)).not.toContain("Still installed");
+    expect(submitOf(html)?.label).toBe("Apply");
+    expect(submitOf(html)?.attrs).toContain('disabled=""');
+  });
+
+  test("says nothing about it while the machine still sets itself up after its run ended, and says so", () => {
+    const html = render({
+      ...LACKS,
+      runs: [done(OURS), EARLIER],
+      settingUp: true,
+    });
+
+    expect(textOf(html)).not.toMatch(MARK);
+    expect(textOf(html)).not.toContain("does not have");
+    expect(textOf(html)).toContain("edge-7 is still setting itself up.");
     expect(submitOf(html)?.label).toBe("Apply");
     expect(submitOf(html)?.attrs).toContain('disabled=""');
   });
@@ -419,7 +435,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
   test("a machine whose spoke does not say what is installed shows no drift", () => {
     const html = render({ ...LACKS, installed: null });
 
-    expect(textOf(html)).not.toContain("chosen, not");
+    expect(textOf(html)).not.toMatch(MARK);
     expect(textOf(html)).not.toContain("does not have");
     expect(submitOf(html)?.label).toBe("Apply");
     expect(submitOf(html)?.attrs).toContain('disabled=""');
@@ -430,7 +446,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
       machine({ installed: { agents: ["claude", "codex"], tools: ["go"] } })
     );
 
-    expect(textOf(html)).not.toContain("chosen, not");
+    expect(textOf(html)).not.toMatch(MARK);
     expect(textOf(html)).not.toContain("Still installed");
     expect(submitOf(html)?.label).toBe("Apply");
     expect(submitOf(html)?.attrs).toContain('disabled=""');

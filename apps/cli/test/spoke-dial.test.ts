@@ -304,6 +304,7 @@ describe("devbox spoke --hub-url", () => {
         },
         installed: { agents: [], tools: [] },
         runs: [],
+        settingUp: false,
         t3: {
           environmentId: "env-edge-7",
           label: "edge-7",

@@ -416,6 +416,7 @@ describe("the machines the page reads", () => {
           apps: [],
           chosen: null,
           installed: null,
+          settingUp: false,
           runs: null,
           tunnel: null,
         },
@@ -482,6 +483,22 @@ describe("the machines the page reads", () => {
     );
 
     expect(snapshot.machines[0]?.apps).toEqual(apps);
+  });
+
+  test("show a machine as setting itself up when its report says, and not from an older spoke", () => {
+    const snapshot = served(
+      memoryKv(),
+      [
+        reported("edge-7", NOW, { ...reportOf("edge-7"), settingUp: true }),
+        reported("edge-8"),
+      ],
+      NOW
+    );
+
+    expect(snapshot.machines.map((m) => [m.name, m.settingUp])).toEqual([
+      ["edge-7", true],
+      ["edge-8", false],
+    ]);
   });
 
   test("show a machine's runs when its report has them, and null from an older spoke", () => {

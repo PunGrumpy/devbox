@@ -55,6 +55,7 @@ import {
 } from "./plan.ts";
 import type { Context, Facts } from "./plan.ts";
 import { answering } from "./serve.ts";
+import { whileSettingUp } from "./setting-up.ts";
 import { gitEntries, processEnv, settingsFor, systemctl } from "./settings.ts";
 import { ensureMise, installAddedTools, postStart } from "./setup.ts";
 import {
@@ -1030,7 +1031,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     const started = changes.some(Change.$is("Start"));
 
     if (T3Runner.$is("T3Service")(facts.runner) && started && config.setup) {
-      yield* postStart(config, home);
+      yield* whileSettingUp(config.data, postStart(config, home));
     }
 
     const toolChanges = yield* installAddedTools(

@@ -16,6 +16,7 @@ import {
   instructionsLink,
 } from "./instructions.ts";
 import { t3SettingsPath } from "./plan.ts";
+import { setUpElsewhere, whileSettingUp } from "./setting-up.ts";
 import { processEnv, settingsFor } from "./settings.ts";
 import { setupShell } from "./shell.ts";
 import {
@@ -133,7 +134,8 @@ const inWords = (words: readonly string[]) =>
 
 /**
  * The chosen tools with mise, and starship, which the shell's prompt needs. gh joins when the
- * machine has none. Whether mise installed them.
+ * machine has none. While another process sets the machine up, it leaves the tools to that one, so
+ * two `mise use --global` never run at once, and says so. Whether mise installed them.
  */
 export const installTools = (
   data: string,
@@ -144,6 +146,15 @@ export const installTools = (
     const host = yield* Host;
     const out = yield* Output;
     const { mise } = pathsOf(data);
+    const busy = yield* setUpElsewhere(data);
+
+    if (Option.isSome(busy)) {
+      yield* out.note(
+        `skipped installing tools: process ${busy.value} is still setting this machine up and installs them. If one is still missing once it is done, run devbox up again`
+      );
+
+      return false;
+    }
 
     if (!(yield* ensureMise(data, env))) {
       yield* out.warn("tools: cannot download mise");
@@ -198,10 +209,13 @@ export const installAddedTools = (
       return 0;
     }
 
-    const ready = yield* installTools(
+    const ready = yield* whileSettingUp(
       config.data,
-      processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-      chosen
+      installTools(
+        config.data,
+        processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+        chosen
+      )
     );
 
     return ready ? 1 : 0;

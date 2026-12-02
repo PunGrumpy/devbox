@@ -305,6 +305,7 @@ const withApps = (fields: {
   installed?: unknown;
   rex?: unknown;
   runs?: unknown;
+  settingUp?: unknown;
 }) =>
   snapshotSchema.parse({
     generatedAt: "2026-12-02T02:49:48Z",
@@ -479,6 +480,13 @@ describe("snapshotSchema", () => {
       ["board", true],
       ["herdr", true],
     ]);
+  });
+
+  test("reads a machine as setting itself up only when its hub says so", () => {
+    expect(withApps({ settingUp: true })?.settingUp).toBe(true);
+    expect(withApps({ settingUp: false })?.settingUp).toBe(false);
+    expect(withApps({})?.settingUp).toBeUndefined();
+    expect(withApps({ settingUp: "yes" })?.settingUp).toBeUndefined();
   });
 
   test("reads a choice it cannot parse as unknown, not as nothing chosen", () => {

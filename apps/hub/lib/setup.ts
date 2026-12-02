@@ -196,6 +196,14 @@ export const setupReducer: (
   }
 };
 
+const stillSettingUp = (machine: Machine) =>
+  isSettingUp(machine)
+    ? {
+        ok: true,
+        text: `${machine.name} is still setting itself up. What it chose may still be on its way, so nothing is marked missing until it is done.`,
+      }
+    : null;
+
 /** The line under Apply: what is being sent, how the machine's run of it goes, or the hub's answer. */
 export const setupStatus = (
   machine: Machine,
@@ -217,7 +225,10 @@ export const setupStatus = (
       };
     }
 
-    case "idle":
+    case "idle": {
+      return message ?? stillSettingUp(machine);
+    }
+
     case "sent": {
       return message;
     }

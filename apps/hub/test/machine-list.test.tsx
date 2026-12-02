@@ -100,7 +100,7 @@ describe("the machine list", () => {
     ).toContain("3 missing, missing 3 it chose");
   });
 
-  test("shows nothing for what is left over, for an older spoke, or while a run goes", () => {
+  test("shows nothing for what is left over, for an older spoke, while a run goes, or while the machine still sets itself up", () => {
     const text = table([
       machine("edge-7", {
         apps: [{ id: "herdr", running: false, version: null }],
@@ -110,6 +110,11 @@ describe("the machine list", () => {
       machine("edge-9", {
         installed: { agents: [], tools: [] },
         runs: [running],
+      }),
+      machine("edge-10", {
+        installed: { agents: [], tools: [] },
+        runs: [{ ...running, endedAt: "2026-12-02T10:21:00Z", status: "ok" }],
+        settingUp: true,
       }),
     ]);
 

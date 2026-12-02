@@ -143,6 +143,8 @@ export interface FakeMachine {
   /** Another program answers on Board's port, so `vb serve` exits as soon as it starts. */
   boardPortHeld: boolean;
   respond: (argv: readonly string[]) => Ran | undefined;
+  /** The id of the process under test. A test lists it in `processes` to model it as running. */
+  pid: number;
   nextPid: number;
   /** Every command started detached, in order, with what it adds to its environment, where it logs and where it records its exit. */
   detached: {
@@ -986,6 +988,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     orcaStays: true,
     boardPortHeld: false,
     respond: constUndefined,
+    pid: 3999,
     nextPid: 4000,
     detached: [],
     ...overrides,
@@ -1032,6 +1035,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     hostname: "box-1.example.internal",
     user: "agent",
     uid: 1000,
+    pid: machine.pid,
     path: "/usr/bin:/bin",
     self: SELF,
     systemd: machine.systemd,

@@ -318,6 +318,7 @@ const sample = (
       apps: [],
       chosen: null,
       installed: null,
+      settingUp: false,
       runs: null,
     })),
   }) satisfies Snapshot;

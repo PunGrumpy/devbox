@@ -166,6 +166,11 @@ export const SpokeFields = Schema.Struct({
   installed: Schema.optional(Installed),
   /** The newest runs first. Absent from a spoke too old to record them. */
   runs: Schema.optional(Schema.Array(Run)),
+  /**
+   * Whether a process is setting the machine up after T3 Code started, such as installing the
+   * tools, so what it lacks may be on its way. Absent from a spoke too old to say.
+   */
+  settingUp: Schema.optional(Schema.Boolean),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

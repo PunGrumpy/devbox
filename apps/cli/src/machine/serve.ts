@@ -9,6 +9,7 @@ import type { ServeConfig } from "./config.ts";
 import { Host } from "./host.ts";
 import { browserSandboxEnv } from "./plan.ts";
 import { freePort, proxy } from "./proxy.ts";
+import { claimSetup, releaseSetup } from "./setting-up.ts";
 import { processEnv, settingsFor } from "./settings.ts";
 import { postStart } from "./setup.ts";
 
@@ -86,12 +87,14 @@ export const serve = Command.make("serve", serveFlags, (flags) =>
     yield* out.log(`t3: browser sandbox ${sandbox ? "on" : "off"}`);
 
     if (config.setup) {
+      yield* claimSetup(config.data);
       yield* answering(bind, t3Port, 600).pipe(
         Effect.flatMap((up) =>
           up
             ? postStart(config, home)
             : out.warn("setup: T3 never answered, skipped")
         ),
+        Effect.ensuring(releaseSetup(config.data)),
         Effect.forkScoped
       );
     }

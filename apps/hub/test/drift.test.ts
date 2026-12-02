@@ -194,6 +194,13 @@ describe("missingCount", () => {
     ).toBe(2);
   });
 
+  test("is 0 while the machine says it still sets itself up after its run ended, and counts again once it is done", () => {
+    const ended = [run("20261202T102000000Z-new000", "ok")];
+
+    expect(missingCount({ ...lacking(ended), settingUp: true })).toBe(0);
+    expect(missingCount({ ...lacking(ended), settingUp: false })).toBe(2);
+  });
+
   test("is 0 for a machine whose spoke is too old to say, and for one with only extra", () => {
     expect(missingCount(machine({ ...NONE, tools: ["go"] }, null))).toBe(0);
     expect(missingCount(machine(NONE, { agents: ["codex"], tools: [] }))).toBe(
