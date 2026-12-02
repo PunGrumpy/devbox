@@ -21,6 +21,7 @@ import {
   settingsFor,
 } from "./settings.ts";
 import type { Setting } from "./settings.ts";
+import { rememberedTools, toolsJson } from "./tools.ts";
 import { cloudflaredPath, TUNNEL_UNIT } from "./tunnel.ts";
 
 export const UNIT = "devbox.service";
@@ -547,6 +548,10 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
   if (rememberedApps(config.apps)) {
     write(pathsOf(config.data).apps, appsJson(config.apps.ids), false);
+  }
+
+  if (rememberedTools(config.tools)) {
+    write(pathsOf(config.data).tools, toolsJson(config.tools.ids), false);
   }
 
   const t3Settings = t3SettingsPath(config.baseDir);

@@ -113,6 +113,8 @@ export interface FakeMachine {
   stdin: Map<string, string>;
   /** Agent and app binaries whose installer exits non-zero. */
   brokenInstallers: Set<string>;
+  /** What `mise use --global` has added, such as `node@lts`. `mise` itself is there once a test writes `<data>/.local/bin/mise`. */
+  mise: Set<string>;
   /** Orca's published sums do not match its tarball. */
   orcaTampered: boolean;
   respond: (argv: readonly string[]) => Ran | undefined;
@@ -709,6 +711,16 @@ const agentBrowser: Tool = (m, args, __, env) => {
   }
 };
 
+const mise: Tool = (m, args) => {
+  if (args.slice(0, 3).join(" ") === "use --global --yes") {
+    for (const spec of args.slice(3)) {
+      m.mise.add(spec);
+    }
+
+    return ok();
+  }
+};
+
 const npx: Tool = (_, args) =>
   args[1] === "skills" && args[2] === "add" ? ok() : undefined;
 
@@ -716,6 +728,7 @@ const TOOLS = new Map<string, Tool>([
   ["herdr", herdrTool],
   ["agent-browser", agentBrowser],
   ["npx", npx],
+  ["mise", mise],
   ["tar", tar],
   ["orca-ide", orcaIde],
   ["true", () => ok()],
@@ -809,6 +822,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     runs: [],
     stdin: new Map(),
     brokenInstallers: new Set(),
+    mise: new Set(),
     orcaTampered: false,
     respond: constUndefined,
     nextPid: 4000,

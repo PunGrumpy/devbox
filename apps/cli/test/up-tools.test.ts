@@ -1,0 +1,242 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { Effect, Option, Schema } from "effect";
+
+import { serveConfig } from "../src/machine/config.ts";
+import { postStart } from "../src/machine/setup.ts";
+import { TOOLS } from "../src/machine/tool-list.ts";
+import { absolutePath } from "../src/migrate/paths.ts";
+import { makeMachine } from "./support/host.ts";
+import type { FakeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
+import { devbox, runWith } from "./support/run.ts";
+
+const TOOL_LIST = TOOLS.map((tool) => tool.id).join(", ");
+
+const ToolsFile = Schema.Struct({ tools: Schema.Array(Schema.String) });
+
+const MachineRecord = Schema.Struct({ up: Schema.Array(Schema.String) });
+
+const withMise = (overrides: Partial<FakeMachine> = {}) => {
+  const m = makeMachine({ userBus: true, ...overrides });
+  mkdirSync(path.join(m.home, ".local/bin"), { recursive: true });
+  writeFileSync(path.join(m.home, ".local/bin/mise"), "");
+
+  return m;
+};
+
+const up = async (
+  m: FakeMachine,
+  args: readonly string[],
+  pick?: readonly (readonly string[])[]
+) =>
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", "--agents", "none", ...args],
+    { machine: m, pick }
+  );
+
+const toolsFile = (m: FakeMachine) =>
+  path.join(m.home, ".config/devbox/tools.json");
+
+const savedTools = (m: FakeMachine) =>
+  readJson(ToolsFile, readFileSync(toolsFile(m), "utf-8")).tools;
+
+const saveTools = (m: FakeMachine, tools: readonly string[]) => {
+  mkdirSync(path.dirname(toolsFile(m)), { recursive: true });
+  writeFileSync(toolsFile(m), JSON.stringify({ tools }));
+};
+
+const recordedUp = (m: FakeMachine) =>
+  readJson(
+    MachineRecord,
+    readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8")
+  ).up;
+
+const miseUses = (m: FakeMachine, from = 0) =>
+  m.calls
+    .slice(from)
+    .filter((argv) => argv[0]?.endsWith("/mise") === true && argv[1] === "use");
+
+describe("devbox up --tools", () => {
+  test("with no flag and nothing saved it installs Go and Rust, saves nothing and asks nothing, even on a terminal", async () => {
+    const m = withMise();
+    const r = await up(m, [], []);
+    expect(r.code).toBe(0);
+    expect(r.asked).toEqual([]);
+    expect([...m.mise].toSorted()).toEqual([
+      "gh@latest",
+      "go@latest",
+      "rust@latest",
+      "starship@latest",
+    ]);
+    expect(existsSync(toolsFile(m))).toBe(false);
+    expect(r.err).toContain("go, rust (default)");
+    expect(r.err).toContain("tools: Go, Rust, starship and gh ready");
+  });
+
+  test("a list installs those tools with starship and saves them, and the recorded flags leave --tools out", async () => {
+    const m = withMise({ binaries: new Set(["npm", "gh"]) });
+    const r = await up(m, ["--tools", "uv,node"]);
+    expect(r.code).toBe(0);
+    expect([...m.mise].toSorted()).toEqual([
+      "node@lts",
+      "starship@latest",
+      "uv@latest",
+    ]);
+    expect(r.err).toContain("node, uv (flag)");
+    expect(r.err).toContain("tools: Node.js, uv and starship ready");
+    expect(savedTools(m)).toEqual(["node", "uv"]);
+    expect(recordedUp(m).some((arg) => arg.startsWith("--tools"))).toBe(false);
+  });
+
+  test("none still installs starship, which the shell's prompt needs", async () => {
+    const m = withMise({ binaries: new Set(["npm", "gh"]) });
+    const r = await up(m, ["--tools", "none"]);
+    expect(r.code).toBe(0);
+    expect([...m.mise]).toEqual(["starship@latest"]);
+    expect(r.err).toContain("tools: starship ready");
+    expect(savedTools(m)).toEqual([]);
+  });
+
+  test("a later run reads the saved tools and changes nothing", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "python"]);
+    const before = m.calls.length;
+    const again = await up(m, []);
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("python (saved)");
+    expect(again.err).toContain("No changes.");
+    expect(miseUses(m, before)).toEqual([]);
+  });
+
+  test("serve's setup installs the saved tools, and the defaults when none are saved", async () => {
+    const saved = withMise();
+    const fresh = withMise();
+    saveTools(saved, ["python"]);
+
+    await Promise.all(
+      [saved, fresh].map(
+        async (m) =>
+          await runWith(
+            m,
+            Effect.flatMap(
+              serveConfig(
+                {
+                  data: Option.some(m.home),
+                  port: 3773,
+                  baseDir: Option.none(),
+                  workspace: Option.none(),
+                  host: Option.none(),
+                  publicUrl: Option.none(),
+                  setup: true,
+                },
+                absolutePath(m.home)
+              ),
+              (config) => postStart(config, m.home)
+            )
+          )
+      )
+    );
+
+    expect(saved.mise.has("python@latest")).toBe(true);
+    expect(saved.mise.has("go@latest")).toBe(false);
+    expect(fresh.mise.has("go@latest")).toBe(true);
+    expect(fresh.mise.has("rust@latest")).toBe(true);
+  });
+
+  test("a tool added while T3 keeps running is installed now, not at T3's next start", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "node"]);
+    m.mise.clear();
+
+    const added = await up(m, ["--tools", "node,python"]);
+    expect(added.code).toBe(0);
+    expect(added.err).not.toContain("started T3 Code");
+    expect(m.mise.has("python@latest")).toBe(true);
+    expect(added.err).not.toContain("No changes.");
+
+    const before = m.calls.length;
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+    expect(miseUses(m, before)).toEqual([]);
+  });
+
+  test("dropped, a tool stays installed and up says how to remove it", async () => {
+    const m = withMise();
+    await up(m, []);
+    const r = await up(m, ["--tools", "node"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "skipped Go: no longer chosen, left installed. `mise unuse --global go` removes it"
+    );
+    expect(r.err).toContain(
+      "skipped Rust: no longer chosen, left installed. `mise unuse --global rust` removes it"
+    );
+    expect(m.calls.some((argv) => argv.some((arg) => arg === "unuse"))).toBe(
+      false
+    );
+  });
+
+  test("on a machine set up for the first time there is nothing to drop", async () => {
+    const m = withMise();
+    const r = await up(m, ["--tools", "node"]);
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("no longer chosen");
+  });
+
+  test("pick asks once, with the defaults ticked when nothing is saved, and saves the answer", async () => {
+    const m = withMise();
+    const r = await up(m, ["--tools", "pick"], [["Node.js", "Go"]]);
+    expect(r.code).toBe(0);
+    expect(r.asked).toEqual([
+      {
+        question: "Which languages and tools should mise install?",
+        choices: [
+          { title: "Node.js", selected: false },
+          { title: "Python", selected: false },
+          { title: "uv", selected: false },
+          { title: "Go", selected: true },
+          { title: "Rust", selected: true },
+        ],
+      },
+    ]);
+    expect(savedTools(m)).toEqual(["node", "go"]);
+  });
+
+  test("pick without a terminal says to name them", async () => {
+    const m = withMise();
+    const r = await up(m, ["--tools", "pick"]);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain("--tools pick needs a terminal");
+    expect(r.err).toContain("--tools node,python,uv");
+  });
+
+  test("--help names every tool the flag takes", async () => {
+    const m = withMise();
+    const r = await up(m, ["--help"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pick, none, or a comma list of ${TOOL_LIST}`);
+    expect(m.calls).toEqual([]);
+  });
+
+  test("an unknown tool is refused before anything runs", async () => {
+    const m = withMise();
+    const r = await up(m, ["--tools", "node,java"]);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain(
+      `Invalid value for flag --tools: "node,java". Expected pick, none, or a comma list of ${TOOL_LIST}. devbox has no tool "java".`
+    );
+    expect(m.calls).toEqual([]);
+  });
+
+  test("--no-setup saves the choice and installs nothing", async () => {
+    const m = withMise();
+    const r = await up(m, ["--tools", "node", "--no-setup"]);
+    expect(r.code).toBe(0);
+    expect(m.mise.size).toBe(0);
+    expect(savedTools(m)).toEqual(["node"]);
+  });
+});

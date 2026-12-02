@@ -55,7 +55,13 @@ import {
 import type { Context, Facts } from "./plan.ts";
 import { answering } from "./serve.ts";
 import { gitEntries, processEnv, settingsFor } from "./settings.ts";
-import { ensureMise, postStart } from "./setup.ts";
+import { ensureMise, installAddedTools, postStart } from "./setup.ts";
+import {
+  chooseTools,
+  noteDroppedTools,
+  readSavedTools,
+  toolsBefore,
+} from "./tools.ts";
 import { cloudflaredPath, TUNNEL_UNIT, tunnelTokenFile } from "./tunnel.ts";
 
 export class UpFailed extends Schema.TaggedError<UpFailed>()("UpFailed", {
@@ -203,6 +209,7 @@ const gather = (
       machineFile(ctx.home),
       pathsOf(config.data).agents,
       pathsOf(config.data).apps,
+      pathsOf(config.data).tools,
       t3SettingsPath(config.baseDir),
       backupPaths(ctx.home).env,
       ...Supervisor.$match(supervisor, {
@@ -839,6 +846,9 @@ const apply = (
     yield* out.check(true, describe(change));
   });
 
+const chosen = (choice: { ids: readonly string[]; from: string }) =>
+  `${choice.ids.join(", ") || "none"} (${choice.from})`;
+
 export const up = Command.make("up", upFlags, (flags) =>
   Effect.gen(function* () {
     const { home } = yield* Locations;
@@ -850,13 +860,23 @@ export const up = Command.make("up", upFlags, (flags) =>
     const agents = yield* chooseAgents(flags.agents, saved);
     const savedApps = yield* readSavedApps(served.data);
     const apps = yield* chooseApps(flags.apps, savedApps, flags.rex);
+    const savedTools = yield* readSavedTools(served.data);
+    const tools = yield* chooseTools(flags.tools, savedTools);
 
     const config = yield* machineConfig(
       flags,
       home,
       host.hostname,
       agents,
-      apps
+      apps,
+      tools
+    );
+
+    const toolsHad = toolsBefore(
+      savedTools,
+      yield* fs
+        .exists(machineFile(home))
+        .pipe(Effect.orElseSucceed(() => false))
     );
 
     const ctx: Context = {
@@ -880,8 +900,9 @@ export const up = Command.make("up", upFlags, (flags) =>
       ["base dir", config.baseDir],
       ["workspace", config.workspace],
       ["channel", config.channel],
-      ["agents", `${agents.ids.join(", ") || "none"} (${agents.from})`],
-      ["apps", `${apps.ids.join(", ") || "none"} (${apps.from})`],
+      ["agents", chosen(agents)],
+      ["apps", chosen(apps)],
+      ["tools", chosen(tools)],
     ]);
 
     if (agents.from === "default") {
@@ -949,6 +970,8 @@ export const up = Command.make("up", upFlags, (flags) =>
       yield* out.note(`skipped ${skip.what}: ${skip.why}`);
     }
 
+    yield* noteDroppedTools(tools.ids, toolsHad);
+
     for (const change of changes) {
       yield* apply(
         change,
@@ -999,6 +1022,13 @@ export const up = Command.make("up", upFlags, (flags) =>
       yield* postStart(config, home);
     }
 
+    const toolChanges = yield* installAddedTools(
+      config,
+      tools.ids,
+      toolsHad,
+      started
+    );
+
     const appChanges = yield* ensureApps(
       apps.ids,
       appsBefore(savedApps, flags.rex),
@@ -1018,7 +1048,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     );
 
     yield* out.success(
-      `${changes.length + appChanges === 0 ? "No changes. " : ""}T3 Code answers on ${where}`,
+      `${changes.length + appChanges + toolChanges === 0 ? "No changes. " : ""}T3 Code answers on ${where}`,
       elapsed
     );
   })
