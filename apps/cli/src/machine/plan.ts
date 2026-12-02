@@ -240,8 +240,9 @@ const pathLine = (config: MachineConfig) => {
 };
 
 /**
- * Each unit that runs devbox's own code carries the revision of that code, so new code changes the
- * unit and the unit restarts. T3's units and cloudflared's carry none: they run no devbox code.
+ * The hub's unit and the spoke's carry the revision of devbox's code, so new code changes the unit and
+ * the unit restarts. `devbox serve`'s unit carries none, because restarting it ends T3 Code and every
+ * agent session in it.
  */
 export const REVISION = "DEVBOX_REVISION";
 
@@ -261,10 +262,6 @@ const revisionIn = (unit: string) =>
       ?.slice(REVISION_LINE.length)
   );
 
-/** Where `devbox up` notes the revision a detached `devbox serve` started on, as a unit does in itself. */
-export const serveRevisionPath = (data: string) =>
-  path.join(pathsOf(data).logs, "serve.revision");
-
 const EFFECT_INTERRUPT_EXIT = 130;
 const CLEAN_STOP = `SuccessExitStatus=${EFFECT_INTERRUPT_EXIT}`;
 
@@ -272,8 +269,7 @@ export const unitFile = (
   scope: "system" | "user",
   config: MachineConfig,
   ctx: Context,
-  appEnv: Readonly<Record<string, string>>,
-  revision: Option.Option<string>
+  appEnv: Readonly<Record<string, string>>
 ) =>
   [
     "[Unit]",
@@ -285,7 +281,6 @@ export const unitFile = (
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
     ...unitEnvironment(appEnv),
-    ...revisionLines(revision),
     `ExecStart=${[...ctx.self, ...serveArgs(config)].map(systemdQuote).join(" ")}`,
     CLEAN_STOP,
     "Restart=always",
@@ -646,20 +641,12 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     Devbox: ({ supervisor }) =>
       Supervisor.$match(supervisor, {
         Systemd: ({ scope }) =>
-          writeDevboxUnit(
+          write(
             unitPath(scope, ctx),
-            (revision) => unitFile(scope, config, ctx, appEnv, revision),
+            unitFile(scope, config, ctx, appEnv),
             scope === "system"
           ),
-        Detached: () =>
-          Option.isSome(facts.revision) &&
-          write(
-            serveRevisionPath(config.data),
-            `${facts.revision.value}\n`,
-            false
-          )
-            ? Option.some(UPDATED)
-            : Option.none<string>(),
+        Detached: () => false,
       }),
     T3Service: ({ sandbox }) => {
       const old = unitPath("user", ctx);
@@ -668,9 +655,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         changes.push(Change.RemoveServe({ path: old }));
       }
 
-      return write(dropInPath(ctx), dropInFile(config, sandbox, appEnv), false)
-        ? Option.some("the unit changed")
-        : Option.none<string>();
+      return write(dropInPath(ctx), dropInFile(config, sandbox, appEnv), false);
     },
   });
 
@@ -751,8 +736,8 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
   const why = ServeState.$match(facts.serve, {
     Running: () => {
-      if (Option.isSome(unitChanged)) {
-        return unitChanged.value;
+      if (unitChanged) {
+        return "the unit changed";
       }
 
       if (t3Changed) {

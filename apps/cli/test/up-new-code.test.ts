@@ -82,16 +82,14 @@ const restarts = (m: FakeMachine, from: number) =>
     .map((argv) => argv.at(-1));
 
 describe("devbox up after new devbox code", () => {
-  test("restarts devbox serve, the hub and the spoke under system units, says why, and then has nothing to do", async () => {
+  test("restarts the hub and the spoke under system units, says why, leaves devbox serve and T3 Code running, and then has nothing to do", async () => {
     const { m, code } = onCode({ systemd: true, sudo: true });
     const first = await up(m, "--hub", "--spoke", "--no-setup");
     expect(first.code).toBe(0);
+    const serveUnit = readFileSync(systemUnit(m, "devbox.service"), "utf-8");
+    expect(serveUnit).not.toContain("DEVBOX_REVISION");
 
-    for (const unit of [
-      "devbox.service",
-      "devbox-hub.service",
-      "devbox-spoke.service",
-    ]) {
+    for (const unit of ["devbox-hub.service", "devbox-spoke.service"]) {
       expect(readFileSync(systemUnit(m, unit), "utf-8")).toContain(
         `Environment=DEVBOX_REVISION=${OLD}\n`
       );
@@ -105,9 +103,7 @@ describe("devbox up after new devbox code", () => {
     const updated = await up(m, "--hub", "--spoke", "--no-setup");
     expect(updated.code).toBe(0);
     expect(updated.err).not.toContain("No changes.");
-    expect(updated.err).toContain(
-      "started T3 Code, because devbox was updated"
-    );
+    expect(updated.err).not.toContain("started T3 Code");
     expect(updated.err).toContain(
       "restarted devbox-hub.service, because devbox was updated"
     );
@@ -117,8 +113,10 @@ describe("devbox up after new devbox code", () => {
     expect(restarts(m, before).toSorted(byText)).toEqual([
       "devbox-hub.service",
       "devbox-spoke.service",
-      "devbox.service",
     ]);
+    expect(readFileSync(systemUnit(m, "devbox.service"), "utf-8")).toBe(
+      serveUnit
+    );
     expect(
       readFileSync(systemUnit(m, "devbox-spoke.service"), "utf-8")
     ).toContain(`Environment=DEVBOX_REVISION=${NEW}\n`);
@@ -157,26 +155,24 @@ describe("devbox up after new devbox code", () => {
     expect(readFileSync(userUnit(m, "t3code.service"), "utf-8")).toBe(t3Unit);
   });
 
-  test("restarts a detached devbox serve once, and then has nothing to do", async () => {
+  test("leaves a detached devbox serve and T3 Code running, and says there are no changes", async () => {
     const { m, code } = onCode();
     const first = await up(m, "--no-setup");
     expect(first.code).toBe(0);
     const [served] = m.detached;
-    const same = await up(m, "--no-setup");
-    expect(same.err).toContain("No changes.");
+
+    if (served === undefined) {
+      throw new Error("devbox up started no devbox serve");
+    }
 
     code.tree = NEW;
     const updated = await up(m, "--no-setup");
-    expect(updated.err).toContain(
-      "started T3 Code, because devbox was updated"
-    );
-    expect(m.calls).toContainEqual(["<stop>", String(served?.pid)]);
-    expect(m.detached).toHaveLength(2);
-    expect(m.processes.map((p) => p.pid)).not.toContain(served?.pid);
-
-    const again = await up(m, "--no-setup");
-    expect(again.err).toContain("No changes.");
-    expect(m.detached).toHaveLength(2);
+    expect(updated.code).toBe(0);
+    expect(updated.err).toContain("No changes.");
+    expect(updated.err).not.toContain("started T3 Code");
+    expect(m.calls).not.toContainEqual(["<stop>", String(served.pid)]);
+    expect(m.detached).toHaveLength(1);
+    expect(m.processes.map((p) => p.pid)).toContain(served.pid);
   });
 
   test("a spoke that an older devbox set up, before units said what code they run, restarts once", async () => {

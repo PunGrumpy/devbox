@@ -45,7 +45,6 @@ import {
   plan,
   profilePath,
   ServeState,
-  serveRevisionPath,
   SPOKE_UNIT,
   Supervisor,
   T3_UNIT,
@@ -226,7 +225,7 @@ const gather = (
           unitPath(scope, ctx, SPOKE_UNIT),
           unitPath(scope, ctx, TUNNEL_UNIT),
         ],
-        Detached: () => [serveRevisionPath(config.data)],
+        Detached: () => [],
       }),
       ...T3Runner.$match(runner, {
         Devbox: () => [],
