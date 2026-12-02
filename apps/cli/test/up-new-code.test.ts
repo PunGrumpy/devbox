@@ -206,6 +206,68 @@ describe("devbox up after new devbox code", () => {
     expect(again.err).toContain("No changes.");
     expect(restarts(m, before)).toEqual([]);
   });
+
+  test("when git stops answering and then answers again, it restarts nothing until the code really changes", async () => {
+    const { m, code } = onCode({ systemd: true, sudo: true });
+    await up(m, "--hub", "--spoke", "--no-setup");
+    const units = ["devbox-hub.service", "devbox-spoke.service"];
+
+    const read = () =>
+      units.map((unit) => readFileSync(systemUnit(m, unit), "utf-8"));
+
+    const written = read();
+
+    const quietOn = async (tree: string | null) => {
+      code.tree = tree;
+      const before = m.calls.length;
+      const ran = await up(m, "--hub", "--spoke", "--no-setup");
+      expect(ran.code).toBe(0);
+      expect(ran.err).toContain("No changes.");
+      expect(restarts(m, before)).toEqual([]);
+      expect(read()).toEqual(written);
+    };
+
+    await quietOn(null);
+    await quietOn(OLD);
+    await quietOn(null);
+
+    code.tree = NEW;
+    const before = m.calls.length;
+    const updated = await up(m, "--hub", "--spoke", "--no-setup");
+    expect(updated.err).toContain(
+      "restarted devbox-hub.service, because devbox was updated"
+    );
+    expect(updated.err).toContain(
+      "restarted devbox-spoke.service, because devbox was updated"
+    );
+    expect(restarts(m, before).toSorted(byText)).toEqual(units);
+  });
+
+  test("new code and a changed flag at once restart the spoke once, and do not say the code alone was why", async () => {
+    const { m, code } = onCode({ userBus: true });
+    await up(m, "--spoke", "--no-setup");
+
+    code.tree = NEW;
+    const before = m.calls.length;
+    const updated = await up(m, "--spoke", `--trust=${KEY}`, "--no-setup");
+    expect(updated.code).toBe(0);
+    expect(updated.err).toContain("enabled devbox-spoke.service on");
+    expect(updated.err).not.toContain("because devbox was updated");
+    expect(restarts(m, before)).toEqual(["devbox-spoke.service"]);
+  });
+
+  test("a stopped hub on new code is started, not said to be restarted", async () => {
+    const { m, code } = onCode({ userBus: true });
+    await up(m, "--hub", "--no-setup");
+    m.units.set("user:devbox-hub.service", { active: false, enabled: true });
+
+    code.tree = NEW;
+    const updated = await up(m, "--hub", "--no-setup");
+    expect(updated.code).toBe(0);
+    expect(updated.err).toContain("enabled devbox-hub.service on");
+    expect(updated.err).not.toContain("restarted devbox-hub.service");
+    expect(m.units.get("user:devbox-hub.service")?.active).toBe(true);
+  });
 });
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
@@ -249,7 +311,7 @@ const spokeOn = async (m: FakeMachine) => {
 };
 
 describe("an update the hub asks for, on new devbox code", () => {
-  test("the run restarts the spoke that started it, outlives that restart, and the new spoke reports how it ended", async () => {
+  test("the run restarts the spoke that started it into a unit that keeps KillMode=process, which spares the run, and the next spoke reports how it ended", async () => {
     const { m, code } = onCode({ userBus: true });
     await up(m, "--spoke", `--trust=${KEY}`, "--no-setup");
 
@@ -279,6 +341,9 @@ describe("an update the hub asks for, on new devbox code", () => {
     expect(ran.err).toContain(
       "restarted devbox-spoke.service, because devbox was updated"
     );
+    expect(
+      readFileSync(userUnit(m, "devbox-spoke.service"), "utf-8").split("\n")
+    ).toContain("KillMode=process");
     expect(m.processes.map((p) => p.pid)).toContain(run.pid);
 
     endRun(m, ran.code, ran.err);
