@@ -297,6 +297,16 @@ describe("the fleet's agents", () => {
     expect(after[0]).toBe(before[1]);
   });
 
+  test("a program with no block and one whose block is named as its place keep apart", () => {
+    const agents = parsed([
+      { app: "codex", name: "codex", status: "done" },
+      { app: "claude", block: "0", name: "claude", status: "working" },
+    ]);
+
+    expect(agents.map(({ name }) => name)).toEqual(["Codex", "Claude Code"]);
+    expect(new Set(agents.map(({ key }) => key)).size).toBe(2);
+  });
+
   test("a status or a block the page cannot read is unknown, and the rest still shows", () => {
     expect(
       parsed([

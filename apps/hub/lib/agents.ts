@@ -77,7 +77,12 @@ export const machineAgents = (machine: Machine) => {
       isAgent(program)
         ? [
             {
-              key: `${machine.name}\n${id}\n${program.block ?? index}`,
+              key: [
+                machine.name,
+                id,
+                program.block === undefined ? "index" : "block",
+                program.block ?? index,
+              ].join("\n"),
               machine: machine.name,
               name: programName(program.app, program.name),
               session: { id, label },
