@@ -5,14 +5,17 @@ import { useReducer } from "react";
 import { UntrustedNote } from "@/components/actions";
 import { PANEL, PRIMARY } from "@/components/frame";
 import { SpecPicker } from "@/components/spec-picker";
-import { HUB_ACTIONS, requestApply } from "@/lib/actions";
+import { requestApply } from "@/lib/actions";
+import { driftSentences, missingNote } from "@/lib/drift";
 import type { Machine } from "@/lib/machines";
 import {
+  applyLabel,
   canApply,
   isNewReport,
   setupReducer,
   setupStart,
   setupStatus,
+  shownDrift,
   ticksOf,
 } from "@/lib/setup";
 import { markSignedOut } from "@/lib/store";
@@ -65,6 +68,8 @@ export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
 
   const status = setupStatus(machine, state);
   const untrusted = machine.spoke !== "trusted";
+  const drift = shownDrift(machine, state);
+  const said = drift === null ? null : driftSentences(machine, drift);
 
   return (
     <form
@@ -75,6 +80,11 @@ export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
       }}
     >
       <SpecPicker
+        noteOf={
+          drift === null
+            ? undefined
+            : (tick) => missingNote(machine, drift, tick)
+        }
         onTemplate={(id) => {
           dispatch({ id, type: "template" });
         }}
@@ -83,10 +93,18 @@ export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
         }}
         spec={ticks}
       />
+      {said === null || said.missing === null ? null : (
+        <p className="text-nav text-ink max-w-(--measure)">{said.missing}</p>
+      )}
+      {said === null || said.extra === null ? null : (
+        <p className="text-nav text-muted max-w-(--measure)">{said.extra}</p>
+      )}
       <div className="border-rule flex flex-wrap items-center justify-between gap-3 border-t pt-3">
         <p className="text-nav text-muted min-w-0 flex-[1_1_14rem]">
           Dropping something leaves it installed on the machine.
-          {untrusted ? ` ${machine.name} does not trust this hub yet.` : null}
+          {untrusted
+            ? ` Apply is off because ${machine.name} does not trust this hub yet.`
+            : null}
           <UntrustedNote hubKey={hubKey} name={machine.name} show={untrusted} />
         </p>
         <button
@@ -94,9 +112,7 @@ export const SetupSection = ({ hubKey, machine }: SetupSectionProps) => {
           disabled={!canApply(machine, state)}
           type="submit"
         >
-          {state.request.phase === "sending"
-            ? HUB_ACTIONS.apply.busyLabel
-            : HUB_ACTIONS.apply.label}
+          {applyLabel(machine, state)}
         </button>
       </div>
       <p

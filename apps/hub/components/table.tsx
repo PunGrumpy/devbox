@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import { AppChips } from "@/components/apps";
+import { MissingBadge } from "@/components/drift";
 import { Badge, Dot } from "@/components/frame";
 import { MiniStrip } from "@/components/strip";
 import { appsOf } from "@/lib/apps";
@@ -267,6 +268,7 @@ export const MachineTable = ({
                           {machine.name}
                         </span>
                         {machine.here ? <Badge>this machine</Badge> : null}
+                        <MissingBadge machine={machine} />
                       </a>
                     </th>
                   ) : (

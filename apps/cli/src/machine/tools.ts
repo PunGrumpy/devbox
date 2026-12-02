@@ -1,10 +1,20 @@
 import path from "node:path";
 
-import { Brand, Data, Effect, Option, Result } from "effect";
+import {
+  Brand,
+  Config,
+  Data,
+  Effect,
+  FileSystem,
+  Option,
+  Result,
+  Schema,
+} from "effect";
 
 import { Output } from "../output.ts";
 import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
 import type { Registry } from "./choice.ts";
+import { miseDataDir } from "./settings.ts";
 import { TOOL_IDS, TOOLS, toolName, toolSpec } from "./tool-list.ts";
 import type { ToolId } from "./tool-list.ts";
 
@@ -82,25 +92,115 @@ export const currentTools = (data: string) =>
 export const toolsBefore = (saved: Option.Option<ToolIds>, setUp: boolean) =>
   Option.getOrElse(saved, () => (setUp ? DEFAULT_TOOLS : normalizeTools([])));
 
-const isToolId = (word: string): word is ToolId =>
-  TOOL_IDS.some((id) => id === word);
+const miseName = (id: ToolId) => toolSpec(id).split("@")[0] ?? id;
 
-export const toolsStamp = (ids: ToolIds) => `${ids.join(",")}\n`;
+const NO_NAMES: readonly string[] = [];
+
+const env = (name: string) =>
+  Effect.map(
+    Effect.orDie(Config.option(Config.String(name))),
+    Option.filter((value) => value !== "")
+  );
 
 /**
- * The tools mise is known to have installed. The stamp is written only after mise succeeds, so a
- * failed or skipped install is tried again. A machine from before the stamp, which saved no choice,
- * has the defaults.
+ * The directory of mise's global config for a process of this user, which `mise use --global`
+ * writes: `$MISE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/mise`, else `<home>/.config/mise`. devbox
+ * sets neither variable, so mise finds the same directory wherever devbox runs it.
  */
-export const toolsInstalled = (
-  stamp: Option.Option<string>,
-  saved: Option.Option<ToolIds>,
-  setUp: boolean
-) =>
-  Option.match(stamp, {
-    onNone: () =>
-      Option.isNone(saved) && setUp ? DEFAULT_TOOLS : normalizeTools([]),
-    onSome: (text) => normalizeTools(text.trim().split(",").filter(isToolId)),
+export const miseConfigDir = (home: string) =>
+  Effect.gen(function* () {
+    const own = yield* env("MISE_CONFIG_DIR");
+    const xdg = yield* env("XDG_CONFIG_HOME");
+
+    return Option.getOrElse(own, () =>
+      path.join(
+        Option.getOrElse(xdg, () => path.join(home, ".config")),
+        "mise"
+      )
+    );
+  });
+
+const MiseConfig = Schema.Struct({
+  tools: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+});
+
+const namedIn = (text: string) =>
+  Result.match(
+    Result.try(() => Bun.TOML.parse(text)),
+    {
+      onFailure: () => NO_NAMES,
+      onSuccess: (parsed) =>
+        Option.match(Schema.decodeUnknownOption(MiseConfig)(parsed), {
+          onNone: () => NO_NAMES,
+          onSome: ({ tools }) => Object.keys(tools ?? {}),
+        }),
+    }
+  );
+
+const globalTools = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dir = yield* miseConfigDir(home);
+    const confD = path.join(dir, "conf.d");
+
+    const extra = yield* fs
+      .readDirectory(confD)
+      .pipe(Effect.orElseSucceed(() => NO_NAMES));
+
+    const files = [
+      path.join(dir, "config.toml"),
+      ...extra
+        .filter((name) => name.endsWith(".toml"))
+        .map((name) => path.join(confD, name)),
+    ];
+
+    const texts = yield* Effect.forEach(files, (file) =>
+      fs.readFileString(file).pipe(Effect.orElseSucceed(() => ""))
+    );
+
+    return new Set(texts.flatMap(namedIn));
+  });
+
+/**
+ * The tools mise has for this user everywhere, not in one project only: those mise's global config
+ * names, in its `config.toml` or a file in its `conf.d`, and whose installs directory under `<data>` holds a version, as a directory or a link to
+ * one (Rust's points into CARGO_HOME). A version a project's `.mise.toml` alone asked for does not
+ * count, since outside that project the tool is not there. `devbox up` and the spoke both judge by
+ * this, so a tool the hub's page calls missing is one the next `devbox up` installs again. It reads
+ * files and directories, and runs nothing.
+ */
+export const toolsOnDisk = (data: string, home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const installs = path.join(miseDataDir(data), "installs");
+    const named = yield* globalTools(home);
+
+    const hasVersion = (id: ToolId) =>
+      Effect.gen(function* () {
+        const dir = path.join(installs, miseName(id));
+
+        const names = yield* fs
+          .readDirectory(dir)
+          .pipe(Effect.orElseSucceed(() => NO_NAMES));
+
+        const found = yield* Effect.findFirst(
+          names.filter((name) => !name.startsWith(".")),
+          (name) =>
+            fs.stat(path.join(dir, name)).pipe(
+              Effect.map((info) => info.type === "Directory"),
+              Effect.orElseSucceed(() => false)
+            )
+        );
+
+        return Option.isSome(found);
+      });
+
+    const has = yield* Effect.filter(
+      TOOL_IDS.filter((id) => named.has(miseName(id))),
+      hasVersion
+    );
+
+    return normalizeTools(has);
   });
 
 /** The flag wins, then the saved list, then the defaults. Only `--tools pick` asks. */
@@ -132,8 +232,6 @@ export const chooseTools = (
 
     return { ids: DEFAULT_TOOLS, from: "default" } satisfies ToolChoice;
   });
-
-const miseName = (id: ToolId) => toolSpec(id).split("@")[0] ?? id;
 
 /** A tool no longer chosen stays installed, with a line on how to remove it. */
 export const noteDroppedTools = (chosen: ToolIds, before: ToolIds) =>

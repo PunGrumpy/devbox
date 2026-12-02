@@ -7,12 +7,13 @@ import type { Spec, Template, Tick } from "@/lib/recipe";
 
 interface ChipProps {
   name: string;
+  note: string | null;
   on: boolean;
   onToggle: () => void;
   why: string;
 }
 
-const Chip = ({ name, on, onToggle, why }: ChipProps) => (
+const Chip = ({ name, note, on, onToggle, why }: ChipProps) => (
   <button
     aria-pressed={on}
     className="press edge rounded-panel hover:text-ink aria-pressed:text-ink text-soft flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left [--fill:var(--surface)] aria-pressed:[--edge-bottom:var(--accent)] aria-pressed:[--edge-top:var(--accent)] aria-pressed:[--fill:var(--hover)]"
@@ -21,6 +22,12 @@ const Chip = ({ name, on, onToggle, why }: ChipProps) => (
   >
     <span className="text-nav flex w-full items-center gap-2">
       {name}
+      {note === null ? null : (
+        <span className="bg-wash text-ink shrink-0 rounded-full px-2 text-xs/[1.45]">
+          <span className="sr-only">, </span>
+          {note}
+        </span>
+      )}
       <span
         aria-hidden="true"
         className={`ml-auto size-[7px] rounded-full ${on ? "bg-accent" : "bg-rule"}`}
@@ -33,6 +40,7 @@ const Chip = ({ name, on, onToggle, why }: ChipProps) => (
 interface ChipGroupProps<Id extends string> {
   items: readonly { id: Id; name: string; why: string }[];
   legend: string;
+  noteOf: (id: Id) => string | null;
   on: readonly Id[];
   onToggle: (id: Id) => void;
 }
@@ -40,6 +48,7 @@ interface ChipGroupProps<Id extends string> {
 const ChipGroup = <Id extends string>({
   items,
   legend,
+  noteOf,
   on,
   onToggle,
 }: ChipGroupProps<Id>) => {
@@ -53,6 +62,7 @@ const ChipGroup = <Id extends string>({
           <Chip
             key={id}
             name={name}
+            note={pressed.has(id) ? noteOf(id) : null}
             on={pressed.has(id)}
             onToggle={() => {
               onToggle(id);
@@ -107,18 +117,28 @@ const TemplatePicker = ({ onTemplate, spec }: TemplatePickerProps) => {
 };
 
 interface SpecPickerProps {
+  /** What a ticked chip says about a choice the machine does not have, such as "not installed". */
+  noteOf?: (tick: Tick) => string | null;
   onTemplate: (id: Template["id"]) => void;
   onTick: (tick: Tick) => void;
   spec: Spec;
 }
 
+const NO_NOTE = () => null;
+
 /** The template switch and a chip for each agent, app and tool, which Add a machine and a machine's Setup share. */
-export const SpecPicker = ({ onTemplate, onTick, spec }: SpecPickerProps) => (
+export const SpecPicker = ({
+  noteOf = NO_NOTE,
+  onTemplate,
+  onTick,
+  spec,
+}: SpecPickerProps) => (
   <>
     <TemplatePicker onTemplate={onTemplate} spec={spec} />
     <ChipGroup
       items={AGENTS}
       legend="Agents"
+      noteOf={(id) => noteOf({ id, kind: "agents" })}
       on={spec.agents}
       onToggle={(id) => {
         onTick({ id, kind: "agents" });
@@ -127,6 +147,7 @@ export const SpecPicker = ({ onTemplate, onTick, spec }: SpecPickerProps) => (
     <ChipGroup
       items={APPS}
       legend="Apps"
+      noteOf={(id) => noteOf({ id, kind: "apps" })}
       on={spec.apps}
       onToggle={(id) => {
         onTick({ id, kind: "apps" });
@@ -135,6 +156,7 @@ export const SpecPicker = ({ onTemplate, onTick, spec }: SpecPickerProps) => (
     <ChipGroup
       items={TOOLS}
       legend="Tools"
+      noteOf={(id) => noteOf({ id, kind: "tools" })}
       on={spec.tools}
       onToggle={(id) => {
         onTick({ id, kind: "tools" });

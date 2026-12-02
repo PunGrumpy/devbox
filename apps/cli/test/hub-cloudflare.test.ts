@@ -648,6 +648,8 @@ const machine = (
     rex: null,
     apps: [],
     chosen: null,
+    installed: null,
+    settingUp: false,
     runs: null,
     tunnel: null,
   }) satisfies HubMachine;

@@ -1,0 +1,156 @@
+import { appsOf } from "@/lib/apps";
+import type { Machine } from "@/lib/machines";
+import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import type { Spec, Tick } from "@/lib/recipe";
+
+/** What a machine chose and does not have, and what it still has though it no longer chose it. */
+export interface Drift {
+  readonly missing: Spec;
+  readonly extra: Spec;
+}
+
+const kept = <Id extends string>(
+  items: readonly { readonly id: Id }[],
+  keep: (id: Id) => boolean
+) => items.flatMap(({ id }) => (keep(id) ? [id] : []));
+
+/**
+ * The difference between what a machine chose and what is on it, each list in catalog order, or
+ * null when either side is unknown: a spoke too old to say what is installed shows no drift. An
+ * app is missing when it is not installed, or when devbox keeps it running and it is not. Tools
+ * the machine does not judge, since it was set up with `--no-setup` and installs none, are neither
+ * missing nor extra. Dropping something never uninstalls it, so `extra` is what was dropped and
+ * left behind.
+ */
+export const driftOf = (machine: Machine) => {
+  const { chosen, installed } = machine;
+
+  if (chosen === null || installed === null) {
+    return null;
+  }
+
+  const apps = new Map(appsOf(machine).map(({ id, state }) => [id, state]));
+
+  const chose = {
+    agents: new Set(chosen.agents),
+    apps: new Set(chosen.apps),
+    tools: new Set(chosen.tools),
+  };
+
+  const has = {
+    agents: new Set(installed.agents),
+    tools: new Set(installed.tools),
+  };
+
+  const judged = installed.tools !== null;
+
+  return {
+    extra: {
+      agents: kept(AGENTS, (id) => has.agents.has(id) && !chose.agents.has(id)),
+      apps: kept(APPS, (id) => apps.has(id) && !chose.apps.has(id)),
+      tools: kept(
+        TOOLS,
+        (id) => judged && has.tools.has(id) && !chose.tools.has(id)
+      ),
+    },
+    missing: {
+      agents: kept(AGENTS, (id) => chose.agents.has(id) && !has.agents.has(id)),
+      apps: kept(
+        APPS,
+        (id) => chose.apps.has(id) && (apps.get(id) ?? "stopped") === "stopped"
+      ),
+      tools: kept(
+        TOOLS,
+        (id) => judged && chose.tools.has(id) && !has.tools.has(id)
+      ),
+    },
+  } satisfies Drift;
+};
+
+/** How many agents, apps and tools a spec names. */
+export const countOf = (spec: Spec) =>
+  spec.agents.length + spec.apps.length + spec.tools.length;
+
+/**
+ * Whether what the machine lacks may be on its way: its newest run of `devbox up` is still going,
+ * or the machine says it is still setting itself up after a run that ended.
+ */
+export const isSettingUp = ({ runs, settingUp }: Machine) =>
+  settingUp === true ||
+  runs?.toSorted((a, b) => b.id.localeCompare(a.id)).at(0)?.status ===
+    "running";
+
+/** How many things a machine in the list chose and does not have, or 0 while it is setting itself up. */
+export const missingCount = (machine: Machine) => {
+  const drift = driftOf(machine);
+
+  return drift === null || isSettingUp(machine) ? 0 : countOf(drift.missing);
+};
+
+const NAMES = new Map<string, string>(
+  [...AGENTS, ...APPS, ...TOOLS].map(({ id, name }) => [id, name])
+);
+
+const nameOf = (id: string) => NAMES.get(id) ?? id;
+
+const namesOf = (spec: Spec) =>
+  [...spec.agents, ...spec.apps, ...spec.tools].map(nameOf);
+
+const inWords = (words: readonly string[]) =>
+  words.length < 2
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
+
+const isStopped = (machine: Machine, id: string) =>
+  appsOf(machine).some((app) => app.id === id && app.state === "stopped");
+
+/** What a chip that is ticked says about a choice the machine does not have, or null when it has it. */
+export const missingNote = (machine: Machine, drift: Drift, tick: Tick) => {
+  const missing: readonly string[] = drift.missing[tick.kind];
+
+  if (!missing.includes(tick.id)) {
+    return null;
+  }
+
+  return isStopped(machine, tick.id) ? "not running" : "not installed";
+};
+
+const lacking = (name: string, names: readonly string[]) =>
+  names.length === 0
+    ? null
+    : `${name} chose ${inWords(names)} but does not have ${names.length === 1 ? "it" : "them"}.`;
+
+const notRunning = (names: readonly string[]) =>
+  names.length === 0
+    ? null
+    : `${inWords(names)} ${names.length === 1 ? "is" : "are"} installed but not running.`;
+
+/**
+ * The sentences under the chips: what the machine chose and does not have, apart from the apps it
+ * has that are not running, and the quiet line for what it no longer chose and still has.
+ */
+export const driftSentences = (machine: Machine, drift: Drift) => {
+  const stopped = new Set(
+    drift.missing.apps.filter((id) => isStopped(machine, id))
+  );
+
+  const absent = namesOf({
+    ...drift.missing,
+    apps: drift.missing.apps.filter((id) => !stopped.has(id)),
+  });
+
+  const missing = [
+    lacking(machine.name, absent),
+    notRunning([...stopped].map(nameOf)),
+  ].filter((sentence) => sentence !== null);
+
+  const extra = namesOf(drift.extra);
+
+  return {
+    extra:
+      extra.length === 0
+        ? null
+        : `Still installed, no longer chosen: ${extra.join(", ")}.`,
+    missing: missing.length === 0 ? null : missing.join(" "),
+  };
+};

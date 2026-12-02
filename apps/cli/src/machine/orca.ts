@@ -7,6 +7,13 @@ import { Output } from "../output.ts";
 import { AppFailed } from "./apps.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
+import {
+  runSystemctl,
+  Started,
+  userManagerAnswers,
+  userManagerEnv,
+  watchStarted,
+} from "./systemd.ts";
 
 export const ORCA_RELEASES =
   "https://github.com/stablyai/orca/releases/latest/download";
@@ -17,6 +24,8 @@ export const ORCA_SUMS = "orca-server-sha256sums.txt";
 export const ORCA_UNIT = "orca-serve.service";
 
 const FIVE_MINUTES = 300_000;
+
+const LOOKS_AFTER_START = 4;
 
 const ARCHES: ReadonlyMap<string, string> = new Map([
   ["x64", "x64"],
@@ -81,9 +90,7 @@ export const ensureOrca = (data: string) =>
       return yield* skip(`Orca ships no Linux server for ${host.arch}`);
     }
 
-    if (
-      (yield* host.run(["systemctl", "--user", "show-environment"])).code !== 0
-    ) {
+    if (!(yield* userManagerAnswers())) {
       return yield* skip(
         `no systemd user manager answers here, and Orca's server runs as a user unit`
       );
@@ -156,20 +163,45 @@ export const ensureOrca = (data: string) =>
       yield* out.check(true, `installed Orca's server in ${orcaDir(data)}`);
     }
 
-    const enabled = yield* host.run([
-      "systemctl",
-      "--user",
-      "is-enabled",
-      ORCA_UNIT,
-    ]);
+    const enabled = yield* runSystemctl("user", ["is-enabled", ORCA_UNIT]);
 
     if (enabled.stdout.trim() !== "enabled") {
-      yield* must([bin, "serve", "service", "install", "--command", bin]);
+      yield* must([bin, "serve", "service", "install", "--command", bin], {
+        env: yield* userManagerEnv,
+      });
       changes += 1;
       yield* out.check(
         true,
         `set Orca's server to start at boot as ${ORCA_UNIT}`
       );
+
+      return changes;
+    }
+
+    const active = yield* runSystemctl("user", ["is-active", ORCA_UNIT]);
+
+    if (active.stdout.trim() !== "active") {
+      yield* must(["systemctl", "--user", "start", ORCA_UNIT], {
+        env: yield* userManagerEnv,
+      });
+
+      const started = yield* watchStarted(
+        "user",
+        ORCA_UNIT,
+        LOOKS_AFTER_START,
+        Effect.succeed(false)
+      );
+
+      if (Started.$is("Down")(started)) {
+        return yield* new AppFailed({
+          id: "orca",
+          message: `Orca's server did not stay up: ${ORCA_UNIT} is ${started.state} right after it started`,
+          hint: `its log is in \`journalctl --user -u ${ORCA_UNIT}\``,
+        });
+      }
+
+      changes += 1;
+      yield* out.check(true, `started Orca's server, ${ORCA_UNIT}`);
     }
 
     return changes;

@@ -1,4 +1,5 @@
 import { HUB_ACTIONS } from "@/lib/actions";
+import { countOf, driftOf, isSettingUp } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
 import { sameSpec, templateSpec, toggled } from "@/lib/recipe";
 import type { Spec, Template, Tick } from "@/lib/recipe";
@@ -195,6 +196,14 @@ export const setupReducer: (
   }
 };
 
+const stillSettingUp = (machine: Machine) =>
+  isSettingUp(machine)
+    ? {
+        ok: true,
+        text: `${machine.name} is still setting itself up. What it chose may still be on its way, so nothing is marked missing until it is done.`,
+      }
+    : null;
+
 /** The line under Apply: what is being sent, how the machine's run of it goes, or the hub's answer. */
 export const setupStatus = (
   machine: Machine,
@@ -212,11 +221,14 @@ export const setupStatus = (
     case "failed": {
       return {
         ok: false,
-        text: `${machine.name} could not set itself up. What it printed last is under Activity, and Apply sends the same change again.`,
+        text: `${machine.name} could not set itself up. What it printed last is under Activity, and Try again sends the same change.`,
       };
     }
 
-    case "idle":
+    case "idle": {
+      return message ?? stillSettingUp(machine);
+    }
+
     case "sent": {
       return message;
     }
@@ -227,10 +239,25 @@ export const setupStatus = (
   }
 };
 
+const WORKING = new Set<Request["phase"]>(["sending", "sent", "running"]);
+
+/**
+ * What the machine chose and does not have, or null while that is unknown or the machine is known
+ * to be working on it: from the click on Apply until its run ends, and while its newest run goes.
+ */
+export const shownDrift = (machine: Machine, { request }: SetupState) =>
+  WORKING.has(request.phase) || isSettingUp(machine) ? null : driftOf(machine);
+
+const lacksSomething = (machine: Machine, state: SetupState) => {
+  const drift = shownDrift(machine, state);
+
+  return drift !== null && countOf(drift.missing) > 0;
+};
+
 /**
  * Whether Apply can send: the machine trusts this hub, reports what it has, and the ticks ask
- * for something it neither has nor is setting itself up with. After a failed run, the same ticks
- * can go again, even though the machine already reports them.
+ * for something it neither has nor is setting itself up with. After a failed run, or when the
+ * machine lacks something it chose, the same ticks can go again.
  */
 export const canApply = (machine: Machine, state: SetupState) => {
   const ticks = ticksOf(state, machine.chosen);
@@ -258,11 +285,29 @@ export const canApply = (machine: Machine, state: SetupState) => {
     }
 
     case "idle": {
-      return more;
+      return more || lacksSomething(machine, state);
     }
 
     default: {
       return request satisfies never;
     }
   }
+};
+
+/** What Apply says it does: send the ticks, or send what the machine already chose once more. */
+export const applyLabel = (machine: Machine, state: SetupState) => {
+  if (state.request.phase === "sending") {
+    return HUB_ACTIONS.apply.busyLabel;
+  }
+
+  const ticks = ticksOf(state, machine.chosen);
+
+  const resends =
+    ticks !== null &&
+    machine.chosen !== null &&
+    sameSpec(ticks, machine.chosen);
+
+  return resends && canApply(machine, state)
+    ? "Try again"
+    : HUB_ACTIONS.apply.label;
 };

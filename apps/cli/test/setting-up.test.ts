@@ -1,0 +1,177 @@
+import { describe, expect, test } from "bun:test";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+
+import { Effect, Schema } from "effect";
+
+import { freePort } from "../src/machine/proxy.ts";
+import { setupMarker } from "../src/machine/setting-up.ts";
+import { SpokeAnswer } from "../src/spoke/vitals.ts";
+import { makeMachine, SELF } from "./support/host.ts";
+import type { FakeMachine } from "./support/host.ts";
+import { devbox, poll, start } from "./support/run.ts";
+
+const Marker = Schema.Struct({
+  pid: Schema.Number,
+  argv: Schema.Array(Schema.String),
+});
+
+const dataOf = (m: FakeMachine) => path.join(m.base, "data");
+
+const SERVE = [...SELF, "serve"];
+
+const put = (file: string, text = "") => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+};
+
+const recorded = (m: FakeMachine) => {
+  put(
+    path.join(m.home, ".config/devbox/machine.json"),
+    JSON.stringify({
+      name: "edge-7",
+      port: 3773,
+      data: dataOf(m),
+      baseDir: path.join(dataOf(m), ".t3"),
+      t3: path.join(dataOf(m), ".local/bin/t3"),
+      up: ["--data", dataOf(m)],
+    })
+  );
+};
+
+const noteBy = (data: string, pid: number, argv: readonly string[]) => {
+  put(setupMarker(data), JSON.stringify({ pid, argv }));
+};
+
+const endedOk = (m: FakeMachine) => {
+  const runs = path.join(dataOf(m), ".devbox-logs/runs");
+  const id = "20261202T100000000Z-a1b2c3";
+  put(
+    path.join(runs, `${id}.json`),
+    JSON.stringify({ what: "apply", startedAt: "2026-12-02T10:00:00.000Z" })
+  );
+  put(path.join(runs, `${id}.log`), "T3 Code answers\n");
+  put(
+    path.join(runs, `${id}.exit`),
+    JSON.stringify({ code: 0, endedAt: "2026-12-02T10:01:00Z" })
+  );
+};
+
+const answerOf = async (m: FakeMachine) => {
+  const port = await Effect.runPromise(freePort);
+
+  const spoke = start({ HOME: m.home }, ["spoke", "--port", String(port)], {
+    machine: m,
+  });
+
+  try {
+    await poll(
+      () => (spoke.err().includes("spoke:") ? true : undefined),
+      100,
+      20
+    );
+    const response = await fetch(`http://127.0.0.1:${port}/api/spoke`);
+
+    return Schema.decodeUnknownSync(SpokeAnswer)(await response.text());
+  } finally {
+    await spoke.stop();
+  }
+};
+
+describe("a machine setting itself up", () => {
+  test("after a run ended ok, the setup it left running keeps the machine setting itself up until that process is gone", async () => {
+    const m = makeMachine({ userBus: true });
+    recorded(m);
+    endedOk(m);
+    noteBy(dataOf(m), 5555, SERVE);
+    m.processes.push({ pid: 5555, argv: SERVE });
+
+    const busy = await answerOf(m);
+    expect(busy.runs?.map(({ status }) => status)).toEqual(["ok"]);
+    expect(busy.settingUp).toBe(true);
+
+    m.processes = [];
+    const done = await answerOf(m);
+    expect(done.settingUp).toBe(false);
+  });
+
+  test("a note whose process id another program took since says nothing", async () => {
+    const m = makeMachine({ userBus: true });
+    recorded(m);
+    noteBy(dataOf(m), 5555, SERVE);
+    m.processes.push({ pid: 5555, argv: ["/usr/bin/vim", "notes.txt"] });
+
+    const answer = await answerOf(m);
+    expect(answer.settingUp).toBe(false);
+  });
+
+  test("serve notes itself from its start, keeps the note while its setup installs the tools, and takes it away when done", async () => {
+    const m = makeMachine({ userBus: true });
+    const argv = [...SERVE, "--data", m.home];
+    m.processes.push({ pid: m.pid, argv });
+    put(path.join(m.home, ".local/bin/mise"));
+    const t3 = path.join(m.home, ".local/bin/t3");
+    put(t3, "#!/bin/sh\nexit 0\n");
+    chmodSync(t3, 0o755);
+
+    const seen: string[] = [];
+
+    m.respond = (ran) => {
+      if (ran[0]?.endsWith("/mise") === true && ran[1] === "use") {
+        seen.push(readFileSync(setupMarker(m.home), "utf-8"));
+      }
+    };
+
+    const serve = start({ HOME: m.home }, ["serve", "--data", m.home], {
+      machine: m,
+    });
+
+    try {
+      await poll(
+        () => (serve.err().includes("setup: done") ? true : undefined),
+        100,
+        50
+      );
+      expect(
+        seen.map((text) => Schema.decodeUnknownSync(Marker)(JSON.parse(text)))
+      ).toEqual([{ pid: m.pid, argv }]);
+      expect(existsSync(setupMarker(m.home))).toBe(false);
+    } finally {
+      await serve.stop();
+    }
+  });
+
+  test("a tool chosen while another process sets the machine up is left to that process, so two `mise use` never run at once", async () => {
+    const m = makeMachine({ userBus: true });
+    put(path.join(m.home, ".local/bin/mise"));
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    await devbox(env, ["up", "--agents", "none", "--tools", "go"], {
+      machine: m,
+    });
+
+    noteBy(m.home, 5555, SERVE);
+    m.processes.push({ pid: 5555, argv: SERVE });
+    const before = m.calls.length;
+
+    const busy = await devbox(env, ["up", "--tools", "go,python"], {
+      machine: m,
+    });
+
+    expect(busy.code).toBe(0);
+    expect(busy.err).toContain(
+      "skipped installing tools: process 5555 is still setting this machine up"
+    );
+    expect(m.calls.slice(before).some((ran) => ran[1] === "use")).toBe(false);
+
+    m.processes = m.processes.filter(({ pid }) => pid !== 5555);
+    const after = await devbox(env, ["up"], { machine: m });
+    expect(after.err).toContain("tools: Python, Go");
+    expect(m.mise.has("python@latest")).toBe(true);
+  });
+});

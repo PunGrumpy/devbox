@@ -92,12 +92,15 @@ export type Rex = typeof Rex.Type;
 /**
  * An app installed beside T3 Code. herdr has no server, so it never runs. The id is any string on the
  * wire: a spoke newer than the hub may report an app the hub does not know, and one unknown id must
- * not make the hub drop the whole report.
+ * not make the hub drop the whole report. `judged` is false when the spoke could not tell whether
+ * the app runs, because the systemd manager that keeps it running does not answer there; `running`
+ * is then false, which is what a hub too old to read `judged` shows. Absent, it is true.
  */
 export const AppStatus = Schema.Struct({
   id: Schema.String,
   version: Schema.NullOr(Schema.String),
   running: Schema.Boolean,
+  judged: Schema.optional(Schema.Boolean),
 });
 
 export type AppStatus = typeof AppStatus.Type;
@@ -113,6 +116,19 @@ export const Chosen = Schema.Struct({
 });
 
 export type Chosen = typeof Chosen.Type;
+
+/**
+ * The agents and tools on a machine, judged as `devbox up` judges them. Apps need no list here,
+ * since `apps` says which are installed and running. `tools` is null on a machine set up with
+ * `--no-setup`, where `devbox up` installs no tools, so they are not judged. Ids are any string on
+ * the wire, for the reason AppStatus gives.
+ */
+export const Installed = Schema.Struct({
+  agents: Schema.Array(Schema.String),
+  tools: Schema.NullOr(Schema.Array(Schema.String)),
+});
+
+export type Installed = typeof Installed.Type;
 
 /** What a hub asked a machine for that ran `devbox up` there. */
 export type RunWhat = "update" | "apply" | "tunnel" | "untunnel";
@@ -146,8 +162,15 @@ export const SpokeFields = Schema.Struct({
   apps: Schema.optional(Schema.Array(AppStatus)),
   /** Absent from a spoke too old to take an apply. */
   chosen: Schema.optional(Chosen),
+  /** Absent from a spoke too old to say. */
+  installed: Schema.optional(Installed),
   /** The newest runs first. Absent from a spoke too old to record them. */
   runs: Schema.optional(Schema.Array(Run)),
+  /**
+   * Whether a process is setting the machine up after T3 Code started, such as installing the
+   * tools, so what it lacks may be on its way. Absent from a spoke too old to say.
+   */
+  settingUp: Schema.optional(Schema.Boolean),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

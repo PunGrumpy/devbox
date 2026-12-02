@@ -203,6 +203,43 @@ describe("devbox up --apps", () => {
 });
 
 describe("Orca", () => {
+  test("a server that is set to start at boot and has stopped is started again", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "orca"]);
+    m.units.set("user:orca-serve.service", { active: false, enabled: true });
+
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("started Orca's server, orca-serve.service");
+    expect(m.units.get("user:orca-serve.service")).toEqual({
+      active: true,
+      enabled: true,
+    });
+
+    const again = await up(m, []);
+    expect(again.err).not.toContain("started Orca's server");
+  });
+
+  test("a server that dies as it starts is a failed check, not a change, on every run", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "orca"]);
+    m.units.set("user:orca-serve.service", { active: false, enabled: true });
+    m.orcaStays = false;
+
+    const first = await up(m, []);
+    const second = await up(m, []);
+
+    for (const r of [first, second]) {
+      expect(r.code).toBe(0);
+      expect(r.err).not.toContain("started Orca's server");
+      expect(r.err).toContain(
+        "Orca's server did not stay up: orca-serve.service is inactive right after it started"
+      );
+      expect(r.err).toContain("journalctl --user -u orca-serve.service");
+      expect(r.err).toContain("No changes.");
+    }
+  });
+
   test("downloads the server for this machine's arch, checks its sum, unpacks it under <data>, and starts it at boot", async () => {
     const m = makeMachine({ userBus: true, arch: "arm64" });
     const r = await up(m, ["--apps", "orca"]);
@@ -231,9 +268,13 @@ describe("Orca", () => {
     const before = m.calls.length;
     const again = await up(m, []);
     expect(again.err).toContain("No changes.");
-    expect(m.calls.slice(before).some((argv) => argv[0] === "curl")).toBe(
-      false
-    );
+    expect(
+      m.calls
+        .slice(before)
+        .some(
+          (argv) => argv[0] === "curl" && argv.at(-1)?.startsWith(ORCA) === true
+        )
+    ).toBe(false);
   });
 
   test("a tarball that does not match its published sum is never unpacked", async () => {
@@ -245,6 +286,28 @@ describe("Orca", () => {
     );
     expect(m.calls.some((argv) => argv[0] === "tar")).toBe(false);
     expect(existsSync(orcaIde(m))).toBe(false);
+  });
+
+  test("a run without XDG_RUNTIME_DIR, as a system unit's process has, reaches the user's manager in /run/user/<uid>", async () => {
+    const m = makeMachine({ userBus: true, env: {} });
+    const r = await up(m, ["--apps", "orca", "--supervisor", "detached"]);
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("skipped Orca");
+    expect(m.units.get("user:orca-serve.service")).toEqual({
+      active: true,
+      enabled: true,
+    });
+
+    const none = makeMachine({ userBus: true, env: {}, runUserDir: false });
+
+    const skipped = await up(none, [
+      "--apps",
+      "orca",
+      "--supervisor",
+      "detached",
+    ]);
+
+    expect(skipped.err).toContain("skipped Orca: no systemd user manager");
   });
 
   test("off Linux, or without a systemd user manager, it says why and finishes", async () => {

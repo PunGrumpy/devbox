@@ -1,0 +1,262 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  driftOf,
+  driftSentences,
+  missingCount,
+  missingNote,
+} from "@/lib/drift";
+import type { Machine, Run } from "@/lib/machines";
+
+type Chosen = NonNullable<Machine["chosen"]>;
+
+type Installed = NonNullable<Machine["installed"]>;
+
+const NONE = { agents: [], apps: [], tools: [] };
+
+const machine = (
+  chosen: Chosen | null,
+  installed: Installed | null,
+  fields: Partial<Machine> = {}
+) =>
+  ({
+    apps: [],
+    chosen,
+    here: false,
+    installed,
+    kind: "vm",
+    name: "edge-7",
+    rex: null,
+    runs: null,
+    spoke: "trusted",
+    state: "t3",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    vitals: null,
+    ...fields,
+  }) satisfies Machine;
+
+const run = (id: string, status: string) =>
+  ({
+    id,
+    status,
+    endedAt: status === "running" ? null : "2026-12-02T10:21:00Z",
+    startedAt: "2026-12-02T10:20:00.000Z",
+    tail: [],
+    what: "apply",
+  }) satisfies Run;
+
+describe("driftOf", () => {
+  test("is unknown when the machine does not say what it has, or what it chose", () => {
+    expect(driftOf(machine({ ...NONE, tools: ["node"] }, null))).toBeNull();
+    expect(driftOf(machine(null, { agents: [], tools: [] }))).toBeNull();
+    expect(driftOf(machine(null, null))).toBeNull();
+  });
+
+  test("is empty when the machine has exactly what it chose", () => {
+    const has = machine(
+      { agents: ["claude"], apps: ["herdr"], tools: ["go"] },
+      { agents: ["claude"], tools: ["go"] },
+      { apps: [{ id: "herdr", running: false, version: "0.4.1" }] }
+    );
+
+    expect(driftOf(has)).toEqual({ extra: NONE, missing: NONE });
+  });
+
+  test("names each agent and tool chosen and not there, in catalog order", () => {
+    const lacks = machine(
+      { agents: ["codex", "claude"], apps: [], tools: ["rust", "node"] },
+      { agents: ["claude"], tools: [] }
+    );
+
+    expect(driftOf(lacks)?.missing).toEqual({
+      agents: ["codex"],
+      apps: [],
+      tools: ["node", "rust"],
+    });
+  });
+
+  test("judges no tool on a machine that installs none, and still judges its agents and apps", () => {
+    const noSetup = machine(
+      { agents: ["claude"], apps: ["herdr"], tools: ["go", "rust"] },
+      { agents: [], tools: null }
+    );
+
+    expect(driftOf(noSetup)).toEqual({
+      extra: NONE,
+      missing: { agents: ["claude"], apps: ["herdr"], tools: [] },
+    });
+    expect(
+      missingCount(
+        machine({ ...NONE, tools: ["go"] }, { agents: [], tools: null })
+      )
+    ).toBe(0);
+  });
+
+  test("an app is missing when it is not installed, or when devbox keeps it running and it is not", () => {
+    const apps = machine(
+      { ...NONE, apps: ["rex", "herdr", "orca", "board", "agent-browser"] },
+      { agents: [], tools: [] },
+      {
+        apps: [
+          { id: "orca", running: false, version: null },
+          { id: "board", running: true, version: "0.57.0" },
+          { id: "agent-browser", running: false, version: "0.45.0" },
+        ],
+      }
+    );
+
+    expect(driftOf(apps)?.missing.apps).toEqual(["rex", "herdr", "orca"]);
+  });
+
+  test("an app the machine could not tell runs or not is not missing, since devbox up could not start it there either", () => {
+    const unsure = machine(
+      { ...NONE, apps: ["rex", "orca"] },
+      { agents: [], tools: [] },
+      {
+        apps: [
+          { id: "rex", judged: false, running: false, version: null },
+          { id: "orca", judged: false, running: false, version: null },
+        ],
+      }
+    );
+
+    expect(driftOf(unsure)).toEqual({ extra: NONE, missing: NONE });
+  });
+
+  test("Rex that answers counts as running, though the spoke lists no app", () => {
+    const rex = machine(
+      { ...NONE, apps: ["rex"] },
+      { agents: [], tools: [] },
+      {
+        rex: {
+          address: null,
+          dnsName: null,
+          sessions: [],
+          startedAt: "2026-12-02T01:00:00Z",
+          version: "0.9.2",
+        },
+      }
+    );
+
+    expect(driftOf(rex)).toEqual({ extra: NONE, missing: NONE });
+  });
+
+  test("lists what is there and no longer chosen as extra, apart from what is missing", () => {
+    const dropped = machine(
+      { agents: ["claude"], apps: [], tools: ["node"] },
+      { agents: ["claude", "codex"], tools: ["go", "rust"] },
+      { apps: [{ id: "orca", running: false, version: null }] }
+    );
+
+    expect(driftOf(dropped)).toEqual({
+      extra: { agents: ["codex"], apps: ["orca"], tools: ["go", "rust"] },
+      missing: { ...NONE, tools: ["node"] },
+    });
+  });
+
+  test("an app a newer spoke reports that this page does not know is neither missing nor extra", () => {
+    const newer = machine(
+      NONE,
+      { agents: [], tools: [] },
+      {
+        apps: [{ id: "zed", running: true, version: "1.0.0" }],
+      }
+    );
+
+    expect(driftOf(newer)).toEqual({ extra: NONE, missing: NONE });
+  });
+});
+
+const lacking = (runs: readonly Run[] | null) =>
+  machine(
+    { agents: ["claude"], apps: ["herdr"], tools: [] },
+    { agents: [], tools: [] },
+    { runs: runs === null ? null : [...runs] }
+  );
+
+describe("missingCount", () => {
+  test("counts what a machine chose and does not have", () => {
+    expect(missingCount(lacking(null))).toBe(2);
+  });
+
+  test("is 0 while the machine's newest run is still going, and counts again once it ends", () => {
+    const older = run("20261202T090000000Z-old000", "failed");
+
+    expect(
+      missingCount(
+        lacking([run("20261202T102000000Z-new000", "running"), older])
+      )
+    ).toBe(0);
+    expect(
+      missingCount(lacking([run("20261202T102000000Z-new000", "ok"), older]))
+    ).toBe(2);
+  });
+
+  test("is 0 while the machine says it still sets itself up after its run ended, and counts again once it is done", () => {
+    const ended = [run("20261202T102000000Z-new000", "ok")];
+
+    expect(missingCount({ ...lacking(ended), settingUp: true })).toBe(0);
+    expect(missingCount({ ...lacking(ended), settingUp: false })).toBe(2);
+  });
+
+  test("is 0 for a machine whose spoke is too old to say, and for one with only extra", () => {
+    expect(missingCount(machine({ ...NONE, tools: ["go"] }, null))).toBe(0);
+    expect(missingCount(machine(NONE, { agents: ["codex"], tools: [] }))).toBe(
+      0
+    );
+  });
+});
+
+const sentencesOf = (m: Machine) => {
+  const drift = driftOf(m);
+
+  return drift === null ? null : driftSentences(m, drift);
+};
+
+describe("what the Setup section says about drift", () => {
+  const stopped = machine(
+    { agents: [], apps: ["herdr", "orca"], tools: ["node"] },
+    { agents: [], tools: ["go", "rust"] },
+    { apps: [{ id: "orca", running: false, version: null }] }
+  );
+
+  const drift = driftOf(stopped);
+
+  if (drift === null) {
+    throw new Error("expected a drift");
+  }
+
+  test("names what the machine chose and lacks, apart from an app installed and not running, and what it left behind", () => {
+    expect(driftSentences(stopped, drift)).toEqual({
+      extra: "Still installed, no longer chosen: Go, Rust.",
+      missing:
+        "edge-7 chose herdr and Node.js but does not have them. Orca is installed but not running.",
+    });
+  });
+
+  test("one missing thing is it, and with nothing to say both are null", () => {
+    const one = machine(
+      { ...NONE, tools: ["node"] },
+      { agents: [], tools: [] }
+    );
+
+    const settled = machine(NONE, { agents: [], tools: [] });
+
+    expect(sentencesOf(one)?.missing).toBe(
+      "edge-7 chose Node.js but does not have it."
+    );
+    expect(sentencesOf(settled)).toEqual({ extra: null, missing: null });
+  });
+
+  test("a chip's note says whether the choice is not installed or not running, and nothing for one it has", () => {
+    expect(missingNote(stopped, drift, { id: "node", kind: "tools" })).toBe(
+      "not installed"
+    );
+    expect(missingNote(stopped, drift, { id: "orca", kind: "apps" })).toBe(
+      "not running"
+    );
+    expect(missingNote(stopped, drift, { id: "go", kind: "tools" })).toBeNull();
+  });
+});

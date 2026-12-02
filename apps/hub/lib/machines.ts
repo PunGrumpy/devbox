@@ -79,6 +79,7 @@ const rexSchema = z.object({
 
 const appSchema = z.object({
   id: z.string(),
+  judged: z.boolean().optional().catch(undefined),
   running: z.boolean(),
   version: z.string().nullable().catch(null),
 });
@@ -104,6 +105,11 @@ const chosenSchema = z.object({
   tools: idsOf(TOOLS),
 });
 
+const installedSchema = z.object({
+  agents: idsOf(AGENTS),
+  tools: idsOf(TOOLS).nullable(),
+});
+
 const runSchema = z.object({
   endedAt: z.string().nullable().catch(null),
   id: z.string(),
@@ -122,6 +128,7 @@ const machineSchema = z.object({
     .transform((apps) => apps.filter((app) => app !== null)),
   chosen: chosenSchema.nullable().catch(null),
   here: z.boolean(),
+  installed: installedSchema.nullable().catch(null),
   kind: z
     .enum(["mac", "windows", "wsl", "vm", "computer", "remote"])
     .catch("computer"),
@@ -132,6 +139,7 @@ const machineSchema = z.object({
     .nullable()
     .catch(null)
     .transform((runs) => runs?.filter((run) => run !== null) ?? null),
+  settingUp: z.boolean().optional().catch(undefined),
   spoke: z.enum(["trusted", "untrusted"]).nullable().default(null),
   state: z.enum(["t3", "online", "offline"]),
   t3: t3Schema.nullable(),

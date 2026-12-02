@@ -80,7 +80,9 @@ const reported = (report: Report) =>
       rex: report.rex,
       apps: report.apps,
       chosen: report.chosen,
+      installed: report.installed,
       runs: report.runs,
+      settingUp: report.settingUp,
     },
     rex: null,
   }) satisfies Seen;

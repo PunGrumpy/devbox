@@ -17,6 +17,7 @@ import {
   unitEnvironment,
 } from "./settings.ts";
 import { skillsAddArgs } from "./skills.ts";
+import { Started, watchStarted } from "./systemd.ts";
 import type { ToolId } from "./tool-list.ts";
 import { normalizeTools } from "./tools.ts";
 
@@ -38,8 +39,6 @@ const FIVE_MINUTES = 300_000;
 const LOOPBACK = "127.0.0.1";
 
 const SETTLE_ROUNDS = 20;
-
-const SETTLE_EVERY = "500 millis";
 
 const PLAIN_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 
@@ -248,30 +247,28 @@ const stayedUp = (scope: BoardScope, log: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
-    for (let round = 0; round < SETTLE_ROUNDS; round += 1) {
-      const ran = yield* host.run(systemctl(scope, ["is-active", BOARD_UNIT]));
-      const state = ran.stdout.trim();
+    const started = yield* watchStarted(
+      scope,
+      BOARD_UNIT,
+      SETTLE_ROUNDS,
+      host.answers(BOARD_PORT, LOOPBACK)
+    );
 
-      if (state !== "active") {
-        return yield* new AppFailed({
-          id: "board",
-          message: `Board did not stay up: ${BOARD_UNIT} is ${state || "stopped"} right after it started, most often because another program holds port ${BOARD_PORT}`,
-          hint: `its log is in \`${log}\``,
-        });
-      }
-
-      if (yield* host.answers(BOARD_PORT, LOOPBACK)) {
-        return;
-      }
-
-      yield* Effect.sleep(SETTLE_EVERY);
+    if (Started.$is("Down")(started)) {
+      return yield* new AppFailed({
+        id: "board",
+        message: `Board did not stay up: ${BOARD_UNIT} is ${started.state} right after it started, most often because another program holds port ${BOARD_PORT}`,
+        hint: `its log is in \`${log}\``,
+      });
     }
 
-    return yield* new AppFailed({
-      id: "board",
-      message: `Board started but does not answer on ${LOOPBACK}:${BOARD_PORT}`,
-      hint: `its log is in \`${log}\``,
-    });
+    if (Started.$is("Stayed")(started)) {
+      return yield* new AppFailed({
+        id: "board",
+        message: `Board started but does not answer on ${LOOPBACK}:${BOARD_PORT}`,
+        hint: `its log is in \`${log}\``,
+      });
+    }
   });
 
 const keepRunning = (

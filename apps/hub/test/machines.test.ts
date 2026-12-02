@@ -36,6 +36,7 @@ const base: Machine = {
     os: "linux",
   },
   chosen: null,
+  installed: null,
   runs: null,
   tunnel: null,
   vitals: null,
@@ -301,8 +302,10 @@ const GB = 1024 ** 3;
 const withApps = (fields: {
   apps?: readonly unknown[];
   chosen?: unknown;
+  installed?: unknown;
   rex?: unknown;
   runs?: unknown;
+  settingUp?: unknown;
 }) =>
   snapshotSchema.parse({
     generatedAt: "2026-12-02T02:49:48Z",
@@ -445,6 +448,45 @@ describe("snapshotSchema", () => {
         },
       })?.chosen
     ).toEqual({ agents: ["claude"], apps: ["herdr"], tools: ["go"] });
+  });
+
+  test("keeps what a machine has installed, without an id this page does not know, and reads none or garbage as unknown", () => {
+    expect(
+      withApps({
+        installed: { agents: ["claude", "kiro"], tools: ["zig", "go"] },
+      })?.installed
+    ).toEqual({ agents: ["claude"], tools: ["go"] });
+    expect(withApps({})?.installed).toBeNull();
+    expect(withApps({ installed: "claude" })?.installed).toBeNull();
+  });
+
+  test("keeps tools a machine does not judge as null, not as none installed", () => {
+    expect(
+      withApps({ installed: { agents: ["claude"], tools: null } })?.installed
+    ).toEqual({ agents: ["claude"], tools: null });
+  });
+
+  test("reads an app as judged unless its spoke says it could not tell, or says nonsense", () => {
+    const apps = withApps({
+      apps: [
+        { id: "orca", judged: false, running: false, version: null },
+        { id: "board", running: true, version: "0.57.0" },
+        { id: "herdr", judged: "maybe", running: false, version: "0.4.1" },
+      ],
+    })?.apps;
+
+    expect(apps?.map(({ id, judged }) => [id, judged !== false])).toEqual([
+      ["orca", false],
+      ["board", true],
+      ["herdr", true],
+    ]);
+  });
+
+  test("reads a machine as setting itself up only when its hub says so", () => {
+    expect(withApps({ settingUp: true })?.settingUp).toBe(true);
+    expect(withApps({ settingUp: false })?.settingUp).toBe(false);
+    expect(withApps({})?.settingUp).toBeUndefined();
+    expect(withApps({ settingUp: "yes" })?.settingUp).toBeUndefined();
   });
 
   test("reads a choice it cannot parse as unknown, not as nothing chosen", () => {

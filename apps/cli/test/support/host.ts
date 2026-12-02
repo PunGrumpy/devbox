@@ -17,7 +17,7 @@ import { constUndefined } from "effect/Function";
 
 import { AGENTS } from "../../src/machine/agent-list.ts";
 import { BOARD_PORT } from "../../src/machine/board.ts";
-import { recordingExit } from "../../src/machine/host.ts";
+import { recordingExit, runtimeDirOf } from "../../src/machine/host.ts";
 import type { Host, Proc, Ran } from "../../src/machine/host.ts";
 import type {
   Answer,
@@ -75,7 +75,12 @@ export interface FakeMachine {
   etc: string;
   sudo: boolean;
   systemd: boolean;
+  /** Whether the user's systemd manager runs. A process reaches it only with XDG_RUNTIME_DIR. */
   userBus: boolean;
+  /** The environment the process under test inherits, as `process.env` is for the real Host. */
+  env: Record<string, string>;
+  /** Whether `/run/user/1000`, where the user's manager answers, exists. */
+  runUserDir: boolean;
   linger: boolean;
   latest: string | undefined;
   git: Map<string, string[]>;
@@ -119,7 +124,11 @@ export interface FakeMachine {
   stdin: Map<string, string>;
   /** Agent and app binaries whose installer exits non-zero. */
   brokenInstallers: Set<string>;
-  /** What `mise use --global` has added, such as `node@lts`. `mise` itself is there once a test writes `<data>/.local/bin/mise`. */
+  /**
+   * What `mise use --global` has added, such as `node@lts`. `mise` itself is there once a test
+   * writes `<data>/.local/bin/mise`. Like the real one, it puts each version in a directory under
+   * `$MISE_DATA_DIR/installs`, and names each tool under `[tools]` in its global config.
+   */
   mise: Set<string>;
   /** Orca's published sums do not match its tarball. */
   orcaTampered: boolean;
@@ -129,14 +138,19 @@ export interface FakeMachine {
   boardLatest: string | null;
   /** Whether `vb serve` stays up once systemctl starts it. */
   boardStays: boolean;
+  /** Whether Orca's server stays up once systemctl starts it. */
+  orcaStays: boolean;
   /** Another program answers on Board's port, so `vb serve` exits as soon as it starts. */
   boardPortHeld: boolean;
   respond: (argv: readonly string[]) => Ran | undefined;
+  /** The id of the process under test. A test lists it in `processes` to model it as running. */
+  pid: number;
   nextPid: number;
-  /** Every command started detached, in order, with where it logs and records its exit. */
+  /** Every command started detached, in order, with what it adds to its environment, where it logs and where it records its exit. */
   detached: {
     readonly pid: number;
     readonly argv: readonly string[];
+    readonly env: Readonly<Record<string, string>>;
     readonly log: string;
     readonly exit: string | undefined;
   }[];
@@ -364,13 +378,28 @@ const npm: Tool = (m, args) => {
   }
 };
 
-const systemctl: Tool = (m, args) => {
+const NO_BUS =
+  "Failed to connect to user scope bus via local transport: No such file or directory";
+
+const exitsAtStart = (m: Machine, unit: string | undefined) => {
+  if (unit === "devbox-board.service") {
+    return !m.boardStays || m.boardPortHeld;
+  }
+
+  return unit === "orca-serve.service" && !m.orcaStays;
+};
+
+const systemctl: Tool = (m, args, _, env) => {
   const user = args[0] === "--user";
   const scope = user ? "user" : "system";
   const [verb, unit] = user ? args.slice(1) : args;
 
+  if (user && (!m.userBus || env.XDG_RUNTIME_DIR === undefined)) {
+    return fail(1, NO_BUS);
+  }
+
   if (verb === "show-environment") {
-    return m.userBus ? ok("PATH=/usr/bin\n") : fail(1);
+    return ok("PATH=/usr/bin\n");
   }
 
   if (verb === "cat") {
@@ -398,11 +427,8 @@ const systemctl: Tool = (m, args) => {
     return ok();
   }
 
-  if (verb === "restart") {
-    const exits =
-      unit === "devbox-board.service" && (!m.boardStays || m.boardPortHeld);
-
-    m.units.set(key, { ...state, active: !exits });
+  if (verb === "start" || verb === "restart") {
+    m.units.set(key, { ...state, active: !exitsAtStart(m, unit) });
 
     return ok();
   }
@@ -675,7 +701,7 @@ const rex: Tool = (m, args, stdin, _, command) => {
   }
 };
 
-const sh: Tool = (m, args, stdin) => {
+const sh: Tool = (m, args, stdin, env) => {
   if (stdin === HERDR_SCRIPT) {
     if (m.brokenInstallers.has("herdr")) {
       return fail(1, "herdr: install failed");
@@ -694,7 +720,9 @@ const sh: Tool = (m, args, stdin) => {
   writeBin(path.dirname(bin), "rex");
   m.rex.installed = "user";
 
-  return m.userBus ? rexServerInstall(m, bin) : ok();
+  return m.userBus && env.XDG_RUNTIME_DIR !== undefined
+    ? rexServerInstall(m, bin)
+    : ok();
 };
 
 const loginctl: Tool = (m, args) => {
@@ -763,15 +791,57 @@ const agentBrowser: Tool = (m, args, __, env) => {
   }
 };
 
-const mise: Tool = (m, args) => {
+/** Where mise keeps its global config: `$MISE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/mise`, else `~/.config/mise`. */
+export const miseGlobalConfig = (
+  home: string,
+  env: Readonly<Record<string, string>> = {}
+) =>
+  path.join(
+    env.MISE_CONFIG_DIR ??
+      path.join(env.XDG_CONFIG_HOME ?? path.join(home, ".config"), "mise"),
+    "config.toml"
+  );
+
+const miseNamed = (file: string) =>
+  existsSync(file)
+    ? readFileSync(file, "utf-8")
+        .split("\n")
+        .flatMap((line) => {
+          const found = /^(?<name>[\w-]+) = "(?<version>[^"]*)"/u.exec(line);
+
+          return found?.groups === undefined
+            ? []
+            : [[found.groups.name ?? "", found.groups.version ?? ""] as const];
+        })
+    : [];
+
+const mise: Tool = (m, args, _, env) => {
   if (args.slice(0, 3).join(" ") === "use --global --yes") {
     if (m.brokenInstallers.has("mise")) {
       return fail();
     }
 
+    const config = miseGlobalConfig(env.HOME ?? m.home, env);
+    const named = new Map<string, string>(miseNamed(config));
+
     for (const spec of args.slice(3)) {
       m.mise.add(spec);
+      const [name = spec, version = "latest"] = spec.split("@");
+      named.set(name, version);
+
+      if (env.MISE_DATA_DIR !== undefined) {
+        mkdirSync(path.join(env.MISE_DATA_DIR, "installs", name, "1.0.0"), {
+          recursive: true,
+        });
+      }
     }
+
+    const lines = [...named].map(
+      ([name, version]) => `${name} = "${version}"\n`
+    );
+
+    mkdirSync(path.dirname(config), { recursive: true });
+    writeFileSync(config, `[tools]\n${lines.join("")}`);
 
     return ok();
   }
@@ -873,6 +943,8 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     sudo: false,
     systemd: false,
     userBus: false,
+    env: { XDG_RUNTIME_DIR: "/run/user/1000" },
+    runUserDir: true,
     linger: false,
     latest: "0.2.0",
     git: new Map(),
@@ -913,8 +985,10 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     node: "v24.11.1",
     boardLatest: "0.57.0",
     boardStays: true,
+    orcaStays: true,
     boardPortHeld: false,
     respond: constUndefined,
+    pid: 3999,
     nextPid: 4000,
     detached: [],
     ...overrides,
@@ -924,7 +998,8 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     argv: readonly string[],
     stdin?: string,
     env?: Readonly<Record<string, string>>
-  ) => Ran = (argv, stdin, env = {}) => {
+  ) => Ran = (argv, stdin, own = {}) => {
+    const env = { ...machine.env, ...own };
     const custom = machine.respond(argv);
 
     if (custom) {
@@ -960,9 +1035,17 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     hostname: "box-1.example.internal",
     user: "agent",
     uid: 1000,
+    pid: machine.pid,
     path: "/usr/bin:/bin",
     self: SELF,
     systemd: machine.systemd,
+    runtimeDir: Effect.sync(() =>
+      runtimeDirOf(
+        machine.env.XDG_RUNTIME_DIR,
+        1000,
+        (dir) => machine.runUserDir && dir === "/run/user/1000"
+      )
+    ),
     platform: machine.platform,
     arch: machine.arch,
     run: (argv, options = {}) =>
@@ -982,12 +1065,12 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
       }),
     which: (name) => Effect.sync(() => machine.binaries.has(name)),
     processes: Effect.sync(() => [...machine.processes]),
-    spawnDetached: (argv, { log, exit }) =>
+    spawnDetached: (argv, { env, log, exit }) =>
       Effect.sync(() => {
         machine.calls.push(["<detached>", ...argv]);
         machine.nextPid += 1;
         const pid = machine.nextPid;
-        machine.detached.push({ pid, argv, log, exit });
+        machine.detached.push({ pid, argv, env, log, exit });
         machine.processes.push({
           pid,
           argv: exit === undefined ? argv : recordingExit(argv, exit),

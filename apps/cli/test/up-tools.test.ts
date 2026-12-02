@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { Effect, Option, Schema } from "effect";
@@ -54,6 +61,9 @@ const recordedUp = (m: FakeMachine) =>
     MachineRecord,
     readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8")
   ).up;
+
+const installs = (m: FakeMachine, name: string) =>
+  path.join(m.home, ".local/share/mise/installs", name);
 
 const miseUses = (m: FakeMachine, from = 0) =>
   m.calls
@@ -162,6 +172,60 @@ describe("devbox up --tools", () => {
     const again = await up(m, []);
     expect(again.err).toContain("No changes.");
     expect(miseUses(m, before)).toEqual([]);
+  });
+
+  test("a tool mise no longer has is installed again, though an earlier run installed it", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "node,go"]);
+    rmSync(installs(m, "node"), { recursive: true });
+
+    const before = m.calls.length;
+    const again = await up(m, []);
+    expect(again.err).not.toContain("No changes.");
+    expect(miseUses(m, before)).toHaveLength(1);
+    expect(existsSync(installs(m, "node"))).toBe(true);
+  });
+
+  test("a version one project asked mise for is not installed: up installs it for the user, and mise's global config names it", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "go"]);
+    mkdirSync(path.join(installs(m, "python"), "3.11.9"), { recursive: true });
+
+    const before = m.calls.length;
+    const added = await up(m, ["--tools", "go,python"]);
+    expect(added.err).not.toContain("No changes.");
+    expect(miseUses(m, before)).toHaveLength(1);
+    expect(
+      readFileSync(path.join(m.home, ".config/mise/config.toml"), "utf-8")
+    ).toContain('python = "latest"');
+
+    const settled = await up(m, []);
+    expect(settled.err).toContain("No changes.");
+  });
+
+  test("a version mise keeps as a link to a directory elsewhere counts as installed, a dangling one does not", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "rust", "--no-setup"]);
+    const cargo = path.join(m.home, ".cargo", "bin");
+    mkdirSync(cargo, { recursive: true });
+    mkdirSync(installs(m, "rust"), { recursive: true });
+    symlinkSync(
+      path.join(m.home, "gone"),
+      path.join(installs(m, "rust"), "1.0")
+    );
+
+    const before = m.calls.length;
+    await up(m, []);
+    expect(miseUses(m, before)).toHaveLength(1);
+
+    rmSync(installs(m, "rust"), { recursive: true });
+    mkdirSync(installs(m, "rust"), { recursive: true });
+    symlinkSync(cargo, path.join(installs(m, "rust"), "1.100.1"));
+
+    const linked = m.calls.length;
+    const settled = await up(m, []);
+    expect(settled.err).toContain("No changes.");
+    expect(miseUses(m, linked)).toEqual([]);
   });
 
   test("dropped, a tool stays installed and up says how to remove it", async () => {

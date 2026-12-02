@@ -85,6 +85,33 @@ describe("the apps a spoke reports", () => {
     ]);
   });
 
+  test("a spoke a system unit runs, without XDG_RUNTIME_DIR, reaches the user's manager in /run/user/<uid> and judges Orca and Rex", async () => {
+    const m = setUp();
+    m.env = {};
+    m.binaries.add("rex");
+    put(path.join(dataOf(m), ".local/opt/orca-server/bin/orca-ide"));
+    m.units.set("user:orca-serve.service", { active: true, enabled: true });
+
+    expect(await appsOf(m)).toEqual([
+      { id: "rex", version: null, running: false },
+      { id: "orca", version: null, running: true },
+    ]);
+  });
+
+  test("with no user manager this spoke can reach, Orca and a Rex that does not answer are not judged, rather than called stopped", async () => {
+    const m = setUp();
+    m.env = {};
+    m.runUserDir = false;
+    m.binaries.add("rex");
+    put(path.join(dataOf(m), ".local/opt/orca-server/bin/orca-ide"));
+    m.units.set("user:orca-serve.service", { active: true, enabled: true });
+
+    expect(await appsOf(m)).toEqual([
+      { id: "rex", version: null, running: false, judged: false },
+      { id: "orca", version: null, running: false, judged: false },
+    ]);
+  });
+
   test("agent-browser installed under <data> is reported with its version, and as not running, since it keeps no server", async () => {
     const m = setUp();
     put(path.join(dataOf(m), ".local/bin/agent-browser"));

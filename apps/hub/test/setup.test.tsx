@@ -6,10 +6,12 @@ import { SetupSection } from "@/components/setup";
 import type { Machine, Run } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import {
+  applyLabel,
   canApply,
   setupReducer,
   setupStart,
   setupStatus,
+  shownDrift,
   ticksOf,
 } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
@@ -23,6 +25,7 @@ const machine = (fields: Partial<Machine> = {}) =>
     apps: [],
     chosen: HAS,
     here: false,
+    installed: null,
     kind: "vm",
     name: "edge-7",
     rex: null,
@@ -192,7 +195,7 @@ const SETTING_UP = { ok: true, text: "edge-7 is setting itself up." };
 
 const COULD_NOT = {
   ok: false,
-  text: "edge-7 could not set itself up. What it printed last is under Activity, and Apply sends the same change again.",
+  text: "edge-7 could not set itself up. What it printed last is under Activity, and Try again sends the same change.",
 };
 
 const on = (chosen: Chosen) => machine({ chosen });
@@ -313,5 +316,149 @@ describe("the Setup section after Apply, as a devbox up runs it", () => {
     const html = render(machine({ runs: [failed(OURS)] }));
 
     expect(html).not.toContain("could not set itself up");
+  });
+});
+
+const textOf = (html: string) =>
+  html
+    .split(/[<>]/u)
+    .filter((_, i) => i % 2 === 0)
+    .join("");
+
+const LACKS_CHOSEN: Chosen = {
+  ...HAS,
+  apps: ["herdr", "orca"],
+  tools: ["node"],
+};
+
+const LACKS = machine({
+  apps: [{ id: "orca", running: false, version: null }],
+  chosen: LACKS_CHOSEN,
+  installed: { agents: ["claude", "codex"], tools: ["go", "rust"] },
+});
+
+const LACKS_SENTENCE =
+  "edge-7 chose herdr and Node.js but does not have them. Orca is installed but not running.";
+
+const MARK = /, not (?:installed|running)/u;
+
+const submitOf = (html: string) =>
+  /<button(?<attrs>[^>]*)type="submit">(?<label>[^<]*)<\/button>/u.exec(html)
+    ?.groups;
+
+describe("the Setup section when a machine does not have what it chose", () => {
+  test("marks each ticked chip it lacks, says what is missing, and offers to try again", () => {
+    const html = render(LACKS);
+    const text = textOf(html);
+
+    expect(text).toContain("Node.js, not installed");
+    expect(text).toContain("herdr, not installed");
+    expect(text).toContain("Orca, not running");
+    expect(text).not.toContain("Go, not");
+    expect(text).toContain(LACKS_SENTENCE);
+    expect(submitOf(html)?.label).toBe("Try again");
+    expect(submitOf(html)?.attrs).not.toContain('disabled=""');
+  });
+
+  test("names what it still has and no longer chose in a quiet line, with no mark and no button for it", () => {
+    expect(render(LACKS)).toContain(
+      '<p class="text-nav text-muted max-w-(--measure)">Still installed, no longer chosen: Go, Rust.</p>'
+    );
+
+    const leftovers = render(
+      machine({
+        installed: { agents: ["claude", "codex"], tools: ["go", "rust"] },
+      })
+    );
+
+    expect(textOf(leftovers)).toContain(
+      "Still installed, no longer chosen: Rust."
+    );
+    expect(textOf(leftovers)).not.toContain("does not have");
+    expect(submitOf(leftovers)?.label).toBe("Apply");
+    expect(submitOf(leftovers)?.attrs).toContain('disabled=""');
+  });
+
+  test("says nothing about it while the machine's newest run still goes", () => {
+    const html = render({ ...LACKS, runs: [OURS, EARLIER] });
+
+    expect(textOf(html)).not.toMatch(MARK);
+    expect(textOf(html)).not.toContain("does not have");
+    expect(textOf(html)).not.toContain("Still installed");
+    expect(submitOf(html)?.label).toBe("Apply");
+    expect(submitOf(html)?.attrs).toContain('disabled=""');
+  });
+
+  test("says nothing about it while the machine still sets itself up after its run ended, and says so", () => {
+    const html = render({
+      ...LACKS,
+      runs: [done(OURS), EARLIER],
+      settingUp: true,
+    });
+
+    expect(textOf(html)).not.toMatch(MARK);
+    expect(textOf(html)).not.toContain("does not have");
+    expect(textOf(html)).toContain("edge-7 is still setting itself up.");
+    expect(submitOf(html)?.label).toBe("Apply");
+    expect(submitOf(html)?.attrs).toContain('disabled=""');
+  });
+
+  test("on a machine that does not trust this hub, says what is missing and why the button is off", () => {
+    const html = render({ ...LACKS, spoke: "untrusted" });
+
+    expect(textOf(html)).toContain(LACKS_SENTENCE);
+    expect(textOf(html)).toContain(
+      "Apply is off because edge-7 does not trust this hub yet."
+    );
+    expect(submitOf(html)?.attrs).toContain('disabled=""');
+  });
+
+  test("says nothing about it from the click on Apply until the run ends, then offers to try again", () => {
+    const atClick = { ...LACKS, runs: [EARLIER] };
+    const atEnd = { ...LACKS, runs: [done(OURS), EARLIER] };
+
+    const sent = applied(setupStart(atClick), [
+      { runs: [EARLIER], type: "sending" },
+      { ok: true, sent: LACKS_CHOSEN, text: TAKEN, type: "answered" },
+    ]);
+
+    const running = reported(sent, [OURS, EARLIER], LACKS_CHOSEN);
+    const ended = reported(running, atEnd.runs, LACKS_CHOSEN);
+
+    for (const state of [sent, running]) {
+      expect(shownDrift(atClick, state)).toBeNull();
+      expect(canApply(atClick, state)).toBe(false);
+    }
+
+    expect(shownDrift(atEnd, ended)?.missing.tools).toEqual(["node"]);
+    expect(canApply(atEnd, ended)).toBe(true);
+    expect(applyLabel(atEnd, ended)).toBe("Try again");
+  });
+
+  test("after a failed run, the button that sends the same choice again says so", () => {
+    const running = reported(sentWith([EARLIER]), [OURS, EARLIER]);
+    const state = reported(running, [failed(OURS), EARLIER]);
+
+    expect(applyLabel(on(WANTS), state)).toBe("Try again");
+  });
+
+  test("a machine whose spoke does not say what is installed shows no drift", () => {
+    const html = render({ ...LACKS, installed: null });
+
+    expect(textOf(html)).not.toMatch(MARK);
+    expect(textOf(html)).not.toContain("does not have");
+    expect(submitOf(html)?.label).toBe("Apply");
+    expect(submitOf(html)?.attrs).toContain('disabled=""');
+  });
+
+  test("a machine that has what it chose shows no mark, and Apply waits for a change", () => {
+    const html = render(
+      machine({ installed: { agents: ["claude", "codex"], tools: ["go"] } })
+    );
+
+    expect(textOf(html)).not.toMatch(MARK);
+    expect(textOf(html)).not.toContain("Still installed");
+    expect(submitOf(html)?.label).toBe("Apply");
+    expect(submitOf(html)?.attrs).toContain('disabled=""');
   });
 });

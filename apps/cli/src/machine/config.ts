@@ -420,7 +420,6 @@ export const pathsOf = (data: string) => ({
   agents: agentsFile(data),
   apps: appsFile(data),
   tools: toolsFile(data),
-  toolsStamp: path.join(data, ".devbox-tools"),
 });
 
 export const machineFile = (home: string) =>

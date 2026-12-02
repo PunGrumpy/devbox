@@ -319,6 +319,36 @@ describe("a spoke's socket", () => {
     });
   });
 
+  test("a report whose machine judges no tools is kept, with its tools as null", () => {
+    const installed = { agents: ["claude"], tools: null };
+
+    expect(
+      heard(
+        { name: "edge-7", latest: null },
+        JSON.stringify({ ...reportOf("edge-7"), installed }),
+        NOW
+      )
+    ).toMatchObject({
+      kind: "report",
+      attachment: { latest: { report: { installed } } },
+    });
+  });
+
+  test("a report that names an agent or tool this hub does not know is still kept", () => {
+    const installed = { agents: ["kiro"], tools: ["zig"] };
+
+    expect(
+      heard(
+        { name: "edge-7", latest: null },
+        JSON.stringify({ ...reportOf("edge-7"), installed }),
+        NOW
+      )
+    ).toMatchObject({
+      kind: "report",
+      attachment: { latest: { report: { installed } } },
+    });
+  });
+
   test("a frame that is not a report or an answer closes the socket", () => {
     expect(heard({ name: "edge-7", latest: null }, "{}", NOW)).toMatchObject({
       kind: "refused",
@@ -385,6 +415,8 @@ describe("the machines the page reads", () => {
           rex: null,
           apps: [],
           chosen: null,
+          installed: null,
+          settingUp: false,
           runs: null,
           tunnel: null,
         },
@@ -417,6 +449,55 @@ describe("the machines the page reads", () => {
     expect(snapshot.machines.map((m) => [m.name, m.chosen])).toEqual([
       ["edge-7", chosen],
       ["edge-8", null],
+    ]);
+  });
+
+  test("show what a machine has installed when its report says, and null from an older spoke", () => {
+    const installed = { agents: ["claude", "kiro"], tools: ["node", "zig"] };
+
+    const snapshot = served(
+      memoryKv(),
+      [
+        reported("edge-7", NOW, { ...reportOf("edge-7"), installed }),
+        reported("edge-8"),
+      ],
+      NOW
+    );
+
+    expect(snapshot.machines.map((m) => [m.name, m.installed])).toEqual([
+      ["edge-7", installed],
+      ["edge-8", null],
+    ]);
+  });
+
+  test("show an app its machine could not judge as such, and an app from an older spoke as it was sent", () => {
+    const apps = [
+      { id: "orca", version: null, running: false, judged: false },
+      { id: "herdr", version: "0.4.1", running: false },
+    ];
+
+    const snapshot = served(
+      memoryKv(),
+      [reported("edge-7", NOW, { ...reportOf("edge-7"), apps })],
+      NOW
+    );
+
+    expect(snapshot.machines[0]?.apps).toEqual(apps);
+  });
+
+  test("show a machine as setting itself up when its report says, and not from an older spoke", () => {
+    const snapshot = served(
+      memoryKv(),
+      [
+        reported("edge-7", NOW, { ...reportOf("edge-7"), settingUp: true }),
+        reported("edge-8"),
+      ],
+      NOW
+    );
+
+    expect(snapshot.machines.map((m) => [m.name, m.settingUp])).toEqual([
+      ["edge-7", true],
+      ["edge-8", false],
     ]);
   });
 

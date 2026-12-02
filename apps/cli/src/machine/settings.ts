@@ -10,6 +10,10 @@ export type Setting = Data.TaggedEnum<{
 
 export const Setting = Data.taggedEnum<Setting>();
 
+/** Where mise keeps what it installs for a machine whose data lives in `data`. */
+export const miseDataDir = (data: string) =>
+  path.join(data, ".local", "share", "mise");
+
 /**
  * CLAUDE_CONFIG_DIR is under `data` because Claude Code moves .claude.json into it when it is set.
  * The last two PATH entries hold what `bun add -g` and `cargo install` put on the machine.
@@ -26,10 +30,7 @@ export const settingsFor = (data: string) =>
       key: "credential.https://github.com.helper",
       values: ["", "!gh auth git-credential"],
     }),
-    Setting.Env({
-      name: "MISE_DATA_DIR",
-      value: path.join(data, ".local", "share", "mise"),
-    }),
+    Setting.Env({ name: "MISE_DATA_DIR", value: miseDataDir(data) }),
     Setting.Env({ name: "RUSTUP_HOME", value: path.join(data, ".rustup") }),
     Setting.Env({ name: "CARGO_HOME", value: path.join(data, ".cargo") }),
     Setting.Env({
@@ -39,7 +40,7 @@ export const settingsFor = (data: string) =>
     Setting.Path({
       dirs: [
         path.join(data, ".local", "bin"),
-        path.join(data, ".local", "share", "mise", "shims"),
+        path.join(miseDataDir(data), "shims"),
         path.join(data, ".bun", "bin"),
         path.join(data, ".cargo", "bin"),
       ],

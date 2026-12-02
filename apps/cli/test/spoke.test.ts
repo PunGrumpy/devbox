@@ -225,7 +225,9 @@ describe("devbox spoke", () => {
       rex: null,
       apps: [],
       chosen: { agents: ["claude", "codex"], apps: [], tools: ["go", "rust"] },
+      installed: { agents: [], tools: [] },
       runs: [],
+      settingUp: false,
     });
     expect(m.vitalsAsked.at(-1)).toBe(m.home);
   });

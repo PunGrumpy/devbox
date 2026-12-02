@@ -80,6 +80,12 @@ const Snapshot = Schema.Struct({
           tools: Schema.Array(Schema.String),
         })
       ),
+      installed: Schema.NullOr(
+        Schema.Struct({
+          agents: Schema.Array(Schema.String),
+          tools: Schema.Array(Schema.String),
+        })
+      ),
       runs: Schema.NullOr(Schema.Array(Run)),
       vitals: Schema.NullOr(
         Schema.Struct({
@@ -348,6 +354,52 @@ const pastRuns = async (home: string) => {
   ]);
 };
 
+const somethingInstalled = async (home: string) => {
+  await mkdir(path.join(home, ".local", "bin"), { recursive: true });
+  await writeFile(path.join(home, ".local", "bin", "codex"), "");
+  await mkdir(
+    path.join(home, ".local", "share", "mise", "installs", "go", "1.27.4"),
+    { recursive: true }
+  );
+  await mkdir(path.join(home, ".config", "mise"), { recursive: true });
+  await writeFile(
+    path.join(home, ".config", "mise", "config.toml"),
+    '[tools]\ngo = "1.27.4"\n'
+  );
+};
+
+const checkFrame = (reported: Awaited<ReturnType<typeof untilReported>>) => {
+  check(
+    JSON.stringify(reported?.runs?.[0]) === JSON.stringify(SMOKE_RUN) &&
+      (reported?.runs ?? [])
+        .slice(1)
+        .every(({ id, tail }) =>
+          TICKED_RUNS.some(
+            (run) =>
+              run.id === id && run.tail.join("\n").endsWith(tail.join("\n"))
+          )
+        ),
+    "the spoke reports its runs, trimmed to what a socket keeps though their lines hold \u2714, and they pass through the Worker to GET /api/machines",
+    JSON.stringify(reported?.runs?.map(({ id, tail }) => [id, tail.length]))
+  );
+  check(
+    JSON.stringify(reported?.chosen) ===
+      JSON.stringify({
+        agents: ["claude", "codex"],
+        apps: [],
+        tools: ["go", "rust"],
+      }),
+    "the spoke reports what it has chosen, devbox's defaults when up saved nothing",
+    JSON.stringify(reported?.chosen)
+  );
+  check(
+    JSON.stringify(reported?.installed) ===
+      JSON.stringify({ agents: ["codex"], tools: ["go"] }),
+    "the spoke reports what is installed, from the files on its disk, and it passes through the Worker",
+    JSON.stringify(reported?.installed)
+  );
+};
+
 const driveSpoke = async (cookie: string, home: string) => {
   const enroll = await fetch(`${BASE}/api/enroll`, {
     method: "POST",
@@ -472,29 +524,7 @@ const driveSpoke = async (cookie: string, home: string) => {
     "an update the spoke refuses (no devbox up recorded here) gives 409 saying to run devbox up there once, and runs nothing",
     `${updated.status} ${updatedBody}`
   );
-  check(
-    JSON.stringify(reported?.runs?.[0]) === JSON.stringify(SMOKE_RUN) &&
-      (reported?.runs ?? [])
-        .slice(1)
-        .every(({ id, tail }) =>
-          TICKED_RUNS.some(
-            (run) =>
-              run.id === id && run.tail.join("\n").endsWith(tail.join("\n"))
-          )
-        ),
-    "the spoke reports its runs, trimmed to what a socket keeps though their lines hold \u2714, and they pass through the Worker to GET /api/machines",
-    JSON.stringify(reported?.runs?.map(({ id, tail }) => [id, tail.length]))
-  );
-  check(
-    JSON.stringify(reported?.chosen) ===
-      JSON.stringify({
-        agents: ["claude", "codex"],
-        apps: [],
-        tools: ["go", "rust"],
-      }),
-    "the spoke reports what it has chosen, devbox's defaults when up saved nothing",
-    JSON.stringify(reported?.chosen)
-  );
+  checkFrame(reported);
   check(
     appliedLoose.status === 400 && appliedUnknown.status === 400,
     "an apply whose body is not three lists of known ids gives 400, before the spoke is asked",
@@ -529,6 +559,8 @@ await writeFile(secrets, `HUB_TOKEN="${TOKEN}"\nHUB_KEY="${PEM}"\n`, {
 await fakeT3(home);
 
 await pastRuns(home);
+
+await somethingInstalled(home);
 
 const wrangler = Bun.spawn(
   [
