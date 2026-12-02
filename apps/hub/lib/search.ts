@@ -1,5 +1,5 @@
-import { groupByOs, STATE_LABEL, t3Sentence } from "@/lib/machines";
-import type { Machine } from "@/lib/machines";
+import { groupByOs, STATE_LABEL, STATES, t3Sentence } from "@/lib/machines";
+import type { Machine, MachineState } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
 
@@ -44,6 +44,12 @@ export const anchorOf = (name: string) => `machine-${name}`;
 
 const PAGES_KEY = "devbox-pages";
 
+const STATE_EXCERPT = {
+  offline: "Machines the tailnet does not reach.",
+  online: "Machines on the tailnet with no T3 Code.",
+  t3: "Machines where T3 Code answers.",
+} satisfies Record<MachineState, string>;
+
 const PAGES = [
   {
     excerpt: "What needs you, and the fleet over the last day.",
@@ -57,6 +63,12 @@ const PAGES = [
     title: "Machines",
     to: { kind: "machines", state: null },
   },
+  ...STATES.map((state) => ({
+    excerpt: STATE_EXCERPT[state],
+    keywords: ["state", "filter"],
+    title: STATE_LABEL[state],
+    to: { kind: "machines", state } satisfies Route,
+  })),
   {
     excerpt: "Which coding agents run where, and which one waits for you.",
     keywords: ["waiting", "blocked", "sessions", "rex", "working"],
