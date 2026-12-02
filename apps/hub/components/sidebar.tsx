@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Dot } from "@/components/frame";
 import {
   ActivityIcon,
+  AgentsIcon,
   ApiIcon,
   HubLogo,
   MachinesIcon,
@@ -10,6 +11,7 @@ import {
   SettingsIcon,
 } from "@/components/icons";
 import { Search } from "@/components/search";
+import { waitingCount } from "@/lib/agents";
 import { STATE_LABEL, STATES } from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -30,6 +32,10 @@ const isCurrent = (route: Route, target: Route) => {
     return route.kind === "activity";
   }
 
+  if (target.kind === "agents") {
+    return route.kind === "agents";
+  }
+
   if (target.kind === "machines" && target.state === null) {
     return (
       route.kind === "machine" ||
@@ -45,6 +51,7 @@ interface Item {
   icon: ReactNode;
   label: string;
   to: Route;
+  waiting?: number;
 }
 
 interface Group {
@@ -65,6 +72,12 @@ const groupsOf = (
           icon: <MachinesIcon />,
           label: "Machines",
           to: { kind: "machines", state: null },
+        },
+        {
+          icon: <AgentsIcon />,
+          label: "Agents",
+          to: { kind: "agents", machine: null },
+          waiting: waitingCount({ machines }),
         },
         {
           icon: <ActivityIcon />,
@@ -102,6 +115,8 @@ const SIZES = {
     link: "[&>svg]:size-5 [&>svg]:shrink-0 text-menu text-soft aria-[current=page]:text-ink hover:text-ink flex items-center gap-3 py-1 transition-[color] duration-100",
     list: "flex flex-col gap-8",
     title: "text-nav text-muted pb-1",
+    waiting:
+      "bg-destructive text-paper text-nav ml-auto min-w-6 rounded-full px-2 text-center leading-6 tabular-nums",
   },
   side: {
     count: "text-muted ml-auto text-xs tabular-nums",
@@ -109,6 +124,8 @@ const SIZES = {
     link: "[&>svg]:size-[15px] [&>svg]:shrink-0 text-soft aria-[current=page]:bg-wash aria-[current=page]:text-ink hover:text-ink flex items-center gap-2 rounded-lg px-2 py-[0.3125rem] text-sm/normal tracking-[-0.01em] transition-[color] duration-100",
     list: "flex flex-col gap-5",
     title: "text-muted px-2 pb-1 text-xs/normal",
+    waiting:
+      "bg-destructive text-paper ml-auto min-w-[1.125rem] rounded-full px-1.5 text-center text-xs/[1.125rem] tabular-nums",
   },
 };
 
@@ -137,7 +154,7 @@ export const Nav = ({
           key={title ?? "pages"}
         >
           {title === null ? null : <h2 className={classes.title}>{title}</h2>}
-          {items.map(({ count, icon, label, to }) => (
+          {items.map(({ count, icon, label, to, waiting = 0 }) => (
             <a
               aria-current={isCurrent(route, to) ? "page" : undefined}
               className={classes.link}
@@ -149,6 +166,12 @@ export const Nav = ({
               {label}
               {count === undefined ? null : (
                 <span className={classes.count}>{count}</span>
+              )}
+              {waiting === 0 ? null : (
+                <span className={classes.waiting}>
+                  {waiting}
+                  <span className="sr-only"> waiting</span>
+                </span>
               )}
             </a>
           ))}

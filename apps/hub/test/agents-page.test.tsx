@@ -1,0 +1,236 @@
+import { describe, expect, test } from "bun:test";
+
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { FleetAgents } from "@/components/agents";
+import { Nav } from "@/components/sidebar";
+import type { Machine, Rex } from "@/lib/machines";
+
+const machine = (name: string, over: Partial<Machine> = {}) =>
+  ({
+    apps: [],
+    chosen: null,
+    here: false,
+    installed: null,
+    kind: "vm",
+    name,
+    rex: null,
+    runs: null,
+    spoke: "trusted",
+    state: "online",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    vitals: null,
+    ...over,
+  }) satisfies Machine;
+
+type Program = Rex["sessions"][number]["programs"][number];
+
+const program = (app: string, status: Program["status"]) =>
+  ({ app, status, name: app }) satisfies Program;
+
+const rex = (sessions: Rex["sessions"]) =>
+  ({
+    sessions,
+    address: "https://edge-7-rex.tail1234.ts.net",
+    dnsName: "edge-7-rex.tail1234.ts.net",
+    startedAt: "2026-12-02T08:00:00Z",
+    version: "0.1.0",
+  }) satisfies Rex;
+
+const fleet = [
+  machine("edge-7", {
+    rex: rex([
+      {
+        id: "s1",
+        label: "api refactor",
+        programs: [
+          program("codex", "blocked"),
+          program("claude", "working"),
+          program("opencode", "done"),
+        ],
+      },
+      {
+        id: "s2",
+        label: null,
+        programs: [program("devin", "idle"), program("grok", null)],
+      },
+    ]),
+  }),
+  machine("edge-9", {
+    rex: rex([
+      {
+        id: "s1",
+        label: "migrations",
+        programs: [program("claude", "failed")],
+      },
+    ]),
+  }),
+  machine("edge-6", { installed: { agents: ["claude"], tools: null } }),
+  machine("edge-3", { state: "offline" }),
+];
+
+const page = (machines: readonly Machine[], chosen: string | null = null) =>
+  renderToStaticMarkup(<FleetAgents machine={chosen} machines={machines} />);
+
+const textOf = (html: string) =>
+  html
+    .split(/[<>]/u)
+    .filter((_, index) => index % 2 === 0)
+    .join("");
+
+const headings = (html: string) =>
+  html
+    .split("<h2")
+    .slice(1)
+    .map((part) =>
+      textOf(part.slice(part.indexOf(">") + 1, part.indexOf("</h2>")))
+    );
+
+const rowOf = (html: string, text: string) =>
+  `<li${html.split("<li").find((row) => row.includes(text)) ?? ""}`;
+
+describe("the Agents page", () => {
+  test("groups agents waiting, failed, working, done, idle, then no status, each with its count", () => {
+    expect(headings(page(fleet))).toEqual([
+      "Waiting for you1",
+      "Failed1",
+      "Working1",
+      "Done1",
+      "Idle1",
+      "No status1",
+    ]);
+  });
+
+  test("each row says how the agent is, its name, its session and the machine, which it links to", () => {
+    const row = rowOf(page(fleet), "Codex");
+
+    expect(textOf(row)).toContain("WaitingCodexapi refactorin Rex on edge-7");
+    expect(row).toContain('href="#/machines/edge-7"');
+  });
+
+  test("a session with no name says so", () => {
+    expect(textOf(rowOf(page(fleet), "Devin"))).toContain(
+      "A session with no name"
+    );
+  });
+
+  test("says what the hub cannot see, and which machines show nothing", () => {
+    const text = textOf(page(fleet));
+
+    expect(text).toContain(
+      "an agent started outside Rex is invisible to the hub"
+    );
+    expect(text).toContain("The hub cannot open a session.");
+    expect(text).toContain(
+      "edge-6 has agents installed but no Rex, so the hub cannot see them run."
+    );
+    expect(text).toContain(
+      "edge-3 is offline, so the hub has none of its agents until it is back."
+    );
+  });
+
+  test("keeps the waiting group when nothing waits, and leaves out the other empty ones", () => {
+    const html = page([
+      machine("edge-7", {
+        rex: rex([
+          { id: "s1", label: "api", programs: [program("claude", "working")] },
+        ]),
+      }),
+    ]);
+
+    expect(headings(html)).toEqual(["Waiting for you0", "Working1"]);
+    expect(textOf(html)).toContain("No agent is waiting for you.");
+  });
+
+  test("shows one machine's agents, with that machine chosen", () => {
+    const html = page(fleet, "edge-9");
+
+    expect(headings(html)).toEqual(["Waiting for you0", "Failed1"]);
+    expect(html).toMatch(/<option value="edge-9" selected="">/u);
+  });
+
+  test("with no machine running Rex, says so", () => {
+    const text = textOf(page([machine("edge-5")]));
+
+    expect(text).toContain(
+      "No machine reports Rex, so the hub sees no agents."
+    );
+    expect(text).not.toContain("Show every machine’s agents");
+  });
+
+  test("with Rex running and no session, says so", () => {
+    expect(textOf(page([machine("edge-7", { rex: rex([]) })]))).toContain(
+      "Rex runs on edge-7, with no session open."
+    );
+  });
+
+  test("a machine that shows nothing offers to show every machine", () => {
+    const html = page(fleet, "edge-3");
+
+    expect(textOf(html)).toContain("No agent shows for edge-3.");
+    expect(html).toContain('href="#/agents"');
+    expect(textOf(html)).toContain("Show every machine’s agents");
+  });
+
+  test("a machine the hub does not know shows every machine, and says so", () => {
+    const html = page(fleet, "edge-99");
+
+    expect(textOf(html)).toContain(
+      "The hub knows no machine called “edge-99”, so this shows every machine."
+    );
+    expect(headings(html)).toHaveLength(6);
+  });
+});
+
+const nav = (machines: readonly Machine[]) =>
+  renderToStaticMarkup(
+    <Nav
+      counts={{ offline: 0, online: machines.length, t3: 0 }}
+      machines={machines}
+      route={{ kind: "overview" }}
+      size="side"
+    />
+  );
+
+const agentsLink = (html: string) => {
+  const start = html.lastIndexOf("<a ", html.indexOf('href="#/agents"'));
+
+  return textOf(html.slice(start, html.indexOf("</a>", start)));
+};
+
+const waitingOn = (count: number) =>
+  machine("edge-7", {
+    rex: rex([
+      {
+        id: "s1",
+        label: null,
+        programs: [
+          ...Array.from({ length: count }, () => program("claude", "blocked")),
+          program("codex", "failed"),
+        ],
+      },
+    ]),
+  });
+
+describe("the sidebar's Agents link", () => {
+  test("counts the agents waiting for you, in words, only when there are any", () => {
+    expect(
+      [0, 1, 4].map((count) => agentsLink(nav([waitingOn(count)])))
+    ).toEqual(["Agents", "Agents1 waiting", "Agents4 waiting"]);
+  });
+
+  test("is the current page on the Agents page, whatever machine it shows", () => {
+    const html = renderToStaticMarkup(
+      <Nav
+        counts={{ offline: 0, online: 0, t3: 0 }}
+        machines={[]}
+        route={{ kind: "agents", machine: "edge-7" }}
+        size="side"
+      />
+    );
+
+    expect(html).toMatch(/aria-current="page"[^>]*href="#\/agents"/u);
+  });
+});

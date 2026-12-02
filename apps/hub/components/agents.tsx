@@ -1,0 +1,191 @@
+import { useId } from "react";
+
+import { PageHead, PANEL } from "@/components/frame";
+import { AgentMark } from "@/components/mark";
+import { fleetAgentsView } from "@/lib/agents";
+import type { AgentStatus, FleetAgent } from "@/lib/agents";
+import type { Machine } from "@/lib/machines";
+import { hrefOf, router } from "@/lib/route";
+
+const GROUP_LABEL = {
+  blocked: "Waiting for you",
+  done: "Done",
+  failed: "Failed",
+  idle: "Idle",
+  unknown: "No status",
+  working: "Working",
+} satisfies Record<AgentStatus, string>;
+
+const STATUS_WORD = {
+  ...GROUP_LABEL,
+  blocked: "Waiting",
+} satisfies Record<AgentStatus, string>;
+
+const EVERY_AGENT = hrefOf({ kind: "agents", machine: null });
+
+interface MachineFilterProps {
+  machine: string | null;
+  machines: readonly Machine[];
+}
+
+const MachineFilter = ({ machine, machines }: MachineFilterProps) => {
+  const id = useId();
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="sr-only" htmlFor={id}>
+        Machine
+      </label>
+      <select
+        className="edge text-nav text-ink h-7.5 max-w-full cursor-pointer rounded-full px-3 [--fill:var(--surface)]"
+        id={id}
+        onChange={(event) => {
+          router.navigate({
+            kind: "agents",
+            machine: event.target.value === "" ? null : event.target.value,
+          });
+        }}
+        value={machine ?? ""}
+      >
+        <option value="">All machines</option>
+        {machines.map(({ name }) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+};
+
+const Row = ({ agent }: { agent: FleetAgent }) => {
+  const { machine, name, session, status } = agent;
+
+  return (
+    <li className="side:grid-cols-[0.5rem_6rem_minmax(0,11rem)_minmax(0,1fr)_auto] grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2">
+      <span className="col-start-1 row-start-1 flex">
+        <AgentMark status={status} />
+      </span>
+      <span
+        className={`text-nav side:col-start-2 col-start-3 row-start-1 whitespace-nowrap ${status === "blocked" || status === "failed" ? "text-ink" : "text-soft"}`}
+      >
+        {STATUS_WORD[status]}
+      </span>
+      <span className="side:col-start-3 col-start-2 row-start-1 min-w-0 truncate">
+        {name}
+      </span>
+      <span className="text-nav text-soft side:contents col-span-2 col-start-2 row-start-2 flex min-w-0 flex-wrap gap-x-1.5">
+        <span
+          className={`side:col-start-4 side:row-start-1 min-w-0 truncate ${session.label === null ? "text-muted" : ""}`}
+        >
+          {session.label ?? "A session with no name"}
+        </span>
+        <span className="side:col-start-5 side:row-start-1 side:text-right whitespace-nowrap">
+          <span className="text-muted">in Rex on </span>
+          <a
+            className="hover:text-ink motion-safe:transition-[color] motion-safe:duration-150 motion-safe:ease-out"
+            href={hrefOf({ kind: "machine", name: machine, tab: "overview" })}
+          >
+            {machine}
+          </a>
+        </span>
+      </span>
+    </li>
+  );
+};
+
+interface GroupProps {
+  agents: readonly FleetAgent[];
+  status: AgentStatus;
+}
+
+const Group = ({ agents, status }: GroupProps) => {
+  const heading = useId();
+
+  return (
+    <section
+      aria-labelledby={heading}
+      className="border-rule-half border-t first:border-t-0"
+    >
+      <h2
+        className="text-label flex items-center gap-2 px-4 pt-3 pb-0.5 text-[0.8125rem]"
+        id={heading}
+      >
+        {GROUP_LABEL[status]}
+        <span className="text-muted tabular-nums">{agents.length}</span>
+      </h2>
+      {agents.length === 0 ? (
+        <p className="text-nav text-muted px-4 pt-1 pb-3">
+          No agent is waiting for you.
+        </p>
+      ) : (
+        <ul className="pb-1.5">
+          {agents.map((agent) => (
+            <Row agent={agent} key={agent.key} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+};
+
+interface FleetAgentsProps {
+  machine: string | null;
+  machines: readonly Machine[];
+}
+
+/**
+ * Every coding agent Rex reports across the fleet, by status, waiting for you first, with a filter
+ * for one machine that lives in the address. It says what the hub cannot see: agents outside Rex,
+ * and machines that are offline or have agents and no Rex.
+ */
+export const FleetAgents = ({ machine, machines }: FleetAgentsProps) => {
+  const view = fleetAgentsView({ machines }, machine);
+
+  return (
+    <>
+      <PageHead title="Agents" />
+      <div className="text-nav text-soft flex max-w-(--measure) flex-col gap-1.5 leading-normal">
+        <p>
+          Each program in a Rex terminal, by how it is doing. Only machines
+          running Rex report sessions, so an agent started outside Rex is
+          invisible to the hub.
+        </p>
+        <p>
+          The hub cannot open a session. Each one lives in Rex on its machine,
+          and opens in Rex.app or with the rex command there.
+        </p>
+        {view.unknown === null ? null : (
+          <p className="text-ink">{`The hub knows no machine called “${view.unknown}”, so this shows every machine.`}</p>
+        )}
+        {view.silent.map((sentence) => (
+          <p key={sentence}>{sentence}</p>
+        ))}
+      </div>
+      <MachineFilter machine={view.machine} machines={machines} />
+      {view.empty === null ? (
+        <div className={`${PANEL} overflow-hidden`}>
+          {view.groups.map(({ agents, status }) =>
+            agents.length === 0 && status !== "blocked" ? null : (
+              <Group agents={agents} key={status} status={status} />
+            )
+          )}
+        </div>
+      ) : (
+        <div
+          className={`${PANEL} text-nav text-soft flex flex-wrap items-center gap-x-3 gap-y-2 p-4`}
+        >
+          <p className="max-w-(--measure)">{view.empty}</p>
+          {view.machine === null ? null : (
+            <a
+              className="text-ink hover:text-soft underline underline-offset-3 motion-safe:transition-[color] motion-safe:duration-150 motion-safe:ease-out"
+              href={EVERY_AGENT}
+            >
+              Show every machine’s agents
+            </a>
+          )}
+        </div>
+      )}
+    </>
+  );
+};

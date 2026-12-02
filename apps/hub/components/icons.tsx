@@ -269,6 +269,13 @@ export const ActivityIcon = (props: IconProps) => (
   </Glyph>
 );
 
+export const AgentsIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <circle cx="12" cy="8" r="3.5" />
+    <path d="M5 20a7 7 0 0 1 14 0" />
+  </Glyph>
+);
+
 export const ApiIcon = (props: IconProps) => (
   <Glyph {...props}>
     <path d="m8 9-4 3 4 3M16 9l4 3-4 3" />

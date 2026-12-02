@@ -86,6 +86,7 @@ describe("search", () => {
       ["#/activity", { kind: "activity", machine: null, status: "all" }],
     ]);
     expect(names("api")).toEqual(["API"]);
+    expect(names("agents")).toEqual(["Agents"]);
     expect(names("settings")).toEqual(["Settings"]);
   });
 
@@ -117,7 +118,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search(fleet, "e", NOW);
 
-    expect(count).toBe(6);
+    expect(count).toBe(7);
     expect(groups.map(({ label }) => label)).toEqual([
       "macOS",
       "Linux",
@@ -133,7 +134,8 @@ describe("search", () => {
       "2:#/machines/edge-9",
       "3:#/",
       "4:#/machines",
-      "5:#/settings",
+      "5:#/agents",
+      "6:#/settings",
     ]);
   });
 

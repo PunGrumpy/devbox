@@ -10,6 +10,7 @@ import {
 
 import { FleetActivity } from "@/components/activity";
 import { AddMachine } from "@/components/add-machine";
+import { FleetAgents } from "@/components/agents";
 import { HubLogo } from "@/components/icons";
 import { LoginGate } from "@/components/login";
 import { MachineView } from "@/components/machine-view";
@@ -123,6 +124,10 @@ const crumbOf = (route: Route, viewing: string | null) => {
   switch (route.kind) {
     case "activity": {
       return { page: "Activity", section: "Machines", to: null };
+    }
+
+    case "agents": {
+      return { page: "Agents", section: "Machines", to: null };
     }
 
     case "api": {
@@ -298,6 +303,10 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
 
     if (route.kind === "activity") {
       return <FleetActivity filter={route} machines={machines} now={now} />;
+    }
+
+    if (route.kind === "agents") {
+      return <FleetAgents machine={route.machine} machines={machines} />;
     }
 
     if (route.kind === "api") {

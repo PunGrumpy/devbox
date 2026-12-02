@@ -10,6 +10,7 @@ export type MachineTab = (typeof MACHINE_TABS)[number];
 
 export type Route =
   | ({ kind: "activity" } & ActivityFilter)
+  | { kind: "agents"; machine: string | null }
   | { kind: "api" }
   | { kind: "machine"; name: string; tab: MachineTab }
   | { kind: "machines"; state: MachineState | null }
@@ -21,6 +22,7 @@ const MACHINES = "machines";
 const MACHINE = `${MACHINES}/`;
 const STATE = `${MACHINES}?state=`;
 const ACTIVITY = "activity";
+const AGENTS = "agents";
 
 const decoded = (text: string) => {
   try {
@@ -65,9 +67,22 @@ const activityOf = (query: string) => {
   } satisfies Route;
 };
 
+const agentsOf = (query: string) => {
+  const machine = new URLSearchParams(query).get("machine") ?? "";
+
+  return {
+    kind: "agents",
+    machine: machine === "" ? null : machine,
+  } satisfies Route;
+};
+
 const parsePath = (path: string) => {
   if (path === ACTIVITY || path.startsWith(`${ACTIVITY}?`)) {
     return activityOf(path.slice(ACTIVITY.length));
+  }
+
+  if (path === AGENTS || path.startsWith(`${AGENTS}?`)) {
+    return agentsOf(path.slice(AGENTS.length));
   }
 
   if (path === "api" || path === "settings") {
@@ -109,6 +124,14 @@ const pathOf = (route: Route) => {
       const query = params.toString();
 
       return query === "" ? ACTIVITY : `${ACTIVITY}?${query}`;
+    }
+
+    case "agents": {
+      if (route.machine === null) {
+        return AGENTS;
+      }
+
+      return `${AGENTS}?${new URLSearchParams({ machine: route.machine }).toString()}`;
     }
 
     case "machine": {
