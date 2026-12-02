@@ -331,6 +331,11 @@ describe("what needs attention", () => {
     ]);
   });
 
+  test("says no update is out for a machine newer than the latest, or on it spelt with a v", () => {
+    expect(of([machine("edge-9", { t3: t3("0.10.0") })], "0.9.4")).toEqual([]);
+    expect(of([machine("edge-9", { t3: t3("v0.9.4") })], "0.9.4")).toEqual([]);
+  });
+
   test("a machine that does not trust this hub says so, and its update leads to the machine", () => {
     expect(
       sentences(

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { needsUpdate } from "@/lib/actions";
 import { bucketRanges } from "@/lib/buckets";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 
@@ -418,12 +419,10 @@ export const daySentences = (
   latest: string | null
 ) => {
   const share = uptime(states);
-  const version = machine.t3?.version ?? null;
-  const behind = latest !== null && version !== null && version !== latest;
 
   return [
     share === null ? null : `Online ${share}% of the last 24 hours.`,
-    behind ? `T3 Code ${latest} is out.` : null,
+    needsUpdate(machine, latest) ? `T3 Code ${latest} is out.` : null,
   ]
     .filter((sentence) => sentence !== null)
     .join(" ");

@@ -290,6 +290,11 @@ describe("daySentences", () => {
     expect(daySentences(running("0.1.13"), "", null)).toBe("");
   });
 
+  test("names no T3 Code that is older than the machine's or the same one spelt with a v", () => {
+    expect(daySentences(running("0.10.0"), "", "0.9.4")).toBe("");
+    expect(daySentences(running("v0.9.4"), "", "0.9.4")).toBe("");
+  });
+
   test("puts the day before the update", () => {
     expect(daySentences(running("0.1.13"), "2".repeat(60), "0.1.14")).toBe(
       "Online 100% of the last 24 hours. T3 Code 0.1.14 is out."
