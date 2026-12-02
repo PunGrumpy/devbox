@@ -205,7 +205,7 @@ const emptyOf = (reporting: readonly Machine[], machine: string | null) => {
   if (reporting.length === 0) {
     return machine === null
       ? "No machine reports Rex, so the hub sees no agents."
-      : `No agent shows for ${machine}.`;
+      : `${machine} reports no Rex, so the hub sees no agents there.`;
   }
 
   const list = names.format(reporting.map(({ name }) => name));
@@ -215,8 +215,8 @@ const emptyOf = (reporting: readonly Machine[], machine: string | null) => {
   );
 
   return open
-    ? `Rex runs on ${list}, with nothing running in its sessions.`
-    : `Rex runs on ${list}, with no session open.`;
+    ? `Rex reports no agent on ${list}.`
+    : `Rex reports no open session on ${list}.`;
 };
 
 /**

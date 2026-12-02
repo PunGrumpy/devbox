@@ -393,6 +393,9 @@ describe("why a machine shows no agents", () => {
   });
 });
 
+const empty = (...machines: Machine[]) =>
+  fleetAgentsView({ machines }, null).empty;
+
 describe("what the Agents page shows", () => {
   test("groups agents waiting, failed, working, done, idle, then unknown", () => {
     const view = fleetAgentsView(fleet, null);
@@ -444,25 +447,31 @@ describe("what the Agents page shows", () => {
     );
   });
 
-  test("Rex with no session, or sessions with nothing in them, says which", () => {
-    expect(
-      fleetAgentsView({ machines: [machine("edge-7", { rex: rex([]) })] }, null)
-        .empty
-    ).toBe("Rex runs on edge-7, with no session open.");
-    expect(
-      fleetAgentsView(
-        {
-          machines: [
-            machine("edge-7", {
-              rex: rex([{ id: "s1", label: null, programs: [] }]),
-            }),
-            machine("edge-9", { rex: rex([]) }),
-          ],
-        },
-        null
-      ).empty
-    ).toBe(
-      "Rex runs on edge-7 and edge-9, with nothing running in its sessions."
+  test("Rex with no session, or sessions with no agent in them, says which, for one machine or several", () => {
+    const shell = { app: null, name: "zsh", status: null };
+
+    expect(empty(machine("edge-7", { rex: rex([]) }))).toBe(
+      "Rex reports no open session on edge-7."
     );
+    expect(
+      empty(
+        machine("edge-7", { rex: rex([]) }),
+        machine("edge-9", { rex: rex([]) })
+      )
+    ).toBe("Rex reports no open session on edge-7 and edge-9.");
+    expect(
+      empty(
+        machine("edge-7", {
+          rex: rex([{ id: "s1", label: null, programs: [shell] }]),
+        }),
+        machine("edge-9", { rex: rex([]) })
+      )
+    ).toBe("Rex reports no agent on edge-7 and edge-9.");
+  });
+
+  test("one machine with no Rex and no reason to have one says so", () => {
+    expect(
+      fleetAgentsView({ machines: [machine("edge-5")] }, "edge-5").empty
+    ).toBe("edge-5 reports no Rex, so the hub sees no agents there.");
   });
 });

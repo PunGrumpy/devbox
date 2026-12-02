@@ -199,7 +199,7 @@ describe("the Agents page", () => {
 
   test("with Rex running and no session, says so", () => {
     expect(textOf(page([machine("edge-7", { rex: rex([]) })]))).toContain(
-      "Rex runs on edge-7, with no session open."
+      "Rex reports no open session on edge-7."
     );
   });
 
