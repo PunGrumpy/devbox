@@ -153,6 +153,16 @@ const filters = (html: string) =>
     attributes.get("aria-current") ?? null,
   ]);
 
+const named = (html: string) => {
+  const id = elementsOf(html, "section[aria-labelledby]")[0]?.attributes.get(
+    "aria-labelledby"
+  );
+
+  return elementsOf(html, "[id]")
+    .filter(({ attributes }) => attributes.get("id") === id)
+    .map(({ attributes, text }) => [text, attributes.get("class")]);
+};
+
 describe("the Machines page", () => {
   test("filters by state with links that count each, every machine first", () => {
     expect(filters(list(null))).toEqual([
@@ -177,5 +187,10 @@ describe("the Machines page", () => {
     expect(elementsOf(list("t3"), "h1").map(({ text }) => text)).toEqual([
       "Machines",
     ]);
+  });
+
+  test("names its list for assistive tech by what it shows, without showing a second title", () => {
+    expect(named(list(null))).toEqual([["All machines", "sr-only"]]);
+    expect(named(list("offline"))).toEqual([["Offline machines", "sr-only"]]);
   });
 });

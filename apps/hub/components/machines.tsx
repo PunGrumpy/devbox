@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useId, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 import { PANEL } from "@/components/frame";
@@ -21,7 +21,10 @@ interface MachinesPanelProps {
   cloudflare: Cloudflare | null;
   days: ReadonlyMap<string, Day>;
   empty: ReactNode;
-  /** What takes the place of the panel's title, such as the links that filter the list. */
+  /**
+   * What takes the place of the panel's title on screen, such as the links that filter the list.
+   * The title is still heard.
+   */
   filter?: ReactNode;
   hubKey: string | null;
   latest: string | null;
@@ -30,6 +33,8 @@ interface MachinesPanelProps {
   onSort: (sort: Sort) => void;
   rows: readonly Row[];
   sort: Sort;
+  /** The list's name, `Machines` unless given, which also names the panel for assistive tech. */
+  title?: string;
 }
 
 interface MachinesLayoutProps extends MachinesPanelProps {
@@ -54,9 +59,12 @@ export const MachinesLayout = ({
   onSort,
   rows,
   sort,
+  title = "Machines",
   view,
   wide,
 }: MachinesLayoutProps) => {
+  const heading = useId();
+
   const body = () => {
     if (rows.length === 0) {
       return (
@@ -106,13 +114,13 @@ export const MachinesLayout = ({
   };
 
   return (
-    <section className={`${PANEL} overflow-hidden`}>
+    <section aria-labelledby={heading} className={`${PANEL} overflow-hidden`}>
       <header className="border-rule text-label flex items-center gap-3 border-b px-3.5 py-3 text-[0.8125rem]">
+        <h2 className={filter === undefined ? "" : "sr-only"} id={heading}>
+          {title}
+        </h2>
         {filter ?? (
-          <>
-            <h2>Machines</h2>
-            <span className="text-soft tabular-nums">{rows.length}</span>
-          </>
+          <span className="text-soft tabular-nums">{rows.length}</span>
         )}
         {wide ? (
           <fieldset className="bg-wash ml-auto flex gap-0.5 rounded-full p-0.5">

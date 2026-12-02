@@ -316,6 +316,7 @@ export const MachineList = ({
           ]}
         />
       }
+      title={state === null ? "All machines" : `${STATE_LABEL[state]} machines`}
     />
   </>
 );
