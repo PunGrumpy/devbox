@@ -10,6 +10,7 @@ import { MachineAttention } from "@/components/attention";
 import { StripChart } from "@/components/chart";
 import {
   Badge,
+  Dot,
   PANEL,
   Panel,
   PRIMARY,
@@ -80,28 +81,45 @@ const runsSentence = ({ name, spoke }: Machine) =>
 
 type Controls = ReturnType<typeof useMachineControls>;
 
-const OpenT3 = ({
-  away = false,
-  url,
-}: {
+interface OpenT3Props {
   away?: boolean;
+  short?: boolean;
   url: string | null;
-}) =>
+}
+
+const OpenT3 = ({ away = false, short = false, url }: OpenT3Props) =>
   url === null ? null : (
     <a
-      className={PRIMARY}
+      className={`${PRIMARY} whitespace-nowrap`}
       href={url}
       inert={away}
       rel="noreferrer"
       target="_blank"
     >
-      Open T3 Code
+      Open
+      <span className={short ? "sr-only" : ""}> T3 Code</span>
     </a>
   );
 
+const STATE_PILL =
+  "text-soft inline-flex shrink-0 items-center gap-1.75 rounded-full px-2.5 text-[0.8125rem] whitespace-nowrap";
+
 const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => (
-  <span className="bg-wash text-soft inline-flex shrink-0 items-center gap-1.75 rounded-full px-2.5 py-0.5 text-[0.8125rem] whitespace-nowrap">
+  <span className={`${STATE_PILL} bg-wash py-0.5`}>
     <StateText machine={machine} now={now} />
+  </span>
+);
+
+const SqueezedState = ({ machine, now }: { machine: Machine; now: number }) => (
+  <span className="flex h-6 min-w-6.75 flex-[1_1_0] flex-wrap content-start overflow-hidden">
+    <span className={`${STATE_PILL} bg-wash h-6`}>
+      <Dot state={machine.state} />
+    </span>
+    <span
+      className={`${STATE_PILL} bg-surface -ml-6.75 h-6 shadow-[inset_0_0_0_1rem_var(--wash)]`}
+    >
+      <StateText machine={machine} now={now} />
+    </span>
   </span>
 );
 
@@ -398,13 +416,11 @@ const Compact = ({ machine, now, ref, stuck }: CompactProps) => (
     ref={ref}
     className={`side:hidden bg-surface absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-14 pl-4 transition-[opacity,visibility] duration-150 ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
   >
-    <span aria-hidden="true" className="flex min-w-0 items-center gap-2.5">
-      <span className="truncate">{machine.name}</span>
-      <StateBadge machine={machine} now={now} />
+    <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="min-w-0 truncate">{machine.name}</span>
+      <SqueezedState machine={machine} now={now} />
     </span>
-    <span className="ml-auto">
-      <OpenT3 url={machine.t3?.url ?? null} />
-    </span>
+    <OpenT3 short url={machine.t3?.url ?? null} />
   </div>
 );
 
