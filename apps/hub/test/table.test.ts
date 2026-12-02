@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Machine, Snapshot } from "@/lib/machines";
 import {
   DEFAULT_SORT,
+  linesOf,
   nextSort,
   rowAfter,
   sortRows,
@@ -258,5 +259,111 @@ describe("rowAfter", () => {
     expect(rowAfter("Enter", 0, 3)).toBeNull();
     expect(rowAfter("a", 0, 3)).toBeNull();
     expect(rowAfter("ArrowDown", 0, 0)).toBeNull();
+  });
+});
+
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+
+const texts = (lines: ReturnType<typeof linesOf>) =>
+  lines.facts.map(({ text }) => text);
+
+describe("linesOf", () => {
+  test("a machine with T3 Code says it is ready and which version answers", () => {
+    const lines = linesOf(
+      machine("edge-7", { state: "t3", t3: t3("0.9.4") }),
+      null,
+      NOW
+    );
+
+    expect(lines).toMatchObject({
+      here: false,
+      mark: null,
+      missing: 0,
+      name: "edge-7",
+      state: "t3",
+    });
+    expect(texts(lines)).toEqual(["T3 Code ready", "0.9.4"]);
+  });
+
+  test("a machine with no spoke says only its state", () => {
+    expect(texts(linesOf(machine("mac-3"), null, NOW))).toEqual(["Online"]);
+  });
+
+  test("says Setting up… while a machine sets itself up", () => {
+    const lines = linesOf(
+      machine("edge-12", { settingUp: true, state: "t3", t3: t3("0.9.4") }),
+      null,
+      NOW
+    );
+
+    expect(texts(lines)).toEqual(["Setting up…", "0.9.4"]);
+  });
+
+  test("adds the most worrying reading once one warns, with its level", () => {
+    expect(
+      linesOf(machine("edge-1", { vitals: vitals(0.5, 4, 70) }), null, NOW)
+        .facts
+    ).toEqual([{ level: "ok", text: "Online" }]);
+
+    expect(
+      linesOf(machine("edge-2", { vitals: vitals(0.5, 4, 86) }), null, NOW)
+        .facts
+    ).toEqual([
+      { level: "ok", text: "Online" },
+      { level: "warning", text: "disk 86%" },
+    ]);
+
+    expect(
+      linesOf(machine("edge-3", { vitals: vitals(0.9, 15.5, 86) }), null, NOW)
+        .facts[1]
+    ).toEqual({ level: "high", text: "memory 97%" });
+  });
+
+  test("an offline machine says when it was last seen and nothing it said before", () => {
+    const lines = linesOf(
+      machine("edge-15", {
+        state: "offline",
+        t3: t3("0.9.1"),
+        tailscale: {
+          dns: "edge-15.tail1234.ts.net",
+          ip: "tailscale-ip-21",
+          lastSeen: "2026-12-02T08:00:00Z",
+          online: false,
+          os: "linux",
+        },
+        vitals: vitals(4, 16, 99),
+      }),
+      "warning",
+      NOW
+    );
+
+    expect(lines.facts).toEqual([
+      { level: "ok", text: "Offline, last seen 2h ago" },
+    ]);
+    expect(lines.mark).toBe("warning");
+    expect(
+      texts(
+        linesOf(
+          machine("edge-16", { state: "offline", tailscale: null }),
+          null,
+          NOW
+        )
+      )
+    ).toEqual(["Offline"]);
+  });
+
+  test("counts what a machine chose and lacks, but not while it sets itself up", () => {
+    const drifting = {
+      chosen: { agents: ["claude", "codex"], apps: [], tools: ["node"] },
+      installed: { agents: ["claude"], tools: [] },
+    } satisfies Partial<Machine>;
+
+    expect(linesOf(machine("edge-9", drifting), "warning", NOW).missing).toBe(
+      2
+    );
+    expect(
+      linesOf(machine("edge-9", { ...drifting, settingUp: true }), null, NOW)
+        .missing
+    ).toBe(0);
   });
 });

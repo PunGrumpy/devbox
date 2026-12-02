@@ -22,24 +22,12 @@ const blockedStorage = () => ({
   },
 });
 
-const narrow = () => true;
-
 describe("view preference", () => {
   test("shows the table until the browser picks another view", () => {
     const preference = createViewPreference(memoryStorage);
 
     expect(preference.getView()).toBe("table");
     expect(preference.getServerView()).toBe("table");
-  });
-
-  test("shows cards first on a narrow screen, and a saved choice still wins", () => {
-    const storage = memoryStorage();
-
-    expect(createViewPreference(() => storage, narrow).getView()).toBe("cards");
-
-    storage.setItem("devbox.view", "table");
-
-    expect(createViewPreference(() => storage, narrow).getView()).toBe("table");
   });
 
   test("a choice outlives the page that made it", () => {

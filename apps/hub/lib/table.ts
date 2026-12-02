@@ -1,7 +1,17 @@
 import { appsOf } from "@/lib/apps";
-import { bars, osLabel, uptime } from "@/lib/machines";
+import type { Severity } from "@/lib/attention";
+import { isSettingUp, missingCount } from "@/lib/drift";
+import {
+  bars,
+  lastSeen,
+  osLabel,
+  STATE_LABEL,
+  uptime,
+  vitalsMeters,
+} from "@/lib/machines";
 import type {
   BarState,
+  Level,
   Machine,
   MachineState,
   Snapshot,
@@ -171,6 +181,86 @@ export const tableRows = (
       machine,
     } satisfies Row;
   });
+
+/** One fact on the second line of a machine in the phone list, and how worrying it is. */
+export interface Fact {
+  readonly level: Level;
+  readonly text: string;
+}
+
+/**
+ * A machine as the phone list shows it, in two lines. The first holds its state, its name, how
+ * much it needs the person and how many things it chose and lacks. The second holds its facts.
+ */
+export interface Lines {
+  readonly facts: readonly Fact[];
+  readonly here: boolean;
+  readonly mark: Severity | null;
+  readonly missing: number;
+  readonly name: string;
+  readonly state: MachineState;
+}
+
+const LEVEL_RANK = { high: 2, ok: 0, warning: 1 } satisfies Record<
+  Level,
+  number
+>;
+
+const stateFact = (machine: Machine, now: number) => {
+  if (machine.state === "offline") {
+    const seen = lastSeen(machine, now);
+
+    return seen === null ? "Offline" : `Offline, last seen ${seen}`;
+  }
+
+  return isSettingUp(machine) ? "Setting up…" : STATE_LABEL[machine.state];
+};
+
+const worstReading = ({ state, vitals }: Machine) => {
+  if (state === "offline" || vitals === null) {
+    return null;
+  }
+
+  const [worst] = vitalsMeters(vitals).toSorted(
+    (a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level] || b.fill - a.fill
+  );
+
+  return worst === undefined || worst.level === "ok"
+    ? null
+    : ({
+        level: worst.level,
+        text: `${worst.label.toLowerCase()} ${worst.percent}`,
+      } satisfies Fact);
+};
+
+/**
+ * A machine's two lines in the phone list. Its facts are its state in words, `Setting up…` while
+ * it sets itself up and when an offline machine was last seen, then the T3 Code version that
+ * answers, then its most worrying reading when one warns. An offline machine says only that it
+ * is offline, since what else the hub knows of it is old. `mark` is the most urgent thing the
+ * machine raises, as `worstOf` gives it.
+ */
+export const linesOf = (
+  machine: Machine,
+  mark: Severity | null,
+  now: number
+) => {
+  const version = machine.state === "t3" ? (machine.t3?.version ?? null) : null;
+  const reading = worstReading(machine);
+
+  return {
+    facts: [
+      { level: "ok", text: stateFact(machine, now) },
+      ...(version === null ? [] : [{ level: "ok", text: version } as const]),
+      ...(reading === null ? [] : [reading]),
+    ],
+    here: machine.here,
+    missing: missingCount(machine),
+    name: machine.name,
+    state: machine.state,
+    mark,
+  } satisfies Lines;
+};
 
 const PAGE_ROWS = 10;
 
