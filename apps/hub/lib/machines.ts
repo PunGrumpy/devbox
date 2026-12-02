@@ -514,13 +514,6 @@ const shareOf = ({ total, used }: Usage) => (total > 0 ? used / total : 0);
 const sizeOf = ({ total, used }: Usage) =>
   `${formatGb(used)} of ${formatGb(total)} GB`;
 
-const tenthGb = (bytes: number) =>
-  String(Math.round((Math.max(0, bytes) / GIBIBYTE) * TENTHS) / TENTHS);
-
-/** Used and total to a tenth of a gigabyte at every size, such as `26.4 of 32 GB`. */
-export const exactSize = ({ total, used }: Usage) =>
-  `${tenthGb(used)} of ${tenthGb(total)} GB`;
-
 export const vitalsMeters = (vitals: Vitals) =>
   [
     meter("load", vitals.load),

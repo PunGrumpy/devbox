@@ -3,7 +3,6 @@ import { latencyBands } from "@/lib/latency";
 import {
   BAR_COUNT,
   bars,
-  exactSize,
   fleetBuckets,
   LEVEL_WORD,
   levelRule,
@@ -189,7 +188,7 @@ type Meter = ReturnType<typeof vitalsMeters>[number];
  * the levels at which the page marks it.
  */
 export const vitalReadout = (
-  { key, label, level, percent }: Meter,
+  { key, label, level, percent, value }: Meter,
   vitals: Vitals
 ) => {
   const word = LEVEL_WORD[level];
@@ -199,7 +198,7 @@ export const vitalReadout = (
     lines: [
       key === "load"
         ? `One-minute load average, ${vitals.load.toFixed(2)} per core`
-        : `${exactSize(vitals[key])} used`,
+        : `${value} used`,
       levelRule(key),
     ],
   } satisfies Readout;
