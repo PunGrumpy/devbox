@@ -26,7 +26,7 @@ export const normalizeTools = (ids: Iterable<ToolId>) => {
   return ToolIds(TOOL_IDS.filter((id) => wanted.has(id)));
 };
 
-/** What every machine had before `--tools` existed, and what one gets that chose none. */
+/** What every machine had before `--tools` existed, and what one gets that made no choice. */
 export const DEFAULT_TOOLS = normalizeTools(
   TOOLS.flatMap((tool) => (tool.byDefault ? [tool.id] : []))
 );
@@ -76,11 +76,32 @@ export const currentTools = (data: string) =>
   );
 
 /**
- * The tools a machine had before this run: the saved list, else the defaults on a machine that ran
+ * The tools a machine chose before this run: the saved list, else the defaults on a machine that ran
  * `devbox up` before, else none.
  */
 export const toolsBefore = (saved: Option.Option<ToolIds>, setUp: boolean) =>
   Option.getOrElse(saved, () => (setUp ? DEFAULT_TOOLS : normalizeTools([])));
+
+const isToolId = (word: string): word is ToolId =>
+  TOOL_IDS.some((id) => id === word);
+
+export const toolsStamp = (ids: ToolIds) => `${ids.join(",")}\n`;
+
+/**
+ * The tools mise is known to have installed. The stamp is written only after mise succeeds, so a
+ * failed or skipped install is tried again. A machine from before the stamp, which saved no choice,
+ * has the defaults.
+ */
+export const toolsInstalled = (
+  stamp: Option.Option<string>,
+  saved: Option.Option<ToolIds>,
+  setUp: boolean
+) =>
+  Option.match(stamp, {
+    onNone: () =>
+      Option.isNone(saved) && setUp ? DEFAULT_TOOLS : normalizeTools([]),
+    onSome: (text) => normalizeTools(text.trim().split(",").filter(isToolId)),
+  });
 
 /** The flag wins, then the saved list, then the defaults. Only `--tools pick` asks. */
 export const chooseTools = (

@@ -25,7 +25,7 @@ import {
   skillsStamp,
 } from "./skills.ts";
 import { toolName, toolSpec } from "./tool-list.ts";
-import { currentTools } from "./tools.ts";
+import { currentTools, toolsStamp } from "./tools.ts";
 import type { ToolIds } from "./tools.ts";
 
 const BROWSER_PACKAGES = [
@@ -131,7 +131,10 @@ const inWords = (words: readonly string[]) =>
     ? words.join("")
     : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
 
-/** The chosen tools with mise, and starship, which the shell's prompt needs. gh joins when the machine has none. */
+/**
+ * The chosen tools with mise, and starship, which the shell's prompt needs. gh joins when the
+ * machine has none. Whether mise installed them, which the stamp then records.
+ */
 export const installTools = (
   data: string,
   env: Record<string, string>,
@@ -140,10 +143,13 @@ export const installTools = (
   Effect.gen(function* () {
     const host = yield* Host;
     const out = yield* Output;
-    const { mise } = pathsOf(data);
+    const fs = yield* FileSystem.FileSystem;
+    const { mise, toolsStamp: stamp } = pathsOf(data);
 
     if (!(yield* ensureMise(data, env))) {
-      return yield* out.warn("tools: cannot download mise");
+      yield* out.warn("tools: cannot download mise");
+
+      return false;
     }
 
     const gh = (yield* host.which("gh")) ? [] : ["gh"];
@@ -162,34 +168,45 @@ export const installTools = (
       { env, inherit: true }
     );
 
-    yield* use.code === 0
-      ? out.log(`tools: ${inWords(names)} ready`)
-      : out.warn("tools: mise failed");
+    if (use.code !== 0) {
+      yield* out.warn("tools: mise failed");
+
+      return false;
+    }
+
+    yield* fs.writeFileString(stamp, toolsStamp(tools)).pipe(Effect.ignore);
+    yield* out.log(`tools: ${inWords(names)} ready`);
+
+    return true;
   });
 
 /**
- * Installs the tools when this run chose one the machine did not have and T3 did not start. A T3
- * that starts runs the setup, which installs them; one that keeps running would wait for its next
+ * Installs the tools when mise has not installed every chosen one and T3 did not start. A T3 that
+ * starts runs the setup, which installs them; one that keeps running would wait for its next
  * start. Returns how many things changed.
  */
 export const installAddedTools = (
   config: Pick<ServeConfig, "data" | "setup">,
   chosen: ToolIds,
-  had: ToolIds,
+  installed: ToolIds,
   started: boolean
 ) =>
   Effect.gen(function* () {
-    if (!config.setup || started || chosen.every((id) => had.includes(id))) {
+    if (
+      !config.setup ||
+      started ||
+      chosen.every((id) => installed.includes(id))
+    ) {
       return 0;
     }
 
-    yield* installTools(
+    const ready = yield* installTools(
       config.data,
       processEnv(settingsFor(config.data), process.env.PATH ?? ""),
       chosen
     );
 
-    return 1;
+    return ready ? 1 : 0;
   });
 
 const CAFE = "@gitcafe/cli";

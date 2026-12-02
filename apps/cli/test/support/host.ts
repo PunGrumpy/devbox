@@ -713,6 +713,10 @@ const agentBrowser: Tool = (m, args, __, env) => {
 
 const mise: Tool = (m, args) => {
   if (args.slice(0, 3).join(" ") === "use --global --yes") {
+    if (m.brokenInstallers.has("mise")) {
+      return fail();
+    }
+
     for (const spec of args.slice(3)) {
       m.mise.add(spec);
     }

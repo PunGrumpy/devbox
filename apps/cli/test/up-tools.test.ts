@@ -239,4 +239,31 @@ describe("devbox up --tools", () => {
     expect(m.mise.size).toBe(0);
     expect(savedTools(m)).toEqual(["node"]);
   });
+
+  test("after --no-setup, the next run installs what was saved", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "node", "--no-setup"]);
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect([...m.mise]).toContain("node@lts");
+    const third = await up(m, []);
+    expect(third.err).toContain("No changes.");
+  });
+
+  test("a mise that fails is no change, and the next run tries again", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "none"]);
+    m.brokenInstallers.add("mise");
+    const failed = await up(m, ["--tools", "node"]);
+    expect(failed.code).toBe(0);
+    expect(failed.out + failed.err).toContain("tools: mise failed");
+    expect(m.mise.has("node@lts")).toBe(false);
+
+    m.brokenInstallers.delete("mise");
+    const again = await up(m, []);
+    expect([...m.mise]).toContain("node@lts");
+    expect(again.err).not.toContain("No changes.");
+    const settled = await up(m, []);
+    expect(settled.err).toContain("No changes.");
+  });
 });
