@@ -203,6 +203,23 @@ describe("devbox up --apps", () => {
 });
 
 describe("Orca", () => {
+  test("a server that is set to start at boot and has stopped is started again", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "orca"]);
+    m.units.set("user:orca-serve.service", { active: false, enabled: true });
+
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("started Orca's server, orca-serve.service");
+    expect(m.units.get("user:orca-serve.service")).toEqual({
+      active: true,
+      enabled: true,
+    });
+
+    const again = await up(m, []);
+    expect(again.err).not.toContain("started Orca's server");
+  });
+
   test("downloads the server for this machine's arch, checks its sum, unpacks it under <data>, and starts it at boot", async () => {
     const m = makeMachine({ userBus: true, arch: "arm64" });
     const r = await up(m, ["--apps", "orca"]);

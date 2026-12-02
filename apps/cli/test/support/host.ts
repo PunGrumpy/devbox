@@ -402,6 +402,12 @@ const systemctl: Tool = (m, args) => {
     return ok();
   }
 
+  if (verb === "start") {
+    m.units.set(key, { ...state, active: true });
+
+    return ok();
+  }
+
   if (verb === "restart") {
     const exits =
       unit === "devbox-board.service" && (!m.boardStays || m.boardPortHeld);

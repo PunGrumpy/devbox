@@ -170,6 +170,21 @@ export const ensureOrca = (data: string) =>
         true,
         `set Orca's server to start at boot as ${ORCA_UNIT}`
       );
+
+      return changes;
+    }
+
+    const active = yield* host.run([
+      "systemctl",
+      "--user",
+      "is-active",
+      ORCA_UNIT,
+    ]);
+
+    if (active.stdout.trim() !== "active") {
+      yield* must(["systemctl", "--user", "start", ORCA_UNIT]);
+      changes += 1;
+      yield* out.check(true, `started Orca's server, ${ORCA_UNIT}`);
     }
 
     return changes;
