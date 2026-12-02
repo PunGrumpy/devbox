@@ -1,5 +1,5 @@
 import { appsOf } from "@/lib/apps";
-import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
+import { saidOf, SEVERITY_LABEL, SEVERITY_RANK } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
 import { isSettingUp, missingCount, missingWords } from "@/lib/drift";
 import { bars, lastSeen, osLabel, STATE_LABEL, uptime } from "@/lib/machines";
@@ -147,6 +147,29 @@ export const sortRows = (rows: readonly Row[], { direction, key }: Sort) => {
       collator.compare(left.machine.name, right.machine.name)
   );
 };
+
+const UNMARKED = Object.keys(SEVERITY_RANK).length;
+
+const needOf = (marks: ReadonlyMap<string, Item>, row: Row) => {
+  const item = marks.get(row.machine.name);
+
+  return item === undefined ? UNMARKED : SEVERITY_RANK[item.severity];
+};
+
+/**
+ * The phone list's order, which has no sort to choose: the machines that need the person first,
+ * urgent, then warning, then news, then the rest, each by its most urgent item in `marks`, and by
+ * name within each as the table orders names.
+ */
+export const byNeed = (
+  rows: readonly Row[],
+  marks: ReadonlyMap<string, Item>
+) =>
+  rows.toSorted(
+    (left, right) =>
+      needOf(marks, left) - needOf(marks, right) ||
+      collator.compare(left.machine.name, right.machine.name)
+  );
 
 export const nextSort = (sort: Sort, key: SortKey) => {
   if (sort.key !== key) {

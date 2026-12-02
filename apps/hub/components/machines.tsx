@@ -10,9 +10,10 @@ import { MachineRows } from "@/components/rows";
 import { MachineTable } from "@/components/table";
 import type { Item } from "@/lib/attention";
 import type { Cloudflare } from "@/lib/machines";
-import { nextSort, sortRows } from "@/lib/table";
+import { byNeed, nextSort, sortRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
 import { viewPreference, VIEWS, wideScreen } from "@/lib/view";
+import type { View } from "@/lib/view";
 
 export type Day = Omit<MachineDetailProps, "machine" | "now">;
 
@@ -31,7 +32,17 @@ interface MachinesPanelProps {
   sort: Sort;
 }
 
-export const MachinesPanel = ({
+interface MachinesLayoutProps extends MachinesPanelProps {
+  view: View;
+  wide: boolean;
+}
+
+/**
+ * The machine list laid out for a screen: on a narrow one, rows of two lines with the machines
+ * that need the person first, whatever sort the table has; on a wide one, the table or the cards,
+ * as `view` says, in the order `sort` gives.
+ */
+export const MachinesLayout = ({
   cloudflare,
   days,
   empty,
@@ -43,19 +54,9 @@ export const MachinesPanel = ({
   onSort,
   rows,
   sort,
-}: MachinesPanelProps) => {
-  const view = useSyncExternalStore(
-    viewPreference.subscribe,
-    viewPreference.getView,
-    viewPreference.getServerView
-  );
-
-  const wide = useSyncExternalStore(
-    wideScreen.subscribe,
-    wideScreen.getWide,
-    wideScreen.getServerWide
-  );
-
+  view,
+  wide,
+}: MachinesLayoutProps) => {
   const body = () => {
     if (rows.length === 0) {
       return (
@@ -66,9 +67,7 @@ export const MachinesPanel = ({
     }
 
     if (!wide) {
-      return (
-        <MachineRows marks={marks} now={now} rows={sortRows(rows, sort)} />
-      );
+      return <MachineRows marks={marks} now={now} rows={byNeed(rows, marks)} />;
     }
 
     if (view === "table") {
@@ -137,4 +136,21 @@ export const MachinesPanel = ({
       {body()}
     </section>
   );
+};
+
+/** The machine list, laid out for the screen it is on and the view the person chose. */
+export const MachinesPanel = (props: MachinesPanelProps) => {
+  const view = useSyncExternalStore(
+    viewPreference.subscribe,
+    viewPreference.getView,
+    viewPreference.getServerView
+  );
+
+  const wide = useSyncExternalStore(
+    wideScreen.subscribe,
+    wideScreen.getWide,
+    wideScreen.getServerWide
+  );
+
+  return <MachinesLayout {...props} view={view} wide={wide} />;
 };
