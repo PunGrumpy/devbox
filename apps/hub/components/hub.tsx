@@ -374,8 +374,15 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
         shortcut={shortcut}
       />
       <Menu {...nav} now={now} onJump={jump} />
-      <main className="edge squircle rounded-panel side:m-2 side:ml-0 mx-2 mb-2 min-w-0">
-        <div className="border-rule-half text-soft side:px-6 flex h-13 items-center gap-2 border-b px-4 text-sm">
+      <main className="edge squircle rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
+        <div className="border-rule-half text-soft side:px-6 flex h-13 items-center gap-2 border-b pr-14 pl-4 text-sm">
+          <a
+            aria-label="Overview"
+            className="side:hidden -ml-2.5 grid size-11 shrink-0 place-items-center"
+            href={hrefOf({ kind: "overview" })}
+          >
+            <HubLogo className="size-6" />
+          </a>
           <Crumb route={route} viewing={viewing?.name ?? null} />
           <AddMachine
             enroll={snapshot.enroll}
