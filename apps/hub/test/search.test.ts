@@ -89,6 +89,15 @@ describe("search", () => {
     expect(names("settings")).toEqual(["Settings"]);
   });
 
+  test("finds a page by a plain word for what it holds, not only by its name", () => {
+    expect(names("runs")).toEqual(["Activity"]);
+    expect(names("log")).toEqual(["Activity"]);
+    expect(names("failed run")).toEqual(["Activity"]);
+    expect(names("json")).toEqual(["For agents"]);
+    expect(names("cloudflare")).toEqual(["Settings"]);
+    expect(names("home")).toEqual(["Overview"]);
+  });
+
   test("a machine's hit goes to the machine", () => {
     const [hit] = search(fleet, "studio", NOW).groups[0]?.hits ?? [];
 

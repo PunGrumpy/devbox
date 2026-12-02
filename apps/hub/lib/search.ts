@@ -47,30 +47,40 @@ const PAGES_KEY = "devbox-pages";
 const PAGES = [
   {
     excerpt: "What needs you, and the fleet over the last day.",
+    keywords: ["home", "attention", "dashboard"],
     title: "Overview",
     to: { kind: "overview" },
   },
   {
     excerpt: "Every machine the hub knows.",
+    keywords: ["fleet", "list", "servers"],
     title: "Machines",
     to: { kind: "machines", state: null },
   },
   {
-    excerpt: "Every run of devbox up across the fleet, by day.",
+    excerpt: "The newest runs each machine reports, by day.",
+    keywords: ["runs", "log", "history", "failed", "running"],
     title: "Activity",
     to: { kind: "activity", machine: null, status: "all" },
   },
   {
     excerpt: "The machine list as JSON, for agents.",
+    keywords: ["json", "api"],
     title: "For agents",
     to: { kind: "agents" },
   },
   {
     excerpt: "The Cloudflare account that publishes machines.",
+    keywords: ["cloudflare", "account", "token"],
     title: "Settings",
     to: { kind: "settings" },
   },
-] satisfies readonly { excerpt: string; title: string; to: Route }[];
+] satisfies readonly {
+  excerpt: string;
+  keywords: readonly string[];
+  title: string;
+  to: Route;
+}[];
 
 const describe = (machine: Machine, now: number) => {
   const sentence = `${t3Sentence(machine, now)}.`;
@@ -116,8 +126,12 @@ export const search = (
     holds(machine, describe(machine, now), words)
   );
 
-  const pages = PAGES.filter(({ title }) =>
-    words.every((word) => title.toLowerCase().includes(word))
+  const pages = PAGES.filter(({ keywords, title }) =>
+    words.every(
+      (word) =>
+        title.toLowerCase().includes(word) ||
+        keywords.some((keyword) => keyword.startsWith(word))
+    )
   );
 
   const groups: Group[] = [
