@@ -560,7 +560,11 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   ) => {
     const before = current(file);
 
-    if (!write(file, render(facts.revision), privileged)) {
+    const revision = Option.orElse(facts.revision, () =>
+      Option.flatMap(before, revisionIn)
+    );
+
+    if (!write(file, render(revision), privileged)) {
       return Option.none<string>();
     }
 
