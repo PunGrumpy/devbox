@@ -1,0 +1,306 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { Effect, Schema } from "effect";
+
+import { freePort } from "../src/machine/proxy.ts";
+import { fitRuns } from "../src/spoke/report.ts";
+import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
+import type { Do } from "../src/spoke/signed.ts";
+import { SpokeAnswer } from "../src/spoke/vitals.ts";
+import type { Run } from "../src/spoke/vitals.ts";
+import { endRun, makeMachine } from "./support/host.ts";
+import type { FakeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
+import { start } from "./support/run.ts";
+
+const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
+
+const hubKey = dashedHubKey();
+const KEY = publicKeyOf(hubKey);
+
+const dataOf = (m: FakeMachine) => path.join(m.base, "data");
+
+const runsDirOf = (m: FakeMachine) =>
+  path.join(dataOf(m), ".devbox-logs", "runs");
+
+const setUpMachine = () => {
+  const m = makeMachine();
+  m.respond = (argv) =>
+    argv[0] === "systemd-detect-virt"
+      ? { code: 0, stdout: "kvm\n", stderr: "" }
+      : undefined;
+
+  mkdirSync(path.join(m.home, ".config", "devbox"), { recursive: true });
+  writeFileSync(
+    path.join(m.home, ".config", "devbox", "machine.json"),
+    JSON.stringify({
+      name: "edge-7",
+      port: 3773,
+      data: dataOf(m),
+      baseDir: path.join(dataOf(m), ".t3"),
+      t3: path.join(dataOf(m), ".local", "bin", "t3"),
+      up: ["--spoke", "--name", "edge-7"],
+    })
+  );
+
+  return m;
+};
+
+const waitForSpoke = async (err: () => string, attempts = 100) => {
+  if (attempts <= 0 || err().includes("spoke:")) {
+    return;
+  }
+
+  await Bun.sleep(20);
+  await waitForSpoke(err, attempts - 1);
+};
+
+const running = async (m: FakeMachine) => {
+  const port = await Effect.runPromise(freePort);
+
+  const spoke = start(
+    { HOME: m.home },
+    ["spoke", "--port", String(port), `--trust=${KEY}`],
+    { machine: m }
+  );
+
+  await waitForSpoke(() => spoke.err());
+
+  return { spoke, base: `http://127.0.0.1:${port}` };
+};
+
+const CHOICES = { agents: "claude", apps: "none", tools: "none" };
+
+const ask = async (base: string, action: Do = "update") => {
+  const challenge = await fetch(`${base}/api/challenge`);
+  const { nonce } = readJson(ChallengeSchema, await challenge.text());
+
+  const signed = signRequest(
+    hubKey,
+    new Date(),
+    nonce,
+    action,
+    action === "apply" ? CHOICES : {}
+  );
+
+  const response = await fetch(`${base}/api/do`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...signed.headers },
+    body: signed.body,
+  });
+
+  return response.status;
+};
+
+const runsOf = async (base: string) => {
+  const response = await fetch(`${base}/api/spoke`);
+
+  return Schema.decodeUnknownSync(SpokeAnswer)(await response.text()).runs;
+};
+
+const withSpoke = async (
+  check: (m: FakeMachine, base: string) => Promise<void>
+) => {
+  const m = setUpMachine();
+  const { spoke, base } = await running(m);
+
+  try {
+    await check(m, base);
+  } finally {
+    await spoke.stop();
+  }
+};
+
+const byText = (a: string, b: string) => a.localeCompare(b);
+
+const runEach: (
+  m: FakeMachine,
+  base: string,
+  count: number,
+  ids?: readonly string[]
+) => Promise<readonly string[]> = async (m, base, count, ids = []) => {
+  if (ids.length === count) {
+    return ids;
+  }
+
+  expect(await ask(base, "update")).toBe(202);
+  const [newest] = (await runsOf(base)) ?? [];
+  endRun(m, 0, `run ${ids.length}\n`);
+
+  return await runEach(m, base, count, [...ids, newest?.id ?? ""]);
+};
+
+describe("the runs a spoke reports", () => {
+  test("none before a hub asks for one", async () => {
+    await withSpoke(async (_, base) => {
+      expect(await runsOf(base)).toEqual([]);
+    });
+  });
+
+  test("a run that ends with 0 is ok, with when it ended and what it printed last", async () => {
+    await withSpoke(async (m, base) => {
+      expect(await ask(base, "update")).toBe(202);
+
+      const [started] = (await runsOf(base)) ?? [];
+      expect(started?.what).toBe("update");
+      expect(started?.status).toBe("running");
+      expect(started?.endedAt).toBeNull();
+      expect(Date.parse(started?.startedAt ?? "")).not.toBeNaN();
+
+      endRun(m, 0, "checking T3 Code\nT3 Code is up to date\n");
+
+      expect(await runsOf(base)).toEqual([
+        {
+          id: started?.id ?? "",
+          what: "update",
+          startedAt: started?.startedAt ?? "",
+          endedAt: "2026-12-02T10:20:00Z",
+          status: "ok",
+          tail: ["checking T3 Code", "T3 Code is up to date"],
+        },
+      ]);
+    });
+  });
+
+  test("a run that ends with another code failed, and the next run is listed first", async () => {
+    await withSpoke(async (m, base) => {
+      expect(await ask(base, "update")).toBe(202);
+      endRun(m, 1, "error: npm install t3 failed\n");
+      expect(await ask(base, "untunnel")).toBe(202);
+
+      const runs = (await runsOf(base)) ?? [];
+      expect(runs.map((r) => [r.what, r.status])).toEqual([
+        ["untunnel", "running"],
+        ["update", "failed"],
+      ]);
+      expect(runs[1]?.endedAt).toBe("2026-12-02T10:20:00Z");
+      expect(runs[1]?.tail).toEqual(["error: npm install t3 failed"]);
+    });
+  });
+
+  test("a run whose process is gone without an exit record failed, ended without saying how, and does not block the next", async () => {
+    await withSpoke(async (m, base) => {
+      expect(await ask(base, "update")).toBe(202);
+      m.processes = [];
+
+      const [gone] = (await runsOf(base)) ?? [];
+      expect(gone?.status).toBe("failed");
+      expect(gone?.endedAt).toBeNull();
+
+      expect(await ask(base, "update")).toBe(202);
+    });
+  });
+
+  test("a spoke restarted mid-run still reports it running and still refuses a second run", async () => {
+    const m = setUpMachine();
+    const first = await running(m);
+
+    try {
+      expect(await ask(first.base, "update")).toBe(202);
+    } finally {
+      await first.spoke.stop();
+    }
+
+    const second = await running(m);
+
+    try {
+      const runs = await runsOf(second.base);
+      expect(runs?.map((r) => r.status)).toEqual(["running"]);
+      expect(await ask(second.base, "update")).toBe(409);
+      expect(m.detached).toHaveLength(1);
+
+      endRun(m, 0);
+      expect(await ask(second.base, "update")).toBe(202);
+    } finally {
+      await second.spoke.stop();
+    }
+  });
+
+  test("keeps the newest 20 runs on disk and reports the newest 5", async () => {
+    await withSpoke(async (m, base) => {
+      const ids = await runEach(m, base, 21);
+
+      const onDisk = new Set(
+        readdirSync(runsDirOf(m)).map((name) => name.split(".")[0] ?? name)
+      );
+
+      expect([...onDisk].toSorted(byText)).toEqual(
+        ids.slice(1).toSorted(byText)
+      );
+
+      const runs = (await runsOf(base)) ?? [];
+      expect(runs.map((r) => r.id)).toEqual(ids.slice(-5).toReversed());
+      expect(runs[0]?.tail).toEqual(["run 20"]);
+    });
+  });
+
+  test("a tail is the last 20 lines with something in them, each at most 200 characters, without terminal codes", async () => {
+    await withSpoke(async (m, base) => {
+      expect(await ask(base, "apply")).toBe(202);
+
+      const printed = Array.from(
+        { length: 50 },
+        (_, i) =>
+          `\u001B[32m${String(i).padStart(3, "0")}\u001B[0m ${"x".repeat(300)}\n\n`
+      ).join("");
+
+      endRun(m, 0, `${printed}fetching 10%\rfetching 100%\n`);
+
+      const [run] = (await runsOf(base)) ?? [];
+      const tail = run?.tail ?? [];
+
+      expect(tail).toHaveLength(20);
+      expect(tail.at(-1)).toBe("fetching 100%");
+      expect(tail[0]?.startsWith("031 xxx")).toBe(true);
+      expect(tail.every((line) => line.length <= 200)).toBe(true);
+      expect(tail.join("")).not.toContain("\u001B");
+    });
+  });
+});
+
+const run = (id: string, lines: number) =>
+  ({
+    id,
+    what: "apply",
+    startedAt: "2026-12-02T10:00:00.000Z",
+    endedAt: null,
+    status: "failed",
+    tail: Array.from(
+      { length: lines },
+      (_, i) => `${id} ${i} ${"y".repeat(190)}`
+    ),
+  }) satisfies Run;
+
+const bytes = (kept: readonly Run[]) => Buffer.byteLength(JSON.stringify(kept));
+
+describe("the runs a report to the hub carries", () => {
+  const runs = ["e", "d", "c", "b", "a"].map((id) => run(id, 20));
+
+  test("all of them when they fit", () => {
+    expect(fitRuns(runs, bytes(runs))).toEqual(runs);
+  });
+
+  test("drops the oldest lines of the oldest runs first, and keeps the newest run whole", () => {
+    const room = 8 * 1024;
+    const kept = fitRuns(runs, room);
+
+    expect(bytes(kept)).toBeLessThanOrEqual(room);
+    expect(kept.map((r) => r.id)).toEqual(["e", "d", "c", "b", "a"]);
+    expect(kept[0]).toEqual(runs[0]);
+    expect(kept[4]?.tail).toEqual([]);
+
+    for (const [i, { tail }] of kept.entries()) {
+      expect(runs[i]?.tail.slice(20 - tail.length)).toEqual(tail);
+    }
+  });
+
+  test("drops the oldest runs when even their ids do not fit", () => {
+    const kept = fitRuns(runs, bytes([run("e", 0)]) + 10);
+
+    expect(kept.map((r) => r.id)).toEqual(["e"]);
+    expect(kept[0]?.tail).toEqual([]);
+  });
+});

@@ -5,6 +5,7 @@ import path from "node:path";
 import { Effect, Fiber, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
+import { MAX_FRAME_BYTES } from "../src/hub/api.ts";
 import { Report } from "../src/hub/fleet.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
@@ -44,9 +45,9 @@ const recordSetUp = (m: FakeMachine) => {
     JSON.stringify({
       name: "edge-7",
       port: 3773,
-      data: "/srv/data",
-      baseDir: "/srv/data/.t3",
-      t3: "/srv/data/.local/bin/t3",
+      data: path.join(m.base, "data"),
+      baseDir: path.join(m.base, "data", ".t3"),
+      t3: path.join(m.base, "data", ".local", "bin", "t3"),
       up: SET_UP,
     })
   );
@@ -199,6 +200,51 @@ const updates = (m: FakeMachine) =>
   m.calls.filter((argv) => argv[0] === "<detached>");
 
 describe("devbox spoke --hub-url", () => {
+  test("a report with the longest runs a spoke keeps is still one frame the hub reads, and keeps the newest run whole", async () => {
+    const m = joinedMachine();
+    const runs = path.join(m.base, "data", ".devbox-logs", "runs");
+    mkdirSync(runs, { recursive: true });
+
+    for (const i of [1, 2, 3, 4, 5, 6]) {
+      const id = `20261202T10000${i}000Z-00000${i}`;
+      writeFileSync(
+        path.join(runs, `${id}.json`),
+        JSON.stringify({ what: "apply", startedAt: "2026-12-02T10:00:00.000Z" })
+      );
+      writeFileSync(
+        path.join(runs, `${id}.log`),
+        Array.from(
+          { length: 40 },
+          (_, line) => `${i}:${line} ${"z".repeat(300)}\n`
+        ).join("")
+      );
+      writeFileSync(
+        path.join(runs, `${id}.exit`),
+        JSON.stringify({ code: 1, endedAt: "2026-12-02T10:05:00Z" })
+      );
+    }
+
+    const { spoke, socket } = await spokeDialing(m);
+
+    try {
+      const [frame = ""] = socket.sent;
+      const [report] = reportsOn(socket);
+
+      expect(Buffer.byteLength(frame)).toBeLessThanOrEqual(MAX_FRAME_BYTES);
+      expect(report?.runs?.map((r) => r.id.at(-1))).toEqual([
+        "6",
+        "5",
+        "4",
+        "3",
+        "2",
+      ]);
+      expect(report?.runs?.[0]?.tail).toHaveLength(20);
+      expect(report?.runs?.[0]?.tail.at(-1)).toBe(`6:39 ${"z".repeat(195)}`);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
   test("dials the hub with its join token and reports what the machine is and sees", async () => {
     const m = joinedMachine();
     const { spoke, socket } = await spokeDialing(m);
@@ -220,6 +266,7 @@ describe("devbox spoke --hub-url", () => {
           apps: [],
           tools: ["go", "rust"],
         },
+        runs: [],
         t3: {
           environmentId: "env-edge-7",
           label: "edge-7",

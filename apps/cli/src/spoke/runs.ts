@@ -1,0 +1,176 @@
+import { randomBytes } from "node:crypto";
+import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
+
+import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
+
+import { lastSetUp, pathsOf } from "../machine/config.ts";
+import { Host } from "../machine/host.ts";
+import type { Proc } from "../machine/host.ts";
+import type { Run, RunWhat } from "./vitals.ts";
+
+/** How many runs stay on disk, and how many a report carries. */
+export const KEPT_RUNS = 20;
+export const SHOWN_RUNS = 5;
+
+/** The most of a run's output a report carries. */
+export const TAIL_LINES = 20;
+export const LINE_CHARS = 200;
+
+/**
+ * Where a hub's runs of `devbox up` are recorded, one run to an id: `<id>.json` says what it was
+ * and when it started, `<id>.log` holds what it printed, and `<id>.exit` how it ended.
+ */
+export const runsDir = (data: string) => path.join(pathsOf(data).logs, "runs");
+
+const filesOf = (dir: string, id: string) => ({
+  id,
+  record: path.join(dir, `${id}.json`),
+  log: path.join(dir, `${id}.log`),
+  exit: path.join(dir, `${id}.exit`),
+});
+
+export type RunFiles = ReturnType<typeof filesOf>;
+
+const Started = Schema.fromJsonString(
+  Schema.Struct({ what: Schema.String, startedAt: Schema.String })
+);
+
+const Ended = Schema.fromJsonString(
+  Schema.Struct({ code: Schema.Int, endedAt: Schema.String })
+);
+
+const NO_NAMES: readonly string[] = [];
+
+const idOf = (name: string) => name.split(".")[0] ?? name;
+
+const newestFirst = (ids: Iterable<string>) =>
+  [...new Set(ids)].toSorted().toReversed();
+
+/** The last lines of `text` that say something, without terminal codes, each cut to its end. */
+export const tailOf = (text: string) =>
+  stripVTControlCharacters(text)
+    .split("\n")
+    .map((line) => line.split("\r").findLast((part) => part !== "") ?? "")
+    .filter((line) => line.trim() !== "")
+    .slice(-TAIL_LINES)
+    .map((line) => line.slice(0, LINE_CHARS));
+
+const dataOf = (home: string) =>
+  Effect.map(lastSetUp(home), (setUp) =>
+    Option.match(setUp, { onNone: () => home, onSome: ({ data }) => data })
+  );
+
+const readOption = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    return yield* fs.readFileString(file).pipe(Effect.option);
+  });
+
+const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
+  Effect.gen(function* () {
+    const at = filesOf(dir, id);
+
+    const [record, exit, log] = yield* Effect.all([
+      readOption(at.record),
+      readOption(at.exit),
+      readOption(at.log),
+    ]);
+
+    const started = Option.flatMap(record, Schema.decodeUnknownOption(Started));
+
+    if (Option.isNone(started)) {
+      return Option.none<Run>();
+    }
+
+    const ended = Option.flatMap(exit, Schema.decodeUnknownOption(Ended));
+    const running = alive.some((p) => p.argv.includes(at.exit));
+
+    const status = Option.match(ended, {
+      onNone: () => (running ? "running" : "failed"),
+      onSome: ({ code }) => (code === 0 ? "ok" : "failed"),
+    }) satisfies Run["status"];
+
+    return Option.some({
+      id,
+      status,
+      what: started.value.what,
+      startedAt: started.value.startedAt,
+      endedAt: Option.match(ended, {
+        onNone: () => null,
+        onSome: ({ endedAt }) => endedAt,
+      }),
+      tail: Option.match(log, { onNone: () => [], onSome: tailOf }),
+    } satisfies Run);
+  });
+
+/**
+ * The newest runs recorded in `dir`, newest first, at most `SHOWN_RUNS`. A run whose process is
+ * alive runs; one with an exit record ended as it says; one with neither ended without saying how,
+ * which counts as failed. Processes are read before exit records, since the wrapper writes its
+ * record before it ends.
+ */
+export const runsIn = (dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const host = yield* Host;
+
+    const names = yield* fs
+      .readDirectory(dir)
+      .pipe(Effect.orElseSucceed(() => NO_NAMES));
+
+    const ids = newestFirst(
+      names.filter((name) => name.endsWith(".json")).map(idOf)
+    ).slice(0, SHOWN_RUNS);
+
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const alive = yield* host.processes;
+    const runs = yield* Effect.forEach(ids, (id) => runOf(dir, id, alive));
+
+    return runs.flatMap(Option.toArray);
+  });
+
+/** The runs a hub asked this machine for, newest first. */
+export const runsHere = (home: string) =>
+  Effect.flatMap(dataOf(home), (data) => runsIn(runsDir(data)));
+
+const prune = (dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const names = yield* fs.readDirectory(dir);
+    const old = new Set(newestFirst(names.map(idOf)).slice(KEPT_RUNS));
+
+    yield* Effect.forEach(
+      names.filter((name) => old.has(idOf(name))),
+      (name) => fs.remove(path.join(dir, name), { force: true })
+    );
+  });
+
+/**
+ * Records that a run of `what` starts now, under `<data>`, and keeps only the newest
+ * `KEPT_RUNS`. The record holds no flags, since flags can carry a join code or a key.
+ */
+export const beginRun = (data: string, what: RunWhat) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const startedAt = DateTime.formatIso(yield* DateTime.now);
+    const dir = runsDir(data);
+
+    const at = filesOf(
+      dir,
+      `${startedAt.replaceAll(/[-:.]/gu, "")}-${randomBytes(3).toString("hex")}`
+    );
+
+    const temporary = `${at.record}.tmp`;
+
+    yield* fs.makeDirectory(dir, { recursive: true });
+    yield* fs.writeFileString(temporary, JSON.stringify({ what, startedAt }));
+    yield* fs.rename(temporary, at.record);
+    yield* prune(dir);
+
+    return at;
+  });

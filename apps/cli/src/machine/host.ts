@@ -44,6 +44,30 @@ export interface Proc {
   readonly argv: readonly string[];
 }
 
+const RECORD_EXIT = [
+  'exit_file="$1"',
+  "shift",
+  '"$@"',
+  "code=$?",
+  `printf '{"code":%d,"endedAt":"%s"}\\n' "$code" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$exit_file.tmp"`,
+  'mv -f "$exit_file.tmp" "$exit_file"',
+].join("\n");
+
+/**
+ * `argv` wrapped in a shell that runs it, then writes how it ended to `exit` as
+ * `{"code":<n>,"endedAt":"<ISO time>"}`. The shell renames the file into place, so a reader never
+ * sees half of one, and it outlives whatever started it, so the record does not depend on that
+ * process. Its command line holds `exit`, which tells its process apart from any other.
+ */
+export const recordingExit = (argv: readonly string[], exit: string) => [
+  "/bin/sh",
+  "-c",
+  RECORD_EXIT,
+  "devbox-run",
+  exit,
+  ...argv,
+];
+
 const bracketed = (address: string) =>
   address.includes(":") ? `[${address}]` : address;
 
@@ -72,6 +96,8 @@ export class Host extends Context.Service<
       options: {
         readonly env: Readonly<Record<string, string>>;
         readonly log: string;
+        /** A file the exit code is written to when the command ends, as `recordingExit` does. */
+        readonly exit?: string;
       }
     ) => Effect.Effect<number>;
     readonly stop: (pid: number) => Effect.Effect<void>;
@@ -146,11 +172,13 @@ export class Host extends Context.Service<
         }
       })
     ),
-    spawnDetached: (argv, { env, log }) =>
+    spawnDetached: (argv, { env, log, exit }) =>
       Effect.sync(() => {
         mkdirSync(path.dirname(log), { recursive: true });
         const fd = openSync(log, "a");
-        const [command = "", ...args] = argv;
+
+        const [command = "", ...args] =
+          exit === undefined ? argv : recordingExit(argv, exit);
 
         const child = spawn(command, args, {
           detached: true,
