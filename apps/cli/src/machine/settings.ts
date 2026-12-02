@@ -68,6 +68,15 @@ export const processEnv = (
     )
   );
 
+/** The PATH a systemd unit starts from, before devbox puts its own directories in front. */
+export const SYSTEM_PATH =
+  "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+export const systemdQuote = (arg: string) =>
+  /^[A-Za-z0-9_@+=:,./-]+$/u.test(arg)
+    ? arg
+    : `"${arg.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%").replaceAll("$", "$$$$")}"`;
+
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 const profileLine = (setting: Setting) =>

@@ -20,6 +20,8 @@ import {
   processEnv,
   profileScript,
   settingsFor,
+  SYSTEM_PATH,
+  systemdQuote,
 } from "./settings.ts";
 import type { Setting } from "./settings.ts";
 import { rememberedTools, toolsJson } from "./tools.ts";
@@ -222,14 +224,6 @@ export const withPrettyHostname = (current: string, name: string) =>
   ]
     .map((line) => `${line}\n`)
     .join("");
-
-const systemdQuote = (arg: string) =>
-  /^[A-Za-z0-9_@+=:,./-]+$/u.test(arg)
-    ? arg
-    : `"${arg.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%").replaceAll("$", "$$$$")}"`;
-
-const SYSTEM_PATH =
-  "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
 const pathLine = (config: MachineConfig) => {
   const assignment = `PATH=${processEnv(settingsFor(config.data), SYSTEM_PATH).PATH}`;
