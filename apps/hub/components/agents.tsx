@@ -2,7 +2,12 @@ import { useId } from "react";
 
 import { PageHead, PANEL } from "@/components/frame";
 import { AgentMark } from "@/components/mark";
-import { fleetAgentsView } from "@/lib/agents";
+import {
+  fleetAgentsView,
+  noAgentsFrom,
+  REX_TERMINALS,
+  silentSentences,
+} from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
 import type { Machine } from "@/lib/machines";
 import { hrefOf, router } from "@/lib/route";
@@ -136,8 +141,8 @@ interface FleetAgentsProps {
 
 /**
  * Every coding agent Rex reports across the fleet, by status, waiting for you first, with a filter
- * for one machine that lives in the address. It says what the hub cannot see: agents outside Rex,
- * and machines that are offline or have agents and no Rex.
+ * for one machine that lives in the address. Below them, one line names the machines that show
+ * none, and opens to say why.
  */
 export const FleetAgents = ({ machine, machines }: FleetAgentsProps) => {
   const view = fleetAgentsView({ machines }, machine);
@@ -146,21 +151,10 @@ export const FleetAgents = ({ machine, machines }: FleetAgentsProps) => {
     <>
       <PageHead title="Agents" />
       <div className="text-nav text-soft flex max-w-(--measure) flex-col gap-1.5 leading-normal">
-        <p>
-          Each program in a Rex terminal, by how it is doing. Only machines
-          running Rex report sessions, so an agent started outside Rex is
-          invisible to the hub.
-        </p>
-        <p>
-          The hub cannot open a session. Each one lives in Rex on its machine,
-          and opens in Rex.app or with the rex command there.
-        </p>
+        <p>{`The coding agents Rex reports, from up to ${REX_TERMINALS} terminals on each machine. An agent started outside Rex does not show.`}</p>
         {view.unknown === null ? null : (
           <p className="text-ink">{`The hub knows no machine called “${view.unknown}”, so this shows every machine.`}</p>
         )}
-        {view.silent.map((sentence) => (
-          <p key={sentence}>{sentence}</p>
-        ))}
       </div>
       <MachineFilter machine={view.machine} machines={machines} />
       {view.empty === null ? (
@@ -185,6 +179,18 @@ export const FleetAgents = ({ machine, machines }: FleetAgentsProps) => {
             </a>
           )}
         </div>
+      )}
+      {view.machine !== null || view.silent.length === 0 ? null : (
+        <details className="text-nav text-soft max-w-(--measure) leading-normal">
+          <summary className="hover:text-ink w-fit cursor-pointer transition-[color] duration-150 ease-out">
+            {noAgentsFrom(view.silent)}
+          </summary>
+          <div className="mt-1.5 flex flex-col gap-1.5">
+            {silentSentences(view.silent).map((sentence) => (
+              <p key={sentence}>{sentence}</p>
+            ))}
+          </div>
+        </details>
       )}
     </>
   );

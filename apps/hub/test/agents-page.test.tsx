@@ -138,19 +138,34 @@ describe("the Agents page", () => {
     );
   });
 
-  test("says what the hub cannot see, and which machines show nothing", () => {
-    const text = textOf(page(fleet));
+  test("says in one line what it shows, and that an agent outside Rex does not show", () => {
+    const html = page(fleet);
+    const intro = textOf(html.slice(0, html.indexOf("<select")));
 
-    expect(text).toContain(
-      "an agent started outside Rex is invisible to the hub"
+    expect(intro).toContain(
+      "The coding agents Rex reports, from up to 20 terminals on each machine. An agent started outside Rex does not show."
     );
-    expect(text).toContain("The hub cannot open a session.");
-    expect(text).toContain(
-      "edge-6 has agents installed but no Rex, so the hub cannot see them run."
+    expect(intro).not.toContain("edge-");
+  });
+
+  test("names the machines that show nothing below the list, and why when opened", () => {
+    const html = page(fleet);
+    const below = html.slice(html.indexOf("<details"));
+
+    expect(html.indexOf("<details")).toBeGreaterThan(html.indexOf("</ul>"));
+    expect(textOf(below.slice(0, below.indexOf("</summary>")))).toBe(
+      "No agents from edge-6 and edge-3"
     );
-    expect(text).toContain(
+    expect(textOf(below)).toContain(
       "edge-3 is offline, and the hub has no agents for a machine it cannot reach."
     );
+    expect(textOf(below)).toContain(
+      "edge-6 has agents installed and reports no apps, so the hub cannot tell whether Rex is there."
+    );
+  });
+
+  test("names no machine below the list when every one reports", () => {
+    expect(page(fleet.slice(0, 2))).not.toContain("<details");
   });
 
   test("keeps the waiting group when nothing waits, and leaves out the other empty ones", () => {
@@ -188,10 +203,14 @@ describe("the Agents page", () => {
     );
   });
 
-  test("a machine that shows nothing offers to show every machine", () => {
+  test("a machine that shows nothing says why once, and offers to show every machine", () => {
     const html = page(fleet, "edge-3");
 
-    expect(textOf(html)).toContain("No agent shows for edge-3.");
+    const reason =
+      "edge-3 is offline, and the hub has no agents for a machine it cannot reach.";
+
+    expect(textOf(html).split(reason)).toHaveLength(2);
+    expect(html).not.toContain("<details");
     expect(html).toContain('href="#/agents"');
     expect(textOf(html)).toContain("Show every machine’s agents");
   });

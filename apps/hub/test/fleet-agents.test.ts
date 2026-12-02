@@ -326,7 +326,9 @@ describe("how many agents wait for you", () => {
 });
 
 describe("why a machine shows no agents", () => {
-  test("names offline machines, a Rex that did not answer, and agents with no Rex", () => {
+  test("names offline machines, a Rex that is not running or sent nothing, and agents with no Rex", () => {
+    const apps = [{ id: "herdr", running: false, version: "0.4.0" }];
+
     expect(
       silentSentences([
         machine("edge-3", { state: "offline" }),
@@ -334,14 +336,34 @@ describe("why a machine shows no agents", () => {
         machine("edge-5", {
           apps: [{ id: "rex", running: false, version: null }],
         }),
-        machine("edge-6", { installed: { agents: ["claude"], tools: null } }),
-        machine("edge-8", { installed: { agents: [], tools: null } }),
+        machine("edge-6", {
+          apps,
+          installed: { agents: ["claude"], tools: null },
+        }),
+        machine("edge-8", { apps, installed: { agents: [], tools: null } }),
+        machine("edge-9", {
+          apps: [{ id: "rex", judged: false, running: false, version: null }],
+        }),
         machine("mac-3", { installed: null }),
       ])
     ).toEqual([
       "edge-3 and edge-4 are offline, and the hub has no agents for machines it cannot reach.",
-      "Rex is installed on edge-5 but did not answer, so its agents are not here.",
+      "Rex is installed on edge-5 but not running.",
+      "Rex is installed on edge-9, but the hub has no sessions from it.",
       "edge-6 has agents installed but no Rex, so the hub cannot see them run.",
+    ]);
+  });
+
+  test("does not say a machine has no Rex when its spoke reports no apps", () => {
+    expect(
+      silentSentences([
+        machine("edge-6", {
+          apps: [],
+          installed: { agents: ["claude"], tools: null },
+        }),
+      ])
+    ).toEqual([
+      "edge-6 has agents installed and reports no apps, so the hub cannot tell whether Rex is there.",
     ]);
   });
 
@@ -411,10 +433,9 @@ describe("what the Agents page shows", () => {
     const view = fleetAgentsView(fleet, "edge-3");
 
     expect(view.count).toBe(0);
-    expect(view.empty).toBe("No agent shows for edge-3.");
-    expect(view.silent).toEqual([
-      "edge-3 is offline, and the hub has no agents for a machine it cannot reach.",
-    ]);
+    expect(view.empty).toBe(
+      "edge-3 is offline, and the hub has no agents for a machine it cannot reach."
+    );
   });
 
   test("no machine with Rex says so", () => {

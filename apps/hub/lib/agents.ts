@@ -104,44 +104,91 @@ export const fleetAgents = ({ machines }: Fleet) =>
 export const waitingCount = (fleet: Fleet) =>
   fleetAgents(fleet).filter(({ status }) => status === "blocked").length;
 
-const REASONS = ["offline", "silentRex", "noRex"] as const;
+/**
+ * The most terminals a spoke reads Rex's programs from, as `MOST_BLOCKS` in the CLI's
+ * `apps/cli/src/spoke/rex.ts` sets it. An agent in a terminal past it does not show.
+ */
+export const REX_TERMINALS = 20;
+
+const REASONS = [
+  "offline",
+  "rexStopped",
+  "rexSilent",
+  "noRex",
+  "noApps",
+] as const;
 
 type Reason = (typeof REASONS)[number];
 
-const reasonOf = ({ apps, installed, rex, state }: Machine) => {
-  if (state === "offline") {
-    return "offline" satisfies Reason;
-  }
+const rexReason = ({ apps }: Machine) => {
+  const app = apps.find(({ id }) => id === "rex");
 
-  if (rex !== null) {
+  if (app === undefined) {
     return null;
   }
 
-  if (apps.some(({ id }) => id === "rex")) {
-    return "silentRex" satisfies Reason;
+  return !app.running && app.judged !== false
+    ? ("rexStopped" satisfies Reason)
+    : ("rexSilent" satisfies Reason);
+};
+
+const reasonOf = (machine: Machine) => {
+  if (machine.state === "offline") {
+    return "offline" satisfies Reason;
   }
 
-  return (installed?.agents.length ?? 0) > 0
-    ? ("noRex" satisfies Reason)
-    : null;
+  if (machine.rex !== null) {
+    return null;
+  }
+
+  const rex = rexReason(machine);
+
+  if (rex !== null) {
+    return rex;
+  }
+
+  if ((machine.installed?.agents.length ?? 0) === 0) {
+    return null;
+  }
+
+  return machine.apps.length === 0
+    ? ("noApps" satisfies Reason)
+    : ("noRex" satisfies Reason);
 };
 
 const names = new Intl.ListFormat("en", { type: "conjunction" });
 
 const SILENCE = {
+  noApps: (list: string, one: boolean) =>
+    `${list} ${one ? "has" : "have"} agents installed and ${one ? "reports" : "report"} no apps, so the hub cannot tell whether Rex is there.`,
   noRex: (list: string, one: boolean) =>
     `${list} ${one ? "has" : "have"} agents installed but no Rex, so the hub cannot see them run.`,
   offline: (list: string, one: boolean) =>
     `${list} ${one ? "is" : "are"} offline, and the hub has no agents for ${one ? "a machine" : "machines"} it cannot reach.`,
-  silentRex: (list: string, one: boolean) =>
-    `Rex is installed on ${list} but did not answer, so ${one ? "its" : "their"} agents are not here.`,
+  rexSilent: (list: string) =>
+    `Rex is installed on ${list}, but the hub has no sessions from it.`,
+  rexStopped: (list: string) => `Rex is installed on ${list} but not running.`,
 } satisfies Record<Reason, (list: string, one: boolean) => string>;
 
 /**
- * Why a machine shows no agents, one sentence to a reason: it is offline, its Rex did not answer,
- * or it has agents installed and no Rex to report them. Every offline machine is named, as the hub
- * keeps nothing from one that could say whether it runs agents. An online machine with neither
- * agents nor Rex is not named.
+ * Why a machine shows no agents, in one sentence, or null when nothing on it says why. Rex can be
+ * installed and not running, installed with no sessions reaching the hub, or missing beside agents
+ * that are installed. A spoke that reports no apps does not say whether Rex is there.
+ */
+export const whyNoAgents = (machine: Machine) => {
+  const reason = reasonOf(machine);
+
+  return reason === null ? null : SILENCE[reason](machine.name, true);
+};
+
+/** One line that names the machines that show no agents, such as `No agents from edge-3 and mac-3`. */
+export const noAgentsFrom = (machines: readonly Machine[]) =>
+  `No agents from ${names.format(machines.map(({ name }) => name))}`;
+
+/**
+ * Why each machine that shows no agents has none, one sentence to a reason, as `whyNoAgents` says
+ * it. Every offline machine is named, as the hub keeps nothing from one that could say whether it
+ * runs agents. An online machine with neither agents nor Rex is not named.
  */
 export const silentSentences = (machines: readonly Machine[]) =>
   REASONS.flatMap((reason) => {
@@ -174,9 +221,10 @@ const emptyOf = (reporting: readonly Machine[], machine: string | null) => {
 
 /**
  * What the Agents page shows for one machine or, with null or a name the snapshot does not know,
- * for every machine: the agents by status in the order of `AGENT_STATUSES`, why the machines that
- * show none do, and what to say when there are none. A name the snapshot does not know comes back
- * as `unknown`.
+ * for every machine: the agents by status in the order of `AGENT_STATUSES`, the machines that show
+ * none for a reason `whyNoAgents` gives, and what to say when there are none, which for one machine
+ * is that reason when it has one. A name the snapshot
+ * does not know comes back as `unknown`.
  */
 export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
   const chosen = fleet.machines.find(({ name }) => name === machine);
@@ -188,13 +236,16 @@ export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
   return {
     count: agents.length,
     empty:
-      agents.length === 0 ? emptyOf(reporting, chosen?.name ?? null) : null,
+      agents.length === 0
+        ? ((chosen === undefined ? null : whyNoAgents(chosen)) ??
+          emptyOf(reporting, chosen?.name ?? null))
+        : null,
     groups: AGENT_STATUSES.map((status) => ({
       agents: agents.filter((agent) => agent.status === status),
       status,
     })),
     machine: chosen?.name ?? null,
-    silent: silentSentences(machines),
+    silent: machines.filter((each) => reasonOf(each) !== null),
     unknown: chosen === undefined ? machine : null,
   };
 };
