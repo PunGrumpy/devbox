@@ -3,6 +3,7 @@ import type { KeyObject } from "node:crypto";
 
 import { Option, Schema } from "effect";
 
+import type { Answer } from "../machine/http.ts";
 import {
   fingerprint,
   KEY_HEADER,
@@ -141,13 +142,11 @@ const unanswered = (
 const nonceOf = (up: Up) =>
   "nonce" in up ? Schema.decodeUnknownOption(Nonce)(up.nonce) : Option.none();
 
-const OK_MIN = 200;
-const OK_MAX = 299;
-
 /** What the page asked a machine to do, once the hub admitted it. */
 export interface Relayed {
   readonly name: string;
   readonly action: SpokeAction;
+  readonly fields: Fields;
   readonly signer: Signer;
 }
 
@@ -161,11 +160,11 @@ export interface Signing {
 }
 
 /**
- * What came of a signed request: the body of the spoke's 2xx answer, none for any other answer,
+ * What came of a signed request: the spoke's answer, none when what came up was no answer to it,
  * or the page's reply when the spoke never answered it.
  */
 export type Told =
-  | { readonly kind: "answered"; readonly body: Option.Option<string> }
+  | { readonly kind: "answered"; readonly answer: Option.Option<Answer> }
   | { readonly kind: "unanswered"; readonly reply: Reply };
 
 /**
@@ -241,18 +240,18 @@ export const tell = async (
 
   return {
     kind: "answered",
-    body:
-      "status" in up && up.status >= OK_MIN && up.status <= OK_MAX
-        ? Option.some(up.body)
+    answer:
+      "status" in up
+        ? Option.some({ status: up.status, body: up.body })
         : Option.none(),
   } satisfies Told;
 };
 
-/** Update or pair, asked over the machine's socket, and the page's reply. */
+/** Update, pair or apply, asked over the machine's socket, and the page's reply. */
 export const relay = async (
   calls: Calls,
   linesOf: (name: string) => readonly Line[],
-  { name, action, signer }: Relayed,
+  { name, action, fields, signer }: Relayed,
   now: () => number
 ) => {
   const told = await tell(
@@ -262,13 +261,13 @@ export const relay = async (
       name,
       action,
       signer,
-      fields: {},
+      fields,
       timeoutMs: SPOKE_ACTIONS[action].timeoutMs,
     },
     now
   );
 
   return told.kind === "answered"
-    ? spokeReply(action, name, told.body)
+    ? spokeReply(action, name, told.answer)
     : told.reply;
 };

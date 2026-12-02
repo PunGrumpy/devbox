@@ -1,7 +1,7 @@
 import type http from "node:http";
 import path from "node:path";
 
-import { Effect, Exit, FileSystem, Option, Schema } from "effect";
+import { Effect, Exit, FileSystem, Option, Result, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
 import { header, listen, readBody } from "../hub/listen.ts";
@@ -25,7 +25,9 @@ import {
 } from "../machine/tunnel.ts";
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
+import { choicesOf, withChoices } from "./apply.ts";
 import { appsOf, probeApps } from "./apps.ts";
+import { chosenHere } from "./chosen.ts";
 import { dial, writeSecret } from "./dial.ts";
 import { reportHere } from "./report.ts";
 import { rexHere } from "./rex.ts";
@@ -41,7 +43,7 @@ import {
 } from "./signed.ts";
 import type { Challenges, Do, Fields } from "./signed.ts";
 import { SPOKE_PORT } from "./vitals.ts";
-import type { AppStatus, Rex, SelfKind, Vitals } from "./vitals.ts";
+import type { AppStatus, Chosen, Rex, SelfKind, Vitals } from "./vitals.ts";
 
 /** What this machine is, from what it can see of itself. */
 export const kindHere = Effect.gen(function* () {
@@ -72,6 +74,7 @@ type ReplyBody =
       readonly trusts: readonly string[];
       readonly rex: Rex | null;
       readonly apps: readonly AppStatus[];
+      readonly chosen: Chosen;
     };
 
 interface Reply {
@@ -266,6 +269,19 @@ export const spoke = Command.make(
           )
         );
 
+      const apply = (fields: Fields) =>
+        Result.match(choicesOf(fields), {
+          onFailure: (why) => Effect.succeed(refuse(400, why)),
+          onSuccess: (choices) =>
+            oneDevboxUpAtATime(
+              start(
+                "the hub asked to change what this machine has",
+                (up) => withChoices(up, choices),
+                nothingFirst
+              )
+            ),
+        });
+
       const pair = () =>
         Effect.gen(function* () {
           const ran = yield* computer.run(
@@ -291,6 +307,7 @@ export const spoke = Command.make(
         ["pair", pair],
         ["tunnel", tunnel],
         ["untunnel", untunnel],
+        ["apply", apply],
       ]);
 
       const challenge = Effect.sync(() => {
@@ -335,18 +352,19 @@ export const spoke = Command.make(
               return refuse(405, "use GET");
             }
 
-            const [vitals, rex, probed] = yield* Effect.all(
+            const [vitals, rex, probed, chosen] = yield* Effect.all(
               [
                 computer.vitals(home),
                 Effect.provideService(rexHere(home), Http, http),
                 probeApps(home),
+                chosenHere(home),
               ],
-              { concurrency: 3 }
+              { concurrency: 4 }
             );
 
             const apps = appsOf(probed, rex);
 
-            return reply(200, { kind, vitals, trusts, rex, apps });
+            return reply(200, { kind, vitals, trusts, rex, apps, chosen });
           }
 
           if (pathname === "/api/challenge") {
@@ -455,6 +473,6 @@ export const spoke = Command.make(
     }).pipe(Effect.scoped)
 ).pipe(
   Command.withDescription(
-    "Answer the hub with this machine's load, memory and disk, and update, pair or publish T3 Code when a trusted hub asks"
+    "Answer the hub with this machine's load, memory and disk, and update, pair or publish T3 Code, or change its agents, apps and tools, when a trusted hub asks"
   )
 );

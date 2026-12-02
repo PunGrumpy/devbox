@@ -5,6 +5,7 @@ import { Option, Schema } from "effect";
 import { heard, route } from "../src/hub/api.ts";
 import type { EdgeHub, Routed } from "../src/hub/api.ts";
 import type { Kv } from "../src/hub/enroll.ts";
+import type { Report } from "../src/hub/fleet.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
@@ -62,8 +63,11 @@ const reportOf = (
 const seeing = (online: boolean, at: number) =>
   reported("edge-7", at, reportOf("edge-7", [{ name: "edge-8", online }]));
 
-const reported = (name: string, receivedAt = NOW, report = reportOf(name)) =>
-  ({ name, latest: { report, receivedAt } }) satisfies Attachment;
+const reported = (
+  name: string,
+  receivedAt = NOW,
+  report: Report = reportOf(name)
+) => ({ name, latest: { report, receivedAt } }) satisfies Attachment;
 
 const minuteAt = (minute: number) => NOW + minute * MINUTE;
 
@@ -356,6 +360,7 @@ describe("the machines the page reads", () => {
           spoke: null,
           rex: null,
           apps: [],
+          chosen: null,
           tunnel: null,
         },
       ],
@@ -370,6 +375,24 @@ describe("the machines the page reads", () => {
       cloudflare: null,
       enroll: true,
     });
+  });
+
+  test("show what a machine has chosen when its report says, and null from an older spoke", () => {
+    const chosen = { agents: ["claude"], apps: ["herdr"], tools: ["node"] };
+
+    const snapshot = served(
+      memoryKv(),
+      [
+        reported("edge-7", NOW, { ...reportOf("edge-7"), chosen }),
+        reported("edge-8"),
+      ],
+      NOW
+    );
+
+    expect(snapshot.machines.map((m) => [m.name, m.chosen])).toEqual([
+      ["edge-7", chosen],
+      ["edge-8", null],
+    ]);
   });
 
   test("a report older than 150 s shows no machine", () => {
@@ -528,6 +551,23 @@ const askUpdate = (
   route(
     request("POST", `/api/machines/${name}/update`, { cookie: loggedIn(kv) }),
     hubWith(kv, attachments, NOW, signer)
+  );
+
+const askApply = (
+  kv: Kv,
+  name: string,
+  attachments: readonly Attachment[],
+  body: string | null,
+  headers?: HubRequest["headers"]
+) =>
+  route(
+    request(
+      "POST",
+      `/api/machines/${name}/apply`,
+      headers ?? { cookie: loggedIn(kv) },
+      body
+    ),
+    hubWith(kv, attachments, NOW, SIGNER)
   );
 
 describe("a signed action over a machine's socket", () => {
@@ -714,6 +754,110 @@ describe("a signed action over a machine's socket", () => {
     expect(String(untrusting.body)).toContain("does not trust this hub's key");
 
     expect(replyOf(askUpdate(kv, "edge-9", [peer])).status).toBe(404);
+  });
+
+  const CHOICE = JSON.stringify({
+    agents: ["claude"],
+    apps: ["herdr", "rex"],
+    tools: [],
+  });
+
+  test("an apply goes down signed with the choices as lists of ids, and its 202 comes back", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+    const edge7 = spokeLine(calls);
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(askApply(kv, "edge-7", [trusting("edge-7")], CHOICE)),
+      () => NOW
+    );
+
+    expect(r.status).toBe(202);
+    expect(bodyOf(Schema.Unknown, r)).toEqual({ asked: true });
+
+    const [, signed] = edge7.down;
+
+    if (signed?.ask !== "do") {
+      throw new Error("the hub sent no signed request");
+    }
+
+    expect(JSON.parse(signed.body)).toEqual({
+      at: new Date(NOW).toISOString(),
+      nonce: NONCE,
+      do: "apply",
+      agents: "claude",
+      apps: "herdr,rex",
+      tools: "none",
+    });
+  });
+
+  test("an apply whose body is not lists of known ids is 400, and too long a body 413", () => {
+    const kv = memoryKv();
+
+    for (const body of [
+      "",
+      JSON.stringify({ agents: ["claude"], apps: ["vim"], tools: [] }),
+      JSON.stringify({ agents: ["$(id)"], apps: [], tools: [] }),
+      JSON.stringify({ agents: [], apps: [], tools: [], extra: true }),
+    ]) {
+      expect(
+        replyOf(askApply(kv, "edge-7", [trusting("edge-7")], body)).status
+      ).toBe(400);
+    }
+
+    expect(
+      replyOf(askApply(kv, "edge-7", [trusting("edge-7")], null)).status
+    ).toBe(413);
+  });
+
+  test("an apply passes the same admission as an update", () => {
+    const kv = memoryKv();
+    const trusted = [trusting("edge-7")];
+    expect(replyOf(askApply(kv, "edge-7", trusted, CHOICE, {})).status).toBe(
+      401
+    );
+    expect(
+      replyOf(
+        askApply(kv, "edge-7", trusted, CHOICE, {
+          cookie: loggedIn(kv),
+          origin: "https://example.com",
+          host: "hub.example.net",
+        })
+      ).status
+    ).toBe(403);
+    expect(replyOf(askApply(kv, "edge-9", trusted, CHOICE)).status).toBe(404);
+    expect(
+      replyOf(askApply(kv, "edge-7", [reported("edge-7")], CHOICE)).status
+    ).toBe(409);
+  });
+
+  test("a spoke too old to know apply gives the page 409 saying so", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+
+    const edge7 = spokeLine(calls, (down) =>
+      down.ask === "challenge"
+        ? { id: down.id, nonce: NONCE }
+        : {
+            id: down.id,
+            status: 400,
+            body: JSON.stringify({ error: "this spoke does not do that" }),
+          }
+    );
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(askApply(kv, "edge-7", [trusting("edge-7")], CHOICE)),
+      () => NOW
+    );
+
+    expect(r.status).toBe(409);
+    expect(bodyOf(Schema.Unknown, r)).toEqual({
+      error: "edge-7 runs an older devbox. Update it, then try again.",
+    });
   });
 
   test("a method the path does not take is told which it does", () => {

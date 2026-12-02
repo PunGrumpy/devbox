@@ -11,10 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Predicate, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
-import { AGENTS } from "../../src/machine/agents.ts";
+import { AGENTS } from "../../src/machine/agent-list.ts";
 import type { Host, Proc, Ran } from "../../src/machine/host.ts";
 import type {
   Answer,
@@ -63,6 +63,9 @@ export interface FakeRex {
 
 export const REX_LOGIN = "https://login.tailscale.com/a/made-up-link";
 
+/** A 200 with this body, or this status and body. */
+type PostReply = string | Answer;
+
 export interface FakeMachine {
   base: string;
   home: string;
@@ -85,10 +88,10 @@ export interface FakeMachine {
   /** Whether a webhook answers. */
   webhookUp: boolean;
   /**
-   * How a POST is answered, when not the way a webhook is: false is no 2xx, true a 2xx with an
-   * empty body, and a string the body of a 2xx.
+   * How a POST is answered, when not the way a webhook is: false is no answer, true a 200 with an
+   * empty body, a string the body of a 200, and an Answer that status and body.
    */
-  answerPost: (posted: Posted) => boolean | string | undefined;
+  answerPost: (posted: Posted) => PostReply | boolean | undefined;
   /** Answers `http.request`, by default with nothing, as if no server answered. */
   answer: (url: string, request: Request) => Answer | undefined;
   /** Every `http.request`, in order. */
@@ -951,7 +954,15 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
           return Option.none();
         }
 
-        return Option.some(answered === true ? "" : answered);
+        if (answered === true) {
+          return Option.some({ status: 200, body: "" });
+        }
+
+        return Option.some(
+          Predicate.isString(answered)
+            ? { status: 200, body: answered }
+            : answered
+        );
       }),
     request: (url, request) =>
       Effect.sync(() => {

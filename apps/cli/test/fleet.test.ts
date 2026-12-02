@@ -106,6 +106,7 @@ describe("the snapshot built from spoke reports", () => {
           spoke: "trusted",
           rex: null,
           apps: [],
+          chosen: null,
         },
       ],
     });
@@ -179,6 +180,7 @@ describe("the snapshot built from spoke reports", () => {
         spoke: null,
         rex: null,
         apps: [],
+        chosen: null,
       },
       {
         name: "edge-9",
@@ -191,6 +193,7 @@ describe("the snapshot built from spoke reports", () => {
         spoke: null,
         rex: null,
         apps: [],
+        chosen: null,
       },
     ]);
   });

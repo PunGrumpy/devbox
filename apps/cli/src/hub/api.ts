@@ -1,7 +1,8 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
 
-import { admit, machineAction } from "./act.ts";
+import { okBody } from "../machine/http.ts";
+import { admit, fieldsFor, machineAction } from "./act.ts";
 import {
   answerCloudflare,
   CLOUDFLARE_PATH,
@@ -182,6 +183,13 @@ const acting = (
   }
 
   const { machine } = admitted;
+  const parsed = fieldsFor(action, request.body);
+
+  if (Result.isFailure(parsed)) {
+    return parsed.failure;
+  }
+
+  const fields = parsed.success;
 
   if (action === "tunnel" || action === "untunnel") {
     return {
@@ -198,7 +206,7 @@ const acting = (
   }
 
   return {
-    relay: { action, name: machine.name, signer: hub.signer },
+    relay: { action, fields, name: machine.name, signer: hub.signer },
   } satisfies Routed;
 };
 
@@ -347,7 +355,8 @@ const tunnelling = (tunneling: Tunneling, edge: Edge) => {
           )
       ).pipe(
         Effect.map(
-          (told) => told.kind === "answered" && Option.isSome(told.body)
+          (told) =>
+            told.kind === "answered" && Option.isSome(okBody(told.answer))
         )
       ),
   };

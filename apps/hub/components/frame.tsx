@@ -7,6 +7,9 @@ export const PILL =
 
 export const PANEL = "edge squircle rounded-panel min-w-0";
 
+export const PRIMARY =
+  "press bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40";
+
 const DOT_CLASS = {
   offline: "bg-rule",
   online: "bg-soft",

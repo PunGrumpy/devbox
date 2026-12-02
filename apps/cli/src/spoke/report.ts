@@ -5,6 +5,7 @@ import { askT3, linksOf, tailnet } from "../hub/machines.ts";
 import type { Seen } from "../hub/snapshot.ts";
 import { Host } from "../machine/host.ts";
 import { appsOf, probeApps } from "./apps.ts";
+import { chosenHere } from "./chosen.ts";
 import { rexHere } from "./rex.ts";
 import type { SelfKind } from "./vitals.ts";
 
@@ -41,15 +42,16 @@ export const reportHere = (options: ReportOptions) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
-    const [nodes, links, vitals, rex, probed] = yield* Effect.all(
+    const [nodes, links, vitals, rex, probed, chosen] = yield* Effect.all(
       [
         tailnet,
         linksOf(options.t3),
         host.vitals(options.home),
         rexHere(options.home),
         probeApps(options.home),
+        chosenHere(options.home),
       ],
-      { concurrency: 5 }
+      { concurrency: 6 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
@@ -66,6 +68,7 @@ export const reportHere = (options: ReportOptions) =>
       links,
       rex,
       apps,
+      chosen,
       name: host.hostname,
       kind: options.kind,
       trusts: options.trusts,

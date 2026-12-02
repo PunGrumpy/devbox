@@ -12,6 +12,7 @@ import {
 } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { LatencyPanel, Uptime } from "@/components/pages";
+import { SetupSection } from "@/components/setup";
 import type { latencyBands } from "@/lib/latency";
 import { osLabel, t3Sentence, vitalsMeters } from "@/lib/machines";
 import type { Vitals } from "@/lib/machines";
@@ -105,6 +106,8 @@ export const MachineView = ({
         />
       </section>
       <AppRows machine={machine} />
+      <h2 className="text-heading pt-4">Setup</h2>
+      <SetupSection hubKey={hubKey} key={machine.name} machine={machine} />
     </>
   );
 };

@@ -49,12 +49,18 @@ export interface Signed {
 export const PAIR_MS = 25_000;
 
 /** What a hub may ask a spoke to do. A spoke does only the ones it has an entry for. */
-export type Do = "update" | "pair" | "tunnel" | "untunnel";
+export type Do = "update" | "pair" | "tunnel" | "untunnel" | "apply";
 
-/** What an action needs besides its name. A tunnel sends its run token and the address it serves. */
+/**
+ * What an action needs besides its name. A tunnel sends its run token and the address it serves. An
+ * apply sends the agents, apps and tools the machine should have, each `none` or a comma list of ids.
+ */
 export interface Fields {
   readonly token?: string;
   readonly url?: string;
+  readonly agents?: string;
+  readonly apps?: string;
+  readonly tools?: string;
 }
 
 /**
@@ -95,8 +101,11 @@ const Body = Schema.fromJsonString(
     at: Schema.String,
     nonce: Nonce,
     do: Schema.String,
-    token: Schema.optional(Schema.String),
-    url: Schema.optional(Schema.String),
+    token: Schema.optionalKey(Schema.String),
+    url: Schema.optionalKey(Schema.String),
+    agents: Schema.optionalKey(Schema.String),
+    apps: Schema.optionalKey(Schema.String),
+    tools: Schema.optionalKey(Schema.String),
   })
 );
 
@@ -176,13 +185,14 @@ export const verifyRequest = (
     return refuse("the body is not a signed request");
   }
 
-  const at = Date.parse(body.value.at);
+  const { at: sentAt, nonce, do: asked, ...fields } = body.value;
+  const at = Date.parse(sentAt);
 
   if (Number.isNaN(at) || Math.abs(now - at) > WINDOW_MS) {
     return refuse("the request is too old or too new");
   }
 
-  const handedOut = challenges.get(body.value.nonce);
+  const handedOut = challenges.get(nonce);
 
   if (handedOut === undefined) {
     return refuse("this spoke did not hand out that nonce, or already took it");
@@ -192,16 +202,12 @@ export const verifyRequest = (
     return refuse("the challenge is too old");
   }
 
-  const { token, url } = body.value;
-  const withToken: Fields = token === undefined ? {} : { token };
-  const fields: Fields = url === undefined ? withToken : { ...withToken, url };
-
   return {
     ok: true,
     challenges: new Map(
-      open(challenges, now).filter(([nonce]) => nonce !== body.value.nonce)
+      open(challenges, now).filter(([handed]) => handed !== nonce)
     ),
-    do: body.value.do,
+    do: asked,
     fields,
   } satisfies Verdict;
 };

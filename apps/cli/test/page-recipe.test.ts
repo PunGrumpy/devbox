@@ -11,7 +11,8 @@ import {
   TEMPLATES,
   TOOLS as PAGE_TOOLS,
 } from "../../hub/lib/recipe.ts";
-import { AGENTS, parseAgentsFlag } from "../src/machine/agents.ts";
+import { AGENTS } from "../src/machine/agent-list.ts";
+import { parseAgentsFlag } from "../src/machine/agents.ts";
 import { APPS } from "../src/machine/app-list.ts";
 import { parseAppsFlag } from "../src/machine/apps.ts";
 import { TOOLS } from "../src/machine/tool-list.ts";

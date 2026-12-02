@@ -13,6 +13,7 @@ const base: Machine = {
   state: "t3",
   t3: null,
   tailscale: null,
+  chosen: null,
   tunnel: null,
   vitals: null,
 };

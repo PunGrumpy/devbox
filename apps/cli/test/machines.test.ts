@@ -53,6 +53,7 @@ const MachineSchema = Schema.Struct({
   spoke: Schema.NullOr(Schema.Literals(["trusted", "untrusted"])),
   rex: Schema.NullOr(Schema.Unknown),
   apps: Schema.Array(Schema.Unknown),
+  chosen: Schema.NullOr(Schema.Unknown),
 });
 
 const MachinesSnapshotSchema = Schema.Struct({
@@ -224,6 +225,7 @@ describe("devbox machines --json", () => {
         spoke: null,
         rex: null,
         apps: [],
+        chosen: null,
       },
       {
         name: "edge-8",
@@ -254,6 +256,7 @@ describe("devbox machines --json", () => {
         spoke: null,
         rex: null,
         apps: [],
+        chosen: null,
       },
       {
         name: "laptop-3",
@@ -278,6 +281,7 @@ describe("devbox machines --json", () => {
         spoke: null,
         rex: null,
         apps: [],
+        chosen: null,
       },
       {
         name: "EDGE-9",
@@ -308,6 +312,7 @@ describe("devbox machines --json", () => {
         spoke: null,
         rex: null,
         apps: [],
+        chosen: null,
       },
     ]);
     expect(m.calls).toContainEqual(["t3", "environment", "list", "--json"]);
@@ -437,6 +442,7 @@ describe("devbox machines --json", () => {
         spoke: null,
         rex: null,
         apps: [],
+        chosen: null,
       },
     ]);
   });

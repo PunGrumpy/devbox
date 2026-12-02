@@ -79,6 +79,7 @@ const reported = (report: Report) =>
       trusts: report.trusts,
       rex: report.rex,
       apps: report.apps,
+      chosen: report.chosen,
     },
     rex: null,
   }) satisfies Seen;

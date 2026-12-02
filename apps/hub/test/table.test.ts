@@ -29,6 +29,7 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
       online: true,
       os: "linux",
     },
+    chosen: null,
     tunnel: null,
     vitals: null,
     ...over,

@@ -397,6 +397,109 @@ describe("devbox hub with spokes", () => {
     m.answerPost = constUndefined;
   });
 
+  const applyTo = async (
+    name: string,
+    body: string,
+    headers: Record<string, string> = owner
+  ) =>
+    await fetch(`${base}/api/machines/${encodeURIComponent(name)}/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body,
+    });
+
+  const CHOICE = JSON.stringify({
+    agents: ["codex", "claude"],
+    apps: [],
+    tools: ["node"],
+  });
+
+  test("an apply: 202, signed for the spoke with each list as ids devbox knows", async () => {
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? JSON.stringify({ asked: true })
+        : undefined;
+
+    const response = await applyTo("edge-8", CHOICE, {
+      ...owner,
+      origin: base,
+    });
+
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ asked: true });
+    const sent = m.posts[before];
+    expect(sent?.url).toBe(`http://100.64.0.22:${SPOKE_PORT}/api/do`);
+    expect(JSON.parse(sent?.body ?? "{}")).toMatchObject({
+      do: "apply",
+      agents: "codex,claude",
+      apps: "none",
+      tools: "node",
+    });
+  });
+
+  test("an apply whose body names anything but known ids: 400, and nothing is signed", async () => {
+    const before = m.posts.length;
+
+    const statuses = await Promise.all(
+      [
+        "not json",
+        JSON.stringify({ agents: ["claude"], apps: [] }),
+        JSON.stringify({ agents: ["claude"], apps: ["vim"], tools: [] }),
+        JSON.stringify({ agents: ["claude;rm -rf ~"], apps: [], tools: [] }),
+        JSON.stringify({ agents: "claude", apps: [], tools: [] }),
+        JSON.stringify({ agents: ["pick"], apps: [], tools: [] }),
+        JSON.stringify({ agents: [], apps: [], tools: [], run: "id" }),
+      ].map(async (body) => await statusOf(applyTo("edge-8", body)))
+    );
+
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400]);
+
+    expect(await statusOf(applyTo("edge-8", " ".repeat(4096)))).toBe(413);
+    expect(m.posts).toHaveLength(before);
+  });
+
+  test("an apply passes the same admission as an update: 401, 403, 404 and 409", async () => {
+    const before = m.posts.length;
+    expect(await statusOf(applyTo("edge-8", CHOICE, {}))).toBe(401);
+    expect(
+      await statusOf(
+        applyTo("edge-8", CHOICE, { ...owner, origin: "https://example.com" })
+      )
+    ).toBe(403);
+    expect(await statusOf(applyTo("edge-99", CHOICE))).toBe(404);
+    expect(await statusOf(applyTo("edge-9", CHOICE))).toBe(409);
+    expect(await statusOf(applyTo("edge-7", CHOICE))).toBe(409);
+    expect(m.posts).toHaveLength(before);
+  });
+
+  test("a spoke too old to know apply: 409 saying the machine needs a newer devbox", async () => {
+    m.answerPost = () => ({
+      status: 400,
+      body: JSON.stringify({ error: "this spoke does not do that" }),
+    });
+    const response = await applyTo("edge-10", CHOICE);
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "edge-10 runs an older devbox. Update it, then try again.",
+    });
+  });
+
+  test("a spoke that refuses the apply for another reason: 502", async () => {
+    m.answerPost = () => ({
+      status: 409,
+      body: JSON.stringify({ error: "devbox up is already running here" }),
+    });
+    const response = await applyTo("edge-10", CHOICE);
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error: "edge-10 did not take the change.",
+    });
+  });
+
   test("machine paths take only POST, and every other path stays GET only", async () => {
     expect(await statusOf(fetch(`${base}/api/machines/edge-8/update`))).toBe(
       401

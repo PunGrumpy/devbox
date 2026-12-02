@@ -11,6 +11,7 @@ import {
   needsUpdate,
   PAIR_TTL_MS,
   requestAction,
+  requestApply,
   requestConnect,
   requestEnroll,
   trustCommand,
@@ -39,6 +40,7 @@ const base: Machine = {
     version: "0.1.13",
   },
   tailscale: null,
+  chosen: null,
   tunnel: null,
   vitals: null,
 };
@@ -858,6 +860,65 @@ describe("requestConnect and the disconnect request", () => {
     expect(
       await requestConnect({ token: madeUpToken() }, failingRequest)
     ).toEqual(outcome("The hub is not answering."));
+  });
+});
+
+describe("requestApply", () => {
+  test("sends POST /api/machines/<name>/apply with exactly the ticked ids as JSON", async () => {
+    const { request, seen } = recorder(() =>
+      Response.json({ asked: true }, { status: 202 })
+    );
+
+    const result = await requestApply(
+      "edge-7",
+      { agents: ["claude"], apps: ["herdr"], tools: [] },
+      request
+    );
+
+    const [sent] = seen;
+
+    expect(sent?.url).toBe("/api/machines/edge-7/apply");
+    expect(sent?.init?.method).toBe("POST");
+    expect(new Headers(sent?.init?.headers).get("content-type")).toBe(
+      "application/json"
+    );
+    expect(
+      await new Request("https://hub.example.com/apply", sent?.init).json()
+    ).toEqual({ agents: ["claude"], apps: ["herdr"], tools: [] });
+    expect(result).toEqual(
+      outcome(
+        "edge-7 is setting itself up. The boxes here follow within about a minute.",
+        true
+      )
+    );
+  });
+
+  test("a machine on an older devbox says to update it, in the hub's words", () => {
+    expect(
+      describeActionReply("apply", "edge-7", 409, {
+        error: "edge-7 runs an older devbox. Update it, then try again.",
+      })
+    ).toEqual(
+      outcome("edge-7 runs an older devbox. Update it, then try again.")
+    );
+  });
+
+  test("says what went wrong for each refusal", () => {
+    expect(
+      [400, 403, 409, 413, 502].map(
+        (status) => describeActionReply("apply", "edge-7", status).message
+      )
+    ).toEqual([
+      "The hub did not accept those choices.",
+      "The hub refused the change.",
+      "edge-7 is not ready to take a change from this hub.",
+      "The hub did not accept those choices.",
+      "edge-7 refused the change or did not answer.",
+    ]);
+    expect(describeActionReply("apply", "edge-7", 401)).toEqual({
+      ...outcome("Your session ended. Sign in again."),
+      signedOut: true,
+    });
   });
 });
 

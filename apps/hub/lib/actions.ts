@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { FetchLike } from "@/lib/auth";
 import type { Cloudflare, Machine } from "@/lib/machines";
+import type { Spec } from "@/lib/recipe";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
@@ -27,7 +28,10 @@ export type MachineAction = "pair" | "publish" | "unpublish" | "update";
 
 export type CloudflareAction = "connect" | "disconnect";
 
-export type HubAction = CloudflareAction | MachineAction;
+/** Changes what a machine has, from its Setup section. */
+export type SetupAction = "apply";
+
+export type HubAction = CloudflareAction | MachineAction | SetupAction;
 
 export interface Named {
   readonly id: string;
@@ -267,7 +271,48 @@ const OLD_HUB = fail(
   "This hub cannot do that from the page. Update devbox on the hub machine."
 );
 
+const applyAccepted: ReplyHandler = (name) =>
+  ok(
+    `${name} is setting itself up. The boxes here follow within about a minute.`
+  );
+
 export const HUB_ACTIONS = {
+  apply: {
+    busyLabel: "Applying…",
+    confirm: null,
+    label: "Apply",
+    method: "POST",
+    path: (name) => `/api/machines/${encodeURIComponent(name)}/apply`,
+    replies: new Map<number, ReplyHandler>([
+      [HTTP_ACCEPTED, applyAccepted],
+      [
+        HTTP_BAD_GATEWAY,
+        (name) => fail(`${name} refused the change or did not answer.`),
+      ],
+      [
+        HTTP_BAD_REQUEST,
+        (_name, reply) =>
+          fail(
+            sentenceOf(reply.error, "The hub did not accept those choices.")
+          ),
+      ],
+      [
+        HTTP_CONFLICT,
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} is not ready to take a change from this hub.`
+            )
+          ),
+      ],
+      [HTTP_FORBIDDEN, () => fail("The hub refused the change.")],
+      [HTTP_OK, applyAccepted],
+      [HTTP_TOO_LARGE, () => fail("The hub did not accept those choices.")],
+    ]),
+    sending: (name) => `Asking ${name} to change what it has…`,
+    ttlMs: null,
+  },
   connect: {
     busyLabel: "Connecting…",
     confirm: null,
@@ -487,6 +532,12 @@ export const describeActionReply = (
   return fail(`The hub answered with status ${status}.`);
 };
 
+interface ApplyRequest {
+  agents: readonly string[];
+  apps: readonly string[];
+  tools: readonly string[];
+}
+
 export interface ConnectRequest {
   account?: string;
   token: string;
@@ -497,13 +548,13 @@ const send = async (
   action: HubAction,
   name: string,
   request: FetchLike,
-  connect?: ConnectRequest
+  body?: ApplyRequest | ConnectRequest
 ) => {
   const spec = HUB_ACTIONS[action];
   const init: RequestInit = { cache: "no-store", method: spec.method };
 
-  if (connect !== undefined) {
-    init.body = JSON.stringify(connect);
+  if (body !== undefined) {
+    init.body = JSON.stringify(body);
     init.headers = { "content-type": "application/json" };
   }
 
@@ -530,10 +581,17 @@ const send = async (
 };
 
 export const requestAction = async (
-  action: Exclude<HubAction, "connect">,
+  action: Exclude<HubAction, "apply" | "connect">,
   name: string,
   request: FetchLike = fetch
 ) => await send(action, name, request);
+
+/** Asks the hub to have the machine `name` set itself up with exactly these agents, apps and tools. */
+export const requestApply = async (
+  name: string,
+  { agents, apps, tools }: Spec,
+  request: FetchLike = fetch
+) => await send("apply", name, request, { agents, apps, tools });
 
 export type EnrollOutcome =
   | {

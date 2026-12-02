@@ -4,14 +4,14 @@ import path from "node:path";
 
 import { Effect, Option, Schema } from "effect";
 
+import { AGENTS } from "../src/machine/agent-list.ts";
+import type { AgentId } from "../src/machine/agent-list.ts";
 import {
-  AGENTS,
   currentAgents,
   normalize,
   parseAgentsFlag,
   skillsAgentsOf,
 } from "../src/machine/agents.ts";
-import type { AgentId } from "../src/machine/agents.ts";
 import { serveConfig } from "../src/machine/config.ts";
 import { postStart, installSkills } from "../src/machine/setup.ts";
 import {

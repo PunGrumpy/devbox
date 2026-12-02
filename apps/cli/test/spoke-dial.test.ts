@@ -215,6 +215,11 @@ describe("devbox spoke --hub-url", () => {
         trusts: [fingerprint(KEY)],
         rex: null,
         apps: [],
+        chosen: {
+          agents: ["claude", "codex"],
+          apps: [],
+          tools: ["go", "rust"],
+        },
         t3: {
           environmentId: "env-edge-7",
           label: "edge-7",
@@ -342,6 +347,45 @@ const signerFrom = (privateKey: typeof hubKey) =>
   );
 
 describe("a signed action the hub relays over the socket", () => {
+  test("an apply runs devbox up with the recorded flags and the choices it carries", async () => {
+    const m = joinedMachine();
+    const { spoke, socket } = await spokeDialing(m);
+    const hub = hubOn(socket);
+
+    try {
+      const r = await relay(
+        hub.calls,
+        () => [hub.line],
+        {
+          name: "edge-7",
+          action: "apply",
+          fields: { agents: "codex", apps: "none", tools: "node,uv" },
+          signer: signerFrom(hubKey),
+        },
+        Date.now
+      );
+
+      expect(r.status).toBe(202);
+      expect(updates(m)).toEqual([
+        [
+          "<detached>",
+          ...SELF,
+          "up",
+          ...SET_UP,
+          "--agents",
+          "codex",
+          "--apps",
+          "none",
+          "--tools",
+          "node,uv",
+        ],
+      ]);
+    } finally {
+      hub.stop();
+      await spoke.stop();
+    }
+  });
+
   test("runs on the spoke once, and the same signed frame sent again is refused", async () => {
     const m = joinedMachine();
     const { spoke, socket } = await spokeDialing(m);
@@ -351,7 +395,12 @@ describe("a signed action the hub relays over the socket", () => {
       const r = await relay(
         hub.calls,
         () => [hub.line],
-        { name: "edge-7", action: "update", signer: signerFrom(hubKey) },
+        {
+          name: "edge-7",
+          action: "update",
+          fields: {},
+          signer: signerFrom(hubKey),
+        },
         Date.now
       );
 
@@ -391,6 +440,7 @@ describe("a signed action the hub relays over the socket", () => {
         {
           name: "edge-7",
           action: "update",
+          fields: {},
           signer: signerFrom(dashedHubKey()),
         },
         Date.now

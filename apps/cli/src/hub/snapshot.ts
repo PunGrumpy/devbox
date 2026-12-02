@@ -1,9 +1,15 @@
 import { Schema } from "effect";
 
 import { dnsKey, rexDevice } from "../spoke/vitals.ts";
-import type { AppStatus, Rex, SpokeAnswer, Vitals } from "../spoke/vitals.ts";
+import type {
+  AppStatus,
+  Chosen,
+  Rex,
+  SpokeAnswer,
+  Vitals,
+} from "../spoke/vitals.ts";
 
-export type { AppStatus, Rex, Vitals } from "../spoke/vitals.ts";
+export type { AppStatus, Chosen, Rex, Vitals } from "../spoke/vitals.ts";
 
 export type MachineState = "t3" | "online" | "offline";
 
@@ -60,6 +66,8 @@ export interface Machine {
   readonly rex: Rex | null;
   /** The apps the machine's spoke reports installed, empty when no spoke answered. */
   readonly apps: readonly AppStatus[];
+  /** The agents, apps and tools the machine has chosen, or null when its spoke did not say. */
+  readonly chosen: Chosen | null;
 }
 
 export interface Snapshot {
@@ -233,7 +241,10 @@ export const merge = (
 ) => {
   const drafts: ({
     -readonly [
-      K in keyof Omit<Machine, "state" | "kind" | "vitals" | "spoke" | "apps">
+      K in keyof Omit<
+        Machine,
+        "state" | "kind" | "vitals" | "spoke" | "apps" | "chosen"
+      >
     ]: Machine[K];
   } & {
     readonly platform: string | null;
@@ -308,6 +319,7 @@ export const merge = (
           spoke: trustOf(d.spoke, hubKey),
           rex: d.spoke?.rex ?? d.rex,
           apps: d.spoke?.apps ?? [],
+          chosen: d.spoke?.chosen ?? null,
         }) satisfies Machine
     )
     .toSorted(

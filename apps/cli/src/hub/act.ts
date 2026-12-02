@@ -1,7 +1,12 @@
-import { Option, Schema } from "effect";
+import { Option, Result, Schema } from "effect";
 
+import { AGENT_IDS } from "../machine/agent-list.ts";
+import { APP_IDS } from "../machine/app-list.ts";
+import { okBody } from "../machine/http.ts";
+import type { Answer } from "../machine/http.ts";
+import { TOOL_IDS } from "../machine/tool-list.ts";
 import { PAIR_MS } from "../spoke/signed.ts";
-import type { Do } from "../spoke/signed.ts";
+import type { Do, Fields } from "../spoke/signed.ts";
 import { json, LOGGED_OUT, loggedIn, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import type { Machine, Snapshot } from "./snapshot.ts";
@@ -20,10 +25,11 @@ const PATHS: MethodsByPath = {
   update: { POST: "update" },
   pair: { POST: "pair" },
   tunnel: { POST: "tunnel", DELETE: "untunnel" },
+  apply: { POST: "apply" },
 };
 
 const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply)$/u;
 
 const decoded = Option.liftThrowable(decodeURIComponent);
 
@@ -112,8 +118,58 @@ const Paired = Schema.fromJsonString(
   })
 );
 
+/** The most of an apply's body the hub reads. */
+export const MAX_APPLY_BYTES = 1024;
+
+const Applying = Schema.fromJsonString(
+  Schema.Struct({
+    agents: Schema.Array(Schema.Literals(AGENT_IDS)),
+    apps: Schema.Array(Schema.Literals(APP_IDS)),
+    tools: Schema.Array(Schema.Literals(TOOL_IDS)),
+  })
+);
+
+const listed = (ids: readonly string[]) =>
+  ids.length === 0 ? "none" : [...new Set(ids)].join(",");
+
+/**
+ * What the spoke is sent for an action, from the page's body, or the reply that refuses the body. An
+ * apply's body names agents, apps and tools from the catalog and nothing else, and any other body is
+ * refused before anything is signed.
+ */
+export const fieldsFor = (action: Action, body: string | null) => {
+  if (action !== "apply") {
+    return Result.succeed<Fields>({});
+  }
+
+  if (body === null) {
+    return Result.fail(
+      refuse(413, "The hub does not read that much.", { connection: "close" })
+    );
+  }
+
+  return Option.match(
+    Schema.decodeUnknownOption(Applying)(body, { onExcessProperty: "error" }),
+    {
+      onNone: () =>
+        Result.fail(
+          refuse(
+            400,
+            'Send {"agents": [...], "apps": [...], "tools": [...]}, each naming only ids devbox knows.'
+          )
+        ),
+      onSome: ({ agents, apps, tools }) =>
+        Result.succeed<Fields>({
+          agents: listed(agents),
+          apps: listed(apps),
+          tools: listed(tools),
+        }),
+    }
+  );
+};
+
 /** An action a spoke answers by itself, with no Cloudflare step around it. */
-export type SpokeAction = Extract<Action, "update" | "pair">;
+export type SpokeAction = Extract<Action, "update" | "pair" | "apply">;
 
 interface SpokeRule {
   /** How long the hub waits for the spoke's answer to the signed request. */
@@ -137,17 +193,46 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
       ),
     failed: (name) => `${name} gave no pairing link.`,
   },
+  apply: {
+    timeoutMs: 5000,
+    took: () => Option.some(json(202, { asked: true })),
+    failed: (name) => `${name} did not take the change.`,
+  },
 };
 
-/** The page's reply to a spoke's answer: the body of a 2xx answer, or none for anything else. */
+const Refused = Schema.fromJsonString(Schema.Struct({ error: Schema.String }));
+
+const UNKNOWN_TO_AN_OLDER_SPOKE = "this spoke does not do that";
+
+const BAD_REQUEST = 400;
+
+const tooOld = (answered: Option.Option<Answer>) =>
+  Option.exists(
+    answered,
+    ({ status, body }) =>
+      status === BAD_REQUEST &&
+      Option.exists(
+        Schema.decodeUnknownOption(Refused)(body),
+        ({ error }) => error === UNKNOWN_TO_AN_OLDER_SPOKE
+      )
+  );
+
+/** The page's reply to a spoke's answer, or to none. A spoke too old for the action is told apart. */
 export const spokeReply = (
   action: SpokeAction,
   name: string,
-  answered: Option.Option<string>
+  answered: Option.Option<Answer>
 ) => {
   const rule = SPOKE_ACTIONS[action];
 
-  return Option.getOrElse(Option.flatMap(answered, rule.took), () =>
+  if (tooOld(answered)) {
+    return refuse(
+      409,
+      `${name} runs an older devbox. Update it, then try again.`
+    );
+  }
+
+  return Option.getOrElse(Option.flatMap(okBody(answered), rule.took), () =>
     refuse(502, rule.failed(name))
   );
 };

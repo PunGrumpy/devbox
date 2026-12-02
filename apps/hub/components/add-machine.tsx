@@ -11,12 +11,12 @@ import {
 import type { Dispatch, PropsWithChildren, ReactNode, RefObject } from "react";
 
 import { Command } from "@/components/command";
-import { PILL } from "@/components/frame";
+import { PILL, PRIMARY } from "@/components/frame";
 import { CloseIcon, PlusIcon } from "@/components/icons";
+import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { Machine } from "@/lib/machines";
-import { AGENTS, APPS, TEMPLATES, templateOf, TOOLS } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
 import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
 import type { Run, Sheet, SheetEvent, SshFields, Where } from "@/lib/sheet";
@@ -24,9 +24,6 @@ import { markSignedOut } from "@/lib/store";
 
 const FIELD =
   "edge text-nav text-ink rounded-panel placeholder:text-muted caret-accent w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-bottom:var(--accent)] aria-invalid:[--edge-top:var(--accent)]";
-
-const PRIMARY =
-  "press bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40";
 
 const WHERE = [
   { label: "On the machine", value: "paste" },
@@ -133,31 +130,6 @@ const Input = ({
   );
 };
 
-interface ChipProps {
-  name: string;
-  on: boolean;
-  onToggle: () => void;
-  why: string;
-}
-
-const Chip = ({ name, on, onToggle, why }: ChipProps) => (
-  <button
-    aria-pressed={on}
-    className="press edge rounded-panel hover:text-ink aria-pressed:text-ink text-soft flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left [--fill:var(--surface)] aria-pressed:[--edge-bottom:var(--accent)] aria-pressed:[--edge-top:var(--accent)] aria-pressed:[--fill:var(--hover)]"
-    onClick={onToggle}
-    type="button"
-  >
-    <span className="text-nav flex w-full items-center gap-2">
-      {name}
-      <span
-        aria-hidden="true"
-        className={`ml-auto size-[7px] rounded-full ${on ? "bg-accent" : "bg-rule"}`}
-      />
-    </span>
-    <span className="text-muted text-xs">{why}</span>
-  </button>
-);
-
 interface StepProps {
   dispatch: Dispatch<SheetEvent>;
   ids: Record<Field, string>;
@@ -259,108 +231,19 @@ const WhereStep = ({
   );
 };
 
-interface ChipGroupProps<Id extends string> {
-  items: readonly { id: Id; name: string; why: string }[];
-  legend: string;
-  on: readonly Id[];
-  onToggle: (id: Id) => void;
-}
-
-const ChipGroup = <Id extends string>({
-  items,
-  legend,
-  on,
-  onToggle,
-}: ChipGroupProps<Id>) => {
-  const pressed = new Set(on);
-
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-nav text-soft mb-2">{legend}</legend>
-      <div className="grid grid-cols-2 gap-2">
-        {items.map(({ id, name, why }) => (
-          <Chip
-            key={id}
-            name={name}
-            on={pressed.has(id)}
-            onToggle={() => {
-              onToggle(id);
-            }}
-            why={why}
-          />
-        ))}
-      </div>
-    </fieldset>
-  );
-};
-
-const TemplatePicker = ({
-  dispatch,
-  sheet,
-}: Pick<StepProps, "dispatch" | "sheet">) => {
-  const current = templateOf(sheet);
-
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-nav text-soft mb-2">Start from</legend>
-      <div className="bg-wash text-nav inline-flex self-start rounded-full p-0.5">
-        {TEMPLATES.map(({ id, name }) => (
-          <label
-            className="text-soft has-checked:bg-surface has-checked:text-ink hover:text-ink cursor-pointer rounded-full px-3 py-1.5 transition-[color] duration-100 has-checked:shadow-(--shadow-icon) has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)"
-            key={id}
-          >
-            <input
-              checked={current?.id === id}
-              className="sr-only"
-              name="template"
-              onChange={() => {
-                dispatch({ id, type: "template" });
-              }}
-              type="radio"
-              value={id}
-            />
-            {name}
-          </label>
-        ))}
-      </div>
-      <p aria-live="polite" className="text-nav text-soft">
-        {current === null
-          ? "Custom. Your own choices below; a template starts them over."
-          : current.why}
-      </p>
-    </fieldset>
-  );
-};
-
 const WhatStep = ({
   dispatch,
   sheet,
 }: Pick<StepProps, "dispatch" | "sheet">) => (
   <Step number="02" title="What">
-    <TemplatePicker dispatch={dispatch} sheet={sheet} />
-    <ChipGroup
-      items={AGENTS}
-      legend="Agents"
-      on={sheet.agents}
-      onToggle={(id) => {
-        dispatch({ id, type: "agent" });
+    <SpecPicker
+      onTemplate={(id) => {
+        dispatch({ id, type: "template" });
       }}
-    />
-    <ChipGroup
-      items={APPS}
-      legend="Apps"
-      on={sheet.apps}
-      onToggle={(id) => {
-        dispatch({ id, type: "app" });
+      onTick={(tick) => {
+        dispatch({ tick, type: "tick" });
       }}
-    />
-    <ChipGroup
-      items={TOOLS}
-      legend="Tools"
-      on={sheet.tools}
-      onToggle={(id) => {
-        dispatch({ id, type: "tool" });
-      }}
+      spec={sheet}
     />
   </Step>
 );

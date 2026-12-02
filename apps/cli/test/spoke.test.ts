@@ -213,7 +213,7 @@ describe("devbox spoke", () => {
     return fixture;
   };
 
-  test("answers with what the machine is, its vitals, and the keys it trusts", async () => {
+  test("answers with what the machine is, its vitals, the keys it trusts, and the defaults up would choose", async () => {
     const { m, base } = env();
     const response = await fetch(`${base}/api/spoke`);
     expect(response.status).toBe(200);
@@ -224,6 +224,7 @@ describe("devbox spoke", () => {
       trusts: [fingerprint(KEY)],
       rex: null,
       apps: [],
+      chosen: { agents: ["claude", "codex"], apps: [], tools: ["go", "rust"] },
     });
     expect(m.vitalsAsked.at(-1)).toBe(m.home);
   });

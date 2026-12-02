@@ -33,6 +33,7 @@ const sampleMachine: Machine = {
     online: true,
     os: "linux",
   },
+  chosen: null,
   tunnel: null,
   vitals: null,
 };

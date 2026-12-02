@@ -102,14 +102,77 @@ const sameSet = (a: readonly string[], b: readonly string[]) => {
   return inA.size === inB.size && [...inA].every((item) => inB.has(item));
 };
 
+/** Whether two specs choose the same agents, apps and tools, in any order. */
+export const sameSpec = (a: Spec, b: Spec) =>
+  sameSet(a.agents, b.agents) &&
+  sameSet(a.apps, b.apps) &&
+  sameSet(a.tools, b.tools);
+
 /** The template whose choices are exactly these, in any order, or null when they are your own. */
 export const templateOf = (spec: Spec) =>
-  TEMPLATES.find(
-    (template) =>
-      sameSet(template.spec.agents, spec.agents) &&
-      sameSet(template.spec.apps, spec.apps) &&
-      sameSet(template.spec.tools, spec.tools)
-  ) ?? null;
+  TEMPLATES.find((template) => sameSpec(template.spec, spec)) ?? null;
+
+/** One tick of a spec: what a chip toggles. */
+export type Tick =
+  | { readonly kind: "agents"; readonly id: AgentId }
+  | { readonly kind: "apps"; readonly id: AppId }
+  | { readonly kind: "tools"; readonly id: ToolId };
+
+const ORDER = {
+  agents: AGENTS.map(({ id }) => id),
+  apps: APPS.map(({ id }) => id),
+  tools: TOOLS.map(({ id }) => id),
+};
+
+const flipped = <Id extends string>(
+  list: readonly Id[],
+  id: Id,
+  order: readonly Id[]
+) => {
+  const on = new Set(list);
+
+  if (on.has(id)) {
+    on.delete(id);
+  } else {
+    on.add(id);
+  }
+
+  return order.filter((item) => on.has(item));
+};
+
+/** The spec with one agent, app or tool ticked or unticked, each list in catalog order. */
+export const toggled = (spec: Spec, tick: Tick) => {
+  switch (tick.kind) {
+    case "agents": {
+      return {
+        ...spec,
+        agents: flipped(spec.agents, tick.id, ORDER.agents),
+      } satisfies Spec;
+    }
+
+    case "apps": {
+      return {
+        ...spec,
+        apps: flipped(spec.apps, tick.id, ORDER.apps),
+      } satisfies Spec;
+    }
+
+    case "tools": {
+      return {
+        ...spec,
+        tools: flipped(spec.tools, tick.id, ORDER.tools),
+      } satisfies Spec;
+    }
+
+    default: {
+      return tick satisfies never;
+    }
+  }
+};
+
+/** The spec a template gives, or null for an id no template has. */
+export const templateSpec = (id: string) =>
+  TEMPLATES.find((template) => template.id === id)?.spec ?? null;
 
 export const SSH_PORT = 22;
 

@@ -17,6 +17,15 @@ export interface Answer {
   readonly body: string;
 }
 
+const OK_MIN = 200;
+const OK_MAX = 299;
+
+/** The body of a 2xx answer, or none for any other answer or none at all. */
+export const okBody = (answer: Option.Option<Answer>) =>
+  Option.flatMap(answer, ({ status, body }) =>
+    status >= OK_MIN && status <= OK_MAX ? Option.some(body) : Option.none()
+  );
+
 /** How a WebSocket ended: refused with an HTTP status, never opened, or closed after it opened. */
 export type Ended =
   | { readonly kind: "refused"; readonly status: number }
@@ -89,7 +98,10 @@ export class Http extends Context.Service<
       url: string,
       timeoutMs: number
     ) => Effect.Effect<Option.Option<Fetched>>;
-    /** The body of a 2xx answer to a POST, or none for anything else. */
+    /**
+     * The answer to a POST, whatever its status, or none when nothing answered in time or the answer
+     * was larger than devbox reads.
+     */
     readonly post: (
       url: string,
       message: {
@@ -98,7 +110,7 @@ export class Http extends Context.Service<
         readonly headers?: Readonly<Record<string, string>>;
       },
       timeoutMs: number
-    ) => Effect.Effect<Option.Option<string>>;
+    ) => Effect.Effect<Option.Option<Answer>>;
     /**
      * The answer to any request, whatever its status, or none when nothing answered in time or the
      * answer was larger than devbox reads.
@@ -152,11 +164,12 @@ export class Http extends Context.Service<
             signal: AbortSignal.timeout(timeoutMs),
           });
 
-          if (!response.ok) {
-            return Option.none();
-          }
+          const answer = await capped(response);
 
-          return await capped(response);
+          return Option.map(answer, (text) => ({
+            status: response.status,
+            body: text,
+          }));
         } catch {
           return Option.none();
         }

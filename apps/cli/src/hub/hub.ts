@@ -18,7 +18,13 @@ import { BindHost, Port } from "../machine/config.ts";
 import { Http } from "../machine/http.ts";
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
-import { admit, machineAction, TUNNELS } from "./act.ts";
+import {
+  admit,
+  fieldsFor,
+  MAX_APPLY_BYTES,
+  machineAction,
+  TUNNELS,
+} from "./act.ts";
 import { answer } from "./ask.ts";
 import type { Ask } from "./ask.ts";
 import {
@@ -187,7 +193,7 @@ export interface HubState {
 }
 
 const overTailscale = (
-  admitted: Extract<Ask, { readonly machine: Machine }>
+  admitted: Omit<Extract<Ask, { readonly machine: Machine }>, "fields">
 ) => {
   const { machine } = admitted;
 
@@ -235,7 +241,20 @@ const replyOrAsk = (
       hub.now
     );
 
-    return "status" in admitted ? admitted : overTailscale(admitted);
+    if ("status" in admitted) {
+      return admitted;
+    }
+
+    const reached = overTailscale(admitted);
+
+    if ("status" in reached) {
+      return reached;
+    }
+
+    return Result.match(fieldsFor(wanted.action, request.body), {
+      onFailure: (refused) => refused,
+      onSuccess: (fields) => ({ ...reached, fields }) satisfies Ask,
+    });
   }
 
   if (!loggedIn(request, hub.token, hub.now)) {
@@ -456,7 +475,12 @@ export const hub = Command.make(
         const url = req.url ?? "/";
         const method = req.method ?? "GET";
         const { pathname } = new URL(url, "http://hub");
-        const limit = MAX_BODY_BYTES_READ.get(`${method} ${pathname}`);
+
+        const limit =
+          MAX_BODY_BYTES_READ.get(`${method} ${pathname}`) ??
+          (machineAction(pathname, method)?.action === "apply"
+            ? MAX_APPLY_BYTES
+            : undefined);
 
         if (method !== "GET" && limit === undefined) {
           res.setHeader("connection", "close");

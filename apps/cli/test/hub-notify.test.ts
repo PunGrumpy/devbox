@@ -33,6 +33,7 @@ const sampleAt = (minute: number, state: MachineState) =>
         spoke: null,
         rex: null,
         apps: [],
+        chosen: null,
         state,
       },
     ],
@@ -237,6 +238,14 @@ describe("what a receiver is sent", () => {
   test("a receiver that never answers is tried three times in all", async () => {
     const m = makeMachine();
     m.webhookUp = false;
+    const { value } = await notified(m, SECRET);
+    expect(value).toBe(false);
+    expect(m.posts).toHaveLength(3);
+  });
+
+  test("a receiver that answers 500 has not taken the notice, and is tried three times", async () => {
+    const m = makeMachine();
+    m.answerPost = () => ({ status: 500, body: "" });
     const { value } = await notified(m, SECRET);
     expect(value).toBe(false);
     expect(m.posts).toHaveLength(3);
