@@ -57,7 +57,7 @@ export const MachineRows = ({ marks, now, rows }: MachineRowsProps) => (
           key={lines.name}
         >
           <a
-            className="hover:bg-hover grid min-h-16 grid-cols-[0.4375rem_minmax(0,1fr)_0.5rem] items-center gap-x-3 gap-y-0.5 px-3.5 py-2 transition-[background-color] duration-100 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--focus)"
+            className="hover:bg-hover grid min-h-16 grid-cols-[0.4375rem_minmax(0,1fr)_0.5rem] items-center gap-x-3 gap-y-0.5 px-3.5 py-2 transition-[background-color] duration-100 focus-visible:-outline-offset-2"
             href={hrefOf({
               kind: "machine",
               name: lines.name,
