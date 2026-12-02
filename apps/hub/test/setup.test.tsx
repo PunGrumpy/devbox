@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { SetupSection } from "@/components/setup";
+import { SetupSection, useApply } from "@/components/setup";
 import type { Machine, Run } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import {
@@ -121,8 +121,11 @@ describe("canApply", () => {
   });
 });
 
-const render = (m: Machine) =>
-  renderToStaticMarkup(<SetupSection hubKey="-pub-key-123" machine={m} />);
+const Section = ({ m }: { m: Machine }) => (
+  <SetupSection hubKey="-pub-key-123" machine={m} setup={useApply(m)} />
+);
+
+const render = (m: Machine) => renderToStaticMarkup(<Section m={m} />);
 
 describe("SetupSection", () => {
   test("ticks what the machine has, one button per chip, and Apply off until something changes", () => {

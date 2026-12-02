@@ -6,7 +6,10 @@ import { MachineTop, MachineView } from "@/components/machine-view";
 import { attention } from "@/lib/attention";
 import { latencyBands } from "@/lib/latency";
 import type { Cloudflare, Machine, Run, Snapshot } from "@/lib/machines";
+import type { Spec } from "@/lib/recipe";
 import type { MachineTab } from "@/lib/route";
+import { setupReducer, setupStart } from "@/lib/setup";
+import type { SetupEvent, SetupState } from "@/lib/setup";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const LATEST = "0.9.4";
@@ -142,7 +145,7 @@ const buttonsOf = (html: string) =>
 
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 
-const top = (m: Machine, stuck: boolean) =>
+const top = (m: Machine, stuck: boolean, setup: SetupState = setupStart(m)) =>
   renderToStaticMarkup(
     <MachineTop
       cloudflare={null}
@@ -150,10 +153,26 @@ const top = (m: Machine, stuck: boolean) =>
       latest={LATEST}
       machine={m}
       now={NOW}
+      setup={setup}
       stuck={stuck}
       tab="overview"
     />
   );
+
+const after = (m: Machine, events: readonly SetupEvent[]) => {
+  let state: SetupState = setupStart(m);
+
+  for (const event of events) {
+    state = setupReducer(state, event);
+  }
+
+  return state;
+};
+
+const SPEC: Spec = { agents: ["claude"], apps: [], tools: ["node", "go"] };
+
+const answered = (ok: boolean) =>
+  ({ ok, sent: SPEC, text: "", type: "answered" }) as const;
 
 const reachableLinks = (html: string) => {
   const links: string[] = [];
@@ -334,7 +353,41 @@ describe("a machine's tabs", () => {
       view(machine({ installed: { agents: [], tools: [] } }))
     );
 
-    expect(tabs).toContain("Setup2 missing");
+    expect(tabs).toContain("Setup, 2 missing");
+  });
+
+  test("Setup says when a change is being applied, and when the last one failed, from any tab", () => {
+    const m = machine();
+    const sending: SetupEvent = { runs: m.runs, type: "sending" };
+
+    const cases: [readonly SetupEvent[], string][] = [
+      [[sending], "Setup, a change is being applied"],
+      [[sending, answered(true)], "Setup, a change is being applied"],
+      [[sending, answered(false)], "Setup, the last change failed"],
+      [
+        [
+          sending,
+          answered(true),
+          {
+            chosen: m.chosen,
+            runs: [run({ status: "failed" })],
+            type: "reported",
+          },
+        ],
+        "Setup, the last change failed",
+      ],
+      [[], "Setup"],
+    ];
+
+    for (const [events, name] of cases) {
+      const tabs = elementsOf(top(m, false, after(m, events)), '[role="tab"]');
+
+      expect(tabs.map(({ text }) => text)).toEqual([
+        "Overview",
+        name,
+        "Activity",
+      ]);
+    }
   });
 
   test("Activity says when the last run failed", () => {

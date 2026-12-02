@@ -27,7 +27,7 @@ import {
 import type { MachineDetailProps } from "@/components/machine-card";
 import { SeverityMark } from "@/components/mark";
 import { LatencyPanel, Uptime } from "@/components/pages";
-import { SetupSection } from "@/components/setup";
+import { SetupSection, useApply } from "@/components/setup";
 import { newestRun } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
@@ -41,6 +41,8 @@ import {
 import type { Machine, Vitals } from "@/lib/machines";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
+import { applyMark } from "@/lib/setup";
+import type { SetupState } from "@/lib/setup";
 import { needsUpdate } from "@/lib/version";
 
 const UNKNOWN = "–";
@@ -156,33 +158,58 @@ const Header = ({
   );
 };
 
-const TabMark = ({ machine, tab }: { machine: Machine; tab: MachineTab }) => {
+const Failed = ({ said }: { said: string }) => (
+  <>
+    <SeverityMark severity="urgent" />
+    <span className="sr-only">{`, ${said}`}</span>
+  </>
+);
+
+const Going = ({ said }: { said: string }) => (
+  <>
+    <span
+      aria-hidden="true"
+      className="bg-accent size-[7px] rounded-full motion-safe:animate-pulse"
+    />
+    <span className="sr-only">{`, ${said}`}</span>
+  </>
+);
+
+interface TabMarkProps {
+  machine: Machine;
+  setup: SetupState;
+  tab: MachineTab;
+}
+
+const TabMark = ({ machine, setup, tab }: TabMarkProps) => {
   if (tab === "setup") {
+    const mark = applyMark(setup);
     const count = missingCount(machine);
 
-    return count === 0 ? null : <Badge>{`${count} missing`}</Badge>;
+    if (mark === "applying") {
+      return <Going said="a change is being applied" />;
+    }
+
+    return (
+      <>
+        {mark === "failed" ? <Failed said="the last change failed" /> : null}
+        {count === 0 ? null : (
+          <>
+            <span className="sr-only">, </span>
+            <Badge>{`${count} missing`}</Badge>
+          </>
+        )}
+      </>
+    );
   }
 
   const status = tab === "activity" ? newestRun(machine)?.status : undefined;
 
   if (status === "failed") {
-    return (
-      <>
-        <SeverityMark severity="urgent" />
-        <span className="sr-only">, the last run failed</span>
-      </>
-    );
+    return <Failed said="the last run failed" />;
   }
 
-  return status === "running" ? (
-    <>
-      <span
-        aria-hidden="true"
-        className="bg-accent size-[7px] rounded-full motion-safe:animate-pulse"
-      />
-      <span className="sr-only">, a run is going</span>
-    </>
-  ) : null;
+  return status === "running" ? <Going said="a run is going" /> : null;
 };
 
 const shows = (element: HTMLElement | null) =>
@@ -297,10 +324,11 @@ const idsOf = (base: string) =>
 interface TabsProps {
   ids: Ids;
   machine: Machine;
+  setup: SetupState;
   tab: MachineTab;
 }
 
-const Tabs = ({ ids, machine, tab }: TabsProps) => {
+const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
   const { line, list } = useUnderline(tab);
 
   const move = (event: KeyboardEvent<HTMLAnchorElement>) => {
@@ -345,7 +373,7 @@ const Tabs = ({ ids, machine, tab }: TabsProps) => {
           tabIndex={key === tab ? 0 : -1}
         >
           {TAB_LABEL[key]}
-          <TabMark machine={machine} tab={key} />
+          <TabMark machine={machine} setup={setup} tab={key} />
         </a>
       ))}
       <span
@@ -407,6 +435,7 @@ interface MachineTopProps {
   latest: string | null;
   machine: Machine;
   now: number;
+  setup: SetupState;
   stuck: boolean;
   tab: MachineTab;
 }
@@ -414,7 +443,8 @@ interface MachineTopProps {
 /**
  * The top of a machine's page: its header and tab list, and on a phone the one-line bar that
  * stands in for the header once it has scrolled away (`stuck`). Only the copy of Open T3 Code
- * a person can see is in the Tab order and the accessibility tree.
+ * a person can see is in the Tab order and the accessibility tree. The Setup tab marks how the
+ * last Apply in `setup` goes, so a change that fails while another tab shows is not missed.
  */
 export const MachineTop = ({
   cloudflare = null,
@@ -424,6 +454,7 @@ export const MachineTop = ({
   latest,
   machine,
   now,
+  setup,
   stuck,
   tab,
 }: MachineTopProps) => {
@@ -446,7 +477,7 @@ export const MachineTop = ({
         ref={bar}
       >
         <Compact machine={machine} now={now} ref={compactRef} stuck={stuck} />
-        <Tabs ids={ids} machine={machine} tab={tab} />
+        <Tabs ids={ids} machine={machine} setup={setup} tab={tab} />
       </div>
     </div>
   );
@@ -480,6 +511,7 @@ export const MachineView = ({
 }: MachineViewProps) => {
   const { compact, head, stuck } = useStuck();
   const idBase = useId();
+  const setup = useApply(machine);
   const ids = idsOf(idBase);
   const p50 = latency.percentiles?.p50 ?? null;
 
@@ -493,6 +525,7 @@ export const MachineView = ({
         latest={latest}
         machine={machine}
         now={now}
+        setup={setup.state}
         stuck={stuck}
         tab={tab}
       />
@@ -537,7 +570,7 @@ export const MachineView = ({
         </ul>
       </TabPanel>
       <TabPanel ids={ids.setup} shown={tab === "setup"}>
-        <SetupSection hubKey={hubKey} machine={machine} />
+        <SetupSection hubKey={hubKey} machine={machine} setup={setup} />
       </TabPanel>
       <TabPanel ids={ids.activity} shown={tab === "activity"}>
         {machine.runs === null ? (
