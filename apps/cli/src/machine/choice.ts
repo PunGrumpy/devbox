@@ -19,7 +19,10 @@ const isIn =
   (word: string): word is Id =>
     registry.ids.some((id) => id === word);
 
-/** `pick`, `none`, or a comma list of ids. The failure names the bad word. */
+/**
+ * `pick`, `none`, or a comma list of ids. The failure starts with "Expected", so Effect's CLI prints
+ * it after the flag and value as it is, and names the bad word last.
+ */
 export const parseIdsFlag = <Id extends string>(
   registry: Registry<Id>,
   text: string
@@ -32,15 +35,15 @@ export const parseIdsFlag = <Id extends string>(
     return Result.succeed<"pick" | readonly Id[]>([]);
   }
 
-  const known = registry.ids.join(", ");
+  const expected = `Expected pick, none, or a comma list of ${registry.ids.join(", ")}.`;
   const words = text.split(",").map((word) => word.trim());
   const bad = words.find((word) => !isIn(registry)(word));
 
   if (bad !== undefined) {
     return Result.fail(
       bad === ""
-        ? `empty ${registry.noun} name in "${text}"; known: ${known}`
-        : `unknown ${registry.noun} "${bad}"; known: ${known}`
+        ? `${expected} One ${registry.noun} name is empty.`
+        : `${expected} devbox has no ${registry.noun} "${bad}".`
     );
   }
 

@@ -258,7 +258,7 @@ describe("--agents", () => {
     const r = await up(m, "--agents", "claude,cursor");
     expect(r.code).toBe(2);
     expect(r.err).toContain(
-      `unknown agent "cursor"; known: claude, codex, devin, opencode, agy, grok`
+      `Invalid value for flag --agents: "claude,cursor". Expected pick, none, or a comma list of claude, codex, devin, opencode, agy, grok. devbox has no agent "cursor".`
     );
     expect(m.calls).toEqual([]);
     expect(existsSync(savedFile(m))).toBe(false);
@@ -268,7 +268,7 @@ describe("--agents", () => {
     const m = makeMachine();
     const r = await up(m, "--agents", "claude,,codex");
     expect(r.code).toBe(2);
-    expect(r.err).toContain("empty agent name");
+    expect(r.err).toContain("One agent name is empty.");
     expect(m.calls).toEqual([]);
   });
 

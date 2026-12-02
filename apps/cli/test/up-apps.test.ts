@@ -152,13 +152,15 @@ describe("devbox up --apps", () => {
     expect(r.err).toContain("--apps rex,herdr");
   });
 
-  test("--help names every app it knows", async () => {
-    const r = await devbox({ HOME: makeMachine().home }, ["up", "--help"]);
-    const help = `${r.out}${r.err}`;
-
-    for (const app of APPS) {
-      expect(help).toContain(app.id);
-    }
+  test("--help names every app and every agent the flags take", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--help"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("pick, none, or a comma list of rex, herdr, orca, agent-browser");
+    expect(r.out).toContain(
+      "pick, none, or a comma list of claude, codex, devin, opencode, agy, grok"
+    );
+    expect(m.calls).toEqual([]);
   });
 
   test("an unknown app is refused before anything runs", async () => {
@@ -166,8 +168,9 @@ describe("devbox up --apps", () => {
     const r = await up(m, ["--apps", "rex,vim"]);
     expect(r.code).not.toBe(0);
     expect(r.err).toContain(
-      'unknown app "vim"; known: rex, herdr, orca, agent-browser'
+      'Invalid value for flag --apps: "rex,vim". Expected pick, none, or a comma list of rex, herdr, orca, agent-browser. devbox has no app "vim".'
     );
+    expect(r.err).not.toContain("Expected:");
     expect(m.calls).toEqual([]);
   });
 
