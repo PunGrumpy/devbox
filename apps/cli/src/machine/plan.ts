@@ -22,6 +22,7 @@ import {
   processEnv,
   profileScript,
   settingsFor,
+  shellQuote,
   SYSTEM_PATH,
   systemdQuote,
   unitEnvironment,
@@ -615,7 +616,7 @@ const UPDATED = "devbox was updated";
 const presentIn = (facts: Facts, file: string) =>
   Option.isSome(facts.files.get(file) ?? Option.none());
 
-const leaveOtherScope = (ctx: Context, facts: Facts) => {
+const leftBehind = (ctx: Context, facts: Facts) => {
   if (!Supervisor.$is("Systemd")(facts.supervisor)) {
     return [];
   }
@@ -631,13 +632,30 @@ const leaveOtherScope = (ctx: Context, facts: Facts) => {
   });
 };
 
-const leaveOldPlaces = (ctx: Context, facts: Facts) => [
-  ...leaveOtherScope(ctx, facts),
-  ...(T3Runner.$is("Devbox")(facts.runner) &&
-  presentIn(facts, unitPath("user", ctx, T3_UNIT))
-    ? [Change.UninstallT3Service({ dropIn: dropInPath(ctx) })]
-    : []),
-];
+const leaveOldPlaces = (ctx: Context, facts: Facts) => {
+  const left = leftBehind(ctx, facts);
+
+  const stuck = !facts.sudo && left.some(({ scope }) => scope === "system");
+
+  const skips: Skip[] = stuck
+    ? [
+        {
+          what: `removing ${left.map(({ path: file }) => file).join(", ")}`,
+          why: `devbox runs its units as user units now, and removing these takes passwordless sudo. Run \`sudo rm ${left.map(({ path: file }) => shellQuote(file)).join(" ")} && sudo systemctl daemon-reload\`, or devbox up again with passwordless sudo`,
+        },
+      ]
+    : [];
+
+  const leaving = [
+    ...(stuck ? [] : left),
+    ...(T3Runner.$is("Devbox")(facts.runner) &&
+    presentIn(facts, unitPath("user", ctx, T3_UNIT))
+      ? [Change.UninstallT3Service({ dropIn: dropInPath(ctx) })]
+      : []),
+  ];
+
+  return { leaving, skips };
+};
 
 const runsAs = (runner: T3Runner) =>
   T3Runner.$match(runner, {
@@ -874,7 +892,9 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
       }),
   });
 
-  const leaving = leaveOldPlaces(ctx, facts);
+  const { leaving, skips: kept } = leaveOldPlaces(ctx, facts);
+
+  skips.push(...kept);
 
   const movedFrom = [...changes, ...leaving].flatMap(ranAs).at(0);
 

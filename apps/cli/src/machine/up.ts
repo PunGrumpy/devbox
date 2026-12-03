@@ -155,14 +155,15 @@ const resolveSupervisor = (
       return Supervisor.Detached();
     }
 
-    const stranded =
-      scope.value === "user" && !sudo
-        ? installed.units.system.map(({ unit }) => unit)
-        : [];
+    const stranded = installed.units.system.map(({ unit }) => unit);
 
-    if (stranded.length > 0) {
+    const live = installed.units.system.filter(
+      ({ active, enabled }) => active || enabled
+    );
+
+    if (scope.value === "user" && !sudo && live.length > 0) {
       return yield* new UpFailed({
-        message: `devbox's system units ${stranded.join(", ")} must go before it runs user units, and that needs passwordless sudo`,
+        message: `devbox's system units ${live.map(({ unit }) => unit).join(", ")} must go before it runs user units, and that needs passwordless sudo`,
         hint: `run \`sudo systemctl disable --now ${stranded.join(" ")} && sudo rm ${stranded.map((unit) => shellQuote(unitPath("system", ctx, unit))).join(" ")}\`, then devbox up again`,
       });
     }

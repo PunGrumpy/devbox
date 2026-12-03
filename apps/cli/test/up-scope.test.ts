@@ -365,6 +365,75 @@ describe("devbox up heals a machine with T3 Code in both scopes", () => {
     );
     expect(m.units.get("user:t3code.service")?.active).toBe(true);
   });
+
+  test("without sudo, one system unit that still starts at boot is enough to fail", async () => {
+    const m = makeMachine({ systemd: true, userBus: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    leftIn(m, "system", ["devbox.service", "devbox-spoke.service"]);
+    m.units.set("system:devbox.service", { active: false, enabled: false });
+    m.units.set("system:devbox-spoke.service", {
+      active: false,
+      enabled: true,
+    });
+
+    const r = await up(m, "--spoke");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      "devbox's system units devbox-spoke.service must go before it runs user units, and that needs passwordless sudo"
+    );
+    expect(r.err).toContain(
+      `run \`sudo systemctl disable --now devbox.service devbox-spoke.service && sudo rm '${unitFile(m, "system", "devbox.service")}' '${unitFile(m, "system", "devbox-spoke.service")}'\`, then devbox up again`
+    );
+  });
+
+  test("without sudo, system units that are disabled and stopped stay with one line on how to remove them, and a later run with sudo removes them", async () => {
+    const m = makeMachine({ systemd: true, userBus: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    leftIn(m, "system", ["devbox.service", "devbox-spoke.service"]);
+
+    for (const unit of ["devbox.service", "devbox-spoke.service"]) {
+      m.units.set(`system:${unit}`, { active: false, enabled: false });
+    }
+
+    const files = ["devbox.service", "devbox-spoke.service"].map((unit) =>
+      unitFile(m, "system", unit)
+    );
+
+    const before = m.calls.length;
+    const kept = await up(m, "--spoke");
+    expect(kept.code).toBe(0);
+    expect(kept.err).toContain(
+      `skipped removing ${files.join(", ")}: devbox runs its units as user units now, and removing these takes passwordless sudo. Run \`sudo rm '${files.join("' '")}' && sudo systemctl daemon-reload\`, or devbox up again with passwordless sudo`
+    );
+    expect(kept.err).toContain("No changes.");
+    expect(t3s(m)).toEqual(["user:t3code.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["user"]);
+    expect(
+      ran(m, before, ["systemctl", "--user", "restart", "t3code.service"])
+    ).toBe(false);
+
+    for (const file of files) {
+      expect(existsSync(file)).toBe(true);
+    }
+
+    m.sudo = true;
+    const removed = await up(m, "--spoke");
+    expect(removed.code).toBe(0);
+    expect(removed.err).toContain(
+      "removed the system unit devbox.service, because devbox runs its units as user units now"
+    );
+    expect(removed.err).not.toContain("started T3 Code");
+
+    for (const file of files) {
+      expect(existsSync(file)).toBe(false);
+    }
+
+    const settled = await up(m, "--spoke");
+    expect(settled.err).toContain("No changes.");
+    expect(settled.err).not.toContain("skipped removing");
+  });
 });
 
 describe("--supervisor moves a machine to the scope it names, once", () => {
