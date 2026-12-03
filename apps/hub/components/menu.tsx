@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { MenuIcon } from "@/components/icons";
 import { MenuSearch } from "@/components/search";
 import { Brand, Nav } from "@/components/sidebar";
 import type { FootProps, NavProps } from "@/components/sidebar";
@@ -48,19 +49,7 @@ export const Menu = ({
         }}
         type="button"
       >
-        <svg
-          aria-hidden="true"
-          fill="none"
-          height="20"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeWidth="1.5"
-          viewBox="0 0 20 20"
-          width="20"
-        >
-          <path className="bar-top" d="M3.5 7.25h13" />
-          <path className="bar-bottom" d="M3.5 12.75h13" />
-        </svg>
+        <MenuIcon />
       </button>
       <div
         className="menu side:hidden bg-paper fixed inset-0 z-40"
