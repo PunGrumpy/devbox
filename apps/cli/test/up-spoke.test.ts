@@ -221,6 +221,22 @@ describe("devbox up --spoke", () => {
     }
   });
 
+  test("the code can come in DEVBOX_JOIN instead, so no process list shows it", async () => {
+    const m = makeMachine({ userBus: true });
+    hubThatTakes(m);
+
+    const r = await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin", DEVBOX_JOIN: CODE },
+      ["up", "--spoke", `--trust=${KEY_A}`, "--hub-url", HUB],
+      { machine: m }
+    );
+
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(`joined the hub at ${HUB} as edge-7`);
+    expect(readFileSync(joinFile(m), "utf-8")).toBe(JOIN_TOKEN);
+    expect(JSON.stringify(recorded(m))).not.toContain(CODE);
+  });
+
   test("the recorded flags carry --hub-url and not --join, so an update runs again cleanly", async () => {
     const m = makeMachine({ userBus: true });
     hubThatTakes(m);
