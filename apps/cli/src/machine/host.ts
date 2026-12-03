@@ -6,6 +6,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statfsSync,
 } from "node:fs";
 import {
@@ -88,6 +89,28 @@ export const runtimeDirOf = (
   return exists(dir) ? Option.some(dir) : Option.none<string>();
 };
 
+/** Whether `entry` is `dir` or a directory under it. */
+export const isWithin = (dir: string, entry: string) => {
+  const relative = path.relative(dir, entry);
+
+  return !relative.startsWith("..") && !path.isAbsolute(relative);
+};
+
+const real = (dir: string) => {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+};
+
+/** `searchPath` without its entries at or under `dir`, each seen through the links in its path. */
+export const pathOutside = (searchPath: string, dir: string) =>
+  searchPath
+    .split(path.delimiter)
+    .filter((entry) => entry !== "" && !isWithin(real(dir), real(entry)))
+    .join(path.delimiter);
+
 const bracketed = (address: string) =>
   address.includes(":") ? `[${address}]` : address;
 
@@ -113,7 +136,14 @@ export class Host extends Context.Service<
       argv: readonly string[],
       options?: RunOptions
     ) => Effect.Effect<Ran>;
-    readonly which: (name: string) => Effect.Effect<boolean>;
+    /**
+     * Whether `name` is a program on PATH. With `outside`, a PATH entry at or under that directory
+     * does not count.
+     */
+    readonly which: (
+      name: string,
+      options?: { readonly outside?: string }
+    ) => Effect.Effect<boolean>;
     readonly processes: Effect.Effect<readonly Proc[]>;
     readonly spawnDetached: (
       argv: readonly string[],
@@ -186,7 +216,20 @@ export class Host extends Context.Service<
           return { code: 127, stdout: "", stderr: String(error) } satisfies Ran;
         }
       }),
-    which: (name) => Effect.sync(() => Bun.which(name) !== null),
+    which: (name, options) =>
+      Effect.sync(() => {
+        const searchPath = process.env.PATH ?? "";
+        const outside = options?.outside;
+
+        return (
+          Bun.which(name, {
+            PATH:
+              outside === undefined
+                ? searchPath
+                : pathOutside(searchPath, outside),
+          }) !== null
+        );
+      }),
     processes: Effect.sync(() =>
       existsSync("/proc") ? fromProc() : procsOf(psList())
     ),

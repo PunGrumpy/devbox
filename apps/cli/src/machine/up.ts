@@ -64,6 +64,7 @@ import { answering } from "./serve.ts";
 import { whileSettingUp } from "./setting-up.ts";
 import {
   gitEntries,
+  miseDataDir,
   processEnv,
   settingsFor,
   shellQuote,
@@ -1055,6 +1056,13 @@ const apply = (
     yield* out.check(true, describe(change));
   });
 
+const npmIsMise = (data: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    return !(yield* host.which("npm", { outside: miseDataDir(data) }));
+  });
+
 const nodeNeeds = (miseNpm: boolean, apps: readonly AppId[]) => {
   const why = [
     ...(miseNpm ? ["devbox installs T3 Code and the agents with its npm"] : []),
@@ -1255,7 +1263,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       config,
       home,
       { chosen: tools.ids, before: toolsHad },
-      nodeNeeds(npm === pathsOf(config.data).npmShim, apps.ids)
+      nodeNeeds(yield* npmIsMise(config.data), apps.ids)
     );
 
     const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
