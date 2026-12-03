@@ -154,7 +154,13 @@ const endOf = (file: string) =>
         onSome: (bytes) => new TextDecoder().decode(bytes),
       });
 
-      return from === 0n ? text : text.slice(text.indexOf("\n") + 1);
+      if (from === 0n) {
+        return text;
+      }
+
+      const redraw = text.search(/[\r\n]/u);
+
+      return redraw === -1 ? "" : text.slice(redraw + 1);
     })
   ).pipe(Effect.option);
 

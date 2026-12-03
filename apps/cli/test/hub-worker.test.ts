@@ -1296,6 +1296,7 @@ describe("an install from the hub on Cloudflare", () => {
       from: 120,
       next: 180,
       lines: ["✔ T3 Code answers on edge-8"],
+      live: "downloading bun 40%",
       more: false,
       status: "running",
       endedAt: null,

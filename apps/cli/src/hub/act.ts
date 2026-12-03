@@ -278,6 +278,7 @@ const Logged = Schema.fromJsonString(
     from: Schema.Int,
     next: Schema.Int,
     lines: Schema.Array(Schema.String),
+    live: Schema.NullOr(Schema.String),
     more: Schema.Boolean,
     status: Schema.String,
     endedAt: Schema.NullOr(Schema.String),

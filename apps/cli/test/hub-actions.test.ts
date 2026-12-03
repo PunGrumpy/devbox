@@ -622,6 +622,7 @@ describe("devbox hub with spokes", () => {
       from: 0,
       next: 31,
       lines: ["devbox: installing unzip"],
+      live: "downloading unzip 40%",
       more: false,
       status: "running",
       endedAt: null,

@@ -10,7 +10,12 @@ import { freePort } from "../src/machine/proxy.ts";
 import { targetOf } from "../src/spoke/fields.ts";
 import { installOf, scriptOf, sshArgv } from "../src/spoke/install.ts";
 import type { Install } from "../src/spoke/install.ts";
-import { LOG_BYTES, LOG_REPLY_BYTES, takeLines } from "../src/spoke/log.ts";
+import {
+  LINE_BYTES,
+  LOG_BYTES,
+  LOG_REPLY_BYTES,
+  takeLines,
+} from "../src/spoke/log.ts";
 import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
 import type { Do, Fields } from "../src/spoke/signed.ts";
 import { SpokeAnswer } from "../src/spoke/vitals.ts";
@@ -231,48 +236,125 @@ describe("the script an install feeds the new machine", () => {
   });
 });
 
-const encode = (text: string) => new TextEncoder().encode(text);
+const SIGN_IN = "Q7zX9kP2wM4rT8nL";
+const PAIRING = "V3bN6cJ1hF5gD0sY";
+const HIDDEN = "[link kept in the log on the machine]";
+
+const piecesOf = (...secrets: readonly string[]) =>
+  secrets.flatMap((secret) =>
+    Array.from({ length: secret.length - 3 }, (_, at) =>
+      secret.slice(at, at + 4)
+    )
+  );
+
+const PIECES = piecesOf(SIGN_IN, PAIRING);
+
+const leaked = (text: string) => PIECES.filter((piece) => text.includes(piece));
+
+const taken = (text: string, ended = false, from = 0) => {
+  const bytes = new TextEncoder().encode(text);
+
+  return Effect.runSync(
+    takeLines(
+      (position, length) =>
+        Effect.succeed(bytes.subarray(position, position + length)),
+      bytes.length,
+      from,
+      ended
+    )
+  );
+};
+
+const allLines: (log: string, from?: number) => readonly string[] = (
+  log,
+  from = 0
+) => {
+  const read = taken(log, true, from);
+
+  return read.more ? [...read.lines, ...allLines(log, read.next)] : read.lines;
+};
 
 describe("a read of a run's log", () => {
-  test("takes whole lines while the run goes, and the last line once it ended", () => {
-    const bytes = encode("one\ntwo\nthr");
-
-    expect(takeLines(bytes, false)).toEqual({
+  test("takes whole lines while the run goes, the last line as it stands, and that line once it ended", () => {
+    expect(taken("one\ntwo\nthr")).toEqual({
       lines: ["one", "two"],
-      taken: 8,
-      budgeted: false,
+      live: "thr",
+      more: false,
+      next: 8,
     });
-    expect(takeLines(bytes, true)).toEqual({
+    expect(taken("one\nthr 1%\rthr 2%", false).live).toBe("thr 1%");
+    expect(taken("one\nthr 1%\rthr 2%", true).lines).toEqual(["one", "thr 2%"]);
+    expect(taken("one\ntwo\nthr", true)).toEqual({
       lines: ["one", "two", "thr"],
-      taken: 11,
-      budgeted: false,
+      live: null,
+      more: false,
+      next: 11,
     });
-    expect(takeLines(encode("half a line"), false).taken).toBe(0);
   });
 
   test("shows what a progress bar left last, without colour, blank lines or one-time links", () => {
-    const { lines } = takeLines(
-      encode(
-        "\u001B[32m✔\u001B[0m done\n\n  \ndownloading 10%\rdownloading 100%\nopen http://edge-8:3773/pair#token=made-up-pairing-token\n"
-      ),
-      false
-    );
-
-    expect(lines).toEqual([
+    expect(
+      taken(
+        "\u001B[32m✔\u001B[0m done\n\n  \ndownloading 10%\rdownloading 100%\r\nopen http://edge-8:3773/pair#token=made-up-pairing-token\n"
+      ).lines
+    ).toEqual([
       "✔ done",
       "downloading 100%",
-      "open http://edge-8:3773/pair#token=[link kept in the log on the machine]",
+      `open http://edge-8:3773/pair#token=${HIDDEN}`,
     ]);
   });
 
-  test("a line longer than a read is taken in pieces, and no read passes what a socket frame holds", () => {
-    expect(takeLines(new Uint8Array(LOG_BYTES).fill(97), false).taken).toBe(
-      LOG_BYTES
-    );
+  test("from inside a line, it passes over the rest of that line unread", () => {
+    const log = `open http://edge-8:3773/pair#token=${PAIRING}\nnext\n`;
+
+    expect(
+      Array.from({ length: log.indexOf("next") }, (_, from) =>
+        taken(log, true, from + 1)
+      ).filter(({ lines }) => lines.join(",") !== "next")
+    ).toEqual([]);
+  });
+
+  test("from every byte of a log whose links cross where one read used to end, no part of them", () => {
+    const bar = `${"downloading node ".repeat(12)}42%\r`;
+    const signIn = `sign in to Tailscale at https://login.tailscale.com/a/${SIGN_IN}\n`;
+    const pair = `open http://edge-8:3773/pair#token=${PAIRING}\n`;
+
+    const fill = (bytes: number) =>
+      `${bar.repeat(Math.ceil(bytes / bar.length)).slice(0, bytes - 1)}\r`;
+
+    const log = [
+      fill(LOG_BYTES - signIn.indexOf(SIGN_IN) - 6),
+      signIn,
+      fill(LOG_BYTES - pair.indexOf(PAIRING) - 6),
+      pair,
+      "devbox is ready\n",
+    ].join("");
+
+    const shown = Array.from({ length: log.length + 1 }, (_, from) => {
+      const read = taken(log, true, from);
+
+      return [...read.lines, read.live ?? ""].join("\n");
+    });
+
+    expect(shown.flatMap(leaked)).toEqual([]);
+    expect(allLines(log)).toEqual([
+      `sign in to Tailscale at ${HIDDEN}`,
+      `open http://edge-8:3773/pair#token=${HIDDEN}`,
+      "devbox is ready",
+    ]);
+  });
+
+  test("a line of any length is one line, and one read goes through at most a megabyte of it", () => {
+    const long = `${"\rdownloading 50%".repeat(LINE_BYTES / 8)}\nnext\n`;
+    const first = taken(long, true);
+
+    expect(first).toMatchObject({ lines: ["downloading 50%"], more: true });
+    expect(first.next).toBeLessThanOrEqual(LINE_BYTES + 64 * 1024);
+    expect(taken(long, true, first.next).lines).toEqual(["next"]);
 
     const quoted = `${'"\\'.repeat(240)}\n`.repeat(40);
-    const read = takeLines(encode(quoted), false);
-    expect(read.budgeted).toBe(true);
+    const read = taken(quoted);
+    expect(read.more).toBe(true);
     expect(read.lines.length).toBeGreaterThan(0);
     expect(
       Buffer.byteLength(JSON.stringify(JSON.stringify({ lines: read.lines })))
@@ -624,21 +706,6 @@ describe("an install a trusted hub signed", () => {
     }
   });
 });
-
-const SIGN_IN = "Q7zX9kP2wM4rT8nL";
-const PAIRING = "V3bN6cJ1hF5gD0sY";
-const HIDDEN = "[link kept in the log on the machine]";
-
-const piecesOf = (...secrets: readonly string[]) =>
-  secrets.flatMap((secret) =>
-    Array.from({ length: secret.length - 3 }, (_, at) =>
-      secret.slice(at, at + 4)
-    )
-  );
-
-const PIECES = piecesOf(SIGN_IN, PAIRING);
-
-const leaked = (text: string) => PIECES.filter((piece) => text.includes(piece));
 
 describe("a hub reading a run's log", () => {
   const LiveChunk = Schema.Struct({
