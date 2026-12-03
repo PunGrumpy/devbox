@@ -137,6 +137,10 @@ interface FiltersProps extends ActivityFilter {
 const Filters = ({ counts, machine, machines, status }: FiltersProps) => {
   const id = useId();
 
+  if (machines.length === 0) {
+    return null;
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="sr-only" htmlFor={id}>
@@ -161,16 +165,18 @@ const Filters = ({ counts, machine, machines, status }: FiltersProps) => {
           </option>
         ))}
       </select>
-      <Segments
-        label="Status"
-        segments={RUN_FILTERS.map((each) => ({
-          count: counts[each],
-          current: each === status,
-          href: hrefOf({ kind: "activity", status: each, machine }),
-          key: each,
-          label: FILTER_LABEL[each],
-        }))}
-      />
+      {counts.all === 0 && status === "all" ? null : (
+        <Segments
+          label="Status"
+          segments={RUN_FILTERS.map((each) => ({
+            count: counts[each],
+            current: each === status,
+            href: hrefOf({ kind: "activity", status: each, machine }),
+            key: each,
+            label: FILTER_LABEL[each],
+          }))}
+        />
+      )}
     </div>
   );
 };

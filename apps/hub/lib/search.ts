@@ -21,26 +21,68 @@ const wordsOf = (query: string) =>
     .split(/\s+/u)
     .filter((word) => word !== "");
 
-const literal = (word: string) =>
-  word.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+const atWordStart = (text: string, index: number) =>
+  index === 0 || !/[\p{L}\p{N}]/u.test(text.charAt(index - 1));
 
-export const mark = (text: string, query: string) => {
-  const words = wordsOf(query).toSorted((a, b) => b.length - a.length);
+const runOf = (lower: string, word: string) => {
+  let first = -1;
 
-  if (words.length === 0) {
-    return [{ at: 0, hit: false, text }] satisfies Part[];
+  for (
+    let index = lower.indexOf(word);
+    index !== -1;
+    index = lower.indexOf(word, index + 1)
+  ) {
+    if (atWordStart(lower, index)) {
+      return index;
+    }
+
+    first = first === -1 ? index : first;
   }
 
-  const pattern = new RegExp(`(${words.map(literal).join("|")})`, "giu");
+  return first;
+};
+
+/**
+ * Splits `text` around the one run each word of `query` matched, whatever the case: the first
+ * that starts a word, or else the first anywhere. Runs that touch or overlap read as one.
+ */
+export const mark = (text: string, query: string) => {
+  const lower = text.toLowerCase();
+
+  const runs = wordsOf(query)
+    .flatMap((word) => {
+      const start = runOf(lower, word);
+
+      return start === -1 ? [] : [{ end: start + word.length, start }];
+    })
+    .toSorted((a, b) => a.start - b.start);
+
+  const joined: { end: number; start: number }[] = [];
+
+  for (const run of runs) {
+    const last = joined.at(-1);
+
+    if (last !== undefined && run.start <= last.end) {
+      last.end = Math.max(last.end, run.end);
+    } else {
+      joined.push({ ...run });
+    }
+  }
+
   const parts: Part[] = [];
   let at = 0;
 
-  for (const [position, piece] of text.split(pattern).entries()) {
-    if (piece !== "") {
-      parts.push({ at, hit: position % 2 === 1, text: piece });
+  for (const { end, start } of joined) {
+    if (start > at) {
+      parts.push({ at, hit: false, text: text.slice(at, start) });
     }
 
-    at += piece.length;
+    parts.push({ at: start, hit: true, text: text.slice(start, end) });
+    at = end;
+  }
+
+  if (at < text.length || parts.length === 0) {
+    parts.push({ at, hit: false, text: text.slice(at) });
   }
 
   return parts;

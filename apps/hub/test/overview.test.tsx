@@ -149,7 +149,8 @@ describe("the Overview", () => {
     const text = textOf(overview(fleet));
 
     expect(text).toContain("uptimeNo history yet.");
-    expect(text).toContain("p50No history yet.");
+    expect(text).toContain("Latency to T3 CodeNo history yet.");
+    expect(text).not.toContain("p99p95p50");
     expect(text).not.toContain("No answer from T3 Code");
   });
 

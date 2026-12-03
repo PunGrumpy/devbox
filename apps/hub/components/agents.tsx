@@ -33,6 +33,10 @@ interface MachineFilterProps {
 const MachineFilter = ({ machine, machines }: MachineFilterProps) => {
   const id = useId();
 
+  if (machines.length === 0) {
+    return null;
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="sr-only" htmlFor={id}>

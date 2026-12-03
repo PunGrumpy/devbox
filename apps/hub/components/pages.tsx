@@ -26,11 +26,15 @@ import type { Machine, MachineState } from "@/lib/machines";
 import { NO_HISTORY, sampled, STATE_LABEL, STATES } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
+import { spinLeft } from "@/lib/spin";
 import { subscribe } from "@/lib/store";
 
 type MachinesPanelProps = ComponentProps<typeof MachinesPanel>;
 
-/** Spins while the hub is asked, so a click that changes nothing still shows it was heard. */
+/**
+ * Spins while the hub is asked, so a click that changes nothing still shows it was heard. It stops
+ * only at the end of a whole turn, so a quick answer shows one turn rather than a flicker.
+ */
 export const Refresh = ({
   label = "Refresh",
   onRefresh,
@@ -45,9 +49,20 @@ export const Refresh = ({
       aria-busy={pending}
       className={`${PILL} press cursor-pointer`}
       onClick={() => {
+        if (pending) {
+          return;
+        }
+
+        const started = performance.now();
+
         setPending(true);
         void onRefresh().finally(() => {
-          setPending(false);
+          setTimeout(
+            () => {
+              setPending(false);
+            },
+            spinLeft(performance.now() - started)
+          );
         });
       }}
       type="button"
@@ -101,7 +116,7 @@ export const LatencyPanel = ({
 
   return (
     <Panel
-      aside={<Legend bands={lines.toReversed()} />}
+      aside={max === 0 ? null : <Legend bands={lines.toReversed()} />}
       title="Latency to T3 Code"
     >
       {max === 0 ? (
@@ -237,7 +252,9 @@ export const Overview = ({
       {total === 0 ? null : (
         <NeedsAttention items={items} machines={machines} now={panel.now} />
       )}
-      <FleetStrip counts={counts} p50={p50} total={total} uptime={uptime} />
+      {total === 0 ? null : (
+        <FleetStrip counts={counts} p50={p50} total={total} uptime={uptime} />
+      )}
       <MachinesPanel
         {...panel}
         empty={
@@ -306,53 +323,61 @@ export const MachineList = ({
   onRefresh,
   state,
   ...panel
-}: MachineListProps) => (
-  <>
-    <PageHead title="Machines">
-      <Refresh onRefresh={onRefresh} />
-    </PageHead>
-    <MachinesPanel
-      {...panel}
-      empty={
-        <>
-          <p>{state === null ? "No machines yet." : NONE_IN[state]}</p>
-          {state === null ? null : (
-            <a className={PILL} href={ALL_MACHINES}>
-              See all machines
-            </a>
-          )}
-        </>
-      }
-      filter={
-        <Segments
-          label="State"
-          segments={[
-            {
-              count: STATES.reduce((sum, each) => sum + counts[each], 0),
-              current: state === null,
-              href: ALL_MACHINES,
-              key: "all",
-              label: "All",
-            },
-            ...STATES.map((each) => ({
-              count: counts[each],
-              current: each === state,
-              href: hrefOf({ kind: "machines", state: each }),
-              key: each,
-              label: (
-                <>
-                  <Dot state={each} />
-                  {STATE_LABEL[each]}
-                </>
-              ),
-            })),
-          ]}
-        />
-      }
-      title={state === null ? "All machines" : `${STATE_LABEL[state]} machines`}
-    />
-  </>
-);
+}: MachineListProps) => {
+  const total = STATES.reduce((sum, each) => sum + counts[each], 0);
+
+  return (
+    <>
+      <PageHead title="Machines">
+        <Refresh onRefresh={onRefresh} />
+      </PageHead>
+      <MachinesPanel
+        {...panel}
+        empty={
+          <>
+            <p>{state === null ? "No machines yet." : NONE_IN[state]}</p>
+            {state === null ? null : (
+              <a className={PILL} href={ALL_MACHINES}>
+                See all machines
+              </a>
+            )}
+          </>
+        }
+        filter={
+          total === 0 ? undefined : (
+            <Segments
+              label="State"
+              segments={[
+                {
+                  count: total,
+                  current: state === null,
+                  href: ALL_MACHINES,
+                  key: "all",
+                  label: "All",
+                },
+                ...STATES.map((each) => ({
+                  count: counts[each],
+                  current: each === state,
+                  href: hrefOf({ kind: "machines", state: each }),
+                  key: each,
+                  label: (
+                    <>
+                      <Dot state={each} />
+                      {STATE_LABEL[each]}
+                    </>
+                  ),
+                })),
+              ]}
+            />
+          )
+        }
+        title={
+          state === null ? "All machines" : `${STATE_LABEL[state]} machines`
+        }
+      />
+    </>
+  );
+};
 
 /** What an address that names no machine the hub knows shows, with the way back to the list. */
 export const NoSuchMachine = ({ name }: { name: string }) => (
