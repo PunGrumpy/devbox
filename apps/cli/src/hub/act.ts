@@ -5,6 +5,7 @@ import { APP_IDS } from "../machine/app-list.ts";
 import { okBody } from "../machine/http.ts";
 import type { Answer } from "../machine/http.ts";
 import { TOOL_IDS } from "../machine/tool-list.ts";
+import { logReadOf, RUN_ID, targetOf } from "../spoke/fields.ts";
 import { ALREADY_RUNNING, NOT_RECORDED, PAIR_MS } from "../spoke/signed.ts";
 import type { Do, Fields } from "../spoke/signed.ts";
 import { json, LOGGED_OUT, loggedIn, refuse } from "./login.ts";
@@ -26,10 +27,12 @@ const PATHS: MethodsByPath = {
   pair: { POST: "pair" },
   tunnel: { POST: "tunnel", DELETE: "untunnel" },
   apply: { POST: "apply" },
+  install: { POST: "install" },
+  log: { GET: "log" },
 };
 
 const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log)$/u;
 
 const decoded = Option.liftThrowable(decodeURIComponent);
 
@@ -118,8 +121,14 @@ const Paired = Schema.fromJsonString(
   })
 );
 
-/** The most of an apply's body the hub reads. */
-export const MAX_APPLY_BYTES = 1024;
+/**
+ * The most of an apply's or an install's body the hub reads. The longest install `targetOf` takes,
+ * four jump hosts with full-length names, is about 1.7 KiB.
+ */
+export const MAX_APPLY_BYTES = 2048;
+
+/** The actions whose request carries a body the hub reads. */
+export const WITH_BODY: ReadonlySet<Action> = new Set(["apply", "install"]);
 
 const Applying = Schema.fromJsonString(
   Schema.Struct({
@@ -129,47 +138,130 @@ const Applying = Schema.fromJsonString(
   })
 );
 
+const Installing = Schema.fromJsonString(
+  Schema.Struct({
+    name: Schema.String,
+    user: Schema.String,
+    host: Schema.String,
+    port: Schema.Int,
+    jump: Schema.NullOr(Schema.String),
+    agents: Schema.Array(Schema.Literals(AGENT_IDS)),
+    apps: Schema.Array(Schema.Literals(APP_IDS)),
+    tools: Schema.Array(Schema.Literals(TOOL_IDS)),
+  })
+);
+
 const listed = (ids: readonly string[]) =>
   ids.length === 0 ? "none" : [...new Set(ids)].join(",");
 
+const TOO_LONG = refuse(413, "The hub does not read that much.", {
+  connection: "close",
+});
+
+const STRICT = { onExcessProperty: "error" } as const;
+
+const sentence = (why: string) =>
+  `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
+
+const applyFields = (body: string) =>
+  Option.match(Schema.decodeUnknownOption(Applying)(body, STRICT), {
+    onNone: () =>
+      Result.fail(
+        refuse(
+          400,
+          'Send {"agents": [...], "apps": [...], "tools": [...]}, each naming only ids devbox knows.'
+        )
+      ),
+    onSome: ({ agents, apps, tools }) =>
+      Result.succeed<Fields>({
+        agents: listed(agents),
+        apps: listed(apps),
+        tools: listed(tools),
+      }),
+  });
+
+const installFields = (body: string) =>
+  Option.match(Schema.decodeUnknownOption(Installing)(body, STRICT), {
+    onNone: () =>
+      Result.fail(
+        refuse(
+          400,
+          'Send {"name", "user", "host", "port", "jump", "agents": [...], "apps": [...], "tools": [...]}, with jump null or [user@]host[:port] hops.'
+        )
+      ),
+    onSome: ({ agents, apps, host, jump, name, port, tools, user }) => {
+      const direct: Fields = {
+        name,
+        user,
+        host,
+        port: String(port),
+        agents: listed(agents),
+        apps: listed(apps),
+        tools: listed(tools),
+      };
+
+      const fields =
+        jump === null || jump === "" ? direct : { ...direct, jump };
+
+      return Result.match(targetOf(fields), {
+        onFailure: (why) => Result.fail(refuse(400, sentence(why))),
+        onSuccess: () => Result.succeed(fields),
+      });
+    },
+  });
+
+const logFields = (url: string) => {
+  const query = new URL(url, "http://hub").searchParams;
+
+  const fields: Fields = {
+    run: query.get("run") ?? "",
+    from: query.get("from") ?? "",
+  };
+
+  return Result.match(logReadOf(fields), {
+    onFailure: () =>
+      Result.fail(
+        refuse(
+          400,
+          "Ask for ?run=<id>&from=<byte>, with an id the machine gave."
+        )
+      ),
+    onSuccess: () => Result.succeed(fields),
+  });
+};
+
 /**
- * What the spoke is sent for an action, from the page's body, or the reply that refuses the body. An
- * apply's body names agents, apps and tools from the catalog and nothing else, and any other body is
- * refused before anything is signed.
+ * What the spoke is sent for an action, from the page's request, or the reply that refuses it. An
+ * apply's body names agents, apps and tools from the catalog and nothing else. An install's names
+ * those and where to reach the new machine, each value as narrow as the page allows. A log read
+ * names a run and a byte in its query. Anything else is refused before anything is signed.
  */
-export const fieldsFor = (action: Action, body: string | null) => {
-  if (action !== "apply") {
+export const fieldsFor = (
+  action: Action,
+  request: { readonly body: string | null; readonly url: string }
+) => {
+  if (action === "log") {
+    return logFields(request.url);
+  }
+
+  if (!WITH_BODY.has(action)) {
     return Result.succeed<Fields>({});
   }
 
-  if (body === null) {
-    return Result.fail(
-      refuse(413, "The hub does not read that much.", { connection: "close" })
-    );
+  if (request.body === null) {
+    return Result.fail(TOO_LONG);
   }
 
-  return Option.match(
-    Schema.decodeUnknownOption(Applying)(body, { onExcessProperty: "error" }),
-    {
-      onNone: () =>
-        Result.fail(
-          refuse(
-            400,
-            'Send {"agents": [...], "apps": [...], "tools": [...]}, each naming only ids devbox knows.'
-          )
-        ),
-      onSome: ({ agents, apps, tools }) =>
-        Result.succeed<Fields>({
-          agents: listed(agents),
-          apps: listed(apps),
-          tools: listed(tools),
-        }),
-    }
-  );
+  return action === "install"
+    ? installFields(request.body)
+    : applyFields(request.body);
 };
 
 /** An action a spoke answers by itself, with no Cloudflare step around it. */
-export type SpokeAction = Extract<Action, "update" | "pair" | "apply">;
+export type SpokeAction = Extract<
+  Action,
+  "update" | "pair" | "apply" | "install" | "log"
+>;
 
 interface SpokeRule {
   /** How long the hub waits for the spoke's answer to the signed request. */
@@ -177,6 +269,25 @@ interface SpokeRule {
   readonly took: (body: string) => Option.Option<Reply>;
   readonly failed: (name: string) => string;
 }
+
+const Started = Schema.fromJsonString(
+  Schema.Struct({
+    run: Schema.String.pipe(Schema.check(Schema.isPattern(RUN_ID))),
+  })
+);
+
+const Logged = Schema.fromJsonString(
+  Schema.Struct({
+    from: Schema.Int,
+    next: Schema.Int,
+    lines: Schema.Array(Schema.String),
+    live: Schema.NullOr(Schema.String),
+    more: Schema.Boolean,
+    status: Schema.String,
+    endedAt: Schema.NullOr(Schema.String),
+    code: Schema.NullOr(Schema.Int),
+  })
+);
 
 /** What the hub makes of a spoke's answer to each action it answers by itself. */
 export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
@@ -197,6 +308,22 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
     timeoutMs: 5000,
     took: () => Option.some(json(202, { asked: true })),
     failed: (name) => `${name} did not take the change.`,
+  },
+  install: {
+    timeoutMs: 5000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(Started)(body), ({ run }) =>
+        json(202, { run })
+      ),
+    failed: (name) => `${name} did not start the install.`,
+  },
+  log: {
+    timeoutMs: 5000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(Logged)(body), (chunk) =>
+        json(200, chunk)
+      ),
+    failed: (name) => `${name} gave no log for that run.`,
   },
 };
 
@@ -234,7 +361,7 @@ const KNOWN_REFUSALS = [
     status: CONFLICT,
     error: ALREADY_RUNNING,
     say: (name: string) =>
-      `${name} is already running devbox up. Activity on its page shows how that run goes.`,
+      `${name} is already running something this hub asked for. Activity on its page shows how that run goes.`,
   },
   {
     status: CONFLICT,

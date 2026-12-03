@@ -40,6 +40,7 @@ import {
   fleetOnline,
   fleetUptime,
   latencyNote,
+  machineNamed,
   STATE_LABEL,
   uptime,
   waiting,
@@ -282,9 +283,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   const items = attention(snapshot, now);
 
   const viewing =
-    route.kind === "machine"
-      ? (machines.find(({ name }) => name === route.name) ?? null)
-      : null;
+    route.kind === "machine" ? machineNamed(machines, route.name) : null;
 
   useScrollOnRoute(route);
 

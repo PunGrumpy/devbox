@@ -80,4 +80,11 @@ describe("a machine's address", () => {
     expect(headings(html)).not.toContain("No such machine");
     expect(headings(html)).toContain("edge-7");
   });
+
+  test("finds its machine whatever case the name is written in, as the hub does", () => {
+    const html = at("#/machines/Edge-7");
+
+    expect(headings(html)).not.toContain("No such machine");
+    expect(headings(html)).toContain("edge-7");
+  });
 });

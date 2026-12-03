@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { Effect, FileSystem, Option, Result, Schema } from "effect";
+import { Config, Effect, FileSystem, Option, Result, Schema } from "effect";
 import { Flag } from "effect/cli";
 
 import { UsageError } from "../errors.ts";
@@ -175,8 +175,9 @@ export const upFlags = {
   ),
   join: Flag.String("join").pipe(
     Flag.withDescription(
-      "with --hub-url, a one-time code from the hub's page, traded once for this machine's join token"
+      "with --hub-url, a one-time code from the hub's page, traded once for this machine's join token (default $DEVBOX_JOIN, which keeps it off the process list)"
     ),
+    Flag.withFallbackConfig(Config.String("DEVBOX_JOIN")),
     Flag.optional
   ),
   trust: Flag.String("trust").pipe(

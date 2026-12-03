@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { Activity } from "@/components/activity";
 import { SeverityMark } from "@/components/mark";
-import { runTitle, runWhen } from "@/lib/activity";
+import { runDetail, runTitle, runWhen } from "@/lib/activity";
 import type { Run } from "@/lib/machines";
 
 const NOW = Date.parse("2026-12-02T10:30:00Z");
@@ -39,6 +39,32 @@ describe("a run in words", () => {
       "Taken off the internet",
       "Ran devbox up",
     ]);
+  });
+
+  test("an install says where it went, by name and ssh target, and what it put there", () => {
+    const install = run({
+      install: {
+        agents: ["claude", "codex"],
+        apps: [],
+        host: "edge-8.example.com",
+        jump: null,
+        name: "edge-8",
+        port: 2222,
+        tools: ["node"],
+        user: "pun",
+      },
+      what: "install",
+    });
+
+    expect(runTitle(install)).toBe(
+      "Installed devbox on edge-8 at pun@edge-8.example.com:2222"
+    );
+    expect(runDetail(install)).toBe("Claude Code, Codex · Node.js");
+    expect(render([install])).toContain("Claude Code, Codex · Node.js");
+    expect(runTitle(run({ what: "install" }))).toBe(
+      "Installed devbox on another machine"
+    );
+    expect(runDetail(run())).toBeNull();
   });
 
   test("says when it started, and that a failed run with no end ended without saying how", () => {
