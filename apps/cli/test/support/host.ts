@@ -516,7 +516,8 @@ const systemctl: Tool = (m, args, _, env) => {
  * Otherwise it writes the unit, enables it and restarts it, and on a first install it writes
  * `T3CODE_LAN=false` to `<dir>/service.env` unless that file already chooses a network. The fake
  * `t3 service uninstall`, as T3's, disables and stops the unit and deletes this file when it is
- * there, and leaves the unit's drop-ins and `service.env` alone.
+ * there, and leaves the unit's drop-ins and `service.env` alone. When the unit serves another base
+ * dir it leaves the unit in place, says so, and still exits 0.
  */
 export const t3ServiceUnit = (baseDir: string, version: string) =>
   [
@@ -536,11 +537,19 @@ export const t3ServiceUnit = (baseDir: string, version: string) =>
 
 const T3Package = Schema.Struct({ version: Schema.String });
 
-const t3Uninstall = (m: Machine) => {
+const t3Uninstall = (m: Machine, baseDir: string) => {
   const unit = unitFileOf(m, "user", "t3code.service");
 
   if (!existsSync(unit)) {
     return ok("T3 Code service is not installed.\n");
+  }
+
+  const serves = /^Environment=T3CODE_HOME=(?<home>.*)$/mu.exec(
+    readFileSync(unit, "utf-8")
+  )?.groups?.home;
+
+  if (serves !== undefined && serves !== baseDir) {
+    return ok(`The T3 Code service serves ${serves}, so it was not removed.\n`);
   }
 
   stopGroup(m, "user", "t3code.service");
@@ -558,7 +567,7 @@ const t3: Tool = (m, args, _, __, command) => {
   }
 
   if (args[1] === "uninstall") {
-    return t3Uninstall(m);
+    return t3Uninstall(m, baseDir);
   }
 
   if (args[1] !== "install") {

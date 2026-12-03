@@ -961,7 +961,7 @@ const apply = (
         removeIn(scope, unit, file, scope === "system"),
       UninstallT3Service: ({ dropIn }) =>
         Effect.gen(function* () {
-          yield* must(
+          const uninstalled = yield* must(
             [
               pathsOf(config.data).t3,
               "service",
@@ -973,6 +973,25 @@ const apply = (
               env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
             }
           );
+
+          const stays = yield* fs
+            .exists(unitPath("user", ctx, T3_UNIT))
+            .pipe(Effect.orElseSucceed(() => true));
+
+          if (stays) {
+            const said = [uninstalled.stdout, uninstalled.stderr].flatMap(
+              (text) => (text.trim() === "" ? [] : [`t3 said: ${text.trim()}`])
+            );
+
+            return yield* new UpFailed({
+              message: `T3 Code's own service ${T3_UNIT} is still installed after \`t3 service uninstall\`, and devbox will not start ${UNIT} beside it, because that would run a second T3 Code`,
+              hint: [
+                ...said,
+                "Run `t3 service uninstall --base-dir` with the base dir that service serves, then devbox up again",
+              ].join(" "),
+            });
+          }
+
           yield* fs.remove(dropIn).pipe(Effect.ignore);
           yield* must(systemctl("user", ["daemon-reload"]));
         }),

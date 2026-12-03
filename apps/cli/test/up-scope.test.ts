@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Option } from "effect";
@@ -339,6 +339,34 @@ describe("--supervisor moves a machine to the scope it names, once", () => {
     expect(auto.err).not.toContain("removed");
     expect(auto.err).not.toContain("started T3 Code");
     expect(t3s(m)).toEqual(["system:devbox.service"]);
+  });
+
+  test("to system units, T3's own user service that serves another base dir stays, and up fails before it starts a second T3 Code", async () => {
+    const m = makeMachine({ systemd: true, userBus: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    const t3Unit = unitFile(m, "user", "t3code.service");
+    writeFileSync(
+      t3Unit,
+      readFileSync(t3Unit, "utf-8").replace(
+        `T3CODE_HOME=${m.home}/.t3`,
+        "T3CODE_HOME=/srv/t3-other"
+      )
+    );
+
+    m.sudo = true;
+    const r = await up(m, "--spoke", "--supervisor", "system");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      "T3 Code's own service t3code.service is still installed after `t3 service uninstall`, and devbox will not start devbox.service beside it, because that would run a second T3 Code"
+    );
+    expect(r.err).toContain(
+      "The T3 Code service serves /srv/t3-other, so it was not removed."
+    );
+    expect(r.err).not.toContain("removed t3code.service");
+    expect(t3s(m)).toEqual(["user:t3code.service"]);
+    expect(existsSync(t3Unit)).toBe(true);
+    expect(existsSync(dropIn(m))).toBe(true);
   });
 
   test("to user units, the system units go and T3 Code runs as T3's own service, once", async () => {
