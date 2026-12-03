@@ -30,14 +30,15 @@ import { poll, runWith, start } from "./support/run.ts";
 
 const HUB = "https://hub.example.com";
 const JOIN_TOKEN = "made-up-join-token-0123456789";
+const NEWER_JOIN_TOKEN = "made-up-join-token-9876543210";
 const hubKey = dashedHubKey();
 const KEY = publicKeyOf(hubKey);
 const SET_UP = ["--data", "/srv/data", "--spoke", "--hub-url", HUB];
 
-const saveJoinToken = (m: FakeMachine) => {
+const saveJoinToken = (m: FakeMachine, token = JOIN_TOKEN) => {
   const dir = path.join(m.home, ".config", "devbox");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, "hub-join"), `${JOIN_TOKEN}\n`, {
+  writeFileSync(path.join(dir, "hub-join"), `${token}\n`, {
     mode: 0o600,
   });
 };
@@ -613,6 +614,7 @@ describe("how a spoke holds its socket", () => {
     const { err } = await onTestClock(m, () =>
       Effect.gen(function* () {
         yield* after(90_000);
+        saveJoinToken(m, NEWER_JOIN_TOKEN);
         yield* asClockTick(
           Effect.sync(() => {
             m.sockets[0]?.end({ kind: "closed", code: 1006, reason: "" });
@@ -622,7 +624,7 @@ describe("how a spoke holds its socket", () => {
         yield* after(1000);
         expect(m.sockets).toHaveLength(2);
         expect(m.sockets[1]?.headers).toEqual({
-          authorization: `Bearer ${JOIN_TOKEN}`,
+          authorization: `Bearer ${NEWER_JOIN_TOKEN}`,
         });
         expect(m.sockets[1]?.sent).toEqual(["made-up-report"]);
       })
