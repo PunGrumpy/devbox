@@ -45,6 +45,21 @@ const up = async (
     { machine: m, pick }
   );
 
+const withShimsOnPath = (overrides: Partial<FakeMachine> = {}) => {
+  const m = withMise(overrides);
+  const shims = path.join(m.home, ".local/share/mise/shims");
+  mkdirSync(shims, { recursive: true });
+  writeFileSync(path.join(shims, "npm"), "");
+  m.env.PATH = `${shims}:/usr/bin:/bin`;
+
+  return m;
+};
+
+const upWith = async (m: FakeMachine, args: readonly string[]) =>
+  await devbox({ HOME: m.home, PATH: m.env.PATH ?? "" }, ["up", ...args], {
+    machine: m,
+  });
+
 const toolsFile = (m: FakeMachine) =>
   path.join(m.home, ".config/devbox/tools.json");
 
@@ -282,6 +297,31 @@ describe("devbox up --tools", () => {
     expect(existsSync(installs(m, "node"))).toBe(true);
 
     const r = await up(m, ["--apps", "none"]);
+    expect(r.err).toContain("removed Node.js with mise");
+    expect(existsSync(installs(m, "node"))).toBe(false);
+  });
+
+  test("Node.js from mise stays while the only npm on PATH is mise's own shim", async () => {
+    const m = withShimsOnPath({ binaries: new Set() });
+    await upWith(m, ["--agents", "codex", "--tools", "node"]);
+    expect(existsSync(installs(m, "node"))).toBe(true);
+
+    const r = await upWith(m, ["--agents", "codex", "--tools", "none"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "kept Node.js, no longer chosen: devbox installs T3 Code and the agents with its npm"
+    );
+    expect(r.err).not.toContain("removed Node.js");
+    expect(existsSync(installs(m, "node"))).toBe(true);
+  });
+
+  test("Node.js from mise comes off when an npm outside mise is on PATH", async () => {
+    const m = withShimsOnPath();
+    await upWith(m, ["--agents", "codex", "--tools", "node"]);
+    expect(existsSync(installs(m, "node"))).toBe(true);
+
+    const r = await upWith(m, ["--agents", "codex", "--tools", "none"]);
+    expect(r.code).toBe(0);
     expect(r.err).toContain("removed Node.js with mise");
     expect(existsSync(installs(m, "node"))).toBe(false);
   });

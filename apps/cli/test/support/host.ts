@@ -93,6 +93,12 @@ export interface FakeMachine {
    */
   cgroups: Map<string, number[]>;
   processes: Proc[];
+  /**
+   * The programs in the system's own directories, such as `/usr/bin`. `which` finds one of these
+   * while a directory outside the fake machine is on its PATH, and finds any other program by its
+   * file in a directory of the fake machine's that is on PATH, as mise's shims are once
+   * `env.PATH` names them.
+   */
   binaries: Set<string>;
   calls: (readonly string[])[];
   probes: { readonly address: string; readonly port: number }[];
@@ -1159,6 +1165,12 @@ export const endRun = (
   m.processes = m.processes.filter((p) => p.pid !== run.pid);
 };
 
+const isWithin = (dir: string, entry: string) => {
+  const relative = path.relative(dir, path.resolve(entry));
+
+  return !relative.startsWith("..") && !path.isAbsolute(relative);
+};
+
 export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
   const base = realpathSync(
     mkdtempSync(path.join(tmpdir(), "devbox-machine-"))
@@ -1271,7 +1283,9 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     user: "agent",
     uid: 1000,
     pid: machine.pid,
-    path: "/usr/bin:/bin",
+    get path() {
+      return machine.env.PATH ?? "/usr/bin:/bin";
+    },
     self: SELF,
     systemd: machine.systemd,
     runtimeDir: Effect.sync(() =>
@@ -1298,7 +1312,17 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
 
         return run(argv, options.stdin, options.env);
       }),
-    which: (name) => Effect.sync(() => machine.binaries.has(name)),
+    which: (name) =>
+      Effect.sync(() =>
+        host.path
+          .split(":")
+          .filter((dir) => dir !== "")
+          .some((dir) =>
+            isWithin(machine.base, dir)
+              ? existsSync(path.join(dir, name))
+              : machine.binaries.has(name)
+          )
+      ),
     processes: Effect.sync(() => [...machine.processes]),
     spawnDetached: (argv, { env, log, exit }) =>
       Effect.sync(() => {
