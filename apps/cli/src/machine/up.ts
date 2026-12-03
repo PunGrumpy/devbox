@@ -1244,8 +1244,6 @@ export const up = Command.make("up", upFlags, (flags) =>
         tools: tools.ids,
         setup: config.setup,
         board: facts.board,
-        etc: host.etc,
-        scope: scopeOf(facts.supervisor),
       }
     );
 

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { makeMachine } from "./support/host.ts";
@@ -70,6 +76,13 @@ const refusedForPort = (r: { code: number; err: string }) => {
   );
   expect(r.err).not.toContain("started Board");
 };
+
+const upForClaude = async (m: FakeMachine, apps: string) =>
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", "--agents", "claude", "--apps", apps],
+    { machine: m }
+  );
 
 const SKILL_ADD =
   "npx -y skills add vercel/board --skill board --global --yes --copy --agent";
@@ -493,19 +506,12 @@ describe("Board", () => {
   test("unticked, Board comes off the machine and its messages stay, and the run after changes nothing", async () => {
     const m = makeMachine({ userBus: true });
 
-    const run = async (apps: string) =>
-      await devbox(
-        { HOME: m.home, PATH: "/usr/bin:/bin" },
-        ["up", "--agents", "claude", "--apps", apps],
-        { machine: m }
-      );
-
-    await run("board");
+    await upForClaude(m, "board");
     const messages = path.join(m.home, ".local/share/board");
     mkdirSync(messages, { recursive: true });
     writeFileSync(path.join(messages, "board.db"), "my messages");
 
-    const r = await run("none");
+    const r = await upForClaude(m, "none");
     expect(r.code).toBe(0);
     expect(existsSync(vb(m))).toBe(false);
     expect(
@@ -533,55 +539,103 @@ describe("Board", () => {
     );
     expect(r.err).not.toContain("No changes.");
 
-    const again = await run("none");
+    const again = await upForClaude(m, "none");
     expect(again.code).toBe(0);
     expect(again.err).toContain("No changes.");
     expect(again.err).not.toContain("Board");
   });
 
-  test("dropped, it stays installed and running, and up says how to stop and remove it", async () => {
-    const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "board"]);
-    const r = await up(m, ["--apps", "none"]);
-    expect(r.err).toContain(
-      `skipped Board: no longer chosen, left installed. \`systemctl --user disable --now devbox-board.service && rm '${unitPath(m)}'\` stops it and removes its unit, \`npm rm -g --prefix '${path.join(m.home, ".local")}' @vercel/board\` removes it, \`npx -y skills remove board --global --yes\` removes its skill from your agents, and \`rm -rf '${path.join(m.home, ".local/share/board")}' '${path.join(m.home, ".config/devbox/board-skill")}'\` removes its messages and devbox's note of the skill`
-    );
-    expect(existsSync(vb(m))).toBe(true);
-    expect(m.units.get("user:devbox-board.service")?.active).toBe(true);
-  });
-
-  test("dropped where it ran as a system unit, up says to stop and remove that unit with sudo", async () => {
+  test("unticked where it ran as a system unit, its unit comes off through sudo", async () => {
     const m = makeMachine({ systemd: true, sudo: true });
     await up(m, ["--apps", "board"]);
     const r = await up(m, ["--apps", "none"]);
-    expect(r.err).toContain(
-      `skipped Board: no longer chosen, left installed. \`sudo systemctl disable --now devbox-board.service && sudo rm '${systemUnitPath(m)}'\` stops it and removes its unit, `
-    );
+    expect(r.code).toBe(0);
+    expect(existsSync(systemUnitPath(m))).toBe(false);
+    expect(m.units.get("system:devbox-board.service")).toEqual({
+      active: false,
+      enabled: false,
+    });
+    expect(m.calls).toContainEqual([
+      "sudo",
+      "-n",
+      "systemctl",
+      "disable",
+      "--now",
+      "devbox-board.service",
+    ]);
+    expect(existsSync(vb(m))).toBe(false);
   });
 
-  test("dropped with no systemd, up names no unit to remove", async () => {
+  test("unticked with no systemd, its package comes off and there is no unit to stop", async () => {
     const m = makeMachine();
     await up(m, ["--apps", "board", "--supervisor", "detached"]);
     const r = await up(m, ["--apps", "none", "--supervisor", "detached"]);
-    expect(r.err).toContain(
-      `skipped Board: no longer chosen, left installed. \`npm rm -g --prefix '${path.join(m.home, ".local")}' @vercel/board\` removes it, `
+    expect(r.code).toBe(0);
+    expect(existsSync(vb(m))).toBe(false);
+    expect(r.err).not.toContain("devbox-board.service");
+  });
+
+  test("a removal that fails is a failed check, the run goes on, and the next run finishes it", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "board"]);
+    m.respond = (argv) =>
+      argv[1] === "rm" && argv.at(-1) === "@vercel/board"
+        ? { code: 1, stdout: "", stderr: "npm error EACCES" }
+        : undefined;
+
+    const failed = await up(m, ["--apps", "herdr"]);
+    expect(failed.code).toBe(0);
+    expect(failed.err).toContain(
+      "Board is not removed. The next devbox up tries again"
     );
+    expect(failed.err).toContain("npm error EACCES");
+    expect(failed.err).toContain("installed herdr");
+    expect(existsSync(vb(m))).toBe(true);
+    expect(existsSync(unitPath(m))).toBe(false);
+
+    m.respond = () => {};
+
+    const retried = await up(m, []);
+    expect(retried.code).toBe(0);
+    expect(retried.err).toContain("removed Board");
+    expect(existsSync(vb(m))).toBe(false);
+
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("a run cut short after it saved the new choice leaves Board for the next run to remove", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "board"]);
+    writeFileSync(
+      path.join(m.home, ".config/devbox/apps.json"),
+      `${JSON.stringify({ apps: [] }, null, 2)}\n`
+    );
+
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("apps        none (saved)");
+    expect(existsSync(vb(m))).toBe(false);
+    expect(m.units.get("user:devbox-board.service")?.active).toBe(false);
+  });
+
+  test("on a machine set up before devbox kept a list of what it installed, the saved choice says what to remove", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "board"]);
+    rmSync(path.join(m.home, ".config/devbox/installed-apps.json"));
+
+    const r = await up(m, ["--apps", "none"]);
+    expect(r.code).toBe(0);
+    expect(existsSync(vb(m))).toBe(false);
   });
 
   test("chosen again after it was dropped, Board's skill goes in again, even when devbox's note says the agents had it", async () => {
     const m = makeMachine({ userBus: true });
 
-    const run = async (apps: string) =>
-      await devbox(
-        { HOME: m.home, PATH: "/usr/bin:/bin" },
-        ["up", "--agents", "claude", "--apps", apps],
-        { machine: m }
-      );
-
-    await run("board");
-    await run("none");
+    await upForClaude(m, "board");
+    await upForClaude(m, "none");
     const before = m.calls.length;
-    const r = await run("board");
+    const r = await upForClaude(m, "board");
     expect(r.code).toBe(0);
     expect(skillAdds(m, before).map((argv) => argv.join(" "))).toEqual([
       `${SKILL_ADD} claude-code`,

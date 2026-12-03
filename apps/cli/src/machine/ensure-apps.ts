@@ -1,109 +1,103 @@
-import path from "node:path";
-
 import { Effect } from "effect";
-import type { Option, FileSystem } from "effect";
+import type { FileSystem } from "effect";
 
 import { Output } from "../output.ts";
-import { agentBrowserBrowsers, ensureAgentBrowser } from "./agent-browser.ts";
+import { ensureAgentBrowser, removeAgentBrowser } from "./agent-browser.ts";
 import { appName } from "./app-list.ts";
 import type { AppId } from "./app-list.ts";
+import { APP_REGISTRY } from "./apps.ts";
 import type { AppFailed, AppIds } from "./apps.ts";
-import { boardRemoval, ensureBoard } from "./board.ts";
-import type { BoardPlan, BoardScope } from "./board.ts";
-import { ensureHerdr, herdrBin } from "./herdr.ts";
+import { ensureBoard, removeBoard } from "./board.ts";
+import type { BoardPlan } from "./board.ts";
+import { removeUnchosen } from "./choice.ts";
+import { ensureHerdr, removeHerdr } from "./herdr.ts";
 import type { Host } from "./host.ts";
-import { ensureOrca, orcaBin, orcaDir } from "./orca.ts";
-import { ensureRex } from "./rex.ts";
+import { ensureOrca, removeOrca } from "./orca.ts";
+import { ensureRex, removeRex } from "./rex.ts";
 import type { RexFailed } from "./rex.ts";
 import type { ToolId } from "./tool-list.ts";
 
 interface At {
   readonly name: string;
   readonly home: string;
-  readonly etc: string;
   readonly data: string;
   readonly npm: string;
   readonly skillAgents: readonly string[];
   readonly tools: readonly ToolId[];
   readonly setup: boolean;
   readonly board: BoardPlan;
-  /** The systemd scope that runs T3 Code here, if any. */
-  readonly scope: Option.Option<BoardScope>;
 }
 
+type Step = Effect.Effect<
+  number,
+  AppFailed | RexFailed,
+  FileSystem.FileSystem | Host | Output
+>;
+
 interface Setup {
-  readonly ensure: (
-    at: At,
-    added: boolean
-  ) => Effect.Effect<
-    number,
-    AppFailed | RexFailed,
-    FileSystem.FileSystem | Host | Output
-  >;
-  readonly remove: (at: At) => string;
+  readonly ensure: (at: At, added: boolean) => Step;
+  readonly remove: (at: At) => Step;
 }
 
 const SETUP: Record<AppId, Setup> = {
   rex: {
-    ensure: (at: At) => ensureRex(at.name, at.home),
-    remove: () =>
-      "`systemctl --user disable --now rex.socket rex.service` stops it",
+    ensure: (at) => ensureRex(at.name, at.home),
+    remove: (at) => removeRex(at.home),
   },
   herdr: {
-    ensure: (at: At) => ensureHerdr(at.home),
-    remove: (at: At) => `delete ${herdrBin(at.home)} to remove it`,
+    ensure: (at) => ensureHerdr(at.home),
+    remove: (at) => removeHerdr(at.home),
   },
   orca: {
-    ensure: (at: At) => ensureOrca(at.data),
-    remove: (at: At) =>
-      `\`${orcaBin(at.data)} serve service uninstall\` stops it, and deleting ${orcaDir(at.data)} removes it`,
+    ensure: (at) => ensureOrca(at.data),
+    remove: (at) => removeOrca(at.data),
   },
   "agent-browser": {
     ensure: ensureAgentBrowser,
-    remove: (at: At) =>
-      `\`npm rm -g --prefix ${path.join(at.data, ".local")} agent-browser\` removes it, and deleting ${agentBrowserBrowsers(at.home)} removes its Chrome`,
+    remove: removeAgentBrowser,
   },
   board: {
     ensure: ensureBoard,
-    remove: boardRemoval,
+    remove: removeBoard,
   },
 };
 
 /**
- * Sets up each chosen app, after T3 Code answers. An app that fails prints a failed check and the
- * rest go on; one no longer chosen is left installed with a line on how to remove it. Returns how
- * many things changed.
+ * Takes off each app the machine has and no longer chooses, then sets up each chosen one, after T3
+ * Code answers. `before` is what the machine chose before this run, for a machine that has no list
+ * of what devbox installed yet. An app that fails, either way, prints a failed check and the rest
+ * go on; the next run tries it again. Returns how many things changed.
  */
 export const ensureApps = (chosen: AppIds, before: AppIds, at: At) =>
   Effect.gen(function* () {
     const out = yield* Output;
 
-    for (const id of before) {
-      if (!chosen.includes(id)) {
-        yield* out.note(
-          `skipped ${appName(id)}: no longer chosen, left installed. ${SETUP[id].remove(at)}`
+    const failed =
+      (id: AppId, verb: string) => (error: AppFailed | RexFailed) =>
+        out.check(
+          false,
+          `${appName(id)} is not ${verb}. The next devbox up tries again`,
+          error.hint === undefined
+            ? error.message
+            : `${error.message}: ${error.hint}`
         );
-      }
-    }
 
-    let changes = 0;
+    const removed = yield* removeUnchosen(
+      APP_REGISTRY,
+      at.data,
+      { chosen, before },
+      (id) => SETUP[id].remove(at),
+      (id, error) => failed(id, "removed")(error)
+    );
+
+    let { changes } = removed;
 
     for (const id of chosen) {
-      const failed = (error: AppFailed | RexFailed) =>
-        Effect.as(
-          out.check(
-            false,
-            `${appName(id)} is not set up. The next devbox up tries again`,
-            error.hint === undefined
-              ? error.message
-              : `${error.message}: ${error.hint}`
-          ),
-          0
-        );
-
       changes += yield* SETUP[id]
-        .ensure(at, !before.includes(id))
-        .pipe(Effect.catchTags({ AppFailed: failed, RexFailed: failed }));
+        .ensure(at, !removed.had.includes(id))
+        .pipe(
+          Effect.catch((error) => Effect.as(failed(id, "set up")(error), 0))
+        );
     }
 
     return changes;

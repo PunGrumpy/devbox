@@ -6,14 +6,16 @@ import { Output } from "../output.ts";
 import { AppFailed } from "./apps.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
-import { processEnv, settingsFor } from "./settings.ts";
+import { processEnv, settingsFor, shellQuote } from "./settings.ts";
 import { browserLibraries } from "./setup.ts";
-import { skillsAddArgs } from "./skills.ts";
+import { skillsAddArgs, skillsRemoveArgs } from "./skills.ts";
 
 export const AGENT_BROWSER_SKILL = {
   repo: "vercel-labs/agent-browser",
   skills: [],
 } as const;
+
+const SKILLS_IN_AGENT_BROWSER_REPO = ["agent-browser"] as const;
 
 const FIVE_MINUTES = 300_000;
 
@@ -214,6 +216,107 @@ export const ensureAgentBrowser = (at: At) =>
       yield* out.check(
         true,
         `downloaded agent-browser's Chrome into ${agentBrowserBrowsers(at.home)}`
+      );
+    }
+
+    return changes;
+  }).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      Effect.fail(
+        new AppFailed({ id: "agent-browser", message: error.message })
+      )
+    )
+  );
+
+/** Where agent-browser keeps what it downloads and what its users set, `~/.agent-browser`. */
+export const agentBrowserHome = (home: string) =>
+  path.dirname(agentBrowserBrowsers(home));
+
+/**
+ * Takes agent-browser off a machine that no longer chooses it: the package from `<data>/.local`,
+ * its skill from the agents, and the Chrome it downloaded. The rest of `~/.agent-browser` is the
+ * user's, so it stays, with a line that says how to delete it. Each step runs only when what it
+ * removes is there. Returns how many things changed.
+ */
+export const removeAgentBrowser = (at: {
+  readonly home: string;
+  readonly data: string;
+  readonly npm: string;
+}) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
+
+    const must = (argv: readonly string[], options?: RunOptions) =>
+      Effect.flatMap(host.run(argv, options), (r) =>
+        r.code === 0
+          ? Effect.void
+          : Effect.fail(
+              new AppFailed({
+                id: "agent-browser",
+                message: `${argv.join(" ")} exited with ${r.code}`,
+                hint: r.stderr.trim() || undefined,
+              })
+            )
+      );
+
+    const exists = (file: string) =>
+      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+
+    let changes = 0;
+
+    if (yield* exists(agentBrowserBin(at.data))) {
+      yield* must(
+        [
+          at.npm,
+          "rm",
+          "-g",
+          "--prefix",
+          path.join(at.data, ".local"),
+          "agent-browser",
+        ],
+        { env, timeoutMs: FIVE_MINUTES }
+      );
+      changes += 1;
+      yield* out.check(
+        true,
+        `removed agent-browser from ${path.dirname(agentBrowserBin(at.data))}`
+      );
+    }
+
+    if (yield* exists(agentBrowserSkillStamp(at.data))) {
+      yield* Effect.scoped(
+        Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
+          must(skillsRemoveArgs(SKILLS_IN_AGENT_BROWSER_REPO), {
+            env,
+            cwd,
+            timeoutMs: FIVE_MINUTES,
+          })
+        )
+      );
+      yield* fs.remove(agentBrowserSkillStamp(at.data));
+      changes += 1;
+      yield* out.check(true, "removed agent-browser's skill from your agents");
+    }
+
+    if (yield* exists(agentBrowserBrowsers(at.home))) {
+      yield* fs.remove(agentBrowserBrowsers(at.home), { recursive: true });
+      changes += 1;
+      yield* out.check(
+        true,
+        `removed agent-browser's Chrome from ${agentBrowserBrowsers(at.home)}`
+      );
+    }
+
+    const left = yield* fs
+      .readDirectory(agentBrowserHome(at.home))
+      .pipe(Effect.orElseSucceed(() => NO_VERSIONS));
+
+    if (left.length > 0) {
+      yield* out.note(
+        `kept agent-browser's settings in ${agentBrowserHome(at.home)}. \`rm -rf ${shellQuote(agentBrowserHome(at.home))}\` deletes them`
       );
     }
 

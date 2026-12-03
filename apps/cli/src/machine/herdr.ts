@@ -72,3 +72,30 @@ export const ensureHerdr = (home: string) =>
 
     return 1;
   });
+
+/** Deletes the herdr its installer put in `~/.local/bin`. A herdr from elsewhere on PATH, and herdr's settings, stay. */
+export const removeHerdr = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+
+    if (
+      !(yield* fs
+        .exists(herdrBin(home))
+        .pipe(Effect.orElseSucceed(() => false)))
+    ) {
+      return 0;
+    }
+
+    yield* fs.remove(herdrBin(home));
+    yield* out.check(
+      true,
+      `removed herdr from ${path.dirname(herdrBin(home))}`
+    );
+
+    return 1;
+  }).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      Effect.fail(new AppFailed({ id: "herdr", message: error.message }))
+    )
+  );
