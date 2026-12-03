@@ -13,12 +13,24 @@ import type { Dispatch, PropsWithChildren, ReactNode, RefObject } from "react";
 import { Command } from "@/components/command";
 import { PILL, PRIMARY } from "@/components/frame";
 import { CloseIcon, PlusIcon } from "@/components/icons";
+import { InstallProgress } from "@/components/install-log";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
+import { installersOf, requestInstall } from "@/lib/install";
+import type { InstallRequest } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import type { Field, Problems } from "@/lib/recipe";
-import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
+import {
+  editable,
+  failureOf,
+  hasProgress,
+  installerOf,
+  mintedOf,
+  runOf,
+  sheetReducer,
+  startSheet,
+} from "@/lib/sheet";
 import type { Run, Sheet, SheetEvent, SshFields, Where } from "@/lib/sheet";
 import { markSignedOut } from "@/lib/store";
 
@@ -28,6 +40,7 @@ const FIELD =
 const WHERE = [
   { label: "On the machine", value: "paste" },
   { label: "Over SSH", value: "ssh" },
+  { label: "From a machine", value: "machine" },
 ] as const satisfies readonly { label: string; value: Where }[];
 
 const SSH_FIELDS = [
@@ -138,14 +151,80 @@ interface StepProps {
   tried: boolean;
 }
 
+const sshInputs = (
+  { dispatch, ids, problems, sheet, tried }: StepProps,
+  fields: readonly (typeof SSH_FIELDS)[number][]
+) => (
+  <div className="grid grid-cols-2 gap-3">
+    {fields.map(({ field, label, placeholder, wide }) => (
+      <div className={wide ? "col-span-2" : ""} key={field}>
+        <Input
+          id={ids[field]}
+          label={label}
+          onChange={(value) => {
+            dispatch({ type: "ssh", field, value });
+          }}
+          placeholder={placeholder}
+          problem={problems[field]}
+          shown={tried || sheet.ssh[field].trim() !== ""}
+          value={sheet.ssh[field]}
+        />
+      </div>
+    ))}
+  </div>
+);
+
+const FROM_A_MACHINE = SSH_FIELDS.filter(({ field }) => field !== "identity");
+
+const MachineWay = ({
+  installers,
+  ...props
+}: StepProps & { installers: readonly string[] }) => {
+  const { dispatch, ids, problems, sheet } = props;
+  const installer = installerOf(sheet, installers);
+
+  return (
+    <>
+      {installer === "" ? (
+        <p className="text-nav text-ink">{problems.installer}</p>
+      ) : (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label className="text-nav text-soft" htmlFor={ids.installer}>
+            Install from
+          </label>
+          <select
+            className={`${FIELD} cursor-pointer`}
+            id={ids.installer}
+            onChange={(event) => {
+              dispatch({ type: "installer", value: event.target.value });
+            }}
+            value={installer}
+          >
+            {installers.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {sshInputs(props, FROM_A_MACHINE)}
+      <p className="text-nav text-soft">
+        {`${installer === "" ? "Your machine" : installer} connects over ssh with its own keys and ssh agent, then runs devbox's installer there. No password is asked for, so the new machine must already let it in with a key.`}
+      </p>
+    </>
+  );
+};
+
 const WhereStep = ({
-  dispatch,
-  ids,
-  problems,
-  sheet,
-  tried,
+  installers,
   waiting,
-}: StepProps & { waiting: readonly string[] }) => {
+  ...props
+}: StepProps & {
+  installers: readonly string[];
+  waiting: readonly string[];
+}) => {
+  const { dispatch, ids, problems, sheet, tried } = props;
   const listId = useId();
   const shown = (value: string) => tried || value.trim() !== "";
 
@@ -199,25 +278,13 @@ const WhereStep = ({
           <p className="text-nav text-soft">
             Open a terminal on the machine and paste the command there.
           </p>
-        ) : (
+        ) : null}
+        {sheet.where === "machine" ? (
+          <MachineWay installers={installers} {...props} />
+        ) : null}
+        {sheet.where === "ssh" ? (
           <>
-            <div className="grid grid-cols-2 gap-3">
-              {SSH_FIELDS.map(({ field, label, placeholder, wide }) => (
-                <div className={wide ? "col-span-2" : ""} key={field}>
-                  <Input
-                    id={ids[field]}
-                    label={label}
-                    onChange={(value) => {
-                      dispatch({ type: "ssh", field, value });
-                    }}
-                    placeholder={placeholder}
-                    problem={problems[field]}
-                    shown={shown(sheet.ssh[field])}
-                    value={sheet.ssh[field]}
-                  />
-                </div>
-              ))}
-            </div>
+            {sshInputs(props, SSH_FIELDS)}
             <p className="text-nav text-soft">
               The command runs ssh from your computer. ssh asks for the password
               itself when the machine wants one, so this page never sees it. A
@@ -225,7 +292,7 @@ const WhereStep = ({
               VPN.
             </p>
           </>
-        )}
+        ) : null}
       </fieldset>
     </Step>
   );
@@ -266,15 +333,36 @@ const leadOf = (sheet: Sheet, run: Extract<Run, { kind: "ready" }>) => {
     : `${place} Its code works once, until ${untilTime(run.expiresAt)}.`;
 };
 
+const ProblemList = ({ run }: { run: Run }) =>
+  run.kind === "fix" ? (
+    <ul className="text-nav text-soft flex flex-col gap-1">
+      {Object.values(run.problems).map((problem) => (
+        <li key={problem}>{problem}</li>
+      ))}
+    </ul>
+  ) : null;
+
+const Failure = ({ sheet }: { sheet: Sheet }) => {
+  const failure = failureOf(sheet);
+
+  return failure === null ? null : (
+    <p aria-live="polite" className="text-nav text-ink" role="alert">
+      {failure}
+    </p>
+  );
+};
+
+const buttonOf = (sheet: Sheet, run: Run) => {
+  if (run.kind === "ready") {
+    return "Copy command";
+  }
+
+  return sheet.phase.kind === "minting" ? "Making…" : "Make a command";
+};
+
 const RunStep = ({ copyRef, enroll, run, sheet }: RunStepProps) => (
   <Step number="03" title="Run">
-    {run.kind === "fix" ? (
-      <ul className="text-nav text-soft flex flex-col gap-1">
-        {Object.values(run.problems).map((problem) => (
-          <li key={problem}>{problem}</li>
-        ))}
-      </ul>
-    ) : null}
+    <ProblemList run={run} />
     {run.kind === "ready" ? (
       <div>
         <p aria-live="polite" className="text-nav text-soft">
@@ -283,28 +371,62 @@ const RunStep = ({ copyRef, enroll, run, sheet }: RunStepProps) => (
         <Command copyRef={copyRef} selected={0} texts={[run.command]} />
       </div>
     ) : null}
-    {sheet.failure === null ? null : (
-      <p aria-live="polite" className="text-nav text-ink" role="alert">
-        {sheet.failure}
-      </p>
-    )}
+    <Failure sheet={sheet} />
     <div className="flex items-center justify-end gap-3">
       {enroll && run.kind !== "ready" ? (
         <p className="text-nav text-muted mr-auto">
           The command holds a code that works once, for ten minutes.
         </p>
       ) : null}
-      <button className={PRIMARY} disabled={sheet.minting} type="submit">
-        {run.kind === "ready" ? "Copy command" : null}
-        {run.kind !== "ready" && sheet.minting ? "Making…" : null}
-        {run.kind !== "ready" && !sheet.minting ? "Make a command" : null}
+      <button
+        className={PRIMARY}
+        disabled={sheet.phase.kind === "minting"}
+        type="submit"
+      >
+        {buttonOf(sheet, run)}
       </button>
     </div>
   </Step>
 );
 
+interface InstallStepProps {
+  dispatch: Dispatch<SheetEvent>;
+  run: Run;
+  sheet: Sheet;
+}
+
+const InstallStep = ({ dispatch, run, sheet }: InstallStepProps) => {
+  const { phase } = sheet;
+
+  return (
+    <Step number="03" title="Install">
+      {hasProgress(phase) ? (
+        <InstallProgress dispatch={dispatch} phase={phase} />
+      ) : (
+        <>
+          <ProblemList run={run} />
+          <Failure sheet={sheet} />
+          <div className="flex items-center justify-end gap-3">
+            <p className="text-nav text-muted mr-auto">
+              Its log shows here while it runs.
+            </p>
+            <button
+              className={PRIMARY}
+              disabled={phase.kind === "starting"}
+              type="submit"
+            >
+              {phase.kind === "starting" ? "Starting…" : "Install"}
+            </button>
+          </div>
+        </>
+      )}
+    </Step>
+  );
+};
+
 const FIELDS = [
   "name",
+  "installer",
   "user",
   "host",
   "port",
@@ -345,31 +467,41 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const base = useId();
   const copyRef = useRef<HTMLButtonElement>(null);
   const waiting = withoutSpoke(machines).map(({ name }) => name);
+  const installers = installersOf(machines);
 
   const [sheet, dispatch] = useReducer(
     sheetReducer,
-    waiting[0] ?? "",
-    startSheet
+    { installer: installers[0] ?? "", name: waiting[0] ?? "" },
+    ({ installer, name }) => startSheet(name, installer)
   );
 
   const [tried, setTried] = useState(false);
-  const run = runOf(sheet, hubKey, enroll);
+  const run = runOf(sheet, hubKey, enroll, installers);
   const problems = run.kind === "fix" ? run.problems : {};
+  const minted = mintedOf(sheet);
 
   useEffect(() => {
-    if (sheet.minted !== null) {
+    if (minted !== null) {
       copyRef.current?.scrollIntoView({ block: "nearest" });
     }
-  }, [sheet.minted]);
+  }, [minted]);
 
-  const expire = useCallback((code: string) => {
-    dispatch({ code, type: "expired" });
-  }, []);
+  useEffect(() => {
+    dispatch({ machines, type: "listed" });
+  }, [machines]);
+
+  const expire = useCallback(
+    (code: string) => {
+      dispatch({ code, type: "expired" });
+    },
+    [dispatch]
+  );
 
   const ids = {
     hub: `${base}-hub`,
     host: `${base}-host`,
     identity: `${base}-identity`,
+    installer: `${base}-installer`,
     jump: `${base}-jump`,
     name: `${base}-name`,
     port: `${base}-port`,
@@ -394,18 +526,51 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
     }
   };
 
+  const install = async (request: InstallRequest) => {
+    dispatch({ type: "starting" });
+
+    const started = await requestInstall(request);
+
+    if (started.ok) {
+      dispatch({
+        job: {
+          installer: request.installer,
+          name: request.name,
+          run: started.run,
+          target: `${request.user}@${request.host}`,
+        },
+        type: "started",
+        machines,
+      });
+
+      return;
+    }
+
+    dispatch({ message: started.message, type: "refused" });
+
+    if (started.signedOut) {
+      markSignedOut();
+    }
+  };
+
   const handleSubmit = () => {
+    if (!editable(sheet)) {
+      return;
+    }
+
     if (run.kind === "fix") {
       setTried(true);
       const first = FIELDS.find((field) => problems[field] !== undefined);
 
       if (first !== undefined) {
         document
-          .querySelector<HTMLInputElement>(`#${CSS.escape(ids[first])}`)
+          .querySelector<HTMLElement>(`#${CSS.escape(ids[first])}`)
           ?.focus();
       }
     } else if (run.kind === "ready") {
       copyRef.current?.click();
+    } else if (run.kind === "install") {
+      void install(run.request);
     } else {
       void mint();
     }
@@ -418,20 +583,27 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
         handleSubmit();
       }}
     >
-      <WhereStep
-        dispatch={dispatch}
-        ids={ids}
-        problems={problems}
-        sheet={sheet}
-        tried={tried}
-        waiting={waiting}
-      />
-      <WhatStep dispatch={dispatch} sheet={sheet} />
-      <RunStep copyRef={copyRef} enroll={enroll} run={run} sheet={sheet} />
-      {sheet.minted === null ? null : (
+      <fieldset className="min-w-0" disabled={!editable(sheet)}>
+        <WhereStep
+          dispatch={dispatch}
+          ids={ids}
+          installers={installers}
+          problems={problems}
+          sheet={sheet}
+          tried={tried}
+          waiting={waiting}
+        />
+        <WhatStep dispatch={dispatch} sheet={sheet} />
+      </fieldset>
+      {sheet.where === "machine" ? (
+        <InstallStep dispatch={dispatch} run={run} sheet={sheet} />
+      ) : (
+        <RunStep copyRef={copyRef} enroll={enroll} run={run} sheet={sheet} />
+      )}
+      {minted === null ? null : (
         <Expiry
-          code={sheet.minted.code}
-          expiresAt={sheet.minted.expiresAt}
+          code={minted.code}
+          expiresAt={minted.expiresAt}
           onExpired={expire}
         />
       )}

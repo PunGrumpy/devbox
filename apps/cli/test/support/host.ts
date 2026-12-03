@@ -177,6 +177,8 @@ export interface FakeMachine {
     readonly env: Readonly<Record<string, string>>;
     readonly log: string;
     readonly exit: string | undefined;
+    /** What it read as its input, from the file it was given, or undefined with none. */
+    readonly input: string | undefined;
   }[];
   host: Host["Service"];
   http: Http["Service"];
@@ -1327,12 +1329,16 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
           )
       ),
     processes: Effect.sync(() => [...machine.processes]),
-    spawnDetached: (argv, { env, log, exit }) =>
+    spawnDetached: (argv, { env, log, exit, stdin }) =>
       Effect.sync(() => {
         machine.calls.push(["<detached>", ...argv]);
         machine.nextPid += 1;
         const pid = machine.nextPid;
-        machine.detached.push({ pid, argv, env, log, exit });
+
+        const input =
+          stdin === undefined ? undefined : readFileSync(stdin, "utf-8");
+
+        machine.detached.push({ pid, argv, env, log, exit, input });
         machine.processes.push({
           pid,
           argv: exit === undefined ? argv : recordingExit(argv, exit),

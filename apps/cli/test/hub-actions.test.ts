@@ -7,9 +7,14 @@ import path from "node:path";
 import { Effect, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
+import { MAX_BODY_BYTES as WORKER_BODY_BYTES } from "../src/hub/api.ts";
 import { keyFile, tokenFile } from "../src/hub/secrets.ts";
+import { AGENT_IDS } from "../src/machine/agent-list.ts";
+import { APP_IDS } from "../src/machine/app-list.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { TOOL_IDS } from "../src/machine/tool-list.ts";
 import { fingerprint, handOut, verifyRequest } from "../src/spoke/signed.ts";
+import { MAX_BODY_BYTES as SPOKE_BODY_BYTES } from "../src/spoke/spoke.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import {
@@ -508,7 +513,7 @@ describe("devbox hub with spokes", () => {
 
     const alreadyRunning = {
       error:
-        "edge-10 is already running devbox up. Activity on its page shows how that run goes.",
+        "edge-10 is already running something this hub asked for. Activity on its page shows how that run goes.",
     };
 
     expect(await busy.json()).toEqual(alreadyRunning);
@@ -530,6 +535,172 @@ describe("devbox hub with spokes", () => {
     expect(await response.json()).toEqual({
       error: "edge-10 did not take the change.",
     });
+  });
+
+  const INSTALL = {
+    name: "edge-11",
+    user: "pun",
+    host: "edge-11.example.com",
+    port: 22,
+    jump: "ops@bastion.example.com",
+    agents: ["codex", "claude"],
+    apps: ["herdr"],
+    tools: [],
+  };
+
+  const RUN = "20261130T120030000Z-a1b2c3";
+
+  const installOn = async (name: string, body: string) =>
+    await fetch(`${base}/api/machines/${encodeURIComponent(name)}/install`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...owner },
+      body,
+    });
+
+  test("an install: 202 with the run, signed for the installing spoke with the target and the ids, and no join code", async () => {
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? { status: 202, body: JSON.stringify({ asked: true, run: RUN }) }
+        : undefined;
+
+    const response = await installOn("edge-8", JSON.stringify(INSTALL));
+    m.answerPost = constUndefined;
+
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ run: RUN });
+    const sent = readJson(Schema.Unknown, m.posts[before]?.body ?? "{}");
+
+    expect(sent).toMatchObject({
+      do: "install",
+      name: "edge-11",
+      user: "pun",
+      host: "edge-11.example.com",
+      port: "22",
+      jump: "ops@bastion.example.com",
+      agents: "codex,claude",
+      apps: "herdr",
+      tools: "none",
+    });
+    expect(sent).not.toHaveProperty("join");
+  });
+
+  test("an install whose host, user or jump carries a shell word or an ssh option: 400, and nothing is signed", async () => {
+    const before = m.posts.length;
+
+    const statuses = await Promise.all(
+      [
+        { host: "-oProxyCommand=sh" },
+        { host: "edge-11;id" },
+        { user: "-l" },
+        { user: "root;id" },
+        { jump: "-oProxyCommand=sh" },
+        { jump: "bastion.example.com:99999" },
+        { port: 70_000 },
+        { agents: ["vim"] },
+      ].map(
+        async (bad) =>
+          await statusOf(
+            installOn("edge-8", JSON.stringify({ ...INSTALL, ...bad }))
+          )
+      )
+    );
+
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400, 400]);
+    expect(m.posts).toHaveLength(before);
+  });
+
+  test("the longest install the page lets a person ask for is taken, not refused as too long", async () => {
+    const hop = `${"u".repeat(32)}@${"b".repeat(253)}:65535`;
+
+    const longest = {
+      name: "n".repeat(63),
+      user: "u".repeat(32),
+      host: "h".repeat(253),
+      port: 65_535,
+      jump: [hop, hop, hop, hop].join(","),
+      agents: AGENT_IDS,
+      apps: APP_IDS,
+      tools: TOOL_IDS,
+    };
+
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? { status: 202, body: JSON.stringify({ asked: true, run: RUN }) }
+        : undefined;
+
+    const response = await installOn("edge-8", JSON.stringify(longest));
+    m.answerPost = constUndefined;
+
+    expect(response.status).toBe(202);
+    expect(Buffer.byteLength(m.posts[before]?.body ?? "")).toBeLessThanOrEqual(
+      SPOKE_BODY_BYTES
+    );
+    expect(Buffer.byteLength(JSON.stringify(longest))).toBeLessThanOrEqual(
+      WORKER_BODY_BYTES
+    );
+  });
+
+  test("an install from a spoke too old to know it: 409 saying the machine needs a newer devbox", async () => {
+    m.answerPost = () => ({
+      status: 400,
+      body: JSON.stringify({ error: "this spoke does not do that" }),
+    });
+    const response = await installOn("edge-10", JSON.stringify(INSTALL));
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "edge-10 runs an older devbox. Update it, then try again.",
+    });
+  });
+
+  test("a log read: GET only, signed with the run and the byte, and the lines come back", async () => {
+    const chunk = {
+      from: 0,
+      next: 31,
+      lines: ["devbox: installing unzip"],
+      live: "downloading unzip 40%",
+      more: false,
+      status: "running",
+      endedAt: null,
+      code: null,
+    };
+
+    const before = m.posts.length;
+    m.answerPost = () => JSON.stringify(chunk);
+
+    const response = await fetch(
+      `${base}/api/machines/edge-8/log?run=${RUN}&from=0`,
+      { headers: owner }
+    );
+
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(chunk);
+    expect(JSON.parse(m.posts[before]?.body ?? "{}")).toMatchObject({
+      do: "log",
+      run: RUN,
+      from: "0",
+    });
+    expect(
+      await statusOf(
+        fetch(`${base}/api/machines/edge-8/log?run=${RUN}&from=0`, {
+          method: "POST",
+          headers: owner,
+        })
+      )
+    ).toBe(405);
+    expect(
+      await statusOf(
+        fetch(`${base}/api/machines/edge-8/log?run=../x&from=0`, {
+          headers: owner,
+        })
+      )
+    ).toBe(400);
+    expect(
+      await statusOf(fetch(`${base}/api/machines/edge-8/log?run=${RUN}&from=0`))
+    ).toBe(401);
   });
 
   test("machine paths take only POST, and every other path stays GET only", async () => {

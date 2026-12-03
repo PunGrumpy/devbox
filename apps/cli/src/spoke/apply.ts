@@ -28,7 +28,7 @@ const flagValue = (
   parse: (text: string) => Parsed
 ) => {
   if (text === undefined) {
-    return Result.fail<string>("an apply request needs agents, apps and tools");
+    return Result.fail<string>("the hub names agents, apps and tools");
   }
 
   return Result.flatMap(parse(text), (flag) =>

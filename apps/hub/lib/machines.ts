@@ -111,9 +111,21 @@ const installedSchema = z.object({
   tools: idsOf(TOOLS).nullable(),
 });
 
+const installingSchema = z.object({
+  agents: z.array(z.string()).catch([]),
+  apps: z.array(z.string()).catch([]),
+  host: z.string(),
+  jump: z.string().nullable().catch(null),
+  name: z.string(),
+  port: z.number().int(),
+  tools: z.array(z.string()).catch([]),
+  user: z.string(),
+});
+
 const runSchema = z.object({
   endedAt: z.string().nullable().catch(null),
   id: z.string(),
+  install: installingSchema.nullish().catch(null),
   startedAt: z.string(),
   status: z.string(),
   tail: z.array(z.string()).catch([]),
@@ -186,6 +198,12 @@ export type Link = z.infer<typeof linkSchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;
 
 export type BarState = MachineState | "unknown";
+
+/** The machine the hub knows by `name`. The hub tells names apart without their case, so this does too. */
+export const machineNamed = (machines: readonly Machine[], name: string) =>
+  machines.find(
+    (machine) => machine.name.toLowerCase() === name.toLowerCase()
+  ) ?? null;
 
 const SECOND = 1000;
 const MINUTE = 60;

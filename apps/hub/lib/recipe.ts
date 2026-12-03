@@ -211,7 +211,8 @@ export type Field =
   | "port"
   | "jump"
   | "identity"
-  | "hub";
+  | "hub"
+  | "installer";
 
 export type Problems = Partial<Record<Field, string>>;
 
@@ -231,6 +232,7 @@ const IDENTITY = /^(?:~\/|[A-Za-z0-9/._])[A-Za-z0-9/._+-]*$/u;
 const TOKEN = /^[A-Za-z0-9_-]+$/u;
 const ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/u;
 const MAX_PORT = 65_535;
+const MAX_HOPS = 4;
 
 const listed = (ids: readonly string[]) =>
   ids.length === 0 ? "none" : ids.join(",");
@@ -262,6 +264,21 @@ const sshCommand = (access: Extract<Access, { kind: "ssh" }>, remote: string) =>
     .filter((part) => part !== null)
     .join(" ");
 
+const isPort = (port: number) =>
+  Number.isInteger(port) && port >= 1 && port <= MAX_PORT;
+
+const hopFits = (hop: string) => {
+  const [, port] = hop.split(":");
+
+  return HOP.test(hop) && (port === undefined || isPort(Number(port)));
+};
+
+const hopsFit = (jump: string) => {
+  const hops = jump.split(",");
+
+  return hops.length <= MAX_HOPS && hops.every(hopFits);
+};
+
 const accessProblems = (access: Access) => {
   const problems: Problems = {};
 
@@ -278,19 +295,13 @@ const accessProblems = (access: Access) => {
     problems.host = "A host is a name or an address, such as edge-7.";
   }
 
-  if (
-    !Number.isInteger(access.port) ||
-    access.port < 1 ||
-    access.port > MAX_PORT
-  ) {
+  if (!isPort(access.port)) {
     problems.port = "A port is a number from 1 to 65535.";
   }
 
-  if (
-    access.jump !== null &&
-    !access.jump.split(",").every((hop) => HOP.test(hop))
-  ) {
-    problems.jump = "A jump host is [user@]host[:port], comma between hops.";
+  if (access.jump !== null && !hopsFit(access.jump)) {
+    problems.jump =
+      "A jump host is [user@]host[:port], comma between hops, four at most.";
   }
 
   if (access.identity !== null && !IDENTITY.test(access.identity)) {
