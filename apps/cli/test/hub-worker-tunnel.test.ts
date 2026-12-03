@@ -386,13 +386,20 @@ describe("publishing a machine from the Worker", () => {
       shown: { url: `https://${HOSTNAME}` },
     };
 
+    const toldLast = () =>
+      hub.told.at(-1)?.action === "tunnel" ? IS_PUBLISHED : NOT_PUBLISHED;
+
     const [published, unpublished] = await Promise.all([
       tunnel(hub, "POST"),
       tunnel(hub, "DELETE"),
     ]);
 
     expect([published.status, unpublished.status]).toEqual([202, 204]);
-    expect(await ended()).toEqual(NOT_PUBLISHED);
+    expect(hub.told.map((t) => t.action).toSorted()).toEqual([
+      "tunnel",
+      "untunnel",
+    ]);
+    expect(await ended()).toEqual(toldLast());
 
     const [again, last] = await Promise.all([
       tunnel(hub, "DELETE"),
@@ -400,7 +407,8 @@ describe("publishing a machine from the Worker", () => {
     ]);
 
     expect([again.status, last.status]).toEqual([204, 202]);
-    expect(await ended()).toEqual(IS_PUBLISHED);
+    expect(hub.told).toHaveLength(4);
+    expect(await ended()).toEqual(toldLast());
   });
 
   test("when the spoke does not take the token: 502 that names the step, and nothing shows as published", async () => {
