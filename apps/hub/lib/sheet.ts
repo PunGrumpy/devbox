@@ -4,8 +4,10 @@ import {
   failureReason,
   missedRead,
   outcomeOf,
+  reports,
 } from "@/lib/install";
 import type { InstallRequest, Job, Log, LogChunk } from "@/lib/install";
+import type { Machine } from "@/lib/machines";
 import {
   commandFor,
   SSH_PORT,
@@ -35,17 +37,35 @@ export interface Minted {
 }
 
 /**
+ * What the dialog has seen of a machine by the new machine's name reporting to this hub since the
+ * install began: one that already reported then and has not stopped (`old`), none (`none`), or one
+ * that started to report after a list showed none (`new`). Only a `new` report shows that this
+ * install's machine reports.
+ */
+export type Report = "old" | "none" | "new";
+
+/**
  * Where the dialog is. While the person edits, a command may have its code (`minted`). An install
  * starts, then runs while the page reads its log, then fails with a reason, or ends well and waits
- * for the new machine to report, which it then leads to.
+ * for a new report from the new machine, which it then leads to.
  */
 export type Phase =
   | { readonly kind: "editing"; readonly failure: string | null }
   | { readonly kind: "minting" }
   | { readonly kind: "minted"; readonly minted: Minted }
   | { readonly kind: "starting" }
-  | { readonly kind: "installing"; readonly job: Job; readonly log: Log }
-  | { readonly kind: "waiting"; readonly job: Job; readonly log: Log }
+  | {
+      readonly kind: "installing";
+      readonly job: Job;
+      readonly log: Log;
+      readonly report: Report;
+    }
+  | {
+      readonly kind: "waiting";
+      readonly job: Job;
+      readonly log: Log;
+      readonly report: Report;
+    }
   | { readonly kind: "joined"; readonly job: Job; readonly log: Log }
   | {
       readonly kind: "failed";
@@ -86,11 +106,15 @@ type MintEvent =
 /** How an install from one of your machines goes. */
 type InstallEvent =
   | { readonly type: "starting" }
-  | { readonly type: "started"; readonly job: Job }
+  | {
+      readonly type: "started";
+      readonly job: Job;
+      readonly machines: readonly Machine[];
+    }
   | { readonly type: "refused"; readonly message: string }
   | { readonly type: "logged"; readonly chunk: LogChunk }
   | { readonly type: "unread"; readonly message: string }
-  | { readonly type: "reported" }
+  | { readonly type: "listed"; readonly machines: readonly Machine[] }
   | { readonly type: "back" };
 
 export type SheetEvent = EditEvent | MintEvent | InstallEvent;
@@ -219,6 +243,36 @@ const minting = (sheet: Sheet, event: MintEvent) => {
   }
 };
 
+const reportOf = (
+  report: Report,
+  machines: readonly Machine[],
+  name: string
+) => {
+  if (!reports(machines, name)) {
+    return "none" satisfies Report;
+  }
+
+  return report === "old" ? report : ("new" satisfies Report);
+};
+
+const listed = (sheet: Sheet, machines: readonly Machine[]) => {
+  const { phase } = sheet;
+
+  if (phase.kind !== "installing" && phase.kind !== "waiting") {
+    return sheet;
+  }
+
+  const report = reportOf(phase.report, machines, phase.job.name);
+
+  if (phase.kind === "waiting" && report === "new") {
+    return withPhase(sheet, { job: phase.job, kind: "joined", log: phase.log });
+  }
+
+  return report === phase.report
+    ? sheet
+    : withPhase(sheet, { ...phase, report });
+};
+
 const logged = (
   sheet: Sheet,
   phase: Extract<Phase, { kind: "installing" }>,
@@ -238,7 +292,12 @@ const logged = (
     }
 
     case "ok": {
-      return withPhase(sheet, { job: phase.job, kind: "waiting", log });
+      return withPhase(
+        sheet,
+        phase.report === "new"
+          ? { job: phase.job, kind: "joined", log }
+          : { job: phase.job, kind: "waiting", report: phase.report, log }
+      );
     }
 
     case "failed": {
@@ -269,6 +328,7 @@ const installing = (sheet: Sheet, event: InstallEvent) => {
             job: event.job,
             kind: "installing",
             log: EMPTY_LOG,
+            report: reports(event.machines, event.job.name) ? "old" : "none",
           })
         : sheet;
     }
@@ -294,10 +354,8 @@ const installing = (sheet: Sheet, event: InstallEvent) => {
         : sheet;
     }
 
-    case "reported": {
-      return phase.kind === "waiting"
-        ? withPhase(sheet, { ...phase, kind: "joined" })
-        : sheet;
+    case "listed": {
+      return listed(sheet, event.machines);
     }
 
     case "back": {
@@ -345,7 +403,7 @@ export const sheetReducer: (sheet: Sheet, event: SheetEvent) => Sheet = (
     case "refused":
     case "logged":
     case "unread":
-    case "reported":
+    case "listed":
     case "back": {
       return installing(sheet, event);
     }

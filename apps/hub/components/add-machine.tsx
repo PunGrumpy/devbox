@@ -17,7 +17,7 @@ import { InstallProgress } from "@/components/install-log";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
-import { installersOf, reportedMachine, requestInstall } from "@/lib/install";
+import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import type { Field, Problems } from "@/lib/recipe";
@@ -479,11 +479,6 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const run = runOf(sheet, hubKey, enroll, installers);
   const problems = run.kind === "fix" ? run.problems : {};
   const minted = mintedOf(sheet);
-  const { phase } = sheet;
-
-  const reported =
-    phase.kind === "waiting" &&
-    reportedMachine(machines, phase.job.name) !== undefined;
 
   useEffect(() => {
     if (minted !== null) {
@@ -492,10 +487,8 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   }, [minted]);
 
   useEffect(() => {
-    if (reported) {
-      dispatch({ type: "reported" });
-    }
-  }, [reported]);
+    dispatch({ machines, type: "listed" });
+  }, [machines]);
 
   const expire = useCallback(
     (code: string) => {
@@ -547,6 +540,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
           target: `${request.user}@${request.host}`,
         },
         type: "started",
+        machines,
       });
 
       return;

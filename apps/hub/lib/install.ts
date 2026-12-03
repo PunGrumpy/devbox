@@ -151,11 +151,15 @@ export const installersOf = (machines: readonly Machine[]) =>
     .toSorted((a, b) => Number(b.here) - Number(a.here))
     .map(({ name }) => name);
 
-/** The new machine, once its own spoke reports to this hub. */
-export const reportedMachine = (machines: readonly Machine[], name: string) =>
-  machines.find(
+/**
+ * Whether a machine by `name` reports to this hub now: its spoke trusts this hub and it is not
+ * offline. Names match in any case, as tailnet names do.
+ */
+export const reports = (machines: readonly Machine[], name: string) =>
+  machines.some(
     (machine) =>
       machine.spoke === "trusted" &&
+      machine.state !== "offline" &&
       machine.name.toLowerCase() === name.toLowerCase()
   );
 

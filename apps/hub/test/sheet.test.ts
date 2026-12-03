@@ -296,7 +296,7 @@ const fromAMachine = (...events: SheetEvent[]) =>
 const runningAmong = (machines: readonly Machine[], ...events: SheetEvent[]) =>
   fromAMachine(
     { type: "starting" },
-    { job: JOB, machines, type: "started" },
+    { job: JOB, type: "started", machines },
     ...events
   );
 

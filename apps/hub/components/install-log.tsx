@@ -118,7 +118,9 @@ const headline = (phase: Progress) => {
     }
 
     case "waiting": {
-      return `devbox is on ${name}. Waiting for its spoke to report to this hub…`;
+      return phase.report === "old"
+        ? `devbox is on ${name}. A machine named ${name} reported to this hub all through the install, so this page cannot tell its next report from the last.`
+        : `devbox is on ${name}. Waiting for its spoke to report to this hub…`;
     }
 
     case "joined": {
@@ -145,6 +147,10 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
   const { name } = phase.job;
   const failed = phase.kind === "failed";
 
+  const leads =
+    phase.kind === "joined" ||
+    (phase.kind === "waiting" && phase.report === "old");
+
   return (
     <InView className="flex flex-col gap-3">
       <p
@@ -169,7 +175,7 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
           >
             {failed ? "Change and try again" : "Add another machine"}
           </button>
-          {phase.kind === "joined" ? (
+          {leads ? (
             <a
               className="press bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"
               href={hrefOf({ kind: "machine", tab: "overview", name })}
