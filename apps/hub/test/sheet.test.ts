@@ -520,6 +520,33 @@ describe("installing from one of your machines", () => {
     );
   });
 
+  test("an install starts from a sheet that made a code for the other way, or is still making one", () => {
+    for (const mint of [MINT, MINT.slice(0, 1)]) {
+      const sheet = play(startSheet("edge-7", "edge-1"), [
+        { type: "where", value: "paste" },
+        ...mint,
+        { type: "where", value: "machine" },
+        { field: "user", type: "ssh", value: "pun" },
+        { field: "host", type: "ssh", value: "edge-7.example.com" },
+      ]);
+
+      expect(runOf(sheet, KEY, true, ["edge-1"]).kind).toBe("install");
+
+      const starting = sheetReducer(sheet, { type: "starting" });
+
+      expect(starting.phase.kind).toBe("starting");
+      expect(
+        play(starting, [{ minted: MINTED, type: "minted" }]).phase.kind
+      ).toBe("starting");
+      expect(
+        play(starting, [{ job: JOB, machines: [], type: "started" }]).phase.kind
+      ).toBe("installing");
+      expect(
+        failureOf(play(starting, [{ message: "busy", type: "refused" }]))
+      ).toBe("busy");
+    }
+  });
+
   test("nothing on the sheet changes while an install starts or runs", () => {
     for (const sheet of [fromAMachine({ type: "starting" }), running()]) {
       for (const event of [

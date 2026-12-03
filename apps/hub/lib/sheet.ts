@@ -317,7 +317,7 @@ const installing = (sheet: Sheet, event: InstallEvent) => {
 
   switch (event.type) {
     case "starting": {
-      return phase.kind === "editing" && sheet.where === "machine"
+      return editable(sheet) && sheet.where === "machine"
         ? withPhase(sheet, { kind: "starting" })
         : sheet;
     }
