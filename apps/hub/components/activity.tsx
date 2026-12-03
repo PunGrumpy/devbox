@@ -2,6 +2,7 @@ import { useId, useSyncExternalStore } from "react";
 
 import { PageHead, PANEL, Segments } from "@/components/frame";
 import { RunMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import {
   exactTime,
@@ -232,12 +233,12 @@ const FleetRow = ({ machine, now, open, run }: FleetRowProps) => {
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <span className="min-w-0 wrap-anywhere">
           {runTitle(run)}{" "}
-          <a
+          <PageLink
             className="text-nav text-soft hover:text-ink ml-1 transition-[color] duration-150 ease-out"
             href={hrefOf({ kind: "machine", name: machine, tab: "activity" })}
           >
             {machine}
-          </a>
+          </PageLink>
         </span>
         <Status run={run} />
       </div>

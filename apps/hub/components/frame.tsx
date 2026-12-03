@@ -6,6 +6,7 @@ import { useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { SeverityMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { MetricPeek } from "@/components/popover";
 import { LEVEL_SEVERITY } from "@/lib/attention";
 import { isSettingUp } from "@/lib/drift";
@@ -132,14 +133,14 @@ export const Segments = ({
     className="bg-wash text-nav flex max-w-full flex-wrap gap-0.5 rounded-[0.9375rem] p-0.5"
   >
     {segments.map(({ count, current, href, key, label: text }) => (
-      <a
+      <PageLink
         aria-current={current ? "true" : undefined}
         className="text-soft hover:text-ink aria-[current=true]:bg-surface aria-[current=true]:text-ink press inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 whitespace-nowrap transition-[color] duration-150 ease-out aria-[current=true]:shadow-(--shadow-search) pointer-coarse:min-h-11"
         href={href}
         key={key}
       >
         {text} <span className="text-muted tabular-nums">{count}</span>
-      </a>
+      </PageLink>
     ))}
   </nav>
 );

@@ -2,6 +2,7 @@ import { Fragment } from "react";
 
 import { Badge, Dot } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import type { Item, Severity } from "@/lib/attention";
 import { hrefOf } from "@/lib/route";
@@ -47,7 +48,7 @@ export const MachineRows = ({ marks, now, rows }: MachineRowsProps) => (
           id={anchorOf(lines.name)}
           key={lines.name}
         >
-          <a
+          <PageLink
             aria-label={lines.label}
             className="hover:bg-hover active:bg-hover grid min-h-16 grid-cols-[0.4375rem_minmax(0,1fr)_0.5rem] items-center gap-x-3 gap-y-0.5 px-3.5 py-2 transition-[background-color] duration-100 focus-visible:-outline-offset-2"
             href={hrefOf({
@@ -72,7 +73,7 @@ export const MachineRows = ({ marks, now, rows }: MachineRowsProps) => (
             <Clipped className="text-nav text-muted col-start-2 col-end-4 leading-normal tabular-nums">
               <Facts facts={lines.facts} />
             </Clipped>
-          </a>
+          </PageLink>
         </li>
       );
     })}

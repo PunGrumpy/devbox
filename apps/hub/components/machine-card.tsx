@@ -15,6 +15,7 @@ import { Badge } from "@/components/frame";
 import { KindIcon } from "@/components/icons";
 import { Latency } from "@/components/latency";
 import type { LatencyProps } from "@/components/latency";
+import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped } from "@/components/popover";
 import { Strip } from "@/components/strip";
 import { Meters } from "@/components/vitals";
@@ -195,7 +196,7 @@ export const MachineDetail = ({
       <div className="edge squircle rounded-card @container mt-4 p-4">
         <MachineHead controls={controls} machine={machine}>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <a
+            <PageLink
               className="hover:text-soft max-w-full min-w-0 transition-[color] duration-100"
               href={hrefOf({
                 kind: "machine",
@@ -204,7 +205,7 @@ export const MachineDetail = ({
               })}
             >
               <Clipped>{machine.name}</Clipped>
-            </a>
+            </PageLink>
             {machine.here ? <Badge>this machine</Badge> : null}
             <MissingBadge machine={machine} />
             <AppChips className="flex-wrap" machine={machine} />

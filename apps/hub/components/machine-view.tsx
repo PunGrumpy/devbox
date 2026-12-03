@@ -27,6 +27,7 @@ import {
 } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { SetupSection, useApply } from "@/components/setup";
@@ -418,7 +419,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
       role="tablist"
     >
       {MACHINE_TABS.map((key) => (
-        <a
+        <PageLink
           aria-controls={ids[key].panel}
           aria-selected={key === tab}
           className="text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 items-center gap-1.5 rounded-none pt-2 pb-2.5 text-sm whitespace-nowrap transition-[color] duration-100"
@@ -432,7 +433,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
         >
           {TAB_LABEL[key]}
           <TabMark machine={machine} setup={setup} tab={key} />
-        </a>
+        </PageLink>
       ))}
       <span
         aria-hidden="true"

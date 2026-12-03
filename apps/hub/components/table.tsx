@@ -8,6 +8,7 @@ import { MissingBadge } from "@/components/drift";
 import { Badge, StateText } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped, MetricPeek } from "@/components/popover";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
@@ -244,7 +245,7 @@ export const MachineTable = ({
                       key={key}
                       scope="row"
                     >
-                      <a
+                      <PageLink
                         aria-label={machineLabel(machine, mark ?? null)}
                         data-row
                         className="text-ink inline-flex items-center gap-2 text-left outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
@@ -264,7 +265,7 @@ export const MachineTable = ({
                         ) : null}
                         <Clipped className="max-w-36">{machine.name}</Clipped>
                         {machine.here ? <Badge>this machine</Badge> : null}
-                      </a>
+                      </PageLink>
                       <MissingBadge machine={machine} {...own} />
                     </th>
                   ) : (
