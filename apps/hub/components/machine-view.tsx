@@ -34,6 +34,7 @@ import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
 import type { latencyBands } from "@/lib/latency";
 import {
+  latencyTile,
   linkSentence,
   NO_HISTORY,
   osLabel,
@@ -578,7 +579,7 @@ export const MachineView = ({
   const idBase = useId();
   const setup = useApply(machine);
   const ids = idsOf(idBase);
-  const p50 = latency.percentiles?.p50 ?? null;
+  const tile = latencyTile(machine, latency.percentiles?.p50 ?? null);
 
   return (
     <>
@@ -607,10 +608,7 @@ export const MachineView = ({
         </p>
         <Tiles
           tiles={[
-            {
-              label: "Latency, p50",
-              value: p50 === null ? UNKNOWN : `${p50} ms`,
-            },
+            { label: tile.label, value: tile.value ?? UNKNOWN },
             ...vitalTiles(machine.vitals),
           ]}
         />

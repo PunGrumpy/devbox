@@ -291,13 +291,22 @@ export const STATE_LABEL = {
 export const isOnline = (state: BarState) =>
   state === "t3" || state === "online";
 
+const answerMs = ({ state, t3 }: Machine) => {
+  const ms = state === "t3" ? (t3?.latencyMs ?? null) : null;
+
+  return ms === null ? null : Math.round(ms);
+};
+
 export const t3Sentence = (machine: Machine, now: number) => {
   const { state, t3, tailscale } = machine;
+  const answered = answerMs(machine);
 
-  if (state === "t3" && t3 !== null && t3.latencyMs !== null) {
-    const version = t3.version === null ? "" : ` ${t3.version}`;
+  if (answered !== null) {
+    const named = ["T3 Code", t3?.version ?? null].filter(
+      (part) => part !== null
+    );
 
-    return `T3 Code${version} answered in ${Math.round(t3.latencyMs)} ms`;
+    return `${named.join(" ")} answered in ${answered} ms`;
   }
 
   if (state === "t3") {
@@ -315,6 +324,23 @@ export const t3Sentence = (machine: Machine, now: number) => {
   return lastSeen === null
     ? "Not answering"
     : `Last seen ${ago(lastSeen, now)}`;
+};
+
+/**
+ * The latency tile on a machine's page: T3 Code's p50 over the last day once the hub has enough
+ * answers, else the answer time of the hub's latest check, labelled as such, else no value.
+ */
+export const latencyTile = (machine: Machine, p50: number | null) => {
+  const latest = answerMs(machine);
+
+  if (p50 === null && latest !== null) {
+    return { label: "Latency, latest", value: `${latest} ms` };
+  }
+
+  return {
+    label: "Latency, p50",
+    value: p50 === null ? null : `${p50} ms`,
+  };
 };
 
 /** How long ago an offline machine was last seen on the tailnet, such as `10h ago`, or null. */

@@ -143,6 +143,15 @@ const elementsOf = (html: string, selector: string) => {
   return found;
 };
 
+const tiles = (html: string) => {
+  const terms = elementsOf(html, "dt").map(({ text }) => text);
+
+  return elementsOf(html, "dd").map(({ text }, index) => [
+    terms[index] ?? "",
+    text,
+  ]);
+};
+
 const attributesOf = (html: string, role: string) =>
   elementsOf(html, `[role="${role}"]`).map(({ attributes }) => attributes);
 
@@ -461,8 +470,8 @@ describe("a machine's Overview", () => {
     const at = (part: string) => text.indexOf(part);
 
     expect(at("Needs attention")).toBeGreaterThan(-1);
-    expect(at("Needs attention")).toBeLessThan(at("Latency, p50"));
-    expect(at("Latency, p50")).toBeLessThan(at("Latency to T3 Code"));
+    expect(at("Needs attention")).toBeLessThan(at("Latency, latest"));
+    expect(at("Latency, latest")).toBeLessThan(at("Latency to T3 Code"));
     expect(at("Latency to T3 Code")).toBeLessThan(at("Apps"));
     expect(text).toContain("T3 Code 0.9.4 answered in 40 ms");
   });
@@ -474,6 +483,20 @@ describe("a machine's Overview", () => {
     expect(text).toContain("p50No history yet.");
     expect(text).not.toContain("No answer from T3 Code");
     expect(text).toContain("T3 Code 0.9.4 answered in 40 ms");
+  });
+
+  test("before the hub has a day of answers, shows T3 Code's latest answer time as the latest, as Apps does", () => {
+    const html = view(machine());
+
+    expect(tiles(html)).toContainEqual(["Latency, latest", "40 ms"]);
+    expect(tiles(html).map(([label]) => label)).not.toContain("Latency, p50");
+    expect(textOf(html)).toContain("T3 Code 0.9.4 answered in 40 ms");
+  });
+
+  test("shows no latency for a machine whose T3 Code has no answer time", () => {
+    const html = view(machine({ state: "online", t3: null }));
+
+    expect(tiles(html)).toContainEqual(["Latency, p50", "–"]);
   });
 
   test("with samples and no answer in them, draws the state and says T3 Code gave no answer", () => {
