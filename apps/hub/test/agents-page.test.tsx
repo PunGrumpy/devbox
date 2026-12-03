@@ -33,7 +33,6 @@ const program = (app: string, status: Program["status"]) =>
 const rex = (sessions: Rex["sessions"]) =>
   ({
     sessions,
-    address: "https://edge-7-rex.tail1234.ts.net",
     dnsName: "edge-7-rex.tail1234.ts.net",
     startedAt: "2026-12-02T08:00:00Z",
     version: "0.1.0",

@@ -131,7 +131,6 @@ describe("driftOf", () => {
       { agents: [], tools: [] },
       {
         rex: {
-          address: null,
           dnsName: null,
           sessions: [],
           startedAt: "2026-12-02T01:00:00Z",

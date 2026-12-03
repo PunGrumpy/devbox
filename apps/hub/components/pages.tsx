@@ -23,7 +23,7 @@ import type { Series } from "@/lib/chart";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { latencyBands } from "@/lib/latency";
 import type { Machine, MachineState } from "@/lib/machines";
-import { STATE_LABEL, STATES } from "@/lib/machines";
+import { NO_HISTORY, sampled, STATE_LABEL, STATES } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { subscribe } from "@/lib/store";
@@ -76,12 +76,22 @@ const bandsOf = (bands: ReturnType<typeof latencyBands>) =>
 const highest = (values: Series) =>
   Math.max(0, ...values.filter((value) => value !== null));
 
+/** What a chart's panel shows in place of the chart. */
+export const ChartNote = ({ children }: { children: string }) => (
+  <p className="text-nav text-muted grid h-42 place-items-center px-4 text-center">
+    {children}
+  </p>
+);
+
 export const LatencyPanel = ({
   bands,
   label,
+  note,
   readouts,
 }: {
   bands: ReturnType<typeof latencyBands>;
+  /** What the panel says when it has no line, from `latencyNote`. */
+  note: string;
   /** What a screen reader calls the chart, naming whose latency it is. */
   label: string;
   readouts: readonly Readout[];
@@ -95,9 +105,7 @@ export const LatencyPanel = ({
       title="Latency to T3 Code"
     >
       {max === 0 ? (
-        <p className="text-nav text-muted grid h-42 place-items-center">
-          No answer from T3 Code in the last 24 hours.
-        </p>
+        <ChartNote>{note}</ChartNote>
       ) : (
         <LineChart bands={lines} label={label} max={max} readouts={readouts} />
       )}
@@ -112,8 +120,14 @@ export const Uptime = ({ uptime }: { uptime: number | null }) =>
 
 const COUNTED = {
   offline: "offline",
-  online: "online",
+  online: "T3 Code not ready",
   t3: "T3 Code ready",
+} satisfies Record<MachineState, string>;
+
+const NONE_IN = {
+  offline: "No machine is offline right now.",
+  online: "No machine is online with T3 Code not ready right now.",
+  t3: "No machine has T3 Code ready right now.",
 } satisfies Record<MachineState, string>;
 
 const STRONG = "text-ink font-normal tabular-nums";
@@ -165,7 +179,12 @@ const FleetStrip = ({ counts, p50, total, uptime }: FleetStripProps) => (
 interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   bands: ReturnType<typeof latencyBands>;
   /** What each half hour's popover says on the latency chart, then on the Machines online one. */
-  charts: { latency: readonly Readout[]; online: readonly Readout[] };
+  charts: {
+    latency: readonly Readout[];
+    /** What the latency chart says when it has no line. */
+    latencyNote: string;
+    online: readonly Readout[];
+  };
   counts: Record<MachineState, number>;
   items: readonly Item[];
   machines: readonly Machine[];
@@ -175,6 +194,14 @@ interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   tailscale: boolean;
   uptime: number | null;
 }
+
+const onlineNote = (total: number, online: Series) => {
+  if (total === 0) {
+    return "The hub knows no machines.";
+  }
+
+  return sampled(online) ? null : NO_HISTORY;
+};
 
 /**
  * The fleet at a glance: what needs the person first, then the fleet in one line, every machine,
@@ -194,6 +221,7 @@ export const Overview = ({
   ...panel
 }: OverviewProps) => {
   const total = panel.rows.length;
+  const note = onlineNote(total, online);
 
   return (
     <>
@@ -239,22 +267,21 @@ export const Overview = ({
       </h2>
       <div className="side:grid-cols-2 grid gap-4">
         <Panel aside={<Uptime uptime={uptime} />} title="Machines online">
-          {total === 0 ? (
-            <p className="text-nav text-muted grid h-42 place-items-center">
-              The hub knows no machines.
-            </p>
-          ) : (
+          {note === null ? (
             <StepChart
               label="Machines online over the last 24 hours"
               max={total}
               readouts={charts.online}
               values={online}
             />
+          ) : (
+            <ChartNote>{note}</ChartNote>
           )}
         </Panel>
         <LatencyPanel
           bands={bands}
           label="Latency to T3 Code across the fleet, p50, p95 and p99, over the last 24 hours"
+          note={charts.latencyNote}
           readouts={charts.latency}
         />
       </div>
@@ -288,11 +315,7 @@ export const MachineList = ({
       {...panel}
       empty={
         <>
-          <p>
-            {state === null
-              ? "No machines yet."
-              : `No machine is ${STATE_LABEL[state].toLowerCase()} right now.`}
-          </p>
+          <p>{state === null ? "No machines yet." : NONE_IN[state]}</p>
           {state === null ? null : (
             <a className={PILL} href={ALL_MACHINES}>
               See all machines
@@ -328,6 +351,21 @@ export const MachineList = ({
       }
       title={state === null ? "All machines" : `${STATE_LABEL[state]} machines`}
     />
+  </>
+);
+
+/** What an address that names no machine the hub knows shows, with the way back to the list. */
+export const NoSuchMachine = ({ name }: { name: string }) => (
+  <>
+    <PageHead title="No such machine" />
+    <section className={`${PANEL} flex flex-col items-start gap-3 p-4`}>
+      <p className="text-nav text-soft max-w-(--measure)">
+        {`The hub knows no machine named ${name}.`}
+      </p>
+      <a className={PILL} href={ALL_MACHINES}>
+        See all machines
+      </a>
+    </section>
   </>
 );
 

@@ -27,15 +27,18 @@ import {
 } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
-import { LatencyPanel, Uptime } from "@/components/pages";
+import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
 import { SetupSection, useApply } from "@/components/setup";
 import { newestRun, whyNoRuns } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
 import type { latencyBands } from "@/lib/latency";
 import {
+  latencyTile,
   linkSentence,
+  NO_HISTORY,
   osLabel,
+  sampled,
   t3Sentence,
   vitalsMeters,
 } from "@/lib/machines";
@@ -545,6 +548,8 @@ export const MachineTop = ({
 interface MachineViewProps extends MachineDetailProps {
   bands: ReturnType<typeof latencyBands>;
   items: readonly Item[];
+  /** What the latency chart says when it has no line. */
+  latencyNote: string;
   tab: MachineTab;
   uptime: number | null;
 }
@@ -563,6 +568,7 @@ export const MachineView = ({
   hubKey = null,
   items,
   latency,
+  latencyNote,
   latest = null,
   machine,
   now,
@@ -573,7 +579,7 @@ export const MachineView = ({
   const idBase = useId();
   const setup = useApply(machine);
   const ids = idsOf(idBase);
-  const p50 = latency.percentiles?.p50 ?? null;
+  const tile = latencyTile(machine, latency.percentiles?.p50 ?? null);
 
   return (
     <>
@@ -602,24 +608,26 @@ export const MachineView = ({
         </p>
         <Tiles
           tiles={[
-            {
-              label: "Latency, p50",
-              value: p50 === null ? UNKNOWN : `${p50} ms`,
-            },
+            { label: tile.label, value: tile.value ?? UNKNOWN },
             ...vitalTiles(machine.vitals),
           ]}
         />
         <div className="side:grid-cols-2 grid gap-4">
           <Panel aside={<Uptime uptime={uptime} />} title="State">
-            <StripChart
-              bars={bars}
-              label={`State of ${machine.name} over the last 24 hours`}
-              readouts={barReadouts}
-            />
+            {sampled(bars) ? (
+              <StripChart
+                bars={bars}
+                label={`State of ${machine.name} over the last 24 hours`}
+                readouts={barReadouts}
+              />
+            ) : (
+              <ChartNote>{NO_HISTORY}</ChartNote>
+            )}
           </Panel>
           <LatencyPanel
             bands={bands}
             label={`Latency to T3 Code on ${machine.name}, p50, p95 and p99, over the last 24 hours`}
+            note={latencyNote}
             readouts={latency.readouts}
           />
         </div>

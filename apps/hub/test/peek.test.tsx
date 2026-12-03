@@ -10,7 +10,7 @@ import {
   latencyBuckets,
   latencyPercentiles,
 } from "@/lib/latency";
-import { bars } from "@/lib/machines";
+import { bars, latencyNote } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { latencyReadouts, readoutText, stateReadouts } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
@@ -240,6 +240,7 @@ const page = () => {
       day=""
       items={[]}
       latency={latencyOf(first.name)}
+      latencyNote={latencyNote(snapshot.history, [first.name])}
       machine={first}
       now={NOW}
       tab="overview"

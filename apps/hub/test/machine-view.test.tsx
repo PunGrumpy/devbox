@@ -6,6 +6,7 @@ import { FleetActivity } from "@/components/activity";
 import { MachineTop, MachineView } from "@/components/machine-view";
 import { attention } from "@/lib/attention";
 import { latencyBands } from "@/lib/latency";
+import { bars, latencyNote } from "@/lib/machines";
 import type { Cloudflare, Machine, Run, Snapshot } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import type { MachineTab } from "@/lib/route";
@@ -63,7 +64,7 @@ const run = (over: Partial<Run> = {}) =>
     ...over,
   }) satisfies Run;
 
-const snapshot = (m: Machine) =>
+const snapshot = (m: Machine, states = "") =>
   ({
     cloudflare: null,
     enroll: false,
@@ -72,7 +73,7 @@ const snapshot = (m: Machine) =>
       latency: {},
       sampleSeconds: 60,
       startedAt: "2026-12-01T10:00:00Z",
-      states: {},
+      states: states === "" ? {} : { [m.name]: states },
     },
     key: "hub-key-1",
     latest: { t3: LATEST },
@@ -83,22 +84,26 @@ const snapshot = (m: Machine) =>
 const view = (
   m: Machine,
   tab: MachineTab = "overview",
-  cloudflare: Cloudflare | null = null
-) =>
-  renderToStaticMarkup(
+  cloudflare: Cloudflare | null = null,
+  states = ""
+) => {
+  const shot = snapshot(m, states);
+
+  return renderToStaticMarkup(
     <MachineView
       bands={latencyBands([], 60)}
       barReadouts={[]}
-      bars={[]}
+      bars={bars(states, 60)}
       cloudflare={cloudflare}
       day=""
       hubKey="hub-key-1"
-      items={attention(snapshot(m), NOW)}
+      items={attention(shot, NOW)}
       latency={{
         buckets: [],
         percentiles: null,
         readouts: [],
       }}
+      latencyNote={latencyNote(shot.history, [m.name])}
       latest={LATEST}
       machine={m}
       now={NOW}
@@ -106,6 +111,7 @@ const view = (
       uptime={null}
     />
   );
+};
 
 const textOf = (html: string) =>
   html
@@ -135,6 +141,15 @@ const elementsOf = (html: string, selector: string) => {
     .transform(html);
 
   return found;
+};
+
+const tiles = (html: string) => {
+  const terms = elementsOf(html, "dt").map(({ text }) => text);
+
+  return elementsOf(html, "dd").map(({ text }, index) => [
+    terms[index] ?? "",
+    text,
+  ]);
 };
 
 const attributesOf = (html: string, role: string) =>
@@ -215,7 +230,7 @@ describe("a machine's header", () => {
   test("names the machine and says what state it is really in", () => {
     const cases = [
       [machine(), "T3 Code ready"],
-      [machine({ state: "online", t3: null }), "Online"],
+      [machine({ state: "online", t3: null }), "T3 Code not ready"],
       [
         machine({
           state: "offline",
@@ -455,10 +470,91 @@ describe("a machine's Overview", () => {
     const at = (part: string) => text.indexOf(part);
 
     expect(at("Needs attention")).toBeGreaterThan(-1);
-    expect(at("Needs attention")).toBeLessThan(at("Latency, p50"));
-    expect(at("Latency, p50")).toBeLessThan(at("Latency to T3 Code"));
+    expect(at("Needs attention")).toBeLessThan(at("Latency, latest"));
+    expect(at("Latency, latest")).toBeLessThan(at("Latency to T3 Code"));
     expect(at("Latency to T3 Code")).toBeLessThan(at("Apps"));
     expect(text).toContain("T3 Code 0.9.4 answered in 40 ms");
+  });
+
+  test("before the hub has a sample, says so in both charts, which agree with T3 Code's answer below them", () => {
+    const text = textOf(view(machine()));
+
+    expect(text).toContain("StateNo history yet.");
+    expect(text).toContain("p50No history yet.");
+    expect(text).not.toContain("No answer from T3 Code");
+    expect(text).toContain("T3 Code 0.9.4 answered in 40 ms");
+  });
+
+  test("before the hub has a day of answers, shows T3 Code's latest answer time as the latest, as Apps does", () => {
+    const html = view(machine());
+
+    expect(tiles(html)).toContainEqual(["Latency, latest", "40 ms"]);
+    expect(tiles(html).map(([label]) => label)).not.toContain("Latency, p50");
+    expect(textOf(html)).toContain("T3 Code 0.9.4 answered in 40 ms");
+  });
+
+  test("shows no latency for a machine whose T3 Code has no answer time", () => {
+    const html = view(machine({ state: "online", t3: null }));
+
+    expect(tiles(html)).toContainEqual(["Latency, p50", "–"]);
+  });
+
+  test("with samples and no answer in them, draws the state and says T3 Code gave no answer", () => {
+    const text = textOf(
+      view(machine({ state: "online", t3: null }), "overview", null, "1")
+    );
+
+    expect(text).not.toContain("No history yet");
+    expect(text).toContain("No answer from T3 Code in the last 24 hours.");
+  });
+
+  test("with T3 Code answering only through its link, says the hub does not time it, as Apps says it answers", () => {
+    const linked = machine({
+      t3: {
+        environmentId: "env-1",
+        label: "T3 Code",
+        latencyMs: null,
+        link: {
+          access: "full-access",
+          expiresAt: "2026-12-09T10:00:00Z",
+          status: "reachable",
+          urls: [],
+        },
+        url: null,
+        version: null,
+      },
+    });
+
+    const text = textOf(view(linked, "overview", null, "2".repeat(30)));
+
+    expect(text).toContain("T3 Code answers through its link");
+    expect(text).toContain(
+      "T3 Code answered only through a link in the last 24 hours. The hub does not time an answer that comes through a link."
+    );
+    expect(text).not.toContain("No answer from T3 Code");
+  });
+
+  test("lists Rex with its sessions and no link to the address a spoke sends, which serves no page", () => {
+    const sent = {
+      address: "https://edge-7-rex.tail1234.ts.net",
+      dnsName: "edge-7-rex.tail1234.ts.net",
+      sessions: [{ id: "s1", label: "api", programs: [] }],
+      startedAt: "2026-12-02T09:00:00Z",
+      version: "0.1.0",
+    };
+
+    const html = view(
+      machine({
+        apps: [{ id: "rex", running: true, version: "0.1.0" }],
+        rex: sent,
+      })
+    );
+
+    expect(textOf(html)).toContain("Rex0.1.0Running, 1 session");
+    expect(textOf(html)).not.toContain("Open Rex");
+    expect(
+      elementsOf(html, "a").map(({ attributes }) => attributes.get("href"))
+    ).not.toContain("https://edge-7-rex.tail1234.ts.net");
   });
 
   test("has no Needs attention when nothing needs you", () => {

@@ -22,7 +22,6 @@ const base: Machine = {
 
 const rex = (over: Partial<Rex> = {}) => {
   const value: Rex = {
-    address: "https://edge-7-rex.tail1234.ts.net",
     dnsName: "edge-7-rex.tail1234.ts.net",
     sessions: [],
     startedAt: "2026-12-02T01:00:00Z",
@@ -73,7 +72,7 @@ describe("appsOf", () => {
     });
   });
 
-  test("Rex says its sessions and links to its address", () => {
+  test("Rex says its sessions and its version", () => {
     const [app] = appsOf({
       ...base,
       rex: rex({
@@ -88,19 +87,8 @@ describe("appsOf", () => {
       detail: "2 sessions",
       id: "rex",
       state: "running",
-      url: "https://edge-7-rex.tail1234.ts.net",
       version: "0.9.2",
     });
-  });
-
-  test("only an https address becomes a link", () => {
-    expect(
-      appsOf({
-        ...base,
-        rex: rex({ address: "http://edge-7-rex.example.com" }),
-      })[0]?.url
-    ).toBeNull();
-    expect(appsOf({ ...base, rex: rex({ address: null }) })[0]?.url).toBeNull();
   });
 
   test("names each program that waits for you or failed, by its agent's name or its file name", () => {

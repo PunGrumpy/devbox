@@ -3,10 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Crumb } from "@/components/hub";
-import { MachineList } from "@/components/pages";
+import { MachineList, NoSuchMachine } from "@/components/pages";
 import { Nav } from "@/components/sidebar";
 import { countStates } from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
+import { parseRoute } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
@@ -169,7 +170,7 @@ describe("the Machines page", () => {
     expect(filters(list(null))).toEqual([
       ["All 4", "#/machines", "true"],
       ["T3 Code ready 2", "#/machines?state=t3", null],
-      ["Online 1", "#/machines?state=online", null],
+      ["T3 Code not ready 1", "#/machines?state=online", null],
       ["Offline 1", "#/machines?state=offline", null],
     ]);
   });
@@ -184,6 +185,33 @@ describe("the Machines page", () => {
     expect(textOf(html)).not.toContain("edge-7");
   });
 
+  test("a filter with no machine in it says so in the filter's own words", () => {
+    const html = renderToStaticMarkup(
+      <MachineList
+        cloudflare={null}
+        counts={countStates([])}
+        days={new Map()}
+        hubKey={null}
+        latest={null}
+        marks={new Map()}
+        now={NOW}
+        onRefresh={async () => {
+          await Promise.resolve();
+        }}
+        onSort={() => {
+          throw new Error("nothing sorts in this test");
+        }}
+        rows={[]}
+        sort={DEFAULT_SORT}
+        state="online"
+      />
+    );
+
+    expect(textOf(html)).toContain(
+      "No machine is online with T3 Code not ready right now."
+    );
+  });
+
   test("keeps its title whatever it filters", () => {
     expect(elementsOf(list("t3"), "h1").map(({ text }) => text)).toEqual([
       "Machines",
@@ -193,6 +221,18 @@ describe("the Machines page", () => {
   test("names its list for assistive tech by what it shows, without showing a second title", () => {
     expect(named(list(null))).toEqual([["All machines", "sr-only"]]);
     expect(named(list("offline"))).toEqual([["Offline machines", "sr-only"]]);
+  });
+});
+
+describe("an address that names no machine", () => {
+  test("says the hub knows no machine by that name, and links back to every machine", () => {
+    const html = renderToStaticMarkup(<NoSuchMachine name="ghost" />);
+
+    expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual([
+      "No such machine",
+    ]);
+    expect(textOf(html)).toContain("The hub knows no machine named ghost.");
+    expect(links(html)).toEqual(["#/machines"]);
   });
 });
 
@@ -212,6 +252,13 @@ describe("the crumb in the top bar", () => {
 
     expect(textOf(html)).toBe("Machines / Offline");
     expect(links(html)).toEqual(["#/machines"]);
+  });
+
+  test("names the list of machines online without T3 Code by the address it has always had", () => {
+    const route = parseRoute("#/machines?state=online");
+
+    expect(route).toEqual({ kind: "machines", state: "online" });
+    expect(textOf(crumb(route))).toBe("Machines / T3 Code not ready");
   });
 
   test("names a machine after Machines, the same way", () => {

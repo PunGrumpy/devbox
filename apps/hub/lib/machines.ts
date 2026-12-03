@@ -64,7 +64,6 @@ const programSchema = z.object({
 });
 
 const rexSchema = z.object({
-  address: z.string().nullable().catch(null),
   dnsName: z.string().nullable().catch(null),
   sessions: z
     .array(
@@ -241,6 +240,11 @@ const worstState = (samples: string) => {
   return samples.includes(SAMPLE.t3) ? "t3" : "unknown";
 };
 
+/**
+ * A machine's state in each half hour of the last day, as its strip shows it: the worst state it
+ * was in, so a half hour with one offline sample is offline. The fleet's Machines online chart
+ * counts by these too.
+ */
 export const bars = (
   states: string,
   sampleSeconds: number,
@@ -269,19 +273,40 @@ export const countStates = (machines: readonly Machine[]) => {
   return counts;
 };
 
+/**
+ * What the page calls each state. The middle one is not called online, since a machine where T3
+ * Code is ready is online too: see `isOnline`. Nor does it say the machine has no T3 Code, since
+ * one with T3 Code linked but not answering is in it too.
+ */
 export const STATE_LABEL = {
   offline: "Offline",
-  online: "Online",
+  online: "T3 Code not ready",
   t3: "T3 Code ready",
 } satisfies Record<MachineState, string>;
 
+/**
+ * The page's one meaning of online: the hub reaches the machine, with T3 Code ready or without.
+ * Only an offline machine, or a moment the hub has no sample of, is not online.
+ */
+export const isOnline = (state: BarState) =>
+  state === "t3" || state === "online";
+
+const answerMs = ({ state, t3 }: Machine) => {
+  const ms = state === "t3" ? (t3?.latencyMs ?? null) : null;
+
+  return ms === null ? null : Math.round(ms);
+};
+
 export const t3Sentence = (machine: Machine, now: number) => {
   const { state, t3, tailscale } = machine;
+  const answered = answerMs(machine);
 
-  if (state === "t3" && t3 !== null && t3.latencyMs !== null) {
-    const version = t3.version === null ? "" : ` ${t3.version}`;
+  if (answered !== null) {
+    const named = ["T3 Code", t3?.version ?? null].filter(
+      (part) => part !== null
+    );
 
-    return `T3 Code${version} answered in ${Math.round(t3.latencyMs)} ms`;
+    return `${named.join(" ")} answered in ${answered} ms`;
   }
 
   if (state === "t3") {
@@ -289,7 +314,9 @@ export const t3Sentence = (machine: Machine, now: number) => {
   }
 
   if (state === "online") {
-    return "On the tailnet, with no T3 Code found";
+    return t3 === null
+      ? "On the tailnet, with no T3 Code found"
+      : "T3 Code is not answering";
   }
 
   const lastSeen = tailscale?.lastSeen ?? null;
@@ -297,6 +324,23 @@ export const t3Sentence = (machine: Machine, now: number) => {
   return lastSeen === null
     ? "Not answering"
     : `Last seen ${ago(lastSeen, now)}`;
+};
+
+/**
+ * The latency tile on a machine's page: T3 Code's p50 over the last day once the hub has enough
+ * answers, else the answer time of the hub's latest check, labelled as such, else no value.
+ */
+export const latencyTile = (machine: Machine, p50: number | null) => {
+  const latest = answerMs(machine);
+
+  if (p50 === null && latest !== null) {
+    return { label: "Latency, latest", value: `${latest} ms` };
+  }
+
+  return {
+    label: "Latency, p50",
+    value: p50 === null ? null : `${p50} ms`,
+  };
 };
 
 /** How long ago an offline machine was last seen on the tailnet, such as `10h ago`, or null. */
@@ -378,9 +422,14 @@ const upShare = (states: string, scale: number) => {
     return null;
   }
 
-  const up = known.replaceAll(SAMPLE.offline, "").length;
+  const up = STATES.filter(isOnline).reduce(
+    (sum, state) => sum + known.split(SAMPLE[state]).length - 1,
+    0
+  );
 
-  return Math.round((up / known.length) * PERCENT * scale) / scale;
+  const share = Math.round((up / known.length) * PERCENT * scale) / scale;
+
+  return up < known.length ? Math.min(share, PERCENT - 1 / scale) : share;
 };
 
 export const uptime = (states: string) => upShare(states, 1);
@@ -395,7 +444,9 @@ export const fleetUptime = (fleet: Fleet) =>
 
 /**
  * For each half hour of the last day, how many of the fleet's machines the hub has a sample of,
- * and how many of those never went offline in it.
+ * and how many of those were online in every sample of it. Each machine counts by its own bar in
+ * that half hour, so a machine whose strip shows a drop is not counted online then. The last half
+ * hour can count fewer machines than are online now, when one dropped out in it and came back.
  */
 export const fleetBuckets = (fleet: Fleet) => {
   const strips = statesOf(fleet).map((line) =>
@@ -406,18 +457,89 @@ export const fleetBuckets = (fleet: Fleet) => {
     let known = 0;
     let up = 0;
 
-    for (const strip of strips) {
-      const state = strip[bar] ?? "unknown";
+    for (const states of strips) {
+      const state = states[bar] ?? "unknown";
 
       if (state !== "unknown") {
         known += 1;
-        up += state === "offline" ? 0 : 1;
+        up += isOnline(state) ? 1 : 0;
       }
     }
 
     return { known, up };
   });
 };
+
+/** Whether a chart's bars or counts hold any sample, so it has something to draw. */
+export const sampled = (values: readonly (BarState | number | null)[]) =>
+  values.some((value) => value !== null && value !== "unknown");
+
+/** What a chart says in place of its drawing before the hub has a sample of what it charts. */
+export const NO_HISTORY =
+  "No history yet. The hub's next check starts this chart.";
+
+type Silence = "unsampled" | "untimed" | "unanswered";
+
+const silenceOf = (
+  { latency, sampleSeconds, states }: Snapshot["history"],
+  names: readonly string[],
+  bar?: number
+) => {
+  let seen = false;
+
+  for (const name of names) {
+    const line = states[name] ?? "";
+    const times = latency[name] ?? [];
+    const offset = times.length - line.length;
+
+    const [start, end] =
+      bar === undefined
+        ? [0, line.length]
+        : (bucketRanges(line.length, sampleSeconds, BAR_COUNT)[bar] ?? [0, 0]);
+
+    for (let at = start; at < end; at += 1) {
+      const sample = line[at] ?? SAMPLE.unknown;
+
+      if (sample === SAMPLE.t3 && (times[at + offset] ?? null) === null) {
+        return "untimed" satisfies Silence;
+      }
+
+      seen ||= sample !== SAMPLE.unknown;
+    }
+  }
+
+  return (seen ? "unanswered" : "unsampled") satisfies Silence;
+};
+
+const LATENCY_NOTE = {
+  unanswered: "No answer from T3 Code in the last 24 hours.",
+  unsampled: NO_HISTORY,
+  untimed:
+    "T3 Code answered only through a link in the last 24 hours. The hub does not time an answer that comes through a link.",
+} satisfies Record<Silence, string>;
+
+const LATENCY_GAP = {
+  unanswered: "No answer from T3 Code",
+  unsampled: "No sample",
+  untimed: "Answered through a link, which the hub does not time",
+} satisfies Record<Silence, string>;
+
+/**
+ * What a latency chart over the named machines says when it has no line: before the hub has a
+ * sample, that it has no history yet; when T3 Code answered only through a link, that the hub
+ * does not time those answers; otherwise, that T3 Code gave no answer.
+ */
+export const latencyNote = (
+  history: Snapshot["history"],
+  names: readonly string[]
+) => LATENCY_NOTE[silenceOf(history, names)];
+
+/** What one bar of a latency chart over the named machines says when it has no answer time. */
+export const latencyGap = (
+  history: Snapshot["history"],
+  names: readonly string[],
+  bar: number
+) => LATENCY_GAP[silenceOf(history, names, bar)];
 
 export const fleetOnline = (fleet: Fleet) =>
   fleetBuckets(fleet).map(({ known, up }) => (known === 0 ? null : up));

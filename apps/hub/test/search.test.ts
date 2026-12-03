@@ -83,9 +83,39 @@ describe("search", () => {
     expect(names("mac")).toEqual(["studio", "Machines"]);
   });
 
+  test("finds a machine whose T3 Code is not ready as online and as not ready, linked or not", () => {
+    const linked = machine("edge-3", "linux", {
+      t3: {
+        environmentId: "env-1",
+        label: "edge-3",
+        latencyMs: null,
+        link: {
+          access: "read",
+          expiresAt: "2026-01-02T00:00:00Z",
+          status: "unreachable",
+          urls: [],
+        },
+        url: null,
+        version: null,
+      },
+    });
+
+    const found = (query: string) =>
+      search([...fleet, linked], query, NOW).groups.flatMap(({ hits }) =>
+        hits.flatMap(({ to }) => (to.kind === "machine" ? [to.name] : []))
+      );
+
+    expect(found("online")).toEqual(["studio", "edge-7", "edge-3"]);
+    expect(found("not ready")).toEqual(["studio", "edge-7", "edge-3"]);
+  });
+
   test("finds the list of machines in one state, as the Machines page filters it", () => {
     expect(pageKeys("offline")).toEqual(["#/machines?state=offline"]);
-    expect(pageKeys("ready")).toEqual(["#/machines?state=t3"]);
+    expect(pageKeys("not ready")).toEqual(["#/machines?state=online"]);
+    expect(pageKeys("online")).toEqual([
+      "#/machines?state=t3",
+      "#/machines?state=online",
+    ]);
     expect(pageKeys("state")).toEqual([
       "#/machines?state=t3",
       "#/machines?state=online",

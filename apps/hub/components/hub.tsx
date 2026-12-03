@@ -16,7 +16,13 @@ import { LoginGate } from "@/components/login";
 import { MachineView } from "@/components/machine-view";
 import type { Day } from "@/components/machines";
 import { Menu } from "@/components/menu";
-import { Api, MachineList, Overview, Refresh } from "@/components/pages";
+import {
+  Api,
+  MachineList,
+  NoSuchMachine,
+  Overview,
+  Refresh,
+} from "@/components/pages";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
 import { attention, worstOf } from "@/lib/attention";
@@ -32,6 +38,7 @@ import {
   daySentences,
   fleetOnline,
   fleetUptime,
+  latencyNote,
   STATE_LABEL,
   uptime,
   waiting,
@@ -71,6 +78,7 @@ const fleetOf = (snapshot: Snapshot) => {
   const { history, latest, machines } = snapshot;
   const rows = tableRows(machines, history);
   const samplesOf = (name: string) => history.latency[name] ?? [];
+  const names = machines.map(({ name }) => name);
 
   const days = new Map(
     machines.map((machine) => {
@@ -99,10 +107,8 @@ const fleetOf = (snapshot: Snapshot) => {
       history.sampleSeconds
     ),
     charts: {
-      latency: latencyReadouts(
-        snapshot,
-        machines.map(({ name }) => name)
-      ),
+      latency: latencyReadouts(snapshot, names),
+      latencyNote: latencyNote(history, names),
       online: onlineReadouts(snapshot),
     },
     counts: countStates(machines),
@@ -255,19 +261,18 @@ interface HubContentProps {
   status: HubStatus;
 }
 
-const HubContent = ({ snapshot, status }: HubContentProps) => {
+interface HubPageProps extends HubContentProps {
+  route: Route;
+}
+
+/** The signed-in hub at one address: the sidebar, the top bar, and the page the route names. */
+export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
 
   const shortcut = useSyncExternalStore(
     subscribe,
     getShortcut,
     getServerShortcut
-  );
-
-  const route = useSyncExternalStore(
-    router.subscribe,
-    router.getRoute,
-    router.getServerRoute
   );
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
@@ -344,7 +349,11 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
 
     const day = viewing === null ? undefined : fleet.days.get(viewing.name);
 
-    if (route.kind === "machine" && viewing !== null && day !== undefined) {
+    if (route.kind === "machine") {
+      if (viewing === null || day === undefined) {
+        return <NoSuchMachine name={route.name} />;
+      }
+
       return (
         <MachineView
           {...day}
@@ -356,6 +365,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
           hubKey={snapshot.key}
           items={items.filter(({ machine }) => machine === viewing.name)}
           key={viewing.name}
+          latencyNote={latencyNote(snapshot.history, [viewing.name])}
           latest={snapshot.latest.t3}
           machine={viewing}
           now={now}
@@ -418,6 +428,16 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
       </main>
     </div>
   );
+};
+
+const HubContent = ({ snapshot, status }: HubContentProps) => {
+  const route = useSyncExternalStore(
+    router.subscribe,
+    router.getRoute,
+    router.getServerRoute
+  );
+
+  return <HubPage route={route} snapshot={snapshot} status={status} />;
 };
 
 const PendingGate = ({ failing }: { failing: boolean }) => (

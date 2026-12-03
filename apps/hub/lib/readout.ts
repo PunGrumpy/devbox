@@ -2,8 +2,8 @@ import { bucketRanges, bucketSize } from "@/lib/buckets";
 import { latencyBands } from "@/lib/latency";
 import {
   BAR_COUNT,
-  bars,
   fleetBuckets,
+  latencyGap,
   LEVEL_WORD,
   levelRule,
   SAMPLE,
@@ -46,16 +46,19 @@ export const clockTime = (ms: number) => {
   return `${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}`;
 };
 
-const headsOf = ({ generatedAt, history: { sampleSeconds } }: Sampled) => {
+const spansOf = ({ generatedAt, history: { sampleSeconds } }: Sampled) => {
   const per = bucketSize(sampleSeconds, BAR_COUNT) * sampleSeconds * MS;
   const newest = Date.parse(generatedAt);
 
   return Array.from({ length: BAR_COUNT }, (_, bar) => {
     const to = newest - (BAR_COUNT - 1 - bar) * per;
 
-    return `${clockTime(to - per)} to ${clockTime(to)}`;
+    return { from: clockTime(to - per), to: clockTime(to) };
   });
 };
+
+const headsOf = (snapshot: Sampled) =>
+  spansOf(snapshot).map(({ from, to }) => `${from} to ${to}`);
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -131,9 +134,9 @@ export const stateReadouts = (snapshot: Sampled, name: string) => {
 };
 
 /**
- * For each bar of the fleet's Machines online chart, how many of the fleet's machines stayed online
- * through the half hour, counted against the whole fleet as the chart's axis is, how many went
- * offline in it, and how many the hub has no sample of.
+ * For each bar of the fleet's Machines online chart, how many of the fleet's machines were online
+ * throughout the half hour, counted against the whole fleet as the chart's axis is, how many were
+ * offline at some point in it, and how many the hub has no sample of.
  */
 export const onlineReadouts = (fleet: Fleet) => {
   const heads = headsOf(fleet);
@@ -149,8 +152,8 @@ export const onlineReadouts = (fleet: Fleet) => {
     return {
       head,
       lines: [
-        `${up} of ${plural(total, "machine")} online`,
-        ...(known > up ? [`${known - up} offline at least once`] : []),
+        `${up} of ${plural(total, "machine")} online throughout`,
+        ...(known > up ? [`${known - up} offline at some point`] : []),
         ...(total > known ? [`No sample from ${total - known}`] : []),
       ],
     } satisfies Readout;
@@ -161,30 +164,26 @@ const ms = (value: number) => `${Math.round(value)} ms`;
 
 /**
  * For each bar of a latency chart over the named machines, the half hour it covers and T3 Code's
- * p50, p95 and p99 in it. A half hour with no answer says whether the hub saw the machines then.
+ * p50, p95 and p99 in it. A half hour with no answer time says why, as `latencyGap` does.
  */
 export const latencyReadouts = (
   snapshot: Sampled,
   names: readonly string[]
 ) => {
-  const { latency, sampleSeconds, states } = snapshot.history;
+  const { latency, sampleSeconds } = snapshot.history;
 
   const bands = latencyBands(
     names.map((name) => latency[name] ?? []),
     sampleSeconds
   );
 
-  const strips = names.map((name) => bars(states[name] ?? "", sampleSeconds));
-
   return headsOf(snapshot).map((head, bar) => {
     const p50 = bands.p50[bar] ?? null;
 
     if (p50 === null) {
-      const seen = strips.some((strip) => strip[bar] !== "unknown");
-
       return {
         head,
-        lines: seen ? ["No answer from T3 Code"] : NO_SAMPLE,
+        lines: [latencyGap(snapshot.history, names, bar)],
       } satisfies Readout;
     }
 

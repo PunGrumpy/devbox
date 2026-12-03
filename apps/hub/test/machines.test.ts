@@ -10,6 +10,7 @@ import {
   groupByOs,
   linkSentence,
   snapshotSchema,
+  STATE_LABEL,
   span,
   lastSeen,
   t3Sentence,
@@ -94,17 +95,56 @@ const fleetOf = (states: Record<string, string>) =>
   }) satisfies Pick<Snapshot, "history" | "machines">;
 
 describe("fleetOnline", () => {
-  test("counts the machines up in each half hour, and an offline sample takes a machine out of its half hour", () => {
+  test("counts the machines online in every sample of each half hour, with T3 Code ready or without", () => {
     const counts = fleetOnline(
       fleetOf({
         a: "2".repeat(60),
-        b: `${"1".repeat(30)}${"1".repeat(29)}0`,
+        b: `${"1".repeat(30)}0${"1".repeat(29)}`,
         c: `${" ".repeat(30)}${"0".repeat(30)}`,
       })
     );
 
     expect(counts).toHaveLength(BAR_COUNT);
     expect(counts.slice(-2)).toEqual([2, 1]);
+  });
+
+  test("agrees with each machine's own strip when one drops out for a minute", () => {
+    const fleet = fleetOf({
+      blip: `${"2".repeat(40)}0${"2".repeat(19)}`,
+      ready: "2".repeat(60),
+    });
+
+    const strips = Object.values(fleet.history.states).map((states) =>
+      bars(states, fleet.history.sampleSeconds)
+    );
+
+    expect(strips[0]?.slice(-2)).toEqual(["t3", "offline"]);
+    expect(fleetOnline(fleet)).toEqual(
+      Array.from({ length: BAR_COUNT }, (_, bar) => {
+        const shown = strips.map((strip) => strip[bar]);
+
+        return shown.every((state) => state === "unknown")
+          ? null
+          : shown.filter((state) => state === "t3" || state === "online")
+              .length;
+      })
+    );
+    expect(fleetOnline(fleet).slice(-2)).toEqual([2, 1]);
+  });
+
+  test("the last half hour does not count a machine that dropped out in it, though it is online now", () => {
+    const fleet = fleetOf({
+      blip: `${"2".repeat(40)}00${"2".repeat(18)}`,
+      ready: "2".repeat(60),
+    });
+
+    const machines = [
+      machine({ name: "blip", state: "t3" }),
+      machine({ name: "ready", state: "t3" }),
+    ];
+
+    expect(countStates(machines).t3).toBe(2);
+    expect(fleetOnline({ ...fleet, machines }).at(-1)).toBe(1);
   });
 
   test("a half hour no machine was known in has no count", () => {
@@ -177,6 +217,31 @@ describe("what the page says about a machine", () => {
     );
     expect(linkSentence({ ...link, status: "unreachable" }, now)).toBe(
       "Linked for agents but unreachable, 9d left."
+    );
+  });
+
+  test("a machine with T3 Code linked but unreachable says T3 Code is not ready, not that it has none", () => {
+    const linked = machine({
+      state: "online",
+      t3: {
+        environmentId: "id",
+        label: "edge-7",
+        latencyMs: null,
+        link: {
+          access: "full-access",
+          expiresAt: "2026-12-06T12:00:00Z",
+          status: "unreachable",
+          urls: [],
+        },
+        url: null,
+        version: null,
+      },
+    });
+
+    expect(STATE_LABEL[linked.state]).toBe("T3 Code not ready");
+    expect(t3Sentence(linked, now)).toBe("T3 Code is not answering");
+    expect(t3Sentence({ ...linked, t3: null }, now)).toBe(
+      "On the tailnet, with no T3 Code found"
     );
   });
 
@@ -264,6 +329,13 @@ describe("uptime", () => {
       50
     );
     expect(uptime(`${"0".repeat(10)}${"2".repeat(20)}`)).toBe(67);
+  });
+
+  test("a machine that dropped for one minute in a day is not called 100% up", () => {
+    const day = `${"2".repeat(1439)}0`;
+
+    expect(uptime(day)).toBe(99);
+    expect(fleetUptime(fleetOf({ a: day }))).toBe(99.9);
   });
 });
 
@@ -441,7 +513,7 @@ describe("snapshotSchema", () => {
       name: "claude",
       status: "blocked",
     });
-    expect(parsed?.rex?.address).toBe("https://edge-7-rex.tail1234.ts.net");
+    expect(parsed?.rex?.dnsName).toBe("edge-7-rex.tail1234.ts.net");
   });
 
   test("keeps what a machine chose, without an id this page does not know", () => {
@@ -531,7 +603,6 @@ describe("snapshotSchema", () => {
     });
 
     expect(parsed?.rex).toEqual({
-      address: null,
       dnsName: null,
       sessions: [
         {

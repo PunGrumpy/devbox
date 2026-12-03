@@ -90,7 +90,7 @@ describe("stateReadouts", () => {
 
     expect(readouts.at(-1)?.lines).toEqual([
       "Up 100%",
-      "Online 20 min",
+      "T3 Code not ready 20 min",
       "No sample 10 min",
     ]);
   });
@@ -127,12 +127,13 @@ describe("stateReadouts", () => {
 });
 
 describe("onlineReadouts", () => {
-  test("counts the machines that stayed online against the whole fleet, as the chart's axis does, then those that went offline or have no sample", () => {
+  test("counts the machines online throughout the half hour against the whole fleet, as the chart's axis does, then those offline at some point in it or with no sample", () => {
     const readouts = onlineReadouts(
       snapshotOf({
         a: "2".repeat(30),
         b: `${"1".repeat(29)}0`,
         c: "",
+        d: `${"0".repeat(29)}1`,
       })
     );
 
@@ -140,12 +141,27 @@ describe("onlineReadouts", () => {
     expect(readouts.at(-1)).toEqual({
       head: "14:02 to 14:32",
       lines: [
-        "1 of 3 machines online",
-        "1 offline at least once",
+        "1 of 4 machines online throughout",
+        "2 offline at some point",
         "No sample from 1",
       ],
     });
     expect(readouts.at(-2)?.lines).toEqual(["No sample"]);
+  });
+
+  test("tells of a one-minute drop as the machine's own strip does", () => {
+    const snapshot = snapshotOf({
+      blip: `${"2".repeat(10)}0${"2".repeat(19)}`,
+      ready: "2".repeat(30),
+    });
+
+    expect(stateReadouts(snapshot, "blip").at(-1)?.lines).toContain(
+      "Offline 1 min"
+    );
+    expect(onlineReadouts(snapshot).at(-1)?.lines).toEqual([
+      "1 of 2 machines online throughout",
+      "1 offline at some point",
+    ]);
   });
 });
 
@@ -193,6 +209,21 @@ describe("latencyReadouts", () => {
 
     expect(readouts.at(-2)?.lines).toEqual(["No answer from T3 Code"]);
     expect(readouts.at(-3)?.lines).toEqual(["No sample"]);
+  });
+
+  test("says a half hour T3 Code answered in only through a link was not timed, not that T3 Code did not answer", () => {
+    const readouts = latencyReadouts(
+      snapshotOf(
+        { a: `${"2".repeat(30)}${"1".repeat(30)}` },
+        { a: repeat(60, null) }
+      ),
+      ["a"]
+    );
+
+    expect(readouts.at(-2)?.lines).toEqual([
+      "Answered through a link, which the hub does not time",
+    ]);
+    expect(readouts.at(-1)?.lines).toEqual(["No answer from T3 Code"]);
   });
 });
 

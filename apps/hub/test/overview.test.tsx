@@ -7,7 +7,7 @@ import { Overview } from "@/components/pages";
 import type { MachineActionState } from "@/lib/actions";
 import { attention, worstOf } from "@/lib/attention";
 import { latencyBands } from "@/lib/latency";
-import { countStates } from "@/lib/machines";
+import { countStates, latencyNote } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { setupReducer, setupStart } from "@/lib/setup";
@@ -68,7 +68,14 @@ const overview = (machines: readonly Machine[]) => {
   return renderToStaticMarkup(
     <Overview
       bands={latencyBands([], 60)}
-      charts={{ latency: [], online: [] }}
+      charts={{
+        latency: [],
+        latencyNote: latencyNote(
+          shot.history,
+          machines.map(({ name }) => name)
+        ),
+        online: [],
+      }}
       cloudflare={null}
       counts={countStates(machines)}
       days={new Map()}
@@ -138,6 +145,14 @@ const fleet = [
 ];
 
 describe("the Overview", () => {
+  test("before the hub has a sample of any machine, both fleet charts say there is no history yet", () => {
+    const text = textOf(overview(fleet));
+
+    expect(text).toContain("uptimeNo history yet.");
+    expect(text).toContain("p50No history yet.");
+    expect(text).not.toContain("No answer from T3 Code");
+  });
+
   test("says calmly that nothing needs you when nothing does", () => {
     const text = textOf(overview([machine("edge-7")]));
 
@@ -159,7 +174,6 @@ describe("the Overview", () => {
     const html = overview([
       machine("edge-7", {
         rex: {
-          address: null,
           dnsName: null,
           sessions: [
             {

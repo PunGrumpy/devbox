@@ -1,4 +1,10 @@
-import { groupByOs, STATE_LABEL, STATES, t3Sentence } from "@/lib/machines";
+import {
+  groupByOs,
+  isOnline,
+  STATE_LABEL,
+  STATES,
+  t3Sentence,
+} from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -46,9 +52,15 @@ const PAGES_KEY = "devbox-pages";
 
 const STATE_EXCERPT = {
   offline: "Machines the tailnet does not reach.",
-  online: "Machines on the tailnet with no T3 Code.",
+  online: "Machines online where T3 Code does not answer.",
   t3: "Machines where T3 Code answers.",
 } satisfies Record<MachineState, string>;
+
+const STATE_KEYWORDS = {
+  offline: [],
+  online: ["online"],
+  t3: ["online"],
+} satisfies Record<MachineState, readonly string[]>;
 
 const PAGES = [
   {
@@ -65,7 +77,7 @@ const PAGES = [
   },
   ...STATES.map((state) => ({
     excerpt: STATE_EXCERPT[state],
-    keywords: ["state", "filter"],
+    keywords: ["state", "filter", ...STATE_KEYWORDS[state]],
     title: STATE_LABEL[state],
     to: { kind: "machines", state } satisfies Route,
   })),
@@ -115,6 +127,7 @@ const holds = (machine: Machine, excerpt: string, words: readonly string[]) => {
     machine.kind,
     machine.tailscale?.os ?? "",
     STATE_LABEL[machine.state],
+    isOnline(machine.state) ? "online" : "",
     machine.t3?.label ?? "",
   ]
     .join(" ")
