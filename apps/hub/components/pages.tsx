@@ -112,7 +112,7 @@ export const Uptime = ({ uptime }: { uptime: number | null }) =>
 
 const COUNTED = {
   offline: "offline",
-  online: "online",
+  online: "without T3 Code",
   t3: "T3 Code ready",
 } satisfies Record<MachineState, string>;
 
@@ -291,7 +291,7 @@ export const MachineList = ({
           <p>
             {state === null
               ? "No machines yet."
-              : `No machine is ${STATE_LABEL[state].toLowerCase()} right now.`}
+              : `No machine is ${COUNTED[state]} right now.`}
           </p>
           {state === null ? null : (
             <a className={PILL} href={ALL_MACHINES}>

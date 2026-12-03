@@ -94,7 +94,7 @@ const fleetOf = (states: Record<string, string>) =>
   }) satisfies Pick<Snapshot, "history" | "machines">;
 
 describe("fleetOnline", () => {
-  test("counts the machines up in each half hour, and an offline sample takes a machine out of its half hour", () => {
+  test("counts the machines online at the end of each half hour, with T3 Code ready or without", () => {
     const counts = fleetOnline(
       fleetOf({
         a: "2".repeat(60),
@@ -105,6 +105,27 @@ describe("fleetOnline", () => {
 
     expect(counts).toHaveLength(BAR_COUNT);
     expect(counts.slice(-2)).toEqual([2, 1]);
+  });
+
+  test("the last half hour counts the machines online now, as the fleet's counts do, even one that dropped out in it", () => {
+    const fleet = fleetOf({
+      blip: `${"2".repeat(40)}00${"2".repeat(18)}`,
+      down: `${"1".repeat(50)}${"0".repeat(10)}`,
+      plain: "1".repeat(60),
+      ready: "2".repeat(60),
+    });
+
+    const machines = [
+      machine({ name: "blip", state: "t3" }),
+      machine({ name: "down", state: "offline" }),
+      machine({ name: "plain", state: "online" }),
+      machine({ name: "ready", state: "t3" }),
+    ];
+
+    const counts = countStates(machines);
+
+    expect(counts.t3 + counts.online).toBe(3);
+    expect(fleetOnline({ ...fleet, machines }).at(-1)).toBe(3);
   });
 
   test("a half hour no machine was known in has no count", () => {

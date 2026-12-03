@@ -269,11 +269,22 @@ export const countStates = (machines: readonly Machine[]) => {
   return counts;
 };
 
+/**
+ * What the page calls each state. The middle one is not called online, since a machine where T3
+ * Code is ready is online too: see `isOnline`.
+ */
 export const STATE_LABEL = {
   offline: "Offline",
-  online: "Online",
+  online: "No T3 Code",
   t3: "T3 Code ready",
 } satisfies Record<MachineState, string>;
+
+/**
+ * The page's one meaning of online: the hub reaches the machine, with T3 Code ready or without.
+ * Only an offline machine, or a moment the hub has no sample of, is not online.
+ */
+export const isOnline = (state: BarState) =>
+  state === "t3" || state === "online";
 
 export const t3Sentence = (machine: Machine, now: number) => {
   const { state, t3, tailscale } = machine;
@@ -371,6 +382,11 @@ const PERCENT = 100;
 
 const TENTH = 10;
 
+const BAR_STATES = [...STATES, "unknown"] as const satisfies BarState[];
+
+const stateOfSample = (sample: string | undefined) =>
+  BAR_STATES.find((state) => SAMPLE[state] === sample) ?? "unknown";
+
 const upShare = (states: string, scale: number) => {
   const known = states.replaceAll(SAMPLE.unknown, "");
 
@@ -378,7 +394,10 @@ const upShare = (states: string, scale: number) => {
     return null;
   }
 
-  const up = known.replaceAll(SAMPLE.offline, "").length;
+  const up = STATES.filter(isOnline).reduce(
+    (sum, state) => sum + known.split(SAMPLE[state]).length - 1,
+    0
+  );
 
   return Math.round((up / known.length) * PERCENT * scale) / scale;
 };
@@ -395,23 +414,26 @@ export const fleetUptime = (fleet: Fleet) =>
 
 /**
  * For each half hour of the last day, how many of the fleet's machines the hub has a sample of,
- * and how many of those never went offline in it.
+ * and how many of those were online at its newest sample, so the last half hour counts the
+ * machines online now as the fleet's counts do.
  */
 export const fleetBuckets = (fleet: Fleet) => {
-  const strips = statesOf(fleet).map((line) =>
-    bars(line, fleet.history.sampleSeconds)
+  const newest = statesOf(fleet).map((line) =>
+    bucketRanges(line.length, fleet.history.sampleSeconds, BAR_COUNT).map(
+      ([start, end]) => stateOfSample(line.slice(start, end).trimEnd().at(-1))
+    )
   );
 
   return Array.from({ length: BAR_COUNT }, (_, bar) => {
     let known = 0;
     let up = 0;
 
-    for (const strip of strips) {
-      const state = strip[bar] ?? "unknown";
+    for (const states of newest) {
+      const state = states[bar] ?? "unknown";
 
       if (state !== "unknown") {
         known += 1;
-        up += state === "offline" ? 0 : 1;
+        up += isOnline(state) ? 1 : 0;
       }
     }
 

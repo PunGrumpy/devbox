@@ -90,7 +90,7 @@ describe("stateReadouts", () => {
 
     expect(readouts.at(-1)?.lines).toEqual([
       "Up 100%",
-      "Online 20 min",
+      "No T3 Code 20 min",
       "No sample 10 min",
     ]);
   });
@@ -127,12 +127,13 @@ describe("stateReadouts", () => {
 });
 
 describe("onlineReadouts", () => {
-  test("counts the machines that stayed online against the whole fleet, as the chart's axis does, then those that went offline or have no sample", () => {
+  test("counts the machines online at the end of the half hour against the whole fleet, as the chart's axis does, then those offline then or with no sample", () => {
     const readouts = onlineReadouts(
       snapshotOf({
         a: "2".repeat(30),
         b: `${"1".repeat(29)}0`,
         c: "",
+        d: `${"0".repeat(29)}1`,
       })
     );
 
@@ -140,8 +141,8 @@ describe("onlineReadouts", () => {
     expect(readouts.at(-1)).toEqual({
       head: "14:02 to 14:32",
       lines: [
-        "1 of 3 machines online",
-        "1 offline at least once",
+        "2 of 4 machines online at 14:32",
+        "1 offline",
         "No sample from 1",
       ],
     });

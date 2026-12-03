@@ -216,7 +216,7 @@ describe("the machine table", () => {
     ]);
 
     expect(text.match(/Setting up…/gu)).toHaveLength(2);
-    expect(text).toContain("edge-11Online");
+    expect(text).toContain("edge-11No T3 Code");
     expect(text).toContain("edge-12Offline");
   });
 

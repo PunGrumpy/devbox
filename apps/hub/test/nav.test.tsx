@@ -169,7 +169,7 @@ describe("the Machines page", () => {
     expect(filters(list(null))).toEqual([
       ["All 4", "#/machines", "true"],
       ["T3 Code ready 2", "#/machines?state=t3", null],
-      ["Online 1", "#/machines?state=online", null],
+      ["No T3 Code 1", "#/machines?state=online", null],
       ["Offline 1", "#/machines?state=offline", null],
     ]);
   });

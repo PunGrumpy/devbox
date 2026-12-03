@@ -46,16 +46,19 @@ export const clockTime = (ms: number) => {
   return `${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}`;
 };
 
-const headsOf = ({ generatedAt, history: { sampleSeconds } }: Sampled) => {
+const spansOf = ({ generatedAt, history: { sampleSeconds } }: Sampled) => {
   const per = bucketSize(sampleSeconds, BAR_COUNT) * sampleSeconds * MS;
   const newest = Date.parse(generatedAt);
 
   return Array.from({ length: BAR_COUNT }, (_, bar) => {
     const to = newest - (BAR_COUNT - 1 - bar) * per;
 
-    return `${clockTime(to - per)} to ${clockTime(to)}`;
+    return { from: clockTime(to - per), to: clockTime(to) };
   });
 };
+
+const headsOf = (snapshot: Sampled) =>
+  spansOf(snapshot).map(({ from, to }) => `${from} to ${to}`);
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -131,16 +134,18 @@ export const stateReadouts = (snapshot: Sampled, name: string) => {
 };
 
 /**
- * For each bar of the fleet's Machines online chart, how many of the fleet's machines stayed online
- * through the half hour, counted against the whole fleet as the chart's axis is, how many went
- * offline in it, and how many the hub has no sample of.
+ * For each bar of the fleet's Machines online chart, how many of the fleet's machines were online
+ * at the end of the half hour, counted against the whole fleet as the chart's axis is, how many
+ * were offline then, and how many the hub has no sample of.
  */
 export const onlineReadouts = (fleet: Fleet) => {
   const heads = headsOf(fleet);
+  const ends = spansOf(fleet).map(({ to }) => to);
   const total = fleet.machines.length;
 
   return fleetBuckets(fleet).map(({ known, up }, bar) => {
     const head = heads[bar] ?? "";
+    const to = ends[bar] ?? "";
 
     if (known === 0) {
       return { head, lines: NO_SAMPLE } satisfies Readout;
@@ -149,8 +154,8 @@ export const onlineReadouts = (fleet: Fleet) => {
     return {
       head,
       lines: [
-        `${up} of ${plural(total, "machine")} online`,
-        ...(known > up ? [`${known - up} offline at least once`] : []),
+        `${up} of ${plural(total, "machine")} online at ${to}`,
+        ...(known > up ? [`${known - up} offline`] : []),
         ...(total > known ? [`No sample from ${total - known}`] : []),
       ],
     } satisfies Readout;

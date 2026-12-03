@@ -215,7 +215,7 @@ describe("a machine's header", () => {
   test("names the machine and says what state it is really in", () => {
     const cases = [
       [machine(), "T3 Code ready"],
-      [machine({ state: "online", t3: null }), "Online"],
+      [machine({ state: "online", t3: null }), "No T3 Code"],
       [
         machine({
           state: "offline",
