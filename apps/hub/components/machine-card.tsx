@@ -245,8 +245,6 @@ export const MachineDetail = ({
 
 export const MachineCard = (props: MachineDetailProps) => (
   <li className="scroll-mt-10" id={anchorOf(props.machine.name)}>
-    <div className="animate-rise">
-      <MachineDetail {...props} />
-    </div>
+    <MachineDetail {...props} />
   </li>
 );

@@ -273,7 +273,7 @@ const useUnderline = (tab: MachineTab) => {
       );
 
       if (chosen && line.current) {
-        line.current.style.width = `${chosen.offsetWidth}px`;
+        line.current.style.scale = `${chosen.offsetWidth} 1`;
         line.current.style.translate = `${chosen.offsetLeft}px`;
       }
     };
@@ -436,7 +436,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
       ))}
       <span
         aria-hidden="true"
-        className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-0 rounded-[1px] data-moves:transition-[translate,width] data-moves:duration-180 data-moves:ease-out motion-reduce:transition-none"
+        className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left scale-x-0 data-moves:transition-[translate,scale] data-moves:duration-180 data-moves:ease-out motion-reduce:transition-none"
         ref={line}
       />
     </div>

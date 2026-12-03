@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { CopyLink, useCopied } from "@/components/copy";
+import { CopyLabel, CopyLink, useCopied } from "@/components/copy";
 import { ACTION } from "@/components/frame";
 import { CloseIcon } from "@/components/icons";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
@@ -189,7 +189,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
           }}
           type="button"
         >
-          {copied ? "Copied" : "Copy"}
+          <CopyLabel copied={copied}>Copy</CopyLabel>
         </button>
         <button
           aria-label="Close pairing link"

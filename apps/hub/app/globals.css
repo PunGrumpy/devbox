@@ -62,8 +62,6 @@
   --radius-icon: 22.5%;
   --radius-search: 1.5rem;
 
-  --animate-rise: rise 300ms var(--ease-out) both;
-
   --ease-spring: linear(
     0,
     0.2,
@@ -82,13 +80,6 @@
     0.998,
     1
   );
-
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
 
   @keyframes fade {
     from {
@@ -240,10 +231,6 @@
   @media (prefers-reduced-motion: reduce) {
     summary::before {
       transition: none;
-    }
-
-    .animate-rise {
-      animation: fade 200ms var(--ease-out) both;
     }
   }
 }
