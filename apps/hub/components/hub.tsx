@@ -261,19 +261,18 @@ interface HubContentProps {
   status: HubStatus;
 }
 
-const HubContent = ({ snapshot, status }: HubContentProps) => {
+interface HubPageProps extends HubContentProps {
+  route: Route;
+}
+
+/** The signed-in hub at one address: the sidebar, the top bar, and the page the route names. */
+export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
 
   const shortcut = useSyncExternalStore(
     subscribe,
     getShortcut,
     getServerShortcut
-  );
-
-  const route = useSyncExternalStore(
-    router.subscribe,
-    router.getRoute,
-    router.getServerRoute
   );
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
@@ -429,6 +428,16 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
       </main>
     </div>
   );
+};
+
+const HubContent = ({ snapshot, status }: HubContentProps) => {
+  const route = useSyncExternalStore(
+    router.subscribe,
+    router.getRoute,
+    router.getServerRoute
+  );
+
+  return <HubPage route={route} snapshot={snapshot} status={status} />;
 };
 
 const PendingGate = ({ failing }: { failing: boolean }) => (
