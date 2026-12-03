@@ -20,8 +20,10 @@ const kept = <Id extends string>(
  * null when either side is unknown: a spoke too old to say what is installed shows no drift. An
  * app is missing when it is not installed, or when devbox keeps it running and it is not. Tools
  * the machine does not judge, since it was set up with `--no-setup` and installs none, are neither
- * missing nor extra. Dropping something never uninstalls it, so `extra` is what was dropped and
- * left behind.
+ * missing nor extra. The next `devbox up` takes off what was dropped, so `extra` is what was
+ * dropped and is still there: on a machine that has not run since, after a removal that failed and
+ * is tried again, Node.js that devbox's npm or a chosen app still runs on, or a program devbox did
+ * not install, such as an agent on PATH from elsewhere.
  */
 export const driftOf = (machine: Machine) => {
   const { chosen, installed } = machine;
