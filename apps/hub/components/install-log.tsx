@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { Dispatch } from "react";
+import type { Dispatch, PropsWithChildren } from "react";
 
 import { ACTION } from "@/components/frame";
 import { atEnd, pollDelay, requestLog } from "@/lib/install";
@@ -89,6 +89,23 @@ const LogView = ({ log }: { log: Log }) => {
   );
 };
 
+const InView = ({
+  children,
+  className,
+}: PropsWithChildren<{ className: string }>) => {
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+
+  return (
+    <div className={className} ref={box}>
+      {children}
+    </div>
+  );
+};
+
 const headline = (phase: Progress) => {
   const { installer, name, target } = phase.job;
 
@@ -126,7 +143,7 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
   const failed = phase.kind === "failed";
 
   return (
-    <div className="flex flex-col gap-3">
+    <InView className="flex flex-col gap-3">
       <p
         aria-live="polite"
         className={failed ? "text-nav text-ink" : "text-nav text-soft"}
@@ -139,7 +156,7 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
         <LogReader dispatch={dispatch} job={phase.job} log={phase.log} />
       ) : null}
       {phase.kind === "installing" ? null : (
-        <div className="flex items-center justify-end gap-3">
+        <InView className="flex items-center justify-end gap-3">
           <button
             className={ACTION}
             onClick={() => {
@@ -152,11 +169,7 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
           {phase.kind === "joined" ? (
             <a
               className="press bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"
-              href={hrefOf({
-                kind: "machine",
-                name: phase.job.name,
-                tab: "overview",
-              })}
+              href={hrefOf({ kind: "machine", tab: "overview", name })}
               onClick={(event) => {
                 event.currentTarget.closest("dialog")?.close();
               }}
@@ -164,8 +177,8 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
               {`Open ${name}`}
             </a>
           ) : null}
-        </div>
+        </InView>
       )}
-    </div>
+    </InView>
   );
 };
