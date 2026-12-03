@@ -83,61 +83,102 @@ const uninstall = (m: Machine) => [
   `${m.home}/.t3`,
 ];
 
-const installed = (over: Partial<Installed> = {}) =>
-  ({
-    devbox: { system: [], user: [] },
-    t3Service: false,
-    serving: Option.none(),
-    ...over,
-  }) satisfies Installed;
+const on = (unit: string) => ({ unit, active: true, enabled: true });
+const off = (unit: string) => ({ unit, active: false, enabled: false });
+
+const installed = (
+  system: Installed["units"]["system"],
+  user: Installed["units"]["user"],
+  serving: Option.Option<Scope> = Option.none()
+) => ({ units: { system, user }, serving }) satisfies Installed;
 
 describe("the scope a machine already uses", () => {
   test("is none on a machine with no unit in either scope", () => {
-    expect(scopeInUse(installed())).toEqual(Option.none());
+    expect(scopeInUse(installed([], []))).toEqual(Option.none());
   });
 
   test("is the one scope that holds devbox's units or T3's own service", () => {
-    expect(
-      scopeInUse(
-        installed({ devbox: { system: ["devbox.service"], user: [] } })
-      )
-    ).toEqual(Option.some("system"));
-    expect(
-      scopeInUse(
-        installed({ devbox: { system: [], user: ["devbox-spoke.service"] } })
-      )
-    ).toEqual(Option.some("user"));
-    expect(scopeInUse(installed({ t3Service: true }))).toEqual(
+    expect(scopeInUse(installed([off("devbox.service")], []))).toEqual(
+      Option.some("system")
+    );
+    expect(scopeInUse(installed([], [off("devbox-spoke.service")]))).toEqual(
+      Option.some("user")
+    );
+    expect(scopeInUse(installed([], [off("t3code.service")]))).toEqual(
       Option.some("user")
     );
   });
 
   test("with units in both, is the scope whose T3 Code serves", () => {
-    const both = {
-      devbox: {
-        system: ["devbox.service", "devbox-spoke.service"],
-        user: ["devbox-spoke.service"],
-      },
-      t3Service: true,
-    };
+    const system = [on("devbox.service"), on("devbox-spoke.service")];
+    const user = [on("t3code.service"), off("devbox-spoke.service")];
 
+    expect(scopeInUse(installed(system, user, Option.some("system")))).toEqual(
+      Option.some("system")
+    );
     expect(
-      scopeInUse(installed({ ...both, serving: Option.some("system") }))
-    ).toEqual(Option.some("system"));
-    expect(
-      scopeInUse(installed({ ...both, serving: Option.some("user") }))
+      scopeInUse(
+        installed(system, [off("t3code.service")], Option.some("user"))
+      )
     ).toEqual(Option.some("user"));
   });
 
-  test("with units in both and no telling which serves, is the user scope that holds T3's own service", () => {
-    const system = ["devbox.service"];
+  describe("with units in both and no telling which serves", () => {
+    test("is the user scope when T3's own service is active, even beside an active system devbox.service", () => {
+      expect(
+        scopeInUse(
+          installed(
+            [on("devbox.service"), on("devbox-spoke.service")],
+            [on("t3code.service"), off("devbox-spoke.service")]
+          )
+        )
+      ).toEqual(Option.some("user"));
+    });
 
-    expect(
-      scopeInUse(installed({ devbox: { system, user: [] }, t3Service: true }))
-    ).toEqual(Option.some("user"));
-    expect(
-      scopeInUse(installed({ devbox: { system, user: ["devbox.service"] } }))
-    ).toEqual(Option.none());
+    test("is the system scope when only its devbox.service is active, even beside T3's own service", () => {
+      expect(
+        scopeInUse(
+          installed(
+            [on("devbox.service"), on("devbox-spoke.service")],
+            [off("t3code.service"), on("devbox-spoke.service")]
+          )
+        )
+      ).toEqual(Option.some("system"));
+    });
+
+    test("is the user scope when only its devbox.service is active", () => {
+      expect(
+        scopeInUse(
+          installed(
+            [off("devbox.service"), on("devbox-spoke.service")],
+            [on("devbox.service")]
+          )
+        )
+      ).toEqual(Option.some("user"));
+    });
+
+    test("with no T3 Code active, or devbox.service active in both, is the user scope that holds T3's own service", () => {
+      expect(
+        scopeInUse(installed([off("devbox.service")], [off("t3code.service")]))
+      ).toEqual(Option.some("user"));
+      expect(
+        scopeInUse(
+          installed(
+            [on("devbox.service")],
+            [on("devbox.service"), off("t3code.service")]
+          )
+        )
+      ).toEqual(Option.some("user"));
+    });
+
+    test("with no T3 Code active and no T3 service, is none", () => {
+      expect(
+        scopeInUse(installed([off("devbox.service")], [off("devbox.service")]))
+      ).toEqual(Option.none());
+      expect(
+        scopeInUse(installed([on("devbox.service")], [on("devbox.service")]))
+      ).toEqual(Option.none());
+    });
   });
 });
 
@@ -286,6 +327,25 @@ describe("devbox up heals a machine with T3 Code in both scopes", () => {
 
     const again = await up(m, "--spoke");
     expect(again.err).toContain("No changes.");
+  });
+
+  test("when it cannot tell which T3 Code serves and only the system devbox.service runs, the user units go and that T3 Code keeps serving", async () => {
+    const m = makeMachine({ systemd: true, userBus: true, sudo: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    leftIn(m, "user", ["t3code.service", "devbox-spoke.service"]);
+    m.units.set("user:t3code.service", { active: false, enabled: true });
+
+    const before = m.calls.length;
+    const healed = await up(m, "--spoke");
+    expect(healed.code).toBe(0);
+    expect(t3s(m)).toEqual(["system:devbox.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["system"]);
+    expect(existsSync(unitFile(m, "user", "t3code.service"))).toBe(false);
+    expect(
+      ran(m, before, ["sudo", "-n", "systemctl", "restart", "devbox.service"])
+    ).toBe(false);
+    expect(healed.err).not.toContain("started T3 Code");
   });
 
   test("without sudo the system units cannot go, so up fails and prints the commands that remove them", async () => {

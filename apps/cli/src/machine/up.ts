@@ -46,6 +46,7 @@ import {
   otherScope,
   plan,
   profilePath,
+  SCOPES,
   scopeInUse,
   ServeState,
   SPOKE_UNIT,
@@ -56,7 +57,7 @@ import {
   t3SettingsPath,
   unitPath,
 } from "./plan.ts";
-import type { Context, Facts, Installed, Scope } from "./plan.ts";
+import type { Context, Facts, Installed, Scope, UnitState } from "./plan.ts";
 import { answering } from "./serve.ts";
 import { whileSettingUp } from "./setting-up.ts";
 import {
@@ -84,8 +85,6 @@ export class UpFailed extends Schema.TaggedError<UpFailed>()("UpFailed", {
 const T3Package = Schema.fromJsonString(
   Schema.Struct({ version: Schema.String })
 );
-
-const SCOPES = ["system", "user"] as const;
 
 const CANNOT: Record<Scope, string> = {
   system: "a system unit needs systemd and passwordless sudo",
@@ -157,7 +156,9 @@ const resolveSupervisor = (
     }
 
     const stranded =
-      scope.value === "user" && !sudo ? installed.devbox.system : [];
+      scope.value === "user" && !sudo
+        ? installed.units.system.map(({ unit }) => unit)
+        : [];
 
     if (stranded.length > 0) {
       return yield* new UpFailed({
@@ -168,6 +169,9 @@ const resolveSupervisor = (
 
     return Supervisor.Systemd({ scope: scope.value });
   });
+
+const readSystemctl = (scope: Scope, args: readonly string[]) =>
+  scope === "system" ? ["systemctl", ...args] : systemctl(scope, args);
 
 const scopeOfProcess = (ps: string) => {
   const [unit, userUnit] = ps.trim().split(/\s+/u);
@@ -295,7 +299,6 @@ const gather = (
     const fs = yield* FileSystem.FileSystem;
     const read = (file: string) => fs.readFileString(file).pipe(Effect.option);
     const sudo = (yield* host.run(["sudo", "-n", "true"])).code === 0;
-    const t3Unit = unitPath("user", ctx, T3_UNIT);
 
     const filePaths = [
       machineInfoPath(ctx.etc),
@@ -309,7 +312,7 @@ const gather = (
       ...SCOPES.flatMap((scope) =>
         DEVBOX_UNITS.map((unit) => unitPath(scope, ctx, unit))
       ),
-      t3Unit,
+      unitPath("user", ctx, T3_UNIT),
       dropInPath(ctx),
     ];
 
@@ -322,24 +325,37 @@ const gather = (
     const present = (file: string) =>
       Option.isSome(files.get(file) ?? Option.none());
 
-    const devbox = {
-      system: DEVBOX_UNITS.filter((unit) =>
-        present(unitPath("system", ctx, unit))
-      ),
-      user: DEVBOX_UNITS.filter((unit) => present(unitPath("user", ctx, unit))),
+    const stateOf = (scope: Scope, unit: string) =>
+      Effect.map(
+        Effect.all([
+          host.run(readSystemctl(scope, ["is-active", unit])),
+          host.run(readSystemctl(scope, ["is-enabled", unit])),
+        ]),
+        ([active, enabled]) =>
+          ({
+            unit,
+            active: active.stdout.trim() === "active",
+            enabled: enabled.stdout.trim() === "enabled",
+          }) satisfies UnitState
+      );
+
+    const unitsIn = (scope: Scope, names: readonly string[]) =>
+      Effect.forEach(
+        names.filter((unit) => present(unitPath(scope, ctx, unit))),
+        (unit) => stateOf(scope, unit)
+      );
+
+    const units = {
+      system: yield* unitsIn("system", DEVBOX_UNITS),
+      user: yield* unitsIn("user", [...DEVBOX_UNITS, T3_UNIT]),
     };
 
-    const t3Service = present(t3Unit);
-
-    const both =
-      devbox.system.length > 0 && (devbox.user.length > 0 || t3Service);
-
     const already: Installed = {
-      devbox,
-      t3Service,
-      serving: both
-        ? yield* servingScope(config.baseDir)
-        : Option.none<Scope>(),
+      units,
+      serving:
+        units.system.length > 0 && units.user.length > 0
+          ? yield* servingScope(config.baseDir)
+          : Option.none<Scope>(),
     };
 
     const supervisor = yield* resolveSupervisor(config, ctx, sudo, already);

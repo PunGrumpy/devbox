@@ -63,29 +63,57 @@ export const Supervisor = Data.taggedEnum<Supervisor>();
 /** T3's own user unit. `t3 service install` writes and rewrites it, so devbox only adds a drop-in. */
 export const T3_UNIT = "t3code.service";
 
+export const SCOPES = ["system", "user"] as const;
+
+/** A unit whose file is in place, and whether systemd runs it now and starts it at boot. */
+export interface UnitState {
+  readonly unit: string;
+  readonly active: boolean;
+  readonly enabled: boolean;
+}
+
 /** What a machine already runs T3 Code and devbox's units under, read before `devbox up` changes anything. */
 export interface Installed {
-  /** The units of `DEVBOX_UNITS` whose file is in each scope. */
-  readonly devbox: { readonly [scope in Scope]: readonly string[] };
-  /** T3's own `t3code.service` is in the user scope. */
-  readonly t3Service: boolean;
+  /** The units of `DEVBOX_UNITS` whose file is in each scope, and T3's own `t3code.service` among the user ones. */
+  readonly units: { readonly [scope in Scope]: readonly UnitState[] };
   /** The scope of the unit that runs the T3 Code server owning the base dir, where that can be told. */
   readonly serving: Option.Option<Scope>;
 }
 
+const unitIn = (installed: Installed, scope: Scope, unit: string) =>
+  installed.units[scope].find((state) => state.unit === unit);
+
+const running = (installed: Installed) => {
+  if (unitIn(installed, "user", T3_UNIT)?.active === true) {
+    return Option.some<Scope>("user");
+  }
+
+  const serve = SCOPES.filter(
+    (scope) => unitIn(installed, scope, UNIT)?.active === true
+  );
+
+  if (serve.length === 1) {
+    return Option.fromUndefinedOr(serve[0]);
+  }
+
+  return unitIn(installed, "user", T3_UNIT) === undefined
+    ? Option.none<Scope>()
+    : Option.some<Scope>("user");
+};
+
 /**
  * The scope a machine already keeps T3 Code in, which `--supervisor auto` keeps, or none on a
  * machine with no unit in either. With units in both, it is the scope whose T3 Code serves, so
- * the live one survives; when that cannot be told, the user scope that holds `t3code.service`.
+ * the live one survives. When that cannot be told, it is the scope of the T3 Code systemd runs:
+ * an active `t3code.service`, else the one scope with an active `devbox.service`, else the user
+ * scope that holds `t3code.service`.
  */
 export const scopeInUse = (installed: Installed) => {
-  const system = installed.devbox.system.length > 0;
-  const user = installed.devbox.user.length > 0 || installed.t3Service;
+  const system = installed.units.system.length > 0;
+  const user = installed.units.user.length > 0;
 
   if (system && user) {
-    return Option.orElse(installed.serving, () =>
-      installed.t3Service ? Option.some<Scope>("user") : Option.none<Scope>()
-    );
+    return Option.orElse(installed.serving, () => running(installed));
   }
 
   if (system) {
