@@ -22,19 +22,22 @@ const Chip = ({ id, name, note, on, onToggle, why }: ChipProps) => (
     onClick={onToggle}
     type="button"
   >
-    <span className="text-nav flex w-full items-center gap-2">
-      <Logo className="size-3.5" id={id} name={name} />
-      {name}
-      {note === null ? null : (
-        <span className="bg-wash text-ink shrink-0 rounded-full px-2 text-xs/[1.45]">
-          <span className="sr-only">, </span>
-          {note}
-        </span>
-      )}
-      <span
-        aria-hidden="true"
-        className={`ml-auto size-[7px] rounded-full ${on ? "bg-accent" : "bg-rule"}`}
-      />
+    <span className="text-nav flex w-full items-start gap-2">
+      <Logo className="h-[1lh]" id={id} name={name} size={14} slot />
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+        {name}
+        {note === null ? null : (
+          <span className="bg-wash text-ink shrink-0 rounded-full px-2 text-xs/[1.45]">
+            <span className="sr-only">, </span>
+            {note}
+          </span>
+        )}
+      </span>
+      <span aria-hidden="true" className="grid h-[1lh] place-items-center">
+        <span
+          className={`size-[7px] rounded-full ${on ? "bg-accent" : "bg-rule"}`}
+        />
+      </span>
     </span>
     <span className="text-muted text-xs">{why}</span>
   </button>

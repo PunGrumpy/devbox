@@ -69,7 +69,7 @@ const Row = ({ agent }: { agent: FleetAgent }) => {
         <AgentMark status={status} />
       </span>
       <span className="col-start-2 row-start-1 flex min-w-0 items-center gap-2">
-        <Logo className="text-soft size-3.5" id={app ?? ""} name={name} />
+        <Logo className="text-soft" id={app ?? ""} name={name} size={14} slot />
         <Clipped>{name}</Clipped>
       </span>{" "}
       <span className="text-nav text-soft side:contents col-start-2 row-start-2 flex min-w-0 flex-wrap gap-x-1.5">

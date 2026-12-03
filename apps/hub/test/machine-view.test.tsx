@@ -362,7 +362,7 @@ describe("a machine's tabs", () => {
       expect(tag).toContain('hidden=""');
       expect(own).toContain("<form");
       expect(own).toMatch(
-        /aria-pressed="true"[^>]*><span[^>]*>(?:<svg.*?<\/svg>)?Claude Code/u
+        /aria-pressed="true"[^>]*><span[^>]*>(?:<span aria-hidden="true"[^>]*><svg.*?<\/svg><\/span>)?<span[^>]*>Claude Code/u
       );
     }
   });

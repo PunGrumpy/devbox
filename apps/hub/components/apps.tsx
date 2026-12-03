@@ -52,7 +52,7 @@ export const AppChips = ({
           className="bg-wash text-soft inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 text-xs/[1.45]"
           key={app.id}
         >
-          <Logo className="size-3" id={app.id} name={app.name} />
+          <Logo id={app.id} name={app.name} size={12} />
           {app.name}
           <span
             aria-hidden="true"
@@ -80,7 +80,7 @@ const AppRow = ({ app, children }: PropsWithChildren<{ app: AppView }>) => (
       <span
         className={`squircle grid size-14 shrink-0 place-items-center rounded-(--radius-icon) ${LOGO_TILE[app.state]}`}
       >
-        <Logo className="size-6" id={app.id} name={app.name} />
+        <Logo id={app.id} name={app.name} size={24} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
