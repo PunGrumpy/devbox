@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -262,6 +263,20 @@ const tee: Tool = (_, args, stdin) => {
   writeFileSync(file, stdin ?? "");
 
   return ok(stdin);
+};
+
+const rm: Tool = (_, args) => {
+  const force = args.includes("-f");
+
+  for (const file of args.filter((arg) => !arg.startsWith("-"))) {
+    if (!existsSync(file) && !force) {
+      return fail(1, `rm: cannot remove '${file}': No such file or directory`);
+    }
+
+    rmSync(file, { force: true });
+  }
+
+  return ok();
 };
 
 const bash: Tool = (m, _, stdin, env) => {
@@ -901,6 +916,7 @@ const TOOLS = new Map<string, Tool>([
   ["curl", curl],
   ["bash", bash],
   ["tee", tee],
+  ["rm", rm],
   ["git", git],
   ["npm", npm],
   ["systemctl", systemctl],
