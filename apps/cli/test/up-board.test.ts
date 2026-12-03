@@ -490,6 +490,55 @@ describe("Board", () => {
     ).not.toContain("BOARD_URL");
   });
 
+  test("unticked, Board comes off the machine and its messages stay, and the run after changes nothing", async () => {
+    const m = makeMachine({ userBus: true });
+
+    const run = async (apps: string) =>
+      await devbox(
+        { HOME: m.home, PATH: "/usr/bin:/bin" },
+        ["up", "--agents", "claude", "--apps", apps],
+        { machine: m }
+      );
+
+    await run("board");
+    const messages = path.join(m.home, ".local/share/board");
+    mkdirSync(messages, { recursive: true });
+    writeFileSync(path.join(messages, "board.db"), "my messages");
+
+    const r = await run("none");
+    expect(r.code).toBe(0);
+    expect(existsSync(vb(m))).toBe(false);
+    expect(
+      existsSync(path.join(m.home, ".local/lib/node_modules/@vercel/board"))
+    ).toBe(false);
+    expect(existsSync(unitPath(m))).toBe(false);
+    expect(m.units.get("user:devbox-board.service")).toEqual({
+      active: false,
+      enabled: false,
+    });
+    expect(
+      m.calls.some(
+        (argv) => argv.join(" ") === "npx -y skills remove board --global --yes"
+      )
+    ).toBe(true);
+    expect(existsSync(path.join(m.home, ".config/devbox/board-skill"))).toBe(
+      false
+    );
+    expect(readFileSync(path.join(messages, "board.db"), "utf-8")).toBe(
+      "my messages"
+    );
+    expect(r.err).toContain("removed Board");
+    expect(r.err).toContain(
+      `kept Board's messages in ${messages}. \`rm -rf '${messages}'\` deletes them`
+    );
+    expect(r.err).not.toContain("No changes.");
+
+    const again = await run("none");
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("No changes.");
+    expect(again.err).not.toContain("Board");
+  });
+
   test("dropped, it stays installed and running, and up says how to stop and remove it", async () => {
     const m = makeMachine({ userBus: true });
     await up(m, ["--apps", "board"]);
