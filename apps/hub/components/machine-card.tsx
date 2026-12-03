@@ -15,7 +15,7 @@ import { Badge } from "@/components/frame";
 import { KindIcon } from "@/components/icons";
 import { Latency } from "@/components/latency";
 import type { LatencyProps } from "@/components/latency";
-import { ChartPeek } from "@/components/popover";
+import { ChartPeek, Clipped } from "@/components/popover";
 import { Strip } from "@/components/strip";
 import { Meters } from "@/components/vitals";
 import { eligibleActions } from "@/lib/actions";
@@ -194,24 +194,24 @@ export const MachineDetail = ({
     <>
       <div className="edge squircle rounded-card @container mt-4 p-4">
         <MachineHead controls={controls} machine={machine}>
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <a
-              className="hover:text-soft truncate transition-[color] duration-100"
+              className="hover:text-soft max-w-full min-w-0 transition-[color] duration-100"
               href={hrefOf({
                 kind: "machine",
                 name: machine.name,
                 tab: "overview",
               })}
             >
-              {machine.name}
+              <Clipped>{machine.name}</Clipped>
             </a>
             {machine.here ? <Badge>this machine</Badge> : null}
             <MissingBadge machine={machine} />
-            <AppChips machine={machine} />
+            <AppChips className="flex-wrap" machine={machine} />
           </div>
-          <div className="text-nav text-muted mt-0.5 truncate">
+          <Clipped className="text-nav text-muted mt-0.5">
             {t3Sentence(machine, now)}
-          </div>
+          </Clipped>
         </MachineHead>
         <ChartPeek
           className="mt-4 rounded-sm"

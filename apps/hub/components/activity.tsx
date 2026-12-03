@@ -2,6 +2,7 @@ import { useId, useSyncExternalStore } from "react";
 
 import { PageHead, PANEL, Segments } from "@/components/frame";
 import { RunMark } from "@/components/mark";
+import { Clipped } from "@/components/popover";
 import {
   exactTime,
   fleetActivity,
@@ -91,7 +92,7 @@ export const Activity = ({ name, now, runs }: ActivityProps) => {
               key={run.id}
             >
               <div className="flex flex-wrap items-center justify-between gap-x-3">
-                <span className="min-w-0 truncate">{runTitle(run)}</span>
+                <Clipped>{runTitle(run)}</Clipped>
                 <Status run={run} />
               </div>
               <div className="text-nav text-muted mt-0.5">

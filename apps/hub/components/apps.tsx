@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from "react";
 
 import { Logo } from "@/components/logo";
+import { Clipped } from "@/components/popover";
 import { appsOf, attentionShown } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
@@ -31,7 +32,13 @@ const chipTitle = (app: AppView) => {
 };
 
 /** One small pill per app, for the table and the machine cards. */
-export const AppChips = ({ machine }: { machine: Machine }) => {
+export const AppChips = ({
+  className = "",
+  machine,
+}: {
+  className?: string;
+  machine: Machine;
+}) => {
   const apps = appsOf(machine);
 
   if (apps.length === 0) {
@@ -39,7 +46,7 @@ export const AppChips = ({ machine }: { machine: Machine }) => {
   }
 
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className={`inline-flex items-center gap-1 ${className}`}>
       {apps.map((app) => (
         <span
           className="bg-wash text-soft inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 text-xs/[1.45]"
@@ -77,16 +84,16 @@ const AppRow = ({ app, children }: PropsWithChildren<{ app: AppView }>) => (
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="truncate">{app.name}</span>
+          <Clipped>{app.name}</Clipped>
           {app.version === null ? null : (
             <span className="text-muted text-nav font-mono">{app.version}</span>
           )}
         </div>
-        <div className="text-nav text-muted mt-0.5 truncate">
+        <Clipped className="text-nav text-muted mt-0.5">
           {[STATE_LABEL[app.state], app.detail]
             .filter((part) => part !== null)
             .join(", ")}
-        </div>
+        </Clipped>
       </div>
     </div>
     {children}

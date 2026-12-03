@@ -23,6 +23,7 @@ import {
   Overview,
   Refresh,
 } from "@/components/pages";
+import { Clipped } from "@/components/popover";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
 import { attention, worstOf } from "@/lib/attention";
@@ -196,23 +197,23 @@ export const Crumb = ({
   const { page, section, to } = crumbOf(route, viewing);
 
   if (page === null) {
-    return <p className="text-ink min-w-0 truncate">{section}</p>;
+    return <Clipped className="text-ink">{section}</Clipped>;
   }
 
   return (
-    <p className="min-w-0 truncate">
+    <p className="flex min-w-0 gap-[0.3em] whitespace-nowrap">
       {to === null ? (
-        section
+        <span className="shrink-0">{section}</span>
       ) : (
         <a
-          className="hover:text-ink transition-[color] duration-100"
+          className="hover:text-ink shrink-0 transition-[color] duration-100"
           href={hrefOf(to)}
         >
           {section}
         </a>
       )}{" "}
-      <span className="text-muted">/</span>{" "}
-      <span className="text-ink">{page}</span>
+      <span className="text-muted shrink-0">/</span>{" "}
+      <Clipped className="text-ink">{page}</Clipped>
     </p>
   );
 };

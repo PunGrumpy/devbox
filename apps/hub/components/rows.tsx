@@ -2,6 +2,7 @@ import { Fragment } from "react";
 
 import { Badge, Dot } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
+import { Clipped } from "@/components/popover";
 import type { Item, Severity } from "@/lib/attention";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -57,7 +58,7 @@ export const MachineRows = ({ marks, now, rows }: MachineRowsProps) => (
           >
             <Dot state={lines.state} />
             <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate">{lines.name}</span>
+              <Clipped>{lines.name}</Clipped>
               {lines.missing === 0 ? null : (
                 <Badge>{`${lines.missing} missing`}</Badge>
               )}
@@ -68,9 +69,9 @@ export const MachineRows = ({ marks, now, rows }: MachineRowsProps) => (
                 <SeverityMark severity={lines.mark} />
               )}
             </span>
-            <span className="text-nav text-muted col-start-2 col-end-4 truncate leading-normal tabular-nums">
+            <Clipped className="text-nav text-muted col-start-2 col-end-4 leading-normal tabular-nums">
               <Facts facts={lines.facts} />
-            </span>
+            </Clipped>
           </a>
         </li>
       );

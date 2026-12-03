@@ -7,7 +7,7 @@ import { AppChips } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
-import { ChartPeek, MetricPeek } from "@/components/popover";
+import { ChartPeek, Clipped, MetricPeek } from "@/components/popover";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
@@ -270,9 +270,7 @@ export const MachineTable = ({
                             )}
                           </span>
                         ) : null}
-                        <span className="max-w-36 truncate">
-                          {machine.name}
-                        </span>
+                        <Clipped className="max-w-36">{machine.name}</Clipped>
                         {machine.here ? <Badge>this machine</Badge> : null}
                       </a>
                       <MissingBadge machine={machine} {...own} />
