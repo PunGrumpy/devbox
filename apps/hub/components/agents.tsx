@@ -1,6 +1,7 @@
 import { useId } from "react";
 
 import { PageHead, PANEL } from "@/components/frame";
+import { Logo } from "@/components/logo";
 import { AgentMark } from "@/components/mark";
 import {
   fleetAgentsView,
@@ -59,14 +60,17 @@ const MachineFilter = ({ machine, machines }: MachineFilterProps) => {
 };
 
 const Row = ({ agent }: { agent: FleetAgent }) => {
-  const { machine, name, session, status } = agent;
+  const { app, machine, name, session, status } = agent;
 
   return (
     <li className="side:grid-cols-[0.5rem_minmax(0,14rem)_minmax(0,1fr)_auto] grid grid-cols-[0.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 px-4 py-2">
       <span className="col-start-1 row-start-1 flex">
         <AgentMark status={status} />
       </span>
-      <span className="col-start-2 row-start-1 min-w-0 truncate">{name}</span>{" "}
+      <span className="col-start-2 row-start-1 flex min-w-0 items-center gap-2">
+        <Logo className="text-soft size-3.5" id={app ?? ""} name={name} />
+        <span className="truncate">{name}</span>
+      </span>{" "}
       <span className="text-nav text-soft side:contents col-start-2 row-start-2 flex min-w-0 flex-wrap gap-x-1.5">
         <span
           className={`side:col-start-3 side:row-start-1 min-w-0 truncate ${session.label === null ? "text-muted" : ""}`}

@@ -2,10 +2,12 @@
 
 import { useId } from "react";
 
+import { Logo } from "@/components/logo";
 import { AGENTS, APPS, TEMPLATES, templateOf, TOOLS } from "@/lib/recipe";
 import type { Spec, Template, Tick } from "@/lib/recipe";
 
 interface ChipProps {
+  id: string;
   name: string;
   note: string | null;
   on: boolean;
@@ -13,7 +15,7 @@ interface ChipProps {
   why: string;
 }
 
-const Chip = ({ name, note, on, onToggle, why }: ChipProps) => (
+const Chip = ({ id, name, note, on, onToggle, why }: ChipProps) => (
   <button
     aria-pressed={on}
     className="press edge rounded-panel hover:text-ink aria-pressed:text-ink text-soft flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left [--fill:var(--surface)] aria-pressed:[--edge-bottom:var(--accent)] aria-pressed:[--edge-top:var(--accent)] aria-pressed:[--fill:var(--hover)]"
@@ -21,6 +23,7 @@ const Chip = ({ name, note, on, onToggle, why }: ChipProps) => (
     type="button"
   >
     <span className="text-nav flex w-full items-center gap-2">
+      <Logo className="size-3.5" id={id} name={name} />
       {name}
       {note === null ? null : (
         <span className="bg-wash text-ink shrink-0 rounded-full px-2 text-xs/[1.45]">
@@ -60,6 +63,7 @@ const ChipGroup = <Id extends string>({
       <div className="grid grid-cols-2 gap-2">
         {items.map(({ id, name, why }) => (
           <Chip
+            id={id}
             key={id}
             name={name}
             note={pressed.has(id) ? noteOf(id) : null}
