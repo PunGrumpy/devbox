@@ -10,7 +10,7 @@ import type { Level, Machine, MachineState } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 
 export const PILL =
-  "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap [&_svg]:size-3.5";
+  "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap hover:[--fill:var(--hover)] [&_svg]:size-3.5";
 
 export const PANEL = "edge squircle rounded-panel min-w-0";
 
