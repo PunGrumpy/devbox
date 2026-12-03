@@ -135,6 +135,7 @@
     color-mix(in srgb, var(--accent) 22%, transparent)
   );
   --backdrop: light-dark(#181d1629, #00000073);
+  --scroll-shade: light-dark(#181d161f, #0000008c);
   --code-function: light-dark(#ca4c04, #ff8b5d);
   --code-property: light-dark(#5a60fe, #8f9fff);
   --code-operator: light-dark(#a6667a, #c0909c);
@@ -211,6 +212,8 @@
 
   summary {
     list-style: none;
+    padding-inline-start: 1.125em;
+    text-indent: -1.125em;
   }
 
   summary::-webkit-details-marker {
@@ -316,12 +319,8 @@
     background:
       linear-gradient(to left, var(--surface) 40%, transparent) right / 3rem
         100% no-repeat local,
-      linear-gradient(
-          to left,
-          color-mix(in srgb, var(--ink) 12%, transparent),
-          transparent
-        )
-        right / 1rem 100% no-repeat scroll;
+      linear-gradient(to left, var(--scroll-shade), transparent) right / 1rem
+        100% no-repeat scroll;
   }
 
   .machine-table {
