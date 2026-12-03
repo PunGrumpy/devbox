@@ -7,7 +7,7 @@ import type { AgentId } from "./agent-list.ts";
 import { agentName, agentsJson, remembered, removeHint } from "./agents.ts";
 import type { AgentIds } from "./agents.ts";
 import { appsJson, rememberedApps } from "./apps.ts";
-import { boardEnv } from "./board.ts";
+import { BOARD_UNIT, boardEnv } from "./board.ts";
 import type { BoardPlan } from "./board.ts";
 import {
   ALL_INTERFACES,
@@ -22,6 +22,7 @@ import {
   processEnv,
   profileScript,
   settingsFor,
+  shellQuote,
   SYSTEM_PATH,
   systemdQuote,
   unitEnvironment,
@@ -37,8 +38,24 @@ export const HUB_UNIT = "devbox-hub.service";
 export const HUB_PORT = 3780;
 export const SPOKE_UNIT = "devbox-spoke.service";
 
+/** Every unit devbox writes in the systemd scope that runs T3 Code. A run that picks the other scope finds them there. */
+export const DEVBOX_UNITS = [
+  UNIT,
+  BACKUP_SERVICE,
+  BACKUP_TIMER,
+  HUB_UNIT,
+  SPOKE_UNIT,
+  TUNNEL_UNIT,
+  BOARD_UNIT,
+] as const;
+
+export type Scope = "system" | "user";
+
+export const otherScope = (scope: Scope) =>
+  scope === "system" ? "user" : "system";
+
 export type Supervisor = Data.TaggedEnum<{
-  Systemd: { readonly scope: "system" | "user" };
+  Systemd: { readonly scope: Scope };
   Detached: {};
 }>;
 
@@ -46,6 +63,70 @@ export const Supervisor = Data.taggedEnum<Supervisor>();
 
 /** T3's own user unit. `t3 service install` writes and rewrites it, so devbox only adds a drop-in. */
 export const T3_UNIT = "t3code.service";
+
+export const SCOPES = ["system", "user"] as const;
+
+/**
+ * A unit whose file is in place, and whether systemd runs it now and starts it at boot. A unit
+ * counts as active unless systemd says it is stopped: one that is starting again, or whose
+ * manager gives no answer, may still hold the T3 Code that serves.
+ */
+export interface UnitState {
+  readonly unit: string;
+  readonly active: boolean;
+  readonly enabled: boolean;
+}
+
+/** What a machine already runs T3 Code and devbox's units under, read before `devbox up` changes anything. */
+export interface Installed {
+  /** The units of `DEVBOX_UNITS` whose file is in each scope, and T3's own `t3code.service` among the user ones. */
+  readonly units: { readonly [scope in Scope]: readonly UnitState[] };
+  /** The scope of the unit that runs the T3 Code server owning the base dir, where that can be told. */
+  readonly serving: Option.Option<Scope>;
+}
+
+const unitIn = (installed: Installed, scope: Scope, unit: string) =>
+  installed.units[scope].find((state) => state.unit === unit);
+
+const running = (installed: Installed) => {
+  if (unitIn(installed, "user", T3_UNIT)?.active === true) {
+    return Option.some<Scope>("user");
+  }
+
+  const serve = SCOPES.filter(
+    (scope) => unitIn(installed, scope, UNIT)?.active === true
+  );
+
+  if (serve.length === 1) {
+    return Option.fromUndefinedOr(serve[0]);
+  }
+
+  return unitIn(installed, "user", T3_UNIT) === undefined
+    ? Option.none<Scope>()
+    : Option.some<Scope>("user");
+};
+
+/**
+ * The scope a machine already keeps T3 Code in, which `--supervisor auto` keeps, or none on a
+ * machine with no unit in either. With units in both, it is the scope whose T3 Code serves, so
+ * the live one survives. When that cannot be told, it is the scope of the T3 Code systemd runs:
+ * an active `t3code.service`, else the one scope with an active `devbox.service`, else the user
+ * scope that holds `t3code.service`.
+ */
+export const scopeInUse = (installed: Installed) => {
+  const system = installed.units.system.length > 0;
+  const user = installed.units.user.length > 0;
+
+  if (system && user) {
+    return Option.orElse(installed.serving, () => running(installed));
+  }
+
+  if (system) {
+    return Option.some<Scope>("system");
+  }
+
+  return user ? Option.some<Scope>("user") : Option.none<Scope>();
+};
 
 /**
  * What keeps T3 Code running. T3 Connect opens only under T3's own service launcher, so a systemd
@@ -161,6 +242,20 @@ export type Change = Data.TaggedEnum<{
   InstallCloudflared: { readonly path: string };
   EnableTunnel: {};
   RemoveTunnel: { readonly path: string; readonly privileged: boolean };
+  /**
+   * A unit of devbox's own in the scope devbox no longer runs its units in, which would run beside
+   * its namesake. It goes before T3 Code starts, because it holds the ports and the base dir.
+   */
+  LeaveScope: {
+    readonly unit: string;
+    readonly scope: Scope;
+    readonly path: string;
+  };
+  /**
+   * T3's own service, when devbox runs T3 Code as devbox.service. `t3 service uninstall` stops it
+   * and removes the unit it wrote, and devbox removes only its drop-in.
+   */
+  UninstallT3Service: { readonly dropIn: string };
 }>;
 
 export const Change = Data.taggedEnum<Change>();
@@ -522,6 +617,72 @@ const sameValues = (a: readonly string[], b: readonly string[]) =>
 
 const UPDATED = "devbox was updated";
 
+const presentIn = (facts: Facts, file: string) =>
+  Option.isSome(facts.files.get(file) ?? Option.none());
+
+const leftBehind = (ctx: Context, facts: Facts) => {
+  if (!Supervisor.$is("Systemd")(facts.supervisor)) {
+    return [];
+  }
+
+  const away = otherScope(facts.supervisor.scope);
+
+  return DEVBOX_UNITS.flatMap((unit) => {
+    const file = unitPath(away, ctx, unit);
+
+    return presentIn(facts, file)
+      ? [Change.LeaveScope({ unit, scope: away, path: file })]
+      : [];
+  });
+};
+
+const leaveOldPlaces = (ctx: Context, facts: Facts) => {
+  const left = leftBehind(ctx, facts);
+
+  const stuck = !facts.sudo && left.some(({ scope }) => scope === "system");
+
+  const skips: Skip[] = stuck
+    ? [
+        {
+          what: `removing ${left.map(({ path: file }) => file).join(", ")}`,
+          why: `devbox runs its units as user units now, and removing these takes passwordless sudo. Run \`sudo rm ${left.map(({ path: file }) => shellQuote(file)).join(" ")} && sudo systemctl daemon-reload\`, or devbox up again with passwordless sudo`,
+        },
+      ]
+    : [];
+
+  const leaving = [
+    ...(stuck ? [] : left),
+    ...(T3Runner.$is("Devbox")(facts.runner) &&
+    presentIn(facts, unitPath("user", ctx, T3_UNIT))
+      ? [Change.UninstallT3Service({ dropIn: dropInPath(ctx) })]
+      : []),
+  ];
+
+  return { leaving, skips };
+};
+
+const runsAs = (runner: T3Runner) =>
+  T3Runner.$match(runner, {
+    Devbox: ({ supervisor }) =>
+      Supervisor.$match(supervisor, {
+        Systemd: ({ scope }) => `the ${scope} unit ${UNIT}`,
+        Detached: () => "a detached process",
+      }),
+    T3Service: () => `the user unit ${T3_UNIT}`,
+  });
+
+const ranAs = (change: Change) => {
+  if (Change.$is("LeaveScope")(change) && change.unit === UNIT) {
+    return [`the ${change.scope} unit ${UNIT}`];
+  }
+
+  if (Change.$is("UninstallT3Service")(change)) {
+    return [`the user unit ${T3_UNIT}`];
+  }
+
+  return Change.$is("RemoveServe")(change) ? [`the user unit ${UNIT}`] : [];
+};
+
 export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   const changes: Change[] = [];
   const skips: Skip[] = [];
@@ -735,6 +896,12 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
       }),
   });
 
+  const { leaving, skips: kept } = leaveOldPlaces(ctx, facts);
+
+  skips.push(...kept);
+
+  const movedFrom = [...changes, ...leaving].flatMap(ranAs).at(0);
+
   const why = ServeState.$match(facts.serve, {
     Running: () => {
       if (unitChanged) {
@@ -748,7 +915,10 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
       return toInstall.length > 0 ? "an agent CLI was installed" : undefined;
     },
     Stale: () => "its flags changed",
-    Stopped: () => "it was not running",
+    Stopped: () =>
+      movedFrom === undefined
+        ? "it was not running"
+        : `it moved from ${movedFrom} to ${runsAs(facts.runner)}, which ends every agent session once`,
   });
 
   const stop = ServeState.$match(facts.serve, {
@@ -756,6 +926,8 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     Stale: ({ pids }) => pids,
     Stopped: () => [],
   });
+
+  changes.push(...leaving);
 
   if (why !== undefined) {
     changes.push(Change.Start({ why, stop }));

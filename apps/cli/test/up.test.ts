@@ -843,6 +843,35 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     expect(serviceInstalls(m)).toEqual([]);
   });
 
+  test("adding --public-url hands T3's service back with `t3 service uninstall`, so one T3 Code runs", async () => {
+    const m = makeMachine({ userBus: true });
+    const first = await up(m, "--no-setup");
+    expect(first.code).toBe(0);
+
+    const r = await up(
+      m,
+      "--no-setup",
+      "--public-url",
+      "https://edge-7.example.com"
+    );
+
+    expect(r.code).toBe(0);
+    expect(m.calls).toContainEqual([
+      `${m.home}/.local/bin/t3`,
+      "service",
+      "uninstall",
+      "--base-dir",
+      `${m.home}/.t3`,
+    ]);
+    expect(m.units.get("user:t3code.service")?.active).toBe(false);
+    expect(existsSync(userUnit(m, "t3code.service"))).toBe(false);
+    expect(existsSync(dropIn(m))).toBe(false);
+    expect(m.units.get("user:devbox.service")?.active).toBe(true);
+    expect(r.err).toContain(
+      "started T3 Code, because it moved from the user unit t3code.service to the user unit devbox.service, which ends every agent session once"
+    );
+  });
+
   test("a system unit stays devbox.service", async () => {
     const m = makeMachine({ systemd: true, sudo: true, userBus: true });
     const r = await up(m);

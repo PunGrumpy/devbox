@@ -19,7 +19,8 @@ export class T3Running extends Schema.TaggedError<T3Running>()("T3Running", {
   }
 }
 
-const RuntimeFile = Schema.fromJsonString(
+/** `<base dir>/userdata/server-runtime.json`, where T3 Code records the server that owns the base dir. */
+export const RuntimeFile = Schema.fromJsonString(
   Schema.Struct({
     pid: Schema.optional(Schema.Number),
     serverVersion: Schema.optional(Schema.String),
