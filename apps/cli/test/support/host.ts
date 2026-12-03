@@ -135,6 +135,8 @@ export interface FakeMachine {
    * What `mise use --global` has added, such as `node@lts`. `mise` itself is there once a test
    * writes `<data>/.local/bin/mise`. Like the real one, it puts each version in a directory under
    * `$MISE_DATA_DIR/installs`, and names each tool under `[tools]` in its global config.
+   * `mise unuse --global <name>` takes the name out of that config and, as the real one prunes a
+   * version no config uses, deletes its directory.
    */
   mise: Set<string>;
   /**
@@ -982,7 +984,41 @@ const miseNamed = (file: string) =>
         })
     : [];
 
+const miseUnuse = (
+  m: Machine,
+  name: string,
+  env: Readonly<Record<string, string>>
+) => {
+  const config = miseGlobalConfig(env.HOME ?? m.home, env);
+  const named = miseNamed(config).filter(([tool]) => tool !== name);
+  const lines = named.map(([tool, version]) => `${tool} = "${version}"\n`);
+
+  writeFileSync(config, `[tools]\n${lines.join("")}`);
+
+  for (const spec of m.mise) {
+    if (spec.split("@")[0] === name) {
+      m.mise.delete(spec);
+    }
+  }
+
+  if (env.MISE_DATA_DIR !== undefined) {
+    rmSync(path.join(env.MISE_DATA_DIR, "installs", name), {
+      force: true,
+      recursive: true,
+    });
+  }
+
+  return ok();
+};
+
 const mise: Tool = (m, args, _, env) => {
+  if (
+    args.slice(0, 2).join(" ") === "unuse --global" &&
+    args[2] !== undefined
+  ) {
+    return miseUnuse(m, args[2], env);
+  }
+
   if (args.slice(0, 3).join(" ") === "use --global --yes") {
     if (m.brokenInstallers.has("mise")) {
       return fail();

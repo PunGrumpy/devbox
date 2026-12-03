@@ -11,14 +11,13 @@ import {
   Schema,
 } from "effect";
 
-import { Output } from "../output.ts";
 import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
 import type { Registry } from "./choice.ts";
 import { miseDataDir } from "./settings.ts";
 import { TOOL_IDS, TOOLS, toolName, toolSpec } from "./tool-list.ts";
 import type { ToolId } from "./tool-list.ts";
 
-const REGISTRY: Registry<ToolId> = {
+export const TOOL_REGISTRY: Registry<ToolId> = {
   noun: "tool",
   ids: TOOL_IDS,
   nameOf: toolName,
@@ -50,7 +49,7 @@ export const ToolsFlag = Data.taggedEnum<ToolsFlag>();
 
 /** `--tools`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
 export const parseToolsFlag = (text: string) =>
-  Result.map(parseIdsFlag(REGISTRY, text), (ids) =>
+  Result.map(parseIdsFlag(TOOL_REGISTRY, text), (ids) =>
     ids === "pick"
       ? ToolsFlag.Pick()
       : ToolsFlag.Set({ ids: normalizeTools(ids) })
@@ -70,11 +69,11 @@ export const rememberedTools = (choice: ToolChoice) =>
 export const toolsFile = (data: string) =>
   path.join(data, ".config", "devbox", "tools.json");
 
-export const toolsJson = (ids: ToolIds) => idsJson(REGISTRY, ids);
+export const toolsJson = (ids: ToolIds) => idsJson(TOOL_REGISTRY, ids);
 
 export const readSavedTools = (data: string) =>
   Effect.map(
-    readSavedIds(REGISTRY, toolsFile(data)),
+    readSavedIds(TOOL_REGISTRY, toolsFile(data)),
     Option.map(normalizeTools)
   );
 
@@ -92,7 +91,8 @@ export const currentTools = (data: string) =>
 export const toolsBefore = (saved: Option.Option<ToolIds>, setUp: boolean) =>
   Option.getOrElse(saved, () => (setUp ? DEFAULT_TOOLS : normalizeTools([])));
 
-const miseName = (id: ToolId) => toolSpec(id).split("@")[0] ?? id;
+/** The name mise knows a tool by, such as `node` for `node@lts`. */
+export const miseName = (id: ToolId) => toolSpec(id).split("@")[0] ?? id;
 
 const NO_NAMES: readonly string[] = [];
 
@@ -215,7 +215,7 @@ export const chooseTools = (
       }
 
       const picked = yield* pickIds(
-        REGISTRY,
+        TOOL_REGISTRY,
         "Which languages and tools should mise install?",
         Option.getOrElse(saved, () => DEFAULT_TOOLS)
       );
@@ -233,16 +233,12 @@ export const chooseTools = (
     return { ids: DEFAULT_TOOLS, from: "default" } satisfies ToolChoice;
   });
 
-/** A tool no longer chosen stays installed, with a line on how to remove it. */
-export const noteDroppedTools = (chosen: ToolIds, before: ToolIds) =>
-  Effect.gen(function* () {
-    const out = yield* Output;
-
-    for (const id of before) {
-      if (!chosen.includes(id)) {
-        yield* out.note(
-          `skipped ${toolName(id)}: no longer chosen, left installed. \`mise unuse --global ${miseName(id)}\` removes it`
-        );
-      }
-    }
-  });
+/** Why mise did not take a tool off. It never fails `devbox up`; the next run tries again. */
+export class ToolRemovalFailed extends Schema.TaggedError<ToolRemovalFailed>()(
+  "ToolRemovalFailed",
+  {
+    id: Schema.String,
+    message: Schema.String,
+    hint: Schema.optional(Schema.String),
+  }
+) {}
