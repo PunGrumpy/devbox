@@ -38,6 +38,7 @@ import {
   daySentences,
   fleetOnline,
   fleetUptime,
+  latencyNote,
   STATE_LABEL,
   uptime,
   waiting,
@@ -77,6 +78,7 @@ const fleetOf = (snapshot: Snapshot) => {
   const { history, latest, machines } = snapshot;
   const rows = tableRows(machines, history);
   const samplesOf = (name: string) => history.latency[name] ?? [];
+  const names = machines.map(({ name }) => name);
 
   const days = new Map(
     machines.map((machine) => {
@@ -105,10 +107,8 @@ const fleetOf = (snapshot: Snapshot) => {
       history.sampleSeconds
     ),
     charts: {
-      latency: latencyReadouts(
-        snapshot,
-        machines.map(({ name }) => name)
-      ),
+      latency: latencyReadouts(snapshot, names),
+      latencyNote: latencyNote(history, names),
       online: onlineReadouts(snapshot),
     },
     counts: countStates(machines),
@@ -366,6 +366,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
           hubKey={snapshot.key}
           items={items.filter(({ machine }) => machine === viewing.name)}
           key={viewing.name}
+          latencyNote={latencyNote(snapshot.history, [viewing.name])}
           latest={snapshot.latest.t3}
           machine={viewing}
           now={now}

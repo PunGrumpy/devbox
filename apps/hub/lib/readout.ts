@@ -2,8 +2,8 @@ import { bucketRanges, bucketSize } from "@/lib/buckets";
 import { latencyBands } from "@/lib/latency";
 import {
   BAR_COUNT,
-  bars,
   fleetBuckets,
+  latencyGap,
   LEVEL_WORD,
   levelRule,
   SAMPLE,
@@ -164,30 +164,26 @@ const ms = (value: number) => `${Math.round(value)} ms`;
 
 /**
  * For each bar of a latency chart over the named machines, the half hour it covers and T3 Code's
- * p50, p95 and p99 in it. A half hour with no answer says whether the hub saw the machines then.
+ * p50, p95 and p99 in it. A half hour with no answer time says why, as `latencyGap` does.
  */
 export const latencyReadouts = (
   snapshot: Sampled,
   names: readonly string[]
 ) => {
-  const { latency, sampleSeconds, states } = snapshot.history;
+  const { latency, sampleSeconds } = snapshot.history;
 
   const bands = latencyBands(
     names.map((name) => latency[name] ?? []),
     sampleSeconds
   );
 
-  const strips = names.map((name) => bars(states[name] ?? "", sampleSeconds));
-
   return headsOf(snapshot).map((head, bar) => {
     const p50 = bands.p50[bar] ?? null;
 
     if (p50 === null) {
-      const seen = strips.some((strip) => strip[bar] !== "unknown");
-
       return {
         head,
-        lines: seen ? ["No answer from T3 Code"] : NO_SAMPLE,
+        lines: [latencyGap(snapshot.history, names, bar)],
       } satisfies Readout;
     }
 

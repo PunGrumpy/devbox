@@ -450,12 +450,68 @@ export const sampled = (values: readonly (BarState | number | null)[]) =>
 export const NO_HISTORY =
   "No history yet. The hub's next check starts this chart.";
 
+type Silence = "unsampled" | "untimed" | "unanswered";
+
+const silenceOf = (
+  { latency, sampleSeconds, states }: Snapshot["history"],
+  names: readonly string[],
+  bar?: number
+) => {
+  let seen = false;
+
+  for (const name of names) {
+    const line = states[name] ?? "";
+    const times = latency[name] ?? [];
+    const offset = times.length - line.length;
+
+    const [start, end] =
+      bar === undefined
+        ? [0, line.length]
+        : (bucketRanges(line.length, sampleSeconds, BAR_COUNT)[bar] ?? [0, 0]);
+
+    for (let at = start; at < end; at += 1) {
+      const sample = line[at] ?? SAMPLE.unknown;
+
+      if (sample === SAMPLE.t3 && (times[at + offset] ?? null) === null) {
+        return "untimed" satisfies Silence;
+      }
+
+      seen ||= sample !== SAMPLE.unknown;
+    }
+  }
+
+  return (seen ? "unanswered" : "unsampled") satisfies Silence;
+};
+
+const LATENCY_NOTE = {
+  unanswered: "No answer from T3 Code in the last 24 hours.",
+  unsampled: NO_HISTORY,
+  untimed:
+    "T3 Code answered only through a link in the last 24 hours. The hub does not time an answer that comes through a link.",
+} satisfies Record<Silence, string>;
+
+const LATENCY_GAP = {
+  unanswered: "No answer from T3 Code",
+  unsampled: "No sample",
+  untimed: "Answered through a link, which the hub does not time",
+} satisfies Record<Silence, string>;
+
 /**
- * What a latency chart says when it has no line: before the hub has a sample, that it has no
- * history yet, since T3 Code may well answer now; after, that T3 Code gave no answer.
+ * What a latency chart over the named machines says when it has no line: before the hub has a
+ * sample, that it has no history yet; when T3 Code answered only through a link, that the hub
+ * does not time those answers; otherwise, that T3 Code gave no answer.
  */
-export const noLatency = (hasSamples: boolean) =>
-  hasSamples ? "No answer from T3 Code in the last 24 hours." : NO_HISTORY;
+export const latencyNote = (
+  history: Snapshot["history"],
+  names: readonly string[]
+) => LATENCY_NOTE[silenceOf(history, names)];
+
+/** What one bar of a latency chart over the named machines says when it has no answer time. */
+export const latencyGap = (
+  history: Snapshot["history"],
+  names: readonly string[],
+  bar: number
+) => LATENCY_GAP[silenceOf(history, names, bar)];
 
 export const fleetOnline = (fleet: Fleet) =>
   fleetBuckets(fleet).map(({ known, up }) => (known === 0 ? null : up));

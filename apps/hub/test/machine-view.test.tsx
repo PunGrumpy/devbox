@@ -6,13 +6,8 @@ import { FleetActivity } from "@/components/activity";
 import { MachineTop, MachineView } from "@/components/machine-view";
 import { attention } from "@/lib/attention";
 import { latencyBands } from "@/lib/latency";
-import type {
-  BarState,
-  Cloudflare,
-  Machine,
-  Run,
-  Snapshot,
-} from "@/lib/machines";
+import { bars, latencyNote } from "@/lib/machines";
+import type { Cloudflare, Machine, Run, Snapshot } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import type { MachineTab } from "@/lib/route";
 import { setupReducer, setupStart } from "@/lib/setup";
@@ -69,7 +64,7 @@ const run = (over: Partial<Run> = {}) =>
     ...over,
   }) satisfies Run;
 
-const snapshot = (m: Machine) =>
+const snapshot = (m: Machine, states = "") =>
   ({
     cloudflare: null,
     enroll: false,
@@ -78,7 +73,7 @@ const snapshot = (m: Machine) =>
       latency: {},
       sampleSeconds: 60,
       startedAt: "2026-12-01T10:00:00Z",
-      states: {},
+      states: states === "" ? {} : { [m.name]: states },
     },
     key: "hub-key-1",
     latest: { t3: LATEST },
@@ -90,22 +85,25 @@ const view = (
   m: Machine,
   tab: MachineTab = "overview",
   cloudflare: Cloudflare | null = null,
-  bars: readonly BarState[] = []
-) =>
-  renderToStaticMarkup(
+  states = ""
+) => {
+  const shot = snapshot(m, states);
+
+  return renderToStaticMarkup(
     <MachineView
       bands={latencyBands([], 60)}
       barReadouts={[]}
-      bars={bars}
+      bars={bars(states, 60)}
       cloudflare={cloudflare}
       day=""
       hubKey="hub-key-1"
-      items={attention(snapshot(m), NOW)}
+      items={attention(shot, NOW)}
       latency={{
         buckets: [],
         percentiles: null,
         readouts: [],
       }}
+      latencyNote={latencyNote(shot.history, [m.name])}
       latest={LATEST}
       machine={m}
       now={NOW}
@@ -113,6 +111,7 @@ const view = (
       uptime={null}
     />
   );
+};
 
 const textOf = (html: string) =>
   html
@@ -479,11 +478,37 @@ describe("a machine's Overview", () => {
 
   test("with samples and no answer in them, draws the state and says T3 Code gave no answer", () => {
     const text = textOf(
-      view(machine({ state: "online", t3: null }), "overview", null, ["online"])
+      view(machine({ state: "online", t3: null }), "overview", null, "1")
     );
 
     expect(text).not.toContain("No history yet");
     expect(text).toContain("No answer from T3 Code in the last 24 hours.");
+  });
+
+  test("with T3 Code answering only through its link, says the hub does not time it, as Apps says it answers", () => {
+    const linked = machine({
+      t3: {
+        environmentId: "env-1",
+        label: "T3 Code",
+        latencyMs: null,
+        link: {
+          access: "full-access",
+          expiresAt: "2026-12-09T10:00:00Z",
+          status: "reachable",
+          urls: [],
+        },
+        url: null,
+        version: null,
+      },
+    });
+
+    const text = textOf(view(linked, "overview", null, "2".repeat(30)));
+
+    expect(text).toContain("T3 Code answers through its link");
+    expect(text).toContain(
+      "T3 Code answered only through a link in the last 24 hours. The hub does not time an answer that comes through a link."
+    );
+    expect(text).not.toContain("No answer from T3 Code");
   });
 
   test("lists Rex with its sessions and no link to the address a spoke sends, which serves no page", () => {

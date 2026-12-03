@@ -23,13 +23,7 @@ import type { Series } from "@/lib/chart";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { latencyBands } from "@/lib/latency";
 import type { Machine, MachineState } from "@/lib/machines";
-import {
-  NO_HISTORY,
-  noLatency,
-  sampled,
-  STATE_LABEL,
-  STATES,
-} from "@/lib/machines";
+import { NO_HISTORY, sampled, STATE_LABEL, STATES } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { subscribe } from "@/lib/store";
@@ -91,13 +85,13 @@ export const ChartNote = ({ children }: { children: string }) => (
 
 export const LatencyPanel = ({
   bands,
-  hasSamples,
   label,
+  note,
   readouts,
 }: {
   bands: ReturnType<typeof latencyBands>;
-  /** Whether the hub has any sample of the machines the chart covers. */
-  hasSamples: boolean;
+  /** What the panel says when it has no line, from `latencyNote`. */
+  note: string;
   /** What a screen reader calls the chart, naming whose latency it is. */
   label: string;
   readouts: readonly Readout[];
@@ -111,7 +105,7 @@ export const LatencyPanel = ({
       title="Latency to T3 Code"
     >
       {max === 0 ? (
-        <ChartNote>{noLatency(hasSamples)}</ChartNote>
+        <ChartNote>{note}</ChartNote>
       ) : (
         <LineChart bands={lines} label={label} max={max} readouts={readouts} />
       )}
@@ -185,7 +179,12 @@ const FleetStrip = ({ counts, p50, total, uptime }: FleetStripProps) => (
 interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   bands: ReturnType<typeof latencyBands>;
   /** What each half hour's popover says on the latency chart, then on the Machines online one. */
-  charts: { latency: readonly Readout[]; online: readonly Readout[] };
+  charts: {
+    latency: readonly Readout[];
+    /** What the latency chart says when it has no line. */
+    latencyNote: string;
+    online: readonly Readout[];
+  };
   counts: Record<MachineState, number>;
   items: readonly Item[];
   machines: readonly Machine[];
@@ -281,8 +280,8 @@ export const Overview = ({
         </Panel>
         <LatencyPanel
           bands={bands}
-          hasSamples={sampled(online)}
           label="Latency to T3 Code across the fleet, p50, p95 and p99, over the last 24 hours"
+          note={charts.latencyNote}
           readouts={charts.latency}
         />
       </div>

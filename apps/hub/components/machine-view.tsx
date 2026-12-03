@@ -547,6 +547,8 @@ export const MachineTop = ({
 interface MachineViewProps extends MachineDetailProps {
   bands: ReturnType<typeof latencyBands>;
   items: readonly Item[];
+  /** What the latency chart says when it has no line. */
+  latencyNote: string;
   tab: MachineTab;
   uptime: number | null;
 }
@@ -565,6 +567,7 @@ export const MachineView = ({
   hubKey = null,
   items,
   latency,
+  latencyNote,
   latest = null,
   machine,
   now,
@@ -625,8 +628,8 @@ export const MachineView = ({
           </Panel>
           <LatencyPanel
             bands={bands}
-            hasSamples={sampled(bars)}
             label={`Latency to T3 Code on ${machine.name}, p50, p95 and p99, over the last 24 hours`}
+            note={latencyNote}
             readouts={latency.readouts}
           />
         </div>

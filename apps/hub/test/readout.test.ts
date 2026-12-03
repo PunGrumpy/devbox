@@ -210,6 +210,21 @@ describe("latencyReadouts", () => {
     expect(readouts.at(-2)?.lines).toEqual(["No answer from T3 Code"]);
     expect(readouts.at(-3)?.lines).toEqual(["No sample"]);
   });
+
+  test("says a half hour T3 Code answered in only through a link was not timed, not that T3 Code did not answer", () => {
+    const readouts = latencyReadouts(
+      snapshotOf(
+        { a: `${"2".repeat(30)}${"1".repeat(30)}` },
+        { a: repeat(60, null) }
+      ),
+      ["a"]
+    );
+
+    expect(readouts.at(-2)?.lines).toEqual([
+      "Answered through a link, which the hub does not time",
+    ]);
+    expect(readouts.at(-1)?.lines).toEqual(["No answer from T3 Code"]);
+  });
 });
 
 const GB = 1024 ** 3;
