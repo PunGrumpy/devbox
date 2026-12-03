@@ -16,7 +16,13 @@ import { LoginGate } from "@/components/login";
 import { MachineView } from "@/components/machine-view";
 import type { Day } from "@/components/machines";
 import { Menu } from "@/components/menu";
-import { Api, MachineList, Overview, Refresh } from "@/components/pages";
+import {
+  Api,
+  MachineList,
+  NoSuchMachine,
+  Overview,
+  Refresh,
+} from "@/components/pages";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
 import { attention, worstOf } from "@/lib/attention";
@@ -344,7 +350,11 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
 
     const day = viewing === null ? undefined : fleet.days.get(viewing.name);
 
-    if (route.kind === "machine" && viewing !== null && day !== undefined) {
+    if (route.kind === "machine") {
+      if (viewing === null || day === undefined) {
+        return <NoSuchMachine name={route.name} />;
+      }
+
       return (
         <MachineView
           {...day}

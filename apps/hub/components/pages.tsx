@@ -353,6 +353,21 @@ export const MachineList = ({
   </>
 );
 
+/** What an address that names no machine the hub knows shows, with the way back to the list. */
+export const NoSuchMachine = ({ name }: { name: string }) => (
+  <>
+    <PageHead title="No such machine" />
+    <section className={`${PANEL} flex flex-col items-start gap-3 p-4`}>
+      <p className="text-nav text-soft max-w-(--measure)">
+        {`The hub knows no machine named ${name}.`}
+      </p>
+      <a className={PILL} href={ALL_MACHINES}>
+        See all machines
+      </a>
+    </section>
+  </>
+);
+
 const FALLBACK_ORIGIN = "http://127.0.0.1:3780";
 const getOrigin = () => window.location.origin;
 const getServerOrigin = () => FALLBACK_ORIGIN;
