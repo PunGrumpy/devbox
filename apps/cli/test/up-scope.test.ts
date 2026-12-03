@@ -307,6 +307,69 @@ describe("devbox up heals a machine with T3 Code in both scopes", () => {
     expect(existsSync(unitFile(m, "system", "devbox.service"))).toBe(false);
   });
 
+  test.each([
+    { probe: "the probe finds T3 Code's server", serving: true },
+    { probe: "the probe cannot tell", serving: false },
+  ])(
+    "T3's own user service serving, a disabled and stopped user spoke, and an active system devbox.service and spoke, when $probe: one up leaves one T3 Code and one spoke, untouched T3 Code",
+    async ({ serving }) => {
+      const m = makeMachine({ systemd: true, userBus: true });
+      const first = await up(m, "--spoke");
+      expect(first.code).toBe(0);
+      m.units.set("user:devbox-spoke.service", {
+        active: false,
+        enabled: false,
+      });
+      leftIn(m, "system", ["devbox.service", "devbox-spoke.service"]);
+      const pid = serving ? servingFrom(m, "user:t3code.service") : undefined;
+      m.sudo = true;
+
+      const before = m.calls.length;
+      const healed = await up(m, "--spoke");
+      expect(healed.code).toBe(0);
+
+      const touchedT3 = m.calls
+        .slice(before)
+        .filter(
+          (call) =>
+            call.includes("t3code.service") &&
+            call.some((arg) => ["restart", "stop", "disable"].includes(arg))
+        );
+
+      expect(touchedT3).toEqual([]);
+      expect(ran(m, before, uninstall(m))).toBe(false);
+      expect(healed.err).not.toContain("started T3 Code");
+      expect(m.units.get("user:t3code.service")).toEqual({
+        active: true,
+        enabled: true,
+      });
+
+      if (pid !== undefined) {
+        expect(m.processes.some((p) => p.pid === pid)).toBe(true);
+      }
+
+      expect(t3s(m)).toEqual(["user:t3code.service"]);
+
+      for (const unit of ["devbox.service", "devbox-spoke.service"]) {
+        expect(existsSync(unitFile(m, "system", unit))).toBe(false);
+        expect(m.units.get(`system:${unit}`)).toEqual({
+          active: false,
+          enabled: false,
+        });
+      }
+
+      expect(m.units.get("user:devbox-spoke.service")).toEqual({
+        active: true,
+        enabled: true,
+      });
+      expect(liveIn(m, "devbox-spoke.service")).toEqual(["user"]);
+
+      const again = await up(m, "--spoke");
+      expect(again.code).toBe(0);
+      expect(again.err).toContain("No changes.");
+    }
+  );
+
   test("a system devbox.service serving and T3's own user service beside it: the user units go and T3 Code keeps serving", async () => {
     const m = makeMachine({ systemd: true, userBus: true, sudo: true });
     const first = await up(m, "--spoke");
