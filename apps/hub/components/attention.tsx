@@ -8,7 +8,7 @@ import {
   ActionNotice,
   useMachineAction,
 } from "@/components/actions";
-import { ACTION, Dot, PANEL } from "@/components/frame";
+import { ACTION, Choice, Dot, PANEL } from "@/components/frame";
 import { CheckIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
@@ -361,22 +361,13 @@ export const NeedsAttention = ({
           </span>
         )}
         {items.length === 0 ? null : (
-          <fieldset className="bg-wash ml-auto flex gap-0.5 rounded-full p-0.5 text-[0.8125rem]">
-            <legend className="sr-only">Group</legend>
-            {GROUPINGS.map(({ key, label }) => (
-              <button
-                aria-pressed={key === grouping}
-                className="text-soft hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink press cursor-pointer rounded-full px-2.5 py-0.5 aria-pressed:shadow-(--shadow-search)"
-                key={key}
-                onClick={() => {
-                  setGrouping(key);
-                }}
-                type="button"
-              >
-                {label}
-              </button>
-            ))}
-          </fieldset>
+          <Choice
+            className="ml-auto text-[0.8125rem]"
+            label="Group"
+            onChoose={setGrouping}
+            options={GROUPINGS}
+            value={grouping}
+          />
         )}
       </div>
       {items.length === 0 ? <AllClear /> : list}

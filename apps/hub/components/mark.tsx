@@ -1,4 +1,4 @@
-import { CheckIcon, CrossIcon } from "@/components/icons";
+import { CrossMark, TickMark } from "@/components/icons";
 import type { AgentStatus } from "@/lib/agents";
 import type { Severity } from "@/lib/attention";
 
@@ -30,9 +30,7 @@ export const RunMark = ({ status }: { status: string }) => {
   }
 
   if (status === "ok") {
-    return (
-      <CheckIcon className="text-soft size-2.5 shrink-0" strokeWidth={3} />
-    );
+    return <TickMark className="text-soft size-2.5 shrink-0" />;
   }
 
   return (
@@ -62,12 +60,7 @@ export const AgentMark = ({ status }: { status: AgentStatus }) => {
   }
 
   if (status === "failed") {
-    return (
-      <CrossIcon
-        className="text-destructive size-2.5 shrink-0"
-        strokeWidth={3}
-      />
-    );
+    return <CrossMark className="text-destructive size-2.5 shrink-0" />;
   }
 
   return (

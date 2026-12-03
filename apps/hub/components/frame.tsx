@@ -1,7 +1,12 @@
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control";
 import { useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { SeverityMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { MetricPeek } from "@/components/popover";
 import { LEVEL_SEVERITY } from "@/lib/attention";
 import { isSettingUp } from "@/lib/drift";
@@ -13,6 +18,46 @@ export const PILL =
   "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap hover:[--fill:var(--hover)] [&_svg]:size-3.5";
 
 export const PANEL = "edge squircle rounded-panel min-w-0";
+
+interface ChoiceProps<Key extends string> {
+  className?: string;
+  label: string;
+  onChoose: (key: Key) => void;
+  options: readonly { readonly key: Key; readonly label: string }[];
+  value: Key;
+}
+
+/** One of a few ways to show a list, as a row of pills with the chosen one raised. */
+export const Choice = <Key extends string>({
+  className = "",
+  label,
+  onChoose,
+  options,
+  value,
+}: ChoiceProps<Key>) => (
+  <SegmentedControl
+    aria-label={label}
+    className={`bg-wash flex gap-0.5 rounded-full p-0.5 ${className}`}
+    onValueChange={(next) => {
+      const chosen = options.find(({ key }) => key === next);
+
+      if (chosen !== undefined) {
+        onChoose(chosen.key);
+      }
+    }}
+    value={value}
+  >
+    {options.map((option) => (
+      <SegmentedControlItem
+        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink press cursor-pointer rounded-full px-2.5 py-0.5 data-checked:shadow-(--shadow-search)"
+        key={option.key}
+        value={option.key}
+      >
+        {option.label}
+      </SegmentedControlItem>
+    ))}
+  </SegmentedControl>
+);
 
 /** A quiet button or link that does one thing to a machine. */
 export const ACTION =
@@ -88,14 +133,14 @@ export const Segments = ({
     className="bg-wash text-nav flex max-w-full flex-wrap gap-0.5 rounded-[0.9375rem] p-0.5"
   >
     {segments.map(({ count, current, href, key, label: text }) => (
-      <a
+      <PageLink
         aria-current={current ? "true" : undefined}
         className="text-soft hover:text-ink aria-[current=true]:bg-surface aria-[current=true]:text-ink press inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 whitespace-nowrap transition-[color] duration-150 ease-out aria-[current=true]:shadow-(--shadow-search) pointer-coarse:min-h-11"
         href={href}
         key={key}
       >
         {text} <span className="text-muted tabular-nums">{count}</span>
-      </a>
+      </PageLink>
     ))}
   </nav>
 );

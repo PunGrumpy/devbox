@@ -6,7 +6,9 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { AppChips } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText } from "@/components/frame";
+import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped, MetricPeek } from "@/components/popover";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
@@ -123,18 +125,9 @@ const HIDDEN_BELOW = {
 const hiddenBelow = (key: SortKey) => HIDDEN_BELOW[key];
 
 const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
-  <svg
-    aria-hidden="true"
+  <ChevronIcon
     className={`size-3 shrink-0 transition-transform duration-100 motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
-    fill="none"
-    stroke="currentColor"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    strokeWidth="1.5"
-    viewBox="0 0 12 12"
-  >
-    <path d="M6 9.5v-7M3 5.5l3-3 3 3" />
-  </svg>
+  />
 );
 
 interface MachineTableProps {
@@ -252,7 +245,7 @@ export const MachineTable = ({
                       key={key}
                       scope="row"
                     >
-                      <a
+                      <PageLink
                         aria-label={machineLabel(machine, mark ?? null)}
                         data-row
                         className="text-ink inline-flex items-center gap-2 text-left outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
@@ -272,7 +265,7 @@ export const MachineTable = ({
                         ) : null}
                         <Clipped className="max-w-36">{machine.name}</Clipped>
                         {machine.here ? <Badge>this machine</Badge> : null}
-                      </a>
+                      </PageLink>
                       <MissingBadge machine={machine} {...own} />
                     </th>
                   ) : (

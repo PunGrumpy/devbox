@@ -9,6 +9,7 @@ import {
   OverviewIcon,
   SettingsIcon,
 } from "@/components/icons";
+import { PageLink } from "@/components/page-link";
 import { Search } from "@/components/search";
 import { waitingCount } from "@/lib/agents";
 import type { Machine } from "@/lib/machines";
@@ -136,7 +137,7 @@ export const Nav = ({
         >
           {title === null ? null : <h2 className={classes.title}>{title}</h2>}
           {items.map(({ count, icon, label, to, waiting = 0 }) => (
-            <a
+            <PageLink
               aria-current={isCurrent(route, to) ? "page" : undefined}
               className={classes.link}
               href={hrefOf(to)}
@@ -154,7 +155,7 @@ export const Nav = ({
                   <span className="sr-only"> waiting</span>
                 </span>
               )}
-            </a>
+            </PageLink>
           ))}
         </nav>
       ))}

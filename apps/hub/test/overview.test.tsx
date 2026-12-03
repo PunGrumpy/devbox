@@ -266,8 +266,12 @@ describe("the Overview", () => {
   test("starts grouped by machine, with a switch to order by urgency", () => {
     const html = overview(fleet);
 
-    expect(html).toMatch(/aria-pressed="true"[^>]*>By machine/u);
-    expect(html).toMatch(/aria-pressed="false"[^>]*>By urgency/u);
+    expect(html).toMatch(
+      /role="radio"[^>]*aria-checked="true"[^>]*>By machine/u
+    );
+    expect(html).toMatch(
+      /role="radio"[^>]*aria-checked="false"[^>]*>By urgency/u
+    );
   });
 
   test("marks the rows of machines that need you", () => {

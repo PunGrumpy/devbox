@@ -1,7 +1,8 @@
 "use client";
 
+import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import { useEffect, useId, useRef, useState } from "react";
-import type { KeyboardEvent, Ref } from "react";
+import type { Ref } from "react";
 
 import { useCopied } from "@/components/copy";
 import { CopyIcon } from "@/components/icons";
@@ -121,22 +122,6 @@ interface Pill {
   width: number;
 }
 
-const tabAfter = (key: string, at: number, count: number) => {
-  if (key === "ArrowRight") {
-    return (at + 1) % count;
-  }
-
-  if (key === "ArrowLeft") {
-    return (at - 1 + count) % count;
-  }
-
-  if (key === "Home") {
-    return 0;
-  }
-
-  return key === "End" ? count - 1 : undefined;
-};
-
 export interface CommandTab {
   label: string;
   lead?: string;
@@ -177,17 +162,6 @@ export const CommandTabs = ({ items }: { items: readonly CommandTab[] }) => {
     };
   }, [selected]);
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const next = tabAfter(event.key, selected, items.length);
-
-    if (next !== undefined) {
-      event.preventDefault();
-      byKey.current = true;
-      setSelected(next);
-      tabs.current[next]?.focus();
-    }
-  };
-
   const lead = items[selected]?.lead;
 
   return (
@@ -197,47 +171,48 @@ export const CommandTabs = ({ items }: { items: readonly CommandTab[] }) => {
           {lead}
         </p>
       )}
-      <div
-        className="text-nav relative -mx-1 flex [scrollbar-width:none] gap-1 overflow-x-auto px-1"
-        role="tablist"
-      >
-        {pill ? (
-          <span
-            aria-hidden="true"
-            className={`bg-wash absolute inset-y-0 left-0 rounded-full ${pill.instant ? "" : "ease-spring transition-transform duration-250 motion-reduce:transition-none"}`}
-            style={{
-              transform: `translateX(${pill.left}px)`,
-              width: pill.width,
-            }}
-          />
-        ) : null}
-        {items.map(({ label }, index) => {
-          const active = index === selected;
+      <Tabs
+        onValueChange={(next, { reason }) => {
+          const index = items.findIndex(({ label }) => label === next);
 
-          return (
-            <button
-              aria-controls={`${id}-panel`}
-              aria-selected={active}
-              className={`hover:text-ink relative shrink-0 cursor-pointer rounded-full px-3 py-1.5 whitespace-nowrap transition-[color,background-color] duration-100 ${active ? "text-ink" : "text-soft"} ${active && !pill ? "bg-wash" : ""}`}
-              id={`${id}-tab-${index}`}
-              key={label}
-              onClick={() => {
-                byKey.current = false;
-                setSelected(index);
+          if (index !== -1) {
+            byKey.current = reason === "list-navigation";
+            setSelected(index);
+          }
+        }}
+        value={items[selected]?.label ?? null}
+      >
+        <TabsList className="text-nav relative -mx-1 flex [scrollbar-width:none] gap-1 overflow-x-auto px-1">
+          {pill ? (
+            <span
+              aria-hidden="true"
+              className={`bg-wash absolute inset-y-0 left-0 rounded-full ${pill.instant ? "" : "ease-spring transition-transform duration-250 motion-reduce:transition-none"}`}
+              style={{
+                transform: `translateX(${pill.left}px)`,
+                width: pill.width,
               }}
-              onKeyDown={handleKeyDown}
-              ref={(tab) => {
-                tabs.current[index] = tab;
-              }}
-              role="tab"
-              tabIndex={active ? 0 : -1}
-              type="button"
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+            />
+          ) : null}
+          {items.map(({ label }, index) => {
+            const active = index === selected;
+
+            return (
+              <TabsTab
+                aria-controls={`${id}-panel`}
+                className={`hover:text-ink relative shrink-0 cursor-pointer rounded-full px-3 py-1.5 whitespace-nowrap transition-[color,background-color] duration-100 ${active ? "text-ink" : "text-soft"} ${active && !pill ? "bg-wash" : ""}`}
+                id={`${id}-tab-${index}`}
+                key={label}
+                ref={(tab: HTMLButtonElement | null) => {
+                  tabs.current[index] = tab;
+                }}
+                value={label}
+              >
+                {label}
+              </TabsTab>
+            );
+          })}
+        </TabsList>
+      </Tabs>
       <div
         aria-labelledby={`${id}-tab-${selected}`}
         className="-mt-2"

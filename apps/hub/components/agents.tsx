@@ -3,6 +3,7 @@ import { useId } from "react";
 import { PageHead, PANEL } from "@/components/frame";
 import { Logo } from "@/components/logo";
 import { AgentMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import {
   fleetAgentsView,
@@ -84,12 +85,12 @@ const Row = ({ agent }: { agent: FleetAgent }) => {
         </Clipped>{" "}
         <span className="side:col-start-4 side:row-start-1 side:text-right whitespace-nowrap">
           <span className="text-muted">in Rex on </span>
-          <a
+          <PageLink
             className="hover:text-ink motion-safe:transition-[color] motion-safe:duration-150 motion-safe:ease-out"
             href={hrefOf({ kind: "machine", name: machine, tab: "overview" })}
           >
             {machine}
-          </a>
+          </PageLink>
         </span>
       </span>
     </li>
