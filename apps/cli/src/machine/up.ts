@@ -19,6 +19,7 @@ import {
   loginHint,
   presentAgents,
   readSavedAgents,
+  removeDroppedAgents,
   skillsAgentsOf,
 } from "./agents.ts";
 import type { AppId } from "./app-list.ts";
@@ -1257,6 +1258,11 @@ export const up = Command.make("up", upFlags, (flags) =>
       nodeNeeds(npm === pathsOf(config.data).npmShim, apps.ids)
     );
 
+    const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
+      chosen: agents.ids,
+      before: Option.getOrElse(saved, () => []),
+    });
+
     const appChanges = yield* ensureApps(
       apps.ids,
       appsBefore(savedApps, flags.rex),
@@ -1278,7 +1284,16 @@ export const up = Command.make("up", upFlags, (flags) =>
     );
 
     yield* out.success(
-      `${changes.length + appChanges + toolChanges + toolRemovals === 0 ? "No changes. " : ""}T3 Code answers on ${where}`,
+      `${
+        changes.length +
+          appChanges +
+          toolChanges +
+          toolRemovals +
+          agentRemovals ===
+        0
+          ? "No changes. "
+          : ""
+      }T3 Code answers on ${where}`,
       elapsed
     );
   })

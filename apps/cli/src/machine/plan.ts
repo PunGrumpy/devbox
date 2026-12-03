@@ -4,7 +4,7 @@ import { Data, Option, Schema } from "effect";
 
 import { SPOKE_PORT } from "../spoke/vitals.ts";
 import type { AgentId } from "./agent-list.ts";
-import { agentName, agentsJson, remembered, removeHint } from "./agents.ts";
+import { agentsJson, remembered } from "./agents.ts";
 import type { AgentIds } from "./agents.ts";
 import { appsJson, rememberedApps } from "./apps.ts";
 import { BOARD_UNIT, boardEnv } from "./board.ts";
@@ -841,15 +841,6 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
   for (const id of toInstall) {
     changes.push(Change.InstallAgent({ id }));
-  }
-
-  for (const id of Option.getOrElse(facts.agents.saved, () => [])) {
-    if (!config.agents.ids.includes(id)) {
-      skips.push({
-        what: agentName(id),
-        why: `no longer chosen, left installed. ${removeHint(id, config.data)}`,
-      });
-    }
   }
 
   if (Option.contains(facts.linger, false)) {

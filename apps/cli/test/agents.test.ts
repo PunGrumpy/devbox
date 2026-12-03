@@ -202,32 +202,62 @@ describe("--agents", () => {
     expect(mutations(m, before)).toEqual([]);
   });
 
-  test("dropping an agent rewrites the file, uninstalls nothing, and prints how to remove it", async () => {
+  test("dropping an agent rewrites the file and removes its CLI, leaves its settings and login, and restarts nothing", async () => {
     const m = makeMachine();
     await up(m, "--agents", "claude,codex,devin");
-    const before = m.calls.length;
+    const settings = path.join(m.home, ".codex/config.toml");
+    mkdirSync(path.dirname(settings), { recursive: true });
+    writeFileSync(settings, "model = 'mine'\n");
     const startsBefore = starts(m);
 
     const r = await up(m, "--agents", "claude,devin");
     expect(r.code).toBe(0);
     expect(saved(m)).toEqual({ agents: ["claude", "devin"] });
+    expect(existsSync(binOf(m, "codex"))).toBe(false);
     expect(r.err).toContain(
-      `skipped Codex: no longer chosen, left installed. \`npm rm -g --prefix ${m.home}/.local @openai/codex\` removes it`
+      `removed Codex from ${m.home}/.local/bin. Its settings and login stay`
     );
-    expect(existsSync(binOf(m, "codex"))).toBe(true);
-    expect(
-      m.calls
-        .slice(before)
-        .some((c) => c.includes("rm") || c.includes("uninstall"))
-    ).toBe(false);
+    expect(readFileSync(settings, "utf-8")).toBe("model = 'mine'\n");
     expect(starts(m)).toBe(startsBefore);
 
     const dropped = await up(m, "--agents", "claude");
-    expect(dropped.err).toContain(
-      `delete ${m.home}/.local/bin/devin to remove it`
-    );
+    expect(existsSync(binOf(m, "devin"))).toBe(false);
+    expect(existsSync(binOf(m, "claude"))).toBe(true);
+    expect(dropped.err).toContain("removed Devin");
+
     const rerun = await up(m);
-    expect(rerun.err).not.toContain("no longer chosen");
+    expect(rerun.err).toContain("No changes.");
+  });
+
+  test("an agent npm cannot remove is a failed check, and the next run removes it", async () => {
+    const m = makeMachine();
+    await up(m, "--agents", "claude,codex");
+    m.respond = (argv) =>
+      argv[1] === "rm" && argv.at(-1) === "@openai/codex"
+        ? { code: 1, stdout: "", stderr: "npm error EBUSY" }
+        : undefined;
+
+    const failed = await up(m, "--agents", "claude");
+    expect(failed.code).toBe(0);
+    expect(failed.err).toContain(
+      "Codex is not removed. The next devbox up tries again"
+    );
+    expect(existsSync(binOf(m, "codex"))).toBe(true);
+
+    m.respond = () => {};
+
+    await up(m);
+    expect(existsSync(binOf(m, "codex"))).toBe(false);
+  });
+
+  test("an agent on PATH that devbox did not install stays", async () => {
+    const m = makeMachine();
+    m.binaries.add("opencode");
+    await up(m, "--agents", "claude,opencode");
+    const r = await up(m, "--agents", "claude");
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("OpenCode");
+    expect(m.binaries.has("opencode")).toBe(true);
   });
 
   test("none manages no agent CLI, saves an empty list, and gives skills no target", async () => {
@@ -329,7 +359,7 @@ describe("the picker", () => {
     ).toEqual(["Codex", "OpenCode"]);
     expect(saved(m)).toEqual({ agents: ["codex"] });
     expect(r.err).toContain("agents      codex (picked)");
-    expect(r.err).toContain("skipped OpenCode: no longer chosen");
+    expect(r.err).toContain("removed OpenCode");
   });
 });
 
