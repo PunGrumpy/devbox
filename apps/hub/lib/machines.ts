@@ -199,6 +199,12 @@ export type Snapshot = z.infer<typeof snapshotSchema>;
 
 export type BarState = MachineState | "unknown";
 
+/** The machine the hub knows by `name`. The hub tells names apart without their case, so this does too. */
+export const machineNamed = (machines: readonly Machine[], name: string) =>
+  machines.find(
+    (machine) => machine.name.toLowerCase() === name.toLowerCase()
+  ) ?? null;
+
 const SECOND = 1000;
 const MINUTE = 60;
 const HOUR = 60;
