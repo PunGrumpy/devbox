@@ -35,13 +35,14 @@ import type { MachineConfig } from "./config.ts";
 import { ensureApps } from "./ensure-apps.ts";
 import { Host } from "./host.ts";
 import {
-  BACKUP_SERVICE,
   BACKUP_TIMER,
   HUB_UNIT,
   BackupFact,
   Change,
+  DEVBOX_UNITS,
   dropInPath,
   machineInfoPath,
+  otherScope,
   plan,
   profilePath,
   ServeState,
@@ -217,14 +218,11 @@ const gather = (
       t3SettingsPath(config.baseDir),
       backupPaths(ctx.home).env,
       ...Supervisor.$match(supervisor, {
-        Systemd: ({ scope }) => [
-          unitPath(scope, ctx),
-          unitPath(scope, ctx, BACKUP_SERVICE),
-          unitPath(scope, ctx, BACKUP_TIMER),
-          unitPath(scope, ctx, HUB_UNIT),
-          unitPath(scope, ctx, SPOKE_UNIT),
-          unitPath(scope, ctx, TUNNEL_UNIT),
-        ],
+        Systemd: ({ scope }) =>
+          DEVBOX_UNITS.flatMap((unit) => [
+            unitPath(scope, ctx, unit),
+            unitPath(otherScope(scope), ctx, unit),
+          ]),
         Detached: () => [],
       }),
       ...T3Runner.$match(runner, {
@@ -544,6 +542,8 @@ const describe = (change: Change) =>
       `installed cloudflared at ${file} with mise`,
     EnableTunnel: () => `enabled ${TUNNEL_UNIT}`,
     RemoveTunnel: () => `removed ${TUNNEL_UNIT}, because --tunnel is off`,
+    LeaveScope: ({ unit, scope }) =>
+      `removed the ${scope} unit ${unit}, because devbox runs its units as ${otherScope(scope)} units now`,
   });
 
 const fsFailed = (error: { readonly message: string }) =>
@@ -591,16 +591,23 @@ const apply = (
         Detached: () => Effect.void,
       });
 
+    const removeIn = (
+      scope: "system" | "user",
+      unit: string,
+      file: string,
+      privileged: boolean
+    ) =>
+      Effect.gen(function* () {
+        yield* host.run(systemctl(scope, ["disable", "--now", unit]));
+        yield* privileged
+          ? must(["sudo", "-n", "rm", "-f", file])
+          : fs.remove(file).pipe(Effect.ignore);
+        yield* must(systemctl(scope, ["daemon-reload"]));
+      });
+
     const remove = (unit: string, file: string, privileged: boolean) =>
       Supervisor.$match(supervisor, {
-        Systemd: ({ scope }) =>
-          Effect.gen(function* () {
-            yield* host.run(systemctl(scope, ["disable", "--now", unit]));
-            yield* privileged
-              ? must(["sudo", "-n", "rm", "-f", file])
-              : fs.remove(file).pipe(Effect.ignore);
-            yield* must(systemctl(scope, ["daemon-reload"]));
-          }),
+        Systemd: ({ scope }) => removeIn(scope, unit, file, privileged),
         Detached: () => Effect.void,
       });
 
@@ -840,6 +847,8 @@ const apply = (
       EnableTunnel: () => enable(TUNNEL_UNIT),
       RemoveTunnel: ({ path: file, privileged }) =>
         remove(TUNNEL_UNIT, file, privileged),
+      LeaveScope: ({ unit, scope, path: file }) =>
+        removeIn(scope, unit, file, scope === "system"),
       BuildHub: ({ checkout }) =>
         Effect.gen(function* () {
           const cwd = path.join(checkout, HUB_DIR);

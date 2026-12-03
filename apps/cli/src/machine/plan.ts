@@ -7,7 +7,7 @@ import type { AgentId } from "./agent-list.ts";
 import { agentName, agentsJson, remembered, removeHint } from "./agents.ts";
 import type { AgentIds } from "./agents.ts";
 import { appsJson, rememberedApps } from "./apps.ts";
-import { boardEnv } from "./board.ts";
+import { BOARD_UNIT, boardEnv } from "./board.ts";
 import type { BoardPlan } from "./board.ts";
 import {
   ALL_INTERFACES,
@@ -22,6 +22,7 @@ import {
   processEnv,
   profileScript,
   settingsFor,
+  shellQuote,
   SYSTEM_PATH,
   systemdQuote,
   unitEnvironment,
@@ -36,6 +37,20 @@ export const BACKUP_TIMER = "devbox-backup.timer";
 export const HUB_UNIT = "devbox-hub.service";
 export const HUB_PORT = 3780;
 export const SPOKE_UNIT = "devbox-spoke.service";
+
+/** Every unit devbox writes in the systemd scope that runs T3 Code. A run that picks the other scope finds them there. */
+export const DEVBOX_UNITS = [
+  UNIT,
+  BACKUP_SERVICE,
+  BACKUP_TIMER,
+  HUB_UNIT,
+  SPOKE_UNIT,
+  TUNNEL_UNIT,
+  BOARD_UNIT,
+] as const;
+
+export const otherScope = (scope: "system" | "user") =>
+  scope === "system" ? "user" : "system";
 
 export type Supervisor = Data.TaggedEnum<{
   Systemd: { readonly scope: "system" | "user" };
@@ -161,6 +176,15 @@ export type Change = Data.TaggedEnum<{
   InstallCloudflared: { readonly path: string };
   EnableTunnel: {};
   RemoveTunnel: { readonly path: string; readonly privileged: boolean };
+  /**
+   * A unit of devbox's own in the scope devbox no longer runs its units in, which would run beside
+   * its namesake. It goes before T3 Code starts, because it holds the ports and the base dir.
+   */
+  LeaveScope: {
+    readonly unit: string;
+    readonly scope: "system" | "user";
+    readonly path: string;
+  };
 }>;
 
 export const Change = Data.taggedEnum<Change>();
@@ -522,6 +546,34 @@ const sameValues = (a: readonly string[], b: readonly string[]) =>
 
 const UPDATED = "devbox was updated";
 
+const leaveOtherScope = (ctx: Context, facts: Facts) => {
+  const changes: Change[] = [];
+  const skips: Skip[] = [];
+
+  if (Supervisor.$is("Systemd")(facts.supervisor)) {
+    const away = otherScope(facts.supervisor.scope);
+
+    for (const unit of DEVBOX_UNITS) {
+      const file = unitPath(away, ctx, unit);
+
+      if (Option.isNone(facts.files.get(file) ?? Option.none())) {
+        continue;
+      }
+
+      if (away === "system" && !facts.sudo) {
+        skips.push({
+          what: `the system unit ${unit}`,
+          why: `no passwordless sudo to remove it, and devbox runs its units as user units now. Run \`sudo systemctl disable --now ${unit} && sudo rm ${shellQuote(file)}\``,
+        });
+      } else {
+        changes.push(Change.LeaveScope({ unit, scope: away, path: file }));
+      }
+    }
+  }
+
+  return { changes, skips } satisfies Plan;
+};
+
 export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   const changes: Change[] = [];
   const skips: Skip[] = [];
@@ -756,6 +808,10 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     Stale: ({ pids }) => pids,
     Stopped: () => [],
   });
+
+  const leaving = leaveOtherScope(ctx, facts);
+  changes.push(...leaving.changes);
+  skips.push(...leaving.skips);
 
   if (why !== undefined) {
     changes.push(Change.Start({ why, stop }));
