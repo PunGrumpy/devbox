@@ -6,6 +6,7 @@ import { Command } from "effect/cli";
 import packageJson from "../../package.json" with { type: "json" };
 import { backupPaths, resticRepositoryOf } from "../backup/config.ts";
 import { Locations } from "../migrate/locations.ts";
+import { RuntimeFile } from "../migrate/t3-process.ts";
 import { Output } from "../output.ts";
 import { hubJoinFile, joinHub } from "../spoke/dial.ts";
 import {
@@ -45,6 +46,7 @@ import {
   otherScope,
   plan,
   profilePath,
+  scopeInUse,
   ServeState,
   SPOKE_UNIT,
   Supervisor,
@@ -54,10 +56,16 @@ import {
   t3SettingsPath,
   unitPath,
 } from "./plan.ts";
-import type { Context, Facts } from "./plan.ts";
+import type { Context, Facts, Installed, Scope } from "./plan.ts";
 import { answering } from "./serve.ts";
 import { whileSettingUp } from "./setting-up.ts";
-import { gitEntries, processEnv, settingsFor, systemctl } from "./settings.ts";
+import {
+  gitEntries,
+  processEnv,
+  settingsFor,
+  shellQuote,
+  systemctl,
+} from "./settings.ts";
 import { ensureMise, installAddedTools, postStart } from "./setup.ts";
 import {
   chooseTools,
@@ -77,48 +85,130 @@ const T3Package = Schema.fromJsonString(
   Schema.Struct({ version: Schema.String })
 );
 
-const resolveSupervisor = (config: MachineConfig, sudo: boolean) =>
+const SCOPES = ["system", "user"] as const;
+
+const CANNOT: Record<Scope, string> = {
+  system: "a system unit needs systemd and passwordless sudo",
+  user: "systemctl --user does not answer here",
+};
+
+const pickScope = (
+  config: MachineConfig,
+  sudo: boolean,
+  installed: Installed
+) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
-    const userBus = Effect.map(
-      host.run(["systemctl", "--user", "show-environment"]),
-      (r) => r.code === 0
-    );
+    const runs = (scope: Scope) =>
+      scope === "system"
+        ? Effect.succeed(host.systemd && sudo)
+        : Effect.map(
+            host.run(["systemctl", "--user", "show-environment"]),
+            (r) => r.code === 0
+          );
+
+    if (config.supervisor === "system" || config.supervisor === "user") {
+      return (yield* runs(config.supervisor))
+        ? Option.some(config.supervisor)
+        : yield* new UpFailed({ message: CANNOT[config.supervisor] });
+    }
 
     if (config.supervisor === "detached") {
+      return Option.none<Scope>();
+    }
+
+    const inUse = scopeInUse(installed);
+
+    if (Option.isSome(inUse)) {
+      const scope = inUse.value;
+
+      return (yield* runs(scope))
+        ? inUse
+        : yield* new UpFailed({
+            message: `T3 Code runs here under ${scope} units, and ${CANNOT[scope]}`,
+            hint:
+              scope === "system"
+                ? "give this user passwordless sudo again, then run devbox up again"
+                : `run devbox up where systemctl --user answers, as in a login session, or pass --supervisor system to move T3 Code to system units, which ends every agent session once`,
+          });
+    }
+
+    if (yield* runs("system")) {
+      return Option.some<Scope>("system");
+    }
+
+    return (yield* runs("user"))
+      ? Option.some<Scope>("user")
+      : Option.none<Scope>();
+  });
+
+const resolveSupervisor = (
+  config: MachineConfig,
+  ctx: Context,
+  sudo: boolean,
+  installed: Installed
+) =>
+  Effect.gen(function* () {
+    const scope = yield* pickScope(config, sudo, installed);
+
+    if (Option.isNone(scope)) {
       return Supervisor.Detached();
     }
 
-    if (config.supervisor === "system") {
-      if (host.systemd && sudo) {
-        return Supervisor.Systemd({ scope: "system" });
-      }
+    const stranded =
+      scope.value === "user" && !sudo ? installed.devbox.system : [];
 
+    if (stranded.length > 0) {
       return yield* new UpFailed({
-        message: "a system unit needs systemd and passwordless sudo",
+        message: `devbox's system units ${stranded.join(", ")} must go before it runs user units, and that needs passwordless sudo`,
+        hint: `run \`sudo systemctl disable --now ${stranded.join(" ")} && sudo rm ${stranded.map((unit) => shellQuote(unitPath("system", ctx, unit))).join(" ")}\`, then devbox up again`,
       });
     }
 
-    if (config.supervisor === "user") {
-      if (yield* userBus) {
-        return Supervisor.Systemd({ scope: "user" });
-      }
+    return Supervisor.Systemd({ scope: scope.value });
+  });
 
-      return yield* new UpFailed({
-        message: "systemctl --user does not answer here",
-      });
+const scopeOfProcess = (ps: string) => {
+  const [unit, userUnit] = ps.trim().split(/\s+/u);
+
+  if (unit === UNIT) {
+    return Option.some<Scope>("system");
+  }
+
+  return userUnit === UNIT || userUnit === T3_UNIT
+    ? Option.some<Scope>("user")
+    : Option.none<Scope>();
+};
+
+const servingScope = (baseDir: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+
+    const pid = Option.flatMap(
+      yield* fs
+        .readFileString(path.join(baseDir, "userdata", "server-runtime.json"))
+        .pipe(Effect.option),
+      (text) =>
+        Option.flatMap(Schema.decodeUnknownOption(RuntimeFile)(text), (r) =>
+          Option.fromUndefinedOr(r.pid)
+        )
+    );
+
+    if (Option.isNone(pid)) {
+      return Option.none<Scope>();
     }
 
-    if (host.systemd && sudo) {
-      return Supervisor.Systemd({ scope: "system" });
-    }
+    const ps = yield* host.run([
+      "ps",
+      "-o",
+      "unit=,uunit=",
+      "-p",
+      String(pid.value),
+    ]);
 
-    if (yield* userBus) {
-      return Supervisor.Systemd({ scope: "user" });
-    }
-
-    return Supervisor.Detached();
+    return ps.code === 0 ? scopeOfProcess(ps.stdout) : Option.none<Scope>();
   });
 
 const scopeOf = (supervisor: Supervisor) =>
@@ -205,8 +295,7 @@ const gather = (
     const fs = yield* FileSystem.FileSystem;
     const read = (file: string) => fs.readFileString(file).pipe(Effect.option);
     const sudo = (yield* host.run(["sudo", "-n", "true"])).code === 0;
-    const supervisor = yield* resolveSupervisor(config, sudo);
-    const runner = yield* resolveRunner(supervisor, config);
+    const t3Unit = unitPath("user", ctx, T3_UNIT);
 
     const filePaths = [
       machineInfoPath(ctx.etc),
@@ -217,18 +306,11 @@ const gather = (
       pathsOf(config.data).tools,
       t3SettingsPath(config.baseDir),
       backupPaths(ctx.home).env,
-      ...Supervisor.$match(supervisor, {
-        Systemd: ({ scope }) =>
-          DEVBOX_UNITS.flatMap((unit) => [
-            unitPath(scope, ctx, unit),
-            unitPath(otherScope(scope), ctx, unit),
-          ]),
-        Detached: () => [],
-      }),
-      ...T3Runner.$match(runner, {
-        Devbox: () => [],
-        T3Service: () => [dropInPath(ctx)],
-      }),
+      ...SCOPES.flatMap((scope) =>
+        DEVBOX_UNITS.map((unit) => unitPath(scope, ctx, unit))
+      ),
+      t3Unit,
+      dropInPath(ctx),
     ];
 
     const files = new Map(
@@ -236,6 +318,32 @@ const gather = (
         Effect.map(read(file), (c) => [file, c] as const)
       )
     );
+
+    const present = (file: string) =>
+      Option.isSome(files.get(file) ?? Option.none());
+
+    const devbox = {
+      system: DEVBOX_UNITS.filter((unit) =>
+        present(unitPath("system", ctx, unit))
+      ),
+      user: DEVBOX_UNITS.filter((unit) => present(unitPath("user", ctx, unit))),
+    };
+
+    const t3Service = present(t3Unit);
+
+    const both =
+      devbox.system.length > 0 && (devbox.user.length > 0 || t3Service);
+
+    const already: Installed = {
+      devbox,
+      t3Service,
+      serving: both
+        ? yield* servingScope(config.baseDir)
+        : Option.none<Scope>(),
+    };
+
+    const supervisor = yield* resolveSupervisor(config, ctx, sudo, already);
+    const runner = yield* resolveRunner(supervisor, config);
 
     const git = new Map(
       yield* Effect.forEach(gitEntries(ctx.settings), ({ key }) =>
@@ -544,6 +652,8 @@ const describe = (change: Change) =>
     RemoveTunnel: () => `removed ${TUNNEL_UNIT}, because --tunnel is off`,
     LeaveScope: ({ unit, scope }) =>
       `removed the ${scope} unit ${unit}, because devbox runs its units as ${otherScope(scope)} units now`,
+    UninstallT3Service: ({ dropIn }) =>
+      `removed ${T3_UNIT} with \`t3 service uninstall\`, and its drop-in ${dropIn}, because devbox runs T3 Code now`,
   });
 
 const fsFailed = (error: { readonly message: string }) =>
@@ -849,6 +959,23 @@ const apply = (
         remove(TUNNEL_UNIT, file, privileged),
       LeaveScope: ({ unit, scope, path: file }) =>
         removeIn(scope, unit, file, scope === "system"),
+      UninstallT3Service: ({ dropIn }) =>
+        Effect.gen(function* () {
+          yield* must(
+            [
+              pathsOf(config.data).t3,
+              "service",
+              "uninstall",
+              "--base-dir",
+              config.baseDir,
+            ],
+            {
+              env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+            }
+          );
+          yield* fs.remove(dropIn).pipe(Effect.ignore);
+          yield* must(systemctl("user", ["daemon-reload"]));
+        }),
       BuildHub: ({ checkout }) =>
         Effect.gen(function* () {
           const cwd = path.join(checkout, HUB_DIR);

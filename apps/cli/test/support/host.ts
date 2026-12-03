@@ -279,6 +279,27 @@ const rm: Tool = (_, args) => {
   return ok();
 };
 
+const ps: Tool = (m, args) => {
+  const pid = Number(args[args.indexOf("-p") + 1]);
+
+  if (args.join(" ") !== `-o unit=,uunit= -p ${pid}`) {
+    return;
+  }
+
+  if (!m.processes.some((p) => p.pid === pid)) {
+    return fail(1, "");
+  }
+
+  const key = [...m.cgroups].find(([, pids]) => pids.includes(pid))?.[0];
+  const [scope, unit] = key?.split(":") ?? [];
+
+  if (scope === "system") {
+    return ok(`${unit} -\n`);
+  }
+
+  return ok(`user@1000.service ${unit ?? "-"}\n`);
+};
+
 const bash: Tool = (m, _, stdin, env) => {
   const installs = /# installs (?<bin>\S+)/u.exec(stdin ?? "")?.groups?.bin;
 
@@ -493,7 +514,9 @@ const systemctl: Tool = (m, args, _, env) => {
  * The unit the fake `t3 service install --base-dir <dir>` writes, as T3 does: it pins the CLI's
  * version and sets `T3CODE_HOME`. The fake changes nothing when that unit is in place and running.
  * Otherwise it writes the unit, enables it and restarts it, and on a first install it writes
- * `T3CODE_LAN=false` to `<dir>/service.env` unless that file already chooses a network.
+ * `T3CODE_LAN=false` to `<dir>/service.env` unless that file already chooses a network. The fake
+ * `t3 service uninstall`, as T3's, disables and stops the unit and deletes this file when it is
+ * there, and leaves the unit's drop-ins and `service.env` alone.
  */
 export const t3ServiceUnit = (baseDir: string, version: string) =>
   [
@@ -513,10 +536,32 @@ export const t3ServiceUnit = (baseDir: string, version: string) =>
 
 const T3Package = Schema.Struct({ version: Schema.String });
 
+const t3Uninstall = (m: Machine) => {
+  const unit = unitFileOf(m, "user", "t3code.service");
+
+  if (!existsSync(unit)) {
+    return ok("T3 Code service is not installed.\n");
+  }
+
+  stopGroup(m, "user", "t3code.service");
+  m.units.set("user:t3code.service", { active: false, enabled: false });
+  rmSync(unit);
+
+  return ok("Removed the T3 Code service.\n");
+};
+
 const t3: Tool = (m, args, _, __, command) => {
   const baseDir = args[args.indexOf("--base-dir") + 1];
 
-  if (args[0] !== "service" || args[1] !== "install" || baseDir === undefined) {
+  if (args[0] !== "service" || baseDir === undefined) {
+    return;
+  }
+
+  if (args[1] === "uninstall") {
+    return t3Uninstall(m);
+  }
+
+  if (args[1] !== "install") {
     return;
   }
 
@@ -917,6 +962,7 @@ const TOOLS = new Map<string, Tool>([
   ["bash", bash],
   ["tee", tee],
   ["rm", rm],
+  ["ps", ps],
   ["git", git],
   ["npm", npm],
   ["systemctl", systemctl],

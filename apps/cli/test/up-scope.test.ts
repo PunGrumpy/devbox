@@ -2,6 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { Option } from "effect";
+
+import { scopeInUse } from "../src/machine/plan.ts";
+import type { Installed } from "../src/machine/plan.ts";
 import { makeMachine } from "./support/host.ts";
 import { devbox } from "./support/run.ts";
 
@@ -19,6 +23,12 @@ const OWNED = [
   "devbox-board.service",
 ];
 
+const T3_UNITS = [
+  "system:devbox.service",
+  "user:devbox.service",
+  "user:t3code.service",
+];
+
 const up = async (m: Machine, ...args: string[]) =>
   await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
     machine: m,
@@ -29,6 +39,9 @@ const unitFile = (m: Machine, scope: Scope, unit: string) =>
     ? path.join(m.etc, "systemd/system", unit)
     : path.join(m.home, ".config/systemd/user", unit);
 
+const dropIn = (m: Machine) =>
+  path.join(m.home, ".config/systemd/user/t3code.service.d/devbox.conf");
+
 const liveIn = (m: Machine, unit: string) =>
   (["system", "user"] as const).filter((scope) => {
     const state = m.units.get(`${scope}:${unit}`);
@@ -36,8 +49,11 @@ const liveIn = (m: Machine, unit: string) =>
     return state?.active === true || state?.enabled === true;
   });
 
-const leftIn = (m: Machine, scope: Scope) => {
-  for (const unit of OWNED) {
+const t3s = (m: Machine) =>
+  T3_UNITS.filter((key) => m.units.get(key)?.active === true);
+
+const leftIn = (m: Machine, scope: Scope, units = OWNED) => {
+  for (const unit of units) {
     const file = unitFile(m, scope, unit);
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, `[Unit]\nDescription=${unit} from an earlier run\n`);
@@ -45,36 +61,312 @@ const leftIn = (m: Machine, scope: Scope) => {
   }
 };
 
-describe("devbox up keeps one unit of each name", () => {
-  test("a spoke and T3 set up as user units move to system units once sudo works, and the user units go", async () => {
+const servingFrom = (m: Machine, key: string) => {
+  const pid = 5100;
+  m.processes.push({ pid, argv: ["t3", "__service-launcher"] });
+  m.cgroups.set(key, [pid]);
+  const file = path.join(m.home, ".t3/userdata/server-runtime.json");
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ pid, port: 3773, version: 1 })}\n`);
+
+  return pid;
+};
+
+const ran = (m: Machine, from: number, argv: readonly string[]) =>
+  m.calls.slice(from).some((call) => call.join(" ") === argv.join(" "));
+
+const uninstall = (m: Machine) => [
+  `${m.home}/.local/bin/t3`,
+  "service",
+  "uninstall",
+  "--base-dir",
+  `${m.home}/.t3`,
+];
+
+const installed = (over: Partial<Installed> = {}) =>
+  ({
+    devbox: { system: [], user: [] },
+    t3Service: false,
+    serving: Option.none(),
+    ...over,
+  }) satisfies Installed;
+
+describe("the scope a machine already uses", () => {
+  test("is none on a machine with no unit in either scope", () => {
+    expect(scopeInUse(installed())).toEqual(Option.none());
+  });
+
+  test("is the one scope that holds devbox's units or T3's own service", () => {
+    expect(
+      scopeInUse(
+        installed({ devbox: { system: ["devbox.service"], user: [] } })
+      )
+    ).toEqual(Option.some("system"));
+    expect(
+      scopeInUse(
+        installed({ devbox: { system: [], user: ["devbox-spoke.service"] } })
+      )
+    ).toEqual(Option.some("user"));
+    expect(scopeInUse(installed({ t3Service: true }))).toEqual(
+      Option.some("user")
+    );
+  });
+
+  test("with units in both, is the scope whose T3 Code serves", () => {
+    const both = {
+      devbox: {
+        system: ["devbox.service", "devbox-spoke.service"],
+        user: ["devbox-spoke.service"],
+      },
+      t3Service: true,
+    };
+
+    expect(
+      scopeInUse(installed({ ...both, serving: Option.some("system") }))
+    ).toEqual(Option.some("system"));
+    expect(
+      scopeInUse(installed({ ...both, serving: Option.some("user") }))
+    ).toEqual(Option.some("user"));
+  });
+
+  test("with units in both and no telling which serves, is the user scope that holds T3's own service", () => {
+    const system = ["devbox.service"];
+
+    expect(
+      scopeInUse(installed({ devbox: { system, user: [] }, t3Service: true }))
+    ).toEqual(Option.some("user"));
+    expect(
+      scopeInUse(installed({ devbox: { system, user: ["devbox.service"] } }))
+    ).toEqual(Option.none());
+  });
+});
+
+describe("--supervisor auto keeps the scope a machine already uses", () => {
+  test("a fresh machine with passwordless sudo gets system units", async () => {
+    const m = makeMachine({ systemd: true, userBus: true, sudo: true });
+    const r = await up(m, "--spoke");
+    expect(r.code).toBe(0);
+    expect(t3s(m)).toEqual(["system:devbox.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["system"]);
+  });
+
+  test("a fresh machine without sudo gets T3's own user service", async () => {
+    const m = makeMachine({ systemd: true, userBus: true });
+    const r = await up(m, "--spoke");
+    expect(r.code).toBe(0);
+    expect(t3s(m)).toEqual(["user:t3code.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["user"]);
+  });
+
+  test("T3's own user service and a user spoke stay where they are once sudo works", async () => {
+    const m = makeMachine({ systemd: true, userBus: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+
+    m.sudo = true;
+    const before = m.calls.length;
+    const again = await up(m, "--spoke");
+    expect(again.code).toBe(0);
+    expect(again.err).not.toContain("removed");
+    expect(again.err).not.toContain("started T3 Code");
+    expect(t3s(m)).toEqual(["user:t3code.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["user"]);
+
+    for (const unit of OWNED) {
+      expect(existsSync(unitFile(m, "system", unit))).toBe(false);
+    }
+
+    expect(
+      ran(m, before, ["systemctl", "--user", "restart", "t3code.service"])
+    ).toBe(false);
+    const settled = await up(m, "--spoke");
+    expect(settled.err).toContain("No changes.");
+  });
+
+  test("a user devbox.service with --public-url stays a user unit once sudo works", async () => {
     const m = makeMachine({ systemd: true, userBus: true });
     const flags = ["--spoke", "--public-url", "https://t3-edge-7.example.com"];
     const first = await up(m, ...flags);
     expect(first.code).toBe(0);
-    expect(liveIn(m, "devbox-spoke.service")).toEqual(["user"]);
-    expect(liveIn(m, "devbox.service")).toEqual(["user"]);
+    expect(t3s(m)).toEqual(["user:devbox.service"]);
 
     m.sudo = true;
-    const moved = await up(m, ...flags);
-    expect(moved.code).toBe(0);
+    const again = await up(m, ...flags);
+    expect(again.code).toBe(0);
+    expect(again.err).not.toContain("removed");
+    expect(again.err).not.toContain("started T3 Code");
+    expect(t3s(m)).toEqual(["user:devbox.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["user"]);
+    const settled = await up(m, ...flags);
+    expect(settled.err).toContain("No changes.");
+  });
+
+  test("a machine on system units that loses sudo keeps them, and up fails rather than start a second T3 Code", async () => {
+    const m = makeMachine({ systemd: true, userBus: true, sudo: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+
+    m.sudo = false;
+    const r = await up(m, "--spoke");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      "T3 Code runs here under system units, and a system unit needs systemd and passwordless sudo"
+    );
+    expect(r.err).toContain("give this user passwordless sudo again");
+    expect(t3s(m)).toEqual(["system:devbox.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["system"]);
+  });
+});
+
+describe("devbox up heals a machine with T3 Code in both scopes", () => {
+  test("T3's own user service serving and devbox's system units beside it: the system units go and T3 Code keeps serving", async () => {
+    const m = makeMachine({ systemd: true, userBus: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    leftIn(m, "system", ["devbox.service", "devbox-spoke.service"]);
+    const pid = servingFrom(m, "user:t3code.service");
+    m.sudo = true;
+
+    const before = m.calls.length;
+    const healed = await up(m, "--spoke");
+    expect(healed.code).toBe(0);
+    expect(t3s(m)).toEqual(["user:t3code.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["user"]);
+    expect(m.processes.some((p) => p.pid === pid)).toBe(true);
 
     for (const unit of ["devbox.service", "devbox-spoke.service"]) {
-      expect(liveIn(m, unit)).toEqual(["system"]);
-      expect(existsSync(unitFile(m, "user", unit))).toBe(false);
-      expect(moved.err).toContain(
-        `removed the user unit ${unit}, because devbox runs its units as system units now`
+      expect(existsSync(unitFile(m, "system", unit))).toBe(false);
+      expect(healed.err).toContain(
+        `removed the system unit ${unit}, because devbox runs its units as user units now`
       );
     }
 
-    const again = await up(m, ...flags);
+    expect(
+      ran(m, before, ["systemctl", "--user", "restart", "t3code.service"])
+    ).toBe(false);
+    expect(ran(m, before, uninstall(m))).toBe(false);
+    expect(healed.err).not.toContain("started T3 Code");
+
+    const again = await up(m, "--spoke");
     expect(again.code).toBe(0);
     expect(again.err).toContain("No changes.");
   });
 
-  test("every unit devbox left in the user scope is stopped, disabled and removed when it runs system units", async () => {
+  test("when it cannot tell which T3 Code serves, T3's own user service stays and the system units go", async () => {
+    const m = makeMachine({ systemd: true, userBus: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    leftIn(m, "system", ["devbox.service", "devbox-spoke.service"]);
+    m.sudo = true;
+
+    const healed = await up(m, "--spoke");
+    expect(healed.code).toBe(0);
+    expect(t3s(m)).toEqual(["user:t3code.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["user"]);
+    expect(existsSync(unitFile(m, "system", "devbox.service"))).toBe(false);
+  });
+
+  test("a system devbox.service serving and T3's own user service beside it: the user units go and T3 Code keeps serving", async () => {
+    const m = makeMachine({ systemd: true, userBus: true, sudo: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    leftIn(m, "user", ["t3code.service", "devbox-spoke.service"]);
+    servingFrom(m, "system:devbox.service");
+
+    const before = m.calls.length;
+    const healed = await up(m, "--spoke");
+    expect(healed.code).toBe(0);
+    expect(t3s(m)).toEqual(["system:devbox.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["system"]);
+    expect(ran(m, before, uninstall(m))).toBe(true);
+    expect(existsSync(unitFile(m, "user", "t3code.service"))).toBe(false);
+    expect(
+      ran(m, before, ["sudo", "-n", "systemctl", "restart", "devbox.service"])
+    ).toBe(false);
+
+    const again = await up(m, "--spoke");
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("without sudo the system units cannot go, so up fails and prints the commands that remove them", async () => {
+    const m = makeMachine({ systemd: true, userBus: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    leftIn(m, "system", ["devbox.service", "devbox-spoke.service"]);
+    servingFrom(m, "user:t3code.service");
+
+    const r = await up(m, "--spoke");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      "devbox's system units devbox.service, devbox-spoke.service must go before it runs user units, and that needs passwordless sudo"
+    );
+    expect(r.err).toContain(
+      `run \`sudo systemctl disable --now devbox.service devbox-spoke.service && sudo rm '${unitFile(m, "system", "devbox.service")}' '${unitFile(m, "system", "devbox-spoke.service")}'\`, then devbox up again`
+    );
+    expect(m.units.get("user:t3code.service")?.active).toBe(true);
+  });
+});
+
+describe("--supervisor moves a machine to the scope it names, once", () => {
+  test("to system units, T3's own user service goes through `t3 service uninstall`, and up says the move ends every agent session", async () => {
+    const m = makeMachine({ systemd: true, userBus: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    expect(existsSync(dropIn(m))).toBe(true);
+
+    m.sudo = true;
+    const before = m.calls.length;
+    const moved = await up(m, "--spoke", "--supervisor", "system");
+    expect(moved.code).toBe(0);
+    expect(ran(m, before, uninstall(m))).toBe(true);
+    expect(t3s(m)).toEqual(["system:devbox.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["system"]);
+    expect(existsSync(unitFile(m, "user", "t3code.service"))).toBe(false);
+    expect(existsSync(dropIn(m))).toBe(false);
+    expect(existsSync(unitFile(m, "user", "devbox-spoke.service"))).toBe(false);
+    expect(moved.err).toContain(
+      `removed t3code.service with \`t3 service uninstall\`, and its drop-in ${dropIn(m)}, because devbox runs T3 Code now`
+    );
+    expect(moved.err).toContain(
+      "started T3 Code, because it moved from the user unit t3code.service to the system unit devbox.service, which ends every agent session once"
+    );
+
+    const again = await up(m, "--spoke", "--supervisor", "system");
+    expect(again.err).toContain("No changes.");
+
+    const auto = await up(m, "--spoke");
+    expect(auto.code).toBe(0);
+    expect(auto.err).not.toContain("removed");
+    expect(auto.err).not.toContain("started T3 Code");
+    expect(t3s(m)).toEqual(["system:devbox.service"]);
+  });
+
+  test("to user units, the system units go and T3 Code runs as T3's own service, once", async () => {
+    const m = makeMachine({ systemd: true, userBus: true, sudo: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    expect(t3s(m)).toEqual(["system:devbox.service"]);
+
+    const moved = await up(m, "--spoke", "--supervisor", "user");
+    expect(moved.code).toBe(0);
+    expect(t3s(m)).toEqual(["user:t3code.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["user"]);
+    expect(existsSync(unitFile(m, "system", "devbox.service"))).toBe(false);
+    expect(existsSync(unitFile(m, "system", "devbox-spoke.service"))).toBe(
+      false
+    );
+    expect(moved.err).toContain(
+      "started T3 Code, because it moved from the system unit devbox.service to the user unit t3code.service, which ends every agent session once"
+    );
+
+    const again = await up(m, "--spoke", "--supervisor", "user");
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("every unit devbox left in the user scope is stopped, disabled and removed when it moves to system units", async () => {
     const m = makeMachine({ systemd: true, userBus: true, sudo: true });
     leftIn(m, "user");
-    const r = await up(m);
+    const r = await up(m, "--supervisor", "system");
     expect(r.code).toBe(0);
 
     for (const unit of OWNED) {
@@ -86,13 +378,17 @@ describe("devbox up keeps one unit of each name", () => {
       expect(r.err).toContain(`removed the user unit ${unit}`);
     }
 
-    expect(liveIn(m, "devbox.service")).toEqual(["system"]);
-    const again = await up(m);
+    expect(t3s(m)).toEqual(["system:devbox.service"]);
+    expect(r.err).toContain(
+      "started T3 Code, because it moved from the user unit devbox.service to the system unit devbox.service, which ends every agent session once"
+    );
+
+    const again = await up(m, "--supervisor", "system");
     expect(again.err).toContain("No changes.");
     expect(again.err).not.toContain("removed");
   });
 
-  test("every unit devbox left in the system scope is stopped, disabled and removed with sudo when it runs user units", async () => {
+  test("every unit devbox left in the system scope is stopped, disabled and removed with sudo when it moves to user units", async () => {
     const m = makeMachine({ systemd: true, userBus: true, sudo: true });
     leftIn(m, "system");
     const r = await up(m, "--supervisor", "user");
@@ -109,48 +405,22 @@ describe("devbox up keeps one unit of each name", () => {
       );
     }
 
+    expect(t3s(m)).toEqual(["user:t3code.service"]);
+
     const again = await up(m, "--supervisor", "user");
     expect(again.err).toContain("No changes.");
   });
 
-  test("a spoke set up as a system unit moves to a user unit, and the system units go", async () => {
-    const m = makeMachine({ systemd: true, userBus: true, sudo: true });
-    const first = await up(m, "--spoke");
-    expect(first.code).toBe(0);
-    expect(liveIn(m, "devbox-spoke.service")).toEqual(["system"]);
-    expect(liveIn(m, "devbox.service")).toEqual(["system"]);
-
-    const moved = await up(m, "--spoke", "--supervisor", "user");
-    expect(moved.code).toBe(0);
-    expect(liveIn(m, "devbox-spoke.service")).toEqual(["user"]);
-    expect(liveIn(m, "devbox.service")).toEqual([]);
-    expect(liveIn(m, "t3code.service")).toEqual(["user"]);
-    expect(existsSync(unitFile(m, "system", "devbox.service"))).toBe(false);
-    expect(existsSync(unitFile(m, "system", "devbox-spoke.service"))).toBe(
-      false
-    );
-  });
-
-  test("without sudo a system unit stays, and up says so and how to remove it, every run", async () => {
+  test("to user units without sudo, up fails and leaves the system units serving", async () => {
     const m = makeMachine({ systemd: true, userBus: true, sudo: true });
     const first = await up(m, "--spoke");
     expect(first.code).toBe(0);
 
     m.sudo = false;
-    const moved = await up(m, "--spoke");
-    expect(moved.code).toBe(0);
-    expect(liveIn(m, "devbox-spoke.service")).toEqual(["system", "user"]);
-    expect(existsSync(unitFile(m, "system", "devbox-spoke.service"))).toBe(
-      true
-    );
-
-    const file = unitFile(m, "system", "devbox-spoke.service");
-    const said = `skipped the system unit devbox-spoke.service: no passwordless sudo to remove it, and devbox runs its units as user units now. Run \`sudo systemctl disable --now devbox-spoke.service && sudo rm '${file}'\``;
-    expect(moved.err).toContain(said);
-
-    const again = await up(m, "--spoke");
-    expect(again.code).toBe(0);
-    expect(again.err).toContain(said);
-    expect(again.err).toContain("No changes.");
+    const r = await up(m, "--spoke", "--supervisor", "user");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("must go before it runs user units");
+    expect(t3s(m)).toEqual(["system:devbox.service"]);
+    expect(liveIn(m, "devbox-spoke.service")).toEqual(["system"]);
   });
 });
