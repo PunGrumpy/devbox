@@ -1,5 +1,6 @@
 import { ago, span } from "@/lib/machines";
 import type { Machine, Run } from "@/lib/machines";
+import { AGENTS, APPS, SSH_PORT, TOOLS } from "@/lib/recipe";
 
 /** The run the machine started last, as ids sort by when a run started, or undefined when it reports none. */
 export const newestRun = ({ runs }: Machine) =>
@@ -12,8 +13,41 @@ const WHAT = new Map([
   ["update", "Updated T3 Code"],
 ]);
 
+/** Where an install went, as `user@host`, with its port when not ssh's own. */
+export const installTarget = ({
+  host,
+  port,
+  user,
+}: NonNullable<Run["install"]>) =>
+  port === SSH_PORT ? `${user}@${host}` : `${user}@${host}:${port}`;
+
 /** What a run did, in words. A kind this page does not know is still a run of devbox up. */
-export const runTitle = ({ what }: Run) => WHAT.get(what) ?? "Ran devbox up";
+export const runTitle = ({ install, what }: Run) => {
+  if (what === "install") {
+    return install === null || install === undefined
+      ? "Installed devbox on another machine"
+      : `Installed devbox on ${install.name} at ${installTarget(install)}`;
+  }
+
+  return WHAT.get(what) ?? "Ran devbox up";
+};
+
+const CATALOG = new Map<string, string>(
+  [...AGENTS, ...APPS, ...TOOLS].map(({ id, name }) => [id, name])
+);
+
+/** What an install put on the new machine, such as `Claude Code, Codex · VS Code`, or null for any other run. */
+export const runDetail = ({ install }: Run) => {
+  if (install === null || install === undefined) {
+    return null;
+  }
+
+  const chosen = [install.agents, install.apps, install.tools].flatMap((ids) =>
+    ids.length === 0 ? [] : [ids.map((id) => CATALOG.get(id) ?? id).join(", ")]
+  );
+
+  return chosen.length === 0 ? "Only devbox itself" : chosen.join(" · ");
+};
 
 const STATUS = new Map([
   ["failed", "Failed"],

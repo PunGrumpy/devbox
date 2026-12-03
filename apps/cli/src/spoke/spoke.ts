@@ -23,9 +23,15 @@ import { choicesOf, withChoices } from "./apply.ts";
 import { appsOf, probeApps } from "./apps.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { dial, writeSecret } from "./dial.ts";
+import { logReadOf } from "./fields.ts";
+import { installingOf, installOf, scriptOf, sshArgv } from "./install.ts";
+import type { Install } from "./install.ts";
+import { readLog } from "./log.ts";
+import type { LogChunk } from "./log.ts";
 import { reportHere } from "./report.ts";
 import { rexHere } from "./rex.ts";
-import { anyRunning, beginRun, runsDir, runsHere } from "./runs.ts";
+import { anyRunning, beginRun, dataOf, runsDir, runsHere } from "./runs.ts";
+import type { RunFiles } from "./runs.ts";
 import {
   ALREADY_RUNNING,
   fingerprint,
@@ -44,6 +50,7 @@ import type {
   AppStatus,
   Chosen,
   Installed,
+  Installing,
   Rex,
   Run,
   RunWhat,
@@ -72,6 +79,8 @@ export const kindHere = Effect.gen(function* () {
 type ReplyBody =
   | { readonly error: string }
   | { readonly asked: true }
+  | { readonly asked: true; readonly run: string }
+  | LogChunk
   | { readonly url: string }
   | { readonly nonce: string }
   | {
@@ -98,8 +107,13 @@ const refuse = (status: number, error: string) => reply(status, { error });
 
 export const MAX_BODY_BYTES = 4096;
 
+interface Asked {
+  readonly fields: Fields;
+  readonly key: string;
+}
+
 type Action = (
-  fields: Fields
+  asked: Asked
 ) => Effect.Effect<Reply, never, FileSystem.FileSystem | Host>;
 
 const saveToken = (home: string, token: string) =>
@@ -176,7 +190,35 @@ export const spoke = Command.make(
 
       let challenges: Challenges = new Map();
       const busy = refuse(409, ALREADY_RUNNING);
-      const oneDevboxUpAtATime = singleFlight(busy);
+      const oneRunAtATime = singleFlight(busy);
+
+      const begin = (
+        data: string,
+        what: RunWhat,
+        install: Installing | undefined,
+        spawn: (
+          run: RunFiles
+        ) => Effect.Effect<boolean, never, FileSystem.FileSystem | Host>
+      ) =>
+        Effect.gen(function* () {
+          if (yield* anyRunning(runsDir(data))) {
+            return Result.fail<Reply>(busy);
+          }
+
+          const run = yield* beginRun(data, what, install).pipe(Effect.option);
+
+          if (Option.isNone(run)) {
+            return Result.fail<Reply>(
+              refuse(500, "this spoke could not record the run")
+            );
+          }
+
+          return (yield* spawn(run.value))
+            ? Result.succeed<RunFiles>(run.value)
+            : Result.fail<Reply>(
+                refuse(500, "this spoke could not start the run")
+              );
+        });
 
       const start = (
         what: RunWhat,
@@ -207,20 +249,23 @@ export const spoke = Command.make(
             return failed.value;
           }
 
-          const run = yield* beginRun(data, what).pipe(Effect.option);
+          const env = yield* userManagerEnv;
 
-          if (Option.isNone(run)) {
-            return refuse(500, "this spoke could not record the run");
+          const begun = yield* begin(data, what, undefined, (run) =>
+            Effect.as(
+              computer.spawnDetached([...computer.self, "up", ...flags(up)], {
+                env,
+                log: run.log,
+                exit: run.exit,
+              }),
+              true
+            )
+          );
+
+          if (Result.isFailure(begun)) {
+            return begun.failure;
           }
 
-          yield* computer.spawnDetached(
-            [...computer.self, "up", ...flags(up)],
-            {
-              env: yield* userManagerEnv,
-              log: run.value.log,
-              exit: run.value.exit,
-            }
-          );
           yield* out.log(`spoke: ${said}, running devbox up again`);
 
           return reply(202, { asked: true });
@@ -229,7 +274,7 @@ export const spoke = Command.make(
       const nothingFirst = Effect.succeed(Option.none<Reply>());
 
       const update = () =>
-        oneDevboxUpAtATime(
+        oneRunAtATime(
           start(
             "update",
             "the hub asked for an update",
@@ -238,7 +283,7 @@ export const spoke = Command.make(
           )
         );
 
-      const tunnel = ({ token, url }: Fields) => {
+      const tunnel = ({ fields: { token, url } }: Asked) => {
         if (token === undefined || !isTunnelToken(token)) {
           return Effect.succeed(
             refuse(400, "a tunnel request needs a tunnel token")
@@ -254,7 +299,7 @@ export const spoke = Command.make(
           );
         }
 
-        return oneDevboxUpAtATime(
+        return oneRunAtATime(
           start(
             "tunnel",
             `the hub asked to publish this machine at ${url}`,
@@ -271,7 +316,7 @@ export const spoke = Command.make(
       };
 
       const untunnel = () =>
-        oneDevboxUpAtATime(
+        oneRunAtATime(
           start(
             "untunnel",
             "the hub asked to take this machine off the internet",
@@ -286,11 +331,11 @@ export const spoke = Command.make(
           )
         );
 
-      const apply = (fields: Fields) =>
+      const apply = ({ fields }: Asked) =>
         Result.match(choicesOf(fields), {
           onFailure: (why) => Effect.succeed(refuse(400, why)),
           onSuccess: (choices) =>
-            oneDevboxUpAtATime(
+            oneRunAtATime(
               start(
                 "apply",
                 "the hub asked to change what this machine has",
@@ -320,12 +365,86 @@ export const spoke = Command.make(
           return reply(200, { url: pairingUrl(pairing.value) });
         });
 
+      const installing = (install: Install, script: string) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const data = yield* dataOf(home);
+          const env = yield* userManagerEnv;
+
+          const begun = yield* begin(
+            data,
+            "install",
+            installingOf(install),
+            (run) => {
+              const input = `${run.log}.in`;
+
+              return writeSecret(input, script).pipe(
+                Effect.andThen(
+                  computer.spawnDetached(sshArgv(install), {
+                    env,
+                    log: run.log,
+                    exit: run.exit,
+                    stdin: input,
+                  })
+                ),
+                Effect.as(true),
+                Effect.orElseSucceed(() => false),
+                Effect.ensuring(
+                  fs.remove(input, { force: true }).pipe(Effect.ignore)
+                )
+              );
+            }
+          );
+
+          if (Result.isFailure(begun)) {
+            return begun.failure;
+          }
+
+          yield* out.log(
+            `spoke: the hub asked to install devbox on ${install.user}@${install.host} as ${install.name}, running ssh`
+          );
+
+          return reply(202, { asked: true, run: begun.success.id });
+        });
+
+      const install = ({ fields, key }: Asked) =>
+        Result.match(
+          Result.flatMap(installOf(fields), (asked) =>
+            Result.map(
+              scriptOf(asked, { trust: key, hubUrl }),
+              (script) => [asked, script] as const
+            )
+          ),
+          {
+            onFailure: (why) => Effect.succeed(refuse(400, why)),
+            onSuccess: ([asked, script]) =>
+              oneRunAtATime(installing(asked, script)),
+          }
+        );
+
+      const log = ({ fields }: Asked) =>
+        Result.match(logReadOf(fields), {
+          onFailure: (why) => Effect.succeed(refuse(400, why)),
+          onSuccess: (read) =>
+            Effect.gen(function* () {
+              const chunk = yield* readLog(yield* dataOf(home), read);
+
+              return Option.match(chunk, {
+                onNone: () =>
+                  refuse(404, "this spoke recorded no run with that id"),
+                onSome: (found) => reply(200, found),
+              });
+            }),
+        });
+
       const actions: ReadonlyMap<string, Action> = new Map<Do, Action>([
         ["update", update],
         ["pair", pair],
         ["tunnel", tunnel],
         ["untunnel", untunnel],
         ["apply", apply],
+        ["install", install],
+        ["log", log],
       ]);
 
       const challenge = Effect.sync(() => {
@@ -358,7 +477,7 @@ export const spoke = Command.make(
             return refuse(400, "this spoke does not do that");
           }
 
-          return yield* action(verdict.fields);
+          return yield* action({ fields: verdict.fields, key: verdict.key });
         });
 
       const answer = (req: http.IncomingMessage) =>
@@ -505,6 +624,6 @@ export const spoke = Command.make(
     }).pipe(Effect.scoped)
 ).pipe(
   Command.withDescription(
-    "Answer the hub with this machine's load, memory and disk, and update, pair or publish T3 Code, or change its agents, apps and tools, when a trusted hub asks"
+    "Answer the hub with this machine's load, memory and disk, and update, pair or publish T3 Code, change its agents, apps and tools, or install devbox on another machine over ssh, when a trusted hub asks"
   )
 );

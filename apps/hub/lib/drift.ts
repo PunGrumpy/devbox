@@ -74,10 +74,17 @@ export const countOf = (spec: Spec) =>
 
 /**
  * Whether what the machine lacks may be on its way: its newest run of `devbox up` is still going,
- * or the machine says it is still setting itself up after a run that ended.
+ * or the machine says it is still setting itself up after a run that ended. An install it runs on
+ * another machine sets up that one, not this.
  */
-export const isSettingUp = (machine: Machine) =>
-  machine.settingUp === true || newestRun(machine)?.status === "running";
+export const isSettingUp = (machine: Machine) => {
+  const newest = newestRun(machine);
+
+  return (
+    machine.settingUp === true ||
+    (newest?.status === "running" && newest.what !== "install")
+  );
+};
 
 /** How many things a machine in the list chose and does not have, or 0 while it is setting itself up. */
 export const missingCount = (machine: Machine) => {

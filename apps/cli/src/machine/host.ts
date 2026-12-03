@@ -122,6 +122,11 @@ export class Host extends Context.Service<
         readonly log: string;
         /** A file the exit code is written to when the command ends, as `recordingExit` does. */
         readonly exit?: string;
+        /**
+         * A file the command reads as its input, opened before this returns, so the caller may
+         * delete it then. Without one, the command reads nothing.
+         */
+        readonly stdin?: string;
       }
     ) => Effect.Effect<number>;
     readonly stop: (pid: number) => Effect.Effect<void>;
@@ -190,25 +195,33 @@ export class Host extends Context.Service<
     processes: Effect.sync(() =>
       existsSync("/proc") ? fromProc() : procsOf(psList())
     ),
-    spawnDetached: (argv, { env, log, exit }) =>
+    spawnDetached: (argv, { env, log, exit, stdin }) =>
       Effect.sync(() => {
         mkdirSync(path.dirname(log), { recursive: true });
         const fd = openSync(log, "a");
+        const input = stdin === undefined ? "ignore" : openSync(stdin, "r");
 
         const [command = "", ...args] =
           exit === undefined ? argv : recordingExit(argv, exit);
 
-        const child = spawn(command, args, {
-          detached: true,
-          cwd: "/",
-          stdio: ["ignore", fd, fd],
-          env: { ...process.env, ...env },
-        });
+        try {
+          const child = spawn(command, args, {
+            detached: true,
+            cwd: "/",
+            stdio: [input, fd, fd],
+            env: { ...process.env, ...env },
+          });
 
-        child.unref();
-        closeSync(fd);
+          child.unref();
 
-        return child.pid ?? 0;
+          return child.pid ?? 0;
+        } finally {
+          closeSync(fd);
+
+          if (input !== "ignore") {
+            closeSync(input);
+          }
+        }
       }),
     stop: (pid) =>
       Effect.gen(function* () {
