@@ -4,8 +4,8 @@ The hub page draws each agent, app and tool beside its name with that project's 
 
 | Mark | Source | Licence |
 | --- | --- | --- |
-| Claude, OpenCode, Node.js, Python, uv, Go | [simple-icons](https://github.com/simple-icons/simple-icons) 16.39.0 | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| herdr | [ogulcancelik/herdr](https://github.com/ogulcancelik/herdr) `assets/logo.svg` | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| Claude Code, OpenCode, Node.js, Python, uv, Go | [simple-icons](https://github.com/simple-icons/simple-icons) 16.39.0 | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| herdr | [ogulcancelik/herdr](https://github.com/ogulcancelik/herdr) `assets/logo.svg` | Apache-2.0, in [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt) |
 | Orca | [stablyai/orca](https://github.com/stablyai/orca) `resources/logo.svg`, Copyright (c) 2026 Lovecast Inc. | MIT, below |
 | Rust | [rust-lang/rust-artwork](https://github.com/rust-lang/rust-artwork) `logo/rust-logo-single-path.svg`, by the Rust Foundation | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) |
 
