@@ -146,7 +146,7 @@ const Tile = ({
         {label}
       </dt>
       <dd
-        className={`text-[1.75rem] leading-[1.1] tracking-[-0.02em] tabular-nums ${level === "high" ? "text-destructive" : ""}`}
+        className={`flex flex-wrap items-baseline gap-x-1 text-[1.75rem] leading-[1.1] tracking-[-0.02em] tabular-nums ${level === "high" ? "text-destructive" : ""}`}
       >
         {readout === undefined ? (
           value
@@ -161,7 +161,9 @@ const Tile = ({
           <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
         )}
         {of === undefined ? null : (
-          <small className="text-soft ml-1 text-sm tracking-normal">{of}</small>
+          <small className="text-soft text-sm tracking-normal whitespace-nowrap">
+            {of}
+          </small>
         )}
       </dd>
     </div>
