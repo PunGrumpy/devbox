@@ -211,7 +211,8 @@ export type Field =
   | "port"
   | "jump"
   | "identity"
-  | "hub";
+  | "hub"
+  | "installer";
 
 export type Problems = Partial<Record<Field, string>>;
 
