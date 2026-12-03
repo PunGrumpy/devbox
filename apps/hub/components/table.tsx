@@ -190,7 +190,7 @@ export const MachineTable = ({
   };
 
   return (
-    <div className="@container relative overflow-x-auto overscroll-x-contain">
+    <div className="scroll-edge @container relative overflow-x-auto overscroll-x-contain">
       <table className="machine-table w-full border-collapse">
         <caption className="sr-only">
           {`Machines, sorted by ${by}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine. Arrow keys move between machines.`}
