@@ -127,7 +127,7 @@ describe("stateReadouts", () => {
 });
 
 describe("onlineReadouts", () => {
-  test("counts the machines online at the end of the half hour against the whole fleet, as the chart's axis does, then those offline then or with no sample", () => {
+  test("counts the machines online throughout the half hour against the whole fleet, as the chart's axis does, then those offline at some point in it or with no sample", () => {
     const readouts = onlineReadouts(
       snapshotOf({
         a: "2".repeat(30),
@@ -141,12 +141,27 @@ describe("onlineReadouts", () => {
     expect(readouts.at(-1)).toEqual({
       head: "14:02 to 14:32",
       lines: [
-        "2 of 4 machines online at 14:32",
-        "1 offline",
+        "1 of 4 machines online throughout",
+        "2 offline at some point",
         "No sample from 1",
       ],
     });
     expect(readouts.at(-2)?.lines).toEqual(["No sample"]);
+  });
+
+  test("tells of a one-minute drop as the machine's own strip does", () => {
+    const snapshot = snapshotOf({
+      blip: `${"2".repeat(10)}0${"2".repeat(19)}`,
+      ready: "2".repeat(30),
+    });
+
+    expect(stateReadouts(snapshot, "blip").at(-1)?.lines).toContain(
+      "Offline 1 min"
+    );
+    expect(onlineReadouts(snapshot).at(-1)?.lines).toEqual([
+      "1 of 2 machines online throughout",
+      "1 offline at some point",
+    ]);
   });
 });
 

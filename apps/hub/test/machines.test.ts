@@ -94,11 +94,11 @@ const fleetOf = (states: Record<string, string>) =>
   }) satisfies Pick<Snapshot, "history" | "machines">;
 
 describe("fleetOnline", () => {
-  test("counts the machines online at the end of each half hour, with T3 Code ready or without", () => {
+  test("counts the machines online in every sample of each half hour, with T3 Code ready or without", () => {
     const counts = fleetOnline(
       fleetOf({
         a: "2".repeat(60),
-        b: `${"1".repeat(30)}${"1".repeat(29)}0`,
+        b: `${"1".repeat(30)}0${"1".repeat(29)}`,
         c: `${" ".repeat(30)}${"0".repeat(30)}`,
       })
     );
@@ -107,25 +107,43 @@ describe("fleetOnline", () => {
     expect(counts.slice(-2)).toEqual([2, 1]);
   });
 
-  test("the last half hour counts the machines online now, as the fleet's counts do, even one that dropped out in it", () => {
+  test("agrees with each machine's own strip when one drops out for a minute", () => {
+    const fleet = fleetOf({
+      blip: `${"2".repeat(40)}0${"2".repeat(19)}`,
+      ready: "2".repeat(60),
+    });
+
+    const strips = Object.values(fleet.history.states).map((states) =>
+      bars(states, fleet.history.sampleSeconds)
+    );
+
+    expect(strips[0]?.slice(-2)).toEqual(["t3", "offline"]);
+    expect(fleetOnline(fleet)).toEqual(
+      Array.from({ length: BAR_COUNT }, (_, bar) => {
+        const shown = strips.map((strip) => strip[bar]);
+
+        return shown.every((state) => state === "unknown")
+          ? null
+          : shown.filter((state) => state === "t3" || state === "online")
+              .length;
+      })
+    );
+    expect(fleetOnline(fleet).slice(-2)).toEqual([2, 1]);
+  });
+
+  test("the last half hour does not count a machine that dropped out in it, though it is online now", () => {
     const fleet = fleetOf({
       blip: `${"2".repeat(40)}00${"2".repeat(18)}`,
-      down: `${"1".repeat(50)}${"0".repeat(10)}`,
-      plain: "1".repeat(60),
       ready: "2".repeat(60),
     });
 
     const machines = [
       machine({ name: "blip", state: "t3" }),
-      machine({ name: "down", state: "offline" }),
-      machine({ name: "plain", state: "online" }),
       machine({ name: "ready", state: "t3" }),
     ];
 
-    const counts = countStates(machines);
-
-    expect(counts.t3 + counts.online).toBe(3);
-    expect(fleetOnline({ ...fleet, machines }).at(-1)).toBe(3);
+    expect(countStates(machines).t3).toBe(2);
+    expect(fleetOnline({ ...fleet, machines }).at(-1)).toBe(1);
   });
 
   test("a half hour no machine was known in has no count", () => {

@@ -240,6 +240,11 @@ const worstState = (samples: string) => {
   return samples.includes(SAMPLE.t3) ? "t3" : "unknown";
 };
 
+/**
+ * A machine's state in each half hour of the last day, as its strip shows it: the worst state it
+ * was in, so a half hour with one offline sample is offline. The fleet's Machines online chart
+ * counts by these too.
+ */
 export const bars = (
   states: string,
   sampleSeconds: number,
@@ -381,11 +386,6 @@ const PERCENT = 100;
 
 const TENTH = 10;
 
-const BAR_STATES = [...STATES, "unknown"] as const satisfies BarState[];
-
-const stateOfSample = (sample: string | undefined) =>
-  BAR_STATES.find((state) => SAMPLE[state] === sample) ?? "unknown";
-
 const upShare = (states: string, scale: number) => {
   const known = states.replaceAll(SAMPLE.unknown, "");
 
@@ -413,21 +413,20 @@ export const fleetUptime = (fleet: Fleet) =>
 
 /**
  * For each half hour of the last day, how many of the fleet's machines the hub has a sample of,
- * and how many of those were online at its newest sample, so the last half hour counts the
- * machines online now as the fleet's counts do.
+ * and how many of those were online in every sample of it. Each machine counts by its own bar in
+ * that half hour, so a machine whose strip shows a drop is not counted online then. The last half
+ * hour can count fewer machines than are online now, when one dropped out in it and came back.
  */
 export const fleetBuckets = (fleet: Fleet) => {
-  const newest = statesOf(fleet).map((line) =>
-    bucketRanges(line.length, fleet.history.sampleSeconds, BAR_COUNT).map(
-      ([start, end]) => stateOfSample(line.slice(start, end).trimEnd().at(-1))
-    )
+  const strips = statesOf(fleet).map((line) =>
+    bars(line, fleet.history.sampleSeconds)
   );
 
   return Array.from({ length: BAR_COUNT }, (_, bar) => {
     let known = 0;
     let up = 0;
 
-    for (const states of newest) {
+    for (const states of strips) {
       const state = states[bar] ?? "unknown";
 
       if (state !== "unknown") {
