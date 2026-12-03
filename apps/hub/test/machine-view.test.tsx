@@ -486,6 +486,29 @@ describe("a machine's Overview", () => {
     expect(text).toContain("No answer from T3 Code in the last 24 hours.");
   });
 
+  test("lists Rex with its sessions and no link to the address a spoke sends, which serves no page", () => {
+    const sent = {
+      address: "https://edge-7-rex.tail1234.ts.net",
+      dnsName: "edge-7-rex.tail1234.ts.net",
+      sessions: [{ id: "s1", label: "api", programs: [] }],
+      startedAt: "2026-12-02T09:00:00Z",
+      version: "0.1.0",
+    };
+
+    const html = view(
+      machine({
+        apps: [{ id: "rex", running: true, version: "0.1.0" }],
+        rex: sent,
+      })
+    );
+
+    expect(textOf(html)).toContain("Rex0.1.0Running, 1 session");
+    expect(textOf(html)).not.toContain("Open Rex");
+    expect(
+      elementsOf(html, "a").map(({ attributes }) => attributes.get("href"))
+    ).not.toContain("https://edge-7-rex.tail1234.ts.net");
+  });
+
   test("has no Needs attention when nothing needs you", () => {
     expect(textOf(view(machine()))).not.toContain("Needs attention");
   });

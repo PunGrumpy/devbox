@@ -74,7 +74,6 @@ const lacking = {
 } satisfies Partial<Machine>;
 
 const rex = {
-  address: null,
   dnsName: null,
   sessions: [
     {

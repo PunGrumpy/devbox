@@ -462,7 +462,7 @@ describe("snapshotSchema", () => {
       name: "claude",
       status: "blocked",
     });
-    expect(parsed?.rex?.address).toBe("https://edge-7-rex.tail1234.ts.net");
+    expect(parsed?.rex?.dnsName).toBe("edge-7-rex.tail1234.ts.net");
   });
 
   test("keeps what a machine chose, without an id this page does not know", () => {
@@ -552,7 +552,6 @@ describe("snapshotSchema", () => {
     });
 
     expect(parsed?.rex).toEqual({
-      address: null,
       dnsName: null,
       sessions: [
         {

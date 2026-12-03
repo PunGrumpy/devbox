@@ -64,7 +64,6 @@ const programSchema = z.object({
 });
 
 const rexSchema = z.object({
-  address: z.string().nullable().catch(null),
   dnsName: z.string().nullable().catch(null),
   sessions: z
     .array(

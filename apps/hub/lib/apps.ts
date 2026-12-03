@@ -16,7 +16,6 @@ export interface AppView {
   readonly id: string;
   readonly name: string;
   readonly state: "installed" | "running" | "stopped";
-  readonly url: string | null;
   readonly version: string | null;
 }
 
@@ -78,9 +77,6 @@ export const attentionShown = (
 const sessionsOf = (count: number) =>
   count === 1 ? "1 session" : `${count} sessions`;
 
-const linkOf = (address: string | null) =>
-  address?.startsWith("https://") === true ? address : null;
-
 const KNOWN = new Set<string>(APPS.map(({ id }) => id));
 
 const WITHOUT_A_SERVER = new Set<string>(["herdr", "agent-browser"]);
@@ -110,7 +106,6 @@ const viewOf = (
       rex !== null || reported?.running === true,
       reported?.judged ?? true
     ),
-    url: linkOf(rex?.address ?? null),
     version: reported?.version ?? rex?.version ?? null,
   }) satisfies AppView;
 

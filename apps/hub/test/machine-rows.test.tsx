@@ -160,7 +160,6 @@ describe("the machine list on a phone", () => {
       machine("edge-1", { runs: [failed], state: "t3", t3: t3("0.9.2") }),
       machine("edge-2", {
         rex: {
-          address: null,
           dnsName: null,
           sessions: [
             {

@@ -39,7 +39,6 @@ const program = (
 const rex = (sessions: Rex["sessions"]) =>
   ({
     sessions,
-    address: null,
     dnsName: null,
     startedAt: "2026-12-02T08:00:00Z",
     version: "0.1.0",

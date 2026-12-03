@@ -167,7 +167,6 @@ describe("the Overview", () => {
     const html = overview([
       machine("edge-7", {
         rex: {
-          address: null,
           dnsName: null,
           sessions: [
             {

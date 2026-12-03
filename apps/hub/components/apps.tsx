@@ -75,16 +75,6 @@ const AppRow = ({ app, children }: PropsWithChildren<{ app: AppView }>) => (
             .join(", ")}
         </div>
       </div>
-      {app.url === null ? null : (
-        <a
-          className="press bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"
-          href={app.url}
-          rel="noreferrer"
-          target="_blank"
-        >
-          Open {app.name}
-        </a>
-      )}
     </div>
     {children}
   </li>
