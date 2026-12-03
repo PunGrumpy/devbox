@@ -35,7 +35,10 @@ export const publicKeyOf = (privateKey: KeyObject) =>
 
 export const newNonce = () => randomBytes(18).toString("base64url");
 
-/** What a spoke answers, with 409, when a devbox up already runs on its machine. */
+/**
+ * What a spoke answers, with 409, when a run a hub asked for already goes on its machine: a devbox
+ * up, or an install on another machine. The words stay as older hubs match them.
+ */
 export const ALREADY_RUNNING = "devbox up is already running here";
 
 /** What a spoke answers, with 409, when no devbox up recorded how to run again. */
@@ -56,11 +59,20 @@ export interface Signed {
 export const PAIR_MS = 25_000;
 
 /** What a hub may ask a spoke to do. A spoke does only the ones it has an entry for. */
-export type Do = "update" | "pair" | "tunnel" | "untunnel" | "apply";
+export type Do =
+  | "update"
+  | "pair"
+  | "tunnel"
+  | "untunnel"
+  | "apply"
+  | "install"
+  | "log";
 
 /**
  * What an action needs besides its name. A tunnel sends its run token and the address it serves. An
  * apply sends the agents, apps and tools the machine should have, each `none` or a comma list of ids.
+ * An install sends those three, the machine to reach over ssh and the name it takes, and from a hub
+ * on Cloudflare the one-time code it joins with. A log read names a run and the byte it reads from.
  */
 export interface Fields {
   readonly token?: string;
@@ -68,6 +80,14 @@ export interface Fields {
   readonly agents?: string;
   readonly apps?: string;
   readonly tools?: string;
+  readonly name?: string;
+  readonly user?: string;
+  readonly host?: string;
+  readonly port?: string;
+  readonly jump?: string;
+  readonly join?: string;
+  readonly run?: string;
+  readonly from?: string;
 }
 
 /**
@@ -113,6 +133,14 @@ const Body = Schema.fromJsonString(
     agents: Schema.optionalKey(Schema.String),
     apps: Schema.optionalKey(Schema.String),
     tools: Schema.optionalKey(Schema.String),
+    name: Schema.optionalKey(Schema.String),
+    user: Schema.optionalKey(Schema.String),
+    host: Schema.optionalKey(Schema.String),
+    port: Schema.optionalKey(Schema.String),
+    jump: Schema.optionalKey(Schema.String),
+    join: Schema.optionalKey(Schema.String),
+    run: Schema.optionalKey(Schema.String),
+    from: Schema.optionalKey(Schema.String),
   })
 );
 
@@ -137,6 +165,8 @@ export type Verdict =
       /** What the request asks for, which the spoke has not yet checked it can do. */
       readonly do: string;
       readonly fields: Fields;
+      /** The trusted hub key that signed it. */
+      readonly key: string;
     }
   | { readonly ok: false; readonly why: string };
 
@@ -215,6 +245,7 @@ export const verifyRequest = (
       open(challenges, now).filter(([handed]) => handed !== nonce)
     ),
     do: asked,
+    key: publicKey,
     fields,
   } satisfies Verdict;
 };

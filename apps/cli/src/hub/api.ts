@@ -2,7 +2,9 @@ import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
 
 import { okBody } from "../machine/http.ts";
+import type { Fields } from "../spoke/signed.ts";
 import { admit, fieldsFor, machineAction } from "./act.ts";
+import type { Action } from "./act.ts";
 import {
   answerCloudflare,
   CLOUDFLARE_PATH,
@@ -147,6 +149,11 @@ const spoke = (request: HubRequest, hub: EdgeHub) => {
   });
 };
 
+const joining = (action: Action, fields: Fields, hub: EdgeHub) =>
+  action === "install" && fields.name !== undefined
+    ? { ...fields, join: enroll(hub.kv, fields.name, hub.now).code }
+    : fields;
+
 const acting = (
   request: HubRequest,
   hub: EdgeHub & { readonly token: string },
@@ -183,13 +190,13 @@ const acting = (
   }
 
   const { machine } = admitted;
-  const parsed = fieldsFor(action, request.body);
+  const parsed = fieldsFor(action, request);
 
   if (Result.isFailure(parsed)) {
     return parsed.failure;
   }
 
-  const fields = parsed.success;
+  const fields = joining(action, parsed.success, hub);
 
   if (action === "tunnel" || action === "untunnel") {
     return {

@@ -130,8 +130,30 @@ export const Installed = Schema.Struct({
 
 export type Installed = typeof Installed.Type;
 
-/** What a hub asked a machine for that ran `devbox up` there. */
-export type RunWhat = "update" | "apply" | "tunnel" | "untunnel";
+/**
+ * What a hub asked a machine for that ran `devbox up`: there, or for an install, on another machine
+ * it reached over ssh.
+ */
+export type RunWhat = "update" | "apply" | "tunnel" | "untunnel" | "install";
+
+/**
+ * Where an install ran devbox's installer and what it chose there, as its run record keeps them. It
+ * holds no join code. Ids are any string on the wire, for the reason AppStatus gives.
+ */
+export const Installing = Schema.Struct({
+  /** The name the new machine takes. */
+  name: Schema.String,
+  user: Schema.String,
+  host: Schema.String,
+  port: Schema.Number,
+  /** The jump hosts ssh went through, comma between hops, or null for none. */
+  jump: Schema.NullOr(Schema.String),
+  agents: Schema.Array(Schema.String),
+  apps: Schema.Array(Schema.String),
+  tools: Schema.Array(Schema.String),
+});
+
+export type Installing = typeof Installing.Type;
 
 /** How a run goes, as this spoke tells it. */
 export type RunStatus = "running" | "ok" | "failed";
@@ -150,6 +172,8 @@ export const Run = Schema.Struct({
   status: Schema.String,
   /** The last lines it printed. */
   tail: Schema.Array(Schema.String),
+  /** Where an install went and what it chose. Absent from every other run, and from an older spoke. */
+  install: Schema.optional(Installing),
 });
 
 export type Run = typeof Run.Type;

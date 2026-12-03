@@ -7,6 +7,7 @@ import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
 import { lastSetUp, pathsOf } from "../machine/config.ts";
 import { Host } from "../machine/host.ts";
 import type { Proc } from "../machine/host.ts";
+import { Installing } from "./vitals.ts";
 import type { Run, RunStatus, RunWhat } from "./vitals.ts";
 
 /** How many runs stay on disk, and how many a report carries. */
@@ -26,7 +27,7 @@ export const TAIL_BYTES = 64 * 1024;
  */
 export const runsDir = (data: string) => path.join(pathsOf(data).logs, "runs");
 
-const filesOf = (dir: string, id: string) => ({
+export const filesOf = (dir: string, id: string) => ({
   id,
   record: path.join(dir, `${id}.json`),
   log: path.join(dir, `${id}.log`),
@@ -36,7 +37,11 @@ const filesOf = (dir: string, id: string) => ({
 export type RunFiles = ReturnType<typeof filesOf>;
 
 const Started = Schema.fromJsonString(
-  Schema.Struct({ what: Schema.String, startedAt: Schema.String })
+  Schema.Struct({
+    what: Schema.String,
+    startedAt: Schema.String,
+    install: Schema.optional(Installing),
+  })
 );
 
 const Ended = Schema.fromJsonString(
@@ -97,7 +102,7 @@ const ONE_TIME = [
   /(?<=[?#&][\w-]*(?:token|code|key|secret|auth)[\w-]*=)[^&\s#]+/giu,
 ];
 
-const withoutLinks = (line: string) => {
+export const withoutLinks = (line: string) => {
   let kept = line;
 
   for (const link of ONE_TIME) {
@@ -122,7 +127,8 @@ export const tailOf = (text: string) =>
     .slice(-TAIL_LINES)
     .map((line) => withoutLinks(line).slice(0, LINE_CHARS));
 
-const dataOf = (home: string) =>
+/** Where `devbox up` last kept this machine's data, else the home directory. */
+export const dataOf = (home: string) =>
   Effect.map(lastSetUp(home), (setUp) =>
     Option.match(setUp, { onNone: () => home, onSome: ({ data }) => data })
   );
@@ -152,6 +158,31 @@ const endOf = (file: string) =>
     })
   ).pipe(Effect.option);
 
+/** How a run stands: going, or ended as its exit record says, or without saying how. */
+export interface RunState {
+  readonly status: RunStatus;
+  readonly endedAt: string | null;
+  /** The exit code its record holds, or null while it runs and when it ended without saying. */
+  readonly code: number | null;
+}
+
+const stateOf = (exit: Option.Option<string>, running: boolean) => {
+  const ended = Option.flatMap(exit, Schema.decodeUnknownOption(Ended));
+
+  return Option.match(ended, {
+    onNone: () => ({
+      status: running ? "running" : "failed",
+      endedAt: null,
+      code: null,
+    }),
+    onSome: ({ code, endedAt }) => ({
+      status: code === 0 ? "ok" : "failed",
+      endedAt,
+      code,
+    }),
+  }) satisfies RunState;
+};
+
 const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
   Effect.gen(function* () {
     const at = filesOf(dir, id);
@@ -168,25 +199,40 @@ const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
       return Option.none<Run>();
     }
 
-    const ended = Option.flatMap(exit, Schema.decodeUnknownOption(Ended));
-    const running = isAlive(at, alive);
+    const { status, endedAt } = stateOf(exit, isAlive(at, alive));
+    const { install } = started.value;
 
-    const status = Option.match(ended, {
-      onNone: () => (running ? "running" : "failed"),
-      onSome: ({ code }) => (code === 0 ? "ok" : "failed"),
-    }) satisfies RunStatus;
-
-    return Option.some({
+    const run: Run = {
       id,
       status,
+      endedAt,
       what: started.value.what,
       startedAt: started.value.startedAt,
-      endedAt: Option.match(ended, {
-        onNone: () => null,
-        onSome: ({ endedAt }) => endedAt,
-      }),
       tail: Option.match(log, { onNone: () => [], onSome: tailOf }),
-    } satisfies Run);
+    };
+
+    return Option.some(install === undefined ? run : { ...run, install });
+  });
+
+/**
+ * How the run `id` recorded in `dir` stands, or none when no run has that id. Processes are read
+ * before the exit record, for the reason `runsIn` gives.
+ */
+export const runState = (dir: string, id: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const at = filesOf(dir, id);
+    const record = yield* readOption(at.record);
+
+    if (
+      Option.isNone(Option.flatMap(record, Schema.decodeUnknownOption(Started)))
+    ) {
+      return Option.none<RunState>();
+    }
+
+    const alive = yield* host.processes;
+
+    return Option.some(stateOf(yield* readOption(at.exit), isAlive(at, alive)));
   });
 
 /**
@@ -239,9 +285,9 @@ const prune = (dir: string) =>
 /**
  * Records that a run of `what` starts now, under `<data>`, and keeps only the newest
  * `KEPT_RUNS`, besides any whose process is alive. The record holds no flags, since flags can carry
- * a join code or a key.
+ * a join code or a key. An install's record says where it went and what it chose.
  */
-export const beginRun = (data: string, what: RunWhat) =>
+export const beginRun = (data: string, what: RunWhat, install?: Installing) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const startedAt = DateTime.formatIso(yield* DateTime.now);
@@ -255,7 +301,10 @@ export const beginRun = (data: string, what: RunWhat) =>
     const temporary = `${at.record}.tmp`;
 
     yield* fs.makeDirectory(dir, { recursive: true });
-    yield* fs.writeFileString(temporary, JSON.stringify({ what, startedAt }));
+    yield* fs.writeFileString(
+      temporary,
+      JSON.stringify({ what, startedAt, install })
+    );
     yield* fs.rename(temporary, at.record);
     yield* prune(dir);
 

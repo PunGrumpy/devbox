@@ -24,6 +24,7 @@ import {
   MAX_APPLY_BYTES,
   machineAction,
   TUNNELS,
+  WITH_BODY,
 } from "./act.ts";
 import { answer } from "./ask.ts";
 import type { Ask } from "./ask.ts";
@@ -251,7 +252,7 @@ const replyOrAsk = (
       return reached;
     }
 
-    return Result.match(fieldsFor(wanted.action, request.body), {
+    return Result.match(fieldsFor(wanted.action, request), {
       onFailure: (refused) => refused,
       onSuccess: (fields) => ({ ...reached, fields }) satisfies Ask,
     });
@@ -476,9 +477,11 @@ export const hub = Command.make(
         const method = req.method ?? "GET";
         const { pathname } = new URL(url, "http://hub");
 
+        const asked = machineAction(pathname, method)?.action;
+
         const limit =
           MAX_BODY_BYTES_READ.get(`${method} ${pathname}`) ??
-          (machineAction(pathname, method)?.action === "apply"
+          (asked !== undefined && WITH_BODY.has(asked)
             ? MAX_APPLY_BYTES
             : undefined);
 

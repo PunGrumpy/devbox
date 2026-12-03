@@ -1,0 +1,626 @@
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { Effect, Option, Result, Schema } from "effect";
+
+import { commandFor } from "../../hub/lib/recipe.ts";
+import type { Field } from "../../hub/lib/recipe.ts";
+import { freePort } from "../src/machine/proxy.ts";
+import { targetOf } from "../src/spoke/fields.ts";
+import { installOf, scriptOf, sshArgv } from "../src/spoke/install.ts";
+import type { Install } from "../src/spoke/install.ts";
+import { LOG_BYTES, LOG_REPLY_BYTES, takeLines } from "../src/spoke/log.ts";
+import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
+import type { Do, Fields } from "../src/spoke/signed.ts";
+import { SpokeAnswer } from "../src/spoke/vitals.ts";
+import { endRun, makeMachine } from "./support/host.ts";
+import type { FakeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
+import { devbox, start } from "./support/run.ts";
+
+const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
+const ErrorSchema = Schema.Struct({ error: Schema.String });
+const Started = Schema.Struct({ asked: Schema.Boolean, run: Schema.String });
+
+const Chunk = Schema.Struct({
+  from: Schema.Number,
+  next: Schema.Number,
+  lines: Schema.Array(Schema.String),
+  more: Schema.Boolean,
+  status: Schema.String,
+  endedAt: Schema.NullOr(Schema.String),
+  code: Schema.NullOr(Schema.Number),
+});
+
+const hubKey = dashedHubKey();
+const KEY = publicKeyOf(hubKey);
+const JOIN = "made-up-join-code-0123456789";
+const HUB = "https://hub.example.com";
+
+const TARGET = {
+  name: "edge-8",
+  user: "pun",
+  host: "edge-8.example.com",
+  port: "2222",
+  jump: "ops@bastion.example.com",
+  agents: "claude,codex",
+  apps: "herdr",
+  tools: "node",
+} satisfies Fields;
+
+const installed = (fields: Fields) =>
+  Result.getOrThrowWith(installOf(fields), (why) => new Error(why));
+
+describe("what an install may ask for", () => {
+  test("each value passes its pattern, and each list is rebuilt from known ids", () => {
+    expect(
+      installOf({ ...TARGET, agents: "codex, claude", tools: "node,node" })
+    ).toEqual(
+      Result.succeed({
+        name: "edge-8",
+        user: "pun",
+        host: "edge-8.example.com",
+        port: 2222,
+        jump: ["ops@bastion.example.com"],
+        join: null,
+        choices: { agents: "claude,codex", apps: "herdr", tools: "node" },
+      })
+    );
+  });
+
+  const SHELL_AND_SSH = [
+    { field: "host", value: "-oProxyCommand=sh" },
+    { field: "host", value: "edge-8;id" },
+    { field: "host", value: "$(id)" },
+    { field: "host", value: "edge 8" },
+    { field: "host", value: "edge-8'" },
+    { field: "host", value: "" },
+    { field: "user", value: "-l" },
+    { field: "user", value: "-oProxyCommand=sh" },
+    { field: "user", value: "root;id" },
+    { field: "user", value: "pun`id`" },
+    { field: "user", value: "a b" },
+    { field: "jump", value: "-oProxyCommand=sh" },
+    { field: "jump", value: "bastion -p 1" },
+    { field: "jump", value: "a,b,c,d,e" },
+    { field: "jump", value: "bastion|id" },
+    { field: "port", value: "0" },
+    { field: "port", value: "65536" },
+    { field: "port", value: "22 -v" },
+    { field: "name", value: "edge 8" },
+    { field: "name", value: "-edge" },
+    { field: "name", value: "edge;id" },
+    { field: "join", value: "short" },
+    { field: "join", value: "made-up-join-code-0123456789;id" },
+  ] as const;
+
+  test("a shell word or an ssh option in any value is refused", () => {
+    for (const { field, value } of SHELL_AND_SSH) {
+      expect(Result.isFailure(installOf({ ...TARGET, [field]: value }))).toBe(
+        true
+      );
+    }
+  });
+
+  test("a missing user, host, port or name is refused, and so is a list with pick or an unknown id", () => {
+    for (const field of ["user", "host", "port", "name", "agents"] as const) {
+      const { [field]: _, ...rest } = TARGET;
+      expect(Result.isFailure(installOf(rest))).toBe(true);
+    }
+
+    expect(Result.isFailure(installOf({ ...TARGET, apps: "pick" }))).toBe(true);
+    expect(Result.isFailure(installOf({ ...TARGET, tools: "vim" }))).toBe(true);
+  });
+
+  test("the page refuses every value the spoke refuses for user, host, port, jump and name", () => {
+    for (const { field, value } of SHELL_AND_SSH) {
+      if (field === "join") {
+        continue;
+      }
+
+      const fields = { ...TARGET, [field]: value };
+
+      const built = commandFor({
+        access: {
+          kind: "ssh",
+          user: fields.user,
+          host: fields.host,
+          port: Number(fields.port),
+          jump: fields.jump,
+          identity: null,
+        },
+        agents: [],
+        apps: [],
+        tools: [],
+        hub: { key: "made-up-key", join: null },
+        name: fields.name,
+      });
+
+      expect(built.ok ? [] : Object.keys(built.problems)).toContain(
+        field satisfies Field
+      );
+      expect(Result.isFailure(targetOf(fields))).toBe(true);
+    }
+  });
+});
+
+describe("the ssh an install runs", () => {
+  test("never asks for a password, and reaches the host through the jump on the port named", () => {
+    expect(sshArgv(installed(TARGET))).toEqual([
+      "ssh",
+      "-T",
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "StrictHostKeyChecking=accept-new",
+      "-o",
+      "ConnectTimeout=20",
+      "-o",
+      "ServerAliveInterval=30",
+      "-p",
+      "2222",
+      "-J",
+      "ops@bastion.example.com",
+      "pun@edge-8.example.com",
+      "sh",
+      "-s",
+    ]);
+  });
+
+  test("without a jump host, ssh goes straight there", () => {
+    expect(sshArgv(installed({ ...TARGET, jump: "" }))).not.toContain("-J");
+  });
+});
+
+const scriptFor = (install: Install, hubUrl = Option.none<string>()) =>
+  Result.getOrThrowWith(
+    scriptOf(install, { trust: KEY, hubUrl }),
+    (why) => new Error(why)
+  );
+
+describe("the script an install feeds the new machine", () => {
+  test("runs devbox's installer with exactly the chosen ids, trusting the hub that signed", () => {
+    const script = scriptFor(installed(TARGET));
+
+    expect(script).toContain(
+      "curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh"
+    );
+    expect(script).toContain(
+      `sh "$installer" up --name 'edge-8' --agents 'claude,codex' --apps 'herdr' --tools 'node' --spoke --trust='${KEY}' </dev/null`
+    );
+    expect(script).not.toContain("--hub-url");
+    expect(script).not.toContain("DEVBOX_JOIN");
+    expect(script.startsWith("{\n")).toBe(true);
+    expect(script.endsWith("}\n")).toBe(true);
+  });
+
+  test("a join code goes in the environment, with this spoke's own hub", () => {
+    const script = scriptFor(
+      installed({ ...TARGET, join: JOIN }),
+      Option.some(HUB)
+    );
+
+    expect(script).toContain(`DEVBOX_JOIN='${JOIN}' sh "$installer" up`);
+    expect(script).toContain(`--hub-url '${HUB}'`);
+    expect(script).not.toContain("--join");
+  });
+
+  test("a join code without a hub to join, or a key that is not one, is refused", () => {
+    const withJoin = installed({ ...TARGET, join: JOIN });
+
+    expect(
+      Result.isFailure(
+        scriptOf(withJoin, { trust: KEY, hubUrl: Option.none() })
+      )
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        scriptOf(withJoin, {
+          trust: KEY,
+          hubUrl: Option.some("https://a$(id).example.com"),
+        })
+      )
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        scriptOf(installed(TARGET), { trust: "x;id", hubUrl: Option.none() })
+      )
+    ).toBe(true);
+  });
+});
+
+const encode = (text: string) => new TextEncoder().encode(text);
+
+describe("a read of a run's log", () => {
+  test("takes whole lines while the run goes, and the last line once it ended", () => {
+    const bytes = encode("one\ntwo\nthr");
+
+    expect(takeLines(bytes, false)).toEqual({
+      lines: ["one", "two"],
+      taken: 8,
+      budgeted: false,
+    });
+    expect(takeLines(bytes, true)).toEqual({
+      lines: ["one", "two", "thr"],
+      taken: 11,
+      budgeted: false,
+    });
+    expect(takeLines(encode("half a line"), false).taken).toBe(0);
+  });
+
+  test("shows what a progress bar left last, without colour, blank lines or one-time links", () => {
+    const { lines } = takeLines(
+      encode(
+        "\u001B[32m✔\u001B[0m done\n\n  \ndownloading 10%\rdownloading 100%\nopen http://edge-8:3773/pair#token=made-up-pairing-token\n"
+      ),
+      false
+    );
+
+    expect(lines).toEqual([
+      "✔ done",
+      "downloading 100%",
+      "open http://edge-8:3773/pair#token=[link kept in the log on the machine]",
+    ]);
+  });
+
+  test("a line longer than a read is taken in pieces, and no read passes what a socket frame holds", () => {
+    expect(takeLines(new Uint8Array(LOG_BYTES).fill(97), false).taken).toBe(
+      LOG_BYTES
+    );
+
+    const quoted = `${'"\\'.repeat(240)}\n`.repeat(40);
+    const read = takeLines(encode(quoted), false);
+    expect(read.budgeted).toBe(true);
+    expect(read.lines.length).toBeGreaterThan(0);
+    expect(
+      Buffer.byteLength(JSON.stringify(JSON.stringify({ lines: read.lines })))
+    ).toBeLessThanOrEqual(LOG_REPLY_BYTES + 64);
+  });
+});
+
+const waitForSpoke = async (err: () => string, attempts = 100) => {
+  if (attempts <= 0 || err().includes("spoke:")) {
+    return;
+  }
+
+  await Bun.sleep(20);
+  await waitForSpoke(err, attempts - 1);
+};
+
+const setUp = async () => {
+  const m = makeMachine({ userBus: true });
+  m.respond = (argv) =>
+    argv[0] === "systemd-detect-virt"
+      ? { code: 0, stdout: "kvm\n", stderr: "" }
+      : undefined;
+
+  const r = await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    [
+      "up",
+      "--spoke",
+      `--trust=${KEY}`,
+      "--name",
+      "edge-7",
+      "--no-setup",
+      "--agents",
+      "none",
+      "--tools",
+      "none",
+    ],
+    { machine: m }
+  );
+
+  expect(r.code).toBe(0);
+
+  return m;
+};
+
+const running = async (m: FakeMachine, ...flags: readonly string[]) => {
+  const port = await Effect.runPromise(freePort);
+
+  const spoke = start(
+    { HOME: m.home },
+    ["spoke", "--port", String(port), `--trust=${KEY}`, ...flags],
+    { machine: m }
+  );
+
+  await waitForSpoke(() => spoke.err());
+
+  return { spoke, base: `http://127.0.0.1:${port}` };
+};
+
+const signed = async (base: string, action: Do, fields: Fields) => {
+  const challenge = await fetch(`${base}/api/challenge`);
+  const { nonce } = readJson(ChallengeSchema, await challenge.text());
+
+  return signRequest(hubKey, new Date(), nonce, action, fields);
+};
+
+const ask = async (base: string, action: Do, fields: Fields) => {
+  const request = await signed(base, action, fields);
+
+  return await fetch(`${base}/api/do`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...request.headers },
+    body: request.body,
+  });
+};
+
+const textOf = async (response: Promise<Response>) => {
+  const answered = await response;
+
+  return await answered.text();
+};
+
+const statusOf = async (response: Promise<Response>) => {
+  const answered = await response;
+
+  return answered.status;
+};
+
+const reportOf = async (base: string) =>
+  Schema.decodeUnknownSync(SpokeAnswer)(
+    await textOf(fetch(`${base}/api/spoke`))
+  );
+
+const runsDirOf = (m: FakeMachine) => path.join(m.home, ".devbox-logs/runs");
+
+const sshRuns = (m: FakeMachine) =>
+  m.detached.filter(({ argv }) => argv[0] === "ssh");
+
+describe("an install a trusted hub signed", () => {
+  test("unsigned, or signed by a key the spoke does not trust, it is refused and nothing runs", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const request = await signed(base, "install", TARGET);
+
+      const unsigned = await fetch(`${base}/api/do`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: request.body,
+      });
+
+      const stranger = signRequest(
+        dashedHubKey(),
+        new Date(),
+        "made-up-nonce-0123456789",
+        "install",
+        TARGET
+      );
+
+      const untrusted = await fetch(`${base}/api/do`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...stranger.headers },
+        body: stranger.body,
+      });
+
+      const forged = await fetch(`${base}/api/do`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...request.headers },
+        body: request.body.replace("edge-8.example.com", "edge-9.example.com"),
+      });
+
+      expect([unsigned.status, untrusted.status, forged.status]).toEqual([
+        403, 403, 403,
+      ]);
+      expect(sshRuns(m)).toEqual([]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("a host or user that carries a shell word or an ssh option is refused with 400, and nothing runs", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const statuses = await Promise.all(
+        [
+          { host: "-oProxyCommand=sh" },
+          { host: "edge-8;id" },
+          { host: "$(id)" },
+          { user: "-oProxyCommand=sh" },
+          { user: "root;id" },
+          { jump: "-oProxyCommand=sh" },
+        ].map(async (bad) => {
+          const response = await ask(base, "install", { ...TARGET, ...bad });
+          readJson(ErrorSchema, await response.text());
+
+          return response.status;
+        })
+      );
+
+      expect(statuses).toEqual([400, 400, 400, 400, 400, 400]);
+      expect(sshRuns(m)).toEqual([]);
+      expect(spoke.err()).not.toContain("ProxyCommand");
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("runs ssh with the installer and exactly the chosen ids, and records it as a run", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const response = await ask(base, "install", TARGET);
+      expect(response.status).toBe(202);
+      const { run } = readJson(Started, await response.text());
+
+      const [ssh, ...more] = sshRuns(m);
+      expect(more).toEqual([]);
+      expect(ssh?.argv).toEqual(sshArgv(installed(TARGET)));
+      expect(ssh?.input).toBe(scriptFor(installed(TARGET)));
+      expect(ssh?.input).toContain(
+        "--agents 'claude,codex' --apps 'herdr' --tools 'node'"
+      );
+      expect(spoke.err()).toContain(
+        "spoke: the hub asked to install devbox on pun@edge-8.example.com as edge-8, running ssh"
+      );
+
+      const { runs } = await reportOf(base);
+      expect(runs?.[0]).toMatchObject({
+        id: run,
+        what: "install",
+        status: "running",
+        install: {
+          name: "edge-8",
+          user: "pun",
+          host: "edge-8.example.com",
+          port: 2222,
+          jump: "ops@bastion.example.com",
+          agents: ["claude", "codex"],
+          apps: ["herdr"],
+          tools: ["node"],
+        },
+      });
+
+      endRun(m, 0, "devbox: cloning\n✔ T3 Code answers on edge-8\n");
+
+      const after = await reportOf(base);
+      expect(after.runs?.[0]).toMatchObject({ id: run, status: "ok" });
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("a join code reaches only the script ssh reads, never the process list, the record, the report or the log", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m, "--hub-url", HUB);
+
+    try {
+      const response = await ask(base, "install", { ...TARGET, join: JOIN });
+      expect(response.status).toBe(202);
+      const { run } = readJson(Started, await response.text());
+
+      const [ssh] = sshRuns(m);
+      expect(ssh?.input).toContain(`DEVBOX_JOIN='${JOIN}'`);
+      expect(ssh?.input).toContain(`--hub-url '${HUB}'`);
+      expect(JSON.stringify(ssh?.argv)).not.toContain(JOIN);
+      expect(JSON.stringify(m.processes)).not.toContain(JOIN);
+      expect(
+        readdirSync(runsDirOf(m)).filter((f) => f.endsWith(".in"))
+      ).toEqual([]);
+
+      const record = readFileSync(
+        path.join(runsDirOf(m), `${run}.json`),
+        "utf-8"
+      );
+
+      expect(record).not.toContain(JOIN);
+      expect(JSON.stringify(await reportOf(base))).not.toContain(JOIN);
+
+      endRun(m, 0, "joined the hub at https://hub.example.com as edge-8\n");
+      const read = await ask(base, "log", { run, from: "0" });
+      expect(await read.text()).not.toContain(JOIN);
+      expect(spoke.err()).not.toContain(JOIN);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("a join code to a spoke that reports to no hub on Cloudflare is refused, and nothing runs", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const response = await ask(base, "install", { ...TARGET, join: JOIN });
+      expect(response.status).toBe(400);
+      expect(sshRuns(m)).toEqual([]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("one run at a time: an install or an apply while an install goes starts nothing", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const first = await ask(base, "install", TARGET);
+      const second = await ask(base, "install", { ...TARGET, name: "edge-9" });
+
+      const apply = await ask(base, "apply", {
+        agents: "none",
+        apps: "none",
+        tools: "none",
+      });
+
+      expect([first.status, second.status, apply.status]).toEqual([
+        202, 409, 409,
+      ]);
+      expect(m.detached).toHaveLength(1);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("its log reads from a byte to the next, and says when the run ended and how", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    const read = async (run: string, from: number) =>
+      readJson(
+        Chunk,
+        await textOf(ask(base, "log", { run, from: String(from) }))
+      );
+
+    try {
+      const { run } = readJson(
+        Started,
+        await textOf(ask(base, "install", TARGET))
+      );
+
+      const empty = await read(run, 0);
+      expect(empty).toMatchObject({ lines: [], next: 0, status: "running" });
+
+      endRun(
+        m,
+        255,
+        "pun@edge-8.example.com: Permission denied (publickey).\n"
+      );
+      const first = await read(run, 0);
+
+      expect(first).toMatchObject({
+        from: 0,
+        lines: ["pun@edge-8.example.com: Permission denied (publickey)."],
+        more: false,
+        status: "failed",
+        code: 255,
+      });
+
+      expect(await read(run, first.next)).toMatchObject({
+        lines: [],
+        next: first.next,
+        more: false,
+      });
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("a log read for no run it recorded is 404, and one with a bad id or byte is 400", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const statuses = await Promise.all(
+        [
+          { run: "20261203T101500123Z-abcdef", from: "0" },
+          { run: "../machine", from: "0" },
+          { run: "20261203T101500123Z-abcdef", from: "-1" },
+          { run: "20261203T101500123Z-abcdef" },
+        ].map(async (fields) => await statusOf(ask(base, "log", fields)))
+      );
+
+      expect(statuses).toEqual([404, 400, 400, 400]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+});

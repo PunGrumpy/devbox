@@ -1019,7 +1019,7 @@ describe("a signed action over a machine's socket", () => {
     expect(r.status).toBe(409);
     expect(bodyOf(Schema.Unknown, r)).toEqual({
       error:
-        "edge-7 is already running devbox up. Activity on its page shows how that run goes.",
+        "edge-7 is already running something this hub asked for. Activity on its page shows how that run goes.",
     });
   });
 
@@ -1145,5 +1145,202 @@ describe("the hub's private key", () => {
     expect(everything).not.toContain(
       String(SIGNER.privateKey.export({ format: "jwk" }).d)
     );
+  });
+});
+
+const askInstall = (kv: Kv, body: string, on = "edge-7") =>
+  route(
+    request(
+      "POST",
+      `/api/machines/${on}/install`,
+      { cookie: loggedIn(kv) },
+      body
+    ),
+    hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
+  );
+
+describe("an install from the hub on Cloudflare", () => {
+  const RUN = "20261130T120030000Z-a1b2c3";
+
+  const INSTALL = JSON.stringify({
+    name: "edge-8",
+    user: "pun",
+    host: "edge-8.example.com",
+    port: 22,
+    jump: null,
+    agents: ["claude"],
+    apps: [],
+    tools: ["node"],
+  });
+
+  const installing = (calls: Calls) =>
+    spokeLine(calls, (down) =>
+      down.ask === "challenge"
+        ? { id: down.id, nonce: NONCE }
+        : {
+            id: down.id,
+            status: 202,
+            body: JSON.stringify({ asked: true, run: RUN }),
+          }
+    );
+
+  test("goes down signed with a one-time code the hub made for the new machine, which the page never sees", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+    const edge7 = installing(calls);
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(askInstall(kv, INSTALL)),
+      () => NOW
+    );
+
+    expect(r.status).toBe(202);
+    expect(bodyOf(Schema.Unknown, r)).toEqual({ run: RUN });
+
+    const [, signed] = edge7.down;
+
+    if (signed?.ask !== "do") {
+      throw new Error("the hub sent no signed request");
+    }
+
+    const sent = readJson(
+      Schema.Struct({ do: Schema.String, join: Schema.String }),
+      signed.body
+    );
+
+    expect(JSON.parse(signed.body)).toEqual({
+      at: new Date(NOW).toISOString(),
+      nonce: NONCE,
+      do: "install",
+      name: "edge-8",
+      user: "pun",
+      host: "edge-8.example.com",
+      port: "22",
+      agents: "claude",
+      apps: "none",
+      tools: "node",
+      join: sent.join,
+    });
+    expect(String(r.body)).not.toContain(sent.join);
+
+    const taken = replyOf(
+      route(
+        request(
+          "POST",
+          "/api/enroll/take",
+          {},
+          JSON.stringify({ code: sent.join })
+        ),
+        hubWith(kv, [], NOW + MINUTE)
+      )
+    );
+
+    expect(bodyOf(Joined, taken).name).toBe("edge-8");
+  });
+
+  test("a host or user with a shell word or an ssh option is 400, and no code is made", () => {
+    const kv = memoryKv();
+
+    for (const bad of [
+      { host: "-oProxyCommand=sh" },
+      { host: "edge-8;id" },
+      { user: "root;id" },
+      { jump: "-oProxyCommand=sh" },
+      { port: 0 },
+      { extra: true },
+    ]) {
+      expect(
+        replyOf(
+          askInstall(kv, JSON.stringify({ ...JSON.parse(INSTALL), ...bad }))
+        ).status
+      ).toBe(400);
+    }
+
+    expect(kv.list("code:")).toEqual([]);
+  });
+
+  test("a spoke too old to install gives the page 409 saying so", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+
+    const edge7 = spokeLine(calls, (down) =>
+      down.ask === "challenge"
+        ? { id: down.id, nonce: NONCE }
+        : {
+            id: down.id,
+            status: 400,
+            body: JSON.stringify({ error: "this spoke does not do that" }),
+          }
+    );
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(askInstall(kv, INSTALL)),
+      () => NOW
+    );
+
+    expect(r.status).toBe(409);
+    expect(bodyOf(Schema.Unknown, r)).toEqual({
+      error: "edge-7 runs an older devbox. Update it, then try again.",
+    });
+  });
+
+  test("a log read goes down signed with the run and the byte, and its lines come back", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+
+    const chunk = {
+      from: 120,
+      next: 180,
+      lines: ["✔ T3 Code answers on edge-8"],
+      more: false,
+      status: "running",
+      endedAt: null,
+      code: null,
+    };
+
+    const edge7 = spokeLine(calls, (down) =>
+      down.ask === "challenge"
+        ? { id: down.id, nonce: NONCE }
+        : { id: down.id, status: 200, body: JSON.stringify(chunk) }
+    );
+
+    const asked = route(
+      request("GET", `/api/machines/edge-7/log?run=${RUN}&from=120`, {
+        cookie: loggedIn(kv),
+      }),
+      hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
+    );
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(asked),
+      () => NOW
+    );
+
+    expect(r.status).toBe(200);
+    expect(bodyOf(Schema.Unknown, r)).toEqual(chunk);
+
+    const [, signed] = edge7.down;
+    expect(signed?.ask === "do" ? JSON.parse(signed.body) : null).toMatchObject(
+      { do: "log", run: RUN, from: "120" }
+    );
+
+    for (const query of ["", "?run=../x&from=0", `?run=${RUN}&from=-1`]) {
+      expect(
+        replyOf(
+          route(
+            request("GET", `/api/machines/edge-7/log${query}`, {
+              cookie: loggedIn(kv),
+            }),
+            hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
+          )
+        ).status
+      ).toBe(400);
+    }
   });
 });
