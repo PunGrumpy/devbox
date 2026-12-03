@@ -52,7 +52,10 @@ const LogReader = ({ dispatch, job, log }: ReaderProps) => {
 const LogView = ({ log }: { log: Log }) => {
   const view = useRef<HTMLPreElement>(null);
   const following = useRef(true);
-  const text = log.lines.join("\n");
+
+  const text = (log.live === null ? log.lines : [...log.lines, log.live]).join(
+    "\n"
+  );
 
   useEffect(() => {
     const element = view.current;

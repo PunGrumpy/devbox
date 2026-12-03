@@ -48,6 +48,7 @@ const chunkSchema = z.object({
   endedAt: z.string().nullable(),
   from: z.number().int().nonnegative(),
   lines: z.array(z.string()),
+  live: z.string().nullable(),
   more: z.boolean(),
   next: z.number().int().nonnegative(),
   status: z.string(),
@@ -59,6 +60,8 @@ export type LogChunk = z.infer<typeof chunkSchema>;
 /** What the page holds of a log: its lines, where the next read starts, and why the last one failed. */
 export interface Log {
   readonly lines: readonly string[];
+  /** The line still being written, as it stood at the last read, or null when there is none. */
+  readonly live: string | null;
   readonly next: number;
   /** How many lines went from the front to keep `MAX_LINES`. */
   readonly dropped: number;
@@ -73,6 +76,7 @@ export interface Log {
 export const EMPTY_LOG: Log = {
   dropped: 0,
   lines: [],
+  live: null,
   misses: 0,
   more: false,
   next: 0,
@@ -80,8 +84,8 @@ export const EMPTY_LOG: Log = {
 };
 
 /**
- * The log with a chunk's lines added. A chunk that does not start where the log ends answers an
- * older read, so it changes nothing.
+ * The log with a chunk's lines added, and the line still being written as the chunk found it. A
+ * chunk that does not start where the log ends answers an older read, so it changes nothing.
  */
 export const appendChunk = (log: Log, chunk: LogChunk) => {
   if (chunk.from !== log.next) {
@@ -94,6 +98,7 @@ export const appendChunk = (log: Log, chunk: LogChunk) => {
   return {
     dropped: log.dropped + over,
     lines: all.slice(over),
+    live: chunk.live,
     misses: 0,
     more: chunk.more,
     next: chunk.next,
