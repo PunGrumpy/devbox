@@ -12,7 +12,7 @@ import {
   missedRead,
   POLL_MS,
   pollDelay,
-  reportedMachine,
+  reports,
   requestInstall,
   requestLog,
 } from "@/lib/install";
@@ -44,6 +44,7 @@ const chunk = (fields: Partial<LogChunk> = {}) =>
     endedAt: null,
     from: 0,
     lines: [],
+    live: null,
     more: false,
     next: 0,
     status: "running",
@@ -107,6 +108,35 @@ describe("the log the page keeps", () => {
     expect(full.dropped).toBe(2);
   });
 
+  test("shows the line still being written after the others, as each read finds it", () => {
+    const first = appendChunk(
+      EMPTY_LOG,
+      chunk({ lines: ["==> bun"], live: "downloading 20%", next: 8 })
+    );
+
+    expect(first).toMatchObject({
+      lines: ["==> bun"],
+      live: "downloading 20%",
+      next: 8,
+    });
+
+    const redrawn = appendChunk(
+      first,
+      chunk({ from: 8, live: "downloading 30%", next: 8 })
+    );
+
+    expect(redrawn).toMatchObject({
+      lines: ["==> bun"],
+      live: "downloading 30%",
+    });
+    expect(
+      appendChunk(
+        redrawn,
+        chunk({ from: 8, lines: ["downloading 30%"], next: 24 })
+      )
+    ).toMatchObject({ lines: ["==> bun", "downloading 30%"], live: null });
+  });
+
   test("a read that starts anywhere but the log's end answers an older read, so it is dropped", () => {
     const log = appendChunk(EMPTY_LOG, chunk({ lines: ["one"], next: 4 }));
 
@@ -154,13 +184,14 @@ describe("the machines an install involves", () => {
     ).toEqual(["edge-1", "edge-2"]);
   });
 
-  test("the new machine counts as joined once its spoke trusts this hub, by name in any case", () => {
-    expect(
-      reportedMachine([machine({ name: "EDGE-8", spoke: null })], "edge-8")
-    ).toBeUndefined();
-    expect(reportedMachine([machine({ name: "EDGE-8" })], "edge-8")?.name).toBe(
-      "EDGE-8"
+  test("a machine reports by that name, in any case, while its spoke trusts this hub and it is not offline", () => {
+    expect(reports([machine({ name: "EDGE-8", spoke: null })], "edge-8")).toBe(
+      false
     );
+    expect(
+      reports([machine({ name: "EDGE-8", state: "offline" })], "edge-8")
+    ).toBe(false);
+    expect(reports([machine({ name: "EDGE-8" })], "edge-8")).toBe(true);
   });
 });
 

@@ -114,6 +114,7 @@ const LOG = appendChunk(EMPTY_LOG, {
   endedAt: null,
   from: 0,
   lines: ["==> devbox", "==> node"],
+  live: null,
   more: false,
   next: 20,
   status: "running",
@@ -143,7 +144,12 @@ describe("Add a machine from one of yours", () => {
   });
 
   test("shows the log as it grows, and reads nothing it was not given", () => {
-    const html = progress({ job: JOB, kind: "installing", log: LOG });
+    const html = progress({
+      job: JOB,
+      kind: "installing",
+      log: LOG,
+      report: "none",
+    });
 
     expect(html).toContain(
       "edge-1 is installing devbox on pun@edge-7.example.com as edge-7."
@@ -151,6 +157,45 @@ describe("Add a machine from one of yours", () => {
     expect(html).toContain('role="log"');
     expect(html).toContain("==&gt; devbox\n==&gt; node");
     expect(html).not.toContain("Open edge-7");
+  });
+
+  test("shows a line still being written last, as it stands now", () => {
+    const html = progress({
+      job: JOB,
+      kind: "installing",
+      log: { ...LOG, live: "downloading bun 40%" },
+      report: "none",
+    });
+
+    expect(html).toContain("==&gt; node\ndownloading bun 40%");
+  });
+
+  test("waits for the new machine to report, and leads nowhere until it does", () => {
+    const html = progress({
+      job: JOB,
+      kind: "waiting",
+      log: LOG,
+      report: "none",
+    });
+
+    expect(html).toContain(
+      "devbox is on edge-7. Waiting for its spoke to report to this hub…"
+    );
+    expect(html).not.toContain("Open edge-7");
+  });
+
+  test("a machine of that name that reported all through the install still leads to it, saying the page cannot tell", () => {
+    const html = progress({
+      job: JOB,
+      kind: "waiting",
+      log: LOG,
+      report: "old",
+    });
+
+    expect(html).toContain(
+      "devbox is on edge-7. A machine named edge-7 reported to this hub all through the install, so this page cannot tell its next report from the last."
+    );
+    expect(html).toContain("Open edge-7");
   });
 
   test("a failed install says why, as an alert, and offers to change and try again", () => {

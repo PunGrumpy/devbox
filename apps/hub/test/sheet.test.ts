@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { EMPTY_LOG } from "@/lib/install";
 import type { Job, LogChunk } from "@/lib/install";
+import type { Machine } from "@/lib/machines";
 import { INSTALL_URL, templateOf } from "@/lib/recipe";
 import {
   failureOf,
@@ -51,11 +52,33 @@ const chunk = (fields: Partial<LogChunk> = {}) =>
     endedAt: null,
     from: 0,
     lines: [],
+    live: null,
     more: false,
     next: 0,
     status: "running",
     ...fields,
   }) satisfies LogChunk;
+
+const machine = (fields: Partial<Machine>) =>
+  ({
+    apps: [],
+    chosen: null,
+    here: false,
+    installed: null,
+    kind: "computer",
+    name: "edge-8",
+    rex: null,
+    runs: null,
+    spoke: "trusted",
+    state: "online",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    vitals: null,
+    ...fields,
+  }) satisfies Machine;
+
+const INSTALLER = machine({ here: true, name: "edge-1" });
 
 const commandOf = (sheet: Sheet, enroll = false) => {
   const run = runOf(sheet, KEY, enroll);
@@ -253,10 +276,10 @@ describe("the sheet", () => {
     for (const event of [
       { minted: MINTED, type: "minted" },
       { message: "late", type: "failed" },
-      { job: JOB, type: "started" },
+      { job: JOB, machines: [], type: "started" },
       { message: "late", type: "refused" },
       { chunk: chunk({ lines: ["late"] }), type: "logged" },
-      { type: "reported" },
+      { machines: [machine({})], type: "listed" },
     ] as const) {
       expect(sheetReducer(editing, event)).toBe(editing);
     }
@@ -270,8 +293,23 @@ const fromAMachine = (...events: SheetEvent[]) =>
     ...events,
   ]);
 
+const runningAmong = (machines: readonly Machine[], ...events: SheetEvent[]) =>
+  fromAMachine(
+    { type: "starting" },
+    { job: JOB, machines, type: "started" },
+    ...events
+  );
+
 const running = (...events: SheetEvent[]) =>
-  fromAMachine({ type: "starting" }, { job: JOB, type: "started" }, ...events);
+  runningAmong([INSTALLER], ...events);
+
+const ENDED_WELL = chunk({
+  code: 0,
+  endedAt: "2026-12-03T10:20:00.000Z",
+  lines: ["devbox is ready"],
+  next: 16,
+  status: "ok",
+});
 
 describe("installing from one of your machines", () => {
   test("is where the sheet starts when a machine can install, and on the machine when none can", () => {
@@ -347,6 +385,7 @@ describe("installing from one of your machines", () => {
       job: JOB,
       kind: "installing",
       log: EMPTY_LOG,
+      report: "none",
     });
 
     const growing = sheetReducer(started, {
@@ -372,7 +411,62 @@ describe("installing from one of your machines", () => {
       kind: "waiting",
       log: { lines: ["==> devbox", "devbox is ready"], next: 27 },
     });
-    expect(sheetReducer(done, { type: "reported" }).phase.kind).toBe("joined");
+    expect(
+      sheetReducer(done, { machines: [INSTALLER, machine({})], type: "listed" })
+        .phase.kind
+    ).toBe("joined");
+  });
+
+  test("joins only on a report from after the install began, never on a machine of that name that is offline", () => {
+    const offline = machine({ state: "offline" });
+
+    const done = runningAmong([INSTALLER, offline], {
+      chunk: ENDED_WELL,
+      type: "logged",
+    });
+
+    expect(done.phase).toMatchObject({ kind: "waiting", report: "none" });
+
+    const listed = (machines: readonly Machine[]) =>
+      sheetReducer(done, { machines, type: "listed" }).phase.kind;
+
+    expect(listed([INSTALLER, offline])).toBe("waiting");
+    expect(listed([INSTALLER, machine({ spoke: "untrusted" })])).toBe(
+      "waiting"
+    );
+    expect(listed([INSTALLER, machine({ name: "EDGE-8" })])).toBe("joined");
+  });
+
+  test("a machine of that name that reported all through a reinstall joins once it reports again", () => {
+    const before = machine({});
+
+    const done = runningAmong([INSTALLER, before], {
+      chunk: ENDED_WELL,
+      type: "logged",
+    });
+
+    expect(done.phase).toMatchObject({ kind: "waiting", report: "old" });
+    expect(
+      sheetReducer(done, { machines: [INSTALLER, before], type: "listed" })
+        .phase
+    ).toMatchObject({ kind: "waiting", report: "old" });
+
+    const restarted = play(done, [
+      { machines: [INSTALLER, machine({ state: "offline" })], type: "listed" },
+      { machines: [INSTALLER, before], type: "listed" },
+    ]);
+
+    expect(restarted.phase.kind).toBe("joined");
+  });
+
+  test("a report seen while it still installs joins as soon as the install ends well", () => {
+    const done = runningAmong(
+      [INSTALLER],
+      { machines: [INSTALLER, machine({})], type: "listed" },
+      { chunk: ENDED_WELL, type: "logged" }
+    );
+
+    expect(done.phase.kind).toBe("joined");
   });
 
   test("a run that ended keeps reading while the log holds more", () => {
