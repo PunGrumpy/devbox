@@ -5,6 +5,7 @@ import {
   driftSentences,
   missingCount,
   missingNote,
+  removalSentence,
 } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
 
@@ -257,5 +258,46 @@ describe("what the Setup section says about drift", () => {
       "not running"
     );
     expect(missingNote(stopped, drift, { id: "go", kind: "tools" })).toBeNull();
+  });
+});
+
+describe("removalSentence", () => {
+  const has = machine(
+    { agents: ["claude", "codex"], apps: ["board", "rex"], tools: ["node"] },
+    null
+  );
+
+  test("says the rule while the ticks drop nothing, even when they add something", () => {
+    expect(
+      removalSentence(has, {
+        agents: ["claude", "codex"],
+        apps: ["board", "rex", "herdr"],
+        tools: ["node"],
+      })
+    ).toBe("Unticking something removes it from the machine.");
+  });
+
+  test("names the one thing an Apply takes off", () => {
+    expect(
+      removalSentence(has, {
+        agents: ["claude", "codex"],
+        apps: ["rex"],
+        tools: ["node"],
+      })
+    ).toBe("Apply removes Board from edge-7. Its settings and data stay.");
+  });
+
+  test("names every agent, app and tool an Apply takes off", () => {
+    expect(
+      removalSentence(has, { agents: ["claude"], apps: [], tools: [] })
+    ).toBe(
+      "Apply removes Codex, Rex, Board and Node.js from edge-7. Their settings and data stay."
+    );
+  });
+
+  test("a machine that does not say what it chose gets the rule", () => {
+    expect(removalSentence(machine(null, null), NONE)).toBe(
+      "Unticking something removes it from the machine."
+    );
   });
 });

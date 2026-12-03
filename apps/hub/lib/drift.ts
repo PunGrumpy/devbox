@@ -109,6 +109,40 @@ const inWords = (words: readonly string[]) =>
     ? words.join("")
     : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
 
+const dropped = <Id extends string>(
+  items: readonly { readonly id: Id }[],
+  had: readonly Id[],
+  ticks: readonly Id[]
+) => {
+  const has = new Set(had);
+  const ticked = new Set(ticks);
+
+  return kept(items, (id) => has.has(id) && !ticked.has(id));
+};
+
+/**
+ * The line beside Apply: what sending `ticks` takes off the machine, which is everything it chose
+ * that the ticks no longer name, in catalog order, or the rule itself while the ticks drop nothing.
+ */
+export const removalSentence = (machine: Machine, ticks: Spec) => {
+  const { chosen, name } = machine;
+
+  const names =
+    chosen === null
+      ? []
+      : namesOf({
+          agents: dropped(AGENTS, chosen.agents, ticks.agents),
+          apps: dropped(APPS, chosen.apps, ticks.apps),
+          tools: dropped(TOOLS, chosen.tools, ticks.tools),
+        });
+
+  if (names.length === 0) {
+    return "Unticking something removes it from the machine.";
+  }
+
+  return `Apply removes ${inWords(names)} from ${name}. ${names.length === 1 ? "Its" : "Their"} settings and data stay.`;
+};
+
 const isStopped = (machine: Machine, id: string) =>
   appsOf(machine).some((app) => app.id === id && app.state === "stopped");
 

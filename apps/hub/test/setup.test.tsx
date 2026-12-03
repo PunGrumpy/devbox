@@ -134,9 +134,7 @@ describe("SetupSection", () => {
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
     expect(html.match(/aria-pressed="false"/gu)?.length).toBe(13);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*type="submit"/u);
-    expect(html).toContain(
-      "Dropping something leaves it installed on the machine."
-    );
+    expect(html).toContain("Unticking something removes it from the machine.");
   });
 
   test("a machine on an older devbox gets a sentence to update it, and no form", () => {
