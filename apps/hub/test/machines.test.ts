@@ -531,7 +531,7 @@ describe("snapshotSchema", () => {
   test("keeps what a machine has installed, without an id this page does not know, and reads none or garbage as unknown", () => {
     expect(
       withApps({
-        installed: { agents: ["claude", "kiro"], tools: ["zig", "go"] },
+        installed: { agents: ["claude", "kiro"], tools: ["cobol", "go"] },
       })?.installed
     ).toEqual({ agents: ["claude"], tools: ["go"] });
     expect(withApps({})?.installed).toBeNull();

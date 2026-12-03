@@ -5,6 +5,17 @@ export const TOOLS = [
   { id: "uv", name: "uv", mise: "uv@latest", byDefault: false },
   { id: "go", name: "Go", mise: "go@latest", byDefault: true },
   { id: "rust", name: "Rust", mise: "rust@latest", byDefault: true },
+  { id: "deno", name: "Deno", mise: "deno@latest", byDefault: false },
+  { id: "pnpm", name: "pnpm", mise: "pnpm@latest", byDefault: false },
+  { id: "java", name: "Java", mise: "java@latest", byDefault: false },
+  { id: "zig", name: "Zig", mise: "zig@latest", byDefault: false },
+  {
+    id: "terraform",
+    name: "Terraform",
+    mise: "terraform@latest",
+    byDefault: false,
+  },
+  { id: "kubectl", name: "kubectl", mise: "kubectl@latest", byDefault: false },
 ] as const;
 
 export type ToolId = (typeof TOOLS)[number]["id"];
