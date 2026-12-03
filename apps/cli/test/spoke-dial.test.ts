@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { Effect, Fiber, Option, Schema } from "effect";
+import { Effect, FileSystem, Fiber, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { MAX_FRAME_BYTES } from "../src/hub/api.ts";
@@ -542,42 +542,44 @@ describe("a signed action the hub relays over the socket", () => {
 
 const onlyNonce = () => Effect.succeed({ id: "x", nonce: "made-up" });
 
+const noFiles = FileSystem.makeNoop({});
+
+const filesReadWithoutWaiting = FileSystem.makeNoop({
+  readFileString: (file, encoding) =>
+    existsSync(file)
+      ? Effect.sync(() => readFileSync(file, "utf-8"))
+      : noFiles.readFileString(file, encoding),
+});
+
+const asClockTick = <A, R>(effect: Effect.Effect<A, never, R>) =>
+  Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(Effect.delay(effect, 1));
+    yield* TestClock.adjust(1);
+
+    return fiber;
+  });
+
 const onTestClock = async (m: FakeMachine, play: () => Effect.Effect<void>) =>
   await runWith(
     m,
     Effect.gen(function* () {
-      const fiber = yield* Effect.forkChild(
+      const fiber = yield* asClockTick(
         dial({
           hub: HUB,
           home: m.home,
           report: Effect.succeed("made-up-report"),
           answer: onlyNonce,
-        })
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, filesReadWithoutWaiting)
+        )
       );
 
-      yield* settle;
       yield* play();
       yield* Fiber.interrupt(fiber);
     }).pipe(Effect.provide(TestClock.layer()))
   );
 
-const settle = Effect.promise(async () => {
-  await Bun.sleep(20);
-});
-
-const STEP_MS = 5000;
-
-const diskRead = Effect.promise(async () => {
-  await Bun.sleep(3);
-});
-
-const after = (ms: number) =>
-  Effect.gen(function* () {
-    for (let left = ms; left > 0; left -= STEP_MS) {
-      yield* TestClock.adjust(Math.min(left, STEP_MS));
-      yield* diskRead;
-    }
-  });
+const after = (ms: number) => TestClock.adjust(ms);
 
 describe("how a spoke holds its socket", () => {
   test("it reports when the socket opens and each minute after", async () => {
@@ -611,8 +613,11 @@ describe("how a spoke holds its socket", () => {
     const { err } = await onTestClock(m, () =>
       Effect.gen(function* () {
         yield* after(90_000);
-        m.sockets[0]?.end({ kind: "closed", code: 1006, reason: "" });
-        yield* settle;
+        yield* asClockTick(
+          Effect.sync(() => {
+            m.sockets[0]?.end({ kind: "closed", code: 1006, reason: "" });
+          })
+        );
         expect(m.sockets).toHaveLength(1);
         yield* after(1000);
         expect(m.sockets).toHaveLength(2);
