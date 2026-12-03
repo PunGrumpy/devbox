@@ -3,7 +3,7 @@
 import { useId, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
-import { PANEL } from "@/components/frame";
+import { Choice, PANEL } from "@/components/frame";
 import { MachineCard } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { MachineRows } from "@/components/rows";
@@ -128,22 +128,15 @@ export const MachinesLayout = ({
           <span className="text-soft tabular-nums">{rows.length}</span>
         )}
         {wide && rows.length > 0 ? (
-          <fieldset className="bg-wash ml-auto flex gap-0.5 rounded-full p-0.5">
-            <legend className="sr-only">View</legend>
-            {VIEWS.map(({ key, label }) => (
-              <button
-                aria-pressed={key === view}
-                className="text-soft hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink press cursor-pointer rounded-full px-2.5 py-0.5 aria-pressed:shadow-(--shadow-search)"
-                key={key}
-                onClick={() => {
-                  viewPreference.choose(key);
-                }}
-                type="button"
-              >
-                {label}
-              </button>
-            ))}
-          </fieldset>
+          <Choice
+            className="ml-auto"
+            label="View"
+            onChoose={(chosen) => {
+              viewPreference.choose(chosen);
+            }}
+            options={VIEWS}
+            value={view}
+          />
         ) : null}
       </header>
       {body()}

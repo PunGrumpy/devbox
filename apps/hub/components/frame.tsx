@@ -1,3 +1,7 @@
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control";
 import { useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
@@ -13,6 +17,46 @@ export const PILL =
   "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap hover:[--fill:var(--hover)] [&_svg]:size-3.5";
 
 export const PANEL = "edge squircle rounded-panel min-w-0";
+
+interface ChoiceProps<Key extends string> {
+  className?: string;
+  label: string;
+  onChoose: (key: Key) => void;
+  options: readonly { readonly key: Key; readonly label: string }[];
+  value: Key;
+}
+
+/** One of a few ways to show a list, as a row of pills with the chosen one raised. */
+export const Choice = <Key extends string>({
+  className = "",
+  label,
+  onChoose,
+  options,
+  value,
+}: ChoiceProps<Key>) => (
+  <SegmentedControl
+    aria-label={label}
+    className={`bg-wash flex gap-0.5 rounded-full p-0.5 ${className}`}
+    onValueChange={(next) => {
+      const chosen = options.find(({ key }) => key === next);
+
+      if (chosen !== undefined) {
+        onChoose(chosen.key);
+      }
+    }}
+    value={value}
+  >
+    {options.map((option) => (
+      <SegmentedControlItem
+        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink press cursor-pointer rounded-full px-2.5 py-0.5 data-checked:shadow-(--shadow-search)"
+        key={option.key}
+        value={option.key}
+      >
+        {option.label}
+      </SegmentedControlItem>
+    ))}
+  </SegmentedControl>
+);
 
 /** A quiet button or link that does one thing to a machine. */
 export const ACTION =
