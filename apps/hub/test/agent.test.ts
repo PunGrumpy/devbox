@@ -74,3 +74,20 @@ describe("what a browser's agent may do", () => {
     ).toBe(false);
   });
 });
+
+describe("the ui-sdk Buttons an agent may press", () => {
+  test("are only the page links, so no button that changes a machine or a setting", async () => {
+    const root = new URL("..", import.meta.url).pathname;
+    const files = [...new Bun.Glob("{app,components}/**/*.tsx").scanSync(root)];
+
+    const texts = await Promise.all(
+      files.map(async (file) => await Bun.file(`${root}${file}`).text())
+    );
+
+    expect(
+      files.filter(
+        (_, at) => texts[at]?.includes("@ui-sdk/react/button") === true
+      )
+    ).toEqual(["components/page-link.tsx"]);
+  });
+});
