@@ -317,11 +317,26 @@ describe("what needs attention", () => {
     );
   });
 
-  test("raises load only when the percent it shows is past all of the machine's cores", () => {
-    expect(of([machine("edge-9", { vitals: vitals(0.995, 10, 10) })])).toEqual(
+  test("warns about load from 80%, as the table colours it, and needs you only past all of the machine's cores", () => {
+    expect(of([machine("edge-9", { vitals: vitals(0.79, 10, 10) })])).toEqual(
       []
     );
-    expect(of([machine("edge-9", { vitals: vitals(1, 10, 10) })])).toEqual([]);
+    expect(
+      sentences([machine("edge-9", { vitals: vitals(0.85, 10, 10) })])
+    ).toEqual([
+      {
+        action: "View machine",
+        detail: "The one-minute load average for each core.",
+        machine: "edge-9",
+        sentence: "Load is 85%, close to all of its cores.",
+        severity: "warning",
+      },
+    ]);
+    expect(
+      of([machine("edge-9", { vitals: vitals(1, 10, 10) })]).map(
+        ({ severity }) => severity
+      )
+    ).toEqual(["warning"]);
     expect(
       sentences([machine("edge-9", { vitals: vitals(1.01, 10, 10) })])[0]
         ?.sentence

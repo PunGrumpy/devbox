@@ -168,20 +168,12 @@ const vitals = (machine: Machine) => {
 
   return vitalsMeters(machine.vitals).flatMap<Item>(
     ({ key, level, percent, value }) => {
-      if (key === "load") {
-        return level === "high"
-          ? [
-              {
-                ...reading(machine, level),
-                kind: "load",
-                percent,
-              } satisfies Item,
-            ]
-          : [];
+      if (level === "ok") {
+        return [];
       }
 
-      return level === "ok"
-        ? []
+      return key === "load"
+        ? [{ ...reading(machine, level), kind: "load", percent } satisfies Item]
         : [
             {
               ...reading(machine, level),
@@ -452,7 +444,10 @@ export const saidOf = (item: Item) => {
       return {
         action: view,
         detail: "The one-minute load average for each core.",
-        sentence: `Load is ${item.percent}, more than its cores keep up with.`,
+        sentence:
+          item.severity === "urgent"
+            ? `Load is ${item.percent}, more than its cores keep up with.`
+            : `Load is ${item.percent}, close to all of its cores.`,
       } satisfies Said;
     }
 

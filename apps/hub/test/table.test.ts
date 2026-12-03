@@ -346,7 +346,11 @@ describe("linesOf", () => {
 
   test("warns of a reading only when Needs attention raises it, and then with its mark", () => {
     expect(shown(0.5, 4, 70)).toEqual([null, "No T3 Code"]);
-    expect(shown(0.85, 4, 70)).toEqual([null, "No T3 Code"]);
+    expect(shown(0.85, 4, 70)).toEqual([
+      "warning",
+      "Load is 85%, close to all of its cores",
+      "No T3 Code",
+    ]);
     expect(shown(0.5, 4, 86)).toEqual([
       "warning",
       "Disk is 86% full",
