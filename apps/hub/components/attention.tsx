@@ -11,6 +11,7 @@ import {
 import { ACTION, Dot, PANEL } from "@/components/frame";
 import { CheckIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
+import { Clipped } from "@/components/popover";
 import { useApply } from "@/components/setup";
 import { HUB_ACTIONS } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
@@ -227,14 +228,14 @@ const Row = ({ grouping, here = null, item, machine, now }: RowProps) => {
       <span className="text-muted side:contents col-start-2 row-start-2 flex min-w-0 gap-2 text-xs">
         {grouping === "urgency" ? (
           <a
-            className="side:col-start-2 side:row-start-1 side:text-nav text-soft hover:text-ink truncate transition-[color] duration-150"
+            className="side:col-start-2 side:row-start-1 side:text-nav text-soft hover:text-ink min-w-0 transition-[color] duration-150"
             href={hrefOf({
               kind: "machine",
               name: item.machine,
               tab: "overview",
             })}
           >
-            {item.machine}
+            <Clipped>{item.machine}</Clipped>
           </a>
         ) : null}
         {item.at === null ? null : (
@@ -272,10 +273,10 @@ const Group = ({ count, machine, rows, state }: GroupProps) => {
       >
         {state === null ? null : <Dot state={state} />}
         <a
-          className="hover:text-ink truncate transition-[color] duration-150"
+          className="hover:text-ink min-w-0 transition-[color] duration-150"
           href={hrefOf({ kind: "machine", name: machine, tab: "overview" })}
         >
-          {machine}
+          <Clipped>{machine}</Clipped>
         </a>
         <span className="text-muted tabular-nums">{count}</span>
       </h3>

@@ -2,10 +2,12 @@
 
 import { useId } from "react";
 
+import { Logo } from "@/components/logo";
 import { AGENTS, APPS, TEMPLATES, templateOf, TOOLS } from "@/lib/recipe";
 import type { Spec, Template, Tick } from "@/lib/recipe";
 
 interface ChipProps {
+  id: string;
   name: string;
   note: string | null;
   on: boolean;
@@ -13,25 +15,29 @@ interface ChipProps {
   why: string;
 }
 
-const Chip = ({ name, note, on, onToggle, why }: ChipProps) => (
+const Chip = ({ id, name, note, on, onToggle, why }: ChipProps) => (
   <button
     aria-pressed={on}
     className="press edge rounded-panel hover:text-ink aria-pressed:text-ink text-soft flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left [--fill:var(--surface)] aria-pressed:[--edge-bottom:var(--accent)] aria-pressed:[--edge-top:var(--accent)] aria-pressed:[--fill:var(--hover)]"
     onClick={onToggle}
     type="button"
   >
-    <span className="text-nav flex w-full items-center gap-2">
-      {name}
-      {note === null ? null : (
-        <span className="bg-wash text-ink shrink-0 rounded-full px-2 text-xs/[1.45]">
-          <span className="sr-only">, </span>
-          {note}
-        </span>
-      )}
-      <span
-        aria-hidden="true"
-        className={`ml-auto size-[7px] rounded-full ${on ? "bg-accent" : "bg-rule"}`}
-      />
+    <span className="text-nav flex w-full items-start gap-2">
+      <Logo className="h-[1lh]" id={id} name={name} size={14} slot />
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+        {name}
+        {note === null ? null : (
+          <span className="bg-wash text-ink shrink-0 rounded-full px-2 text-xs/[1.45]">
+            <span className="sr-only">, </span>
+            {note}
+          </span>
+        )}
+      </span>
+      <span aria-hidden="true" className="grid h-[1lh] place-items-center">
+        <span
+          className={`size-[7px] rounded-full ${on ? "bg-accent" : "bg-rule"}`}
+        />
+      </span>
     </span>
     <span className="text-muted text-xs">{why}</span>
   </button>
@@ -60,6 +66,7 @@ const ChipGroup = <Id extends string>({
       <div className="grid grid-cols-2 gap-2">
         {items.map(({ id, name, why }) => (
           <Chip
+            id={id}
             key={id}
             name={name}
             note={pressed.has(id) ? noteOf(id) : null}

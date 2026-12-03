@@ -18,7 +18,16 @@ import type {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { centerOf, nextPeek, placeOf, sampleAt, SHUT } from "@/lib/popover";
+import {
+  centerOf,
+  isCut,
+  nextPeek,
+  placeOf,
+  sampleAt,
+  SHUT,
+  TIP_HOLD_MS,
+  tipDelay,
+} from "@/lib/popover";
 import type { Layout, Peek, PeekEvent, Side } from "@/lib/popover";
 import { readoutText } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
@@ -240,7 +249,7 @@ const Popover = ({ readout, side = "above", target, x }: PopoverProps) => {
     : createPortal(
         <div
           aria-hidden="true"
-          className="bg-surface text-nav pointer-events-none absolute top-0 left-0 z-50 w-max max-w-[min(18rem,calc(100vw-1rem))] animate-[fade_120ms_var(--ease-out)] rounded-lg px-3 py-2 leading-normal shadow-(--shadow-search) motion-reduce:animate-none"
+          className="bg-surface text-nav pointer-events-none absolute top-0 left-0 z-50 w-max max-w-[min(18rem,calc(100vw-1rem))] animate-[fade_120ms_var(--ease-out)] rounded-lg px-3 py-2 leading-normal wrap-anywhere shadow-(--shadow-search) motion-reduce:animate-none"
           ref={node}
         >
           <p className="text-ink tabular-nums">{readout.head}</p>
@@ -415,5 +424,276 @@ export const MetricPeek = ({
         {readout.lines.join(", ")}
       </span>
     </>
+  );
+};
+
+const cutIn = (element: HTMLElement) =>
+  isCut(element.scrollWidth, element.clientWidth);
+
+const firstCutIn = (control: HTMLElement) =>
+  [...control.querySelectorAll<HTMLElement>("[data-clipped]")].find(cutIn);
+
+const SLIP_PX = 8;
+
+let lastShut: number | null = null;
+
+interface Tip {
+  hide: () => void;
+  show: (at: "now" | "rest") => void;
+}
+
+const followFinger = (
+  self: HTMLElement,
+  control: HTMLElement | null,
+  tip: Tip,
+  isOpen: () => boolean
+) => {
+  const surface = control ?? self;
+
+  let hold = 0;
+  let held = false;
+  let from: { x: number; y: number } | null = null;
+
+  const onDown = (event: PointerEvent) => {
+    if (
+      event.pointerType !== "touch" ||
+      !isWithin(self.getBoundingClientRect(), event.clientX, event.clientY)
+    ) {
+      return;
+    }
+
+    from = { x: event.clientX, y: event.clientY };
+    held = false;
+
+    if (control !== null) {
+      hold = window.setTimeout(() => {
+        held = true;
+        tip.show("now");
+      }, TIP_HOLD_MS);
+    }
+  };
+
+  const onMove = (event: PointerEvent) => {
+    if (
+      from !== null &&
+      Math.hypot(event.clientX - from.x, event.clientY - from.y) > SLIP_PX
+    ) {
+      window.clearTimeout(hold);
+      from = null;
+    }
+  };
+
+  const onUp = (event: PointerEvent) => {
+    window.clearTimeout(hold);
+
+    if (event.pointerType === "touch" && control === null && from !== null) {
+      if (isOpen()) {
+        tip.hide();
+      } else {
+        tip.show("now");
+      }
+    }
+
+    from = null;
+  };
+
+  const onCancel = () => {
+    window.clearTimeout(hold);
+    from = null;
+  };
+
+  const onMenu = (event: Event) => {
+    if (held || from !== null) {
+      event.preventDefault();
+    }
+  };
+
+  const onClick = (event: Event) => {
+    if (held) {
+      held = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  surface.addEventListener("pointerdown", onDown);
+  surface.addEventListener("pointermove", onMove);
+  surface.addEventListener("pointerup", onUp);
+  surface.addEventListener("pointercancel", onCancel);
+  surface.addEventListener("contextmenu", onMenu);
+  control?.addEventListener("click", onClick, { capture: true });
+
+  return () => {
+    window.clearTimeout(hold);
+    surface.removeEventListener("pointerdown", onDown);
+    surface.removeEventListener("pointermove", onMove);
+    surface.removeEventListener("pointerup", onUp);
+    surface.removeEventListener("pointercancel", onCancel);
+    surface.removeEventListener("contextmenu", onMenu);
+    control?.removeEventListener("click", onClick, { capture: true });
+  };
+};
+
+const followMouseAndFocus = (
+  self: HTMLElement,
+  control: HTMLElement | null,
+  tip: Tip
+) => {
+  const surface = control ?? self;
+  let over = false;
+
+  const onMove = (event: PointerEvent) => {
+    if (event.pointerType === "touch") {
+      return;
+    }
+
+    const now = isWithin(
+      self.getBoundingClientRect(),
+      event.clientX,
+      event.clientY
+    );
+
+    if (now !== over) {
+      over = now;
+
+      if (now) {
+        tip.show("rest");
+      } else {
+        tip.hide();
+      }
+    }
+  };
+
+  const onLeave = (event: PointerEvent) => {
+    if (event.pointerType !== "touch") {
+      over = false;
+      tip.hide();
+    }
+  };
+
+  const onFocus = () => {
+    if (
+      control !== null &&
+      control.matches(":focus-visible") &&
+      firstCutIn(control) === self
+    ) {
+      tip.show("now");
+    }
+  };
+
+  surface.addEventListener("pointermove", onMove);
+  surface.addEventListener("pointerleave", onLeave);
+  control?.addEventListener("focus", onFocus);
+  control?.addEventListener("blur", tip.hide);
+
+  return () => {
+    surface.removeEventListener("pointermove", onMove);
+    surface.removeEventListener("pointerleave", onLeave);
+    control?.removeEventListener("focus", onFocus);
+    control?.removeEventListener("blur", tip.hide);
+  };
+};
+
+interface ClippedProps {
+  children: ReactNode;
+  className?: string;
+}
+
+/**
+ * Text cut to one line with an ellipsis, which shows in full in a tooltip when it is in fact cut:
+ * when a mouse rests on it, when the link or button it sits in takes keyboard focus, and when a
+ * finger taps it, or holds it inside a link or button. A screen reader already hears the whole
+ * text, so the tooltip stays out of its way.
+ */
+export const Clipped = ({ children, className = "" }: ClippedProps) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [text, setText] = useState<string | null>(null);
+  const shownRef = useRef(false);
+
+  useEffect(() => {
+    const self = ref.current;
+
+    if (self === null) {
+      return doNothing;
+    }
+
+    const control =
+      self.parentElement?.closest<HTMLElement>("a, button") ?? null;
+
+    let wait = 0;
+
+    const tip: Tip = {
+      hide: () => {
+        window.clearTimeout(wait);
+
+        if (shownRef.current) {
+          shownRef.current = false;
+          lastShut = performance.now();
+          setText(null);
+        }
+      },
+      show: (at) => {
+        window.clearTimeout(wait);
+
+        if (!cutIn(self)) {
+          return;
+        }
+
+        const open = () => {
+          shownRef.current = true;
+          setText(self.textContent);
+        };
+
+        const delay = at === "now" ? 0 : tipDelay(performance.now(), lastShut);
+
+        if (delay === 0) {
+          open();
+        } else {
+          wait = window.setTimeout(open, delay);
+        }
+      },
+    };
+
+    const unfollowMouse = followMouseAndFocus(self, control, tip);
+
+    const unfollowFinger = followFinger(
+      self,
+      control,
+      tip,
+      () => shownRef.current
+    );
+
+    return () => {
+      window.clearTimeout(wait);
+      unfollowMouse();
+      unfollowFinger();
+    };
+  }, []);
+
+  useEffect(() => {
+    const self = ref.current;
+
+    if (text === null || self === null) {
+      return doNothing;
+    }
+
+    return shutWhenAway(self, () => {
+      shownRef.current = false;
+      lastShut = performance.now();
+      setText(null);
+    });
+  }, [text]);
+
+  return (
+    <span
+      className={`block min-w-0 truncate [-webkit-touch-callout:none] ${className}`}
+      data-clipped
+      ref={ref}
+    >
+      {children}
+      {text === null ? null : (
+        <Popover readout={{ head: text, lines: [] }} target={ref} x={1 / 2} />
+      )}
+    </span>
   );
 };

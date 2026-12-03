@@ -1,7 +1,9 @@
 import { useId } from "react";
 
 import { PageHead, PANEL } from "@/components/frame";
+import { Logo } from "@/components/logo";
 import { AgentMark } from "@/components/mark";
+import { Clipped } from "@/components/popover";
 import {
   fleetAgentsView,
   noAgentsFrom,
@@ -31,6 +33,10 @@ interface MachineFilterProps {
 const MachineFilter = ({ machine, machines }: MachineFilterProps) => {
   const id = useId();
 
+  if (machines.length === 0) {
+    return null;
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="sr-only" htmlFor={id}>
@@ -59,20 +65,23 @@ const MachineFilter = ({ machine, machines }: MachineFilterProps) => {
 };
 
 const Row = ({ agent }: { agent: FleetAgent }) => {
-  const { machine, name, session, status } = agent;
+  const { app, machine, name, session, status } = agent;
 
   return (
     <li className="side:grid-cols-[0.5rem_minmax(0,14rem)_minmax(0,1fr)_auto] grid grid-cols-[0.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 px-4 py-2">
       <span className="col-start-1 row-start-1 flex">
         <AgentMark status={status} />
       </span>
-      <span className="col-start-2 row-start-1 min-w-0 truncate">{name}</span>{" "}
+      <span className="col-start-2 row-start-1 flex min-w-0 items-center gap-2">
+        <Logo className="text-soft" id={app ?? ""} name={name} size={14} slot />
+        <Clipped>{name}</Clipped>
+      </span>{" "}
       <span className="text-nav text-soft side:contents col-start-2 row-start-2 flex min-w-0 flex-wrap gap-x-1.5">
-        <span
-          className={`side:col-start-3 side:row-start-1 min-w-0 truncate ${session.label === null ? "text-muted" : ""}`}
+        <Clipped
+          className={`side:col-start-3 side:row-start-1 ${session.label === null ? "text-muted" : ""}`}
         >
           {session.label ?? "A session with no name"}
-        </span>{" "}
+        </Clipped>{" "}
         <span className="side:col-start-4 side:row-start-1 side:text-right whitespace-nowrap">
           <span className="text-muted">in Rex on </span>
           <a

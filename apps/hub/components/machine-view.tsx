@@ -28,6 +28,7 @@ import {
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
 import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
+import { Clipped } from "@/components/popover";
 import { SetupSection, useApply } from "@/components/setup";
 import { newestRun, whyNoRuns } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
@@ -272,7 +273,7 @@ const useUnderline = (tab: MachineTab) => {
       );
 
       if (chosen && line.current) {
-        line.current.style.width = `${chosen.offsetWidth}px`;
+        line.current.style.scale = `${chosen.offsetWidth} 1`;
         line.current.style.translate = `${chosen.offsetLeft}px`;
       }
     };
@@ -435,7 +436,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
       ))}
       <span
         aria-hidden="true"
-        className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-0 rounded-[1px] data-moves:transition-[translate,width] data-moves:duration-180 data-moves:ease-out motion-reduce:transition-none"
+        className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left scale-x-0 data-moves:transition-[translate,scale] data-moves:duration-180 data-moves:ease-out motion-reduce:transition-none"
         ref={line}
       />
     </div>
@@ -456,7 +457,7 @@ const Compact = ({ machine, now, ref, stuck }: CompactProps) => (
     className={`side:hidden bg-surface absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-14 pl-4 transition-[opacity,visibility] duration-150 ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
   >
     <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-2">
-      <span className="min-w-0 truncate">{machine.name}</span>
+      <Clipped>{machine.name}</Clipped>
       <SqueezedState machine={machine} now={now} />
     </span>
     <OpenT3 short url={machine.t3?.url ?? null} />
@@ -636,10 +637,10 @@ export const MachineView = ({
           <li className={`${APP_ROW} flex items-center gap-4`}>
             <KindIcon kind={machine.kind} state={machine.state} />
             <div className="min-w-0">
-              <div className="truncate">{t3Sentence(machine, now)}</div>
-              <div className="text-nav text-muted mt-0.5 truncate">
+              <Clipped>{t3Sentence(machine, now)}</Clipped>
+              <Clipped className="text-nav text-muted mt-0.5">
                 {osLabel(machine)} {machine.kind}
-              </div>
+              </Clipped>
             </div>
           </li>
           <AppRows machine={machine} />

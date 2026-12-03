@@ -127,7 +127,7 @@ export const MachinesLayout = ({
         {filter ?? (
           <span className="text-soft tabular-nums">{rows.length}</span>
         )}
-        {wide ? (
+        {wide && rows.length > 0 ? (
           <fieldset className="bg-wash ml-auto flex gap-0.5 rounded-full p-0.5">
             <legend className="sr-only">View</legend>
             {VIEWS.map(({ key, label }) => (

@@ -7,7 +7,7 @@ import { AppChips } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
-import { ChartPeek, MetricPeek } from "@/components/popover";
+import { ChartPeek, Clipped, MetricPeek } from "@/components/popover";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
@@ -190,7 +190,7 @@ export const MachineTable = ({
   };
 
   return (
-    <div className="@container relative overflow-x-auto overscroll-x-contain">
+    <div className="scroll-edge @container relative overflow-x-auto overscroll-x-contain">
       <table className="machine-table w-full border-collapse">
         <caption className="sr-only">
           {`Machines, sorted by ${by}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine. Arrow keys move between machines.`}
@@ -270,9 +270,7 @@ export const MachineTable = ({
                             )}
                           </span>
                         ) : null}
-                        <span className="max-w-36 truncate">
-                          {machine.name}
-                        </span>
+                        <Clipped className="max-w-36">{machine.name}</Clipped>
                         {machine.here ? <Badge>this machine</Badge> : null}
                       </a>
                       <MissingBadge machine={machine} {...own} />

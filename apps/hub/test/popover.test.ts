@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
-import { centerOf, nextPeek, placeOf, sampleAt, SHUT } from "@/lib/popover";
+import {
+  centerOf,
+  isCut,
+  nextPeek,
+  placeOf,
+  sampleAt,
+  SHUT,
+  TIP_DELAY_MS,
+  TIP_WARM_MS,
+  tipDelay,
+} from "@/lib/popover";
 import type { Layout, PeekEvent } from "@/lib/popover";
 
 const COUNT = 48;
@@ -141,5 +151,21 @@ describe("a popover", () => {
   test("shuts when focus leaves, a press lands elsewhere, or its chart moves on the page", () => {
     expect(after(["tap", 3], ["shut"])).toBeNull();
     expect(after(["shut"], ["tap", 3])).toBe(3);
+  });
+});
+
+describe("a tooltip on cut text", () => {
+  test("opens only when the text is wider than the box that shows it", () => {
+    expect(isCut(300, 144)).toBe(true);
+    expect(isCut(144, 144)).toBe(false);
+  });
+
+  test("waits for a resting pointer the first time", () => {
+    expect(tipDelay(10_000, null)).toBe(TIP_DELAY_MS);
+    expect(tipDelay(10_000, 10_000 - TIP_WARM_MS)).toBe(TIP_DELAY_MS);
+  });
+
+  test("opens at once while the last one has only just shut", () => {
+    expect(tipDelay(10_000, 10_000 - TIP_WARM_MS + 1)).toBe(0);
   });
 });

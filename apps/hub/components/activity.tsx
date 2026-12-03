@@ -2,6 +2,7 @@ import { useId, useSyncExternalStore } from "react";
 
 import { PageHead, PANEL, Segments } from "@/components/frame";
 import { RunMark } from "@/components/mark";
+import { Clipped } from "@/components/popover";
 import {
   exactTime,
   fleetActivity,
@@ -100,7 +101,7 @@ export const Activity = ({ name, now, runs }: ActivityProps) => {
               key={run.id}
             >
               <div className="flex flex-wrap items-center justify-between gap-x-3">
-                <span className="min-w-0 truncate">{runTitle(run)}</span>
+                <Clipped>{runTitle(run)}</Clipped>
                 <Status run={run} />
               </div>
               <div className="text-nav text-muted mt-0.5">
@@ -146,6 +147,10 @@ interface FiltersProps extends ActivityFilter {
 const Filters = ({ counts, machine, machines, status }: FiltersProps) => {
   const id = useId();
 
+  if (machines.length === 0) {
+    return null;
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="sr-only" htmlFor={id}>
@@ -170,16 +175,18 @@ const Filters = ({ counts, machine, machines, status }: FiltersProps) => {
           </option>
         ))}
       </select>
-      <Segments
-        label="Status"
-        segments={RUN_FILTERS.map((each) => ({
-          count: counts[each],
-          current: each === status,
-          href: hrefOf({ kind: "activity", status: each, machine }),
-          key: each,
-          label: FILTER_LABEL[each],
-        }))}
-      />
+      {counts.all === 0 && status === "all" ? null : (
+        <Segments
+          label="Status"
+          segments={RUN_FILTERS.map((each) => ({
+            count: counts[each],
+            current: each === status,
+            href: hrefOf({ kind: "activity", status: each, machine }),
+            key: each,
+            label: FILTER_LABEL[each],
+          }))}
+        />
+      )}
     </div>
   );
 };

@@ -62,8 +62,6 @@
   --radius-icon: 22.5%;
   --radius-search: 1.5rem;
 
-  --animate-rise: rise 300ms var(--ease-out) both;
-
   --ease-spring: linear(
     0,
     0.2,
@@ -82,13 +80,6 @@
     0.998,
     1
   );
-
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
 
   @keyframes fade {
     from {
@@ -135,6 +126,7 @@
     color-mix(in srgb, var(--accent) 22%, transparent)
   );
   --backdrop: light-dark(#181d1629, #00000073);
+  --scroll-shade: light-dark(#181d161f, #0000008c);
   --code-function: light-dark(#ca4c04, #ff8b5d);
   --code-property: light-dark(#5a60fe, #8f9fff);
   --code-operator: light-dark(#a6667a, #c0909c);
@@ -209,9 +201,36 @@
     color: var(--ink);
   }
 
+  summary {
+    list-style: none;
+    padding-inline-start: 1.125em;
+    text-indent: -1.125em;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::before {
+    content: "";
+    display: inline-block;
+    inline-size: 0.75em;
+    block-size: 0.75em;
+    margin-inline-end: 0.375em;
+    vertical-align: -0.0625em;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4.5 2.5 8 6l-3.5 3.5' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transition: rotate 150ms var(--ease-out);
+  }
+
+  details[open] > summary::before {
+    rotate: 90deg;
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .animate-rise {
-      animation: fade 200ms var(--ease-out) both;
+    summary::before {
+      transition: none;
     }
   }
 }
@@ -280,6 +299,15 @@
     border-radius: 0.1875rem;
     background: var(--mark);
     box-decoration-break: clone;
+  }
+
+  /* The cover scrolls with the table and hides the shade once its last column is in view. */
+  .scroll-edge {
+    background:
+      linear-gradient(to left, var(--surface) 40%, transparent) right / 3rem
+        100% no-repeat local,
+      linear-gradient(to left, var(--scroll-shade), transparent) right / 1rem
+        100% no-repeat scroll;
   }
 
   .machine-table {

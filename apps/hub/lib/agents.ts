@@ -18,6 +18,8 @@ export type AgentStatus = (typeof AGENT_STATUSES)[number];
 
 /** One coding agent in a Rex terminal, with the machine and the session it runs in. */
 export interface FleetAgent {
+  /** The app Rex names the program as, such as `claude`, or null when it names none. */
+  readonly app: string | null;
   readonly key: string;
   readonly machine: string;
   readonly name: string;
@@ -77,6 +79,7 @@ export const machineAgents = (machine: Machine) => {
       isAgent(program)
         ? [
             {
+              app: program.app,
               key: [
                 machine.name,
                 id,

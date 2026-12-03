@@ -361,7 +361,9 @@ describe("a machine's tabs", () => {
 
       expect(tag).toContain('hidden=""');
       expect(own).toContain("<form");
-      expect(own).toMatch(/aria-pressed="true"[^>]*><span[^>]*>Claude Code/u);
+      expect(own).toMatch(
+        /aria-pressed="true"[^>]*><span[^>]*>(?:<span aria-hidden="true"[^>]*><svg.*?<\/svg><\/span>)?<span[^>]*>Claude Code/u
+      );
     }
   });
 
@@ -480,7 +482,8 @@ describe("a machine's Overview", () => {
     const text = textOf(view(machine()));
 
     expect(text).toContain("StateNo history yet.");
-    expect(text).toContain("p50No history yet.");
+    expect(text).toContain("Latency to T3 CodeNo history yet.");
+    expect(text).not.toContain("p99p95p50");
     expect(text).not.toContain("No answer from T3 Code");
     expect(text).toContain("T3 Code 0.9.4 answered in 40 ms");
   });

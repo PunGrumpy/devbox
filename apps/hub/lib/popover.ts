@@ -117,3 +117,22 @@ export const nextPeek = (
   event: PeekEvent,
   sample: number | null = null
 ) => NEXT[event](peek, sample);
+
+/** How long the pointer rests on cut text before its tooltip opens, in milliseconds. */
+export const TIP_DELAY_MS = 400;
+
+/**
+ * How long after one tooltip shuts the next opens at once, so a pointer sweeping down a column
+ * of cut names reads each without waiting again.
+ */
+export const TIP_WARM_MS = 300;
+
+/** How long a finger holds on cut text in a link before its tooltip opens instead of the link. */
+export const TIP_HOLD_MS = 450;
+
+/** How long to wait before a tooltip opens at `now`, when the last one shut at `shutAt`. */
+export const tipDelay = (now: number, shutAt: number | null) =>
+  shutAt !== null && now - shutAt < TIP_WARM_MS ? 0 : TIP_DELAY_MS;
+
+/** Whether a box that shows `shown` pixels of text `full` pixels wide cuts it off. */
+export const isCut = (full: number, shown: number) => full > shown;

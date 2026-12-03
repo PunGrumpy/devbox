@@ -10,7 +10,7 @@ import type { Level, Machine, MachineState } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 
 export const PILL =
-  "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap [&_svg]:size-3.5";
+  "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap hover:[--fill:var(--hover)] [&_svg]:size-3.5";
 
 export const PANEL = "edge squircle rounded-panel min-w-0";
 
@@ -146,7 +146,7 @@ const Tile = ({
         {label}
       </dt>
       <dd
-        className={`text-[1.75rem] leading-[1.1] tracking-[-0.02em] tabular-nums ${level === "high" ? "text-destructive" : ""}`}
+        className={`flex flex-wrap items-baseline gap-x-1 text-[1.75rem] leading-[1.1] tracking-[-0.02em] tabular-nums ${level === "high" ? "text-destructive" : ""}`}
       >
         {readout === undefined ? (
           value
@@ -161,7 +161,9 @@ const Tile = ({
           <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
         )}
         {of === undefined ? null : (
-          <small className="text-soft ml-1 text-sm tracking-normal">{of}</small>
+          <small className="text-soft text-sm tracking-normal whitespace-nowrap">
+            {of}
+          </small>
         )}
       </dd>
     </div>

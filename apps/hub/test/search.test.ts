@@ -50,8 +50,27 @@ describe("mark", () => {
   test("splits text around what the query matched, whatever the case", () => {
     expect(mark("Edge-7 edge", "edge")).toEqual([
       { at: 0, hit: true, text: "Edge" },
-      { at: 4, hit: false, text: "-7 " },
-      { at: 7, hit: true, text: "edge" },
+      { at: 4, hit: false, text: "-7 edge" },
+    ]);
+  });
+
+  test("marks one run for a word, the first that starts a word", () => {
+    expect(mark("ready, see edge-7", "e")).toEqual([
+      { at: 0, hit: false, text: "ready, see " },
+      { at: 11, hit: true, text: "e" },
+      { at: 12, hit: false, text: "dge-7" },
+    ]);
+    expect(mark("ready", "e")).toEqual([
+      { at: 0, hit: false, text: "r" },
+      { at: 1, hit: true, text: "e" },
+      { at: 2, hit: false, text: "ady" },
+    ]);
+  });
+
+  test("reads runs that touch as one", () => {
+    expect(mark("edge-7 box", "edge -7")).toEqual([
+      { at: 0, hit: true, text: "edge-7" },
+      { at: 6, hit: false, text: " box" },
     ]);
   });
 
