@@ -330,6 +330,13 @@ describe("uptime", () => {
     );
     expect(uptime(`${"0".repeat(10)}${"2".repeat(20)}`)).toBe(67);
   });
+
+  test("a machine that dropped for one minute in a day is not called 100% up", () => {
+    const day = `${"2".repeat(1439)}0`;
+
+    expect(uptime(day)).toBe(99);
+    expect(fleetUptime(fleetOf({ a: day }))).toBe(99.9);
+  });
 });
 
 const running = (version: string | null) =>

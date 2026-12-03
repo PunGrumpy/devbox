@@ -427,7 +427,9 @@ const upShare = (states: string, scale: number) => {
     0
   );
 
-  return Math.round((up / known.length) * PERCENT * scale) / scale;
+  const share = Math.round((up / known.length) * PERCENT * scale) / scale;
+
+  return up < known.length ? Math.min(share, PERCENT - 1 / scale) : share;
 };
 
 export const uptime = (states: string) => upShare(states, 1);
