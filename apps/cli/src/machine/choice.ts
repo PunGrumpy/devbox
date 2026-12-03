@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
 
 import { UsageError } from "../errors.ts";
@@ -127,3 +129,73 @@ export const pickIds = <Id extends string>(
       )
     )
   );
+
+/**
+ * What devbox may have put on the machine from a registry and not taken off yet, as
+ * `{"<noun>s": [...]}`. It is not the saved choice: that changes before anything is removed, and
+ * this list loses an id only once its removal finished.
+ */
+export const installedFile = <Id extends string>(
+  registry: Registry<Id>,
+  data: string
+) => path.join(data, ".config", "devbox", `installed-${keyOf(registry)}.json`);
+
+/**
+ * Takes off what the machine has from a registry and no longer chooses, and keeps count of what is
+ * on it. "Has" is the list in `installedFile`, else `before`, the choice a machine made before that
+ * file existed. The file names everything chosen before anything is removed, and drops an id only
+ * after `remove` for it succeeded, so a run that stops halfway leaves the next run the same work.
+ * A removal that fails runs `failed` and the rest go on. Returns the ids the machine had and how
+ * many things changed.
+ */
+export const removeUnchosen = <Id extends string, E, R>(
+  registry: Registry<Id>,
+  data: string,
+  ids: { readonly chosen: readonly Id[]; readonly before: readonly Id[] },
+  remove: (id: Id) => Effect.Effect<number, E, R>,
+  failed: (id: Id, error: E) => Effect.Effect<void, never, Output>
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = installedFile(registry, data);
+    const saved = yield* readSavedIds(registry, file);
+    const had = Option.getOrElse(saved, () => ids.before);
+
+    const record = (kept: readonly Id[]) =>
+      Effect.gen(function* () {
+        const content = idsJson(
+          registry,
+          registry.ids.filter((id) => kept.includes(id))
+        );
+
+        const current = yield* fs.readFileString(file).pipe(Effect.option);
+
+        if (!Option.contains(current, content)) {
+          yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+          yield* fs.writeFileString(file, content);
+        }
+      });
+
+    yield* record([...had, ...ids.chosen]);
+
+    let changes = 0;
+    const stuck: Id[] = [];
+
+    for (const id of had.filter((was) => !ids.chosen.includes(was))) {
+      changes += yield* remove(id).pipe(
+        Effect.catch((error) =>
+          Effect.as(
+            Effect.andThen(
+              Effect.sync(() => stuck.push(id)),
+              failed(id, error)
+            ),
+            0
+          )
+        )
+      );
+    }
+
+    yield* record([...ids.chosen, ...stuck]);
+
+    return { had, changes };
+  });

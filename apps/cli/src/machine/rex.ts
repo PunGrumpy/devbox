@@ -6,7 +6,8 @@ import { Output } from "../output.ts";
 import { rexDevice } from "../spoke/vitals.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
-import { userManagerEnv } from "./systemd.ts";
+import { shellQuote } from "./settings.ts";
+import { runSystemctl, userManagerAnswers, userManagerEnv } from "./systemd.ts";
 
 export class RexFailed extends Schema.TaggedError<RexFailed>()("RexFailed", {
   message: Schema.String,
@@ -280,6 +281,106 @@ export const ensureRex = (name: string, home: string) =>
         );
       },
     });
+
+    return changes;
+  }).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      Effect.fail(new RexFailed({ message: error.message }))
+    )
+  );
+
+const REX_UNITS = ["rex.socket", "rex.service"] as const;
+
+const rexUserUnit = (home: string, unit: string) =>
+  path.join(home, ".config", "systemd", "user", unit);
+
+/**
+ * Takes Rex Server off a machine that no longer chooses it: stops its units and turns off their
+ * start at boot, deletes devbox's drop-in, and deletes the Rex and the units its installer put in
+ * `~/.local/bin` and `~/.config/systemd/user`. A Rex from a package stays installed and stopped.
+ * The Tailscale key devbox keeps for it stays, with a line that says how to delete it. Each step
+ * runs only when what it removes is there. Returns how many things changed.
+ */
+export const removeRex = (home: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+
+    if (host.platform !== "linux") {
+      return 0;
+    }
+
+    const exists = (file: string) =>
+      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+
+    const files = [
+      rexDropInPath(home),
+      ...REX_UNITS.map((unit) => rexUserUnit(home, unit)),
+    ];
+
+    const present = yield* Effect.filter(files, exists);
+    const ownBin = yield* exists(rexBin(home));
+    let changes = 0;
+
+    if (yield* userManagerAnswers()) {
+      const userEnv = yield* userManagerEnv;
+
+      const on = yield* Effect.forEach(REX_UNITS, (unit) =>
+        Effect.map(
+          Effect.all([
+            runSystemctl("user", ["is-enabled", unit]),
+            runSystemctl("user", ["is-active", unit]),
+          ]),
+          ([enabled, active]) =>
+            enabled.stdout.trim() === "enabled" ||
+            active.stdout.trim() === "active"
+        )
+      );
+
+      if (on.includes(true)) {
+        const argv = ["systemctl", "--user", "disable", "--now", ...REX_UNITS];
+        const ran = yield* host.run(argv, { env: userEnv });
+
+        if (ran.code !== 0) {
+          return yield* new RexFailed({
+            message: `${argv.join(" ")} exited with ${ran.code}`,
+            hint: ran.stderr.trim() || undefined,
+          });
+        }
+
+        changes += 1;
+        yield* out.check(true, "stopped Rex Server and its start at boot");
+      }
+    } else if (present.length > 0) {
+      return yield* new RexFailed({
+        message:
+          "no systemd user manager answers here, so devbox cannot stop Rex Server",
+        hint: "Rex stays until a devbox up that reaches the user manager",
+      });
+    }
+
+    if (present.length > 0) {
+      for (const file of present) {
+        yield* fs.remove(file);
+      }
+
+      yield* runSystemctl("user", ["daemon-reload"]);
+      changes += 1;
+      yield* out.check(true, `removed ${present.join(", ")}`);
+    }
+
+    if (ownBin) {
+      yield* fs.remove(rexBin(home));
+      changes += 1;
+      yield* out.check(true, `removed Rex from ${path.dirname(rexBin(home))}`);
+    }
+
+    if (yield* exists(rexKeyFile(home))) {
+      yield* out.note(
+        `kept Rex's Tailscale key in ${rexKeyFile(home)}. \`rm ${shellQuote(rexKeyFile(home))}\` deletes it`
+      );
+    }
 
     return changes;
   }).pipe(

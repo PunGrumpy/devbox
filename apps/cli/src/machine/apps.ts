@@ -7,7 +7,7 @@ import type { AppId } from "./app-list.ts";
 import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
 import type { Registry } from "./choice.ts";
 
-const REGISTRY: Registry<AppId> = {
+export const APP_REGISTRY: Registry<AppId> = {
   noun: "app",
   ids: APP_IDS,
   nameOf: appName,
@@ -34,7 +34,7 @@ export const AppsFlag = Data.taggedEnum<AppsFlag>();
 
 /** `--apps`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
 export const parseAppsFlag = (text: string) =>
-  Result.map(parseIdsFlag(REGISTRY, text), (ids) =>
+  Result.map(parseIdsFlag(APP_REGISTRY, text), (ids) =>
     ids === "pick" ? AppsFlag.Pick() : AppsFlag.Set({ ids: normalizeApps(ids) })
   );
 
@@ -53,10 +53,13 @@ export const rememberedApps = (choice: AppChoice) =>
 export const appsFile = (data: string) =>
   path.join(data, ".config", "devbox", "apps.json");
 
-export const appsJson = (ids: AppIds) => idsJson(REGISTRY, ids);
+export const appsJson = (ids: AppIds) => idsJson(APP_REGISTRY, ids);
 
 export const readSavedApps = (data: string) =>
-  Effect.map(readSavedIds(REGISTRY, appsFile(data)), Option.map(normalizeApps));
+  Effect.map(
+    readSavedIds(APP_REGISTRY, appsFile(data)),
+    Option.map(normalizeApps)
+  );
 
 /** The apps a machine had before this run: the saved list, else Rex when `--rex` asks for it. */
 export const appsBefore = (saved: Option.Option<AppIds>, rex: boolean) =>
@@ -75,7 +78,7 @@ export const chooseApps = (
       }
 
       const picked = yield* pickIds(
-        REGISTRY,
+        APP_REGISTRY,
         "Which apps should run beside T3 Code?",
         appsBefore(saved, rex)
       );

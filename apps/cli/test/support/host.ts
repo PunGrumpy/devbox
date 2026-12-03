@@ -18,7 +18,11 @@ import { constUndefined } from "effect/Function";
 
 import { AGENTS } from "../../src/machine/agent-list.ts";
 import { BOARD_PORT } from "../../src/machine/board.ts";
-import { recordingExit, runtimeDirOf } from "../../src/machine/host.ts";
+import {
+  isWithin,
+  recordingExit,
+  runtimeDirOf,
+} from "../../src/machine/host.ts";
 import type { Host, Proc, Ran } from "../../src/machine/host.ts";
 import type {
   Answer,
@@ -93,6 +97,12 @@ export interface FakeMachine {
    */
   cgroups: Map<string, number[]>;
   processes: Proc[];
+  /**
+   * The programs in the system's own directories, such as `/usr/bin`. `which` finds one of these
+   * while a directory outside the fake machine is on its PATH, and finds any other program by its
+   * file in a directory of the fake machine's that is on PATH, as mise's shims are once
+   * `env.PATH` names them. With `outside`, a PATH entry at or under that directory does not count.
+   */
   binaries: Set<string>;
   calls: (readonly string[])[];
   probes: { readonly address: string; readonly port: number }[];
@@ -135,8 +145,15 @@ export interface FakeMachine {
    * What `mise use --global` has added, such as `node@lts`. `mise` itself is there once a test
    * writes `<data>/.local/bin/mise`. Like the real one, it puts each version in a directory under
    * `$MISE_DATA_DIR/installs`, and names each tool under `[tools]` in its global config.
+   * `mise unuse --global <name>` takes the name out of that config and, as the real one prunes a
+   * version no config uses, deletes its directory.
    */
   mise: Set<string>;
+  /**
+   * The skills `npx skills` put on the agents, by name. A source added without `--skill` adds the
+   * skill named after its repo, as agent-browser's does.
+   */
+  skills: Set<string>;
   /** Orca's published sums do not match its tarball. */
   orcaTampered: boolean;
   /** What `node --version` prints, or null for a machine with no node. */
@@ -409,6 +426,38 @@ const npmInstall = (m: Machine, args: readonly string[]) => {
   return ok();
 };
 
+const binsOf = (pkg: string) => {
+  if (pkg === "@vercel/board") {
+    return ["vb", "board"];
+  }
+
+  const agent = AGENTS.find(
+    (a) => a.install._tag === "Npm" && a.install.pkg === pkg
+  );
+
+  return [agent?.bin ?? pkg];
+};
+
+const npmRemove = (args: readonly string[]) => {
+  const prefix = args[args.indexOf("--prefix") + 1];
+  const pkg = args.at(-1);
+
+  if (prefix === undefined || pkg === undefined) {
+    return fail(1, "fake host: npm rm needs a prefix and a package");
+  }
+
+  rmSync(path.join(prefix, "lib", "node_modules", pkg), {
+    force: true,
+    recursive: true,
+  });
+
+  for (const bin of binsOf(pkg)) {
+    rmSync(path.join(prefix, "bin", bin), { force: true });
+  }
+
+  return ok();
+};
+
 const npm: Tool = (m, args) => {
   if (args[0] === "view") {
     const latest =
@@ -419,6 +468,10 @@ const npm: Tool = (m, args) => {
 
   if (args[0] === "install") {
     return npmInstall(m, args);
+  }
+
+  if (args[0] === "rm" || args[0] === "uninstall") {
+    return npmRemove(args);
   }
 };
 
@@ -454,23 +507,28 @@ const stopGroup = (m: Machine, scope: "system" | "user", unit: string) => {
   m.cgroups.delete(key);
 };
 
-const systemctl: Tool = (m, args, _, env) => {
-  const user = args[0] === "--user";
-  const scope = user ? "user" : "system";
-  const [verb, unit] = user ? args.slice(1) : args;
+const disable = (
+  m: Machine,
+  scope: "system" | "user",
+  args: readonly string[]
+) => {
+  for (const name of args.filter((arg) => !arg.startsWith("-"))) {
+    m.units.set(`${scope}:${name}`, { active: false, enabled: false });
 
-  if (user && (!m.userBus || env.XDG_RUNTIME_DIR === undefined)) {
-    return fail(1, NO_BUS);
+    if (scope === "user" && (name === "rex.socket" || name === "rex.service")) {
+      m.rex.server = null;
+    }
   }
 
-  if (verb === "show-environment") {
-    return ok("PATH=/usr/bin\n");
-  }
+  return ok();
+};
 
-  if (verb === "cat") {
-    return rexCat(m);
-  }
-
+const unitVerb = (
+  m: Machine,
+  scope: "system" | "user",
+  verb: string | undefined,
+  unit: string | undefined
+) => {
   const key = `${scope}:${unit}`;
   const state = m.units.get(key) ?? { active: false, enabled: false };
 
@@ -501,15 +559,30 @@ const systemctl: Tool = (m, args, _, env) => {
 
     return ok();
   }
+};
+
+const systemctl: Tool = (m, args, _, env) => {
+  const user = args[0] === "--user";
+  const scope = user ? "user" : "system";
+  const [verb, unit] = user ? args.slice(1) : args;
+
+  if (user && (!m.userBus || env.XDG_RUNTIME_DIR === undefined)) {
+    return fail(1, NO_BUS);
+  }
+
+  if (verb === "show-environment") {
+    return ok("PATH=/usr/bin\n");
+  }
+
+  if (verb === "cat") {
+    return rexCat(m);
+  }
 
   if (verb === "disable") {
-    m.units.set(`${scope}:${args.at(-1)}`, {
-      active: false,
-      enabled: false,
-    });
-
-    return ok();
+    return disable(m, scope, user ? args.slice(2) : args.slice(1));
   }
+
+  return unitVerb(m, scope, verb, unit);
 };
 
 /**
@@ -862,6 +935,12 @@ const orcaIde: Tool = (m, args, _, __, command) => {
 
     return ok("Installed orca-serve.service.\n");
   }
+
+  if (args.join(" ") === "serve service uninstall") {
+    m.units.set("user:orca-serve.service", { active: false, enabled: false });
+
+    return ok("Uninstalled orca-serve.service.\n");
+  }
 };
 
 const herdrTool: Tool = (_, args) =>
@@ -917,7 +996,41 @@ const miseNamed = (file: string) =>
         })
     : [];
 
+const miseUnuse = (
+  m: Machine,
+  name: string,
+  env: Readonly<Record<string, string>>
+) => {
+  const config = miseGlobalConfig(env.HOME ?? m.home, env);
+  const named = miseNamed(config).filter(([tool]) => tool !== name);
+  const lines = named.map(([tool, version]) => `${tool} = "${version}"\n`);
+
+  writeFileSync(config, `[tools]\n${lines.join("")}`);
+
+  for (const spec of m.mise) {
+    if (spec.split("@")[0] === name) {
+      m.mise.delete(spec);
+    }
+  }
+
+  if (env.MISE_DATA_DIR !== undefined) {
+    rmSync(path.join(env.MISE_DATA_DIR, "installs", name), {
+      force: true,
+      recursive: true,
+    });
+  }
+
+  return ok();
+};
+
 const mise: Tool = (m, args, _, env) => {
+  if (
+    args.slice(0, 2).join(" ") === "unuse --global" &&
+    args[2] !== undefined
+  ) {
+    return miseUnuse(m, args[2], env);
+  }
+
   if (args.slice(0, 3).join(" ") === "use --global --yes") {
     if (m.brokenInstallers.has("mise")) {
       return fail();
@@ -949,8 +1062,36 @@ const mise: Tool = (m, args, _, env) => {
   }
 };
 
-const npx: Tool = (_, args) =>
-  args[1] === "skills" && args[2] === "add" ? ok() : undefined;
+const npx: Tool = (m, args) => {
+  if (args[1] !== "skills") {
+    return;
+  }
+
+  const rest = args.slice(3);
+
+  if (args[2] === "add") {
+    const after = rest.slice(rest.indexOf("--skill") + 1);
+    const end = after.findIndex((arg) => arg.startsWith("--"));
+
+    const named = rest.includes("--skill")
+      ? after.slice(0, end === -1 ? after.length : end)
+      : [rest[0]?.split("/").at(-1) ?? ""];
+
+    for (const skill of named) {
+      m.skills.add(skill);
+    }
+
+    return ok();
+  }
+
+  if (args[2] === "remove") {
+    for (const skill of rest.filter((arg) => !arg.startsWith("-"))) {
+      m.skills.delete(skill);
+    }
+
+    return ok();
+  }
+};
 
 const node: Tool = (m, args) => {
   if (args[0] !== "--version") {
@@ -1086,6 +1227,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     stdin: new Map(),
     brokenInstallers: new Set(),
     mise: new Set(),
+    skills: new Set(),
     orcaTampered: false,
     node: "v24.11.1",
     boardLatest: "0.57.0",
@@ -1141,7 +1283,9 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     user: "agent",
     uid: 1000,
     pid: machine.pid,
-    path: "/usr/bin:/bin",
+    get path() {
+      return machine.env.PATH ?? "/usr/bin:/bin";
+    },
     self: SELF,
     systemd: machine.systemd,
     runtimeDir: Effect.sync(() =>
@@ -1168,7 +1312,22 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
 
         return run(argv, options.stdin, options.env);
       }),
-    which: (name) => Effect.sync(() => machine.binaries.has(name)),
+    which: (name, options) =>
+      Effect.sync(() =>
+        host.path
+          .split(":")
+          .filter(
+            (dir) =>
+              dir !== "" &&
+              (options?.outside === undefined ||
+                !isWithin(options.outside, dir))
+          )
+          .some((dir) =>
+            isWithin(machine.base, dir)
+              ? existsSync(path.join(dir, name))
+              : machine.binaries.has(name)
+          )
+      ),
     processes: Effect.sync(() => [...machine.processes]),
     spawnDetached: (argv, { env, log, exit, stdin }) =>
       Effect.sync(() => {

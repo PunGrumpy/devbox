@@ -6,6 +6,7 @@ import { Effect, FileSystem, Option } from "effect";
 
 import { Output, plural } from "../output.ts";
 import { currentAgents, skillsAgentsOf, updateAgents } from "./agents.ts";
+import { removeUnchosen } from "./choice.ts";
 import { pathsOf } from "./config.ts";
 import type { ServeConfig } from "./config.ts";
 import { Host } from "./host.ts";
@@ -25,8 +26,16 @@ import {
   skillsAddArgs,
   skillsStamp,
 } from "./skills.ts";
-import { toolName, toolSpec } from "./tool-list.ts";
-import { currentTools } from "./tools.ts";
+import { TOOL_IDS, toolName, toolSpec } from "./tool-list.ts";
+import type { ToolId } from "./tool-list.ts";
+import {
+  currentTools,
+  miseName,
+  normalizeTools,
+  TOOL_REGISTRY,
+  ToolRemovalFailed,
+  toolsOnDisk,
+} from "./tools.ts";
 import type { ToolIds } from "./tools.ts";
 
 const BROWSER_PACKAGES = [
@@ -221,8 +230,94 @@ export const installAddedTools = (
     return ready ? 1 : 0;
   });
 
-const CAFE = "@gitcafe/cli";
 const FIVE_MINUTES = 300_000;
+
+const removeTool = (data: string, home: string, id: ToolId) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const { mise } = pathsOf(data);
+
+    if (!(yield* toolsOnDisk(data, home)).includes(id)) {
+      return 0;
+    }
+
+    if (!(yield* fs.exists(mise).pipe(Effect.orElseSucceed(() => false)))) {
+      return yield* new ToolRemovalFailed({
+        id,
+        message: `there is no mise at ${mise} to remove it with`,
+      });
+    }
+
+    const argv = [mise, "unuse", "--global", miseName(id)];
+
+    const ran = yield* host.run(argv, {
+      env: processEnv(settingsFor(data), process.env.PATH ?? ""),
+      timeoutMs: FIVE_MINUTES,
+    });
+
+    if (ran.code !== 0) {
+      return yield* new ToolRemovalFailed({
+        id,
+        message: `${argv.join(" ")} exited with ${ran.code}`,
+        hint: ran.stderr.trim() || undefined,
+      });
+    }
+
+    yield* out.check(true, `removed ${toolName(id)} with mise`);
+
+    return 1;
+  });
+
+/**
+ * Takes off with mise each tool the machine has and no longer chooses. A tool in `needed` stays,
+ * with a line that says what needs it, until nothing does: Node.js while devbox's own npm or a
+ * chosen app runs on it. A machine set up with `--no-setup` installs no tools, so it removes none.
+ * Returns how many things changed.
+ */
+export const removeDroppedTools = (
+  config: Pick<ServeConfig, "data" | "setup">,
+  home: string,
+  ids: { readonly chosen: ToolIds; readonly before: ToolIds },
+  needed: ReadonlyMap<ToolId, string>
+) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (!config.setup) {
+      return 0;
+    }
+
+    const kept = TOOL_IDS.filter(
+      (id) => needed.has(id) && !ids.chosen.includes(id)
+    );
+
+    const removed = yield* removeUnchosen(
+      TOOL_REGISTRY,
+      config.data,
+      { chosen: normalizeTools([...ids.chosen, ...kept]), before: ids.before },
+      (id) => removeTool(config.data, home, id),
+      (id, error) =>
+        out.check(
+          false,
+          `${toolName(id)} is not removed. The next devbox up tries again`,
+          error.hint === undefined
+            ? error.message
+            : `${error.message}: ${error.hint}`
+        )
+    );
+
+    for (const id of kept.filter((was) => removed.had.includes(was))) {
+      yield* out.note(
+        `kept ${toolName(id)}, no longer chosen: ${needed.get(id) ?? ""}`
+      );
+    }
+
+    return removed.changes;
+  });
+
+const CAFE = "@gitcafe/cli";
 
 const cafe = (data: string, env: Record<string, string>) =>
   Effect.gen(function* () {

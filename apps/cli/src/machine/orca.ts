@@ -210,3 +210,69 @@ export const ensureOrca = (data: string) =>
       Effect.fail(new AppFailed({ id: "orca", message: error.message }))
     )
   );
+
+/**
+ * Stops Orca's server and has Orca delete the unit it wrote, then deletes the server's directory.
+ * Each step runs only when what it removes is there. Orca's unit is a user unit, so a machine
+ * whose user manager does not answer this run keeps it, and the next run tries again.
+ */
+export const removeOrca = (data: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const bin = orcaBin(data);
+
+    if (host.platform !== "linux") {
+      return 0;
+    }
+
+    const installed = yield* fs.exists(bin);
+    let changes = 0;
+
+    if (installed && !(yield* userManagerAnswers())) {
+      return yield* new AppFailed({
+        id: "orca",
+        message: `no systemd user manager answers here, so devbox cannot stop ${ORCA_UNIT}`,
+        hint: "Orca stays installed until a devbox up that reaches the user manager",
+      });
+    }
+
+    const serving = Effect.map(
+      Effect.all([
+        runSystemctl("user", ["is-enabled", ORCA_UNIT]),
+        runSystemctl("user", ["is-active", ORCA_UNIT]),
+      ]),
+      ([enabled, active]) =>
+        enabled.stdout.trim() === "enabled" || active.stdout.trim() === "active"
+    );
+
+    if (installed && (yield* serving)) {
+      const ran = yield* host.run([bin, "serve", "service", "uninstall"], {
+        env: yield* userManagerEnv,
+      });
+
+      if (ran.code !== 0) {
+        return yield* new AppFailed({
+          id: "orca",
+          message: `${bin} serve service uninstall exited with ${ran.code}`,
+          hint: ran.stderr.trim() || undefined,
+        });
+      }
+
+      changes += 1;
+      yield* out.check(true, `stopped Orca's server and removed ${ORCA_UNIT}`);
+    }
+
+    if (yield* fs.exists(orcaDir(data))) {
+      yield* fs.remove(orcaDir(data), { recursive: true });
+      changes += 1;
+      yield* out.check(true, `removed Orca's server from ${orcaDir(data)}`);
+    }
+
+    return changes;
+  }).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      Effect.fail(new AppFailed({ id: "orca", message: error.message }))
+    )
+  );

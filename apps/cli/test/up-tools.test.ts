@@ -45,6 +45,21 @@ const up = async (
     { machine: m, pick }
   );
 
+const withShimsOnPath = (overrides: Partial<FakeMachine> = {}) => {
+  const m = withMise(overrides);
+  const shims = path.join(m.home, ".local/share/mise/shims");
+  mkdirSync(shims, { recursive: true });
+  writeFileSync(path.join(shims, "npm"), "");
+  m.env.PATH = `${shims}:/usr/bin:/bin`;
+
+  return m;
+};
+
+const upWith = async (m: FakeMachine, args: readonly string[]) =>
+  await devbox({ HOME: m.home, PATH: m.env.PATH ?? "" }, ["up", ...args], {
+    machine: m,
+  });
+
 const toolsFile = (m: FakeMachine) =>
   path.join(m.home, ".config/devbox/tools.json");
 
@@ -228,20 +243,95 @@ describe("devbox up --tools", () => {
     expect(miseUses(m, linked)).toEqual([]);
   });
 
-  test("dropped, a tool stays installed and up says how to remove it", async () => {
+  test("unticked, a tool comes off with mise, and the run after changes nothing", async () => {
     const m = withMise();
     await up(m, []);
-    const r = await up(m, ["--tools", "node"]);
+    expect(existsSync(installs(m, "go"))).toBe(true);
+
+    const r = await up(m, ["--tools", "rust"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("removed Go with mise");
+    expect(existsSync(installs(m, "go"))).toBe(false);
+    expect(existsSync(installs(m, "rust"))).toBe(true);
+    expect(
+      readFileSync(path.join(m.home, ".config/mise/config.toml"), "utf-8")
+    ).not.toContain("go =");
+
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("a removal mise refuses is a failed check, and the next run finishes it", async () => {
+    const m = withMise();
+    await up(m, []);
+    m.respond = (argv) =>
+      argv[1] === "unuse"
+        ? { code: 1, stdout: "", stderr: "mise: locked" }
+        : undefined;
+
+    const failed = await up(m, ["--tools", "rust"]);
+    expect(failed.code).toBe(0);
+    expect(failed.err).toContain(
+      "Go is not removed. The next devbox up tries again"
+    );
+    expect(failed.err).toContain("mise: locked");
+    expect(existsSync(installs(m, "go"))).toBe(true);
+
+    m.respond = () => {};
+
+    const retried = await up(m, []);
+    expect(retried.err).toContain("removed Go with mise");
+    expect(existsSync(installs(m, "go"))).toBe(false);
+  });
+
+  test("Node.js stays while a chosen app runs on it, and comes off once none does", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "node", "--apps", "board"]);
+    expect(existsSync(installs(m, "node"))).toBe(true);
+
+    const kept = await up(m, ["--tools", "none"]);
+    expect(kept.code).toBe(0);
+    expect(kept.err).toContain(
+      "kept Node.js, no longer chosen: Board runs on it"
+    );
+    expect(existsSync(installs(m, "node"))).toBe(true);
+
+    const r = await up(m, ["--apps", "none"]);
+    expect(r.err).toContain("removed Node.js with mise");
+    expect(existsSync(installs(m, "node"))).toBe(false);
+  });
+
+  test("Node.js from mise stays while the only npm on PATH is mise's own shim", async () => {
+    const m = withShimsOnPath({ binaries: new Set() });
+    await upWith(m, ["--agents", "codex", "--tools", "node"]);
+    expect(existsSync(installs(m, "node"))).toBe(true);
+
+    const r = await upWith(m, ["--agents", "codex", "--tools", "none"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain(
-      "skipped Go: no longer chosen, left installed. `mise unuse --global go` removes it"
+      "kept Node.js, no longer chosen: devbox installs T3 Code and the agents with its npm"
     );
-    expect(r.err).toContain(
-      "skipped Rust: no longer chosen, left installed. `mise unuse --global rust` removes it"
-    );
-    expect(m.calls.some((argv) => argv.some((arg) => arg === "unuse"))).toBe(
-      false
-    );
+    expect(r.err).not.toContain("removed Node.js");
+    expect(existsSync(installs(m, "node"))).toBe(true);
+  });
+
+  test("Node.js from mise comes off when an npm outside mise is on PATH", async () => {
+    const m = withShimsOnPath();
+    await upWith(m, ["--agents", "codex", "--tools", "node"]);
+    expect(existsSync(installs(m, "node"))).toBe(true);
+
+    const r = await upWith(m, ["--agents", "codex", "--tools", "none"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("removed Node.js with mise");
+    expect(existsSync(installs(m, "node"))).toBe(false);
+  });
+
+  test("--no-setup removes no tool", async () => {
+    const m = withMise();
+    await up(m, []);
+    const r = await up(m, ["--tools", "none", "--no-setup"]);
+    expect(r.code).toBe(0);
+    expect(existsSync(installs(m, "go"))).toBe(true);
   });
 
   test("on a machine set up for the first time there is nothing to drop", async () => {

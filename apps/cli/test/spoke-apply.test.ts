@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Effect, Result, Schema } from "effect";
@@ -339,7 +339,7 @@ describe("an apply a trusted hub signed", () => {
     }
   });
 
-  test("on a machine set up with the legacy --rex, dropping Rex keeps it off and says how to stop it", async () => {
+  test("on a machine set up with the legacy --rex, dropping Rex from the hub takes it off the machine", async () => {
     const m = await setUp("--rex");
 
     const record = readJson(
@@ -381,7 +381,9 @@ describe("an apply a trusted hub signed", () => {
           .slice(calls)
           .some((argv) => argv[0]?.split("/").at(-1) === "rex")
       ).toBe(false);
-      expect(done.err).toContain("skipped Rex Server: no longer chosen");
+      expect(done.err).toContain("stopped Rex Server and its start at boot");
+      expect(m.rex.server).toBeNull();
+      expect(existsSync(path.join(m.home, ".local/bin/rex"))).toBe(false);
     } finally {
       await spoke.stop();
     }

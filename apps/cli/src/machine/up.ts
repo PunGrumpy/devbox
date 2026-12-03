@@ -19,8 +19,10 @@ import {
   loginHint,
   presentAgents,
   readSavedAgents,
+  removeDroppedAgents,
   skillsAgentsOf,
 } from "./agents.ts";
+import type { AppId } from "./app-list.ts";
 import { appsBefore, chooseApps, readSavedApps } from "./apps.ts";
 import { planBoard } from "./board.ts";
 import {
@@ -62,15 +64,21 @@ import { answering } from "./serve.ts";
 import { whileSettingUp } from "./setting-up.ts";
 import {
   gitEntries,
+  miseDataDir,
   processEnv,
   settingsFor,
   shellQuote,
   systemctl,
 } from "./settings.ts";
-import { ensureMise, installAddedTools, postStart } from "./setup.ts";
+import {
+  ensureMise,
+  installAddedTools,
+  postStart,
+  removeDroppedTools,
+} from "./setup.ts";
+import type { ToolId } from "./tool-list.ts";
 import {
   chooseTools,
-  noteDroppedTools,
   readSavedTools,
   toolsBefore,
   toolsOnDisk,
@@ -1048,6 +1056,27 @@ const apply = (
     yield* out.check(true, describe(change));
   });
 
+const npmIsMise = (data: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    return !(yield* host.which("npm", { outside: miseDataDir(data) }));
+  });
+
+const nodeNeeds = (miseNpm: boolean, apps: readonly AppId[]) => {
+  const why = [
+    ...(miseNpm ? ["devbox installs T3 Code and the agents with its npm"] : []),
+    ...(apps.includes("board") ? ["Board runs on it"] : []),
+    ...(apps.includes("agent-browser")
+      ? ["agent-browser came from its npm"]
+      : []),
+  ];
+
+  return new Map<ToolId, string>(
+    why.length === 0 ? [] : [["node", why.join(", and ")]]
+  );
+};
+
 const chosen = (choice: { ids: readonly string[]; from: string }) =>
   `${choice.ids.join(", ") || "none"} (${choice.from})`;
 
@@ -1173,8 +1202,6 @@ export const up = Command.make("up", upFlags, (flags) =>
       yield* out.note(`skipped ${skip.what}: ${skip.why}`);
     }
 
-    yield* noteDroppedTools(tools.ids, toolsHad);
-
     for (const change of changes) {
       yield* apply(
         change,
@@ -1232,6 +1259,18 @@ export const up = Command.make("up", upFlags, (flags) =>
       started
     );
 
+    const toolRemovals = yield* removeDroppedTools(
+      config,
+      home,
+      { chosen: tools.ids, before: toolsHad },
+      nodeNeeds(yield* npmIsMise(config.data), apps.ids)
+    );
+
+    const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
+      chosen: agents.ids,
+      before: Option.getOrElse(saved, () => []),
+    });
+
     const appChanges = yield* ensureApps(
       apps.ids,
       appsBefore(savedApps, flags.rex),
@@ -1244,8 +1283,6 @@ export const up = Command.make("up", upFlags, (flags) =>
         tools: tools.ids,
         setup: config.setup,
         board: facts.board,
-        etc: host.etc,
-        scope: scopeOf(facts.supervisor),
       }
     );
 
@@ -1255,7 +1292,16 @@ export const up = Command.make("up", upFlags, (flags) =>
     );
 
     yield* out.success(
-      `${changes.length + appChanges + toolChanges === 0 ? "No changes. " : ""}T3 Code answers on ${where}`,
+      `${
+        changes.length +
+          appChanges +
+          toolChanges +
+          toolRemovals +
+          agentRemovals ===
+        0
+          ? "No changes. "
+          : ""
+      }T3 Code answers on ${where}`,
       elapsed
     );
   })

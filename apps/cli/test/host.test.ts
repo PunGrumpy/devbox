@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -24,6 +31,53 @@ const listen = (hostname: string) => {
     return null;
   }
 };
+
+const program = (dir: string, name: string) => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, name), "#!/bin/sh\n", { mode: 0o755 });
+};
+
+const whichOn = async (
+  searchPath: string,
+  name: string,
+  options?: { readonly outside?: string }
+) => {
+  const saved = process.env.PATH;
+  process.env.PATH = searchPath;
+
+  try {
+    return await Effect.runPromise(
+      Effect.gen(function* () {
+        const host = yield* Host;
+
+        return yield* host.which(name, options);
+      }).pipe(Effect.provide(Host.layer))
+    );
+  } finally {
+    process.env.PATH = saved;
+  }
+};
+
+describe("Host.which", () => {
+  test("with outside, a program only under that directory is not found, even through a link", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "devbox-which-"));
+    const mise = path.join(dir, "mise");
+    const shims = path.join(mise, "shims");
+    const system = path.join(dir, "usr-bin");
+    program(shims, "made-up-npm");
+    symlinkSync(mise, path.join(dir, "linked-mise"));
+    const linked = path.join(dir, "linked-mise", "shims");
+
+    expect(await whichOn(shims, "made-up-npm")).toBe(true);
+    expect(await whichOn(shims, "made-up-npm", { outside: mise })).toBe(false);
+    expect(await whichOn(linked, "made-up-npm", { outside: mise })).toBe(false);
+
+    program(system, "made-up-npm");
+    expect(
+      await whichOn(`${shims}:${system}`, "made-up-npm", { outside: mise })
+    ).toBe(true);
+  });
+});
 
 describe("Host.answers", () => {
   test("probes the address it is given, not loopback", async () => {

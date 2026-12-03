@@ -86,3 +86,14 @@ export const skillsAddArgs = (
   "--agent",
   ...agents,
 ];
+
+/** Takes skills off every agent `skills` put them on. */
+export const skillsRemoveArgs = (skills: readonly string[]) => [
+  "npx",
+  "-y",
+  "skills",
+  "remove",
+  ...skills,
+  "--global",
+  "--yes",
+];

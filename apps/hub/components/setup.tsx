@@ -6,7 +6,7 @@ import { UntrustedNote } from "@/components/actions";
 import { PANEL, PRIMARY } from "@/components/frame";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestApply } from "@/lib/actions";
-import { driftSentences, missingNote } from "@/lib/drift";
+import { driftSentences, missingNote, removalSentence } from "@/lib/drift";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import {
@@ -115,7 +115,7 @@ export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
       )}
       <div className="border-rule flex flex-wrap items-center justify-between gap-3 border-t pt-3">
         <p className="text-nav text-muted min-w-0 flex-[1_1_14rem]">
-          Dropping something leaves it installed on the machine.
+          {removalSentence(machine, ticks)}
           {untrusted
             ? ` Apply is off because ${machine.name} does not trust this hub yet.`
             : null}

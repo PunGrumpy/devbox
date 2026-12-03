@@ -5,6 +5,7 @@ import {
   driftSentences,
   missingCount,
   missingNote,
+  removalSentence,
 } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
 
@@ -266,5 +267,98 @@ describe("what the Setup section says about drift", () => {
       "not running"
     );
     expect(missingNote(stopped, drift, { id: "go", kind: "tools" })).toBeNull();
+  });
+});
+
+describe("removalSentence", () => {
+  const has = machine(
+    { agents: ["claude", "codex"], apps: ["board", "rex"], tools: ["node"] },
+    null
+  );
+
+  test("says the rule while the ticks drop nothing, even when they add something", () => {
+    expect(
+      removalSentence(has, {
+        agents: ["claude", "codex"],
+        apps: ["board", "rex", "herdr"],
+        tools: ["node"],
+      })
+    ).toBe("Unticking something removes it from the machine.");
+  });
+
+  test("names the one thing an Apply takes off", () => {
+    expect(
+      removalSentence(has, {
+        agents: ["claude", "codex"],
+        apps: ["rex"],
+        tools: ["node"],
+      })
+    ).toBe("Apply removes Board from edge-7. Its settings and data stay.");
+  });
+
+  test("names every agent, app and tool an Apply takes off", () => {
+    const tooled = machine(
+      { agents: ["claude", "codex"], apps: ["board", "rex"], tools: ["go"] },
+      null
+    );
+
+    expect(
+      removalSentence(tooled, { agents: ["claude"], apps: [], tools: [] })
+    ).toBe(
+      "Apply removes Codex, Rex, Board and Go from edge-7. Their settings and data stay."
+    );
+  });
+
+  test("does not promise to take off Node.js, which stays while devbox's own npm runs on it", () => {
+    expect(
+      removalSentence(has, { agents: ["claude"], apps: [], tools: [] })
+    ).toBe(
+      "Apply removes Codex, Rex and Board from edge-7. Their settings and data stay. Node.js comes off unless devbox's own npm runs on it."
+    );
+    expect(
+      removalSentence(has, {
+        agents: ["claude", "codex"],
+        apps: ["rex"],
+        tools: [],
+      })
+    ).toBe(
+      "Apply removes Board from edge-7. Its settings and data stay. Node.js comes off unless devbox's own npm runs on it."
+    );
+  });
+
+  test("says only what happens to Node.js when it is all the ticks drop", () => {
+    const noApps = machine(
+      { agents: ["claude"], apps: [], tools: ["node"] },
+      null
+    );
+
+    expect(
+      removalSentence(noApps, { agents: ["claude"], apps: [], tools: [] })
+    ).toBe("Node.js comes off unless devbox's own npm runs on it.");
+  });
+
+  test("does not name Node.js while a ticked app runs on it, and says why it stays", () => {
+    expect(
+      removalSentence(has, {
+        agents: ["claude", "codex"],
+        apps: ["board", "rex"],
+        tools: [],
+      })
+    ).toBe("Node.js stays, since Board runs on it.");
+    expect(
+      removalSentence(has, {
+        agents: ["claude"],
+        apps: ["agent-browser", "board"],
+        tools: [],
+      })
+    ).toBe(
+      "Apply removes Codex and Rex from edge-7. Their settings and data stay. Node.js stays, since agent-browser and Board run on it."
+    );
+  });
+
+  test("a machine that does not say what it chose gets the rule", () => {
+    expect(removalSentence(machine(null, null), NONE)).toBe(
+      "Unticking something removes it from the machine."
+    );
   });
 });

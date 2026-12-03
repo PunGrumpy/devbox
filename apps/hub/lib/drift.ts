@@ -2,7 +2,7 @@ import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
-import type { Spec, Tick } from "@/lib/recipe";
+import type { AppId, Spec, Tick } from "@/lib/recipe";
 
 /** What a machine chose and does not have, and what it still has though it no longer chose it. */
 export interface Drift {
@@ -20,8 +20,10 @@ const kept = <Id extends string>(
  * null when either side is unknown: a spoke too old to say what is installed shows no drift. An
  * app is missing when it is not installed, or when devbox keeps it running and it is not. Tools
  * the machine does not judge, since it was set up with `--no-setup` and installs none, are neither
- * missing nor extra. Dropping something never uninstalls it, so `extra` is what was dropped and
- * left behind.
+ * missing nor extra. The next `devbox up` takes off what was dropped, so `extra` is what was
+ * dropped and is still there: on a machine that has not run since, after a removal that failed and
+ * is tried again, Node.js that devbox's npm or a chosen app still runs on, or a program devbox did
+ * not install, such as an agent on PATH from elsewhere.
  */
 export const driftOf = (machine: Machine) => {
   const { chosen, installed } = machine;
@@ -113,6 +115,64 @@ const inWords = (words: readonly string[]) =>
   words.length < 2
     ? words.join("")
     : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
+
+const dropped = <Id extends string>(
+  items: readonly { readonly id: Id }[],
+  had: readonly Id[],
+  ticks: readonly Id[]
+) => {
+  const has = new Set(had);
+  const ticked = new Set(ticks);
+
+  return kept(items, (id) => has.has(id) && !ticked.has(id));
+};
+
+const RULE = "Unticking something removes it from the machine.";
+
+const NODE_APPS = new Set<AppId>(["board", "agent-browser"]);
+
+const nodeLine = (users: readonly string[]) =>
+  users.length === 0
+    ? "Node.js comes off unless devbox's own npm runs on it."
+    : `Node.js stays, since ${inWords(users)} ${users.length === 1 ? "runs" : "run"} on it.`;
+
+/**
+ * The line beside Apply: what sending `ticks` takes off the machine, which is everything it chose
+ * that the ticks no longer name, in catalog order, or the rule itself while the ticks drop nothing.
+ * Node.js is never among the names and gets its own sentence, since `devbox up` keeps it while a
+ * ticked app runs on it, and while devbox's own npm is mise's, which the page cannot see.
+ */
+export const removalSentence = (machine: Machine, ticks: Spec) => {
+  const { chosen, name } = machine;
+
+  if (chosen === null) {
+    return RULE;
+  }
+
+  const tools = dropped(TOOLS, chosen.tools, ticks.tools);
+
+  const node = tools.includes("node")
+    ? nodeLine(
+        kept(APPS, (id) => NODE_APPS.has(id) && ticks.apps.includes(id)).map(
+          nameOf
+        )
+      )
+    : null;
+
+  const names = namesOf({
+    agents: dropped(AGENTS, chosen.agents, ticks.agents),
+    apps: dropped(APPS, chosen.apps, ticks.apps),
+    tools: tools.filter((id) => id !== "node"),
+  });
+
+  if (names.length === 0) {
+    return node ?? RULE;
+  }
+
+  const removes = `Apply removes ${inWords(names)} from ${name}. ${names.length === 1 ? "Its" : "Their"} settings and data stay.`;
+
+  return node === null ? removes : `${removes} ${node}`;
+};
 
 const isStopped = (machine: Machine, id: string) =>
   appsOf(machine).some((app) => app.id === id && app.state === "stopped");

@@ -13,7 +13,13 @@ import {
 import { Output } from "../output.ts";
 import { AGENT_IDS, AGENTS, Install } from "./agent-list.ts";
 import type { Agent, AgentId } from "./agent-list.ts";
-import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
+import {
+  idsJson,
+  parseIdsFlag,
+  pickIds,
+  readSavedIds,
+  removeUnchosen,
+} from "./choice.ts";
 import type { Registry } from "./choice.ts";
 import { Host } from "./host.ts";
 import { processEnv, settingsFor } from "./settings.ts";
@@ -254,13 +260,6 @@ export const skillsAgentsOf = (ids: AgentIds) =>
 
 export const loginHint = (id: AgentId) => agentOf(id).login;
 
-export const removeHint = (id: AgentId, data: string) =>
-  Install.$match(agentOf(id).install, {
-    Npm: ({ pkg }) =>
-      `\`npm rm -g --prefix ${path.join(data, ".local")} ${pkg}\` removes it`,
-    Script: () => `delete ${agentBin(data, id)} to remove it`,
-  });
-
 export const agentName = (id: AgentId) => agentOf(id).name;
 
 export class AgentInstallFailed extends Schema.TaggedError<AgentInstallFailed>()(
@@ -271,3 +270,94 @@ export class AgentInstallFailed extends Schema.TaggedError<AgentInstallFailed>()
     return `${this.id} did not install, exit ${this.code}`;
   }
 }
+
+/** Why an agent's CLI did not come off. It never fails `devbox up`; the next run tries again. */
+export class AgentRemovalFailed extends Schema.TaggedError<AgentRemovalFailed>()(
+  "AgentRemovalFailed",
+  { message: Schema.String, hint: Schema.optional(Schema.String) }
+) {}
+
+const removeAgent = (data: string, npm: string, id: AgentId) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const bin = agentBin(data, id);
+
+    if (!(yield* fs.exists(bin).pipe(Effect.orElseSucceed(() => false)))) {
+      return 0;
+    }
+
+    const { install } = agentOf(id);
+
+    if (Install.$is("Npm")(install)) {
+      const argv = [
+        npm,
+        "rm",
+        "-g",
+        "--prefix",
+        path.join(data, ".local"),
+        install.pkg,
+      ];
+
+      const ran = yield* host.run(argv, {
+        env: processEnv(settingsFor(data), process.env.PATH ?? ""),
+        timeoutMs: FIVE_MINUTES,
+      });
+
+      if (ran.code !== 0) {
+        return yield* new AgentRemovalFailed({
+          message: `${argv.join(" ")} exited with ${ran.code}`,
+          hint: ran.stderr.trim() || undefined,
+        });
+      }
+    } else {
+      yield* fs
+        .remove(bin)
+        .pipe(
+          Effect.mapError(
+            (error) => new AgentRemovalFailed({ message: error.message })
+          )
+        );
+    }
+
+    yield* out.check(
+      true,
+      `removed ${agentName(id)} from ${path.dirname(bin)}. Its settings and login stay`
+    );
+
+    return 1;
+  });
+
+/**
+ * Takes off each agent CLI the machine has and no longer chooses: `npm rm -g` for one from npm,
+ * and the launcher its install script put in `<data>/.local/bin` for the others. Its settings and
+ * login, and a copy on PATH that devbox did not install, stay. `before` is what the machine
+ * chose before this run, for a machine with no list of what devbox installed yet. One that fails
+ * prints a failed check and the rest go on. Returns how many things changed.
+ */
+export const removeDroppedAgents = (
+  data: string,
+  npm: string,
+  ids: { readonly chosen: AgentIds; readonly before: readonly AgentId[] }
+) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    const removed = yield* removeUnchosen(
+      REGISTRY,
+      data,
+      ids,
+      (id) => removeAgent(data, npm, id),
+      (id, error) =>
+        out.check(
+          false,
+          `${agentName(id)} is not removed. The next devbox up tries again`,
+          error.hint === undefined
+            ? error.message
+            : `${error.message}: ${error.hint}`
+        )
+    );
+
+    return removed.changes;
+  });

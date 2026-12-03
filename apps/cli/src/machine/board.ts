@@ -16,8 +16,8 @@ import {
   systemdQuote,
   unitEnvironment,
 } from "./settings.ts";
-import { skillsAddArgs } from "./skills.ts";
-import { Started, watchStarted } from "./systemd.ts";
+import { skillsAddArgs, skillsRemoveArgs } from "./skills.ts";
+import { runSystemctl, Started, watchStarted } from "./systemd.ts";
 import type { ToolId } from "./tool-list.ts";
 import { normalizeTools } from "./tools.ts";
 
@@ -178,39 +178,6 @@ export const planBoard = (
       onSome: (served) => BoardPlan.Served({ scope: served }),
     });
   });
-
-/**
- * The commands that take Board off a machine that no longer chooses it. `scope` is where its unit
- * was written: the scope that runs T3 here, if any.
- */
-export const boardRemoval = (at: {
-  readonly home: string;
-  readonly etc: string;
-  readonly data: string;
-  readonly scope: Option.Option<BoardScope>;
-}) => {
-  const unit = Option.match(at.scope, {
-    onNone: () => [],
-    onSome: (scope) => {
-      const sudo = scope === "system" ? "sudo " : "";
-      const manager = scope === "user" ? "--user " : "";
-      const file = shellQuote(boardUnitPath(scope, at.home, at.etc));
-
-      return [
-        `\`${sudo}systemctl ${manager}disable --now ${BOARD_UNIT} && ${sudo}rm ${file}\` stops it and removes its unit`,
-      ];
-    },
-  });
-
-  const parts = [
-    ...unit,
-    `\`npm rm -g --prefix ${shellQuote(path.join(at.data, ".local"))} ${BOARD_PACKAGE}\` removes it`,
-    `\`npx -y skills remove ${BOARD_SKILL.skills.join(" ")} --global --yes\` removes its skill from your agents`,
-    `\`rm -rf ${shellQuote(boardDir(at.data))} ${shellQuote(boardSkillStamp(at.data))}\` removes its messages and devbox's note of the skill`,
-  ];
-
-  return `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1) ?? ""}`;
-};
 
 const must = (argv: readonly string[], options?: RunOptions) =>
   Effect.gen(function* () {
@@ -470,6 +437,104 @@ export const ensureBoard = (at: At, added: boolean) =>
     }
 
     return changes + (yield* keepRunning(at.board.scope, at, updated));
+  }).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      Effect.fail(new AppFailed({ id: "board", message: error.message }))
+    )
+  );
+
+const BOARD_SCOPES: readonly BoardScope[] = ["user", "system"];
+
+const mustSystemctl = (scope: BoardScope, args: readonly string[]) =>
+  Effect.flatMap(runSystemctl(scope, args), (ran) =>
+    ran.code === 0
+      ? Effect.void
+      : Effect.fail(
+          new AppFailed({
+            id: "board",
+            message: `${systemctl(scope, args).join(" ")} exited with ${ran.code}`,
+            hint: ran.stderr.trim() || undefined,
+          })
+        )
+  );
+
+/**
+ * Takes Board off a machine that no longer chooses it: its unit in whichever scope holds one, its
+ * package, and its skill from the agents. The messages in `boardDir` are the user's, so they stay,
+ * with a line that says how to delete them. Each step runs only when what it removes is there, so
+ * a removal that stopped halfway finishes on the next run. Returns how many things changed.
+ */
+export const removeBoard = (at: {
+  readonly home: string;
+  readonly data: string;
+  readonly npm: string;
+}) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
+
+    const exists = (file: string) =>
+      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+
+    let changes = 0;
+
+    for (const scope of BOARD_SCOPES) {
+      const unitAt = boardUnitPath(scope, at.home, host.etc);
+
+      if (yield* exists(unitAt)) {
+        yield* mustSystemctl(scope, ["disable", "--now", BOARD_UNIT]);
+        yield* scope === "system"
+          ? must(["sudo", "-n", "rm", "-f", unitAt])
+          : fs.remove(unitAt);
+        yield* mustSystemctl(scope, ["daemon-reload"]);
+        changes += 1;
+        yield* out.check(true, `stopped Board and removed ${unitAt}`);
+      }
+    }
+
+    if (yield* exists(boardPackageJson(at.data))) {
+      yield* must(
+        [
+          at.npm,
+          "rm",
+          "-g",
+          "--prefix",
+          path.join(at.data, ".local"),
+          BOARD_PACKAGE,
+        ],
+        { env, timeoutMs: FIVE_MINUTES }
+      );
+      changes += 1;
+      yield* out.check(
+        true,
+        `removed Board from ${path.dirname(boardBin(at.data))}`
+      );
+    }
+
+    if (yield* exists(boardSkillStamp(at.data))) {
+      yield* Effect.scoped(
+        Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
+          must(skillsRemoveArgs(BOARD_SKILL.skills), {
+            env,
+            cwd,
+            timeoutMs: FIVE_MINUTES,
+          })
+        )
+      );
+      yield* fs.remove(boardSkillStamp(at.data));
+      changes += 1;
+      yield* out.check(true, "removed Board's skill from your agents");
+    }
+
+    if (yield* exists(boardDir(at.data))) {
+      yield* out.note(
+        `kept Board's messages in ${boardDir(at.data)}. \`rm -rf ${shellQuote(boardDir(at.data))}\` deletes them`
+      );
+    }
+
+    return changes;
   }).pipe(
     Effect.catchTag("PlatformError", (error) =>
       Effect.fail(new AppFailed({ id: "board", message: error.message }))

@@ -122,8 +122,39 @@ describe("devbox up --apps", () => {
     expect(
       m.calls.slice(before).some((argv) => argv[0]?.split("/").at(-1) === "rex")
     ).toBe(false);
-    expect(off.err).toContain(
-      "skipped Rex Server: no longer chosen, left installed. `systemctl --user disable --now rex.socket rex.service` stops it"
+    expect(off.err).toContain("stopped Rex Server and its start at boot");
+    expect(m.units.get("user:rex.socket")).toEqual({
+      active: false,
+      enabled: false,
+    });
+    expect(m.rex.server).toBeNull();
+    expect(existsSync(path.join(m.home, ".local/bin/rex"))).toBe(false);
+    expect(
+      existsSync(path.join(m.home, ".config/systemd/user/rex.service"))
+    ).toBe(false);
+    expect(
+      existsSync(
+        path.join(m.home, ".config/systemd/user/rex.service.d/devbox.conf")
+      )
+    ).toBe(false);
+
+    const again = await up(m, ["--name", "edge-7"]);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("unticked, Rex comes off and the Tailscale key devbox keeps for it stays", async () => {
+    const m = makeMachine({ userBus: true });
+    const key = path.join(m.home, ".config/devbox/rex-tailscale-key");
+    mkdirSync(path.dirname(key), { recursive: true });
+    writeFileSync(key, "made-up-key");
+    await up(m, ["--apps", "rex", "--name", "edge-7"]);
+
+    const r = await up(m, ["--apps", "none", "--name", "edge-7"]);
+    expect(r.code).toBe(0);
+    expect(m.rex.server).toBeNull();
+    expect(readFileSync(key, "utf-8")).toBe("made-up-key");
+    expect(r.err).toContain(
+      `kept Rex's Tailscale key in ${key}. \`rm '${key}'\` deletes it`
     );
   });
 
@@ -200,9 +231,64 @@ describe("devbox up --apps", () => {
     expect(r.code).toBe(0);
     expect(fetched(m, HERDR)).toBe(false);
   });
+
+  test("unticked, herdr comes off and the other apps stay", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "herdr,orca"]);
+    const r = await up(m, ["--apps", "orca"]);
+    expect(r.code).toBe(0);
+    expect(existsSync(herdr(m))).toBe(false);
+    expect(r.err).toContain(`removed herdr from ${path.dirname(herdr(m))}`);
+    expect(existsSync(orcaIde(m))).toBe(true);
+    expect(savedApps(m)).toEqual(["orca"]);
+
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+  });
 });
 
 describe("Orca", () => {
+  test("unticked, its server stops, its unit goes and its directory is deleted", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "orca"]);
+    const r = await up(m, ["--apps", "none"]);
+    expect(r.code).toBe(0);
+    expect(m.units.get("user:orca-serve.service")).toEqual({
+      active: false,
+      enabled: false,
+    });
+    expect(existsSync(path.dirname(path.dirname(orcaIde(m))))).toBe(false);
+    expect(r.err).toContain(
+      "stopped Orca's server and removed orca-serve.service"
+    );
+
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("unticked, an uninstall Orca refuses is a failed check, and the next run removes it", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "orca"]);
+    m.respond = (argv) =>
+      argv.slice(1).join(" ") === "serve service uninstall"
+        ? { code: 1, stdout: "", stderr: "orca: busy" }
+        : undefined;
+
+    const stuck = await up(m, ["--apps", "none"]);
+    expect(stuck.code).toBe(0);
+    expect(stuck.err).toContain(
+      "Orca is not removed. The next devbox up tries again"
+    );
+    expect(stuck.err).toContain("orca: busy");
+    expect(existsSync(orcaIde(m))).toBe(true);
+
+    m.respond = () => {};
+
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(existsSync(orcaIde(m))).toBe(false);
+  });
+
   test("a server that is set to start at boot and has stopped is started again", async () => {
     const m = makeMachine({ userBus: true });
     await up(m, ["--apps", "orca"]);
@@ -480,13 +566,32 @@ describe("agent-browser", () => {
     expect(r.err).not.toContain("skipped agent-browser's Chrome");
   });
 
-  test("dropped, it stays installed and up says how to remove it", async () => {
+  test("unticked, it comes off with its skill and its Chrome, and its own settings stay", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "agent-browser"]);
-    const r = await up(m, ["--apps", "none"]);
+
+    const run = async (apps: string) =>
+      await devbox(
+        { HOME: m.home, PATH: "/usr/bin:/bin" },
+        ["up", "--agents", "claude", "--apps", apps],
+        { machine: m }
+      );
+
+    await run("agent-browser");
+    expect(m.skills.has("agent-browser")).toBe(true);
+    const settings = path.join(m.home, ".agent-browser/config.json");
+    writeFileSync(settings, "{}");
+
+    const r = await run("none");
+    expect(r.code).toBe(0);
+    expect(existsSync(agentBrowser(m))).toBe(false);
+    expect(existsSync(chrome(m))).toBe(false);
+    expect(m.skills.has("agent-browser")).toBe(false);
+    expect(readFileSync(settings, "utf-8")).toBe("{}");
     expect(r.err).toContain(
-      `skipped agent-browser: no longer chosen, left installed. \`npm rm -g --prefix ${path.join(m.home, ".local")} agent-browser\` removes it`
+      `kept agent-browser's settings in ${path.dirname(settings)}. \`rm -rf '${path.dirname(settings)}'\` deletes them`
     );
-    expect(existsSync(agentBrowser(m))).toBe(true);
+
+    const again = await run("none");
+    expect(again.err).toContain("No changes.");
   });
 });
