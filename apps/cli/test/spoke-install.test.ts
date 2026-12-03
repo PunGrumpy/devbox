@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { Effect, Option, Result, Schema } from "effect";
@@ -619,6 +619,246 @@ describe("an install a trusted hub signed", () => {
       );
 
       expect(statuses).toEqual([404, 400, 400, 400]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+});
+
+const SIGN_IN = "Q7zX9kP2wM4rT8nL";
+const PAIRING = "V3bN6cJ1hF5gD0sY";
+const HIDDEN = "[link kept in the log on the machine]";
+
+const piecesOf = (...secrets: readonly string[]) =>
+  secrets.flatMap((secret) =>
+    Array.from({ length: secret.length - 3 }, (_, at) =>
+      secret.slice(at, at + 4)
+    )
+  );
+
+const PIECES = piecesOf(SIGN_IN, PAIRING);
+
+const leaked = (text: string) => PIECES.filter((piece) => text.includes(piece));
+
+describe("a hub reading a run's log", () => {
+  const LiveChunk = Schema.Struct({
+    ...Chunk.fields,
+    live: Schema.optional(Schema.NullOr(Schema.String)),
+  });
+
+  const reader = (base: string, run: string) => async (from: number) =>
+    readJson(
+      LiveChunk,
+      await textOf(ask(base, "log", { run, from: String(from) }))
+    );
+
+  type Read = (from: number) => Promise<typeof LiveChunk.Type>;
+
+  interface Followed {
+    readonly lines: readonly string[];
+    readonly live: string | null;
+    readonly reads: number;
+  }
+
+  const followed: (
+    read: Read,
+    from?: number,
+    lines?: readonly string[],
+    reads?: number
+  ) => Promise<Followed> = async (read, from = 0, lines = [], reads = 1) => {
+    const chunk = await read(from);
+    const all = [...lines, ...chunk.lines];
+
+    if (chunk.next === from && !chunk.more) {
+      return { lines: all, live: chunk.live ?? null, reads };
+    }
+
+    return await followed(read, chunk.next, all, reads + 1);
+  };
+
+  const shownFrom: (
+    read: Read,
+    froms: readonly number[]
+  ) => Promise<readonly string[]> = async (read, froms) => {
+    if (froms.length === 0) {
+      return [];
+    }
+
+    const now = await Promise.all(
+      froms.slice(0, 8).map(async (from) => {
+        const chunk = await read(from);
+
+        return [...chunk.lines, chunk.live ?? ""].join("\n");
+      })
+    );
+
+    return [...now, ...(await shownFrom(read, froms.slice(8)))];
+  };
+
+  const installing = async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    const { run } = readJson(
+      Started,
+      await textOf(ask(base, "install", TARGET))
+    );
+
+    return {
+      m,
+      spoke,
+      read: reader(base, run),
+      report: async () => await reportOf(base),
+      write: (text: string) => {
+        appendFileSync(path.join(runsDirOf(m), `${run}.log`), text);
+      },
+    };
+  };
+
+  test("from any byte it gives no part of a one-time link", async () => {
+    const { m, spoke, read } = await installing();
+
+    const log = [
+      "==> devbox",
+      `To finish, sign in to Tailscale at https://login.tailscale.com/a/${SIGN_IN}`,
+      `open http://edge-8:3773/pair#token=${PAIRING}&from=hub`,
+      "devbox is ready",
+      "",
+    ].join("\n");
+
+    try {
+      endRun(m, 0, log);
+
+      const reads = await shownFrom(
+        read,
+        Array.from({ length: log.length + 1 }, (_, from) => from)
+      );
+
+      expect(reads.flatMap(leaked)).toEqual([]);
+      expect(reads[0]?.split("\n").slice(0, 4)).toEqual([
+        "==> devbox",
+        `To finish, sign in to Tailscale at ${HIDDEN}`,
+        `open http://edge-8:3773/pair#token=${HIDDEN}&from=hub`,
+        "devbox is ready",
+      ]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("a link that crosses where one read used to end stays hidden, from any byte near it", async () => {
+    const { m, spoke, read } = await installing();
+    const bar = "downloading 42%\r";
+    const link = `open http://edge-8:3773/pair#token=${PAIRING}\n`;
+    const across = LOG_BYTES - link.indexOf(PAIRING) - 6;
+    const log = `${bar.repeat(Math.ceil(across / bar.length)).slice(0, across - 1)}\r${link}devbox is ready\n`;
+
+    try {
+      endRun(m, 0, log);
+
+      expect(await followed(read)).toMatchObject({
+        lines: [
+          `open http://edge-8:3773/pair#token=${HIDDEN}`,
+          "devbox is ready",
+        ],
+        live: null,
+      });
+
+      const reads = await shownFrom(
+        read,
+        Array.from({ length: 128 }, (_, at) => across - 64 + at)
+      );
+
+      expect(reads.flatMap(leaked)).toEqual([]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("a line longer than a read comes out once, as its progress bar last stood", async () => {
+    const { m, spoke, read } = await installing();
+    let bar = "";
+
+    for (let tenth = 0; tenth <= 1000; tenth += 1) {
+      bar += `\rdownloading bun ${(tenth / 10).toFixed(1)}%`;
+    }
+
+    try {
+      endRun(m, 0, `${bar}\nnext step\n`);
+
+      const { lines } = await followed(read);
+
+      expect(lines).toEqual(["downloading bun 100.0%", "next step"]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("a line of megabytes comes out once, in few reads, each one fitting a socket frame", async () => {
+    const { m, spoke, read } = await installing();
+    const redraw = "\rdownloading node 50%";
+
+    try {
+      endRun(m, 0, `${redraw.repeat(150_000)}\nnext step\n`);
+
+      const shown = await followed(async (from) => {
+        const chunk = await read(from);
+
+        expect(
+          Buffer.byteLength(JSON.stringify(JSON.stringify(chunk)))
+        ).toBeLessThanOrEqual(LOG_REPLY_BYTES + 256);
+
+        return chunk;
+      });
+
+      expect(shown.lines).toEqual(["downloading node 50%", "next step"]);
+      expect(shown.reads).toBeLessThan(10);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("while a line is still being written, a read says how it stands now, and the line comes once it ends", async () => {
+    const { m, spoke, read, write } = await installing();
+
+    try {
+      write("==> bun\ndownloading 10%\rdownloading 20%\rdownl");
+      const first = await read(0);
+
+      expect(first).toMatchObject({
+        lines: ["==> bun"],
+        live: "downloading 20%",
+        more: false,
+      });
+
+      write("oading 30%\r");
+      const second = await read(first.next);
+
+      expect(second).toMatchObject({ lines: [], live: "downloading 30%" });
+
+      write("\n");
+      endRun(m, 0, "==> node\n");
+
+      expect(await read(second.next)).toMatchObject({
+        lines: ["downloading 30%", "==> node"],
+        live: null,
+        status: "ok",
+      });
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("the report's last lines give no part of a link that a line longer than its read carries", async () => {
+    const { m, spoke, report } = await installing();
+    const token = PAIRING.repeat(5000);
+
+    try {
+      endRun(m, 0, `open http://edge-8:3773/pair#token=${token}`);
+
+      const { runs } = await report();
+
+      expect(leaked(JSON.stringify(runs?.[0]?.tail))).toEqual([]);
     } finally {
       await spoke.stop();
     }
