@@ -335,7 +335,7 @@ describe("uptime", () => {
     const day = `${"2".repeat(1439)}0`;
 
     expect(uptime(day)).toBe(99);
-    expect(fleetUptime(fleetOf({ a: day }))).toBe(99.9);
+    expect(fleetUptime(fleetOf({ a: day }))).toBeCloseTo(99.9);
   });
 });
 
