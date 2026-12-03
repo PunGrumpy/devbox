@@ -307,6 +307,24 @@ describe("devbox up heals a machine with T3 Code in both scopes", () => {
     expect(existsSync(unitFile(m, "system", "devbox.service"))).toBe(false);
   });
 
+  test("when the user manager gives no answer and it cannot tell which T3 Code serves, up changes nothing and says why", async () => {
+    const m = makeMachine({ systemd: true, userBus: true });
+    const first = await up(m, "--spoke");
+    expect(first.code).toBe(0);
+    leftIn(m, "system", ["devbox.service", "devbox-spoke.service"]);
+    m.sudo = true;
+    m.userBus = false;
+
+    const before = m.calls.length;
+    const r = await up(m, "--spoke");
+    expect(r.code).toBe(1);
+    expect(ran(m, before, uninstall(m))).toBe(false);
+    expect(existsSync(unitFile(m, "user", "t3code.service"))).toBe(true);
+    expect(existsSync(unitFile(m, "user", "devbox-spoke.service"))).toBe(true);
+    expect(existsSync(unitFile(m, "system", "devbox.service"))).toBe(true);
+    expect(r.err).not.toContain("removed");
+  });
+
   test.each([
     { probe: "the probe finds T3 Code's server", serving: true },
     { probe: "the probe cannot tell", serving: false },

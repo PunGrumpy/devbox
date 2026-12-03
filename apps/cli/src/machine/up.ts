@@ -171,6 +171,8 @@ const resolveSupervisor = (
     return Supervisor.Systemd({ scope: scope.value });
   });
 
+const STOPPED: ReadonlySet<string> = new Set(["inactive", "failed"]);
+
 const readSystemctl = (scope: Scope, args: readonly string[]) =>
   scope === "system" ? ["systemctl", ...args] : systemctl(scope, args);
 
@@ -335,7 +337,7 @@ const gather = (
         ([active, enabled]) =>
           ({
             unit,
-            active: active.stdout.trim() === "active",
+            active: !STOPPED.has(active.stdout.trim()),
             enabled: enabled.stdout.trim() === "enabled",
           }) satisfies UnitState
       );
@@ -507,7 +509,7 @@ const gather = (
                         ),
                       ]),
                       ([active, enabled]) => ({
-                        active: active.stdout.trim() === "active",
+                        active: !STOPPED.has(active.stdout.trim()),
                         enabled: enabled.stdout.trim() === "enabled",
                       })
                     ),

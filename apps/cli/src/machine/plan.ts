@@ -66,7 +66,11 @@ export const T3_UNIT = "t3code.service";
 
 export const SCOPES = ["system", "user"] as const;
 
-/** A unit whose file is in place, and whether systemd runs it now and starts it at boot. */
+/**
+ * A unit whose file is in place, and whether systemd runs it now and starts it at boot. A unit
+ * counts as active unless systemd says it is stopped: one that is starting again, or whose
+ * manager gives no answer, may still hold the T3 Code that serves.
+ */
 export interface UnitState {
   readonly unit: string;
   readonly active: boolean;
