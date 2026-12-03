@@ -590,6 +590,7 @@ describe("devbox hub with spokes", () => {
         { user: "-l" },
         { user: "root;id" },
         { jump: "-oProxyCommand=sh" },
+        { jump: "bastion.example.com:99999" },
         { port: 70_000 },
         { agents: ["vim"] },
       ].map(
@@ -600,7 +601,7 @@ describe("devbox hub with spokes", () => {
       )
     );
 
-    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400]);
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400, 400]);
     expect(m.posts).toHaveLength(before);
   });
 

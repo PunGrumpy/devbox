@@ -264,10 +264,19 @@ const sshCommand = (access: Extract<Access, { kind: "ssh" }>, remote: string) =>
     .filter((part) => part !== null)
     .join(" ");
 
+const isPort = (port: number) =>
+  Number.isInteger(port) && port >= 1 && port <= MAX_PORT;
+
+const hopFits = (hop: string) => {
+  const [, port] = hop.split(":");
+
+  return HOP.test(hop) && (port === undefined || isPort(Number(port)));
+};
+
 const hopsFit = (jump: string) => {
   const hops = jump.split(",");
 
-  return hops.length <= MAX_HOPS && hops.every((hop) => HOP.test(hop));
+  return hops.length <= MAX_HOPS && hops.every(hopFits);
 };
 
 const accessProblems = (access: Access) => {
@@ -286,11 +295,7 @@ const accessProblems = (access: Access) => {
     problems.host = "A host is a name or an address, such as edge-7.";
   }
 
-  if (
-    !Number.isInteger(access.port) ||
-    access.port < 1 ||
-    access.port > MAX_PORT
-  ) {
+  if (!isPort(access.port)) {
     problems.port = "A port is a number from 1 to 65535.";
   }
 

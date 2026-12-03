@@ -37,12 +37,20 @@ const checked = (text: string | undefined, pattern: RegExp, why: string) =>
     ? Result.succeed(text)
     : Result.fail(why);
 
+const isPort = (port: number) => port >= 1 && port <= MAX_PORT;
+
 const portOf = (text: string | undefined) => {
   const port = text !== undefined && PORT.test(text) ? Number(text) : 0;
 
-  return port >= 1 && port <= MAX_PORT
+  return isPort(port)
     ? Result.succeed(port)
     : Result.fail("an install names a port from 1 to 65535");
+};
+
+const hopFits = (hop: string) => {
+  const [, port] = hop.split(":");
+
+  return HOP.test(hop) && (port === undefined || isPort(Number(port)));
 };
 
 const jumpOf = (text: string | undefined) => {
@@ -52,7 +60,7 @@ const jumpOf = (text: string | undefined) => {
 
   const hops = text.split(",");
 
-  return hops.length <= MAX_HOPS && hops.every((hop) => HOP.test(hop))
+  return hops.length <= MAX_HOPS && hops.every(hopFits)
     ? Result.succeed<readonly string[]>(hops)
     : Result.fail(
         `a jump host is [user@]host[:port], at most ${MAX_HOPS} of them with a comma between`

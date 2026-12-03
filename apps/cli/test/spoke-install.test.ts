@@ -91,6 +91,8 @@ describe("what an install may ask for", () => {
     { field: "jump", value: "bastion -p 1" },
     { field: "jump", value: "a,b,c,d,e" },
     { field: "jump", value: "bastion|id" },
+    { field: "jump", value: "bastion.example.com:0" },
+    { field: "jump", value: "ops@bastion.example.com:65536" },
     { field: "port", value: "0" },
     { field: "port", value: "65536" },
     { field: "port", value: "22 -v" },
@@ -106,6 +108,12 @@ describe("what an install may ask for", () => {
       expect(Result.isFailure(installOf({ ...TARGET, [field]: value }))).toBe(
         true
       );
+    }
+  });
+
+  test("a jump host may name any port ssh takes", () => {
+    for (const jump of ["bastion:1", "ops@bastion.example.com:65535,edge-1"]) {
+      expect(Result.isSuccess(installOf({ ...TARGET, jump }))).toBe(true);
     }
   });
 

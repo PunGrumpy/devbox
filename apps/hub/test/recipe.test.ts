@@ -313,6 +313,8 @@ describe("commandFor refuses what could carry an ssh option or a shell word", ()
     ["jump", ssh({ jump: "bastion,-x" })],
     ["jump", ssh({ jump: "bastion host" })],
     ["jump", ssh({ jump: "[::1]" })],
+    ["jump", ssh({ jump: "bastion:0" })],
+    ["jump", ssh({ jump: "ops@bastion.example.com:65536" })],
     ["identity", ssh({ identity: "-oProxyCommand=x" })],
     ["identity", ssh({ identity: "~/my key" })],
     ["identity", ssh({ identity: "~/.ssh/`id`" })],
