@@ -55,6 +55,7 @@ bun run smoke:worker # drives that Worker end to end, after bun run build
 - **One lint config covers both apps.** `oxlint.config.ts` at the root is Ultracite, which is strict. `bun run fix` formats and fixes what a tool can. The CLI is exempt from the rules that misread Effect code, and each exemption gives its reason in that file. Do not turn off another rule to let a finding through.
 - **The CLI follows Effect's style**: services, `Schema` at every boundary, the `Host` service for everything that touches the machine.
 - **Tests assert what a user or caller can observe**, not how the code gets there.
+- **A trusted hub can install devbox on another machine.** A hub a machine trusts can make that machine ssh to a host the hub names and run devbox's installer there, and nothing else. The patterns in `apps/cli/src/spoke/fields.ts` keep shell words and ssh options out, and the hub, the spoke and the page's `lib/recipe.ts` check the same ones. Loosen none without a test in `spoke-install.test.ts`, and keep the join code off every command line, run record and log.
 
 ## Paths that machines depend on
 
