@@ -131,11 +131,16 @@ const RULE = "Unticking something removes it from the machine.";
 
 const NODE_APPS = new Set<AppId>(["board", "agent-browser"]);
 
+const nodeLine = (users: readonly string[]) =>
+  users.length === 0
+    ? "Node.js comes off unless devbox's own npm runs on it."
+    : `Node.js stays, since ${inWords(users)} ${users.length === 1 ? "runs" : "run"} on it.`;
+
 /**
  * The line beside Apply: what sending `ticks` takes off the machine, which is everything it chose
  * that the ticks no longer name, in catalog order, or the rule itself while the ticks drop nothing.
- * Node.js is not among them while a ticked app runs on it, since `devbox up` keeps it then, and the
- * line says why it stays.
+ * Node.js is never among the names and gets its own sentence, since `devbox up` keeps it while a
+ * ticked app runs on it, and while devbox's own npm is mise's, which the page cannot see.
  */
 export const removalSentence = (machine: Machine, ticks: Spec) => {
   const { chosen, name } = machine;
@@ -144,31 +149,29 @@ export const removalSentence = (machine: Machine, ticks: Spec) => {
     return RULE;
   }
 
-  const users = kept(
-    APPS,
-    (id) => NODE_APPS.has(id) && ticks.apps.includes(id)
-  ).map(nameOf);
-
   const tools = dropped(TOOLS, chosen.tools, ticks.tools);
-  const keepsNode = tools.includes("node") && users.length > 0;
+
+  const node = tools.includes("node")
+    ? nodeLine(
+        kept(APPS, (id) => NODE_APPS.has(id) && ticks.apps.includes(id)).map(
+          nameOf
+        )
+      )
+    : null;
 
   const names = namesOf({
     agents: dropped(AGENTS, chosen.agents, ticks.agents),
     apps: dropped(APPS, chosen.apps, ticks.apps),
-    tools: keepsNode ? tools.filter((id) => id !== "node") : tools,
+    tools: tools.filter((id) => id !== "node"),
   });
 
-  const stays = keepsNode
-    ? `Node.js stays, since ${inWords(users)} ${users.length === 1 ? "runs" : "run"} on it.`
-    : null;
-
   if (names.length === 0) {
-    return stays ?? RULE;
+    return node ?? RULE;
   }
 
   const removes = `Apply removes ${inWords(names)} from ${name}. ${names.length === 1 ? "Its" : "Their"} settings and data stay.`;
 
-  return stays === null ? removes : `${removes} ${stays}`;
+  return node === null ? removes : `${removes} ${node}`;
 };
 
 const isStopped = (machine: Machine, id: string) =>

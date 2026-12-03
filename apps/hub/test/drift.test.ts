@@ -297,11 +297,44 @@ describe("removalSentence", () => {
   });
 
   test("names every agent, app and tool an Apply takes off", () => {
+    const tooled = machine(
+      { agents: ["claude", "codex"], apps: ["board", "rex"], tools: ["go"] },
+      null
+    );
+
+    expect(
+      removalSentence(tooled, { agents: ["claude"], apps: [], tools: [] })
+    ).toBe(
+      "Apply removes Codex, Rex, Board and Go from edge-7. Their settings and data stay."
+    );
+  });
+
+  test("does not promise to take off Node.js, which stays while devbox's own npm runs on it", () => {
     expect(
       removalSentence(has, { agents: ["claude"], apps: [], tools: [] })
     ).toBe(
-      "Apply removes Codex, Rex, Board and Node.js from edge-7. Their settings and data stay."
+      "Apply removes Codex, Rex and Board from edge-7. Their settings and data stay. Node.js comes off unless devbox's own npm runs on it."
     );
+    expect(
+      removalSentence(has, {
+        agents: ["claude", "codex"],
+        apps: ["rex"],
+        tools: [],
+      })
+    ).toBe(
+      "Apply removes Board from edge-7. Its settings and data stay. Node.js comes off unless devbox's own npm runs on it."
+    );
+  });
+
+  test("says only what happens to Node.js when it is all the ticks drop", () => {
+    const noApps = machine(
+      { agents: ["claude"], apps: [], tools: ["node"] },
+      null
+    );
+
+    expect(
+      removalSentence(noApps, { agents: ["claude"], apps: [], tools: [] })
+    ).toBe("Node.js comes off unless devbox's own npm runs on it.");
   });
 
   test("does not name Node.js while a ticked app runs on it, and says why it stays", () => {
