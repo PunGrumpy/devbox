@@ -121,8 +121,11 @@ const Paired = Schema.fromJsonString(
   })
 );
 
-/** The most of an apply's or an install's body the hub reads. */
-export const MAX_APPLY_BYTES = 1024;
+/**
+ * The most of an apply's or an install's body the hub reads. The longest install `targetOf` takes,
+ * four jump hosts with full-length names, is about 1.7 KiB.
+ */
+export const MAX_APPLY_BYTES = 2048;
 
 /** The actions whose request carries a body the hub reads. */
 export const WITH_BODY: ReadonlySet<Action> = new Set(["apply", "install"]);

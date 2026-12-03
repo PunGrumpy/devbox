@@ -73,8 +73,8 @@ export type Routed =
   | { readonly cloudflare: CloudflareAsk }
   | { readonly tunnel: Tunneling };
 
-/** The most of a request body the hub reads. */
-export const MAX_BODY_BYTES = 1024;
+/** The most of a request body the hub on Cloudflare reads: as much as its longest, an install. */
+export { MAX_APPLY_BYTES as MAX_BODY_BYTES } from "./act.ts";
 
 const Enrolling = Schema.fromJsonString(Schema.Struct({ name: MachineName }));
 const Taking = Schema.fromJsonString(Schema.Struct({ code: Schema.String }));

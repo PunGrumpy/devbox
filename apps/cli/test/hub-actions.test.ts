@@ -7,9 +7,14 @@ import path from "node:path";
 import { Effect, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
+import { MAX_BODY_BYTES as WORKER_BODY_BYTES } from "../src/hub/api.ts";
 import { keyFile, tokenFile } from "../src/hub/secrets.ts";
+import { AGENT_IDS } from "../src/machine/agent-list.ts";
+import { APP_IDS } from "../src/machine/app-list.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { TOOL_IDS } from "../src/machine/tool-list.ts";
 import { fingerprint, handOut, verifyRequest } from "../src/spoke/signed.ts";
+import { MAX_BODY_BYTES as SPOKE_BODY_BYTES } from "../src/spoke/spoke.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import {
@@ -603,6 +608,38 @@ describe("devbox hub with spokes", () => {
 
     expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400, 400]);
     expect(m.posts).toHaveLength(before);
+  });
+
+  test("the longest install the page lets a person ask for is taken, not refused as too long", async () => {
+    const hop = `${"u".repeat(32)}@${"b".repeat(253)}:65535`;
+
+    const longest = {
+      name: "n".repeat(63),
+      user: "u".repeat(32),
+      host: "h".repeat(253),
+      port: 65_535,
+      jump: [hop, hop, hop, hop].join(","),
+      agents: AGENT_IDS,
+      apps: APP_IDS,
+      tools: TOOL_IDS,
+    };
+
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? { status: 202, body: JSON.stringify({ asked: true, run: RUN }) }
+        : undefined;
+
+    const response = await installOn("edge-8", JSON.stringify(longest));
+    m.answerPost = constUndefined;
+
+    expect(response.status).toBe(202);
+    expect(Buffer.byteLength(m.posts[before]?.body ?? "")).toBeLessThanOrEqual(
+      SPOKE_BODY_BYTES
+    );
+    expect(Buffer.byteLength(JSON.stringify(longest))).toBeLessThanOrEqual(
+      WORKER_BODY_BYTES
+    );
   });
 
   test("an install from a spoke too old to know it: 409 saying the machine needs a newer devbox", async () => {
