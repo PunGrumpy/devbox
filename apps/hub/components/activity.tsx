@@ -8,6 +8,7 @@ import {
   openTails,
   RUN_FILTERS,
   runDays,
+  runDetail,
   runKey,
   runLength,
   runStatus,
@@ -73,6 +74,14 @@ interface ActivityProps {
   runs: readonly Run[];
 }
 
+const RunDetail = ({ run }: { run: Run }) => {
+  const detail = runDetail(run);
+
+  return detail === null ? null : (
+    <p className="text-nav text-muted mt-0.5 wrap-anywhere">{detail}</p>
+  );
+};
+
 /** The runs of devbox up a hub asked the machine for, newest first, each with its last lines. */
 export const Activity = ({ name, now, runs }: ActivityProps) => {
   const open = useOpenTails();
@@ -97,6 +106,7 @@ export const Activity = ({ name, now, runs }: ActivityProps) => {
               <div className="text-nav text-muted mt-0.5">
                 {runWhen(run, now)}
               </div>
+              <RunDetail run={run} />
               {run.tail.length === 0 ? null : (
                 <RunTail
                   machine={name}
@@ -228,6 +238,7 @@ const FleetRow = ({ machine, now, open, run }: FleetRowProps) => {
         <Started at={run.startedAt} now={now} running={running} />
         {length === null || running !== null ? null : ` · ${length}`}
       </p>
+      <RunDetail run={run} />
       {last === undefined ? null : (
         <p className="text-soft mt-1.5 font-mono text-[0.8125rem] leading-normal wrap-anywhere">
           {last}

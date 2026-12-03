@@ -193,6 +193,15 @@ describe("missingCount", () => {
     ).toBe(2);
   });
 
+  test("counts while the machine installs devbox on another, since that run sets up the other machine", () => {
+    const installing = {
+      ...run("20261202T102000000Z-new000", "running"),
+      what: "install",
+    };
+
+    expect(missingCount(lacking([installing]))).toBe(2);
+  });
+
   test("is 0 while the machine says it still sets itself up after its run ended, and counts again once it is done", () => {
     const ended = [run("20261202T102000000Z-new000", "ok")];
 
