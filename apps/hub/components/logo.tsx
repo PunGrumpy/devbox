@@ -17,17 +17,16 @@ const Mark = ({ id, name, size }: Omit<LogoProps, "slot">) => {
   const mark = markOf(id);
 
   if (mark === null) {
-    const letters = monogramOf(id, name);
-    const box = boxOf(letters.length > 1 ? `0 0 ${WIDEST} 1` : "0 0 1 1", size);
+    const letter = monogramOf(name);
 
     return (
       <span
         className="grid shrink-0 place-items-center rounded-[28%] border border-current/45 font-medium"
-        style={{ fontSize: size * 0.6, ...box }}
+        style={{ fontSize: size * 0.6, height: size, width: size }}
       >
         <span
           className="leading-none tracking-[-0.02em] before:content-[attr(data-monogram)]"
-          data-monogram={letters}
+          data-monogram={letter}
         />
       </span>
     );
@@ -50,7 +49,7 @@ const Mark = ({ id, name, size }: Omit<LogoProps, "slot">) => {
  * An agent, app or tool's own mark, in the colour of the text beside it, or the first letter of
  * its name in a rounded square when the page has no mark for it. A wide mark is drawn wider than
  * the box, up to half again and more, so it reads at the smallest size the page draws it. The
- * letters are drawn by CSS, so they stay out of the text a person copies or finds. The name
+ * letter is drawn by CSS, so it stays out of the text a person copies or finds. The name
  * beside it says what it is, so the mark is hidden from screen readers.
  */
 export const Logo = ({

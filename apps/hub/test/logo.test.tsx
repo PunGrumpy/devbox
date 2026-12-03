@@ -25,31 +25,23 @@ const drawn = (id: string, name: string) => {
 
 describe("logos", () => {
   test.each(CATALOG.map(({ id, name }) => [id, name]))(
-    "%s is drawn with its own mark or the first letter of its name",
+    "%s is drawn with its own mark",
     (id, name) => {
       const { hidden, letter, path, text } = drawn(id, name);
 
       expect(hidden).toBe(true);
       expect(text).toBe("");
 
-      if (markOf(id) === null) {
-        expect(path).toBeNull();
-        expect(letter?.charAt(0)).toBe(name.charAt(0).toUpperCase());
-      } else {
-        expect(letter).toBeNull();
-        expect(path?.length ?? 0).toBeGreaterThan(20);
-      }
+      expect(letter).toBeNull();
+      expect(path).not.toBeNull();
     }
   );
 
-  test("no two ids the catalog has no mark for share their letters", () => {
-    const letters = CATALOG.flatMap(({ id, name }) => {
-      const { letter } = drawn(id, name);
+  test("agent-browser and Board, both Vercel's, are drawn with the same mark", () => {
+    const { path } = drawn("agent-browser", "agent-browser");
 
-      return letter === null ? [] : [letter];
-    });
-
-    expect(new Set(letters).size).toBe(letters.length);
+    expect(path).not.toBeNull();
+    expect(path).toBe(drawn("board", "Board").path);
   });
 
   test("an app the catalog does not know is drawn with the first letter of its name", () => {
@@ -65,7 +57,7 @@ describe("logos", () => {
     expect(drawn("", "  ").letter).toBe("?");
   });
 
-  test.each(CATALOG.flatMap(({ id }) => (markOf(id) === null ? [] : [[id]])))(
+  test.each(CATALOG.map(({ id }) => [id]))(
     "%s keeps at least 7 of 12 pixels in each direction at the smallest size the page draws",
     (id) => {
       const { height, width } = boxOf(markOf(id)?.viewBox ?? "", 12);

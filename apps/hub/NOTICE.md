@@ -1,6 +1,6 @@
 # Marks
 
-The hub page draws each agent, app and tool beside its name with that project's own mark, from `lib/marks.ts`. Each mark is a single path in one colour, so every one of them is changed from its source: recoloured to the text beside it, and cropped to where it is drawn. The marks stay the trademarks of their owners, and drawing one does not mean its owner endorses devbox.
+The hub page draws each agent, app and tool beside its name with that project's own mark, from `lib/marks.ts`. Each mark is a single path in one colour, so every one of them is changed from its source: recoloured to the text beside it, and cropped to where it is drawn. Devin's three colours and Antigravity's gradient are drawn in that one colour too. The marks stay the trademarks of their owners, and drawing one does not mean its owner endorses devbox.
 
 | Mark | Source | Licence |
 | --- | --- | --- |
@@ -8,6 +8,11 @@ The hub page draws each agent, app and tool beside its name with that project's 
 | herdr | [ogulcancelik/herdr](https://github.com/ogulcancelik/herdr) `assets/logo.svg` | Apache-2.0, in [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt) |
 | Orca | [stablyai/orca](https://github.com/stablyai/orca) `resources/logo.svg`, Copyright (c) 2026 Lovecast Inc. | MIT, below |
 | Rust | [rust-lang/rust-artwork](https://github.com/rust-lang/rust-artwork) `logo/rust-logo-single-path.svg`, by the Rust Foundation | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Codex, Devin, Antigravity CLI, Grok Build | [svgl](https://svgl.app) `library/codex_light.svg`, `devin.svg`, `antigravity.svg` and `grok-light.svg` | No open licence. Each is its owner's trademark: OpenAI, Cognition, Google and xAI |
+| Rex | The mark in the header of [superlogical.com/rex](https://www.superlogical.com/rex) | No open licence. Superlogical's trademark |
+| agent-browser, Board | Vercel's triangle, from [Vercel's brand assets](https://vercel.com/geist/brands) | No open licence. Vercel's trademark |
+
+The marks with no open licence are drawn only to name the product a machine runs.
 
 The Rust logo is also a trademark of the Rust Foundation, used here under its [trademark policy](https://rustfoundation.org/policy/rust-trademark-policy/) to name the Rust toolchain a machine installs.
 
