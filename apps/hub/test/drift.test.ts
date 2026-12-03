@@ -295,6 +295,25 @@ describe("removalSentence", () => {
     );
   });
 
+  test("does not name Node.js while a ticked app runs on it, and says why it stays", () => {
+    expect(
+      removalSentence(has, {
+        agents: ["claude", "codex"],
+        apps: ["board", "rex"],
+        tools: [],
+      })
+    ).toBe("Node.js stays, since Board runs on it.");
+    expect(
+      removalSentence(has, {
+        agents: ["claude"],
+        apps: ["agent-browser", "board"],
+        tools: [],
+      })
+    ).toBe(
+      "Apply removes Codex and Rex from edge-7. Their settings and data stay. Node.js stays, since agent-browser and Board run on it."
+    );
+  });
+
   test("a machine that does not say what it chose gets the rule", () => {
     expect(removalSentence(machine(null, null), NONE)).toBe(
       "Unticking something removes it from the machine."
