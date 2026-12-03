@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -26,6 +27,7 @@ import {
 import { Clipped } from "@/components/popover";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
+import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import {
   latencyBands,
@@ -458,6 +460,15 @@ export const Hub = () => {
     getHubState,
     getServerHubState
   );
+
+  useEffect(() => {
+    const offered = new AbortController();
+    void offerToAgents(offered.signal);
+
+    return () => {
+      offered.abort();
+    };
+  }, []);
 
   if (status === "signed-out") {
     return <LoginGate />;

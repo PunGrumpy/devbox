@@ -418,6 +418,12 @@ export const Api = () => {
             },
           ]}
         />
+        <p className="text-soft mt-4">
+          An agent built into the browser can read this page through WebMCP too:
+          the machines, their agents and runs, and the view, filter and tab you
+          have open. It can change those and open another page. It can&apos;t
+          update, pair, install or change a setting. Those stay with you.
+        </p>
       </div>
     </>
   );
