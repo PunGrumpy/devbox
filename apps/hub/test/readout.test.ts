@@ -90,7 +90,7 @@ describe("stateReadouts", () => {
 
     expect(readouts.at(-1)?.lines).toEqual([
       "Up 100%",
-      "No T3 Code 20 min",
+      "T3 Code not ready 20 min",
       "No sample 10 min",
     ]);
   });

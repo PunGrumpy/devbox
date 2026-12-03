@@ -10,6 +10,7 @@ import {
   groupByOs,
   linkSentence,
   snapshotSchema,
+  STATE_LABEL,
   span,
   lastSeen,
   t3Sentence,
@@ -216,6 +217,31 @@ describe("what the page says about a machine", () => {
     );
     expect(linkSentence({ ...link, status: "unreachable" }, now)).toBe(
       "Linked for agents but unreachable, 9d left."
+    );
+  });
+
+  test("a machine with T3 Code linked but unreachable says T3 Code is not ready, not that it has none", () => {
+    const linked = machine({
+      state: "online",
+      t3: {
+        environmentId: "id",
+        label: "edge-7",
+        latencyMs: null,
+        link: {
+          access: "full-access",
+          expiresAt: "2026-12-06T12:00:00Z",
+          status: "unreachable",
+          urls: [],
+        },
+        url: null,
+        version: null,
+      },
+    });
+
+    expect(STATE_LABEL[linked.state]).toBe("T3 Code not ready");
+    expect(t3Sentence(linked, now)).toBe("T3 Code is not answering");
+    expect(t3Sentence({ ...linked, t3: null }, now)).toBe(
+      "On the tailnet, with no T3 Code found"
     );
   });
 

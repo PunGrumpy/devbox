@@ -275,11 +275,12 @@ export const countStates = (machines: readonly Machine[]) => {
 
 /**
  * What the page calls each state. The middle one is not called online, since a machine where T3
- * Code is ready is online too: see `isOnline`.
+ * Code is ready is online too: see `isOnline`. Nor does it say the machine has no T3 Code, since
+ * one with T3 Code linked but not answering is in it too.
  */
 export const STATE_LABEL = {
   offline: "Offline",
-  online: "No T3 Code",
+  online: "T3 Code not ready",
   t3: "T3 Code ready",
 } satisfies Record<MachineState, string>;
 
@@ -304,7 +305,9 @@ export const t3Sentence = (machine: Machine, now: number) => {
   }
 
   if (state === "online") {
-    return "On the tailnet, with no T3 Code found";
+    return t3 === null
+      ? "On the tailnet, with no T3 Code found"
+      : "T3 Code is not answering";
   }
 
   const lastSeen = tailscale?.lastSeen ?? null;

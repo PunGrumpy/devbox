@@ -311,7 +311,7 @@ describe("linesOf", () => {
   });
 
   test("a machine with no spoke says only its state", () => {
-    expect(texts(lined(machine("mac-3")))).toEqual(["No T3 Code"]);
+    expect(texts(lined(machine("mac-3")))).toEqual(["T3 Code not ready"]);
   });
 
   test("says Setting up… while a machine sets itself up", () => {
@@ -340,31 +340,31 @@ describe("linesOf", () => {
     expect(texts(lines).slice(1, 3)).toEqual(["T3 Code ready", "0.9.2"]);
     expect(texts(lined(machine("edge-21", { spoke: "untrusted" })))).toEqual([
       "Does not trust this hub, so changes from here are off",
-      "No T3 Code",
+      "T3 Code not ready",
     ]);
   });
 
   test("warns of a reading only when Needs attention raises it, and then with its mark", () => {
-    expect(shown(0.5, 4, 70)).toEqual([null, "No T3 Code"]);
+    expect(shown(0.5, 4, 70)).toEqual([null, "T3 Code not ready"]);
     expect(shown(0.85, 4, 70)).toEqual([
       "warning",
       "Load is 85%, close to all of its cores",
-      "No T3 Code",
+      "T3 Code not ready",
     ]);
     expect(shown(0.5, 4, 86)).toEqual([
       "warning",
       "Disk is 86% full",
-      "No T3 Code",
+      "T3 Code not ready",
     ]);
     expect(shown(0.9, 15.5, 86)).toEqual([
       "urgent",
       "Memory is 97% used",
-      "No T3 Code",
+      "T3 Code not ready",
     ]);
     expect(shown(1.5, 4, 70)).toEqual([
       "urgent",
       "Load is 150%, more than its cores keep up with",
-      "No T3 Code",
+      "T3 Code not ready",
     ]);
   });
 

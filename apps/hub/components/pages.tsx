@@ -126,8 +126,14 @@ export const Uptime = ({ uptime }: { uptime: number | null }) =>
 
 const COUNTED = {
   offline: "offline",
-  online: "without T3 Code",
+  online: "T3 Code not ready",
   t3: "T3 Code ready",
+} satisfies Record<MachineState, string>;
+
+const NONE_IN = {
+  offline: "No machine is offline right now.",
+  online: "No machine is online with T3 Code not ready right now.",
+  t3: "No machine has T3 Code ready right now.",
 } satisfies Record<MachineState, string>;
 
 const STRONG = "text-ink font-normal tabular-nums";
@@ -310,11 +316,7 @@ export const MachineList = ({
       {...panel}
       empty={
         <>
-          <p>
-            {state === null
-              ? "No machines yet."
-              : `No machine is ${COUNTED[state]} right now.`}
-          </p>
+          <p>{state === null ? "No machines yet." : NONE_IN[state]}</p>
           {state === null ? null : (
             <a className={PILL} href={ALL_MACHINES}>
               See all machines
