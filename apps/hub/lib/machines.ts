@@ -441,6 +441,21 @@ export const fleetBuckets = (fleet: Fleet) => {
   });
 };
 
+/** Whether a chart's bars or counts hold any sample, so it has something to draw. */
+export const sampled = (values: readonly (BarState | number | null)[]) =>
+  values.some((value) => value !== null && value !== "unknown");
+
+/** What a chart says in place of its drawing before the hub has a sample of what it charts. */
+export const NO_HISTORY =
+  "No history yet. The hub's next check starts this chart.";
+
+/**
+ * What a latency chart says when it has no line: before the hub has a sample, that it has no
+ * history yet, since T3 Code may well answer now; after, that T3 Code gave no answer.
+ */
+export const noLatency = (hasSamples: boolean) =>
+  hasSamples ? "No answer from T3 Code in the last 24 hours." : NO_HISTORY;
+
 export const fleetOnline = (fleet: Fleet) =>
   fleetBuckets(fleet).map(({ known, up }) => (known === 0 ? null : up));
 

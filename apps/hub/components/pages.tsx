@@ -23,7 +23,13 @@ import type { Series } from "@/lib/chart";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { latencyBands } from "@/lib/latency";
 import type { Machine, MachineState } from "@/lib/machines";
-import { STATE_LABEL, STATES } from "@/lib/machines";
+import {
+  NO_HISTORY,
+  noLatency,
+  sampled,
+  STATE_LABEL,
+  STATES,
+} from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { subscribe } from "@/lib/store";
@@ -76,12 +82,22 @@ const bandsOf = (bands: ReturnType<typeof latencyBands>) =>
 const highest = (values: Series) =>
   Math.max(0, ...values.filter((value) => value !== null));
 
+/** What a chart's panel shows in place of the chart. */
+export const ChartNote = ({ children }: { children: string }) => (
+  <p className="text-nav text-muted grid h-42 place-items-center px-4 text-center">
+    {children}
+  </p>
+);
+
 export const LatencyPanel = ({
   bands,
+  hasSamples,
   label,
   readouts,
 }: {
   bands: ReturnType<typeof latencyBands>;
+  /** Whether the hub has any sample of the machines the chart covers. */
+  hasSamples: boolean;
   /** What a screen reader calls the chart, naming whose latency it is. */
   label: string;
   readouts: readonly Readout[];
@@ -95,9 +111,7 @@ export const LatencyPanel = ({
       title="Latency to T3 Code"
     >
       {max === 0 ? (
-        <p className="text-nav text-muted grid h-42 place-items-center">
-          No answer from T3 Code in the last 24 hours.
-        </p>
+        <ChartNote>{noLatency(hasSamples)}</ChartNote>
       ) : (
         <LineChart bands={lines} label={label} max={max} readouts={readouts} />
       )}
@@ -176,6 +190,14 @@ interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   uptime: number | null;
 }
 
+const onlineNote = (total: number, online: Series) => {
+  if (total === 0) {
+    return "The hub knows no machines.";
+  }
+
+  return sampled(online) ? null : NO_HISTORY;
+};
+
 /**
  * The fleet at a glance: what needs the person first, then the fleet in one line, every machine,
  * and how the fleet did over the last day.
@@ -194,6 +216,7 @@ export const Overview = ({
   ...panel
 }: OverviewProps) => {
   const total = panel.rows.length;
+  const note = onlineNote(total, online);
 
   return (
     <>
@@ -239,21 +262,20 @@ export const Overview = ({
       </h2>
       <div className="side:grid-cols-2 grid gap-4">
         <Panel aside={<Uptime uptime={uptime} />} title="Machines online">
-          {total === 0 ? (
-            <p className="text-nav text-muted grid h-42 place-items-center">
-              The hub knows no machines.
-            </p>
-          ) : (
+          {note === null ? (
             <StepChart
               label="Machines online over the last 24 hours"
               max={total}
               readouts={charts.online}
               values={online}
             />
+          ) : (
+            <ChartNote>{note}</ChartNote>
           )}
         </Panel>
         <LatencyPanel
           bands={bands}
+          hasSamples={sampled(online)}
           label="Latency to T3 Code across the fleet, p50, p95 and p99, over the last 24 hours"
           readouts={charts.latency}
         />

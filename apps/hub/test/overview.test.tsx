@@ -138,6 +138,14 @@ const fleet = [
 ];
 
 describe("the Overview", () => {
+  test("before the hub has a sample of any machine, both fleet charts say there is no history yet", () => {
+    const text = textOf(overview(fleet));
+
+    expect(text).toContain("uptimeNo history yet.");
+    expect(text).toContain("p50No history yet.");
+    expect(text).not.toContain("No answer from T3 Code");
+  });
+
   test("says calmly that nothing needs you when nothing does", () => {
     const text = textOf(overview([machine("edge-7")]));
 

@@ -27,7 +27,7 @@ import {
 } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
-import { LatencyPanel, Uptime } from "@/components/pages";
+import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
 import { SetupSection, useApply } from "@/components/setup";
 import { newestRun, whyNoRuns } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
@@ -35,7 +35,9 @@ import { missingCount } from "@/lib/drift";
 import type { latencyBands } from "@/lib/latency";
 import {
   linkSentence,
+  NO_HISTORY,
   osLabel,
+  sampled,
   t3Sentence,
   vitalsMeters,
 } from "@/lib/machines";
@@ -611,14 +613,19 @@ export const MachineView = ({
         />
         <div className="side:grid-cols-2 grid gap-4">
           <Panel aside={<Uptime uptime={uptime} />} title="State">
-            <StripChart
-              bars={bars}
-              label={`State of ${machine.name} over the last 24 hours`}
-              readouts={barReadouts}
-            />
+            {sampled(bars) ? (
+              <StripChart
+                bars={bars}
+                label={`State of ${machine.name} over the last 24 hours`}
+                readouts={barReadouts}
+              />
+            ) : (
+              <ChartNote>{NO_HISTORY}</ChartNote>
+            )}
           </Panel>
           <LatencyPanel
             bands={bands}
+            hasSamples={sampled(bars)}
             label={`Latency to T3 Code on ${machine.name}, p50, p95 and p99, over the last 24 hours`}
             readouts={latency.readouts}
           />

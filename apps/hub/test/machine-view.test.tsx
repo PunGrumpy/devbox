@@ -6,7 +6,13 @@ import { FleetActivity } from "@/components/activity";
 import { MachineTop, MachineView } from "@/components/machine-view";
 import { attention } from "@/lib/attention";
 import { latencyBands } from "@/lib/latency";
-import type { Cloudflare, Machine, Run, Snapshot } from "@/lib/machines";
+import type {
+  BarState,
+  Cloudflare,
+  Machine,
+  Run,
+  Snapshot,
+} from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import type { MachineTab } from "@/lib/route";
 import { setupReducer, setupStart } from "@/lib/setup";
@@ -83,13 +89,14 @@ const snapshot = (m: Machine) =>
 const view = (
   m: Machine,
   tab: MachineTab = "overview",
-  cloudflare: Cloudflare | null = null
+  cloudflare: Cloudflare | null = null,
+  bars: readonly BarState[] = []
 ) =>
   renderToStaticMarkup(
     <MachineView
       bands={latencyBands([], 60)}
       barReadouts={[]}
-      bars={[]}
+      bars={bars}
       cloudflare={cloudflare}
       day=""
       hubKey="hub-key-1"
@@ -459,6 +466,24 @@ describe("a machine's Overview", () => {
     expect(at("Latency, p50")).toBeLessThan(at("Latency to T3 Code"));
     expect(at("Latency to T3 Code")).toBeLessThan(at("Apps"));
     expect(text).toContain("T3 Code 0.9.4 answered in 40 ms");
+  });
+
+  test("before the hub has a sample, says so in both charts, which agree with T3 Code's answer below them", () => {
+    const text = textOf(view(machine()));
+
+    expect(text).toContain("StateNo history yet.");
+    expect(text).toContain("p50No history yet.");
+    expect(text).not.toContain("No answer from T3 Code");
+    expect(text).toContain("T3 Code 0.9.4 answered in 40 ms");
+  });
+
+  test("with samples and no answer in them, draws the state and says T3 Code gave no answer", () => {
+    const text = textOf(
+      view(machine({ state: "online", t3: null }), "overview", null, ["online"])
+    );
+
+    expect(text).not.toContain("No history yet");
+    expect(text).toContain("No answer from T3 Code in the last 24 hours.");
   });
 
   test("has no Needs attention when nothing needs you", () => {
