@@ -13,7 +13,7 @@ import { FleetActivity } from "@/components/activity";
 import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { HubLogo } from "@/components/icons";
-import { LoginGate } from "@/components/login";
+import { LoginGate, useSignInWay } from "@/components/login";
 import { MachineView } from "@/components/machine-view";
 import type { Day } from "@/components/machines";
 import { Menu } from "@/components/menu";
@@ -280,6 +280,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   );
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
+  const asked = useSignInWay();
   const fleet = useMemo(() => fleetOf(snapshot), [snapshot]);
   const { machines } = snapshot;
   const items = attention(snapshot, now);
@@ -295,6 +296,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   const nav = {
     status: statusText(snapshot, status, now),
+    signedInAs: asked?.way.user?.login ?? null,
     machines,
     onRefresh,
     onSignOut,

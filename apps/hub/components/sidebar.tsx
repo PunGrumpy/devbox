@@ -167,6 +167,8 @@ export interface FootProps {
   failing: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
+  /** The GitHub login the page is signed in as, or null with the hub token. */
+  signedInAs: string | null;
   status: string;
 }
 
@@ -183,6 +185,7 @@ export const Sidebar = ({
   onRefresh,
   onSignOut,
   shortcut,
+  signedInAs,
   status,
   ...nav
 }: SidebarProps) => (
@@ -212,7 +215,7 @@ export const Sidebar = ({
         onClick={onSignOut}
         type="button"
       >
-        Sign out
+        {signedInAs === null ? "Sign out" : `Sign out ${signedInAs}`}
       </button>
     </div>
   </aside>

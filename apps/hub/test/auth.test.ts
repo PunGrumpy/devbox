@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { describeLoginReply, requestLogin, requestLogout } from "@/lib/auth";
+import {
+  describeGitHubError,
+  describeLoginReply,
+  requestGitHubSignIn,
+  requestLogin,
+  requestLogout,
+  requestSignInWay,
+} from "@/lib/auth";
 import type { FetchLike } from "@/lib/auth";
 import { createHubStore } from "@/lib/store";
 
@@ -159,6 +166,83 @@ describe("requestLogout", () => {
     expect(call?.url).toBe("/api/logout");
     expect(call?.init?.method).toBe("POST");
     expect(call?.init?.cache).toBe("no-store");
+  });
+});
+
+describe("requestSignInWay", () => {
+  test("reads whether the hub signs in with GitHub, and as whom", async () => {
+    const way = {
+      github: true,
+      user: {
+        id: "4242",
+        image: null,
+        login: "made-up-user",
+        name: "Made Up",
+      },
+    };
+
+    expect(await requestSignInWay(() => Response.json(way))).toEqual(way);
+  });
+
+  test("is null when the hub does not say", async () => {
+    expect(await requestSignInWay(failingFetch)).toBeNull();
+    expect(
+      await requestSignInWay(() => new Response(null, { status: 405 }))
+    ).toBeNull();
+  });
+});
+
+describe("requestGitHubSignIn", () => {
+  test("asks the hub for GitHub's sign-in address and comes back to /", async () => {
+    const seen: { readonly init?: RequestInit; readonly url: string }[] = [];
+
+    const started = await requestGitHubSignIn((url, init) => {
+      seen.push({ init, url });
+
+      return Response.json({
+        redirect: true,
+        url: "https://github.com/login/oauth/authorize?client_id=made-up",
+      });
+    });
+
+    expect(started).toEqual({
+      ok: true,
+      url: "https://github.com/login/oauth/authorize?client_id=made-up",
+    });
+    expect(seen[0]?.url).toBe("/api/auth/sign-in/social");
+    expect(seen[0]?.init?.method).toBe("POST");
+    expect(seen[0]?.init?.body).toBe(
+      JSON.stringify({ callbackURL: "/", provider: "github" })
+    );
+  });
+
+  test("says so when the hub gives no address", async () => {
+    const refused = await requestGitHubSignIn(
+      () => new Response(null, { status: 401 })
+    );
+
+    const unanswered = await requestGitHubSignIn(failingFetch);
+
+    expect(refused).toEqual({
+      message: "The hub could not start a GitHub sign-in.",
+      ok: false,
+    });
+    expect(unanswered).toEqual({
+      message: "The hub is not answering.",
+      ok: false,
+    });
+  });
+});
+
+describe("describeGitHubError", () => {
+  test("names an account the hub does not let in", () => {
+    expect(describeGitHubError("not_allowed")).toBe(
+      "That GitHub account may not use this hub."
+    );
+    expect(describeGitHubError("access_denied")).toBe(
+      "GitHub did not sign you in. Try again."
+    );
+    expect(describeGitHubError(null)).toBeNull();
   });
 });
 
