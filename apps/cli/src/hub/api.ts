@@ -20,7 +20,7 @@ import {
   json,
   LOGGED_OUT,
   loggedIn,
-  login,
+  loginRoute,
   logout,
   refuse,
 } from "./login.ts";
@@ -285,9 +285,7 @@ const routeOf = (request: HubRequest, hub: EdgeHub) => {
   }
 
   if (pathname === "/api/login") {
-    return request.method === "POST"
-      ? login(request, token, hub.now)
-      : onlyPost;
+    return loginRoute(request, token, hub.now);
   }
 
   if (pathname === "/api/enroll/take") {

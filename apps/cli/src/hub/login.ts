@@ -2,6 +2,15 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import { Option, Schema } from "effect";
 
+/** An allowlisted GitHub account the page is signed in as. */
+export interface GitHubUser {
+  /** The numeric GitHub user id. */
+  readonly id: string;
+  readonly login: string;
+  readonly name: string;
+  readonly image: string | null;
+}
+
 /** A request as the hub reads it, with header names in lower case. */
 export interface HubRequest {
   readonly method: string;
@@ -9,6 +18,11 @@ export interface HubRequest {
   readonly headers: Readonly<Record<string, string | undefined>>;
   /** The body, empty when the hub did not read it, or null when it was longer than the hub reads. */
   readonly body: string | null;
+  /**
+   * Present only while GitHub sign-in is on: the allowlisted user the request's session names, or
+   * null. The hub sets it after it reads the session, never from a header.
+   */
+  readonly github?: { readonly user: GitHubUser | null };
 }
 
 export interface Reply {
@@ -92,12 +106,19 @@ const BEARER = /^Bearer (?<token>\S+)$/u;
 export const bearerOf = (request: HubRequest) =>
   BEARER.exec(request.headers.authorization ?? "")?.groups?.token;
 
-/** Whether the request carries the hub token as a bearer, or a session cookie the hub made. */
+/**
+ * Whether the request carries the hub token as a bearer, or a session the hub made: a GitHub one
+ * while GitHub sign-in is on, and one for the hub token otherwise.
+ */
 export const loggedIn = (request: HubRequest, token: string, now: number) => {
   const sent = bearerOf(request);
 
   if (sent !== undefined && hashedConstantTimeEqual(sent, token)) {
     return true;
+  }
+
+  if (request.github !== undefined) {
+    return request.github.user !== null;
   }
 
   return sessions(request.headers.cookie).some((value) =>
@@ -156,8 +177,25 @@ const cookie = (request: HubRequest, value: string, maxAge: number) =>
 
 const Login = Schema.fromJsonString(Schema.Struct({ token: Schema.String }));
 
-/** `POST /api/login`: a session cookie for the hub token, which the hub does not keep. */
+/** `GET /api/login`: how the page signs in, and the GitHub user it is signed in as. */
+export const signInWay = (request: HubRequest) => {
+  const user = request.github?.user ?? null;
+
+  return json(200, {
+    github: request.github !== undefined,
+    user: user === null ? null : { ...user },
+  });
+};
+
+/**
+ * `POST /api/login`: a session cookie for the hub token, which the hub does not keep. While GitHub
+ * sign-in is on, the page signs in only with GitHub.
+ */
 export const login = (request: HubRequest, token: string, now: number) => {
+  if (request.github !== undefined) {
+    return refuse(409, "This hub signs in with GitHub.");
+  }
+
   if (request.body === null) {
     return refuse(413, "A login is not that long.", { connection: "close" });
   }
@@ -200,3 +238,14 @@ export const logout = (request: HubRequest) =>
     },
     body: "",
   }) satisfies Reply;
+
+/** `/api/login`, which takes GET and POST. */
+export const loginRoute = (request: HubRequest, token: string, now: number) => {
+  if (request.method === "GET") {
+    return signInWay(request);
+  }
+
+  return request.method === "POST"
+    ? login(request, token, now)
+    : refuse(405, "Use GET or POST.", { allow: "GET, POST" });
+};

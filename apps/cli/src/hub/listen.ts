@@ -49,6 +49,25 @@ export const header = (req: http.IncomingMessage, name: string) => {
   return Array.isArray(value) ? value[0] : value;
 };
 
+/** Writes a web response, each of its cookies in a `set-cookie` of its own. */
+export const sendResponse = async (
+  res: http.ServerResponse,
+  response: Response
+) => {
+  const headers: http.OutgoingHttpHeaders = Object.fromEntries(
+    response.headers
+  );
+
+  const cookies = response.headers.getSetCookie();
+
+  if (cookies.length > 0) {
+    headers["set-cookie"] = cookies;
+  }
+
+  res.writeHead(response.status, headers);
+  res.end(new Uint8Array(await response.arrayBuffer()));
+};
+
 /** The body as text, or null once it grows past `limit` bytes, which are all that is ever read. */
 export const readBody = async (req: http.IncomingMessage, limit: number) => {
   if (Number(header(req, "content-length") ?? 0) > limit) {
