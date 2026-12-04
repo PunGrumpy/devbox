@@ -117,6 +117,18 @@ describe("devbox up --tools", () => {
     expect(recordedUp(m).some((arg) => arg.startsWith("--tools"))).toBe(false);
   });
 
+  test("a list can choose Deno and kubectl", async () => {
+    const m = withMise({ binaries: new Set(["npm", "gh"]) });
+    const r = await up(m, ["--tools", "deno,kubectl"]);
+    expect(r.code).toBe(0);
+    expect([...m.mise].toSorted()).toEqual([
+      "deno@latest",
+      "kubectl@latest",
+      "starship@latest",
+    ]);
+    expect(savedTools(m)).toEqual(["deno", "kubectl"]);
+  });
+
   test("none still installs starship, which the shell's prompt needs", async () => {
     const m = withMise({ binaries: new Set(["npm", "gh"]) });
     const r = await up(m, ["--tools", "none"]);
@@ -354,6 +366,12 @@ describe("devbox up --tools", () => {
           { title: "uv", selected: false },
           { title: "Go", selected: true },
           { title: "Rust", selected: true },
+          { title: "Deno", selected: false },
+          { title: "pnpm", selected: false },
+          { title: "Java", selected: false },
+          { title: "Zig", selected: false },
+          { title: "Terraform", selected: false },
+          { title: "kubectl", selected: false },
         ],
       },
     ]);
@@ -378,10 +396,10 @@ describe("devbox up --tools", () => {
 
   test("an unknown tool is refused before anything runs", async () => {
     const m = withMise();
-    const r = await up(m, ["--tools", "node,java"]);
+    const r = await up(m, ["--tools", "node,unknown"]);
     expect(r.code).not.toBe(0);
     expect(r.err).toContain(
-      `Invalid value for flag --tools: "node,java". Expected pick, none, or a comma list of ${TOOL_LIST}. devbox has no tool "java".`
+      `Invalid value for flag --tools: "node,unknown". Expected pick, none, or a comma list of ${TOOL_LIST}. devbox has no tool "unknown".`
     );
     expect(m.calls).toEqual([]);
   });

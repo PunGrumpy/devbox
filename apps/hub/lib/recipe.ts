@@ -52,6 +52,12 @@ export const TOOLS = [
   { id: "uv", name: "uv", why: "Python packages and projects, fast." },
   { id: "go", name: "Go", why: "The Go toolchain." },
   { id: "rust", name: "Rust", why: "rustc and cargo." },
+  { id: "deno", name: "Deno", why: "A JavaScript and TypeScript runtime." },
+  { id: "pnpm", name: "pnpm", why: "Node packages, from one shared store." },
+  { id: "java", name: "Java", why: "The latest OpenJDK." },
+  { id: "zig", name: "Zig", why: "The Zig compiler and build system." },
+  { id: "terraform", name: "Terraform", why: "Infrastructure as code." },
+  { id: "kubectl", name: "kubectl", why: "The Kubernetes command line." },
 ] as const;
 
 export type ToolId = (typeof TOOLS)[number]["id"];

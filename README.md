@@ -39,7 +39,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a comma-separated list of `rex`, `herdr`, `orca`, `agent-browser`, `board`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. On a machine that already runs T3 Code or devbox's units in one scope, `auto` keeps that scope. A user unit without `--public-url` is T3's own `t3code.service`. |
 | `--agents` | ask once | The agent CLIs to install: `pick`, `none`, or a list like `claude,codex`. Saved in `<data>`, so later runs ask nothing. |
-| `--tools` | `go,rust` | [Languages and tools](#tools) mise installs: `pick`, `none`, or a comma-separated list of `node`, `python`, `uv`, `go`, `rust`. Saved in `<data>`, so later runs ask nothing. |
+| `--tools` | `go,rust` | [Languages and tools](#tools) mise installs: `pick`, `none`, or a comma-separated list of `node`, `python`, `uv`, `go`, `rust`, `deno`, `pnpm`, `java`, `zig`, `terraform`, `kubectl`. Saved in `<data>`, so later runs ask nothing. |
 | `--no-setup` | setup runs | Skips the slow setup that runs after T3 starts. |
 
 What it does:
@@ -132,13 +132,19 @@ devbox up --tools pick             # ask, with the saved list ticked
 devbox up --tools none             # no language, only Starship
 ```
 
-| Tool    | `--tools` id | What mise installs |
-| ------- | ------------ | ------------------ |
-| Node.js | `node`       | `node@lts`         |
-| Python  | `python`     | `python@latest`    |
-| uv      | `uv`         | `uv@latest`        |
-| Go      | `go`         | `go@latest`        |
-| Rust    | `rust`       | `rust@latest`      |
+| Tool      | `--tools` id | What mise installs |
+| --------- | ------------ | ------------------ |
+| Node.js   | `node`       | `node@lts`         |
+| Python    | `python`     | `python@latest`    |
+| uv        | `uv`         | `uv@latest`        |
+| Go        | `go`         | `go@latest`        |
+| Rust      | `rust`       | `rust@latest`      |
+| Deno      | `deno`       | `deno@latest`      |
+| pnpm      | `pnpm`       | `pnpm@latest`      |
+| Java      | `java`       | `java@latest`      |
+| Zig       | `zig`        | `zig@latest`       |
+| Terraform | `terraform`  | `terraform@latest` |
+| kubectl   | `kubectl`    | `kubectl@latest`   |
 
 The setup that runs after T3 starts installs the chosen tools with `mise use --global`, beside Starship, which the shell's prompt needs, and `gh` when the machine has none. It asks only with `--tools pick`. With nothing saved and no flag it installs Go and Rust and saves nothing, which is what every machine got before `--tools`. A tool counts as installed when mise's global config names it and mise holds a version of it under `<data>/.local/share/mise/installs`, so one that only a project's `.mise.toml` installed does not count. When a chosen tool is not, and T3 keeps running, `devbox up` installs it then rather than at T3's next start, unless `--no-setup` is set, or another process is still [setting the machine up](#when-a-machine-does-not-have-what-it-chose) and installs it. A mise that fails prints a warning, and the next run tries again. The next `devbox up` removes a dropped tool with `mise unuse --global <tool>`, which also deletes the version no other mise config uses. Node.js stays while devbox's own npm is mise's, or while Board or agent-browser is chosen, and `up` says so. With `--no-setup` no tool is removed.
 
