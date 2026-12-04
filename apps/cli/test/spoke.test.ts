@@ -238,7 +238,7 @@ describe("devbox spoke", () => {
     expect(spoke.err()).not.toContain(KEY);
   });
 
-  test("a request a trusted hub signed runs devbox up again with the recorded flags", async () => {
+  test("a request a trusted hub signed runs devbox update, which reruns devbox up with the recorded flags", async () => {
     const { m, base } = env();
     const response = await post(base);
     expect(response.status).toBe(202);
@@ -257,7 +257,7 @@ describe("devbox spoke", () => {
     }
 
     expect(run).toBe(reportedRun);
-    expect(updates(m)).toEqual([["<detached>", ...SELF, "up", ...SET_UP]]);
+    expect(updates(m)).toEqual([["<detached>", ...SELF, "update"]]);
   });
 
   test("a second request while that update runs starts nothing", async () => {

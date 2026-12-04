@@ -25,12 +25,14 @@ const KEY = publicKeyOf(hubKey);
 
 interface Checkout {
   tree: string | null;
+  upstream: string | null;
+  ran: string[][];
 }
 
 const onCode = (overrides: Partial<FakeMachine> = {}) => {
   const m = makeMachine(overrides);
   const checkout = path.join(m.base, "devbox");
-  const code: Checkout = { tree: OLD };
+  const code: Checkout = { tree: OLD, upstream: null, ran: [] };
   mkdirSync(path.join(checkout, "apps", "hub", "out"), { recursive: true });
   m.host = {
     ...m.host,
@@ -47,10 +49,22 @@ const onCode = (overrides: Partial<FakeMachine> = {}) => {
         : ok(`${code.tree}\n`);
     }
 
+    if (argv[0] === "git" && argv[3] === "pull") {
+      code.tree = code.upstream ?? code.tree;
+
+      return ok();
+    }
+
     if (
       argv[0] === "/opt/bun" &&
       (argv[1] === "install" || argv[1] === "run")
     ) {
+      return ok();
+    }
+
+    if (argv[0] === "/opt/bun" && argv[2] === "up") {
+      code.ran.push(argv.slice(2));
+
       return ok();
     }
 
@@ -311,11 +325,10 @@ const spokeOn = async (m: FakeMachine) => {
 };
 
 describe("an update the hub asks for, on new devbox code", () => {
-  test("the run restarts the spoke that started it into a unit that keeps KillMode=process, which spares the run, and the next spoke reports how it ended", async () => {
+  test("the run pulls new code, its devbox up restarts the spoke that started it into a unit that keeps KillMode=process, which spares the run, and the next spoke reports how it ended", async () => {
     const { m, code } = onCode({ userBus: true });
     await up(m, "--spoke", `--trust=${KEY}`, "--no-setup");
 
-    code.tree = NEW;
     const old = await spokeOn(m);
     let run: FakeMachine["detached"][number] | undefined;
 
@@ -330,12 +343,23 @@ describe("an update the hub asks for, on new devbox code", () => {
       throw new Error("the spoke started no run");
     }
 
-    m.cgroups.set("user:devbox-spoke.service", [run.pid]);
     const args = run.argv.slice(m.host.self.length);
+    expect(args).toEqual(["update"]);
+    m.cgroups.set("user:devbox-spoke.service", [run.pid]);
 
-    const ran = await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, args, {
-      machine: m,
-    });
+    code.upstream = NEW;
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const updated = await devbox(env, args, { machine: m });
+    expect(updated.code).toBe(0);
+    expect(updated.err).toContain(`devbox: updated from ${OLD} to ${NEW}`);
+
+    const [upArgs] = code.ran;
+
+    if (upArgs === undefined) {
+      throw new Error("devbox update ran no devbox up");
+    }
+
+    const ran = await devbox(env, upArgs, { machine: m });
 
     expect(ran.code).toBe(0);
     expect(ran.err).toContain(
@@ -346,7 +370,7 @@ describe("an update the hub asks for, on new devbox code", () => {
     ).toContain("KillMode=process");
     expect(m.processes.map((p) => p.pid)).toContain(run.pid);
 
-    endRun(m, ran.code, ran.err);
+    endRun(m, 0, `${updated.err}${ran.err}`);
     const fresh = await spokeOn(m);
 
     try {
