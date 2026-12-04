@@ -12,6 +12,8 @@ import { answerRequest, heard, MAX_BODY_BYTES } from "./api.ts";
 import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
 import type { Kv } from "./enroll.ts";
+import { gateOf, githubSignInOf } from "./github.ts";
+import type { Gate } from "./github.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { hookOf, notify } from "./notify.ts";
 import { Calls, signerOf } from "./relay.ts";
@@ -27,7 +29,24 @@ interface Env {
   readonly DEVBOX_HUB_NOTIFY?: string;
   readonly DEVBOX_HUB_NOTIFY_SECRET?: string;
   readonly DEVBOX_HUB_NOTIFY_REX?: string;
+  readonly HUB_GITHUB_USERS?: string;
+  readonly GITHUB_CLIENT_ID?: string;
+  readonly GITHUB_CLIENT_SECRET?: string;
+  readonly HUB_URL?: string;
 }
+
+const gateFor = (env: Env) => {
+  const signIn = githubSignInOf(env);
+
+  if (Result.isFailure(signIn)) {
+    console.warn(signIn.failure);
+  }
+
+  return gateOf(
+    Result.getOrElse(signIn, () => Option.none()),
+    env.HUB_TOKEN ?? null
+  );
+};
 
 declare global {
   var WebSocketPair: typeof WorkerSocketPair;
@@ -70,6 +89,7 @@ const read = async (request: WorkerRequest) => {
       origin: header("origin"),
       host: header("host"),
       upgrade: header("upgrade"),
+      "content-type": header("content-type"),
     },
     body: await bodyOf(request),
   } satisfies HubRequest;
@@ -142,10 +162,12 @@ export class Hub {
   readonly #kv: Kv;
   readonly #calls = new Calls();
   readonly #edge: Edge;
+  readonly #gate: Gate;
 
   constructor(state: DurableObjectState, env: Env) {
     this.#state = state;
     this.#env = env;
+    this.#gate = gateFor(env);
     this.#kv = kvOf(state);
     this.#edge = {
       token: env.HUB_TOKEN ?? null,
@@ -178,10 +200,14 @@ export class Hub {
   }
 
   async fetch(request: WorkerRequest) {
+    const gated = await this.#gate(await read(request));
+
+    if (gated instanceof Response) {
+      return gated;
+    }
+
     const answered = await Effect.runPromise(
-      answerRequest(await read(request), this.#edge).pipe(
-        Effect.provide(Http.layer)
-      )
+      answerRequest(gated, this.#edge).pipe(Effect.provide(Http.layer))
     );
 
     return "accept" in answered

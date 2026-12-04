@@ -18,6 +18,7 @@ export const Menu = ({
   onJump,
   onRefresh,
   onSignOut,
+  signedInAs,
   status,
   ...nav
 }: MenuProps) => {
@@ -93,7 +94,7 @@ export const Menu = ({
                   }}
                   type="button"
                 >
-                  Sign out
+                  {signedInAs === null ? "Sign out" : `Sign out ${signedInAs}`}
                 </button>
               </div>
             </MenuSearch>

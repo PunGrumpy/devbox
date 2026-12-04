@@ -36,14 +36,16 @@ import {
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareLogin } from "./cloudflare-auth.ts";
 import { cloudflareCommand } from "./cloudflare-command.ts";
+import { gateOf, githubSignInOf, SIGN_IN_PATH } from "./github.ts";
+import type { GitHubSignIn } from "./github.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
-import { header, listen, readBody } from "./listen.ts";
+import { header, listen, readBody, sendResponse } from "./listen.ts";
 import {
   crossSite,
   LOGGED_OUT,
   loggedIn,
-  login,
+  loginRoute,
   logout,
   MAX_LOGIN_BYTES,
   refuse,
@@ -141,6 +143,7 @@ const LOGIN_PATH = "/api/login";
 
 const MAX_BODY_BYTES_READ: ReadonlyMap<string, number> = new Map([
   [`POST ${LOGIN_PATH}`, MAX_LOGIN_BYTES],
+  [`POST ${SIGN_IN_PATH}`, MAX_LOGIN_BYTES],
   [`PUT ${CLOUDFLARE_PATH}`, MAX_CLOUDFLARE_BYTES],
 ]);
 
@@ -228,7 +231,7 @@ const replyOrAsk = (
   }
 
   if (pathname === LOGIN_PATH) {
-    return method === "POST" ? login(request, hub.token, hub.now) : onlyPost;
+    return loginRoute(request, hub.token, hub.now);
   }
 
   const wanted = machineAction(pathname, method);
@@ -364,6 +367,25 @@ const webhook = Effect.gen(function* () {
   return Option.none<Hook>();
 }).pipe(Effect.orDie);
 
+const githubSignIn = Effect.gen(function* () {
+  const out = yield* Output;
+
+  const signIn = githubSignInOf({
+    HUB_GITHUB_USERS: yield* setting("HUB_GITHUB_USERS"),
+    GITHUB_CLIENT_ID: yield* setting("GITHUB_CLIENT_ID"),
+    GITHUB_CLIENT_SECRET: yield* setting("GITHUB_CLIENT_SECRET"),
+    HUB_URL: yield* setting("HUB_URL"),
+  });
+
+  if (Result.isSuccess(signIn)) {
+    return signIn.success;
+  }
+
+  yield* out.warn(signIn.failure);
+
+  return Option.none<GitHubSignIn>();
+}).pipe(Effect.orDie);
+
 export const hub = Command.make(
   "hub",
   {
@@ -395,6 +417,7 @@ export const hub = Command.make(
       const context = yield* Effect.context<Http | HubStore>();
       const tunnels = yield* Semaphore.make(1);
       const hook = yield* webhook;
+      const gate = gateOf(yield* githubSignIn, secrets.token);
 
       const resumed = Option.flatMap(yield* store.get("hub"), (text) =>
         restore(text, Date.now(), HISTORY_LIMIT)
@@ -500,19 +523,29 @@ export const hub = Command.make(
             { concurrency: "unbounded" }
           );
 
+          const gated = yield* Effect.promise(
+            async () =>
+              await gate({
+                method,
+                url,
+                headers: {
+                  authorization: header(req, "authorization"),
+                  cookie: header(req, "cookie"),
+                  origin: header(req, "origin"),
+                  host: header(req, "host"),
+                  "x-forwarded-host": header(req, "x-forwarded-host"),
+                  "content-type": header(req, "content-type"),
+                },
+                body: text,
+              })
+          );
+
+          if (gated instanceof Response) {
+            return gated;
+          }
+
           const routed = route(
-            {
-              method,
-              url,
-              headers: {
-                authorization: header(req, "authorization"),
-                cookie: header(req, "cookie"),
-                origin: header(req, "origin"),
-                host: header(req, "host"),
-                "x-forwarded-host": header(req, "x-forwarded-host"),
-              },
-              body: text,
-            },
+            gated,
             { snapshot, token: secrets.token, now: Date.now() },
             asset
           );
@@ -532,11 +565,13 @@ export const hub = Command.make(
 
         Effect.runCallbackWith(context)(replied, {
           onExit: (exit) => {
-            respond(
-              Exit.isSuccess(exit)
-                ? exit.value
-                : { status: 500, headers: TEXT, body: "the hub failed\n" }
-            );
+            if (Exit.isFailure(exit)) {
+              respond({ status: 500, headers: TEXT, body: "the hub failed\n" });
+            } else if (exit.value instanceof Response) {
+              void sendResponse(res, exit.value);
+            } else {
+              respond(exit.value);
+            }
           },
         });
       });

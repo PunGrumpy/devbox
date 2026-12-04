@@ -179,8 +179,16 @@ describe("logging in", () => {
     expect(r.headers.connection).toBe("close");
   });
 
-  test("the login path takes only POST", () => {
-    expect(reply(request("GET", "/api/login")).status).toBe(405);
+  test("the login path takes POST, and GET to say the page signs in with the token", () => {
+    expect(reply(request("PUT", "/api/login")).status).toBe(405);
+    const way = reply(request("GET", "/api/login"));
+    expect(way.status).toBe(200);
+    expect(
+      readJson(
+        Schema.Struct({ github: Schema.Boolean, user: Schema.Null }),
+        String(way.body)
+      )
+    ).toEqual({ github: false, user: null });
   });
 });
 
