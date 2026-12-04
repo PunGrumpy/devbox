@@ -731,6 +731,90 @@ describe("devbox hub with spokes", () => {
     ).toBe(401);
   });
 
+  test("a Board read: GET only, signed with nothing else, and what the board shows comes back", async () => {
+    const read = {
+      v: 1,
+      board: "read",
+      threads: [
+        {
+          channel: "dev",
+          id: "3",
+          text: "tests pass on main",
+          by: "pun/codex",
+          at: "2026-12-05T09:00:00.000Z",
+          replies: 0,
+          last: null,
+        },
+      ],
+      tasks: [
+        {
+          channel: "work",
+          id: "12",
+          text: "fix the flaky test",
+          state: "claimed",
+          claimedBy: "pun/claude",
+        },
+      ],
+    };
+
+    const before = m.posts.length;
+    m.answerPost = () => JSON.stringify(read);
+
+    const response = await fetch(`${base}/api/machines/edge-8/board`, {
+      headers: owner,
+    });
+
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(read);
+
+    const signed = readJson(
+      Schema.Record(Schema.String, Schema.String),
+      m.posts[before]?.body ?? "{}"
+    );
+
+    expect(Object.keys(signed).toSorted()).toEqual(["at", "do", "nonce"]);
+    expect(signed.do).toBe("board");
+    expect(
+      await statusOf(
+        fetch(`${base}/api/machines/edge-8/board`, {
+          method: "POST",
+          headers: owner,
+        })
+      )
+    ).toBe(405);
+    expect(await statusOf(fetch(`${base}/api/machines/edge-8/board`))).toBe(
+      401
+    );
+  });
+
+  test("a Board read the hub cannot read is its 502, and one from an older spoke a 409", async () => {
+    m.answerPost = () => JSON.stringify({ v: 2, board: "read", rows: [] });
+
+    const unknown = await fetch(`${base}/api/machines/edge-8/board`, {
+      headers: owner,
+    });
+
+    m.answerPost = () => ({
+      status: 400,
+      body: JSON.stringify({ error: "this spoke does not do that" }),
+    });
+
+    const older = await fetch(`${base}/api/machines/edge-8/board`, {
+      headers: owner,
+    });
+
+    m.answerPost = constUndefined;
+    expect(unknown.status).toBe(502);
+    expect(await unknown.json()).toEqual({
+      error: "edge-8 gave no Board this hub can read.",
+    });
+    expect(older.status).toBe(409);
+    expect(await older.json()).toEqual({
+      error: "edge-8 runs an older devbox. Update it, then try again.",
+    });
+  });
+
   test("machine paths take only POST, and every other path stays GET only", async () => {
     expect(await statusOf(fetch(`${base}/api/machines/edge-8/update`))).toBe(
       401

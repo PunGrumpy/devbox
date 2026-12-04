@@ -5,6 +5,7 @@ import { APP_IDS } from "../machine/app-list.ts";
 import { okBody } from "../machine/http.ts";
 import type { Answer } from "../machine/http.ts";
 import { TOOL_IDS } from "../machine/tool-list.ts";
+import { BoardRead } from "../spoke/board-read.ts";
 import { logReadOf, RUN_ID, targetOf } from "../spoke/fields.ts";
 import { ALREADY_RUNNING, NOT_RECORDED, PAIR_MS } from "../spoke/signed.ts";
 import type { Do, Fields } from "../spoke/signed.ts";
@@ -29,10 +30,11 @@ const PATHS: MethodsByPath = {
   apply: { POST: "apply" },
   install: { POST: "install" },
   log: { GET: "log" },
+  board: { GET: "board" },
 };
 
 const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board)$/u;
 
 const decoded = Option.liftThrowable(decodeURIComponent);
 
@@ -260,7 +262,7 @@ export const fieldsFor = (
 /** An action a spoke answers by itself, with no Cloudflare step around it. */
 export type SpokeAction = Extract<
   Action,
-  "update" | "pair" | "apply" | "install" | "log"
+  "update" | "pair" | "apply" | "install" | "log" | "board"
 >;
 
 interface SpokeRule {
@@ -335,6 +337,15 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
         json(200, chunk)
       ),
     failed: (name) => `${name} gave no log for that run.`,
+  },
+  board: {
+    timeoutMs: 8000,
+    took: (body) =>
+      Option.map(
+        Schema.decodeUnknownOption(Schema.fromJsonString(BoardRead))(body),
+        (read) => json(200, read)
+      ),
+    failed: (name) => `${name} gave no Board this hub can read.`,
   },
 };
 
