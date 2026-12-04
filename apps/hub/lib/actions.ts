@@ -49,6 +49,7 @@ export interface ActionReply {
   readonly accounts?: readonly Named[] | null;
   readonly error?: string | null;
   readonly kind?: Cloudflare["kind"] | null;
+  readonly run?: string;
   readonly step?: string | null;
   readonly url?: string | null;
   readonly zone?: string | null;
@@ -59,6 +60,7 @@ export interface ActionOutcome {
   readonly choices?: Choices;
   readonly message: string;
   readonly ok: boolean;
+  readonly run: string | null;
   readonly signedOut: boolean;
   readonly url: string | null;
 }
@@ -71,6 +73,7 @@ export type MachineActionState =
       readonly message: string;
       readonly ok: boolean;
       readonly phase: "done";
+      readonly run: string | null;
       readonly url: string | null;
     };
 
@@ -80,6 +83,7 @@ const replyBodySchema = z.object({
   accounts: z.array(namedSchema).optional(),
   error: z.string().optional(),
   kind: z.enum(["token", "oauth"]).optional(),
+  run: z.string().optional(),
   step: z.string().optional(),
   url: z.string().optional(),
   zone: z.string().optional(),
@@ -148,6 +152,7 @@ const ok: (message: string, url?: string | null) => ActionOutcome = (
   message,
   url,
   ok: true,
+  run: null,
   signedOut: false,
 });
 
@@ -158,6 +163,7 @@ const fail: (message: string, signedOut?: boolean) => ActionOutcome = (
   message,
   signedOut,
   ok: false,
+  run: null,
   url: null,
 });
 
@@ -230,8 +236,12 @@ export const eligibleActions = (
   return list;
 };
 
-const updateAccepted: ReplyHandler = (name) =>
-  ok(`Asked ${name} to update. Its version changes here within a few minutes.`);
+const updateAccepted: ReplyHandler = (name, reply) => ({
+  ...ok(
+    `Asked ${name} to update. Its version changes here within a few minutes.`
+  ),
+  run: reply.run ?? null,
+});
 
 const sentenceOf = (text: string | null | undefined, fallback: string) => {
   const trimmed = text?.trim() ?? "";
@@ -273,10 +283,12 @@ const OLD_HUB = fail(
   "This hub cannot do that from the page. Update devbox on the hub machine."
 );
 
-const applyAccepted: ReplyHandler = (name) =>
-  ok(
+const applyAccepted: ReplyHandler = (name, reply) => ({
+  ...ok(
     `${name} is setting itself up. The boxes here follow within about a minute.`
-  );
+  ),
+  run: reply.run ?? null,
+});
 
 export const HUB_ACTIONS = {
   apply: {

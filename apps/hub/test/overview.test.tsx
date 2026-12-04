@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { ActionNotice, ActionResult } from "@/components/actions";
 import { RetryView, UpdateView } from "@/components/attention";
 import { Overview } from "@/components/pages";
 import type { MachineActionState } from "@/lib/actions";
@@ -315,6 +316,28 @@ const updateView = (state: MachineActionState | null) =>
   textOf(updateHtml(state));
 
 describe("Update in Needs attention", () => {
+  const updateDone = {
+    action: "update",
+    message: "Asked edge-9 to update.",
+    ok: true,
+    phase: "done",
+    run: "20261202T102000000Z-new000",
+    url: null,
+  } satisfies MachineActionState;
+
+  const notice = (eligible: readonly ("pair" | "update")[], showLog = true) =>
+    renderToStaticMarkup(
+      <ActionNotice
+        eligible={eligible}
+        name="edge-9"
+        onCancel={() => {}}
+        onConfirm={() => {}}
+        showLog={showLog}
+        state={updateDone}
+        zone={null}
+      />
+    );
+
   test("asks first, since it restarts T3 Code", () => {
     expect(updateView({ action: "update", phase: "confirming" })).toContain(
       "This restarts T3 Code on edge-9 and stops the agents running there."
@@ -336,6 +359,7 @@ describe("Update in Needs attention", () => {
       message: "edge-9 refused the update or did not answer.",
       ok: false,
       phase: "done",
+      run: null,
       url: null,
     } satisfies MachineActionState;
 
@@ -352,11 +376,69 @@ describe("Update in Needs attention", () => {
         "Asked edge-9 to update. Its version changes here within a few minutes.",
       ok: true,
       phase: "done",
+      run: null,
       url: null,
     });
 
     expect(text).not.toContain("Update");
     expect(text).toContain("Asked edge-9 to update.");
+  });
+
+  test("an Update answer with a run shows its log under the result", () => {
+    const html = renderToStaticMarkup(
+      <ActionResult
+        name="edge-9"
+        onDismiss={() => {}}
+        state={{
+          action: "update",
+          message: "Asked edge-9 to update.",
+          ok: true,
+          phase: "done",
+          run: "20261202T102000000Z-new000",
+          url: null,
+        }}
+      />
+    );
+
+    expect(html).toContain('aria-label="Log of the run"');
+  });
+
+  test("a run notice stays when Update is no longer eligible and can be closed", () => {
+    const html = notice(["pair"]);
+
+    expect(html).toContain("Asked edge-9 to update.");
+    expect(html).toContain('aria-label="Log of the run"');
+    expect(html).toContain('aria-label="Close log"');
+  });
+
+  test("a hidden run notice goes away when Update is no longer eligible", () => {
+    expect(notice(["pair"], false)).toBe("");
+  });
+
+  test("an eligible Update notice without its log keeps the message", () => {
+    const html = notice(["update"], false);
+
+    expect(html).toContain("Asked edge-9 to update.");
+    expect(html).not.toContain('aria-label="Log of the run"');
+  });
+
+  test("an Update answer without a run does not show a log", () => {
+    const html = renderToStaticMarkup(
+      <ActionResult
+        name="edge-9"
+        onDismiss={() => {}}
+        state={{
+          action: "update",
+          message: "Asked edge-9 to update.",
+          ok: true,
+          phase: "done",
+          run: null,
+          url: null,
+        }}
+      />
+    );
+
+    expect(html).not.toContain('aria-label="Log of the run"');
   });
 });
 
@@ -413,6 +495,7 @@ describe("Try again in Needs attention", () => {
       SENDING,
       {
         ok: false,
+        run: null,
         sent: CHOSE,
         text: "edge-9 refused the change or did not answer.",
         type: "answered",
@@ -430,6 +513,7 @@ describe("Try again in Needs attention", () => {
       SENDING,
       {
         ok: true,
+        run: null,
         sent: CHOSE,
         text: "taken",
         type: "answered",

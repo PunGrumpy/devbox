@@ -271,7 +271,7 @@ export const requestInstall = async (
 
 /** Reads the install's log on `job.installer` from byte `from`. */
 export const requestLog = async (
-  job: Job,
+  job: Pick<Job, "installer" | "run">,
   from: number,
   request: FetchLike = fetch
 ) => {

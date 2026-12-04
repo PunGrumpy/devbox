@@ -189,7 +189,7 @@ const after = (m: Machine, events: readonly SetupEvent[]) => {
 const SPEC: Spec = { agents: ["claude"], apps: [], tools: ["node", "go"] };
 
 const answered = (ok: boolean) =>
-  ({ ok, sent: SPEC, text: "", type: "answered" }) as const;
+  ({ ok, run: null, sent: SPEC, text: "", type: "answered" }) as const;
 
 const reachableLinks = (html: string) => {
   const links: string[] = [];

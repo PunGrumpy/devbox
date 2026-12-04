@@ -242,7 +242,21 @@ describe("devbox spoke", () => {
     const { m, base } = env();
     const response = await post(base);
     expect(response.status).toBe(202);
-    expect(await response.json()).toEqual({ asked: true });
+
+    const { asked, run } = readJson(
+      Schema.Struct({ asked: Schema.Boolean, run: Schema.String }),
+      await response.text()
+    );
+
+    expect(asked).toBe(true);
+    const report = await readSpokeAnswer(base);
+    const reportedRun = report.runs?.[0]?.id;
+
+    if (reportedRun === undefined) {
+      throw new Error("the spoke did not report its accepted update run");
+    }
+
+    expect(run).toBe(reportedRun);
     expect(updates(m)).toEqual([["<detached>", ...SELF, "up", ...SET_UP]]);
   });
 

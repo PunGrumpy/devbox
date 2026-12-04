@@ -85,7 +85,7 @@ describe("the Setup section's state", () => {
     const refused = after([
       ADD_HERDR,
       { runs: null, type: "sending" },
-      { ok: false, sent: WANTS, text: "no", type: "answered" },
+      { ok: false, run: null, sent: WANTS, text: "no", type: "answered" },
     ]);
 
     expect(ticksOf(refused, HAS)).toEqual(WANTS);
@@ -114,10 +114,44 @@ describe("canApply", () => {
         after([
           ADD_HERDR,
           { runs: null, type: "sending" },
-          { ok: true, sent: WANTS, text: "taken", type: "answered" },
+          { ok: true, run: null, sent: WANTS, text: "taken", type: "answered" },
         ])
       )
     ).toBe(false);
+  });
+
+  test("an accepted Apply that names its run is running at once", () => {
+    const state = after([
+      ADD_HERDR,
+      { runs: null, type: "sending" },
+      {
+        ok: true,
+        run: "20261202T102000000Z-new000",
+        sent: WANTS,
+        text: TAKEN,
+        type: "answered",
+      },
+    ]);
+
+    expect(state.request).toEqual({
+      phase: "running",
+      run: "20261202T102000000Z-new000",
+      spec: WANTS,
+    });
+  });
+
+  test("an older spoke without a run id leaves Apply sent until a report", () => {
+    const state = after([
+      ADD_HERDR,
+      { runs: null, type: "sending" },
+      { ok: true, run: null, sent: WANTS, text: TAKEN, type: "answered" },
+    ]);
+
+    expect(state.request).toEqual({
+      after: null,
+      phase: "sent",
+      spec: WANTS,
+    });
   });
 });
 
@@ -151,6 +185,34 @@ describe("SetupSection", () => {
     expect(html).toContain("does not trust this hub yet");
     expect(html).toContain("--trust=-pub-key-123");
   });
+
+  test("shows the run log as soon as an accepted Apply names its run", () => {
+    let state: SetupState = setupStart({ chosen: HAS, runs: null });
+    state = setupReducer(state, { runs: null, type: "sending" });
+    state = setupReducer(state, {
+      ok: true,
+      run: "20261202T102000000Z-new000",
+      sent: WANTS,
+      text: TAKEN,
+      type: "answered",
+    });
+
+    const html = renderToStaticMarkup(
+      <SetupSection
+        hubKey="-pub-key-123"
+        machine={machine()}
+        setup={{
+          apply: async () => {},
+          dispatch: () => {},
+          state,
+        }}
+      />
+    );
+
+    expect(html).toContain("edge-7 is setting itself up.");
+    expect(html).toContain('aria-label="Log of the run"');
+    expect(html).toContain("Waiting for the first line…");
+  });
 });
 
 const applyRun = (fields: Partial<Run>) =>
@@ -180,7 +242,13 @@ const done = (run: Run) =>
 
 const clicked = (runs: readonly Run[] | null) => [
   { runs, type: "sending" } satisfies SetupEvent,
-  { ok: true, sent: WANTS, text: TAKEN, type: "answered" } satisfies SetupEvent,
+  {
+    ok: true,
+    run: null,
+    sent: WANTS,
+    text: TAKEN,
+    type: "answered",
+  } satisfies SetupEvent,
 ];
 
 const sentWith = (runs: readonly Run[] | null) =>
@@ -420,7 +488,13 @@ describe("the Setup section when a machine does not have what it chose", () => {
 
     const sent = applied(setupStart(atClick), [
       { runs: [EARLIER], type: "sending" },
-      { ok: true, sent: LACKS_CHOSEN, text: TAKEN, type: "answered" },
+      {
+        ok: true,
+        run: null,
+        sent: LACKS_CHOSEN,
+        text: TAKEN,
+        type: "answered",
+      },
     ]);
 
     const running = reported(sent, [OURS, EARLIER], LACKS_CHOSEN);

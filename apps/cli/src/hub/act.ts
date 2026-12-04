@@ -276,6 +276,17 @@ const Started = Schema.fromJsonString(
   })
 );
 
+const startedReply = (body: string) =>
+  Option.some(
+    json(
+      202,
+      Option.match(Schema.decodeUnknownOption(Started)(body), {
+        onNone: () => ({ asked: true }),
+        onSome: ({ run }) => ({ asked: true, run }),
+      })
+    )
+  );
+
 const Logged = Schema.fromJsonString(
   Schema.Struct({
     from: Schema.Int,
@@ -293,7 +304,7 @@ const Logged = Schema.fromJsonString(
 export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
   update: {
     timeoutMs: 5000,
-    took: () => Option.some(json(202, { asked: true })),
+    took: startedReply,
     failed: (name) => `${name} did not take the update.`,
   },
   pair: {
@@ -306,7 +317,7 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
   },
   apply: {
     timeoutMs: 5000,
-    took: () => Option.some(json(202, { asked: true })),
+    took: startedReply,
     failed: (name) => `${name} did not take the change.`,
   },
   install: {

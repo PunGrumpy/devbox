@@ -21,6 +21,7 @@ import { memoryKv } from "./support/kv.ts";
 const TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
 const MINUTE = 60_000;
+const RUN_FOR_ACTIONS = "20261130T120030000Z-a1b2c3";
 
 const VITALS = {
   load: 0.12,
@@ -654,7 +655,11 @@ const spokeLine = (
   answer: (down: Down) => Up | undefined = (down) =>
     down.ask === "challenge"
       ? { id: down.id, nonce: NONCE }
-      : { id: down.id, status: 202, body: JSON.stringify({ asked: true }) }
+      : {
+          id: down.id,
+          status: 202,
+          body: JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS }),
+        }
 ) => {
   const down: Down[] = [];
 
@@ -727,7 +732,10 @@ describe("a signed action over a machine's socket", () => {
     );
 
     expect(r.status).toBe(202);
-    expect(bodyOf(Schema.Unknown, r)).toEqual({ asked: true });
+    expect(bodyOf(Schema.Unknown, r)).toEqual({
+      asked: true,
+      run: RUN_FOR_ACTIONS,
+    });
     expect(edge7.down.map((d) => d.ask)).toEqual(["challenge", "do"]);
     expect(edge8.down).toEqual([]);
   });
@@ -908,7 +916,10 @@ describe("a signed action over a machine's socket", () => {
     );
 
     expect(r.status).toBe(202);
-    expect(bodyOf(Schema.Unknown, r)).toEqual({ asked: true });
+    expect(bodyOf(Schema.Unknown, r)).toEqual({
+      asked: true,
+      run: RUN_FOR_ACTIONS,
+    });
 
     const [, signed] = edge7.down;
 

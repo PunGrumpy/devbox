@@ -268,7 +268,7 @@ export const spoke = Command.make(
 
           yield* out.log(`spoke: ${said}, running devbox up again`);
 
-          return reply(202, { asked: true });
+          return reply(202, { asked: true, run: begun.success.id });
         });
 
       const nothingFirst = Effect.succeed(Option.none<Reply>());

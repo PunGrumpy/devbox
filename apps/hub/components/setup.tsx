@@ -4,6 +4,7 @@ import { useReducer } from "react";
 
 import { UntrustedNote } from "@/components/actions";
 import { PANEL, PRIMARY } from "@/components/frame";
+import { RunLog } from "@/components/run-log";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestApply } from "@/lib/actions";
 import { driftSentences, missingNote, removalSentence } from "@/lib/drift";
@@ -49,6 +50,7 @@ export const useApply = (machine: Machine) => {
       ok: outcome.ok,
       sent: spec,
       text: outcome.message,
+      run: outcome.run,
       type: "answered",
     });
   };
@@ -135,6 +137,14 @@ export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
       >
         {status?.text}
       </p>
+      {state.request.phase === "running" ? (
+        <RunLog
+          key={state.request.run}
+          machine={machine.name}
+          run={state.request.run}
+          tail={[]}
+        />
+      ) : null}
     </form>
   );
 };

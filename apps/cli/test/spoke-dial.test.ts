@@ -15,6 +15,7 @@ import { APPS } from "../src/machine/app-list.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { TOOL_IDS } from "../src/machine/tool-list.ts";
 import { dial, MOST_WAIT_MS, REPLACED } from "../src/spoke/dial.ts";
+import { RUN_ID } from "../src/spoke/fields.ts";
 import {
   fingerprint,
   KEY_HEADER,
@@ -354,11 +355,20 @@ describe("devbox spoke --hub-url", () => {
       );
 
       socket.frame(update);
-      expect(await answerTo(socket, "u-1")).toEqual({
-        id: "u-1",
-        status: 202,
-        body: JSON.stringify({ asked: true }),
-      });
+      const accepted = await answerTo(socket, "u-1");
+
+      if (accepted === undefined || !("body" in accepted)) {
+        throw new Error("the spoke did not answer its update");
+      }
+
+      expect(accepted).toMatchObject({ id: "u-1", status: 202 });
+
+      const body = Schema.decodeUnknownSync(
+        Schema.Struct({ asked: Schema.Boolean, run: Schema.String })
+      )(JSON.parse(accepted.body));
+
+      expect(body.asked).toBe(true);
+      expect(RUN_ID.test(body.run)).toBe(true);
       expect(updates(m)).toEqual([["<detached>", ...SELF, "up", ...SET_UP]]);
       m.processes = [];
 

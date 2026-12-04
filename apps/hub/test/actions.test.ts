@@ -259,6 +259,7 @@ describe("describeActionReply for update", () => {
       message:
         "Asked edge-7 to update. Its version changes here within a few minutes.",
       ok: true,
+      run: null,
       signedOut: false,
       url: null,
     };
@@ -271,42 +272,49 @@ describe("describeActionReply for update", () => {
     expect(describeActionReply("update", "edge-7", 401)).toEqual({
       message: "Your session ended. Sign in again.",
       ok: false,
+      run: null,
       signedOut: true,
       url: null,
     });
     expect(describeActionReply("update", "edge-7", 403)).toEqual({
       message: "The hub refused the update request.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("update", "edge-7", 404)).toEqual({
       message: "The hub no longer lists edge-7.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("update", "edge-7", 409)).toEqual({
       message: "edge-7 is not ready to take an update from this hub.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("update", "edge-7", 502)).toEqual({
       message: "edge-7 refused the update or did not answer.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("update", "edge-7", null)).toEqual({
       message: "The hub is not answering.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("update", "edge-7", 500)).toEqual({
       message: "The hub answered with status 500.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -322,6 +330,7 @@ describe("describeActionReply for pair", () => {
     expect(outcome).toEqual({
       message: "Pairing link, good for 15 minutes.",
       ok: true,
+      run: null,
       signedOut: false,
       url: SAMPLE_LINK,
     });
@@ -332,6 +341,7 @@ describe("describeActionReply for pair", () => {
     expect(describeActionReply("pair", "edge-7", 200, { url: null })).toEqual({
       message: "The hub answered without a pairing link.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -342,6 +352,7 @@ describe("describeActionReply for pair", () => {
     ).toEqual({
       message: "The hub answered without a pairing link.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -351,42 +362,49 @@ describe("describeActionReply for pair", () => {
     expect(describeActionReply("pair", "edge-7", 401)).toEqual({
       message: "Your session ended. Sign in again.",
       ok: false,
+      run: null,
       signedOut: true,
       url: null,
     });
     expect(describeActionReply("pair", "edge-7", 403)).toEqual({
       message: "The hub refused the pairing request.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("pair", "edge-7", 404)).toEqual({
       message: "The hub no longer lists edge-7.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("pair", "edge-7", 409)).toEqual({
       message: "edge-7 does not trust this hub for pairing.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("pair", "edge-7", 502)).toEqual({
       message: "edge-7 refused the pairing request or did not answer.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("pair", "edge-7", null)).toEqual({
       message: "The hub is not answering.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("pair", "edge-7", 500)).toEqual({
       message: "The hub answered with status 500.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -401,12 +419,14 @@ describe("describeActionReply for publish", () => {
       message:
         "Asked edge-7 to go public at https://t3-edge-7.example.com. It can take a minute.",
       ok: true,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("publish", "edge-7", 202)).toEqual({
       message: "Asked edge-7 to go public. It can take a minute.",
       ok: true,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -416,36 +436,42 @@ describe("describeActionReply for publish", () => {
     expect(describeActionReply("publish", "edge-7", 401)).toEqual({
       message: "Your session ended. Sign in again.",
       ok: false,
+      run: null,
       signedOut: true,
       url: null,
     });
     expect(describeActionReply("publish", "edge-7", 403)).toEqual({
       message: "The hub refused the publish request.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("publish", "edge-7", 404)).toEqual({
       message: "The hub no longer lists edge-7.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("publish", "edge-7", 409)).toEqual({
       message: "edge-7 is not ready to be published from this hub.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("publish", "edge-7", null)).toEqual({
       message: "The hub is not answering.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("publish", "edge-7", 500)).toEqual({
       message: "The hub answered with status 500.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -457,6 +483,7 @@ describe("describeActionReply for publish", () => {
     ).toEqual({
       message: "Publishing edge-7 failed at WAF rule.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -467,6 +494,7 @@ describe("describeActionReply for publish", () => {
     ).toEqual({
       message: "Could not create the CNAME record.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -475,6 +503,7 @@ describe("describeActionReply for publish", () => {
     ).toEqual({
       message: "Publishing edge-7 failed at ingress.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -482,6 +511,7 @@ describe("describeActionReply for publish", () => {
       message:
         "Could not publish edge-7. Cloudflare or the machine did not answer.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -493,6 +523,7 @@ describe("describeActionReply for unpublish", () => {
     expect(describeActionReply("unpublish", "edge-7", 204)).toEqual({
       message: "Asked edge-7 to leave the internet.",
       ok: true,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -502,24 +533,28 @@ describe("describeActionReply for unpublish", () => {
     expect(describeActionReply("unpublish", "edge-7", 401)).toEqual({
       message: "Your session ended. Sign in again.",
       ok: false,
+      run: null,
       signedOut: true,
       url: null,
     });
     expect(describeActionReply("unpublish", "edge-7", 403)).toEqual({
       message: "The hub refused the unpublish request.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("unpublish", "edge-7", 404)).toEqual({
       message: "The hub no longer lists edge-7.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("unpublish", "edge-7", 409)).toEqual({
       message: "edge-7 is not ready to be unpublished from this hub.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -528,6 +563,7 @@ describe("describeActionReply for unpublish", () => {
     ).toEqual({
       message: "Unpublishing edge-7 failed at CNAME record.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -535,18 +571,21 @@ describe("describeActionReply for unpublish", () => {
       message:
         "Could not unpublish edge-7. Cloudflare or the machine did not answer.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("unpublish", "edge-7", null)).toEqual({
       message: "The hub is not answering.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
     expect(describeActionReply("unpublish", "edge-7", 500)).toEqual({
       message: "The hub answered with status 500.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -572,7 +611,10 @@ describe("requestAction", () => {
       seenUrl = url;
       seenInit = init;
 
-      return Response.json({ asked: true }, { status: 202 });
+      return Response.json(
+        { asked: true, run: "20261202T102000000Z-new000" },
+        { status: 202 }
+      );
     };
 
     const result = await requestAction("update", "edge-7", fakeRequest);
@@ -582,6 +624,16 @@ describe("requestAction", () => {
     expect(seenInit?.cache).toBe("no-store");
     expect(new Headers(seenInit?.headers).get("authorization")).toBeNull();
     expect(result.ok).toBe(true);
+    expect(result.run).toBe("20261202T102000000Z-new000");
+  });
+
+  test("an older spoke's accepted update has no run id", async () => {
+    const result = await requestAction("update", "edge-7", () =>
+      Response.json({ asked: true }, { status: 202 })
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.run).toBeNull();
   });
 
   test("posts pair to /api/machines/<name>/pair and returns the link", async () => {
@@ -607,6 +659,7 @@ describe("requestAction", () => {
     expect(result).toEqual({
       message: "Pairing link, good for 15 minutes.",
       ok: true,
+      run: null,
       signedOut: false,
       url: SAMPLE_LINK,
     });
@@ -639,6 +692,7 @@ describe("requestAction", () => {
       message:
         "Asked edge-7 to go public at https://t3-edge-7.example.com. It can take a minute.",
       ok: true,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -650,6 +704,7 @@ describe("requestAction", () => {
     ).toEqual({
       message: "Publishing edge-7 failed at creating the tunnel.",
       ok: false,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -675,6 +730,7 @@ describe("requestAction", () => {
     expect(result).toEqual({
       message: "Asked edge-7 to leave the internet.",
       ok: true,
+      run: null,
       signedOut: false,
       url: null,
     });
@@ -693,6 +749,7 @@ describe("requestAction", () => {
 const outcome = (message: string, ok = false) => ({
   message,
   ok,
+  run: null,
   signedOut: false,
   url: null,
 });
@@ -980,6 +1037,20 @@ describe("requestApply", () => {
         true
       )
     );
+  });
+
+  test("keeps the run id from the hub's accepted reply", async () => {
+    const result = await requestApply(
+      "edge-7",
+      { agents: ["claude"], apps: ["herdr"], tools: [] },
+      () =>
+        Response.json(
+          { asked: true, run: "20261202T102000000Z-new000" },
+          { status: 202 }
+        )
+    );
+
+    expect(result.run).toBe("20261202T102000000Z-new000");
   });
 
   test("a machine on an older devbox says to update it, in the hub's words", () => {

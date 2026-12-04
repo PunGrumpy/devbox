@@ -64,6 +64,8 @@ const Sent = Schema.Struct({ nonce: Schema.optional(Schema.String) });
 const PAIRING_LINK =
   "http://edge-8.tail1234.ts.net:3773/pair#token=made-up-pairing-token-0123";
 
+const RUN_FOR_ACTIONS = "20261130T120030000Z-a1b2c3";
+
 const tailnet = async () => {
   const m = makeMachine();
 
@@ -303,13 +305,18 @@ describe("devbox hub with spokes", () => {
     m.answerPost = (posted) => {
       fetchedBeforePost = [...m.fetches];
 
-      return answerPost(posted);
+      return posted.url.endsWith("/api/do")
+        ? JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS })
+        : answerPost(posted);
     };
 
     const response = await ask("edge-8", { origin: base });
     m.answerPost = answerPost;
     expect(response.status).toBe(202);
-    expect(await response.json()).toEqual({ asked: true });
+    expect(await response.json()).toEqual({
+      asked: true,
+      run: RUN_FOR_ACTIONS,
+    });
     expect(fetchedBeforePost).toContain(challengeUrl("100.64.0.22"));
     expect(m.posts).toHaveLength(1);
     const [sent] = m.posts;
@@ -428,7 +435,7 @@ describe("devbox hub with spokes", () => {
     const before = m.posts.length;
     m.answerPost = (posted) =>
       posted.url.includes("100.64.0.22")
-        ? JSON.stringify({ asked: true })
+        ? JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS })
         : undefined;
 
     const response = await applyTo("edge-8", CHOICE, {
@@ -438,7 +445,10 @@ describe("devbox hub with spokes", () => {
 
     m.answerPost = constUndefined;
     expect(response.status).toBe(202);
-    expect(await response.json()).toEqual({ asked: true });
+    expect(await response.json()).toEqual({
+      asked: true,
+      run: RUN_FOR_ACTIONS,
+    });
     const sent = m.posts[before];
     expect(sent?.url).toBe(`http://100.64.0.22:${SPOKE_PORT}/api/do`);
     expect(JSON.parse(sent?.body ?? "{}")).toMatchObject({
@@ -447,6 +457,24 @@ describe("devbox hub with spokes", () => {
       apps: "none",
       tools: "node",
     });
+  });
+
+  test("an older spoke without a run id still answers update and apply with only asked", async () => {
+    m.answerPost = (posted) =>
+      posted.url.endsWith("/api/do")
+        ? JSON.stringify({ asked: true })
+        : undefined;
+
+    const update = await ask("edge-8");
+
+    const apply = await applyTo("edge-8", CHOICE, {
+      ...owner,
+      origin: base,
+    });
+
+    m.answerPost = constUndefined;
+    expect(await update.json()).toEqual({ asked: true });
+    expect(await apply.json()).toEqual({ asked: true });
   });
 
   test("an apply whose body names anything but known ids: 400, and nothing is signed", async () => {

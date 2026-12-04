@@ -4,6 +4,7 @@ import { PageHead, PANEL, Segments } from "@/components/frame";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { RunLog } from "@/components/run-log";
 import {
   exactTime,
   fleetActivity,
@@ -49,8 +50,8 @@ interface RunTailProps {
 }
 
 /**
- * The last lines a run printed, folded under a summary. Opening or closing it is kept in
- * `openTails`, so it stays as the person left it through the next poll and between pages.
+ * A run's log under a summary. Opening or closing it is kept in `openTails`, so it stays as the
+ * person left it through the next poll and between pages.
  */
 export const RunTail = ({ machine, open, run }: RunTailProps) => (
   <details
@@ -61,12 +62,9 @@ export const RunTail = ({ machine, open, run }: RunTailProps) => (
     open={open}
   >
     <summary className="text-nav text-soft hover:text-ink w-fit cursor-pointer">
-      {run.tail.length === 1 ? "Last line" : `Last ${run.tail.length} lines`} it
-      printed
+      Log
     </summary>
-    <pre className="bg-wash rounded-panel text-soft mt-2 overflow-x-auto px-3 py-2 font-mono text-[0.8125em] leading-normal wrap-anywhere whitespace-pre-wrap">
-      {run.tail.join("\n")}
-    </pre>
+    {open ? <RunLog machine={machine} run={run.id} tail={run.tail} /> : null}
   </details>
 );
 
@@ -109,7 +107,7 @@ export const Activity = ({ name, now, runs }: ActivityProps) => {
                 {runWhen(run, now)}
               </div>
               <RunDetail run={run} />
-              {run.tail.length === 0 ? null : (
+              {run.tail.length === 0 && run.status !== "running" ? null : (
                 <RunTail
                   machine={name}
                   open={open.has(runKey(name, run))}
@@ -252,7 +250,7 @@ const FleetRow = ({ machine, now, open, run }: FleetRowProps) => {
           {last}
         </p>
       )}
-      {run.tail.length === 0 ? null : (
+      {run.tail.length === 0 && run.status !== "running" ? null : (
         <RunTail machine={machine} open={open} run={run} />
       )}
     </li>
