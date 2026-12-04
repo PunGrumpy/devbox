@@ -48,6 +48,7 @@ export type SetupEvent =
   | {
       readonly type: "answered";
       readonly ok: boolean;
+      readonly run: string | null;
       readonly sent: Spec;
       readonly text: string;
     }
@@ -176,10 +177,21 @@ export const setupReducer: (
       const after =
         state.request.phase === "sending" ? state.request.after : null;
 
+      if (!event.ok) {
+        return followed({
+          ...state,
+          message: { ok: false, text: event.text },
+          request: IDLE,
+        });
+      }
+
       return followed({
         ...state,
-        message: { ok: event.ok, text: event.text },
-        request: event.ok ? { after, phase: "sent", spec: event.sent } : IDLE,
+        message: { ok: true, text: event.text },
+        request:
+          event.run === null
+            ? { after, phase: "sent", spec: event.sent }
+            : { phase: "running", run: event.run, spec: event.sent },
       });
     }
 

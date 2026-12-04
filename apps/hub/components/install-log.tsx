@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import type { Dispatch, PropsWithChildren } from "react";
 
 import { ACTION } from "@/components/frame";
-import { atEnd, pollDelay, requestLog } from "@/lib/install";
+import { LogView } from "@/components/log-view";
+import { pollDelay, requestLog } from "@/lib/install";
 import type { Job, Log } from "@/lib/install";
 import { hrefOf } from "@/lib/route";
 import type { Progress, SheetEvent } from "@/lib/sheet";
@@ -47,49 +48,6 @@ const LogReader = ({ dispatch, job, log }: ReaderProps) => {
   }, [dispatch, job, log]);
 
   return null;
-};
-
-const LogView = ({ log }: { log: Log }) => {
-  const view = useRef<HTMLPreElement>(null);
-  const following = useRef(true);
-
-  const text = (log.live === null ? log.lines : [...log.lines, log.live]).join(
-    "\n"
-  );
-
-  useEffect(() => {
-    const element = view.current;
-
-    if (element !== null && following.current && text !== "") {
-      element.scrollTop = element.scrollHeight;
-    }
-  }, [text]);
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      {log.dropped > 0 ? (
-        <p className="text-muted text-xs">
-          {`The first ${log.dropped} lines are not shown.`}
-        </p>
-      ) : null}
-      <pre
-        aria-label="Install log"
-        className="bg-wash rounded-panel text-soft h-64 overflow-auto px-3 py-2 font-mono text-[0.8125em] leading-normal wrap-anywhere whitespace-pre-wrap"
-        onScroll={(event) => {
-          following.current = atEnd(event.currentTarget);
-        }}
-        ref={view}
-        role="log"
-      >
-        {text === "" ? "Waiting for the first line…" : text}
-      </pre>
-      {log.trouble === null ? null : (
-        <p className="text-muted text-xs">
-          {`The last read failed: ${log.trouble} Trying again.`}
-        </p>
-      )}
-    </div>
-  );
 };
 
 const InView = ({
@@ -160,7 +118,12 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
       >
         {headline(phase)}
       </p>
-      <LogView log={phase.log} />
+      <LogView
+        className="h-64"
+        empty="Waiting for the first line…"
+        label="Install log"
+        log={phase.log}
+      />
       {phase.kind === "installing" ? (
         <LogReader dispatch={dispatch} job={phase.job} log={phase.log} />
       ) : null}

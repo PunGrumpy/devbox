@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { CopyLabel, CopyLink, useCopied } from "@/components/copy";
 import { ACTION } from "@/components/frame";
 import { CloseIcon } from "@/components/icons";
+import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
 import { markSignedOut } from "@/lib/store";
@@ -48,6 +49,7 @@ export const useMachineAction = (name: string) => {
       message: outcome.message,
       ok: outcome.ok,
       phase: "done",
+      run: outcome.run,
       url: outcome.url,
     });
 
@@ -207,10 +209,16 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
 interface ActionResultProps {
   name: string;
   onDismiss: () => void;
+  showLog?: boolean;
   state: Exclude<MachineActionState, { readonly phase: "confirming" }>;
 }
 
-export const ActionResult = ({ name, onDismiss, state }: ActionResultProps) => {
+export const ActionResult = ({
+  name,
+  onDismiss,
+  showLog = true,
+  state,
+}: ActionResultProps) => {
   if (state.phase === "sending") {
     return (
       <p
@@ -233,13 +241,40 @@ export const ActionResult = ({ name, onDismiss, state }: ActionResultProps) => {
     );
   }
 
+  const run = showLog ? state.run : null;
+  const following = run !== null;
+
   return (
-    <p
-      aria-live="polite"
-      className={`border-rule text-nav mt-4 border-t pt-3 ${state.ok ? "text-soft" : "text-ink"}`}
-    >
-      {state.message}
-    </p>
+    <div className="border-rule mt-4 flex flex-col gap-3 border-t pt-3">
+      {following ? (
+        <div className="flex items-center justify-between gap-3">
+          <p
+            aria-live="polite"
+            className={`text-nav min-w-0 ${state.ok ? "text-soft" : "text-ink"}`}
+          >
+            {state.message}
+          </p>
+          <button
+            aria-label="Close log"
+            className="text-muted hover:text-ink press grid size-7 cursor-pointer place-items-center rounded-full"
+            onClick={onDismiss}
+            type="button"
+          >
+            <CloseIcon className="size-3.5" />
+          </button>
+        </div>
+      ) : (
+        <p
+          aria-live="polite"
+          className={`text-nav ${state.ok ? "text-soft" : "text-ink"}`}
+        >
+          {state.message}
+        </p>
+      )}
+      {run === null ? null : (
+        <RunLog key={run} machine={name} run={run} tail={[]} />
+      )}
+    </div>
   );
 };
 
@@ -248,6 +283,7 @@ interface ActionNoticeProps {
   name: string;
   onCancel: () => void;
   onConfirm: () => void;
+  showLog?: boolean;
   state: MachineActionState | null;
   zone: string | null;
 }
@@ -257,10 +293,17 @@ export const ActionNotice = ({
   name,
   onCancel,
   onConfirm,
+  showLog = true,
   state,
   zone,
 }: ActionNoticeProps) => {
-  if (state === null || !eligible.includes(state.action)) {
+  if (state === null) {
+    return null;
+  }
+
+  const following = showLog && state.phase === "done" && state.run !== null;
+
+  if (!eligible.includes(state.action) && !following) {
     return null;
   }
 
@@ -281,7 +324,14 @@ export const ActionNotice = ({
     );
   }
 
-  return <ActionResult name={name} onDismiss={onCancel} state={state} />;
+  return (
+    <ActionResult
+      name={name}
+      onDismiss={onCancel}
+      showLog={showLog}
+      state={state}
+    />
+  );
 };
 
 interface UntrustedNoteProps {

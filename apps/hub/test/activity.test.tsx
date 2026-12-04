@@ -133,7 +133,7 @@ describe("Activity", () => {
     expect(marks[1]?.mark).toContain("border-t-transparent");
   });
 
-  test("the last lines a run printed fold away under a summary", () => {
+  test("a run's log folds away under a summary", () => {
     const html = render([
       run({
         status: "failed",
@@ -142,13 +142,18 @@ describe("Activity", () => {
     ]);
 
     expect(html).toContain("<details");
-    expect(html).toContain("Last 2 lines it printed</summary>");
-    expect(html).toContain(
-      "checking herdr\nherdr: install &lt;failed&gt;</pre>"
-    );
+    expect(html).toContain("Log</summary>");
+    expect(html).not.toContain("<pre");
   });
 
   test("a run that printed nothing has nothing to unfold", () => {
     expect(render([run()])).not.toContain("<details");
+  });
+
+  test("a running run without a tail offers a log", () => {
+    const html = render([run({ status: "running" })]);
+
+    expect(html).toContain("Log</summary>");
+    expect(html).not.toContain("<pre");
   });
 });

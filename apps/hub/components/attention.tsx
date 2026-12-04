@@ -81,6 +81,7 @@ export const UpdateView = ({
         name={name}
         onCancel={onCancel}
         onConfirm={onConfirm}
+        showLog={false}
         state={state}
         zone={null}
       />

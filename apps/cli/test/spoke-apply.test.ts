@@ -227,7 +227,25 @@ describe("an apply a trusted hub signed", () => {
       });
 
       expect(response.status).toBe(202);
-      expect(await response.json()).toEqual({ asked: true });
+
+      const { asked, run } = Schema.decodeUnknownSync(
+        Schema.Struct({ asked: Schema.Boolean, run: Schema.String })
+      )(await response.json());
+
+      expect(asked).toBe(true);
+      const reportResponse = await fetch(`${base}/api/spoke`);
+
+      const report = Schema.decodeUnknownSync(SpokeAnswer)(
+        await reportResponse.text()
+      );
+
+      const reportedRun = report.runs?.[0]?.id;
+
+      if (reportedRun === undefined) {
+        throw new Error("the spoke did not report its accepted Apply run");
+      }
+
+      expect(run).toBe(reportedRun);
       expect(spoke.err()).toContain(
         "spoke: the hub asked to change what this machine has, running devbox up again"
       );

@@ -149,11 +149,14 @@ describe("the Activity page", () => {
     expect(published).toMatch(
       /<span class="sr-only">, Dec 1, 2026, 11:59\s?PM<\/span>/u
     );
-    expect(rowOf(html, "installing uv")).toMatch(
+    const applying = rowOf(html, "Changed agents, apps and tools");
+
+    expect(applying).toMatch(
       /<time dateTime="[^"]+" title="Started Dec 2, 2026, 12:08\s?AM">running for 2m<span class="sr-only">, started Dec 2, 2026, 12:08\s?AM<\/span><\/time><\/p>/u
     );
-    expect(rowOf(html, "installing uv")).not.toContain("ago");
-    expect(rowOf(html, "installing uv")).toContain("Running</span>");
+    expect(applying).not.toContain("ago");
+    expect(applying).toContain("Running</span>");
+    expect(applying).not.toContain("<pre");
   });
 
   test("a run stamped after now, by a clock that runs ahead, sits under Today and claims no length", () => {
@@ -276,7 +279,7 @@ describe("the Activity page", () => {
     );
   });
 
-  test("opening a run's last lines keeps them open on both pages through the next poll, and closing them keeps them closed", () => {
+  test("opening a run's log keeps it open on both pages through the next poll, and closing it keeps it closed", () => {
     const going = fleet[0]?.runs?.[0] ?? run("r3");
 
     const details: ReactElement<{
@@ -289,14 +292,30 @@ describe("the Activity page", () => {
     ];
 
     expect(shown().map((html) => OPEN.test(html))).toEqual([false, false]);
+    expect(shown().every((html) => !html.includes("<pre"))).toBe(true);
 
     details.props.onToggle({ currentTarget: { open: true } });
 
     expect(shown().map((html) => OPEN.test(html))).toEqual([true, true]);
+    expect(shown().every((html) => html.includes("==&gt; installing uv"))).toBe(
+      true
+    );
 
     details.props.onToggle({ currentTarget: { open: false } });
 
     expect(shown().map((html) => OPEN.test(html))).toEqual([false, false]);
+  });
+
+  test("a running run without a tail offers a log, while a finished one without a tail does not", () => {
+    const running = run("r5", { status: "running" });
+    const finished = run("r4");
+    const html = page([machine("edge-7", { runs: [running, finished] })]);
+
+    const runningRow = rowOf(html, "Updated T3 Code");
+
+    expect(runningRow).toContain(">Log</summary>");
+    expect(runningRow).not.toContain("<pre");
+    expect(rowOf(html, "Done")).not.toContain("<details");
   });
 
   test("an open log tail stays open when the next poll brings new runs and new lines", () => {
@@ -324,6 +343,8 @@ describe("the Activity page", () => {
 
     expect(before).toMatch(OPEN);
     expect(rowOf(after, "installing rust")).toMatch(OPEN);
-    expect(rowOf(after, ">new</pre>")).not.toMatch(OPEN);
+    const closed = rowOf(after, "Updated T3 Code");
+    expect(closed).not.toMatch(OPEN);
+    expect(closed).not.toContain("<pre");
   });
 });

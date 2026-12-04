@@ -337,7 +337,7 @@ export const exactTime = (iso: string) => {
   return Number.isNaN(at.getTime()) ? iso : EXACT.format(at);
 };
 
-/** The key that names one run of one machine, as the open log tails keep it. */
+/** The key that names one run's log on one machine. */
 export const runKey = (machine: string, { id }: Run) => `${machine}\n${id}`;
 
 /**
