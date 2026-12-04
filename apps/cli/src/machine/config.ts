@@ -460,3 +460,26 @@ export const lastSetUp = (home: string) =>
       )
     );
   });
+
+const Recorded = Schema.fromJsonString(
+  Schema.Record(Schema.String, Schema.Unknown)
+);
+
+/**
+ * Records `up` as the flags of this machine's last `devbox up` and leaves the rest of machine.json
+ * as it was. Fails when there is no machine.json to change.
+ */
+export const recordUp = (home: string, up: readonly string[]) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = machineFile(home);
+
+    const recorded = yield* fs
+      .readFileString(file)
+      .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Recorded)));
+
+    yield* fs.writeFileString(
+      file,
+      `${JSON.stringify({ ...recorded, up }, null, 2)}\n`
+    );
+  });

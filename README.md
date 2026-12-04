@@ -501,6 +501,24 @@ The install is a run on the installer, listed under Activity as `Installed devbo
 
 > A hub a machine trusts can now make that machine ssh to a host the hub names and run devbox's installer there, and nothing else. Give `--trust` to a hub only on machines whose ssh keys you would let it use that way.
 
+### Remove a machine from the hub
+
+At the foot of a machine's **Setup** tab, **Remove from hub** takes the machine off the hub, after a confirm that says what happens. The machine stops trusting the hub's key at once, forgets its join token for a hub on Cloudflare, and runs `devbox up` again without that hub's `--trust` and `--hub-url`. Once no hub is left, that run removes the spoke's unit, as `devbox up` without `--spoke` does. T3 Code, the agents, apps and tools, and every file stay. To add the machine again, give it a new install command.
+
+The page sends `POST /api/machines/<name>/leave`, which the hub admits as it does an update and signs as `{"do": "leave"}` for the spoke, over Tailscale or over the spoke's socket. The spoke drops the key from what it trusts, and from the flags `devbox up` recorded in `~/.config/devbox/machine.json`, before it starts the run, so a later update from another hub does not bring the key back. A leave that comes over the socket also deletes `~/.config/devbox/hub-join` and drops `--hub-url`. The hub answers 200 with `{"left": true, "run": "<id>"}`, or `"run": null` when the spoke had nothing to run. A spoke that already stopped trusting the key refuses it, and the hub answers that as the same 200, so asking twice is safe. While another run goes, the leave gets 409 and changes nothing.
+
+A machine that is public is not removed: the hub answers 409 and `edge-7 is public at https://t3-edge-7.example.com. Unpublish it first, then remove it.`, so its address never outlives the hub's say over it.
+
+A hub on Cloudflare then forgets the machine. It stops the machine's join token and any code made for it and not yet taken, closes its socket, and drops its history, its notices and its programs. A hub on a machine lists every machine on the tailnet, so the machine stays on its page, as one that does not trust the hub.
+
+When the machine is offline or no longer takes the hub's requests, a hub on Cloudflare offers **Forget on the hub only**, which sends `DELETE /api/machines/<name>` and answers 204 whether or not it knew the machine. A tunnel the hub made for it stays, since taking one down needs the machine, so unpublish it first while you can. The machine is not told. It keeps the key and its join token, and its spoke keeps dialing and being refused, until you run, on the machine:
+
+```sh
+devbox leave --trust=<hub key> --hub-url https://hub.example.com
+```
+
+The page shows that command with the key and the address filled in. `devbox leave` does on the machine what a leave from the hub does, and says so when there is nothing left to do. On a hub on a machine, leave out `--hub-url`.
+
 ### When a machine does not have what it chose
 
 `chosen` is what a machine was told, written before anything installs, so the spoke also reports what is on the machine as `installed`, by the rules `devbox up` itself uses, each minute with the rest of the report. The page calls something missing only when a run of `devbox up` from the hub would install or start it.
@@ -520,7 +538,7 @@ A machine on an older devbox reports no `installed`, and its page shows no diffe
 
 ### Activity
 
-Below **Setup**, a machine's page lists under **Activity** the last 5 runs the hub asked for: an update, a change of agents, apps and tools, a publish, taking the machine off the internet, or an install of devbox on another machine. A run you start in a terminal is not listed. Each shows when it started, whether it is running, done or failed, and the last lines it printed: 20 at most, each cut to 200 characters. A report carries fewer when they do not all fit in the report the machine sends each minute, which drops the oldest lines of the oldest runs first, or when the end of the log is mostly long or blank lines. A sign-in or pairing link in those lines, such as the Tailscale link Rex Server asks for, shows as `[link kept in the log on the machine]`. A status this devbox does not know, from a newer machine, is quoted as the machine sent it.
+Below **Setup**, a machine's page lists under **Activity** the last 5 runs the hub asked for: an update, a change of agents, apps and tools, a publish, taking the machine off the internet, leaving the hub, or an install of devbox on another machine. A run you start in a terminal is not listed. Each shows when it started, whether it is running, done or failed, and the last lines it printed: 20 at most, each cut to 200 characters. A report carries fewer when they do not all fit in the report the machine sends each minute, which drops the oldest lines of the oldest runs first, or when the end of the log is mostly long or blank lines. A sign-in or pairing link in those lines, such as the Tailscale link Rex Server asks for, shows as `[link kept in the log on the machine]`. A status this devbox does not know, from a newer machine, is quoted as the machine sent it.
 
 Opening a run's **Log** on the page reads the whole log from the machine through the same signed `log` read an install uses, and follows it while the run goes. Its 20-line tail shows before the first read, and when the machine cannot be read because it is untrusted, offline or on an older devbox. Update and Apply name the run in their 202 answer, `{"asked": true, "run": "<id>"}`, so Update keeps its log under the machine's actions until you close it, while an Update from a Needs attention row shows none, and its log is under Activity. Apply shows its log under Setup at once; an older spoke names none, and Setup waits for its report as before.
 

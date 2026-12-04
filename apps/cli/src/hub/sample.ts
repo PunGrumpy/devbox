@@ -1,5 +1,6 @@
 import { DateTime, Option, Schema } from "effect";
 
+import { revoke } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { fleetSnapshot, ReportFields } from "./fleet.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
@@ -7,7 +8,7 @@ import type { History } from "./history.ts";
 import type { HubSnapshot } from "./hub.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Signer } from "./relay.ts";
-import { restore, serialize } from "./saved.ts";
+import { forgetIn, restore, serialize } from "./saved.ts";
 import { tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
 import { nextWatch } from "./watch.ts";
@@ -117,6 +118,24 @@ export const tick = (
   kv.put(SAMPLED, String(minute));
 
   return [...watched.notices, ...told.notices];
+};
+
+/**
+ * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, and its
+ * samples, so its bars and notices go with it. Forgetting a machine the hub never knew changes
+ * nothing.
+ */
+export const forget = (kv: Kv, name: string) => {
+  revoke(kv, name);
+
+  const forgotten = Option.flatMap(
+    Option.fromNullishOr(kv.get(SAVED)),
+    (text) => forgetIn(text, name)
+  );
+
+  if (Option.isSome(forgotten)) {
+    kv.put(SAVED, forgotten.value);
+  }
 };
 
 const noHistory = (startedAt: string) =>
