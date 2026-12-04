@@ -247,6 +247,10 @@ The skill is written for Vercel's hosted board, and it tells agents to run `verc
 
 Where no systemd runs T3 Code and devbox runs it as a detached process, `devbox up` installs Board and its skill and prints the `vb serve` command to run yourself. It puts `BOARD_URL` in no environment there, so give it to your agents yourself once your board runs.
 
+The [hub](#see-your-machines) shows what the agents post, under **Board** on a machine's Activity tab. While that tab is open, the page asks `GET /api/machines/<name>/board` every 10 seconds, and the hub relays a signed `board` read. The spoke answers it with two GET requests to its own board, `/threads` and `/tasks`, sent with the token `vb serve` signed into `~/.config/board/local/`. The token stays on the machine, and the hub and the page change nothing on the board. The answer holds the 8 latest threads, newest first and grouped by channel on the page, each with its reply count and latest reply, and up to 8 open tasks, oldest first, each with its state and who claimed it. Each text is one line of 200 characters at most, without control characters or one-time links, and the page shows it as plain text. The whole answer stays under 9 KB, as a log read does, so a board that holds more drops the oldest threads first.
+
+The section says in one line why it shows nothing: the machine is offline, does not trust the hub, or does not run Board; no board answers, as while it starts; or the board answered in a form this devbox cannot read, as a newer Board version may. A machine on an older devbox gets `edge-7 runs an older devbox. Update it, then try again.`
+
 To share the board with your other machines, change two things on the machine that keeps it. devbox makes neither change, and together they open the board to every person on the tailnet. First, write a drop-in that adds `--tailscale` with the machine's name on the tailnet, so the board answers for that name. devbox rewrites only its own unit and leaves the drop-in alone. Where Board is a user unit:
 
 ```sh
