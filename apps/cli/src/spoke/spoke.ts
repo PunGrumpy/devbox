@@ -21,6 +21,8 @@ import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
 import { choicesOf, withChoices } from "./apply.ts";
 import { appsOf, probeApps } from "./apps.ts";
+import type { BoardRead } from "./board-read.ts";
+import { readBoard } from "./board.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { dial, writeSecret } from "./dial.ts";
 import { logReadOf } from "./fields.ts";
@@ -81,6 +83,7 @@ type ReplyBody =
   | { readonly asked: true }
   | { readonly asked: true; readonly run: string }
   | LogChunk
+  | BoardRead
   | { readonly url: string }
   | { readonly nonce: string }
   | {
@@ -437,6 +440,11 @@ export const spoke = Command.make(
             }),
         });
 
+      const board = () =>
+        Effect.map(Effect.provideService(readBoard(home), Http, http), (read) =>
+          reply(200, read)
+        );
+
       const actions: ReadonlyMap<string, Action> = new Map<Do, Action>([
         ["update", update],
         ["pair", pair],
@@ -445,6 +453,7 @@ export const spoke = Command.make(
         ["apply", apply],
         ["install", install],
         ["log", log],
+        ["board", board],
       ]);
 
       const challenge = Effect.sync(() => {
