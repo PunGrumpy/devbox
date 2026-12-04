@@ -142,7 +142,9 @@ const started = (m: Machine) => {
 
   const from = seen.get(m) ?? 0;
   seen.set(m, runs.length);
-  m.processes = m.processes.filter((p) => !p.argv.includes("up"));
+  m.processes = m.processes.filter(
+    (p) => !p.argv.includes("up") && !p.argv.includes("update")
+  );
 
   return runs.slice(from).map((argv) => argv.slice(SELF.length + 2));
 };
@@ -238,7 +240,7 @@ describe("a tunnel request", () => {
     endRun(m, 0, `${done.out}${done.err}`);
   });
 
-  test("asked while a devbox up runs, it changes nothing", async () => {
+  test("asked while an update runs, it changes nothing", async () => {
     const { m, base } = env();
     const updateResponse = await ask(base, "update");
     expect(updateResponse.status).toBe(202);

@@ -227,7 +227,7 @@ export const spoke = Command.make(
       const start = (
         what: RunWhat,
         said: string,
-        flags: (up: readonly string[]) => readonly string[],
+        args: (up: readonly string[]) => readonly string[],
         prepare: Effect.Effect<
           Option.Option<Reply>,
           never,
@@ -257,7 +257,7 @@ export const spoke = Command.make(
 
           const begun = yield* begin(data, what, undefined, (run) =>
             Effect.as(
-              computer.spawnDetached([...computer.self, "up", ...flags(up)], {
+              computer.spawnDetached([...computer.self, ...args(up)], {
                 env,
                 log: run.log,
                 exit: run.exit,
@@ -270,7 +270,7 @@ export const spoke = Command.make(
             return begun.failure;
           }
 
-          yield* out.log(`spoke: ${said}, running devbox up again`);
+          yield* out.log(`spoke: ${said}`);
 
           return reply(202, { asked: true, run: begun.success.id });
         });
@@ -281,8 +281,8 @@ export const spoke = Command.make(
         oneRunAtATime(
           start(
             "update",
-            "the hub asked for an update",
-            (up) => up,
+            "the hub asked for an update, running devbox update",
+            () => ["update"],
             nothingFirst
           )
         );
@@ -306,8 +306,8 @@ export const spoke = Command.make(
         return oneRunAtATime(
           start(
             "tunnel",
-            `the hub asked to publish this machine at ${url}`,
-            (up) => withTunnel(up, Option.some(url)),
+            `the hub asked to publish this machine at ${url}, running devbox up again`,
+            (up) => ["up", ...withTunnel(up, Option.some(url))],
             Effect.map(saveToken(home, token), (saved) =>
               Option.isSome(saved)
                 ? Option.none()
@@ -323,8 +323,8 @@ export const spoke = Command.make(
         oneRunAtATime(
           start(
             "untunnel",
-            "the hub asked to take this machine off the internet",
-            (up) => withTunnel(up, Option.none()),
+            "the hub asked to take this machine off the internet, running devbox up again",
+            (up) => ["up", ...withTunnel(up, Option.none())],
             Effect.map(removeToken(home), (removed) =>
               Option.isSome(removed)
                 ? Option.none()
@@ -342,8 +342,8 @@ export const spoke = Command.make(
             oneRunAtATime(
               start(
                 "apply",
-                "the hub asked to change what this machine has",
-                (up) => withChoices(up, choices),
+                "the hub asked to change what this machine has, running devbox up again",
+                (up) => ["up", ...withChoices(up, choices)],
                 nothingFirst
               )
             ),
