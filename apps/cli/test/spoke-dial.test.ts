@@ -369,7 +369,7 @@ describe("devbox spoke --hub-url", () => {
 
       expect(body.asked).toBe(true);
       expect(RUN_ID.test(body.run)).toBe(true);
-      expect(updates(m)).toEqual([["<detached>", ...SELF, "up", ...SET_UP]]);
+      expect(updates(m)).toEqual([["<detached>", ...SELF, "update"]]);
       m.processes = [];
 
       socket.frame(update.replace('"u-1"', '"u-2"'));
@@ -482,6 +482,50 @@ describe("a signed action the hub relays over the socket", () => {
     }
   });
 
+  test("a leave drops the join token and the hub, and runs devbox up without the spoke", async () => {
+    const m = joinedMachine();
+    const { spoke, socket } = await spokeDialing(m);
+    const hub = hubOn(socket);
+
+    const leave = {
+      name: "edge-7",
+      action: "leave",
+      fields: {},
+      signer: signerFrom(hubKey),
+    } as const;
+
+    try {
+      const r = await relay(hub.calls, () => [hub.line], leave, Date.now);
+
+      expect(r.status).toBe(200);
+      expect(JSON.parse(String(r.body))).toMatchObject({ left: true });
+      expect(
+        existsSync(path.join(m.home, ".config", "devbox", "hub-join"))
+      ).toBe(false);
+      expect(updates(m)).toEqual([
+        ["<detached>", ...SELF, "up", "--data", "/srv/data"],
+      ]);
+      expect(
+        JSON.parse(
+          readFileSync(
+            path.join(m.home, ".config", "devbox", "machine.json"),
+            "utf-8"
+          )
+        )
+      ).toMatchObject({ name: "edge-7", up: ["--data", "/srv/data"] });
+
+      const again = await relay(hub.calls, () => [hub.line], leave, Date.now);
+
+      expect(again.status).toBe(200);
+      expect(JSON.parse(String(again.body))).toEqual({ left: true, run: null });
+      expect(updates(m)).toHaveLength(1);
+      expect(`${spoke.out()}${spoke.err()}`).not.toContain(JOIN_TOKEN);
+    } finally {
+      hub.stop();
+      await spoke.stop();
+    }
+  });
+
   test("runs on the spoke once, and the same signed frame sent again is refused", async () => {
     const m = joinedMachine();
     const { spoke, socket } = await spokeDialing(m);
@@ -501,7 +545,7 @@ describe("a signed action the hub relays over the socket", () => {
       );
 
       expect(r.status).toBe(202);
-      expect(updates(m)).toEqual([["<detached>", ...SELF, "up", ...SET_UP]]);
+      expect(updates(m)).toEqual([["<detached>", ...SELF, "update"]]);
       m.processes = [];
 
       const signed = hub.down.find((frame) => frame.includes('"ask":"do"'));

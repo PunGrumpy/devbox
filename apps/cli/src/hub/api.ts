@@ -27,7 +27,7 @@ import {
 import type { HubRequest, Reply } from "./login.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
-import { served } from "./sample.ts";
+import { forget, served } from "./sample.ts";
 import type { Attachment, Saved } from "./sample.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
@@ -71,7 +71,8 @@ export type Routed =
   | { readonly accept: string }
   | { readonly relay: Relayed }
   | { readonly cloudflare: CloudflareAsk }
-  | { readonly tunnel: Tunneling };
+  | { readonly tunnel: Tunneling }
+  | { readonly forget: string };
 
 /** The most of a request body the hub on Cloudflare reads: as much as its longest, an install. */
 export { MAX_APPLY_BYTES as MAX_BODY_BYTES } from "./act.ts";
@@ -217,6 +218,26 @@ const acting = (
   } satisfies Routed;
 };
 
+const MACHINE = /^\/api\/machines\/(?<name>[^/]+)$/u;
+
+const decodedName = Option.liftThrowable(decodeURIComponent);
+
+const forgetting = (pathname: string) => {
+  const raw = MACHINE.exec(pathname)?.groups?.name;
+
+  if (raw === undefined) {
+    return;
+  }
+
+  return Option.match(
+    Option.flatMap(decodedName(raw), Schema.decodeUnknownOption(MachineName)),
+    {
+      onNone: () => refuse(404, "No machine has that name."),
+      onSome: (name) => ({ forget: name }) satisfies Routed,
+    }
+  );
+};
+
 const cloudflareRoute = (request: HubRequest, hub: EdgeHub) => {
   const asked = cloudflareAsk(request);
 
@@ -263,6 +284,14 @@ const loggedInRoute = (
 
   if (wanted !== undefined) {
     return acting(request, hub, wanted);
+  }
+
+  const forgotten = forgetting(pathname);
+
+  if (forgotten !== undefined) {
+    return method === "DELETE"
+      ? forgotten
+      : refuse(405, "Use DELETE.", { allow: "DELETE" });
   }
 
   if (pathname === CLOUDFLARE_PATH) {
@@ -323,6 +352,8 @@ export interface Edge {
   readonly attachments: () => readonly Attachment[];
   readonly calls: Calls;
   readonly linesOf: (name: string) => readonly Line[];
+  /** Closes the socket of the machine `name`, if it has one open. */
+  readonly close: (name: string) => void;
   /** Held by a publish or an unpublish, so two never interleave, whatever machine they are for. */
   readonly tunnels: Semaphore.Semaphore;
   /** Milliseconds since the epoch. */
@@ -371,6 +402,11 @@ const tunnelling = (tunneling: Tunneling, edge: Edge) => {
   );
 };
 
+const forgetHere = (edge: Edge, name: string) => {
+  forget(edge.kv, name);
+  edge.close(name);
+};
+
 /**
  * The reply to a request to the hub on Cloudflare, or the machine whose socket to accept. What it
  * saves goes to the Durable Object's storage, the Cloudflare login sealed with `HUB_STORE_KEY`.
@@ -388,10 +424,26 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     });
 
     if ("relay" in routed) {
-      return yield* Effect.promise(
+      const relayed = yield* Effect.promise(
         async () =>
           await relay(edge.calls, edge.linesOf, routed.relay, edge.now)
       );
+
+      if (routed.relay.action === "leave" && relayed.status === 200) {
+        forgetHere(edge, routed.relay.name);
+      }
+
+      return relayed;
+    }
+
+    if ("forget" in routed) {
+      forgetHere(edge, routed.forget);
+
+      return {
+        status: 204,
+        headers: { "cache-control": "no-store" },
+        body: "",
+      } satisfies Reply;
     }
 
     if ("cloudflare" in routed) {

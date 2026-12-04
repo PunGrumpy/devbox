@@ -21,11 +21,14 @@ import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
 import { choicesOf, withChoices } from "./apply.ts";
 import { appsOf, probeApps } from "./apps.ts";
+import type { BoardRead } from "./board-read.ts";
+import { readBoard } from "./board.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { dial, writeSecret } from "./dial.ts";
 import { logReadOf } from "./fields.ts";
 import { installingOf, installOf, scriptOf, sshArgv } from "./install.ts";
 import type { Install } from "./install.ts";
+import { forgetHub } from "./leave.ts";
 import { readLog } from "./log.ts";
 import type { LogChunk } from "./log.ts";
 import { reportHere } from "./report.ts";
@@ -80,7 +83,9 @@ type ReplyBody =
   | { readonly error: string }
   | { readonly asked: true }
   | { readonly asked: true; readonly run: string }
+  | { readonly left: true }
   | LogChunk
+  | BoardRead
   | { readonly url: string }
   | { readonly nonce: string }
   | {
@@ -110,6 +115,7 @@ export const MAX_BODY_BYTES = 4096;
 interface Asked {
   readonly fields: Fields;
   readonly key: string;
+  readonly via: "http" | "socket";
 }
 
 type Action = (
@@ -180,7 +186,8 @@ export const spoke = Command.make(
       const computer = yield* Host;
       const { home } = yield* Locations;
       const kind = yield* kindHere;
-      const trusts = trust.map(fingerprint);
+      let trusted = trust;
+      const trusts = () => trusted.map(fingerprint);
 
       const http = yield* Http;
 
@@ -223,7 +230,7 @@ export const spoke = Command.make(
       const start = (
         what: RunWhat,
         said: string,
-        flags: (up: readonly string[]) => readonly string[],
+        args: (up: readonly string[]) => readonly string[],
         prepare: Effect.Effect<
           Option.Option<Reply>,
           never,
@@ -253,7 +260,7 @@ export const spoke = Command.make(
 
           const begun = yield* begin(data, what, undefined, (run) =>
             Effect.as(
-              computer.spawnDetached([...computer.self, "up", ...flags(up)], {
+              computer.spawnDetached([...computer.self, ...args(up)], {
                 env,
                 log: run.log,
                 exit: run.exit,
@@ -266,7 +273,7 @@ export const spoke = Command.make(
             return begun.failure;
           }
 
-          yield* out.log(`spoke: ${said}, running devbox up again`);
+          yield* out.log(`spoke: ${said}`);
 
           return reply(202, { asked: true, run: begun.success.id });
         });
@@ -277,8 +284,8 @@ export const spoke = Command.make(
         oneRunAtATime(
           start(
             "update",
-            "the hub asked for an update",
-            (up) => up,
+            "the hub asked for an update, running devbox update",
+            () => ["update"],
             nothingFirst
           )
         );
@@ -302,8 +309,8 @@ export const spoke = Command.make(
         return oneRunAtATime(
           start(
             "tunnel",
-            `the hub asked to publish this machine at ${url}`,
-            (up) => withTunnel(up, Option.some(url)),
+            `the hub asked to publish this machine at ${url}, running devbox up again`,
+            (up) => ["up", ...withTunnel(up, Option.some(url))],
             Effect.map(saveToken(home, token), (saved) =>
               Option.isSome(saved)
                 ? Option.none()
@@ -319,8 +326,8 @@ export const spoke = Command.make(
         oneRunAtATime(
           start(
             "untunnel",
-            "the hub asked to take this machine off the internet",
-            (up) => withTunnel(up, Option.none()),
+            "the hub asked to take this machine off the internet, running devbox up again",
+            (up) => ["up", ...withTunnel(up, Option.none())],
             Effect.map(removeToken(home), (removed) =>
               Option.isSome(removed)
                 ? Option.none()
@@ -338,8 +345,8 @@ export const spoke = Command.make(
             oneRunAtATime(
               start(
                 "apply",
-                "the hub asked to change what this machine has",
-                (up) => withChoices(up, choices),
+                "the hub asked to change what this machine has, running devbox up again",
+                (up) => ["up", ...withChoices(up, choices)],
                 nothingFirst
               )
             ),
@@ -437,6 +444,69 @@ export const spoke = Command.make(
             }),
         });
 
+      const board = () =>
+        Effect.map(Effect.provideService(readBoard(home), Http, http), (read) =>
+          reply(200, read)
+        );
+
+      const leave = ({ key, via }: Asked) =>
+        oneRunAtATime(
+          Effect.gen(function* () {
+            const setUp = yield* lastSetUp(home);
+
+            if (
+              Option.isSome(setUp) &&
+              (yield* anyRunning(runsDir(setUp.value.data)))
+            ) {
+              return busy;
+            }
+
+            const leaving = {
+              key,
+              hubUrl: via === "socket" ? hubUrl : Option.none<string>(),
+            };
+
+            const forgot = yield* forgetHub(
+              home,
+              Option.match(setUp, { onNone: () => [], onSome: ({ up }) => up }),
+              leaving
+            ).pipe(Effect.option);
+
+            if (Option.isNone(forgot)) {
+              return refuse(500, "this spoke could not forget the hub");
+            }
+
+            trusted = trusted.filter((k) => k !== key);
+            yield* out.log("spoke: a hub asked this machine to leave it");
+
+            if (Option.isNone(setUp) || Option.isNone(forgot.value)) {
+              return reply(200, { left: true });
+            }
+
+            const up = forgot.value.value;
+            const env = yield* userManagerEnv;
+
+            const begun = yield* begin(
+              setUp.value.data,
+              "leave",
+              undefined,
+              (run) =>
+                Effect.as(
+                  computer.spawnDetached([...computer.self, "up", ...up], {
+                    env,
+                    log: run.log,
+                    exit: run.exit,
+                  }),
+                  true
+                )
+            );
+
+            return Result.isFailure(begun)
+              ? begun.failure
+              : reply(202, { asked: true, run: begun.success.id });
+          })
+        );
+
       const actions: ReadonlyMap<string, Action> = new Map<Do, Action>([
         ["update", update],
         ["pair", pair],
@@ -445,6 +515,8 @@ export const spoke = Command.make(
         ["apply", apply],
         ["install", install],
         ["log", log],
+        ["board", board],
+        ["leave", leave],
       ]);
 
       const challenge = Effect.sync(() => {
@@ -454,17 +526,25 @@ export const spoke = Command.make(
         return nonce;
       });
 
-      const take = (signed: {
-        readonly body: string;
-        readonly key: string | undefined;
-        readonly signature: string | undefined;
-      }) =>
+      const take = (
+        signed: {
+          readonly body: string;
+          readonly key: string | undefined;
+          readonly signature: string | undefined;
+        },
+        via: Asked["via"]
+      ) =>
         Effect.gen(function* () {
           if (Buffer.byteLength(signed.body) > MAX_BODY_BYTES) {
             return refuse(413, "a signed request is not that long");
           }
 
-          const verdict = verifyRequest(signed, trust, Date.now(), challenges);
+          const verdict = verifyRequest(
+            signed,
+            trusted,
+            Date.now(),
+            challenges
+          );
 
           if (!verdict.ok) {
             return refuse(403, verdict.why);
@@ -477,7 +557,11 @@ export const spoke = Command.make(
             return refuse(400, "this spoke does not do that");
           }
 
-          return yield* action({ fields: verdict.fields, key: verdict.key });
+          return yield* action({
+            fields: verdict.fields,
+            key: verdict.key,
+            via,
+          });
         });
 
       const answer = (req: http.IncomingMessage) =>
@@ -506,9 +590,9 @@ export const spoke = Command.make(
             const apps = appsOf(probed, rex);
 
             return reply(200, {
+              trusts: trusts(),
               kind,
               vitals,
-              trusts,
               rex,
               apps,
               chosen,
@@ -542,11 +626,14 @@ export const spoke = Command.make(
             return refuse(413, "a signed request is not that long");
           }
 
-          return yield* take({
-            body,
-            key: header(req, KEY_HEADER),
-            signature: header(req, SIGNATURE_HEADER),
-          });
+          return yield* take(
+            {
+              body,
+              key: header(req, KEY_HEADER),
+              signature: header(req, SIGNATURE_HEADER),
+            },
+            "http"
+          );
         });
 
       const answerDown = (down: Down) =>
@@ -556,7 +643,7 @@ export const spoke = Command.make(
               (nonce) => ({ nonce, id: down.id }) satisfies Up
             )
           : Effect.map(
-              take(down),
+              take(down, "socket"),
               ({ status, body }) =>
                 ({
                   status,
@@ -599,7 +686,7 @@ export const spoke = Command.make(
         });
       });
       yield* out.log(
-        `spoke: ${origin(host, port)}/api/spoke, taking requests from ${trusts.length} hub key${trusts.length === 1 ? "" : "s"}`
+        `spoke: ${origin(host, port)}/api/spoke, taking requests from ${trust.length} hub key${trust.length === 1 ? "" : "s"}`
       );
 
       if (Option.isSome(hubUrl)) {
@@ -624,6 +711,6 @@ export const spoke = Command.make(
     }).pipe(Effect.scoped)
 ).pipe(
   Command.withDescription(
-    "Answer the hub with this machine's load, memory and disk, and update, pair or publish T3 Code, change its agents, apps and tools, or install devbox on another machine over ssh, when a trusted hub asks"
+    "Answer the hub with this machine's load, memory and disk, and update, pair or publish T3 Code, change its agents, apps and tools, install devbox on another machine over ssh, or stop trusting the hub, when a trusted hub asks"
   )
 );

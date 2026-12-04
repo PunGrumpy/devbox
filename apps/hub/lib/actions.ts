@@ -26,7 +26,13 @@ const MS_PER_SECOND = 1000;
 
 export const PAIR_TTL_MS = MINUTES_VALID * SECONDS_PER_MINUTE * MS_PER_SECOND;
 
-export type MachineAction = "pair" | "publish" | "unpublish" | "update";
+export type MachineAction =
+  | "forget"
+  | "pair"
+  | "publish"
+  | "remove"
+  | "unpublish"
+  | "update";
 
 export type CloudflareAction = "connect" | "disconnect";
 
@@ -184,6 +190,48 @@ export const tunnelHostname = (name: string, zone: string) =>
   `t3-${name.toLowerCase().replaceAll(/[^a-z0-9]/gu, "-")}.${zone}`;
 
 export const trustCommand = (key: string) => `devbox up --spoke --trust=${key}`;
+
+/**
+ * What a machine runs to stop trusting this hub by itself. A hub on Cloudflare (`hubUrl`) also
+ * gave it a join token and an address to report to, which go too.
+ */
+export const leaveCommand = (key: string, hubUrl: string | null) =>
+  hubUrl === null
+    ? `devbox leave --trust=${key}`
+    : `devbox leave --trust=${key} --hub-url ${hubUrl}`;
+
+/**
+ * How a machine can come off this hub: it leaves when its spoke trusts the hub and it is not
+ * public, which it must stop being first. A machine whose spoke does not take the hub's requests
+ * can only be forgotten, by a hub on Cloudflare (`enroll`) that has its join token. A hub on a
+ * machine lists every machine on the tailnet, so it can only say what to run on one with no spoke
+ * that answers, and has nothing to do for one that does not trust it.
+ */
+export const removalOf = (machine: Machine, enroll: boolean) => {
+  if (machine.spoke === "trusted") {
+    return machine.tunnel === null
+      ? ("remove" satisfies Removal)
+      : ("unpublish" satisfies Removal);
+  }
+
+  if (enroll) {
+    return "forget" satisfies Removal;
+  }
+
+  return machine.spoke === null ? ("command" satisfies Removal) : null;
+};
+
+/** How a machine comes off the hub, as `removalOf` finds it. */
+export type Removal = "command" | "forget" | "remove" | "unpublish";
+
+/** What the page says about removing `name`, before anyone asks. */
+export const removalSentence = (removal: Removal, name: string) =>
+  ({
+    command: `This hub lists every machine on your tailnet. If ${name} trusts this hub, it keeps doing so until you run this on it:`,
+    forget: `${name} does not take requests from this hub, so the hub can only forget it. ${name} keeps its join token and trust until you run this on it:`,
+    remove: `Remove ${name} when you no longer want to see or change it from this hub. Adding it again takes a new install.`,
+    unpublish: `${name} is public. Unpublish it first, then remove it.`,
+  })[removal];
 
 export const withoutSpoke = (machines: readonly Machine[]) =>
   machines.flatMap(({ name, spoke, tailscale }) =>
@@ -399,6 +447,20 @@ export const HUB_ACTIONS = {
     sending: () => "Forgetting the Cloudflare login…",
     ttlMs: null,
   },
+  forget: {
+    busyLabel: "Forgetting…",
+    confirm: (name) =>
+      `The hub forgets ${name}, its history and its join token. ${name} is not told, and keeps trusting this hub until you run the command on it.`,
+    label: "Forget on the hub only",
+    method: "DELETE",
+    path: (name) => `/api/machines/${encodeURIComponent(name)}`,
+    replies: new Map<number, ReplyHandler>([
+      [HTTP_FORBIDDEN, () => fail("The hub refused the request.")],
+      [HTTP_NO_CONTENT, (name) => ok(`The hub forgot ${name}.`)],
+    ]),
+    sending: (name) => `Forgetting ${name}…`,
+    ttlMs: null,
+  },
   pair: {
     busyLabel: "Pairing…",
     confirm: null,
@@ -469,6 +531,32 @@ export const HUB_ACTIONS = {
       [HTTP_FORBIDDEN, () => fail("The hub refused the publish request.")],
     ]),
     sending: (name) => `Asking ${name} to go public…`,
+    ttlMs: null,
+  },
+  remove: {
+    busyLabel: "Removing…",
+    confirm: (name) =>
+      `${name} stops trusting this hub and forgets its join token, and its spoke stops once no hub is left. T3 Code, agents, apps, tools and files stay on ${name}.`,
+    label: "Remove from hub",
+    method: "POST",
+    path: (name) => `/api/machines/${encodeURIComponent(name)}/leave`,
+    replies: new Map<number, ReplyHandler>([
+      [
+        HTTP_BAD_GATEWAY,
+        (name, reply) =>
+          fail(sentenceOf(reply.error, `${name} did not leave this hub.`)),
+      ],
+      [
+        HTTP_CONFLICT,
+        (name, reply) =>
+          fail(
+            sentenceOf(reply.error, `${name} cannot leave this hub right now.`)
+          ),
+      ],
+      [HTTP_FORBIDDEN, () => fail("The hub refused the request.")],
+      [HTTP_OK, (name) => ok(`${name} left this hub.`)],
+    ]),
+    sending: (name) => `Asking ${name} to leave this hub…`,
     ttlMs: null,
   },
   unpublish: {

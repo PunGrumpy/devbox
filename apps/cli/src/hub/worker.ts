@@ -177,6 +177,12 @@ export class Hub {
       attachments: () => this.#attachments(),
       calls: this.#calls,
       linesOf: (name) => state.getWebSockets(tagOf(name)),
+      close: (name) => {
+        for (const socket of state.getWebSockets(tagOf(name))) {
+          this.#calls.drop(socket);
+          socket.close(1000, "This machine left the hub.");
+        }
+      },
       tunnels: Semaphore.makeUnsafe(1),
       now: Date.now,
     };

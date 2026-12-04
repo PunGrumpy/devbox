@@ -366,6 +366,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
             snapshot.history.sampleSeconds
           )}
           cloudflare={snapshot.cloudflare}
+          enroll={snapshot.enroll}
           hubKey={snapshot.key}
           items={items.filter(({ machine }) => machine === viewing.name)}
           key={viewing.name}
