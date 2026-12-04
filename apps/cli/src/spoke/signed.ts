@@ -70,6 +70,7 @@ export type Do =
   | "apply"
   | "install"
   | "log"
+  | "board"
   | "leave";
 
 /**
@@ -77,6 +78,7 @@ export type Do =
  * apply sends the agents, apps and tools the machine should have, each `none` or a comma list of ids.
  * An install sends those three, the machine to reach over ssh and the name it takes, and from a hub
  * on Cloudflare the one-time code it joins with. A log read names a run and the byte it reads from.
+ * A Board read needs nothing.
  */
 export interface Fields {
   readonly token?: string;

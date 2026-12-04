@@ -7,6 +7,7 @@ import { ActionButton, UntrustedNote } from "@/components/actions";
 import { Activity } from "@/components/activity";
 import { APP_ROW, AppRows } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
+import { BoardSection } from "@/components/board";
 import { StripChart } from "@/components/chart";
 import {
   Badge,
@@ -665,6 +666,12 @@ export const MachineView = ({
         ) : (
           <Activity name={machine.name} now={now} runs={machine.runs} />
         )}
+        <BoardSection
+          key={machine.name}
+          machine={machine}
+          now={now}
+          shown={tab === "activity"}
+        />
       </TabPanel>
     </>
   );

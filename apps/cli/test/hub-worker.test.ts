@@ -1299,7 +1299,7 @@ describe("an install from the hub on Cloudflare", () => {
     });
   });
 
-  test("a log read goes down signed with the run and the byte, and its lines come back", async () => {
+  test("a log read goes down signed with the run and the byte, and its lines come back, as a Board read does with nothing else", async () => {
     const kv = memoryKv();
     const calls = new Calls();
 
@@ -1341,6 +1341,36 @@ describe("an install from the hub on Cloudflare", () => {
     expect(signed?.ask === "do" ? JSON.parse(signed.body) : null).toMatchObject(
       { do: "log", run: RUN, from: "120" }
     );
+
+    const board = { v: 1, board: "off" };
+
+    const boarded = spokeLine(calls, (down) =>
+      down.ask === "challenge"
+        ? { id: down.id, nonce: NONCE }
+        : { id: down.id, status: 200, body: JSON.stringify(board) }
+    );
+
+    const boardReply = await relay(
+      calls,
+      () => [boarded.line],
+      relayedFrom(
+        route(
+          request("GET", "/api/machines/edge-7/board", {
+            cookie: loggedIn(kv),
+          }),
+          hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
+        )
+      ),
+      () => NOW
+    );
+
+    expect(boardReply.status).toBe(200);
+    expect(bodyOf(Schema.Unknown, boardReply)).toEqual(board);
+
+    const [, boardSigned] = boarded.down;
+    expect(
+      boardSigned?.ask === "do" ? JSON.parse(boardSigned.body) : null
+    ).toMatchObject({ do: "board" });
 
     for (const query of ["", "?run=../x&from=0", `?run=${RUN}&from=-1`]) {
       expect(
