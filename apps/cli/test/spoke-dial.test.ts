@@ -369,7 +369,7 @@ describe("devbox spoke --hub-url", () => {
 
       expect(body.asked).toBe(true);
       expect(RUN_ID.test(body.run)).toBe(true);
-      expect(updates(m)).toEqual([["<detached>", ...SELF, "up", ...SET_UP]]);
+      expect(updates(m)).toEqual([["<detached>", ...SELF, "update"]]);
       m.processes = [];
 
       socket.frame(update.replace('"u-1"', '"u-2"'));
@@ -501,7 +501,7 @@ describe("a signed action the hub relays over the socket", () => {
       );
 
       expect(r.status).toBe(202);
-      expect(updates(m)).toEqual([["<detached>", ...SELF, "up", ...SET_UP]]);
+      expect(updates(m)).toEqual([["<detached>", ...SELF, "update"]]);
       m.processes = [];
 
       const signed = hub.down.find((frame) => frame.includes('"ask":"do"'));
