@@ -36,7 +36,7 @@ import {
 } from "./config.ts";
 import type { MachineConfig } from "./config.ts";
 import { ensureApps } from "./ensure-apps.ts";
-import { Host } from "./host.ts";
+import { checkoutOf, Host } from "./host.ts";
 import {
   BACKUP_TIMER,
   HUB_UNIT,
@@ -534,14 +534,7 @@ const gather = (
       }
     );
 
-    const script =
-      ctx.self.length === 2
-        ? Option.fromUndefinedOr(ctx.self[1])
-        : Option.none<string>();
-
-    const checkout = Option.map(script, (file) =>
-      path.resolve(path.dirname(file), "../../..")
-    );
+    const checkout = checkoutOf(ctx.self);
 
     const revision = yield* Option.match(checkout, {
       onNone: () => Effect.succeed(Option.none<string>()),
