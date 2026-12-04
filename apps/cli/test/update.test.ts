@@ -35,19 +35,63 @@ const boxWith = (options: { recorded?: boolean; mise?: boolean } = {}) => {
     writeFileSync(mise, "");
   }
 
-  m.respond = () => ok;
+  m.respond = (argv) =>
+    argv[0] === "git" && argv[3] === "rev-parse" ? said(`${HEAD}\n`) : ok;
 
   return { m, mise, up };
 };
 
+const said = (stdout: string) => ({ ...ok, stdout }) satisfies Ran;
+
+const HEAD = "4cd7dcc";
+const NEXT = "9e1f2ab";
+const CHECKOUT = "/opt/devbox";
+
+const DEPS = [
+  SELF[0],
+  "install",
+  "--frozen-lockfile",
+  "--production",
+  "--filter",
+  "devbox",
+  "--silent",
+];
+
+const headCalls = ["git", "-C", CHECKOUT, "rev-parse", "--short", "HEAD"];
+const pullCall = ["git", "-C", CHECKOUT, "pull", "-q", "--ff-only"];
+
+const behind = (m: ReturnType<typeof boxWith>["m"], deps: Ran = ok) => {
+  let head = HEAD;
+
+  m.respond = (argv) => {
+    if (argv[0] === "git" && argv[3] === "pull") {
+      head = NEXT;
+
+      return ok;
+    }
+
+    if (argv[0] === "git" && argv[3] === "rev-parse") {
+      return said(`${head}\n`);
+    }
+
+    return argv[1] === "install" ? deps : ok;
+  };
+};
+
 describe("devbox update", () => {
-  test("updates mise, its tools, then runs devbox up with the recorded flags", async () => {
+  test("updates devbox's own code, mise, its tools, then runs devbox up with the recorded flags", async () => {
     const { m, mise, up } = boxWith();
+    behind(m);
 
     const ran = await devbox({ HOME: m.home }, ["update"], { machine: m });
 
     expect(ran.code).toBe(0);
+    expect(ran.err).toContain(`devbox: updated from ${HEAD} to ${NEXT}`);
     expect(m.calls).toEqual([
+      headCalls,
+      pullCall,
+      headCalls,
+      DEPS,
       [mise, "self-update", "--yes"],
       [mise, "upgrade", "--yes"],
       [...SELF, "up", ...up],
@@ -84,7 +128,90 @@ describe("devbox update", () => {
     const ran = await devbox({ HOME: m.home }, ["update"], { machine: m });
 
     expect(ran.code).toBe(0);
-    expect(m.calls).toEqual([[...SELF, "up", ...up]]);
+    expect(m.calls.filter((argv) => argv[0] !== "git")).toEqual([
+      [...SELF, "up", ...up],
+    ]);
+  });
+
+  test("installs nothing for devbox when its code is already current", async () => {
+    const { m, up } = boxWith();
+
+    const ran = await devbox({ HOME: m.home }, ["update"], { machine: m });
+
+    expect(ran.code).toBe(0);
+    expect(ran.err).toContain(`devbox: ${HEAD} is current`);
+    expect(m.calls).not.toContainEqual(DEPS);
+    expect(m.calls.at(-1)).toEqual([...SELF, "up", ...up]);
+  });
+
+  test("goes on with the code it has when the checkout cannot fast-forward, and says why", async () => {
+    const { m, mise, up } = boxWith();
+    m.respond = (argv) => {
+      if (argv[3] === "pull") {
+        return {
+          code: 128,
+          stdout: "",
+          stderr: "fatal: Not possible to fast-forward, aborting.\n",
+        };
+      }
+
+      return argv[3] === "rev-parse" ? said(`${HEAD}\n`) : ok;
+    };
+
+    const ran = await devbox({ HOME: m.home }, ["update"], { machine: m });
+
+    expect(ran.code).toBe(0);
+    expect(ran.err).toContain(
+      `devbox: could not fast-forward ${CHECKOUT}, staying on ${HEAD} (fatal: Not possible to fast-forward, aborting.)`
+    );
+    expect(m.calls).not.toContainEqual(DEPS);
+    expect(m.calls).toContainEqual([mise, "upgrade", "--yes"]);
+    expect(m.calls.at(-1)).toEqual([...SELF, "up", ...up]);
+  });
+
+  test("goes on with the code it has when git cannot read the checkout, and says why", async () => {
+    const { m, up } = boxWith();
+    m.respond = (argv) =>
+      argv[0] === "git"
+        ? { code: 128, stdout: "", stderr: "fatal: not a git repository\n" }
+        : ok;
+
+    const ran = await devbox({ HOME: m.home }, ["update"], { machine: m });
+
+    expect(ran.code).toBe(0);
+    expect(ran.err).toContain(
+      `devbox: git cannot read ${CHECKOUT} (fatal: not a git repository), so its code stays as it is`
+    );
+    expect(m.calls).not.toContainEqual(pullCall);
+    expect(m.calls.at(-1)).toEqual([...SELF, "up", ...up]);
+  });
+
+  test("leaves a compiled devbox's code alone and still updates the rest", async () => {
+    const { m, up } = boxWith();
+    const compiled = ["/usr/local/bin/devbox"];
+    m.host = { ...m.host, self: compiled };
+
+    const ran = await devbox({ HOME: m.home }, ["update"], { machine: m });
+
+    expect(ran.code).toBe(0);
+    expect(ran.err).toContain(
+      "devbox: not run from a checkout, so its code stays as it is"
+    );
+    expect(m.calls.some((argv) => argv[0] === "git")).toBe(false);
+    expect(m.calls.at(-1)).toEqual([...compiled, "up", ...up]);
+  });
+
+  test("stops before mise and devbox up when devbox's new dependencies do not install", async () => {
+    const { m } = boxWith();
+    behind(m, { code: 1, stdout: "", stderr: "" });
+
+    const ran = await devbox({ HOME: m.home }, ["update"], { machine: m });
+
+    expect(ran.code).not.toBe(0);
+    expect(ran.err).toContain(
+      `devbox's dependencies did not install after the update to ${NEXT}`
+    );
+    expect(m.calls.at(-1)).toEqual(DEPS);
   });
 
   test("stops before devbox up when a tool fails to upgrade", async () => {

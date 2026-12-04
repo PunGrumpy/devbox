@@ -1,10 +1,10 @@
-import { Effect, FileSystem, Option, Schema } from "effect";
+import { Effect, FileSystem, Option, Result, Schema } from "effect";
 import { Command } from "effect/cli";
 
 import { Locations } from "../migrate/locations.ts";
 import { Output } from "../output.ts";
 import { lastSetUp, pathsOf } from "./config.ts";
-import { Host } from "./host.ts";
+import { checkoutOf, Host } from "./host.ts";
 import { processEnv, settingsFor } from "./settings.ts";
 
 export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()(
@@ -16,6 +16,96 @@ export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()(
 ) {}
 
 const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
+
+const PULL_MS = 5 * 60 * 1000;
+
+const headOf = (checkout: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    const ran = yield* host.run([
+      "git",
+      "-C",
+      checkout,
+      "rev-parse",
+      "--short",
+      "HEAD",
+    ]);
+
+    return ran.code === 0
+      ? Result.succeed(ran.stdout.trim())
+      : Result.fail(firstLine(ran.stderr) || `git exited with ${ran.code}`);
+  });
+
+const updateDevbox = Effect.gen(function* () {
+  const host = yield* Host;
+  const out = yield* Output;
+  const found = checkoutOf(host.self);
+
+  if (Option.isNone(found)) {
+    yield* out.log(
+      "devbox: not run from a checkout, so its code stays as it is"
+    );
+
+    return;
+  }
+
+  const checkout = found.value;
+  const before = yield* headOf(checkout);
+
+  if (Result.isFailure(before)) {
+    yield* out.log(
+      `devbox: git cannot read ${checkout} (${before.failure}), so its code stays as it is`
+    );
+
+    return;
+  }
+
+  const pulled = yield* host.run(
+    ["git", "-C", checkout, "pull", "-q", "--ff-only"],
+    { timeoutMs: PULL_MS }
+  );
+
+  if (pulled.code !== 0) {
+    const why = firstLine(pulled.stderr) || `git exited with ${pulled.code}`;
+
+    yield* out.log(
+      `devbox: could not fast-forward ${checkout}, staying on ${before.success} (${why})`
+    );
+
+    return;
+  }
+
+  const after = Result.getOrElse(yield* headOf(checkout), () => "a new commit");
+
+  if (after === before.success) {
+    yield* out.log(`devbox: ${before.success} is current`);
+
+    return;
+  }
+
+  yield* out.log(`devbox: updated from ${before.success} to ${after}`);
+
+  const installed = yield* host.run(
+    [
+      host.self[0] ?? "bun",
+      "install",
+      "--frozen-lockfile",
+      "--production",
+      "--filter",
+      "devbox",
+      "--silent",
+    ],
+    { cwd: checkout, inherit: true }
+  );
+
+  if (installed.code !== 0) {
+    return yield* new UpdateFailed({
+      message: `devbox's dependencies did not install after the update to ${after}`,
+      hint: `run \`bun install --frozen-lockfile --production --filter devbox\` in ${checkout} to see why`,
+    });
+  }
+});
 
 const updateMise = (data: string) =>
   Effect.gen(function* () {
@@ -67,6 +157,7 @@ export const update = Command.make("update", {}, () =>
       });
     }
 
+    yield* updateDevbox;
     yield* updateMise(setUp.value.data);
 
     const up = yield* host.run([...host.self, "up", ...setUp.value.up], {
@@ -81,6 +172,6 @@ export const update = Command.make("update", {}, () =>
   })
 ).pipe(
   Command.withDescription(
-    "Update mise, its unpinned tools, and everything `devbox up` installs, with the flags of the last `devbox up`"
+    "Update devbox itself, mise, its unpinned tools, and everything `devbox up` installs, with the flags of the last `devbox up`"
   )
 );
