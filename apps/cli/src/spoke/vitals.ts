@@ -134,7 +134,13 @@ export type Installed = typeof Installed.Type;
  * What a hub asked a machine for that ran `devbox up`: there, or for an install, on another machine
  * it reached over ssh.
  */
-export type RunWhat = "update" | "apply" | "tunnel" | "untunnel" | "install";
+export type RunWhat =
+  | "update"
+  | "apply"
+  | "tunnel"
+  | "untunnel"
+  | "install"
+  | "leave";
 
 /**
  * Where an install ran devbox's installer and what it chose there, as its run record keeps them. It

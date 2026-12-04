@@ -6,7 +6,12 @@ import { okBody } from "../machine/http.ts";
 import type { Answer } from "../machine/http.ts";
 import { TOOL_IDS } from "../machine/tool-list.ts";
 import { logReadOf, RUN_ID, targetOf } from "../spoke/fields.ts";
-import { ALREADY_RUNNING, NOT_RECORDED, PAIR_MS } from "../spoke/signed.ts";
+import {
+  ALREADY_RUNNING,
+  NOT_RECORDED,
+  NOT_TRUSTED,
+  PAIR_MS,
+} from "../spoke/signed.ts";
 import type { Do, Fields } from "../spoke/signed.ts";
 import { json, LOGGED_OUT, loggedIn, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
@@ -29,10 +34,11 @@ const PATHS: MethodsByPath = {
   apply: { POST: "apply" },
   install: { POST: "install" },
   log: { GET: "log" },
+  leave: { POST: "leave" },
 };
 
 const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|leave)$/u;
 
 const decoded = Option.liftThrowable(decodeURIComponent);
 
@@ -68,13 +74,17 @@ export const TUNNELS: ReadonlySet<Action> = new Set(["tunnel", "untunnel"]);
 
 /**
  * The one step every request for a machine passes: the caller is logged in, the machine exists,
- * and its spoke trusts this hub. A tunnel also needs a Cloudflare login. The reply when it does
- * not, or the machine.
+ * and its spoke trusts this hub. A tunnel also needs a Cloudflare login. A machine leaves the hub
+ * only once it is off the internet, so its public address never outlives the hub's say over it.
+ * The reply when it does not, or the machine.
  */
 export const admit = (
   request: HubRequest,
   wanted: { readonly name: string | undefined; readonly action: Action },
-  snapshot: Snapshot & {
+  snapshot: Omit<Snapshot, "machines"> & {
+    readonly machines: readonly (Machine & {
+      readonly tunnel: { readonly url: string } | null;
+    })[];
     readonly cloudflare: { readonly zone: string } | null;
   },
   token: string,
@@ -105,6 +115,13 @@ export const admit = (
 
   if (TUNNELS.has(wanted.action) && snapshot.cloudflare === null) {
     return NO_LOGIN;
+  }
+
+  if (wanted.action === "leave" && machine.tunnel !== null) {
+    return refuse(
+      409,
+      `${machine.name} is public at ${machine.tunnel.url}. Unpublish it first, then remove it.`
+    );
   }
 
   return { ask: wanted.action, machine } satisfies {
@@ -260,7 +277,7 @@ export const fieldsFor = (
 /** An action a spoke answers by itself, with no Cloudflare step around it. */
 export type SpokeAction = Extract<
   Action,
-  "update" | "pair" | "apply" | "install" | "log"
+  "update" | "pair" | "apply" | "install" | "log" | "leave"
 >;
 
 interface SpokeRule {
@@ -300,6 +317,16 @@ const Logged = Schema.fromJsonString(
   })
 );
 
+const Left = Schema.fromJsonString(
+  Schema.Union([
+    Schema.Struct({ left: Schema.Literal(true) }),
+    Schema.Struct({
+      asked: Schema.Literal(true),
+      run: Schema.String.pipe(Schema.check(Schema.isPattern(RUN_ID))),
+    }),
+  ])
+);
+
 /** What the hub makes of a spoke's answer to each action it answers by itself. */
 export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
   update: {
@@ -336,6 +363,14 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
       ),
     failed: (name) => `${name} gave no log for that run.`,
   },
+  leave: {
+    timeoutMs: 5000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(Left)(body), (left) =>
+        json(200, { left: true, run: "run" in left ? left.run : null })
+      ),
+    failed: (name) => `${name} did not leave this hub.`,
+  },
 };
 
 const Refused = Schema.fromJsonString(Schema.Struct({ error: Schema.String }));
@@ -343,6 +378,8 @@ const Refused = Schema.fromJsonString(Schema.Struct({ error: Schema.String }));
 const UNKNOWN_TO_AN_OLDER_SPOKE = "this spoke does not do that";
 
 const BAD_REQUEST = 400;
+
+const FORBIDDEN = 403;
 
 const CONFLICT = 409;
 
@@ -385,7 +422,9 @@ const KNOWN_REFUSALS = [
 /**
  * The page's reply to a spoke's answer, or to none. A spoke too old for the action, one already
  * running devbox up, and one with no record of how to run it are told apart, each as a 409 in the
- * hub's own words. Any other refusal is the hub's 502, so no text from a spoke reaches the page.
+ * hub's own words. A leave refused because the spoke no longer trusts this hub already happened, so
+ * asking twice answers the same. Any other refusal is the hub's 502, so no text from a spoke reaches
+ * the page.
  */
 export const spokeReply = (
   action: SpokeAction,
@@ -393,6 +432,10 @@ export const spokeReply = (
   answered: Option.Option<Answer>
 ) => {
   const rule = SPOKE_ACTIONS[action];
+
+  if (action === "leave" && refusedWith(answered, FORBIDDEN, NOT_TRUSTED)) {
+    return json(200, { left: true, run: null });
+  }
 
   const known = KNOWN_REFUSALS.find(({ status, error }) =>
     refusedWith(answered, status, error)

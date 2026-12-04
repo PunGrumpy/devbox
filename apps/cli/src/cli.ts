@@ -29,6 +29,7 @@ import { moveThreads } from "./migrate/move-threads.ts";
 import { renameRoot } from "./migrate/rename-root.ts";
 import { T3Process } from "./migrate/t3-process.ts";
 import { Output } from "./output.ts";
+import { leave } from "./spoke/leave.ts";
 import { spoke } from "./spoke/spoke.ts";
 
 export const devbox = Command.make("devbox").pipe(
@@ -45,6 +46,7 @@ export const devbox = Command.make("devbox").pipe(
     machines,
     hub,
     spoke,
+    leave,
     migrateRoot.pipe(
       Command.withSubcommands([doctor, moveThreads, renameRoot])
     ),
