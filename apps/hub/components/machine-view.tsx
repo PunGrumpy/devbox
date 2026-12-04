@@ -31,6 +31,7 @@ import { RunMark, SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
 import { Clipped } from "@/components/popover";
+import { RemoveMachine } from "@/components/remove";
 import { SetupSection, useApply } from "@/components/setup";
 import { newestRun, whyNoRuns } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
@@ -550,6 +551,8 @@ export const MachineTop = ({
 
 interface MachineViewProps extends MachineDetailProps {
   bands: ReturnType<typeof latencyBands>;
+  /** Whether this is a hub on Cloudflare, which hands out join tokens and can forget a machine. */
+  enroll?: boolean;
   items: readonly Item[];
   /** What the latency chart says when it has no line. */
   latencyNote: string;
@@ -568,6 +571,7 @@ export const MachineView = ({
   bars,
   cloudflare = null,
   day,
+  enroll = false,
   hubKey = null,
   items,
   latency,
@@ -650,6 +654,7 @@ export const MachineView = ({
       </TabPanel>
       <TabPanel ids={ids.setup} shown={tab === "setup"}>
         <SetupSection hubKey={hubKey} machine={machine} setup={setup} />
+        <RemoveMachine enroll={enroll} hubKey={hubKey} machine={machine} />
       </TabPanel>
       <TabPanel ids={ids.activity} shown={tab === "activity"}>
         {machine.runs === null ? (

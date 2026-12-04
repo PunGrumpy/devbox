@@ -70,6 +70,18 @@ export const recordingExit = (argv: readonly string[], exit: string) => [
 ];
 
 /**
+ * The checkout a devbox started as `bun <checkout>/apps/cli/src/cli.ts` runs from. A compiled
+ * devbox runs from no checkout.
+ */
+export const checkoutOf = (self: readonly string[]) => {
+  const [, script, ...rest] = self;
+
+  return script === undefined || rest.length > 0
+    ? Option.none<string>()
+    : Option.some(path.resolve(path.dirname(script), "../../.."));
+};
+
+/**
  * The directory through which a process of user `uid` reaches that user's systemd manager:
  * `$XDG_RUNTIME_DIR`, else `/run/user/<uid>` when it exists. A process a login session started has
  * the variable; one a system unit started as the user, with `User=`, does not, though the user's

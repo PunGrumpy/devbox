@@ -13,8 +13,8 @@ import type { Run, SelfKind } from "./vitals.ts";
 
 export interface ReportOptions {
   readonly kind: SelfKind;
-  /** Fingerprints of the hub keys this spoke trusts. */
-  readonly trusts: readonly string[];
+  /** Fingerprints of the hub keys this spoke trusts now, as a hub that leaves takes its key away. */
+  readonly trusts: () => readonly string[];
   /** The directory whose disk the vitals measure. */
   readonly home: string;
   /** Where T3 Code answers on this machine. */
@@ -130,7 +130,7 @@ export const reportHere = (options: ReportOptions) =>
       settingUp,
       name: host.hostname,
       kind: options.kind,
-      trusts: options.trusts,
+      trusts: options.trusts(),
       t3: Option.match(said, { onNone: () => null, onSome: (s) => s.t3 }),
       platform: Option.match(said, {
         onNone: () => null,

@@ -45,6 +45,9 @@ export const ALREADY_RUNNING = "devbox up is already running here";
 export const NOT_RECORDED =
   "devbox up has not recorded how it set this machine up";
 
+/** What a spoke answers, with 403, to a key it does not trust, as after that hub's leave. */
+export const NOT_TRUSTED = "this spoke does not trust that key";
+
 export const KEY_HEADER = "x-devbox-key";
 export const SIGNATURE_HEADER = "x-devbox-signature";
 
@@ -67,7 +70,8 @@ export type Do =
   | "apply"
   | "install"
   | "log"
-  | "board";
+  | "board"
+  | "leave";
 
 /**
  * What an action needs besides its name. A tunnel sends its run token and the address it serves. An
@@ -208,7 +212,7 @@ export const verifyRequest = (
   const publicKey = trusted.find((key) => fingerprint(key) === request.key);
 
   if (publicKey === undefined) {
-    return refuse("this spoke does not trust that key");
+    return refuse(NOT_TRUSTED);
   }
 
   if (

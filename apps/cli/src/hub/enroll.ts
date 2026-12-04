@@ -87,6 +87,26 @@ export const take = (kv: Kv, code: string, now: number) => {
   });
 };
 
+/**
+ * Stops every join token given to `name`, and every code made for it that is not yet taken, so the
+ * machine cannot open a socket again until the page makes it a new code.
+ */
+export const revoke = (kv: Kv, name: string) => {
+  const same = (holder: string) => holder.toLowerCase() === name.toLowerCase();
+
+  for (const [joinKey, holder] of kv.list(JOIN)) {
+    if (same(holder)) {
+      kv.delete(joinKey);
+    }
+  }
+
+  for (const [codeKey, text] of kv.list(CODE)) {
+    if (Option.exists(pending(text), (p) => same(p.name))) {
+      kv.delete(codeKey);
+    }
+  }
+};
+
 /** The machine a join token was given to, if it still holds. */
 export const joined = (kv: Kv, token: string) =>
   Option.fromNullishOr(kv.get(`${JOIN}${sha256(token)}`));

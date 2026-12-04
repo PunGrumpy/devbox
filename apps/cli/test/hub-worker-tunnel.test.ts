@@ -141,6 +141,7 @@ const hubOf = ({
     sealer: sealerOf(storeKey),
     attachments: () => [reporting("edge-7"), reporting("edge-8", false)],
     linesOf: (name) => (name === "edge-8" ? [] : [line]),
+    close: () => {},
     tunnels: Semaphore.makeUnsafe(1),
     now: () => NOW,
   };

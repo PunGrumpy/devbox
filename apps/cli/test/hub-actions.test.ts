@@ -298,6 +298,31 @@ describe("devbox hub with spokes", () => {
   const nonceSent = (index: number) =>
     readJson(Sent, m.posts[index]?.body ?? "{}").nonce;
 
+  test("a leave goes to the spoke signed, and the page hears the machine left", async () => {
+    const { answerPost } = m;
+
+    m.answerPost = (posted) =>
+      posted.url.endsWith("/api/do")
+        ? JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS })
+        : answerPost(posted);
+
+    const response = await ask("edge-8", { origin: base }, "leave");
+    m.answerPost = answerPost;
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      left: true,
+      run: RUN_FOR_ACTIONS,
+    });
+    expect(JSON.parse(m.posts.at(-1)?.body ?? "{}")).toMatchObject({
+      do: "leave",
+    });
+
+    const untrusted = await ask("edge-9", { origin: base }, "leave");
+    expect(untrusted.status).toBe(409);
+    m.posts.length = 0;
+  });
+
   test("when the spoke takes it: 202, sent signed to answer that spoke's challenge", async () => {
     let fetchedBeforePost: readonly string[] = [];
     const { answerPost } = m;

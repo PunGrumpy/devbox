@@ -47,6 +47,40 @@ export interface Resumed {
 export const serialize = (resumed: Resumed, savedAt: string) =>
   `${JSON.stringify({ savedAt, ...resumed })}\n`;
 
+const without = <V>(
+  record: Readonly<Record<string, V>> | undefined,
+  name: string
+) =>
+  record === undefined
+    ? undefined
+    : Object.fromEntries(
+        Object.entries(record).filter(
+          ([key]) => key.toLowerCase() !== name.toLowerCase()
+        )
+      );
+
+/**
+ * The saved text with nothing left of the machine `name`: its samples, its latency, what was
+ * announced about it and its programs. None when the text does not parse.
+ */
+export const forgetIn = (text: string, name: string) =>
+  Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) =>
+    Schema.encodeSync(Saved)({
+      ...saved,
+      history: {
+        ...saved.history,
+        states: without(saved.history.states, name) ?? {},
+        latency: without(saved.history.latency, name),
+      },
+      watch: {
+        announced: without(saved.watch.announced, name) ?? {},
+        pending: without(saved.watch.pending, name) ?? {},
+        down: without(saved.watch.down, name),
+      },
+      programs: without(saved.programs, name),
+    })
+  );
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**

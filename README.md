@@ -34,7 +34,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--channel` | `nightly` | The npm dist-tag T3 Code installs and updates from. |
 | `--hub` | off | Also keeps [`devbox hub`](#see-your-machines) running, on `--host` when that is one address and on `127.0.0.1` otherwise. |
 | `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, memory and disk. |
-| `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update T3 Code here, change the agents, apps and tools this machine has, and have this machine install devbox on another over ssh. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
+| `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update devbox and T3 Code here, change the agents, apps and tools this machine has, and have this machine install devbox on another over ssh. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
 | `--apps` | none | [Apps](#apps-beside-t3-code) to run beside T3 Code: `pick`, `none`, or a comma-separated list of `rex`, `herdr`, `orca`, `agent-browser`, `board`. Saved in `<data>`, so later runs ask nothing. `--rex` still works and means `--apps rex` on a machine that has saved no apps yet. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. On a machine that already runs T3 Code or devbox's units in one scope, `auto` keeps that scope. A user unit without `--public-url` is T3's own `t3code.service`. |
@@ -66,15 +66,16 @@ Logs of a detached `devbox serve` go to `<data>/.devbox-logs/serve.log`. A `devb
 devbox update
 ```
 
-`devbox update` takes no flags. It reads the flags of the last `devbox up` from `~/.config/devbox/machine.json` and does three things in order:
+`devbox update` takes no flags. It reads the flags of the last `devbox up` from `~/.config/devbox/machine.json` and does four things in order:
 
-1. Updates mise itself. A mise that a package manager installed refuses, and the command says so and goes on.
-2. Runs `mise upgrade`, which moves every tool set to `latest`, `lts` or a version prefix. A tool pinned to an exact version stays where it is.
-3. Runs `devbox up` again with the recorded flags, which installs the newest T3 Code and restarts it.
+1. Updates devbox itself, as the install command does: it fast-forwards the checkout devbox runs from to its upstream and, when that brings new code, installs the CLI's dependencies. A checkout git cannot read, such as one that is not a git repository, or one that cannot fast-forward because it has commits of its own, stays on the code it has, and the command says why and goes on. A compiled devbox runs from no checkout and skips this step.
+2. Updates mise itself. A mise that a package manager installed refuses, and the command says so and goes on.
+3. Runs `mise upgrade`, which moves every tool set to `latest`, `lts` or a version prefix. A tool pinned to an exact version stays where it is.
+4. Runs `devbox up` again with the recorded flags, on devbox's new code, which installs the newest T3 Code and restarts it. When step 1 brought new code, it also restarts the hub and the spoke, so they run it too.
 
-Run it when no agent is working, because step 3 restarts T3 Code and step 2 can replace a runtime a build is using. It does not upgrade operating system packages, so leave that to the system's own updater. Step 3 can still install a package `devbox up` needs, such as the libraries a browser runs on, when the user has passwordless `sudo`. On a machine that `devbox up` never set up, it fails and changes nothing.
+Run it when no agent is working, because step 4 restarts T3 Code and step 3 can replace a runtime a build is using. It does not upgrade operating system packages, so leave that to the system's own updater. Step 4 can still install a package `devbox up` needs, such as the libraries a browser runs on, when the user has passwordless `sudo`. On a machine that `devbox up` never set up, it fails and changes nothing.
 
-The **Update** button on the [hub](#vitals-updates-and-pairing) does step 3 only.
+The **Update** button on the [hub](#vitals-updates-and-pairing) runs `devbox update` on the machine, all four steps, so a new devbox reaches every machine without ssh.
 
 ### T3's own service
 
@@ -472,7 +473,7 @@ Without the secret, a notice goes out with none of these headers, as before. A s
 
 To keep it running, pass `--spoke` to `devbox up`. It listens where the hub does: on `--host` when that names one address, and on `127.0.0.1` otherwise. A later `devbox up` without `--spoke` removes the unit.
 
-The hub can update T3 Code on a machine whose spoke trusts it, and [change its agents, apps and tools](#change-what-a-machine-has). On first start the hub makes an Ed25519 key in `~/.local/state/devbox/hub-key` and a login token in `~/.local/state/devbox/hub-token`, both readable by you alone. Neither is ever logged. On each machine, trust the hub's key:
+The hub can update devbox and T3 Code on a machine whose spoke trusts it, and [change its agents, apps and tools](#change-what-a-machine-has). On first start the hub makes an Ed25519 key in `~/.local/state/devbox/hub-key` and a login token in `~/.local/state/devbox/hub-token`, both readable by you alone. Neither is ever logged. On each machine, trust the hub's key:
 
 ```sh
 devbox up --spoke --trust="$(ssh hub-machine devbox hub key)"
@@ -482,7 +483,7 @@ Under **Settings**, **Add a machine** on the hub page gives that command with th
 
 The page sends `POST /api/machines/<name>/update` or `POST /api/machines/<name>/pair` with its login. The hub refuses a request without a login, one from a page on another site, and one for a machine whose spoke does not trust it. It then asks the spoke for a challenge, a random nonce the spoke hands out at `GET /api/challenge` and keeps for a minute, and signs a request to `POST /api/do` that answers it with its key. The body names what it asks for, `{"at": ..., "nonce": ..., "do": "update"}`, so a signature for one action cannot be used for another. The spoke takes a request only when the key is one it trusts, the signature matches the exact body, the time in it is within a minute of its clock, its nonce is one this spoke handed out and has not used, and it knows the action. So a request is taken once, and only by the spoke it was signed for. There is no shared secret, so a machine that is broken into holds nothing that asks the others for anything.
 
-To update, the spoke runs `devbox up` again with the flags this machine was last set up with, which `devbox up` records in `~/.config/devbox/machine.json`. That installs the newest T3 Code and restarts it. The hub answers 202 with `{"asked": true, "run": "<id>"}` once the spoke has taken the request. An older spoke names no run, so the page waits for its report as before.
+To update, the spoke runs [`devbox update`](#update-a-machine), which pulls devbox's new code, updates mise and its tools, and runs `devbox up` again with the flags this machine was last set up with, which `devbox up` records in `~/.config/devbox/machine.json`. That installs the newest T3 Code and restarts it. When the pull brought new code, `devbox up` also restarts the spoke itself. The run goes on through that restart, since the spoke's unit says `KillMode=process`, and the spoke that comes back reports how it ended. A spoke from before devbox could update itself runs only `devbox up` and pulls nothing, so such a machine needs `devbox update` at its terminal once. The hub answers 202 with `{"asked": true, "run": "<id>"}` once the spoke has taken the request. An older spoke names no run, so the page waits for its report as before.
 
 To pair, the spoke runs `devbox pair --json --label hub` on its machine and answers with the pairing link, which the hub hands to the page with `cache-control: no-store`. The link signs a device in to T3 Code on that machine for 15 minutes, so neither the hub nor the spoke logs it or keeps it.
 
@@ -504,6 +505,24 @@ The install is a run on the installer, listed under Activity as `Installed devbo
 
 > A hub a machine trusts can now make that machine ssh to a host the hub names and run devbox's installer there, and nothing else. Give `--trust` to a hub only on machines whose ssh keys you would let it use that way.
 
+### Remove a machine from the hub
+
+At the foot of a machine's **Setup** tab, **Remove from hub** takes the machine off the hub, after a confirm that says what happens. The machine stops trusting the hub's key at once, forgets its join token for a hub on Cloudflare, and runs `devbox up` again without that hub's `--trust` and `--hub-url`. Once no hub is left, that run removes the spoke's unit, as `devbox up` without `--spoke` does. T3 Code, the agents, apps and tools, and every file stay. To add the machine again, give it a new install command.
+
+The page sends `POST /api/machines/<name>/leave`, which the hub admits as it does an update and signs as `{"do": "leave"}` for the spoke, over Tailscale or over the spoke's socket. The spoke drops the key from what it trusts, and from the flags `devbox up` recorded in `~/.config/devbox/machine.json`, before it starts the run, so a later update from another hub does not bring the key back. A leave that comes over the socket also deletes `~/.config/devbox/hub-join` and drops `--hub-url`. The hub answers 200 with `{"left": true, "run": "<id>"}`, or `"run": null` when the spoke had nothing to run. A spoke that already stopped trusting the key refuses it, and the hub answers that as the same 200, so asking twice is safe. While another run goes, the leave gets 409 and changes nothing.
+
+A machine that is public is not removed: the hub answers 409 and `edge-7 is public at https://t3-edge-7.example.com. Unpublish it first, then remove it.`, so its address never outlives the hub's say over it.
+
+A hub on Cloudflare then forgets the machine. It stops the machine's join token and any code made for it and not yet taken, closes its socket, and drops its history, its notices and its programs. A hub on a machine lists every machine on the tailnet, so the machine stays on its page, as one that does not trust the hub.
+
+When the machine is offline or no longer takes the hub's requests, a hub on Cloudflare offers **Forget on the hub only**, which sends `DELETE /api/machines/<name>` and answers 204 whether or not it knew the machine. A tunnel the hub made for it stays, since taking one down needs the machine, so unpublish it first while you can. The machine is not told. It keeps the key and its join token, and its spoke keeps dialing and being refused, until you run, on the machine:
+
+```sh
+devbox leave --trust=<hub key> --hub-url https://hub.example.com
+```
+
+The page shows that command with the key and the address filled in. `devbox leave` does on the machine what a leave from the hub does, and says so when there is nothing left to do. On a hub on a machine, leave out `--hub-url`.
+
 ### When a machine does not have what it chose
 
 `chosen` is what a machine was told, written before anything installs, so the spoke also reports what is on the machine as `installed`, by the rules `devbox up` itself uses, each minute with the rest of the report. The page calls something missing only when a run of `devbox up` from the hub would install or start it.
@@ -523,15 +542,15 @@ A machine on an older devbox reports no `installed`, and its page shows no diffe
 
 ### Activity
 
-Below **Setup**, a machine's page lists under **Activity** the last 5 runs the hub asked for: an update, a change of agents, apps and tools, a publish, taking the machine off the internet, or an install of devbox on another machine. A run you start in a terminal is not listed. Each shows when it started, whether it is running, done or failed, and the last lines it printed: 20 at most, each cut to 200 characters. A report carries fewer when they do not all fit in the report the machine sends each minute, which drops the oldest lines of the oldest runs first, or when the end of the log is mostly long or blank lines. A sign-in or pairing link in those lines, such as the Tailscale link Rex Server asks for, shows as `[link kept in the log on the machine]`. A status this devbox does not know, from a newer machine, is quoted as the machine sent it.
+Below **Setup**, a machine's page lists under **Activity** the last 5 runs the hub asked for: an update, a change of agents, apps and tools, a publish, taking the machine off the internet, leaving the hub, or an install of devbox on another machine. A run you start in a terminal is not listed. Each shows when it started, whether it is running, done or failed, and the last lines it printed: 20 at most, each cut to 200 characters. A report carries fewer when they do not all fit in the report the machine sends each minute, which drops the oldest lines of the oldest runs first, or when the end of the log is mostly long or blank lines. A sign-in or pairing link in those lines, such as the Tailscale link Rex Server asks for, shows as `[link kept in the log on the machine]`. A status this devbox does not know, from a newer machine, is quoted as the machine sent it.
 
 Opening a run's **Log** on the page reads the whole log from the machine through the same signed `log` read an install uses, and follows it while the run goes. Its 20-line tail shows before the first read, and when the machine cannot be read because it is untrusted, offline or on an older devbox. Update and Apply name the run in their 202 answer, `{"asked": true, "run": "<id>"}`, so Update keeps its log under the machine's actions until you close it, while an Update from a Needs attention row shows none, and its log is under Activity. Apply shows its log under Setup at once; an older spoke names none, and Setup waits for its report as before.
 
 After **Apply**, Setup says the machine is setting itself up until that run ends, even though the machine already reports the new choice when the run starts. If the run fails, Setup says `edge-7 could not set itself up. What it printed last is under Activity, and Try again sends the same change.`, keeps the ticks, and **Try again** sends them. A machine on a devbox too old to report runs counts as done once it reports the change.
 
-Each run lives on the machine in `<data>/.devbox-logs/runs/`, where `<data>` is `--data`, `$HOME` by default: `<id>.json` says what the hub asked for and when, `<id>.log` holds everything `devbox up` printed, and `<id>.exit` its exit code and when it ended. The spoke keeps the newest 20 runs, and never deletes the files of a run that is still going. A run is failed when it ended with a code other than 0, or when it ended without saying how: its process is gone and it wrote no exit code, as when the machine restarted or something killed it. The record holds no flags, so a `--join` code or a key never lands there.
+Each run lives on the machine in `<data>/.devbox-logs/runs/`, where `<data>` is `--data`, `$HOME` by default: `<id>.json` says what the hub asked for and when, `<id>.log` holds everything `devbox update` or `devbox up` printed, and `<id>.exit` its exit code and when it ended. The spoke keeps the newest 20 runs, and never deletes the files of a run that is still going. A run is failed when it ended with a code other than 0, or when it ended without saying how: its process is gone and it wrote no exit code, as when the machine restarted or something killed it. The record holds no flags, so a `--join` code or a key never lands there.
 
-One run goes at a time, `devbox up` or an install on another machine. While one runs, the hub answers another update, apply or install with 409 and `edge-7 is already running something this hub asked for. Activity on its page shows how that run goes.`, even when the spoke restarted in the middle, and whatever the age of that run or the state of its record. A machine where `devbox up` never recorded its flags gets 409 and a line to run `devbox up` there once. A machine on an older devbox reports no runs, and its page has no Activity section.
+One run goes at a time, `devbox update`, `devbox up` or an install on another machine. While one runs, the hub answers another update, apply or install with 409 and `edge-7 is already running something this hub asked for. Activity on its page shows how that run goes.`, even when the spoke restarted in the middle, and whatever the age of that run or the state of its record. A machine where `devbox up` never recorded its flags gets 409 and a line to run `devbox up` there once. A machine on an older devbox reports no runs, and its page has no Activity section.
 
 ### Sign the hub in to Cloudflare
 
