@@ -8,6 +8,7 @@ export const newestRun = ({ runs }: Machine) =>
 
 const WHAT = new Map([
   ["apply", "Changed agents, apps and tools"],
+  ["leave", "Left the hub"],
   ["tunnel", "Published"],
   ["untunnel", "Taken off the internet"],
   ["update", "Updated T3 Code"],

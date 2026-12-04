@@ -354,6 +354,7 @@ export const SEVERITY_LABEL = {
 
 const FAILED = new Map([
   ["apply", "Could not change its agents, apps and tools."],
+  ["leave", "Could not leave the hub."],
   ["tunnel", "Could not go public."],
   ["untunnel", "Could not leave the internet."],
   ["update", "Could not update T3 Code."],
