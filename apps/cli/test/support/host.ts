@@ -974,14 +974,13 @@ const agentBrowser: Tool = (m, args, __, env) => {
   }
 };
 
-/** Where mise keeps its global config: `$MISE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/mise`, else `~/.config/mise`. */
 const miseConfigDir = (home: string, env: Readonly<Record<string, string>>) =>
   env.MISE_CONFIG_DIR ??
   path.join(env.XDG_CONFIG_HOME ?? path.join(home, ".config"), "mise");
 
-/** mise's global config files: `config.toml`, then each `.toml` in `conf.d`. */
 const miseGlobalFiles = (dir: string) => {
   const confD = path.join(dir, "conf.d");
+
   const extra = existsSync(confD)
     ? readdirSync(confD)
         .filter((name) => name.endsWith(".toml"))
@@ -1009,9 +1008,7 @@ const writeNamed = (
   file: string,
   named: Iterable<readonly [string, string]>
 ) => {
-  const lines = [...named].map(
-    ([name, version]) => `${name} = "${version}"\n`
-  );
+  const lines = [...named].map(([name, version]) => `${name} = "${version}"\n`);
 
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `[tools]\n${lines.join("")}`);
@@ -1019,11 +1016,6 @@ const writeNamed = (
 
 const specName = (spec: string) => spec.split("@")[0] ?? spec;
 
-/**
- * The file `mise use --global` writes for these names, or why it refuses. Like mise 2026.12, it
- * writes where the names are already declared, `config.toml` for new ones, and refuses a call
- * whose names would land in more than one file, writing nothing.
- */
 const globalTarget = (dir: string, names: readonly string[]) => {
   const files = miseGlobalFiles(dir);
   const own = path.join(dir, "config.toml");
@@ -1031,9 +1023,8 @@ const globalTarget = (dir: string, names: readonly string[]) => {
   const targets = new Set(
     names.map(
       (name) =>
-        files.find((file) =>
-          miseNamed(file).some(([tool]) => tool === name)
-        ) ?? own
+        files.find((file) => miseNamed(file).some(([tool]) => tool === name)) ??
+        own
     )
   );
 
@@ -1073,10 +1064,6 @@ const miseInstall = (
   return ok();
 };
 
-/**
- * `mise unuse` takes the name out of each file given, and prunes its versions once no global file
- * names it. A file that does not name it is left alone, and mise still exits 0.
- */
 const miseUnuse = (
   m: Machine,
   name: string,

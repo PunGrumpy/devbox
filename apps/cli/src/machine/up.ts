@@ -79,6 +79,7 @@ import {
 import type { ToolId } from "./tool-list.ts";
 import {
   chooseTools,
+  miseGlobalConfig,
   readSavedTools,
   toolsBefore,
   toolsOnDisk,
@@ -252,7 +253,7 @@ const resolveRunner = (supervisor: Supervisor, config: MachineConfig) =>
     return T3Runner.Devbox({ supervisor });
   });
 
-const resolveNpm = (config: MachineConfig) =>
+const resolveNpm = (config: MachineConfig, home: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -285,7 +286,8 @@ const resolveNpm = (config: MachineConfig) =>
     }
 
     if (yield* ensureMise(config.data, env)) {
-      yield* host.run([mise, "use", "--global", "--yes", "node@lts"], {
+      const { file } = yield* miseGlobalConfig(home);
+      yield* host.run([mise, "use", "--path", file, "--yes", "node@lts"], {
         env,
         inherit: true,
       });
@@ -962,9 +964,13 @@ const apply = (
           }
 
           const { mise } = pathsOf(config.data);
-          yield* must([mise, "use", "--global", "--yes", "cloudflared"], {
-            env,
-          });
+          const { file: miseFile } = yield* miseGlobalConfig(ctx.home);
+          yield* must(
+            [mise, "use", "--path", miseFile, "--yes", "cloudflared"],
+            {
+              env,
+            }
+          );
           const which = yield* must([mise, "which", "cloudflared"], { env });
           yield* fs.makeDirectory(path.dirname(file), { recursive: true });
           yield* fs.remove(file, { force: true });
@@ -1168,7 +1174,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       }
     }
 
-    const npm = yield* resolveNpm(config);
+    const npm = yield* resolveNpm(config, home);
     const facts = yield* gather(config, ctx, npm, saved);
 
     if (Option.isNone(facts.t3.installed) && Option.isNone(facts.t3.latest)) {
@@ -1247,6 +1253,7 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     const toolChanges = yield* installAddedTools(
       config,
+      home,
       tools.ids,
       toolsReady,
       started

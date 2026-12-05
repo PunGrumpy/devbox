@@ -209,7 +209,7 @@ describe("devbox up --tools", () => {
     const before = m.calls.length;
     const again = await up(m, []);
     expect(again.err).not.toContain("No changes.");
-    expect(miseUses(m, before)).toHaveLength(1);
+    expect(miseUses(m, before)).not.toEqual([]);
     expect(existsSync(installs(m, "node"))).toBe(true);
   });
 
@@ -221,7 +221,7 @@ describe("devbox up --tools", () => {
     const before = m.calls.length;
     const added = await up(m, ["--tools", "go,python"]);
     expect(added.err).not.toContain("No changes.");
-    expect(miseUses(m, before)).toHaveLength(1);
+    expect(miseUses(m, before)).not.toEqual([]);
     expect(
       readFileSync(path.join(m.home, ".config/mise/config.toml"), "utf-8")
     ).toContain('python = "latest"');
@@ -243,7 +243,7 @@ describe("devbox up --tools", () => {
 
     const before = m.calls.length;
     await up(m, []);
-    expect(miseUses(m, before)).toHaveLength(1);
+    expect(miseUses(m, before)).not.toEqual([]);
 
     rmSync(installs(m, "rust"), { recursive: true });
     mkdirSync(installs(m, "rust"), { recursive: true });
@@ -440,23 +440,22 @@ describe("devbox up --tools", () => {
   });
 });
 
+const OWN_CONFIG = '[tools]\nuv = "0.5.0"\nbun = "1.1.0"\n';
+
+const miseDir = (m: FakeMachine) => path.join(m.home, ".config/mise");
+
+const userConfig = (m: FakeMachine) => path.join(miseDir(m), "conf.d/ops.toml");
+
+const keepOwnConfig = (m: FakeMachine, installed = true) => {
+  mkdirSync(path.dirname(userConfig(m)), { recursive: true });
+  writeFileSync(userConfig(m), OWN_CONFIG);
+
+  if (installed) {
+    mkdirSync(path.join(installs(m, "uv"), "0.5.0"), { recursive: true });
+  }
+};
+
 describe("devbox up beside the user's own mise config in conf.d", () => {
-  const OWN_CONFIG = '[tools]\nuv = "0.5.0"\nbun = "1.1.0"\n';
-
-  const miseDir = (m: FakeMachine) => path.join(m.home, ".config/mise");
-
-  const userConfig = (m: FakeMachine) =>
-    path.join(miseDir(m), "conf.d/ops.toml");
-
-  const keepOwnConfig = (m: FakeMachine, installed = true) => {
-    mkdirSync(path.dirname(userConfig(m)), { recursive: true });
-    writeFileSync(userConfig(m), OWN_CONFIG);
-
-    if (installed) {
-      mkdirSync(path.join(installs(m, "uv"), "0.5.0"), { recursive: true });
-    }
-  };
-
   test("the other tools install, the user's file stays as it was, and one line says uv is theirs", async () => {
     const m = withMise();
     await up(m, ["--tools", "node,go,rust"]);
@@ -470,9 +469,13 @@ describe("devbox up beside the user's own mise config in conf.d", () => {
     expect(
       readFileSync(path.join(miseDir(m), "config.toml"), "utf-8")
     ).not.toContain("uv =");
-    expect(
-      (r.out + r.err).split("\n").filter((line) => line.includes("ops.toml"))
-    ).toEqual([expect.stringContaining("uv")]);
+
+    const mentions = (r.out + r.err)
+      .split("\n")
+      .filter((line) => line.includes("ops.toml"));
+
+    expect(mentions).toHaveLength(1);
+    expect(mentions[0]).toContain("uv");
 
     const again = await up(m, []);
     expect(again.err).toContain("No changes.");

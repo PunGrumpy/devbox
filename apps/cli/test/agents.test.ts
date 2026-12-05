@@ -92,7 +92,7 @@ const serving = (m: Machine) =>
     absolutePath(m.home)
   );
 
-const miseUse = (m: Machine) => m.calls.find((c) => c.includes("--global"));
+const miseAdded = (m: Machine) => [...m.mise];
 
 const cafeAdd = (m: Machine) =>
   m.runs.find((r) => r.argv.includes("@gitcafe/cli@latest"));
@@ -561,8 +561,8 @@ describe("devbox serve keeps the chosen agents current", () => {
       })
     );
 
-    expect(miseUse(without)).toContain("gh@latest");
-    expect(miseUse(withGh)).not.toContain("gh@latest");
+    expect(miseAdded(without)).toContain("gh@latest");
+    expect(miseAdded(withGh)).not.toContain("gh@latest");
   });
 
   test("cafe comes from the bun in --data, and is skipped when there is none", async () => {

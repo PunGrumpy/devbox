@@ -118,7 +118,8 @@ describe("devbox up --tunnel", () => {
     expect(m.calls).toContainEqual([
       path.join(m.home, ".local/bin/mise"),
       "use",
-      "--global",
+      "--path",
+      path.join(m.home, ".config/mise/config.toml"),
       "--yes",
       "cloudflared",
     ]);
