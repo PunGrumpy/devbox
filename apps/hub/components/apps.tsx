@@ -12,13 +12,11 @@ const STATE_LABEL = {
   stopped: "Not running",
 } satisfies Record<AppView["state"], string>;
 
-const dotClass = ({ attention, state }: AppView) => {
-  if (attention.length > 0) {
-    return "bg-accent";
-  }
-
-  return state === "stopped" ? "bg-rule" : "bg-soft";
-};
+const CHIP = {
+  installed: "bg-wash text-soft",
+  running: "bg-wash text-soft",
+  stopped: "text-muted inset-ring-rule inset-ring",
+} satisfies Record<AppView["state"], string>;
 
 const chipTitle = (app: AppView) => {
   if (app.attention.length > 0) {
@@ -31,7 +29,10 @@ const chipTitle = (app: AppView) => {
   return `${app.name}, ${STATE_LABEL[app.state].toLowerCase()}`;
 };
 
-/** One small pill per app, for the table and the machine cards. */
+/**
+ * One small pill per app the machine reports, for the table and the machine cards. A pill is
+ * outlined when its app is not running, and carries a dot only when an agent in it needs you.
+ */
 export const AppChips = ({
   className = "",
   machine,
@@ -49,15 +50,17 @@ export const AppChips = ({
     <span className={`inline-flex items-center gap-1 ${className}`}>
       {apps.map((app) => (
         <span
-          className="bg-wash text-soft inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 text-xs/[1.45]"
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 text-xs/[1.45] ${CHIP[app.state]}`}
           key={app.id}
         >
           <Logo id={app.id} name={app.name} size={12} />
           {app.name}
-          <span
-            aria-hidden="true"
-            className={`size-[5px] rounded-full ${dotClass(app)}`}
-          />
+          {app.attention.length === 0 ? null : (
+            <span
+              aria-hidden="true"
+              className="bg-accent size-[5px] rounded-full"
+            />
+          )}
           <span className="sr-only">{` ${chipTitle(app)}`}</span>
         </span>
       ))}
