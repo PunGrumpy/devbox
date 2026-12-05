@@ -280,6 +280,7 @@ const worst = (one: Machine) =>
         history: history({}, {}),
         key: null,
         latest: { t3: "0.9.4" },
+        looping: {},
         machines: [one],
         tailscale: true,
       },
