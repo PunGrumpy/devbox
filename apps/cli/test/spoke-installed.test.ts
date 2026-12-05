@@ -118,6 +118,18 @@ describe("what a spoke reports installed", () => {
     expect(answer.installed?.tools).toEqual(["uv"]);
   });
 
+  test("a tool the user declares in conf.d counts with no version yet, since it is theirs to install and devbox leaves it", async () => {
+    const m = setUp();
+    miseGlobal(m, ["go"]);
+    const confD = path.join(m.home, ".config/mise/conf.d/ops.toml");
+    mkdirSync(path.dirname(confD), { recursive: true });
+    writeFileSync(confD, '[tools]\nuv = "0.5.0"\n');
+
+    const answer = await answerOf(m);
+
+    expect(answer.installed?.tools).toEqual(["uv"]);
+  });
+
   test("a machine with nothing installed reports empty lists, not nothing", async () => {
     const answer = await answerOf(setUp());
 

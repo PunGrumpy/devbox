@@ -439,3 +439,95 @@ describe("devbox up --tools", () => {
     expect(settled.err).toContain("No changes.");
   });
 });
+
+describe("devbox up beside the user's own mise config in conf.d", () => {
+  const OWN_CONFIG = '[tools]\nuv = "0.5.0"\nbun = "1.1.0"\n';
+
+  const miseDir = (m: FakeMachine) => path.join(m.home, ".config/mise");
+
+  const userConfig = (m: FakeMachine) =>
+    path.join(miseDir(m), "conf.d/ops.toml");
+
+  const keepOwnConfig = (m: FakeMachine, installed = true) => {
+    mkdirSync(path.dirname(userConfig(m)), { recursive: true });
+    writeFileSync(userConfig(m), OWN_CONFIG);
+
+    if (installed) {
+      mkdirSync(path.join(installs(m, "uv"), "0.5.0"), { recursive: true });
+    }
+  };
+
+  test("the other tools install, the user's file stays as it was, and one line says uv is theirs", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "node,go,rust"]);
+    keepOwnConfig(m);
+
+    const r = await up(m, ["--tools", "node,python,uv,go,rust"]);
+    expect(r.code).toBe(0);
+    expect(r.out + r.err).not.toContain("mise failed");
+    expect(existsSync(installs(m, "python"))).toBe(true);
+    expect(readFileSync(userConfig(m), "utf-8")).toBe(OWN_CONFIG);
+    expect(
+      readFileSync(path.join(miseDir(m), "config.toml"), "utf-8")
+    ).not.toContain("uv =");
+    expect(
+      (r.out + r.err).split("\n").filter((line) => line.includes("ops.toml"))
+    ).toEqual([expect.stringContaining("uv")]);
+
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("a tool only the user's file declares counts as there, so the run after changes nothing", async () => {
+    const m = withMise();
+    keepOwnConfig(m, false);
+
+    const first = await up(m, ["--tools", "uv"]);
+    expect(first.code).toBe(0);
+    expect(first.out + first.err).not.toContain("mise failed");
+    expect(m.mise.has("uv@latest")).toBe(false);
+    expect(m.mise.has("starship@latest")).toBe(true);
+
+    const calls = m.calls.length;
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+    expect(miseUses(m, calls)).toEqual([]);
+  });
+
+  test("unticked, a tool the user's file declares stays in that file and on disk", async () => {
+    const m = withMise();
+    keepOwnConfig(m);
+    await up(m, ["--tools", "go,uv"]);
+
+    const r = await up(m, ["--tools", "go"]);
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("removed uv");
+    expect(readFileSync(userConfig(m), "utf-8")).toBe(OWN_CONFIG);
+    expect(existsSync(installs(m, "uv"))).toBe(true);
+  });
+
+  test("a tool devbox declared comes off its own file and leaves the user's alone", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "go,rust"]);
+    keepOwnConfig(m);
+
+    const r = await up(m, ["--tools", "rust"]);
+    expect(r.err).toContain("removed Go with mise");
+    expect(existsSync(installs(m, "go"))).toBe(false);
+    expect(readFileSync(userConfig(m), "utf-8")).toBe(OWN_CONFIG);
+  });
+
+  test("a tool mise cannot install does not stop the others", async () => {
+    const m = withMise({ binaries: new Set(["npm", "gh"]) });
+    m.respond = (argv) =>
+      argv[1] === "use" && argv.includes("python@latest")
+        ? { code: 1, stdout: "", stderr: "mise: no versions found" }
+        : undefined;
+
+    const r = await up(m, ["--tools", "python,go"]);
+    expect(r.code).toBe(0);
+    expect(r.out + r.err).toContain("mise failed to install Python");
+    expect(existsSync(installs(m, "go"))).toBe(true);
+    expect(m.mise.has("starship@latest")).toBe(true);
+  });
+});
