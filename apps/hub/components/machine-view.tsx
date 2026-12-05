@@ -439,7 +439,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
       ))}
       <span
         aria-hidden="true"
-        className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left scale-x-0 data-moves:transition-[translate,scale] data-moves:duration-180 data-moves:ease-out motion-reduce:transition-none"
+        className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left scale-x-0 data-moves:duration-(--speed-enter) data-moves:ease-out motion-safe:data-moves:transition-[translate,scale]"
         ref={line}
       />
     </div>
