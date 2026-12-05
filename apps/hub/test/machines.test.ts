@@ -7,8 +7,10 @@ import {
   daySentences,
   fleetOnline,
   fleetUptime,
+  formatRate,
   groupByOs,
   linkSentence,
+  networkOf,
   snapshotSchema,
   STATE_LABEL,
   span,
@@ -18,7 +20,7 @@ import {
   vitalsMeters,
   waiting,
 } from "@/lib/machines";
-import type { Machine, Run, Snapshot } from "@/lib/machines";
+import type { Machine, Run, Snapshot, Vitals } from "@/lib/machines";
 
 const base: Machine = {
   apps: [],
@@ -465,9 +467,11 @@ describe("snapshotSchema", () => {
           tailscale: null,
           tunnel: { url: "https://t3-edge-7.example.com" },
           vitals: {
+            cpu: null,
             disk: { total: 100 * GB, used: 61 * GB },
             load: 0.12,
             memory: { total: 16 * GB, used: Math.round(5.1 * GB) },
+            network: null,
           },
         },
       ],
@@ -482,6 +486,87 @@ describe("snapshotSchema", () => {
       url: "https://t3-edge-7.example.com",
     });
     expect(parsed.machines[0]?.vitals?.load).toBeCloseTo(0.12, 5);
+  });
+
+  test("reads an older hub's vitals and history as reporting no CPU or network", () => {
+    const parsed = snapshotSchema.parse({
+      generatedAt: "2026-11-27T02:49:48Z",
+      history: {
+        sampleSeconds: 60,
+        startedAt: "2026-11-26T02:50:00Z",
+        states: { "edge-7": "22" },
+        vitals: {
+          "edge-7": { disk: [61, 61], load: [12, 14], memory: [30, 31] },
+        },
+      },
+      machines: [
+        {
+          here: false,
+          kind: "vm",
+          name: "edge-7",
+          state: "t3",
+          t3: null,
+          tailscale: null,
+          vitals: {
+            disk: { total: 100 * GB, used: 61 * GB },
+            load: 0.12,
+            memory: { total: 16 * GB, used: 5 * GB },
+          },
+        },
+      ],
+      tailscale: true,
+    });
+
+    expect(parsed.machines[0]?.vitals?.cpu).toBeNull();
+    expect(parsed.machines[0]?.vitals?.network).toBeNull();
+    expect(parsed.history.vitals["edge-7"]?.cpu).toEqual([]);
+    expect(parsed.history.vitals["edge-7"]?.network).toEqual([]);
+  });
+
+  test("keeps CPU and network, and their day, when the hub sends them", () => {
+    const parsed = snapshotSchema.parse({
+      generatedAt: "2026-11-27T02:49:48Z",
+      history: {
+        sampleSeconds: 60,
+        startedAt: "2026-11-26T02:50:00Z",
+        states: { "edge-7": "22" },
+        vitals: {
+          "edge-7": {
+            cpu: [40, null],
+            disk: [61, 61],
+            load: [12, 14],
+            memory: [30, 31],
+            network: [1200, 3],
+          },
+        },
+      },
+      machines: [
+        {
+          here: false,
+          kind: "vm",
+          name: "edge-7",
+          state: "t3",
+          t3: null,
+          tailscale: null,
+          vitals: {
+            cpu: 42.5,
+            disk: { total: 100 * GB, used: 61 * GB },
+            load: 0.12,
+            memory: { total: 16 * GB, used: 5 * GB },
+            network: { received: 1_200_000, sent: 57_000 },
+          },
+        },
+      ],
+      tailscale: true,
+    });
+
+    expect(parsed.machines[0]?.vitals?.cpu).toBe(42.5);
+    expect(parsed.machines[0]?.vitals?.network).toEqual({
+      received: 1_200_000,
+      sent: 57_000,
+    });
+    expect(parsed.history.vitals["edge-7"]?.cpu).toEqual([40, null]);
+    expect(parsed.history.vitals["edge-7"]?.network).toEqual([1200, 3]);
   });
 
   test("keeps a machine's Rex server and apps", () => {
@@ -641,27 +726,33 @@ describe("snapshotSchema", () => {
 
 const usageLevels = (memory: number, disk: number) =>
   vitalsMeters({
+    cpu: null,
     disk: { total: 100 * GB, used: disk * GB },
     load: 0,
     memory: { total: 100 * GB, used: memory * GB },
+    network: null,
   })
     .slice(1)
     .map(({ level }) => level);
 
 const loadLevel = (load: number) =>
   vitalsMeters({
+    load,
+    cpu: null,
     disk: { total: 100 * GB, used: 0 },
     memory: { total: 8 * GB, used: 0 },
-    load,
-  })[0].level;
+    network: null,
+  })[0]?.level;
 
 describe("vitalsMeters", () => {
   test("prints load as a percent and memory and disk as used of total", () => {
     expect(
       vitalsMeters({
+        cpu: null,
         disk: { total: 500 * GB, used: 210 * GB },
         load: 0.61,
         memory: { total: 32 * GB, used: 11 * GB },
+        network: null,
       })
     ).toEqual([
       {
@@ -709,9 +800,11 @@ describe("vitalsMeters", () => {
 
   test("fills the track for load above 100% and still prints the real number", () => {
     const [load] = vitalsMeters({
+      cpu: null,
       disk: { total: 100 * GB, used: 0 },
       load: 1.25,
       memory: { total: 8 * GB, used: Math.round(0.8 * GB) },
+      network: null,
     });
 
     expect(load).toEqual({
@@ -726,9 +819,11 @@ describe("vitalsMeters", () => {
 
   test("keeps one decimal below 10 GB and whole gigabytes above", () => {
     const [, memory, disk] = vitalsMeters({
+      cpu: null,
       disk: { total: 100 * GB, used: 0 },
       load: 0,
       memory: { total: 8 * GB, used: Math.round(0.8 * GB) },
+      network: null,
     });
 
     expect(memory?.value).toBe("0.8 of 8.0 GB");
@@ -740,5 +835,82 @@ describe("vitalsMeters", () => {
       percent: "0%",
       value: "0.0 of 100 GB",
     });
+  });
+});
+
+const reporting = (cpu: number | null, network: Vitals["network"] = null) =>
+  ({
+    cpu,
+    network,
+    disk: { total: 100 * GB, used: 0 },
+    load: 0.2,
+    memory: { total: 100 * GB, used: 0 },
+  }) satisfies Vitals;
+
+describe("CPU and network", () => {
+  test("CPU is a meter after load, with memory's levels: a warning from 80% and high from 95%", () => {
+    const cpuOf = (percent: number) =>
+      vitalsMeters(reporting(percent)).find(({ key }) => key === "cpu");
+
+    expect(vitalsMeters(reporting(42.5)).map(({ key }) => key)).toEqual([
+      "load",
+      "cpu",
+      "memory",
+      "disk",
+    ]);
+    expect(cpuOf(42.5)).toEqual({
+      fill: 43,
+      key: "cpu",
+      label: "CPU",
+      level: "ok",
+      percent: "43%",
+      value: "43%",
+    });
+    expect([79.4, 80, 94.4, 95, 100].map((n) => cpuOf(n)?.level)).toEqual([
+      "ok",
+      "warning",
+      "warning",
+      "high",
+      "high",
+    ]);
+  });
+
+  test("a machine that does not report CPU has no CPU meter", () => {
+    expect(vitalsMeters(reporting(null)).map(({ key }) => key)).toEqual([
+      "load",
+      "memory",
+      "disk",
+    ]);
+  });
+
+  test("says a rate in the largest unit that keeps it at 1 or more, by thousands", () => {
+    expect(
+      [0, 999, 1000, 9949, 57_000, 999_600, 1_234_000, 12_500_000, 3e9].map(
+        formatRate
+      )
+    ).toEqual([
+      "0 B/s",
+      "999 B/s",
+      "1.0 kB/s",
+      "9.9 kB/s",
+      "57 kB/s",
+      "1.0 MB/s",
+      "1.2 MB/s",
+      "13 MB/s",
+      "3.0 GB/s",
+    ]);
+  });
+
+  test("network is one rate, received and sent together, with each way apart", () => {
+    expect(
+      networkOf(reporting(10, { received: 1_200_000, sent: 57_000 }))
+    ).toEqual({
+      label: "Network",
+      received: "1.2 MB/s",
+      sent: "57 kB/s",
+      total: 1_257_000,
+      value: "1.3 MB/s",
+    });
+    expect(networkOf(reporting(10))).toBeNull();
   });
 });

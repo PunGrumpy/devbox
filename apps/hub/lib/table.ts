@@ -97,6 +97,13 @@ export const COLUMNS = [
   },
   {
     first: "descending",
+    key: "cpu",
+    label: "CPU",
+    end: true,
+    order: byNumber(({ machine }) => machine.vitals?.cpu ?? null),
+  },
+  {
+    first: "descending",
     key: "memory",
     label: "Memory",
     end: true,
@@ -108,6 +115,17 @@ export const COLUMNS = [
     label: "Disk",
     end: true,
     order: byNumber(({ machine }) => share(machine.vitals?.disk)),
+  },
+  {
+    first: "descending",
+    key: "network",
+    label: "Network",
+    end: true,
+    order: byNumber(({ machine }) => {
+      const network = machine.vitals?.network ?? null;
+
+      return network === null ? null : network.received + network.sent;
+    }),
   },
   {
     first: "ascending",

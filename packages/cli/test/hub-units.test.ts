@@ -197,6 +197,8 @@ const reportOf = (name: string, restarts: number) =>
       load: 0.1,
       memory: { used: 1, total: 2 },
       disk: { used: 1, total: 2 },
+      cpu: null,
+      network: null,
     },
     trusts: [],
     t3: null,

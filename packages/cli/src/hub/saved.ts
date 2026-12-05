@@ -38,7 +38,13 @@ const Saved = Schema.fromJsonString(
       vitals: Schema.optional(
         Schema.Record(
           Schema.String,
-          Schema.Struct({ load: Series, memory: Series, disk: Series })
+          Schema.Struct({
+            load: Series,
+            cpu: Schema.optional(Series),
+            memory: Series,
+            disk: Series,
+            network: Schema.optional(Series),
+          })
         )
       ),
     }),
@@ -122,6 +128,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * What a hub that starts again takes over from the one before. A file that does not parse, or one
  * older than the history's own 24 hours, gives nothing. The time the hub was down becomes unknown
  * samples, so the bars before it do not slide into the present. A file saved before the hub kept
+ * CPU and network has none of either for the samples it holds. A file saved before the hub kept
  * reminders has no `down`, so a machine already offline then is not reminded about until it changes.
  */
 export const restore = (text: string, now: number, limit: number) =>
@@ -168,10 +175,22 @@ export const restore = (text: string, now: number, limit: number) =>
       );
 
       const vitals = Object.fromEntries(
-        kept(history.vitals).map(([name, { load, memory, disk }]) => [
-          name,
-          { load: fill(load), memory: fill(memory), disk: fill(disk) },
-        ])
+        kept(history.vitals).map(
+          ([name, { load, cpu, memory, disk, network }]) => {
+            const none = load.map(() => null);
+
+            return [
+              name,
+              {
+                load: fill(load),
+                cpu: fill(cpu ?? none),
+                memory: fill(memory),
+                disk: fill(disk),
+                network: fill(network ?? none),
+              },
+            ];
+          }
+        )
       );
 
       return Option.some({

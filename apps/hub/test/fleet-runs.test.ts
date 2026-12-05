@@ -201,9 +201,11 @@ describe("what the Activity page shows", () => {
 });
 
 const VITALS = {
+  cpu: null,
   disk: { total: 100, used: 40 },
   load: 0.2,
   memory: { total: 100, used: 30 },
+  network: null,
 } satisfies Machine["vitals"];
 
 const OFFLINE =

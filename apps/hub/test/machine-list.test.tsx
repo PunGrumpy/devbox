@@ -6,7 +6,7 @@ import { MachineCard } from "@/components/machine-card";
 import { MachineTable } from "@/components/table";
 import { attention, worstOf } from "@/lib/attention";
 import type { Machine, Run } from "@/lib/machines";
-import { DEFAULT_SORT, tableRows } from "@/lib/table";
+import { COLUMNS, DEFAULT_SORT, tableRows } from "@/lib/table";
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
   ({
@@ -80,9 +80,11 @@ const table = (machines: readonly Machine[]) => textOf(tableHtml(machines));
 const GB = 1024 ** 3;
 
 const fullDisk = {
+  cpu: null,
   disk: { total: 200 * GB, used: 194 * GB },
   load: 0.3,
   memory: { total: 16 * GB, used: 4 * GB },
+  network: null,
 } satisfies Machine["vitals"];
 
 const elementsOf = (html: string, selector: string) => {
@@ -137,6 +139,16 @@ const running = {
   tail: [],
   what: "apply",
 } satisfies Run;
+
+const cellOf = (vitals: Machine["vitals"], key: string) => {
+  const cells = tableHtml([machine("edge-7", { vitals })])
+    .split("<tbody")[1]
+    ?.split("<td");
+
+  return textOf(
+    `<td${cells?.[COLUMNS.findIndex((column) => column.key === key)] ?? ""}`
+  );
+};
 
 describe("the machine list", () => {
   test("a row's link says the machine lacks what it chose, after how much it needs you and why", () => {
@@ -238,5 +250,34 @@ describe("the machine table", () => {
 
   test("has no Latency column, which stays on the machine's page", () => {
     expect(table([machine("edge-9")])).not.toContain("Latency");
+  });
+
+  test("shows CPU as a percent and network as a rate, and a dash for either a machine does not report", () => {
+    const reporting = {
+      ...fullDisk,
+      cpu: 42.5,
+      network: { received: 1_200_000, sent: 57_000 },
+    };
+
+    expect(cellOf(reporting, "cpu")).toStartWith("43%");
+    expect(cellOf(reporting, "network")).toStartWith("1.3 MB/s");
+    expect(cellOf(fullDisk, "cpu")).toContain("Unknown");
+    expect(cellOf(fullDisk, "network")).toContain("Unknown");
+  });
+
+  test("the card shows CPU and network beside load, memory and disk", () => {
+    const text = card(
+      machine("edge-7", {
+        vitals: {
+          ...fullDisk,
+          cpu: 42.5,
+          network: { received: 1_200_000, sent: 57_000 },
+        },
+      })
+    );
+
+    expect(text).toContain("CPU43%");
+    expect(text).toContain("Network1.3 MB/s");
+    expect(card(machine("edge-8", { vitals: fullDisk }))).not.toContain("CPU");
   });
 });

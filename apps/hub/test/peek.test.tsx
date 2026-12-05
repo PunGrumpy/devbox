@@ -23,9 +23,11 @@ const NOW = Date.parse("2026-12-02T10:00:00Z");
 const DAY = 1440;
 
 const VITALS = {
+  cpu: null,
   disk: { total: 200 * GB, used: 194 * GB },
   load: 0.3,
   memory: { total: 32 * GB, used: 26.4 * GB },
+  network: null,
 } satisfies Machine["vitals"];
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
@@ -66,7 +68,15 @@ const history = {
   sampleSeconds: 60,
   startedAt: "2026-12-01T10:00:00Z",
   states: STATES,
-  vitals: { "edge-7": { disk: flat(97), load: flat(30), memory: flat(83) } },
+  vitals: {
+    "edge-7": {
+      cpu: [],
+      disk: flat(97),
+      load: flat(30),
+      memory: flat(83),
+      network: [],
+    },
+  },
 } satisfies Snapshot["history"];
 
 const snapshot = {

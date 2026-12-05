@@ -46,6 +46,8 @@ const reportOf = (name: string, t3: boolean) => ({
     load: 0.12,
     memory: { used: 5_100_000_000, total: 16_000_000_000 },
     disk: { used: 61, total: 100 },
+    cpu: null,
+    network: null,
   },
   t3: t3
     ? {

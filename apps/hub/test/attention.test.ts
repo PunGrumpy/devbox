@@ -61,8 +61,10 @@ const run = (over: Partial<Run> = {}) =>
 
 const vitals = (load: number, memory: number, disk: number) => ({
   load,
+  cpu: null,
   disk: { total: 200 * GB, used: (disk / 100) * 200 * GB },
   memory: { total: 16 * GB, used: (memory / 100) * 16 * GB },
+  network: null,
 });
 
 const t3 = (version: string) => ({
@@ -324,6 +326,20 @@ describe("what needs attention", () => {
     expect(of([machine("edge-9", { vitals: vitals(0.1, 79, 79) })])).toEqual(
       []
     );
+  });
+
+  test("says nothing of CPU, however busy, since load says when work outgrows the cores", () => {
+    expect(
+      of([
+        machine("edge-9", {
+          vitals: {
+            ...vitals(0.1, 10, 10),
+            cpu: 99,
+            network: { received: 9e8, sent: 9e8 },
+          },
+        }),
+      ])
+    ).toEqual([]);
   });
 
   test("warns about load from 80%, as the table colours it, and needs you only past all of the machine's cores", () => {
@@ -672,9 +688,11 @@ const filling = (disk: readonly (number | null)[], now = 50) => {
         ...shot.history,
         vitals: {
           "edge-7": {
+            cpu: [],
             disk: [...disk],
             load: disk.map(() => 20),
             memory: disk.map(() => 40),
+            network: [],
           },
         },
       },

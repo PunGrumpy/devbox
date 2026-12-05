@@ -75,10 +75,18 @@ const t3 = (label: string, version: string, latencyMs: number | null) => ({
   version,
 });
 
-const vitals = (load: number, memory: number, disk: number) => ({
+const vitals = (
+  load: number,
+  memory: number,
+  disk: number,
+  cpu: number | null = null,
+  network: { received: number; sent: number } | null = null
+) => ({
   disk: { total: 500e9, used: disk * 1e9 },
   memory: { total: 32e9, used: memory * 1e9 },
+  cpu,
   load,
+  network,
 });
 
 const machines = new Map<string, Machine>([
@@ -121,7 +129,7 @@ const machines = new Map<string, Machine>([
       t3: t3("edge-7", "0.0.30", 42),
       tailscale: tailscale("tailscale-ip-1"),
       tunnel: null,
-      vitals: vitals(0.3, 18, 210),
+      vitals: vitals(0.3, 18, 210, 21.4),
     },
   ],
   [
@@ -140,7 +148,10 @@ const machines = new Map<string, Machine>([
       t3: t3("build-2", "0.0.28", 118),
       tailscale: tailscale("tailscale-ip-2"),
       tunnel: null,
-      vitals: vitals(0.7, 27, 430),
+      vitals: vitals(0.7, 27, 430, 63.2, {
+        received: 2_400_000,
+        sent: 180_000,
+      }),
     },
   ],
   [
@@ -238,6 +249,20 @@ const HISTORIES = new Map(
           13,
           (day, n) => 55 + wave(day, 0.7) * 20 + n * 18
         ),
+        cpu: seriesOf(
+          "build-2",
+          15,
+          (day, n) => 48 + wave(day, 0.7) * 22 + n * 24
+        ),
+        network: seriesOf(
+          "build-2",
+          16,
+          (day, n) =>
+            600 +
+            wave(day, 0.62) * 450 +
+            n * 300 +
+            (Math.abs(day - 0.4) < 0.01 ? 3800 : 0)
+        ),
         memory: seriesOf(
           "build-2",
           14,
@@ -261,6 +286,11 @@ const HISTORIES = new Map(
             wave(day, 0.55) * 8 +
             n * 12 +
             (Math.abs(day - 0.81) < 0.012 ? 52 : 0)
+        ),
+        cpu: seriesOf(
+          "edge-7",
+          25,
+          (day, n) => 18 + wave(day, 0.55) * 9 + n * 14
         ),
         memory: seriesOf(
           "edge-7",
