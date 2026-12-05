@@ -182,6 +182,7 @@ export const snapshotSchema = z.object({
   }),
   key: z.string().nullable().default(null),
   latest: z.object({ t3: z.string().nullable() }).catch({ t3: null }),
+  looping: z.record(z.string(), z.array(z.string())).catch({}),
   machines: z.array(machineSchema),
   tailscale: z.boolean(),
 });

@@ -1,6 +1,8 @@
 import { programSentence } from "./programs.ts";
 import type { ProgramNotice } from "./programs.ts";
 import type { MachineState, Snapshot } from "./snapshot.ts";
+import { unitSentence } from "./units.ts";
+import type { UnitNotice } from "./units.ts";
 import { usageSentence } from "./usage.ts";
 import type { UsageNotice } from "./usage.ts";
 
@@ -21,7 +23,7 @@ export interface Watch {
 
 /**
  * A change of state that has held, a reminder that a machine is still offline, a program that
- * needs its user, or a disk, memory or load that has run high.
+ * needs its user, a disk, memory or load that has run high, or a unit that keeps restarting.
  */
 export type Notice =
   | {
@@ -38,7 +40,8 @@ export type Notice =
       readonly at: string;
     }
   | ProgramNotice
-  | UsageNotice;
+  | UsageNotice
+  | UnitNotice;
 
 const HOLD_SAMPLES = 2;
 
@@ -163,6 +166,10 @@ export const sentence = (notice: Notice) => {
 
   if (notice.kind === "usage") {
     return usageSentence(notice);
+  }
+
+  if (notice.kind === "unit") {
+    return unitSentence(notice);
   }
 
   return notice.kind === "reminder"

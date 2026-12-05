@@ -70,6 +70,12 @@ const signed = (key: Uint8Array, id: string, body: string) =>
     };
   });
 
+const KINDS_NAMED: ReadonlySet<Notice["kind"]> = new Set([
+  "program",
+  "usage",
+  "unit",
+]);
+
 const TRIES_AFTER_THE_FIRST = 2;
 
 const BACKOFF = Schedule.exponential("1 second");
@@ -86,10 +92,9 @@ const sendOne = (hook: Hook, notice: Notice) =>
       const signature =
         hook.key === null ? {} : yield* signed(hook.key, id, message.body);
 
-      const all =
-        notice.kind === "program" || notice.kind === "usage"
-          ? { ...signature, "devbox-kind": notice.kind }
-          : signature;
+      const all = KINDS_NAMED.has(notice.kind)
+        ? { ...signature, "devbox-kind": notice.kind }
+        : signature;
 
       const headers = Object.keys(all).length === 0 ? {} : { headers: all };
 

@@ -45,6 +45,7 @@ const snapshot = (machines: readonly Machine[]) =>
     },
     key: null,
     latest: { t3: null },
+    looping: {},
     machines: [...machines],
     tailscale: true,
   }) satisfies Snapshot;

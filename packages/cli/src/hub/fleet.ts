@@ -83,6 +83,7 @@ const reported = (report: Report) =>
       installed: report.installed,
       runs: report.runs,
       settingUp: report.settingUp,
+      units: report.units,
     },
     rex: null,
   }) satisfies Seen;

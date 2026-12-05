@@ -419,6 +419,8 @@ The same webhook hears about the programs in [Rex](#rex-server) terminals on eve
 
 It also hears when a machine runs short of room, at the levels the page colours. A disk is told about at 80% and again at 95%, once it has held there for two checks, as in `The disk on edge-7 is 81% full`. Memory and load swing with the work, so each is told about only once it has stayed high: `Memory on edge-7 has been 95% full or more for 10 minutes`, and `edge-7 has had more work than cores for 15 minutes`. Each is said once. A reading must fall 5 points under its line to leave it, so one that sits on the line is not said again, and when it is back the webhook gets `The disk on edge-7 is back to 74%`. A machine that stops reporting keeps what was said about it. These notices carry a `devbox-kind: usage` header.
 
+It also hears when a service devbox keeps running is crash looping. Each machine's spoke reports how many times systemd has restarted devbox's own units, `t3code.service`, `orca-serve.service` and `rex.service`. A unit that restarts 3 times within 15 checks is told about once, as in `t3code.service on edge-7 has restarted 3 times in 15 minutes`, and stays under **Needs attention** on the page. Once it has gone 15 checks without a restart, the webhook gets `t3code.service on edge-7 has stopped restarting`. The first check of a unit only takes note, and a count that goes down, after a manual start or a reboot, starts the count again. A machine that stops reporting keeps what was said about it. These notices carry a `devbox-kind: unit` header.
+
 The page is a Next.js app that builds to static files, so the hub needs no Node server. Build it once on the machine that runs the hub, and again after an update:
 
 ```sh

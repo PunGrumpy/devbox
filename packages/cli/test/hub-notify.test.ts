@@ -36,6 +36,7 @@ const sampleAt = (minute: number, state: MachineState) =>
         chosen: null,
         installed: null,
         settingUp: false,
+        units: null,
         runs: null,
         state,
       },
@@ -283,6 +284,25 @@ describe("what a receiver is sent", () => {
 
     expect(m.posts.map((p) => [p.body, p.headers?.["devbox-kind"]])).toEqual([
       ["The disk on edge-7 is 96% full", "usage"],
+    ]);
+  });
+
+  test("a unit notice says its kind in a header, and is sent with programs left out", async () => {
+    const m = makeMachine();
+
+    await sentAll(m, { ...hook(SECRET), programs: false }, [
+      {
+        kind: "unit",
+        machine: "edge-7",
+        unit: "t3code.service",
+        to: "looping",
+        restarts: 3,
+        at: "2026-11-27T00:03:00.000Z",
+      },
+    ]);
+
+    expect(m.posts.map((p) => [p.body, p.headers?.["devbox-kind"]])).toEqual([
+      ["t3code.service on edge-7 has restarted 3 times in 15 minutes", "unit"],
     ]);
   });
 

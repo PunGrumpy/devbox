@@ -333,6 +333,7 @@ const sample = (
       chosen: null,
       installed: null,
       settingUp: false,
+      units: null,
       runs: null,
     })),
   }) satisfies Snapshot;

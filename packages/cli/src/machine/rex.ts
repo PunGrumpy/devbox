@@ -289,7 +289,10 @@ export const ensureRex = (name: string, home: string) =>
     )
   );
 
-const REX_UNITS = ["rex.socket", "rex.service"] as const;
+/** The unit that runs Rex Server, which `rex server install` writes and its socket starts. */
+export const REX_SERVICE = "rex.service";
+
+const REX_UNITS = ["rex.socket", REX_SERVICE] as const;
 
 const rexUserUnit = (home: string, unit: string) =>
   path.join(home, ".config", "systemd", "user", unit);
