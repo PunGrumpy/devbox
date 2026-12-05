@@ -61,6 +61,8 @@ import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
 import type { Machine, Snapshot } from "./snapshot.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, tunnelOf } from "./tunnel.ts";
+import { nextUsage } from "./usage.ts";
+import type { Usage } from "./usage.ts";
 import { nextWatch } from "./watch.ts";
 import type { Notice, Watch } from "./watch.ts";
 
@@ -431,6 +433,8 @@ export const hub = Command.make(
       let programs: Programs | undefined =
         Option.getOrUndefined(resumed)?.programs;
 
+      let usage: Usage | undefined = Option.getOrUndefined(resumed)?.usage;
+
       let newest: string | null = null;
       let sendFailed = false;
 
@@ -460,15 +464,22 @@ export const hub = Command.make(
 
           const watched = nextWatch(watch, snapshot);
           const told = nextPrograms(programs, snapshot);
-          const notices = [...watched.notices, ...told.notices];
+          const strained = nextUsage(usage, snapshot);
+
+          const notices = [
+            ...watched.notices,
+            ...told.notices,
+            ...strained.notices,
+          ];
 
           const saved = {
             history: nextHistory(history, snapshot),
             watch: watched.watch,
             programs: told.programs,
+            usage: strained.usage,
           };
 
-          ({ history, watch, programs } = saved);
+          ({ history, watch, programs, usage } = saved);
           yield* store
             .put(
               "hub",

@@ -2,11 +2,21 @@ import { Option, Schema } from "effect";
 
 import type { History } from "./history.ts";
 import type { Programs } from "./programs.ts";
+import type { Usage } from "./usage.ts";
 import type { Watch } from "./watch.ts";
 
 const State = Schema.Literals(["t3", "online", "offline"]);
 
 const Alarming = Schema.Literals(["blocked", "failed"]);
+
+const Level = Schema.Literals(["ok", "warning", "high"]);
+
+const Told = Schema.Struct({
+  said: Level,
+  pending: Schema.optional(
+    Schema.Struct({ level: Level, samples: Schema.Number })
+  ),
+});
 
 const Series = Schema.Array(Schema.NullOr(Schema.Number));
 
@@ -41,6 +51,9 @@ const Saved = Schema.fromJsonString(
     programs: Schema.optional(
       Schema.Record(Schema.String, Schema.Record(Schema.String, Alarming))
     ),
+    usage: Schema.optional(
+      Schema.Record(Schema.String, Schema.Record(Schema.String, Told))
+    ),
   })
 );
 
@@ -48,6 +61,7 @@ export interface Resumed {
   readonly history: History;
   readonly watch: Watch;
   readonly programs?: Programs;
+  readonly usage?: Usage;
 }
 
 export const serialize = (resumed: Resumed, savedAt: string) =>
@@ -67,7 +81,7 @@ const without = <V>(
 
 /**
  * The saved text with nothing left of the machine `name`: its samples, its latency and usage,
- * what was announced about it and its programs. None when the text does not parse.
+ * what was announced about it, its programs and what was said of its usage. None when the text does not parse.
  */
 export const forgetIn = (text: string, name: string) =>
   Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) =>
@@ -85,6 +99,7 @@ export const forgetIn = (text: string, name: string) =>
         down: without(saved.watch.down, name),
       },
       programs: without(saved.programs, name),
+      usage: without(saved.usage, name),
     })
   );
 
@@ -99,7 +114,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const restore = (text: string, now: number, limit: number) =>
   Option.flatMap(
     Schema.decodeUnknownOption(Saved)(text),
-    ({ savedAt, history, watch, programs }) => {
+    ({ savedAt, history, watch, programs, usage }) => {
       const away = now - Date.parse(savedAt);
 
       if (!(away >= 0 && away < DAY_MS && history.sampleSeconds > 0)) {
@@ -156,6 +171,7 @@ export const restore = (text: string, now: number, limit: number) =>
         },
         watch: { ...watch, down: watch.down ?? {} },
         programs,
+        usage,
       });
     }
   );

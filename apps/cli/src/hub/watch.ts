@@ -1,6 +1,8 @@
 import { programSentence } from "./programs.ts";
 import type { ProgramNotice } from "./programs.ts";
 import type { MachineState, Snapshot } from "./snapshot.ts";
+import { usageSentence } from "./usage.ts";
+import type { UsageNotice } from "./usage.ts";
 
 /** A machine that was said to be offline: when that was said, and when it was last said again. */
 export interface Down {
@@ -17,7 +19,10 @@ export interface Watch {
   readonly down: Readonly<Record<string, Down>>;
 }
 
-/** A change of state that has held, a reminder that a machine is still offline, or a program that needs its user. */
+/**
+ * A change of state that has held, a reminder that a machine is still offline, a program that
+ * needs its user, or a disk, memory or load that has run high.
+ */
 export type Notice =
   | {
       readonly kind: "change";
@@ -32,7 +37,8 @@ export type Notice =
       readonly since: string;
       readonly at: string;
     }
-  | ProgramNotice;
+  | ProgramNotice
+  | UsageNotice;
 
 const HOLD_SAMPLES = 2;
 
@@ -153,6 +159,10 @@ const lasted = (since: string, at: string) => {
 export const sentence = (notice: Notice) => {
   if (notice.kind === "program") {
     return programSentence(notice);
+  }
+
+  if (notice.kind === "usage") {
+    return usageSentence(notice);
   }
 
   return notice.kind === "reminder"
