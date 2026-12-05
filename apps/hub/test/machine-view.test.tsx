@@ -421,9 +421,11 @@ describe("a machine's tabs", () => {
 
   test("Activity says why a machine shows no runs, in the same words as the fleet's Activity page", () => {
     const vitals = {
+      cpu: null,
       disk: { total: 100, used: 40 },
       load: 0.2,
       memory: { total: 100, used: 30 },
+      network: null,
     };
 
     const silent = [

@@ -7,8 +7,10 @@ import { usageReadouts } from "@/lib/readout";
 
 export const USAGES = [
   { key: "load", label: "Load" },
+  { key: "cpu", label: "CPU" },
   { key: "memory", label: "Memory" },
   { key: "disk", label: "Disk" },
+  { key: "network", label: "Network" },
 ] as const satisfies readonly { key: VitalKey; label: string }[];
 
 /** What the Usage chart says when the hub has samples of the machine but none of its usage. */
@@ -22,6 +24,8 @@ export interface UsageBucket {
 
 const PERCENT = 100;
 const MS = 1000;
+const THOUSAND = 1000;
+const RATE_STEPS = [1, THOUSAND, THOUSAND ** 2];
 
 const isReading = (value: number | null): value is number =>
   value !== null && Number.isFinite(value);
@@ -58,10 +62,15 @@ export const usageBuckets = (
         } satisfies UsageBucket);
   });
 
+const perOf = (peak: number) =>
+  RATE_STEPS.findLast((step) => peak >= step) ?? 1;
+
 /**
- * What a reading did over the day: its mean and peak in whole percents, which bucket and when the
- * peak fell, the newest sample's level, and the top of a scale that holds every sample. A load
- * past 100% raises the scale; memory and disk never pass it. Null when there is no sample.
+ * What a reading did over the day: its mean and peak, as whole percents or for network whole
+ * kilobytes a second, which bucket and when the peak fell, the newest sample's level, and the top
+ * of a scale that holds every sample. A load past 100% raises the scale; CPU, memory and disk
+ * never pass it. Network has no level and no 100%: its scale fits its peak, counted in `per`
+ * samples to each step of the scale. Null when there is no sample.
  */
 export const usageSummary = (
   samples: Series,
@@ -86,14 +95,20 @@ export const usageSummary = (
     ([start, end]) => at >= start && at < end
   );
 
+  const per = key === "network" ? perOf(peak) : 1;
+
   return {
     average: Math.round(meanOf(values)),
-    level: levelOf(key, latest),
-    max: Math.max(PERCENT, niceMax(peak)),
+    level: key === "network" ? "ok" : levelOf(key, latest),
+    max:
+      key === "network"
+        ? Math.max(1, niceMax(peak / per))
+        : Math.max(PERCENT, niceMax(peak)),
     peakAt:
       Date.parse(generatedAt) - (samples.length - 1 - at) * sampleSeconds * MS,
     peakBucket: bucket === -1 ? null : bucket,
     peak,
+    per,
   };
 };
 
@@ -111,7 +126,7 @@ export const machineUsage = (
 
     return {
       buckets,
-      readouts: usageReadouts(snapshot, buckets),
+      readouts: usageReadouts(snapshot, buckets, key),
       summary: usageSummary(samples, key, {
         generatedAt: snapshot.generatedAt,
         sampleSeconds: snapshot.history.sampleSeconds,
@@ -119,7 +134,13 @@ export const machineUsage = (
     };
   };
 
-  return { disk: dayOf("disk"), load: dayOf("load"), memory: dayOf("memory") };
+  return {
+    cpu: dayOf("cpu"),
+    disk: dayOf("disk"),
+    load: dayOf("load"),
+    memory: dayOf("memory"),
+    network: dayOf("network"),
+  } satisfies Record<VitalKey, ReturnType<typeof dayOf>>;
 };
 
 export type MachineUsage = ReturnType<typeof machineUsage>;

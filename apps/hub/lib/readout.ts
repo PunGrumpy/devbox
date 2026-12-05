@@ -9,10 +9,13 @@ import {
   SAMPLE,
   STATE_LABEL,
   STATES,
+  usageText,
 } from "@/lib/machines";
 import type {
   MachineState,
+  networkOf,
   Snapshot,
+  VitalKey,
   Vitals,
   vitalsMeters,
 } from "@/lib/machines";
@@ -201,9 +204,17 @@ export const latencyReadouts = (
 
 type Meter = ReturnType<typeof vitalsMeters>[number];
 
+const MEANING = {
+  cpu: () => "Time not idle across all cores",
+  disk: (value: string) => `${value} used`,
+  load: (_: string, vitals: Vitals) =>
+    `One-minute load average, ${vitals.load.toFixed(2)} per core`,
+  memory: (value: string) => `${value} used`,
+} satisfies Record<Meter["key"], (value: string, vitals: Vitals) => string>;
+
 /**
- * What one reading means beyond its percent: memory and disk in gigabytes, load for each core, and
- * the levels at which the page marks it.
+ * What one reading means beyond its percent: memory and disk in gigabytes, load for each core, CPU
+ * across all cores, and the levels at which the page marks it.
  */
 export const vitalReadout = (
   { key, label, level, percent, value }: Meter,
@@ -213,21 +224,27 @@ export const vitalReadout = (
 
   return {
     head: [label, percent, ...(word === null ? [] : [word])].join(", "),
-    lines: [
-      key === "load"
-        ? `One-minute load average, ${vitals.load.toFixed(2)} per core`
-        : `${value} used`,
-      levelRule(key),
-    ],
+    lines: [MEANING[key](value, vitals), levelRule(key)],
   } satisfies Readout;
 };
 
-const percent = (value: number) => `${Math.round(value)}%`;
+/** What a machine's network rate is made of: each way apart. It has no level. */
+export const networkReadout = ({
+  label,
+  received,
+  sent,
+  value,
+}: NonNullable<ReturnType<typeof networkOf>>) =>
+  ({
+    head: `${label}, ${value}`,
+    lines: [`Received ${received}`, `Sent ${sent}`],
+  }) satisfies Readout;
 
 /** For each bar of a usage chart, the half hour it covers and the mean and peak in it. */
 export const usageReadouts = (
   snapshot: Sampled,
-  buckets: readonly (UsageBucket | null)[]
+  buckets: readonly (UsageBucket | null)[],
+  key: VitalKey
 ) =>
   headsOf(snapshot).map((head, bar) => {
     const bucket = buckets[bar] ?? null;
@@ -238,8 +255,8 @@ export const usageReadouts = (
         bucket === null
           ? NO_SAMPLE
           : [
-              `Average ${percent(bucket.average)}`,
-              `Peak ${percent(bucket.peak)}`,
+              `Average ${usageText(key, bucket.average)}`,
+              `Peak ${usageText(key, bucket.peak)}`,
             ],
     } satisfies Readout;
   });
@@ -249,17 +266,18 @@ export const usageReadouts = (
  * hovered, else the hovered half hour's mean and peak.
  */
 export const usageMark = (
+  key: VitalKey,
   summary: NonNullable<ReturnType<typeof usageSummary>>,
   buckets: readonly (UsageBucket | null)[],
   shown: number | null
 ) => {
   if (shown === null) {
-    return `Peak ${percent(summary.peak)}, ${clockTime(summary.peakAt)}`;
+    return `Peak ${usageText(key, summary.peak)}, ${clockTime(summary.peakAt)}`;
   }
 
   const bucket = buckets[shown] ?? null;
 
   return bucket === null
     ? NO_SAMPLE[0]
-    : `Average ${percent(bucket.average)}, peak ${percent(bucket.peak)}`;
+    : `Average ${usageText(key, bucket.average)}, peak ${usageText(key, bucket.peak)}`;
 };

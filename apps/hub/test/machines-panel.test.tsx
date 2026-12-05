@@ -51,9 +51,11 @@ const snapshot = (machines: readonly Machine[]) =>
   }) satisfies Snapshot;
 
 const fullDisk = {
+  cpu: null,
   disk: { total: 200 * GB, used: 196 * GB },
   memory: { total: 16 * GB, used: 4 * GB },
   load: 0.3,
+  network: null,
 } satisfies Machine["vitals"];
 
 const fleet = [

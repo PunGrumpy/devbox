@@ -11,9 +11,11 @@ const tiles = (disk: number) =>
   renderToStaticMarkup(
     <Tiles
       tiles={vitalsMeters({
+        cpu: null,
         disk: { total: 100 * GB, used: disk * GB },
         load: 0.1,
         memory: { total: 16 * GB, used: GB },
+        network: null,
       }).map(({ label, level, percent }) => ({ label, level, value: percent }))}
     />
   );

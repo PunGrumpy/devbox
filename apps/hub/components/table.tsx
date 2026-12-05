@@ -14,9 +14,9 @@ import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
-import { LEVEL_WORD, osLabel, vitalsMeters } from "@/lib/machines";
-import type { Machine, VitalKey } from "@/lib/machines";
-import { vitalReadout } from "@/lib/readout";
+import { LEVEL_WORD, networkOf, osLabel, vitalsMeters } from "@/lib/machines";
+import type { Machine, MeterKey } from "@/lib/machines";
+import { networkReadout, vitalReadout } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -32,7 +32,7 @@ const Unknown = () => (
   </>
 );
 
-const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
+const Usage = ({ machine, usage }: { machine: Machine; usage: MeterKey }) => {
   const { vitals } = machine;
 
   const meter =
@@ -67,12 +67,30 @@ const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
   );
 };
 
+const Network = ({ machine }: { machine: Machine }) => {
+  const network = machine.vitals === null ? null : networkOf(machine.vitals);
+
+  return network === null ? (
+    <Unknown />
+  ) : (
+    <MetricPeek
+      className="inline-flex items-center"
+      focusable={false}
+      readout={networkReadout(network)}
+    >
+      {network.value}
+    </MetricPeek>
+  );
+};
+
 const CELLS = {
   apps: ({ row: { machine } }) =>
     appsOf(machine).length === 0 ? <Unknown /> : <AppMarks machine={machine} />,
+  cpu: ({ row }) => <Usage machine={row.machine} usage="cpu" />,
   disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
   memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
+  network: ({ row }) => <Network machine={row.machine} />,
   state: ({ now, row: { machine } }) => (
     <span className="flex items-center gap-2">
       <StateText machine={machine} now={now} />
@@ -112,9 +130,11 @@ const CELLS = {
 
 const HIDDEN_BELOW = {
   apps: "max-side:hidden",
+  cpu: "max-side:hidden",
   disk: "max-side:hidden",
   load: "max-side:hidden",
   memory: "max-side:hidden",
+  network: "@max-7xl:hidden",
   name: "",
   state: "",
   system: "@max-7xl:hidden",
