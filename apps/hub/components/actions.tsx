@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { RefObject } from "react";
 
 import { CopyLabel, CopyLink, useCopied } from "@/components/copy";
-import { ACTION } from "@/components/frame";
+import { ACTION, BusyLabel } from "@/components/frame";
 import { CloseIcon } from "@/components/icons";
 import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
@@ -100,27 +101,56 @@ interface ActionButtonProps {
   state: MachineActionState | null;
 }
 
+/**
+ * Gives focus back to `button` when it can take it again. A button that asks first, or waits for
+ * the hub, is disabled meanwhile, so the browser drops focus to the page; this puts it back where
+ * the person left it, unless they have moved on to something else.
+ */
+export const useFocusBack = (
+  button: RefObject<HTMLButtonElement | null>,
+  away: boolean
+) => {
+  const wasAway = useRef(away);
+
+  useEffect(() => {
+    const lost =
+      document.activeElement === null ||
+      document.activeElement === document.body;
+
+    if (wasAway.current && !away && lost) {
+      button.current?.focus();
+    }
+
+    wasAway.current = away;
+  }, [away, button]);
+};
+
 export const ActionButton = ({
   action,
   onTrigger,
   state,
 }: ActionButtonProps) => {
   const spec = HUB_ACTIONS[action];
+  const button = useRef<HTMLButtonElement>(null);
   const confirming = state?.phase === "confirming" && state.action === action;
   const sending = state?.phase === "sending" && state.action === action;
   const disabled = confirming || state?.phase === "sending";
 
+  useFocusBack(button, confirming || sending);
+
   return (
     <button
+      aria-busy={sending}
       aria-expanded={spec.confirm === null ? undefined : confirming}
       className={ACTION}
       disabled={disabled}
       onClick={() => {
         onTrigger(action);
       }}
+      ref={button}
       type="button"
     >
-      {sending ? spec.busyLabel : spec.label}
+      <BusyLabel busy={sending} idle={spec.label} working={spec.busyLabel} />
     </button>
   );
 };
@@ -132,32 +162,65 @@ interface ActionConfirmProps {
   onConfirm: () => void;
 }
 
+/**
+ * Asks before a step that is hard to take back. Focus lands on Cancel, so a second Enter does not
+ * confirm by accident, and Escape cancels.
+ */
 export const ActionConfirm = ({
   confirmLabel,
   message,
   onCancel,
   onConfirm,
-}: ActionConfirmProps) => (
-  <div className="border-rule mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-    <p className="text-nav text-soft min-w-0 flex-[1_1_14rem]">{message}</p>
-    <div className="flex shrink-0 items-center gap-2">
-      <button
-        className="edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)]"
-        onClick={onCancel}
-        type="button"
-      >
-        Cancel
-      </button>
-      <button
-        className="bg-ink text-nav text-paper press cursor-pointer rounded-full px-3.5 py-1 hover:opacity-80"
-        onClick={onConfirm}
-        type="button"
-      >
-        {confirmLabel}
-      </button>
+}: ActionConfirmProps) => {
+  const box = useRef<HTMLDivElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const cancelNow = useEffectEvent(onCancel);
+
+  useEffect(() => {
+    const element = box.current;
+
+    cancel.current?.focus();
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cancelNow();
+      }
+    };
+
+    element?.addEventListener("keydown", onKey);
+
+    return () => {
+      element?.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  return (
+    <div
+      className="border-rule mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
+      ref={box}
+    >
+      <p className="text-nav text-soft min-w-0 flex-[1_1_14rem]">{message}</p>
+      <div className="flex shrink-0 items-center gap-2">
+        <button
+          className="edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)]"
+          onClick={onCancel}
+          ref={cancel}
+          type="button"
+        >
+          Cancel
+        </button>
+        <button
+          className="bg-ink text-nav text-paper press cursor-pointer rounded-full px-3.5 py-1 hover:opacity-80"
+          onClick={onConfirm}
+          type="button"
+        >
+          {confirmLabel}
+        </button>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 interface LinkResultBarProps {
   message: string;

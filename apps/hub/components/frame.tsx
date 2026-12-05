@@ -61,10 +61,26 @@ export const Choice = <Key extends string>({
 
 /** A quiet button or link that does one thing to a machine. */
 export const ACTION =
-  "edge text-nav text-soft hover:text-ink press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50";
+  "edge text-nav text-soft hover:text-ink press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100";
 
 export const PRIMARY =
-  "press bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40";
+  "press bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100";
+
+interface BusyLabelProps {
+  busy: boolean;
+  idle: string;
+  working: string;
+}
+
+/**
+ * A button's words, which say its request is on the way while `busy`. The button keeps the width
+ * of the longer of the two, so nothing beside it moves when the words change.
+ */
+export const BusyLabel = ({ busy, idle, working }: BusyLabelProps) => (
+  <span className="busy-label" data-other={busy ? idle : working}>
+    <span>{busy ? working : idle}</span>
+  </span>
+);
 
 const DOT_CLASS = {
   offline: "bg-rule",

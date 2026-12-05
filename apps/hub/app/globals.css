@@ -408,6 +408,21 @@
   }
 
 
+  /* The other label sits unseen in the same cell, so the button is as wide as the longer one. */
+  .busy-label {
+    display: inline-grid;
+    justify-items: center;
+
+    & > *,
+    &::after {
+      grid-area: 1 / 1;
+    }
+
+    &::after {
+      content: attr(data-other);
+      visibility: hidden;
+    }
+  }
 
   .sheet {
     inset-block: 0;

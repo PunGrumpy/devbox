@@ -8,7 +8,7 @@ import {
   ActionNotice,
   useMachineAction,
 } from "@/components/actions";
-import { ACTION, Choice, Dot, PANEL } from "@/components/frame";
+import { ACTION, BusyLabel, Choice, Dot, PANEL } from "@/components/frame";
 import { CheckIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
@@ -130,6 +130,7 @@ export const RetryView = ({
     <>
       <span className={`${ACT_CELL} ${place}`}>
         <button
+          aria-busy={phase === "sending"}
           className={ACTION}
           disabled={chosen === null || !canApply(machine, state)}
           onClick={() => {
@@ -139,7 +140,11 @@ export const RetryView = ({
           }}
           type="button"
         >
-          {phase === "sending" ? HUB_ACTIONS.apply.busyLabel : "Try again"}
+          <BusyLabel
+            busy={phase === "sending"}
+            idle="Try again"
+            working={HUB_ACTIONS.apply.busyLabel}
+          />
         </button>
       </span>
       <p

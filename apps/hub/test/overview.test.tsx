@@ -353,6 +353,16 @@ describe("Update in Needs attention", () => {
     );
   });
 
+  test("tells assistive tech the button is busy, and keeps room for both of its words", () => {
+    const idle = updateHtml(null);
+    const sending = updateHtml({ action: "update", phase: "sending" });
+
+    expect(idle).toContain('aria-busy="false"');
+    expect(idle).toContain('data-other="Updating…"');
+    expect(sending).toContain('aria-busy="true"');
+    expect(sending).toContain('data-other="Update"');
+  });
+
   test("says why it failed and can be tried again", () => {
     const state = {
       action: "update",

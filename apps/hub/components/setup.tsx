@@ -3,10 +3,10 @@
 import { useReducer } from "react";
 
 import { UntrustedNote } from "@/components/actions";
-import { PANEL, PRIMARY } from "@/components/frame";
+import { BusyLabel, PANEL, PRIMARY } from "@/components/frame";
 import { RunLog } from "@/components/run-log";
 import { SpecPicker } from "@/components/spec-picker";
-import { requestApply } from "@/lib/actions";
+import { HUB_ACTIONS, requestApply } from "@/lib/actions";
 import { driftSentences, missingNote, removalSentence } from "@/lib/drift";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
@@ -124,11 +124,16 @@ export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
           <UntrustedNote hubKey={hubKey} name={machine.name} show={untrusted} />
         </p>
         <button
+          aria-busy={state.request.phase === "sending"}
           className={PRIMARY}
           disabled={!canApply(machine, state)}
           type="submit"
         >
-          {applyLabel(machine, state)}
+          <BusyLabel
+            busy={state.request.phase === "sending"}
+            idle={applyLabel(machine, state)}
+            working={HUB_ACTIONS.apply.busyLabel}
+          />
         </button>
       </div>
       <p
