@@ -148,7 +148,7 @@ const NONE_IN = {
 const STRONG = "text-ink font-normal tabular-nums";
 
 const LINK =
-  "inline-flex items-center gap-1.75 hover:text-ink transition-[color] duration-150";
+  "inline-flex items-center gap-1.75 hover:text-ink transition-[color] duration-(--speed-quick)";
 
 interface FleetStripProps {
   counts: Record<MachineState, number>;

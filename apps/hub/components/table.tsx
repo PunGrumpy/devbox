@@ -126,7 +126,7 @@ const hiddenBelow = (key: SortKey) => HIDDEN_BELOW[key];
 
 const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
   <ChevronIcon
-    className={`size-3 shrink-0 transition-transform duration-100 motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
+    className={`size-3 shrink-0 transition-transform duration-(--speed-quick) motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
   />
 );
 
@@ -201,7 +201,7 @@ export const MachineTable = ({
                   scope="col"
                 >
                   <button
-                    className="group hover:text-ink relative cursor-pointer transition-[color] duration-100"
+                    className="group hover:text-ink relative cursor-pointer transition-[color] duration-(--speed-quick)"
                     onClick={() => {
                       onSort(key);
                     }}
@@ -209,7 +209,7 @@ export const MachineTable = ({
                   >
                     {label}
                     <span
-                      className={`absolute top-1/2 -translate-y-1/2 ${end ? "right-full mr-0.5" : "left-full ml-0.5"} ${active ? "" : "opacity-0 transition-opacity duration-100 group-hover:opacity-40"}`}
+                      className={`absolute top-1/2 -translate-y-1/2 ${end ? "right-full mr-0.5" : "left-full ml-0.5"} ${active ? "" : "opacity-0 transition-opacity duration-(--speed-quick) group-hover:opacity-40"}`}
                     >
                       <SortArrow direction={active ? sort.direction : first} />
                     </span>
@@ -234,14 +234,14 @@ export const MachineTable = ({
 
             return (
               <tr
-                className="group hover:bg-hover scroll-mt-16 transition-[background-color] duration-100"
+                className="group hover:bg-hover scroll-mt-16 transition-[background-color] duration-(--speed-quick)"
                 id={anchorOf(machine.name)}
                 key={machine.name}
               >
                 {COLUMNS.map(({ end, key }) =>
                   key === "name" ? (
                     <th
-                      className="bg-surface group-hover:bg-hover sticky left-0 z-10 text-left font-normal transition-[background-color] duration-100 [&>a+a]:ml-2"
+                      className="bg-surface group-hover:bg-hover sticky left-0 z-10 text-left font-normal transition-[background-color] duration-(--speed-quick) [&>a+a]:ml-2"
                       key={key}
                       scope="row"
                     >

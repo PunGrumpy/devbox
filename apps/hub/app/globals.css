@@ -15,6 +15,17 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+/*
+ * How long the page takes to answer. Hover and colour answer at once, a press a beat slower so
+ * the scale reads, something new arrives in a fifth of a second, and a sheet or drawer travels.
+ */
+:root {
+  --speed-quick: 100ms;
+  --speed-press: 160ms;
+  --speed-enter: 200ms;
+  --speed-move: 300ms;
+}
+
 @theme inline {
   --font-sans:
     "Suisse Intl", var(--font-geist-sans), -apple-system, BlinkMacSystemFont,
@@ -222,7 +233,7 @@
     background-color: currentColor;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 5l7 7-7 7' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
       center / contain no-repeat;
-    transition: rotate 150ms var(--ease-out);
+    transition: rotate var(--speed-press) var(--ease-out);
   }
 
   details[open] > summary::before {
@@ -239,7 +250,7 @@
 ::view-transition-group(search) {
   overflow: clip;
   border-radius: 1.5rem;
-  animation-duration: 280ms;
+  animation-duration: var(--speed-move);
   animation-timing-function: var(--ease-out);
 }
 
@@ -252,12 +263,12 @@
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 280ms;
+  animation-duration: var(--speed-move);
 }
 
 @layer components {
   .search-trigger {
-    transition: filter 100ms;
+    transition: filter var(--speed-quick);
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
@@ -332,7 +343,7 @@
   }
 
   .command-stack {
-    transition: height 300ms var(--ease-out);
+    transition: height var(--speed-move) var(--ease-out);
 
     @media (prefers-reduced-motion: reduce) {
       transition: none;
@@ -382,10 +393,10 @@
 
   .press {
     transition:
-      transform 160ms var(--ease-out),
-      color 100ms,
-      background-color 100ms,
-      opacity 100ms;
+      transform var(--speed-press) var(--ease-out),
+      color var(--speed-quick),
+      background-color var(--speed-quick),
+      opacity var(--speed-quick);
 
     &:active:not(:disabled) {
       transform: scale(0.97);
@@ -395,6 +406,8 @@
       }
     }
   }
+
+
 
   .sheet {
     inset-block: 0;
@@ -409,9 +422,9 @@
     box-shadow: var(--shadow-search);
     translate: calc(100% + 1rem);
     transition:
-      translate 300ms var(--ease-drawer),
-      overlay 300ms allow-discrete,
-      display 300ms allow-discrete;
+      translate var(--speed-move) var(--ease-drawer),
+      overlay var(--speed-move) allow-discrete,
+      display var(--speed-move) allow-discrete;
 
     &[open] {
       translate: none;
@@ -425,9 +438,9 @@
       background: var(--backdrop);
       opacity: 0;
       transition:
-        opacity 300ms var(--ease-drawer),
-        overlay 300ms allow-discrete,
-        display 300ms allow-discrete;
+        opacity var(--speed-move) var(--ease-drawer),
+        overlay var(--speed-move) allow-discrete,
+        display var(--speed-move) allow-discrete;
     }
 
     &[open]::backdrop {
@@ -442,9 +455,9 @@
       opacity: 0;
       translate: none;
       transition:
-        opacity 200ms var(--ease-out),
-        overlay 200ms allow-discrete,
-        display 200ms allow-discrete;
+        opacity var(--speed-enter) var(--ease-out),
+        overlay var(--speed-enter) allow-discrete,
+        display var(--speed-enter) allow-discrete;
 
       &[open] {
         opacity: 1;
@@ -462,8 +475,8 @@
     visibility: hidden;
     translate: 100%;
     transition:
-      translate 300ms var(--ease-drawer),
-      visibility 300ms;
+      translate var(--speed-move) var(--ease-drawer),
+      visibility var(--speed-move);
 
     &[data-open] {
       visibility: visible;
@@ -474,8 +487,8 @@
       opacity: 0;
       translate: none;
       transition:
-        opacity 200ms var(--ease-out),
-        visibility 200ms;
+        opacity var(--speed-enter) var(--ease-out),
+        visibility var(--speed-enter);
 
       &[data-open] {
         opacity: 1;
@@ -493,7 +506,7 @@
 
   .menu-toggle {
     color: color-mix(in srgb, var(--ink) 62%, var(--paper));
-    transition: color 100ms;
+    transition: color var(--speed-quick);
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
@@ -504,7 +517,7 @@
     & path {
       transform-box: view-box;
       transform-origin: 10px 10px;
-      transition: transform 300ms var(--ease-drawer);
+      transition: transform var(--speed-move) var(--ease-drawer);
 
       @media (prefers-reduced-motion: reduce) {
         transition: none;

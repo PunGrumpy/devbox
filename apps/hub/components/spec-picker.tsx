@@ -97,7 +97,7 @@ const TemplatePicker = ({ onTemplate, spec }: TemplatePickerProps) => {
       <div className="bg-wash text-nav inline-flex self-start rounded-full p-0.5">
         {TEMPLATES.map(({ id, name: label }) => (
           <label
-            className="text-soft has-checked:bg-surface has-checked:text-ink hover:text-ink cursor-pointer rounded-full px-3 py-1.5 transition-[color] duration-100 has-checked:shadow-(--shadow-icon) has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)"
+            className="text-soft has-checked:bg-surface has-checked:text-ink hover:text-ink cursor-pointer rounded-full px-3 py-1.5 transition-[color] duration-(--speed-quick) has-checked:shadow-(--shadow-icon) has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)"
             key={id}
           >
             <input

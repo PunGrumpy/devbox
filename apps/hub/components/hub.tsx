@@ -209,7 +209,7 @@ export const Crumb = ({
         <span className="shrink-0">{section}</span>
       ) : (
         <a
-          className="hover:text-ink shrink-0 transition-[color] duration-100"
+          className="hover:text-ink shrink-0 transition-[color] duration-(--speed-quick)"
           href={hrefOf(to)}
         >
           {section}

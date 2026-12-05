@@ -80,14 +80,14 @@ export const Menu = ({
               />
               <div className="flex flex-col items-start gap-3 pt-8">
                 <button
-                  className="text-menu text-soft hover:text-ink cursor-pointer text-left tabular-nums transition-[color] duration-100"
+                  className="text-menu text-soft hover:text-ink cursor-pointer text-left tabular-nums transition-[color] duration-(--speed-quick)"
                   onClick={onRefresh}
                   type="button"
                 >
                   {status}
                 </button>
                 <button
-                  className="text-menu text-muted hover:text-ink cursor-pointer text-left transition-[color] duration-100"
+                  className="text-menu text-muted hover:text-ink cursor-pointer text-left transition-[color] duration-(--speed-quick)"
                   onClick={() => {
                     setOpen(false);
                     onSignOut();

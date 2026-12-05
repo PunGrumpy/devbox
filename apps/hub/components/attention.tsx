@@ -212,7 +212,7 @@ const Row = ({ grouping, here = null, item, machine, now }: RowProps) => {
 
   return (
     <li
-      className={`hover:bg-hover grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg px-3 py-1.5 transition-[background-color] duration-150 ease-out ${place.row}`}
+      className={`hover:bg-hover grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg px-3 py-1.5 transition-[background-color] duration-(--speed-quick) ease-out ${place.row}`}
     >
       <span className="side:mt-0 side:self-center col-start-1 row-start-1 mt-1.5 self-start">
         <SeverityMark severity={item.severity} />
@@ -229,7 +229,7 @@ const Row = ({ grouping, here = null, item, machine, now }: RowProps) => {
       <span className="text-muted side:contents col-start-2 row-start-2 flex min-w-0 gap-2 text-xs">
         {grouping === "urgency" ? (
           <a
-            className="side:col-start-2 side:row-start-1 side:text-nav text-soft hover:text-ink min-w-0 transition-[color] duration-150"
+            className="side:col-start-2 side:row-start-1 side:text-nav text-soft hover:text-ink min-w-0 transition-[color] duration-(--speed-quick)"
             href={hrefOf({
               kind: "machine",
               name: item.machine,
@@ -274,7 +274,7 @@ const Group = ({ count, machine, rows, state }: GroupProps) => {
       >
         {state === null ? null : <Dot state={state} />}
         <a
-          className="hover:text-ink min-w-0 transition-[color] duration-150"
+          className="hover:text-ink min-w-0 transition-[color] duration-(--speed-quick)"
           href={hrefOf({ kind: "machine", name: machine, tab: "overview" })}
         >
           <Clipped>{machine}</Clipped>

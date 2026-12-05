@@ -29,7 +29,8 @@ export const useCopied = (text: string) => {
   return { copied, copy };
 };
 
-const SHOWN = "[grid-area:1/1] transition-[opacity,visibility] duration-100";
+const SHOWN =
+  "[grid-area:1/1] transition-[opacity,visibility] duration-(--speed-quick)";
 
 /**
  * A copy button's label, which reads Copied for a moment after a copy. Both words share one grid
@@ -65,7 +66,7 @@ export const CopyLink = ({ text }: CopyProps) => {
   return (
     <button
       aria-label={copied ? "Copied" : `Copy ${text}`}
-      className="text-ink decoration-muted cursor-copy underline underline-offset-[0.2em] transition-[text-decoration-color] duration-100 hover:decoration-current"
+      className="text-ink decoration-muted cursor-copy underline underline-offset-[0.2em] transition-[text-decoration-color] duration-(--speed-quick) hover:decoration-current"
       onClick={() => {
         void copy();
       }}
