@@ -10,6 +10,7 @@ import {
   runOf,
   sheetReducer,
   startSheet,
+  timeLeft,
   wayOf,
 } from "@/lib/sheet";
 import type { Sheet, SheetEvent } from "@/lib/sheet";
@@ -181,10 +182,14 @@ describe("the sheet", () => {
     ).toContain(`--join=${MINTED.code}`);
   });
 
-  test("once its code expires, the sheet asks for a new one", () => {
+  test("once its code expires, the sheet says so and asks for a new one", () => {
     const expired = after(...MINT, { code: MINTED.code, type: "expired" });
 
+    expect(expired.phase).toEqual({ kind: "expired", watch: null });
     expect(runOf(expired, KEY, true)).toEqual({ kind: "mint" });
+    expect(sheetReducer(expired, { type: "minting" }).phase.kind).toBe(
+      "minting"
+    );
     expect(
       mintedOf(after(...MINT, { code: "an-older-code", type: "expired" }))
     ).toEqual(MINTED);
@@ -234,6 +239,7 @@ describe("the sheet", () => {
 
 const fromAMachine = (...events: SheetEvent[]) =>
   play(startSheet("edge-8", "edge-1"), [
+    { type: "way", value: "install" },
     { field: "user", type: "target", value: " pun " },
     { field: "host", type: "target", value: "edge-8.example.com" },
     ...events,
@@ -258,12 +264,17 @@ const ENDED_WELL = chunk({
 });
 
 describe("installing from one of your machines", () => {
-  test("is where the sheet starts when a machine can install", () => {
+  test("is one choice away: the sheet starts on the command even when a machine can install", () => {
     const sheet = startSheet("edge-8", "edge-1");
 
     expect(sheet.installer).toBe("edge-1");
-    expect(wayOf(sheet, ["edge-1"])).toBe("install");
-    expect(runOf(sheet, KEY, false, ["edge-1"]).kind).toBe("fix");
+    expect(wayOf(sheet, ["edge-1"])).toBe("paste");
+    expect(runOf(sheet, KEY, false, ["edge-1"]).kind).toBe("ready");
+
+    const ssh = sheetReducer(sheet, { type: "way", value: "install" });
+
+    expect(wayOf(ssh, ["edge-1"])).toBe("install");
+    expect(runOf(ssh, KEY, false, ["edge-1"]).kind).toBe("fix");
   });
 
   test("asks the hub for exactly what the sheet says: no command, port 22 when empty", () => {
@@ -305,7 +316,10 @@ describe("installing from one of your machines", () => {
   });
 
   test("needs a user and a host, and takes the first that can install when the one picked went away", () => {
-    const empty = play(startSheet("edge-8", "edge-1"), []);
+    const empty = play(startSheet("edge-8", "edge-1"), [
+      { type: "way", value: "install" },
+    ]);
+
     const none = runOf(empty, KEY, false, ["edge-1"]);
 
     expect(
@@ -485,7 +499,6 @@ describe("installing from one of your machines", () => {
   test("an install starts from a sheet that made a code for the other way, or is still making one", () => {
     for (const mint of [MINT, MINT.slice(0, 1)]) {
       const sheet = play(startSheet("edge-7", "edge-1"), [
-        { type: "way", value: "paste" },
         ...mint,
         { type: "way", value: "install" },
         { field: "user", type: "target", value: "pun" },
@@ -570,5 +583,174 @@ describe("installing from one of your machines", () => {
     expect(sheetReducer(back, { type: "name", value: "edge-9" }).name).toBe(
       "edge-9"
     );
+  });
+});
+
+const EDGE_7 = machine({ name: "edge-7" });
+
+const copied = (...events: SheetEvent[]) =>
+  after(...MINT, { machines: [INSTALLER], type: "copied" }, ...events);
+
+describe("watching for a pasted machine", () => {
+  test("copying the command watches for the machine by its name, holding the command and its code", () => {
+    const sheet = copied();
+
+    expect(sheet.phase).toEqual({
+      kind: "watching",
+      minted: MINTED,
+      watch: { name: "edge-7", report: "none" },
+    });
+    expect(commandOf(sheet, true)).toContain(`--join=${MINTED.code}`);
+    expect(runOf(sheet, KEY, true)).toMatchObject({
+      expiresAt: MINTED.expiresAt,
+    });
+  });
+
+  test("a hub on a machine watches too, with no code to run out", () => {
+    const sheet = after({ machines: [], type: "copied" });
+
+    expect(sheet.phase).toEqual({
+      kind: "watching",
+      minted: null,
+      watch: { name: "edge-7", report: "none" },
+    });
+    expect(commandOf(sheet)).toStartWith("curl");
+  });
+
+  test("copying again while it watches changes nothing", () => {
+    const sheet = copied();
+
+    expect(sheetReducer(sheet, { machines: [EDGE_7], type: "copied" })).toBe(
+      sheet
+    );
+  });
+
+  test("there is nothing to watch for while the code is still being made", () => {
+    const minting = after({ type: "minting" });
+
+    expect(sheetReducer(minting, { machines: [], type: "copied" })).toBe(
+      minting
+    );
+  });
+
+  test("waits through lists without the machine, then leads to it once it reports", () => {
+    const waiting = copied(
+      { machines: [INSTALLER], type: "listed" },
+      {
+        machines: [INSTALLER, machine({ name: "edge-7", state: "offline" })],
+        type: "listed",
+      },
+      {
+        machines: [INSTALLER, machine({ name: "edge-7", spoke: "untrusted" })],
+        type: "listed",
+      }
+    );
+
+    expect(waiting.phase).toMatchObject({
+      kind: "watching",
+      watch: { report: "none" },
+    });
+
+    const arrived = sheetReducer(waiting, {
+      machines: [INSTALLER, machine({ name: "EDGE-7" })],
+      type: "listed",
+    });
+
+    expect(arrived.phase).toEqual({ kind: "arrived", name: "edge-7" });
+    expect(sheetReducer(arrived, { type: "name", value: "edge-9" })).toBe(
+      arrived
+    );
+    expect(sheetReducer(arrived, { type: "back" }).phase).toEqual({
+      failure: null,
+      kind: "editing",
+    });
+  });
+
+  test("a machine of that name that already reported when the command was copied arrives only once it reports again", () => {
+    const sheet = after(...MINT, { machines: [EDGE_7], type: "copied" });
+
+    expect(sheet.phase).toMatchObject({ watch: { report: "old" } });
+    expect(
+      sheetReducer(sheet, { machines: [EDGE_7], type: "listed" }).phase.kind
+    ).toBe("watching");
+
+    const again = play(sheet, [
+      {
+        machines: [machine({ name: "edge-7", state: "offline" })],
+        type: "listed",
+      },
+      { machines: [EDGE_7], type: "listed" },
+    ]);
+
+    expect(again.phase).toEqual({ kind: "arrived", name: "edge-7" });
+    expect(sheetReducer(sheet, { type: "back" }).phase.kind).toBe("editing");
+  });
+
+  test("a code that runs out while it watches says the command expired, and a new one is a click away", () => {
+    const expired = copied({ code: MINTED.code, type: "expired" });
+
+    expect(expired.phase).toEqual({
+      kind: "expired",
+      watch: { name: "edge-7", report: "none" },
+    });
+    expect(runOf(expired, KEY, true)).toEqual({ kind: "mint" });
+    expect(sheetReducer(expired, { type: "minting" }).phase.kind).toBe(
+      "minting"
+    );
+    expect(copied({ code: "an-older-code", type: "expired" }).phase.kind).toBe(
+      "watching"
+    );
+  });
+
+  test("a machine that redeemed the code in time and reports after it ran out still arrives", () => {
+    const late = copied(
+      { code: MINTED.code, type: "expired" },
+      { machines: [INSTALLER, EDGE_7], type: "listed" }
+    );
+
+    expect(late.phase).toEqual({ kind: "arrived", name: "edge-7" });
+    expect(
+      sheetReducer(after(...MINT, { code: MINTED.code, type: "expired" }), {
+        machines: [EDGE_7],
+        type: "listed",
+      }).phase
+    ).toEqual({ kind: "expired", watch: null });
+  });
+
+  test("changing the command while it watches stops watching: a new name drops the code, new ticks keep it", () => {
+    expect(copied({ type: "name", value: "edge-8" }).phase).toEqual({
+      failure: null,
+      kind: "editing",
+    });
+
+    for (const event of [
+      { tick: { id: "node", kind: "tools" }, type: "tick" },
+      { type: "defaults" },
+      { type: "way", value: "install" },
+    ] as const) {
+      expect(copied(event).phase).toEqual({ kind: "minted", minted: MINTED });
+    }
+
+    expect(
+      play(after({ machines: [], type: "copied" }), [
+        { tick: { id: "node", kind: "tools" }, type: "tick" },
+      ]).phase
+    ).toEqual({ failure: null, kind: "editing" });
+  });
+
+  test("a later list after the machine was left behind changes nothing", () => {
+    const edited = copied({ type: "name", value: "edge-8" });
+
+    expect(
+      sheetReducer(edited, { machines: [INSTALLER, EDGE_7], type: "listed" })
+    ).toBe(edited);
+  });
+
+  test("says how long a code still works, in minutes and seconds, and never less than nothing", () => {
+    const at = Date.parse(MINTED.expiresAt);
+
+    expect(timeLeft(MINTED.expiresAt, at - 581_400)).toBe("9:41");
+    expect(timeLeft(MINTED.expiresAt, at - 5000)).toBe("0:05");
+    expect(timeLeft(MINTED.expiresAt, at + 5000)).toBe("0:00");
   });
 });

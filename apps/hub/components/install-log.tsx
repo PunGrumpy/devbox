@@ -67,6 +67,39 @@ const InView = ({
   );
 };
 
+interface NextStepsProps {
+  again: string;
+  dispatch: Dispatch<SheetEvent>;
+  /** The machine to open, once the page can lead to it. */
+  to: string | null;
+}
+
+/** What the person can do once a new machine got devbox: start over, and open the machine. */
+export const NextSteps = ({ again, dispatch, to }: NextStepsProps) => (
+  <InView className="flex items-center justify-end gap-3">
+    <button
+      className={ACTION}
+      onClick={() => {
+        dispatch({ type: "back" });
+      }}
+      type="button"
+    >
+      {again}
+    </button>
+    {to === null ? null : (
+      <a
+        className="press bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"
+        href={hrefOf({ kind: "machine", tab: "overview", name: to })}
+        onClick={(event) => {
+          event.currentTarget.closest("dialog")?.close();
+        }}
+      >
+        {`Open ${to}`}
+      </a>
+    )}
+  </InView>
+);
+
 const headline = (phase: Progress) => {
   const { installer, name, target } = phase.job;
 
@@ -128,28 +161,11 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
         <LogReader dispatch={dispatch} job={phase.job} log={phase.log} />
       ) : null}
       {phase.kind === "installing" ? null : (
-        <InView className="flex items-center justify-end gap-3">
-          <button
-            className={ACTION}
-            onClick={() => {
-              dispatch({ type: "back" });
-            }}
-            type="button"
-          >
-            {failed ? "Change and try again" : "Add another machine"}
-          </button>
-          {leads ? (
-            <a
-              className="press bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"
-              href={hrefOf({ kind: "machine", tab: "overview", name })}
-              onClick={(event) => {
-                event.currentTarget.closest("dialog")?.close();
-              }}
-            >
-              {`Open ${name}`}
-            </a>
-          ) : null}
-        </InView>
+        <NextSteps
+          again={failed ? "Change and try again" : "Add another machine"}
+          dispatch={dispatch}
+          to={leads ? name : null}
+        />
       )}
     </InView>
   );

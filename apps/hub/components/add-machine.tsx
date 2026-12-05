@@ -8,12 +8,12 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Dispatch, PropsWithChildren, ReactNode, RefObject } from "react";
+import type { Dispatch, PropsWithChildren, ReactNode, Ref } from "react";
 
 import { Command } from "@/components/command";
-import { PILL, PRIMARY } from "@/components/frame";
+import { Choice, PILL, PRIMARY } from "@/components/frame";
 import { CloseIcon, PlusIcon } from "@/components/icons";
-import { InstallProgress } from "@/components/install-log";
+import { InstallProgress, NextSteps } from "@/components/install-log";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
@@ -31,15 +31,23 @@ import {
   runOf,
   sheetReducer,
   startSheet,
+  timeLeft,
   wayOf,
 } from "@/lib/sheet";
-import type { Run, Sheet, SheetEvent, TargetFields, Way } from "@/lib/sheet";
+import type {
+  Phase,
+  Run,
+  Sheet,
+  SheetEvent,
+  TargetFields,
+  Way,
+} from "@/lib/sheet";
 import { markSignedOut } from "@/lib/store";
 
 const FIELD =
   "edge text-nav text-ink rounded-panel placeholder:text-muted caret-accent w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-bottom:var(--accent)] aria-invalid:[--edge-top:var(--accent)]";
 
-const OTHER_WAY =
+const QUIET_BUTTON =
   "press text-nav text-soft hover:text-ink decoration-rule hover:decoration-soft cursor-pointer self-start underline underline-offset-4 transition-[color,text-decoration-color] disabled:cursor-default disabled:opacity-40";
 
 const ARRIVE =
@@ -60,8 +68,10 @@ const TARGET_FIELDS = [
   placeholder: string;
 }[];
 
-const untilTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const WAYS = [
+  { key: "paste", label: "Run a command" },
+  { key: "install", label: "Install over ssh" },
+] as const satisfies readonly { key: Way; label: string }[];
 
 const Step = ({
   aside,
@@ -173,7 +183,23 @@ const MachineStep = ({
   const shown = (value: string) => tried || value.trim() !== "";
 
   return (
-    <Step number="01" title="Machine">
+    <Step
+      aside={
+        installer === "" ? null : (
+          <Choice
+            className="text-nav"
+            label="How it gets devbox"
+            onChoose={(value) => {
+              dispatch({ type: "way", value });
+            }}
+            options={WAYS}
+            value={way}
+          />
+        )
+      }
+      number="01"
+      title="Machine"
+    >
       <div>
         <Input
           hint="Letters, digits, dots and dashes. The hub shows it."
@@ -236,7 +262,7 @@ const WhatStep = ({
       aside={
         usual ? null : (
           <button
-            className={`${OTHER_WAY} ${ARRIVE}`}
+            className={`${QUIET_BUTTON} ${ARRIVE}`}
             onClick={() => {
               dispatch({ type: "defaults" });
             }}
@@ -290,100 +316,179 @@ const Failure = ({ sheet }: { sheet: Sheet }) => {
   );
 };
 
-interface OtherWayProps {
-  disabled?: boolean;
-  label: string;
-  onChoose: () => void;
-}
+const Countdown = ({ expiresAt }: { expiresAt: string }) => {
+  const [now, setNow] = useState(() => Date.now());
 
-const OtherWay = ({ disabled = false, label, onChoose }: OtherWayProps) => (
-  <button
-    className={OTHER_WAY}
-    disabled={disabled}
-    onClick={onChoose}
-    type="button"
-  >
-    {label}
-  </button>
-);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
 
-const leadOf = (sheet: Sheet, run: Extract<Run, { kind: "ready" }>) => {
-  const place = `Run this on ${sheet.name.trim()}.`;
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
 
-  return run.expiresAt === null
-    ? place
-    : `${place} Its code works once, until ${untilTime(run.expiresAt)}.`;
+  return <span className="tabular-nums">{timeLeft(expiresAt, now)}</span>;
 };
+
+const watchLine = (sheet: Sheet) => {
+  const { phase } = sheet;
+
+  if (phase.kind === "arrived") {
+    return `${phase.name} reports to this hub.`;
+  }
+
+  if (phase.kind !== "watching") {
+    return `Copy it, and this page watches for ${sheet.name.trim()}.`;
+  }
+
+  const { name, report } = phase.watch;
+
+  return report === "old"
+    ? `A machine named ${name} already reports to this hub, so this page cannot tell its next report from the last.`
+    : `Waiting for ${name} to report to this hub…`;
+};
+
+const Watching = ({ run, sheet }: { run: Run; sheet: Sheet }) => {
+  const { phase } = sheet;
+  const line = watchLine(sheet);
+  const expiresAt = run.kind === "ready" ? run.expiresAt : null;
+
+  const pulsing = phase.kind === "watching" && phase.watch.report === "none";
+
+  return (
+    <div className="text-nav flex min-h-[1lh] items-baseline gap-3">
+      <output
+        aria-live="polite"
+        className={`flex min-w-0 items-baseline gap-2 ${phase.kind === "watching" || phase.kind === "arrived" ? "text-ink" : "text-soft"}`}
+      >
+        {pulsing ? (
+          <span
+            aria-hidden="true"
+            className="bg-accent size-1.5 shrink-0 -translate-y-px self-center rounded-full motion-safe:animate-pulse"
+          />
+        ) : null}
+        <span className={ARRIVE} key={line}>
+          {line}
+        </span>
+      </output>
+      {expiresAt === null || phase.kind === "arrived" ? null : (
+        <p className="text-muted ml-auto shrink-0">
+          Its code works for <Countdown expiresAt={expiresAt} /> more.
+        </p>
+      )}
+    </div>
+  );
+};
+
+const Expired = ({ phase }: { phase: Phase }) =>
+  phase.kind === "expired" ? (
+    <p
+      aria-live="polite"
+      className={`text-nav text-ink ${ARRIVE}`}
+      role="alert"
+    >
+      {phase.watch === null
+        ? "This command expired. Each code works once, for ten minutes."
+        : `This command expired. Each code works once, for ten minutes. If ${phase.watch.name} ran it in time, it shows here once it reports.`}
+    </p>
+  ) : null;
 
 const buttonOf = (sheet: Sheet, run: Run) => {
   if (run.kind === "ready") {
     return "Copy command";
   }
 
-  return sheet.phase.kind === "minting" ? "Making…" : "Make a command";
+  if (sheet.phase.kind === "minting") {
+    return "Making…";
+  }
+
+  return sheet.phase.kind === "expired"
+    ? "Make a new command"
+    : "Make a command";
 };
 
-interface PasteStepProps {
-  copyRef: RefObject<HTMLButtonElement | null>;
+const leadsTo = ({ phase }: Sheet) => {
+  if (phase.kind === "arrived") {
+    return phase.name;
+  }
+
+  return phase.kind === "watching" && phase.watch.report === "old"
+    ? phase.watch.name
+    : null;
+};
+
+export interface PasteStepProps {
+  copyRef: Ref<HTMLButtonElement>;
   dispatch: Dispatch<SheetEvent>;
   enroll: boolean;
-  installer: string;
+  /** Whether one of your machines could install it over ssh instead. */
+  choosable: boolean;
   run: Run;
   sheet: Sheet;
 }
 
-const PasteStep = ({
+/** The command to paste on the new machine, and, once copied, whether the machine reported. */
+export const PasteStep = ({
+  choosable,
   copyRef,
   dispatch,
   enroll,
-  installer,
   run,
   sheet,
-}: PasteStepProps) => (
-  <Step number="03" title="Run it there">
-    <div className={`flex flex-col gap-4 ${ARRIVE}`}>
-      {installer === "" ? (
-        <p className="text-nav text-soft">
-          None of your machines can install it for you yet, so paste a command
-          on the machine itself. Once one of yours trusts this hub, it can
-          install the next.
-        </p>
-      ) : null}
-      <ProblemList run={run} />
-      {run.kind === "ready" ? (
-        <div className={ARRIVE}>
-          <p aria-live="polite" className="text-nav text-soft">
-            {leadOf(sheet, run)}
+}: PasteStepProps) => {
+  const { phase } = sheet;
+  const arrived = phase.kind === "arrived";
+  const to = leadsTo(sheet);
+  const shows = run.kind === "ready" && !arrived;
+
+  return (
+    <Step number="03" title="Run it there">
+      <div className={`flex flex-col gap-4 ${ARRIVE}`}>
+        {choosable ? null : (
+          <p className="text-nav text-soft">
+            This works on any machine, and needs nothing there but a shell.
           </p>
-          <Command copyRef={copyRef} selected={0} texts={[run.command]} />
-        </div>
-      ) : null}
-      <Failure sheet={sheet} />
-      <div className="flex items-center justify-end gap-3">
-        {enroll && run.kind !== "ready" ? (
-          <p className="text-nav text-muted mr-auto">
-            The command holds a code that works once, for ten minutes.
-          </p>
+        )}
+        <ProblemList run={run} />
+        {shows || arrived ? (
+          <div className={`flex flex-col gap-3 ${ARRIVE}`}>
+            {shows ? (
+              <div>
+                <p className="text-nav text-soft">
+                  {`Run this on ${sheet.name.trim()}.`}
+                </p>
+                <Command copyRef={copyRef} selected={0} texts={[run.command]} />
+              </div>
+            ) : null}
+            <Watching run={run} sheet={sheet} />
+          </div>
         ) : null}
-        <button
-          className={`${PRIMARY} min-w-34`}
-          disabled={sheet.phase.kind === "minting"}
-          type="submit"
-        >
-          {buttonOf(sheet, run)}
-        </button>
+        <Expired phase={phase} />
+        <Failure sheet={sheet} />
+        {to === null ? (
+          <div className="flex items-center justify-end gap-3">
+            {enroll && run.kind !== "ready" && phase.kind !== "expired" ? (
+              <p className="text-nav text-muted mr-auto">
+                The command holds a code that works once, for ten minutes.
+              </p>
+            ) : null}
+            <button
+              className={`${PRIMARY} min-w-34`}
+              disabled={phase.kind === "minting"}
+              type="submit"
+            >
+              {buttonOf(sheet, run)}
+            </button>
+          </div>
+        ) : (
+          <NextSteps again="Add another machine" dispatch={dispatch} to={to} />
+        )}
       </div>
-      {installer === "" ? null : (
-        <OtherWay
-          label={`or install it from ${installer}`}
-          onChoose={() => {
-            dispatch({ type: "way", value: "install" });
-          }}
-        />
-      )}
-    </div>
-  </Step>
-);
+    </Step>
+  );
+};
 
 interface InstallStepProps {
   dispatch: Dispatch<SheetEvent>;
@@ -445,13 +550,6 @@ const InstallStep = (props: InstallStepProps) => {
               {phase.kind === "starting" ? "Starting…" : "Install"}
             </button>
           </div>
-          <OtherWay
-            disabled={phase.kind === "starting"}
-            label="or run this on the machine yourself"
-            onChoose={() => {
-              dispatch({ type: "way", value: "paste" });
-            }}
-          />
         </div>
       )}
     </Step>
@@ -497,7 +595,7 @@ const Expiry = ({ code, expiresAt, onExpired }: ExpiryProps) => {
 
 const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const base = useId();
-  const copyRef = useRef<HTMLButtonElement>(null);
+  const copyRef = useRef<HTMLButtonElement | null>(null);
   const waiting = withoutSpoke(machines).map(({ name }) => name);
   const installers = installersOf(machines);
 
@@ -523,6 +621,24 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   useEffect(() => {
     dispatch({ machines, type: "listed" });
   }, [machines]);
+
+  const watchCopy = useCallback(
+    (button: HTMLButtonElement | null) => {
+      copyRef.current = button;
+
+      const copied = () => {
+        dispatch({ machines, type: "copied" });
+      };
+
+      button?.addEventListener("click", copied);
+
+      return () => {
+        copyRef.current = null;
+        button?.removeEventListener("click", copied);
+      };
+    },
+    [dispatch, machines]
+  );
 
   const expire = useCallback(
     (code: string) => {
@@ -638,10 +754,10 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
         />
       ) : (
         <PasteStep
-          copyRef={copyRef}
+          choosable={installers.length > 0}
+          copyRef={watchCopy}
           dispatch={dispatch}
           enroll={enroll}
-          installer={installer}
           run={run}
           sheet={sheet}
         />

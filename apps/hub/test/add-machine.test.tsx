@@ -2,13 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AddMachineSheet } from "@/components/add-machine";
+import { AddMachineSheet, PasteStep } from "@/components/add-machine";
 import { InstallProgress } from "@/components/install-log";
 import { appendChunk, EMPTY_LOG } from "@/lib/install";
 import type { Job } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import { INSTALL_URL } from "@/lib/recipe";
-import type { Progress, SheetEvent } from "@/lib/sheet";
+import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
+import type { Progress, Sheet, SheetEvent } from "@/lib/sheet";
 
 const KEY = "-pub-key-123";
 
@@ -60,12 +61,15 @@ describe("Add a machine", () => {
     expect(html).not.toContain(INSTALL_URL);
   });
 
-  test("with no machine of yours that can install, says so and gives the command to paste there", () => {
+  test("with no machine of yours that can install, there is no choice: the command, which works on any machine", () => {
     const html = sheet(false);
 
-    expect(html).toContain("None of your machines can install it for you yet");
+    expect(html).toContain(
+      "This works on any machine, and needs nothing there but a shell."
+    );
+    expect(html).not.toContain('role="radiogroup"');
+    expect(html).not.toContain("Install over ssh");
     expect(html).not.toContain(">Install<");
-    expect(html).not.toContain("or install it from");
   });
 
   test("a hub on a machine shows the command at once: install, name, devbox's defaults, and trust in its key", () => {
@@ -83,6 +87,7 @@ describe("Add a machine", () => {
 
     expect(html).not.toContain("--join");
     expect(html).toContain("Copy command");
+    expect(html).toContain("Copy it, and this page watches for edge-7.");
   });
 
   test("is one form: no tabs, no templates, every agent, app and tool with devbox's defaults pressed", () => {
@@ -149,18 +154,22 @@ const progress = (phase: Progress) =>
   );
 
 describe("Add a machine from one of yours", () => {
-  test("starts there when a machine can install, with it picked, the paste command a link below, and no command to copy", () => {
-    const html = sheet(true, KEY, [waiting, installer]);
+  test("when a machine can install, the way is a choice that starts on the command, with ssh one click away", () => {
+    const html = sheet(false, KEY, [waiting, installer]);
 
-    expect(html).toContain(">From<");
-    expect(html).toMatch(/<option[^>]*value="edge-1"/u);
-    expect(html).toContain(">Install<");
-    expect(html).toContain("edge-1 connects over ssh");
-    expect(html).toContain("No password is asked for");
-    expect(html).toContain("or run this on the machine yourself");
-    expect(html).not.toContain(INSTALL_URL);
-    expect(html).not.toContain("Make a command");
-    expect(html).not.toContain("Key file");
+    expect(html).toContain('role="radiogroup"');
+    expect(html).toMatch(
+      /role="radio"[^>]*aria-checked="true"[^>]*>Run a command</u
+    );
+    expect(html).toMatch(
+      /role="radio"[^>]*aria-checked="false"[^>]*>Install over ssh</u
+    );
+    expect(html).toContain(INSTALL_URL);
+    expect(html).toContain("Copy command");
+    expect(html).not.toContain("This works on any machine");
+    expect(html).not.toContain(">Install<");
+    expect(html).not.toContain("or run this on the machine yourself");
+    expect(html).not.toContain("or install it from");
   });
 
   test("shows the log as it grows, and reads nothing it was not given", () => {
@@ -239,5 +248,139 @@ describe("Add a machine from one of yours", () => {
     expect(html).toContain("edge-7 reports to this hub.");
     expect(html).toContain('href="#/machines/edge-7"');
     expect(html).toContain("Open edge-7");
+  });
+});
+
+const play = (...events: SheetEvent[]) => {
+  let at = startSheet("edge-7", "edge-1");
+
+  for (const event of events) {
+    at = sheetReducer(at, event);
+  }
+
+  return at;
+};
+
+const fromNow = (ms: number) => new Date(Date.now() + ms).toISOString();
+
+const MINTED = {
+  code: "made-up-code",
+  expiresAt: fromNow(581_000 + 500),
+  name: "edge-7",
+  url: "https://hub.example.com",
+};
+
+const MINT: readonly SheetEvent[] = [
+  { type: "minting" },
+  { minted: MINTED, type: "minted" },
+];
+
+const pasted = (at: Sheet, enroll = true) =>
+  renderToStaticMarkup(
+    <PasteStep
+      choosable
+      copyRef={null}
+      dispatch={nothingDispatched}
+      enroll={enroll}
+      run={runOf(at, KEY, enroll, ["edge-1"])}
+      sheet={at}
+    />
+  );
+
+const statusOf = (html: string) => {
+  const inside = html.slice(
+    html.indexOf("<output"),
+    html.indexOf("</span></output>")
+  );
+
+  return inside.slice(inside.lastIndexOf(">") + 1);
+};
+
+describe("Add a machine by its command", () => {
+  test("a command with a code says how long the code still works, in steady digits", () => {
+    const html = pasted(play(...MINT));
+
+    expect(html).toContain("Run this on edge-7.");
+    expect(html).toContain(`--join=${MINTED.code}`);
+    expect(html).toMatch(
+      /Its code works for <span class="tabular-nums">9:41<\/span> more./u
+    );
+    expect(statusOf(html)).toBe("Copy it, and this page watches for edge-7.");
+  });
+
+  test("once copied, waits for the machine under the command, which stays there to copy", () => {
+    const html = pasted(
+      play(...MINT, { machines: [installer], type: "copied" })
+    );
+
+    expect(statusOf(html)).toBe("Waiting for edge-7 to report to this hub…");
+    expect(html).toContain("motion-safe:animate-pulse");
+    expect(html).toContain(`--join=${MINTED.code}`);
+    expect(html).toContain('aria-label="Copy command"');
+    expect(html).toContain("9:41");
+    expect(html).not.toContain("Open edge-7");
+  });
+
+  test("a hub on a machine waits the same way, with no code and no clock", () => {
+    const html = pasted(play({ machines: [], type: "copied" }), false);
+
+    expect(statusOf(html)).toBe("Waiting for edge-7 to report to this hub…");
+    expect(html).not.toContain("Its code works");
+  });
+
+  test("once the machine reports, says so and leads to it", () => {
+    const html = pasted(
+      play(
+        ...MINT,
+        { machines: [installer], type: "copied" },
+        {
+          machines: [installer, { ...waiting, spoke: "trusted" }],
+          type: "listed",
+        }
+      )
+    );
+
+    expect(statusOf(html)).toBe("edge-7 reports to this hub.");
+    expect(html).toContain('href="#/machines/edge-7"');
+    expect(html).toContain("Open edge-7");
+    expect(html).toContain("Add another machine");
+    expect(html).not.toContain(INSTALL_URL);
+    expect(html).not.toContain("Its code works");
+    expect(html).not.toContain("animate-pulse");
+  });
+
+  test("a machine of that name that already reports says the page cannot tell, and still leads to it", () => {
+    const html = pasted(
+      play(...MINT, {
+        machines: [{ ...waiting, spoke: "trusted" }],
+        type: "copied",
+      })
+    );
+
+    expect(statusOf(html)).toBe(
+      "A machine named edge-7 already reports to this hub, so this page cannot tell its next report from the last."
+    );
+    expect(html).toContain("Open edge-7");
+    expect(html).not.toContain("animate-pulse");
+  });
+
+  test("a code that ran out says the command expired, and makes a new one in one click", () => {
+    for (const at of [
+      play(...MINT, { code: MINTED.code, type: "expired" }),
+      play(
+        ...MINT,
+        { machines: [], type: "copied" },
+        { code: MINTED.code, type: "expired" }
+      ),
+    ]) {
+      const html = pasted(at);
+
+      expect(html).toMatch(
+        /role="alert">This command expired. Each code works once, for ten minutes./u
+      );
+      expect(html).toMatch(/type="submit">Make a new command</u);
+      expect(html).not.toContain(INSTALL_URL);
+      expect(html).not.toContain(MINTED.code);
+    }
   });
 });
