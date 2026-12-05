@@ -7,8 +7,8 @@ import path from "node:path";
 import { Effect, Option, Schema } from "effect";
 
 import { HISTORY_LIMIT, nextHistory } from "../src/hub/history.ts";
-import { restore, serialize } from "../src/hub/saved.ts";
-import type { MachineState, Snapshot } from "../src/hub/snapshot.ts";
+import { forgetIn, restore, serialize } from "../src/hub/saved.ts";
+import type { MachineState, Snapshot, Vitals } from "../src/hub/snapshot.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -162,6 +162,10 @@ describe("devbox hub", () => {
       startedAt: json.generatedAt,
       states: { "edge-7": "2", [SNEAKY]: "2" },
       latency: { "edge-7": [12], [SNEAKY]: [null] },
+      vitals: {
+        "edge-7": { load: [null], memory: [null], disk: [null] },
+        [SNEAKY]: { load: [null], memory: [null], disk: [null] },
+      },
     });
     expect(json.latest).toEqual({ t3: null });
   });
@@ -287,10 +291,20 @@ test("a port in use fails with a hint", async () => {
   }
 });
 
+const GB = 1024 ** 3;
+
+const usage = (load: number, memory: number, disk: number) =>
+  ({
+    load,
+    memory: { used: memory * GB, total: 100 * GB },
+    disk: { used: disk * GB, total: 100 * GB },
+  }) satisfies Vitals;
+
 const sample = (
   generatedAt: string,
   states: Record<string, MachineState>,
-  latency: Record<string, number | null> = {}
+  latency: Record<string, number | null> = {},
+  vitals: Record<string, Vitals> = {}
 ) =>
   ({
     generatedAt,
@@ -312,7 +326,7 @@ const sample = (
               latencyMs: latency[name],
               link: null,
             },
-      vitals: null,
+      vitals: vitals[name] ?? null,
       spoke: null,
       rex: null,
       apps: [],
@@ -323,27 +337,69 @@ const sample = (
     })),
   }) satisfies Snapshot;
 
+const blank = (length: number) => {
+  const values: (number | null)[] = Array.from({ length }, () => null);
+
+  return values;
+};
+
+const unused = (length: number) => ({
+  load: blank(length),
+  memory: blank(length),
+  disk: blank(length),
+});
+
 describe("history", () => {
   const T0 = "2026-11-27T00:00:00.000Z";
 
-  test("starts with one character and rounded latency per machine", () => {
+  test("starts with one character, rounded latency and usage in whole percents per machine", () => {
     expect(
       nextHistory(
         undefined,
-        sample(T0, { a: "t3", b: "online", c: "offline" }, { a: 14.6 })
+        sample(
+          T0,
+          { a: "t3", b: "online", c: "offline" },
+          { a: 14.6 },
+          { a: usage(1.234, 41.4, 86.6) }
+        )
       )
     ).toEqual({
       sampleSeconds: 60,
       startedAt: T0,
       states: { a: "2", b: "1", c: "0" },
       latency: { a: [15], b: [null], c: [null] },
+      vitals: {
+        a: { load: [123], memory: [41], disk: [87] },
+        b: unused(1),
+        c: unused(1),
+      },
     });
+  });
+
+  test("a disk or memory with no size reads as no usage, not zero", () => {
+    const next = nextHistory(
+      undefined,
+      sample(
+        T0,
+        { a: "online" },
+        {},
+        {
+          a: {
+            load: 0.5,
+            memory: { used: 0, total: 0 },
+            disk: { used: 0, total: 0 },
+          },
+        }
+      )
+    );
+
+    expect(next.vitals.a).toEqual({ load: [50], memory: [null], disk: [null] });
   });
 
   test("pads a machine seen late with null, and sets null when one is missing from a sample", () => {
     let history = nextHistory(
       undefined,
-      sample(T0, { a: "t3", b: "online" }, { a: 10 })
+      sample(T0, { a: "t3", b: "online" }, { a: 10 }, { a: usage(0.2, 30, 60) })
     );
 
     history = nextHistory(
@@ -355,7 +411,8 @@ describe("history", () => {
       sample(
         "2026-11-27T00:02:00.000Z",
         { a: "t3", c: "t3" },
-        { a: 22, c: 38.2 }
+        { a: 22, c: 38.2 },
+        { a: usage(0.4, 31, 60), c: usage(0.9, 70, 20) }
       )
     );
     expect(history).toEqual({
@@ -367,30 +424,57 @@ describe("history", () => {
         b: [null, null, null],
         c: [null, null, 38],
       },
+      vitals: {
+        a: {
+          load: [20, null, 40],
+          memory: [30, null, 31],
+          disk: [60, null, 60],
+        },
+        b: unused(3),
+        c: {
+          load: [null, null, 90],
+          memory: [null, null, 70],
+          disk: [null, null, 20],
+        },
+      },
     });
   });
 
-  test("keeps the newest 1440 samples for both states and latency", () => {
-    const full = {
-      sampleSeconds: 60,
-      startedAt: T0,
-      states: { a: "0".repeat(HISTORY_LIMIT) },
-      latency: { a: Array.from({ length: HISTORY_LIMIT }, () => 5) },
-    };
+  test("keeps the newest 1440 samples for states, latency and usage", () => {
+    const full = Array.from({ length: HISTORY_LIMIT }, () => 5);
 
     const next = nextHistory(
-      full,
-      sample("2026-11-28T00:00:00.000Z", { a: "t3" }, { a: 42 })
+      {
+        sampleSeconds: 60,
+        startedAt: T0,
+        states: { a: "0".repeat(HISTORY_LIMIT) },
+        latency: { a: full },
+        vitals: { a: { load: full, memory: full, disk: full } },
+      },
+      sample(
+        "2026-11-28T00:00:00.000Z",
+        { a: "t3" },
+        { a: 42 },
+        { a: usage(0.1, 42, 43) }
+      )
     );
 
     expect(HISTORY_LIMIT).toBe(1440);
     expect(next.states.a).toBe(`${"0".repeat(1439)}2`);
-    expect(next.latency.a).toHaveLength(HISTORY_LIMIT);
-    expect(next.latency.a?.[0]).toBe(5);
-    expect(next.latency.a?.at(-1)).toBe(42);
+
+    for (const [series, newest] of [
+      [next.latency.a, 42],
+      [next.vitals.a?.load, 10],
+      [next.vitals.a?.memory, 42],
+      [next.vitals.a?.disk, 43],
+    ] as const) {
+      expect(series).toHaveLength(HISTORY_LIMIT);
+      expect(series?.[0]).toBe(5);
+      expect(series?.at(-1)).toBe(newest);
+    }
   });
 
-  test("forgets a machine from states and latency once the whole window is blank", () => {
+  test("forgets a machine from states, latency and usage once the whole window is blank", () => {
     const old = {
       sampleSeconds: 60,
       startedAt: T0,
@@ -400,47 +484,91 @@ describe("history", () => {
       },
       latency: {
         a: Array.from({ length: HISTORY_LIMIT }, () => 12),
-        gone: [18, ...Array.from({ length: HISTORY_LIMIT - 1 }, () => null)],
+        gone: [18, ...blank(HISTORY_LIMIT - 1)],
+      },
+      vitals: {
+        gone: {
+          load: [50, ...blank(HISTORY_LIMIT - 1)],
+          memory: blank(HISTORY_LIMIT),
+          disk: blank(HISTORY_LIMIT),
+        },
       },
     };
 
     const next = nextHistory(old, sample(T0, { a: "t3" }, { a: 14 }));
     expect(Object.keys(next.states)).toEqual(["a"]);
     expect(Object.keys(next.latency)).toEqual(["a"]);
+    expect(Object.keys(next.vitals)).toEqual(["a"]);
   });
 
-  test("fills a restart gap with null and trims to the limit", () => {
-    const text = serialize(
+  const saved = () =>
+    serialize(
       {
         history: {
           sampleSeconds: 60,
           startedAt: T0,
           states: { a: "2222", gone: "1   " },
           latency: { a: [10, 20, 30, 40], gone: [12, null, null, null] },
+          vitals: {
+            a: {
+              load: [1, 2, 3, 4],
+              memory: [50, 51, null, 53],
+              disk: [80, 80, 81, 81],
+            },
+            gone: {
+              load: [9, null, null, null],
+              memory: blank(4),
+              disk: blank(4),
+            },
+          },
         },
         watch: { announced: { a: "t3" }, pending: {}, down: {} },
       },
       T0
     );
 
+  test("fills a restart gap with null and trims to the limit", () => {
     const full = Option.getOrThrow(
-      restore(text, Date.parse("2026-11-27T00:03:10.000Z"), HISTORY_LIMIT)
+      restore(saved(), Date.parse("2026-11-27T00:03:10.000Z"), HISTORY_LIMIT)
     );
 
     expect(full.history.latency).toEqual({
       a: [10, 20, 30, 40, null, null, null],
       gone: [12, null, null, null, null, null, null],
     });
+    expect(full.history.vitals.a).toEqual({
+      load: [1, 2, 3, 4, null, null, null],
+      memory: [50, 51, null, 53, null, null, null],
+      disk: [80, 80, 81, 81, null, null, null],
+    });
 
     const trimmed = Option.getOrThrow(
-      restore(text, Date.parse("2026-11-27T00:03:00.000Z"), 5)
+      restore(saved(), Date.parse("2026-11-27T00:03:00.000Z"), 5)
     );
 
     expect(trimmed.history.states).toEqual({ a: "22   " });
     expect(trimmed.history.latency).toEqual({ a: [30, 40, null, null, null] });
+    expect(trimmed.history.vitals).toEqual({
+      a: {
+        load: [3, 4, null, null, null],
+        memory: [null, 53, null, null, null],
+        disk: [81, 81, null, null, null],
+      },
+    });
   });
 
-  test("restores an older state file without latency and aligns on the next sample", () => {
+  test("a forgotten machine leaves no usage behind", () => {
+    const text = Option.getOrThrow(forgetIn(saved(), "GONE"));
+
+    const resumed = Option.getOrThrow(
+      restore(text, Date.parse("2026-11-27T00:00:30.000Z"), HISTORY_LIMIT)
+    );
+
+    expect(Object.keys(resumed.history.vitals)).toEqual(["a"]);
+    expect(Object.keys(resumed.history.latency)).toEqual(["a"]);
+  });
+
+  test("restores an older state file without latency or usage and aligns on the next sample", () => {
     const legacy = JSON.stringify({
       savedAt: T0,
       history: { sampleSeconds: 60, startedAt: T0, states: { a: "22" } },
@@ -453,13 +581,26 @@ describe("history", () => {
 
     expect(resumed.history.states).toEqual({ a: "22  " });
     expect(resumed.history.latency).toEqual({});
+    expect(resumed.history.vitals).toEqual({});
 
     const next = nextHistory(
       resumed.history,
-      sample("2026-11-27T00:02:00.000Z", { a: "t3" }, { a: 27 })
+      sample(
+        "2026-11-27T00:02:00.000Z",
+        { a: "t3" },
+        { a: 27 },
+        { a: usage(0.3, 40, 50) }
+      )
     );
 
     expect(next.states).toEqual({ a: "22  2" });
     expect(next.latency).toEqual({ a: [null, null, null, null, 27] });
+    expect(next.vitals).toEqual({
+      a: {
+        load: [null, null, null, null, 30],
+        memory: [null, null, null, null, 40],
+        disk: [null, null, null, null, 50],
+      },
+    });
   });
 });

@@ -8,6 +8,8 @@ const State = Schema.Literals(["t3", "online", "offline"]);
 
 const Alarming = Schema.Literals(["blocked", "failed"]);
 
+const Series = Schema.Array(Schema.NullOr(Schema.Number));
+
 const Saved = Schema.fromJsonString(
   Schema.Struct({
     savedAt: Schema.String,
@@ -15,8 +17,12 @@ const Saved = Schema.fromJsonString(
       sampleSeconds: Schema.Number,
       startedAt: Schema.String,
       states: Schema.Record(Schema.String, Schema.String),
-      latency: Schema.optional(
-        Schema.Record(Schema.String, Schema.Array(Schema.NullOr(Schema.Number)))
+      latency: Schema.optional(Schema.Record(Schema.String, Series)),
+      vitals: Schema.optional(
+        Schema.Record(
+          Schema.String,
+          Schema.Struct({ load: Series, memory: Series, disk: Series })
+        )
       ),
     }),
     watch: Schema.Struct({
@@ -60,8 +66,8 @@ const without = <V>(
       );
 
 /**
- * The saved text with nothing left of the machine `name`: its samples, its latency, what was
- * announced about it and its programs. None when the text does not parse.
+ * The saved text with nothing left of the machine `name`: its samples, its latency and usage,
+ * what was announced about it and its programs. None when the text does not parse.
  */
 export const forgetIn = (text: string, name: string) =>
   Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) =>
@@ -71,6 +77,7 @@ export const forgetIn = (text: string, name: string) =>
         ...saved.history,
         states: without(saved.history.states, name) ?? {},
         latency: without(saved.history.latency, name),
+        vitals: without(saved.history.vitals, name),
       },
       watch: {
         announced: without(saved.watch.announced, name) ?? {},
@@ -120,13 +127,23 @@ export const restore = (text: string, now: number, limit: number) =>
         () => null
       );
 
+      const fill = (samples: readonly (number | null)[]) =>
+        [...samples, ...nullGap].slice(-limit);
+
+      const kept = <V>(record: Readonly<Record<string, V>> | undefined) =>
+        Object.entries(record ?? {}).filter(([name]) =>
+          Object.hasOwn(states, name)
+        );
+
       const latency = Object.fromEntries(
-        Object.entries(history.latency ?? {})
-          .filter(([name]) => Object.hasOwn(states, name))
-          .map(
-            ([name, samples]) =>
-              [name, [...samples, ...nullGap].slice(-limit)] as const
-          )
+        kept(history.latency).map(([name, samples]) => [name, fill(samples)])
+      );
+
+      const vitals = Object.fromEntries(
+        kept(history.vitals).map(([name, { load, memory, disk }]) => [
+          name,
+          { load: fill(load), memory: fill(memory), disk: fill(disk) },
+        ])
       );
 
       return Option.some({
@@ -135,6 +152,7 @@ export const restore = (text: string, now: number, limit: number) =>
           startedAt: history.startedAt,
           states,
           latency,
+          vitals,
         },
         watch: { ...watch, down: watch.down ?? {} },
         programs,

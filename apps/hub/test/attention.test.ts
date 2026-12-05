@@ -32,6 +32,7 @@ const snapshot = (machines: readonly Machine[], latest: string | null = null) =>
     generatedAt: "2026-12-02T10:00:00Z",
     history: {
       latency: {},
+      vitals: {},
       sampleSeconds: 60,
       startedAt: "2026-12-01T10:00:00Z",
       states: {},
@@ -610,5 +611,132 @@ describe("where an item leads", () => {
     expect(hrefs([machine("edge-7", { vitals: vitals(0.2, 40, 96) })])).toEqual(
       [["View machine", "#/machines/edge-7"]]
     );
+  });
+});
+
+const DAY_SAMPLES = 1440;
+
+const ramp = (from: number, to: number, length = DAY_SAMPLES) =>
+  Array.from({ length }, (_, index) =>
+    Math.round(from + ((to - from) * index) / (length - 1))
+  );
+
+const filling = (disk: readonly (number | null)[], now = 50) => {
+  const edge = machine("edge-7", { vitals: vitals(0.2, 40, now) });
+  const shot = snapshot([edge]);
+
+  return attention(
+    {
+      ...shot,
+      history: {
+        ...shot.history,
+        vitals: {
+          "edge-7": {
+            disk: [...disk],
+            load: disk.map(() => 20),
+            memory: disk.map(() => 40),
+          },
+        },
+      },
+    },
+    NOW
+  ).map((item) => {
+    const { detail, sentence } = saidOf(item);
+
+    return { detail, sentence, severity: item.severity };
+  });
+};
+
+describe("a disk that fills", () => {
+  test("says when it will be full, as a warning, once a line through the day reaches 100% within two weeks", () => {
+    expect(filling(ramp(76, 80))).toEqual([
+      {
+        detail: "Now 80%, rising about 4 points a day.",
+        sentence: "Disk will be full in about 5 days.",
+        severity: "warning",
+      },
+    ]);
+  });
+
+  test("takes the place of the disk's own warning, which it says more than", () => {
+    expect(filling(ramp(76, 80), 80).map(({ sentence }) => sentence)).toEqual([
+      "Disk will be full in about 5 days.",
+    ]);
+    expect(filling(ramp(80, 80), 80).map(({ sentence }) => sentence)).toEqual([
+      "Disk is 80% full.",
+    ]);
+  });
+
+  test("needs the person now when it will be full in three days or fewer", () => {
+    expect(filling(ramp(88, 92))).toEqual([
+      {
+        detail: "Now 92%, rising about 4 points a day.",
+        sentence: "Disk will be full in about 2 days.",
+        severity: "urgent",
+      },
+    ]);
+  });
+
+  test("reads through samples with no reading", () => {
+    const gapped = ramp(76, 80).map((value, index) =>
+      index > 600 && index < 700 ? null : value
+    );
+
+    expect(filling(gapped).map(({ sentence }) => sentence)).toEqual([
+      "Disk will be full in about 5 days.",
+    ]);
+  });
+
+  test("says nothing with under 12 hours of samples", () => {
+    const short = [
+      ...Array.from({ length: 800 }, () => null),
+      ...ramp(80, 90, 640),
+    ];
+
+    expect(filling(short)).toEqual([]);
+  });
+
+  test("says nothing for a rise under 2 points, however close to full", () => {
+    expect(filling(ramp(97, 98))).toEqual([]);
+  });
+
+  test("says nothing when the line reaches 100% only after two weeks", () => {
+    expect(filling(ramp(40, 43))).toEqual([]);
+  });
+
+  test("says nothing for a disk that only wobbles", () => {
+    const wobbly = Array.from({ length: DAY_SAMPLES }, (_, index) =>
+      index % 2 === 0 ? 70 : 72
+    );
+
+    expect(filling(wobbly)).toEqual([]);
+  });
+
+  test("says nothing for one jump, such as an install, on a disk that is otherwise flat", () => {
+    expect(filling([...ramp(50, 50, 720), ...ramp(60, 60, 720)])).toEqual([]);
+    expect(filling([...ramp(10, 30, 120), ...ramp(30, 30, 1320)])).toEqual([]);
+  });
+
+  test("says nothing once space was freed", () => {
+    expect(filling([...ramp(60, 90, 1380), ...ramp(45, 45, 60)])).toEqual([]);
+  });
+
+  test("says nothing when the newest reading is over half an hour old", () => {
+    const stale = [
+      ...ramp(70, 80, 900),
+      ...Array.from({ length: 540 }, () => null),
+    ];
+
+    expect(filling(stale)).toEqual([]);
+  });
+
+  test("leaves a disk that is nearly full now to its own urgent line", () => {
+    expect(filling(ramp(76, 80), 96).map(({ sentence }) => sentence)).toEqual([
+      "Disk is 96% full.",
+    ]);
+  });
+
+  test("says nothing for a disk that shrinks", () => {
+    expect(filling(ramp(90, 80))).toEqual([]);
   });
 });

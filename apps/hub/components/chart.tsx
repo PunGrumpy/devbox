@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 
 import { ChartPeek } from "@/components/popover";
 import { TallStrip } from "@/components/strip";
-import { linePath, stepPaths } from "@/lib/chart";
+import { bandPath, linePath, stepPaths } from "@/lib/chart";
 import type { Scale, Series } from "@/lib/chart";
-import type { BarState } from "@/lib/machines";
+import type { BarState, Level } from "@/lib/machines";
 import { centerOf } from "@/lib/popover";
 import type { Layout } from "@/lib/popover";
 import type { Readout } from "@/lib/readout";
+import type { UsageBucket } from "@/lib/usage";
 
 const TOP = 8;
 const HEIGHT = 138;
@@ -43,8 +44,10 @@ interface FrameProps {
   children: ReactNode;
   label: string;
   layout: Layout;
+  mark?: (shown: number | null) => ReactNode;
   max: number;
   readouts: readonly Readout[];
+  rest?: number | null;
 }
 
 interface GuideProps {
@@ -66,7 +69,27 @@ const Guide = ({ count, layout, shown }: GuideProps) =>
     />
   );
 
-const Frame = ({ children, label, layout, max, readouts }: FrameProps) => (
+const HALF = 0.5;
+
+const Mark = ({ at, children }: { at: number; children: ReactNode }) => (
+  <span
+    aria-hidden="true"
+    className={`bg-surface text-soft pointer-events-none absolute top-0 rounded-sm px-1 py-0.5 whitespace-nowrap ${at > HALF ? "-ml-1 -translate-x-full" : "ml-1"}`}
+    style={{ left: `${at * 100}%` }}
+  >
+    {children}
+  </span>
+);
+
+const Frame = ({
+  children,
+  label,
+  layout,
+  mark,
+  max,
+  readouts,
+  rest = null,
+}: FrameProps) => (
   <figure className={BOX}>
     {ticksOf(max).map((tick) => (
       <div aria-hidden="true" key={tick}>
@@ -94,17 +117,28 @@ const Frame = ({ children, label, layout, max, readouts }: FrameProps) => (
         width: `calc(100% - ${GUTTER} - 0.25rem)`,
       }}
     >
-      {(shown) => (
-        <svg
-          aria-hidden="true"
-          className="block size-full overflow-visible"
-          preserveAspectRatio="none"
-          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        >
-          {children}
-          <Guide count={readouts.length} layout={layout} shown={shown} />
-        </svg>
-      )}
+      {(shown) => {
+        const guided = shown ?? rest;
+
+        return (
+          <>
+            <svg
+              aria-hidden="true"
+              className="block size-full overflow-visible"
+              preserveAspectRatio="none"
+              viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+            >
+              {children}
+              <Guide count={readouts.length} layout={layout} shown={guided} />
+            </svg>
+            {mark === undefined || guided === null ? null : (
+              <Mark at={centerOf(guided, readouts.length, layout)}>
+                {mark(shown)}
+              </Mark>
+            )}
+          </>
+        );
+      }}
     </ChartPeek>
     <Times gutter={GUTTER} />
   </figure>
@@ -196,3 +230,102 @@ export const Legend = ({ bands }: { bands: readonly Band[] }) => (
     ))}
   </ul>
 );
+
+const TONE = {
+  high: "text-destructive",
+  ok: "text-soft",
+  warning: "text-accent",
+} satisfies Record<Level, string>;
+
+interface UsageChartProps {
+  buckets: readonly (UsageBucket | null)[];
+  label: string;
+  /** The level of the newest sample, which colours the line. */
+  level: Level;
+  mark: (shown: number | null) => ReactNode;
+  max: number;
+  /** The bucket that holds the day's peak, which the guide marks while nothing is hovered. */
+  peak: number | null;
+  readouts: readonly Readout[];
+}
+
+/** A reading over the day: each half hour's mean as the line, with a band up to its peak. */
+export const UsageChart = ({
+  buckets,
+  label,
+  level,
+  mark,
+  max,
+  peak,
+  readouts,
+}: UsageChartProps) => {
+  const scale = scaleOf(max);
+  const average = buckets.map((bucket) => bucket?.average ?? null);
+  const highest = buckets.map((bucket) => bucket?.peak ?? null);
+
+  return (
+    <Frame
+      label={label}
+      layout="points"
+      mark={mark}
+      max={max}
+      readouts={readouts}
+      rest={peak}
+    >
+      <g className={TONE[level]}>
+        <path
+          className="fill-[color-mix(in_srgb,currentColor_9%,transparent)]"
+          d={bandPath(average, highest, scale)}
+        />
+        <path
+          className="stroke-current"
+          d={linePath(average, scale)}
+          strokeLinecap="round"
+          {...STROKE}
+        />
+      </g>
+    </Frame>
+  );
+};
+
+const SPARK_WIDTH = 100;
+const SPARK_HEIGHT = 20;
+
+interface SparklineProps {
+  level: Level;
+  values: Series;
+}
+
+const SPARK_SPAN = 20;
+
+/**
+ * A reading's day as a bare line under its number, with no axis and nothing to hover. Its scale
+ * fits the day's own range, at least 20 points tall, so a climb shows and a wobble stays flat.
+ */
+export const Sparkline = ({ level, values }: SparklineProps) => {
+  const known = values.filter((value) => value !== null);
+  const low = Math.min(...known);
+  const high = Math.max(...known);
+  const span = Math.max(SPARK_SPAN, high - low);
+  const min = (low + high - span) / 2;
+
+  return (
+    <svg
+      aria-hidden="true"
+      className={`mt-1.5 block h-5 w-full basis-full overflow-visible ${TONE[level]}`}
+      preserveAspectRatio="none"
+      viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`}
+    >
+      <path
+        className="stroke-current"
+        d={linePath(values, {
+          height: SPARK_HEIGHT,
+          max: min + span,
+          width: SPARK_WIDTH,
+          min,
+        })}
+        {...STROKE}
+      />
+    </svg>
+  );
+};

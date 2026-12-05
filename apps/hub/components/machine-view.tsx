@@ -8,7 +8,7 @@ import { Activity } from "@/components/activity";
 import { APP_ROW, AppRows } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
 import { BoardSection } from "@/components/board";
-import { StripChart } from "@/components/chart";
+import { Sparkline, StripChart } from "@/components/chart";
 import {
   Badge,
   Dot,
@@ -33,6 +33,7 @@ import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { RemoveMachine } from "@/components/remove";
 import { SetupSection, useApply } from "@/components/setup";
+import { UsagePanel } from "@/components/usage";
 import { newestRun, whyNoRuns } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
@@ -52,6 +53,8 @@ import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
+import { NO_USAGE, USAGES } from "@/lib/usage";
+import type { MachineUsage } from "@/lib/usage";
 import { needsUpdate } from "@/lib/version";
 
 const UNKNOWN = "–";
@@ -64,10 +67,23 @@ const TAB_LABEL = {
   setup: "Setup",
 } satisfies Record<MachineTab, string>;
 
-const vitalTiles = (vitals: Vitals | null) => {
+const trendOf = ({ buckets, summary }: MachineUsage[keyof MachineUsage]) =>
+  summary === null ? undefined : (
+    <Sparkline
+      level={summary.level}
+      values={buckets.map((bucket) => bucket?.average ?? null)}
+    />
+  );
+
+const vitalTiles = (vitals: Vitals | null, usage: MachineUsage) => {
   if (vitals === null) {
-    return ["Load", "Memory", "Disk"].map(
-      (label) => ({ label, value: UNKNOWN }) satisfies TileProps
+    return USAGES.map(
+      ({ key, label }) =>
+        ({
+          label,
+          trend: trendOf(usage[key]),
+          value: UNKNOWN,
+        }) satisfies TileProps
     );
   }
 
@@ -79,6 +95,7 @@ const vitalTiles = (vitals: Vitals | null) => {
       level,
       of: value === percent ? undefined : value,
       readout: key === "load" ? vitalReadout(meter, vitals) : undefined,
+      trend: trendOf(usage[key]),
       value: percent,
     } satisfies TileProps;
   });
@@ -558,6 +575,8 @@ interface MachineViewProps extends MachineDetailProps {
   latencyNote: string;
   tab: MachineTab;
   uptime: number | null;
+  /** The machine's load, memory and disk over the last day. */
+  usage: MachineUsage;
 }
 
 /**
@@ -581,6 +600,7 @@ export const MachineView = ({
   now,
   tab,
   uptime,
+  usage,
 }: MachineViewProps) => {
   const { compact, head, stuck } = useStuck();
   const idBase = useId();
@@ -616,7 +636,7 @@ export const MachineView = ({
         <Tiles
           tiles={[
             { label: tile.label, value: tile.value ?? UNKNOWN },
-            ...vitalTiles(machine.vitals),
+            ...vitalTiles(machine.vitals, usage),
           ]}
         />
         <div className="side:grid-cols-2 grid gap-4">
@@ -638,6 +658,11 @@ export const MachineView = ({
             readouts={latency.readouts}
           />
         </div>
+        <UsagePanel
+          name={machine.name}
+          note={sampled(bars) ? NO_USAGE : NO_HISTORY}
+          usage={usage}
+        />
         <h2 className="text-heading pt-4">Apps</h2>
         <ul className={PANEL}>
           <li className={`${APP_ROW} flex items-center gap-4`}>

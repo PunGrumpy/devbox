@@ -87,6 +87,7 @@ const fleetOf = (states: Record<string, string>) =>
   ({
     history: {
       latency: {},
+      vitals: {},
       sampleSeconds: 60,
       startedAt: "2026-01-01T00:00:00Z",
       states,

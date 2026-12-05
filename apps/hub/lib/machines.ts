@@ -161,15 +161,24 @@ const machineSchema = z.object({
   vitals: vitalsSchema.nullable().default(null),
 });
 
+const seriesSchema = z.array(z.number().nullable());
+
+const usageHistorySchema = z.object({
+  disk: seriesSchema,
+  load: seriesSchema,
+  memory: seriesSchema,
+});
+
 export const snapshotSchema = z.object({
   cloudflare: cloudflareSchema.nullable().default(null),
   enroll: z.boolean().default(false),
   generatedAt: z.string(),
   history: z.object({
-    latency: z.record(z.string(), z.array(z.number().nullable())).default({}),
+    latency: z.record(z.string(), seriesSchema).default({}),
     sampleSeconds: z.number().positive(),
     startedAt: z.string(),
     states: z.record(z.string(), z.string()),
+    vitals: z.record(z.string(), usageHistorySchema).default({}),
   }),
   key: z.string().nullable().default(null),
   latest: z.object({ t3: z.string().nullable() }).catch({ t3: null }),

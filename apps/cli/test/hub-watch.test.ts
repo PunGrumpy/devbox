@@ -164,6 +164,7 @@ const saved = (savedAt: string) =>
         startedAt: T0,
         states: { a: "2222", gone: "1   " },
         latency: {},
+        vitals: {},
       },
       watch: { announced: { a: "t3" }, pending: {}, down: {} },
     },
@@ -295,6 +296,7 @@ describe("devbox hub over a restart", () => {
             startedAt: T0,
             states: { "edge-7": "000" },
             latency: {},
+            vitals: {},
           },
           watch: {
             announced: { "edge-7": "offline" },
@@ -334,6 +336,7 @@ describe("devbox hub over a restart", () => {
             startedAt: T0,
             states: {},
             latency: {},
+            vitals: {},
           },
           watch: {
             announced: { "edge-7": "offline" },
@@ -409,6 +412,7 @@ describe("devbox hub over a restart", () => {
             startedAt: T0,
             states: {},
             latency: {},
+            vitals: {},
           },
           watch: { announced: { "edge-7": "online" }, pending: {}, down: {} },
           programs: { "edge-7": {} },

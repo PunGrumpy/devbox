@@ -64,6 +64,7 @@ const history = (
     states,
     sampleSeconds: 60,
     startedAt: "2026-01-01T00:00:00Z",
+    vitals: {},
   }) satisfies Snapshot["history"];
 
 const DAY = 40;

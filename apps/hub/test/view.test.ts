@@ -26,8 +26,8 @@ describe("view preference", () => {
   test("shows the table until the browser picks another view", () => {
     const preference = createViewPreference(memoryStorage);
 
-    expect(preference.getView()).toBe("table");
-    expect(preference.getServerView()).toBe("table");
+    expect(preference.get()).toBe("table");
+    expect(preference.getServer()).toBe("table");
   });
 
   test("a choice outlives the page that made it", () => {
@@ -35,14 +35,14 @@ describe("view preference", () => {
 
     createViewPreference(() => storage).choose("cards");
 
-    expect(createViewPreference(() => storage).getView()).toBe("cards");
+    expect(createViewPreference(() => storage).get()).toBe("cards");
   });
 
   test("a browser that chose cards before the table became the default keeps cards", () => {
     const storage = memoryStorage();
     storage.setItem("devbox.view", "cards");
 
-    expect(createViewPreference(() => storage).getView()).toBe("cards");
+    expect(createViewPreference(() => storage).get()).toBe("cards");
   });
 
   test("tells its listeners when the view changes, and stops when asked", () => {
@@ -51,7 +51,7 @@ describe("view preference", () => {
     const heard: string[] = [];
 
     const stop = preference.subscribe(() => {
-      heard.push(preference.getView());
+      heard.push(preference.get());
     });
 
     preference.choose("cards");
@@ -64,17 +64,17 @@ describe("view preference", () => {
   test("with storage blocked, the choice still holds on this page", () => {
     const preference = createViewPreference(blockedStorage);
 
-    expect(preference.getView()).toBe("table");
+    expect(preference.get()).toBe("table");
 
     preference.choose("cards");
 
-    expect(preference.getView()).toBe("cards");
+    expect(preference.get()).toBe("cards");
   });
 
   test("ignores a stored value that is not a view", () => {
     const storage = memoryStorage();
     storage.setItem("devbox.view", "grid");
 
-    expect(createViewPreference(() => storage).getView()).toBe("table");
+    expect(createViewPreference(() => storage).get()).toBe("table");
   });
 });

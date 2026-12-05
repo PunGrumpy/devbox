@@ -34,6 +34,7 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
 
 const HISTORY = {
   latency: {},
+  vitals: {},
   sampleSeconds: 60,
   startedAt: "2026-12-01T10:00:00Z",
   states: {},

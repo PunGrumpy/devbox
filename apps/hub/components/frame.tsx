@@ -180,6 +180,8 @@ export interface TileProps {
   /** What the reading's popover says, below the tile so it covers neither the tile nor its label. */
   readout?: Readout;
   state?: MachineState;
+  /** A small drawing of the reading's last day, under the number. */
+  trend?: ReactNode;
   value: ReactNode;
 }
 
@@ -190,6 +192,7 @@ const Tile = ({
   of,
   readout,
   state,
+  trend,
   value,
 }: TileProps & { index: number }) => {
   const tile = useRef<HTMLDivElement>(null);
@@ -226,6 +229,7 @@ const Tile = ({
             {of}
           </small>
         )}
+        {trend}
       </dd>
     </div>
   );
@@ -246,7 +250,7 @@ interface PanelProps extends PropsWithChildren {
 
 export const Panel = ({ aside, children, title }: PanelProps) => (
   <section className={`${PANEL} px-4 pt-3.5 pb-3`}>
-    <header className="text-label mb-2 flex items-center gap-3 text-[0.8125rem]">
+    <header className="text-label mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.8125rem]">
       <h2>{title}</h2>
       {aside}
     </header>

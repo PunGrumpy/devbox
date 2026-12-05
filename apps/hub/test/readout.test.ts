@@ -33,7 +33,8 @@ const machine = (name: string) =>
 const snapshotOf = (
   states: Record<string, string>,
   latency: Record<string, (number | null)[]> = {},
-  sampleSeconds = 60
+  sampleSeconds = 60,
+  vitals: Snapshot["history"]["vitals"] = {}
 ) =>
   ({
     generatedAt: GENERATED_AT,
@@ -42,6 +43,7 @@ const snapshotOf = (
       latency,
       sampleSeconds,
       states,
+      vitals,
     },
     machines: Object.keys(states).map((name) => machine(name)),
   }) satisfies Pick<Snapshot, "generatedAt" | "history" | "machines">;

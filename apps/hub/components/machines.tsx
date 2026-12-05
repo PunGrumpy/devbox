@@ -148,8 +148,8 @@ export const MachinesLayout = ({
 export const MachinesPanel = (props: MachinesPanelProps) => {
   const view = useSyncExternalStore(
     viewPreference.subscribe,
-    viewPreference.getView,
-    viewPreference.getServerView
+    viewPreference.get,
+    viewPreference.getServer
   );
 
   const wide = useSyncExternalStore(

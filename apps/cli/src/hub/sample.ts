@@ -144,6 +144,7 @@ const noHistory = (startedAt: string) =>
     sampleSeconds: SAMPLE_SECONDS,
     states: {},
     latency: {},
+    vitals: {},
   }) satisfies History;
 
 /**

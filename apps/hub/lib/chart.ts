@@ -48,11 +48,32 @@ const pair = ([x, y]: Point) => `${x} ${y}`;
 
 const stepTo = ([x, y]: Point) => `H${x}V${y}`;
 
-/** A line through the values, with the first on the left edge and the last on the right one. */
+/**
+ * A line through the values, with the first on the left edge and the last on the right one. A
+ * value with a gap on both sides is a line of no length, which a round cap draws as a dot.
+ */
 export const linePath = (values: Series, scale: Scale) =>
   runsOf(values, scale, values.length - 1)
-    .map((run) => `M${run.map(pair).join("L")}`)
+    .map(
+      (run) =>
+        `M${(run.length === 1 ? [...run, ...run] : run).map(pair).join("L")}`
+    )
     .join("");
+
+/**
+ * The area between two lines laid out as `linePath` lays them, `low` under `high`. `high` has a
+ * value wherever `low` does, so a gap in one is a gap in both and breaks the area there.
+ */
+export const bandPath = (low: Series, high: Series, scale: Scale) => {
+  const highs = runsOf(high, scale, high.length - 1);
+
+  return runsOf(low, scale, low.length - 1)
+    .map(
+      (run, index) =>
+        `M${[...run, ...(highs[index] ?? []).toReversed()].map(pair).join("L")}Z`
+    )
+    .join("");
+};
 
 /**
  * Steps that give each value an equal slot of the width and hold it across the whole slot, the

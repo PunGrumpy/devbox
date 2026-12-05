@@ -18,8 +18,8 @@ import {
 import type { Problems, Recipe, Spec, Target, Tick } from "@/lib/recipe";
 
 /**
- * How the new machine gets devbox: one of your machines installs it over ssh, or you paste a
- * command on the machine itself.
+ * How the new machine gets devbox: you paste a command on the machine itself, which works for any
+ * machine, or one of your machines installs it over ssh.
  */
 export type Way = "install" | "paste";
 
@@ -47,15 +47,31 @@ export interface Minted {
  */
 export type Report = "old" | "none" | "new";
 
+/** The machine a copied command adds, by the name it will report as, and what the page has seen of it. */
+export interface Watch {
+  readonly name: string;
+  readonly report: Report;
+}
+
 /**
- * Where the dialog is. While the person edits, a command may have its code (`minted`). An install
- * starts, then runs while the page reads its log, then fails with a reason, or ends well and waits
- * for a new report from the new machine, which it then leads to.
+ * Where the dialog is. While the person edits, a command may have its code (`minted`). Once the
+ * command is copied, the dialog watches for the machine to report (`watching`) and then leads to it
+ * (`arrived`). A code that runs out first leaves the command `expired`, still watching for a machine
+ * that redeemed the code in time and is still installing. An install starts, then runs while the
+ * page reads its log, then fails with a reason, or ends well and waits for a new report from the
+ * new machine, which it then leads to.
  */
 export type Phase =
   | { readonly kind: "editing"; readonly failure: string | null }
   | { readonly kind: "minting" }
   | { readonly kind: "minted"; readonly minted: Minted }
+  | {
+      readonly kind: "watching";
+      readonly minted: Minted | null;
+      readonly watch: Watch;
+    }
+  | { readonly kind: "arrived"; readonly name: string }
+  | { readonly kind: "expired"; readonly watch: Watch | null }
   | { readonly kind: "starting" }
   | {
       readonly kind: "installing";
@@ -107,6 +123,12 @@ type MintEvent =
   | { readonly type: "expired"; readonly code: string }
   | { readonly type: "failed"; readonly message: string };
 
+/** How the page hears from the new machine, whichever way it got devbox. */
+type ReportEvent =
+  | { readonly type: "copied"; readonly machines: readonly Machine[] }
+  | { readonly type: "listed"; readonly machines: readonly Machine[] }
+  | { readonly type: "back" };
+
 /** How an install from one of your machines goes. */
 type InstallEvent =
   | { readonly type: "starting" }
@@ -117,17 +139,15 @@ type InstallEvent =
     }
   | { readonly type: "refused"; readonly message: string }
   | { readonly type: "logged"; readonly chunk: LogChunk }
-  | { readonly type: "unread"; readonly message: string }
-  | { readonly type: "listed"; readonly machines: readonly Machine[] }
-  | { readonly type: "back" };
+  | { readonly type: "unread"; readonly message: string };
 
-export type SheetEvent = EditEvent | MintEvent | InstallEvent;
+export type SheetEvent = EditEvent | MintEvent | ReportEvent | InstallEvent;
 
 const EDITING: Phase = { failure: null, kind: "editing" };
 
 /**
- * A new sheet for the machine `name`, with devbox's defaults ticked, installed from `installer`
- * when one of your machines can.
+ * A new sheet for the machine `name`, with devbox's defaults ticked, that gives a command to paste
+ * there. `installer` is the machine of yours that installs it if the person picks ssh instead.
  */
 export const startSheet = (name: string, installer = "") => {
   const sheet: Sheet = {
@@ -136,7 +156,7 @@ export const startSheet = (name: string, installer = "") => {
     ...DEFAULTS,
     phase: EDITING,
     target: { host: "", jump: "", port: "", user: "" },
-    way: "install",
+    way: "paste",
   };
 
   return sheet;
@@ -152,6 +172,9 @@ export type Progress = Exclude<
   | { kind: "editing" }
   | { kind: "minting" }
   | { kind: "minted" }
+  | { kind: "watching" }
+  | { kind: "arrived" }
+  | { kind: "expired" }
   | { kind: "starting" }
 >;
 
@@ -166,11 +189,26 @@ const PROGRESS: ReadonlySet<Phase["kind"]> = new Set([
 export const hasProgress = (phase: Phase): phase is Progress =>
   PROGRESS.has(phase.kind);
 
-/** Whether the person can still change the sheet: not while an install starts or runs. */
-export const editable = ({ phase }: Sheet) =>
-  phase.kind === "editing" ||
-  phase.kind === "minting" ||
-  phase.kind === "minted";
+const EDITABLE: ReadonlySet<Phase["kind"]> = new Set([
+  "editing",
+  "minting",
+  "minted",
+  "watching",
+  "expired",
+]);
+
+/** Whether the person can still change the sheet: not while an install starts or runs, nor once a machine arrived. */
+export const editable = ({ phase }: Sheet) => EDITABLE.has(phase.kind);
+
+const unwatched = (phase: Phase) => {
+  if (phase.kind !== "watching") {
+    return phase;
+  }
+
+  return phase.minted === null
+    ? EDITING
+    : ({ kind: "minted", minted: phase.minted } satisfies Phase);
+};
 
 const edited = (sheet: Sheet, event: EditEvent) => {
   switch (event.type) {
@@ -179,7 +217,7 @@ const edited = (sheet: Sheet, event: EditEvent) => {
     }
 
     case "way": {
-      return { ...sheet, way: event.value };
+      return { ...sheet, phase: unwatched(sheet.phase), way: event.value };
     }
 
     case "target": {
@@ -194,11 +232,15 @@ const edited = (sheet: Sheet, event: EditEvent) => {
     }
 
     case "tick": {
-      return { ...sheet, ...toggled(sheet, event.tick) };
+      return {
+        ...sheet,
+        ...toggled(sheet, event.tick),
+        phase: unwatched(sheet.phase),
+      };
     }
 
     case "defaults": {
-      return { ...sheet, ...DEFAULTS };
+      return { ...sheet, ...DEFAULTS, phase: unwatched(sheet.phase) };
     }
 
     default: {
@@ -214,7 +256,7 @@ const minting = (sheet: Sheet, event: MintEvent) => {
 
   switch (event.type) {
     case "minting": {
-      return phase.kind === "editing"
+      return phase.kind === "editing" || phase.kind === "expired"
         ? withPhase(sheet, { kind: "minting" })
         : sheet;
     }
@@ -233,8 +275,12 @@ const minting = (sheet: Sheet, event: MintEvent) => {
     }
 
     case "expired": {
-      return phase.kind === "minted" && phase.minted.code === event.code
-        ? withPhase(sheet, EDITING)
+      if (phase.kind === "minted" && phase.minted.code === event.code) {
+        return withPhase(sheet, { kind: "expired", watch: null });
+      }
+
+      return phase.kind === "watching" && phase.minted?.code === event.code
+        ? withPhase(sheet, { kind: "expired", watch: phase.watch })
         : sheet;
     }
 
@@ -262,8 +308,34 @@ const reportOf = (
   return report === "old" ? report : ("new" satisfies Report);
 };
 
+const watched = (sheet: Sheet, watch: Watch, machines: readonly Machine[]) => {
+  const { phase } = sheet;
+  const report = reportOf(watch.report, machines, watch.name);
+
+  if (report === "new") {
+    return withPhase(sheet, { kind: "arrived", name: watch.name });
+  }
+
+  if (report === watch.report) {
+    return sheet;
+  }
+
+  const next: Watch = { ...watch, report };
+
+  return withPhase(
+    sheet,
+    phase.kind === "watching"
+      ? { ...phase, watch: next }
+      : { kind: "expired", watch: next }
+  );
+};
+
 const listed = (sheet: Sheet, machines: readonly Machine[]) => {
   const { phase } = sheet;
+
+  if (phase.kind === "watching" || phase.kind === "expired") {
+    return phase.watch === null ? sheet : watched(sheet, phase.watch, machines);
+  }
 
   if (phase.kind !== "installing" && phase.kind !== "waiting") {
     return sheet;
@@ -361,16 +433,44 @@ const installing = (sheet: Sheet, event: InstallEvent) => {
         : sheet;
     }
 
+    default: {
+      return event satisfies never;
+    }
+  }
+};
+
+const BACK_FROM: ReadonlySet<Phase["kind"]> = new Set([
+  "failed",
+  "waiting",
+  "joined",
+  "watching",
+  "arrived",
+]);
+
+const reported = (sheet: Sheet, event: ReportEvent) => {
+  const { phase } = sheet;
+
+  switch (event.type) {
+    case "copied": {
+      if (phase.kind !== "editing" && phase.kind !== "minted") {
+        return sheet;
+      }
+
+      const name = sheet.name.trim();
+
+      return withPhase(sheet, {
+        kind: "watching",
+        minted: phase.kind === "minted" ? phase.minted : null,
+        watch: { name, report: reports(event.machines, name) ? "old" : "none" },
+      });
+    }
+
     case "listed": {
       return listed(sheet, event.machines);
     }
 
     case "back": {
-      return phase.kind === "failed" ||
-        phase.kind === "waiting" ||
-        phase.kind === "joined"
-        ? withPhase(sheet, EDITING)
-        : sheet;
+      return BACK_FROM.has(phase.kind) ? withPhase(sheet, EDITING) : sheet;
     }
 
     default: {
@@ -409,10 +509,14 @@ export const sheetReducer: (sheet: Sheet, event: SheetEvent) => Sheet = (
     case "started":
     case "refused":
     case "logged":
-    case "unread":
+    case "unread": {
+      return installing(sheet, event);
+    }
+
+    case "copied":
     case "listed":
     case "back": {
-      return installing(sheet, event);
+      return reported(sheet, event);
     }
 
     default: {
@@ -421,9 +525,16 @@ export const sheetReducer: (sheet: Sheet, event: SheetEvent) => Sheet = (
   }
 };
 
-/** The code the command carries, once the hub made one for this name. */
+/** The code the command carries, once the hub made one for this name and until it runs out. */
 export const mintedOf = ({ phase }: Sheet) =>
-  phase.kind === "minted" ? phase.minted : null;
+  phase.kind === "minted" || phase.kind === "watching" ? phase.minted : null;
+
+/** How long a code still works at `now`, as minutes and seconds: `9:41`. */
+export const timeLeft = (expiresAt: string, now: number) => {
+  const seconds = Math.max(0, Math.floor((Date.parse(expiresAt) - now) / 1000));
+
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+};
 
 /** Why the last try failed, while the sheet is being edited. */
 export const failureOf = ({ phase }: Sheet) =>
