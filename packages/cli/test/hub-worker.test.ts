@@ -431,6 +431,7 @@ describe("the machines the page reads", () => {
         vitals: {},
       },
       latest: { t3: null },
+      looping: {},
       key: null,
       cloudflare: null,
       enroll: true,
