@@ -298,6 +298,8 @@ const usage = (load: number, memory: number, disk: number) =>
     load,
     memory: { used: memory * GB, total: 100 * GB },
     disk: { used: disk * GB, total: 100 * GB },
+    cpu: null,
+    network: null,
   }) satisfies Vitals;
 
 const sample = (
@@ -389,6 +391,8 @@ describe("history", () => {
             load: 0.5,
             memory: { used: 0, total: 0 },
             disk: { used: 0, total: 0 },
+            cpu: null,
+            network: null,
           },
         }
       )

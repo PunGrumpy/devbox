@@ -21,6 +21,8 @@ const vitalsOf = (percents: Percents) =>
         load: (percents.load ?? 0) / TOTAL,
         memory: { used: percents.memory ?? 0, total: TOTAL },
         disk: { used: percents.disk ?? 0, total: TOTAL },
+        cpu: null,
+        network: null,
       };
 
 const snapshotOf = (minute: number, poll: Poll) =>
@@ -152,6 +154,8 @@ describe("what the hub says about disk, memory and load", () => {
           load: 0,
           memory: { used: 0, total: TOTAL },
           disk: { used: 0, total: 0 },
+          cpu: null,
+          network: null,
         },
       })),
     });

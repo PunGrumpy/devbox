@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import {
   availableParallelism,
+  cpus,
   freemem,
   hostname,
   loadavg,
@@ -21,8 +22,8 @@ import path from "node:path";
 
 import { Context, Effect, Layer, Option } from "effect";
 
-import { vitalsOf } from "../spoke/vitals.ts";
-import type { Vitals } from "../spoke/vitals.ts";
+import { cpuOfStat, networkOfDev, vitalsOf } from "../spoke/vitals.ts";
+import type { Counters, Vitals } from "../spoke/vitals.ts";
 
 export interface Ran {
   readonly code: number;
@@ -195,7 +196,10 @@ export class Host extends Context.Service<
     ) => Effect.Effect<number>;
     readonly stop: (pid: number) => Effect.Effect<void>;
     readonly answers: (port: number, address: string) => Effect.Effect<boolean>;
-    /** Load, memory, and the disk that holds `dir`. */
+    /**
+     * Load, memory, and the disk that holds `dir`, with CPU and network since the reading before
+     * this one.
+     */
     readonly vitals: (dir: string) => Effect.Effect<Vitals>;
     readonly readLine: Effect.Effect<string>;
   }
@@ -326,27 +330,7 @@ export class Host extends Context.Service<
           return false;
         }
       }),
-    vitals: (dir) =>
-      Effect.sync(() => {
-        const disk = (() => {
-          try {
-            return statfsSync(dir);
-          } catch {
-            return statfsSync("/");
-          }
-        })();
-
-        return vitalsOf({
-          load1: loadavg()[0] ?? 0,
-          cores: availableParallelism(),
-          memory: { total: totalmem(), available: freemem() },
-          disk: {
-            blocks: disk.blocks,
-            free: disk.bfree,
-            blockSize: disk.bsize,
-          },
-        });
-      }),
+    vitals: vitalsReader(),
     readLine: Effect.suspend(() => {
       const decoder = new TextDecoder();
       let line = "";
@@ -370,6 +354,72 @@ export class Host extends Context.Service<
     }),
   }));
 }
+
+const readable = (file: string) => {
+  try {
+    return readFileSync(file, "utf-8");
+  } catch {
+    return null;
+  }
+};
+
+const cpuOfCores = () => {
+  const ticks = cpus().map(({ times }) => ({
+    busy: times.user + times.nice + times.sys + times.irq,
+    total: times.user + times.nice + times.sys + times.irq + times.idle,
+  }));
+
+  const total = ticks.reduce((sum, each) => sum + each.total, 0);
+
+  return total > 0
+    ? { busy: ticks.reduce((sum, each) => sum + each.busy, 0), total }
+    : null;
+};
+
+const countersHere = () => {
+  const stat = readable("/proc/stat");
+  const dev = readable("/proc/net/dev");
+
+  return {
+    at: performance.now(),
+    cpu: stat === null ? cpuOfCores() : cpuOfStat(stat),
+    network: dev === null ? null : networkOfDev(dev),
+  } satisfies Counters;
+};
+
+const vitalsReader = () => {
+  let counted: Counters | null = null;
+
+  return (dir: string) =>
+    Effect.sync(() => {
+      const disk = (() => {
+        try {
+          return statfsSync(dir);
+        } catch {
+          return statfsSync("/");
+        }
+      })();
+
+      const counters = countersHere();
+      const previous = counted;
+      counted = counters;
+
+      return vitalsOf(
+        {
+          load1: loadavg()[0] ?? 0,
+          cores: availableParallelism(),
+          memory: { total: totalmem(), available: freemem() },
+          disk: {
+            blocks: disk.blocks,
+            free: disk.bfree,
+            blockSize: disk.bsize,
+          },
+          counters,
+        },
+        previous
+      );
+    });
+};
 
 const fromProc = () =>
   readdirSync("/proc").flatMap((entry) => {

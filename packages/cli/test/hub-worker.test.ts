@@ -27,6 +27,8 @@ const VITALS = {
   load: 0.12,
   memory: { used: 5_100_000_000, total: 16_000_000_000 },
   disk: { used: 61, total: 100 },
+  cpu: 23.5,
+  network: { received: 48_000, sent: 3200 },
 };
 
 const ipOf = (name: string) =>

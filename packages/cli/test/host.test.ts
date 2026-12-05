@@ -150,6 +150,26 @@ describe("Host.vitals", () => {
     expect(v.disk.used).toBeLessThanOrEqual(v.disk.total);
     expect(v.disk.total).toBeGreaterThan(0);
   });
+
+  test("measures CPU from the second reading on, and network too where Linux says it", async () => {
+    const [first, second] = await host((h) =>
+      Effect.gen(function* () {
+        const before = yield* h.vitals("/");
+        yield* Effect.sleep("100 millis");
+
+        return [before, yield* h.vitals("/")] as const;
+      })
+    );
+
+    expect([first.cpu, first.network]).toEqual([null, null]);
+    expect(second.cpu).toBeGreaterThanOrEqual(0);
+    expect(second.cpu).toBeLessThanOrEqual(100);
+
+    if (existsSync("/proc/net/dev")) {
+      expect(second.network?.received).toBeGreaterThanOrEqual(0);
+      expect(second.network?.sent).toBeGreaterThanOrEqual(0);
+    }
+  });
 });
 
 const Exited = Schema.fromJsonString(
