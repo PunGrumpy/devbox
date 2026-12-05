@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --port 3790",
+    "fake-hub": "bun --watch dev/fake-hub.ts",
     "build": "next build",
     "typecheck": "next typegen && tsrs --noEmit",
     "test": "bun test"
