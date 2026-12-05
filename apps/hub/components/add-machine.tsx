@@ -20,6 +20,7 @@ import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
+import { DEFAULTS, sameSpec } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
 import {
   editable,
@@ -30,62 +31,63 @@ import {
   runOf,
   sheetReducer,
   startSheet,
+  wayOf,
 } from "@/lib/sheet";
-import type { Run, Sheet, SheetEvent, SshFields, Where } from "@/lib/sheet";
+import type { Run, Sheet, SheetEvent, TargetFields, Way } from "@/lib/sheet";
 import { markSignedOut } from "@/lib/store";
 
 const FIELD =
   "edge text-nav text-ink rounded-panel placeholder:text-muted caret-accent w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-bottom:var(--accent)] aria-invalid:[--edge-top:var(--accent)]";
 
-const WHERE = [
-  { label: "On the machine", value: "paste" },
-  { label: "Over SSH", value: "ssh" },
-  { label: "From a machine", value: "machine" },
-] as const satisfies readonly { label: string; value: Where }[];
+const OTHER_WAY =
+  "press text-nav text-soft hover:text-ink decoration-rule hover:decoration-soft cursor-pointer self-start underline underline-offset-4 transition-[color,text-decoration-color] disabled:cursor-default disabled:opacity-40";
 
-const SSH_FIELDS = [
-  { field: "user", label: "User", placeholder: "pun", wide: false },
-  {
-    field: "host",
-    label: "Host",
-    placeholder: "edge-7.example.com",
-    wide: false,
-  },
-  { field: "port", label: "Port", placeholder: "22", wide: false },
+const ARRIVE =
+  "transition-[opacity,translate] duration-200 ease-(--ease-out) starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none";
+
+const TARGET_FIELDS = [
+  { field: "user", label: "User", placeholder: "pun" },
+  { field: "host", label: "Host", placeholder: "edge-7.example.com" },
+  { field: "port", label: "Port", placeholder: "22" },
   {
     field: "jump",
     label: "Jump host, if any",
     placeholder: "user@bastion.example.com",
-    wide: false,
-  },
-  {
-    field: "identity",
-    label: "Key file, if not your default",
-    placeholder: "~/.ssh/id_ed25519",
-    wide: true,
   },
 ] as const satisfies readonly {
-  field: keyof SshFields & Field;
+  field: keyof TargetFields & Field;
   label: string;
   placeholder: string;
-  wide: boolean;
 }[];
 
 const untilTime = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 const Step = ({
+  aside,
   children,
   number,
   title,
-}: PropsWithChildren<{ number: string; title: string }>) => (
+}: PropsWithChildren<{ aside?: ReactNode; number: string; title: string }>) => (
   <section className="border-rule-half flex flex-col gap-4 border-t px-5 py-5">
-    <h3 className="text-heading flex items-baseline gap-3">
-      <span className="text-muted font-mono text-xs">{number}</span>
-      {title}
-    </h3>
+    <div className="flex min-h-7 items-center justify-between gap-3">
+      <h3 className="text-heading flex items-baseline gap-3">
+        <span className="text-muted font-mono text-xs">{number}</span>
+        {title}
+      </h3>
+      {aside}
+    </div>
     {children}
   </section>
+);
+
+const Reveal = ({ children, open }: PropsWithChildren<{ open: boolean }>) => (
+  <div
+    className={`grid transition-[grid-template-rows,opacity] duration-250 ease-(--ease-out) motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0"}`}
+    inert={!open}
+  >
+    <div className="-m-1 min-h-0 overflow-hidden p-1">{children}</div>
+  </div>
 );
 
 interface InputProps {
@@ -112,6 +114,7 @@ const Input = ({
   value,
 }: InputProps) => {
   const invalid = problem !== undefined && shown;
+  const note = invalid ? `text-ink ${ARRIVE}` : "text-muted";
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -135,7 +138,11 @@ const Input = ({
         value={value}
       />
       {invalid || hint !== undefined ? (
-        <p className="text-muted text-xs" id={`${id}-note`}>
+        <p
+          className={`text-xs ${note}`}
+          id={`${id}-note`}
+          key={invalid ? "problem" : "hint"}
+        >
           {invalid ? problem : hint}
         </p>
       ) : null}
@@ -151,149 +158,69 @@ interface StepProps {
   tried: boolean;
 }
 
-const sshInputs = (
-  { dispatch, ids, problems, sheet, tried }: StepProps,
-  fields: readonly (typeof SSH_FIELDS)[number][]
-) => (
-  <div className="grid grid-cols-2 gap-3">
-    {fields.map(({ field, label, placeholder, wide }) => (
-      <div className={wide ? "col-span-2" : ""} key={field}>
-        <Input
-          id={ids[field]}
-          label={label}
-          onChange={(value) => {
-            dispatch({ type: "ssh", field, value });
-          }}
-          placeholder={placeholder}
-          problem={problems[field]}
-          shown={tried || sheet.ssh[field].trim() !== ""}
-          value={sheet.ssh[field]}
-        />
-      </div>
-    ))}
-  </div>
-);
-
-const FROM_A_MACHINE = SSH_FIELDS.filter(({ field }) => field !== "identity");
-
-const MachineWay = ({
-  installers,
-  ...props
-}: StepProps & { installers: readonly string[] }) => {
-  const { dispatch, ids, problems, sheet } = props;
-  const installer = installerOf(sheet, installers);
-
-  return (
-    <>
-      {installer === "" ? (
-        <p className="text-nav text-ink">{problems.installer}</p>
-      ) : (
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label className="text-nav text-soft" htmlFor={ids.installer}>
-            Install from
-          </label>
-          <select
-            className={`${FIELD} cursor-pointer`}
-            id={ids.installer}
-            onChange={(event) => {
-              dispatch({ type: "installer", value: event.target.value });
-            }}
-            value={installer}
-          >
-            {installers.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {sshInputs(props, FROM_A_MACHINE)}
-      <p className="text-nav text-soft">
-        {`${installer === "" ? "Your machine" : installer} connects over ssh with its own keys and ssh agent, then runs devbox's installer there. No password is asked for, so the new machine must already let it in with a key.`}
-      </p>
-    </>
-  );
-};
-
-const WhereStep = ({
-  installers,
+const MachineStep = ({
+  installer,
   waiting,
+  way,
   ...props
 }: StepProps & {
-  installers: readonly string[];
+  installer: string;
   waiting: readonly string[];
+  way: Way;
 }) => {
   const { dispatch, ids, problems, sheet, tried } = props;
   const listId = useId();
   const shown = (value: string) => tried || value.trim() !== "";
 
   return (
-    <Step number="01" title="Where">
-      <Input
-        hint="Letters, digits, dots and dashes. The hub shows it."
-        id={ids.name}
-        label="Name"
-        list={waiting.length === 0 ? undefined : listId}
-        onChange={(value) => {
-          dispatch({ type: "name", value });
-        }}
-        placeholder="edge-7"
-        problem={problems.name}
-        shown={shown(sheet.name)}
-        value={sheet.name}
-      />
-      {waiting.length === 0 ? null : (
-        <datalist id={listId}>
-          {waiting.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </datalist>
-      )}
-      <fieldset className="flex flex-col gap-3">
-        <legend className="sr-only">How to reach it</legend>
-        <div className="bg-wash text-nav inline-flex self-start rounded-full p-0.5">
-          {WHERE.map(({ label, value }) => (
-            <label
-              className="text-soft has-checked:bg-surface has-checked:text-ink hover:text-ink cursor-pointer rounded-full px-3 py-1.5 transition-[color] duration-100 has-checked:shadow-(--shadow-icon) has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)"
-              key={value}
-            >
-              <input
-                checked={sheet.where === value}
-                className="sr-only"
-                name="where"
-                onChange={() => {
-                  dispatch({ type: "where", value });
-                }}
-                type="radio"
-                value={value}
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-        {sheet.where === "paste" ? (
-          <p className="text-nav text-soft">
-            Open a terminal on the machine and paste the command there.
-          </p>
-        ) : null}
-        {sheet.where === "machine" ? (
-          <MachineWay installers={installers} {...props} />
-        ) : null}
-        {sheet.where === "ssh" ? (
-          <>
-            {sshInputs(props, SSH_FIELDS)}
+    <Step number="01" title="Machine">
+      <div>
+        <Input
+          hint="Letters, digits, dots and dashes. The hub shows it."
+          id={ids.name}
+          label="Name"
+          list={waiting.length === 0 ? undefined : listId}
+          onChange={(value) => {
+            dispatch({ type: "name", value });
+          }}
+          placeholder="edge-7"
+          problem={problems.name}
+          shown={shown(sheet.name)}
+          value={sheet.name}
+        />
+        {waiting.length === 0 ? null : (
+          <datalist id={listId}>
+            {waiting.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </datalist>
+        )}
+        <Reveal open={way === "install"}>
+          <div className="flex flex-col gap-3 pt-4">
+            <div className="grid grid-cols-2 gap-3">
+              {TARGET_FIELDS.map(({ field, label, placeholder }) => (
+                <Input
+                  id={ids[field]}
+                  key={field}
+                  label={label}
+                  onChange={(value) => {
+                    dispatch({ type: "target", field, value });
+                  }}
+                  placeholder={placeholder}
+                  problem={problems[field]}
+                  shown={shown(sheet.target[field])}
+                  value={sheet.target[field]}
+                />
+              ))}
+            </div>
             <p className="text-nav text-soft">
-              The command runs ssh from your computer. ssh asks for the password
-              itself when the machine wants one, so this page never sees it. A
-              machine on a private network works through a jump host or your own
-              VPN.
+              {`${installer === "" ? "Your machine" : installer} connects over ssh with its own keys and ssh agent, then runs devbox's installer there. No password is asked for, so the new machine must already let it in with a key.`}
             </p>
-          </>
-        ) : null}
-      </fieldset>
+          </div>
+        </Reveal>
+      </div>
     </Step>
   );
 };
@@ -301,43 +228,49 @@ const WhereStep = ({
 const WhatStep = ({
   dispatch,
   sheet,
-}: Pick<StepProps, "dispatch" | "sheet">) => (
-  <Step number="02" title="What">
-    <SpecPicker
-      onTemplate={(id) => {
-        dispatch({ id, type: "template" });
-      }}
-      onTick={(tick) => {
-        dispatch({ tick, type: "tick" });
-      }}
-      spec={sheet}
-    />
-  </Step>
-);
+}: Pick<StepProps, "dispatch" | "sheet">) => {
+  const usual = sameSpec(sheet, DEFAULTS);
 
-interface RunStepProps {
-  copyRef: RefObject<HTMLButtonElement | null>;
-  enroll: boolean;
-  run: Run;
-  sheet: Sheet;
-}
-
-const leadOf = (sheet: Sheet, run: Extract<Run, { kind: "ready" }>) => {
-  const place =
-    sheet.where === "ssh"
-      ? "Run this in a terminal on your computer."
-      : `Run this on ${sheet.name.trim()}.`;
-
-  return run.expiresAt === null
-    ? place
-    : `${place} Its code works once, until ${untilTime(run.expiresAt)}.`;
+  return (
+    <Step
+      aside={
+        usual ? null : (
+          <button
+            className={`${OTHER_WAY} ${ARRIVE}`}
+            onClick={() => {
+              dispatch({ type: "defaults" });
+            }}
+            type="button"
+          >
+            Reset to defaults
+          </button>
+        )
+      }
+      number="02"
+      title="What it gets"
+    >
+      <p aria-live="polite" className="text-nav text-soft -mt-2">
+        {usual
+          ? "devbox's defaults are ticked. Tick what else it should have."
+          : "Your own choice. The machine gets exactly what is ticked."}
+      </p>
+      <SpecPicker
+        onTick={(tick) => {
+          dispatch({ tick, type: "tick" });
+        }}
+        spec={sheet}
+      />
+    </Step>
+  );
 };
 
 const ProblemList = ({ run }: { run: Run }) =>
   run.kind === "fix" ? (
     <ul className="text-nav text-soft flex flex-col gap-1">
       {Object.values(run.problems).map((problem) => (
-        <li key={problem}>{problem}</li>
+        <li className={ARRIVE} key={problem}>
+          {problem}
+        </li>
       ))}
     </ul>
   ) : null;
@@ -346,10 +279,40 @@ const Failure = ({ sheet }: { sheet: Sheet }) => {
   const failure = failureOf(sheet);
 
   return failure === null ? null : (
-    <p aria-live="polite" className="text-nav text-ink" role="alert">
+    <p
+      aria-live="polite"
+      className={`text-nav text-ink ${ARRIVE}`}
+      key={failure}
+      role="alert"
+    >
       {failure}
     </p>
   );
+};
+
+interface OtherWayProps {
+  disabled?: boolean;
+  label: string;
+  onChoose: () => void;
+}
+
+const OtherWay = ({ disabled = false, label, onChoose }: OtherWayProps) => (
+  <button
+    className={OTHER_WAY}
+    disabled={disabled}
+    onClick={onChoose}
+    type="button"
+  >
+    {label}
+  </button>
+);
+
+const leadOf = (sheet: Sheet, run: Extract<Run, { kind: "ready" }>) => {
+  const place = `Run this on ${sheet.name.trim()}.`;
+
+  return run.expiresAt === null
+    ? place
+    : `${place} Its code works once, until ${untilTime(run.expiresAt)}.`;
 };
 
 const buttonOf = (sheet: Sheet, run: Run) => {
@@ -360,42 +323,108 @@ const buttonOf = (sheet: Sheet, run: Run) => {
   return sheet.phase.kind === "minting" ? "Making…" : "Make a command";
 };
 
-const RunStep = ({ copyRef, enroll, run, sheet }: RunStepProps) => (
-  <Step number="03" title="Run">
-    <ProblemList run={run} />
-    {run.kind === "ready" ? (
-      <div>
-        <p aria-live="polite" className="text-nav text-soft">
-          {leadOf(sheet, run)}
-        </p>
-        <Command copyRef={copyRef} selected={0} texts={[run.command]} />
-      </div>
-    ) : null}
-    <Failure sheet={sheet} />
-    <div className="flex items-center justify-end gap-3">
-      {enroll && run.kind !== "ready" ? (
-        <p className="text-nav text-muted mr-auto">
-          The command holds a code that works once, for ten minutes.
+interface PasteStepProps {
+  copyRef: RefObject<HTMLButtonElement | null>;
+  dispatch: Dispatch<SheetEvent>;
+  enroll: boolean;
+  installer: string;
+  run: Run;
+  sheet: Sheet;
+}
+
+const PasteStep = ({
+  copyRef,
+  dispatch,
+  enroll,
+  installer,
+  run,
+  sheet,
+}: PasteStepProps) => (
+  <Step number="03" title="Run it there">
+    <div className={`flex flex-col gap-4 ${ARRIVE}`}>
+      {installer === "" ? (
+        <p className="text-nav text-soft">
+          None of your machines can install it for you yet, so paste a command
+          on the machine itself. Once one of yours trusts this hub, it can
+          install the next.
         </p>
       ) : null}
-      <button
-        className={PRIMARY}
-        disabled={sheet.phase.kind === "minting"}
-        type="submit"
-      >
-        {buttonOf(sheet, run)}
-      </button>
+      <ProblemList run={run} />
+      {run.kind === "ready" ? (
+        <div className={ARRIVE}>
+          <p aria-live="polite" className="text-nav text-soft">
+            {leadOf(sheet, run)}
+          </p>
+          <Command copyRef={copyRef} selected={0} texts={[run.command]} />
+        </div>
+      ) : null}
+      <Failure sheet={sheet} />
+      <div className="flex items-center justify-end gap-3">
+        {enroll && run.kind !== "ready" ? (
+          <p className="text-nav text-muted mr-auto">
+            The command holds a code that works once, for ten minutes.
+          </p>
+        ) : null}
+        <button
+          className={`${PRIMARY} min-w-34`}
+          disabled={sheet.phase.kind === "minting"}
+          type="submit"
+        >
+          {buttonOf(sheet, run)}
+        </button>
+      </div>
+      {installer === "" ? null : (
+        <OtherWay
+          label={`or install it from ${installer}`}
+          onChoose={() => {
+            dispatch({ type: "way", value: "install" });
+          }}
+        />
+      )}
     </div>
   </Step>
 );
 
 interface InstallStepProps {
   dispatch: Dispatch<SheetEvent>;
+  installerId: string;
+  installers: readonly string[];
   run: Run;
   sheet: Sheet;
 }
 
-const InstallStep = ({ dispatch, run, sheet }: InstallStepProps) => {
+const From = ({
+  dispatch,
+  installerId,
+  installers,
+  sheet,
+}: Omit<InstallStepProps, "run">) => {
+  const installer = installerOf(sheet, installers);
+
+  return (
+    <div className="text-nav text-soft mr-auto flex min-w-0 items-center gap-2">
+      <label htmlFor={installerId}>From</label>
+      <select
+        className="edge text-ink rounded-full py-1 pr-2 pl-3 [--fill:var(--surface)] enabled:cursor-pointer enabled:hover:[--fill:var(--hover)]"
+        disabled={installers.length < 2 || !editable(sheet)}
+        id={installerId}
+        onChange={(event) => {
+          dispatch({ type: "installer", value: event.target.value });
+        }}
+        value={installer}
+      >
+        {installers.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+};
+
+const InstallStep = (props: InstallStepProps) => {
+  const { dispatch, run, sheet } = props;
   const { phase } = sheet;
 
   return (
@@ -403,22 +432,27 @@ const InstallStep = ({ dispatch, run, sheet }: InstallStepProps) => {
       {hasProgress(phase) ? (
         <InstallProgress dispatch={dispatch} phase={phase} />
       ) : (
-        <>
+        <div className={`flex flex-col gap-4 ${ARRIVE}`}>
           <ProblemList run={run} />
           <Failure sheet={sheet} />
-          <div className="flex items-center justify-end gap-3">
-            <p className="text-nav text-muted mr-auto">
-              Its log shows here while it runs.
-            </p>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <From {...props} />
             <button
-              className={PRIMARY}
+              className={`${PRIMARY} min-w-24`}
               disabled={phase.kind === "starting"}
               type="submit"
             >
               {phase.kind === "starting" ? "Starting…" : "Install"}
             </button>
           </div>
-        </>
+          <OtherWay
+            disabled={phase.kind === "starting"}
+            label="or run this on the machine yourself"
+            onChoose={() => {
+              dispatch({ type: "way", value: "paste" });
+            }}
+          />
+        </div>
       )}
     </Step>
   );
@@ -426,12 +460,10 @@ const InstallStep = ({ dispatch, run, sheet }: InstallStepProps) => {
 
 const FIELDS = [
   "name",
-  "installer",
   "user",
   "host",
   "port",
   "jump",
-  "identity",
 ] as const satisfies readonly Field[];
 
 interface SheetFormProps {
@@ -479,6 +511,8 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const run = runOf(sheet, hubKey, enroll, installers);
   const problems = run.kind === "fix" ? run.problems : {};
   const minted = mintedOf(sheet);
+  const way = wayOf(sheet, installers);
+  const installer = installerOf(sheet, installers);
 
   useEffect(() => {
     if (minted !== null) {
@@ -500,8 +534,6 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const ids = {
     hub: `${base}-hub`,
     host: `${base}-host`,
-    identity: `${base}-identity`,
-    installer: `${base}-installer`,
     jump: `${base}-jump`,
     name: `${base}-name`,
     port: `${base}-port`,
@@ -584,21 +616,35 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
       }}
     >
       <fieldset className="min-w-0" disabled={!editable(sheet)}>
-        <WhereStep
+        <MachineStep
           dispatch={dispatch}
           ids={ids}
-          installers={installers}
+          installer={installer}
           problems={problems}
           sheet={sheet}
           tried={tried}
           waiting={waiting}
+          way={way}
         />
         <WhatStep dispatch={dispatch} sheet={sheet} />
       </fieldset>
-      {sheet.where === "machine" ? (
-        <InstallStep dispatch={dispatch} run={run} sheet={sheet} />
+      {way === "install" ? (
+        <InstallStep
+          dispatch={dispatch}
+          installerId={`${base}-installer`}
+          installers={installers}
+          run={run}
+          sheet={sheet}
+        />
       ) : (
-        <RunStep copyRef={copyRef} enroll={enroll} run={run} sheet={sheet} />
+        <PasteStep
+          copyRef={copyRef}
+          dispatch={dispatch}
+          enroll={enroll}
+          installer={installer}
+          run={run}
+          sheet={sheet}
+        />
       )}
       {minted === null ? null : (
         <Expiry

@@ -8,16 +8,15 @@ import {
   APPS,
   commandFor,
   INSTALL_URL,
-  TEMPLATES,
-  templateOf,
+  targetProblems,
   TOOLS,
 } from "@/lib/recipe";
 import type {
-  Access,
   AgentId,
   AppId,
   Recipe,
   RecipeHub,
+  Target,
   ToolId,
 } from "@/lib/recipe";
 
@@ -28,27 +27,26 @@ const URL = "https://hub.example.com";
 const JOIN: RecipeHub = { key: KEY, join: { code: CODE, url: URL } };
 const TRUST: RecipeHub = { key: KEY, join: null };
 
-const PASTE: Access = { kind: "paste" };
-
-const ssh = (fields: Partial<Extract<Access, { kind: "ssh" }>> = {}) =>
-  ({
-    host: "edge-7",
-    identity: null,
-    jump: null,
-    kind: "ssh",
-    port: 22,
-    user: "pun",
-    ...fields,
-  }) satisfies Access;
-
 const recipe = (fields: Partial<Recipe> = {}) => {
   const value: Recipe = {
-    access: PASTE,
     agents: ["claude", "codex"],
     apps: [],
     hub: JOIN,
     name: "edge-7",
     tools: [],
+    ...fields,
+  };
+
+  return value;
+};
+
+const target = (fields: Partial<Target> = {}) => {
+  const value: Target = {
+    host: "edge-7",
+    jump: null,
+    name: "edge-7",
+    port: 22,
+    user: "pun",
     ...fields,
   };
 
@@ -74,8 +72,6 @@ const stub = (name: string, body: string) => {
   chmodSync(file, 0o755);
 };
 
-stub("ssh", PRINT_WORDS);
-
 stub("curl", `cat <<'EOF'\n${PRINT_WORDS}\nEOF`);
 
 afterAll(() => {
@@ -92,19 +88,7 @@ const wordsOf = (command: string) => {
   return run.stdout.toString().split("\0").slice(0, -1);
 };
 
-const sshWords = (command: string) => {
-  const words = wordsOf(command);
-
-  return { options: words.slice(0, -1), remote: words.at(-1) ?? "" };
-};
-
-const upWords = (input: Recipe) => {
-  const command = built(input);
-
-  return wordsOf(
-    input.access.kind === "ssh" ? sshWords(command).remote : command
-  );
-};
+const upWords = (input: Recipe) => wordsOf(built(input));
 
 const toolsWord = (tools: readonly ToolId[]) => {
   const words = upWords(recipe({ tools }));
@@ -171,21 +155,6 @@ const TOOL_SETS: readonly (readonly ToolId[])[] = [
   TOOLS.map(({ id }) => id),
 ];
 
-const ACCESSES: readonly Access[] = [
-  PASTE,
-  ssh(),
-  ssh({ port: 2222 }),
-  ssh({ jump: "bastion.example.com" }),
-  ssh({ jump: "ops@bastion.example.com:2200,edge-1" }),
-  ssh({ identity: "~/.ssh/id_ed25519" }),
-  ssh({
-    identity: "/home/pun/.ssh/edge",
-    jump: "bastion",
-    port: 2022,
-    user: "_admin",
-  }),
-];
-
 const expectedUp = ({ agents, apps, hub, name, tools }: Recipe) => [
   "up",
   "--name",
@@ -203,90 +172,23 @@ const expectedUp = ({ agents, apps, hub, name, tools }: Recipe) => [
     : ["--hub-url", hub.join.url, `--join=${hub.join.code}`]),
 ];
 
-const expectedSsh = (access: Extract<Access, { kind: "ssh" }>) => [
-  ...(access.port === 22 ? [] : ["-p", String(access.port)]),
-  ...(access.jump === null ? [] : ["-J", access.jump]),
-  ...(access.identity === null
-    ? []
-    : ["-i", access.identity.replace(/^~/u, process.env.HOME ?? "")]),
-  "-t",
-  `${access.user}@${access.host}`,
-];
-
 describe("commandFor, every combination", () => {
-  for (const access of ACCESSES) {
-    for (const agents of AGENT_SETS) {
-      for (const apps of APP_SETS) {
-        for (const tools of TOOL_SETS) {
-          for (const hub of [JOIN, TRUST]) {
-            const input = recipe({ access, agents, apps, hub, tools });
+  for (const agents of AGENT_SETS) {
+    for (const apps of APP_SETS) {
+      for (const tools of TOOL_SETS) {
+        for (const hub of [JOIN, TRUST]) {
+          const input = recipe({ agents, apps, hub, tools });
 
-            test(
-              JSON.stringify({
-                access,
-                agents,
-                apps,
-                tools,
-                join: hub.join !== null,
-              }),
-              () => {
-                const command = built(input);
-
-                if (access.kind === "ssh") {
-                  const { options, remote } = sshWords(command);
-                  expect(options).toEqual(expectedSsh(access));
-                  expect(wordsOf(remote)).toEqual(expectedUp(input));
-                } else {
-                  expect(wordsOf(command)).toEqual(expectedUp(input));
-                }
-              }
-            );
-          }
+          test(
+            JSON.stringify({ agents, apps, tools, join: hub.join !== null }),
+            () => {
+              expect(upWords(input)).toEqual(expectedUp(input));
+            }
+          );
         }
       }
     }
   }
-});
-
-describe("templateOf", () => {
-  test("names the template whose choices these are, in any order", () => {
-    for (const template of TEMPLATES) {
-      expect(templateOf(template.spec)?.id).toBe(template.id);
-      expect(
-        templateOf({
-          agents: template.spec.agents.toReversed(),
-          apps: template.spec.apps.toReversed(),
-          tools: template.spec.tools.toReversed(),
-        })?.id
-      ).toBe(template.id);
-    }
-  });
-
-  test("is null for choices of your own: one more, one fewer, or another list", () => {
-    expect(
-      templateOf({ agents: ["claude", "codex"], apps: [], tools: ["go"] })
-    ).toBeNull();
-    expect(
-      templateOf({
-        agents: ["claude"],
-        apps: ["agent-browser"],
-        tools: ["node"],
-      })
-    ).toBeNull();
-    expect(
-      templateOf({
-        agents: ["claude", "codex"],
-        apps: ["agent-browser", "rex"],
-        tools: ["node"],
-      })
-    ).toBeNull();
-  });
-
-  test("no two templates are the same choices, so the page can always name one", () => {
-    expect(TEMPLATES.map((template) => templateOf(template.spec)?.id)).toEqual(
-      TEMPLATES.map((template) => template.id)
-    );
-  });
 });
 
 const refused = (input: Recipe) => {
@@ -295,33 +197,10 @@ const refused = (input: Recipe) => {
   return result.ok ? [] : Object.keys(result.problems).toSorted();
 };
 
-describe("commandFor refuses what could carry an ssh option or a shell word", () => {
-  test.each([
-    ["host", ssh({ host: "-oProxyCommand=touch /tmp/x" })],
-    ["host", ssh({ host: "edge-7 -oProxyCommand=x" })],
-    ["host", ssh({ host: "edge-7'; touch /tmp/x; '" })],
-    ["host", ssh({ host: "" })],
-    ["user", ssh({ user: "-lroot" })],
-    ["user", ssh({ user: "pun x" })],
-    ["user", ssh({ user: "$(id)" })],
-    ["user", ssh({ user: "" })],
-    ["port", ssh({ port: 0 })],
-    ["port", ssh({ port: 65_536 })],
-    ["port", ssh({ port: Number.NaN })],
-    ["port", ssh({ port: 22.5 })],
-    ["jump", ssh({ jump: "-oProxyCommand=x" })],
-    ["jump", ssh({ jump: "bastion,-x" })],
-    ["jump", ssh({ jump: "bastion host" })],
-    ["jump", ssh({ jump: "[::1]" })],
-    ["jump", ssh({ jump: "bastion:0" })],
-    ["jump", ssh({ jump: "ops@bastion.example.com:65536" })],
-    ["identity", ssh({ identity: "-oProxyCommand=x" })],
-    ["identity", ssh({ identity: "~/my key" })],
-    ["identity", ssh({ identity: "~/.ssh/`id`" })],
-  ] as const)("%s %j", (field, access) => {
-    expect(refused(recipe({ access }))).toEqual([field]);
-  });
+const refusedTarget = (input: Target) =>
+  Object.keys(targetProblems(input)).toSorted();
 
+describe("commandFor refuses what could carry a shell word", () => {
   test.each([
     "",
     "-edge",
@@ -343,11 +222,50 @@ describe("commandFor refuses what could carry an ssh option or a shell word", ()
   ])("hub %j", (hub) => {
     expect(refused(recipe({ hub }))).toEqual(["hub"]);
   });
+});
+
+describe("targetProblems refuses what could carry an ssh option or a shell word", () => {
+  test("takes a plain target, with or without jump hosts and another port", () => {
+    for (const fields of [
+      {},
+      { port: 2222 },
+      { jump: "bastion.example.com" },
+      { jump: "ops@bastion.example.com:2200,edge-1" },
+      { jump: "bastion", port: 2022, user: "_admin" },
+    ]) {
+      expect(refusedTarget(target(fields))).toEqual([]);
+    }
+  });
+
+  test.each([
+    ["host", { host: "-oProxyCommand=touch /tmp/x" }],
+    ["host", { host: "edge-7 -oProxyCommand=x" }],
+    ["host", { host: "edge-7'; touch /tmp/x; '" }],
+    ["host", { host: "" }],
+    ["user", { user: "-lroot" }],
+    ["user", { user: "pun x" }],
+    ["user", { user: "$(id)" }],
+    ["user", { user: "" }],
+    ["port", { port: 0 }],
+    ["port", { port: 65_536 }],
+    ["port", { port: Number.NaN }],
+    ["port", { port: 22.5 }],
+    ["jump", { jump: "-oProxyCommand=x" }],
+    ["jump", { jump: "bastion,-x" }],
+    ["jump", { jump: "bastion host" }],
+    ["jump", { jump: "[::1]" }],
+    ["jump", { jump: "bastion:0" }],
+    ["jump", { jump: "ops@bastion.example.com:65536" }],
+    ["jump", { jump: "a,b,c,d,e" }],
+    ["name", { name: "edge;id" }],
+  ] as const)("%s %j", (field, fields) => {
+    expect(refusedTarget(target(fields))).toEqual([field]);
+  });
 
   test("names every field that is wrong at once", () => {
-    expect(
-      refused(recipe({ access: ssh({ host: "-x", user: "-y" }), name: "" }))
-    ).toEqual(["host", "name", "user"]);
+    expect(refusedTarget(target({ host: "-x", name: "", user: "-y" }))).toEqual(
+      ["host", "name", "user"]
+    );
   });
 });
 
@@ -363,47 +281,43 @@ const seeded = (seed: number) => {
   };
 };
 
-describe("commandFor never builds a command that runs something else", () => {
-  const random = seeded(7);
+const random = seeded(7);
 
-  const text = () =>
-    Array.from({ length: 1 + Math.floor(random() * 8) }, () =>
-      HOSTILE.charAt(Math.floor(random() * HOSTILE.length))
-    ).join("");
+const hostile = () =>
+  Array.from({ length: 1 + Math.floor(random() * 8) }, () =>
+    HOSTILE.charAt(Math.floor(random() * HOSTILE.length))
+  ).join("");
 
-  test("for any accepted input, ssh and devbox get exactly the words meant", () => {
+describe("nothing accepted runs something else", () => {
+  test("for any accepted name, devbox gets exactly the words meant", () => {
     let accepted = 0;
 
-    const FIELDS = ["host", "identity", "jump", "name", "user"] as const;
+    for (let round = 0; round < 300; round += 1) {
+      const input = recipe({ name: hostile() });
 
-    for (let round = 0; round < 500; round += 1) {
-      const field = FIELDS[round % FIELDS.length] ?? "host";
-      const value = text();
-
-      const input = recipe({
-        access: ssh(field === "name" ? {} : { [field]: value }),
-        name: field === "name" ? value : "edge-7",
-      });
-
-      if (commandFor(input).ok && input.access.kind === "ssh") {
+      if (commandFor(input).ok) {
         accepted += 1;
-        const { options, remote } = sshWords(built(input));
-        expect(options).toEqual(expectedSsh(input.access));
-        expect(wordsOf(remote)).toEqual(expectedUp(input));
+        expect(upWords(input)).toEqual(expectedUp(input));
       }
     }
 
     expect(accepted).toBeGreaterThan(0);
   });
-});
 
-describe("no secret in the command", () => {
-  test("ssh asks for a password itself, so the command carries none and no way to pass one", () => {
-    const command = built(
-      recipe({ access: ssh({ identity: "~/.ssh/id_ed25519" }) })
-    );
+  test("any accepted host, user or jump is one word that no shell or ssh reads as more", () => {
+    const FIELDS = ["host", "jump", "user"] as const;
+    let accepted = 0;
 
-    expect(command).not.toMatch(/sshpass|password|PasswordAuthentication/iu);
-    expect(Object.keys(ssh())).not.toContain("password");
+    for (let round = 0; round < 600; round += 1) {
+      const field = FIELDS[round % FIELDS.length] ?? "host";
+      const value = hostile();
+
+      if (refusedTarget(target({ [field]: value })).length === 0) {
+        accepted += 1;
+        expect(value).toMatch(/^\w[\w.:@,-]*$/u);
+      }
+    }
+
+    expect(accepted).toBeGreaterThan(0);
   });
 });

@@ -73,14 +73,6 @@ describe("the Setup section's state", () => {
     expect(ticksOf(state, HAS)).toEqual(WANTS);
   });
 
-  test("a template replaces every tick", () => {
-    expect(ticksOf(after([{ id: "bare", type: "template" }]), HAS)).toEqual({
-      agents: ["claude", "codex"],
-      apps: [],
-      tools: [],
-    });
-  });
-
   test("a refusal keeps the ticks and says why", () => {
     const refused = after([
       ADD_HERDR,

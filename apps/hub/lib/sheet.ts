@@ -10,22 +10,25 @@ import type { InstallRequest, Job, Log, LogChunk } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import {
   commandFor,
+  DEFAULTS,
   SSH_PORT,
-  TEMPLATES,
-  templateSpec,
+  targetProblems,
   toggled,
 } from "@/lib/recipe";
-import type { Problems, Recipe, Spec, Template, Tick } from "@/lib/recipe";
+import type { Problems, Recipe, Spec, Target, Tick } from "@/lib/recipe";
 
-/** How the new machine gets devbox: a command pasted there, one run over ssh from your computer, or one of your machines installing it. */
-export type Where = "paste" | "ssh" | "machine";
+/**
+ * How the new machine gets devbox: one of your machines installs it over ssh, or you paste a
+ * command on the machine itself.
+ */
+export type Way = "install" | "paste";
 
-export interface SshFields {
+/** How one of your machines reaches the new one over ssh, as typed. */
+export interface TargetFields {
   readonly user: string;
   readonly host: string;
   readonly port: string;
   readonly jump: string;
-  readonly identity: string;
 }
 
 /** A one-time code the hub made for the machine `name`, and the hub's address. */
@@ -76,9 +79,10 @@ export type Phase =
 
 export interface Sheet extends Spec {
   readonly name: string;
-  readonly where: Where;
-  readonly ssh: SshFields;
-  /** Which of your machines installs it, for the `machine` way. */
+  /** The way the person chose. With no machine of yours that can install, it is `paste` whatever this says. */
+  readonly way: Way;
+  readonly target: TargetFields;
+  /** Which of your machines installs it. */
   readonly installer: string;
   readonly phase: Phase;
 }
@@ -86,15 +90,15 @@ export interface Sheet extends Spec {
 /** What the person changes on the sheet. */
 type EditEvent =
   | { readonly type: "name"; readonly value: string }
-  | { readonly type: "where"; readonly value: Where }
+  | { readonly type: "way"; readonly value: Way }
   | {
-      readonly type: "ssh";
-      readonly field: keyof SshFields;
+      readonly type: "target";
+      readonly field: keyof TargetFields;
       readonly value: string;
     }
   | { readonly type: "installer"; readonly value: string }
   | { readonly type: "tick"; readonly tick: Tick }
-  | { readonly type: "template"; readonly id: Template["id"] };
+  | { readonly type: "defaults" };
 
 /** How making a command's one-time code goes. */
 type MintEvent =
@@ -119,26 +123,28 @@ type InstallEvent =
 
 export type SheetEvent = EditEvent | MintEvent | InstallEvent;
 
-const [STARTING_TEMPLATE] = TEMPLATES;
-
 const EDITING: Phase = { failure: null, kind: "editing" };
 
 /**
- * A new sheet for the machine `name`. With a machine of yours to install from, that is the way it
- * starts on.
+ * A new sheet for the machine `name`, with devbox's defaults ticked, installed from `installer`
+ * when one of your machines can.
  */
 export const startSheet = (name: string, installer = "") => {
   const sheet: Sheet = {
     name,
     installer,
-    ...STARTING_TEMPLATE.spec,
+    ...DEFAULTS,
     phase: EDITING,
-    ssh: { host: "", identity: "", jump: "", port: "", user: "" },
-    where: installer === "" ? "paste" : "machine",
+    target: { host: "", jump: "", port: "", user: "" },
+    way: "install",
   };
 
   return sheet;
 };
+
+/** The way the sheet takes: the one chosen, or pasting on the machine when none of yours can install. */
+export const wayOf = (sheet: Sheet, installers: readonly string[]) =>
+  installers.length === 0 ? ("paste" satisfies Way) : sheet.way;
 
 /** The phases in which an install has a run and a log to show. */
 export type Progress = Exclude<
@@ -172,12 +178,15 @@ const edited = (sheet: Sheet, event: EditEvent) => {
       return { ...sheet, name: event.value, phase: EDITING };
     }
 
-    case "where": {
-      return { ...sheet, where: event.value };
+    case "way": {
+      return { ...sheet, way: event.value };
     }
 
-    case "ssh": {
-      return { ...sheet, ssh: { ...sheet.ssh, [event.field]: event.value } };
+    case "target": {
+      return {
+        ...sheet,
+        target: { ...sheet.target, [event.field]: event.value },
+      };
     }
 
     case "installer": {
@@ -188,10 +197,8 @@ const edited = (sheet: Sheet, event: EditEvent) => {
       return { ...sheet, ...toggled(sheet, event.tick) };
     }
 
-    case "template": {
-      const spec = templateSpec(event.id);
-
-      return spec === null ? sheet : { ...sheet, ...spec };
+    case "defaults": {
+      return { ...sheet, ...DEFAULTS };
     }
 
     default: {
@@ -317,7 +324,7 @@ const installing = (sheet: Sheet, event: InstallEvent) => {
 
   switch (event.type) {
     case "starting": {
-      return editable(sheet) && sheet.where === "machine"
+      return editable(sheet) && sheet.way === "install"
         ? withPhase(sheet, { kind: "starting" })
         : sheet;
     }
@@ -383,11 +390,11 @@ export const sheetReducer: (sheet: Sheet, event: SheetEvent) => Sheet = (
 ) => {
   switch (event.type) {
     case "name":
-    case "where":
-    case "ssh":
+    case "way":
+    case "target":
     case "installer":
     case "tick":
-    case "template": {
+    case "defaults": {
       return editable(sheet) ? edited(sheet, event) : sheet;
     }
 
@@ -422,29 +429,22 @@ export const mintedOf = ({ phase }: Sheet) =>
 export const failureOf = ({ phase }: Sheet) =>
   phase.kind === "editing" ? phase.failure : null;
 
-const optional = (text: string) => (text.trim() === "" ? null : text.trim());
+const targetOf = (sheet: Sheet) => {
+  const { host, jump, port, user } = sheet.target;
 
-const portOf = (text: string) =>
-  text.trim() === "" ? SSH_PORT : Number(text.trim());
-
-const sshAccess = (ssh: SshFields, withKeyFile: boolean) =>
-  ({
-    host: ssh.host.trim(),
-    identity: withKeyFile ? optional(ssh.identity) : null,
-    jump: optional(ssh.jump),
-    kind: "ssh",
-    port: portOf(ssh.port),
-    user: ssh.user.trim(),
-  }) as const;
+  return {
+    host: host.trim(),
+    jump: jump.trim() === "" ? null : jump.trim(),
+    name: sheet.name.trim(),
+    port: port.trim() === "" ? SSH_PORT : Number(port.trim()),
+    user: user.trim(),
+  } satisfies Target;
+};
 
 const recipeOf = (sheet: Sheet, key: string) => {
   const minted = mintedOf(sheet);
 
   return {
-    access:
-      sheet.where === "paste"
-        ? { kind: "paste" }
-        : sshAccess(sheet.ssh, sheet.where === "ssh"),
     agents: sheet.agents,
     apps: sheet.apps,
     tools: sheet.tools,
@@ -456,7 +456,7 @@ const recipeOf = (sheet: Sheet, key: string) => {
   } satisfies Recipe;
 };
 
-/** What the Run step can do now. */
+/** What the sheet's button can do now. */
 export type Run =
   | { readonly kind: "fix"; readonly problems: Problems }
   | { readonly kind: "mint" }
@@ -468,54 +468,43 @@ export type Run =
   | { readonly kind: "install"; readonly request: InstallRequest };
 
 /**
- * The machine that installs: the one picked, while it can, or else the first that can. Empty when
- * none can.
+ * The machine that installs: the one picked, while it can, or else the first that can, which is the
+ * hub's own machine when it can. Empty when none can.
  */
 export const installerOf = (sheet: Sheet, installers: readonly string[]) =>
   installers.includes(sheet.installer)
     ? sheet.installer
     : (installers[0] ?? "");
 
-const installRun = (
-  sheet: Sheet,
-  key: string,
-  installers: readonly string[]
-) => {
-  const built = commandFor(recipeOf(sheet, key));
-  const problems: Problems = built.ok ? {} : { ...built.problems };
-  const from = installerOf(sheet, installers);
-
-  if (from === "") {
-    problems.installer =
-      "None of your machines can install it yet. One needs a devbox spoke that trusts this hub and answers.";
-  }
+const installRun = (sheet: Sheet, installers: readonly string[]) => {
+  const target = targetOf(sheet);
+  const problems = targetProblems(target);
 
   if (Object.keys(problems).length > 0) {
     return { kind: "fix", problems } satisfies Run;
   }
-
-  const access = sshAccess(sheet.ssh, false);
 
   return {
     kind: "install",
     request: {
       agents: sheet.agents,
       apps: sheet.apps,
-      host: access.host,
-      installer: from,
-      jump: access.jump,
-      name: sheet.name.trim(),
-      port: access.port,
+      host: target.host,
+      installer: installerOf(sheet, installers),
+      jump: target.jump,
+      name: target.name,
+      port: target.port,
       tools: sheet.tools,
-      user: access.user,
+      user: target.user,
     },
   } satisfies Run;
 };
 
 /**
- * A hub on Cloudflare (`enroll`) makes a one-time code before there is a command. A hub on a
- * machine reaches its spokes over the tailnet, so its command only trusts the hub's key. Installed
- * from one of your machines (`installers`), there is no command: the hub makes any code itself.
+ * Installed from one of your machines (`installers`), there is no command: the hub makes any code
+ * itself. Pasted on the machine, a hub on Cloudflare (`enroll`) makes a one-time code before there
+ * is a command, and a hub on a machine reaches its spokes over the tailnet, so its command only
+ * trusts the hub's key.
  */
 export const runOf = (
   sheet: Sheet,
@@ -523,8 +512,8 @@ export const runOf = (
   enroll: boolean,
   installers: readonly string[] = []
 ) => {
-  if (sheet.where === "machine") {
-    return installRun(sheet, key, installers);
+  if (wayOf(sheet, installers) === "install") {
+    return installRun(sheet, installers);
   }
 
   const built = commandFor(recipeOf(sheet, key));
