@@ -197,7 +197,7 @@ export const ActionConfirm = ({
 
   return (
     <div
-      className="border-rule mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
+      className="enter border-rule mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
       ref={box}
     >
       <p className="text-nav text-soft min-w-0 flex-[1_1_14rem]">{message}</p>
@@ -234,7 +234,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
   return (
     <div
       aria-live="polite"
-      className="border-rule mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
+      className="enter border-rule mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
     >
       <p className="text-nav text-soft min-w-0 flex-[1_1_12rem]">{message}</p>
       <div className="flex shrink-0 items-center gap-2">
@@ -286,7 +286,7 @@ export const ActionResult = ({
     return (
       <p
         aria-live="polite"
-        className="border-rule text-nav text-muted mt-4 border-t pt-3"
+        className="enter border-rule text-nav text-muted mt-4 border-t pt-3"
       >
         {HUB_ACTIONS[state.action].sending(name)}
       </p>
@@ -308,7 +308,7 @@ export const ActionResult = ({
   const following = run !== null;
 
   return (
-    <div className="border-rule mt-4 flex flex-col gap-3 border-t pt-3">
+    <div className="enter border-rule mt-4 flex flex-col gap-3 border-t pt-3">
       {following ? (
         <div className="flex items-center justify-between gap-3">
           <p

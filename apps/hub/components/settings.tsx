@@ -273,7 +273,7 @@ const Connected = ({ cloudflare, onNotice }: ConnectedProps) => {
       {phase === "sending" ? (
         <p
           aria-live="polite"
-          className="border-rule text-nav text-muted mt-4 border-t pt-3"
+          className="enter border-rule text-nav text-muted mt-4 border-t pt-3"
         >
           {spec.sending()}
         </p>
@@ -303,7 +303,7 @@ const CloudflareSettings = ({
         {notice === null ? null : (
           <p
             aria-live="polite"
-            className={`border-rule text-nav mt-4 border-t pt-3 ${notice.ok ? "text-soft" : "text-ink"}`}
+            className={`enter border-rule text-nav mt-4 border-t pt-3 ${notice.ok ? "text-soft" : "text-ink"}`}
             role={notice.ok ? undefined : "alert"}
           >
             {notice.message}

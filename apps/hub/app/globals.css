@@ -407,6 +407,25 @@
     }
   }
 
+  /* Something the page just put in front of the person: a confirm, a reply, a log. */
+  .enter {
+    transition:
+      opacity var(--speed-enter) var(--ease-out),
+      translate var(--speed-enter) var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 -0.25rem;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: opacity var(--speed-enter) var(--ease-out);
+
+      @starting-style {
+        translate: none;
+      }
+    }
+  }
 
   /* The other label sits unseen in the same cell, so the button is as wide as the longer one. */
   .busy-label {
