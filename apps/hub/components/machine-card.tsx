@@ -8,7 +8,7 @@ import {
   UntrustedNote,
   useMachineAction,
 } from "@/components/actions";
-import { AppChips } from "@/components/apps";
+import { AppMarks } from "@/components/apps";
 import { CopyLink } from "@/components/copy";
 import { MissingBadge } from "@/components/drift";
 import { Badge } from "@/components/frame";
@@ -208,7 +208,7 @@ export const MachineDetail = ({
             </PageLink>
             {machine.here ? <Badge>this machine</Badge> : null}
             <MissingBadge machine={machine} />
-            <AppChips className="flex-wrap" machine={machine} />
+            <AppMarks machine={machine} />
           </div>
           <Clipped className="text-nav text-muted mt-0.5">
             {t3Sentence(machine, now)}

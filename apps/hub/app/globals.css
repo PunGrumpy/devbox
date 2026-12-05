@@ -114,6 +114,7 @@
   --rule-half: light-dark(#181d1610, #ececea12);
   --label: color-mix(in srgb, var(--muted) 85%, var(--ink));
   --wash: light-dark(#181d160d, #ececea12);
+  --skeleton-sheen: light-dark(#181d160a, #ececea0f);
   --edge-top: light-dark(#181d160a, #ececea2e);
   --edge-bottom: light-dark(#181d1621, #ececea0f);
   --accent: #ff8b5d;
@@ -174,8 +175,43 @@
   corner-shape: squircle;
 }
 
+@utility skeleton {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 5px;
+  background-color: var(--wash);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 -200% 0 0;
+    background: linear-gradient(
+        to right,
+        transparent,
+        var(--skeleton-sheen),
+        transparent
+      )
+      0 0 / 50% 100%;
+    animation: skeleton 1.5s ease-in-out infinite reverse;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      content: none;
+    }
+  }
+}
+
+@keyframes skeleton {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
 @layer base {
   html {
+    background-color: var(--paper);
     font-kerning: normal;
     font-synthesis: none;
     text-rendering: optimizeLegibility;

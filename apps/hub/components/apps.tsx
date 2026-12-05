@@ -1,7 +1,8 @@
+import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar";
 import type { PropsWithChildren } from "react";
 
 import { Logo } from "@/components/logo";
-import { Clipped } from "@/components/popover";
+import { Clipped, MetricPeek } from "@/components/popover";
 import { appsOf, attentionShown } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
@@ -12,13 +13,13 @@ const STATE_LABEL = {
   stopped: "Not running",
 } satisfies Record<AppView["state"], string>;
 
-const CHIP = {
+const MARK = {
   installed: "bg-wash text-soft",
   running: "bg-wash text-soft",
   stopped: "text-muted inset-ring-rule inset-ring",
 } satisfies Record<AppView["state"], string>;
 
-const chipTitle = (app: AppView) => {
+const lineOf = (app: AppView) => {
   if (app.attention.length > 0) {
     const { more, shown } = attentionShown(app.attention);
     const rest = more === 0 ? "" : `, and ${more} more`;
@@ -30,16 +31,14 @@ const chipTitle = (app: AppView) => {
 };
 
 /**
- * One small pill per app the machine reports, for the table and the machine cards. A pill is
- * outlined when its app is not running, and carries a dot only when an agent in it needs you.
+ * One round mark per app the machine reports, for the table and the machine cards, each lapping
+ * over the next by 6 of its 20 pixels. A mark under another is cut 1 pixel clear of it, so the
+ * gap shows whatever is behind, a hovered row included. A mark is outlined when its app is not
+ * running, and carries a dot only when an agent in it needs you. Two apps can share a mark, so
+ * the names are in the readout that hover and touch bring up, and in the text a screen reader
+ * hears.
  */
-export const AppChips = ({
-  className = "",
-  machine,
-}: {
-  className?: string;
-  machine: Machine;
-}) => {
+export const AppMarks = ({ machine }: { machine: Machine }) => {
   const apps = appsOf(machine);
 
   if (apps.length === 0) {
@@ -47,24 +46,30 @@ export const AppChips = ({
   }
 
   return (
-    <span className={`inline-flex items-center gap-1 ${className}`}>
-      {apps.map((app) => (
-        <span
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 text-xs/[1.45] ${CHIP[app.state]}`}
+    <MetricPeek
+      className="inline-flex shrink-0 items-center"
+      focusable={false}
+      readout={{ head: "Apps", lines: apps.map(lineOf) }}
+    >
+      {apps.map((app, index) => (
+        <Avatar
+          className={`relative grid size-5 shrink-0 place-items-center rounded-full not-first:-ml-1.5 not-first:mask-[radial-gradient(circle_at_-4px_50%,transparent_11px,black_11.5px)] ${MARK[app.state]}`}
           key={app.id}
+          style={{ zIndex: apps.length - index }}
         >
-          <Logo id={app.id} name={app.name} size={12} />
-          {app.name}
+          <AvatarFallback className="contents">
+            <Logo id={app.id} name={app.name} size={11} />
+            <span className="sr-only">{` ${lineOf(app)}`}</span>
+          </AvatarFallback>
           {app.attention.length === 0 ? null : (
             <span
               aria-hidden="true"
-              className="bg-accent size-[5px] rounded-full"
+              className="bg-accent absolute top-0 right-0 size-[5px] rounded-full"
             />
           )}
-          <span className="sr-only">{` ${chipTitle(app)}`}</span>
-        </span>
+        </Avatar>
       ))}
-    </span>
+    </MetricPeek>
   );
 };
 

@@ -85,7 +85,11 @@ const machines = new Map<string, Machine>([
   [
     "edge-7",
     {
-      apps: [{ id: "rex", running: true, version: "0.4.0" }],
+      apps: [
+        { id: "rex", running: true, version: "0.4.0" },
+        { id: "agent-browser", running: false, version: "0.9.1" },
+        { id: "board", running: false, version: "0.2.0" },
+      ],
       chosen: { agents: ["claude", "codex"], apps: ["rex"], tools: ["node"] },
       here: true,
       installed: { agents: ["claude", "codex"], tools: ["node"] },
