@@ -77,7 +77,7 @@ export const Command = ({ copyRef, selected, texts }: CommandProps) => {
 
             return (
               <code
-                className={`col-start-1 row-start-1 block [scrollbar-width:none] self-start overflow-x-auto font-mono text-[0.875em] leading-[calc(1.5em/0.875)] transition-opacity ease-linear ${active ? "delay-50 duration-250" : "pointer-events-none opacity-0 duration-150"} ${active && fit?.overflowing === true ? "mask-[linear-gradient(to_right,black_calc(100%-2rem),transparent)]" : ""}`}
+                className={`col-start-1 row-start-1 block [scrollbar-width:none] self-start overflow-x-auto font-mono text-[0.875em] leading-[calc(1.5em/0.875)] transition-opacity ease-linear ${active ? "delay-50 duration-250" : "pointer-events-none opacity-0 duration-(--speed-quick)"} ${active && fit?.overflowing === true ? "mask-[linear-gradient(to_right,black_calc(100%-2rem),transparent)]" : ""}`}
                 inert={!active}
                 key={line}
                 onScroll={(event) => {
@@ -199,7 +199,7 @@ export const CommandTabs = ({ items }: { items: readonly CommandTab[] }) => {
             return (
               <TabsTab
                 aria-controls={`${id}-panel`}
-                className={`hover:text-ink relative shrink-0 cursor-pointer rounded-full px-3 py-1.5 whitespace-nowrap transition-[color,background-color] duration-100 ${active ? "text-ink" : "text-soft"} ${active && !pill ? "bg-wash" : ""}`}
+                className={`hover:text-ink relative shrink-0 cursor-pointer rounded-full px-3 py-1.5 whitespace-nowrap transition-[color,background-color] duration-(--speed-quick) ${active ? "text-ink" : "text-soft"} ${active && !pill ? "bg-wash" : ""}`}
                 id={`${id}-tab-${index}`}
                 key={label}
                 ref={(tab: HTMLButtonElement | null) => {

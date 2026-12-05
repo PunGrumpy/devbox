@@ -2,7 +2,8 @@
 
 import { useId, useRef, useState } from "react";
 
-import { ActionConfirm } from "@/components/actions";
+import { ActionConfirm, useFocusBack } from "@/components/actions";
+import { ACTION, BusyLabel, PRIMARY } from "@/components/frame";
 import {
   connectedSentence,
   HUB_ACTIONS,
@@ -17,9 +18,6 @@ interface Notice {
   readonly message: string;
   readonly ok: boolean;
 }
-
-const QUIET_BUTTON =
-  "edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 press [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50";
 
 const FIELD =
   "edge text-nav text-ink rounded-panel w-full px-3 py-2 [--fill:var(--surface)]";
@@ -195,11 +193,16 @@ const ConnectForm = ({ onNotice }: ConnectFormProps) => {
           </p>
         ) : null}
         <button
-          className="bg-ink text-nav text-paper press cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40"
+          aria-busy={sending}
+          className={PRIMARY}
           disabled={sending || value.trim() === ""}
           type="submit"
         >
-          {sending ? HUB_ACTIONS.connect.busyLabel : HUB_ACTIONS.connect.label}
+          <BusyLabel
+            busy={sending}
+            idle={HUB_ACTIONS.connect.label}
+            working={HUB_ACTIONS.connect.busyLabel}
+          />
         </button>
       </div>
     </form>
@@ -215,7 +218,10 @@ type DisconnectPhase = "confirming" | "idle" | "sending";
 
 const Connected = ({ cloudflare, onNotice }: ConnectedProps) => {
   const [phase, setPhase] = useState<DisconnectPhase>("idle");
+  const button = useRef<HTMLButtonElement>(null);
   const spec = HUB_ACTIONS.disconnect;
+
+  useFocusBack(button, phase !== "idle");
 
   const handleConfirm = async () => {
     setPhase("sending");
@@ -234,16 +240,22 @@ const Connected = ({ cloudflare, onNotice }: ConnectedProps) => {
           {connectedSentence(cloudflare)}
         </p>
         <button
+          aria-busy={phase === "sending"}
           aria-expanded={phase === "confirming"}
-          className={QUIET_BUTTON}
+          className={ACTION}
           disabled={phase !== "idle"}
           onClick={() => {
             onNotice(null);
             setPhase("confirming");
           }}
+          ref={button}
           type="button"
         >
-          {phase === "sending" ? spec.busyLabel : spec.label}
+          <BusyLabel
+            busy={phase === "sending"}
+            idle={spec.label}
+            working={spec.busyLabel}
+          />
         </button>
       </div>
       {phase === "confirming" ? (
@@ -261,7 +273,7 @@ const Connected = ({ cloudflare, onNotice }: ConnectedProps) => {
       {phase === "sending" ? (
         <p
           aria-live="polite"
-          className="border-rule text-nav text-muted mt-4 border-t pt-3"
+          className="enter border-rule text-nav text-muted mt-4 border-t pt-3"
         >
           {spec.sending()}
         </p>
@@ -291,7 +303,7 @@ const CloudflareSettings = ({
         {notice === null ? null : (
           <p
             aria-live="polite"
-            className={`border-rule text-nav mt-4 border-t pt-3 ${notice.ok ? "text-soft" : "text-ink"}`}
+            className={`enter border-rule text-nav mt-4 border-t pt-3 ${notice.ok ? "text-soft" : "text-ink"}`}
             role={notice.ok ? undefined : "alert"}
           >
             {notice.message}

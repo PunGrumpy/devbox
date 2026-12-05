@@ -43,7 +43,7 @@ const OTHER_WAY =
   "press text-nav text-soft hover:text-ink decoration-rule hover:decoration-soft cursor-pointer self-start underline underline-offset-4 transition-[color,text-decoration-color] disabled:cursor-default disabled:opacity-40";
 
 const ARRIVE =
-  "transition-[opacity,translate] duration-200 ease-(--ease-out) starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none";
+  "transition-[opacity,translate] duration-(--speed-enter) ease-(--ease-out) starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none";
 
 const TARGET_FIELDS = [
   { field: "user", label: "User", placeholder: "pun" },
@@ -83,7 +83,7 @@ const Step = ({
 
 const Reveal = ({ children, open }: PropsWithChildren<{ open: boolean }>) => (
   <div
-    className={`grid transition-[grid-template-rows,opacity] duration-250 ease-(--ease-out) motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0"}`}
+    className={`grid transition-[grid-template-rows,opacity] duration-(--speed-move) ease-(--ease-out) motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0"}`}
     inert={!open}
   >
     <div className="-m-1 min-h-0 overflow-hidden p-1">{children}</div>

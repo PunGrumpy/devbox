@@ -33,7 +33,7 @@ const Chip = ({ id, name, note, on, onToggle, why }: ChipProps) => (
       </span>
       <span aria-hidden="true" className="grid h-[1lh] place-items-center">
         <span
-          className={`size-[7px] rounded-full transition-[background-color,scale] duration-150 ease-(--ease-out) motion-reduce:transition-none ${on ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
+          className={`size-[7px] rounded-full transition-[background-color,scale] duration-(--speed-press) ease-(--ease-out) motion-reduce:transition-none ${on ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
         />
       </span>
     </span>

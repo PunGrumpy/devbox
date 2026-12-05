@@ -232,7 +232,7 @@ const FleetRow = ({ machine, now, open, run }: FleetRowProps) => {
         <span className="min-w-0 wrap-anywhere">
           {runTitle(run)}{" "}
           <PageLink
-            className="text-nav text-soft hover:text-ink ml-1 transition-[color] duration-150 ease-out"
+            className="text-nav text-soft hover:text-ink ml-1 transition-[color] duration-(--speed-quick) ease-out"
             href={hrefOf({ kind: "machine", name: machine, tab: "activity" })}
           >
             {machine}
@@ -315,7 +315,7 @@ export const FleetActivity = ({
           </p>
           {filtered ? (
             <a
-              className="text-ink hover:text-soft underline underline-offset-3 transition-[color] duration-150 ease-out"
+              className="text-ink hover:text-soft underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out"
               href={EVERY_RUN}
             >
               Show every run
@@ -353,7 +353,7 @@ export const FleetActivity = ({
       )}
       {view.machine !== null || view.silent.length === 0 ? null : (
         <details className="text-nav text-soft max-w-(--measure) leading-normal">
-          <summary className="hover:text-ink w-fit cursor-pointer transition-[color] duration-150 ease-out">
+          <summary className="hover:text-ink w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out">
             {noRunsFrom(view.silent)}
           </summary>
           <div className="mt-1.5 flex flex-col gap-1.5">

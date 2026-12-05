@@ -311,12 +311,11 @@ export const canApply = (machine: Machine, state: SetupState) => {
   }
 };
 
-/** What Apply says it does: send the ticks, or send what the machine already chose once more. */
+/**
+ * What Apply says it does: send the ticks, or send what the machine already chose once more.
+ * While the hub is asked, the button says `HUB_ACTIONS.apply.busyLabel` instead.
+ */
 export const applyLabel = (machine: Machine, state: SetupState) => {
-  if (state.request.phase === "sending") {
-    return HUB_ACTIONS.apply.busyLabel;
-  }
-
   const ticks = ticksOf(state, machine.chosen);
 
   const resends =

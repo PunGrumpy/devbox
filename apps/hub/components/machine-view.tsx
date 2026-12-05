@@ -424,7 +424,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
         <PageLink
           aria-controls={ids[key].panel}
           aria-selected={key === tab}
-          className="text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 items-center gap-1.5 rounded-none pt-2 pb-2.5 text-sm whitespace-nowrap transition-[color] duration-100"
+          className="text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 items-center gap-1.5 rounded-none pt-2 pb-2.5 text-sm whitespace-nowrap transition-[color] duration-(--speed-quick)"
           data-tab={key}
           href={hrefOf({ kind: "machine", name: machine.name, tab: key })}
           id={ids[key].tab}
@@ -439,7 +439,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
       ))}
       <span
         aria-hidden="true"
-        className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left scale-x-0 data-moves:transition-[translate,scale] data-moves:duration-180 data-moves:ease-out motion-reduce:transition-none"
+        className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left scale-x-0 data-moves:duration-(--speed-enter) data-moves:ease-out motion-safe:data-moves:transition-[translate,scale]"
         ref={line}
       />
     </div>
@@ -457,7 +457,7 @@ const Compact = ({ machine, now, ref, stuck }: CompactProps) => (
   <div
     inert={!stuck}
     ref={ref}
-    className={`side:hidden bg-surface absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-14 pl-4 transition-[opacity,visibility] duration-150 ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
+    className={`side:hidden bg-surface absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-14 pl-4 transition-[opacity,visibility] duration-(--speed-quick) ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
   >
     <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-2">
       <Clipped>{machine.name}</Clipped>

@@ -197,7 +197,7 @@ export const MachineDetail = ({
         <MachineHead controls={controls} machine={machine}>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <PageLink
-              className="hover:text-soft max-w-full min-w-0 transition-[color] duration-100"
+              className="hover:text-soft max-w-full min-w-0 transition-[color] duration-(--speed-quick)"
               href={hrefOf({
                 kind: "machine",
                 name: machine.name,

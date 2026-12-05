@@ -96,7 +96,7 @@ const SIZES = {
   menu: {
     count: "text-nav text-muted ml-auto tabular-nums",
     group: "flex flex-col gap-1",
-    link: "[&>svg]:size-5 [&>svg]:shrink-0 text-menu text-soft aria-[current=page]:text-ink hover:text-ink flex items-center gap-3 py-1 transition-[color] duration-100",
+    link: "[&>svg]:size-5 [&>svg]:shrink-0 text-menu text-soft aria-[current=page]:text-ink hover:text-ink flex items-center gap-3 py-1 transition-[color] duration-(--speed-quick)",
     list: "flex flex-col gap-8",
     title: "text-nav text-muted pb-1",
     waiting:
@@ -105,7 +105,7 @@ const SIZES = {
   side: {
     count: "text-muted ml-auto text-xs tabular-nums",
     group: "flex flex-col gap-px",
-    link: "[&>svg]:size-[15px] [&>svg]:shrink-0 text-soft aria-[current=page]:bg-wash aria-[current=page]:text-ink hover:text-ink flex items-center gap-2 rounded-lg px-2 py-[0.3125rem] text-sm/normal tracking-[-0.01em] transition-[color] duration-100",
+    link: "[&>svg]:size-[15px] [&>svg]:shrink-0 text-soft aria-[current=page]:bg-wash aria-[current=page]:text-ink hover:text-ink flex items-center gap-2 rounded-lg px-2 py-[0.3125rem] text-sm/normal tracking-[-0.01em] transition-[color] duration-(--speed-quick)",
     list: "flex flex-col gap-5",
     title: "text-muted px-2 pb-1 text-xs/normal",
     waiting:
@@ -200,7 +200,7 @@ export const Sidebar = ({
     <Nav {...nav} size="side" />
     <div className="text-soft mt-auto flex flex-col items-start gap-1 px-2 text-xs/normal">
       <button
-        className="hover:text-ink flex cursor-pointer items-center gap-1.5 text-left tabular-nums transition-[color] duration-100"
+        className="hover:text-ink flex cursor-pointer items-center gap-1.5 text-left tabular-nums transition-[color] duration-(--speed-quick)"
         onClick={onRefresh}
         type="button"
       >
@@ -211,7 +211,7 @@ export const Sidebar = ({
         {status}
       </button>
       <button
-        className="hover:text-ink cursor-pointer text-left transition-[color] duration-100"
+        className="hover:text-ink cursor-pointer text-left transition-[color] duration-(--speed-quick)"
         onClick={onSignOut}
         type="button"
       >

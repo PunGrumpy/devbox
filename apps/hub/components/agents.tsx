@@ -86,7 +86,7 @@ const Row = ({ agent }: { agent: FleetAgent }) => {
         <span className="side:col-start-4 side:row-start-1 side:text-right whitespace-nowrap">
           <span className="text-muted">in Rex on </span>
           <PageLink
-            className="hover:text-ink motion-safe:transition-[color] motion-safe:duration-150 motion-safe:ease-out"
+            className="hover:text-ink motion-safe:transition-[color] motion-safe:duration-(--speed-quick) motion-safe:ease-out"
             href={hrefOf({ kind: "machine", name: machine, tab: "overview" })}
           >
             {machine}
@@ -173,7 +173,7 @@ export const FleetAgents = ({ machine, machines }: FleetAgentsProps) => {
           <p className="max-w-(--measure)">{view.empty}</p>
           {view.machine === null ? null : (
             <a
-              className="text-ink hover:text-soft underline underline-offset-3 motion-safe:transition-[color] motion-safe:duration-150 motion-safe:ease-out"
+              className="text-ink hover:text-soft underline underline-offset-3 motion-safe:transition-[color] motion-safe:duration-(--speed-quick) motion-safe:ease-out"
               href={EVERY_AGENT}
             >
               Show every machine’s agents
@@ -183,7 +183,7 @@ export const FleetAgents = ({ machine, machines }: FleetAgentsProps) => {
       )}
       {view.machine !== null || view.silent.length === 0 ? null : (
         <details className="text-nav text-soft max-w-(--measure) leading-normal">
-          <summary className="hover:text-ink w-fit cursor-pointer transition-[color] duration-150 ease-out">
+          <summary className="hover:text-ink w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out">
             {noAgentsFrom(view.silent)}
           </summary>
           <div className="mt-1.5 flex flex-col gap-1.5">

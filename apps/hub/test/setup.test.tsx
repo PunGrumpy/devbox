@@ -403,9 +403,16 @@ const LACKS_SENTENCE =
 
 const MARK = /, not (?:installed|running)/u;
 
-const submitOf = (html: string) =>
-  /<button(?<attrs>[^>]*)type="submit">(?<label>[^<]*)<\/button>/u.exec(html)
-    ?.groups;
+const submitOf = (html: string) => {
+  const groups =
+    /<button(?<attrs>[^>]*)type="submit">(?<inner>.*?)<\/button>/u.exec(
+      html
+    )?.groups;
+
+  return groups === undefined
+    ? undefined
+    : { attrs: groups.attrs, label: textOf(groups.inner ?? "") };
+};
 
 describe("the Setup section when a machine does not have what it chose", () => {
   test("marks each ticked chip it lacks, says what is missing, and offers to try again", () => {
