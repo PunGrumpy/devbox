@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { Effect, Option, Result, Schema } from "effect";
 
-import { commandFor } from "../../hub/lib/recipe.ts";
+import { targetProblems } from "../../hub/lib/recipe.ts";
 import type { Field } from "../../hub/lib/recipe.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { targetOf } from "../src/spoke/fields.ts";
@@ -135,25 +135,15 @@ describe("what an install may ask for", () => {
 
       const fields = { ...TARGET, [field]: value };
 
-      const built = commandFor({
-        access: {
-          kind: "ssh",
-          user: fields.user,
-          host: fields.host,
-          port: Number(fields.port),
-          jump: fields.jump,
-          identity: null,
-        },
-        agents: [],
-        apps: [],
-        tools: [],
-        hub: { key: "made-up-key", join: null },
+      const problems = targetProblems({
+        user: fields.user,
+        host: fields.host,
+        port: Number(fields.port),
+        jump: fields.jump,
         name: fields.name,
       });
 
-      expect(built.ok ? [] : Object.keys(built.problems)).toContain(
-        field satisfies Field
-      );
+      expect(Object.keys(problems)).toContain(field satisfies Field);
       expect(Result.isFailure(targetOf(fields))).toBe(true);
     }
   });

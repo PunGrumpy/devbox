@@ -14,8 +14,6 @@ export const AGENTS = [
 
 export type AgentId = (typeof AGENTS)[number]["id"];
 
-export const DEFAULT_AGENTS: readonly AgentId[] = ["claude", "codex"];
-
 export const APPS = [
   {
     id: "rex",
@@ -69,42 +67,16 @@ export interface Spec {
   readonly tools: readonly ToolId[];
 }
 
-/** A starting point in the page. It only fills the choices, and nothing records which one was used. */
-export const TEMPLATES = [
-  {
-    id: "agents-server",
-    name: "Agents server",
-    why: "Claude Code and Codex, herdr and agent-browser, with Node, Python and uv.",
-    spec: {
-      agents: ["claude", "codex"],
-      apps: ["herdr", "agent-browser"],
-      tools: ["node", "python", "uv"],
-    },
-  },
-  {
-    id: "web",
-    name: "Web work",
-    why: "Claude Code and Codex, agent-browser to check pages, and Node.",
-    spec: {
-      agents: ["claude", "codex"],
-      apps: ["agent-browser"],
-      tools: ["node"],
-    },
-  },
-  {
-    id: "bare",
-    name: "Bare",
-    why: "Claude Code and Codex, and nothing else.",
-    spec: { agents: DEFAULT_AGENTS, apps: [], tools: [] },
-  },
-] as const satisfies readonly {
-  id: string;
-  name: string;
-  why: string;
-  spec: Spec;
-}[];
-
-export type Template = (typeof TEMPLATES)[number];
+/**
+ * What `devbox up` gives a machine when no flag and no saved list says otherwise, and so what a
+ * spoke reports as `chosen` before anyone picks. The CLI's test page-recipe.test.ts keeps this equal
+ * to the CLI's lists.
+ */
+export const DEFAULTS: Spec = {
+  agents: ["claude", "codex"],
+  apps: [],
+  tools: ["go", "rust"],
+};
 
 const sameSet = (a: readonly string[], b: readonly string[]) => {
   const inA = new Set(a);
@@ -118,10 +90,6 @@ export const sameSpec = (a: Spec, b: Spec) =>
   sameSet(a.agents, b.agents) &&
   sameSet(a.apps, b.apps) &&
   sameSet(a.tools, b.tools);
-
-/** The template whose choices are exactly these, in any order, or null when they are your own. */
-export const templateOf = (spec: Spec) =>
-  TEMPLATES.find((template) => sameSpec(template.spec, spec)) ?? null;
 
 /** One tick of a spec: what a chip toggles. */
 export type Tick =
@@ -181,22 +149,16 @@ export const toggled = (spec: Spec, tick: Tick) => {
   }
 };
 
-/** The spec a template gives, or null for an id no template has. */
-export const templateSpec = (id: string) =>
-  TEMPLATES.find((template) => template.id === id)?.spec ?? null;
-
 export const SSH_PORT = 22;
 
-export type Access =
-  | { readonly kind: "paste" }
-  | {
-      readonly kind: "ssh";
-      readonly user: string;
-      readonly host: string;
-      readonly port: number;
-      readonly jump: string | null;
-      readonly identity: string | null;
-    };
+/** The machine one of yours reaches over ssh to install devbox there, and the name it takes. */
+export interface Target {
+  readonly name: string;
+  readonly user: string;
+  readonly host: string;
+  readonly port: number;
+  readonly jump: string | null;
+}
 
 /** The hub the machine trusts, and on Cloudflare the one-time code it joins with. */
 export interface RecipeHub {
@@ -204,21 +166,13 @@ export interface RecipeHub {
   readonly join: { readonly url: string; readonly code: string } | null;
 }
 
+/** What the command pasted on the machine itself sets up. */
 export interface Recipe extends Spec {
   readonly name: string;
-  readonly access: Access;
   readonly hub: RecipeHub;
 }
 
-export type Field =
-  | "name"
-  | "user"
-  | "host"
-  | "port"
-  | "jump"
-  | "identity"
-  | "hub"
-  | "installer";
+export type Field = "name" | "user" | "host" | "port" | "jump" | "hub";
 
 export type Problems = Partial<Record<Field, string>>;
 
@@ -226,7 +180,7 @@ export type Built =
   | { readonly ok: true; readonly command: string }
   | { readonly ok: false; readonly problems: Problems };
 
-// WARNING: these patterns keep shell words and ssh options out of the command; loosen none without a test in recipe.test.ts.
+// WARNING: these patterns keep shell words and ssh options out of the command and the install; loosen none without a test in recipe.test.ts.
 const NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
 const USER = /^[A-Za-z_][A-Za-z0-9._-]{0,31}$/u;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/u;
@@ -234,7 +188,6 @@ const HOST = /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/u;
 const HOP =
   /^(?:[A-Za-z_][A-Za-z0-9._-]{0,31}@)?[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?::\d{1,5})?$/u;
 
-const IDENTITY = /^(?:~\/|[A-Za-z0-9/._])[A-Za-z0-9/._+-]*$/u;
 const TOKEN = /^[A-Za-z0-9_-]+$/u;
 const ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/u;
 const MAX_PORT = 65_535;
@@ -258,18 +211,6 @@ const pasteCommand = ({ agents, apps, hub, name, tools }: Recipe) =>
     .filter((part) => part !== null)
     .join(" ");
 
-const sshCommand = (access: Extract<Access, { kind: "ssh" }>, remote: string) =>
-  [
-    "ssh",
-    access.port === SSH_PORT ? null : `-p ${access.port}`,
-    access.jump === null ? null : `-J ${access.jump}`,
-    access.identity === null ? null : `-i ${access.identity}`,
-    `-t ${access.user}@${access.host}`,
-    `'${remote}'`,
-  ]
-    .filter((part) => part !== null)
-    .join(" ");
-
 const isPort = (port: number) =>
   Number.isInteger(port) && port >= 1 && port <= MAX_PORT;
 
@@ -285,34 +226,40 @@ const hopsFit = (jump: string) => {
   return hops.length <= MAX_HOPS && hops.every(hopFits);
 };
 
-const accessProblems = (access: Access) => {
+const nameProblems = (name: string) => {
   const problems: Problems = {};
 
-  if (access.kind === "paste") {
-    return problems;
+  if (!NAME.test(name)) {
+    problems.name =
+      "A name is letters, digits, '.' and '-', starting with a letter or digit.";
   }
 
-  if (!USER.test(access.user)) {
+  return problems;
+};
+
+/**
+ * What is wrong with an install's target: the values the spoke refuses too. Nothing passes that
+ * could carry a shell word or an ssh option.
+ */
+export const targetProblems = (target: Target) => {
+  const problems = nameProblems(target.name);
+
+  if (!USER.test(target.user)) {
     problems.user =
       "A user is letters, digits, '.', '_' and '-', starting with a letter.";
   }
 
-  if (!HOST.test(access.host)) {
+  if (!HOST.test(target.host)) {
     problems.host = "A host is a name or an address, such as edge-7.";
   }
 
-  if (!isPort(access.port)) {
+  if (!isPort(target.port)) {
     problems.port = "A port is a number from 1 to 65535.";
   }
 
-  if (access.jump !== null && !hopsFit(access.jump)) {
+  if (target.jump !== null && !hopsFit(target.jump)) {
     problems.jump =
       "A jump host is [user@]host[:port], comma between hops, four at most.";
-  }
-
-  if (access.identity !== null && !IDENTITY.test(access.identity)) {
-    problems.identity =
-      "A key path has no spaces or quotes, such as ~/.ssh/id_ed25519.";
   }
 
   return problems;
@@ -322,16 +269,11 @@ const joinFits = (join: RecipeHub["join"]) =>
   join === null || (ORIGIN.test(join.url) && TOKEN.test(join.code));
 
 /**
- * The one command that installs devbox on the machine and joins it to the hub, or what is wrong
- * with the recipe. Nothing is built from a value that could carry a shell word or an ssh option.
+ * The one command, pasted on the machine, that installs devbox there and joins it to the hub, or
+ * what is wrong with the recipe. Nothing is built from a value that could carry a shell word.
  */
 export const commandFor = (recipe: Recipe) => {
-  const problems = accessProblems(recipe.access);
-
-  if (!NAME.test(recipe.name)) {
-    problems.name =
-      "A name is letters, digits, '.' and '-', starting with a letter or digit.";
-  }
+  const problems = nameProblems(recipe.name);
 
   if (!TOKEN.test(recipe.hub.key) || !joinFits(recipe.hub.join)) {
     problems.hub = "The hub gave a key, address or code this page cannot use.";
@@ -341,11 +283,5 @@ export const commandFor = (recipe: Recipe) => {
     return { ok: false, problems } satisfies Built;
   }
 
-  const paste = pasteCommand(recipe);
-
-  return {
-    ok: true,
-    command:
-      recipe.access.kind === "ssh" ? sshCommand(recipe.access, paste) : paste,
-  } satisfies Built;
+  return { ok: true, command: pasteCommand(recipe) } satisfies Built;
 };

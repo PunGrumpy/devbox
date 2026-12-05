@@ -3,13 +3,14 @@ import { describe, expect, test } from "bun:test";
 import { EMPTY_LOG } from "@/lib/install";
 import type { Job, LogChunk } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
-import { INSTALL_URL, templateOf } from "@/lib/recipe";
+import { DEFAULTS, INSTALL_URL, sameSpec } from "@/lib/recipe";
 import {
   failureOf,
   mintedOf,
   runOf,
   sheetReducer,
   startSheet,
+  wayOf,
 } from "@/lib/sheet";
 import type { Sheet, SheetEvent } from "@/lib/sheet";
 
@@ -87,49 +88,43 @@ const commandOf = (sheet: Sheet, enroll = false) => {
 };
 
 describe("the sheet", () => {
-  test("starts on the machine, with the Agents server template", () => {
+  test("starts with devbox's defaults ticked: Claude Code and Codex, no apps, Go and Rust", () => {
     expect(startSheet("edge-7")).toMatchObject({
       agents: ["claude", "codex"],
-      apps: ["herdr", "agent-browser"],
+      apps: [],
       name: "edge-7",
-      tools: ["node", "python", "uv"],
-      where: "paste",
+      tools: ["go", "rust"],
     });
-    expect(templateOf(startSheet("edge-7"))?.id).toBe("agents-server");
   });
 
-  test("a template sets agents, apps and tools at once, and a chip after it makes the choice Custom", () => {
-    const web = after({ id: "web", type: "template" });
+  test("with no machine of yours that can install, the way is a command pasted on the machine", () => {
+    expect(wayOf(startSheet("edge-7"), [])).toBe("paste");
+    expect(commandOf(after())).toStartWith("curl");
+  });
 
-    expect(web).toMatchObject({
+  test("a chip makes the choice the person's own, and Reset to defaults ticks them again", () => {
+    const edited = after(
+      { tick: { id: "node", kind: "tools" }, type: "tick" },
+      { tick: { id: "herdr", kind: "apps" }, type: "tick" }
+    );
+
+    expect(sameSpec(edited, DEFAULTS)).toBe(false);
+
+    const back = sheetReducer(edited, { type: "defaults" });
+
+    expect(back).toMatchObject({
       agents: ["claude", "codex"],
-      apps: ["agent-browser"],
-      tools: ["node"],
+      apps: [],
+      tools: ["go", "rust"],
     });
-    expect(templateOf(web)?.id).toBe("web");
-
-    const edited = sheetReducer(web, {
-      tick: { id: "go", kind: "tools" },
-      type: "tick",
-    });
-
-    expect(edited.tools).toEqual(["node", "go"]);
-    expect(templateOf(edited)).toBeNull();
-    expect(
-      templateOf(
-        sheetReducer(edited, {
-          tick: { id: "go", kind: "tools" },
-          type: "tick",
-        })
-      )?.id
-    ).toBe("web");
   });
 
-  test("Bare leaves every app and tool off, and says so in the command", () => {
-    const bare = after({ id: "bare", type: "template" });
+  test("unticking everything says none in the command, so devbox installs nothing more", () => {
+    const bare = after(
+      { tick: { id: "go", kind: "tools" }, type: "tick" },
+      { tick: { id: "rust", kind: "tools" }, type: "tick" }
+    );
 
-    expect(bare.apps).toEqual([]);
-    expect(bare.tools).toEqual([]);
     expect(commandOf(bare)).toContain(
       "--agents claude,codex --apps none --tools none"
     );
@@ -147,16 +142,16 @@ describe("the sheet", () => {
     );
 
     expect(sheet.agents).toEqual(["codex", "agy", "grok"]);
-    expect(sheet.apps).toEqual(["rex", "herdr", "orca", "agent-browser"]);
-    expect(sheet.tools).toEqual(["python", "uv", "rust"]);
+    expect(sheet.apps).toEqual(["rex", "orca"]);
+    expect(sheet.tools).toEqual(["node", "go"]);
     expect(commandOf(sheet)).toContain(
-      "--agents codex,agy,grok --apps rex,herdr,orca,agent-browser --tools python,uv,rust"
+      "--agents codex,agy,grok --apps rex,orca --tools node,go"
     );
   });
 
   test("a hub on a machine has a command at once, which trusts its key and joins nothing", () => {
     expect(commandOf(after())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps herdr,agent-browser --tools node,python,uv --spoke --trust=${KEY}`
+      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps none --tools go,rust --spoke --trust=${KEY}`
     );
   });
 
@@ -207,55 +202,6 @@ describe("the sheet", () => {
     ).toContain(`--agents claude,codex,devin --apps`);
   });
 
-  test("over ssh, it needs a user and a host, and reads an empty port as 22", () => {
-    const ssh = after({ type: "where", value: "ssh" });
-    const run = runOf(ssh, KEY, false);
-
-    expect(
-      run.kind === "fix" ? Object.keys(run.problems).toSorted() : []
-    ).toEqual(["host", "user"]);
-
-    expect(
-      commandOf(
-        after(
-          { type: "where", value: "ssh" },
-          { field: "user", type: "ssh", value: " pun " },
-          { field: "host", type: "ssh", value: "edge-7.example.com" }
-        )
-      )
-    ).toStartWith("ssh -t pun@edge-7.example.com 'curl -fsSL");
-  });
-
-  test("over ssh, a port, jump host and key file each reach ssh, and a bad port is refused", () => {
-    const base: SheetEvent[] = [
-      { type: "where", value: "ssh" },
-      { field: "user", type: "ssh", value: "pun" },
-      { field: "host", type: "ssh", value: "edge-7" },
-      { field: "jump", type: "ssh", value: "bastion.example.com" },
-      { field: "identity", type: "ssh", value: "~/.ssh/edge" },
-    ];
-
-    expect(
-      commandOf(after(...base, { field: "port", type: "ssh", value: "2222" }))
-    ).toStartWith(
-      "ssh -p 2222 -J bastion.example.com -i ~/.ssh/edge -t pun@edge-7 '"
-    );
-    expect(
-      commandOf(after(...base, { field: "port", type: "ssh", value: "22x" }))
-    ).toBe("fix");
-  });
-
-  test("switching back to the machine keeps what was typed for ssh", () => {
-    const sheet = after(
-      { type: "where", value: "ssh" },
-      { field: "host", type: "ssh", value: "edge-7" },
-      { type: "where", value: "paste" }
-    );
-
-    expect(sheet.ssh.host).toBe("edge-7");
-    expect(commandOf(sheet)).toStartWith("curl");
-  });
-
   test("a failure shows until the next try", () => {
     const failed = after(
       { type: "minting" },
@@ -288,8 +234,8 @@ describe("the sheet", () => {
 
 const fromAMachine = (...events: SheetEvent[]) =>
   play(startSheet("edge-8", "edge-1"), [
-    { field: "user", type: "ssh", value: " pun " },
-    { field: "host", type: "ssh", value: "edge-8.example.com" },
+    { field: "user", type: "target", value: " pun " },
+    { field: "host", type: "target", value: "edge-8.example.com" },
     ...events,
   ]);
 
@@ -312,43 +258,59 @@ const ENDED_WELL = chunk({
 });
 
 describe("installing from one of your machines", () => {
-  test("is where the sheet starts when a machine can install, and on the machine when none can", () => {
-    expect(startSheet("edge-8", "edge-1")).toMatchObject({
-      installer: "edge-1",
-      where: "machine",
-    });
-    expect(startSheet("edge-8").where).toBe("paste");
+  test("is where the sheet starts when a machine can install", () => {
+    const sheet = startSheet("edge-8", "edge-1");
+
+    expect(sheet.installer).toBe("edge-1");
+    expect(wayOf(sheet, ["edge-1"])).toBe("install");
+    expect(runOf(sheet, KEY, false, ["edge-1"]).kind).toBe("fix");
   });
 
-  test("asks the hub for exactly what the sheet says: no command, no key file, port 22 when empty", () => {
-    const sheet = fromAMachine(
-      { field: "identity", type: "ssh", value: "~/.ssh/edge" },
-      { field: "jump", type: "ssh", value: "bastion.example.com" }
-    );
+  test("asks the hub for exactly what the sheet says: no command, port 22 when empty", () => {
+    const sheet = fromAMachine({
+      field: "jump",
+      type: "target",
+      value: "bastion.example.com",
+    });
 
     expect(runOf(sheet, KEY, true, ["edge-1", "edge-2"])).toEqual({
       kind: "install",
       request: {
         agents: ["claude", "codex"],
-        apps: ["herdr", "agent-browser"],
+        apps: [],
         host: "edge-8.example.com",
         installer: "edge-1",
         jump: "bastion.example.com",
         name: "edge-8",
         port: 22,
-        tools: ["node", "python", "uv"],
+        tools: ["go", "rust"],
         user: "pun",
       },
     });
   });
 
-  test("needs a user, a host and a machine that can install, and takes the first when the one picked went away", () => {
+  test("or run this on the machine yourself gives the command, and going back keeps what was typed", () => {
+    const pasted = fromAMachine({ type: "way", value: "paste" });
+
+    expect(wayOf(pasted, ["edge-1"])).toBe("paste");
+    expect(runOf(pasted, KEY, false, ["edge-1"]).kind).toBe("ready");
+    expect(runOf(pasted, KEY, true, ["edge-1"]).kind).toBe("mint");
+
+    const back = sheetReducer(pasted, { type: "way", value: "install" });
+
+    expect(runOf(back, KEY, false, ["edge-1"])).toMatchObject({
+      kind: "install",
+      request: { host: "edge-8.example.com", user: "pun" },
+    });
+  });
+
+  test("needs a user and a host, and takes the first that can install when the one picked went away", () => {
     const empty = play(startSheet("edge-8", "edge-1"), []);
-    const none = runOf(empty, KEY, false, []);
+    const none = runOf(empty, KEY, false, ["edge-1"]);
 
     expect(
       none.kind === "fix" ? Object.keys(none.problems).toSorted() : []
-    ).toEqual(["host", "installer", "user"]);
+    ).toEqual(["host", "user"]);
 
     const gone = fromAMachine({ type: "installer", value: "edge-9" });
     const run = runOf(gone, KEY, false, ["edge-2"]);
@@ -366,7 +328,7 @@ describe("installing from one of your machines", () => {
       ["jump", "a,b,c,d,e"],
     ] as const) {
       const run = runOf(
-        fromAMachine({ type: "ssh", field, value }),
+        fromAMachine({ type: "target", field, value }),
         KEY,
         false,
         ["edge-1"]
@@ -523,11 +485,11 @@ describe("installing from one of your machines", () => {
   test("an install starts from a sheet that made a code for the other way, or is still making one", () => {
     for (const mint of [MINT, MINT.slice(0, 1)]) {
       const sheet = play(startSheet("edge-7", "edge-1"), [
-        { type: "where", value: "paste" },
+        { type: "way", value: "paste" },
         ...mint,
-        { type: "where", value: "machine" },
-        { field: "user", type: "ssh", value: "pun" },
-        { field: "host", type: "ssh", value: "edge-7.example.com" },
+        { type: "way", value: "install" },
+        { field: "user", type: "target", value: "pun" },
+        { field: "host", type: "target", value: "edge-7.example.com" },
       ]);
 
       expect(runOf(sheet, KEY, true, ["edge-1"]).kind).toBe("install");
@@ -551,10 +513,11 @@ describe("installing from one of your machines", () => {
     for (const sheet of [fromAMachine({ type: "starting" }), running()]) {
       for (const event of [
         { type: "name", value: "edge-9" },
-        { type: "where", value: "paste" },
-        { field: "host", type: "ssh", value: "edge-9" },
+        { type: "way", value: "paste" },
+        { field: "host", type: "target", value: "edge-9" },
         { type: "installer", value: "edge-2" },
-        { id: "bare", type: "template" },
+        { tick: { id: "go", kind: "tools" }, type: "tick" },
+        { type: "defaults" },
         { type: "starting" },
         { type: "back" },
       ] as const) {
