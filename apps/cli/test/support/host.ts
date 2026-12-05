@@ -142,11 +142,13 @@ export interface FakeMachine {
   /** Agent and app binaries whose installer exits non-zero. */
   brokenInstallers: Set<string>;
   /**
-   * What `mise use --global` has added, such as `node@lts`. `mise` itself is there once a test
-   * writes `<data>/.local/bin/mise`. Like the real one, it puts each version in a directory under
-   * `$MISE_DATA_DIR/installs`, and names each tool under `[tools]` in its global config.
-   * `mise unuse --global <name>` takes the name out of that config and, as the real one prunes a
-   * version no config uses, deletes its directory.
+   * What `mise use` has added, such as `node@lts`. `mise` itself is there once a test writes
+   * `<data>/.local/bin/mise`. Like the real one, it puts each version in a directory under
+   * `$MISE_DATA_DIR/installs`, and names each tool under `[tools]` in the file `--path` gives, or
+   * for `--global` in the global file that declares it. `--global` refuses names that would land
+   * in two global files, as mise 2026.12 does once a user keeps one in `conf.d`. `mise unuse`
+   * takes the name out of the files it is given and, as the real one prunes a version no config
+   * uses, deletes its directory once no global file names it.
    */
   mise: Set<string>;
   /**
@@ -972,16 +974,22 @@ const agentBrowser: Tool = (m, args, __, env) => {
   }
 };
 
-/** Where mise keeps its global config: `$MISE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/mise`, else `~/.config/mise`. */
-export const miseGlobalConfig = (
-  home: string,
-  env: Readonly<Record<string, string>> = {}
-) =>
-  path.join(
-    env.MISE_CONFIG_DIR ??
-      path.join(env.XDG_CONFIG_HOME ?? path.join(home, ".config"), "mise"),
-    "config.toml"
-  );
+const miseConfigDir = (home: string, env: Readonly<Record<string, string>>) =>
+  env.MISE_CONFIG_DIR ??
+  path.join(env.XDG_CONFIG_HOME ?? path.join(home, ".config"), "mise");
+
+const miseGlobalFiles = (dir: string) => {
+  const confD = path.join(dir, "conf.d");
+
+  const extra = existsSync(confD)
+    ? readdirSync(confD)
+        .filter((name) => name.endsWith(".toml"))
+        .toSorted()
+        .map((name) => path.join(confD, name))
+    : [];
+
+  return [path.join(dir, "config.toml"), ...extra];
+};
 
 const miseNamed = (file: string) =>
   existsSync(file)
@@ -996,19 +1004,92 @@ const miseNamed = (file: string) =>
         })
     : [];
 
+const writeNamed = (
+  file: string,
+  named: Iterable<readonly [string, string]>
+) => {
+  const lines = [...named].map(([name, version]) => `${name} = "${version}"\n`);
+
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `[tools]\n${lines.join("")}`);
+};
+
+const specName = (spec: string) => spec.split("@")[0] ?? spec;
+
+const globalTarget = (dir: string, names: readonly string[]) => {
+  const files = miseGlobalFiles(dir);
+  const own = path.join(dir, "config.toml");
+
+  const targets = new Set(
+    names.map(
+      (name) =>
+        files.find((file) => miseNamed(file).some(([tool]) => tool === name)) ??
+        own
+    )
+  );
+
+  return targets.size === 1
+    ? { file: [...targets][0] ?? own }
+    : {
+        refused: `mise ERROR requested entries are declared in multiple global config files (${[...targets].join(", ")}); use --path to choose one\n`,
+      };
+};
+
+const miseInstall = (
+  m: Machine,
+  specs: readonly string[],
+  file: string,
+  env: Readonly<Record<string, string>>
+) => {
+  if (m.brokenInstallers.has("mise")) {
+    return fail();
+  }
+
+  const named = new Map<string, string>(miseNamed(file));
+
+  for (const spec of specs) {
+    m.mise.add(spec);
+    const [name = spec, version = "latest"] = spec.split("@");
+    named.set(name, version);
+
+    if (env.MISE_DATA_DIR !== undefined) {
+      mkdirSync(path.join(env.MISE_DATA_DIR, "installs", name, "1.0.0"), {
+        recursive: true,
+      });
+    }
+  }
+
+  writeNamed(file, named);
+
+  return ok();
+};
+
 const miseUnuse = (
   m: Machine,
   name: string,
+  files: readonly string[],
+  dir: string,
   env: Readonly<Record<string, string>>
 ) => {
-  const config = miseGlobalConfig(env.HOME ?? m.home, env);
-  const named = miseNamed(config).filter(([tool]) => tool !== name);
-  const lines = named.map(([tool, version]) => `${tool} = "${version}"\n`);
+  for (const file of files.filter((one) =>
+    miseNamed(one).some(([tool]) => tool === name)
+  )) {
+    writeNamed(
+      file,
+      miseNamed(file).filter(([tool]) => tool !== name)
+    );
+  }
 
-  writeFileSync(config, `[tools]\n${lines.join("")}`);
+  if (
+    miseGlobalFiles(dir).some((file) =>
+      miseNamed(file).some(([tool]) => tool === name)
+    )
+  ) {
+    return ok();
+  }
 
   for (const spec of m.mise) {
-    if (spec.split("@")[0] === name) {
+    if (specName(spec) === name) {
       m.mise.delete(spec);
     }
   }
@@ -1024,41 +1105,35 @@ const miseUnuse = (
 };
 
 const mise: Tool = (m, args, _, env) => {
-  if (
-    args.slice(0, 2).join(" ") === "unuse --global" &&
-    args[2] !== undefined
-  ) {
-    return miseUnuse(m, args[2], env);
+  const dir = miseConfigDir(env.HOME ?? m.home, env);
+  const [verb, scope, ...rest] = args;
+  const pathGiven = scope === "--path" ? rest[0] : undefined;
+  const words = scope === "--path" ? rest.slice(1) : rest;
+
+  if (verb === "unuse" && words[0] !== undefined) {
+    if (scope === "--global") {
+      return miseUnuse(m, words[0], miseGlobalFiles(dir), dir, env);
+    }
+
+    if (pathGiven !== undefined) {
+      return miseUnuse(m, words[0], [pathGiven], dir, env);
+    }
   }
 
-  if (args.slice(0, 3).join(" ") === "use --global --yes") {
-    if (m.brokenInstallers.has("mise")) {
-      return fail();
+  if (verb === "use" && words[0] === "--yes") {
+    const specs = words.slice(1);
+
+    if (pathGiven !== undefined) {
+      return miseInstall(m, specs, pathGiven, env);
     }
 
-    const config = miseGlobalConfig(env.HOME ?? m.home, env);
-    const named = new Map<string, string>(miseNamed(config));
+    if (scope === "--global") {
+      const target = globalTarget(dir, specs.map(specName));
 
-    for (const spec of args.slice(3)) {
-      m.mise.add(spec);
-      const [name = spec, version = "latest"] = spec.split("@");
-      named.set(name, version);
-
-      if (env.MISE_DATA_DIR !== undefined) {
-        mkdirSync(path.join(env.MISE_DATA_DIR, "installs", name, "1.0.0"), {
-          recursive: true,
-        });
-      }
+      return "refused" in target
+        ? fail(1, target.refused)
+        : miseInstall(m, specs, target.file, env);
     }
-
-    const lines = [...named].map(
-      ([name, version]) => `${name} = "${version}"\n`
-    );
-
-    mkdirSync(path.dirname(config), { recursive: true });
-    writeFileSync(config, `[tools]\n${lines.join("")}`);
-
-    return ok();
   }
 };
 
