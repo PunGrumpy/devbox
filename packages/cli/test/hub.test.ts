@@ -131,6 +131,20 @@ const startHub = async () => {
 
 const started = await startHub();
 
+const blank = (length: number) => {
+  const values: (number | null)[] = Array.from({ length }, () => null);
+
+  return values;
+};
+
+const unused = (length: number) => ({
+  load: blank(length),
+  cpu: blank(length),
+  memory: blank(length),
+  disk: blank(length),
+  network: blank(length),
+});
+
 describe("devbox hub", () => {
   const { m, port, running } = started;
   const base = `http://127.0.0.1:${port}`;
@@ -163,8 +177,8 @@ describe("devbox hub", () => {
       states: { "edge-7": "2", [SNEAKY]: "2" },
       latency: { "edge-7": [12], [SNEAKY]: [null] },
       vitals: {
-        "edge-7": { load: [null], memory: [null], disk: [null] },
-        [SNEAKY]: { load: [null], memory: [null], disk: [null] },
+        "edge-7": unused(1),
+        [SNEAKY]: unused(1),
       },
     });
     expect(json.latest).toEqual({ t3: null });
@@ -293,13 +307,19 @@ test("a port in use fails with a hint", async () => {
 
 const GB = 1024 ** 3;
 
-const usage = (load: number, memory: number, disk: number) =>
+const usage = (
+  load: number,
+  memory: number,
+  disk: number,
+  cpu: number | null = null,
+  network: Vitals["network"] = null
+) =>
   ({
     load,
+    cpu,
+    network,
     memory: { used: memory * GB, total: 100 * GB },
     disk: { used: disk * GB, total: 100 * GB },
-    cpu: null,
-    network: null,
   }) satisfies Vitals;
 
 const sample = (
@@ -340,22 +360,10 @@ const sample = (
     })),
   }) satisfies Snapshot;
 
-const blank = (length: number) => {
-  const values: (number | null)[] = Array.from({ length }, () => null);
-
-  return values;
-};
-
-const unused = (length: number) => ({
-  load: blank(length),
-  memory: blank(length),
-  disk: blank(length),
-});
-
 describe("history", () => {
   const T0 = "2026-11-27T00:00:00.000Z";
 
-  test("starts with one character, rounded latency and usage in whole percents per machine", () => {
+  test("starts with one character, rounded latency, usage in whole percents and network in whole kilobytes a second per machine", () => {
     expect(
       nextHistory(
         undefined,
@@ -363,7 +371,12 @@ describe("history", () => {
           T0,
           { a: "t3", b: "online", c: "offline" },
           { a: 14.6 },
-          { a: usage(1.234, 41.4, 86.6) }
+          {
+            a: usage(1.234, 41.4, 86.6, 37.6, {
+              received: 1_234_000,
+              sent: 56_700,
+            }),
+          }
         )
       )
     ).toEqual({
@@ -372,7 +385,13 @@ describe("history", () => {
       states: { a: "2", b: "1", c: "0" },
       latency: { a: [15], b: [null], c: [null] },
       vitals: {
-        a: { load: [123], memory: [41], disk: [87] },
+        a: {
+          load: [123],
+          cpu: [38],
+          memory: [41],
+          disk: [87],
+          network: [1291],
+        },
         b: unused(1),
         c: unused(1),
       },
@@ -398,7 +417,13 @@ describe("history", () => {
       )
     );
 
-    expect(next.vitals.a).toEqual({ load: [50], memory: [null], disk: [null] });
+    expect(next.vitals.a).toEqual({
+      load: [50],
+      cpu: [null],
+      memory: [null],
+      disk: [null],
+      network: [null],
+    });
   });
 
   test("pads a machine seen late with null, and sets null when one is missing from a sample", () => {
@@ -417,7 +442,10 @@ describe("history", () => {
         "2026-11-27T00:02:00.000Z",
         { a: "t3", c: "t3" },
         { a: 22, c: 38.2 },
-        { a: usage(0.4, 31, 60), c: usage(0.9, 70, 20) }
+        {
+          a: usage(0.4, 31, 60),
+          c: usage(0.9, 70, 20, 55, { received: 2000, sent: 499 }),
+        }
       )
     );
     expect(history).toEqual({
@@ -432,14 +460,18 @@ describe("history", () => {
       vitals: {
         a: {
           load: [20, null, 40],
+          cpu: [null, null, null],
           memory: [30, null, 31],
           disk: [60, null, 60],
+          network: [null, null, null],
         },
         b: unused(3),
         c: {
           load: [null, null, 90],
+          cpu: [null, null, 55],
           memory: [null, null, 70],
           disk: [null, null, 20],
+          network: [null, null, 2],
         },
       },
     });
@@ -454,13 +486,21 @@ describe("history", () => {
         startedAt: T0,
         states: { a: "0".repeat(HISTORY_LIMIT) },
         latency: { a: full },
-        vitals: { a: { load: full, memory: full, disk: full } },
+        vitals: {
+          a: {
+            load: full,
+            cpu: full,
+            memory: full,
+            disk: full,
+            network: full,
+          },
+        },
       },
       sample(
         "2026-11-28T00:00:00.000Z",
         { a: "t3" },
         { a: 42 },
-        { a: usage(0.1, 42, 43) }
+        { a: usage(0.1, 42, 43, 44, { received: 30_000, sent: 15_000 }) }
       )
     );
 
@@ -472,6 +512,8 @@ describe("history", () => {
       [next.vitals.a?.load, 10],
       [next.vitals.a?.memory, 42],
       [next.vitals.a?.disk, 43],
+      [next.vitals.a?.cpu, 44],
+      [next.vitals.a?.network, 45],
     ] as const) {
       expect(series).toHaveLength(HISTORY_LIMIT);
       expect(series?.[0]).toBe(5);
@@ -493,9 +535,8 @@ describe("history", () => {
       },
       vitals: {
         gone: {
+          ...unused(HISTORY_LIMIT),
           load: [50, ...blank(HISTORY_LIMIT - 1)],
-          memory: blank(HISTORY_LIMIT),
-          disk: blank(HISTORY_LIMIT),
         },
       },
     };
@@ -517,14 +558,12 @@ describe("history", () => {
           vitals: {
             a: {
               load: [1, 2, 3, 4],
+              cpu: [12, null, 30, 31],
               memory: [50, 51, null, 53],
               disk: [80, 80, 81, 81],
+              network: [0, 4, 1200, 3],
             },
-            gone: {
-              load: [9, null, null, null],
-              memory: blank(4),
-              disk: blank(4),
-            },
+            gone: { ...unused(4), load: [9, null, null, null] },
           },
         },
         watch: { announced: { a: "t3" }, pending: {}, down: {} },
@@ -543,8 +582,10 @@ describe("history", () => {
     });
     expect(full.history.vitals.a).toEqual({
       load: [1, 2, 3, 4, null, null, null],
+      cpu: [12, null, 30, 31, null, null, null],
       memory: [50, 51, null, 53, null, null, null],
       disk: [80, 80, 81, 81, null, null, null],
+      network: [0, 4, 1200, 3, null, null, null],
     });
 
     const trimmed = Option.getOrThrow(
@@ -556,8 +597,10 @@ describe("history", () => {
     expect(trimmed.history.vitals).toEqual({
       a: {
         load: [3, 4, null, null, null],
+        cpu: [30, 31, null, null, null],
         memory: [null, 53, null, null, null],
         disk: [81, 81, null, null, null],
+        network: [1200, 3, null, null, null],
       },
     });
   });
@@ -603,8 +646,48 @@ describe("history", () => {
     expect(next.vitals).toEqual({
       a: {
         load: [null, null, null, null, 30],
+        cpu: blank(5),
         memory: [null, null, null, null, 40],
         disk: [null, null, null, null, 50],
+        network: blank(5),
+      },
+    });
+  });
+
+  test("restores a state file saved before CPU and network, with none of either for its samples", () => {
+    const before = JSON.stringify({
+      savedAt: T0,
+      history: {
+        sampleSeconds: 60,
+        startedAt: T0,
+        states: { a: "22" },
+        latency: { a: [10, 11] },
+        vitals: { a: { load: [5, 6], memory: [40, 41], disk: [70, 70] } },
+      },
+      watch: { announced: { a: "t3" }, pending: {}, down: {} },
+    });
+
+    const resumed = Option.getOrThrow(
+      restore(before, Date.parse("2026-11-27T00:01:00.000Z"), HISTORY_LIMIT)
+    );
+
+    const next = nextHistory(
+      resumed.history,
+      sample(
+        "2026-11-27T00:01:00.000Z",
+        { a: "t3" },
+        { a: 12 },
+        { a: usage(0.07, 42, 70, 9, { received: 7000, sent: 1000 }) }
+      )
+    );
+
+    expect(next.vitals).toEqual({
+      a: {
+        load: [5, 6, null, 7],
+        cpu: [null, null, null, 9],
+        memory: [40, 41, null, 42],
+        disk: [70, 70, null, 70],
+        network: [null, null, null, 8],
       },
     });
   });
