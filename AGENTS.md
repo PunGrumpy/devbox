@@ -66,7 +66,7 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | --- | --- |
 | `install.sh` | The install command in the README, and both scripts in `scripts/` |
 | `packages/cli/src/cli.ts` | The `devbox` wrapper in `~/.local/bin` and every systemd unit |
-| `apps/cli/src/cli.ts` | Wrappers and units written before the CLI moved to `packages/cli`. It only passes on, and the next `devbox up` and `install.sh` write the new path |
+| `apps/cli/src/cli.ts` | Wrappers and units written before the CLI moved to `packages/cli`. It only passes on. Only `install.sh` writes the new path into a wrapper, and `devbox up` keeps the path it was started by, so that a unit which runs T3 Code is not restarted for a rename |
 | `packages/cli/shell/*` | Links from `~/.zshrc`, `~/.zprofile` and `~/.config/starship.toml` |
 | `packages/cli/instructions/AGENTS.md` | Links named `CLAUDE.md` in every Claude home |
 | `apps/hub/out` | `devbox hub`, which serves the built page from there, and the Worker's static assets |
