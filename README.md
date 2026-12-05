@@ -50,13 +50,13 @@ What it does:
 - Turns on `"linkedEnvironmentsEnabled"` in `<base dir>/userdata/settings.json`, which `t3 environment link` needs on the machine being linked. It keeps every other key, creates the file with mode 600 when it is missing, and leaves a file that is not a JSON object alone with a note. A running T3 reads the file when it changes, so this does not restart it.
 - Installs or updates T3 Code from npm into `<data>/.local`, and installs the [agent CLIs](#agent-clis) you chose that are missing.
 - When `~/.config/devbox/backup/env` sets `RESTIC_REPOSITORY`, installs `restic` and `sqlite3` with apt if they are missing, and enables a nightly backup timer. See [Back up agent memory](#back-up-agent-memory). Without that file it prints one line saying backups are off.
-- Keeps `devbox serve` running under the supervisor, and restarts it when T3 Code updates or the flags change. It waits until T3 answers on the port. New devbox code in this checkout restarts the hub and the spoke, whose units carry `DEVBOX_REVISION`, the git tree of `apps/cli`, unless git cannot read that tree, as in a compiled devbox. It never restarts `devbox serve` or T3 Code, because that ends every agent session, so `serve` runs new code from its next restart, when T3 Code updates, an agent CLI is installed or the flags change.
+- Keeps `devbox serve` running under the supervisor, and restarts it when T3 Code updates or the flags change. It waits until T3 answers on the port. New devbox code in this checkout restarts the hub and the spoke, whose units carry `DEVBOX_REVISION`, the git tree of `packages/cli`, unless git cannot read that tree, as in a compiled devbox. It never restarts `devbox serve` or T3 Code, because that ends every agent session, so `serve` runs new code from its next restart, when T3 Code updates, an agent CLI is installed or the flags change.
 - With a systemd user unit and no `--public-url`, runs T3 as T3's own `t3code.service` instead, because T3 Connect starts only there. See [T3's own service](#t3s-own-service).
 - Keeps one unit of each name, and one T3 Code. `--supervisor auto` keeps the scope a machine already uses: one that holds a unit devbox wrote, or T3's own `t3code.service` in the user scope. Passwordless sudo that starts or stops working never moves it, and a machine whose scope stops working fails with what to do. With units in both scopes, as an older devbox could leave, it keeps the scope whose T3 Code serves the base dir, read from T3's `<base dir>/userdata/server-runtime.json` and `ps`. When those cannot tell, it keeps the scope where systemd runs T3 Code: an active `t3code.service`, else the one scope with an active `devbox.service`, else the user scope that holds `t3code.service`. So the live T3 Code keeps running. An explicit `--supervisor system` or `--supervisor user` moves the machine. A run in one scope stops, disables and deletes each unit devbox wrote in the other (`devbox.service`, `devbox-hub.service`, `devbox-spoke.service`, `devbox-backup.service` and `.timer`, `devbox-board.service`, `cloudflared-t3.service`) before T3 starts, and when devbox runs T3 Code as `devbox.service` it hands `t3code.service` back with `t3 service uninstall` and deletes only its own drop-in. A move ends every agent session once, because two T3 servers cannot share the port and the base dir, and `up` says so. A system unit needs passwordless sudo to go. Without it, a system unit that is active or enabled stops the run before T3 Code starts in the user scope, and `up` prints the commands that remove the system units. One that is disabled and stopped stays, `up` prints one line with the command that removes it, and a later run with sudo removes it.
 
 `devbox serve` takes the same flags. It probes user namespaces and turns off Chrome's sandbox when the machine blocks them, starts the proxy when `--public-url` is set, and runs `t3 serve`. Once T3 answers it installs the browser's libraries with apt, the [chosen tools](#tools) and Starship with [mise](https://mise.jdx.dev/) (and `gh` when the machine has none), [`cafe`](https://git.cafe) with the bun in `<data>/.bun` when there is one, updates the agent CLIs it keeps current, and installs the agent skills from [my dotfiles](https://github.com/PunGrumpy/dotfiles) for the chosen agents that take skills. It also sets up [the shell](#shell). That never blocks T3. The skills list is parsed as data, never run, and installs again when it changes or when you choose another agent.
 
-When Claude Code is one of the agents, it also links `CLAUDE.md` in every Claude home to [`apps/cli/instructions/AGENTS.md`](apps/cli/instructions/AGENTS.md) in this checkout: `$CLAUDE_CONFIG_DIR`, and the `homePath` of each Claude provider instance in T3's `settings.json`. A new machine has none of the memory agents built up elsewhere, and that memory holds paths, shells and credentials of the machine it was written on, so the rules travel and the memory does not. Because they are links, updating this checkout updates every home. `devbox` replaces a `CLAUDE.md` that is an exact copy of the file, and leaves any other `CLAUDE.md` or link alone with a note.
+When Claude Code is one of the agents, it also links `CLAUDE.md` in every Claude home to [`packages/cli/instructions/AGENTS.md`](packages/cli/instructions/AGENTS.md) in this checkout: `$CLAUDE_CONFIG_DIR`, and the `homePath` of each Claude provider instance in T3's `settings.json`. A new machine has none of the memory agents built up elsewhere, and that memory holds paths, shells and credentials of the machine it was written on, so the rules travel and the memory does not. Because they are links, updating this checkout updates every home. `devbox` replaces a `CLAUDE.md` that is an exact copy of the file, and leaves any other `CLAUDE.md` or link alone with a note.
 
 Logs of a detached `devbox serve` go to `<data>/.devbox-logs/serve.log`. A `devbox.service` unit logs to the journal: `journalctl -u devbox` or `journalctl --user -u devbox`.
 
@@ -88,7 +88,7 @@ T3 rewrites its unit on every update, so devbox never edits it. It writes `~/.co
 `devbox serve` gives you zsh with a [Starship](https://starship.rs) prompt in the style of the [Geist terminal](https://vercel.com/geist/terminal). The prompt adds the host name, so a devbox never looks like your laptop. Colors and the font come from your own terminal app.
 
 - With passwordless sudo it installs zsh with apt and makes it your login shell. Without it, it prints the command for an admin to run.
-- It links `~/.zshenv`, `~/.zprofile`, `~/.zshrc` and `~/.config/starship.toml` to [`apps/cli/shell/`](apps/cli/shell) in this checkout, and leaves a file that is not its own alone with a note. Put settings for one machine in `~/.zshrc.local`.
+- It links `~/.zshenv`, `~/.zprofile`, `~/.zshrc` and `~/.config/starship.toml` to [`packages/cli/shell/`](packages/cli/shell) in this checkout, and leaves a file that is not its own alone with a note. Put settings for one machine in `~/.zshrc.local`.
 - `~/.zshenv` sets `PATH` for every zsh, so `ssh <machine> <command>` finds the same tools as a login shell.
 - T3 Code and its agents keep `SHELL=/bin/bash`, so agent commands run as before.
 
@@ -427,7 +427,7 @@ bun install --frozen-lockfile --filter hub && bun run --cwd apps/hub build
 
 `devbox hub` then serves `apps/hub/out` from this checkout. `--ui <dir>` serves another build, which a compiled `devbox` binary needs. Without a build, `/` answers 404 with this command and the JSON still works.
 
-To work on the page, run `bun run dev` at the root of this checkout and open `http://localhost:3790`. It starts two things: the hub from source on port 3780, restarted whenever the CLI's code changes, and Next, which serves the page on port 3790 and forwards everything under `/api/` to the hub at `DEVBOX_HUB_URL` (default `http://127.0.0.1:3780`). Sign in with the token that `bun apps/cli/src/cli.ts hub token` prints. When a hub already listens on port 3780, the page talks to that one. The whole repo is linted and formatted with [Ultracite](https://www.ultracite.dev) from one config at the root, and typechecked with [tsrs](https://github.com/oxc-project/tsrs). See [Develop](#develop).
+To work on the page, run `bun run dev` at the root of this checkout and open `http://localhost:3790`. It starts two things: the hub from source on port 3780, restarted whenever the CLI's code changes, and Next, which serves the page on port 3790 and forwards everything under `/api/` to the hub at `DEVBOX_HUB_URL` (default `http://127.0.0.1:3780`). Sign in with the token that `bun packages/cli/src/cli.ts hub token` prints. When a hub already listens on port 3780, the page talks to that one. The whole repo is linted and formatted with [Ultracite](https://www.ultracite.dev) from one config at the root, and typechecked with [tsrs](https://github.com/oxc-project/tsrs). See [Develop](#develop).
 
 The page's line icons come from [Hugeicons](https://hugeicons.com) (MIT) and its Linux mark from [Unicons](https://github.com/Iconscout/unicons) (Apache 2.0).
 
@@ -625,7 +625,7 @@ Workers Builds deploys it on every merge to `main`. Set the project up once in t
 
 - Project name `devbox`, the `name` in `wrangler.jsonc`. Root directory blank, which is the root of the repo. `bun.lock` makes the build use Bun.
 - Build command `bun run build`. Deploy command `npx wrangler deploy`.
-- Build watch paths: `apps/hub/*`, `apps/cli/src/*`, `apps/cli/package.json`, `wrangler.jsonc`, `package.json`, `bun.lock`.
+- Build watch paths: `apps/hub/*`, `packages/cli/src/*`, `packages/cli/package.json`, `wrangler.jsonc`, `package.json`, `bun.lock`.
 - Leave Cloudflare Access off. Spokes reach `/api/spoke` and `/api/enroll/take` without it.
 
 Then set the Worker's secrets, under **Settings** > **Variables and Secrets** or with `npx wrangler secret put`:
@@ -781,7 +781,7 @@ This repo is a [Turborepo](https://turborepo.dev) workspace on Bun, with one loc
 
 | Package | Where | What it is |
 | --- | --- | --- |
-| `devbox` | `apps/cli` | The command-line tool, on Bun and Effect. |
+| `devbox` | `packages/cli` | The command-line tool, on Bun and Effect. |
 | `hub` | `apps/hub` | The hub page, a Next.js app that exports static files. |
 
 ```sh
@@ -790,9 +790,9 @@ bun run dev          # the hub on port 3780 and its page on port 3790, both rest
 bun run check        # lint and format, for the whole repo
 bun run typecheck    # tsrs --noEmit
 bun run test         # the commands in-process against fixture databases, and the page's helpers
-bun run build        # apps/cli/dist/devbox and apps/hub/out
+bun run build        # packages/cli/dist/devbox and apps/hub/out
 ```
 
-`typecheck`, `test` and `build` run through `turbo`, which skips a package whose inputs have not changed. `check` runs Ultracite once for the repo, and `bun run fix` formats and fixes what a tool can. Add `--filter devbox` or `--filter hub` after `--` to run one package: `bun run test -- --filter devbox`. `turbo` hides `CLAUDE_CONFIG_DIR` from the tests, which must not see it. To run them without `turbo`, use `env -u CLAUDE_CONFIG_DIR bun test` in `apps/cli`.
+`typecheck`, `test` and `build` run through `turbo`, which skips a package whose inputs have not changed. `check` runs Ultracite once for the repo, and `bun run fix` formats and fixes what a tool can. Add `--filter devbox` or `--filter hub` after `--` to run one package: `bun run test -- --filter devbox`. `turbo` hides `CLAUDE_CONFIG_DIR` from the tests, which must not see it. To run them without `turbo`, use `env -u CLAUDE_CONFIG_DIR bun test` in `packages/cli`.
 
 `install.sh` installs only what the CLI needs (`bun install --production --filter devbox`), so a machine does not download the page's dependencies unless `devbox up --hub` builds the page.

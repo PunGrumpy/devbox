@@ -17,7 +17,7 @@ const machineWithTempCheckout = (
   mkdirSync(path.join(checkout, "apps", "hub", "out"), { recursive: true });
   m.host = {
     ...m.host,
-    self: ["/opt/bun", path.join(checkout, "apps", "cli", "src", "cli.ts")],
+    self: ["/opt/bun", path.join(checkout, "packages", "cli", "src", "cli.ts")],
   };
   m.respond = (argv) => {
     if (argv[0] === "git" && argv[3] === "rev-parse") {
@@ -58,7 +58,7 @@ describe("devbox up --hub", () => {
     expect(first.code).toBe(0);
     const unit = readFileSync(unitPath(m), "utf-8");
     expect(unit).toContain(
-      `ExecStart=/opt/bun ${checkout}/apps/cli/src/cli.ts hub --host 127.0.0.1 --port 3780 --t3-port 3773\n`
+      `ExecStart=/opt/bun ${checkout}/packages/cli/src/cli.ts hub --host 127.0.0.1 --port 3780 --t3-port 3773\n`
     );
     expect(unit).toContain(
       `EnvironmentFile=-${m.home}/.config/devbox/hub/env\n`

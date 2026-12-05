@@ -171,7 +171,7 @@ export const BackupFact = Data.taggedEnum<BackupFact>();
 
 export interface Facts {
   /**
-   * The git tree of `apps/cli` in the checkout this devbox runs from, or none where git cannot say.
+   * The git tree of `packages/cli` in the checkout this devbox runs from, or none where git cannot say.
    * The hub's unit and the spoke's carry it, so new code changes the unit and the unit restarts.
    * `devbox serve`'s unit carries none, because restarting it ends T3 Code and every agent session in it.
    */

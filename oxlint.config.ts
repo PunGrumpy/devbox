@@ -123,11 +123,11 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/cli/**/*.ts"],
+      files: ["packages/cli/**/*.ts"],
       rules: effectStyle,
     },
     {
-      files: ["apps/cli/test/**/*.ts"],
+      files: ["packages/cli/test/**/*.ts"],
       rules: fixtures,
     },
   ],

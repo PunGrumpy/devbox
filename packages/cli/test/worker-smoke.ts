@@ -23,7 +23,7 @@ import { dashedHubKey } from "./support/keys.ts";
 import { textOf } from "./support/run.ts";
 
 const ROOT = path.resolve(import.meta.dir, "../../..");
-const CLI = path.join(ROOT, "apps/cli/src/cli.ts");
+const CLI = path.join(ROOT, "packages/cli/src/cli.ts");
 const NO_T3 = "/bin/false";
 const TOKEN = "made-up-hub-token";
 const PORT = await Effect.runPromise(freePort);

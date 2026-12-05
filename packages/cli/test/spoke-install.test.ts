@@ -4,8 +4,8 @@ import path from "node:path";
 
 import { Effect, Option, Result, Schema } from "effect";
 
-import { targetProblems } from "../../hub/lib/recipe.ts";
-import type { Field } from "../../hub/lib/recipe.ts";
+import { targetProblems } from "../../../apps/hub/lib/recipe.ts";
+import type { Field } from "../../../apps/hub/lib/recipe.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { targetOf } from "../src/spoke/fields.ts";
 import { installOf, scriptOf, sshArgv } from "../src/spoke/install.ts";
