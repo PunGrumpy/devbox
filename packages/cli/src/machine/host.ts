@@ -22,8 +22,8 @@ import path from "node:path";
 
 import { Context, Effect, Layer, Option } from "effect";
 
-import { cpuOfStat, networkOfDev, vitalsOf } from "../spoke/vitals.ts";
-import type { Counters, Vitals } from "../spoke/vitals.ts";
+import { cpuOfStat, measure, networkOfDev } from "../spoke/vitals.ts";
+import type { Counters, Measured, Vitals } from "../spoke/vitals.ts";
 
 export interface Ran {
   readonly code: number;
@@ -80,28 +80,6 @@ export const checkoutOf = (self: readonly string[]) => {
   return script === undefined || rest.length > 0
     ? Option.none<string>()
     : Option.some(path.resolve(path.dirname(script), "../../.."));
-};
-
-const MOVED_FROM = path.join("apps", "cli", "src", "cli.ts");
-const MOVED_TO = path.join("packages", "cli", "src", "cli.ts");
-
-/**
- * The command that starts this devbox again: the runtime and the script it was given, or the
- * binary alone when devbox is compiled. A machine set up before the CLI moved starts it through
- * `apps/cli/src/cli.ts`, which only passes on to `packages/cli/src/cli.ts`. This names the new
- * path, so the units the next `devbox up` writes stop going through the old one.
- */
-export const selfOf = (exec: string, main: string) => {
-  if (!main.endsWith(".ts")) {
-    return [exec];
-  }
-
-  return [
-    exec,
-    main.endsWith(`${path.sep}${MOVED_FROM}`)
-      ? `${main.slice(0, -MOVED_FROM.length)}${MOVED_TO}`
-      : main,
-  ];
 };
 
 /**
@@ -213,7 +191,9 @@ export class Host extends Context.Service<
     pid: process.pid,
     etc: "/etc",
     path: process.env.PATH ?? "",
-    self: selfOf(process.execPath, Bun.main),
+    self: Bun.main.endsWith(".ts")
+      ? [process.execPath, Bun.main]
+      : [process.execPath],
     systemd: existsSync("/run/systemd/system"),
     runtimeDir: Effect.sync(() =>
       runtimeDirOf(
@@ -388,7 +368,7 @@ const countersHere = () => {
 };
 
 const vitalsReader = () => {
-  let counted: Counters | null = null;
+  let last: Measured | null = null;
 
   return (dir: string) =>
     Effect.sync(() => {
@@ -400,11 +380,7 @@ const vitalsReader = () => {
         }
       })();
 
-      const counters = countersHere();
-      const previous = counted;
-      counted = counters;
-
-      return vitalsOf(
+      const measured = measure(
         {
           load1: loadavg()[0] ?? 0,
           cores: availableParallelism(),
@@ -414,10 +390,14 @@ const vitalsReader = () => {
             free: disk.bfree,
             blockSize: disk.bsize,
           },
-          counters,
+          counters: countersHere(),
         },
-        previous
+        last
       );
+
+      ({ last } = measured);
+
+      return measured.vitals;
     });
 };
 

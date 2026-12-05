@@ -8,7 +8,7 @@ import { forget, served, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { restore, serialize } from "../src/hub/saved.ts";
 import type { Snapshot } from "../src/hub/snapshot.ts";
-import { nextUnits } from "../src/hub/units.ts";
+import { loopingOf, nextUnits, UNITS_READ } from "../src/hub/units.ts";
 import type { Units } from "../src/hub/units.ts";
 import { sentence } from "../src/hub/watch.ts";
 import { memoryKv } from "./support/kv.ts";
@@ -226,6 +226,61 @@ const looped = () => {
 
   return kv;
 };
+
+describe("a unit after a gap, a failure or an odd report", () => {
+  test("restarts counted while a machine was away are noted, not said", () => {
+    const polls = [t3(0), { "edge-7": null }, {}, t3(9), ...times(3, t3(9))];
+
+    expect(said(polls).out).toEqual([]);
+    expect(said([...polls, ...counting(10, 11, 12)]).out).toEqual([
+      [9, LOOPING],
+    ]);
+  });
+
+  test("a unit that has failed is not said to have stopped restarting", () => {
+    const looping = said(counting(0, 1, 2, 3));
+    const failed = snapshotOf(4, t3(3));
+
+    const quiet = {
+      ...failed,
+      machines: failed.machines.map((machine) => ({
+        ...machine,
+        units: [{ unit: "t3code.service", restarts: 3, active: "failed" }],
+      })),
+    };
+
+    let { units } = looping;
+    const notices: string[] = [];
+
+    for (let sample = 0; sample < 20; sample += 1) {
+      const next = nextUnits(units, quiet);
+      ({ units } = next);
+      notices.push(...next.notices.map(sentence));
+    }
+
+    expect(notices).toEqual([]);
+    expect(loopingOf(units)).toEqual({ "edge-7": ["t3code.service"] });
+    expect(said(times(15, t3(3)), units).out.map(([, text]) => text)).toEqual([
+      STOPPED,
+    ]);
+  });
+
+  test("a counter that is not a whole number from 0 up is not read", () => {
+    const odd = [-5, 2.5, 3.7, 9.2].map((restarts) => t3(restarts));
+
+    expect(said([t3(0), ...odd]).out).toEqual([]);
+  });
+
+  test("a report that names hundreds of units is read only so far", () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 500 }, (_, index) => [`unit-${index}.service`, 0])
+    );
+
+    const { units } = said([{ "edge-7": many }]);
+
+    expect(Object.keys(units?.["edge-7"] ?? {})).toHaveLength(UNITS_READ);
+  });
+});
 
 describe("the units the page reads as restarting", () => {
   test("are those the hub said keep restarting, by machine", () => {

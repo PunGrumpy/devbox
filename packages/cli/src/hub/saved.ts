@@ -24,6 +24,7 @@ const Counted = Schema.Struct({
   seen: Schema.Number,
   recent: Schema.Array(Schema.Number),
   looping: Schema.Boolean,
+  away: Schema.optional(Schema.Boolean),
 });
 
 const Series = Schema.Array(Schema.NullOr(Schema.Number));
