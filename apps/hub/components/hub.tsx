@@ -64,6 +64,7 @@ import {
 import type { HubStatus } from "@/lib/store";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Sort } from "@/lib/table";
+import { machineUsage } from "@/lib/usage";
 
 const getShortcut = () =>
   /Macintosh|Mac OS X/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
@@ -376,6 +377,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           now={now}
           tab={route.tab}
           uptime={uptime(snapshot.history.states[viewing.name] ?? "")}
+          usage={machineUsage(snapshot, viewing.name)}
         />
       );
     }

@@ -16,6 +16,7 @@ import type {
   Vitals,
   vitalsMeters,
 } from "@/lib/machines";
+import type { UsageBucket, usageSummary } from "@/lib/usage";
 
 /** What a popover says about one bar of a chart or one reading: a heading and the lines under it. */
 export interface Readout {
@@ -219,4 +220,46 @@ export const vitalReadout = (
       levelRule(key),
     ],
   } satisfies Readout;
+};
+
+const percent = (value: number) => `${Math.round(value)}%`;
+
+/** For each bar of a usage chart, the half hour it covers and the mean and peak in it. */
+export const usageReadouts = (
+  snapshot: Sampled,
+  buckets: readonly (UsageBucket | null)[]
+) =>
+  headsOf(snapshot).map((head, bar) => {
+    const bucket = buckets[bar] ?? null;
+
+    return {
+      head,
+      lines:
+        bucket === null
+          ? NO_SAMPLE
+          : [
+              `Average ${percent(bucket.average)}`,
+              `Peak ${percent(bucket.peak)}`,
+            ],
+    } satisfies Readout;
+  });
+
+/**
+ * The label beside a usage chart's guide: the day's peak and when it fell while nothing is
+ * hovered, else the hovered half hour's mean and peak.
+ */
+export const usageMark = (
+  summary: NonNullable<ReturnType<typeof usageSummary>>,
+  buckets: readonly (UsageBucket | null)[],
+  shown: number | null
+) => {
+  if (shown === null) {
+    return `Peak ${percent(summary.peak)}, ${clockTime(summary.peakAt)}`;
+  }
+
+  const bucket = buckets[shown] ?? null;
+
+  return bucket === null
+    ? NO_SAMPLE[0]
+    : `Average ${percent(bucket.average)}, peak ${percent(bucket.peak)}`;
 };

@@ -1,3 +1,5 @@
+import { USAGES } from "@/lib/usage";
+
 export const VIEWS = [
   { key: "table", label: "Table" },
   { key: "cards", label: "Cards" },
@@ -5,43 +7,45 @@ export const VIEWS = [
 
 export type View = (typeof VIEWS)[number]["key"];
 
-const KEY = "devbox.view";
-const FIRST: View = "table";
-
-const isView = (value: string | null): value is View =>
-  VIEWS.some(({ key }) => key === value);
-
-export const createViewPreference = (
-  storage: () => Pick<Storage, "getItem" | "setItem">
+/**
+ * One choice among `options` that this browser remembers under `key`, as a store React can follow.
+ * The first option holds until the person picks another, and a browser that keeps nothing still
+ * keeps the choice for as long as the page is open.
+ */
+export const createPreference = <Key extends string>(
+  storage: () => Pick<Storage, "getItem" | "setItem">,
+  key: string,
+  options: readonly [{ readonly key: Key }, ...{ readonly key: Key }[]]
 ) => {
   const listeners = new Set<() => void>();
-  let unsaved: View | null = null;
+  const [{ key: first }] = options;
+  let unsaved: Key | null = null;
 
   const saved = () => {
     try {
-      const value = storage().getItem(KEY);
+      const value = storage().getItem(key);
 
-      return isView(value) ? value : null;
+      return options.find((option) => option.key === value)?.key ?? null;
     } catch {
       return null;
     }
   };
 
   return {
-    choose: (view: View) => {
+    choose: (chosen: Key) => {
       try {
-        storage().setItem(KEY, view);
+        storage().setItem(key, chosen);
         unsaved = null;
       } catch {
-        unsaved = view;
+        unsaved = chosen;
       }
 
       for (const listener of listeners) {
         listener();
       }
     },
-    getServerView: () => FIRST,
-    getView: () => unsaved ?? saved() ?? FIRST,
+    get: () => unsaved ?? saved() ?? first,
+    getServer: () => first,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
 
@@ -52,7 +56,18 @@ export const createViewPreference = (
   };
 };
 
+export const createViewPreference = (
+  storage: () => Pick<Storage, "getItem" | "setItem">
+) => createPreference(storage, "devbox.view", VIEWS);
+
 export const viewPreference = createViewPreference(() => localStorage);
+
+/** Which reading the Usage chart on a machine's page shows. */
+export const usagePreference = createPreference(
+  () => localStorage,
+  "devbox.usage",
+  USAGES
+);
 
 const WIDE = "(min-width: 46rem)";
 

@@ -40,6 +40,7 @@ const SNAPSHOT: HubSnapshot = {
     startedAt: "2026-12-05T12:00:00.000Z",
     states: {},
     latency: {},
+    vitals: {},
   },
   latest: { t3: null },
   key: "made-up-public-key",

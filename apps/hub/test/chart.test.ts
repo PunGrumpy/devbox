@@ -11,7 +11,7 @@ describe("linePath", () => {
   });
 
   test("an empty value breaks the line in two", () => {
-    expect(linePath([0, null, 10, 10], scale)).toBe("M0 100M200 0L300 0");
+    expect(linePath([0, null, 10, 10], scale)).toBe("M0 100L0 100M200 0L300 0");
   });
 
   test("draws nothing when no value is known", () => {

@@ -1,11 +1,27 @@
-import type { MachineState, Snapshot } from "./snapshot.ts";
+import type { MachineState, Snapshot, Vitals } from "./snapshot.ts";
+
+/** One value per sample, newest last, null where there was none. */
+export type Series = readonly (number | null)[];
+
+/**
+ * A machine's load, memory and disk as whole percents. Load is the one-minute load average per
+ * core, so it passes 100 when the machine has more work than cores. Memory and disk are used over
+ * total.
+ */
+export interface UsageSeries {
+  readonly load: Series;
+  readonly memory: Series;
+  readonly disk: Series;
+}
 
 export interface History {
   readonly sampleSeconds: number;
   readonly startedAt: string;
   readonly states: Readonly<Record<string, string>>;
   /** T3 Code's answer time in whole milliseconds per sample, null where it did not answer. */
-  readonly latency: Readonly<Record<string, readonly (number | null)[]>>;
+  readonly latency: Readonly<Record<string, Series>>;
+  /** Usage per sample, null where the machine reported no vitals. */
+  readonly vitals: Readonly<Record<string, UsageSeries>>;
 }
 
 export const SAMPLE_SECONDS = 60;
@@ -21,10 +37,44 @@ const CODE: Record<MachineState, string> = {
 
 const UNKNOWN = " ";
 
+const PERCENT = 100;
+
+const shareOf = ({ used, total }: Vitals["memory"]) =>
+  total > 0 ? Math.round((used / total) * PERCENT) : null;
+
+const NO_USAGE = { load: null, memory: null, disk: null };
+
+const sampleOf = ({ state, t3, vitals }: Snapshot["machines"][number]) => ({
+  state: CODE[state],
+  latency:
+    t3 === null || t3.latencyMs === null ? null : Math.round(t3.latencyMs),
+  usage:
+    vitals === null
+      ? NO_USAGE
+      : {
+          load: Math.round(vitals.load * PERCENT),
+          memory: shareOf(vitals.memory),
+          disk: shareOf(vitals.disk),
+        },
+});
+
+const MISSING = { state: UNKNOWN, latency: null, usage: NO_USAGE };
+
+const UNSEEN: UsageSeries = { load: [], memory: [], disk: [] };
+
+const aligned = (prior: Series, width: number, value: number | null) => {
+  const padded = [
+    ...Array.from({ length: Math.max(0, width - prior.length) }, () => null),
+    ...prior,
+  ];
+
+  return [...padded.slice(padded.length - width), value].slice(-HISTORY_LIMIT);
+};
+
 /**
  * One character per sample, newest last. A machine seen late is padded on the left, a machine
- * missing from a sample gets a blank, and one blank for the whole window is dropped. Latency
- * follows the same alignment, with null where T3 Code did not answer.
+ * missing from a sample gets a blank, and one blank for the whole window is dropped. Latency and
+ * usage follow the same alignment, with null where there was no reading.
  */
 export const nextHistory = (
   previous: History | undefined,
@@ -32,37 +82,30 @@ export const nextHistory = (
 ) => {
   const before = previous?.states ?? {};
   const beforeLatency = previous?.latency ?? {};
+  const beforeVitals = previous?.vitals ?? {};
 
   const width = Math.max(
     0,
     ...Object.values(before).map((states) => states.length)
   );
 
-  const now = new Map<
-    string,
-    { readonly state: string; readonly latency: number | null }
-  >();
+  const now = new Map<string, ReturnType<typeof sampleOf>>();
 
   for (const m of snapshot.machines) {
     if (!now.has(m.name)) {
-      now.set(m.name, {
-        state: CODE[m.state],
-        latency:
-          m.t3 === null || m.t3.latencyMs === null
-            ? null
-            : Math.round(m.t3.latencyMs),
-      });
+      now.set(m.name, sampleOf(m));
     }
   }
 
   const states: Record<string, string> = {};
-  const latency: Record<string, readonly (number | null)[]> = {};
+  const latency: Record<string, Series> = {};
+  const vitals: Record<string, UsageSeries> = {};
 
   for (const name of new Set([...Object.keys(before), ...now.keys()])) {
-    const sample = now.get(name);
+    const sample = now.get(name) ?? MISSING;
 
     const next =
-      `${(before[name] ?? "").padStart(width, UNKNOWN)}${sample?.state ?? UNKNOWN}`.slice(
+      `${(before[name] ?? "").padStart(width, UNKNOWN)}${sample.state}`.slice(
         -HISTORY_LIMIT
       );
 
@@ -70,16 +113,14 @@ export const nextHistory = (
       continue;
     }
 
-    const prior = beforeLatency[name] ?? [];
-
-    const padded = [
-      ...Array.from({ length: Math.max(0, width - prior.length) }, () => null),
-      ...prior,
-    ];
-
-    const aligned = padded.slice(padded.length - width);
+    const prior = beforeVitals[name] ?? UNSEEN;
     states[name] = next;
-    latency[name] = [...aligned, sample?.latency ?? null].slice(-HISTORY_LIMIT);
+    latency[name] = aligned(beforeLatency[name] ?? [], width, sample.latency);
+    vitals[name] = {
+      load: aligned(prior.load, width, sample.usage.load),
+      memory: aligned(prior.memory, width, sample.usage.memory),
+      disk: aligned(prior.disk, width, sample.usage.disk),
+    };
   }
 
   return {
@@ -87,5 +128,6 @@ export const nextHistory = (
     startedAt: previous?.startedAt ?? snapshot.generatedAt,
     states,
     latency,
+    vitals,
   } satisfies History;
 };

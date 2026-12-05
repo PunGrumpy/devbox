@@ -38,6 +38,7 @@ const snapshot = (machines: readonly Machine[]) =>
     generatedAt: "2026-12-02T10:00:00Z",
     history: {
       latency: {},
+      vitals: {},
       sampleSeconds: 60,
       startedAt: "2026-12-01T10:00:00Z",
       states: {},

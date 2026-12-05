@@ -427,6 +427,7 @@ describe("the machines the page reads", () => {
         startedAt: "2026-11-30T12:00:30.000Z",
         states: {},
         latency: {},
+        vitals: {},
       },
       latest: { t3: null },
       key: null,

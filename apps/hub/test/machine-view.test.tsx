@@ -12,6 +12,7 @@ import type { Spec } from "@/lib/recipe";
 import type { MachineTab } from "@/lib/route";
 import { setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
+import { machineUsage } from "@/lib/usage";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const LATEST = "0.9.4";
@@ -71,6 +72,7 @@ const snapshot = (m: Machine, states = "") =>
     generatedAt: "2026-12-02T10:00:00Z",
     history: {
       latency: {},
+      vitals: {},
       sampleSeconds: 60,
       startedAt: "2026-12-01T10:00:00Z",
       states: states === "" ? {} : { [m.name]: states },
@@ -109,6 +111,7 @@ const view = (
       now={NOW}
       tab={tab}
       uptime={null}
+      usage={machineUsage(shot, m.name)}
     />
   );
 };

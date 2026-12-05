@@ -16,6 +16,7 @@ import { latencyReadouts, readoutText, stateReadouts } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
+import { machineUsage } from "@/lib/usage";
 
 const GB = 1024 ** 3;
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -58,11 +59,14 @@ const STATES: Snapshot["history"]["states"] = {
   "edge-9": "2".repeat(DAY),
 };
 
+const flat = (value: number) => Array.from({ length: DAY }, () => value);
+
 const history = {
   latency: LATENCY,
   sampleSeconds: 60,
   startedAt: "2026-12-01T10:00:00Z",
   states: STATES,
+  vitals: { "edge-7": { disk: flat(97), load: flat(30), memory: flat(83) } },
 } satisfies Snapshot["history"];
 
 const snapshot = {
@@ -245,6 +249,7 @@ const page = () => {
       now={NOW}
       tab="overview"
       uptime={100}
+      usage={machineUsage(snapshot, first.name)}
     />
   );
 };
@@ -268,6 +273,11 @@ describe("a machine's page", () => {
       [
         "Latency to T3 Code on edge-7, p50, p95 and p99, over the last 24 hours",
         newest(latencyReadouts(snapshot, ["edge-7"])),
+        "47",
+      ],
+      [
+        "Load on edge-7 over the last 24 hours",
+        `${newest(stateReadouts(snapshot, "edge-7")).split(",")[0]}, Average 30%, Peak 30%`,
         "47",
       ],
     ]);

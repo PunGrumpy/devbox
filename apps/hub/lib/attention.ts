@@ -7,6 +7,7 @@ import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { canApply, setupStart } from "@/lib/setup";
+import { diskForecast } from "@/lib/usage";
 import { compareVersions, needsUpdate } from "@/lib/version";
 
 export type Severity = "urgent" | "warning" | "info";
@@ -35,6 +36,12 @@ type Fact =
       readonly usage: "disk" | "memory";
     }
   | { readonly kind: "load"; readonly percent: string }
+  | {
+      readonly kind: "filling";
+      readonly days: number;
+      readonly now: number;
+      readonly perDay: number;
+    }
   | {
       readonly kind: "missing";
       readonly count: number;
@@ -69,7 +76,7 @@ const SEVERITY = {
   run: "urgent",
   untrusted: "info",
   update: "info",
-} satisfies Record<Exclude<ItemKind, "load" | "usage">, Severity>;
+} satisfies Record<Exclude<ItemKind, "filling" | "load" | "usage">, Severity>;
 
 /**
  * How much a reading needs the person, by its level: a high reading needs them now, as the table
@@ -187,6 +194,29 @@ const vitals = (machine: Machine) => {
   );
 };
 
+const URGENT_DAYS = 3;
+
+const filling = (machine: Machine, history: Snapshot["history"]) => {
+  const forecast = diskForecast(
+    history.vitals[machine.name]?.disk ?? [],
+    history.sampleSeconds
+  );
+
+  if (forecast === null) {
+    return [];
+  }
+
+  return [
+    {
+      at: null,
+      kind: "filling",
+      machine: machine.name,
+      severity: forecast.days <= URGENT_DAYS ? "urgent" : "warning",
+      ...forecast,
+    } satisfies Item,
+  ];
+};
+
 const missing = (machine: Machine) => {
   const drift = driftOf(machine);
 
@@ -236,7 +266,11 @@ const update = (machine: Machine, latest: string | null) => {
   ];
 };
 
-const itemsOf = (machine: Machine, latest: string | null, now: number) => {
+const itemsOf = (
+  machine: Machine,
+  { history, latest: { t3: latest } }: Snapshot,
+  now: number
+) => {
   if (machine.state === "offline") {
     const seen = machine.tailscale?.lastSeen ?? null;
 
@@ -249,10 +283,24 @@ const itemsOf = (machine: Machine, latest: string | null, now: number) => {
     ];
   }
 
+  const measured = vitals(machine);
+  const isDisk = (item: Item) => item.kind === "usage" && item.usage === "disk";
+
+  const forecast = measured.some(
+    (item) => isDisk(item) && item.severity === "urgent"
+  )
+    ? []
+    : filling(machine, history);
+
+  const readings = measured.filter(
+    (item) => forecast.length === 0 || !isDisk(item)
+  );
+
   return [
     ...failedRun(machine, latest, now),
     ...agents(machine),
-    ...vitals(machine),
+    ...readings,
+    ...forecast,
     ...missing(machine),
     ...update(machine, latest),
     ...(machine.spoke === "untrusted"
@@ -295,7 +343,7 @@ const order = (a: Item, b: Item) =>
  */
 export const attention = (snapshot: Snapshot, now: number) =>
   snapshot.machines
-    .flatMap<Item>((machine) => itemsOf(machine, snapshot.latest.t3, now))
+    .flatMap<Item>((machine) => itemsOf(machine, snapshot, now))
     .toSorted(order);
 
 /**
@@ -449,6 +497,17 @@ export const saidOf = (item: Item) => {
           item.severity === "urgent"
             ? `Load is ${item.percent}, more than its cores keep up with.`
             : `Load is ${item.percent}, close to all of its cores.`,
+      } satisfies Said;
+    }
+
+    case "filling": {
+      const { days } = item;
+      const points = Math.round(item.perDay);
+
+      return {
+        action: view,
+        detail: `Now ${item.now}%, rising about ${points} ${points === 1 ? "point" : "points"} a day.`,
+        sentence: `Disk will be full in about ${days} ${days === 1 ? "day" : "days"}.`,
       } satisfies Said;
     }
 

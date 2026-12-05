@@ -3,15 +3,19 @@ import { z } from "zod";
 import type { Machine } from "@/lib/machines";
 
 const loginSchema = z.object({ token: z.string() });
+const enrollSchema = z.object({ name: z.string().min(1) });
 
 const PORT = Number(process.env.FAKE_HUB_PORT ?? "3780");
 const SLOW_MS = 700;
 const LINE_MS = 600;
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
-const HISTORY = 48;
+const HISTORY = 1440;
 
 const HTTP_ACCEPTED = 202;
+const HTTP_CREATED = 201;
+const JOIN_MS = 8 * SECOND;
+const CODE_MS = 10 * MINUTE;
 const HTTP_NOT_FOUND = 404;
 const HTTP_UNAUTHORIZED = 401;
 
@@ -175,13 +179,125 @@ const machines = new Map<string, Machine>([
   ],
 ]);
 
-const lineOf = (name: string) => {
-  const state = machines.get(name)?.state;
-  const now = state === "offline" ? "0" : "2";
+const PARK_MILLER = 2_147_483_647;
 
-  return name === "lab-3"
-    ? `${"2".repeat(HISTORY - 6)}${"0".repeat(6)}`
-    : now.repeat(HISTORY);
+const seeded = (seed: number) => {
+  let state = seed;
+
+  return () => {
+    state = (state * 48_271) % PARK_MILLER;
+
+    return state / PARK_MILLER;
+  };
+};
+
+const BUILD_DOWN = [HISTORY - 560, HISTORY - 500] as const;
+const LAB_LEFT = HISTORY - 180;
+
+const offlineAt = (name: string, index: number) => {
+  const outage = index >= BUILD_DOWN[0] && index < BUILD_DOWN[1];
+
+  return (
+    (name === "build-2" && outage) || (name === "lab-3" && index >= LAB_LEFT)
+  );
+};
+
+const seriesOf = (
+  name: string,
+  seed: number,
+  curve: (day: number, noise: number) => number
+) => {
+  const noise = seeded(seed);
+
+  return Array.from({ length: HISTORY }, (_, index) => {
+    const value = Math.round(curve(index / (HISTORY - 1), noise() - 0.5));
+
+    return offlineAt(name, index) ? null : Math.max(0, value);
+  });
+};
+
+const wave = (day: number, peakAt: number) =>
+  Math.cos((day - peakAt) * 2 * Math.PI);
+
+const HISTORIES = new Map(
+  Object.entries({
+    "build-2": {
+      latency: seriesOf(
+        "build-2",
+        11,
+        (day, n) => 112 + wave(day, 0.6) * 14 + n * 30
+      ),
+      vitals: {
+        disk: seriesOf("build-2", 12, (day, n) => 82 + day * 4 + n * 0.6),
+        load: seriesOf(
+          "build-2",
+          13,
+          (day, n) => 55 + wave(day, 0.7) * 20 + n * 18
+        ),
+        memory: seriesOf(
+          "build-2",
+          14,
+          (day, n) => 35 + day ** 1.6 * 49 + n * 3
+        ),
+      },
+    },
+    "edge-7": {
+      latency: seriesOf(
+        "edge-7",
+        21,
+        (day, n) => 42 + wave(day, 0.4) * 6 + n * 10
+      ),
+      vitals: {
+        disk: seriesOf("edge-7", 22, (day, n) => 41 + day + n * 0.4),
+        load: seriesOf(
+          "edge-7",
+          23,
+          (day, n) =>
+            22 +
+            wave(day, 0.55) * 8 +
+            n * 12 +
+            (Math.abs(day - 0.81) < 0.012 ? 52 : 0)
+        ),
+        memory: seriesOf(
+          "edge-7",
+          24,
+          (day, n) => 54 + wave(day, 0.5) * 4 + n * 4
+        ),
+      },
+    },
+    "lab-3": {
+      latency: seriesOf("lab-3", 31, (_day, n) => 64 + n * 14),
+      vitals: {
+        disk: seriesOf("lab-3", 32, () => 71),
+        load: seriesOf(
+          "lab-3",
+          33,
+          (day, n) => 18 + wave(day, 0.3) * 10 + n * 10
+        ),
+        memory: seriesOf("lab-3", 34, (_day, n) => 47 + n * 6),
+      },
+    },
+    "win-1": {
+      latency: Array.from({ length: HISTORY }, () => null),
+      vitals: {
+        disk: seriesOf("win-1", 42, () => 24),
+        load: seriesOf(
+          "win-1",
+          43,
+          (day, n) => 38 + wave(day, 0.65) * 12 + n * 14
+        ),
+        memory: seriesOf("win-1", 44, (_day, n) => 28 + n * 4),
+      },
+    },
+  })
+);
+
+const lineOf = (name: string) => {
+  const up = machines.get(name)?.state === "online" ? "1" : "2";
+
+  return Array.from({ length: HISTORY }, (_, index) =>
+    offlineAt(name, index) ? "0" : up
+  ).join("");
 };
 
 const runsOf = (name: string, now: number) =>
@@ -217,17 +333,26 @@ const snapshot = () => {
     enroll: true,
     generatedAt: iso(now),
     history: {
-      latency: {
-        "build-2": Array.from({ length: HISTORY }, (_, i) => 100 + (i % 7) * 6),
-        "edge-7": Array.from({ length: HISTORY }, (_, i) => 38 + (i % 5) * 2),
-      },
+      latency: Object.fromEntries(
+        [...machines.keys()].map((name) => [
+          name,
+          HISTORIES.get(name)?.latency ?? [],
+        ])
+      ),
       sampleSeconds: 60,
       startedAt: iso(now - HISTORY * MINUTE),
       states: Object.fromEntries(
         [...machines.keys()].map((name) => [name, lineOf(name)])
       ),
+      vitals: Object.fromEntries(
+        [...machines.keys()].flatMap((name) => {
+          const usage = HISTORIES.get(name)?.vitals;
+
+          return usage === undefined ? [] : [[name, usage]];
+        })
+      ),
     },
-    key: null,
+    key: "fake-hub-key",
     latest: { t3: "0.0.30" },
     machines: list,
     tailscale: true,
@@ -348,6 +473,32 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   );
 };
 
+const enroll = async (request: Request) => {
+  await later();
+
+  const body = enrollSchema.safeParse(await request.json().catch(() => null));
+  const template = machines.get("edge-7");
+
+  if (!body.success || template === undefined) {
+    return Response.json({ error: "No name" }, { status: HTTP_NOT_FOUND });
+  }
+
+  const { name } = body.data;
+
+  setTimeout(() => {
+    machines.set(name, { ...template, here: false, name, rex: null });
+  }, JOIN_MS);
+
+  return Response.json(
+    {
+      code: "fake-join-code-0123456789",
+      expiresAt: iso(Date.now() + CODE_MS),
+      name,
+    },
+    { status: HTTP_CREATED }
+  );
+};
+
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
@@ -377,6 +528,10 @@ const route = async (request: Request) => {
 
   if (!signedIn) {
     return Response.json({}, { status: HTTP_UNAUTHORIZED });
+  }
+
+  if (head === "enroll" && request.method === "POST") {
+    return await enroll(request);
   }
 
   if (head === "machines") {
