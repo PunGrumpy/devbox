@@ -14,6 +14,7 @@ import type {
   HubSnapshot,
   Reply,
 } from "../src/hub/hub.ts";
+import { emptyMonth } from "../src/hub/month.ts";
 import type { Machine } from "../src/hub/snapshot.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
@@ -83,7 +84,7 @@ const request = (
   }) satisfies HubRequest;
 
 const answer = (r: HubRequest, now = NOW, token = TOKEN) =>
-  route(r, { snapshot: SNAPSHOT, token, now }, page);
+  route(r, { token, now, snapshot: SNAPSHOT, month: emptyMonth(now) }, page);
 
 const reply = (r: HubRequest, now = NOW, token = TOKEN) => {
   const routed = answer(r, now, token);
