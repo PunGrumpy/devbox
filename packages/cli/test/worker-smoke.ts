@@ -107,6 +107,18 @@ const Snapshot = Schema.Struct({
   }),
 });
 
+const Month = Schema.Struct({
+  hourAt: Schema.String,
+  vitals: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      load: Schema.Struct({
+        average: Schema.Array(Schema.NullOr(Schema.Number)),
+      }),
+    })
+  ),
+});
+
 const check = (ok: boolean, step: string, detail = "") => {
   if (!ok) {
     throw new Error(`${step} ${detail}`);
@@ -267,6 +279,19 @@ const drive = async () => {
 
   const states = await untilSampled(cookie, 40);
   check(states === "1", "the alarm samples edge-7 at the next minute", states);
+
+  const month = readJson(
+    Month,
+    await textOf(fetch(`${BASE}/api/month`, { headers: { cookie } }))
+  );
+
+  const anonymousMonth = await fetch(`${BASE}/api/month`);
+
+  check(
+    month.vitals["edge-7"]?.load.average.length === 1 &&
+      anonymousMonth.status === 401,
+    "GET /api/month holds edge-7's hour so far, and needs a login"
+  );
   second.close();
 };
 
