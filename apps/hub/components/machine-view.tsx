@@ -54,7 +54,7 @@ import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
-import { NO_USAGE, USAGES } from "@/lib/usage";
+import { USAGES } from "@/lib/usage";
 import type { MachineUsage } from "@/lib/usage";
 import { needsUpdate } from "@/lib/version";
 
@@ -670,7 +670,8 @@ export const MachineView = ({
         </div>
         <UsagePanel
           name={machine.name}
-          note={sampled(bars) ? NO_USAGE : NO_HISTORY}
+          now={now}
+          sampled={sampled(bars)}
           usage={usage}
         />
         <h2 className="text-heading pt-4">Apps</h2>

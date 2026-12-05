@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect";
 
 import type { History } from "./history.ts";
+import type { Month } from "./month.ts";
 import type { Programs } from "./programs.ts";
 import type { Units } from "./units.ts";
 import type { Usage } from "./usage.ts";
@@ -26,6 +27,8 @@ const Counted = Schema.Struct({
 });
 
 const Series = Schema.Array(Schema.NullOr(Schema.Number));
+
+const Hours = Schema.Struct({ average: Series, peak: Series });
 
 const Saved = Schema.fromJsonString(
   Schema.Struct({
@@ -70,6 +73,21 @@ const Saved = Schema.fromJsonString(
     units: Schema.optional(
       Schema.Record(Schema.String, Schema.Record(Schema.String, Counted))
     ),
+    month: Schema.optional(
+      Schema.Struct({
+        hourAt: Schema.String,
+        vitals: Schema.Record(
+          Schema.String,
+          Schema.Struct({
+            load: Hours,
+            cpu: Hours,
+            memory: Hours,
+            disk: Hours,
+            network: Hours,
+          })
+        ),
+      })
+    ),
   })
 );
 
@@ -79,6 +97,7 @@ export interface Resumed {
   readonly programs?: Programs;
   readonly usage?: Usage;
   readonly units?: Units;
+  readonly month?: Month;
 }
 
 export const serialize = (resumed: Resumed, savedAt: string) =>
@@ -97,9 +116,9 @@ const without = <V>(
       );
 
 /**
- * The saved text with nothing left of the machine `name`: its samples, its latency and usage,
- * what was announced about it, its programs and what was said of its usage and its units. None
- * when the text does not parse.
+ * The saved text with nothing left of the machine `name`: its samples, its latency and usage, its
+ * month, what was announced about it, its programs and what was said of its usage and its units.
+ * None when the text does not parse.
  */
 export const forgetIn = (text: string, name: string) =>
   Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) =>
@@ -119,7 +138,24 @@ export const forgetIn = (text: string, name: string) =>
       programs: without(saved.programs, name),
       usage: without(saved.usage, name),
       units: without(saved.units, name),
+      month:
+        saved.month === undefined
+          ? undefined
+          : {
+              hourAt: saved.month.hourAt,
+              vitals: without(saved.month.vitals, name) ?? {},
+            },
     })
+  );
+
+/**
+ * The month the saved text holds, however long ago it was saved: the next sample turns the hours
+ * the hub was away into rows of null and lets go of rows past 30 days. None when the text does not
+ * parse or was saved before the hub kept a month.
+ */
+export const monthIn = (text: string) =>
+  Option.flatMap(Schema.decodeUnknownOption(Saved)(text), ({ month }) =>
+    Option.fromUndefinedOr(month)
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;

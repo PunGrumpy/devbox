@@ -326,6 +326,101 @@ const HISTORIES = new Map(
   })
 );
 
+const HOUR = 60 * MINUTE;
+const DAY_HOURS = 24;
+const WEEK_DAYS = 7;
+
+const KEPT_HOURS = new Map([
+  ["build-2", 720],
+  ["edge-7", 720],
+  ["lab-3", 60],
+  ["win-1", 240],
+]);
+
+const knownOf = (values: readonly (number | null)[]) =>
+  values.filter((value) => value !== null);
+
+const hoursOf = (
+  day: readonly (number | null)[],
+  hours: number,
+  seed: number
+) => {
+  const noise = seeded(seed);
+  const all = knownOf(day);
+
+  const mean =
+    all.reduce((sum, value) => sum + value, 0) / Math.max(1, all.length);
+
+  const average: (number | null)[] = [];
+  const peak: (number | null)[] = [];
+
+  for (let ago = hours - 1; ago >= 0; ago -= 1) {
+    const slot = ago % DAY_HOURS;
+    const end = HISTORY - slot * 60;
+    const minutes = knownOf(day.slice(Math.max(0, end - 60), end));
+    const back = Math.floor(ago / DAY_HOURS);
+
+    const swing =
+      back === 0
+        ? 1
+        : 1 +
+          0.18 * Math.sin((back / WEEK_DAYS) * 2 * Math.PI) +
+          (noise() - 0.5) * 0.2;
+
+    if (minutes.length === 0 && back === 0) {
+      average.push(null);
+      peak.push(null);
+    } else {
+      const values = minutes.length === 0 ? [mean] : minutes;
+
+      const hourMean =
+        values.reduce((sum, value) => sum + value, 0) / values.length;
+
+      average.push(Math.max(0, Math.round(hourMean * swing)));
+      peak.push(
+        Math.max(
+          0,
+          Math.round(Math.max(...values) * swing * (1 + noise() * 0.15))
+        )
+      );
+    }
+  }
+
+  return { average, peak };
+};
+
+const READINGS = ["load", "cpu", "memory", "disk", "network"] as const;
+
+const month = () => ({
+  hourAt: iso(Math.floor(Date.now() / HOUR) * HOUR),
+  vitals: Object.fromEntries(
+    [...machines.keys()].flatMap((name, index) => {
+      const usage = HISTORIES.get(name)?.vitals;
+      const hours = KEPT_HOURS.get(name) ?? DAY_HOURS;
+
+      if (usage === undefined) {
+        return [];
+      }
+
+      const days = new Map<string, readonly (number | null)[]>(
+        Object.entries(usage)
+      );
+
+      return [
+        [
+          name,
+          Object.fromEntries(
+            READINGS.map((key, k) => [
+              key,
+              hoursOf(days.get(key) ?? [], hours, 100 + index * 10 + k),
+            ])
+          ),
+        ],
+      ];
+    })
+  ),
+});
+
 const lineOf = (name: string) => {
   const up = machines.get(name)?.state === "online" ? "1" : "2";
 
@@ -567,6 +662,10 @@ const route = async (request: Request) => {
 
   if (head === "enroll" && request.method === "POST") {
     return await enroll(request);
+  }
+
+  if (head === "month") {
+    return Response.json(month());
   }
 
   if (head === "machines") {

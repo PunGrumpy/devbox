@@ -13,6 +13,7 @@ import {
 import type { GitHubSettings } from "../src/hub/github.ts";
 import { route } from "../src/hub/hub.ts";
 import type { HubRequest, HubSnapshot, Reply } from "../src/hub/hub.ts";
+import { emptyMonth } from "../src/hub/month.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
 
@@ -138,7 +139,7 @@ const hubAnswer = async (gate: Gate, sent: HubRequest) => {
 
   const routed = route(
     gated,
-    { snapshot: SNAPSHOT, token: TOKEN, now: NOW },
+    { snapshot: SNAPSHOT, token: TOKEN, now: NOW, month: emptyMonth(NOW) },
     () => {}
   );
 

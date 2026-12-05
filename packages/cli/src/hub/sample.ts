@@ -6,9 +6,10 @@ import { fleetSnapshot, ReportFields } from "./fleet.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubSnapshot } from "./hub.ts";
+import { emptyMonth, nextMonth } from "./month.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Signer } from "./relay.ts";
-import { forgetIn, restore, serialize } from "./saved.ts";
+import { forgetIn, monthIn, restore, serialize } from "./saved.ts";
 import { tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
 import { loopingOf, nextUnits } from "./units.ts";
@@ -81,6 +82,9 @@ const resumedAt = (kv: Kv, at: number) =>
     restore(text, at, HISTORY_LIMIT)
   );
 
+const savedMonth = (kv: Kv) =>
+  Option.flatMap(Option.fromNullishOr(kv.get(SAVED)), monthIn);
+
 /**
  * Takes the sample for the minute `now` falls in, and the notices it brings. A minute already
  * sampled is skipped, since an alarm can run twice. Each minute between the last sample and this
@@ -107,16 +111,18 @@ export const tick = (
   const told = nextPrograms(resumed?.programs, snapshot);
   const strained = nextUsage(resumed?.usage, snapshot);
   const restarted = nextUnits(resumed?.units, snapshot);
+  const history = nextHistory(resumed?.history, snapshot);
 
   kv.put(
     SAVED,
     serialize(
       {
-        history: nextHistory(resumed?.history, snapshot),
+        history,
         watch: watched.watch,
         programs: told.programs,
         usage: strained.usage,
         units: restarted.units,
+        month: nextMonth(Option.getOrUndefined(savedMonth(kv)), history, now),
       },
       new Date(minute * SAMPLE_MS).toISOString()
     )
@@ -133,8 +139,8 @@ export const tick = (
 
 /**
  * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, and its
- * samples, so its bars and notices go with it. Forgetting a machine the hub never knew changes
- * nothing.
+ * samples and its month, so its bars, charts and notices go with it. Forgetting a machine the hub
+ * never knew changes nothing.
  */
 export const forget = (kv: Kv, name: string) => {
   revoke(kv, name);
@@ -148,6 +154,10 @@ export const forget = (kv: Kv, name: string) => {
     kv.put(SAVED, forgotten.value);
   }
 };
+
+/** The month of hourly usage, empty while the hub has none. */
+export const servedMonth = (kv: Kv, now: number) =>
+  Option.getOrElse(savedMonth(kv), () => emptyMonth(now));
 
 const noHistory = (startedAt: string) =>
   ({
