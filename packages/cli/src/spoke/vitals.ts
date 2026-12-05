@@ -184,6 +184,20 @@ export const Run = Schema.Struct({
 
 export type Run = typeof Run.Type;
 
+/**
+ * A systemd unit devbox keeps running on the machine: its active state as systemd says it, such as
+ * active, activating or failed, and how many times systemd has restarted it since it last started
+ * the unit by request or the machine booted. `active` is any string on the wire, for the reason
+ * AppStatus gives.
+ */
+export const UnitStatus = Schema.Struct({
+  unit: Schema.String,
+  active: Schema.String,
+  restarts: Schema.Number,
+});
+
+export type UnitStatus = typeof UnitStatus.Type;
+
 export const SpokeFields = Schema.Struct({
   kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
   vitals: Schema.Struct({ load: NonNegative, memory: Used, disk: Used }),
@@ -201,6 +215,8 @@ export const SpokeFields = Schema.Struct({
    * tools, so what it lacks may be on its way. Absent from a spoke too old to say.
    */
   settingUp: Schema.optional(Schema.Boolean),
+  /** Empty on a machine without systemd. Absent from a spoke too old to say. */
+  units: Schema.optional(Schema.Array(UnitStatus)),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

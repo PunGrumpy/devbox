@@ -418,6 +418,7 @@ describe("the machines the page reads", () => {
           chosen: null,
           installed: null,
           settingUp: false,
+          units: null,
           runs: null,
           tunnel: null,
         },

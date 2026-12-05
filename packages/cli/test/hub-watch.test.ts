@@ -38,6 +38,7 @@ const sample = (states: Record<string, MachineState>) =>
       chosen: null,
       installed: null,
       settingUp: false,
+      units: null,
       runs: null,
     })),
   }) satisfies Snapshot;

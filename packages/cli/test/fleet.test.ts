@@ -109,6 +109,7 @@ describe("the snapshot built from spoke reports", () => {
           chosen: null,
           installed: null,
           settingUp: false,
+          units: null,
           runs: null,
         },
       ],
@@ -186,6 +187,7 @@ describe("the snapshot built from spoke reports", () => {
         chosen: null,
         installed: null,
         settingUp: false,
+        units: null,
         runs: null,
       },
       {
@@ -202,6 +204,7 @@ describe("the snapshot built from spoke reports", () => {
         chosen: null,
         installed: null,
         settingUp: false,
+        units: null,
         runs: null,
       },
     ]);

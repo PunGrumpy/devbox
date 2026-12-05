@@ -48,6 +48,7 @@ import {
   verifyRequest,
 } from "./signed.ts";
 import type { Challenges, Do, Fields } from "./signed.ts";
+import { unitsHere } from "./units.ts";
 import { SPOKE_PORT } from "./vitals.ts";
 import type {
   AppStatus,
@@ -58,6 +59,7 @@ import type {
   Run,
   RunWhat,
   SelfKind,
+  UnitStatus,
   Vitals,
 } from "./vitals.ts";
 
@@ -98,6 +100,7 @@ type ReplyBody =
       readonly installed: Installed;
       readonly runs: readonly Run[];
       readonly settingUp: boolean;
+      readonly units: readonly UnitStatus[];
     };
 
 interface Reply {
@@ -573,19 +576,28 @@ export const spoke = Command.make(
               return refuse(405, "use GET");
             }
 
-            const [vitals, rex, probed, chosen, installed, runs, settingUp] =
-              yield* Effect.all(
-                [
-                  computer.vitals(home),
-                  Effect.provideService(rexHere(home), Http, http),
-                  probeApps(home),
-                  chosenHere(home),
-                  installedHere(home),
-                  runsHere(home),
-                  settingUpHere(home),
-                ],
-                { concurrency: 7 }
-              );
+            const [
+              vitals,
+              rex,
+              probed,
+              chosen,
+              installed,
+              runs,
+              settingUp,
+              units,
+            ] = yield* Effect.all(
+              [
+                computer.vitals(home),
+                Effect.provideService(rexHere(home), Http, http),
+                probeApps(home),
+                chosenHere(home),
+                installedHere(home),
+                runsHere(home),
+                settingUpHere(home),
+                unitsHere,
+              ],
+              { concurrency: 8 }
+            );
 
             const apps = appsOf(probed, rex);
 
@@ -599,6 +611,7 @@ export const spoke = Command.make(
               installed,
               runs,
               settingUp,
+              units,
             });
           }
 

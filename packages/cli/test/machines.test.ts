@@ -57,6 +57,7 @@ const MachineSchema = Schema.Struct({
   installed: Schema.NullOr(Schema.Unknown),
   runs: Schema.NullOr(Schema.Unknown),
   settingUp: Schema.Boolean,
+  units: Schema.NullOr(Schema.Unknown),
 });
 
 const MachinesSnapshotSchema = Schema.Struct({
@@ -231,6 +232,7 @@ describe("devbox machines --json", () => {
         chosen: null,
         installed: null,
         settingUp: false,
+        units: null,
         runs: null,
       },
       {
@@ -265,6 +267,7 @@ describe("devbox machines --json", () => {
         chosen: null,
         installed: null,
         settingUp: false,
+        units: null,
         runs: null,
       },
       {
@@ -293,6 +296,7 @@ describe("devbox machines --json", () => {
         chosen: null,
         installed: null,
         settingUp: false,
+        units: null,
         runs: null,
       },
       {
@@ -327,6 +331,7 @@ describe("devbox machines --json", () => {
         chosen: null,
         installed: null,
         settingUp: false,
+        units: null,
         runs: null,
       },
     ]);
@@ -460,6 +465,7 @@ describe("devbox machines --json", () => {
         chosen: null,
         installed: null,
         settingUp: false,
+        units: null,
         runs: null,
       },
     ]);

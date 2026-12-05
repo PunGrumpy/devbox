@@ -228,6 +228,7 @@ describe("devbox spoke", () => {
       installed: { agents: [], tools: [] },
       runs: [],
       settingUp: false,
+      units: [],
     });
     expect(m.vitalsAsked.at(-1)).toBe(m.home);
   });

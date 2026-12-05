@@ -89,7 +89,11 @@ export interface FakeMachine {
   linger: boolean;
   latest: string | undefined;
   git: Map<string, string[]>;
-  units: Map<string, { active: boolean; enabled: boolean }>;
+  /**
+   * The units systemd knows, keyed `<scope>:<unit>`. `restarts` is how often systemd has restarted
+   * one on its own, which `systemctl show` reports as `NRestarts`, 0 when not given.
+   */
+  units: Map<string, { active: boolean; enabled: boolean; restarts?: number }>;
   /**
    * The processes in a unit's control group besides its main one, keyed `<scope>:<unit>`, such as a
    * `devbox up` the spoke started. As systemd does, stopping or restarting the unit ends them,
@@ -566,6 +570,30 @@ const unitVerb = (
   }
 };
 
+const show = (m: Machine, scope: "system" | "user", args: readonly string[]) =>
+  ok(
+    args
+      .flatMap((unit) => {
+        if (unit.startsWith("-")) {
+          return [];
+        }
+
+        const state = m.units.get(`${scope}:${unit}`);
+
+        const loaded =
+          existsSync(unitFileOf(m, scope, unit)) || state?.active === true;
+
+        return [
+          `Id=${unit}`,
+          `LoadState=${loaded ? "loaded" : "not-found"}`,
+          `ActiveState=${state?.active === true ? "active" : "inactive"}`,
+          `NRestarts=${state?.restarts ?? 0}`,
+          "",
+        ].join("\n");
+      })
+      .join("\n")
+  );
+
 const systemctl: Tool = (m, args, _, env) => {
   const user = args[0] === "--user";
   const scope = user ? "user" : "system";
@@ -585,6 +613,10 @@ const systemctl: Tool = (m, args, _, env) => {
 
   if (verb === "disable") {
     return disable(m, scope, user ? args.slice(2) : args.slice(1));
+  }
+
+  if (verb === "show") {
+    return show(m, scope, user ? args.slice(2) : args.slice(1));
   }
 
   return unitVerb(m, scope, verb, unit);

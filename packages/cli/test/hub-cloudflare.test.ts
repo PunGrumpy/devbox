@@ -650,6 +650,7 @@ const machine = (
     chosen: null,
     installed: null,
     settingUp: false,
+    units: null,
     runs: null,
     tunnel: null,
   }) satisfies HubMachine;

@@ -9,6 +9,7 @@ import { appsOf, probeApps } from "./apps.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { rexHere } from "./rex.ts";
 import { runsHere } from "./runs.ts";
+import { unitsHere } from "./units.ts";
 import type { Run, SelfKind } from "./vitals.ts";
 
 export interface ReportOptions {
@@ -96,6 +97,7 @@ export const reportHere = (options: ReportOptions) =>
       installed,
       runs,
       settingUp,
+      units,
     ] = yield* Effect.all(
       [
         tailnet,
@@ -107,8 +109,9 @@ export const reportHere = (options: ReportOptions) =>
         installedHere(options.home),
         runsHere(options.home),
         settingUpHere(options.home),
+        unitsHere,
       ],
-      { concurrency: 9 }
+      { concurrency: 10 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
@@ -128,6 +131,7 @@ export const reportHere = (options: ReportOptions) =>
       chosen,
       installed,
       settingUp,
+      units,
       name: host.hostname,
       kind: options.kind,
       trusts: options.trusts(),
