@@ -9,7 +9,7 @@ import {
   DEFAULTS,
   INSTALL_URL,
   TOOLS as PAGE_TOOLS,
-} from "../../hub/lib/recipe.ts";
+} from "../../../apps/hub/lib/recipe.ts";
 import { AGENTS } from "../src/machine/agent-list.ts";
 import { DEFAULT_AGENTS, parseAgentsFlag } from "../src/machine/agents.ts";
 import { APPS } from "../src/machine/app-list.ts";

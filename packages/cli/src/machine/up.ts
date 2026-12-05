@@ -620,7 +620,7 @@ const gather = (
   });
 
 const HUB_DIR = "apps/hub";
-const CLI_DIR = "apps/cli";
+const CLI_DIR = "packages/cli";
 
 const GitTree = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[0-9a-f]{40,64}$/u))

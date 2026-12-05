@@ -309,7 +309,9 @@ export const route = (
   return answered;
 };
 
-const BUILT_PAGE = fileURLToPath(new URL("../../../hub/out", import.meta.url));
+const BUILT_PAGE = fileURLToPath(
+  new URL("../../../../apps/hub/out", import.meta.url)
+);
 
 const current = (sample: Sample) =>
   Effect.gen(function* () {

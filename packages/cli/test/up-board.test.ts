@@ -244,7 +244,7 @@ describe("Board", () => {
         "User=agent",
         pathLine,
         home(
-          "ExecStart=/opt/bun /opt/devbox/apps/cli/src/cli.ts serve --data <HOME> --port 3773 --base-dir <HOME>/.t3 --workspace <HOME>"
+          "ExecStart=/opt/bun /opt/devbox/packages/cli/src/cli.ts serve --data <HOME> --port 3773 --base-dir <HOME>/.t3 --workspace <HOME>"
         ),
         "SuccessExitStatus=130",
         "Restart=always",
