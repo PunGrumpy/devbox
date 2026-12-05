@@ -27,6 +27,7 @@ import {
 import { Clipped } from "@/components/popover";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
+import { HubSkeleton } from "@/components/skeleton";
 import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import {
@@ -447,15 +448,13 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
   return <HubPage route={route} snapshot={snapshot} status={status} />;
 };
 
-const PendingGate = ({ failing }: { failing: boolean }) => (
+const NotAnswering = () => (
   <main className="mx-auto flex min-h-dvh max-w-[26rem] flex-col justify-center px-6 py-16">
     <HubLogo className="size-12" />
-    <p className="text-nav text-soft mt-6">{waiting(failing)}</p>
-    {failing ? (
-      <div className="mt-4">
-        <Refresh label="Try again" onRefresh={onRefresh} />
-      </div>
-    ) : null}
+    <p className="text-nav text-soft mt-6">{waiting(true)}</p>
+    <div className="mt-4">
+      <Refresh label="Try again" onRefresh={onRefresh} />
+    </div>
   </main>
 );
 
@@ -480,7 +479,7 @@ export const Hub = () => {
   }
 
   if (snapshot === null) {
-    return <PendingGate failing={status === "not-answering"} />;
+    return status === "not-answering" ? <NotAnswering /> : <HubSkeleton />;
   }
 
   return <HubContent snapshot={snapshot} status={status} />;

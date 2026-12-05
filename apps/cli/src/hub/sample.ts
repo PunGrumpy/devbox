@@ -11,6 +11,7 @@ import type { Signer } from "./relay.ts";
 import { forgetIn, restore, serialize } from "./saved.ts";
 import { tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
+import { nextUsage } from "./usage.ts";
 import { nextWatch } from "./watch.ts";
 
 /** What the hub keeps on a spoke's socket: the machine it was enrolled as, and its latest report. */
@@ -103,6 +104,7 @@ export const tick = (
   const snapshot = snapshotOf(attachments, now);
   const watched = nextWatch(resumed?.watch, snapshot);
   const told = nextPrograms(resumed?.programs, snapshot);
+  const strained = nextUsage(resumed?.usage, snapshot);
 
   kv.put(
     SAVED,
@@ -111,13 +113,14 @@ export const tick = (
         history: nextHistory(resumed?.history, snapshot),
         watch: watched.watch,
         programs: told.programs,
+        usage: strained.usage,
       },
       new Date(minute * SAMPLE_MS).toISOString()
     )
   );
   kv.put(SAMPLED, String(minute));
 
-  return [...watched.notices, ...told.notices];
+  return [...watched.notices, ...told.notices, ...strained.notices];
 };
 
 /**

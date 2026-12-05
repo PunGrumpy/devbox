@@ -87,8 +87,8 @@ const sendOne = (hook: Hook, notice: Notice) =>
         hook.key === null ? {} : yield* signed(hook.key, id, message.body);
 
       const all =
-        notice.kind === "program"
-          ? { ...signature, "devbox-kind": "program" }
+        notice.kind === "program" || notice.kind === "usage"
+          ? { ...signature, "devbox-kind": notice.kind }
           : signature;
 
       const headers = Object.keys(all).length === 0 ? {} : { headers: all };

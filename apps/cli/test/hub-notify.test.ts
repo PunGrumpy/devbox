@@ -266,6 +266,26 @@ describe("what a receiver is sent", () => {
     );
   });
 
+  test("a usage notice says its kind in a header, and is sent with programs left out", async () => {
+    const m = makeMachine();
+
+    await sentAll(m, { ...hook(SECRET), programs: false }, [
+      BLOCKED,
+      {
+        kind: "usage",
+        machine: "edge-7",
+        reading: "disk",
+        to: "high",
+        percent: 96,
+        at: "2026-11-27T00:02:00.000Z",
+      },
+    ]);
+
+    expect(m.posts.map((p) => [p.body, p.headers?.["devbox-kind"]])).toEqual([
+      ["The disk on edge-7 is 96% full", "usage"],
+    ]);
+  });
+
   test("two programs that block in one poll get two ids", async () => {
     const m = makeMachine();
     await sentAll(m, hook(SECRET), [BLOCKED, { ...BLOCKED, block: "block:5" }]);

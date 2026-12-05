@@ -44,18 +44,18 @@ const shareOf = ({ used, total }: Vitals["memory"]) =>
 
 const NO_USAGE = { load: null, memory: null, disk: null };
 
+/** A machine's vitals as the whole percents the history keeps. */
+export const usageOf = (vitals: Vitals) => ({
+  load: Math.round(vitals.load * PERCENT),
+  memory: shareOf(vitals.memory),
+  disk: shareOf(vitals.disk),
+});
+
 const sampleOf = ({ state, t3, vitals }: Snapshot["machines"][number]) => ({
   state: CODE[state],
   latency:
     t3 === null || t3.latencyMs === null ? null : Math.round(t3.latencyMs),
-  usage:
-    vitals === null
-      ? NO_USAGE
-      : {
-          load: Math.round(vitals.load * PERCENT),
-          memory: shareOf(vitals.memory),
-          disk: shareOf(vitals.disk),
-        },
+  usage: vitals === null ? NO_USAGE : usageOf(vitals),
 });
 
 const MISSING = { state: UNKNOWN, latency: null, usage: NO_USAGE };

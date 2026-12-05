@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 
-import { AppChips } from "@/components/apps";
+import { AppMarks } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
@@ -69,7 +69,7 @@ const Usage = ({ machine, usage }: { machine: Machine; usage: VitalKey }) => {
 
 const CELLS = {
   apps: ({ row: { machine } }) =>
-    appsOf(machine).length === 0 ? <Unknown /> : <AppChips machine={machine} />,
+    appsOf(machine).length === 0 ? <Unknown /> : <AppMarks machine={machine} />,
   disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
   memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
