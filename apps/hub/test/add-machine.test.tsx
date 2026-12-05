@@ -60,13 +60,22 @@ describe("Add a machine", () => {
     expect(html).not.toContain(INSTALL_URL);
   });
 
-  test("a hub on a machine shows the command at once: install, name, the default agents, and trust in its key", () => {
+  test("with no machine of yours that can install, says so and gives the command to paste there", () => {
+    const html = sheet(false);
+
+    expect(html).toContain("None of your machines can install it for you yet");
+    expect(html).not.toContain(">Install<");
+    expect(html).not.toContain("or install it from");
+  });
+
+  test("a hub on a machine shows the command at once: install, name, devbox's defaults, and trust in its key", () => {
     const html = sheet(false);
 
     for (const word of [
       INSTALL_URL,
       "edge-7",
       "claude,codex",
+      "go,rust",
       `--trust=${KEY}`,
     ]) {
       expect(html).toContain(word);
@@ -76,18 +85,28 @@ describe("Add a machine", () => {
     expect(html).toContain("Copy command");
   });
 
-  test("offers every agent, app and tool, with the Agents server template picked and pressed", () => {
+  test("is one form: no tabs, no templates, every agent, app and tool with devbox's defaults pressed", () => {
     const html = sheet(false);
 
-    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(7);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(15);
+    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(4);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(18);
+    expect(html).toContain("devbox&#x27;s defaults are ticked");
+    expect(html).not.toContain("Reset to defaults");
 
-    for (const name of ["Agents server", "Web work", "Bare", "Node.js", "uv"]) {
+    for (const name of ["Node.js", "uv", "Go", "Rust"]) {
       expect(html).toContain(name);
     }
 
-    expect(html).toMatch(/<input[^>]*checked=""[^>]*value="agents-server"/u);
-    expect(html).toContain(">node,python,uv<");
+    for (const gone of [
+      "Over SSH",
+      "On the machine<",
+      "Agents server",
+      "Web work",
+      "Custom",
+      'type="radio"',
+    ]) {
+      expect(html).not.toContain(gone);
+    }
   });
 
   test("never asks for a password", () => {
@@ -130,14 +149,15 @@ const progress = (phase: Progress) =>
   );
 
 describe("Add a machine from one of yours", () => {
-  test("starts there when a machine can install, with it picked and no command to copy", () => {
+  test("starts there when a machine can install, with it picked, the paste command a link below, and no command to copy", () => {
     const html = sheet(true, KEY, [waiting, installer]);
 
-    expect(html).toMatch(/<input[^>]*checked=""[^>]*value="machine"/u);
-    expect(html).toContain("Install from");
+    expect(html).toContain(">From<");
     expect(html).toMatch(/<option[^>]*value="edge-1"/u);
     expect(html).toContain(">Install<");
+    expect(html).toContain("edge-1 connects over ssh");
     expect(html).toContain("No password is asked for");
+    expect(html).toContain("or run this on the machine yourself");
     expect(html).not.toContain(INSTALL_URL);
     expect(html).not.toContain("Make a command");
     expect(html).not.toContain("Key file");

@@ -139,7 +139,9 @@ describe("a machine setting itself up", () => {
         50
       );
       expect(
-        seen.map((text) => Schema.decodeUnknownSync(Marker)(JSON.parse(text)))
+        [...new Set(seen)].map((text) =>
+          Schema.decodeUnknownSync(Marker)(JSON.parse(text))
+        )
       ).toEqual([{ pid: m.pid, argv }]);
       expect(existsSync(setupMarker(m.home))).toBe(false);
     } finally {

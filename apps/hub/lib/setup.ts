@@ -1,8 +1,8 @@
 import { HUB_ACTIONS } from "@/lib/actions";
 import { countOf, driftOf, isSettingUp } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
-import { sameSpec, templateSpec, toggled } from "@/lib/recipe";
-import type { Spec, Template, Tick } from "@/lib/recipe";
+import { sameSpec, toggled } from "@/lib/recipe";
+import type { Spec, Tick } from "@/lib/recipe";
 
 /**
  * One Apply, from the click until the machine's run of it ends. `after` is the newest run id the
@@ -43,7 +43,6 @@ export interface SetupState {
 
 export type SetupEvent =
   | { readonly type: "tick"; readonly tick: Tick }
-  | { readonly type: "template"; readonly id: Template["id"] }
   | { readonly type: "sending"; readonly runs: readonly Run[] | null }
   | {
       readonly type: "answered";
@@ -157,12 +156,6 @@ export const setupReducer: (
       return ticks === null
         ? state
         : { ...state, edited: toggled(ticks, event.tick), message: null };
-    }
-
-    case "template": {
-      const spec = templateSpec(event.id);
-
-      return spec === null ? state : { ...state, edited: spec, message: null };
     }
 
     case "sending": {

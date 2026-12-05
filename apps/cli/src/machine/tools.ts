@@ -137,43 +137,63 @@ const namedIn = (text: string) =>
     }
   );
 
-const globalTools = (home: string) =>
+const readNames = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    return namedIn(
+      yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => ""))
+    );
+  });
+
+/**
+ * mise's global config as devbox sees it. `file` is `config.toml`, the one global file devbox
+ * writes and removes tools in, always with `--path`: given `--global`, mise 2026.12 refuses a call
+ * whose tools sit in two global files. `own` is what that file names. `theirs` maps each tool a
+ * file in `conf.d` names to that file: the user's, which devbox never declares again nor removes.
+ */
+export const miseGlobalConfig = (home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dir = yield* miseConfigDir(home);
+    const file = path.join(dir, "config.toml");
     const confD = path.join(dir, "conf.d");
 
     const extra = yield* fs
       .readDirectory(confD)
       .pipe(Effect.orElseSucceed(() => NO_NAMES));
 
-    const files = [
-      path.join(dir, "config.toml"),
-      ...extra
-        .filter((name) => name.endsWith(".toml"))
-        .map((name) => path.join(confD, name)),
-    ];
+    const theirs = new Map<string, string>();
 
-    const texts = yield* Effect.forEach(files, (file) =>
-      fs.readFileString(file).pipe(Effect.orElseSucceed(() => ""))
-    );
+    for (const name of extra
+      .filter((one) => one.endsWith(".toml"))
+      .toSorted()) {
+      const userFile = path.join(confD, name);
 
-    return new Set(texts.flatMap(namedIn));
+      for (const tool of yield* readNames(userFile)) {
+        if (!theirs.has(tool)) {
+          theirs.set(tool, userFile);
+        }
+      }
+    }
+
+    return { own: new Set(yield* readNames(file)), file, theirs };
   });
 
 /**
- * The tools mise has for this user everywhere, not in one project only: those mise's global config
- * names, in its `config.toml` or a file in its `conf.d`, and whose installs directory under `<data>` holds a version, as a directory or a link to
- * one (Rust's points into CARGO_HOME). A version a project's `.mise.toml` alone asked for does not
- * count, since outside that project the tool is not there. `devbox up` and the spoke both judge by
- * this, so a tool the hub's page calls missing is one the next `devbox up` installs again. It reads
- * files and directories, and runs nothing.
+ * The tools mise has for this user everywhere, not in one project only: those devbox's own global
+ * file names whose installs directory under `<data>` holds a version, as a directory or a link to
+ * one (Rust's points into CARGO_HOME), and every tool a file in mise's `conf.d` names, which is the
+ * user's to install and devbox leaves alone. A version a project's `.mise.toml` alone asked for
+ * does not count, since outside that project the tool is not there. `devbox up` and the spoke both
+ * judge by this, so a tool the hub's page calls missing is one the next `devbox up` installs again.
+ * It reads files and directories, and runs nothing.
  */
 export const toolsOnDisk = (data: string, home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const installs = path.join(miseDataDir(data), "installs");
-    const named = yield* globalTools(home);
+    const { own, theirs } = yield* miseGlobalConfig(home);
 
     const hasVersion = (id: ToolId) =>
       Effect.gen(function* () {
@@ -196,11 +216,14 @@ export const toolsOnDisk = (data: string, home: string) =>
       });
 
     const has = yield* Effect.filter(
-      TOOL_IDS.filter((id) => named.has(miseName(id))),
+      TOOL_IDS.filter((id) => own.has(miseName(id))),
       hasVersion
     );
 
-    return normalizeTools(has);
+    return normalizeTools([
+      ...has,
+      ...TOOL_IDS.filter((id) => theirs.has(miseName(id))),
+    ]);
   });
 
 /** The flag wins, then the saved list, then the defaults. Only `--tools pick` asks. */

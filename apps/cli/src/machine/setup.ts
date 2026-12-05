@@ -30,6 +30,7 @@ import { TOOL_IDS, toolName, toolSpec } from "./tool-list.ts";
 import type { ToolId } from "./tool-list.ts";
 import {
   currentTools,
+  miseGlobalConfig,
   miseName,
   normalizeTools,
   TOOL_REGISTRY,
@@ -143,11 +144,15 @@ const inWords = (words: readonly string[]) =>
 
 /**
  * The chosen tools with mise, and starship, which the shell's prompt needs. gh joins when the
- * machine has none. While another process sets the machine up, it leaves the tools to that one, so
- * two `mise use --global` never run at once, and says so. Whether mise installed them.
+ * machine has none. Each goes into devbox's own global file with a `mise use` of its own, so one
+ * mise cannot install leaves the rest installed. A tool the user's `conf.d` declares is theirs: it
+ * is left out, with one line that says so. While another process sets the machine up, it leaves
+ * the tools to that one, so two `mise use` never run at once, and says so. Whether mise installed
+ * every tool it was asked for.
  */
 export const installTools = (
   data: string,
+  home: string,
   env: Record<string, string>,
   tools: ToolIds
 ) =>
@@ -171,31 +176,50 @@ export const installTools = (
       return false;
     }
 
+    const config = yield* miseGlobalConfig(home);
     const gh = (yield* host.which("gh")) ? [] : ["gh"];
-    const names = [...tools.map(toolName), "starship", ...gh];
 
-    const use = yield* host.run(
-      [
-        mise,
-        "use",
-        "--global",
-        "--yes",
-        ...tools.map(toolSpec),
-        "starship@latest",
-        ...gh.map((name) => `${name}@latest`),
-      ],
-      { env, inherit: true }
-    );
+    const wanted = [
+      ...tools.map((id) => ({ name: toolName(id), spec: toolSpec(id) })),
+      ...["starship", ...gh].map((name) => ({ name, spec: `${name}@latest` })),
+    ].map((tool) => ({
+      ...tool,
+      theirs: config.theirs.get(tool.spec.split("@")[0] ?? tool.spec),
+    }));
 
-    if (use.code !== 0) {
-      yield* out.warn("tools: mise failed");
+    const theirs = wanted.filter((tool) => tool.theirs !== undefined);
+    const ours = wanted.filter((tool) => tool.theirs === undefined);
 
-      return false;
+    if (theirs.length > 0) {
+      const files = new Set(theirs.map((tool) => tool.theirs ?? ""));
+
+      yield* out.note(
+        `tools: left ${inWords(theirs.map(({ name }) => name))} to your own mise config in ${inWords([...files])}`
+      );
     }
 
-    yield* out.log(`tools: ${inWords(names)} ready`);
+    const failed = yield* Effect.filter(ours, ({ name, spec }) =>
+      Effect.gen(function* () {
+        const use = yield* host.run(
+          [mise, "use", "--path", config.file, "--yes", spec],
+          { env, inherit: true }
+        );
 
-    return true;
+        if (use.code !== 0) {
+          yield* out.warn(`tools: mise failed to install ${name}`);
+        }
+
+        return use.code !== 0;
+      })
+    );
+
+    const ready = ours.filter((tool) => !failed.includes(tool));
+
+    if (ready.length > 0) {
+      yield* out.log(`tools: ${inWords(ready.map(({ name }) => name))} ready`);
+    }
+
+    return failed.length === 0;
   });
 
 /**
@@ -205,6 +229,7 @@ export const installTools = (
  */
 export const installAddedTools = (
   config: Pick<ServeConfig, "data" | "setup">,
+  home: string,
   chosen: ToolIds,
   installed: ToolIds,
   started: boolean
@@ -222,6 +247,7 @@ export const installAddedTools = (
       config.data,
       installTools(
         config.data,
+        home,
         processEnv(settingsFor(config.data), process.env.PATH ?? ""),
         chosen
       )
@@ -238,6 +264,16 @@ const removeTool = (data: string, home: string, id: ToolId) =>
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const { mise } = pathsOf(data);
+    const config = yield* miseGlobalConfig(home);
+    const theirs = config.theirs.get(miseName(id));
+
+    if (theirs !== undefined) {
+      yield* out.note(
+        `kept ${toolName(id)}, no longer chosen: your own mise config declares it in ${theirs}`
+      );
+
+      return 0;
+    }
 
     if (!(yield* toolsOnDisk(data, home)).includes(id)) {
       return 0;
@@ -250,7 +286,7 @@ const removeTool = (data: string, home: string, id: ToolId) =>
       });
     }
 
-    const argv = [mise, "unuse", "--global", miseName(id)];
+    const argv = [mise, "unuse", "--path", config.file, miseName(id)];
 
     const ran = yield* host.run(argv, {
       env: processEnv(settingsFor(data), process.env.PATH ?? ""),
@@ -474,7 +510,12 @@ export const postStart = (config: ServeConfig, home: string) =>
     const env = processEnv(settingsFor(config.data), process.env.PATH ?? "");
     yield* out.log("setup: starting");
     yield* browserLibraries;
-    yield* installTools(config.data, env, yield* currentTools(config.data));
+    yield* installTools(
+      config.data,
+      home,
+      env,
+      yield* currentTools(config.data)
+    );
     yield* cafe(config.data, env);
     yield* setupShell(home);
     const ids = yield* currentAgents(config.data);

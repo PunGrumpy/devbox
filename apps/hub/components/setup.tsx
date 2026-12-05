@@ -101,9 +101,6 @@ export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
             ? undefined
             : (tick) => missingNote(machine, drift, tick)
         }
-        onTemplate={(id) => {
-          dispatch({ id, type: "template" });
-        }}
         onTick={(tick) => {
           dispatch({ tick, type: "tick" });
         }}
