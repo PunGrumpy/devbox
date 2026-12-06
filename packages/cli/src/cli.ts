@@ -128,8 +128,7 @@ export const MainLayer = Layer.mergeAll(
   T3Process.layer.pipe(Layer.provide(Locations.layer))
 ).pipe(Layer.provideMerge(BunServices.layer));
 
-/** Runs the command line this process was started with, and leaves its status as the exit code. */
-export const main = () => {
+if (import.meta.main) {
   BunRuntime.runMain(
     runCli(process.argv.slice(2)).pipe(
       Effect.flatMap((code) =>
@@ -140,8 +139,4 @@ export const main = () => {
       Effect.provide(MainLayer)
     )
   );
-};
-
-if (import.meta.main) {
-  main();
 }

@@ -22,7 +22,6 @@ packages/cli/            The `devbox` command, on Bun and Effect
 packages/daemon/         `spoke`: what each machine answers the hub with, and the signed actions it takes
 packages/machine/        What both of those are built on: the `Host` service, a machine's settings and apps,
                          and what a spoke and a hub say to each other
-apps/cli/src/cli.ts      Passes on to packages/cli, for machines set up before the CLI moved
 apps/hub/                The hub page, a Next.js app that exports static files
   app/ components/ lib/  The page, its parts, and the code with no React in it
   test/                  bun:test for lib/
@@ -70,7 +69,6 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | --- | --- |
 | `install.sh` | The install command in the README, and both scripts in `scripts/` |
 | `packages/cli/src/cli.ts` | The `devbox` wrapper in `~/.local/bin` and every systemd unit |
-| `apps/cli/src/cli.ts` | Wrappers and units written before the CLI moved to `packages/cli`. It only passes on. Only `install.sh` writes the new path into a wrapper, and `devbox up` keeps the path it was started by, so that a unit which runs T3 Code is not restarted for a rename |
 | `packages/cli/shell/*` | Links from `~/.zshrc`, `~/.zprofile` and `~/.config/starship.toml` |
 | `packages/cli/instructions/AGENTS.md` | Links named `CLAUDE.md` in every Claude home |
 | `apps/hub/out` | `devbox hub`, which serves the built page from there, and the Worker's static assets |
