@@ -198,11 +198,16 @@ export const servicesOf = ({
   } as const;
 };
 
-/** A reading the Live panel draws as a ring, filled to `percent`, or a bare ring when unknown. */
+/**
+ * A reading the Live panel draws as a ring, filled to `percent`, or a bare ring when unknown.
+ * `text` is what the ring shows and `said` what a screen reader hears, which for memory adds the
+ * total and the share that the arc draws.
+ */
 export interface Gauge {
   label: string;
   level: Level;
   percent: number | null;
+  said: string;
   text: string;
 }
 
@@ -244,20 +249,30 @@ export const liveOf = ({ state, vitals }: Machine) => {
   const cpu = meters.get("cpu");
   const memory = meters.get("memory");
 
+  const used = `${formatGb(vitals.memory.used)} GB`;
+
   const gauges = [
     cpu === undefined
-      ? { label: "CPU", level: "ok", percent: null, text: UNKNOWN }
+      ? {
+          label: "CPU",
+          level: "ok",
+          percent: null,
+          said: UNKNOWN,
+          text: UNKNOWN,
+        }
       : {
           label: cpu.label,
           level: cpu.level,
           percent: cpu.fill,
+          said: cpu.percent,
           text: cpu.percent,
         },
     {
       label: "Memory",
       level: memory?.level ?? "ok",
       percent: memory?.fill ?? null,
-      text: `${formatGb(vitals.memory.used)} GB`,
+      said: memory === undefined ? used : `${memory.value}, ${memory.percent}`,
+      text: used,
     },
   ] satisfies Gauge[];
 

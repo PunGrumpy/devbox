@@ -97,7 +97,7 @@ const Face = ({ label, text }: { label: string; text: string }) => (
   </span>
 );
 
-const Ring = ({ label, level, percent, text }: Gauge) => {
+const Ring = ({ label, level, percent, said, text }: Gauge) => {
   if (percent === null) {
     return (
       <div className={RING}>
@@ -114,7 +114,7 @@ const Ring = ({ label, level, percent, text }: Gauge) => {
   }
 
   return (
-    <Meter className={RING} getValueLabel={() => text} value={percent}>
+    <Meter className={RING} getValueLabel={() => said} value={percent}>
       <svg
         aria-hidden="true"
         className="absolute inset-0"
@@ -169,7 +169,11 @@ export const Live = ({ machine }: { machine: Machine }) => {
 
   return (
     <Panel
-      aside={<span className="text-muted">every minute</span>}
+      aside={
+        live.kind === "note" ? null : (
+          <span className="text-muted">every minute</span>
+        )
+      }
       title="Live"
     >
       {live.kind === "note" ? (
@@ -229,7 +233,11 @@ export const Services = ({ machine }: { machine: Machine }) => {
               <span className="min-w-0 font-mono text-[0.8125rem]">
                 <Clipped>{unit}</Clipped>
               </span>
-              <span className="text-soft shrink-0">{state}</span>
+              <span
+                className={`shrink-0 ${level === "failed" ? "text-destructive" : "text-soft"}`}
+              >
+                {state}
+              </span>
               {restarts === null ? null : (
                 <span className="text-soft ml-auto shrink-0 tabular-nums">
                   {restarts}

@@ -125,8 +125,14 @@ describe("liveOf", () => {
 
     expect(live).toEqual({
       gauges: [
-        { label: "CPU", level: "high", percent: 96, text: "96%" },
-        { label: "Memory", level: "ok", percent: 25, text: "2.0 GB" },
+        { label: "CPU", level: "high", percent: 96, said: "96%", text: "96%" },
+        {
+          label: "Memory",
+          level: "ok",
+          percent: 25,
+          said: "2.0 of 8.0 GB, 25%",
+          text: "2.0 GB",
+        },
       ],
       kind: "readings",
       readings: [

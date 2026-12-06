@@ -872,7 +872,7 @@ describe("a machine's Live readings", () => {
 
     expect(metersOf(html)).toEqual([
       ["CPU", "43%"],
-      ["Memory", "17 GB"],
+      ["Memory", "17 of 32 GB, 53%"],
       ["Storage", "196 of 466 GB, 42%"],
     ]);
     expect(live).toContain("Network in12 MB/s");
@@ -897,7 +897,7 @@ describe("a machine's Live readings", () => {
     const live = textOf(panelOf(html, "Live"));
 
     expect(metersOf(html)).toEqual([
-      ["Memory, warning", "27 GB"],
+      ["Memory, warning", "27 of 32 GB, 84%"],
       ["Storage", "97 of 100 GB, 97%"],
     ]);
     expect(live).toContain("CPU");
@@ -915,10 +915,10 @@ describe("a machine's Live readings", () => {
     );
 
     expect(said(panelOf(offline, "Live"))).toBe(
-      "Liveevery minuteOffline, so its daemon sends no readings."
+      "LiveOffline, so its daemon sends no readings."
     );
     expect(said(panelOf(view(machine()), "Live"))).toBe(
-      "Liveevery minuteThis machine's daemon sends no readings."
+      "LiveThis machine's daemon sends no readings."
     );
     expect(metersOf(offline)).toEqual([]);
     expect(textOf(offline)).not.toContain("Storage");
@@ -933,7 +933,7 @@ describe("a machine's Apps", () => {
 
     const apps = html.slice(html.indexOf(">Apps</h2>"));
 
-    expect(elementsOf(apps.slice(0, apps.indexOf("</ul>")), "li").length).toBe(
+    expect(elementsOf(apps.slice(0, apps.indexOf("</ul>")), "li")).toHaveLength(
       1
     );
     expect(textOf(apps)).not.toContain("answered in");
