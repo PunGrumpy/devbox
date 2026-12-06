@@ -12,7 +12,7 @@ import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped, MetricPeek } from "@/components/popover";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
-import { appsOf } from "@/lib/apps";
+import { appsWithT3Of } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { LEVEL_WORD, networkOf, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, MeterKey } from "@/lib/machines";
@@ -85,7 +85,11 @@ const Network = ({ machine }: { machine: Machine }) => {
 
 const CELLS = {
   apps: ({ row: { machine } }) =>
-    appsOf(machine).length === 0 ? <Unknown /> : <AppMarks machine={machine} />,
+    appsWithT3Of(machine).length === 0 ? (
+      <Unknown />
+    ) : (
+      <AppMarks machine={machine} />
+    ),
   cpu: ({ row }) => <Usage machine={row.machine} usage="cpu" />,
   disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
@@ -122,7 +126,6 @@ const CELLS = {
         <span className="sr-only">{`${row.uptime}%`}</span>
       </>
     ),
-  version: ({ row: { machine } }) => machine.t3?.version ?? <Unknown />,
 } satisfies Record<
   Exclude<SortKey, "name">,
   (cell: { now: number; readouts: readonly Readout[]; row: Row }) => ReactNode
@@ -139,7 +142,6 @@ const HIDDEN_BELOW = {
   state: "",
   system: "@max-7xl:hidden",
   uptime: "max-side:hidden",
-  version: "max-side:hidden",
 } satisfies Record<SortKey, string>;
 
 const hiddenBelow = (key: SortKey) => HIDDEN_BELOW[key];

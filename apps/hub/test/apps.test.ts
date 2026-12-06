@@ -37,6 +37,23 @@ describe("appsOf", () => {
     expect(appsOf(base)).toEqual([]);
   });
 
+  test("leaves T3 Code out, where the hub finds it and where the machine chose it", () => {
+    const chose = {
+      ...base,
+      chosen: { agents: [], apps: ["t3"], tools: [] },
+      t3: {
+        environmentId: "env-1",
+        label: "T3 Code",
+        latencyMs: 40,
+        link: null,
+        url: null,
+        version: "0.9.4",
+      },
+    } satisfies Machine;
+
+    expect(appsOf(chose)).toEqual([]);
+  });
+
   test("lists Rex, herdr and Orca in that order, then an app this page does not know, by its id", () => {
     const apps = appsOf({
       ...base,

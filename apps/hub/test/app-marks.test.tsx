@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AppMarks } from "@/components/apps";
 import type { Machine } from "@/lib/machines";
 
-const machine = (apps: Machine["apps"]) =>
+const machine = (apps: Machine["apps"], over: Partial<Machine> = {}) =>
   ({
     apps,
     chosen: null,
@@ -21,7 +21,26 @@ const machine = (apps: Machine["apps"]) =>
     tailscale: null,
     tunnel: null,
     vitals: null,
+    ...over,
   }) satisfies Machine;
+
+const t3 = {
+  environmentId: "env-1",
+  label: "T3 Code",
+  latencyMs: 40,
+  link: null,
+  url: null,
+  version: "0.9.4",
+};
+
+const chose = (
+  apps: Machine["apps"],
+  picked: NonNullable<Machine["chosen"]>["apps"]
+) =>
+  machine(apps, {
+    chosen: { agents: [], apps: picked, tools: [] },
+    state: "online",
+  });
 
 const heard = (html: string) =>
   html
@@ -46,6 +65,45 @@ describe("the apps on a machine, as round marks", () => {
       "agent-browser, installed",
       "Board, not running",
     ]);
+  });
+
+  test("T3 Code comes first, running, on a machine where it answers", () => {
+    const html = renderToStaticMarkup(
+      <AppMarks
+        machine={machine([{ id: "rex", running: true, version: "0.4.0" }], {
+          t3,
+        })}
+      />
+    );
+
+    expect(heard(html)).toEqual(["T3 Code, running", "Rex, running"]);
+  });
+
+  test("T3 Code is not running on a machine that chose it where it does not answer", () => {
+    expect(
+      heard(renderToStaticMarkup(<AppMarks machine={chose([], ["t3"])} />))
+    ).toEqual(["T3 Code, not running"]);
+  });
+
+  test("a machine set up without T3 Code has no mark for it", () => {
+    const html = renderToStaticMarkup(
+      <AppMarks
+        machine={chose(
+          [{ id: "rex", running: true, version: "0.4.0" }],
+          ["rex"]
+        )}
+      />
+    );
+
+    expect(heard(html)).toEqual(["Rex, running"]);
+  });
+
+  test("an offline machine has no mark for T3 Code, since nothing says whether it runs there", () => {
+    expect(
+      renderToStaticMarkup(
+        <AppMarks machine={machine([], { state: "offline", t3 })} />
+      )
+    ).toBe("");
   });
 
   test("a machine with no apps draws nothing", () => {

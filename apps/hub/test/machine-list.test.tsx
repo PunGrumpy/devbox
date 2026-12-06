@@ -252,6 +252,23 @@ describe("the machine table", () => {
     expect(table([machine("edge-9")])).not.toContain("Latency");
   });
 
+  test("has no T3 Code column, since T3 Code is one of a machine's apps", () => {
+    const html = tableHtml([machine("edge-9")]);
+
+    expect(elementsOf(html, "thead th").map(({ text }) => text)).toEqual([
+      "Name",
+      "State",
+      "Apps",
+      "System",
+      "Load",
+      "CPU",
+      "Memory",
+      "Disk",
+      "Network",
+      "Uptime, 24h",
+    ]);
+  });
+
   test("shows CPU as a percent and network as a rate, and a dash for either a machine does not report", () => {
     const reporting = {
       ...fullDisk,

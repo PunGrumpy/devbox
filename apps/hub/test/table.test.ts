@@ -216,8 +216,13 @@ describe("sortRows", () => {
     expect(by("network")).toEqual(["edge-10", "edge-9", "attic", "studio"]);
   });
 
-  test("reads T3 Code versions by their numbers", () => {
-    expect(by("version")).toEqual(["edge-9", "edge-10", "attic", "studio"]);
+  test("counts T3 Code among a machine's apps", () => {
+    expect(by("apps", "descending")).toEqual([
+      "edge-9",
+      "edge-10",
+      "attic",
+      "studio",
+    ]);
   });
 
   test("groups the System column by OS, then by kind", () => {
@@ -323,7 +328,7 @@ const shown = (load: number, memory: number, disk: number) => {
 };
 
 describe("linesOf", () => {
-  test("a machine with T3 Code says it is ready and which version answers", () => {
+  test("a machine with T3 Code says it is ready, and leaves its version to its apps", () => {
     const lines = lined(machine("edge-7", { state: "t3", t3: t3("0.9.4") }));
 
     expect(lines).toMatchObject({
@@ -333,7 +338,7 @@ describe("linesOf", () => {
       name: "edge-7",
       state: "t3",
     });
-    expect(texts(lines)).toEqual(["T3 Code ready", "0.9.4"]);
+    expect(texts(lines)).toEqual(["T3 Code ready"]);
   });
 
   test("a machine with no spoke says only its state", () => {
@@ -345,7 +350,7 @@ describe("linesOf", () => {
       machine("edge-12", { settingUp: true, state: "t3", t3: t3("0.9.4") })
     );
 
-    expect(texts(lines)).toEqual(["Setting up…", "0.9.4"]);
+    expect(texts(lines)).toEqual(["Setting up…"]);
   });
 
   test("says first why a machine needs you, as its most urgent item says it, then its state", () => {
@@ -363,7 +368,7 @@ describe("linesOf", () => {
       severity: "urgent",
       text: "Disk is 97% full",
     });
-    expect(texts(lines).slice(1, 3)).toEqual(["T3 Code ready", "0.9.2"]);
+    expect(texts(lines).slice(1)).toEqual(["T3 Code ready"]);
     expect(texts(lined(machine("edge-21", { spoke: "untrusted" })))).toEqual([
       "Does not trust this hub, so changes from here are off",
       "No T3 Code ready",
@@ -454,9 +459,9 @@ describe("machineLabel", () => {
     });
 
     expect(
-      machineLabel(edge7, worst(edge7), ["T3 Code ready", "T3 Code 0.9.4"])
+      machineLabel(edge7, worst(edge7), ["T3 Code ready", "Setting up…"])
     ).toBe(
-      "edge-7, needs you now, Disk is 97% full, missing one thing it chose, this machine, T3 Code ready, T3 Code 0.9.4"
+      "edge-7, needs you now, Disk is 97% full, missing one thing it chose, this machine, T3 Code ready, Setting up…"
     );
   });
 
@@ -468,7 +473,7 @@ describe("machineLabel", () => {
     );
   });
 
-  test("a phone row is named by its facts as heard, with the version as T3 Code's", () => {
+  test("a phone row is named by its facts as heard, with no T3 Code version", () => {
     expect(
       lined(
         machine("edge-7", {
@@ -479,7 +484,7 @@ describe("machineLabel", () => {
         })
       ).label
     ).toBe(
-      "edge-7, for your information, Does not trust this hub, so changes from here are off, this machine, T3 Code ready, T3 Code 0.9.4"
+      "edge-7, for your information, Does not trust this hub, so changes from here are off, this machine, T3 Code ready"
     );
   });
 });

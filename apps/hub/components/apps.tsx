@@ -3,7 +3,7 @@ import type { PropsWithChildren } from "react";
 
 import { Logo } from "@/components/logo";
 import { Clipped, MetricPeek } from "@/components/popover";
-import { appsOf, attentionShown } from "@/lib/apps";
+import { appsOf, appsWithT3Of, attentionShown } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
 
@@ -31,15 +31,15 @@ const lineOf = (app: AppView) => {
 };
 
 /**
- * One round mark per app the machine reports, for the table and the machine cards, each lapping
- * over the next by 6 of its 20 pixels. A mark under another is cut 1 pixel clear of it, so the
- * gap shows whatever is behind, a hovered row included. A mark is outlined when its app is not
- * running, and carries a dot only when an agent in it needs you. Two apps can share a mark, so
- * the names are in the readout that hover and touch bring up, and in the text a screen reader
+ * One round mark per app on the machine, T3 Code first, for the table and the machine cards,
+ * each lapping over the next by 6 of its 20 pixels. A mark under another is cut 1 pixel clear of
+ * it, so the gap shows whatever is behind, a hovered row included. A mark is outlined when its app
+ * is not running, and carries a dot only when an agent in it needs you. Two apps can share a mark,
+ * so the names are in the readout that hover and touch bring up, and in the text a screen reader
  * hears.
  */
 export const AppMarks = ({ machine }: { machine: Machine }) => {
-  const apps = appsOf(machine);
+  const apps = appsWithT3Of(machine);
 
   if (apps.length === 0) {
     return null;
