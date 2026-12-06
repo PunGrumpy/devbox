@@ -36,7 +36,7 @@ const onCode = (overrides: Partial<FakeMachine> = {}) => {
   mkdirSync(path.join(checkout, "apps", "hub", "out"), { recursive: true });
   m.host = {
     ...m.host,
-    self: ["/opt/bun", path.join(checkout, "apps", "cli", "src", "cli.ts")],
+    self: ["/opt/bun", path.join(checkout, "packages", "cli", "src", "cli.ts")],
   };
   m.respond = (argv) => {
     if (argv[0] === "git" && argv[1] === "-C" && argv[3] === "rev-parse") {

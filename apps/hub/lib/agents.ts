@@ -109,7 +109,7 @@ export const waitingCount = (fleet: Fleet) =>
 
 /**
  * The most terminals a spoke reads Rex's programs from, as `MOST_BLOCKS` in the CLI's
- * `apps/cli/src/spoke/rex.ts` sets it. An agent in a terminal past it does not show.
+ * `packages/cli/src/spoke/rex.ts` sets it. An agent in a terminal past it does not show.
  */
 export const REX_TERMINALS = 20;
 

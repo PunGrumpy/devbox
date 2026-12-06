@@ -198,7 +198,10 @@ const writeBin = (dir: string, bin: string) => {
   writeFileSync(path.join(dir, bin), "");
 };
 
-export const SELF = ["/opt/bun", "/opt/devbox/apps/cli/src/cli.ts"] as const;
+export const SELF = [
+  "/opt/bun",
+  "/opt/devbox/packages/cli/src/cli.ts",
+] as const;
 
 type Machine = Omit<FakeMachine, "host" | "http">;
 

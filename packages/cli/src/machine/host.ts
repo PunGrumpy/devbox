@@ -70,7 +70,7 @@ export const recordingExit = (argv: readonly string[], exit: string) => [
 ];
 
 /**
- * The checkout a devbox started as `bun <checkout>/apps/cli/src/cli.ts` runs from. A compiled
+ * The checkout a devbox started as `bun <checkout>/packages/cli/src/cli.ts` runs from. A compiled
  * devbox runs from no checkout.
  */
 export const checkoutOf = (self: readonly string[]) => {
@@ -79,6 +79,28 @@ export const checkoutOf = (self: readonly string[]) => {
   return script === undefined || rest.length > 0
     ? Option.none<string>()
     : Option.some(path.resolve(path.dirname(script), "../../.."));
+};
+
+const MOVED_FROM = path.join("apps", "cli", "src", "cli.ts");
+const MOVED_TO = path.join("packages", "cli", "src", "cli.ts");
+
+/**
+ * The command that starts this devbox again: the runtime and the script it was given, or the
+ * binary alone when devbox is compiled. A machine set up before the CLI moved starts it through
+ * `apps/cli/src/cli.ts`, which only passes on to `packages/cli/src/cli.ts`. This names the new
+ * path, so the units the next `devbox up` writes stop going through the old one.
+ */
+export const selfOf = (exec: string, main: string) => {
+  if (!main.endsWith(".ts")) {
+    return [exec];
+  }
+
+  return [
+    exec,
+    main.endsWith(`${path.sep}${MOVED_FROM}`)
+      ? `${main.slice(0, -MOVED_FROM.length)}${MOVED_TO}`
+      : main,
+  ];
 };
 
 /**
@@ -187,9 +209,7 @@ export class Host extends Context.Service<
     pid: process.pid,
     etc: "/etc",
     path: process.env.PATH ?? "",
-    self: Bun.main.endsWith(".ts")
-      ? [process.execPath, Bun.main]
-      : [process.execPath],
+    self: selfOf(process.execPath, Bun.main),
     systemd: existsSync("/run/systemd/system"),
     runtimeDir: Effect.sync(() =>
       runtimeDirOf(
