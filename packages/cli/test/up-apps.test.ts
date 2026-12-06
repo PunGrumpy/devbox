@@ -56,6 +56,24 @@ const herdr = (m: FakeMachine) => path.join(m.home, ".local/bin/herdr");
 const orcaIde = (m: FakeMachine) =>
   path.join(m.home, ".local/opt/orca-server/bin/orca-ide");
 
+const CAPY = "https://downloads.capy.ai/stable/dock";
+
+const capy = (m: FakeMachine) => path.join(m.home, ".capy/bin/capy");
+
+const capyUnit = (m: FakeMachine) =>
+  path.join(m.home, ".config/systemd/user/capy-dock.service");
+
+const capyCredential = (m: FakeMachine) =>
+  path.join(m.home, ".capy/dock/credential.json");
+
+const pairCapy = (m: FakeMachine) => {
+  mkdirSync(path.dirname(capyCredential(m)), { recursive: true });
+  writeFileSync(capyCredential(m), "{}");
+};
+
+const fetches = (m: FakeMachine, url: string) =>
+  m.calls.filter((argv) => argv[0] === "curl" && argv.at(-1) === url).length;
+
 describe("devbox up --apps", () => {
   test("with no flag and nothing saved it sets up T3 Code alone, saves nothing and asks nothing, even on a terminal", async () => {
     const m = makeMachine({ userBus: true });
@@ -173,6 +191,7 @@ describe("devbox up --apps", () => {
           { title: "Orca", selected: false },
           { title: "agent-browser", selected: false },
           { title: "Board", selected: false },
+          { title: "Capy Dock", selected: false },
         ],
       },
     ]);
@@ -594,5 +613,198 @@ describe("agent-browser", () => {
 
     const again = await run("t3");
     expect(again.err).toContain("No changes.");
+  });
+});
+
+describe("Capy Dock", () => {
+  test("on a machine that is not paired yet, the dock is installed, no service starts, and a note says what to run", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--apps", "t3,capy"]);
+    expect(r.code).toBe(0);
+    expect(m.calls).toContainEqual(["sh", "-s", "--", "--no-modify-path"]);
+    expect(r.err).toContain(
+      `installed Capy Dock 0.11.0 in ${path.join(m.home, ".capy")}`
+    );
+    expect(r.err).toContain("this machine is not paired with Capy yet");
+    expect(r.err).toContain(`'${capy(m)}' dock`);
+    expect(r.err).not.toContain("Capy Dock is not set up");
+    expect(existsSync(capyUnit(m))).toBe(false);
+    expect(savedApps(m)).toEqual(["t3", "capy"]);
+
+    const again = await up(m, []);
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("No changes.");
+    expect(again.err).toContain("this machine is not paired with Capy yet");
+    expect(fetches(m, `${CAPY}/install.sh`)).toBe(1);
+  });
+
+  test("once the machine is paired, the next up has Capy install its service, and the run after changes nothing", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "t3,capy"]);
+    pairCapy(m);
+
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "set Capy Dock to start at boot as capy-dock.service"
+    );
+    expect(r.err).not.toContain("not paired");
+    expect(m.calls).toContainEqual([capy(m), "dock", "service", "install"]);
+    expect(m.units.get("user:capy-dock.service")).toEqual({
+      active: true,
+      enabled: true,
+    });
+
+    const before = m.calls.length;
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+    expect(m.calls.slice(before).some((argv) => argv.includes("service"))).toBe(
+      false
+    );
+  });
+
+  test("a service that is enabled and has stopped is started again by Capy", async () => {
+    const m = makeMachine({ userBus: true });
+    pairCapy(m);
+    await up(m, ["--apps", "t3,capy"]);
+    m.units.set("user:capy-dock.service", { active: false, enabled: true });
+
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(m.units.get("user:capy-dock.service")).toEqual({
+      active: true,
+      enabled: true,
+    });
+  });
+
+  test("when Capy publishes another version, up runs the installer again and restarts the service", async () => {
+    const m = makeMachine({ userBus: true });
+    pairCapy(m);
+    await up(m, ["--apps", "t3,capy"]);
+    m.capyLatest = "0.12.0";
+
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("updated Capy Dock from 0.11.0 to 0.12.0");
+    expect(r.err).toContain("restarted capy-dock.service on the new Capy Dock");
+    expect(m.calls).toContainEqual([
+      "systemctl",
+      "--user",
+      "restart",
+      "capy-dock.service",
+    ]);
+    expect(fetches(m, `${CAPY}/install.sh`)).toBe(2);
+
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("when Capy's latest version does not answer, the dock stays as it is", async () => {
+    const m = makeMachine({ userBus: true });
+    pairCapy(m);
+    await up(m, ["--apps", "t3,capy"]);
+    m.capyLatest = null;
+
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("No changes.");
+    expect(fetches(m, `${CAPY}/install.sh`)).toBe(1);
+    expect(existsSync(capy(m))).toBe(true);
+  });
+
+  test("a service Capy refuses on a paired machine is a failed check with what Capy said, and up still succeeds", async () => {
+    const m = makeMachine({ userBus: true });
+    pairCapy(m);
+    m.respond = (argv) =>
+      argv.join(" ").endsWith("dock service install")
+        ? { code: 1, stdout: "", stderr: "Another Capy device daemon runs" }
+        : undefined;
+
+    const r = await up(m, ["--apps", "t3,capy"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "Capy Dock is not set up. The next devbox up tries again"
+    );
+    expect(r.err).toContain("Another Capy device daemon runs");
+    expect(r.err).not.toContain("not paired");
+  });
+
+  test("an installer that fails is a failed check, and the next run tries again", async () => {
+    const m = makeMachine({ userBus: true });
+    m.brokenInstallers.add("capy");
+    const r = await up(m, ["--apps", "t3,capy"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "Capy Dock is not set up. The next devbox up tries again"
+    );
+    expect(r.err).toContain("capy dock install: download failed");
+    expect(existsSync(capy(m))).toBe(false);
+
+    m.brokenInstallers.delete("capy");
+    const again = await up(m, []);
+    expect(again.code).toBe(0);
+    expect(existsSync(capy(m))).toBe(true);
+  });
+
+  test("with no systemd user manager, the dock is installed and a note says how to run it by hand", async () => {
+    const m = makeMachine({ userBus: false });
+    pairCapy(m);
+    const r = await up(m, ["--apps", "t3,capy"]);
+    expect(r.code).toBe(0);
+    expect(existsSync(capy(m))).toBe(true);
+    expect(r.err).toContain("nothing keeps Capy Dock running here");
+    expect(r.err).toContain(`'${capy(m)}' dock`);
+    expect(m.calls).not.toContainEqual([capy(m), "dock", "service", "install"]);
+  });
+
+  test("unticked, Capy stops its service and the dock goes, and the pairing stays with a note on how to delete it", async () => {
+    const m = makeMachine({ userBus: true });
+    pairCapy(m);
+    await up(m, ["--apps", "t3,capy"]);
+
+    const r = await up(m, ["--apps", "t3"]);
+    expect(r.code).toBe(0);
+    expect(m.calls).toContainEqual([capy(m), "dock", "service", "uninstall"]);
+    expect(r.err).toContain("stopped Capy Dock and removed capy-dock.service");
+    expect(r.err).toContain(
+      `removed Capy Dock from ${path.join(m.home, ".capy")}`
+    );
+    expect(r.err).toContain("kept this machine's pairing with Capy");
+    expect(r.err).toContain("https://capy.ai/settings/devices");
+    expect(existsSync(capyUnit(m))).toBe(false);
+    expect(existsSync(capy(m))).toBe(false);
+    expect(existsSync(path.join(m.home, ".capy/dock-install"))).toBe(false);
+    expect(existsSync(capyCredential(m))).toBe(true);
+    expect(m.units.get("user:capy-dock.service")).toEqual({
+      active: false,
+      enabled: false,
+    });
+
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("unticked, an uninstall Capy refuses is a failed check, and the next run removes it", async () => {
+    const m = makeMachine({ userBus: true });
+    pairCapy(m);
+    await up(m, ["--apps", "t3,capy"]);
+    m.respond = (argv) =>
+      argv.join(" ").endsWith("dock service uninstall")
+        ? { code: 1, stdout: "", stderr: "capy: busy" }
+        : undefined;
+
+    const stuck = await up(m, ["--apps", "t3"]);
+    expect(stuck.code).toBe(0);
+    expect(stuck.err).toContain(
+      "Capy Dock is not removed. The next devbox up tries again"
+    );
+    expect(stuck.err).toContain("capy: busy");
+    expect(existsSync(capy(m))).toBe(true);
+
+    m.respond = () => {};
+
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(existsSync(capy(m))).toBe(false);
   });
 });

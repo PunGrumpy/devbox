@@ -6,6 +6,7 @@ import {
   boardPackageJson,
   boardUnitPath,
 } from "../machine/board.ts";
+import { CAPY_UNIT, capyBin } from "../machine/capy.ts";
 import { lastSetUp } from "../machine/config.ts";
 import { herdrBin } from "../machine/herdr.ts";
 import { Host } from "../machine/host.ts";
@@ -43,11 +44,13 @@ export interface Probed {
   /** agent-browser's version (null when it printed none), when it is installed. */
   readonly agentBrowser: Option.Option<string | null>;
   /** Board's version and whether its unit is active, when Board is installed. */
-  readonly board: Option.Option<BoardProbe>;
+  readonly board: Option.Option<ServerProbe>;
+  /** Capy Dock's version and whether its unit is active, when the dock is installed. */
+  readonly capy: Option.Option<ServerProbe>;
 }
 
-interface BoardProbe {
-  /** Null when its package.json names none. */
+interface ServerProbe {
+  /** Null when the app names none. */
   readonly version: string | null;
   readonly running: Active;
 }
@@ -135,7 +138,7 @@ export const probeApps = (home: string) =>
     const board = Effect.flatMap(
       fs.readFileString(boardPackageJson(data)).pipe(Effect.option),
       Option.match({
-        onNone: () => Effect.succeed(Option.none<BoardProbe>()),
+        onNone: () => Effect.succeed(Option.none<ServerProbe>()),
         onSome: (text) =>
           Effect.map(boardActive, (running) =>
             Option.some({
@@ -151,8 +154,29 @@ export const probeApps = (home: string) =>
       })
     );
 
+    const capy = Effect.flatMap(exists(capyBin(home)), (installed) =>
+      installed
+        ? Effect.map(
+            Effect.all(
+              [
+                host.run([capyBin(home), "dock", "version"], {
+                  timeoutMs: PROBE_MS,
+                }),
+                active(CAPY_UNIT),
+              ],
+              { concurrency: 2 }
+            ),
+            ([ran, running]) =>
+              Option.some({
+                running,
+                version: ran.code === 0 ? versionIn(ran.stdout) : null,
+              })
+          )
+        : Effect.succeed(Option.none<ServerProbe>())
+    );
+
     const probed = yield* Effect.all(
-      { rexBinary, herdr, orca, agentBrowser, board },
+      { rexBinary, herdr, orca, agentBrowser, board, capy },
       { concurrency: "unbounded" }
     );
 
@@ -206,6 +230,11 @@ export const appsOf = (probed: Probed, rex: Rex | null) =>
     ...Option.toArray(
       Option.map(probed.board, ({ version, running }) =>
         statusOf("board", version, running)
+      )
+    ),
+    ...Option.toArray(
+      Option.map(probed.capy, ({ version, running }) =>
+        statusOf("capy", version, running)
       )
     ),
   ] satisfies readonly AppStatus[];

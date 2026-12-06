@@ -94,7 +94,7 @@ describe("Add a machine", () => {
     const html = sheet(false);
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(5);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(18);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(19);
     expect(html).toContain("devbox&#x27;s defaults are ticked");
     expect(html).not.toContain("Reset to defaults");
 

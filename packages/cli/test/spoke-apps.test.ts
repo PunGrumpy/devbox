@@ -181,6 +181,23 @@ describe("the apps a spoke reports", () => {
     ]);
   });
 
+  test("Capy Dock installed in the home directory is reported with its version, running while Capy's unit is active", async () => {
+    const m = setUp();
+    const capy = path.join(m.home, ".capy/bin/capy");
+    mkdirSync(path.dirname(capy), { recursive: true });
+    writeFileSync(capy, "0.11.0");
+
+    expect(await appsOf(m)).toEqual([
+      { id: "capy", version: "0.11.0", running: false },
+    ]);
+
+    m.units.set("user:capy-dock.service", { active: true, enabled: true });
+
+    expect(await appsOf(m)).toEqual([
+      { id: "capy", version: "0.11.0", running: true },
+    ]);
+  });
+
   test("a machine with no app reports an empty list", async () => {
     expect(await appsOf(setUp())).toEqual([]);
   });

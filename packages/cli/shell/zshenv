@@ -5,5 +5,6 @@ path=(
   "${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims"(N)
   "$HOME/.bun/bin"(N)
   "${CARGO_HOME:-$HOME/.cargo}/bin"(N)
+  "$HOME/.capy/bin"(N)
   $path
 )

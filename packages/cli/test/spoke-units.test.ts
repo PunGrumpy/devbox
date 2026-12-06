@@ -45,12 +45,14 @@ describe("the units a spoke reports", () => {
     m.units.set("user:t3code.service", running(4));
     m.units.set("user:rex.service", running(0));
     m.units.set("user:orca-serve.service", { active: false, enabled: false });
+    m.units.set("user:capy-dock.service", running(3));
     m.units.set("system:nginx.service", running(9));
 
     expect(await unitsOf(m)).toEqual([
       { unit: "devbox-spoke.service", active: "active", restarts: 2 },
       { unit: "t3code.service", active: "active", restarts: 4 },
       { unit: "rex.service", active: "active", restarts: 0 },
+      { unit: "capy-dock.service", active: "active", restarts: 3 },
     ]);
   });
 

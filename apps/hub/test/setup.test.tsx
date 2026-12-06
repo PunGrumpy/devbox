@@ -158,7 +158,7 @@ describe("SetupSection", () => {
     const html = render(machine());
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(20);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(21);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*type="submit"/u);
     expect(html).toContain("Unticking something removes it from the machine.");
   });

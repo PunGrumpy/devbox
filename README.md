@@ -36,7 +36,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, CPU, memory, disk and network. |
 | `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update devbox and T3 Code here, change the agents, apps and tools this machine has, and have this machine install devbox on another over ssh. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
-| `--apps` | `t3` | [Apps](#apps) to run: `pick`, `none`, or a comma-separated list of `t3`, `rex`, `herdr`, `orca`, `agent-browser`, `board`. Saved in `<data>`, so later runs ask nothing. Leave out `t3` to set up a machine [without T3 Code](#a-machine-without-t3-code). `--rex` still works and means `--apps t3,rex` on a machine that has saved no apps yet. |
+| `--apps` | `t3` | [Apps](#apps) to run: `pick`, `none`, or a comma-separated list of `t3`, `rex`, `herdr`, `orca`, `agent-browser`, `board`, `capy`. Saved in `<data>`, so later runs ask nothing. Leave out `t3` to set up a machine [without T3 Code](#a-machine-without-t3-code). `--rex` still works and means `--apps t3,rex` on a machine that has saved no apps yet. |
 | `--supervisor` | `auto` | What keeps T3 running: a systemd system unit when systemd and passwordless sudo exist, else a systemd user unit, else a detached process. On a machine that already runs T3 Code or devbox's units in one scope, `auto` keeps that scope. A user unit without `--public-url` is T3's own `t3code.service`. |
 | `--agents` | ask once | The agent CLIs to install: `pick`, `none`, or a list like `claude,codex`. Saved in `<data>`, so later runs ask nothing. |
 | `--tools` | `go,rust` | [Languages and tools](#tools) mise installs: `pick`, `none`, or a comma-separated list of `node`, `python`, `uv`, `go`, `rust`, `deno`, `pnpm`, `java`, `zig`, `terraform`, `kubectl`. Saved in `<data>`, so later runs ask nothing. |
@@ -166,8 +166,9 @@ devbox up --apps none             # set up no app, not even T3 Code
 | [Orca](#orca) | `orca` | Orca's headless server, which the Orca app on a laptop pairs with |
 | [agent-browser](#agent-browser) | `agent-browser` | A browser your agents can drive to check web work |
 | [Board](#board) | `board` | A message board with channels, threads and tasks your agents coordinate on |
+| [Capy](#capy) | `capy` | Capy's Dock CLI, which runs your Capy threads on this machine |
 
-`devbox up` sets up each chosen app after T3 Code answers, or at once on a machine without it. It asks only with `--apps pick`; with nothing saved and no flag it sets up T3 Code alone. An app that fails to install prints a failed check and does not fail `up`, and the next run tries again. The next `devbox up` takes a dropped app off: it stops and deletes the app's unit, uninstalls its package or binary, removes its skill from the agents, and deletes what it downloaded, such as agent-browser's Chrome. What you made stays, and `up` prints the command that deletes it: Board's messages, Rex's Tailscale key, and the rest of `~/.agent-browser`. A removal that fails prints a failed check and does not fail `up`, and the next run tries again. devbox notes what it installed in `<data>/.config/devbox/installed-apps.json`, and `installed-agents.json` and `installed-tools.json` beside it, apart from the saved choice. An app leaves that list only once its removal finished, so a run that stops halfway leaves the rest to the next one. `devbox up --rex`, which machines set up before `--apps` still record, saves `t3` and `rex` the first time, so `--apps t3` can turn Rex off later.
+`devbox up` sets up each chosen app after T3 Code answers, or at once on a machine without it. It asks only with `--apps pick`; with nothing saved and no flag it sets up T3 Code alone. An app that fails to install prints a failed check and does not fail `up`, and the next run tries again. The next `devbox up` takes a dropped app off: it stops and deletes the app's unit, uninstalls its package or binary, removes its skill from the agents, and deletes what it downloaded, such as agent-browser's Chrome. What you made stays, and `up` prints the command that deletes it: Board's messages, Rex's Tailscale key, the rest of `~/.agent-browser`, and Capy's pairing and worktrees. A removal that fails prints a failed check and does not fail `up`, and the next run tries again. devbox notes what it installed in `<data>/.config/devbox/installed-apps.json`, and `installed-agents.json` and `installed-tools.json` beside it, apart from the saved choice. An app leaves that list only once its removal finished, so a run that stops halfway leaves the rest to the next one. `devbox up --rex`, which machines set up before `--apps` still record, saves `t3` and `rex` the first time, so `--apps t3` can turn Rex off later.
 
 #### A machine without T3 Code
 
@@ -288,6 +289,31 @@ On another machine, `export BOARD_URL=https://edge-7.tail1234.ts.net/api/board` 
 
 > [!WARNING]
 > Once it is shared, everyone Tailscale names can do everything on the board, including change who may do what. Narrow that before you share it: `vb grants update g1 --can '*=read,post,react,label'` takes `manage` away from every user but you. [Share a local board on a tailnet](https://github.com/vercel/board/blob/main/packages/board/docs/03-guides/08-tailnet.md) has the rest.
+
+### Capy
+
+```sh
+devbox up --apps capy
+```
+
+[Capy's Dock CLI](https://docs.capy.ai/dock), `capy dock`, turns the machine into a device your [Capy](https://capy.ai) threads run on, with the tools and credentials already on it. You start and follow those threads from a browser. `devbox up` runs only Capy's own installer and commands, and skips each step that is already done:
+
+1. Without `~/.capy/bin/capy`, it runs [Capy's install script](https://downloads.capy.ai/stable/dock/install.sh), which checks the download against its checksum, unpacks it under `~/.capy/dock-install` and needs no sudo. devbox passes `--no-modify-path`, since `~/.zshrc` is a link into devbox's checkout, and its own `~/.zshenv` puts `~/.capy/bin` on `PATH`. The installer refuses to run as root, because threads run commands with their user's permissions, so run `devbox up` as the user that should host them.
+2. When Capy has published another version than `capy dock version` prints, it runs the installer again, which is how Capy updates the dock. A run where Capy's `latest` file does not answer keeps the installed one.
+3. Unless `capy-dock.service` is enabled and running, it runs `capy dock service install`. Capy writes that user unit itself, starts it, and turns on lingering when it is off. After an update, devbox restarts the unit so it runs the new version. Threads on the machine wait while the dock is down and go on when it is back.
+
+Capy pairs a machine in a terminal, so that the pairing code never ends up in a log, and it installs its service only once the machine is paired. So the first `devbox up` installs the dock and prints what to do next:
+
+```sh
+~/.capy/bin/capy dock    # shows a link and a code; approve it in your browser, then stop it with Ctrl-C
+devbox up                # has Capy install and start capy-dock.service
+```
+
+Until then the hub shows Capy as installed and not running. devbox never reads the pairing in `~/.capy/dock/credential.json`. It only asks whether the file is there, to tell a machine that waits to be paired from a service Capy refused, which is a failed check with what Capy said.
+
+The service needs Linux and a systemd user manager. On macOS, or a machine where `systemctl --user` does not answer, `devbox up` installs the dock and prints the command that runs it in a terminal. One user on a machine runs one Capy device, so quit Capy's desktop app, and any `capy dock` in a terminal, before the service starts.
+
+Dropping `capy` has Capy stop and delete its unit with `capy dock service uninstall`, then deletes `~/.capy/bin/capy` and `~/.capy/dock-install`. The pairing and the worktrees of your threads stay in `~/.capy`. `up` prints where to revoke the device in Capy's settings and the command that deletes the rest.
 
 ### Reach T3 without Tailscale
 
@@ -429,7 +455,7 @@ The same webhook hears about the programs in [Rex](#rex-server) terminals on eve
 
 It also hears when a machine runs short of room, at the levels the page colours. A disk is told about at 80% and again at 95%, once it has held there for two checks, as in `The disk on edge-7 is 81% full`. Memory and load swing with the work, so each is told about only once it has stayed high: `Memory on edge-7 has been 95% full or more for 10 minutes`, and `edge-7 has had more work than cores for 15 minutes`. Each is said once. A reading must fall 5 points under its line to leave it, so one that sits on the line is not said again, and when it is back the webhook gets `The disk on edge-7 is back to 74%`. A machine that stops reporting keeps what was said about it. CPU and network are never told about: a busy CPU is the machine doing its work, and load already says when that work outgrows the cores. These notices carry a `devbox-kind: usage` header.
 
-It also hears when a service devbox keeps running is crash looping. Each machine's spoke reports how many times systemd has restarted devbox's own units, `t3code.service`, `orca-serve.service` and `rex.service`. A unit that restarts 3 times within 15 checks is told about once, as in `t3code.service on edge-7 has restarted 3 times in 15 minutes`, and stays under **Needs attention** on the page. Once it has gone 15 checks without a restart, the webhook gets `t3code.service on edge-7 has stopped restarting`. The first check of a unit only takes note, and a count that goes down, after a manual start or a reboot, starts the count again. A machine that stops reporting keeps what was said about it. These notices carry a `devbox-kind: unit` header.
+It also hears when a service devbox keeps running is crash looping. Each machine's spoke reports how many times systemd has restarted devbox's own units, `t3code.service`, `orca-serve.service`, `rex.service` and `capy-dock.service`. A unit that restarts 3 times within 15 checks is told about once, as in `t3code.service on edge-7 has restarted 3 times in 15 minutes`, and stays under **Needs attention** on the page. Once it has gone 15 checks without a restart, the webhook gets `t3code.service on edge-7 has stopped restarting`. The first check of a unit only takes note, and a count that goes down, after a manual start or a reboot, starts the count again. A machine that stops reporting keeps what was said about it. These notices carry a `devbox-kind: unit` header.
 
 The page is a Next.js app that builds to static files, so the hub needs no Node server. Build it once on the machine that runs the hub, and again after an update:
 
@@ -569,7 +595,7 @@ The page shows that command with the key and the address filled in. `devbox leav
 - A tool is installed when mise's global `config.toml`, the file devbox writes, names it and mise holds a version of it under `<data>`, or when one of your own `conf.d/*.toml` names it, since that tool is yours to install. Both live in `$MISE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/mise`, else `~/.config/mise`. A version that a project's `.mise.toml` installed does not count, since `devbox up` installs the tool globally all the same.
 - On a machine set up with `--no-setup`, devbox installs no tools, so the spoke does not judge them: it reports `tools` as `null`, and no tool is ever called missing there.
 - T3 Code is never called missing or extra. The machine's state already says whether it answers, and a machine that chose none reads as online, set up without T3 Code.
-- An app counts when the spoke reports it installed and, for Rex, Orca and Board, which devbox keeps running, running. The spoke asks the user's systemd whether Rex, Orca and a Board that runs as a user unit run, through `$XDG_RUNTIME_DIR` or, for a spoke that a system unit runs, `/run/user/<uid>`. When neither reaches it, the spoke reports the app with `"judged": false`, and the page does not call it missing, since a run from there could not start it either.
+- An app counts when the spoke reports it installed and, for Rex, Orca, Board and Capy, which devbox keeps running, running. The spoke asks the user's systemd whether Rex, Orca, Capy and a Board that runs as a user unit run, through `$XDG_RUNTIME_DIR` or, for a spoke that a system unit runs, `/run/user/<uid>`. When neither reaches it, the spoke reports the app with `"judged": false`, and the page does not call it missing, since a run from there could not start it either.
 
 Something the machine chose and does not have is missing. Its chip in **Setup** says `not installed`, or `not running` for an app that is installed and stopped, and a sentence under the chips names what is missing, such as `edge-7 chose herdr and Node.js but does not have them.` **Apply** then reads **Try again** and sends the same choice once more, and `devbox up` installs or starts what it lacks. In the list of machines, the machine's name carries a small `2 missing`. A machine that does not trust this hub keeps that mark and that sentence, and Setup says Apply is off because the machine does not trust the hub.
 
