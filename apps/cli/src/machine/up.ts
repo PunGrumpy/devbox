@@ -24,7 +24,13 @@ import {
   skillsAgentsOf,
 } from "./agents.ts";
 import type { AppId } from "./app-list.ts";
-import { APP_REGISTRY, appsBefore, chooseApps, readSavedApps } from "./apps.ts";
+import {
+  AppFailed,
+  APP_REGISTRY,
+  appsBefore,
+  chooseApps,
+  readSavedApps,
+} from "./apps.ts";
 import { planBoard } from "./board.ts";
 import { recordChosen } from "./choice.ts";
 import {
@@ -480,7 +486,11 @@ const gather = (
     const serve = yield* T3Runner.$match(runner, {
       Devbox: ({ supervisor: supervised }) => devboxServe(supervised),
       T3Service: () => Effect.map(unitRunning("user", T3_UNIT), servedBy),
-      Off: () => devboxServe(Supervisor.Detached()),
+      Off: () =>
+        Supervisor.$match(supervisor, {
+          Systemd: () => Effect.succeed(ServeState.Stopped()),
+          Detached: () => devboxServe(supervisor),
+        }),
     });
 
     const linger = Supervisor.$match(supervisor, {
@@ -684,6 +694,22 @@ const describe = (change: Change) =>
       `removed the ${scope} unit ${unit}, because devbox runs its units as ${otherScope(scope)} units now`,
     UninstallT3Service: ({ dropIn }) =>
       `removed ${T3_UNIT} with \`t3 service uninstall\`, and its drop-in ${dropIn}, because devbox runs T3 Code now`,
+    RemoveT3: ({ stop, serve, t3Service, version }) =>
+      `removed T3 Code, because t3 is not one of --apps here. That ended every agent session on this machine: ${[
+        ...(stop.length > 0 ? ["stopped `devbox serve`"] : []),
+        ...Option.match(serve, {
+          onNone: () => [],
+          onSome: () => [`removed ${UNIT}`],
+        }),
+        ...Option.match(t3Service, {
+          onNone: () => [],
+          onSome: () => [`removed ${T3_UNIT} with \`t3 service uninstall\``],
+        }),
+        ...Option.match(version, {
+          onNone: () => [],
+          onSome: (v) => [`uninstalled t3 ${v}`],
+        }),
+      ].join(", ")}`,
   });
 
 const fsFailed = (error: { readonly message: string }) =>
@@ -749,6 +775,43 @@ const apply = (
       Supervisor.$match(supervisor, {
         Systemd: ({ scope }) => removeIn(scope, unit, file, privileged),
         Detached: () => Effect.void,
+      });
+
+    const uninstallT3Service = (dropIn: string, refused: string) =>
+      Effect.gen(function* () {
+        const uninstalled = yield* must(
+          [
+            pathsOf(config.data).t3,
+            "service",
+            "uninstall",
+            "--base-dir",
+            config.baseDir,
+          ],
+          {
+            env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+          }
+        );
+
+        const stays = yield* fs
+          .exists(unitPath("user", ctx, T3_UNIT))
+          .pipe(Effect.orElseSucceed(() => true));
+
+        if (stays) {
+          const said = [uninstalled.stdout, uninstalled.stderr].flatMap(
+            (text) => (text.trim() === "" ? [] : [`t3 said: ${text.trim()}`])
+          );
+
+          return yield* new UpFailed({
+            message: `T3 Code's own service ${T3_UNIT} is still installed after \`t3 service uninstall\`${refused}`,
+            hint: [
+              ...said,
+              "Run `t3 service uninstall --base-dir` with the base dir that service serves, then devbox up again",
+            ].join(" "),
+          });
+        }
+
+        yield* fs.remove(dropIn).pipe(Effect.ignore);
+        yield* must(systemctl("user", ["daemon-reload"]));
       });
 
     yield* Change.$match(change, {
@@ -995,40 +1058,33 @@ const apply = (
       LeaveScope: ({ unit, scope, path: file }) =>
         removeIn(scope, unit, file, scope === "system"),
       UninstallT3Service: ({ dropIn }) =>
+        uninstallT3Service(
+          dropIn,
+          `, and devbox will not start ${UNIT} beside it, because that would run a second T3 Code`
+        ),
+      RemoveT3: ({ stop, serve, t3Service, version }) =>
         Effect.gen(function* () {
-          const uninstalled = yield* must(
-            [
-              pathsOf(config.data).t3,
-              "service",
-              "uninstall",
-              "--base-dir",
-              config.baseDir,
-            ],
-            {
-              env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-            }
-          );
+          yield* Effect.forEach(stop, host.stop, { discard: true });
 
-          const stays = yield* fs
-            .exists(unitPath("user", ctx, T3_UNIT))
-            .pipe(Effect.orElseSucceed(() => true));
-
-          if (stays) {
-            const said = [uninstalled.stdout, uninstalled.stderr].flatMap(
-              (text) => (text.trim() === "" ? [] : [`t3 said: ${text.trim()}`])
-            );
-
-            return yield* new UpFailed({
-              message: `T3 Code's own service ${T3_UNIT} is still installed after \`t3 service uninstall\`, and devbox will not start ${UNIT} beside it, because that would run a second T3 Code`,
-              hint: [
-                ...said,
-                "Run `t3 service uninstall --base-dir` with the base dir that service serves, then devbox up again",
-              ].join(" "),
-            });
+          if (Option.isSome(serve)) {
+            yield* remove(UNIT, serve.value.path, serve.value.privileged);
           }
 
-          yield* fs.remove(dropIn).pipe(Effect.ignore);
-          yield* must(systemctl("user", ["daemon-reload"]));
+          if (Option.isSome(t3Service)) {
+            yield* uninstallT3Service(t3Service.value, "");
+          }
+
+          if (Option.isSome(version)) {
+            yield* must(
+              [npm, "rm", "-g", "--prefix", pathsOf(config.data).prefix, "t3"],
+              {
+                env: processEnv(
+                  settingsFor(config.data),
+                  process.env.PATH ?? ""
+                ),
+              }
+            );
+          }
         }),
       BuildHub: ({ checkout }) =>
         Effect.gen(function* () {
@@ -1062,6 +1118,18 @@ const apply = (
         }),
     });
     yield* out.check(true, describe(change));
+  });
+
+const keptBaseDir = (baseDir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+
+    if (yield* fs.exists(baseDir).pipe(Effect.orElseSucceed(() => false))) {
+      yield* out.note(
+        `kept T3 Code's threads and settings in ${baseDir}. \`rm -rf ${shellQuote(baseDir)}\` deletes them`
+      );
+    }
   });
 
 const npmIsMise = (data: string) =>
@@ -1234,8 +1302,10 @@ export const up = Command.make("up", upFlags, (flags) =>
       yield* out.note(`skipped ${skip.what}: ${skip.why}`);
     }
 
+    let t3Stuck = Option.none<AppFailed>();
+
     for (const change of changes) {
-      yield* apply(
+      const applied = apply(
         change,
         config,
         ctx,
@@ -1251,6 +1321,26 @@ export const up = Command.make("up", upFlags, (flags) =>
           )
         )
       );
+
+      if (Change.$is("RemoveT3")(change)) {
+        t3Stuck = yield* applied.pipe(
+          Effect.andThen(keptBaseDir(config.baseDir)),
+          Effect.as(Option.none<AppFailed>()),
+          Effect.catch((error) =>
+            Effect.succeed(
+              Option.some(
+                new AppFailed({
+                  id: "t3",
+                  message: error.message,
+                  hint: "hint" in error ? error.hint : undefined,
+                })
+              )
+            )
+          )
+        );
+      } else {
+        yield* applied;
+      }
     }
 
     const t3Answers = (knock: string, hint: string) =>
@@ -1330,6 +1420,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     const appChanges = yield* ensureApps(apps.ids, appsHad, {
       home,
       npm,
+      t3Stuck,
       name: config.name,
       data: config.data,
       skillAgents: skillsAgentsOf(agents.ids),

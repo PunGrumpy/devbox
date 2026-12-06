@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import type { FileSystem } from "effect";
 
 import { Output } from "../output.ts";
@@ -26,6 +26,8 @@ interface At {
   readonly tools: readonly ToolId[];
   readonly setup: boolean;
   readonly board: BoardPlan;
+  /** Why the plan could not remove T3 Code this run, when it tried and failed. */
+  readonly t3Stuck: Option.Option<AppFailed>;
 }
 
 type Step = Effect.Effect<
@@ -42,7 +44,11 @@ interface Setup {
 const SETUP: Record<AppId, Setup> = {
   t3: {
     ensure: () => Effect.succeed(0),
-    remove: () => Effect.succeed(0),
+    remove: (at) =>
+      Option.match(at.t3Stuck, {
+        onNone: () => Effect.succeed(0),
+        onSome: (why) => Effect.fail(why),
+      }),
   },
   rex: {
     ensure: (at) => ensureRex(at.name, at.home),

@@ -261,6 +261,21 @@ export type Change = Data.TaggedEnum<{
    * and removes the unit it wrote, and devbox removes only its drop-in.
    */
   UninstallT3Service: { readonly dropIn: string };
+  /**
+   * T3 Code, which the apps here no longer name: what keeps it running, then its package. Its base
+   * dir, which holds the threads, stays.
+   */
+  RemoveT3: {
+    /** `devbox serve` processes that run detached. */
+    readonly stop: readonly number[];
+    readonly serve: Option.Option<{
+      readonly path: string;
+      readonly privileged: boolean;
+    }>;
+    /** devbox's drop-in, when T3's own t3code.service is there to uninstall. */
+    readonly t3Service: Option.Option<string>;
+    readonly version: Option.Option<string>;
+  };
 }>;
 
 export const Change = Data.taggedEnum<Change>();
@@ -718,6 +733,31 @@ const releaseOf = (config: MachineConfig, facts: Facts) => {
   };
 };
 
+const removalOf = (ctx: Context, facts: Facts, stop: readonly number[]) => {
+  const present = (file: string) => presentIn(facts, file);
+
+  const serve = Supervisor.$match(facts.supervisor, {
+    Systemd: ({ scope }) =>
+      Option.liftPredicate(
+        { path: unitPath(scope, ctx), privileged: scope === "system" },
+        ({ path: file }) => present(file)
+      ),
+    Detached: () => Option.none<{ path: string; privileged: boolean }>(),
+  });
+
+  const t3Service = Option.liftPredicate(dropInPath(ctx), () =>
+    present(unitPath("user", ctx, T3_UNIT))
+  );
+
+  const version = facts.t3.installed;
+  const removal = Change.RemoveT3({ stop, serve, t3Service, version });
+
+  const left =
+    Option.isSome(serve) || Option.isSome(t3Service) || Option.isSome(version);
+
+  return left || stop.length > 0 ? [removal] : [];
+};
+
 const withoutT3 = (config: MachineConfig) => [
   ...Option.match(config.publicUrl, {
     onNone: () => [],
@@ -973,6 +1013,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
   if (!runsT3) {
     skips.push(...withoutT3(config));
+    changes.push(...removalOf(ctx, facts, stop));
   } else if (why !== undefined) {
     changes.push(Change.Start({ why, stop }));
   }
