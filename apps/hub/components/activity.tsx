@@ -1,9 +1,17 @@
+import {
+  Accordion,
+  AccordionHeader,
+  AccordionItem,
+  AccordionPanel,
+  AccordionTrigger,
+} from "@ui-sdk/react/accordion";
 import { useId, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 
 import { PageHead, PANEL, Segments } from "@/components/frame";
+import { ChevronIcon } from "@/components/icons";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
-import { Clipped } from "@/components/popover";
 import { RunLog } from "@/components/run-log";
 import {
   exactTime,
@@ -36,37 +44,119 @@ const Status = ({ run }: { run: Run }) => (
   </span>
 );
 
-const useOpenTails = () =>
-  useSyncExternalStore(
+const hasLog = ({ status, tail }: Run) =>
+  tail.length > 0 || status === "running";
+
+interface RunListProps {
+  children: ReactNode;
+  keys: readonly string[];
+}
+
+const RunList = ({ children, keys }: RunListProps) => {
+  const open = useSyncExternalStore(
     openTails.subscribe,
     openTails.getOpen,
     openTails.getOpen
   );
 
-interface RunTailProps {
+  return (
+    <Accordion
+      multiple
+      onValueChange={(shown) => {
+        openTails.showOnly(keys, shown);
+      }}
+      render={<ol />}
+      value={keys.filter((key) => open.has(key))}
+    >
+      {children}
+    </Accordion>
+  );
+};
+
+interface RunRowProps {
+  /** What stands beside the title, such as the machine the run was on. */
+  beside?: ReactNode;
+  /** The lines under the title: when it ran, what it put there, how it failed. */
+  children: ReactNode;
+  className: string;
+  /** The level of the heading a run's title is, under the heading over the list. */
+  level: 2 | 3;
+  /** How long the run took, said beside how it went. */
+  length?: string | null;
   machine: string;
-  open: boolean;
   run: Run;
 }
 
-/**
- * A run's log under a summary. Opening or closing it is kept in `openTails`, so it stays as the
- * person left it through the next poll and between pages.
- */
-export const RunTail = ({ machine, open, run }: RunTailProps) => (
-  <details
-    className="mt-2"
-    onToggle={(event) => {
-      openTails.setOpen(runKey(machine, run), event.currentTarget.open);
-    }}
-    open={open}
-  >
-    <summary className="text-nav text-soft hover:text-ink w-fit cursor-pointer">
-      Log
-    </summary>
-    {open ? <RunLog machine={machine} run={run.id} tail={run.tail} /> : null}
-  </details>
+const TOP =
+  "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pl-5";
+
+const RunHow = ({ length, run }: Pick<RunRowProps, "length" | "run">) => (
+  <span className="flex shrink-0 items-baseline gap-x-3">
+    {length === null || length === undefined ? null : (
+      <span className="text-nav text-muted tabular-nums">{length}</span>
+    )}
+    <Status run={run} />
+  </span>
 );
+
+/**
+ * One run: what it was, how it went, and the lines about it. A run with a log is a row to press,
+ * anywhere on it, and the log opens under it. A run that printed nothing is the same row with
+ * nothing to open, its title in line with the others.
+ */
+export const RunRow = ({
+  beside,
+  children,
+  className,
+  length,
+  level,
+  machine,
+  run,
+}: RunRowProps) => {
+  const Title = level === 2 ? "h2" : "h3";
+
+  if (!hasLog(run)) {
+    return (
+      <li className={className}>
+        <div className={TOP}>
+          <div className="min-w-0">
+            <Title className="inline wrap-anywhere">{runTitle(run)}</Title>
+            {beside}
+          </div>
+          <RunHow length={length} run={run} />
+        </div>
+        <div className="pl-5">{children}</div>
+      </li>
+    );
+  }
+
+  return (
+    <AccordionItem
+      className={className}
+      render={<li />}
+      value={runKey(machine, run)}
+    >
+      <div className="relative">
+        <div className={TOP}>
+          <div className="min-w-0">
+            <AccordionHeader className="inline" render={<Title />}>
+              <AccordionTrigger className="group text-ink hover:after:bg-wash cursor-pointer text-left outline-none after:absolute after:-inset-x-2 after:-inset-y-1.5 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-(--focus)">
+                <ChevronIcon className="text-muted group-hover:text-ink mr-2 -ml-5 inline size-3 rotate-90 align-[-0.0625em] transition-[rotate] duration-(--speed-press) ease-out group-data-open:rotate-180 motion-reduce:transition-none" />
+                <span className="wrap-anywhere">{runTitle(run)}</span>
+              </AccordionTrigger>
+            </AccordionHeader>
+            {beside}
+          </div>
+          <RunHow length={length} run={run} />
+        </div>
+        <div className="pl-5">{children}</div>
+      </div>
+      <AccordionPanel className="enter pt-2 sm:pl-5">
+        <RunLog machine={machine} run={run.id} tail={run.tail} />
+      </AccordionPanel>
+    </AccordionItem>
+  );
+};
 
 interface ActivityProps {
   name: string;
@@ -82,45 +172,31 @@ const RunDetail = ({ run }: { run: Run }) => {
   );
 };
 
-/** The runs of devbox up a hub asked the machine for, newest first, each with its last lines. */
-export const Activity = ({ name, now, runs }: ActivityProps) => {
-  const open = useOpenTails();
-
-  return (
-    <section className={`${PANEL} p-4`} id="activity">
-      {runs.length === 0 ? (
-        <p className="text-nav text-soft max-w-(--measure)">
-          {`Nothing yet. When this hub updates, publishes or changes ${name}, each run shows here.`}
-        </p>
-      ) : (
-        <ol className="flex flex-col">
-          {runs.map((run) => (
-            <li
-              className="border-rule-half border-t py-3 first:border-t-0 first:pt-0 last:pb-0"
-              key={run.id}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-x-3">
-                <Clipped>{runTitle(run)}</Clipped>
-                <Status run={run} />
-              </div>
-              <div className="text-nav text-muted mt-0.5">
-                {runWhen(run, now)}
-              </div>
-              <RunDetail run={run} />
-              {run.tail.length === 0 && run.status !== "running" ? null : (
-                <RunTail
-                  machine={name}
-                  open={open.has(runKey(name, run))}
-                  run={run}
-                />
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
-  );
-};
+/** The runs of devbox up a hub asked the machine for, newest first, each opening onto its log. */
+export const Activity = ({ name, now, runs }: ActivityProps) => (
+  <section className={`${PANEL} p-4`} id="activity">
+    {runs.length === 0 ? (
+      <p className="text-nav text-soft max-w-(--measure)">
+        {`Nothing yet. When this hub updates, publishes or changes ${name}, each run shows here.`}
+      </p>
+    ) : (
+      <RunList keys={runs.map((run) => runKey(name, run))}>
+        {runs.map((run) => (
+          <RunRow
+            className="border-rule-half border-t py-3 first:border-t-0 first:pt-0 last:pb-0"
+            key={run.id}
+            level={2}
+            machine={name}
+            run={run}
+          >
+            <p className="text-nav text-muted mt-0.5">{runWhen(run, now)}</p>
+            <RunDetail run={run} />
+          </RunRow>
+        ))}
+      </RunList>
+    )}
+  </section>
+);
 
 const FILTER_LABEL = {
   all: "All",
@@ -218,42 +294,43 @@ const Started = ({ at, now, running }: StartedProps) => {
 
 interface FleetRowProps extends FleetRun {
   now: number;
-  open: boolean;
 }
 
-const FleetRow = ({ machine, now, open, run }: FleetRowProps) => {
+const ABOVE = "relative z-1 w-fit";
+
+const FleetRow = ({ machine, now, run }: FleetRowProps) => {
   const length = runLength(run, now);
   const running = run.status === "running" ? length : null;
   const last = run.status === "failed" ? run.tail.at(-1) : undefined;
 
   return (
-    <li className="border-rule-half border-t px-4 py-3 first:border-t-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <span className="min-w-0 wrap-anywhere">
-          {runTitle(run)}{" "}
-          <PageLink
-            className="text-nav text-soft hover:text-ink ml-1 transition-[color] duration-(--speed-quick) ease-out"
-            href={hrefOf({ kind: "machine", name: machine, tab: "activity" })}
-          >
-            {machine}
-          </PageLink>
-        </span>
-        <Status run={run} />
-      </div>
-      <p className="text-nav text-muted mt-0.5 tabular-nums">
+    <RunRow
+      beside={
+        <PageLink
+          className={`${ABOVE} text-nav text-soft hover:text-ink ml-2 transition-[color] duration-(--speed-quick) ease-out`}
+          href={hrefOf({ kind: "machine", name: machine, tab: "activity" })}
+        >
+          {machine}
+        </PageLink>
+      }
+      className="border-rule-half border-t px-4 py-3 first:border-t-0"
+      length={running === null ? length : null}
+      level={3}
+      machine={machine}
+      run={run}
+    >
+      <p className={`${ABOVE} text-nav text-muted mt-0.5 tabular-nums`}>
         <Started at={run.startedAt} now={now} running={running} />
-        {length === null || running !== null ? null : ` · ${length}`}
       </p>
       <RunDetail run={run} />
       {last === undefined ? null : (
-        <p className="text-soft mt-1.5 font-mono text-[0.8125rem] leading-normal wrap-anywhere">
+        <p
+          className={`${ABOVE} text-soft mt-1.5 font-mono text-[0.8125rem] leading-normal wrap-anywhere`}
+        >
           {last}
         </p>
       )}
-      {run.tail.length === 0 && run.status !== "running" ? null : (
-        <RunTail machine={machine} open={open} run={run} />
-      )}
-    </li>
+    </RunRow>
   );
 };
 
@@ -283,7 +360,6 @@ export const FleetActivity = ({
   now,
 }: FleetActivityProps) => {
   const id = useId();
-  const open = useOpenTails();
   const view = fleetActivity({ machines }, filter);
   const days = runDays(view.runs, now);
   const filtered = view.machine !== null || filter.status !== "all";
@@ -336,17 +412,18 @@ export const FleetActivity = ({
               >
                 {day.label}
               </h2>
-              <ol>
+              <RunList
+                keys={day.runs.map((each) => runKey(each.machine, each.run))}
+              >
                 {day.runs.map((each) => (
                   <FleetRow
                     key={runKey(each.machine, each.run)}
                     machine={each.machine}
                     now={now}
-                    open={open.has(runKey(each.machine, each.run))}
                     run={each.run}
                   />
                 ))}
-              </ol>
+              </RunList>
             </section>
           ))}
         </div>

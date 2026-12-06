@@ -344,6 +344,8 @@ export const runKey = (machine: string, { id }: Run) => `${machine}\n${id}`;
 /**
  * Which runs' log tails are open, kept outside any page so a tail stays open as new data arrives,
  * as a filter hides and shows its run, and between the Activity page and a machine's tab.
+ * `showOnly` is for a list of runs: of the runs the list holds, it leaves open the ones the list
+ * shows open and no other, and a run in no such list stays as it was.
  */
 export const createOpenTails = () => {
   let open: ReadonlySet<string> = new Set();
@@ -362,6 +364,28 @@ export const createOpenTails = () => {
         next.add(key);
       } else {
         next.delete(key);
+      }
+
+      open = next;
+
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+    showOnly: (keys: readonly string[], shown: readonly string[]) => {
+      const next = new Set(open);
+      const wanted = new Set(shown);
+
+      for (const key of keys) {
+        if (wanted.has(key)) {
+          next.add(key);
+        } else {
+          next.delete(key);
+        }
+      }
+
+      if (next.size === open.size && [...next].every((key) => open.has(key))) {
+        return;
       }
 
       open = next;
