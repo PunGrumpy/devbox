@@ -9,12 +9,12 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import type { Ran } from "@devbox/machine/host.ts";
+import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
+import type { Do, Fields, Signed } from "@devbox/machine/signed.ts";
 import { Effect, Schema } from "effect";
 
-import type { Ran } from "../src/machine/host.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
-import type { Do, Fields, Signed } from "../src/spoke/signed.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";

@@ -14,14 +14,14 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { Locations } from "@devbox/machine/locations.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { absolutePath } from "@devbox/machine/paths.ts";
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, Layer, Option, Schema } from "effect";
 
 import { ClaudeFiles } from "../src/migrate/claude-files.ts";
 import { ClaudeHomes } from "../src/migrate/claude-homes.ts";
-import { Locations } from "../src/migrate/locations.ts";
-import { absolutePath } from "../src/migrate/paths.ts";
-import { Output } from "../src/output.ts";
 import {
   addProject,
   makeWorld,

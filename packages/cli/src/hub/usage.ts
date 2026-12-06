@@ -1,5 +1,6 @@
+import type { Snapshot } from "@devbox/machine/snapshot.ts";
+
 import { usageOf } from "./history.ts";
-import type { Snapshot } from "./snapshot.ts";
 
 export type Reading = "disk" | "memory" | "load";
 

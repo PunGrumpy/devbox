@@ -1,4 +1,8 @@
-import type { MachineState, Snapshot, Vitals } from "./snapshot.ts";
+import type {
+  MachineState,
+  Snapshot,
+  Vitals,
+} from "@devbox/machine/snapshot.ts";
 
 /** One value per sample, newest last, null where there was none. */
 export type Series = readonly (number | null)[];

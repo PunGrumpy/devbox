@@ -2,25 +2,25 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer, Schema } from "effect";
-
-import { heard } from "../src/hub/api.ts";
-import { Report } from "../src/hub/fleet.ts";
+import { fitRuns } from "@devbox/daemon/report.ts";
+import { beginRun } from "@devbox/daemon/runs.ts";
+import { Report } from "@devbox/machine/fleet.ts";
+import { recordingExit } from "@devbox/machine/host.ts";
+import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
+import type { Do } from "@devbox/machine/signed.ts";
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
+import type { Run } from "@devbox/machine/vitals.ts";
 import {
   keepable,
   MAX_ATTACHMENT_BYTES,
   MAX_FRAME_BYTES,
   storedBytes,
-} from "../src/hub/wire.ts";
-import { recordingExit } from "../src/machine/host.ts";
+} from "@devbox/machine/wire.ts";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer, Schema } from "effect";
+
+import { heard } from "../src/hub/api.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { fitRuns } from "../src/spoke/report.ts";
-import { beginRun } from "../src/spoke/runs.ts";
-import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
-import type { Do } from "../src/spoke/signed.ts";
-import { SpokeAnswer } from "../src/spoke/vitals.ts";
-import type { Run } from "../src/spoke/vitals.ts";
 import { endRun, makeMachine, REX_LOGIN } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";

@@ -11,15 +11,17 @@ devbox sets up a machine to run T3 Code and coding agents, and shows every machi
 ```
 packages/cli/            The `devbox` command, on Bun and Effect
   src/cli.ts             Entry. Every command is registered here
-  src/machine/           `up`, `serve`, `pair`, `link`: what sets up one machine
+  src/machine/           `up`, `serve`, `update`, `link`: what sets up one machine
   src/hub/               `hub`: the API behind the page, the Cloudflare client, tunnels
   src/hub/worker.ts      The hub as a Cloudflare Worker and its one Durable Object
-  src/spoke/             `spoke`: what each machine answers the hub with, and the signed actions it takes
   src/backup/            `backup`: agent memory to a restic repository
   src/migrate/           `migrate`: moves T3 Code's threads and Claude's files between paths
   shell/                 zsh and Starship files that `up` links into a home directory
   instructions/          The AGENTS.md that `up` links as CLAUDE.md into every Claude home
-  test/                  bun:test, one file per feature, with a fake machine in test/support
+  test/                  bun:test for all three packages, one file per feature, with a fake machine in test/support
+packages/daemon/         `spoke`: what each machine answers the hub with, and the signed actions it takes
+packages/machine/        What both of those are built on: the `Host` service, a machine's settings and apps,
+                         and what a spoke and a hub say to each other
 apps/cli/src/cli.ts      Passes on to packages/cli, for machines set up before the CLI moved
 apps/hub/                The hub page, a Next.js app that exports static files
   app/ components/ lib/  The page, its parts, and the code with no React in it
@@ -55,6 +57,7 @@ bun run smoke:worker # drives that Worker end to end, after bun run build
 - **Do not deploy the Worker by hand.** Workers Builds deploys it from GitHub. Run `npx wrangler deploy --dry-run` to check a bundle.
 - **Never call a real service from a test.** Cloudflare, Tailscale and T3 Code are each replaced by a fake.
 - **One lint config covers both apps.** `oxlint.config.ts` at the root is Ultracite, which is strict. `bun run fix` formats and fixes what a tool can. The CLI is exempt from the rules that misread Effect code, and each exemption gives its reason in that file. Do not turn off another rule to let a finding through.
+- **Packages import one way.** `packages/machine` imports neither of the others, `packages/daemon` imports only `packages/machine`, and `packages/cli` imports both. Each lists the files others may import under `exports` in its `package.json`. The spoke's unit and the hub's restart when the git tree of `packages` changes, so code they run belongs under it.
 - **The CLI follows Effect's style**: services, `Schema` at every boundary, the `Host` service for everything that touches the machine.
 - **Tests assert what a user or caller can observe**, not how the code gets there.
 - **A trusted hub can install devbox on another machine.** A hub a machine trusts can make that machine ssh to a host the hub names and run devbox's installer there, and nothing else. The patterns in `packages/cli/src/spoke/fields.ts` keep shell words and ssh options out, and the hub, the spoke and the page's `lib/recipe.ts` check the same ones. Loosen none without a test in `spoke-install.test.ts`, and keep the join code off every command line, run record and log.

@@ -1,19 +1,19 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
+import type { Report } from "@devbox/machine/fleet.ts";
+import type { Rex } from "@devbox/machine/snapshot.ts";
+import { Down, FromSpoke } from "@devbox/machine/wire.ts";
+import type { Up } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
 import { heard, route } from "../src/hub/api.ts";
 import type { EdgeHub, Routed } from "../src/hub/api.ts";
 import type { Kv } from "../src/hub/enroll.ts";
-import type { Report } from "../src/hub/fleet.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
 import { nextSampleAt, served, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
-import type { Rex } from "../src/hub/snapshot.ts";
-import { Down, FromSpoke } from "../src/hub/wire.ts";
-import type { Up } from "../src/hub/wire.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";

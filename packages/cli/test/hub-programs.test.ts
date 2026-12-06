@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
+import type { Rex, Snapshot } from "@devbox/machine/snapshot.ts";
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
+import type { ProgramState } from "@devbox/machine/vitals.ts";
 import { Schema } from "effect";
 
 import { nextPrograms } from "../src/hub/programs.ts";
 import type { Programs } from "../src/hub/programs.ts";
-import type { Rex, Snapshot } from "../src/hub/snapshot.ts";
 import { sentence } from "../src/hub/watch.ts";
-import { SpokeAnswer } from "../src/spoke/vitals.ts";
-import type { ProgramState } from "../src/spoke/vitals.ts";
 
 const T0 = Date.parse("2026-11-30T12:00:00.000Z");
 const MINUTE = 60_000;

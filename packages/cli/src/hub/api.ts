@@ -1,8 +1,10 @@
+import { okBody } from "@devbox/machine/http.ts";
+import type { Fields } from "@devbox/machine/signed.ts";
+import { FromSpoke, MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
+import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
 
-import { okBody } from "../machine/http.ts";
-import type { Fields } from "../spoke/signed.ts";
 import { admit, fieldsFor, machineAction } from "./act.ts";
 import type { Action } from "./act.ts";
 import {
@@ -35,8 +37,6 @@ import type { Sealer } from "./sealed.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, publish, TUNNEL_MS, unpublish } from "./tunnel.ts";
 import type { TunnelJob } from "./tunnel.ts";
-import { FromSpoke, MAX_FRAME_BYTES } from "./wire.ts";
-import type { Up } from "./wire.ts";
 
 /** What the hub on Cloudflare knows when it answers a request. */
 export interface EdgeHub {

@@ -1,4 +1,14 @@
 #!/usr/bin/env bun
+import { leave } from "@devbox/daemon/leave.ts";
+import { spoke } from "@devbox/daemon/spoke.ts";
+import { hintOf } from "@devbox/machine/errors.ts";
+import { Host } from "@devbox/machine/host.ts";
+import { Http } from "@devbox/machine/http.ts";
+import { Locations } from "@devbox/machine/locations.ts";
+import { machines } from "@devbox/machine/machines.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { pair } from "@devbox/machine/pair.ts";
+import { T3Process } from "@devbox/machine/t3-process.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Layer, Runtime } from "effect";
 import {
@@ -11,26 +21,16 @@ import {
 
 import packageJson from "../package.json" with { type: "json" };
 import { backup } from "./backup/command.ts";
-import { hintOf } from "./errors.ts";
 import { hub } from "./hub/hub.ts";
-import { machines } from "./hub/machines.ts";
 import { HubStore } from "./hub/store.ts";
-import { Host } from "./machine/host.ts";
-import { Http } from "./machine/http.ts";
 import { link } from "./machine/link.ts";
-import { pair } from "./machine/pair.ts";
 import { serve } from "./machine/serve.ts";
 import { up } from "./machine/up.ts";
 import { update } from "./machine/update.ts";
 import { migrateRoot } from "./migrate/command.ts";
 import { doctor } from "./migrate/doctor.ts";
-import { Locations } from "./migrate/locations.ts";
 import { moveThreads } from "./migrate/move-threads.ts";
 import { renameRoot } from "./migrate/rename-root.ts";
-import { T3Process } from "./migrate/t3-process.ts";
-import { Output } from "./output.ts";
-import { leave } from "./spoke/leave.ts";
-import { spoke } from "./spoke/spoke.ts";
 
 export const devbox = Command.make("devbox").pipe(
   Command.withDescription(

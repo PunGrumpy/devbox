@@ -4,12 +4,13 @@ import { once } from "node:events";
 import http from "node:http";
 import { networkInterfaces } from "node:os";
 
+import { hintOf } from "@devbox/machine/errors.ts";
+import { Output } from "@devbox/machine/output.ts";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Exit, Layer, Option } from "effect";
 import type { Schema } from "effect";
 import { Command } from "effect/cli";
 
-import { hintOf } from "../src/errors.ts";
 import {
   authorizeUrl,
   CALLBACK_PORT,
@@ -29,7 +30,6 @@ import type { Answer, PostForm } from "../src/hub/cloudflare-oauth.ts";
 import { CLOUDFLARE_FLOW, loginCommand } from "../src/hub/cloudflare-signin.ts";
 import type { Flow, SignedIn } from "../src/hub/cloudflare-signin.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { Output } from "../src/output.ts";
 import { poll, statusOf } from "./support/run.ts";
 
 const ACCESS = "made-up-access-token-0123456789";

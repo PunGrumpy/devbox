@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
-import { SpokeAnswer } from "../src/spoke/vitals.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { devbox, poll, start } from "./support/run.ts";

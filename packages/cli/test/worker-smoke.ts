@@ -10,14 +10,14 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { hubJoinFile, joinHub } from "@devbox/daemon/dial.ts";
+import { Http } from "@devbox/machine/http.ts";
+import { publicKeyOf } from "@devbox/machine/signed.ts";
+import { Run } from "@devbox/machine/vitals.ts";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Schema } from "effect";
 
-import { Http } from "../src/machine/http.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { hubJoinFile, joinHub } from "../src/spoke/dial.ts";
-import { publicKeyOf } from "../src/spoke/signed.ts";
-import { Run } from "../src/spoke/vitals.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { textOf } from "./support/run.ts";

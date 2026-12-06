@@ -5,6 +5,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import type { Machine } from "@devbox/machine/snapshot.ts";
 import { Effect, Schema } from "effect";
 
 import { route } from "../src/hub/hub.ts";
@@ -15,7 +16,6 @@ import type {
   Reply,
 } from "../src/hub/hub.ts";
 import { emptyMonth } from "../src/hub/month.ts";
-import type { Machine } from "../src/hub/snapshot.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";

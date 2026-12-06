@@ -8,7 +8,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import type { Ran } from "../../src/machine/host.ts";
+import type { Ran } from "@devbox/machine/host.ts";
+
 import type { FakeMachine } from "./host.ts";
 
 const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;

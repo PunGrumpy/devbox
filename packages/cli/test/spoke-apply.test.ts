@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { choicesOf, withChoices } from "@devbox/daemon/apply.ts";
+import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
+import type { Fields } from "@devbox/machine/signed.ts";
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Result, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
-import { choicesOf, withChoices } from "../src/spoke/apply.ts";
-import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
-import type { Fields } from "../src/spoke/signed.ts";
-import { SpokeAnswer } from "../src/spoke/vitals.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";

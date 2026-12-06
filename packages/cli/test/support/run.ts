@@ -1,17 +1,17 @@
 import { readFileSync } from "node:fs";
 
+import { Host } from "@devbox/machine/host.ts";
+import { Http } from "@devbox/machine/http.ts";
+import { Locations } from "@devbox/machine/locations.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { T3Process } from "@devbox/machine/t3-process.ts";
+import type { RunningServer } from "@devbox/machine/t3-process.ts";
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, Fiber, Layer, Option } from "effect";
 
 import { runCli } from "../../src/cli.ts";
 import { tokenFile } from "../../src/hub/secrets.ts";
 import { HubStore } from "../../src/hub/store.ts";
-import { Host } from "../../src/machine/host.ts";
-import { Http } from "../../src/machine/http.ts";
-import { Locations } from "../../src/migrate/locations.ts";
-import { T3Process } from "../../src/migrate/t3-process.ts";
-import type { RunningServer } from "../../src/migrate/t3-process.ts";
-import { Output } from "../../src/output.ts";
 import { makeMachine } from "./host.ts";
 import type { FakeMachine } from "./host.ts";
 

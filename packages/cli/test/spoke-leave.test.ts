@@ -3,11 +3,11 @@ import { generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
+import type { Do } from "@devbox/machine/signed.ts";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
-import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
-import type { Do } from "../src/spoke/signed.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";

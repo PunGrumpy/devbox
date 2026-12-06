@@ -1,5 +1,8 @@
 import path from "node:path";
 
+import { Locations } from "@devbox/machine/locations.ts";
+import { absolutePath } from "@devbox/machine/paths.ts";
+import type { AbsolutePath } from "@devbox/machine/paths.ts";
 import {
   Context,
   Effect,
@@ -9,10 +12,6 @@ import {
   Predicate,
   Schema,
 } from "effect";
-
-import { Locations } from "./locations.ts";
-import { absolutePath } from "./paths.ts";
-import type { AbsolutePath } from "./paths.ts";
 
 export interface ClaudeHome {
   readonly instances: readonly string[];

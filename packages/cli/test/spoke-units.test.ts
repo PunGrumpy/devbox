@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import { fleetSnapshot, Report, ReportFields } from "@devbox/machine/fleet.ts";
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { DateTime, Effect, Schema } from "effect";
 
-import { fleetSnapshot, Report, ReportFields } from "../src/hub/fleet.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { SpokeAnswer } from "../src/spoke/vitals.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { poll, start } from "./support/run.ts";

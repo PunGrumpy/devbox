@@ -2,6 +2,22 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { BindHost, Port } from "@devbox/machine/config.ts";
+import { Http } from "@devbox/machine/http.ts";
+import {
+  header,
+  listen,
+  readBody,
+  sendResponse,
+} from "@devbox/machine/listen.ts";
+import { Locations } from "@devbox/machine/locations.ts";
+import {
+  origin,
+  snapshotFlags,
+  takeSnapshot,
+} from "@devbox/machine/machines.ts";
+import { Output } from "@devbox/machine/output.ts";
+import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import {
   Config,
   DateTime,
@@ -15,10 +31,6 @@ import {
 } from "effect";
 import { Command, Flag } from "effect/cli";
 
-import { BindHost, Port } from "../machine/config.ts";
-import { Http } from "../machine/http.ts";
-import { Locations } from "../migrate/locations.ts";
-import { Output } from "../output.ts";
 import {
   admit,
   fieldsFor,
@@ -41,7 +53,6 @@ import { gateOf, githubSignInOf, SIGN_IN_PATH } from "./github.ts";
 import type { GitHubSignIn } from "./github.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
-import { header, listen, readBody, sendResponse } from "./listen.ts";
 import {
   crossSite,
   LOGGED_OUT,
@@ -52,7 +63,6 @@ import {
   refuse,
 } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
-import { origin, snapshotFlags, takeSnapshot } from "./machines.ts";
 import { emptyMonth, MONTH_PATH, monthReply, nextMonth } from "./month.ts";
 import type { Month } from "./month.ts";
 import { hookOf, notify } from "./notify.ts";
@@ -61,7 +71,6 @@ import { nextPrograms } from "./programs.ts";
 import type { Programs } from "./programs.ts";
 import { monthIn, restore, serialize } from "./saved.ts";
 import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
-import type { Machine, Snapshot } from "./snapshot.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, tunnelOf } from "./tunnel.ts";
 import { loopingOf, nextUnits } from "./units.ts";

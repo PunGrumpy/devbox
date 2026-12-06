@@ -2,27 +2,27 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { Effect, FileSystem, Fiber, Option, Schema } from "effect";
-import { TestClock } from "effect/testing";
-
-import { Report } from "../src/hub/fleet.ts";
-import { Calls, relay, signerOf } from "../src/hub/relay.ts";
-import type { Line } from "../src/hub/relay.ts";
-import { Down, MAX_FRAME_BYTES, Up } from "../src/hub/wire.ts";
-import { AGENT_IDS, AGENTS } from "../src/machine/agent-list.ts";
-import { APPS } from "../src/machine/app-list.ts";
-import { freePort } from "../src/machine/proxy.ts";
-import { TOOL_IDS } from "../src/machine/tool-list.ts";
-import { dial, MOST_WAIT_MS, REPLACED } from "../src/spoke/dial.ts";
-import { RUN_ID } from "../src/spoke/fields.ts";
+import { dial, MOST_WAIT_MS, REPLACED } from "@devbox/daemon/dial.ts";
+import { AGENT_IDS, AGENTS } from "@devbox/machine/agent-list.ts";
+import { APPS } from "@devbox/machine/app-list.ts";
+import { RUN_ID } from "@devbox/machine/fields.ts";
+import { Report } from "@devbox/machine/fleet.ts";
 import {
   fingerprint,
   KEY_HEADER,
   publicKeyOf,
   SIGNATURE_HEADER,
   signRequest,
-} from "../src/spoke/signed.ts";
-import type { Do } from "../src/spoke/signed.ts";
+} from "@devbox/machine/signed.ts";
+import type { Do } from "@devbox/machine/signed.ts";
+import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
+import { Down, MAX_FRAME_BYTES, Up } from "@devbox/machine/wire.ts";
+import { Effect, FileSystem, Fiber, Option, Schema } from "effect";
+import { TestClock } from "effect/testing";
+
+import { Calls, relay, signerOf } from "../src/hub/relay.ts";
+import type { Line } from "../src/hub/relay.ts";
+import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine, FakeSocket } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";

@@ -1,9 +1,7 @@
 import { createPrivateKey, randomUUID } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 
-import { Option, Schema } from "effect";
-
-import type { Answer } from "../machine/http.ts";
+import type { Answer } from "@devbox/machine/http.ts";
 import {
   fingerprint,
   KEY_HEADER,
@@ -11,13 +9,15 @@ import {
   publicKeyOf,
   SIGNATURE_HEADER,
   signRequest,
-} from "../spoke/signed.ts";
-import type { Do, Fields } from "../spoke/signed.ts";
+} from "@devbox/machine/signed.ts";
+import type { Do, Fields } from "@devbox/machine/signed.ts";
+import type { Down, Up } from "@devbox/machine/wire.ts";
+import { Option, Schema } from "effect";
+
 import { SPOKE_ACTIONS, spokeReply } from "./act.ts";
 import type { SpokeAction } from "./act.ts";
 import { refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
-import type { Down, Up } from "./wire.ts";
 
 /** The hub's signing key, from the `HUB_KEY` secret. */
 export interface Signer {

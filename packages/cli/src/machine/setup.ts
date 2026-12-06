@@ -2,33 +2,27 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Effect, FileSystem, Option } from "effect";
-
-import { Output, plural } from "../output.ts";
-import { currentAgents, skillsAgentsOf, updateAgents } from "./agents.ts";
-import { browserLibraries } from "./browser-libraries.ts";
-import { removeUnchosen } from "./choice.ts";
-import { pathsOf } from "./config.ts";
-import type { ServeConfig } from "./config.ts";
-import { Host } from "./host.ts";
 import {
-  claudeHomes,
-  INSTRUCTIONS_FILE,
-  InstructionsLink,
-  instructionsLink,
-} from "./instructions.ts";
-import { t3SettingsPath } from "./plan.ts";
-import { setUpElsewhere, whileSettingUp } from "./setting-up.ts";
-import { processEnv, settingsFor } from "./settings.ts";
-import { setupShell } from "./shell.ts";
+  currentAgents,
+  skillsAgentsOf,
+  updateAgents,
+} from "@devbox/machine/agents.ts";
+import { browserLibraries } from "@devbox/machine/browser-libraries.ts";
+import { removeUnchosen } from "@devbox/machine/choice.ts";
+import { pathsOf } from "@devbox/machine/config.ts";
+import type { ServeConfig } from "@devbox/machine/config.ts";
+import { Host } from "@devbox/machine/host.ts";
+import { Output, plural } from "@devbox/machine/output.ts";
+import { setUpElsewhere, whileSettingUp } from "@devbox/machine/setting-up.ts";
+import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
 import {
   parseSkillsList,
   SKILLS_LIST_URL,
   skillsAddArgs,
   skillsStamp,
-} from "./skills.ts";
-import { TOOL_IDS, toolName, toolSpec } from "./tool-list.ts";
-import type { ToolId } from "./tool-list.ts";
+} from "@devbox/machine/skills.ts";
+import { TOOL_IDS, toolName, toolSpec } from "@devbox/machine/tool-list.ts";
+import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
   currentTools,
   miseGlobalConfig,
@@ -37,8 +31,18 @@ import {
   TOOL_REGISTRY,
   ToolRemovalFailed,
   toolsOnDisk,
-} from "./tools.ts";
-import type { ToolIds } from "./tools.ts";
+} from "@devbox/machine/tools.ts";
+import type { ToolIds } from "@devbox/machine/tools.ts";
+import { Effect, FileSystem, Option } from "effect";
+
+import {
+  claudeHomes,
+  INSTRUCTIONS_FILE,
+  InstructionsLink,
+  instructionsLink,
+} from "./instructions.ts";
+import { t3SettingsPath } from "./plan.ts";
+import { setupShell } from "./shell.ts";
 
 export const ensureMise = (data: string, env: Record<string, string>) =>
   Effect.gen(function* () {

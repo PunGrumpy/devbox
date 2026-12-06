@@ -1,22 +1,22 @@
-import { Option, Result, Schema } from "effect";
-
-import { AGENT_IDS } from "../machine/agent-list.ts";
-import { APP_IDS } from "../machine/app-list.ts";
-import { okBody } from "../machine/http.ts";
-import type { Answer } from "../machine/http.ts";
-import { TOOL_IDS } from "../machine/tool-list.ts";
-import { BoardRead } from "../spoke/board-read.ts";
-import { logReadOf, RUN_ID, targetOf } from "../spoke/fields.ts";
+import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
+import { APP_IDS } from "@devbox/machine/app-list.ts";
+import { BoardRead } from "@devbox/machine/board-read.ts";
+import { logReadOf, RUN_ID, targetOf } from "@devbox/machine/fields.ts";
+import { okBody } from "@devbox/machine/http.ts";
+import type { Answer } from "@devbox/machine/http.ts";
 import {
   ALREADY_RUNNING,
   NOT_RECORDED,
   NOT_TRUSTED,
   PAIR_MS,
-} from "../spoke/signed.ts";
-import type { Do, Fields } from "../spoke/signed.ts";
+} from "@devbox/machine/signed.ts";
+import type { Do, Fields } from "@devbox/machine/signed.ts";
+import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
+import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
+import { Option, Result, Schema } from "effect";
+
 import { json, LOGGED_OUT, loggedIn, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
-import type { Machine, Snapshot } from "./snapshot.ts";
 
 export type Action = Do;
 

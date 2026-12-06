@@ -1,0 +1,30 @@
+{
+  "name": "@devbox/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The spoke: what runs on each machine, answers the hub and takes its signed actions",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./apply.ts": "./src/apply.ts",
+    "./board.ts": "./src/board.ts",
+    "./dial.ts": "./src/dial.ts",
+    "./install.ts": "./src/install.ts",
+    "./leave.ts": "./src/leave.ts",
+    "./log.ts": "./src/log.ts",
+    "./report.ts": "./src/report.ts",
+    "./runs.ts": "./src/runs.ts",
+    "./spoke.ts": "./src/spoke.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit"
+  },
+  "dependencies": {
+    "@devbox/machine": "workspace:*",
+    "effect": "4.1.4"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "tsrs": "0.20.1-ts7.1.0-beta"
+  }
+}

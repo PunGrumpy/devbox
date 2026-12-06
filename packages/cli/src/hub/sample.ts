@@ -1,8 +1,8 @@
+import { fleetSnapshot, ReportFields } from "@devbox/machine/fleet.ts";
 import { DateTime, Option, Schema } from "effect";
 
 import { revoke } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
-import { fleetSnapshot, ReportFields } from "./fleet.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubSnapshot } from "./hub.ts";

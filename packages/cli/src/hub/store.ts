@@ -1,8 +1,8 @@
 import path from "node:path";
 
+import { Locations } from "@devbox/machine/locations.ts";
 import { Context, Effect, FileSystem, Layer, Option, Schema } from "effect";
 
-import { Locations } from "../migrate/locations.ts";
 import type { Kv } from "./enroll.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";

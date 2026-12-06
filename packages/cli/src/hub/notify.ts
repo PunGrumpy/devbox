@@ -1,9 +1,9 @@
 import { createHash, createHmac } from "node:crypto";
 
+import { Http, okBody } from "@devbox/machine/http.ts";
 import { Clock, Effect, Option, Result, Schedule } from "effect";
 import { Base64 } from "effect/encoding";
 
-import { Http, okBody } from "../machine/http.ts";
 import { sentence, webhookBody } from "./watch.ts";
 import type { Notice } from "./watch.ts";
 

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import { fleetSnapshot, Report } from "@devbox/machine/fleet.ts";
+import type { Received } from "@devbox/machine/fleet.ts";
+import type { Ran } from "@devbox/machine/host.ts";
 import { DateTime, Option, Schema } from "effect";
 
-import { fleetSnapshot, Report } from "../src/hub/fleet.ts";
-import type { Received } from "../src/hub/fleet.ts";
-import type { Ran } from "../src/machine/host.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox } from "./support/run.ts";

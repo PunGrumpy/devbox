@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { fleetSnapshot, Report } from "@devbox/machine/fleet.ts";
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
+import type { AppStatus } from "@devbox/machine/vitals.ts";
 import { DateTime, Effect, Schema } from "effect";
 
-import { fleetSnapshot, Report } from "../src/hub/fleet.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { SpokeAnswer } from "../src/spoke/vitals.ts";
-import type { AppStatus } from "../src/spoke/vitals.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { poll, start } from "./support/run.ts";

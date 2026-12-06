@@ -1,11 +1,10 @@
+import { lastSetUp, pathsOf } from "@devbox/machine/config.ts";
+import { checkoutOf, Host } from "@devbox/machine/host.ts";
+import { Locations } from "@devbox/machine/locations.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
 import { Command } from "effect/cli";
-
-import { Locations } from "../migrate/locations.ts";
-import { Output } from "../output.ts";
-import { lastSetUp, pathsOf } from "./config.ts";
-import { checkoutOf, Host } from "./host.ts";
-import { processEnv, settingsFor } from "./settings.ts";
 
 export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()(
   "UpdateFailed",

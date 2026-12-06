@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import { Http } from "@devbox/machine/http.ts";
+import { handOut, verifyRequest } from "@devbox/machine/signed.ts";
+import { Down } from "@devbox/machine/wire.ts";
+import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 
 import { answerRequest } from "../src/hub/api.ts";
@@ -9,10 +13,6 @@ import { Calls, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
 import { tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
-import { Down } from "../src/hub/wire.ts";
-import type { Up } from "../src/hub/wire.ts";
-import { Http } from "../src/machine/http.ts";
-import { handOut, verifyRequest } from "../src/spoke/signed.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";

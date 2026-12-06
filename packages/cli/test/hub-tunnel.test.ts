@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import type { Fields } from "@devbox/machine/signed.ts";
 import { Effect, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
@@ -16,7 +17,6 @@ import {
   unpublish,
 } from "../src/hub/tunnel.ts";
 import type { TunnelJob } from "../src/hub/tunnel.ts";
-import type { Fields } from "../src/spoke/signed.ts";
 import {
   ACCOUNT,
   CLOUDFLARE_TOKEN,

@@ -123,7 +123,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["packages/cli/**/*.ts"],
+      files: ["packages/**/*.ts"],
       rules: effectStyle,
     },
     {

@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { Http } from "@devbox/machine/http.ts";
 import { Effect, Option } from "effect";
-
-import { Http } from "../src/machine/http.ts";
 
 const fetchText = async (url: string) =>
   await Effect.runPromise(

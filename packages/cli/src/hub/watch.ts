@@ -1,6 +1,7 @@
+import type { MachineState, Snapshot } from "@devbox/machine/snapshot.ts";
+
 import { programSentence } from "./programs.ts";
 import type { ProgramNotice } from "./programs.ts";
-import type { MachineState, Snapshot } from "./snapshot.ts";
 import { unitSentence } from "./units.ts";
 import type { UnitNotice } from "./units.ts";
 import { usageSentence } from "./usage.ts";

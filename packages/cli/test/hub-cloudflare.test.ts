@@ -12,6 +12,12 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { hintOf } from "@devbox/machine/errors.ts";
+import { Http } from "@devbox/machine/http.ts";
+import { Locations } from "@devbox/machine/locations.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { fingerprint, handOut, verifyRequest } from "@devbox/machine/signed.ts";
+import { T3Process } from "@devbox/machine/t3-process.ts";
 import { BunServices } from "@effect/platform-bun";
 import {
   ConfigProvider,
@@ -26,7 +32,6 @@ import { Command } from "effect/cli";
 import { constUndefined } from "effect/Function";
 
 import { runCli } from "../src/cli.ts";
-import { hintOf } from "../src/errors.ts";
 import { bearerOf, saveCloudflare } from "../src/hub/cloudflare-auth.ts";
 import type { CloudflareAccount } from "../src/hub/cloudflare-auth.ts";
 import { saveLogin } from "../src/hub/cloudflare-command.ts";
@@ -36,12 +41,7 @@ import { route } from "../src/hub/hub.ts";
 import type { HubMachine, HubRequest, HubSnapshot } from "../src/hub/hub.ts";
 import { emptyMonth } from "../src/hub/month.ts";
 import { HubStore } from "../src/hub/store.ts";
-import { Http } from "../src/machine/http.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { Locations } from "../src/migrate/locations.ts";
-import { T3Process } from "../src/migrate/t3-process.ts";
-import { Output } from "../src/output.ts";
-import { fingerprint, handOut, verifyRequest } from "../src/spoke/signed.ts";
 import {
   ACCOUNT,
   CLOUDFLARE_TOKEN,

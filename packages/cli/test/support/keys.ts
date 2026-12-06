@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 
-import { publicKeyOf } from "../../src/spoke/signed.ts";
+import { publicKeyOf } from "@devbox/machine/signed.ts";
 
 /** A hub's private key whose public key starts with "-", as one key in 64 does. */
 export const dashedHubKey = () => {

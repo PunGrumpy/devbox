@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync, sign } from "node:crypto";
 
-import { Schema } from "effect";
-
 import {
   fingerprint,
   handOut,
@@ -14,8 +12,9 @@ import {
   signRequest,
   verifyRequest,
   WINDOW_MS,
-} from "../src/spoke/signed.ts";
-import type { Challenges } from "../src/spoke/signed.ts";
+} from "@devbox/machine/signed.ts";
+import type { Challenges } from "@devbox/machine/signed.ts";
+import { Schema } from "effect";
 
 const hub = generateKeyPairSync("ed25519").privateKey;
 const other = generateKeyPairSync("ed25519").privateKey;

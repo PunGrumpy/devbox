@@ -1,9 +1,8 @@
 import path from "node:path";
 
+import type { AbsolutePath } from "@devbox/machine/paths.ts";
+import { absolutePath } from "@devbox/machine/paths.ts";
 import { Effect, FileSystem, Result, Schema } from "effect";
-
-import type { AbsolutePath } from "../migrate/paths.ts";
-import { absolutePath } from "../migrate/paths.ts";
 
 export const backupPaths = (home: string) => {
   const dir = path.join(home, ".config", "devbox", "backup");

@@ -11,10 +11,10 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { absolutePath } from "@devbox/machine/paths.ts";
 import { Option, Schema } from "effect";
 
 import { t3Bind } from "../src/machine/serve.ts";
-import { absolutePath } from "../src/migrate/paths.ts";
 import { makeMachine, SELF, t3ServiceUnit } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox } from "./support/run.ts";

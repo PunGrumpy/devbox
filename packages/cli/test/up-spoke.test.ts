@@ -9,9 +9,9 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Schema } from "effect";
 
-import { publicKeyOf } from "../src/spoke/signed.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";

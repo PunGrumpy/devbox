@@ -2,23 +2,23 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { Effect, Option, Result, Schema } from "effect";
-
-import { targetProblems } from "../../../apps/hub/lib/recipe.ts";
-import type { Field } from "../../../apps/hub/lib/recipe.ts";
-import { freePort } from "../src/machine/proxy.ts";
-import { targetOf } from "../src/spoke/fields.ts";
-import { installOf, scriptOf, sshArgv } from "../src/spoke/install.ts";
-import type { Install } from "../src/spoke/install.ts";
+import { installOf, scriptOf, sshArgv } from "@devbox/daemon/install.ts";
+import type { Install } from "@devbox/daemon/install.ts";
 import {
   LINE_BYTES,
   LOG_BYTES,
   LOG_REPLY_BYTES,
   takeLines,
-} from "../src/spoke/log.ts";
-import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
-import type { Do, Fields } from "../src/spoke/signed.ts";
-import { SpokeAnswer } from "../src/spoke/vitals.ts";
+} from "@devbox/daemon/log.ts";
+import { targetOf } from "@devbox/machine/fields.ts";
+import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
+import type { Do, Fields } from "@devbox/machine/signed.ts";
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
+import { Effect, Option, Result, Schema } from "effect";
+
+import { targetProblems } from "../../../apps/hub/lib/recipe.ts";
+import type { Field } from "../../../apps/hub/lib/recipe.ts";
+import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";

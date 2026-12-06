@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { absolutePath, isUnderRoot, slugOf } from "../src/migrate/paths.ts";
+import { absolutePath, isUnderRoot, slugOf } from "@devbox/machine/paths.ts";
 
 describe("isUnderRoot", () => {
   const root = absolutePath("/work/alpha");

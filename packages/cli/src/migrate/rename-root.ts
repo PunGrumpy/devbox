@@ -1,9 +1,12 @@
+import { UsageError } from "@devbox/machine/errors.ts";
+import { Output, plural } from "@devbox/machine/output.ts";
+import { absolutePath, isUnderRoot, rebase } from "@devbox/machine/paths.ts";
+import type { AbsolutePath } from "@devbox/machine/paths.ts";
+import { assertT3Closed } from "@devbox/machine/t3-process.ts";
 import { Effect, FileSystem, Predicate, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { SqlClient } from "effect/sql";
 
-import { UsageError } from "../errors.ts";
-import { Output, plural } from "../output.ts";
 import { ClaudeFiles, reportConflicts } from "./claude-files.ts";
 import { CLAUDE_DRIVER } from "./claude-homes.ts";
 import { inMigrate, writeFlags } from "./command.ts";
@@ -15,10 +18,7 @@ import {
   resolveProject,
   Tables,
 } from "./database.ts";
-import { absolutePath, isUnderRoot, rebase } from "./paths.ts";
-import type { AbsolutePath } from "./paths.ts";
 import { applyPlan, Change } from "./plan.ts";
-import { assertT3Closed } from "./t3-process.ts";
 
 const SCHEMA = {
   ...BASE_SCHEMA,

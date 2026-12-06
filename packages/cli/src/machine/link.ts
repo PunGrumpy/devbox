@@ -1,9 +1,8 @@
+import { Host } from "@devbox/machine/host.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { Pairing, pairingUrl } from "@devbox/machine/pair.ts";
 import { Data, Effect, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-
-import { Output } from "../output.ts";
-import { Host } from "./host.ts";
-import { Pairing, pairingUrl } from "./pair.ts";
 
 const ACCESS = [
   "read-only",
