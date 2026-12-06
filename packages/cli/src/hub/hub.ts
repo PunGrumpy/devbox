@@ -52,11 +52,13 @@ import {
 } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { origin, snapshotFlags, takeSnapshot } from "./machines.ts";
+import { emptyMonth, MONTH_PATH, monthReply, nextMonth } from "./month.ts";
+import type { Month } from "./month.ts";
 import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Programs } from "./programs.ts";
-import { restore, serialize } from "./saved.ts";
+import { monthIn, restore, serialize } from "./saved.ts";
 import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
 import type { Machine, Snapshot } from "./snapshot.ts";
 import { HubStore } from "./store.ts";
@@ -157,6 +159,7 @@ const isApi = (pathname: string) =>
   pathname === "/api" || pathname.startsWith("/api/");
 
 const onlyPost = refuse(405, "Use POST.", { allow: "POST" });
+const onlyGet = refuse(405, "Use GET.", { allow: "GET" });
 
 const page = (
   method: string,
@@ -200,6 +203,8 @@ export interface HubState {
   readonly token: string;
   /** Milliseconds since the epoch. */
   readonly now: number;
+  /** Each machine's usage hour by hour, which the page asks for apart from the snapshot. */
+  readonly month: Month;
 }
 
 const overTailscale = (
@@ -283,12 +288,16 @@ const replyOrAsk = (
     return cloudflareAsk(request);
   }
 
+  if (pathname === MONTH_PATH) {
+    return method === "GET" ? monthReply(hub.month) : onlyGet;
+  }
+
   if (pathname !== "/api/machines") {
     return refuse(404, "Nothing is here.");
   }
 
   if (method !== "GET") {
-    return refuse(405, "Use GET.", { allow: "GET" });
+    return onlyGet;
   }
 
   return {
@@ -427,8 +436,14 @@ export const hub = Command.make(
       const hook = yield* webhook;
       const gate = gateOf(yield* githubSignIn, secrets.token);
 
-      const resumed = Option.flatMap(yield* store.get("hub"), (text) =>
+      const savedText = yield* store.get("hub");
+
+      const resumed = Option.flatMap(savedText, (text) =>
         restore(text, Date.now(), HISTORY_LIMIT)
+      );
+
+      let month: Month | undefined = Option.getOrUndefined(
+        Option.flatMap(savedText, monthIn)
       );
 
       let history: History | undefined =
@@ -482,15 +497,18 @@ export const hub = Command.make(
             ...restarted.notices,
           ];
 
+          const sampled = nextHistory(history, snapshot);
+
           const saved = {
-            history: nextHistory(history, snapshot),
+            history: sampled,
             watch: watched.watch,
             programs: told.programs,
             usage: strained.usage,
             units: restarted.units,
+            month: nextMonth(month, sampled, Date.parse(snapshot.generatedAt)),
           };
 
-          ({ history, watch, programs, usage, units } = saved);
+          ({ history, watch, programs, usage, units, month } = saved);
           yield* store
             .put(
               "hub",
@@ -567,9 +585,16 @@ export const hub = Command.make(
             return gated;
           }
 
+          const now = Date.now();
+
           const routed = route(
             gated,
-            { snapshot, token: secrets.token, now: Date.now() },
+            {
+              now,
+              snapshot,
+              token: secrets.token,
+              month: month ?? emptyMonth(now),
+            },
             asset
           );
 

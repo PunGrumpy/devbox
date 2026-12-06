@@ -49,7 +49,8 @@ const panel = (snapshot: Pick<Snapshot, "generatedAt" | "history">) =>
   renderToStaticMarkup(
     <UsagePanel
       name="edge-7"
-      note={NO_HISTORY}
+      now={Date.parse(snapshot.generatedAt)}
+      sampled={(snapshot.history.states["edge-7"] ?? "").trim() !== ""}
       usage={machineUsage(snapshot, "edge-7")}
     />
   );
@@ -220,7 +221,7 @@ describe("the Usage panel", () => {
     expect(summary).toMatchObject({ average: 3, max: 4, per: 1 });
   });
 
-  test("says in one sentence when the machine reported no usage", () => {
+  test("says in one sentence when the machine reported no usage, and still offers a longer span", () => {
     const html = panel(
       snapshotOf(flat(DAY, null), {
         disk: flat(DAY, null),
@@ -228,8 +229,23 @@ describe("the Usage panel", () => {
       })
     );
 
-    expect(textOf(html)).toBe(`Usage ${NO_HISTORY}`);
+    expect(textOf(html)).toBe(`Usage 24h 7d 30d ${NO_USAGE}`);
     expect(html).not.toContain("Reading");
+  });
+
+  test("offers nothing to choose before the hub has a sample of the machine", () => {
+    const html = panel({
+      generatedAt: GENERATED_AT,
+      history: {
+        latency: {},
+        sampleSeconds: 60,
+        startedAt: GENERATED_AT,
+        states: {},
+        vitals: {},
+      },
+    });
+
+    expect(textOf(html)).toBe(`Usage ${NO_HISTORY}`);
   });
 
   test("keeps the history of a machine that went offline, up to when it left", () => {

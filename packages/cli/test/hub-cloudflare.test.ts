@@ -34,6 +34,7 @@ import type { Answer, PostForm } from "../src/hub/cloudflare-oauth.ts";
 import { CLOUDFLARE_FLOW, loginCommand } from "../src/hub/cloudflare-signin.ts";
 import { route } from "../src/hub/hub.ts";
 import type { HubMachine, HubRequest, HubSnapshot } from "../src/hub/hub.ts";
+import { emptyMonth } from "../src/hub/month.ts";
 import { HubStore } from "../src/hub/store.ts";
 import { Http } from "../src/machine/http.ts";
 import { freePort } from "../src/machine/proxy.ts";
@@ -699,7 +700,12 @@ const ask = (
       headers: { host: "hub.tail1234.ts.net:3780", ...headers },
       body: "",
     },
-    { snapshot: snapshot(cloudflare), token: TOKEN, now: NOW },
+    {
+      snapshot: snapshot(cloudflare),
+      token: TOKEN,
+      now: NOW,
+      month: emptyMonth(NOW),
+    },
     constUndefined
   );
 
@@ -1108,7 +1114,12 @@ const settings = (
       url: "/api/cloudflare",
       headers: { host: "hub.tail1234.ts.net:3780", ...headers },
     },
-    { snapshot: snapshot(null), token: TOKEN, now: NOW },
+    {
+      snapshot: snapshot(null),
+      token: TOKEN,
+      now: NOW,
+      month: emptyMonth(NOW),
+    },
     constUndefined
   );
 

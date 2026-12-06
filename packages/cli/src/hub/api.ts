@@ -25,9 +25,10 @@ import {
   refuse,
 } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
+import { MONTH_PATH, monthReply } from "./month.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
-import { forget, served } from "./sample.ts";
+import { forget, served, servedMonth } from "./sample.ts";
 import type { Attachment, Saved } from "./sample.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
@@ -273,6 +274,12 @@ const loggedInRoute = (
           },
           body: `${JSON.stringify(served(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved), null, 2)}\n`,
         } satisfies Reply)
+      : onlyGet;
+  }
+
+  if (pathname === MONTH_PATH) {
+    return method === "GET"
+      ? monthReply(servedMonth(hub.kv, hub.now))
       : onlyGet;
   }
 

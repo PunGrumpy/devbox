@@ -1,15 +1,19 @@
 const DAY_SECONDS = 86_400;
 
-/** How many samples one of `count` buckets holds, when the buckets together cover a day. */
-export const bucketSize = (sampleSeconds: number, count: number) =>
-  Math.max(1, Math.round(DAY_SECONDS / count / sampleSeconds));
+/** How many samples one of `count` buckets holds, when the buckets together cover `spanSeconds`. */
+export const bucketSize = (
+  sampleSeconds: number,
+  count: number,
+  spanSeconds = DAY_SECONDS
+) => Math.max(1, Math.round(spanSeconds / count / sampleSeconds));
 
 export const bucketRanges = (
   length: number,
   sampleSeconds: number,
-  count: number
+  count: number,
+  spanSeconds = DAY_SECONDS
 ) => {
-  const per = bucketSize(sampleSeconds, count);
+  const per = bucketSize(sampleSeconds, count, spanSeconds);
 
   return Array.from({ length: count }, (_, bucket) => {
     const end = length - (count - 1 - bucket) * per;
