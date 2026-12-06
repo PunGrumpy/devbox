@@ -110,9 +110,10 @@ const viewOf = (
   }) satisfies AppView;
 
 /**
- * The apps a machine reports, in the order the Add a machine sheet offers them, then any app a
- * newer spoke names, by its id. An app whose spoke could not tell whether it runs is only
- * installed: neither running nor stopped.
+ * The apps a machine's spoke reports, in the order the Add a machine sheet offers them, then any
+ * app a newer spoke names, by its id. An app whose spoke could not tell whether it runs is only
+ * installed: neither running nor stopped. T3 Code is not among them: a spoke never reports it,
+ * and the hub knows it from the machine's state.
  */
 export const appsOf = (machine: Machine) => [
   ...APPS.flatMap(({ id, name }) => {
@@ -134,4 +135,30 @@ export const appsOf = (machine: Machine) => [
   ...machine.apps.flatMap((app) =>
     KNOWN.has(app.id) ? [] : [viewOf(app.id, app.id, app, null)]
   ),
+];
+
+const T3_NAME = APPS.find(({ id }) => id === "t3")?.name ?? "T3 Code";
+
+const t3Of = (machine: Machine) =>
+  machine.t3 === null && machine.chosen?.apps.includes("t3") !== true
+    ? []
+    : [
+        {
+          attention: [],
+          detail: null,
+          id: "t3",
+          name: T3_NAME,
+          state: machine.state === "t3" ? "running" : "stopped",
+          version: machine.t3?.version ?? null,
+        } satisfies AppView,
+      ];
+
+/**
+ * Every app on a machine, as its marks show them. T3 Code comes first when the hub finds it or the
+ * machine chose it, running while it answers and stopped otherwise. Then come the apps its spoke
+ * reports, as `appsOf` gives them.
+ */
+export const appsWithT3Of = (machine: Machine) => [
+  ...t3Of(machine),
+  ...appsOf(machine),
 ];

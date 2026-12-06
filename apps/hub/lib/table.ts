@@ -1,4 +1,4 @@
-import { appsOf } from "@/lib/apps";
+import { appsWithT3Of } from "@/lib/apps";
 import { saidOf, SEVERITY_LABEL, SEVERITY_RANK } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
 import { isSettingUp, missingCount, missingWords } from "@/lib/drift";
@@ -79,7 +79,7 @@ export const COLUMNS = [
     key: "apps",
     label: "Apps",
     end: false,
-    order: byNumber(({ machine }) => appsOf(machine).length),
+    order: byNumber(({ machine }) => appsWithT3Of(machine).length),
   },
   {
     first: "ascending",

@@ -220,6 +220,15 @@ describe("sortRows", () => {
     expect(by("version")).toEqual(["edge-9", "edge-10", "attic", "studio"]);
   });
 
+  test("counts T3 Code among a machine's apps", () => {
+    expect(by("apps", "descending")).toEqual([
+      "edge-9",
+      "edge-10",
+      "attic",
+      "studio",
+    ]);
+  });
+
   test("groups the System column by OS, then by kind", () => {
     expect(by("system")).toEqual(["edge-9", "edge-10", "attic", "studio"]);
   });

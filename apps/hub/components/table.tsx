@@ -12,7 +12,7 @@ import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped, MetricPeek } from "@/components/popover";
 import { MiniStrip } from "@/components/strip";
 import { Fill } from "@/components/vitals";
-import { appsOf } from "@/lib/apps";
+import { appsWithT3Of } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { LEVEL_WORD, networkOf, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, MeterKey } from "@/lib/machines";
@@ -85,7 +85,11 @@ const Network = ({ machine }: { machine: Machine }) => {
 
 const CELLS = {
   apps: ({ row: { machine } }) =>
-    appsOf(machine).length === 0 ? <Unknown /> : <AppMarks machine={machine} />,
+    appsWithT3Of(machine).length === 0 ? (
+      <Unknown />
+    ) : (
+      <AppMarks machine={machine} />
+    ),
   cpu: ({ row }) => <Usage machine={row.machine} usage="cpu" />,
   disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
