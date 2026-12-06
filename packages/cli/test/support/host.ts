@@ -85,6 +85,13 @@ export interface FakeMachine {
   linger: boolean;
   latest: string | undefined;
   git: Map<string, string[]>;
+  /** How the process under test was started, `SELF` unless a test models a compiled devbox. */
+  self: readonly string[];
+  /**
+   * The short commit `git rev-parse --short HEAD` prints in the checkout `SELF` runs from, or null
+   * where git cannot read it.
+   */
+  head: string | null;
   /**
    * The units systemd knows, keyed `<scope>:<unit>`. `restarts` is how often systemd has restarted
    * one on its own, which `systemctl show` reports as `NRestarts`, 0 when not given.
@@ -213,6 +220,9 @@ export const SELF = [
   "/opt/bun",
   "/opt/devbox/packages/cli/src/cli.ts",
 ] as const;
+
+/** The checkout `SELF` runs from. */
+export const CHECKOUT = "/opt/devbox";
 
 type Machine = Omit<FakeMachine, "host" | "http">;
 
@@ -366,6 +376,12 @@ const bash: Tool = (m, _, stdin, env) => {
 };
 
 const git: Tool = (m, args) => {
+  if (args.join(" ") === `-C ${CHECKOUT} rev-parse --short HEAD`) {
+    return m.head === null
+      ? fail(128, "fatal: not a git repository")
+      : ok(`${m.head}\n`);
+  }
+
   const [sub, , op, key, value] = args;
 
   if (sub !== "config" || key === undefined) {
@@ -1381,6 +1397,8 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     linger: false,
     latest: "0.2.0",
     git: new Map(),
+    self: SELF,
+    head: "1a2b3c4",
     units: new Map(),
     cgroups: new Map(),
     processes: [],
@@ -1479,7 +1497,9 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     get path() {
       return machine.env.PATH ?? "/usr/bin:/bin";
     },
-    self: SELF,
+    get self() {
+      return machine.self;
+    },
     systemd: machine.systemd,
     runtimeDir: Effect.sync(() =>
       runtimeDirOf(
