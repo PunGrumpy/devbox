@@ -67,7 +67,7 @@ export const Command = ({ copyRef, selected, texts }: CommandProps) => {
 
   return (
     <div className="relative mt-4">
-      <pre className="edge squircle rounded-panel text-soft overflow-x-hidden py-[calc(0.625rem-1px)] pr-12 pl-[calc(1rem-1px)]">
+      <pre className="edge rounded-panel text-soft overflow-x-hidden py-[calc(0.625rem-1px)] pr-12 pl-[calc(1rem-1px)]">
         <span
           className="command-stack grid overflow-y-clip"
           style={{ height: fit?.height }}
@@ -98,7 +98,7 @@ export const Command = ({ copyRef, selected, texts }: CommandProps) => {
       <div className="absolute top-2 right-2">
         <button
           aria-label={copied ? "Copied" : "Copy command"}
-          className="press rounded-panel text-muted hover:text-ink grid size-7 shrink-0 cursor-pointer place-items-center"
+          className="press text-muted hover:text-ink grid size-7 shrink-0 cursor-pointer place-items-center rounded-full"
           onClick={() => {
             void handleCopy();
           }}

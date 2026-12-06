@@ -831,7 +831,7 @@ export const AddMachine = (props: AddMachineProps) => {
       </button>
       <dialog
         aria-labelledby={titleId}
-        className="sheet bg-surface text-ink rounded-panel squircle font-sans"
+        className="sheet bg-surface text-ink rounded-panel font-sans"
         id={ADD_MACHINE}
         ref={dialog}
       >

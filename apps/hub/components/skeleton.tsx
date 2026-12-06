@@ -41,7 +41,7 @@ export const HubSkeleton = () => (
       </div>
       <Skeleton className="mt-auto ml-2 h-3 w-28" />
     </aside>
-    <main className="edge squircle rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
+    <main className="edge rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
       <div className="border-rule-half side:px-6 flex h-13 items-center gap-3 border-b px-4">
         <HubLogo className="side:hidden size-6" />
         <Skeleton className="h-3.5 w-40" />
