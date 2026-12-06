@@ -409,7 +409,7 @@ describe("Orca", () => {
 
     const noBus = await up(bare, [
       "--apps",
-      "orca",
+      "t3,orca",
       "--supervisor",
       "detached",
     ]);

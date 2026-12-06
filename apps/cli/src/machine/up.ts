@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import type { Duration } from "effect";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 
@@ -241,6 +242,10 @@ const resolveRunner = (supervisor: Supervisor, config: MachineConfig) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
+    if (!config.apps.ids.includes("t3")) {
+      return T3Runner.Off();
+    }
+
     if (
       Supervisor.$is("Systemd")(supervisor) &&
       supervisor.scope === "user" &&
@@ -418,17 +423,18 @@ const gather = (
       Effect.map(Option.map((pkg) => pkg.version))
     );
 
-    const view = yield* host.run(
-      [npm, "view", `t3@${config.channel}`, "version"],
-      {
-        env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-      }
-    );
-
-    const latest = Option.filter(
-      Option.some(view.stdout.trim()),
-      (v) => view.code === 0 && v !== ""
-    );
+    const latest = T3Runner.$is("Off")(runner)
+      ? Option.none<string>()
+      : yield* Effect.map(
+          host.run([npm, "view", `t3@${config.channel}`, "version"], {
+            env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+          }),
+          (view) =>
+            Option.filter(
+              Option.some(view.stdout.trim()),
+              (v) => view.code === 0 && v !== ""
+            )
+        );
 
     const unitRunning = (scope: "system" | "user", unit: string) =>
       Effect.map(
@@ -474,6 +480,7 @@ const gather = (
     const serve = yield* T3Runner.$match(runner, {
       Devbox: ({ supervisor: supervised }) => devboxServe(supervised),
       T3Service: () => Effect.map(unitRunning("user", T3_UNIT), servedBy),
+      Off: () => devboxServe(Supervisor.Detached()),
     });
 
     const linger = Supervisor.$match(supervisor, {
@@ -672,7 +679,7 @@ const describe = (change: Change) =>
     InstallCloudflared: ({ path: file }) =>
       `installed cloudflared at ${file} with mise`,
     EnableTunnel: () => `enabled ${TUNNEL_UNIT}`,
-    RemoveTunnel: () => `removed ${TUNNEL_UNIT}, because --tunnel is off`,
+    RemoveTunnel: ({ why }) => `removed ${TUNNEL_UNIT}, because ${why}`,
     LeaveScope: ({ unit, scope }) =>
       `removed the ${scope} unit ${unit}, because devbox runs its units as ${otherScope(scope)} units now`,
     UninstallT3Service: ({ dropIn }) =>
@@ -942,6 +949,7 @@ const apply = (
               ],
               { discard: true }
             ),
+          Off: () => Effect.void,
         }),
       RemoveServe: ({ path: file }) => remove(UNIT, file, false),
       EnableHub: () => enable(HUB_UNIT),
@@ -1162,6 +1170,7 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     if (
       config.tunnel &&
+      apps.ids.includes("t3") &&
       !(yield* fs.exists(token).pipe(Effect.orElseSucceed(() => false)))
     ) {
       return yield* new UpFailed({
@@ -1196,7 +1205,11 @@ export const up = Command.make("up", upFlags, (flags) =>
     const npm = yield* resolveNpm(config, home);
     const facts = yield* gather(config, ctx, npm, saved);
 
-    if (Option.isNone(facts.t3.installed) && Option.isNone(facts.t3.latest)) {
+    if (
+      !T3Runner.$is("Off")(facts.runner) &&
+      Option.isNone(facts.t3.installed) &&
+      Option.isNone(facts.t3.latest)
+    ) {
       return yield* new UpFailed({
         message: `cannot read t3@${config.channel} from npm, and T3 Code is not installed`,
         hint: "check that npm is on PATH and the registry answers",
@@ -1212,6 +1225,7 @@ export const up = Command.make("up", upFlags, (flags) =>
           }),
         T3Service: () =>
           `systemd user unit ${T3_UNIT}, T3's own, with ${dropInPath(ctx)}`,
+        Off: () => "none, T3 Code is not one of --apps here",
       })}`
     );
     const { changes, skips } = plan(config, ctx, facts);
@@ -1239,34 +1253,57 @@ export const up = Command.make("up", upFlags, (flags) =>
       );
     }
 
-    const knock = T3Runner.$match(facts.runner, {
-      Devbox: () => config.host,
-      T3Service: () => "127.0.0.1",
-    });
+    const t3Answers = (knock: string, hint: string) =>
+      Effect.gen(function* () {
+        const [elapsed, answers] = yield* Effect.timed(
+          answering(knock, config.port, 600)
+        );
 
-    const [elapsed, answers] = yield* Effect.timed(
-      answering(knock, config.port, 600)
-    );
+        if (!answers) {
+          return yield* new UpFailed({
+            message: `T3 Code does not answer on port ${config.port}`,
+            hint,
+          });
+        }
 
-    if (!answers) {
-      return yield* new UpFailed({
-        message: `T3 Code does not answer on port ${config.port}`,
-        hint: T3Runner.$match(facts.runner, {
-          Devbox: ({ supervisor }) =>
-            Supervisor.$match(supervisor, {
-              Systemd: ({ scope }) =>
-                `see journalctl ${scope === "user" ? "--user " : ""}-u ${UNIT}`,
-              Detached: () => `see ${pathsOf(config.data).logs}/serve.log`,
-            }),
-          T3Service: () =>
-            `see ${path.join(config.baseDir, "userdata", "logs", "boot-service.log")} and \`systemctl --user status ${T3_UNIT}\``,
-        }),
+        const where = Option.getOrElse(
+          config.publicUrl,
+          () => `http://${probeHost(knock)}:${config.port}`
+        );
+
+        return Option.some({ elapsed, where });
       });
-    }
+
+    const answered = yield* T3Runner.$match(facts.runner, {
+      Devbox: ({ supervisor }) =>
+        t3Answers(
+          config.host,
+          Supervisor.$match(supervisor, {
+            Systemd: ({ scope }) =>
+              `see journalctl ${scope === "user" ? "--user " : ""}-u ${UNIT}`,
+            Detached: () => `see ${pathsOf(config.data).logs}/serve.log`,
+          })
+        ),
+      T3Service: () =>
+        t3Answers(
+          "127.0.0.1",
+          `see ${path.join(config.baseDir, "userdata", "logs", "boot-service.log")} and \`systemctl --user status ${T3_UNIT}\``
+        ),
+      Off: () =>
+        Effect.succeed(
+          Option.none<{ elapsed: Duration.Duration; where: string }>()
+        ),
+    });
 
     const started = changes.some(Change.$is("Start"));
 
-    if (T3Runner.$is("T3Service")(facts.runner) && started && config.setup) {
+    const setUpNow = T3Runner.$match(facts.runner, {
+      Devbox: () => false,
+      T3Service: () => started,
+      Off: () => true,
+    });
+
+    if (setUpNow && config.setup) {
       yield* whileSettingUp(config.data, postStart(config, home));
     }
 
@@ -1275,7 +1312,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       home,
       tools.ids,
       toolsReady,
-      started
+      started || setUpNow
     );
 
     const toolRemovals = yield* removeDroppedTools(
@@ -1301,24 +1338,22 @@ export const up = Command.make("up", upFlags, (flags) =>
       board: facts.board,
     });
 
-    const where = Option.getOrElse(
-      config.publicUrl,
-      () => `http://${probeHost(knock)}:${config.port}`
-    );
+    const nothing =
+      changes.length +
+        appChanges +
+        toolChanges +
+        toolRemovals +
+        agentRemovals ===
+      0
+        ? "No changes. "
+        : "";
 
-    yield* out.success(
-      `${
-        changes.length +
-          appChanges +
-          toolChanges +
-          toolRemovals +
-          agentRemovals ===
-        0
-          ? "No changes. "
-          : ""
-      }T3 Code answers on ${where}`,
-      elapsed
-    );
+    yield* Option.match(answered, {
+      onSome: ({ elapsed, where }) =>
+        out.success(`${nothing}T3 Code answers on ${where}`, elapsed),
+      onNone: () =>
+        out.success(`${nothing}${config.name} is set up without T3 Code`),
+    });
   })
 ).pipe(
   Command.withDescription(

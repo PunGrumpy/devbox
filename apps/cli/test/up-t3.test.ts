@@ -142,3 +142,93 @@ describe("T3 Code as one of --apps", () => {
     expect(r.err).not.toContain(KEPT);
   });
 });
+
+const t3Calls = (m: FakeMachine) =>
+  m.calls.filter(
+    (argv) =>
+      argv.some((arg) => arg.startsWith("t3@")) ||
+      argv[0]?.split("/").at(-1) === "t3"
+  );
+
+describe("a machine without T3 Code", () => {
+  test("is set up with nothing of T3 Code: no package, no npm read, no unit, no wait on its port, and the setup still runs", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--apps", "none", "--name", "edge-7"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("apps        none (flag)");
+    expect(t3Calls(m)).toEqual([]);
+    expect(existsSync(t3Package(m))).toBe(false);
+    expect(m.units.has("user:t3code.service")).toBe(false);
+    expect(m.units.has("user:devbox.service")).toBe(false);
+    expect(
+      existsSync(path.join(m.home, ".config/systemd/user/t3code.service.d"))
+    ).toBe(false);
+    expect(existsSync(path.join(m.home, ".t3"))).toBe(false);
+    expect(m.probes.filter(({ port }) => port === 3773)).toEqual([]);
+    expect(r.err).toContain("setup: starting");
+    expect(r.err).toContain("Success! edge-7 is set up without T3 Code");
+    expect(listIn(m, "installed-apps.json")).toEqual([]);
+
+    const again = await up(m, ["--name", "edge-7"]);
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("apps        none (saved)");
+    expect(again.err).toContain(
+      "Success! No changes. edge-7 is set up without T3 Code"
+    );
+    expect(t3Calls(m)).toEqual([]);
+  });
+
+  test("an update the hub starts replays the recorded flags, which name no apps, and T3 Code stays off", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "none", "--name", "edge-7", "--spoke"]);
+
+    const recorded = readJson(
+      Schema.Struct({ up: Schema.Array(Schema.String) }),
+      readFileSync(configFile(m, "machine.json"), "utf-8")
+    ).up;
+
+    expect(recorded.some((arg) => arg.startsWith("--apps"))).toBe(false);
+
+    const replayed = await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["up", ...recorded],
+      { machine: m }
+    );
+
+    expect(replayed.code).toBe(0);
+    expect(replayed.err).toContain("apps        none (saved)");
+    expect(replayed.err).toContain("edge-7 is set up without T3 Code");
+    expect(t3Calls(m)).toEqual([]);
+  });
+
+  test("--no-setup leaves the setup out there too", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--apps", "none", "--no-setup"]);
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("setup: starting");
+  });
+
+  test("flags that only mean something with T3 Code do not fail the run, and say what they would have done", async () => {
+    const m = makeMachine({ userBus: true });
+
+    const r = await up(m, [
+      "--apps",
+      "none",
+      "--tunnel",
+      "--public-url",
+      "https://edge-7.example.com",
+      "--port",
+      "4000",
+    ]);
+
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "skipped serving T3 Code on https://edge-7.example.com: T3 Code is not one of --apps here"
+    );
+    expect(r.err).toContain(
+      "skipped tunnel: T3 Code is not one of --apps here, so it has nothing to reach"
+    );
+    expect(m.units.has("user:cloudflared-t3.service")).toBe(false);
+    expect(m.probes).toEqual([]);
+  });
+});

@@ -412,6 +412,18 @@ describe("an apply a trusted hub signed", () => {
   });
 });
 
+const chosenAppsOn = async (m: FakeMachine) => {
+  const { spoke, base } = await running(m);
+
+  try {
+    const chosen = await chosenOf(base);
+
+    return chosen?.apps;
+  } finally {
+    await spoke.stop();
+  }
+};
+
 describe("the apps a spoke reports as chosen", () => {
   test("on a machine that had T3 Code before it was a choice, they name it, as the next devbox up keeps it", async () => {
     const m = await setUp();
@@ -429,5 +441,10 @@ describe("the apps a spoke reports as chosen", () => {
     } finally {
       await spoke.stop();
     }
+  });
+
+  test("on a new machine they name T3 Code, and on one set up without it they do not", async () => {
+    expect(await chosenAppsOn(await setUp())).toEqual(["t3"]);
+    expect(await chosenAppsOn(await setUp("--apps", "none"))).toEqual([]);
   });
 });

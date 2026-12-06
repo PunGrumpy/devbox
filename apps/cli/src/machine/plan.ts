@@ -131,12 +131,13 @@ export const scopeInUse = (installed: Installed) => {
 /**
  * What keeps T3 Code running. T3 Connect opens only under T3's own service launcher, so a systemd
  * user box without --public-url runs T3 as t3code.service. Everything else runs `devbox serve`,
- * which starts the proxy that --public-url needs.
+ * which starts the proxy that --public-url needs. A machine whose apps leave out T3 Code runs none.
  */
 export type T3Runner = Data.TaggedEnum<{
   Devbox: { readonly supervisor: Supervisor };
   /** `sandbox` is whether user namespaces work here, which Chrome's sandbox needs. */
   T3Service: { readonly sandbox: boolean };
+  Off: {};
 }>;
 
 export const T3Runner = Data.taggedEnum<T3Runner>();
@@ -241,7 +242,11 @@ export type Change = Data.TaggedEnum<{
   RemoveSpoke: { readonly path: string; readonly privileged: boolean };
   InstallCloudflared: { readonly path: string };
   EnableTunnel: {};
-  RemoveTunnel: { readonly path: string; readonly privileged: boolean };
+  RemoveTunnel: {
+    readonly path: string;
+    readonly privileged: boolean;
+    readonly why: string;
+  };
   /**
    * A unit of devbox's own in the scope devbox no longer runs its units in, which would run beside
    * its namesake. It goes before T3 Code starts, because it holds the ports and the base dir.
@@ -669,6 +674,7 @@ const runsAs = (runner: T3Runner) =>
         Detached: () => "a detached process",
       }),
     T3Service: () => `the user unit ${T3_UNIT}`,
+    Off: () => "no T3 Code",
   });
 
 const ranAs = (change: Change) => {
@@ -682,6 +688,55 @@ const ranAs = (change: Change) => {
 
   return Change.$is("RemoveServe")(change) ? [`the user unit ${UNIT}`] : [];
 };
+
+const releaseOf = (config: MachineConfig, facts: Facts) => {
+  const { installed, latest } = facts.t3;
+
+  if (Option.isSome(latest)) {
+    return {
+      install: Option.contains(installed, latest.value)
+        ? []
+        : [Change.InstallT3({ from: installed, to: latest.value })],
+      skips: [],
+    };
+  }
+
+  return {
+    install: [],
+    skips: Option.match(installed, {
+      onNone: () => [],
+      onSome: (version) =>
+        T3Runner.$is("Off")(facts.runner)
+          ? []
+          : [
+              {
+                what: `t3@${config.channel}`,
+                why: `npm did not answer, keeping ${version}`,
+              },
+            ],
+    }),
+  };
+};
+
+const withoutT3 = (config: MachineConfig) => [
+  ...Option.match(config.publicUrl, {
+    onNone: () => [],
+    onSome: (url) => [
+      {
+        what: `serving T3 Code on ${url}`,
+        why: "T3 Code is not one of --apps here",
+      },
+    ],
+  }),
+  ...(config.tunnel
+    ? [
+        {
+          what: "tunnel",
+          why: "T3 Code is not one of --apps here, so it has nothing to reach",
+        },
+      ]
+    : []),
+];
 
 export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   const changes: Change[] = [];
@@ -787,17 +842,21 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     write(pathsOf(config.data).tools, toolsJson(config.tools.ids), false);
   }
 
+  const runsT3 = !T3Runner.$is("Off")(facts.runner);
   const t3Settings = t3SettingsPath(config.baseDir);
-  LinkedEnvironments.$match(enableLinkedEnvironments(current(t3Settings)), {
-    On: () => false,
-    Enable: ({ content }) =>
-      write(t3Settings, content, false, Option.some(0o600)),
-    NotAnObject: () =>
-      skips.push({
-        what: t3Settings,
-        why: "not a JSON object, so linked environments stays as it is; turn it on in Settings → Labs",
-      }),
-  });
+
+  if (runsT3) {
+    LinkedEnvironments.$match(enableLinkedEnvironments(current(t3Settings)), {
+      On: () => false,
+      Enable: ({ content }) =>
+        write(t3Settings, content, false, Option.some(0o600)),
+      NotAnObject: () =>
+        skips.push({
+          what: t3Settings,
+          why: "not a JSON object, so linked environments stays as it is; turn it on in Settings → Labs",
+        }),
+    });
+  }
 
   const unitChanged = T3Runner.$match(facts.runner, {
     Devbox: ({ supervisor }) =>
@@ -819,21 +878,13 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
       return write(dropInPath(ctx), dropInFile(config, sandbox, appEnv), false);
     },
+    Off: () => false,
   });
 
-  const { installed, latest } = facts.t3;
-
-  const t3Changed =
-    Option.isSome(latest) && !Option.contains(installed, latest.value);
-
-  if (Option.isSome(latest) && t3Changed) {
-    changes.push(Change.InstallT3({ from: installed, to: latest.value }));
-  } else if (Option.isNone(latest) && Option.isSome(installed)) {
-    skips.push({
-      what: `t3@${config.channel}`,
-      why: `npm did not answer, keeping ${installed.value}`,
-    });
-  }
+  const release = releaseOf(config, facts);
+  const t3Changed = release.install.length > 0;
+  changes.push(...release.install);
+  skips.push(...release.skips);
 
   const toInstall = config.agents.ids.filter(
     (id) => facts.agents.present.get(id) !== true
@@ -920,7 +971,9 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
   changes.push(...leaving);
 
-  if (why !== undefined) {
+  if (!runsT3) {
+    skips.push(...withoutT3(config));
+  } else if (why !== undefined) {
     changes.push(Change.Start({ why, stop }));
   }
 
@@ -1013,7 +1066,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
   Supervisor.$match(facts.supervisor, {
     Detached: () => {
-      if (config.tunnel) {
+      if (config.tunnel && runsT3) {
         skips.push({
           what: "tunnel",
           why: "no systemd here, run `cloudflared tunnel run --token-file ~/.config/cloudflared/token` yourself",
@@ -1023,12 +1076,15 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     Systemd: ({ scope }) => {
       const unitAt = unitPath(scope, ctx, TUNNEL_UNIT);
 
-      if (!config.tunnel) {
+      if (!config.tunnel || !runsT3) {
         if (Option.isSome(current(unitAt))) {
           changes.push(
             Change.RemoveTunnel({
               path: unitAt,
               privileged: scope === "system",
+              why: runsT3
+                ? "--tunnel is off"
+                : "T3 Code is not one of --apps here",
             })
           );
         }
