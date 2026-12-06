@@ -69,8 +69,6 @@
   --text-menu: 1.375rem;
   --text-menu--line-height: 1.375;
 
-  --radius-panel: 0.75rem;
-  --radius-card: calc(3.5rem * 0.225 + 1rem + 1px);
   --radius-icon: 22.5%;
   --radius-search: 1.5rem;
 
@@ -102,6 +100,8 @@
 
 :root {
   color-scheme: light dark;
+
+  --radius-panel: 0.75rem;
 
   --measure: clamp(38rem, calc(38rem + (100vw - 90rem) * 0.2667), 46rem);
 
@@ -175,11 +175,20 @@
   corner-shape: squircle;
 }
 
+/*
+ * The corner of every bordered surface: the page, a section, a card, a field, a log. The radius
+ * and the squircle go together, so one radius is never drawn as two different corners.
+ */
+@utility rounded-panel {
+  border-radius: var(--radius-panel);
+  corner-shape: squircle;
+}
+
 @utility skeleton {
   position: relative;
   display: block;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: 0.25rem;
   background-color: var(--wash);
 
   &::after {

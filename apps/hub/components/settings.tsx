@@ -294,7 +294,7 @@ const CloudflareSettings = ({
       <h2 className="text-heading pt-10 first:pt-0" id="cloudflare">
         Cloudflare
       </h2>
-      <div className="edge squircle rounded-card mt-4 p-4">
+      <div className="edge rounded-panel mt-4 p-4">
         {cloudflare === null ? (
           <ConnectForm onNotice={setNotice} />
         ) : (
