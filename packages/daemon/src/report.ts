@@ -3,7 +3,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { askT3, linksOf, tailnet } from "@devbox/machine/machines.ts";
 import { rexHere } from "@devbox/machine/rex-client.ts";
 import type { Seen } from "@devbox/machine/snapshot.ts";
-import type { Run, SelfKind } from "@devbox/machine/vitals.ts";
+import type { Devbox, Run, SelfKind } from "@devbox/machine/vitals.ts";
 import { keepable } from "@devbox/machine/wire.ts";
 import { Effect, Option, Schema } from "effect";
 
@@ -14,6 +14,7 @@ import { unitsHere } from "./units.ts";
 
 export interface ReportOptions {
   readonly kind: SelfKind;
+  readonly devbox: Devbox;
   /** Fingerprints of the hub keys this spoke trusts now, as a hub that leaves takes its key away. */
   readonly trusts: () => readonly string[];
   /** The directory whose disk the vitals measure. */
@@ -138,6 +139,7 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
       units,
       name: host.hostname,
       kind: options.kind,
+      devbox: options.devbox,
       trusts: options.trusts(),
       t3: Option.match(said, { onNone: () => null, onSome: (s) => s.t3 }),
       platform: Option.match(said, {

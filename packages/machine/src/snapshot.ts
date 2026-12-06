@@ -4,6 +4,7 @@ import { dnsKey, rexDevice } from "./vitals.ts";
 import type {
   AppStatus,
   Chosen,
+  Devbox,
   Installed,
   Run,
   Rex,
@@ -15,6 +16,7 @@ import type {
 export type {
   AppStatus,
   Chosen,
+  Devbox,
   Installed,
   Rex,
   Run,
@@ -95,6 +97,8 @@ export interface Machine {
   readonly settingUp: boolean;
   /** The units devbox keeps running there, or null when its spoke did not say. */
   readonly units: readonly UnitStatus[] | null;
+  /** The devbox the machine's spoke runs, or null when no spoke answered or it did not say. */
+  readonly devbox: Devbox | null;
 }
 
 export interface Snapshot {
@@ -282,6 +286,7 @@ export const merge = (
         | "runs"
         | "settingUp"
         | "units"
+        | "devbox"
       >
     ]: Machine[K];
   } & {
@@ -358,12 +363,7 @@ export const merge = (
           vitals: d.spoke?.vitals ?? null,
           spoke: trustOf(d.spoke, hubKey),
           rex: d.spoke?.rex ?? d.rex,
-          apps: d.spoke?.apps ?? [],
-          chosen: d.spoke?.chosen ?? null,
-          installed: d.spoke?.installed ?? null,
-          runs: d.spoke?.runs ?? null,
-          settingUp: d.spoke?.settingUp ?? false,
-          units: d.spoke?.units ?? null,
+          ...said(d.spoke),
         }) satisfies Machine
     )
     .toSorted(
@@ -373,6 +373,17 @@ export const merge = (
         compareNames(a.name, b.name)
     );
 };
+
+const said = (spoke: SpokeAnswer | null) =>
+  ({
+    apps: spoke?.apps ?? [],
+    chosen: spoke?.chosen ?? null,
+    installed: spoke?.installed ?? null,
+    runs: spoke?.runs ?? null,
+    settingUp: spoke?.settingUp ?? false,
+    units: spoke?.units ?? null,
+    devbox: spoke?.devbox ?? null,
+  }) satisfies Partial<Machine>;
 
 const trustOf = (spoke: SpokeAnswer | null, hubKey: string | undefined) => {
   if (spoke === null || hubKey === undefined) {

@@ -45,7 +45,7 @@ export const devbox = Command.make("devbox").pipe(
     link,
     machines,
     hub,
-    spoke,
+    spoke(packageJson.version),
     leave,
     migrateRoot.pipe(
       Command.withSubcommands([doctor, moveThreads, renameRoot])

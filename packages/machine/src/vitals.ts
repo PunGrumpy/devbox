@@ -10,6 +10,11 @@ export interface Vitals {
   /** The one minute load average divided by the number of cores. */
   readonly load: number;
   /**
+   * How many cores the machine has, a positive integer. Absent from a spoke too old to send it, and
+   * where the system does not say.
+   */
+  readonly cores?: number;
+  /**
    * The percent of CPU time, across all cores, that was not idle since the spoke's previous
    * reading. Null on its first reading, and where the machine does not say.
    */
@@ -123,7 +128,7 @@ export const vitalsOf = (r: Readings, previous: Counters | null = null) => {
 
   const since = seconds > 0 ? previous : null;
 
-  return {
+  const vitals: Vitals = {
     load: r.cores > 0 ? Math.round((r.load1 / r.cores) * 1000) / 1000 : 0,
     cpu: cpuSince(r.counters.cpu, since?.cpu ?? null),
     memory: {
@@ -135,7 +140,11 @@ export const vitalsOf = (r: Readings, previous: Counters | null = null) => {
       total: r.disk.blocks * r.disk.blockSize,
     },
     network: networkSince(r.counters.network, since?.network ?? null, seconds),
-  } satisfies Vitals;
+  };
+
+  return Number.isSafeInteger(r.cores) && r.cores > 0
+    ? { ...vitals, cores: r.cores }
+    : vitals;
 };
 
 /** The counters CPU and network were last measured from, and what they came to. */
@@ -454,10 +463,23 @@ export const UnitStatus = Schema.Struct({
 
 export type UnitStatus = typeof UnitStatus.Type;
 
+/**
+ * The devbox a spoke runs: the version `devbox --version` prints, and the short commit of the
+ * checkout it runs from, read when the spoke started. `commit` is null for a compiled devbox, which
+ * runs from no checkout, and where git cannot say.
+ */
+export const Devbox = Schema.Struct({
+  version: Schema.String,
+  commit: Schema.NullOr(Schema.String),
+});
+
+export type Devbox = typeof Devbox.Type;
+
 export const SpokeFields = Schema.Struct({
   kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
   vitals: Schema.Struct({
     load: NonNegative,
+    cores: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
     memory: Used,
     disk: Used,
     /** A spoke too old to send CPU or network reads as one that has none to report. */
@@ -485,6 +507,8 @@ export const SpokeFields = Schema.Struct({
   settingUp: Schema.optional(Schema.Boolean),
   /** Empty on a machine without systemd. Absent from a spoke too old to say. */
   units: Schema.optional(Schema.Array(UnitStatus)),
+  /** Absent from a spoke too old to say. */
+  devbox: Schema.optional(Devbox),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

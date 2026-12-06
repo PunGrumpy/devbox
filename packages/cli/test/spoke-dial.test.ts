@@ -20,6 +20,7 @@ import { Down, HEARD, MAX_FRAME_BYTES, Up } from "@devbox/machine/wire.ts";
 import { Effect, FileSystem, Fiber, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
+import packageJson from "../package.json" with { type: "json" };
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
 import { freePort } from "../src/machine/proxy.ts";
@@ -307,6 +308,7 @@ describe("devbox spoke --hub-url", () => {
         runs: [],
         settingUp: false,
         units: [],
+        devbox: { version: packageJson.version, commit: m.head },
         t3: {
           environmentId: "env-edge-7",
           label: "edge-7",

@@ -113,6 +113,7 @@ describe("the snapshot built from spoke reports", () => {
           installed: null,
           settingUp: false,
           units: null,
+          devbox: null,
           runs: null,
         },
       ],
@@ -156,6 +157,29 @@ describe("the snapshot built from spoke reports", () => {
 
     expect(newer?.vitals?.bootedAt).toBe("2026-11-28T06:00:00.000Z");
     expect(older?.vitals).not.toHaveProperty("bootedAt");
+  });
+
+  test("a machine says how many cores it has and which devbox its spoke runs, and an older spoke that says neither has no core count and no devbox", () => {
+    const code = { version: "0.4.0", commit: "1a2b3c4" };
+
+    const [newer, older] = fleetSnapshot(
+      [
+        receivedAgo(
+          20,
+          reportText("edge-7", "100.64.0.21", {
+            vitals: { ...VITALS, cores: 4 },
+            devbox: code,
+          })
+        ),
+        receivedAgo(20, reportText("edge-8", "100.64.0.22")),
+      ],
+      NOW,
+      HUB_KEY
+    ).machines;
+
+    expect([newer?.vitals?.cores, newer?.devbox]).toEqual([4, code]);
+    expect(older?.vitals).not.toHaveProperty("cores");
+    expect(older?.devbox).toBeNull();
   });
 
   test("a machine off the tailnet that reports is online, with its vitals", () => {
@@ -231,6 +255,7 @@ describe("the snapshot built from spoke reports", () => {
         installed: null,
         settingUp: false,
         units: null,
+        devbox: null,
         runs: null,
       },
       {
@@ -249,6 +274,7 @@ describe("the snapshot built from spoke reports", () => {
         installed: null,
         settingUp: false,
         units: null,
+        devbox: null,
         runs: null,
       },
     ]);

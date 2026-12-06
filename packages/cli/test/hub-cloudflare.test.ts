@@ -653,6 +653,7 @@ const machine = (
     installed: null,
     settingUp: false,
     units: null,
+    devbox: null,
     runs: null,
     tunnel: null,
   }) satisfies HubMachine;

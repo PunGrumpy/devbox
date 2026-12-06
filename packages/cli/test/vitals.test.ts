@@ -55,6 +55,7 @@ describe("vitals", () => {
   test("load is per core, memory in use is what is not available, disk counts its blocks", () => {
     expect(vitalsOf(readings(at(0, null, null)))).toEqual({
       load: 0.375,
+      cores: 8,
       cpu: null,
       memory: { used: 12_000, total: 16_000 },
       disk: { used: 750 * 4096, total: 1000 * 4096 },
@@ -70,6 +71,7 @@ describe("vitals", () => {
     });
 
     expect(v.load).toBe(0);
+    expect(v.cores).toBeUndefined();
     expect(v.memory.used).toBe(0);
   });
 
