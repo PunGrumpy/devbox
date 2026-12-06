@@ -134,13 +134,6 @@ export const COLUMNS = [
     end: false,
     order: byNumber((row) => row.uptime),
   },
-  {
-    first: "ascending",
-    key: "version",
-    label: "T3 Code",
-    end: true,
-    order: byText(({ machine }) => machine.t3?.version ?? null),
-  },
 ] as const satisfies readonly Column[];
 
 export type SortKey = (typeof COLUMNS)[number]["key"];
@@ -281,18 +274,13 @@ const stateFact = (machine: Machine, now: number) => {
  * person, as `item`, its most urgent item, says it, so a mark never stands without its reason
  * and the reason is the last thing a narrow screen cuts. Then come its state in words,
  * `Setting up…` while it sets itself up and when an offline machine was last seen, unless its
- * reason already says it is offline, then the T3 Code version that answers. A reading shows only
- * as that reason, so the row warns of what Needs attention raises and nothing else. An offline
- * machine says only that it is offline, since what else the hub knows of it is old. `label` is
- * what its link is called, as `machineLabel` says it.
+ * reason already says it is offline. A reading shows only as that reason, so the row warns of what
+ * Needs attention raises and nothing else. An offline machine says only that it is offline, since
+ * what else the hub knows of it is old. `label` is what its link is called, as `machineLabel` says
+ * it.
  */
 export const linesOf = (machine: Machine, item: Item | null, now: number) => {
-  const version = machine.state === "t3" ? (machine.t3?.version ?? null) : null;
-
-  const rest = [
-    ...(item?.kind === "offline" ? [] : [stateFact(machine, now)]),
-    ...(version === null ? [] : [plain(version, `T3 Code ${version}`)]),
-  ];
+  const rest = item?.kind === "offline" ? [] : [stateFact(machine, now)];
 
   const label = machineLabel(
     machine,

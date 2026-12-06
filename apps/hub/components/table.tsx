@@ -126,7 +126,6 @@ const CELLS = {
         <span className="sr-only">{`${row.uptime}%`}</span>
       </>
     ),
-  version: ({ row: { machine } }) => machine.t3?.version ?? <Unknown />,
 } satisfies Record<
   Exclude<SortKey, "name">,
   (cell: { now: number; readouts: readonly Readout[]; row: Row }) => ReactNode
@@ -143,7 +142,6 @@ const HIDDEN_BELOW = {
   state: "",
   system: "@max-7xl:hidden",
   uptime: "max-side:hidden",
-  version: "max-side:hidden",
 } satisfies Record<SortKey, string>;
 
 const hiddenBelow = (key: SortKey) => HIDDEN_BELOW[key];
