@@ -160,14 +160,20 @@ const levelOfUnit = (active: string) => {
 
 /**
  * The systemd units devbox keeps running on a machine, one row each in the order its daemon sent
- * them, or the one sentence the Services panel says instead: that the daemon does not say, or that
- * the machine has no units.
+ * them, or the one sentence the Services panel says instead: that the machine is offline, that its
+ * daemon does not say, or that the machine has no units.
  */
-export const servicesOf = (units: Machine["units"]) => {
+export const servicesOf = ({
+  state,
+  units,
+}: Pick<Machine, "state" | "units">) => {
   if (units === null) {
     return {
       kind: "note",
-      note: "This machine's daemon does not say which units it runs.",
+      note:
+        state === "offline"
+          ? "Offline, so its daemon does not say which units it runs."
+          : "This machine's daemon does not say which units it runs.",
     } as const;
   }
 

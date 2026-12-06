@@ -598,7 +598,7 @@ export const MachineView = ({
           <div className="side:col-span-2 grid min-w-0">
             <Live machine={machine} />
           </div>
-          <Services units={machine.units} />
+          <Services machine={machine} />
         </div>
         <Storage machine={machine} />
         <UsagePanel

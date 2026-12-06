@@ -199,8 +199,8 @@ const DOT = {
 } satisfies Record<UnitLevel, string>;
 
 /** The systemd units devbox keeps running on a machine, each with how it stands and its restarts. */
-export const Services = ({ units }: { units: Machine["units"] }) => {
-  const services = servicesOf(units);
+export const Services = ({ machine }: { machine: Machine }) => {
+  const services = servicesOf(machine);
 
   return (
     <Panel

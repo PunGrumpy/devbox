@@ -74,11 +74,15 @@ describe("summaryOf", () => {
 describe("servicesOf", () => {
   test("marks each unit running, failed or neither, and counts restarts in words", () => {
     expect(
-      servicesOf([
-        { active: "active", restarts: 1, unit: "a.service" },
-        { active: "failed", restarts: 0, unit: "b.service" },
-        { active: "deactivating", restarts: 2, unit: "c.service" },
-      ])
+      servicesOf(
+        machine({
+          units: [
+            { active: "active", restarts: 1, unit: "a.service" },
+            { active: "failed", restarts: 0, unit: "b.service" },
+            { active: "deactivating", restarts: 2, unit: "c.service" },
+          ],
+        })
+      )
     ).toEqual({
       kind: "rows",
       rows: [
@@ -99,12 +103,16 @@ describe("servicesOf", () => {
     });
   });
 
-  test("tells a daemon that does not say apart from a machine without units", () => {
-    expect(servicesOf(null)).toEqual({
+  test("tells a daemon that does not say apart from an offline machine, and from one without units", () => {
+    expect(servicesOf(machine({ units: null }))).toEqual({
       kind: "note",
       note: "This machine's daemon does not say which units it runs.",
     });
-    expect(servicesOf([])).toEqual({
+    expect(servicesOf(machine({ state: "offline", units: null }))).toEqual({
+      kind: "note",
+      note: "Offline, so its daemon does not say which units it runs.",
+    });
+    expect(servicesOf(machine({ units: [] }))).toEqual({
       kind: "note",
       note: "This machine has no systemd units.",
     });
