@@ -464,6 +464,55 @@ describe("a machine's tabs", () => {
   });
 });
 
+const VITALS_SINCE = (bootedAt: string) => ({
+  bootedAt,
+  cpu: null,
+  disk: { total: 100, used: 40 },
+  load: 0.2,
+  memory: { total: 100, used: 30 },
+  network: null,
+});
+
+describe("a machine's header", () => {
+  test("says how long the machine has been up beside its state, with T3 Code ready or without", () => {
+    const ready = textOf(
+      view(machine({ vitals: VITALS_SINCE("2026-11-20T10:00:00Z") }))
+    );
+
+    const without = textOf(
+      view(
+        machine({
+          chosen: { agents: [], apps: [], tools: [] },
+          state: "online",
+          t3: null,
+          vitals: VITALS_SINCE("2026-12-02T07:00:00Z"),
+        })
+      )
+    );
+
+    expect(ready).toContain("T3 Code readyUp 12d");
+    expect(without).toContain("Online, without T3 CodeUp 3h");
+  });
+
+  test("says nothing of uptime for a machine whose spoke does not say when it booted, or that is offline", () => {
+    const silent = textOf(view(machine()));
+
+    const offline = textOf(
+      view(
+        machine({
+          state: "offline",
+          t3: null,
+          tailscale: tailscale("2026-12-02T08:00:00Z"),
+          vitals: VITALS_SINCE("2026-11-20T10:00:00Z"),
+        })
+      )
+    );
+
+    expect(silent).not.toContain("Up ");
+    expect(offline).not.toContain("Up 12d");
+  });
+});
+
 describe("a machine's Overview", () => {
   test("starts with what needs you on this machine, then its numbers, charts and apps", () => {
     const text = textOf(

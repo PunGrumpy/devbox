@@ -158,7 +158,10 @@ const machines = new Map<string, Machine>([
       t3: t3("edge-7", "0.0.30", 42),
       tailscale: tailscale("tailscale-ip-1"),
       tunnel: null,
-      vitals: vitals(0.3, 18, 210, 21.4),
+      vitals: {
+        ...vitals(0.3, 18, 210, 21.4),
+        bootedAt: iso(started - 12 * 24 * 60 * MINUTE),
+      },
     },
   ],
   [
@@ -220,7 +223,10 @@ const machines = new Map<string, Machine>([
       t3: null,
       tailscale: tailscale("tailscale-ip-4"),
       tunnel: null,
-      vitals: vitals(0.4, 9, 120),
+      vitals: {
+        ...vitals(0.4, 9, 120),
+        bootedAt: iso(started - 3 * 60 * MINUTE),
+      },
     },
   ],
 ]);

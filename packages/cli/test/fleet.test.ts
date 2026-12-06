@@ -139,6 +139,25 @@ describe("the snapshot built from spoke reports", () => {
     ]);
   });
 
+  test("a machine says when it booted, and an older spoke that does not say has no boot time", () => {
+    const booted = { ...VITALS, bootedAt: "2026-11-28T06:00:00.000Z" };
+
+    const [newer, older] = fleetSnapshot(
+      [
+        receivedAgo(
+          20,
+          reportText("edge-7", "100.64.0.21", { vitals: booted })
+        ),
+        receivedAgo(20, reportText("edge-8", "100.64.0.22")),
+      ],
+      NOW,
+      HUB_KEY
+    ).machines;
+
+    expect(newer?.vitals?.bootedAt).toBe("2026-11-28T06:00:00.000Z");
+    expect(older?.vitals).not.toHaveProperty("bootedAt");
+  });
+
   test("a machine off the tailnet that reports is online, with its vitals", () => {
     const [machine] = fleetSnapshot(
       [receivedAgo(20, reportText("box-3", "", { tailnet: null }))],

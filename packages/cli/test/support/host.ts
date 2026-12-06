@@ -1411,6 +1411,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
       memory: { used: 2_000_000_000, total: 8_000_000_000 },
       disk: { used: 30_000_000_000, total: 100_000_000_000 },
       network: { received: 120_000, sent: 8000 },
+      bootedAt: "2026-11-28T06:00:00.000Z",
     },
     vitalsAsked: [],
     runs: [],

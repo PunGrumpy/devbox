@@ -39,6 +39,7 @@ const rateSchema = z.object({
 });
 
 const vitalsSchema = z.object({
+  bootedAt: z.string().nullable().optional().catch(undefined),
   cpu: z.number().nullable().default(null),
   disk: usageSchema,
   load: z.number(),
@@ -404,6 +405,18 @@ export const latencyTile = (machine: Machine, p50: number | null) => {
   };
 };
 
+/**
+ * How long a machine that is online has been up since it booted, such as `Up 12d`, or null when
+ * it is not online or its spoke does not say when it booted.
+ */
+export const upFor = ({ state, vitals }: Machine, now: number) => {
+  const booted = Date.parse(vitals?.bootedAt ?? "");
+
+  return isOnline(state) && Number.isFinite(booted)
+    ? `Up ${span(now - booted)}`
+    : null;
+};
+
 /** How long ago an offline machine was last seen on the tailnet, such as `10h ago`, or null. */
 export const lastSeen = ({ state, tailscale }: Machine, now: number) => {
   const seen = tailscale?.lastSeen ?? null;
@@ -637,7 +650,8 @@ const formatGb = (bytes: number) => {
 const WARN_PERCENT = 80;
 const HIGH_PERCENT = 95;
 
-export type VitalKey = keyof Vitals;
+/** The readings among a machine's vitals. When it booted is not one. */
+export type VitalKey = Exclude<keyof Vitals, "bootedAt">;
 
 /** The readings the page shows as a percent, each with a level. Network is a rate and has none. */
 export type MeterKey = Exclude<VitalKey, "network">;

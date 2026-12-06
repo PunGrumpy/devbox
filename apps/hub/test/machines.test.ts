@@ -18,6 +18,7 @@ import {
   latencyOf,
   stateLabel,
   t3Sentence,
+  upFor,
   uptime,
   vitalsMeters,
   waiting,
@@ -439,6 +440,44 @@ const T3_ANSWERED = {
   url: null,
   version: "0.9.4",
 };
+
+const READINGS = {
+  cpu: null,
+  disk: { total: 2, used: 1 },
+  load: 0.1,
+  memory: { total: 2, used: 1 },
+  network: null,
+};
+
+const booted = (bootedAt: string | null) => ({ ...READINGS, bootedAt });
+
+describe("how long a machine has been up", () => {
+  const now = Date.parse("2026-12-06T12:00:00Z");
+
+  test("is the time since it booted, in the page's short units, with T3 Code ready or without", () => {
+    expect(
+      upFor(machine({ vitals: booted("2026-11-24T12:00:00Z") }), now)
+    ).toBe("Up 12d");
+    expect(
+      upFor(
+        machine({ state: "t3", vitals: booted("2026-12-06T09:00:00Z") }),
+        now
+      )
+    ).toBe("Up 3h");
+  });
+
+  test("is none for an offline machine, or one whose spoke does not say when it booted", () => {
+    expect(
+      upFor(
+        machine({ state: "offline", vitals: booted("2026-11-24T12:00:00Z") }),
+        now
+      )
+    ).toBeNull();
+    expect(upFor(machine({ vitals: booted(null) }), now)).toBeNull();
+    expect(upFor(machine({ vitals: READINGS }), now)).toBeNull();
+    expect(upFor(machine({ vitals: null }), now)).toBeNull();
+  });
+});
 
 describe("a machine's latency", () => {
   test("is its own while it is online, with T3 Code ready or without", () => {

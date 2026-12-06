@@ -23,6 +23,11 @@ export interface Vitals {
    * first reading, after a counter went back, and where the machine does not say.
    */
   readonly network: Rate | null;
+  /**
+   * When the machine booted, as an ISO time, or null where the system does not say. Absent from a
+   * spoke too old to send it.
+   */
+  readonly bootedAt?: string | null;
 }
 
 /** CPU time since boot, in whatever ticks the system counts. */
@@ -263,6 +268,29 @@ export const networkOfDev = (text: string) =>
       .filter(([face]) => !isVirtual(face))
   ) satisfies NetworkBytes;
 
+const MS_PER_SECOND = 1000;
+
+const isoOfSeconds = (text: string | undefined) => {
+  const seconds = Number(text);
+
+  return text === undefined || !Number.isSafeInteger(seconds) || seconds <= 0
+    ? null
+    : new Date(seconds * MS_PER_SECOND).toISOString();
+};
+
+/** When Linux booted, from the `btime` line of `/proc/stat`, or null when it is not there. */
+export const bootedAtOfStat = (text: string) =>
+  isoOfSeconds(/^btime\s+(?<seconds>\d+)\s*$/mu.exec(text)?.groups?.seconds);
+
+/**
+ * When macOS booted, from what `sysctl -n kern.boottime` prints, such as
+ * `{ sec = 1764990000, usec = 0 } Sat Dec  6 03:00:00 2025`, or null for anything else.
+ */
+export const bootedAtOfSysctl = (text: string) =>
+  isoOfSeconds(
+    /^\{\s*sec\s*=\s*(?<seconds>\d+),/u.exec(text.trim())?.groups?.seconds
+  );
+
 export const SPOKE_PORT = 3782;
 
 /** What a machine knows itself to be. */
@@ -439,6 +467,7 @@ export const SpokeFields = Schema.Struct({
     network: Schema.NullOr(
       Schema.Struct({ received: NonNegative, sent: NonNegative })
     ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+    bootedAt: Schema.optional(Schema.NullOr(Schema.String)),
   }),
   trusts: Schema.Array(Schema.String),
   rex: Schema.optional(Schema.NullOr(Rex)),

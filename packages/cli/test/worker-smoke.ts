@@ -101,6 +101,7 @@ const Snapshot = Schema.Struct({
           network: Schema.NullOr(
             Schema.Struct({ received: Schema.Number, sent: Schema.Number })
           ),
+          bootedAt: Schema.optional(Schema.NullOr(Schema.String)),
         })
       ),
     })
@@ -552,6 +553,12 @@ const driveSpoke = async (cookie: string, home: string) => {
     `${JSON.stringify(reported)}\n${said}`
   );
   console.log(`    ${JSON.stringify(reported)}`);
+  check(
+    !existsSync("/proc/stat") ||
+      Date.parse(reported?.vitals?.bootedAt ?? "") < Date.now(),
+    "the spoke says when its Linux machine booted, and it passes through the Worker",
+    JSON.stringify(reported?.vitals)
+  );
   check(
     said.includes(`spoke: reporting to ${BASE}`),
     "the spoke says it reports"
