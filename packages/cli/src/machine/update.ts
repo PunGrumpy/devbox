@@ -1,5 +1,5 @@
 import { lastSetUp, pathsOf } from "@devbox/machine/config.ts";
-import { checkoutOf, Host } from "@devbox/machine/host.ts";
+import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
@@ -17,24 +17,6 @@ export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()(
 const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
 const PULL_MS = 5 * 60 * 1000;
-
-const headOf = (checkout: string) =>
-  Effect.gen(function* () {
-    const host = yield* Host;
-
-    const ran = yield* host.run([
-      "git",
-      "-C",
-      checkout,
-      "rev-parse",
-      "--short",
-      "HEAD",
-    ]);
-
-    return ran.code === 0
-      ? Result.succeed(ran.stdout.trim())
-      : Result.fail(firstLine(ran.stderr) || `git exited with ${ran.code}`);
-  });
 
 const updateDevbox = Effect.gen(function* () {
   const host = yield* Host;

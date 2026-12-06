@@ -61,6 +61,7 @@ const snapshotOf = (minute: number, poll: Poll) =>
       installed: null,
       settingUp: false,
       units: null,
+      devbox: null,
       runs: null,
     })),
   }) satisfies Snapshot;

@@ -43,6 +43,7 @@ const machine = (machineName: string, trust: Machine["spoke"]) =>
     installed: null,
     settingUp: false,
     units: null,
+    devbox: null,
     runs: null,
     tunnel: null,
   }) satisfies HubMachine;

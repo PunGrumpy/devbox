@@ -17,6 +17,7 @@ import type { Do, Signed } from "@devbox/machine/signed.ts";
 import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
+import packageJson from "../package.json" with { type: "json" };
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -233,6 +234,7 @@ describe("devbox spoke", () => {
       runs: [],
       settingUp: false,
       units: [],
+      devbox: { version: packageJson.version, commit: m.head },
     });
     expect(m.vitalsAsked.at(-1)).toBe(m.home);
   });
@@ -455,12 +457,46 @@ test("a request signed for one spoke is refused by another that trusts the same 
   }
 });
 
+const devboxOf = async (m: ReturnType<typeof makeMachine>) => {
+  const { spoke, base } = await running(m);
+
+  try {
+    const answer = await readSpokeAnswer(base);
+
+    return answer.devbox;
+  } finally {
+    await spoke.stop();
+  }
+};
+
 describe("what a spoke says it is", () => {
   test("WSL, a computer, and a Mac", async () => {
     expect(await kindOf(setUpMachine({ virt: "wsl" }))).toBe("wsl");
     expect(await kindOf(setUpMachine({ virt: null }))).toBe("computer");
     const mac = makeMachine({ platform: "darwin" });
     expect(await kindOf(mac)).toBe("mac");
+  });
+
+  test("a spoke run from a checkout names devbox's version and the checkout's short commit", async () => {
+    const m = setUpMachine();
+    m.head = "9f8e7d6";
+
+    expect(await devboxOf(m)).toEqual({
+      version: packageJson.version,
+      commit: "9f8e7d6",
+    });
+  });
+
+  test("a compiled spoke, and one whose checkout git cannot read, name the version and no commit", async () => {
+    const compiled = setUpMachine();
+    compiled.self = ["/usr/local/bin/devbox"];
+    const unreadable = setUpMachine();
+    unreadable.head = null;
+
+    expect([await devboxOf(compiled), await devboxOf(unreadable)]).toEqual([
+      { version: packageJson.version, commit: null },
+      { version: packageJson.version, commit: null },
+    ]);
   });
 });
 
