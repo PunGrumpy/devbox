@@ -35,7 +35,7 @@ import type { Sealer } from "./sealed.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, publish, TUNNEL_MS, unpublish } from "./tunnel.ts";
 import type { TunnelJob } from "./tunnel.ts";
-import { FromSpoke } from "./wire.ts";
+import { FromSpoke, MAX_FRAME_BYTES } from "./wire.ts";
 import type { Up } from "./wire.ts";
 
 /** What the hub on Cloudflare knows when it answers a request. */
@@ -465,49 +465,6 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
 
     return answered;
   }).pipe(Effect.provide(HubStore.inKv(edge.kv, edge.sealer)));
-
-/** The most of one frame the hub reads. */
-export const MAX_FRAME_BYTES = 12 * 1024;
-
-/** The most a socket's attachment holds in the Worker, counted as V8 serializes it. */
-export const MAX_ATTACHMENT_BYTES = 16 * 1024;
-
-const MAX_KEPT_REPORT_BYTES = MAX_ATTACHMENT_BYTES - 512;
-
-const JSON_STRING = /"(?:[^"\\]|\\.)*"/gu;
-const WIDE = /[Ā-\u{10FFFF}]|\\u/u;
-const JSON_VALUE = /-?\d[\d.eE+-]*|true|false|null|[[{]/gu;
-
-/**
- * No less than V8 takes to serialize what the JSON `text` holds, as the Worker does to keep an
- * attachment. A string holding any character past Latin-1 takes two bytes for each of its UTF-16
- * code units, so a line with one ✔ in it takes twice what its ASCII would. A number takes at most
- * 9 bytes, an object or array at most 17 besides what it holds.
- */
-export const storedBytes = (text: string) => {
-  let sum = 3;
-
-  for (const [literal] of text.matchAll(JSON_STRING)) {
-    const units = literal.length - 2;
-    sum += 6 + (WIDE.test(literal) ? 2 * units : units);
-  }
-
-  for (const [token] of text
-    .replaceAll(JSON_STRING, " ")
-    .matchAll(JSON_VALUE)) {
-    sum += token === "{" || token === "[" ? 17 : 9;
-  }
-
-  return sum;
-};
-
-/**
- * Whether the hub can read a report frame and keep it on the spoke's socket, with room left for
- * the name it is kept under and when it came.
- */
-export const keepable = (frame: string) =>
-  new TextEncoder().encode(frame).length <= MAX_FRAME_BYTES &&
-  storedBytes(frame) <= MAX_KEPT_REPORT_BYTES;
 
 /** What a frame from a spoke means: a report to keep, an answer, or a reason to close the socket. */
 export type Heard =

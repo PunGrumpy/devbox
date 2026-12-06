@@ -5,14 +5,14 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Schema } from "effect";
 
+import { heard } from "../src/hub/api.ts";
+import { Report } from "../src/hub/fleet.ts";
 import {
-  heard,
   keepable,
   MAX_ATTACHMENT_BYTES,
   MAX_FRAME_BYTES,
   storedBytes,
-} from "../src/hub/api.ts";
-import { Report } from "../src/hub/fleet.ts";
+} from "../src/hub/wire.ts";
 import { recordingExit } from "../src/machine/host.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { fitRuns } from "../src/spoke/report.ts";

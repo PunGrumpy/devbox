@@ -46,8 +46,6 @@ import type { MachineConfig } from "./config.ts";
 import { ensureApps } from "./ensure-apps.ts";
 import { checkoutOf, Host } from "./host.ts";
 import {
-  BACKUP_TIMER,
-  HUB_UNIT,
   BackupFact,
   Change,
   DEVBOX_UNITS,
@@ -59,11 +57,8 @@ import {
   SCOPES,
   scopeInUse,
   ServeState,
-  SPOKE_UNIT,
   Supervisor,
-  T3_UNIT,
   T3Runner,
-  UNIT,
   t3SettingsPath,
   unitPath,
 } from "./plan.ts";
@@ -93,6 +88,13 @@ import {
   toolsOnDisk,
 } from "./tools.ts";
 import { cloudflaredPath, TUNNEL_UNIT, tunnelTokenFile } from "./tunnel.ts";
+import {
+  BACKUP_TIMER,
+  HUB_UNIT,
+  SPOKE_UNIT,
+  T3_UNIT,
+  UNIT,
+} from "./unit-names.ts";
 
 export class UpFailed extends Schema.TaggedError<UpFailed>()("UpFailed", {
   message: Schema.String,

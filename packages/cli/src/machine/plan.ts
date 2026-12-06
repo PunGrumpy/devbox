@@ -30,13 +30,16 @@ import {
 } from "./settings.ts";
 import { rememberedTools, toolsJson } from "./tools.ts";
 import { cloudflaredPath, TUNNEL_UNIT } from "./tunnel.ts";
+import {
+  BACKUP_SERVICE,
+  BACKUP_TIMER,
+  HUB_UNIT,
+  SPOKE_UNIT,
+  T3_UNIT,
+  UNIT,
+} from "./unit-names.ts";
 
-export const UNIT = "devbox.service";
-export const BACKUP_SERVICE = "devbox-backup.service";
-export const BACKUP_TIMER = "devbox-backup.timer";
-export const HUB_UNIT = "devbox-hub.service";
 export const HUB_PORT = 3780;
-export const SPOKE_UNIT = "devbox-spoke.service";
 
 /** Every unit devbox writes in the systemd scope that runs T3 Code. A run that picks the other scope finds them there. */
 export const DEVBOX_UNITS = [
@@ -60,9 +63,6 @@ export type Supervisor = Data.TaggedEnum<{
 }>;
 
 export const Supervisor = Data.taggedEnum<Supervisor>();
-
-/** T3's own user unit. `t3 service install` writes and rewrites it, so devbox only adds a drop-in. */
-export const T3_UNIT = "t3code.service";
 
 export const SCOPES = ["system", "user"] as const;
 

@@ -4,10 +4,10 @@ import { BOARD_UNIT } from "../machine/board.ts";
 import { CAPY_UNIT } from "../machine/capy.ts";
 import { Host } from "../machine/host.ts";
 import { ORCA_UNIT } from "../machine/orca.ts";
-import { HUB_UNIT, SPOKE_UNIT, T3_UNIT, UNIT } from "../machine/plan.ts";
 import { REX_SERVICE } from "../machine/rex.ts";
 import { runSystemctl } from "../machine/systemd.ts";
 import { TUNNEL_UNIT } from "../machine/tunnel.ts";
+import { HUB_UNIT, SPOKE_UNIT, T3_UNIT, UNIT } from "../machine/unit-names.ts";
 import { PROBE_MS } from "./apps.ts";
 import type { UnitStatus } from "./vitals.ts";
 

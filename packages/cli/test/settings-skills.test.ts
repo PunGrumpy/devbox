@@ -3,13 +3,14 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { browserLibraries } from "../src/machine/browser-libraries.ts";
 import {
   gitEntries,
   processEnv,
   profileScript,
   settingsFor,
 } from "../src/machine/settings.ts";
-import { browserLibraries, installSkills } from "../src/machine/setup.ts";
+import { installSkills } from "../src/machine/setup.ts";
 import { parseSkillsList, skillsAddArgs } from "../src/machine/skills.ts";
 import { makeMachine } from "./support/host.ts";
 import { runWith } from "./support/run.ts";

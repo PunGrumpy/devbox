@@ -1,9 +1,9 @@
 import { Effect, Option, Schema } from "effect";
 
-import { keepable } from "../hub/api.ts";
 import { Report } from "../hub/fleet.ts";
 import { askT3, linksOf, tailnet } from "../hub/machines.ts";
 import type { Seen } from "../hub/snapshot.ts";
+import { keepable } from "../hub/wire.ts";
 import { Host } from "../machine/host.ts";
 import { appsOf, probeApps } from "./apps.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";

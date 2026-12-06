@@ -4,10 +4,10 @@ import { Effect, FileSystem, Option } from "effect";
 
 import { Output } from "../output.ts";
 import { AppFailed } from "./apps.ts";
+import { browserLibraries } from "./browser-libraries.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
 import { processEnv, settingsFor, shellQuote } from "./settings.ts";
-import { browserLibraries } from "./setup.ts";
 import { skillsAddArgs, skillsRemoveArgs } from "./skills.ts";
 
 export const AGENT_BROWSER_SKILL = {

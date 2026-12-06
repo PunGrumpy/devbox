@@ -5,11 +5,10 @@ import path from "node:path";
 import { Effect, FileSystem, Fiber, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
-import { MAX_FRAME_BYTES } from "../src/hub/api.ts";
 import { Report } from "../src/hub/fleet.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
-import { Down, Up } from "../src/hub/wire.ts";
+import { Down, MAX_FRAME_BYTES, Up } from "../src/hub/wire.ts";
 import { AGENT_IDS, AGENTS } from "../src/machine/agent-list.ts";
 import { APPS } from "../src/machine/app-list.ts";
 import { freePort } from "../src/machine/proxy.ts";
