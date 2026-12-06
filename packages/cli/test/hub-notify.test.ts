@@ -28,6 +28,7 @@ const sampleAt = (minute: number, state: MachineState) =>
         here: false,
         kind: "computer",
         tailscale: null,
+        latencyMs: null,
         t3: null,
         vitals: null,
         spoke: null,

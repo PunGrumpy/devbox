@@ -22,7 +22,13 @@ import path from "node:path";
 
 import { Context, Effect, Layer, Option } from "effect";
 
-import { cpuOfStat, measure, networkOfDev } from "./vitals.ts";
+import {
+  bootedAtOfStat,
+  bootedAtOfSysctl,
+  cpuOfStat,
+  measure,
+  networkOfDev,
+} from "./vitals.ts";
 import type { Counters, Measured, Vitals } from "./vitals.ts";
 
 export interface Ran {
@@ -176,7 +182,7 @@ export class Host extends Context.Service<
     readonly answers: (port: number, address: string) => Effect.Effect<boolean>;
     /**
      * Load, memory, and the disk that holds `dir`, with CPU and network since the reading before
-     * this one.
+     * this one, and when the machine booted: on Linux from `/proc/stat`, on macOS from `sysctl`.
      */
     readonly vitals: (dir: string) => Effect.Effect<Vitals>;
     readonly readLine: Effect.Effect<string>;
@@ -367,8 +373,29 @@ const countersHere = () => {
   } satisfies Counters;
 };
 
+const bootedAtHere = () => {
+  const stat = readable("/proc/stat");
+
+  if (stat !== null) {
+    return bootedAtOfStat(stat);
+  }
+
+  if (process.platform !== "darwin") {
+    return null;
+  }
+
+  try {
+    const ran = Bun.spawnSync(["/usr/sbin/sysctl", "-n", "kern.boottime"]);
+
+    return ran.exitCode === 0 ? bootedAtOfSysctl(ran.stdout.toString()) : null;
+  } catch {
+    return null;
+  }
+};
+
 const vitalsReader = () => {
   let last: Measured | null = null;
+  let bootedAt: string | null | undefined;
 
   return (dir: string) =>
     Effect.sync(() => {
@@ -397,7 +424,11 @@ const vitalsReader = () => {
 
       ({ last } = measured);
 
-      return measured.vitals;
+      if (bootedAt === undefined) {
+        bootedAt = bootedAtHere();
+      }
+
+      return { ...measured.vitals, bootedAt } satisfies Vitals;
     });
 };
 

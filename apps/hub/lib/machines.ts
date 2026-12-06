@@ -39,6 +39,7 @@ const rateSchema = z.object({
 });
 
 const vitalsSchema = z.object({
+  bootedAt: z.string().nullable().optional().catch(undefined),
   cpu: z.number().nullable().default(null),
   disk: usageSchema,
   load: z.number(),
@@ -152,6 +153,7 @@ const machineSchema = z.object({
   kind: z
     .enum(["mac", "windows", "wsl", "vm", "computer", "remote"])
     .catch("computer"),
+  latencyMs: z.number().nonnegative().nullable().optional().catch(undefined),
   name: z.string(),
   rex: rexSchema.nullable().catch(null),
   runs: z
@@ -343,15 +345,24 @@ export const stateLabel = (machine: Machine) =>
 export const isOnline = (state: BarState) =>
   state === "t3" || state === "online";
 
-const answerMs = ({ state, t3 }: Machine) => {
-  const ms = state === "t3" ? (t3?.latencyMs ?? null) : null;
+const wholeMs = (ms: number | null) => (ms === null ? null : Math.round(ms));
 
-  return ms === null ? null : Math.round(ms);
+/**
+ * How long a machine that is online and its hub take to reach each other, in whole milliseconds,
+ * as its hub timed it. A hub too old to say gives T3 Code's answer time instead. Null when
+ * nothing timed it, and for a machine that is not online.
+ */
+export const latencyOf = ({ latencyMs, state, t3 }: Machine) => {
+  if (!isOnline(state)) {
+    return null;
+  }
+
+  return wholeMs(latencyMs === undefined ? (t3?.latencyMs ?? null) : latencyMs);
 };
 
 export const t3Sentence = (machine: Machine, now: number) => {
   const { state, t3, tailscale } = machine;
-  const answered = answerMs(machine);
+  const answered = wholeMs(state === "t3" ? (t3?.latencyMs ?? null) : null);
 
   if (answered !== null) {
     const named = ["T3 Code", t3?.version ?? null].filter(
@@ -383,11 +394,11 @@ export const t3Sentence = (machine: Machine, now: number) => {
 };
 
 /**
- * The latency tile on a machine's page: T3 Code's p50 over the last day once the hub has enough
- * answers, else the answer time of the hub's latest check, labelled as such, else no value.
+ * The latency tile on a machine's page: the p50 of its latency to the hub over the last day once
+ * the hub has enough samples, else the latest, labelled as such, else no value.
  */
 export const latencyTile = (machine: Machine, p50: number | null) => {
-  const latest = answerMs(machine);
+  const latest = latencyOf(machine);
 
   if (p50 === null && latest !== null) {
     return { label: "Latency, latest", value: `${latest} ms` };
@@ -397,6 +408,18 @@ export const latencyTile = (machine: Machine, p50: number | null) => {
     label: "Latency, p50",
     value: p50 === null ? null : `${p50} ms`,
   };
+};
+
+/**
+ * How long a machine that is online has been up since it booted, such as `Up 12d`, or null when
+ * it is not online or its spoke does not say when it booted.
+ */
+export const upFor = ({ state, vitals }: Machine, now: number) => {
+  const booted = Date.parse(vitals?.bootedAt ?? "");
+
+  return isOnline(state) && Number.isFinite(booted)
+    ? `Up ${span(now - booted)}`
+    : null;
 };
 
 /** How long ago an offline machine was last seen on the tailnet, such as `10h ago`, or null. */
@@ -534,7 +557,7 @@ export const sampled = (values: readonly (BarState | number | null)[]) =>
 export const NO_HISTORY =
   "No history yet. The hub's next check starts this chart.";
 
-type Silence = "unsampled" | "untimed" | "unanswered";
+type Silence = "unsampled" | "untimed" | "offline";
 
 const silenceOf = (
   { latency, sampleSeconds, states }: Snapshot["history"],
@@ -556,7 +579,10 @@ const silenceOf = (
     for (let at = start; at < end; at += 1) {
       const sample = line[at] ?? SAMPLE.unknown;
 
-      if (sample === SAMPLE.t3 && (times[at + offset] ?? null) === null) {
+      if (
+        (sample === SAMPLE.t3 || sample === SAMPLE.online) &&
+        (times[at + offset] ?? null) === null
+      ) {
         return "untimed" satisfies Silence;
       }
 
@@ -564,26 +590,26 @@ const silenceOf = (
     }
   }
 
-  return (seen ? "unanswered" : "unsampled") satisfies Silence;
+  return (seen ? "offline" : "unsampled") satisfies Silence;
 };
 
 const LATENCY_NOTE = {
-  unanswered: "No answer from T3 Code in the last 24 hours.",
+  offline: "Offline for the last 24 hours, so nothing was timed.",
   unsampled: NO_HISTORY,
   untimed:
-    "T3 Code answered only through a link in the last 24 hours. The hub does not time an answer that comes through a link.",
+    "Online in the last 24 hours, but nothing timed how long it takes to reach the hub. A machine on a devbox too old to time its hub, or reached only through a T3 Code link, has no latency.",
 } satisfies Record<Silence, string>;
 
 const LATENCY_GAP = {
-  unanswered: "No answer from T3 Code",
+  offline: "Offline",
   unsampled: "No sample",
-  untimed: "Answered through a link, which the hub does not time",
+  untimed: "Online, but not timed",
 } satisfies Record<Silence, string>;
 
 /**
  * What a latency chart over the named machines says when it has no line: before the hub has a
- * sample, that it has no history yet; when T3 Code answered only through a link, that the hub
- * does not time those answers; otherwise, that T3 Code gave no answer.
+ * sample, that it has no history yet; when a machine was online but nothing timed it, that it has
+ * no latency and why; otherwise, that it was offline.
  */
 export const latencyNote = (
   history: Snapshot["history"],
@@ -629,7 +655,8 @@ const formatGb = (bytes: number) => {
 const WARN_PERCENT = 80;
 const HIGH_PERCENT = 95;
 
-export type VitalKey = keyof Vitals;
+/** The readings among a machine's vitals. When it booted is not one. */
+export type VitalKey = Exclude<keyof Vitals, "bootedAt">;
 
 /** The readings the page shows as a percent, each with a level. Network is a rate and has none. */
 export type MeterKey = Exclude<VitalKey, "network">;

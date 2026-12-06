@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { Host, procsOf, runtimeDirOf } from "@devbox/machine/host.ts";
+import { bootedAtOfStat } from "@devbox/machine/vitals.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { poll } from "./support/run.ts";
@@ -150,6 +151,18 @@ describe("Host.vitals", () => {
     expect(v.disk.used).toBeLessThanOrEqual(v.disk.total);
     expect(v.disk.total).toBeGreaterThan(0);
   });
+
+  test.if(existsSync("/proc/stat"))(
+    "says when this Linux machine booted, as /proc/stat does, and in the past",
+    async () => {
+      const v = await host((h) => h.vitals("/"));
+      const booted = bootedAtOfStat(readFileSync("/proc/stat", "utf-8"));
+
+      expect(booted).not.toBeNull();
+      expect(v.bootedAt).toBe(booted);
+      expect(Date.parse(v.bootedAt ?? "")).toBeLessThan(Date.now());
+    }
+  );
 
   test("measures no CPU or network on its first reading, nor on one a moment later", async () => {
     const [first, second] = await host((h) =>

@@ -14,6 +14,7 @@ import { hubJoinFile, joinHub } from "@devbox/daemon/dial.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Run } from "@devbox/machine/vitals.ts";
+import { HEARD } from "@devbox/machine/wire.ts";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Schema } from "effect";
 
@@ -51,6 +52,7 @@ const REPORT = JSON.stringify({
   name: "edge-7",
   kind: "computer",
   vitals: VITALS,
+  hubMs: 7,
   trusts: [],
   t3: null,
   platform: "linux",
@@ -74,6 +76,7 @@ const Snapshot = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       state: Schema.String,
+      latencyMs: Schema.NullOr(Schema.Number),
       spoke: Schema.NullOr(Schema.String),
       chosen: Schema.NullOr(
         Schema.Struct({
@@ -98,6 +101,7 @@ const Snapshot = Schema.Struct({
           network: Schema.NullOr(
             Schema.Struct({ received: Schema.Number, sent: Schema.Number })
           ),
+          bootedAt: Schema.optional(Schema.NullOr(Schema.String)),
         })
       ),
     })
@@ -166,6 +170,19 @@ const open = async (token: string) => {
   return await promise;
 };
 
+const firstFrameOn = async (socket: WebSocket) => {
+  const { promise, resolve } = Promise.withResolvers<unknown>();
+  socket.addEventListener(
+    "message",
+    (event) => {
+      resolve(event.data);
+    },
+    { once: true }
+  );
+
+  return await promise;
+};
+
 const closeCodeOf = async (socket: WebSocket) => {
   const { promise, resolve } = Promise.withResolvers<number>();
   socket.addEventListener("close", (event) => {
@@ -227,16 +244,21 @@ const drive = async () => {
   check(guessed.status === 401, "a socket with a wrong token is refused");
 
   const first = await open(token);
+  const answered = firstFrameOn(first);
   first.send(REPORT);
-  await Bun.sleep(300);
+  check(
+    (await answered) === HEARD,
+    "the Worker answers a report it keeps with the frame a spoke times it by"
+  );
 
   const { machines } = await machinesWith(cookie);
   const edge = machines.find((m) => m.name === "edge-7");
 
   check(
     JSON.stringify(edge?.vitals) === JSON.stringify(VITALS) &&
-      edge?.state === "online",
-    "GET /api/machines shows edge-7 with its vitals",
+      edge?.state === "online" &&
+      edge.latencyMs === 7,
+    "GET /api/machines shows edge-7 with its vitals, and its latency as its report timed the hub",
     JSON.stringify(edge)
   );
 
@@ -417,7 +439,7 @@ const checkFrame = (reported: Awaited<ReturnType<typeof untilReported>>) => {
     JSON.stringify(reported?.chosen) ===
       JSON.stringify({
         agents: ["claude", "codex"],
-        apps: [],
+        apps: ["t3"],
         tools: ["go", "rust"],
       }),
     "the spoke reports what it has chosen, devbox's defaults when up saved nothing",
@@ -531,6 +553,12 @@ const driveSpoke = async (cookie: string, home: string) => {
     `${JSON.stringify(reported)}\n${said}`
   );
   console.log(`    ${JSON.stringify(reported)}`);
+  check(
+    !existsSync("/proc/stat") ||
+      Date.parse(reported?.vitals?.bootedAt ?? "") < Date.now(),
+    "the spoke says when its Linux machine booted, and it passes through the Worker",
+    JSON.stringify(reported?.vitals)
+  );
   check(
     said.includes(`spoke: reporting to ${BASE}`),
     "the spoke says it reports"

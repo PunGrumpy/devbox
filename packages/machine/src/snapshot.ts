@@ -69,6 +69,14 @@ export interface Machine {
   readonly kind: MachineKind;
   readonly state: MachineState;
   readonly tailscale: Tailnet | null;
+  /**
+   * How long the machine and its hub take to reach each other, in whole milliseconds, or null when
+   * nothing timed it. A hub that asks each machine times its spoke's answer, else T3 Code's where
+   * no spoke answers. The hub machines dial takes the time its answer to the machine's report
+   * before took to arrive, as the machine timed it, and never T3 Code's answer time, which the
+   * machine timed on itself. T3 Code's own answer time is `t3.latencyMs`.
+   */
+  readonly latencyMs: number | null;
   readonly t3: T3 | null;
   /** Null when no spoke answered. */
   readonly vitals: Vitals | null;
@@ -111,6 +119,8 @@ export interface Seen {
   readonly name: string;
   readonly here: boolean;
   readonly tailscale: Tailnet | null;
+  /** As `Machine` has it. */
+  readonly latencyMs: number | null;
   readonly t3:
     | (Omit<T3, "link" | "latencyMs"> & { readonly latencyMs: number })
     | null;
@@ -324,6 +334,7 @@ export const merge = (
         name: link.label,
         here: false,
         tailscale: null,
+        latencyMs: null,
         platform: null,
         spoke: null,
         rex: null,
@@ -342,6 +353,7 @@ export const merge = (
           kind: d.spoke?.kind ?? kindOf(d, d.platform, virt),
           state: stateOf(d),
           tailscale: d.tailscale,
+          latencyMs: d.latencyMs,
           t3: d.t3,
           vitals: d.spoke?.vitals ?? null,
           spoke: trustOf(d.spoke, hubKey),

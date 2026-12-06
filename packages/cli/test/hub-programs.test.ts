@@ -51,6 +51,7 @@ const snapshotOf = (minute: number, poll: Poll) =>
       kind: "computer",
       state: "online",
       tailscale: null,
+      latencyMs: null,
       t3: null,
       vitals: null,
       spoke: null,

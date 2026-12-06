@@ -103,6 +103,7 @@ describe("the snapshot built from spoke reports", () => {
           kind: "computer",
           state: "t3",
           tailscale: tailnetOf("edge-7", "100.64.0.21"),
+          latencyMs: null,
           t3: { ...t3Of("env-7", "edge-7"), link: null },
           vitals: VITALS,
           spoke: "trusted",
@@ -116,6 +117,45 @@ describe("the snapshot built from spoke reports", () => {
         },
       ],
     });
+  });
+
+  test("a machine's latency is how long the hub took to answer its report before, and none from a spoke too old to say", () => {
+    const snapshot = fleetSnapshot(
+      [
+        receivedAgo(20, reportText("edge-7", "100.64.0.21", { hubMs: 38 })),
+        receivedAgo(20, reportText("edge-8", "100.64.0.22", { hubMs: null })),
+        receivedAgo(20, reportText("edge-9", "100.64.0.23")),
+      ],
+      NOW,
+      HUB_KEY
+    );
+
+    expect(
+      snapshot.machines.map(({ name, latencyMs }) => ({ name, latencyMs }))
+    ).toEqual([
+      { name: "edge-7", latencyMs: 38 },
+      { name: "edge-8", latencyMs: null },
+      { name: "edge-9", latencyMs: null },
+    ]);
+  });
+
+  test("a machine says when it booted, and an older spoke that does not say has no boot time", () => {
+    const booted = { ...VITALS, bootedAt: "2026-11-28T06:00:00.000Z" };
+
+    const [newer, older] = fleetSnapshot(
+      [
+        receivedAgo(
+          20,
+          reportText("edge-7", "100.64.0.21", { vitals: booted })
+        ),
+        receivedAgo(20, reportText("edge-8", "100.64.0.22")),
+      ],
+      NOW,
+      HUB_KEY
+    ).machines;
+
+    expect(newer?.vitals?.bootedAt).toBe("2026-11-28T06:00:00.000Z");
+    expect(older?.vitals).not.toHaveProperty("bootedAt");
   });
 
   test("a machine off the tailnet that reports is online, with its vitals", () => {
@@ -181,6 +221,7 @@ describe("the snapshot built from spoke reports", () => {
         kind: "computer",
         state: "online",
         tailscale: tailnetOf("edge-8", "100.64.0.22"),
+        latencyMs: null,
         t3: null,
         vitals: null,
         spoke: null,
@@ -198,6 +239,7 @@ describe("the snapshot built from spoke reports", () => {
         kind: "computer",
         state: "offline",
         tailscale: tailnetOf("edge-9", "100.64.0.23", false),
+        latencyMs: null,
         t3: null,
         vitals: null,
         spoke: null,
@@ -417,6 +459,7 @@ describe("against today's snapshot of the tailnet", () => {
           30,
           reportText("edge-7", "100.64.0.21", {
             links,
+            hubMs: 12,
             t3: t3Of("env-7", "edge-7"),
             tailnet: {
               self: tailnetOf("edge-7", "100.64.0.21"),
@@ -430,6 +473,7 @@ describe("against today's snapshot of the tailnet", () => {
         receivedAgo(
           20,
           reportText("edge-8", "100.64.0.22", {
+            hubMs: 12,
             t3: t3Of("env-8", "edge-8"),
             tailnet: {
               self: tailnetOf("edge-8", "100.64.0.22"),

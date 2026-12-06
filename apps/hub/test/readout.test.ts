@@ -201,20 +201,20 @@ describe("latencyReadouts", () => {
     ]);
   });
 
-  test("tells a half hour T3 Code did not answer in from one the hub has no sample of", () => {
+  test("tells a half hour the machine was offline in from one the hub has no sample of", () => {
     const readouts = latencyReadouts(
       snapshotOf(
-        { a: `${"1".repeat(30)}${"2".repeat(30)}` },
+        { a: `${"0".repeat(30)}${"2".repeat(30)}` },
         { a: [...repeat(30, null), ...repeat(30, 40)] }
       ),
       ["a"]
     );
 
-    expect(readouts.at(-2)?.lines).toEqual(["No answer from T3 Code"]);
+    expect(readouts.at(-2)?.lines).toEqual(["Offline"]);
     expect(readouts.at(-3)?.lines).toEqual(["No sample"]);
   });
 
-  test("says a half hour T3 Code answered in only through a link was not timed, not that T3 Code did not answer", () => {
+  test("says a half hour the machine was online in, with T3 Code ready or without, was not timed when nothing timed it", () => {
     const readouts = latencyReadouts(
       snapshotOf(
         { a: `${"2".repeat(30)}${"1".repeat(30)}` },
@@ -223,10 +223,8 @@ describe("latencyReadouts", () => {
       ["a"]
     );
 
-    expect(readouts.at(-2)?.lines).toEqual([
-      "Answered through a link, which the hub does not time",
-    ]);
-    expect(readouts.at(-1)?.lines).toEqual(["No answer from T3 Code"]);
+    expect(readouts.at(-2)?.lines).toEqual(["Online, but not timed"]);
+    expect(readouts.at(-1)?.lines).toEqual(["Online, but not timed"]);
   });
 });
 

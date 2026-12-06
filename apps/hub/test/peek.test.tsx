@@ -281,7 +281,7 @@ describe("a machine's page", () => {
         "47",
       ],
       [
-        "Latency to T3 Code on edge-7, p50, p95 and p99, over the last 24 hours",
+        "Latency between edge-7 and the hub, p50, p95 and p99, over the last 24 hours",
         newest(latencyReadouts(snapshot, ["edge-7"])),
         "47",
       ],

@@ -4,7 +4,7 @@ import { Http } from "@devbox/machine/http.ts";
 import type { Ended } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { newNonce } from "@devbox/machine/signed.ts";
-import { Down } from "@devbox/machine/wire.ts";
+import { Down, Heard } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import {
   Clock,
@@ -141,8 +141,13 @@ export interface Dialing<RReport, RAnswer> {
   /** The hub's origin, such as https://hub.example.com. */
   readonly hub: string;
   readonly home: string;
-  /** The report to send, as its frame. */
-  readonly report: Effect.Effect<string, never, RReport>;
+  /**
+   * The report to send, as its frame, given how long in milliseconds the hub took to answer the
+   * last report it answered on this socket, or null before it has answered one.
+   */
+  readonly report: (
+    hubMs: number | null
+  ) => Effect.Effect<string, never, RReport>;
   readonly answer: (down: Down) => Effect.Effect<Up, never, RAnswer>;
 }
 
@@ -184,6 +189,14 @@ const session = <RReport, RAnswer>(
       });
 
     let openedAt: number | undefined;
+    let sentAt: number | null = null;
+    let hubMs: number | null = null;
+
+    const report = Effect.gen(function* () {
+      const frame = yield* options.report(hubMs);
+      sentAt = yield* Clock.currentTimeMillis;
+      yield* send(frame);
+    });
 
     for (;;) {
       const event = yield* Queue.take(events);
@@ -202,13 +215,15 @@ const session = <RReport, RAnswer>(
         openedAt = yield* Clock.currentTimeMillis;
         yield* say(`spoke: reporting to ${options.hub}`);
         yield* Effect.forkScoped(
-          Effect.forever(
-            options.report.pipe(
-              Effect.flatMap(send),
-              Effect.andThen(Effect.sleep(REPORT_MS))
-            )
-          )
+          Effect.forever(report.pipe(Effect.andThen(Effect.sleep(REPORT_MS))))
         );
+      } else if (Option.isSome(Schema.decodeUnknownOption(Heard)(event.text))) {
+        const now = yield* Clock.currentTimeMillis;
+
+        if (sentAt !== null) {
+          hubMs = now - sentAt;
+          sentAt = null;
+        }
       } else {
         const down = Schema.decodeUnknownOption(Down)(event.text);
 
@@ -282,8 +297,10 @@ const afterDial = (
 
 /**
  * Holds one socket to the hub for as long as it runs: a report when it opens and each minute
- * after, and an answer to each frame the hub sends. A dropped socket is dialed again, sooner at
- * first and later each time it fails. A line is said only when it differs from the last.
+ * after, and an answer to each frame the hub sends. Each report carries how long the hub took to
+ * answer the last one it answered on that socket, timed from when it was sent. A dropped socket is
+ * dialed again, sooner at first and later each time it fails. A line is said only when it differs
+ * from the last.
  */
 export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
   Effect.gen(function* () {

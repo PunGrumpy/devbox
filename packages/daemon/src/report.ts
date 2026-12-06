@@ -82,8 +82,11 @@ const rosterOf = (seen: readonly Seen[]) => {
   };
 };
 
-/** What this machine tells the hub each minute, as the frame it sends. */
-export const reportHere = (options: ReportOptions) =>
+/**
+ * What this machine tells the hub each minute, as the frame it sends, with how long the hub took
+ * to answer the last report it answered.
+ */
+export const reportHere = (options: ReportOptions, hubMs: number | null) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
@@ -124,6 +127,7 @@ export const reportHere = (options: ReportOptions) =>
     );
 
     const report = {
+      hubMs,
       vitals,
       links,
       rex,

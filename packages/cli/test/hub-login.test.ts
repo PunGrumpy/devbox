@@ -33,6 +33,7 @@ const machine = (machineName: string, trust: Machine["spoke"]) =>
     kind: "computer",
     state: "t3",
     tailscale: null,
+    latencyMs: null,
     t3: null,
     vitals: null,
     spoke: trust,

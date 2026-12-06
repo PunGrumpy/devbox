@@ -247,6 +247,7 @@ export class Hub {
 
     if (meant.kind === "report") {
       socket.serializeAttachment(meant.attachment);
+      socket.send(meant.reply);
     } else if (meant.kind === "answer") {
       this.#calls.answer(socket, meant.answer);
     } else if (meant.kind === "refused") {

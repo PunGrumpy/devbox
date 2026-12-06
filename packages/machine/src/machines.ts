@@ -57,6 +57,7 @@ const tailnetOf = (node: TailscaleNode, here: boolean) => {
   return {
     here,
     name: node.HostName,
+    latencyMs: null,
     t3: null,
     platform: null,
     spoke: null,
@@ -166,8 +167,11 @@ const askSpoke = (seen: Seen, port: number) =>
         PROBE_MS
       );
 
-      const answer = Option.flatMap(fetched, ({ body }) =>
-        Schema.decodeUnknownOption(SpokeAnswer)(body)
+      const answer = Option.flatMap(fetched, ({ body, ms }) =>
+        Option.map(Schema.decodeUnknownOption(SpokeAnswer)(body), (spoke) => ({
+          spoke,
+          ms,
+        }))
       );
 
       if (Option.isSome(answer)) {
@@ -224,7 +228,7 @@ const probe = (seen: Seen, port: number, spokePort: number) =>
       return seen;
     }
 
-    const [t3, spoke, rex] = yield* Effect.all(
+    const [t3, asked, rex] = yield* Effect.all(
       [
         askT3(
           address,
@@ -237,9 +241,13 @@ const probe = (seen: Seen, port: number, spokePort: number) =>
       { concurrency: 3 }
     );
 
+    const spoke = asked?.spoke ?? null;
+    const latencyMs = asked?.ms ?? Option.getOrNull(t3)?.t3.latencyMs ?? null;
+
     return Option.match(t3, {
-      onNone: () => ({ ...seen, spoke, rex }) satisfies Seen,
-      onSome: (said) => ({ ...seen, spoke, rex, ...said }) satisfies Seen,
+      onNone: () => ({ ...seen, spoke, rex, latencyMs }) satisfies Seen,
+      onSome: (said) =>
+        ({ ...seen, spoke, rex, latencyMs, ...said }) satisfies Seen,
     });
   });
 
@@ -313,6 +321,7 @@ export const takeSnapshot = ({
         name: host.hostname,
         here: true,
         tailscale: null,
+        latencyMs: null,
         t3: null,
         platform: null,
         spoke: null,

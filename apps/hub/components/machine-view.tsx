@@ -46,6 +46,7 @@ import {
   osLabel,
   sampled,
   t3Sentence,
+  upFor,
   vitalsMeters,
 } from "@/lib/machines";
 import type { Machine, Vitals } from "@/lib/machines";
@@ -136,11 +137,16 @@ const OpenT3 = ({ away = false, short = false, url }: OpenT3Props) =>
 const STATE_PILL =
   "text-soft inline-flex shrink-0 items-center gap-1.75 rounded-full px-2.5 text-[0.8125rem] whitespace-nowrap";
 
-const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => (
-  <span className={`${STATE_PILL} bg-wash py-0.5`}>
-    <StateText machine={machine} now={now} />
-  </span>
-);
+const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
+  const up = upFor(machine, now);
+
+  return (
+    <span className={`${STATE_PILL} bg-wash py-0.5`}>
+      <StateText machine={machine} now={now} />
+      {up === null ? null : <span className="text-soft">{up}</span>}
+    </span>
+  );
+};
 
 const SqueezedState = ({ machine, now }: { machine: Machine; now: number }) => (
   <span className="flex h-6 min-w-6.75 flex-[1_1_0] flex-wrap content-start overflow-hidden">
@@ -663,7 +669,7 @@ export const MachineView = ({
           </Panel>
           <LatencyPanel
             bands={bands}
-            label={`Latency to T3 Code on ${machine.name}, p50, p95 and p99, over the last 24 hours`}
+            label={`Latency between ${machine.name} and the hub, p50, p95 and p99, over the last 24 hours`}
             note={latencyNote}
             readouts={latency.readouts}
           />

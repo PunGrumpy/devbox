@@ -197,8 +197,9 @@ export const onlineReadouts = (fleet: Fleet) => {
 const ms = (value: number) => `${Math.round(value)} ms`;
 
 /**
- * For each bar of a latency chart over the named machines, the half hour it covers and T3 Code's
- * p50, p95 and p99 in it. A half hour with no answer time says why, as `latencyGap` does.
+ * For each bar of a latency chart over the named machines, the half hour it covers and the p50,
+ * p95 and p99 of their latency to the hub in it. A half hour with no time says why, as
+ * `latencyGap` does.
  */
 export const latencyReadouts = (
   snapshot: Sampled,

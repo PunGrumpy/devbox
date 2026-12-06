@@ -643,6 +643,7 @@ const machine = (
     kind: "computer",
     state: "t3",
     tailscale: address,
+    latencyMs: null,
     t3: null,
     vitals: null,
     spoke: trust,

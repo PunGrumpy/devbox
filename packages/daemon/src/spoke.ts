@@ -712,14 +712,11 @@ export const spoke = Command.make(
           dial({
             home,
             hub: hubUrl.value,
-            report: reportHere({
-              kind,
-              trusts,
-              home,
-              t3Port,
-              t3,
-              t3Host: host,
-            }),
+            report: (hubMs) =>
+              reportHere(
+                { kind, trusts, home, t3Port, t3, t3Host: host },
+                hubMs
+              ),
             answer: answerDown,
           })
         );

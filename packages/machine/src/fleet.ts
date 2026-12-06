@@ -24,6 +24,15 @@ export const ReportFields = Schema.Struct({
   tailnet: Schema.NullOr(
     Schema.Struct({ self: Tailnet, peers: Schema.Array(Peer) })
   ),
+  /**
+   * How long, in whole milliseconds, the hub took to answer this spoke's last report it answered.
+   * Null before the hub has answered one on this socket. Absent from a spoke too old to time it.
+   */
+  hubMs: Schema.optional(
+    Schema.NullOr(
+      Schema.Number.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))
+    )
+  ),
 });
 
 /** A report as JSON text, parsed where the hub reads it. */
@@ -71,6 +80,7 @@ const reported = (report: Report) =>
     name: report.name,
     here: false,
     tailscale: report.tailnet?.self ?? null,
+    latencyMs: report.hubMs ?? null,
     t3: report.t3,
     platform: report.platform,
     spoke: {
@@ -93,6 +103,7 @@ const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>
     name,
     tailscale,
     here: false,
+    latencyMs: null,
     t3: null,
     platform: null,
     spoke: null,

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  bootedAtOfStat,
+  bootedAtOfSysctl,
   cpuOfStat,
   measure,
   MIN_WINDOW_MS,
@@ -222,8 +224,36 @@ const BASE = {
 };
 
 const answer = (
-  vitals: typeof BASE & Partial<Pick<Vitals, "cpu" | "network">>
+  vitals: typeof BASE & Partial<Pick<Vitals, "cpu" | "network" | "bootedAt">>
 ) => JSON.stringify({ kind: "computer", trusts: [], vitals });
+
+const BOOTED = "2025-12-06T03:00:00.000Z";
+
+describe("when a machine booted", () => {
+  test("is the btime of Linux's /proc/stat", () => {
+    expect(bootedAtOfStat(STAT)).toBe(BOOTED);
+  });
+
+  test("is none when /proc/stat has no btime, or one that is not a time", () => {
+    expect(bootedAtOfStat("cpu  1 2 3 4\n")).toBeNull();
+    expect(bootedAtOfStat("btime 0\n")).toBeNull();
+    expect(bootedAtOfStat("btime soon\n")).toBeNull();
+  });
+
+  test("is the seconds of what sysctl -n kern.boottime prints on macOS", () => {
+    expect(
+      bootedAtOfSysctl(
+        "{ sec = 1764990000, usec = 482113 } Sat Dec  6 03:00:00 2025\n"
+      )
+    ).toBe(BOOTED);
+  });
+
+  test("is none when sysctl prints something else", () => {
+    expect(bootedAtOfSysctl("")).toBeNull();
+    expect(bootedAtOfSysctl("kern.boottime: unknown oid")).toBeNull();
+    expect(bootedAtOfSysctl("1764990000")).toBeNull();
+  });
+});
 
 describe("vitals on the wire", () => {
   test("a spoke too old to send CPU or network reads as one that has none to report", () => {
@@ -246,6 +276,21 @@ describe("vitals on the wire", () => {
     ).toEqual(vitals);
   });
 
+  test("when the machine booted comes through as the spoke sent it, and is absent from a spoke too old to send it", () => {
+    expect(
+      Schema.decodeUnknownSync(SpokeAnswer)(
+        answer({ ...BASE, bootedAt: BOOTED })
+      ).vitals.bootedAt
+    ).toBe(BOOTED);
+    expect(
+      Schema.decodeUnknownSync(SpokeAnswer)(answer({ ...BASE, bootedAt: null }))
+        .vitals.bootedAt
+    ).toBeNull();
+    expect(
+      Schema.decodeUnknownSync(SpokeAnswer)(answer(BASE)).vitals
+    ).not.toHaveProperty("bootedAt");
+  });
+
   test("a hub from before CPU and network still takes a newer spoke's answer, and reads what it knew", () => {
     const Older = Schema.fromJsonString(
       Schema.Struct({
@@ -261,7 +306,12 @@ describe("vitals on the wire", () => {
 
     const newer = Schema.encodeSync(SpokeAnswer)({
       kind: "computer",
-      vitals: { ...BASE, cpu: 42.5, network: { received: 10, sent: 20 } },
+      vitals: {
+        ...BASE,
+        cpu: 42.5,
+        network: { received: 10, sent: 20 },
+        bootedAt: BOOTED,
+      },
       trusts: [],
     });
 

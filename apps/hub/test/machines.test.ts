@@ -15,8 +15,10 @@ import {
   STATE_LABEL,
   span,
   lastSeen,
+  latencyOf,
   stateLabel,
   t3Sentence,
+  upFor,
   uptime,
   vitalsMeters,
   waiting,
@@ -403,6 +405,7 @@ const withApps = (fields: {
   apps?: readonly unknown[];
   chosen?: unknown;
   installed?: unknown;
+  latencyMs?: unknown;
   rex?: unknown;
   runs?: unknown;
   settingUp?: unknown;
@@ -428,6 +431,84 @@ const withApps = (fields: {
     ],
     tailscale: true,
   }).machines[0];
+
+const T3_ANSWERED = {
+  environmentId: "env-7",
+  label: "edge-7",
+  latencyMs: 40,
+  link: null,
+  url: null,
+  version: "0.9.4",
+};
+
+const READINGS = {
+  cpu: null,
+  disk: { total: 2, used: 1 },
+  load: 0.1,
+  memory: { total: 2, used: 1 },
+  network: null,
+};
+
+const booted = (bootedAt: string | null) => ({ ...READINGS, bootedAt });
+
+describe("how long a machine has been up", () => {
+  const now = Date.parse("2026-12-06T12:00:00Z");
+
+  test("is the time since it booted, in the page's short units, with T3 Code ready or without", () => {
+    expect(
+      upFor(machine({ vitals: booted("2026-11-24T12:00:00Z") }), now)
+    ).toBe("Up 12d");
+    expect(
+      upFor(
+        machine({ state: "t3", vitals: booted("2026-12-06T09:00:00Z") }),
+        now
+      )
+    ).toBe("Up 3h");
+  });
+
+  test("is none for an offline machine, or one whose spoke does not say when it booted", () => {
+    expect(
+      upFor(
+        machine({ state: "offline", vitals: booted("2026-11-24T12:00:00Z") }),
+        now
+      )
+    ).toBeNull();
+    expect(upFor(machine({ vitals: booted(null) }), now)).toBeNull();
+    expect(upFor(machine({ vitals: READINGS }), now)).toBeNull();
+    expect(upFor(machine({ vitals: null }), now)).toBeNull();
+  });
+});
+
+describe("a machine's latency", () => {
+  test("is its own while it is online, with T3 Code ready or without", () => {
+    expect(latencyOf(machine({ latencyMs: 12.4, state: "online" }))).toBe(12);
+    expect(
+      latencyOf(machine({ latencyMs: 9, state: "t3", t3: T3_ANSWERED }))
+    ).toBe(9);
+  });
+
+  test("is T3 Code's answer time from a hub too old to time the machine", () => {
+    expect(latencyOf(machine({ state: "t3", t3: T3_ANSWERED }))).toBe(40);
+  });
+
+  test("is none while its hub has not timed it, however fast T3 Code answered", () => {
+    expect(
+      latencyOf(machine({ latencyMs: null, state: "t3", t3: T3_ANSWERED }))
+    ).toBeNull();
+  });
+
+  test("is none for a machine that is offline, or that nothing timed", () => {
+    expect(latencyOf(machine({ latencyMs: 12, state: "offline" }))).toBeNull();
+    expect(latencyOf(machine({ state: "online" }))).toBeNull();
+  });
+
+  test("reads from a newer hub, and is absent from an older one or one that sends something else", () => {
+    expect(withApps({ latencyMs: 31 })?.latencyMs).toBe(31);
+    expect(withApps({ latencyMs: null })?.latencyMs).toBeNull();
+    expect(withApps({})?.latencyMs).toBeUndefined();
+    expect(withApps({ latencyMs: "fast" })?.latencyMs).toBeUndefined();
+  });
+});
 
 describe("snapshotSchema", () => {
   test("parses a snapshot from an older hub without vitals, spoke, key, tunnel or cloudflare", () => {
