@@ -3,6 +3,7 @@ import { Option, Schema } from "effect";
 import type { History } from "./history.ts";
 import type { Month } from "./month.ts";
 import type { Programs } from "./programs.ts";
+import { awayOf } from "./units.ts";
 import type { Units } from "./units.ts";
 import type { Usage } from "./usage.ts";
 import type { Watch } from "./watch.ts";
@@ -24,7 +25,7 @@ const Counted = Schema.Struct({
   seen: Schema.Number,
   recent: Schema.Array(Schema.Number),
   looping: Schema.Boolean,
-  away: Schema.optional(Schema.Boolean),
+  away: Schema.optional(Schema.Number),
 });
 
 const Series = Schema.Array(Schema.NullOr(Schema.Number));
@@ -167,6 +168,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * samples, so the bars before it do not slide into the present. A file saved before the hub kept
  * CPU and network has none of either for the samples it holds. A file saved before the hub kept
  * reminders has no `down`, so a machine already offline then is not reminded about until it changes.
+ * The units count the samples the hub was down as samples their machines did not report in.
  */
 export const restore = (text: string, now: number, limit: number) =>
   Option.flatMap(
@@ -239,9 +241,17 @@ export const restore = (text: string, now: number, limit: number) =>
           vitals,
         },
         watch: { ...watch, down: watch.down ?? {} },
+        units:
+          units === undefined || missed === 0
+            ? units
+            : Object.fromEntries(
+                Object.entries(units).map(([name, each]) => [
+                  name,
+                  awayOf(each, missed),
+                ])
+              ),
         programs,
         usage,
-        units,
       });
     }
   );
