@@ -1,5 +1,5 @@
-import type { ProgramState } from "../spoke/vitals.ts";
-import type { Snapshot } from "./snapshot.ts";
+import type { Snapshot } from "@devbox/machine/snapshot.ts";
+import type { ProgramState } from "@devbox/machine/vitals.ts";
 
 export type Alarming = Extract<ProgramState, "blocked" | "failed">;
 

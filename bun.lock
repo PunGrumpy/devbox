@@ -47,6 +47,8 @@
         "devbox": "./src/cli.ts",
       },
       "dependencies": {
+        "@devbox/daemon": "workspace:*",
+        "@devbox/machine": "workspace:*",
         "@effect/platform-bun": "4.1.4",
         "@effect/sql-sqlite-bun": "4.1.4",
         "better-auth": "1.7.29",
@@ -54,6 +56,30 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "5.20261129.1",
+        "@types/bun": "1.4.4",
+        "tsrs": "0.20.1-ts7.1.0-beta",
+      },
+    },
+    "packages/daemon": {
+      "name": "@devbox/daemon",
+      "version": "0.1.0",
+      "dependencies": {
+        "@devbox/machine": "workspace:*",
+        "effect": "4.1.4",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.4",
+        "tsrs": "0.20.1-ts7.1.0-beta",
+      },
+    },
+    "packages/machine": {
+      "name": "@devbox/machine",
+      "version": "0.1.0",
+      "dependencies": {
+        "@effect/platform-bun": "4.1.4",
+        "effect": "4.1.4",
+      },
+      "devDependencies": {
         "@types/bun": "1.4.4",
         "tsrs": "0.20.1-ts7.1.0-beta",
       },
@@ -137,6 +163,10 @@
     "@cloudflare/workers-utils": ["@cloudflare/workers-utils@0.59.0", "", { "dependencies": { "@cspotcode/source-map-support": "0.8.1", "chalk": "5.3.0", "dotenv": "16.3.1", "undici": "7.30.2" }, "peerDependencies": { "vitest": "^4.1.0 || ^5.0.0" }, "optionalPeers": ["vitest"] }, "sha512-3H7Dp21Vok2KUI1NceDvHTgz0VtoP4o5z9miFLTVvVWyFQtINHTkXNWEouTOeNv9H+p/DmPOWpbxBY1PnwPE1Q=="],
 
     "@cspotcode/source-map-support": ["@cspotcode/source-map-support@0.8.1", "", { "dependencies": { "@jridgewell/trace-mapping": "0.3.9" } }, "sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw=="],
+
+    "@devbox/daemon": ["@devbox/daemon@workspace:packages/daemon"],
+
+    "@devbox/machine": ["@devbox/machine@workspace:packages/machine"],
 
     "@dual-bundle/import-meta-resolve": ["@dual-bundle/import-meta-resolve@4.2.1", "", {}, "sha512-id+7YRUgoUX6CgV0DtuhirQWodeeA7Lf4i2x71JS/vtA5pRb/hIGWlw+G6MeXvsM+MXrz0VAydTGElX1rAfgPg=="],
 

@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import { Schema } from "effect";
-
 import {
   cpuOfStat,
   measure,
@@ -9,8 +7,9 @@ import {
   networkOfDev,
   SpokeAnswer,
   vitalsOf,
-} from "../src/spoke/vitals.ts";
-import type { Counters, Readings, Vitals } from "../src/spoke/vitals.ts";
+} from "@devbox/machine/vitals.ts";
+import type { Counters, Readings, Vitals } from "@devbox/machine/vitals.ts";
+import { Schema } from "effect";
 
 const STAT = `cpu  389452 5 184043 59513261 75932 0 92404 1200 300 0
 cpu0 17356 0 17908 2963731 3257 0 65252 0 0 0

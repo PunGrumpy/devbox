@@ -1,22 +1,24 @@
+import {
+  ensureAgentBrowser,
+  removeAgentBrowser,
+} from "@devbox/machine/agent-browser.ts";
+import { appName } from "@devbox/machine/app-list.ts";
+import type { AppId } from "@devbox/machine/app-list.ts";
+import { APP_REGISTRY } from "@devbox/machine/apps.ts";
+import type { AppFailed, AppIds } from "@devbox/machine/apps.ts";
+import { ensureBoard, removeBoard } from "@devbox/machine/board.ts";
+import type { BoardPlan } from "@devbox/machine/board.ts";
+import { ensureCapy, removeCapy } from "@devbox/machine/capy.ts";
+import { removeUnchosen } from "@devbox/machine/choice.ts";
+import { ensureHerdr, removeHerdr } from "@devbox/machine/herdr.ts";
+import type { Host } from "@devbox/machine/host.ts";
+import { ensureOrca, removeOrca } from "@devbox/machine/orca.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { ensureRex, removeRex } from "@devbox/machine/rex.ts";
+import type { RexFailed } from "@devbox/machine/rex.ts";
+import type { ToolId } from "@devbox/machine/tool-list.ts";
 import { Effect, Option } from "effect";
 import type { FileSystem } from "effect";
-
-import { Output } from "../output.ts";
-import { ensureAgentBrowser, removeAgentBrowser } from "./agent-browser.ts";
-import { appName } from "./app-list.ts";
-import type { AppId } from "./app-list.ts";
-import { APP_REGISTRY } from "./apps.ts";
-import type { AppFailed, AppIds } from "./apps.ts";
-import { ensureBoard, removeBoard } from "./board.ts";
-import type { BoardPlan } from "./board.ts";
-import { ensureCapy, removeCapy } from "./capy.ts";
-import { removeUnchosen } from "./choice.ts";
-import { ensureHerdr, removeHerdr } from "./herdr.ts";
-import type { Host } from "./host.ts";
-import { ensureOrca, removeOrca } from "./orca.ts";
-import { ensureRex, removeRex } from "./rex.ts";
-import type { RexFailed } from "./rex.ts";
-import type { ToolId } from "./tool-list.ts";
 
 interface At {
   readonly name: string;

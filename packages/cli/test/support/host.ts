@@ -13,25 +13,21 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Effect, Option, Predicate, Schema } from "effect";
-import { constUndefined } from "effect/Function";
-
-import { AGENTS } from "../../src/machine/agent-list.ts";
-import { BOARD_PORT } from "../../src/machine/board.ts";
-import {
-  isWithin,
-  recordingExit,
-  runtimeDirOf,
-} from "../../src/machine/host.ts";
-import type { Host, Proc, Ran } from "../../src/machine/host.ts";
+import { AGENTS } from "@devbox/machine/agent-list.ts";
+import { BOARD_PORT } from "@devbox/machine/board.ts";
+import { isWithin, recordingExit, runtimeDirOf } from "@devbox/machine/host.ts";
+import type { Host, Proc, Ran } from "@devbox/machine/host.ts";
 import type {
   Answer,
   Ended,
   Http,
   Listener,
   Request,
-} from "../../src/machine/http.ts";
-import type { Vitals } from "../../src/spoke/vitals.ts";
+} from "@devbox/machine/http.ts";
+import type { Vitals } from "@devbox/machine/vitals.ts";
+import { Effect, Option, Predicate, Schema } from "effect";
+import { constUndefined } from "effect/Function";
+
 import { readJson } from "./json.ts";
 import { playRex } from "./rex.ts";
 import type { FakeRex as FakeRexApi } from "./rex.ts";

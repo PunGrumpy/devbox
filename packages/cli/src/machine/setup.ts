@@ -2,32 +2,27 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Effect, FileSystem, Option } from "effect";
-
-import { Output, plural } from "../output.ts";
-import { currentAgents, skillsAgentsOf, updateAgents } from "./agents.ts";
-import { removeUnchosen } from "./choice.ts";
-import { pathsOf } from "./config.ts";
-import type { ServeConfig } from "./config.ts";
-import { Host } from "./host.ts";
 import {
-  claudeHomes,
-  INSTRUCTIONS_FILE,
-  InstructionsLink,
-  instructionsLink,
-} from "./instructions.ts";
-import { t3SettingsPath } from "./plan.ts";
-import { setUpElsewhere, whileSettingUp } from "./setting-up.ts";
-import { processEnv, settingsFor } from "./settings.ts";
-import { setupShell } from "./shell.ts";
+  currentAgents,
+  skillsAgentsOf,
+  updateAgents,
+} from "@devbox/machine/agents.ts";
+import { browserLibraries } from "@devbox/machine/browser-libraries.ts";
+import { removeUnchosen } from "@devbox/machine/choice.ts";
+import { pathsOf } from "@devbox/machine/config.ts";
+import type { ServeConfig } from "@devbox/machine/config.ts";
+import { Host } from "@devbox/machine/host.ts";
+import { Output, plural } from "@devbox/machine/output.ts";
+import { setUpElsewhere, whileSettingUp } from "@devbox/machine/setting-up.ts";
+import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
 import {
   parseSkillsList,
   SKILLS_LIST_URL,
   skillsAddArgs,
   skillsStamp,
-} from "./skills.ts";
-import { TOOL_IDS, toolName, toolSpec } from "./tool-list.ts";
-import type { ToolId } from "./tool-list.ts";
+} from "@devbox/machine/skills.ts";
+import { TOOL_IDS, toolName, toolSpec } from "@devbox/machine/tool-list.ts";
+import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
   currentTools,
   miseGlobalConfig,
@@ -36,81 +31,18 @@ import {
   TOOL_REGISTRY,
   ToolRemovalFailed,
   toolsOnDisk,
-} from "./tools.ts";
-import type { ToolIds } from "./tools.ts";
+} from "@devbox/machine/tools.ts";
+import type { ToolIds } from "@devbox/machine/tools.ts";
+import { Effect, FileSystem, Option } from "effect";
 
-const BROWSER_PACKAGES = [
-  "libnss3",
-  "libglib2.0-0",
-  "libatk1.0-0",
-  "libatk-bridge2.0-0",
-  "libatspi2.0-0",
-  "libdbus-1-3",
-  "libx11-6",
-  "libxcb1",
-  "libxcomposite1",
-  "libxdamage1",
-  "libxext6",
-  "libxfixes3",
-  "libxrandr2",
-  "libxkbcommon0",
-  "libgbm1",
-  "libasound2",
-  "libcairo2",
-  "libcups2",
-  "libpango-1.0-0",
-  "libexpat1",
-  "fontconfig",
-  "fonts-liberation",
-];
-
-export const browserLibraries = Effect.gen(function* () {
-  const host = yield* Host;
-  const out = yield* Output;
-
-  if (!(yield* host.which("apt-get"))) {
-    return yield* out.log("browser: no apt-get, skipped");
-  }
-
-  const packages = yield* Effect.forEach(BROWSER_PACKAGES, (name) =>
-    Effect.map(host.run(["apt-cache", "policy", `${name}t64`]), (policy) =>
-      /Candidate: (?!\(none\))/u.test(policy.stdout) ? `${name}t64` : name
-    )
-  );
-
-  if ((yield* host.run(["dpkg", "-s", ...packages])).code === 0) {
-    return yield* out.log("browser: libraries present");
-  }
-
-  const update = yield* host.run(["sudo", "-n", "apt-get", "update", "-qq"], {
-    inherit: true,
-  });
-
-  const install =
-    update.code === 0
-      ? yield* host.run(
-          [
-            "sudo",
-            "-n",
-            "env",
-            "DEBIAN_FRONTEND=noninteractive",
-            "apt-get",
-            "install",
-            "-y",
-            "-qq",
-            "--no-install-recommends",
-            ...packages,
-          ],
-          { inherit: true }
-        )
-      : update;
-
-  yield* install.code === 0
-    ? out.log("browser: libraries installed")
-    : out.warn(
-        `browser: apt-get failed with exit ${install.code}; T3's browser preview may not start`
-      );
-});
+import {
+  claudeHomes,
+  INSTRUCTIONS_FILE,
+  InstructionsLink,
+  instructionsLink,
+} from "./instructions.ts";
+import { t3SettingsPath } from "./plan.ts";
+import { setupShell } from "./shell.ts";
 
 export const ensureMise = (data: string, env: Record<string, string>) =>
   Effect.gen(function* () {

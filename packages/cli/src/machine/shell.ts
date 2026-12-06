@@ -1,10 +1,10 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { Host } from "@devbox/machine/host.ts";
+import { Output } from "@devbox/machine/output.ts";
 import { Effect, FileSystem, Option } from "effect";
 
-import { Output } from "../output.ts";
-import { Host } from "./host.ts";
 import { instructionsLink } from "./instructions.ts";
 
 const ZSH = "/usr/bin/zsh";

@@ -6,12 +6,11 @@ import {
 import type { KeyObject } from "node:crypto";
 import path from "node:path";
 
+import { Locations } from "@devbox/machine/locations.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { fingerprint, publicKeyOf } from "@devbox/machine/signed.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
-
-import { Locations } from "../migrate/locations.ts";
-import { Output } from "../output.ts";
-import { fingerprint, publicKeyOf } from "../spoke/signed.ts";
 
 export class SecretFailed extends Schema.TaggedError<SecretFailed>()(
   "SecretFailed",

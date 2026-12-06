@@ -1,8 +1,10 @@
+import { Output, plural } from "@devbox/machine/output.ts";
+import { T3Process } from "@devbox/machine/t3-process.ts";
+import type { RunningServer } from "@devbox/machine/t3-process.ts";
 import { Data, Effect, FileSystem, Option, Predicate, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { SqlClient } from "effect/sql";
 
-import { Output, plural } from "../output.ts";
 import { strandedMemory } from "./claude-files.ts";
 import type { StrandedMemory } from "./claude-files.ts";
 import { CLAUDE_DRIVER, ClaudeHomes } from "./claude-homes.ts";
@@ -19,8 +21,6 @@ import {
   Tables,
 } from "./database.ts";
 import type { Project } from "./database.ts";
-import { T3Process } from "./t3-process.ts";
-import type { RunningServer } from "./t3-process.ts";
 
 type ProjectRow = Project & {
   readonly threads: number;

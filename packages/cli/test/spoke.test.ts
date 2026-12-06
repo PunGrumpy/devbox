@@ -5,9 +5,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 
-import { Effect, Schema } from "effect";
-
-import { freePort } from "../src/machine/proxy.ts";
 import {
   fingerprint,
   KEY_HEADER,
@@ -15,9 +12,12 @@ import {
   publicKeyOf,
   SIGNATURE_HEADER,
   signRequest,
-} from "../src/spoke/signed.ts";
-import type { Do, Signed } from "../src/spoke/signed.ts";
-import { SpokeAnswer } from "../src/spoke/vitals.ts";
+} from "@devbox/machine/signed.ts";
+import type { Do, Signed } from "@devbox/machine/signed.ts";
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
+import { Effect, Schema } from "effect";
+
+import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, start } from "./support/run.ts";

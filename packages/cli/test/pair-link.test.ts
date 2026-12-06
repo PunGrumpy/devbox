@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import type { Ran } from "@devbox/machine/host.ts";
 import { Schema } from "effect";
 
-import type { Ran } from "../src/machine/host.ts";
 import { appLink } from "../src/machine/link.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";

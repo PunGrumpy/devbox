@@ -1,14 +1,13 @@
 import path from "node:path";
 
+import { Locations } from "@devbox/machine/locations.ts";
+import { formatBytes } from "@devbox/machine/output.ts";
+import { absolutePath } from "@devbox/machine/paths.ts";
+import type { AbsolutePath } from "@devbox/machine/paths.ts";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { Data, Effect, Equal, FileSystem, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import type { Statement } from "effect/sql";
-
-import { formatBytes } from "../output.ts";
-import { Locations } from "./locations.ts";
-import { absolutePath } from "./paths.ts";
-import type { AbsolutePath } from "./paths.ts";
 
 export const Tables = {
   projects: "projection_projects",

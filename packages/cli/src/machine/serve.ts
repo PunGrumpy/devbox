@@ -1,16 +1,21 @@
+import {
+  pathsOf,
+  probeHost,
+  serveConfig,
+  serveFlags,
+} from "@devbox/machine/config.ts";
+import type { ServeConfig } from "@devbox/machine/config.ts";
+import { Host } from "@devbox/machine/host.ts";
+import { Locations } from "@devbox/machine/locations.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { claimSetup, releaseSetup } from "@devbox/machine/setting-up.ts";
+import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
 import { Effect, FileSystem, Option, Schedule, Schema } from "effect";
 import { Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { Locations } from "../migrate/locations.ts";
-import { Output } from "../output.ts";
-import { pathsOf, probeHost, serveConfig, serveFlags } from "./config.ts";
-import type { ServeConfig } from "./config.ts";
-import { Host } from "./host.ts";
 import { browserSandboxEnv } from "./plan.ts";
 import { freePort, proxy } from "./proxy.ts";
-import { claimSetup, releaseSetup } from "./setting-up.ts";
-import { processEnv, settingsFor } from "./settings.ts";
 import { postStart } from "./setup.ts";
 
 export class T3Missing extends Schema.TaggedError<T3Missing>()("T3Missing", {

@@ -1,0 +1,60 @@
+{
+  "name": "@devbox/machine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What one machine is to devbox: its host, its settings, and what it tells a hub",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./agent-browser.ts": "./src/agent-browser.ts",
+    "./agent-list.ts": "./src/agent-list.ts",
+    "./agents.ts": "./src/agents.ts",
+    "./app-list.ts": "./src/app-list.ts",
+    "./apps.ts": "./src/apps.ts",
+    "./board-read.ts": "./src/board-read.ts",
+    "./board.ts": "./src/board.ts",
+    "./browser-libraries.ts": "./src/browser-libraries.ts",
+    "./capy.ts": "./src/capy.ts",
+    "./choice.ts": "./src/choice.ts",
+    "./config.ts": "./src/config.ts",
+    "./errors.ts": "./src/errors.ts",
+    "./fields.ts": "./src/fields.ts",
+    "./fleet.ts": "./src/fleet.ts",
+    "./herdr.ts": "./src/herdr.ts",
+    "./host.ts": "./src/host.ts",
+    "./http.ts": "./src/http.ts",
+    "./listen.ts": "./src/listen.ts",
+    "./locations.ts": "./src/locations.ts",
+    "./machines.ts": "./src/machines.ts",
+    "./orca.ts": "./src/orca.ts",
+    "./output.ts": "./src/output.ts",
+    "./pair.ts": "./src/pair.ts",
+    "./paths.ts": "./src/paths.ts",
+    "./rex-client.ts": "./src/rex-client.ts",
+    "./rex.ts": "./src/rex.ts",
+    "./setting-up.ts": "./src/setting-up.ts",
+    "./settings.ts": "./src/settings.ts",
+    "./signed.ts": "./src/signed.ts",
+    "./skills.ts": "./src/skills.ts",
+    "./snapshot.ts": "./src/snapshot.ts",
+    "./systemd.ts": "./src/systemd.ts",
+    "./t3-process.ts": "./src/t3-process.ts",
+    "./tool-list.ts": "./src/tool-list.ts",
+    "./tools.ts": "./src/tools.ts",
+    "./tunnel.ts": "./src/tunnel.ts",
+    "./unit-names.ts": "./src/unit-names.ts",
+    "./vitals.ts": "./src/vitals.ts",
+    "./wire.ts": "./src/wire.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.1.4",
+    "effect": "4.1.4"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "tsrs": "0.20.1-ts7.1.0-beta"
+  }
+}

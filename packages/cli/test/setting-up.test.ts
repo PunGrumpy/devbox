@@ -8,11 +8,11 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { setupMarker } from "@devbox/machine/setting-up.ts";
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
-import { setupMarker } from "../src/machine/setting-up.ts";
-import { SpokeAnswer } from "../src/spoke/vitals.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { devbox, poll, start } from "./support/run.ts";

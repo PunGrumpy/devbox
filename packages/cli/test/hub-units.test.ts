@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
+import type { Report } from "@devbox/machine/fleet.ts";
+import type { Snapshot } from "@devbox/machine/snapshot.ts";
 import { Option } from "effect";
 
-import type { Report } from "../src/hub/fleet.ts";
 import { HISTORY_LIMIT } from "../src/hub/history.ts";
 import { forget, served, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { restore, serialize } from "../src/hub/saved.ts";
-import type { Snapshot } from "../src/hub/snapshot.ts";
 import { loopingOf, nextUnits, UNITS_READ } from "../src/hub/units.ts";
 import type { Units } from "../src/hub/units.ts";
 import { sentence } from "../src/hub/watch.ts";

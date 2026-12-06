@@ -1,7 +1,7 @@
+import type { Http } from "@devbox/machine/http.ts";
+import type { Fields } from "@devbox/machine/signed.ts";
 import { Effect, Option, Schema } from "effect";
 
-import type { Http } from "../machine/http.ts";
-import type { Fields } from "../spoke/signed.ts";
 import { NO_LOGIN } from "./act.ts";
 import { bearerOf, loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareAccount } from "./cloudflare-auth.ts";

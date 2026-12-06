@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import { AGENTS } from "@devbox/machine/agent-list.ts";
+import { DEFAULT_AGENTS, parseAgentsFlag } from "@devbox/machine/agents.ts";
+import { APPS } from "@devbox/machine/app-list.ts";
+import { defaultApps, parseAppsFlag } from "@devbox/machine/apps.ts";
+import { TOOLS } from "@devbox/machine/tool-list.ts";
+import { DEFAULT_TOOLS, parseToolsFlag } from "@devbox/machine/tools.ts";
 import { Result } from "effect";
 
 import {
@@ -10,12 +16,6 @@ import {
   INSTALL_URL,
   TOOLS as PAGE_TOOLS,
 } from "../../../apps/hub/lib/recipe.ts";
-import { AGENTS } from "../src/machine/agent-list.ts";
-import { DEFAULT_AGENTS, parseAgentsFlag } from "../src/machine/agents.ts";
-import { APPS } from "../src/machine/app-list.ts";
-import { defaultApps, parseAppsFlag } from "../src/machine/apps.ts";
-import { TOOLS } from "../src/machine/tool-list.ts";
-import { DEFAULT_TOOLS, parseToolsFlag } from "../src/machine/tools.ts";
 
 const README = await Bun.file(
   new URL("../../../README.md", import.meta.url)

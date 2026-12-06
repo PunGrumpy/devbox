@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import type { MachineState, Snapshot } from "@devbox/machine/snapshot.ts";
 import { Effect, Fiber, Option, Result } from "effect";
 import { TestClock } from "effect/testing";
 
@@ -8,7 +9,6 @@ import { HISTORY_LIMIT } from "../src/hub/history.ts";
 import { hookOf, notify } from "../src/hub/notify.ts";
 import type { Hook } from "../src/hub/notify.ts";
 import { restore } from "../src/hub/saved.ts";
-import type { MachineState, Snapshot } from "../src/hub/snapshot.ts";
 import { nextWatch, sentence } from "../src/hub/watch.ts";
 import type { Notice, Watch } from "../src/hub/watch.ts";
 import { makeMachine } from "./support/host.ts";

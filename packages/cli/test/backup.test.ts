@@ -13,6 +13,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
+import { absolutePath } from "@devbox/machine/paths.ts";
 import { Effect } from "effect";
 
 import { DEFAULT_SOURCES, parseEnv } from "../src/backup/config.ts";
@@ -25,8 +27,6 @@ import {
   snapshotOf,
   sqliteBackupArgs,
 } from "../src/backup/model.ts";
-import { Host, TIMED_OUT } from "../src/machine/host.ts";
-import { absolutePath } from "../src/migrate/paths.ts";
 import {
   envFile,
   makeSqlite,

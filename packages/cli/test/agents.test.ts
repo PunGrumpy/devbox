@@ -2,24 +2,24 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { Effect, Option, Schema } from "effect";
-
-import { AGENTS } from "../src/machine/agent-list.ts";
-import type { AgentId } from "../src/machine/agent-list.ts";
+import { AGENTS } from "@devbox/machine/agent-list.ts";
+import type { AgentId } from "@devbox/machine/agent-list.ts";
 import {
   currentAgents,
   normalize,
   parseAgentsFlag,
   skillsAgentsOf,
-} from "../src/machine/agents.ts";
-import { serveConfig } from "../src/machine/config.ts";
-import { postStart, installSkills } from "../src/machine/setup.ts";
+} from "@devbox/machine/agents.ts";
+import { serveConfig } from "@devbox/machine/config.ts";
+import { absolutePath } from "@devbox/machine/paths.ts";
 import {
   parseSkillsList,
   skillsAddArgs,
   skillsStamp,
-} from "../src/machine/skills.ts";
-import { absolutePath } from "../src/migrate/paths.ts";
+} from "@devbox/machine/skills.ts";
+import { Effect, Option, Schema } from "effect";
+
+import { postStart, installSkills } from "../src/machine/setup.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, runWith } from "./support/run.ts";

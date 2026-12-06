@@ -10,9 +10,9 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { Host, procsOf, runtimeDirOf } from "@devbox/machine/host.ts";
 import { Effect, Option, Schema } from "effect";
 
-import { Host, procsOf, runtimeDirOf } from "../src/machine/host.ts";
 import { poll } from "./support/run.ts";
 
 const answers = async (port: number, address: string) =>

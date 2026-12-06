@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import type { Ran } from "@devbox/machine/host.ts";
+import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
-import type { Ran } from "../src/machine/host.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
-import { SpokeAnswer } from "../src/spoke/vitals.ts";
 import { endRun, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -42,6 +42,10 @@ const onCode = (overrides: Partial<FakeMachine> = {}) => {
     if (argv[0] === "git" && argv[1] === "-C" && argv[3] === "rev-parse") {
       if (argv[4] === "HEAD:apps/hub") {
         return ok(`${HUB_TREE}\n`);
+      }
+
+      if (argv[4] !== "HEAD:packages" && argv[4] !== "--short") {
+        return { code: 128, stdout: "", stderr: "fatal: not a tree" };
       }
 
       return code.tree === null

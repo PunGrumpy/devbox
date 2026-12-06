@@ -1,13 +1,17 @@
 import { closeSync, openSync, readSync } from "node:fs";
 import path from "node:path";
 
+import { MachineFile, machineFile } from "@devbox/machine/config.ts";
+import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
+import { Locations } from "@devbox/machine/locations.ts";
+import { Output, plural } from "@devbox/machine/output.ts";
+import {
+  AbsolutePath,
+  absolutePath,
+  isUnderRoot,
+} from "@devbox/machine/paths.ts";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
 
-import { MachineFile, machineFile } from "../machine/config.ts";
-import { Host, TIMED_OUT } from "../machine/host.ts";
-import { Locations } from "../migrate/locations.ts";
-import { AbsolutePath, absolutePath, isUnderRoot } from "../migrate/paths.ts";
-import { Output, plural } from "../output.ts";
 import { backupPaths, ensureConfig, parseEnv } from "./config.ts";
 import { excludedBy } from "./exclude.ts";
 import type { Excluded } from "./exclude.ts";

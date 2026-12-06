@@ -1,7 +1,8 @@
+import { listen } from "@devbox/machine/listen.ts";
+import { Output, plural } from "@devbox/machine/output.ts";
 import { Effect, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
-import { Output, plural } from "../output.ts";
 import {
   AGAIN,
   authorizeUrl,
@@ -21,7 +22,6 @@ import type {
   OAuthTokens,
   PostForm,
 } from "./cloudflare-oauth.ts";
-import { listen } from "./listen.ts";
 
 const PAGE = {
   took: "devbox has what it needs. Go back to the terminal; you can close this tab.\n",

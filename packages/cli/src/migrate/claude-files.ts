@@ -1,6 +1,14 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 
+import { formatBytes, Output, plural } from "@devbox/machine/output.ts";
+import {
+  absolutePath,
+  isUnderRoot,
+  rebase,
+  slugOf,
+} from "@devbox/machine/paths.ts";
+import type { AbsolutePath } from "@devbox/machine/paths.ts";
 import {
   Context,
   Effect,
@@ -12,11 +20,8 @@ import {
 } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 
-import { formatBytes, Output, plural } from "../output.ts";
 import { ClaudeHomes } from "./claude-homes.ts";
 import type { ClaudeHome } from "./claude-homes.ts";
-import { absolutePath, isUnderRoot, rebase, slugOf } from "./paths.ts";
-import type { AbsolutePath } from "./paths.ts";
 
 export class ClaudeFilesError extends Schema.TaggedError<ClaudeFilesError>()(
   "ClaudeFilesError",

@@ -1,15 +1,6 @@
 import path from "node:path";
 
-import type { Duration } from "effect";
-import { Effect, FileSystem, Option, Schema } from "effect";
-import { Command } from "effect/cli";
-
-import packageJson from "../../package.json" with { type: "json" };
-import { backupPaths, resticRepositoryOf } from "../backup/config.ts";
-import { Locations } from "../migrate/locations.ts";
-import { RuntimeFile } from "../migrate/t3-process.ts";
-import { Output } from "../output.ts";
-import { hubJoinFile, joinHub } from "../spoke/dial.ts";
+import { hubJoinFile, joinHub } from "@devbox/daemon/dial.ts";
 import {
   AgentInstallFailed,
   agentBin,
@@ -22,17 +13,17 @@ import {
   readSavedAgents,
   removeDroppedAgents,
   skillsAgentsOf,
-} from "./agents.ts";
-import type { AppId } from "./app-list.ts";
+} from "@devbox/machine/agents.ts";
+import type { AppId } from "@devbox/machine/app-list.ts";
 import {
   AppFailed,
   APP_REGISTRY,
   appsBefore,
   chooseApps,
   readSavedApps,
-} from "./apps.ts";
-import { planBoard } from "./board.ts";
-import { recordChosen } from "./choice.ts";
+} from "@devbox/machine/apps.ts";
+import { planBoard } from "@devbox/machine/board.ts";
+import { recordChosen } from "@devbox/machine/choice.ts";
 import {
   machineConfig,
   machineFile,
@@ -41,13 +32,49 @@ import {
   serveArgs,
   serveConfig,
   upFlags,
-} from "./config.ts";
-import type { MachineConfig } from "./config.ts";
-import { ensureApps } from "./ensure-apps.ts";
-import { checkoutOf, Host } from "./host.ts";
+} from "@devbox/machine/config.ts";
+import type { MachineConfig } from "@devbox/machine/config.ts";
+import { checkoutOf, Host } from "@devbox/machine/host.ts";
+import { Locations } from "@devbox/machine/locations.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { whileSettingUp } from "@devbox/machine/setting-up.ts";
+import {
+  gitEntries,
+  miseDataDir,
+  processEnv,
+  settingsFor,
+  shellQuote,
+  systemctl,
+} from "@devbox/machine/settings.ts";
+import { RuntimeFile } from "@devbox/machine/t3-process.ts";
+import type { ToolId } from "@devbox/machine/tool-list.ts";
+import {
+  chooseTools,
+  miseGlobalConfig,
+  readSavedTools,
+  toolsBefore,
+  toolsOnDisk,
+} from "@devbox/machine/tools.ts";
+import {
+  cloudflaredPath,
+  TUNNEL_UNIT,
+  tunnelTokenFile,
+} from "@devbox/machine/tunnel.ts";
 import {
   BACKUP_TIMER,
   HUB_UNIT,
+  SPOKE_UNIT,
+  T3_UNIT,
+  UNIT,
+} from "@devbox/machine/unit-names.ts";
+import type { Duration } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
+import { Command } from "effect/cli";
+
+import packageJson from "../../package.json" with { type: "json" };
+import { backupPaths, resticRepositoryOf } from "../backup/config.ts";
+import { ensureApps } from "./ensure-apps.ts";
+import {
   BackupFact,
   Change,
   DEVBOX_UNITS,
@@ -59,40 +86,19 @@ import {
   SCOPES,
   scopeInUse,
   ServeState,
-  SPOKE_UNIT,
   Supervisor,
-  T3_UNIT,
   T3Runner,
-  UNIT,
   t3SettingsPath,
   unitPath,
 } from "./plan.ts";
 import type { Context, Facts, Installed, Scope, UnitState } from "./plan.ts";
 import { answering } from "./serve.ts";
-import { whileSettingUp } from "./setting-up.ts";
-import {
-  gitEntries,
-  miseDataDir,
-  processEnv,
-  settingsFor,
-  shellQuote,
-  systemctl,
-} from "./settings.ts";
 import {
   ensureMise,
   installAddedTools,
   postStart,
   removeDroppedTools,
 } from "./setup.ts";
-import type { ToolId } from "./tool-list.ts";
-import {
-  chooseTools,
-  miseGlobalConfig,
-  readSavedTools,
-  toolsBefore,
-  toolsOnDisk,
-} from "./tools.ts";
-import { cloudflaredPath, TUNNEL_UNIT, tunnelTokenFile } from "./tunnel.ts";
 
 export class UpFailed extends Schema.TaggedError<UpFailed>()("UpFailed", {
   message: Schema.String,
@@ -560,7 +566,7 @@ const gather = (
       onNone: () => Effect.succeed(Option.none<string>()),
       onSome: (dir) =>
         Effect.map(
-          sourceTree(dir, CLI_DIR),
+          sourceTree(dir, CODE_DIR),
           Option.flatMap(Schema.decodeUnknownOption(GitTree))
         ),
     });
@@ -638,7 +644,7 @@ const gather = (
   });
 
 const HUB_DIR = "apps/hub";
-const CLI_DIR = "packages/cli";
+const CODE_DIR = "packages";
 
 const GitTree = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[0-9a-f]{40,64}$/u))

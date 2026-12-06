@@ -5,9 +5,9 @@ import type {
   WebSocket as WorkerSocket,
   WebSocketPair as WorkerSocketPair,
 } from "@cloudflare/workers-types";
+import { Http } from "@devbox/machine/http.ts";
 import { Effect, Option, Result, Schema, Semaphore } from "effect";
 
-import { Http } from "../machine/http.ts";
 import { answerRequest, heard, MAX_BODY_BYTES } from "./api.ts";
 import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";

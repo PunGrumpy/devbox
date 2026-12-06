@@ -9,11 +9,11 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { absolutePath } from "@devbox/machine/paths.ts";
 import { Option } from "effect";
 
 import { claudeHomes, INSTRUCTIONS_FILE } from "../src/machine/instructions.ts";
 import { linkInstructions } from "../src/machine/setup.ts";
-import { absolutePath } from "../src/migrate/paths.ts";
 import { makeMachine } from "./support/host.ts";
 import { runWith } from "./support/run.ts";
 

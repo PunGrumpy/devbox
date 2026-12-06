@@ -4,17 +4,17 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { MAX_BODY_BYTES as SPOKE_BODY_BYTES } from "@devbox/daemon/spoke.ts";
+import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
+import { APP_IDS } from "@devbox/machine/app-list.ts";
+import { fingerprint, handOut, verifyRequest } from "@devbox/machine/signed.ts";
+import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Effect, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
 import { MAX_BODY_BYTES as WORKER_BODY_BYTES } from "../src/hub/api.ts";
 import { keyFile, tokenFile } from "../src/hub/secrets.ts";
-import { AGENT_IDS } from "../src/machine/agent-list.ts";
-import { APP_IDS } from "../src/machine/app-list.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { TOOL_IDS } from "../src/machine/tool-list.ts";
-import { fingerprint, handOut, verifyRequest } from "../src/spoke/signed.ts";
-import { MAX_BODY_BYTES as SPOKE_BODY_BYTES } from "../src/spoke/spoke.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import {

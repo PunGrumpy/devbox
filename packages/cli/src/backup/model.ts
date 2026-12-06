@@ -1,8 +1,7 @@
 import path from "node:path";
 
+import { AbsolutePath, absolutePath } from "@devbox/machine/paths.ts";
 import { Result, Schema } from "effect";
-
-import { AbsolutePath, absolutePath } from "../migrate/paths.ts";
 
 export const RESTIC_TAG = "agent-backup";
 

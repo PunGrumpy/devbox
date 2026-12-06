@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { boardTokenFile } from "@devbox/daemon/board.ts";
+import { BOARD_REPLY_BYTES, BoardRead } from "@devbox/machine/board-read.ts";
+import { BOARD_URL } from "@devbox/machine/board.ts";
+import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
 import { Effect, Schema } from "effect";
 
-import { BOARD_URL } from "../src/machine/board.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { BOARD_REPLY_BYTES, BoardRead } from "../src/spoke/board-read.ts";
-import { boardTokenFile } from "../src/spoke/board.ts";
-import { publicKeyOf, signRequest } from "../src/spoke/signed.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";

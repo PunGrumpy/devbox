@@ -1,22 +1,19 @@
 import path from "node:path";
 
-import { Data, Option, Schema } from "effect";
-
-import { SPOKE_PORT } from "../spoke/vitals.ts";
-import type { AgentId } from "./agent-list.ts";
-import { agentsJson, remembered } from "./agents.ts";
-import type { AgentIds } from "./agents.ts";
-import { appsJson, rememberedApps } from "./apps.ts";
-import { BOARD_UNIT, boardEnv } from "./board.ts";
-import type { BoardPlan } from "./board.ts";
+import type { AgentId } from "@devbox/machine/agent-list.ts";
+import { agentsJson, remembered } from "@devbox/machine/agents.ts";
+import type { AgentIds } from "@devbox/machine/agents.ts";
+import { appsJson, rememberedApps } from "@devbox/machine/apps.ts";
+import { BOARD_UNIT, boardEnv } from "@devbox/machine/board.ts";
+import type { BoardPlan } from "@devbox/machine/board.ts";
 import {
   ALL_INTERFACES,
   machineFile,
   pathsOf,
   serveArgs,
   upArgs,
-} from "./config.ts";
-import type { MachineConfig } from "./config.ts";
+} from "@devbox/machine/config.ts";
+import type { MachineConfig } from "@devbox/machine/config.ts";
 import {
   gitEntries,
   processEnv,
@@ -27,16 +24,21 @@ import {
   systemdQuote,
   unitEnvironment,
   Setting,
-} from "./settings.ts";
-import { rememberedTools, toolsJson } from "./tools.ts";
-import { cloudflaredPath, TUNNEL_UNIT } from "./tunnel.ts";
+} from "@devbox/machine/settings.ts";
+import { rememberedTools, toolsJson } from "@devbox/machine/tools.ts";
+import { cloudflaredPath, TUNNEL_UNIT } from "@devbox/machine/tunnel.ts";
+import {
+  BACKUP_SERVICE,
+  BACKUP_TIMER,
+  HUB_UNIT,
+  SPOKE_UNIT,
+  T3_UNIT,
+  UNIT,
+} from "@devbox/machine/unit-names.ts";
+import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
+import { Data, Option, Schema } from "effect";
 
-export const UNIT = "devbox.service";
-export const BACKUP_SERVICE = "devbox-backup.service";
-export const BACKUP_TIMER = "devbox-backup.timer";
-export const HUB_UNIT = "devbox-hub.service";
 export const HUB_PORT = 3780;
-export const SPOKE_UNIT = "devbox-spoke.service";
 
 /** Every unit devbox writes in the systemd scope that runs T3 Code. A run that picks the other scope finds them there. */
 export const DEVBOX_UNITS = [
@@ -60,9 +62,6 @@ export type Supervisor = Data.TaggedEnum<{
 }>;
 
 export const Supervisor = Data.taggedEnum<Supervisor>();
-
-/** T3's own user unit. `t3 service install` writes and rewrites it, so devbox only adds a drop-in. */
-export const T3_UNIT = "t3code.service";
 
 export const SCOPES = ["system", "user"] as const;
 
@@ -172,7 +171,7 @@ export const BackupFact = Data.taggedEnum<BackupFact>();
 
 export interface Facts {
   /**
-   * The git tree of `packages/cli` in the checkout this devbox runs from, or none where git cannot say.
+   * The git tree of `packages` in the checkout this devbox runs from, or none where git cannot say.
    * The hub's unit and the spoke's carry it, so new code changes the unit and the unit restarts.
    * `devbox serve`'s unit carries none, because restarting it ends T3 Code and every agent session in it.
    */

@@ -3,11 +3,11 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import type { MachineState, Snapshot } from "@devbox/machine/snapshot.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { HISTORY_LIMIT } from "../src/hub/history.ts";
 import { restore, serialize } from "../src/hub/saved.ts";
-import type { MachineState, Snapshot } from "../src/hub/snapshot.ts";
 import { nextWatch, sentence, webhookBody } from "../src/hub/watch.ts";
 import type { Watch } from "../src/hub/watch.ts";
 import { freePort } from "../src/machine/proxy.ts";

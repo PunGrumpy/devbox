@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { fleetSnapshot, Report } from "@devbox/machine/fleet.ts";
 import { DateTime, Schema } from "effect";
-
-import { fleetSnapshot, Report } from "../src/hub/fleet.ts";
 
 const NOW = DateTime.makeUnsafe("2026-11-30T12:00:00.000Z");
 

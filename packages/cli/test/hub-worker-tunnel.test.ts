@@ -1,5 +1,10 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
+import { Http } from "@devbox/machine/http.ts";
+import { handOut, verifyRequest } from "@devbox/machine/signed.ts";
+import type { Fields } from "@devbox/machine/signed.ts";
+import { Down } from "@devbox/machine/wire.ts";
+import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 
 import { NO_LOGIN } from "../src/hub/act.ts";
@@ -12,11 +17,6 @@ import type { Line } from "../src/hub/relay.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { NO_STORE_KEY, sealerOf } from "../src/hub/sealed.ts";
 import { expressionFor, RECORD_COMMENT } from "../src/hub/tunnel.ts";
-import { Down } from "../src/hub/wire.ts";
-import type { Up } from "../src/hub/wire.ts";
-import { Http } from "../src/machine/http.ts";
-import { handOut, verifyRequest } from "../src/spoke/signed.ts";
-import type { Fields } from "../src/spoke/signed.ts";
 import {
   CLOUDFLARE_TOKEN,
   makeCloudflare,

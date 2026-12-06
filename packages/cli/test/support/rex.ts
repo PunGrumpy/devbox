@@ -1,6 +1,6 @@
+import { REX_PROTOCOL } from "@devbox/machine/rex-client.ts";
 import { Schema } from "effect";
 
-import { REX_PROTOCOL } from "../../src/spoke/rex.ts";
 import type { FakeSocket } from "./host.ts";
 
 export const RECONNECT_TOKEN = "made-up-reconnect-token-0123";

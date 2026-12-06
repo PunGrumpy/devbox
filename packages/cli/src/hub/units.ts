@@ -1,4 +1,4 @@
-import type { Snapshot } from "./snapshot.ts";
+import type { Snapshot } from "@devbox/machine/snapshot.ts";
 
 /** What the hub keeps about one unit between samples. */
 export interface Counted {

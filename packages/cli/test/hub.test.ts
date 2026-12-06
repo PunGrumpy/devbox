@@ -4,11 +4,15 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import type {
+  MachineState,
+  Snapshot,
+  Vitals,
+} from "@devbox/machine/snapshot.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { HISTORY_LIMIT, nextHistory } from "../src/hub/history.ts";
 import { forgetIn, restore, serialize } from "../src/hub/saved.ts";
-import type { MachineState, Snapshot, Vitals } from "../src/hub/snapshot.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";

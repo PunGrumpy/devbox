@@ -3,15 +3,15 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { fleetSnapshot, Report } from "@devbox/machine/fleet.ts";
+import { Host } from "@devbox/machine/host.ts";
+import { Http } from "@devbox/machine/http.ts";
+import { MOST_BLOCKS, rexAt, rexHere } from "@devbox/machine/rex-client.ts";
+import type { BlockRead, RexCall } from "@devbox/machine/rex-client.ts";
+import { Rex } from "@devbox/machine/vitals.ts";
 import { ConfigProvider, DateTime, Effect, Layer, Schema } from "effect";
 
-import { fleetSnapshot, Report } from "../src/hub/fleet.ts";
-import { Host } from "../src/machine/host.ts";
-import { Http } from "../src/machine/http.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { MOST_BLOCKS, rexAt, rexHere } from "../src/spoke/rex.ts";
-import type { BlockRead, RexCall } from "../src/spoke/rex.ts";
-import { Rex } from "../src/spoke/vitals.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";

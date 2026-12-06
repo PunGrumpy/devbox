@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import type { Snapshot } from "@devbox/machine/snapshot.ts";
 import { Option } from "effect";
 
 import { restore, serialize } from "../src/hub/saved.ts";
-import type { Snapshot } from "../src/hub/snapshot.ts";
 import { nextUsage } from "../src/hub/usage.ts";
 import type { Usage } from "../src/hub/usage.ts";
 import { sentence } from "../src/hub/watch.ts";

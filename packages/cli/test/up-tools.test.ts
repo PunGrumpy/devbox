@@ -9,12 +9,12 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { serveConfig } from "@devbox/machine/config.ts";
+import { absolutePath } from "@devbox/machine/paths.ts";
+import { TOOLS } from "@devbox/machine/tool-list.ts";
 import { Effect, Option, Schema } from "effect";
 
-import { serveConfig } from "../src/machine/config.ts";
 import { postStart } from "../src/machine/setup.ts";
-import { TOOLS } from "../src/machine/tool-list.ts";
-import { absolutePath } from "../src/migrate/paths.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
