@@ -203,6 +203,24 @@
   }
 }
 
+/*
+ * Fades the edge of a scroller that has more behind it, and only that edge, so the last line of a
+ * log is never dimmed. The strip on the right leaves the scrollbar whole. The scroller sets the two
+ * sizes from where it stands (lib/log.ts): a scroll timeline holds its last fade when the lines
+ * stop overflowing, which dims the first line of a log that no longer scrolls.
+ */
+@utility scroll-fade-y {
+  mask:
+    linear-gradient(black, black) right / 1rem 100% no-repeat,
+    linear-gradient(
+      to bottom,
+      transparent,
+      black var(--fade-start, 0px),
+      black calc(100% - var(--fade-end, 0px)),
+      transparent
+    );
+}
+
 @keyframes skeleton {
   to {
     transform: translateX(-50%);
