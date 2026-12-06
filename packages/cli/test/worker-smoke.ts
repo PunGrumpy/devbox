@@ -439,7 +439,7 @@ const checkFrame = (reported: Awaited<ReturnType<typeof untilReported>>) => {
     JSON.stringify(reported?.chosen) ===
       JSON.stringify({
         agents: ["claude", "codex"],
-        apps: [],
+        apps: ["t3"],
         tools: ["go", "rust"],
       }),
     "the spoke reports what it has chosen, devbox's defaults when up saved nothing",
