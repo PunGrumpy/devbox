@@ -666,7 +666,7 @@ Workers Builds deploys it on every merge to `main`. Set the project up once in t
 
 - Project name `devbox`, the `name` in `wrangler.jsonc`. Root directory blank, which is the root of the repo. `bun.lock` makes the build use Bun.
 - Build command `bun run build`. Deploy command `npx wrangler deploy`.
-- Build watch paths: `apps/hub/*`, `packages/cli/src/*`, `packages/cli/package.json`, `wrangler.jsonc`, `package.json`, `bun.lock`.
+- Build watch paths: `apps/hub/*`, `packages/*`, `wrangler.jsonc`, `package.json`, `bun.lock`.
 - Leave Cloudflare Access off. Spokes reach `/api/spoke` and `/api/enroll/take` without it.
 
 Then set the Worker's secrets, under **Settings** > **Variables and Secrets** or with `npx wrangler secret put`:

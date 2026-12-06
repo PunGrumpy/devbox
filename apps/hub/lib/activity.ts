@@ -73,7 +73,7 @@ export const runWhen = (run: Run, now: number) => {
 
 /**
  * The most of its newest runs a spoke reports, as `SHOWN_RUNS` in the CLI's
- * `packages/cli/src/spoke/runs.ts` sets it. A report carries fewer when they would not fit.
+ * `packages/daemon/src/runs.ts` sets it. A report carries fewer when they would not fit.
  */
 export const SHOWN_RUNS = 5;
 
