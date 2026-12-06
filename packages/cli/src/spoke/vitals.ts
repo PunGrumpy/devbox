@@ -1,0 +1,464 @@
+import { Effect, Schema } from "effect";
+
+/** Bytes a second, each way. */
+export interface Rate {
+  readonly received: number;
+  readonly sent: number;
+}
+
+export interface Vitals {
+  /** The one minute load average divided by the number of cores. */
+  readonly load: number;
+  /**
+   * The percent of CPU time, across all cores, that was not idle since the spoke's previous
+   * reading. Null on its first reading, and where the machine does not say.
+   */
+  readonly cpu: number | null;
+  /** NonNegative. */
+  readonly memory: { readonly used: number; readonly total: number };
+  /** NonNegative, for the filesystem that holds the home directory. */
+  readonly disk: { readonly used: number; readonly total: number };
+  /**
+   * Over the machine's own network interfaces since the spoke's previous reading. Null on its
+   * first reading, after a counter went back, and where the machine does not say.
+   */
+  readonly network: Rate | null;
+}
+
+/** CPU time since boot, in whatever ticks the system counts. */
+export interface CpuTime {
+  readonly busy: number;
+  readonly total: number;
+}
+
+/** Bytes since boot, by interface. */
+export type NetworkBytes = Readonly<Record<string, Rate>>;
+
+/** What only means something against an earlier reading of the same. */
+export interface Counters {
+  /** Milliseconds on a clock that never goes back. */
+  readonly at: number;
+  readonly cpu: CpuTime | null;
+  readonly network: NetworkBytes | null;
+}
+
+/** What the system reports, before it means anything. */
+export interface Readings {
+  readonly load1: number;
+  readonly cores: number;
+  readonly memory: { readonly total: number; readonly available: number };
+  readonly disk: {
+    readonly blocks: number;
+    readonly free: number;
+    readonly blockSize: number;
+  };
+  readonly counters: Counters;
+}
+
+const PERCENT = 100;
+const TENTHS = 10;
+const MS = 1000;
+const IDLE = 3;
+const IOWAIT = 4;
+
+const cpuSince = (now: CpuTime | null, before: CpuTime | null) => {
+  if (now === null || before === null) {
+    return null;
+  }
+
+  const busy = now.busy - before.busy;
+  const total = now.total - before.total;
+
+  return busy < 0 || total <= 0 || busy > total
+    ? null
+    : Math.round((busy / total) * PERCENT * TENTHS) / TENTHS;
+};
+
+const networkSince = (
+  now: NetworkBytes | null,
+  before: NetworkBytes | null,
+  seconds: number
+) => {
+  if (now === null || before === null) {
+    return null;
+  }
+
+  let received = 0;
+  let sent = 0;
+
+  for (const [name, bytes] of Object.entries(now)) {
+    const earlier = before[name];
+
+    if (earlier === undefined) {
+      continue;
+    }
+
+    if (bytes.received < earlier.received || bytes.sent < earlier.sent) {
+      return null;
+    }
+
+    received += bytes.received - earlier.received;
+    sent += bytes.sent - earlier.sent;
+  }
+
+  return {
+    received: Math.round(received / seconds),
+    sent: Math.round(sent / seconds),
+  } satisfies Rate;
+};
+
+/**
+ * Memory in use is what the kernel says a new program could not have without swapping. CPU and
+ * network are what changed since `previous`, the counters of the reading before, and none without
+ * one, when no time has passed, or when a counter went back. Network counts the interfaces in
+ * both readings, so one that comes or goes adds nothing.
+ */
+export const vitalsOf = (r: Readings, previous: Counters | null = null) => {
+  const seconds = previous === null ? 0 : (r.counters.at - previous.at) / MS;
+
+  const since = seconds > 0 ? previous : null;
+
+  return {
+    load: r.cores > 0 ? Math.round((r.load1 / r.cores) * 1000) / 1000 : 0,
+    cpu: cpuSince(r.counters.cpu, since?.cpu ?? null),
+    memory: {
+      used: Math.max(0, r.memory.total - r.memory.available),
+      total: r.memory.total,
+    },
+    disk: {
+      used: Math.max(0, (r.disk.blocks - r.disk.free) * r.disk.blockSize),
+      total: r.disk.blocks * r.disk.blockSize,
+    },
+    network: networkSince(r.counters.network, since?.network ?? null, seconds),
+  } satisfies Vitals;
+};
+
+/** The counters CPU and network were last measured from, and what they came to. */
+export interface Measured {
+  readonly from: Counters;
+  readonly cpu: number | null;
+  readonly network: Rate | null;
+}
+
+/** CPU and network are measured over at least this long. */
+export const MIN_WINDOW_MS = 5000;
+
+/**
+ * A machine's vitals, with CPU and network measured since `last`. More than one reader asks the
+ * same spoke: a hub that polls it, the report it dials out with, a person at the command line. A
+ * reading that comes sooner than `MIN_WINDOW_MS` after the one CPU and network were last measured
+ * from gets those again, and does not move where the next is measured from, so two readers a
+ * moment apart do not leave each other a window too short to mean anything.
+ */
+export const measure = (r: Readings, last: Measured | null) => {
+  const waited = last === null ? null : r.counters.at - last.from.at;
+
+  if (
+    last !== null &&
+    waited !== null &&
+    waited >= 0 &&
+    waited < MIN_WINDOW_MS
+  ) {
+    return {
+      last,
+      vitals: {
+        ...vitalsOf(r),
+        cpu: last.cpu,
+        network: last.network,
+      } satisfies Vitals,
+    };
+  }
+
+  const vitals = vitalsOf(r, last?.from ?? null);
+
+  return {
+    vitals,
+    last: {
+      from: r.counters,
+      cpu: vitals.cpu,
+      network: vitals.network,
+    } satisfies Measured,
+  };
+};
+
+/**
+ * CPU time from the first line of Linux's `/proc/stat`: user, nice, system, idle, iowait, irq,
+ * softirq and steal. Idle is idle and waiting on disk. Guest time is inside user and nice already,
+ * so it is not counted again. None when the line is not there.
+ */
+export const cpuOfStat = (text: string) => {
+  const line = text.split("\n").find((each) => each.startsWith("cpu "));
+  const ticks = (line ?? "").trim().split(/\s+/u).slice(1, 9).map(Number);
+
+  if (ticks.length < 4 || !ticks.every((n) => Number.isFinite(n))) {
+    return null;
+  }
+
+  const waiting = (ticks[IDLE] ?? 0) + (ticks[IOWAIT] ?? 0);
+  const total = ticks.reduce((sum, n) => sum + n, 0);
+
+  return { busy: total - waiting, total } satisfies CpuTime;
+};
+
+const VIRTUAL = [
+  "lo",
+  "docker",
+  "br-",
+  "veth",
+  "virbr",
+  "vnet",
+  "tap",
+  "tun",
+  "tailscale",
+  "wg",
+  "zt",
+  "cni",
+  "flannel",
+  "cali",
+  "cilium",
+  "vxlan",
+  "lxc",
+  "lxdbr",
+  "podman",
+  "kube",
+  "dummy",
+  "ifb",
+  "bond",
+  "team",
+  "vmbr",
+];
+
+const DEV_LINE = /^\s*(?<face>[^:\s]+):(?<counts>.*)$/u;
+
+const SENT_FIELD = 8;
+
+const isVirtual = (face: string) =>
+  face.includes(".") || VIRTUAL.some((prefix) => face.startsWith(prefix));
+
+const bytesOf = (line: string) => {
+  const { counts = "", face = "" } = DEV_LINE.exec(line)?.groups ?? {};
+  const fields = counts.trim().split(/\s+/u).map(Number);
+  const received = fields[0] ?? Number.NaN;
+  const sent = fields[SENT_FIELD] ?? Number.NaN;
+
+  if (face === "" || !Number.isFinite(received) || !Number.isFinite(sent)) {
+    return [];
+  }
+
+  return [[face, { received, sent } satisfies Rate] as const];
+};
+
+/**
+ * Bytes received and sent since boot by each of the machine's own interfaces, from Linux's
+ * `/proc/net/dev`. Loopback and the interfaces software makes are left out: container bridges and
+ * their veths, virtual machine taps, tunnels such as Tailscale and WireGuard, and bonds, bridges
+ * and VLANs such as `bond0`, `vmbr0` and `eth0.100`. What crosses them also crosses a real
+ * interface, or never leaves the machine.
+ */
+export const networkOfDev = (text: string) =>
+  Object.fromEntries(
+    text
+      .split("\n")
+      .flatMap(bytesOf)
+      .filter(([face]) => !isVirtual(face))
+  ) satisfies NetworkBytes;
+
+export const SPOKE_PORT = 3782;
+
+/** What a machine knows itself to be. */
+export type SelfKind = "vm" | "wsl" | "computer" | "mac";
+
+const NonNegative = Schema.Number.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0))
+);
+
+const Used = Schema.Struct({ used: NonNegative, total: NonNegative });
+
+const ProgramState = Schema.Literals([
+  "working",
+  "blocked",
+  "done",
+  "failed",
+  "idle",
+]);
+
+export type ProgramState = typeof ProgramState.Type;
+
+/** The device Rex Server joins the tailnet as, for a machine named `name`: its first label, then `-rex`. */
+export const rexDevice = (name: string) =>
+  `${(name.split(".")[0] ?? name).toLowerCase().replaceAll("_", "-")}-rex`;
+
+/** A tailnet DNS name as one key: lower case, no trailing dot. */
+export const dnsKey = (dns: string) => dns.toLowerCase().replace(/\.$/u, "");
+
+export const Rex = Schema.Struct({
+  version: Schema.String,
+  startedAt: Schema.String,
+  sessions: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      label: Schema.NullOr(Schema.String),
+      programs: Schema.Array(
+        Schema.Struct({
+          block: Schema.optional(Schema.String),
+          name: Schema.String,
+          status: Schema.NullOr(ProgramState),
+          app: Schema.NullOr(Schema.String),
+        })
+      ),
+    })
+  ),
+  address: Schema.NullOr(Schema.String),
+  /** The tailnet name Rex answers on, as `dnsKey` writes it. A spoke too old to send it reads as null. */
+  dnsName: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null))
+  ),
+});
+
+export type Rex = typeof Rex.Type;
+
+/**
+ * An app installed beside T3 Code. herdr has no server, so it never runs. The id is any string on the
+ * wire: a spoke newer than the hub may report an app the hub does not know, and one unknown id must
+ * not make the hub drop the whole report. `judged` is false when the spoke could not tell whether
+ * the app runs, because the systemd manager that keeps it running does not answer there; `running`
+ * is then false, which is what a hub too old to read `judged` shows. Absent, it is true.
+ */
+export const AppStatus = Schema.Struct({
+  id: Schema.String,
+  version: Schema.NullOr(Schema.String),
+  running: Schema.Boolean,
+  judged: Schema.optional(Schema.Boolean),
+});
+
+export type AppStatus = typeof AppStatus.Type;
+
+/**
+ * The agents, apps and tools a machine has chosen, which its next `devbox up` uses. Ids are any
+ * string on the wire, for the reason AppStatus gives.
+ */
+export const Chosen = Schema.Struct({
+  agents: Schema.Array(Schema.String),
+  apps: Schema.Array(Schema.String),
+  tools: Schema.Array(Schema.String),
+});
+
+export type Chosen = typeof Chosen.Type;
+
+/**
+ * The agents and tools on a machine, judged as `devbox up` judges them. Apps need no list here,
+ * since `apps` says which are installed and running. `tools` is null on a machine set up with
+ * `--no-setup`, where `devbox up` installs no tools, so they are not judged. Ids are any string on
+ * the wire, for the reason AppStatus gives.
+ */
+export const Installed = Schema.Struct({
+  agents: Schema.Array(Schema.String),
+  tools: Schema.NullOr(Schema.Array(Schema.String)),
+});
+
+export type Installed = typeof Installed.Type;
+
+/**
+ * What a hub asked a machine for that ran `devbox up`: there, or for an install, on another machine
+ * it reached over ssh.
+ */
+export type RunWhat =
+  | "update"
+  | "apply"
+  | "tunnel"
+  | "untunnel"
+  | "install"
+  | "leave";
+
+/**
+ * Where an install ran devbox's installer and what it chose there, as its run record keeps them. It
+ * holds no join code. Ids are any string on the wire, for the reason AppStatus gives.
+ */
+export const Installing = Schema.Struct({
+  /** The name the new machine takes. */
+  name: Schema.String,
+  user: Schema.String,
+  host: Schema.String,
+  port: Schema.Number,
+  /** The jump hosts ssh went through, comma between hops, or null for none. */
+  jump: Schema.NullOr(Schema.String),
+  agents: Schema.Array(Schema.String),
+  apps: Schema.Array(Schema.String),
+  tools: Schema.Array(Schema.String),
+});
+
+export type Installing = typeof Installing.Type;
+
+/** How a run goes, as this spoke tells it. */
+export type RunStatus = "running" | "ok" | "failed";
+
+/**
+ * One `devbox up` a hub asked for, as its records on the machine show it. `what` and `status` are
+ * any string on the wire, for the reason AppStatus gives: this spoke sends a `RunStatus`, and a
+ * newer one may send a status this hub does not know. `endedAt` is null while it runs, and for a
+ * run that ended without saying how.
+ */
+export const Run = Schema.Struct({
+  id: Schema.String,
+  what: Schema.String,
+  startedAt: Schema.String,
+  endedAt: Schema.NullOr(Schema.String),
+  status: Schema.String,
+  /** The last lines it printed. */
+  tail: Schema.Array(Schema.String),
+  /** Where an install went and what it chose. Absent from every other run, and from an older spoke. */
+  install: Schema.optional(Installing),
+});
+
+export type Run = typeof Run.Type;
+
+/**
+ * A systemd unit devbox keeps running on the machine: its active state as systemd says it, such as
+ * active, activating or failed, and how many times systemd has restarted it since it last started
+ * the unit by request or the machine booted. `active` is any string on the wire, for the reason
+ * AppStatus gives.
+ */
+export const UnitStatus = Schema.Struct({
+  unit: Schema.String,
+  active: Schema.String,
+  restarts: Schema.Number,
+});
+
+export type UnitStatus = typeof UnitStatus.Type;
+
+export const SpokeFields = Schema.Struct({
+  kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
+  vitals: Schema.Struct({
+    load: NonNegative,
+    memory: Used,
+    disk: Used,
+    /** A spoke too old to send CPU or network reads as one that has none to report. */
+    cpu: Schema.NullOr(NonNegative).pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed(null))
+    ),
+    network: Schema.NullOr(
+      Schema.Struct({ received: NonNegative, sent: NonNegative })
+    ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  }),
+  trusts: Schema.Array(Schema.String),
+  rex: Schema.optional(Schema.NullOr(Rex)),
+  apps: Schema.optional(Schema.Array(AppStatus)),
+  /** Absent from a spoke too old to take an apply. */
+  chosen: Schema.optional(Chosen),
+  /** Absent from a spoke too old to say. */
+  installed: Schema.optional(Installed),
+  /** The newest runs first. Absent from a spoke too old to record them. */
+  runs: Schema.optional(Schema.Array(Run)),
+  /**
+   * Whether a process is setting the machine up after T3 Code started, such as installing the
+   * tools, so what it lacks may be on its way. Absent from a spoke too old to say.
+   */
+  settingUp: Schema.optional(Schema.Boolean),
+  /** Empty on a machine without systemd. Absent from a spoke too old to say. */
+  units: Schema.optional(Schema.Array(UnitStatus)),
+});
+
+/** `GET /api/spoke`, parsed where the hub reads it. */
+export const SpokeAnswer = Schema.fromJsonString(SpokeFields);
+
+export type SpokeAnswer = typeof SpokeAnswer.Type;

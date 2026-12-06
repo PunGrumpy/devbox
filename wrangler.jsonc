@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "devbox",
-  "main": "apps/cli/src/hub/worker.ts",
+  "main": "packages/cli/src/hub/worker.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {

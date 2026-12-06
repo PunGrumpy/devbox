@@ -21,7 +21,7 @@ const Mark = ({ id, name, size }: Omit<LogoProps, "slot">) => {
 
     return (
       <span
-        className="grid shrink-0 place-items-center rounded-[28%] border border-current/45 font-medium"
+        className="grid shrink-0 place-items-center rounded-(--radius-icon) border border-current/45 font-medium"
         style={{ fontSize: size * 0.6, height: size, width: size }}
       >
         <span

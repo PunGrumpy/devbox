@@ -1,0 +1,648 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer, Schema } from "effect";
+
+import { Http } from "../src/machine/http.ts";
+import { freePort } from "../src/machine/proxy.ts";
+import { hubJoinFile, joinHub } from "../src/spoke/dial.ts";
+import { publicKeyOf } from "../src/spoke/signed.ts";
+import { Run } from "../src/spoke/vitals.ts";
+import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
+import { textOf } from "./support/run.ts";
+
+const ROOT = path.resolve(import.meta.dir, "../../..");
+const CLI = path.join(ROOT, "packages/cli/src/cli.ts");
+const NO_T3 = "/bin/false";
+const TOKEN = "made-up-hub-token";
+const PORT = await Effect.runPromise(freePort);
+const BASE = `http://127.0.0.1:${PORT}`;
+const PRIVATE_KEY = dashedHubKey();
+const PEM = PRIVATE_KEY.export({ format: "pem", type: "pkcs8" });
+const HUB_KEY = publicKeyOf(PRIVATE_KEY);
+
+const PEM_BODY = PEM.split("\n")
+  .filter((line) => line !== "" && !line.startsWith("-----"))
+  .join("");
+
+const PAIR_TOKEN = "made-up-pair-token";
+const T3_URL = "https://t3-smoke.example.com";
+
+const VITALS = {
+  load: 0.12,
+  memory: { used: 5_100_000_000, total: 16_000_000_000 },
+  disk: { used: 61, total: 100 },
+  cpu: 23.5,
+  network: { received: 48_000, sent: 3200 },
+};
+
+const REPORT = JSON.stringify({
+  name: "edge-7",
+  kind: "computer",
+  vitals: VITALS,
+  trusts: [],
+  t3: null,
+  platform: "linux",
+  links: [],
+  tailnet: {
+    self: {
+      ip: "100.64.0.21",
+      dns: "edge-7.tail1234.ts.net",
+      os: "linux",
+      online: true,
+      lastSeen: null,
+    },
+    peers: [],
+  },
+});
+
+const Snapshot = Schema.Struct({
+  key: Schema.NullOr(Schema.String),
+  enroll: Schema.Boolean,
+  machines: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      state: Schema.String,
+      spoke: Schema.NullOr(Schema.String),
+      chosen: Schema.NullOr(
+        Schema.Struct({
+          agents: Schema.Array(Schema.String),
+          apps: Schema.Array(Schema.String),
+          tools: Schema.Array(Schema.String),
+        })
+      ),
+      installed: Schema.NullOr(
+        Schema.Struct({
+          agents: Schema.Array(Schema.String),
+          tools: Schema.Array(Schema.String),
+        })
+      ),
+      runs: Schema.NullOr(Schema.Array(Run)),
+      vitals: Schema.NullOr(
+        Schema.Struct({
+          load: Schema.Number,
+          memory: Schema.Struct({ used: Schema.Number, total: Schema.Number }),
+          disk: Schema.Struct({ used: Schema.Number, total: Schema.Number }),
+          cpu: Schema.NullOr(Schema.Number),
+          network: Schema.NullOr(
+            Schema.Struct({ received: Schema.Number, sent: Schema.Number })
+          ),
+        })
+      ),
+    })
+  ),
+  history: Schema.Struct({
+    states: Schema.Record(Schema.String, Schema.String),
+  }),
+});
+
+const Month = Schema.Struct({
+  hourAt: Schema.String,
+  vitals: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      load: Schema.Struct({
+        average: Schema.Array(Schema.NullOr(Schema.Number)),
+      }),
+    })
+  ),
+});
+
+const check = (ok: boolean, step: string, detail = "") => {
+  if (!ok) {
+    throw new Error(`${step} ${detail}`);
+  }
+
+  console.log(`ok  ${step}`);
+};
+
+const post = async (
+  pathname: string,
+  body: Readonly<Record<string, string | readonly string[]>>,
+  cookie = ""
+) =>
+  await fetch(`${BASE}${pathname}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify(body),
+  });
+
+const loggedInCookie = async () => {
+  const login = await post("/api/login", { token: TOKEN });
+
+  return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+};
+
+const machinesWith = async (cookie: string) =>
+  readJson(
+    Snapshot,
+    await textOf(fetch(`${BASE}/api/machines`, { headers: { cookie } }))
+  );
+
+const open = async (token: string) => {
+  const socket = new WebSocket(`ws://127.0.0.1:${PORT}/api/spoke`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+  const { promise, resolve, reject } = Promise.withResolvers<WebSocket>();
+  socket.addEventListener("open", () => {
+    resolve(socket);
+  });
+  socket.addEventListener("error", () => {
+    reject(new Error("the socket did not open"));
+  });
+
+  return await promise;
+};
+
+const closeCodeOf = async (socket: WebSocket) => {
+  const { promise, resolve } = Promise.withResolvers<number>();
+  socket.addEventListener("close", (event) => {
+    resolve(event.code);
+  });
+
+  return await promise;
+};
+
+const untilSampled: (
+  cookie: string,
+  rounds: number
+) => Promise<string | undefined> = async (cookie, rounds) => {
+  const { history } = await machinesWith(cookie);
+  const states = history.states["edge-7"];
+
+  if (states !== undefined || rounds <= 1) {
+    return states;
+  }
+
+  await Bun.sleep(2000);
+
+  return await untilSampled(cookie, rounds - 1);
+};
+
+const drive = async () => {
+  const page = await textOf(fetch(`${BASE}/`));
+  check(page.includes("<html"), "GET / serves the built page");
+
+  const anonymous = await fetch(`${BASE}/api/machines`);
+  check(anonymous.status === 401, "GET /api/machines needs a login");
+
+  const cookie = await loggedInCookie();
+  check(cookie !== "", "POST /api/login sets a cookie");
+
+  const enroll = await post("/api/enroll", { name: "edge-7" }, cookie);
+  check(enroll.status === 201, "POST /api/enroll gives a one-time code");
+
+  const { code } = readJson(
+    Schema.Struct({ code: Schema.String }),
+    await enroll.text()
+  );
+
+  const take = await post("/api/enroll/take", { code });
+  check(take.status === 200, "POST /api/enroll/take gives a join token");
+
+  const { token } = readJson(
+    Schema.Struct({ token: Schema.String }),
+    await take.text()
+  );
+
+  const again = await post("/api/enroll/take", { code });
+  check(again.status === 403, "the code is spent after one use");
+
+  const guessed = await fetch(`${BASE}/api/spoke`, {
+    headers: { upgrade: "websocket", authorization: "Bearer made-up-guess" },
+  });
+
+  check(guessed.status === 401, "a socket with a wrong token is refused");
+
+  const first = await open(token);
+  first.send(REPORT);
+  await Bun.sleep(300);
+
+  const { machines } = await machinesWith(cookie);
+  const edge = machines.find((m) => m.name === "edge-7");
+
+  check(
+    JSON.stringify(edge?.vitals) === JSON.stringify(VITALS) &&
+      edge?.state === "online",
+    "GET /api/machines shows edge-7 with its vitals",
+    JSON.stringify(edge)
+  );
+
+  const replaced = closeCodeOf(first);
+  const second = await open(token);
+  check((await replaced) === 4000, "a newer socket of edge-7 closes the older");
+  second.send(REPORT);
+
+  const snapshot = await machinesWith(cookie);
+  check(
+    snapshot.key === HUB_KEY && snapshot.enroll,
+    "GET /api/machines serves the public half of HUB_KEY, and says this hub enrolls"
+  );
+
+  const untrusting = await post("/api/machines/edge-7/pair", {}, cookie);
+  check(
+    untrusting.status === 409,
+    "a machine that does not trust the hub's key gets 409"
+  );
+
+  const saving = await fetch(`${BASE}/api/cloudflare`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ token: "made-up-cloudflare-token" }),
+  });
+
+  const savingBody = await saving.text();
+  check(
+    saving.status === 503 && savingBody.includes("HUB_STORE_KEY"),
+    "saving a Cloudflare login without HUB_STORE_KEY answers 503 naming it",
+    `${saving.status} ${savingBody}`
+  );
+
+  const forgetting = await fetch(`${BASE}/api/cloudflare`, {
+    method: "DELETE",
+    headers: { cookie },
+  });
+
+  check(forgetting.status === 204, "forgetting the Cloudflare login gives 204");
+
+  const states = await untilSampled(cookie, 40);
+  check(states === "1", "the alarm samples edge-7 at the next minute", states);
+
+  const month = readJson(
+    Month,
+    await textOf(fetch(`${BASE}/api/month`, { headers: { cookie } }))
+  );
+
+  const anonymousMonth = await fetch(`${BASE}/api/month`);
+
+  check(
+    month.vitals["edge-7"]?.load.average.length === 1 &&
+      anonymousMonth.status === 401,
+    "GET /api/month holds edge-7's hour so far, and needs a login"
+  );
+  second.close();
+};
+
+const untilReported: (
+  cookie: string,
+  name: string,
+  rounds: number
+) => Promise<(typeof Snapshot.Type)["machines"][number] | undefined> = async (
+  cookie,
+  name,
+  rounds
+) => {
+  const { machines } = await machinesWith(cookie);
+  const found = machines.find((m) => m.name === name);
+
+  if (found?.vitals !== null && found !== undefined) {
+    return found;
+  }
+
+  if (rounds <= 1) {
+    return;
+  }
+
+  await Bun.sleep(250);
+
+  return await untilReported(cookie, name, rounds - 1);
+};
+
+const SMOKE_RUN = {
+  id: "20261202T100000000Z-5a0e01",
+  what: "apply",
+  startedAt: "2026-12-02T10:00:00.000Z",
+  endedAt: "2026-12-02T10:01:00Z",
+  status: "failed",
+  tail: ["checking herdr", "herdr: install failed"],
+} as const;
+
+const TICKED_RUNS = [1, 2, 3, 4].map(
+  (n) =>
+    ({
+      id: `20261202T09${n}000000Z-5a0e0${n}`,
+      what: "update",
+      startedAt: `2026-12-02T09:${n}0:00.000Z`,
+      endedAt: `2026-12-02T09:${n}1:00Z`,
+      status: "ok",
+      tail: Array.from(
+        { length: 20 },
+        (_, i) => `\u2714 step ${n}.${i} ${"x".repeat(180)}`
+      ),
+    }) satisfies typeof Run.Type
+);
+
+const fakeT3 = async (home: string) => {
+  const t3 = path.join(home, "t3");
+  await writeFile(t3, `#!/bin/sh\necho "Token: ${PAIR_TOKEN}"\n`);
+  await chmod(t3, 0o755);
+  await mkdir(path.join(home, ".config", "devbox"), { recursive: true });
+  await writeFile(
+    path.join(home, ".config", "devbox", "machine.json"),
+    JSON.stringify({
+      t3,
+      name: "smoke-spoke",
+      url: T3_URL,
+      port: 3773,
+      data: home,
+      baseDir: path.join(home, ".t3"),
+    })
+  );
+};
+
+const pastRun = async (runs: string, run: typeof Run.Type, code: number) => {
+  await writeFile(
+    path.join(runs, `${run.id}.json`),
+    JSON.stringify({ what: run.what, startedAt: run.startedAt })
+  );
+  await writeFile(path.join(runs, `${run.id}.log`), `${run.tail.join("\n")}\n`);
+  await writeFile(
+    path.join(runs, `${run.id}.exit`),
+    JSON.stringify({ code, endedAt: run.endedAt })
+  );
+};
+
+const pastRuns = async (home: string) => {
+  const runs = path.join(home, ".devbox-logs", "runs");
+  await mkdir(runs, { recursive: true });
+  await Promise.all([
+    pastRun(runs, SMOKE_RUN, 1),
+    ...TICKED_RUNS.map(async (run) => {
+      await pastRun(runs, run, 0);
+    }),
+  ]);
+};
+
+const somethingInstalled = async (home: string) => {
+  await mkdir(path.join(home, ".local", "bin"), { recursive: true });
+  await writeFile(path.join(home, ".local", "bin", "codex"), "");
+  await mkdir(
+    path.join(home, ".local", "share", "mise", "installs", "go", "1.27.4"),
+    { recursive: true }
+  );
+  await mkdir(path.join(home, ".config", "mise"), { recursive: true });
+  await writeFile(
+    path.join(home, ".config", "mise", "config.toml"),
+    '[tools]\ngo = "1.27.4"\n'
+  );
+};
+
+const checkFrame = (reported: Awaited<ReturnType<typeof untilReported>>) => {
+  check(
+    JSON.stringify(reported?.runs?.[0]) === JSON.stringify(SMOKE_RUN) &&
+      (reported?.runs ?? [])
+        .slice(1)
+        .every(({ id, tail }) =>
+          TICKED_RUNS.some(
+            (run) =>
+              run.id === id && run.tail.join("\n").endsWith(tail.join("\n"))
+          )
+        ),
+    "the spoke reports its runs, trimmed to what a socket keeps though their lines hold \u2714, and they pass through the Worker to GET /api/machines",
+    JSON.stringify(reported?.runs?.map(({ id, tail }) => [id, tail.length]))
+  );
+  check(
+    JSON.stringify(reported?.chosen) ===
+      JSON.stringify({
+        agents: ["claude", "codex"],
+        apps: [],
+        tools: ["go", "rust"],
+      }),
+    "the spoke reports what it has chosen, devbox's defaults when up saved nothing",
+    JSON.stringify(reported?.chosen)
+  );
+  check(
+    JSON.stringify(reported?.installed) ===
+      JSON.stringify({ agents: ["codex"], tools: ["go"] }),
+    "the spoke reports what is installed, from the files on its disk, and it passes through the Worker",
+    JSON.stringify(reported?.installed)
+  );
+};
+
+const driveSpoke = async (cookie: string, home: string) => {
+  const enroll = await fetch(`${BASE}/api/enroll`, {
+    method: "POST",
+    cache: "no-store",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ name: "smoke-spoke" }),
+  });
+
+  check(enroll.status === 201, "the page's enroll call gives a one-time code");
+
+  const { code } = readJson(
+    Schema.Struct({ code: Schema.String }),
+    await enroll.text()
+  );
+
+  const name = await Effect.runPromise(
+    joinHub(BASE, code, home).pipe(
+      Effect.provide(Layer.mergeAll(Http.layer, BunServices.layer))
+    )
+  );
+
+  const file = hubJoinFile(home);
+  const token = readFileSync(file, "utf-8");
+  check(
+    name === "smoke-spoke" && (statSync(file).mode & 0o777) === 0o600,
+    "devbox up --join's trade saves the join token, readable by its owner alone"
+  );
+
+  const onlyId = path.join(home, "bin");
+  await mkdir(onlyId);
+  await symlink(Bun.which("id") ?? "/usr/bin/id", path.join(onlyId, "id"));
+
+  const [listen, t3Port] = await Effect.runPromise(
+    Effect.all([freePort, freePort])
+  );
+
+  const spoke = Bun.spawn(
+    [
+      process.execPath,
+      CLI,
+      "spoke",
+      "--port",
+      String(listen),
+      `--trust=${HUB_KEY}`,
+      "--hub-url",
+      BASE,
+      "--t3",
+      NO_T3,
+      "--t3-port",
+      String(t3Port),
+    ],
+    {
+      env: { HOME: home, PATH: onlyId },
+      stdout: "pipe",
+      stderr: "pipe",
+    }
+  );
+
+  const reported = await untilReported(cookie, "smoke-spoke", 40);
+
+  const paired = await post("/api/machines/smoke-spoke/pair", {}, cookie);
+  const pairedBody = await paired.text();
+
+  const updated = await post("/api/machines/smoke-spoke/update", {}, cookie);
+  const updatedBody = await updated.text();
+
+  const published = await post("/api/machines/smoke-spoke/tunnel", {}, cookie);
+  const publishedBody = await published.text();
+
+  const apply = async (
+    body: Readonly<Record<string, string | readonly string[]>>
+  ) => {
+    const response = await post(
+      "/api/machines/smoke-spoke/apply",
+      body,
+      cookie
+    );
+
+    return { body: await response.text(), status: response.status };
+  };
+
+  const appliedLoose = await apply({ agents: "claude" });
+
+  const appliedUnknown = await apply({
+    agents: ["claude"],
+    apps: ["vim"],
+    tools: [],
+  });
+
+  const applied = await apply({ agents: ["claude"], apps: [], tools: [] });
+
+  spoke.kill();
+  const said = await new Response(spoke.stderr).text();
+
+  check(
+    reported !== undefined && reported.state === "online",
+    "a real devbox spoke dials the Worker, and GET /api/machines shows it with its vitals",
+    `${JSON.stringify(reported)}\n${said}`
+  );
+  console.log(`    ${JSON.stringify(reported)}`);
+  check(
+    said.includes(`spoke: reporting to ${BASE}`),
+    "the spoke says it reports"
+  );
+  check(!said.includes(token), "the spoke never says its join token");
+  check(
+    reported?.spoke === "trusted",
+    "the spoke that trusts the hub's key shows as trusted"
+  );
+  check(
+    paired.status === 200 &&
+      pairedBody.includes(`${T3_URL}/pair#token=${PAIR_TOKEN}`),
+    "the hub signs pair over the socket, and the spoke's pairing link comes back",
+    `${paired.status} ${said}`
+  );
+  check(
+    said.includes("spoke: the hub asked for a pairing link"),
+    "the spoke says it took the pair request"
+  );
+  check(
+    updated.status === 409 && updatedBody.includes("Run devbox up on"),
+    "an update the spoke refuses (no devbox up recorded here) gives 409 saying to run devbox up there once, and runs nothing",
+    `${updated.status} ${updatedBody}`
+  );
+  checkFrame(reported);
+  check(
+    appliedLoose.status === 400 && appliedUnknown.status === 400,
+    "an apply whose body is not three lists of known ids gives 400, before the spoke is asked",
+    `${appliedLoose.status} ${appliedLoose.body} ${appliedUnknown.status} ${appliedUnknown.body}`
+  );
+  check(
+    applied.status === 409 && applied.body.includes("Run devbox up on"),
+    "an apply the spoke refuses (no devbox up recorded here) gives 409 saying to run devbox up there once, and runs nothing",
+    `${applied.status} ${applied.body}`
+  );
+  check(
+    published.status === 409 && publishedBody.includes("no Cloudflare login"),
+    "publishing a trusted machine without a Cloudflare login gives 409",
+    `${published.status} ${publishedBody}`
+  );
+  check(!said.includes(PEM_BODY), "the spoke never says the hub's private key");
+};
+
+if (!existsSync(path.join(ROOT, "apps/hub/out/index.html"))) {
+  console.error("Build the page first: bun run build");
+  process.exit(1);
+}
+
+const state = await mkdtemp(path.join(tmpdir(), "devbox-worker-"));
+const home = await mkdtemp(path.join(tmpdir(), "devbox-spoke-"));
+const secrets = path.join(state, "secrets.env");
+
+await writeFile(secrets, `HUB_TOKEN="${TOKEN}"\nHUB_KEY="${PEM}"\n`, {
+  mode: 0o600,
+});
+
+await fakeT3(home);
+
+await pastRuns(home);
+
+await somethingInstalled(home);
+
+const wrangler = Bun.spawn(
+  [
+    process.execPath,
+    "x",
+    "wrangler",
+    "dev",
+    "--ip",
+    "127.0.0.1",
+    "--port",
+    String(PORT),
+    "--persist-to",
+    state,
+    "--env-file",
+    secrets,
+    "--show-interactive-dev-session=false",
+  ],
+  { cwd: ROOT, stdout: "pipe", stderr: "inherit" }
+);
+
+const started = Promise.withResolvers<boolean>();
+let said = "";
+
+void wrangler.stdout
+  .pipeTo(
+    new WritableStream({
+      write: (chunk) => {
+        said += new TextDecoder().decode(chunk);
+
+        if (said.includes("Ready on")) {
+          started.resolve(true);
+        }
+      },
+    })
+  )
+  .finally(() => {
+    started.resolve(false);
+  });
+
+try {
+  check(await started.promise, "wrangler dev starts the Worker");
+  await drive();
+  await driveSpoke(await loggedInCookie(), home);
+  check(
+    !said.includes(PEM_BODY),
+    "wrangler dev never says the hub's private key"
+  );
+  console.log("smoke passed");
+} finally {
+  wrangler.kill();
+  await wrangler.exited;
+  await rm(state, { recursive: true, force: true });
+  await rm(home, { recursive: true, force: true });
+}

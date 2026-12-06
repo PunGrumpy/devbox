@@ -9,7 +9,7 @@ devbox sets up a machine to run T3 Code and coding agents, and shows every machi
 ## Repo map
 
 ```
-apps/cli/                The `devbox` command, on Bun and Effect
+packages/cli/            The `devbox` command, on Bun and Effect
   src/cli.ts             Entry. Every command is registered here
   src/machine/           `up`, `serve`, `pair`, `link`: what sets up one machine
   src/hub/               `hub`: the API behind the page, the Cloudflare client, tunnels
@@ -20,6 +20,7 @@ apps/cli/                The `devbox` command, on Bun and Effect
   shell/                 zsh and Starship files that `up` links into a home directory
   instructions/          The AGENTS.md that `up` links as CLAUDE.md into every Claude home
   test/                  bun:test, one file per feature, with a fake machine in test/support
+apps/cli/src/cli.ts      Passes on to packages/cli, for machines set up before the CLI moved
 apps/hub/                The hub page, a Next.js app that exports static files
   app/ components/ lib/  The page, its parts, and the code with no React in it
   test/                  bun:test for lib/
@@ -37,7 +38,7 @@ bun run check        # lint and format, for the whole repo
 bun run fix          # format, and fix what a tool can
 bun run typecheck
 bun run test
-bun run build        # apps/cli/dist/devbox and apps/hub/out
+bun run build        # packages/cli/dist/devbox and apps/hub/out
 bun run dev:worker   # the hub as a Worker, in local workerd on port 8787
 bun run smoke:worker # drives that Worker end to end, after bun run build
 ```
@@ -48,15 +49,15 @@ bun run smoke:worker # drives that Worker end to end, after bun run build
 
 - **The repo is public.** No real hostname, tailnet name, IP address, environment id, URL or token goes into any file. Write `edge-7`, `tail1234.ts.net`, `example.com`. The page's lint forbids IP literals, so write `tailscale-ip-21` there.
 - **Never print or log a secret.** Tokens, keys and pairing links stay out of logs, snapshots, error messages and tests. Tests use made-up values.
-- **Do not run `devbox up` to try a change.** It installs software and writes systemd units on the machine it runs on. Tests drive it against the fake machine in `apps/cli/test/support`.
-- **No machine loses T3 Code by accident.** A machine that had T3 Code before it was one of the apps keeps it: `chosenApps` in `apps/cli/src/machine/apps.ts` holds that rule, and both `up` and the spoke's `chosen` use it. Only a `devbox up` whose `--apps` leaves out `t3` removes T3 Code, and that ends every agent session on the machine.
+- **Do not run `devbox up` to try a change.** It installs software and writes systemd units on the machine it runs on. Tests drive it against the fake machine in `packages/cli/test/support`.
+- **No machine loses T3 Code by accident.** A machine that had T3 Code before it was one of the apps keeps it: `chosenApps` in `packages/cli/src/machine/apps.ts` holds that rule, and both `up` and the spoke's `chosen` use it. Only a `devbox up` whose `--apps` leaves out `t3` removes T3 Code, and that ends every agent session on the machine.
 - **Leave T3's files to T3.** On a systemd user box without `--public-url`, T3 runs as its own `t3code.service`. T3 rewrites that unit on update and owns `<base dir>/service.env`, so devbox changes only its drop-in, `t3code.service.d/devbox.conf`. The fake `t3 service install` in `test/support/host.ts` models what the real one does; keep it in step.
 - **Do not deploy the Worker by hand.** Workers Builds deploys it from GitHub. Run `npx wrangler deploy --dry-run` to check a bundle.
 - **Never call a real service from a test.** Cloudflare, Tailscale and T3 Code are each replaced by a fake.
 - **One lint config covers both apps.** `oxlint.config.ts` at the root is Ultracite, which is strict. `bun run fix` formats and fixes what a tool can. The CLI is exempt from the rules that misread Effect code, and each exemption gives its reason in that file. Do not turn off another rule to let a finding through.
 - **The CLI follows Effect's style**: services, `Schema` at every boundary, the `Host` service for everything that touches the machine.
 - **Tests assert what a user or caller can observe**, not how the code gets there.
-- **A trusted hub can install devbox on another machine.** A hub a machine trusts can make that machine ssh to a host the hub names and run devbox's installer there, and nothing else. The patterns in `apps/cli/src/spoke/fields.ts` keep shell words and ssh options out, and the hub, the spoke and the page's `lib/recipe.ts` check the same ones. Loosen none without a test in `spoke-install.test.ts`, and keep the join code off every command line, run record and log.
+- **A trusted hub can install devbox on another machine.** A hub a machine trusts can make that machine ssh to a host the hub names and run devbox's installer there, and nothing else. The patterns in `packages/cli/src/spoke/fields.ts` keep shell words and ssh options out, and the hub, the spoke and the page's `lib/recipe.ts` check the same ones. Loosen none without a test in `spoke-install.test.ts`, and keep the join code off every command line, run record and log.
 
 ## Paths that machines depend on
 
@@ -65,9 +66,10 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | Path | Who holds it |
 | --- | --- |
 | `install.sh` | The install command in the README, and both scripts in `scripts/` |
-| `apps/cli/src/cli.ts` | The `devbox` wrapper in `~/.local/bin` and every systemd unit |
-| `apps/cli/shell/*` | Links from `~/.zshrc`, `~/.zprofile` and `~/.config/starship.toml` |
-| `apps/cli/instructions/AGENTS.md` | Links named `CLAUDE.md` in every Claude home |
+| `packages/cli/src/cli.ts` | The `devbox` wrapper in `~/.local/bin` and every systemd unit |
+| `apps/cli/src/cli.ts` | Wrappers and units written before the CLI moved to `packages/cli`. It only passes on. Only `install.sh` writes the new path into a wrapper, and `devbox up` keeps the path it was started by, so that a unit which runs T3 Code is not restarted for a rename |
+| `packages/cli/shell/*` | Links from `~/.zshrc`, `~/.zprofile` and `~/.config/starship.toml` |
+| `packages/cli/instructions/AGENTS.md` | Links named `CLAUDE.md` in every Claude home |
 | `apps/hub/out` | `devbox hub`, which serves the built page from there, and the Worker's static assets |
 | `wrangler.jsonc` | Workers Builds, which reads it from the repo root and deploys the Worker named in it |
 | `scripts/upstash-start.sh` | The Init Command pasted into the Upstash Console |

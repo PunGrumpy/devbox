@@ -51,6 +51,7 @@ const snapshot = (machines: readonly Machine[]) =>
     },
     key: null,
     latest: { t3: "0.9.4" },
+    looping: {},
     machines: [...machines],
     tailscale: true,
   }) satisfies Snapshot;
@@ -129,9 +130,11 @@ const fleet = [
     ],
     t3: { ...t3, version: "0.9.2" },
     vitals: {
+      cpu: null,
       disk: { total: 200 * GB, used: 172 * GB },
       load: 0.3,
       memory: { total: 16 * GB, used: 4 * GB },
+      network: null,
     },
   }),
   machine("edge-15", {

@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { Activity, FleetActivity, RunTail } from "@/components/activity";
+import { Activity, FleetActivity } from "@/components/activity";
 import { openTails, runKey } from "@/lib/activity";
 import type { ActivityFilter } from "@/lib/activity";
 import type { Machine, Run } from "@/lib/machines";
@@ -53,7 +52,11 @@ const page = (machines: readonly Machine[], filter = EVERY, now = NOW) =>
 const rowOf = (html: string, text: string) =>
   html.split("<li").find((row) => row.includes(text)) ?? "";
 
-const OPEN = /<details[^>]* open=""/u;
+const OPEN = /<button[^>]*aria-expanded="true"/u;
+
+const UNFOLDED = /<details[^>]* open=""/u;
+
+const LOG = 'role="log"';
 
 const failing = run("r2", {
   endedAt: local(2026, 11, 2, 0, 3, 48),
@@ -116,7 +119,7 @@ describe("the Activity page", () => {
     expect(html.slice(line)).toContain(
       "The hub has heard from no devbox spoke on mac-3, so it has none of its runs."
     );
-    expect(html.slice(html.lastIndexOf("<details"))).not.toMatch(OPEN);
+    expect(html.slice(line)).not.toMatch(UNFOLDED);
   });
 
   test("groups runs by the day they started in local time, newest first, across midnight", () => {
@@ -156,7 +159,7 @@ describe("the Activity page", () => {
     );
     expect(applying).not.toContain("ago");
     expect(applying).toContain("Running</span>");
-    expect(applying).not.toContain("<pre");
+    expect(applying).not.toContain(LOG);
   });
 
   test("a run stamped after now, by a clock that runs ahead, sits under Today and claims no length", () => {
@@ -193,10 +196,9 @@ describe("the Activity page", () => {
 
     expect(row).toContain("Failed</span>");
     expect(row).toContain("took 1m 48s");
-    expect(row.indexOf("error: no space left on device")).toBeLessThan(
-      row.indexOf("<details")
-    );
-    expect(row).not.toMatch(OPEN);
+    expect(row).toContain("error: no space left on device");
+    expect(row).toContain('aria-expanded="false"');
+    expect(row).not.toContain(LOG);
   });
 
   test("with no runs anywhere, says how runs get here", () => {
@@ -279,29 +281,27 @@ describe("the Activity page", () => {
     );
   });
 
-  test("opening a run's log keeps it open on both pages through the next poll, and closing it keeps it closed", () => {
+  test("a run's log opened on one page is open on both, and closed on one is closed on both", () => {
     const going = fleet[0]?.runs?.[0] ?? run("r3");
-
-    const details: ReactElement<{
-      onToggle: (event: { currentTarget: { open: boolean } }) => void;
-    }> = RunTail({ machine: "edge-7", open: false, run: going });
+    const key = runKey("edge-7", going);
 
     const shown = () => [
-      rowOf(page(fleet), "installing uv"),
+      rowOf(page(fleet), "running for 2m"),
       renderToStaticMarkup(<Activity name="edge-7" now={NOW} runs={[going]} />),
     ];
 
     expect(shown().map((html) => OPEN.test(html))).toEqual([false, false]);
-    expect(shown().every((html) => !html.includes("<pre"))).toBe(true);
+    expect(shown().every((html) => !html.includes(LOG))).toBe(true);
 
-    details.props.onToggle({ currentTarget: { open: true } });
+    openTails.showOnly([key], [key]);
 
     expect(shown().map((html) => OPEN.test(html))).toEqual([true, true]);
+    expect(shown().every((html) => html.includes(LOG))).toBe(true);
     expect(shown().every((html) => html.includes("==&gt; installing uv"))).toBe(
       true
     );
 
-    details.props.onToggle({ currentTarget: { open: false } });
+    openTails.showOnly([key], []);
 
     expect(shown().map((html) => OPEN.test(html))).toEqual([false, false]);
   });
@@ -311,17 +311,19 @@ describe("the Activity page", () => {
     const finished = run("r4");
     const html = page([machine("edge-7", { runs: [running, finished] })]);
 
-    const runningRow = rowOf(html, "Updated T3 Code");
+    const runningRow = rowOf(html, "Running</span>");
+    const finishedRow = rowOf(html, "Done</span>");
 
-    expect(runningRow).toContain(">Log</summary>");
-    expect(runningRow).not.toContain("<pre");
-    expect(rowOf(html, "Done")).not.toContain("<details");
+    expect(runningRow).toContain('aria-expanded="false"');
+    expect(runningRow).not.toContain(LOG);
+    expect(finishedRow).toContain("Updated T3 Code");
+    expect(finishedRow).not.toContain("<button");
   });
 
   test("an open log tail stays open when the next poll brings new runs and new lines", () => {
     openTails.setOpen(runKey("edge-7", run("r3")), true);
 
-    const before = rowOf(page(fleet), "installing uv");
+    const before = rowOf(page(fleet), "running for 2m");
 
     const after = page(
       [
@@ -344,7 +346,7 @@ describe("the Activity page", () => {
     expect(before).toMatch(OPEN);
     expect(rowOf(after, "installing rust")).toMatch(OPEN);
     const closed = rowOf(after, "Updated T3 Code");
-    expect(closed).not.toMatch(OPEN);
-    expect(closed).not.toContain("<pre");
+    expect(closed).toContain('aria-expanded="false"');
+    expect(closed).not.toContain(LOG);
   });
 });

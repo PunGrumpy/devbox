@@ -24,14 +24,19 @@ const yOf = (value: number, max: number) => TOP + (1 - value / max) * HEIGHT;
 const ticksOf = (max: number) =>
   Number.isInteger(max / 2) ? [0, max / 2, max] : [0, max];
 
-const Times = ({ gutter }: { gutter: string }) =>
-  TIMES.map((time, index) => (
+interface TimesProps {
+  gutter: string;
+  times?: readonly string[];
+}
+
+const Times = ({ gutter, times = TIMES }: TimesProps) =>
+  times.map((time, index) => (
     <span
       aria-hidden="true"
       className="absolute bottom-0"
       key={time}
       style={{
-        left: `calc(${gutter} + ${index} * (100% - ${gutter} - 1.5rem) / 4)`,
+        left: `calc(${gutter} + ${index} * (100% - ${gutter} - 1.5rem) / ${times.length - 1})`,
       }}
     >
       {time}
@@ -48,6 +53,7 @@ interface FrameProps {
   max: number;
   readouts: readonly Readout[];
   rest?: number | null;
+  times?: readonly string[];
 }
 
 interface GuideProps {
@@ -89,6 +95,7 @@ const Frame = ({
   max,
   readouts,
   rest = null,
+  times,
 }: FrameProps) => (
   <figure className={BOX}>
     {ticksOf(max).map((tick) => (
@@ -140,7 +147,7 @@ const Frame = ({
         );
       }}
     </ChartPeek>
-    <Times gutter={GUTTER} />
+    <Times gutter={GUTTER} times={times} />
   </figure>
 );
 
@@ -244,12 +251,14 @@ interface UsageChartProps {
   level: Level;
   mark: (shown: number | null) => ReactNode;
   max: number;
-  /** The bucket that holds the day's peak, which the guide marks while nothing is hovered. */
+  /** The bucket that holds the span's peak, which the guide marks while nothing is hovered. */
   peak: number | null;
   readouts: readonly Readout[];
+  /** What the axis says under the chart, evenly apart, oldest first: the day's hours unless given. */
+  times?: readonly string[];
 }
 
-/** A reading over the day: each half hour's mean as the line, with a band up to its peak. */
+/** A reading over a span: each bucket's mean as the line, with a band up to its peak. */
 export const UsageChart = ({
   buckets,
   label,
@@ -258,6 +267,7 @@ export const UsageChart = ({
   max,
   peak,
   readouts,
+  times,
 }: UsageChartProps) => {
   const scale = scaleOf(max);
   const average = buckets.map((bucket) => bucket?.average ?? null);
@@ -271,6 +281,7 @@ export const UsageChart = ({
       max={max}
       readouts={readouts}
       rest={peak}
+      times={times}
     >
       <g className={TONE[level]}>
         <path

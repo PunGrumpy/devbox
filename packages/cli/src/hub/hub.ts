@@ -1,0 +1,649 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  Config,
+  DateTime,
+  Effect,
+  Exit,
+  Option,
+  Result,
+  Schedule,
+  Schema,
+  Semaphore,
+} from "effect";
+import { Command, Flag } from "effect/cli";
+
+import { BindHost, Port } from "../machine/config.ts";
+import { Http } from "../machine/http.ts";
+import { Locations } from "../migrate/locations.ts";
+import { Output } from "../output.ts";
+import {
+  admit,
+  fieldsFor,
+  MAX_APPLY_BYTES,
+  machineAction,
+  TUNNELS,
+  WITH_BODY,
+} from "./act.ts";
+import { answer } from "./ask.ts";
+import type { Ask } from "./ask.ts";
+import {
+  CLOUDFLARE_PATH,
+  cloudflareAsk,
+  MAX_CLOUDFLARE_BYTES,
+} from "./cloudflare-ask.ts";
+import { loadCloudflare } from "./cloudflare-auth.ts";
+import type { CloudflareLogin } from "./cloudflare-auth.ts";
+import { cloudflareCommand } from "./cloudflare-command.ts";
+import { gateOf, githubSignInOf, SIGN_IN_PATH } from "./github.ts";
+import type { GitHubSignIn } from "./github.ts";
+import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
+import type { History } from "./history.ts";
+import { header, listen, readBody, sendResponse } from "./listen.ts";
+import {
+  crossSite,
+  LOGGED_OUT,
+  loggedIn,
+  loginRoute,
+  logout,
+  MAX_LOGIN_BYTES,
+  refuse,
+} from "./login.ts";
+import type { HubRequest, Reply } from "./login.ts";
+import { origin, snapshotFlags, takeSnapshot } from "./machines.ts";
+import { emptyMonth, MONTH_PATH, monthReply, nextMonth } from "./month.ts";
+import type { Month } from "./month.ts";
+import { hookOf, notify } from "./notify.ts";
+import type { Hook } from "./notify.ts";
+import { nextPrograms } from "./programs.ts";
+import type { Programs } from "./programs.ts";
+import { monthIn, restore, serialize } from "./saved.ts";
+import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
+import type { Machine, Snapshot } from "./snapshot.ts";
+import { HubStore } from "./store.ts";
+import { loadTunnels, tunnelOf } from "./tunnel.ts";
+import { loopingOf, nextUnits } from "./units.ts";
+import type { Units } from "./units.ts";
+import { nextUsage } from "./usage.ts";
+import type { Usage } from "./usage.ts";
+import { nextWatch } from "./watch.ts";
+import type { Notice, Watch } from "./watch.ts";
+
+/** A machine as the hub shows it, with the address of its tunnel once it answers. */
+export type HubMachine = Machine & {
+  readonly tunnel: { readonly url: string } | null;
+};
+
+/** What a check finds, which the hub keeps until the next one. */
+export type Sample = Snapshot & {
+  readonly history: History;
+  /** The newest T3 Code on the nightly channel, or null while the registry has not answered. */
+  readonly latest: { readonly t3: string | null };
+  /** The hub's public key in base64url, which a spoke is told to trust. */
+  readonly key: string;
+  /** The units said to be restarting over and over, by machine, for the machines that have one. */
+  readonly looping: Readonly<Record<string, readonly string[]>>;
+};
+
+/**
+ * The last check, with what the hub has made and how it signs in to Cloudflare as they are now.
+ * Those are read from their files for each request, so a request sees a change the moment it is
+ * saved, whoever saved it.
+ */
+export type HubSnapshot = Omit<Sample, "machines"> & {
+  readonly machines: readonly HubMachine[];
+  /** The zone the hub publishes machines in and how it signs in, or null with no login saved. */
+  readonly cloudflare: {
+    readonly zone: string;
+    readonly kind: CloudflareLogin["kind"];
+  } | null;
+};
+
+export interface Asset {
+  readonly body: Uint8Array;
+  readonly path: string;
+}
+
+interface ContentTypes {
+  readonly [extension: string]: string;
+}
+
+const CONTENT_TYPES: ContentTypes = {
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".txt": "text/plain; charset=utf-8",
+  ".woff2": "font/woff2",
+};
+
+const assetUnder = (root: string, pathname: string) => {
+  const wanted = decodeURIComponent(pathname);
+  const file = wanted.endsWith("/") ? `${wanted}index.html` : wanted;
+  const target = path.resolve(root, `.${file}`);
+
+  return target.startsWith(`${root}${path.sep}`)
+    ? ({ body: readFileSync(target), path: target } satisfies Asset)
+    : undefined;
+};
+
+const readAsset = Option.liftThrowable(assetUnder);
+
+/** Reads a request path from the built page in `dir`, and nothing from outside it. */
+export const assetsIn = (dir: string) => (pathname: string) =>
+  Option.getOrUndefined(readAsset(path.resolve(dir), pathname));
+
+const NEXT_CONTENT_HASHED = "/_next/static/";
+
+export type { HubRequest, Reply } from "./login.ts";
+
+const NO_STORE = { "cache-control": "no-store" };
+const TEXT = { "content-type": "text/plain; charset=utf-8" };
+
+const NOT_BUILT =
+  "The hub page is not built. In the devbox checkout run `bun install` and `bun run build` in apps/hub/, or pass --ui.\n";
+
+const LOGIN_PATH = "/api/login";
+
+const MAX_BODY_BYTES_READ: ReadonlyMap<string, number> = new Map([
+  [`POST ${LOGIN_PATH}`, MAX_LOGIN_BYTES],
+  [`POST ${SIGN_IN_PATH}`, MAX_LOGIN_BYTES],
+  [`PUT ${CLOUDFLARE_PATH}`, MAX_CLOUDFLARE_BYTES],
+]);
+
+const isApi = (pathname: string) =>
+  pathname === "/api" || pathname.startsWith("/api/");
+
+const onlyPost = refuse(405, "Use POST.", { allow: "POST" });
+const onlyGet = refuse(405, "Use GET.", { allow: "GET" });
+
+const page = (
+  method: string,
+  pathname: string,
+  asset: (pathname: string) => Asset | undefined
+) => {
+  if (method !== "GET") {
+    return {
+      status: 405,
+      headers: { ...TEXT, allow: "GET" },
+      body: "method not allowed\n",
+    } satisfies Reply;
+  }
+
+  const found = asset(pathname);
+
+  if (found === undefined) {
+    return {
+      status: 404,
+      headers: TEXT,
+      body: pathname === "/" ? NOT_BUILT : "not found\n",
+    } satisfies Reply;
+  }
+
+  return {
+    status: 200,
+    headers: {
+      "cache-control": pathname.startsWith(NEXT_CONTENT_HASHED)
+        ? "public, max-age=31536000, immutable"
+        : "no-store",
+      "content-type":
+        CONTENT_TYPES[path.extname(found.path)] ?? "application/octet-stream",
+    },
+    body: found.body,
+  } satisfies Reply;
+};
+
+/** What the hub knows when it answers a request. */
+export interface HubState {
+  readonly snapshot: HubSnapshot;
+  readonly token: string;
+  /** Milliseconds since the epoch. */
+  readonly now: number;
+  /** Each machine's usage hour by hour, which the page asks for apart from the snapshot. */
+  readonly month: Month;
+}
+
+const overTailscale = (
+  admitted: Omit<Extract<Ask, { readonly machine: Machine }>, "fields">
+) => {
+  const { machine } = admitted;
+
+  if (
+    TUNNELS.has(admitted.ask) &&
+    (machine.tailscale === null || machine.tailscale.ip === "")
+  ) {
+    return refuse(
+      409,
+      `${machine.name} has no Tailscale address for a tunnel to reach.`
+    );
+  }
+
+  return admitted;
+};
+
+const replyOrAsk = (
+  request: HubRequest,
+  hub: HubState,
+  asset: (pathname: string) => Asset | undefined
+) => {
+  const { method } = request;
+  const { pathname } = new URL(request.url, "http://hub");
+
+  if (crossSite(request)) {
+    return refuse(403, "This request came from a page on another site.");
+  }
+
+  if (!isApi(pathname)) {
+    return page(method, pathname, asset);
+  }
+
+  if (pathname === LOGIN_PATH) {
+    return loginRoute(request, hub.token, hub.now);
+  }
+
+  const wanted = machineAction(pathname, method);
+
+  if (wanted?.action !== undefined) {
+    const admitted = admit(
+      request,
+      { name: wanted.name, action: wanted.action },
+      hub.snapshot,
+      hub.token,
+      hub.now
+    );
+
+    if ("status" in admitted) {
+      return admitted;
+    }
+
+    const reached = overTailscale(admitted);
+
+    if ("status" in reached) {
+      return reached;
+    }
+
+    return Result.match(fieldsFor(wanted.action, request), {
+      onFailure: (refused) => refused,
+      onSuccess: (fields) => ({ ...reached, fields }) satisfies Ask,
+    });
+  }
+
+  if (!loggedIn(request, hub.token, hub.now)) {
+    return LOGGED_OUT;
+  }
+
+  if (wanted !== undefined) {
+    return refuse(405, `Use ${wanted.allow}.`, { allow: wanted.allow });
+  }
+
+  if (pathname === "/api/logout") {
+    return method === "POST" ? logout(request) : onlyPost;
+  }
+
+  if (pathname === CLOUDFLARE_PATH) {
+    return cloudflareAsk(request);
+  }
+
+  if (pathname === MONTH_PATH) {
+    return method === "GET" ? monthReply(hub.month) : onlyGet;
+  }
+
+  if (pathname !== "/api/machines") {
+    return refuse(404, "Nothing is here.");
+  }
+
+  if (method !== "GET") {
+    return onlyGet;
+  }
+
+  return {
+    status: 200,
+    headers: { ...NO_STORE, "content-type": "application/json; charset=utf-8" },
+    body: `${JSON.stringify(hub.snapshot, null, 2)}\n`,
+  } satisfies Reply;
+};
+
+/**
+ * The reply to a request, or what to ask a machine's spoke when only it can answer. Every path
+ * under /api/ but the login needs a login, and nothing that changes something is taken from a page
+ * on another site.
+ */
+export const route = (
+  request: HubRequest,
+  hub: HubState,
+  asset: (pathname: string) => Asset | undefined
+) => {
+  const answered: Reply | Ask = replyOrAsk(request, hub, asset);
+
+  return answered;
+};
+
+const BUILT_PAGE = fileURLToPath(
+  new URL("../../../../apps/hub/out", import.meta.url)
+);
+
+const current = (sample: Sample) =>
+  Effect.gen(function* () {
+    const tunnels = yield* loadTunnels;
+    const saved = yield* loadCloudflare;
+
+    return {
+      ...sample,
+      machines: sample.machines.map((m) => ({
+        ...m,
+        tunnel: tunnelOf(tunnels, m.name),
+      })),
+      cloudflare: Option.match(saved, {
+        onNone: () => null,
+        onSome: ({ zone, login: { kind } }) => ({ zone, kind }),
+      }),
+    } satisfies HubSnapshot;
+  });
+
+const REGISTRY = "https://registry.npmjs.org/t3/nightly";
+
+const Manifest = Schema.fromJsonString(
+  Schema.Struct({ version: Schema.String })
+);
+
+const ASK_LATEST_EVERY = (60 * 60) / SAMPLE_SECONDS;
+
+const latestT3 = Effect.gen(function* () {
+  const http = yield* Http;
+
+  return Option.flatMap(yield* http.fetchText(REGISTRY, 10_000), ({ body }) =>
+    Option.map(
+      Schema.decodeUnknownOption(Manifest)(body),
+      ({ version }) => version
+    )
+  );
+});
+
+const setting = (name: string) =>
+  Effect.map(Config.option(Config.String(name)), Option.getOrUndefined);
+
+const webhook = Effect.gen(function* () {
+  const out = yield* Output;
+
+  const hooked = hookOf(
+    yield* setting("DEVBOX_HUB_NOTIFY"),
+    yield* setting("DEVBOX_HUB_NOTIFY_SECRET"),
+    yield* setting("DEVBOX_HUB_NOTIFY_REX")
+  );
+
+  if (Result.isSuccess(hooked)) {
+    return hooked.success;
+  }
+
+  yield* out.warn(hooked.failure);
+
+  return Option.none<Hook>();
+}).pipe(Effect.orDie);
+
+const githubSignIn = Effect.gen(function* () {
+  const out = yield* Output;
+
+  const signIn = githubSignInOf({
+    HUB_GITHUB_USERS: yield* setting("HUB_GITHUB_USERS"),
+    GITHUB_CLIENT_ID: yield* setting("GITHUB_CLIENT_ID"),
+    GITHUB_CLIENT_SECRET: yield* setting("GITHUB_CLIENT_SECRET"),
+    HUB_URL: yield* setting("HUB_URL"),
+  });
+
+  if (Result.isSuccess(signIn)) {
+    return signIn.success;
+  }
+
+  yield* out.warn(signIn.failure);
+
+  return Option.none<GitHubSignIn>();
+}).pipe(Effect.orDie);
+
+export const hub = Command.make(
+  "hub",
+  {
+    host: Flag.String("host").pipe(
+      Flag.withDescription(
+        "address to listen on, for example a Tailscale IP; everything under /api/ needs a login (default 127.0.0.1)"
+      ),
+      Flag.withSchema(BindHost),
+      Flag.withDefault("127.0.0.1")
+    ),
+    port: Flag.Int("port").pipe(
+      Flag.withDescription("port to listen on (default 3780)"),
+      Flag.withSchema(Port),
+      Flag.withDefault(3780)
+    ),
+    ui: Flag.String("ui").pipe(
+      Flag.withDescription(
+        "directory of the built page (default apps/hub/out in this checkout)"
+      ),
+      Flag.withDefault(BUILT_PAGE)
+    ),
+    ...snapshotFlags,
+  },
+  ({ host, port, ui, t3, t3Port, spokePort }) =>
+    Effect.gen(function* () {
+      const out = yield* Output;
+      const store = yield* HubStore;
+      const secrets = yield* hubSecrets((yield* Locations).home);
+      const context = yield* Effect.context<Http | HubStore>();
+      const tunnels = yield* Semaphore.make(1);
+      const hook = yield* webhook;
+      const gate = gateOf(yield* githubSignIn, secrets.token);
+
+      const savedText = yield* store.get("hub");
+
+      const resumed = Option.flatMap(savedText, (text) =>
+        restore(text, Date.now(), HISTORY_LIMIT)
+      );
+
+      let month: Month | undefined = Option.getOrUndefined(
+        Option.flatMap(savedText, monthIn)
+      );
+
+      let history: History | undefined =
+        Option.getOrUndefined(resumed)?.history;
+
+      let watch: Watch | undefined = Option.getOrUndefined(resumed)?.watch;
+
+      let programs: Programs | undefined =
+        Option.getOrUndefined(resumed)?.programs;
+
+      let usage: Usage | undefined = Option.getOrUndefined(resumed)?.usage;
+
+      let units: Units | undefined = Option.getOrUndefined(resumed)?.units;
+
+      let newest: string | null = null;
+      let sendFailed = false;
+
+      const send = (to: Hook, notices: readonly Notice[]) =>
+        Effect.gen(function* () {
+          const failed = !(yield* notify(to, notices));
+
+          if (failed && !sendFailed) {
+            yield* out.warn("a notification could not be sent");
+          }
+
+          sendFailed = failed;
+        });
+
+      const sample = (count: number) =>
+        Effect.gen(function* () {
+          const snapshot = yield* takeSnapshot({
+            t3,
+            t3Port,
+            spokePort,
+            hubKey: secrets.fingerprint,
+          });
+
+          if (count % ASK_LATEST_EVERY === 0) {
+            newest = Option.getOrElse(yield* latestT3, () => newest);
+          }
+
+          const watched = nextWatch(watch, snapshot);
+          const told = nextPrograms(programs, snapshot);
+          const strained = nextUsage(usage, snapshot);
+          const restarted = nextUnits(units, snapshot);
+
+          const notices = [
+            ...watched.notices,
+            ...told.notices,
+            ...strained.notices,
+            ...restarted.notices,
+          ];
+
+          const sampled = nextHistory(history, snapshot);
+
+          const saved = {
+            history: sampled,
+            watch: watched.watch,
+            programs: told.programs,
+            usage: strained.usage,
+            units: restarted.units,
+            month: nextMonth(month, sampled, Date.parse(snapshot.generatedAt)),
+          };
+
+          ({ history, watch, programs, usage, units, month } = saved);
+          yield* store
+            .put(
+              "hub",
+              serialize(saved, DateTime.formatIso(yield* DateTime.now))
+            )
+            .pipe(Effect.ignore);
+
+          if (Option.isSome(hook) && notices.length > 0) {
+            yield* Effect.forkScoped(send(hook.value, notices));
+          }
+
+          return {
+            ...snapshot,
+            history: saved.history,
+            latest: { t3: newest },
+            key: secrets.key,
+            looping: loopingOf(saved.units),
+          } satisfies Sample;
+        });
+
+      let latest = yield* sample(0);
+      const asset = assetsIn(ui);
+      yield* listen(host, port, (req, res) => {
+        const respond = (reply: Reply) => {
+          res.writeHead(reply.status, reply.headers);
+          res.end(reply.body);
+        };
+
+        const url = req.url ?? "/";
+        const method = req.method ?? "GET";
+        const { pathname } = new URL(url, "http://hub");
+
+        const asked = machineAction(pathname, method)?.action;
+
+        const limit =
+          MAX_BODY_BYTES_READ.get(`${method} ${pathname}`) ??
+          (asked !== undefined && WITH_BODY.has(asked)
+            ? MAX_APPLY_BYTES
+            : undefined);
+
+        if (method !== "GET" && limit === undefined) {
+          res.setHeader("connection", "close");
+        }
+
+        const body =
+          limit === undefined ? Promise.resolve("") : readBody(req, limit);
+
+        const state = current(latest);
+
+        const replied = Effect.gen(function* () {
+          const [text, snapshot] = yield* Effect.all(
+            [Effect.promise(async () => await body), state],
+            { concurrency: "unbounded" }
+          );
+
+          const gated = yield* Effect.promise(
+            async () =>
+              await gate({
+                method,
+                url,
+                headers: {
+                  authorization: header(req, "authorization"),
+                  cookie: header(req, "cookie"),
+                  origin: header(req, "origin"),
+                  host: header(req, "host"),
+                  "x-forwarded-host": header(req, "x-forwarded-host"),
+                  "content-type": header(req, "content-type"),
+                },
+                body: text,
+              })
+          );
+
+          if (gated instanceof Response) {
+            return gated;
+          }
+
+          const now = Date.now();
+
+          const routed = route(
+            gated,
+            {
+              now,
+              snapshot,
+              token: secrets.token,
+              month: month ?? emptyMonth(now),
+            },
+            asset
+          );
+
+          if ("status" in routed) {
+            return routed;
+          }
+
+          return yield* answer(routed, {
+            secrets,
+            spokePort,
+            t3Port,
+            tunnels,
+            names: snapshot.machines.map((m) => m.name),
+          });
+        });
+
+        Effect.runCallbackWith(context)(replied, {
+          onExit: (exit) => {
+            if (Exit.isFailure(exit)) {
+              respond({ status: 500, headers: TEXT, body: "the hub failed\n" });
+            } else if (exit.value instanceof Response) {
+              void sendResponse(res, exit.value);
+            } else {
+              respond(exit.value);
+            }
+          },
+        });
+      });
+      yield* out.log(
+        `hub: ${origin(host, port)}/ and /api/machines, checking every ${SAMPLE_SECONDS}s`
+      );
+      let count = 0;
+
+      return yield* Effect.suspend(() => {
+        count += 1;
+
+        return sample(count);
+      }).pipe(
+        Effect.map((next) => {
+          latest = next;
+        }),
+        Effect.repeat(Schedule.fixed(`${SAMPLE_SECONDS} seconds`)),
+        Effect.delay(`${SAMPLE_SECONDS} seconds`)
+      );
+    }).pipe(Effect.scoped)
+).pipe(
+  Command.withDescription(
+    "Serve the hub page and your machines as JSON at /api/machines, refreshed every minute"
+  ),
+  Command.withSubcommands([keyCommand, tokenCommand, cloudflareCommand])
+);

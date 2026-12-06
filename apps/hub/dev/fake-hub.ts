@@ -43,7 +43,35 @@ const RUN_LINES = [
   "Done",
 ];
 
+const TOOLS = ["node", "python", "uv", "go", "rust", "deno", "pnpm", "zig"];
+
+const LONG_LINES = [
+  "Reading what the hub asked for",
+  ...TOOLS.flatMap((tool) => [
+    `==> ${tool}: checking the version in mise`,
+    `mise ${tool}@latest  download`,
+    `mise ${tool}@latest  extract`,
+    `mise ${tool}@latest  install`,
+    `warning: ${tool} was already on PATH, keeping devbox's copy first`,
+    `${tool} is installed`,
+  ]),
+  "Linking the shell files",
+  "Done",
+];
+
 const runs = new Map<string, FakeRun[]>([
+  [
+    "edge-7",
+    [
+      {
+        endedAt: iso(started - 3 * 60 * MINUTE + 51 * SECOND),
+        id: "20261205T050000000Z-bbb",
+        lines: LONG_LINES,
+        startedAt: started - 3 * 60 * MINUTE,
+        what: "apply",
+      },
+    ],
+  ],
   [
     "build-2",
     [
@@ -75,10 +103,18 @@ const t3 = (label: string, version: string, latencyMs: number | null) => ({
   version,
 });
 
-const vitals = (load: number, memory: number, disk: number) => ({
+const vitals = (
+  load: number,
+  memory: number,
+  disk: number,
+  cpu: number | null = null,
+  network: { received: number; sent: number } | null = null
+) => ({
   disk: { total: 500e9, used: disk * 1e9 },
   memory: { total: 32e9, used: memory * 1e9 },
+  cpu,
   load,
+  network,
 });
 
 const machines = new Map<string, Machine>([
@@ -121,7 +157,7 @@ const machines = new Map<string, Machine>([
       t3: t3("edge-7", "0.0.30", 42),
       tailscale: tailscale("tailscale-ip-1"),
       tunnel: null,
-      vitals: vitals(0.3, 18, 210),
+      vitals: vitals(0.3, 18, 210, 21.4),
     },
   ],
   [
@@ -140,7 +176,10 @@ const machines = new Map<string, Machine>([
       t3: t3("build-2", "0.0.28", 118),
       tailscale: tailscale("tailscale-ip-2"),
       tunnel: null,
-      vitals: vitals(0.7, 27, 430),
+      vitals: vitals(0.7, 27, 430, 63.2, {
+        received: 2_400_000,
+        sent: 180_000,
+      }),
     },
   ],
   [
@@ -238,6 +277,20 @@ const HISTORIES = new Map(
           13,
           (day, n) => 55 + wave(day, 0.7) * 20 + n * 18
         ),
+        cpu: seriesOf(
+          "build-2",
+          15,
+          (day, n) => 48 + wave(day, 0.7) * 22 + n * 24
+        ),
+        network: seriesOf(
+          "build-2",
+          16,
+          (day, n) =>
+            600 +
+            wave(day, 0.62) * 450 +
+            n * 300 +
+            (Math.abs(day - 0.4) < 0.01 ? 3800 : 0)
+        ),
         memory: seriesOf(
           "build-2",
           14,
@@ -261,6 +314,11 @@ const HISTORIES = new Map(
             wave(day, 0.55) * 8 +
             n * 12 +
             (Math.abs(day - 0.81) < 0.012 ? 52 : 0)
+        ),
+        cpu: seriesOf(
+          "edge-7",
+          25,
+          (day, n) => 18 + wave(day, 0.55) * 9 + n * 14
         ),
         memory: seriesOf(
           "edge-7",
@@ -295,6 +353,101 @@ const HISTORIES = new Map(
     },
   })
 );
+
+const HOUR = 60 * MINUTE;
+const DAY_HOURS = 24;
+const WEEK_DAYS = 7;
+
+const KEPT_HOURS = new Map([
+  ["build-2", 720],
+  ["edge-7", 720],
+  ["lab-3", 60],
+  ["win-1", 240],
+]);
+
+const knownOf = (values: readonly (number | null)[]) =>
+  values.filter((value) => value !== null);
+
+const hoursOf = (
+  day: readonly (number | null)[],
+  hours: number,
+  seed: number
+) => {
+  const noise = seeded(seed);
+  const all = knownOf(day);
+
+  const mean =
+    all.reduce((sum, value) => sum + value, 0) / Math.max(1, all.length);
+
+  const average: (number | null)[] = [];
+  const peak: (number | null)[] = [];
+
+  for (let ago = hours - 1; ago >= 0; ago -= 1) {
+    const slot = ago % DAY_HOURS;
+    const end = HISTORY - slot * 60;
+    const minutes = knownOf(day.slice(Math.max(0, end - 60), end));
+    const back = Math.floor(ago / DAY_HOURS);
+
+    const swing =
+      back === 0
+        ? 1
+        : 1 +
+          0.18 * Math.sin((back / WEEK_DAYS) * 2 * Math.PI) +
+          (noise() - 0.5) * 0.2;
+
+    if (minutes.length === 0 && back === 0) {
+      average.push(null);
+      peak.push(null);
+    } else {
+      const values = minutes.length === 0 ? [mean] : minutes;
+
+      const hourMean =
+        values.reduce((sum, value) => sum + value, 0) / values.length;
+
+      average.push(Math.max(0, Math.round(hourMean * swing)));
+      peak.push(
+        Math.max(
+          0,
+          Math.round(Math.max(...values) * swing * (1 + noise() * 0.15))
+        )
+      );
+    }
+  }
+
+  return { average, peak };
+};
+
+const READINGS = ["load", "cpu", "memory", "disk", "network"] as const;
+
+const month = () => ({
+  hourAt: iso(Math.floor(Date.now() / HOUR) * HOUR),
+  vitals: Object.fromEntries(
+    [...machines.keys()].flatMap((name, index) => {
+      const usage = HISTORIES.get(name)?.vitals;
+      const hours = KEPT_HOURS.get(name) ?? DAY_HOURS;
+
+      if (usage === undefined) {
+        return [];
+      }
+
+      const days = new Map<string, readonly (number | null)[]>(
+        Object.entries(usage)
+      );
+
+      return [
+        [
+          name,
+          Object.fromEntries(
+            READINGS.map((key, k) => [
+              key,
+              hoursOf(days.get(key) ?? [], hours, 100 + index * 10 + k),
+            ])
+          ),
+        ],
+      ];
+    })
+  ),
+});
 
 const lineOf = (name: string) => {
   const up = machines.get(name)?.state === "online" ? "1" : "2";
@@ -358,6 +511,7 @@ const snapshot = () => {
     },
     key: "fake-hub-key",
     latest: { t3: "0.0.30" },
+    looping: { "build-2": ["t3code.service"] },
     machines: list,
     tailscale: true,
   };
@@ -536,6 +690,10 @@ const route = async (request: Request) => {
 
   if (head === "enroll" && request.method === "POST") {
     return await enroll(request);
+  }
+
+  if (head === "month") {
+    return Response.json(month());
   }
 
   if (head === "machines") {

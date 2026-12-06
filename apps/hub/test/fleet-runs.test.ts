@@ -201,9 +201,11 @@ describe("what the Activity page shows", () => {
 });
 
 const VITALS = {
+  cpu: null,
   disk: { total: 100, used: 40 },
   load: 0.2,
   memory: { total: 100, used: 30 },
+  network: null,
 } satisfies Machine["vitals"];
 
 const OFFLINE =
@@ -413,5 +415,31 @@ describe("open log tails", () => {
 
     expect(tails.getOpen().has(one)).toBe(false);
     expect(heard).toBe(2);
+  });
+
+  test("a list leaves open the runs it shows open, closes its others, and leaves every other list's alone", () => {
+    const tails = createOpenTails();
+    let heard = 0;
+
+    tails.subscribe(() => {
+      heard += 1;
+    });
+
+    const first = runKey("edge-7", run("a", "2026-12-02T09:00:00Z"));
+    const second = runKey("edge-7", run("b", "2026-12-02T09:00:00Z"));
+    const elsewhere = runKey("edge-9", run("a", "2026-12-02T09:00:00Z"));
+
+    tails.setOpen(first, true);
+    tails.setOpen(elsewhere, true);
+    tails.showOnly([first, second], [second]);
+
+    expect([...tails.getOpen()].toSorted()).toEqual(
+      [second, elsewhere].toSorted()
+    );
+    expect(heard).toBe(3);
+
+    tails.showOnly([first, second], [second]);
+
+    expect(heard).toBe(3);
   });
 });

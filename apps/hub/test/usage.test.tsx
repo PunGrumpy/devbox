@@ -19,7 +19,12 @@ const flat = (length: number, value: number | null) =>
 
 const snapshotOf = (
   load: readonly (number | null)[],
-  rest: { disk?: (number | null)[]; memory?: (number | null)[] } = {}
+  rest: {
+    cpu?: (number | null)[];
+    disk?: (number | null)[];
+    memory?: (number | null)[];
+    network?: (number | null)[];
+  } = {}
 ) =>
   ({
     generatedAt: GENERATED_AT,
@@ -30,9 +35,11 @@ const snapshotOf = (
       states: { "edge-7": "2".repeat(load.length) },
       vitals: {
         "edge-7": {
+          cpu: rest.cpu ?? [],
           disk: rest.disk ?? flat(load.length, 60),
           load: [...load],
           memory: rest.memory ?? flat(load.length, 40),
+          network: rest.network ?? [],
         },
       },
     },
@@ -42,7 +49,8 @@ const panel = (snapshot: Pick<Snapshot, "generatedAt" | "history">) =>
   renderToStaticMarkup(
     <UsagePanel
       name="edge-7"
-      note={NO_HISTORY}
+      now={Date.parse(snapshot.generatedAt)}
+      sampled={(snapshot.history.states["edge-7"] ?? "").trim() !== ""}
       usage={machineUsage(snapshot, "edge-7")}
     />
   );
@@ -108,15 +116,19 @@ describe("the Usage panel", () => {
       throw new Error("the load has samples");
     }
 
-    expect(usageMark(summary, buckets, 47)).toBe("Average 32%, peak 84%");
-    expect(usageMark(summary, buckets, 0)).toBe("Average 30%, peak 30%");
+    expect(usageMark("load", summary, buckets, 47)).toBe(
+      "Average 32%, peak 84%"
+    );
+    expect(usageMark("load", summary, buckets, 0)).toBe(
+      "Average 30%, peak 30%"
+    );
   });
 
-  test("offers Load, Memory and Disk as one choice, Load first", () => {
+  test("offers Load, CPU, Memory, Disk and Network as one choice, Load first", () => {
     const html = panel(snapshotOf(load));
 
     expect(html).toContain('aria-label="Reading"');
-    expect(textOf(html)).toContain("Load Memory Disk");
+    expect(textOf(html)).toContain("Load CPU Memory Disk Network");
   });
 
   test("is a slider named for the reading and the machine", () => {
@@ -158,7 +170,58 @@ describe("the Usage panel", () => {
     );
   });
 
-  test("says in one sentence when the machine reported no usage", () => {
+  test("draws CPU against 100% with memory's levels", () => {
+    const busy = machineUsage(
+      snapshotOf(load, { cpu: [...flat(DAY - 1, 20), 90] }),
+      "edge-7"
+    ).cpu.summary;
+
+    expect(busy).toMatchObject({ level: "warning", max: 100, peak: 90 });
+  });
+
+  test("says network as rates, with no level, on a scale in the unit of its peak", () => {
+    const network = [
+      ...flat(DAY - 60, 400),
+      2500,
+      ...flat(29, 1200),
+      ...flat(30, null),
+    ];
+
+    const { buckets, readouts, summary } = machineUsage(
+      snapshotOf(load, { network }),
+      "edge-7"
+    ).network;
+
+    if (summary === null) {
+      throw new Error("the network has samples");
+    }
+
+    expect(summary).toMatchObject({
+      level: "ok",
+      max: 4,
+      peak: 2500,
+      per: 1000,
+    });
+    expect(readouts.at(-2)?.lines).toEqual([
+      "Average 1.2 MB/s",
+      "Peak 2.5 MB/s",
+    ]);
+    expect(readouts.at(-1)?.lines).toEqual(["No sample"]);
+    expect(usageMark("network", summary, buckets, null)).toMatch(
+      /^Peak 2.5 MB\/s, \d\d:\d\d$/u
+    );
+  });
+
+  test("keeps a quiet network on a scale of whole kilobytes a second", () => {
+    const { summary } = machineUsage(
+      snapshotOf(load, { network: flat(DAY, 3) }),
+      "edge-7"
+    ).network;
+
+    expect(summary).toMatchObject({ average: 3, max: 4, per: 1 });
+  });
+
+  test("says in one sentence when the machine reported no usage, and still offers a longer span", () => {
     const html = panel(
       snapshotOf(flat(DAY, null), {
         disk: flat(DAY, null),
@@ -166,8 +229,23 @@ describe("the Usage panel", () => {
       })
     );
 
-    expect(textOf(html)).toBe(`Usage ${NO_HISTORY}`);
+    expect(textOf(html)).toBe(`Usage 24h 7d 30d ${NO_USAGE}`);
     expect(html).not.toContain("Reading");
+  });
+
+  test("offers nothing to choose before the hub has a sample of the machine", () => {
+    const html = panel({
+      generatedAt: GENERATED_AT,
+      history: {
+        latency: {},
+        sampleSeconds: 60,
+        startedAt: GENERATED_AT,
+        states: {},
+        vitals: {},
+      },
+    });
+
+    expect(textOf(html)).toBe(`Usage ${NO_HISTORY}`);
   });
 
   test("keeps the history of a machine that went offline, up to when it left", () => {
@@ -194,9 +272,11 @@ const machine = {
   tailscale: null,
   tunnel: null,
   vitals: {
+    cpu: null,
     disk: { total: 100 * GB, used: 60 * GB },
     load: 0.3,
     memory: { total: 100 * GB, used: 40 * GB },
+    network: null,
   },
 } satisfies Machine;
 
@@ -223,6 +303,24 @@ const tileOf = (html: string, label: string) =>
     html
   )?.[1] ?? "";
 
+const overview = (m: Machine) =>
+  renderToStaticMarkup(
+    <MachineView
+      bands={latencyBands([], 60)}
+      barReadouts={[]}
+      bars={[]}
+      day=""
+      items={[]}
+      latency={{ buckets: [], percentiles: null, readouts: [] }}
+      latencyNote=""
+      machine={m}
+      now={Date.parse(GENERATED_AT)}
+      tab="overview"
+      uptime={null}
+      usage={machineUsage(snapshotOf([]), "edge-7")}
+    />
+  );
+
 describe("a machine's vitals tiles", () => {
   test("draw the reading's day under its number, hidden from assistive tech", () => {
     const html = page(snapshotOf(flat(DAY, 30)));
@@ -232,6 +330,25 @@ describe("a machine's vitals tiles", () => {
     }
 
     expect(tileOf(html, "Load")).not.toContain("<input");
+  });
+
+  test("show CPU as a percent and network as a rate, and a dash for either a machine does not report", () => {
+    const reporting = {
+      ...machine,
+      vitals: {
+        ...machine.vitals,
+        cpu: 42.5,
+        network: { received: 1_200_000, sent: 57_000 },
+      },
+    };
+
+    expect(textOf(tileOf(overview(reporting), "CPU"))).toStartWith("43%");
+    expect(textOf(tileOf(overview(reporting), "Network"))).toBe(
+      "1.3 MB/s Received 1.2 MB/s, Sent 57 kB/s"
+    );
+    expect(textOf(tileOf(overview(machine), "CPU"))).toBe("–");
+    expect(textOf(tileOf(overview(machine), "Network"))).toBe("–");
+    expect(textOf(tileOf(overview(machine), "Memory"))).toContain("40%");
   });
 
   test("draw nothing under the number before the hub has a sample", () => {

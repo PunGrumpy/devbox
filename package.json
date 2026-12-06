@@ -2,14 +2,15 @@
   "name": "devbox-workspace",
   "private": true,
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "packages/*"
   ],
   "type": "module",
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
     "dev:worker": "turbo run build --filter hub && wrangler dev",
-    "smoke:worker": "bun apps/cli/test/worker-smoke.ts",
+    "smoke:worker": "bun packages/cli/test/worker-smoke.ts",
     "typecheck": "turbo run typecheck",
     "check": "ultracite check",
     "fix": "ultracite fix",

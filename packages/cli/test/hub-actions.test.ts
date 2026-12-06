@@ -1,0 +1,911 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { Effect, Schema } from "effect";
+import { constUndefined } from "effect/Function";
+
+import { MAX_BODY_BYTES as WORKER_BODY_BYTES } from "../src/hub/api.ts";
+import { keyFile, tokenFile } from "../src/hub/secrets.ts";
+import { AGENT_IDS } from "../src/machine/agent-list.ts";
+import { APP_IDS } from "../src/machine/app-list.ts";
+import { freePort } from "../src/machine/proxy.ts";
+import { TOOL_IDS } from "../src/machine/tool-list.ts";
+import { fingerprint, handOut, verifyRequest } from "../src/spoke/signed.ts";
+import { MAX_BODY_BYTES as SPOKE_BODY_BYTES } from "../src/spoke/spoke.ts";
+import { makeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
+import {
+  devbox,
+  start,
+  statusOf,
+  textOf,
+  untilListening,
+} from "./support/run.ts";
+
+const SPOKE_PORT = "3900";
+
+const VITALS = {
+  load: 0.12,
+  memory: { used: 5_100_000_000, total: 16_000_000_000 },
+  disk: { used: 61, total: 100 },
+  cpu: 23.5,
+  network: { received: 48_000, sent: 3200 },
+};
+
+const node = (name: string, ip: string) => ({
+  HostName: name,
+  DNSName: `${name}.tail1234.ts.net.`,
+  TailscaleIPs: [ip],
+  OS: "linux",
+  Online: true,
+});
+
+const spokeUrl = (ip: string) => `http://${ip}:${SPOKE_PORT}/api/spoke`;
+const challengeUrl = (ip: string) => `http://${ip}:${SPOKE_PORT}/api/challenge`;
+const challenge = (nonce: string) => JSON.stringify({ nonce });
+
+const spokeAnswer = (trusted: readonly string[], kind = "computer") =>
+  JSON.stringify({ kind, vitals: VITALS, trusts: trusted });
+
+const Listed = Schema.Struct({
+  machines: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      kind: Schema.String,
+      spoke: Schema.NullOr(Schema.String),
+      vitals: Schema.Unknown,
+    })
+  ),
+});
+
+const Sent = Schema.Struct({ nonce: Schema.optional(Schema.String) });
+
+const PAIRING_LINK =
+  "http://edge-8.tail1234.ts.net:3773/pair#token=made-up-pairing-token-0123";
+
+const RUN_FOR_ACTIONS = "20261130T120030000Z-a1b2c3";
+
+const tailnet = async () => {
+  const m = makeMachine();
+
+  const made = await devbox({ HOME: m.home }, ["hub", "key"], {
+    machine: m,
+  });
+
+  const key = made.out.trim();
+
+  m.binaries.add("tailscale");
+  m.respond = (argv) =>
+    argv[0] === "tailscale"
+      ? {
+          code: 0,
+          stdout: JSON.stringify({
+            Self: node("edge-7", "100.64.0.21"),
+            Peer: {
+              a: node("edge-8", "100.64.0.22"),
+              b: node("edge-9", "100.64.0.23"),
+              c: node("edge-10", "100.64.0.24"),
+            },
+          }),
+          stderr: "",
+        }
+      : undefined;
+
+  m.pages.set(spokeUrl("100.64.0.22"), spokeAnswer([fingerprint(key)]));
+  m.pages.set(spokeUrl("100.64.0.23"), spokeAnswer(["someone-else"]));
+  m.pages.set(spokeUrl("100.64.0.24"), spokeAnswer([fingerprint(key)], "vm"));
+  m.pages.set(challengeUrl("100.64.0.22"), challenge("edge-8-challenge-0001"));
+  m.pages.set(challengeUrl("100.64.0.24"), challenge("edge-10-challenge-0001"));
+
+  return { m, key };
+};
+
+const startHub = async () => {
+  const { m, key } = await tailnet();
+  const port = await Effect.runPromise(freePort);
+  const empty = mkdtempSync(path.join(tmpdir(), "devbox-hub-ui-"));
+
+  const hub = start(
+    { HOME: m.home },
+    ["hub", "--port", String(port), "--spoke-port", SPOKE_PORT, "--ui", empty],
+    { machine: m }
+  );
+
+  await untilListening(hub);
+  const base = `http://127.0.0.1:${port}`;
+
+  const issued = await devbox({ HOME: m.home }, ["hub", "token"], {
+    machine: m,
+  });
+
+  const token = issued.out.trim();
+  const owner = { authorization: `Bearer ${token}` };
+
+  const listed = await textOf(
+    fetch(`${base}/api/machines`, { headers: owner })
+  );
+
+  return { m, key, hub, base, token, owner, listed };
+};
+
+const running = await startHub();
+
+const refusing = (error: string) => () => ({
+  status: 409,
+  body: JSON.stringify({ error }),
+});
+
+describe("devbox hub with spokes", () => {
+  const { m, key, hub, base, token, owner, listed } = running;
+
+  const snapshot = readJson(
+    Schema.Struct({ key: Schema.String, ...Listed.fields }),
+    listed
+  );
+
+  afterAll(async () => {
+    await hub.stop();
+  });
+
+  const machine = (name: string) =>
+    snapshot.machines.find((x) => x.name === name);
+
+  const ask = async (
+    name: string,
+    headers: Record<string, string> = {},
+    action = "update"
+  ) =>
+    await fetch(`${base}/api/machines/${encodeURIComponent(name)}/${action}`, {
+      method: "POST",
+      headers: { ...owner, ...headers },
+    });
+
+  test("the key and the token are made once, for this user alone", () => {
+    expect(statSync(keyFile(m.home)).mode & 0o777).toBe(0o600);
+    expect(statSync(tokenFile(m.home)).mode & 0o777).toBe(0o600);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+    expect(Buffer.from(token, "base64url")).toHaveLength(32);
+    expect(readFileSync(keyFile(m.home), "utf-8")).toContain("PRIVATE KEY");
+  });
+
+  test("the snapshot carries the public key, and never the token or the private key", async () => {
+    const text = await textOf(
+      fetch(`${base}/api/machines`, { headers: owner })
+    );
+
+    expect(snapshot.key).toBe(key);
+    expect(text).not.toContain(token);
+    expect(text).not.toContain("PRIVATE KEY");
+    expect(hub.err()).not.toContain(token);
+    expect(hub.err()).not.toContain(key);
+  });
+
+  test("a spoke's answer fills vitals, says whether it trusts this hub, and names its kind", () => {
+    expect(machine("edge-7")).toMatchObject({
+      vitals: null,
+      spoke: null,
+      kind: "computer",
+    });
+    expect(machine("edge-8")).toMatchObject({
+      vitals: VITALS,
+      spoke: "trusted",
+      kind: "computer",
+    });
+    expect(machine("edge-9")).toMatchObject({
+      vitals: VITALS,
+      spoke: "untrusted",
+    });
+    expect(machine("edge-10")).toMatchObject({ kind: "vm", spoke: "trusted" });
+  });
+
+  test("this machine's spoke is asked on its Tailscale address, then on loopback", () => {
+    expect(m.fetches).toContain(spokeUrl("100.64.0.21"));
+    expect(m.fetches).toContain(spokeUrl("127.0.0.1"));
+  });
+
+  test("without an authorization header: 401", async () => {
+    const response = await fetch(`${base}/api/machines/edge-8/update`, {
+      method: "POST",
+    });
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toBe("Bearer");
+    expect(m.posts).toEqual([]);
+  });
+
+  test("with a wrong token, which is no login: 401", async () => {
+    expect(
+      await statusOf(
+        ask("edge-8", { authorization: `Bearer ${token.slice(1)}x` })
+      )
+    ).toBe(401);
+    expect(await statusOf(ask("edge-8", { authorization: "Bearer x" }))).toBe(
+      401
+    );
+    expect(await statusOf(ask("edge-8", { authorization: token }))).toBe(401);
+    expect(
+      await statusOf(ask("edge-8", { authorization: "Bearer x" }, "pair"))
+    ).toBe(401);
+    expect(m.posts).toEqual([]);
+  });
+
+  test("from a page on another site, even with the token: 403", async () => {
+    const response = await ask("edge-8", { origin: "https://example.com" });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: "This request came from a page on another site.",
+    });
+    expect(await statusOf(ask("edge-8", { origin: "null" }))).toBe(403);
+    expect(
+      await statusOf(ask("edge-8", { origin: "https://example.com" }, "pair"))
+    ).toBe(403);
+    expect(m.posts).toEqual([]);
+  });
+
+  test("through a proxy, the page is the one the browser asked, which X-Forwarded-Host names", async () => {
+    const forwarded = { "x-forwarded-host": "localhost:3790" };
+
+    const logout = async (headers: Record<string, string>) =>
+      await fetch(`${base}/api/logout`, {
+        method: "POST",
+        headers: { ...owner, ...headers },
+      });
+
+    expect(
+      await statusOf(logout({ origin: "http://localhost:3790", ...forwarded }))
+    ).toBe(204);
+    expect(
+      await statusOf(logout({ origin: "https://example.com", ...forwarded }))
+    ).toBe(403);
+    expect(await statusOf(logout({ origin: base, ...forwarded }))).toBe(403);
+    expect(await statusOf(logout({ origin: "http://localhost:3790" }))).toBe(
+      403
+    );
+  });
+
+  test("for a machine the hub does not know: 404", async () => {
+    expect(await statusOf(ask("edge-99"))).toBe(404);
+    expect(await statusOf(ask("</script><script>alert(1)</script>"))).toBe(404);
+    expect(await statusOf(ask("edge-8/../edge-8"))).toBe(404);
+    expect(await statusOf(ask("edge-99", {}, "pair"))).toBe(404);
+
+    const broken = await fetch(`${base}/api/machines/%E0%A4%A/update`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(broken.status).toBe(404);
+    expect(m.posts).toEqual([]);
+  });
+
+  test("for a machine whose spoke does not trust this hub, or that has none: 409", async () => {
+    expect(await statusOf(ask("edge-9"))).toBe(409);
+    const none = await ask("edge-7");
+    expect(none.status).toBe(409);
+    expect(await none.json()).toEqual({
+      error: "edge-7 has no devbox spoke that answers.",
+    });
+    const pair = await ask("edge-9", {}, "pair");
+    expect(pair.status).toBe(409);
+    expect(await pair.json()).toEqual({
+      error: "edge-9 does not trust this hub's key.",
+    });
+    expect(await statusOf(ask("edge-7", {}, "pair"))).toBe(409);
+    expect(m.posts).toEqual([]);
+  });
+
+  const nonceSent = (index: number) =>
+    readJson(Sent, m.posts[index]?.body ?? "{}").nonce;
+
+  test("a leave goes to the spoke signed, and the page hears the machine left", async () => {
+    const { answerPost } = m;
+
+    m.answerPost = (posted) =>
+      posted.url.endsWith("/api/do")
+        ? JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS })
+        : answerPost(posted);
+
+    const response = await ask("edge-8", { origin: base }, "leave");
+    m.answerPost = answerPost;
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      left: true,
+      run: RUN_FOR_ACTIONS,
+    });
+    expect(JSON.parse(m.posts.at(-1)?.body ?? "{}")).toMatchObject({
+      do: "leave",
+    });
+
+    const untrusted = await ask("edge-9", { origin: base }, "leave");
+    expect(untrusted.status).toBe(409);
+    m.posts.length = 0;
+  });
+
+  test("when the spoke takes it: 202, sent signed to answer that spoke's challenge", async () => {
+    let fetchedBeforePost: readonly string[] = [];
+    const { answerPost } = m;
+
+    m.answerPost = (posted) => {
+      fetchedBeforePost = [...m.fetches];
+
+      return posted.url.endsWith("/api/do")
+        ? JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS })
+        : answerPost(posted);
+    };
+
+    const response = await ask("edge-8", { origin: base });
+    m.answerPost = answerPost;
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({
+      asked: true,
+      run: RUN_FOR_ACTIONS,
+    });
+    expect(fetchedBeforePost).toContain(challengeUrl("100.64.0.22"));
+    expect(m.posts).toHaveLength(1);
+    const [sent] = m.posts;
+    expect(sent?.url).toBe(`http://100.64.0.22:${SPOKE_PORT}/api/do`);
+    expect(sent?.contentType).toBe("application/json");
+    expect(sent?.headers?.["x-devbox-key"]).toBe(fingerprint(key));
+    expect(nonceSent(0)).toBe("edge-8-challenge-0001");
+    expect(JSON.parse(sent?.body ?? "{}")).toMatchObject({ do: "update" });
+
+    const verdict = verifyRequest(
+      {
+        body: sent?.body ?? "",
+        key: sent?.headers?.["x-devbox-key"],
+        signature: sent?.headers?.["x-devbox-signature"],
+      },
+      [key],
+      Date.now(),
+      handOut(new Map(), "edge-8-challenge-0001", Date.now())
+    );
+
+    expect(verdict.ok).toBe(true);
+    expect(sent?.body).not.toContain(token);
+  });
+
+  test("each request answers the challenge the spoke handed out for it", async () => {
+    m.pages.set(
+      challengeUrl("100.64.0.22"),
+      challenge("edge-8-challenge-0002")
+    );
+    expect(await statusOf(ask("edge-8"))).toBe(202);
+    expect(nonceSent(m.posts.length - 1)).toBe("edge-8-challenge-0002");
+  });
+
+  test("when the spoke gives no challenge: 502, and nothing is posted", async () => {
+    const before = m.posts.length;
+    m.pages.delete(challengeUrl("100.64.0.24"));
+    const response = await ask("edge-10");
+    m.pages.set(
+      challengeUrl("100.64.0.24"),
+      challenge("edge-10-challenge-0001")
+    );
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error: "edge-10 did not take the update.",
+    });
+    expect(m.posts).toHaveLength(before);
+  });
+
+  test("when the spoke refuses or does not answer: 502", async () => {
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.24") ? false : undefined;
+    const response = await ask("edge-10");
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error: "edge-10 did not take the update.",
+    });
+  });
+
+  test("a pairing request: 200 with the spoke's link, never stored or logged", async () => {
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? JSON.stringify({ url: PAIRING_LINK })
+        : undefined;
+    const response = await ask("edge-8", { origin: base }, "pair");
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ url: PAIRING_LINK });
+    const sent = m.posts[before];
+    expect(sent?.url).toBe(`http://100.64.0.22:${SPOKE_PORT}/api/do`);
+    expect(JSON.parse(sent?.body ?? "{}")).toMatchObject({ do: "pair" });
+    expect(hub.err()).not.toContain("made-up-pairing-token-0123");
+    expect(hub.out()).not.toContain("made-up-pairing-token-0123");
+
+    const later = await textOf(
+      fetch(`${base}/api/machines`, { headers: owner })
+    );
+
+    expect(later).not.toContain("made-up-pairing-token-0123");
+  });
+
+  test("a pairing request the spoke refuses, or answers without a link: 502", async () => {
+    m.answerPost = () => false;
+    const refused = await ask("edge-10", {}, "pair");
+    expect(refused.status).toBe(502);
+    expect(await refused.json()).toEqual({
+      error: "edge-10 gave no pairing link.",
+    });
+    // oxlint-disable-next-line eslint/no-script-url -- the hub must refuse a script link a spoke hands back
+    m.answerPost = () => JSON.stringify({ url: "javascript:alert(1)" });
+    expect(await statusOf(ask("edge-10", {}, "pair"))).toBe(502);
+    m.answerPost = () => "not json";
+    expect(await statusOf(ask("edge-10", {}, "pair"))).toBe(502);
+    m.answerPost = constUndefined;
+  });
+
+  const applyTo = async (
+    name: string,
+    body: string,
+    headers: Record<string, string> = owner
+  ) =>
+    await fetch(`${base}/api/machines/${encodeURIComponent(name)}/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body,
+    });
+
+  const CHOICE = JSON.stringify({
+    agents: ["codex", "claude"],
+    apps: ["t3"],
+    tools: ["node"],
+  });
+
+  test("an apply: 202, signed for the spoke with each list as ids devbox knows", async () => {
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS })
+        : undefined;
+
+    const response = await applyTo("edge-8", CHOICE, {
+      ...owner,
+      origin: base,
+    });
+
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({
+      asked: true,
+      run: RUN_FOR_ACTIONS,
+    });
+    const sent = m.posts[before];
+    expect(sent?.url).toBe(`http://100.64.0.22:${SPOKE_PORT}/api/do`);
+    expect(JSON.parse(sent?.body ?? "{}")).toMatchObject({
+      do: "apply",
+      agents: "codex,claude",
+      apps: "t3",
+      tools: "node",
+    });
+  });
+
+  test("an older spoke without a run id still answers update and apply with only asked", async () => {
+    m.answerPost = (posted) =>
+      posted.url.endsWith("/api/do")
+        ? JSON.stringify({ asked: true })
+        : undefined;
+
+    const update = await ask("edge-8");
+
+    const apply = await applyTo("edge-8", CHOICE, {
+      ...owner,
+      origin: base,
+    });
+
+    m.answerPost = constUndefined;
+    expect(await update.json()).toEqual({ asked: true });
+    expect(await apply.json()).toEqual({ asked: true });
+  });
+
+  test("an apply whose body names anything but known ids: 400, and nothing is signed", async () => {
+    const before = m.posts.length;
+
+    const statuses = await Promise.all(
+      [
+        "not json",
+        JSON.stringify({ agents: ["claude"], apps: [] }),
+        JSON.stringify({ agents: ["claude"], apps: ["vim"], tools: [] }),
+        JSON.stringify({ agents: ["claude;rm -rf ~"], apps: [], tools: [] }),
+        JSON.stringify({ agents: "claude", apps: [], tools: [] }),
+        JSON.stringify({ agents: ["pick"], apps: [], tools: [] }),
+        JSON.stringify({ agents: [], apps: [], tools: [], run: "id" }),
+      ].map(async (body) => await statusOf(applyTo("edge-8", body)))
+    );
+
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400]);
+
+    expect(await statusOf(applyTo("edge-8", " ".repeat(4096)))).toBe(413);
+    expect(m.posts).toHaveLength(before);
+  });
+
+  test("an apply passes the same admission as an update: 401, 403, 404 and 409", async () => {
+    const before = m.posts.length;
+    expect(await statusOf(applyTo("edge-8", CHOICE, {}))).toBe(401);
+    expect(
+      await statusOf(
+        applyTo("edge-8", CHOICE, { ...owner, origin: "https://example.com" })
+      )
+    ).toBe(403);
+    expect(await statusOf(applyTo("edge-99", CHOICE))).toBe(404);
+    expect(await statusOf(applyTo("edge-9", CHOICE))).toBe(409);
+    expect(await statusOf(applyTo("edge-7", CHOICE))).toBe(409);
+    expect(m.posts).toHaveLength(before);
+  });
+
+  test("a spoke too old to know apply: 409 saying the machine needs a newer devbox", async () => {
+    m.answerPost = () => ({
+      status: 400,
+      body: JSON.stringify({ error: "this spoke does not do that" }),
+    });
+    const response = await applyTo("edge-10", CHOICE);
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "edge-10 runs an older devbox. Update it, then try again.",
+    });
+  });
+
+  test("a spoke already running devbox up, or with no record of it: 409 in the hub's words", async () => {
+    m.answerPost = refusing("devbox up is already running here");
+    const busy = await applyTo("edge-10", CHOICE);
+    const busyUpdate = await ask("edge-10");
+    m.answerPost = refusing(
+      "devbox up has not recorded how it set this machine up"
+    );
+    const unrecorded = await applyTo("edge-10", CHOICE);
+    m.answerPost = constUndefined;
+
+    expect([busy.status, busyUpdate.status, unrecorded.status]).toEqual([
+      409, 409, 409,
+    ]);
+
+    const alreadyRunning = {
+      error:
+        "edge-10 is already running something this hub asked for. Activity on its page shows how that run goes.",
+    };
+
+    expect(await busy.json()).toEqual(alreadyRunning);
+    expect(await busyUpdate.json()).toEqual(alreadyRunning);
+    expect(await unrecorded.json()).toEqual({
+      error:
+        "edge-10 has no record of how devbox up set it up. Run devbox up on edge-10 once, then try again.",
+    });
+  });
+
+  test("a spoke that refuses the apply for any other reason: 502, without the spoke's words", async () => {
+    m.answerPost = () => ({
+      status: 409,
+      body: JSON.stringify({ error: "<b>something</b> the hub does not know" }),
+    });
+    const response = await applyTo("edge-10", CHOICE);
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error: "edge-10 did not take the change.",
+    });
+  });
+
+  const INSTALL = {
+    name: "edge-11",
+    user: "pun",
+    host: "edge-11.example.com",
+    port: 22,
+    jump: "ops@bastion.example.com",
+    agents: ["codex", "claude"],
+    apps: ["t3", "herdr"],
+    tools: [],
+  };
+
+  const RUN = "20261130T120030000Z-a1b2c3";
+
+  const installOn = async (name: string, body: string) =>
+    await fetch(`${base}/api/machines/${encodeURIComponent(name)}/install`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...owner },
+      body,
+    });
+
+  test("an install: 202 with the run, signed for the installing spoke with the target and the ids, and no join code", async () => {
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? { status: 202, body: JSON.stringify({ asked: true, run: RUN }) }
+        : undefined;
+
+    const response = await installOn("edge-8", JSON.stringify(INSTALL));
+    m.answerPost = constUndefined;
+
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ run: RUN });
+    const sent = readJson(Schema.Unknown, m.posts[before]?.body ?? "{}");
+
+    expect(sent).toMatchObject({
+      do: "install",
+      name: "edge-11",
+      user: "pun",
+      host: "edge-11.example.com",
+      port: "22",
+      jump: "ops@bastion.example.com",
+      agents: "codex,claude",
+      apps: "t3,herdr",
+      tools: "none",
+    });
+    expect(sent).not.toHaveProperty("join");
+  });
+
+  test("an install whose host, user or jump carries a shell word or an ssh option: 400, and nothing is signed", async () => {
+    const before = m.posts.length;
+
+    const statuses = await Promise.all(
+      [
+        { host: "-oProxyCommand=sh" },
+        { host: "edge-11;id" },
+        { user: "-l" },
+        { user: "root;id" },
+        { jump: "-oProxyCommand=sh" },
+        { jump: "bastion.example.com:99999" },
+        { port: 70_000 },
+        { agents: ["vim"] },
+      ].map(
+        async (bad) =>
+          await statusOf(
+            installOn("edge-8", JSON.stringify({ ...INSTALL, ...bad }))
+          )
+      )
+    );
+
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400, 400]);
+    expect(m.posts).toHaveLength(before);
+  });
+
+  test("the longest install the page lets a person ask for is taken, not refused as too long", async () => {
+    const hop = `${"u".repeat(32)}@${"b".repeat(253)}:65535`;
+
+    const longest = {
+      name: "n".repeat(63),
+      user: "u".repeat(32),
+      host: "h".repeat(253),
+      port: 65_535,
+      jump: [hop, hop, hop, hop].join(","),
+      agents: AGENT_IDS,
+      apps: APP_IDS,
+      tools: TOOL_IDS,
+    };
+
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? { status: 202, body: JSON.stringify({ asked: true, run: RUN }) }
+        : undefined;
+
+    const response = await installOn("edge-8", JSON.stringify(longest));
+    m.answerPost = constUndefined;
+
+    expect(response.status).toBe(202);
+    expect(Buffer.byteLength(m.posts[before]?.body ?? "")).toBeLessThanOrEqual(
+      SPOKE_BODY_BYTES
+    );
+    expect(Buffer.byteLength(JSON.stringify(longest))).toBeLessThanOrEqual(
+      WORKER_BODY_BYTES
+    );
+  });
+
+  test("an install from a spoke too old to know it: 409 saying the machine needs a newer devbox", async () => {
+    m.answerPost = () => ({
+      status: 400,
+      body: JSON.stringify({ error: "this spoke does not do that" }),
+    });
+    const response = await installOn("edge-10", JSON.stringify(INSTALL));
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "edge-10 runs an older devbox. Update it, then try again.",
+    });
+  });
+
+  test("a log read: GET only, signed with the run and the byte, and the lines come back", async () => {
+    const chunk = {
+      from: 0,
+      next: 31,
+      lines: ["devbox: installing unzip"],
+      live: "downloading unzip 40%",
+      more: false,
+      status: "running",
+      endedAt: null,
+      code: null,
+    };
+
+    const before = m.posts.length;
+    m.answerPost = () => JSON.stringify(chunk);
+
+    const response = await fetch(
+      `${base}/api/machines/edge-8/log?run=${RUN}&from=0`,
+      { headers: owner }
+    );
+
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(chunk);
+    expect(JSON.parse(m.posts[before]?.body ?? "{}")).toMatchObject({
+      do: "log",
+      run: RUN,
+      from: "0",
+    });
+    expect(
+      await statusOf(
+        fetch(`${base}/api/machines/edge-8/log?run=${RUN}&from=0`, {
+          method: "POST",
+          headers: owner,
+        })
+      )
+    ).toBe(405);
+    expect(
+      await statusOf(
+        fetch(`${base}/api/machines/edge-8/log?run=../x&from=0`, {
+          headers: owner,
+        })
+      )
+    ).toBe(400);
+    expect(
+      await statusOf(fetch(`${base}/api/machines/edge-8/log?run=${RUN}&from=0`))
+    ).toBe(401);
+  });
+
+  test("a Board read: GET only, signed with nothing else, and what the board shows comes back", async () => {
+    const read = {
+      v: 1,
+      board: "read",
+      threads: [
+        {
+          channel: "dev",
+          id: "3",
+          text: "tests pass on main",
+          by: "pun/codex",
+          at: "2026-12-05T09:00:00.000Z",
+          replies: 0,
+          last: null,
+        },
+      ],
+      tasks: [
+        {
+          channel: "work",
+          id: "12",
+          text: "fix the flaky test",
+          state: "claimed",
+          claimedBy: "pun/claude",
+        },
+      ],
+    };
+
+    const before = m.posts.length;
+    m.answerPost = () => JSON.stringify(read);
+
+    const response = await fetch(`${base}/api/machines/edge-8/board`, {
+      headers: owner,
+    });
+
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(read);
+
+    const signed = readJson(
+      Schema.Record(Schema.String, Schema.String),
+      m.posts[before]?.body ?? "{}"
+    );
+
+    expect(Object.keys(signed).toSorted()).toEqual(["at", "do", "nonce"]);
+    expect(signed.do).toBe("board");
+    expect(
+      await statusOf(
+        fetch(`${base}/api/machines/edge-8/board`, {
+          method: "POST",
+          headers: owner,
+        })
+      )
+    ).toBe(405);
+    expect(await statusOf(fetch(`${base}/api/machines/edge-8/board`))).toBe(
+      401
+    );
+  });
+
+  test("a Board read the hub cannot read is its 502, and one from an older spoke a 409", async () => {
+    m.answerPost = () => JSON.stringify({ v: 2, board: "read", rows: [] });
+
+    const unknown = await fetch(`${base}/api/machines/edge-8/board`, {
+      headers: owner,
+    });
+
+    m.answerPost = () => ({
+      status: 400,
+      body: JSON.stringify({ error: "this spoke does not do that" }),
+    });
+
+    const older = await fetch(`${base}/api/machines/edge-8/board`, {
+      headers: owner,
+    });
+
+    m.answerPost = constUndefined;
+    expect(unknown.status).toBe(502);
+    expect(await unknown.json()).toEqual({
+      error: "edge-8 gave no Board this hub can read.",
+    });
+    expect(older.status).toBe(409);
+    expect(await older.json()).toEqual({
+      error: "edge-8 runs an older devbox. Update it, then try again.",
+    });
+  });
+
+  test("machine paths take only POST, and every other path stays GET only", async () => {
+    expect(await statusOf(fetch(`${base}/api/machines/edge-8/update`))).toBe(
+      401
+    );
+    expect(
+      await statusOf(
+        fetch(`${base}/api/machines/edge-8/update`, { headers: owner })
+      )
+    ).toBe(405);
+    expect(
+      await statusOf(
+        fetch(`${base}/api/machines/edge-8/pair`, { headers: owner })
+      )
+    ).toBe(405);
+
+    const posted = await fetch(`${base}/api/machines`, {
+      method: "POST",
+      headers: owner,
+    });
+
+    expect(posted.status).toBe(405);
+    expect(await statusOf(fetch(`${base}/`, { method: "POST" }))).toBe(405);
+  });
+
+  test("a large body is not read, and the hub still answers", async () => {
+    const before = m.posts.length;
+
+    const answered = Promise.withResolvers<number>();
+
+    const req = http.request(
+      `${base}/api/machines/edge-8/update`,
+      { method: "POST", headers: { authorization: "Bearer wrong" } },
+      (response) => {
+        response.resume();
+        answered.resolve(response.statusCode ?? 0);
+      }
+    );
+
+    req.on("error", answered.reject);
+    req.end("x".repeat(256 * 1024));
+    const status = await answered.promise;
+
+    expect(status).toBe(401);
+    expect(m.posts).toHaveLength(before);
+    expect(
+      await statusOf(fetch(`${base}/api/machines`, { headers: owner }))
+    ).toBe(200);
+  });
+});
+
+test("devbox machines has no hub key, so it says nothing about trust", async () => {
+  const { m } = await tailnet();
+
+  const r = await devbox(
+    { HOME: m.home },
+    ["machines", "--json", "--spoke-port", SPOKE_PORT],
+    {
+      machine: m,
+    }
+  );
+
+  const json = readJson(Listed, r.out);
+  expect(json.machines.map((x) => x.spoke)).toEqual([null, null, null, null]);
+  expect(json.machines.find((x) => x.name === "edge-8")?.vitals).toEqual(
+    VITALS
+  );
+});

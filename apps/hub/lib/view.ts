@@ -1,4 +1,4 @@
-import { USAGES } from "@/lib/usage";
+import { SPANS, USAGES } from "@/lib/usage";
 
 export const VIEWS = [
   { key: "table", label: "Table" },
@@ -67,6 +67,13 @@ export const usagePreference = createPreference(
   () => localStorage,
   "devbox.usage",
   USAGES
+);
+
+/** How far back the Usage chart on a machine's page looks. */
+export const spanPreference = createPreference(
+  () => localStorage,
+  "devbox.span",
+  SPANS
 );
 
 const WIDE = "(min-width: 46rem)";

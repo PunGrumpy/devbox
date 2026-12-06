@@ -9,10 +9,13 @@ import {
   SAMPLE,
   STATE_LABEL,
   STATES,
+  usageText,
 } from "@/lib/machines";
 import type {
   MachineState,
+  networkOf,
   Snapshot,
+  VitalKey,
   Vitals,
   vitalsMeters,
 } from "@/lib/machines";
@@ -58,8 +61,38 @@ const spansOf = ({ generatedAt, history: { sampleSeconds } }: Sampled) => {
   });
 };
 
-const headsOf = (snapshot: Sampled) =>
+/** What each of the day's half hours is called in its popover, such as `14:00 to 14:30`. */
+export const dayHeads = (snapshot: Sampled) =>
   spansOf(snapshot).map(({ from, to }) => `${from} to ${to}`);
+
+const DATE = new Intl.DateTimeFormat("en", { day: "numeric", month: "short" });
+
+/** A day and a time of day on the person's own clock, such as `Dec 3 14:00`. */
+export const dayTime = (ms: number) => `${DATE.format(ms)} ${clockTime(ms)}`;
+
+const HOUR_MS = 3_600_000;
+
+const sameDay = (one: number, other: number) =>
+  new Date(one).toDateString() === new Date(other).toDateString();
+
+/**
+ * What each of `count` buckets of `per` hours is called, the newest ending with the hour that
+ * began at `hourAt`, or at `now` while that hour runs: `Dec 3 14:00 to 16:00`, or with both days
+ * when a bucket runs past midnight.
+ */
+export const hourHeads = (
+  hourAt: number,
+  count: number,
+  per: number,
+  now: number
+) =>
+  Array.from({ length: count }, (_, bar) => {
+    const end = hourAt + HOUR_MS - (count - 1 - bar) * per * HOUR_MS;
+    const from = end - per * HOUR_MS;
+    const to = Math.max(from, Math.min(end, now));
+
+    return `${dayTime(from)} to ${sameDay(from, to) ? clockTime(to) : dayTime(to)}`;
+  });
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -92,7 +125,7 @@ export const stateReadouts = (snapshot: Sampled, name: string) => {
   const { sampleSeconds, states } = snapshot.history;
   const line = states[name] ?? "";
   const per = bucketSize(sampleSeconds, BAR_COUNT);
-  const heads = headsOf(snapshot);
+  const heads = dayHeads(snapshot);
 
   return bucketRanges(line.length, sampleSeconds, BAR_COUNT).map(
     ([start, end], bar) => {
@@ -140,7 +173,7 @@ export const stateReadouts = (snapshot: Sampled, name: string) => {
  * offline at some point in it, and how many the hub has no sample of.
  */
 export const onlineReadouts = (fleet: Fleet) => {
-  const heads = headsOf(fleet);
+  const heads = dayHeads(fleet);
   const total = fleet.machines.length;
 
   return fleetBuckets(fleet).map(({ known, up }, bar) => {
@@ -178,7 +211,7 @@ export const latencyReadouts = (
     sampleSeconds
   );
 
-  return headsOf(snapshot).map((head, bar) => {
+  return dayHeads(snapshot).map((head, bar) => {
     const p50 = bands.p50[bar] ?? null;
 
     if (p50 === null) {
@@ -201,9 +234,17 @@ export const latencyReadouts = (
 
 type Meter = ReturnType<typeof vitalsMeters>[number];
 
+const MEANING = {
+  cpu: () => "Time not idle across all cores",
+  disk: (value: string) => `${value} used`,
+  load: (_: string, vitals: Vitals) =>
+    `One-minute load average, ${vitals.load.toFixed(2)} per core`,
+  memory: (value: string) => `${value} used`,
+} satisfies Record<Meter["key"], (value: string, vitals: Vitals) => string>;
+
 /**
- * What one reading means beyond its percent: memory and disk in gigabytes, load for each core, and
- * the levels at which the page marks it.
+ * What one reading means beyond its percent: memory and disk in gigabytes, load for each core, CPU
+ * across all cores, and the levels at which the page marks it.
  */
 export const vitalReadout = (
   { key, label, level, percent, value }: Meter,
@@ -213,23 +254,29 @@ export const vitalReadout = (
 
   return {
     head: [label, percent, ...(word === null ? [] : [word])].join(", "),
-    lines: [
-      key === "load"
-        ? `One-minute load average, ${vitals.load.toFixed(2)} per core`
-        : `${value} used`,
-      levelRule(key),
-    ],
+    lines: [MEANING[key](value, vitals), levelRule(key)],
   } satisfies Readout;
 };
 
-const percent = (value: number) => `${Math.round(value)}%`;
+/** What a machine's network rate is made of: each way apart. It has no level. */
+export const networkReadout = ({
+  label,
+  received,
+  sent,
+  value,
+}: NonNullable<ReturnType<typeof networkOf>>) =>
+  ({
+    head: `${label}, ${value}`,
+    lines: [`Received ${received}`, `Sent ${sent}`],
+  }) satisfies Readout;
 
-/** For each bar of a usage chart, the half hour it covers and the mean and peak in it. */
+/** For each bar of a usage chart, the time it covers, named in `heads`, and the mean and peak in it. */
 export const usageReadouts = (
-  snapshot: Sampled,
-  buckets: readonly (UsageBucket | null)[]
+  heads: readonly string[],
+  buckets: readonly (UsageBucket | null)[],
+  key: VitalKey
 ) =>
-  headsOf(snapshot).map((head, bar) => {
+  heads.map((head, bar) => {
     const bucket = buckets[bar] ?? null;
 
     return {
@@ -238,28 +285,30 @@ export const usageReadouts = (
         bucket === null
           ? NO_SAMPLE
           : [
-              `Average ${percent(bucket.average)}`,
-              `Peak ${percent(bucket.peak)}`,
+              `Average ${usageText(key, bucket.average)}`,
+              `Peak ${usageText(key, bucket.peak)}`,
             ],
     } satisfies Readout;
   });
 
 /**
- * The label beside a usage chart's guide: the day's peak and when it fell while nothing is
- * hovered, else the hovered half hour's mean and peak.
+ * The label beside a usage chart's guide: the span's peak and when it fell, told by `when`, while
+ * nothing is hovered, else the hovered bucket's mean and peak.
  */
 export const usageMark = (
+  key: VitalKey,
   summary: NonNullable<ReturnType<typeof usageSummary>>,
   buckets: readonly (UsageBucket | null)[],
-  shown: number | null
+  shown: number | null,
+  when: (ms: number) => string = clockTime
 ) => {
   if (shown === null) {
-    return `Peak ${percent(summary.peak)}, ${clockTime(summary.peakAt)}`;
+    return `Peak ${usageText(key, summary.peak)}, ${when(summary.peakAt)}`;
   }
 
   const bucket = buckets[shown] ?? null;
 
   return bucket === null
     ? NO_SAMPLE[0]
-    : `Average ${percent(bucket.average)}, peak ${percent(bucket.peak)}`;
+    : `Average ${usageText(key, bucket.average)}, peak ${usageText(key, bucket.peak)}`;
 };

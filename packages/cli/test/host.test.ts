@@ -1,0 +1,258 @@
+import { describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { Effect, Option, Schema } from "effect";
+
+import { Host, procsOf, runtimeDirOf } from "../src/machine/host.ts";
+import { poll } from "./support/run.ts";
+
+const answers = async (port: number, address: string) =>
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const host = yield* Host;
+
+      return yield* host.answers(port, address);
+    }).pipe(Effect.provide(Host.layer))
+  );
+
+const listen = (hostname: string) => {
+  try {
+    return Bun.serve({ hostname, port: 0, fetch: () => new Response("ok") });
+  } catch {
+    return null;
+  }
+};
+
+const program = (dir: string, name: string) => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, name), "#!/bin/sh\n", { mode: 0o755 });
+};
+
+const whichOn = async (
+  searchPath: string,
+  name: string,
+  options?: { readonly outside?: string }
+) => {
+  const saved = process.env.PATH;
+  process.env.PATH = searchPath;
+
+  try {
+    return await Effect.runPromise(
+      Effect.gen(function* () {
+        const host = yield* Host;
+
+        return yield* host.which(name, options);
+      }).pipe(Effect.provide(Host.layer))
+    );
+  } finally {
+    process.env.PATH = saved;
+  }
+};
+
+describe("Host.which", () => {
+  test("with outside, a program only under that directory is not found, even through a link", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "devbox-which-"));
+    const mise = path.join(dir, "mise");
+    const shims = path.join(mise, "shims");
+    const system = path.join(dir, "usr-bin");
+    program(shims, "made-up-npm");
+    symlinkSync(mise, path.join(dir, "linked-mise"));
+    const linked = path.join(dir, "linked-mise", "shims");
+
+    expect(await whichOn(shims, "made-up-npm")).toBe(true);
+    expect(await whichOn(shims, "made-up-npm", { outside: mise })).toBe(false);
+    expect(await whichOn(linked, "made-up-npm", { outside: mise })).toBe(false);
+
+    program(system, "made-up-npm");
+    expect(
+      await whichOn(`${shims}:${system}`, "made-up-npm", { outside: mise })
+    ).toBe(true);
+  });
+});
+
+describe("Host.answers", () => {
+  test("probes the address it is given, not loopback", async () => {
+    const server = listen("127.0.0.1");
+
+    if (server === null || server.port === undefined) {
+      throw new Error("expected server listening on 127.0.0.1");
+    }
+
+    const { port } = server;
+
+    try {
+      expect(await answers(port, "127.0.0.1")).toBe(true);
+      expect(await answers(port, "127.0.0.2")).toBe(false);
+    } finally {
+      await server.stop(true);
+    }
+  });
+
+  test("puts an IPv6 address in brackets", async () => {
+    const server = listen("::1");
+
+    if (server === null) {
+      return;
+    }
+
+    const { port } = server;
+
+    if (port === undefined) {
+      throw new Error("expected listening port on ::1");
+    }
+
+    try {
+      expect(await answers(port, "::1")).toBe(true);
+    } finally {
+      await server.stop(true);
+    }
+  });
+});
+
+const host = async <A>(use: (h: Host["Service"]) => Effect.Effect<A>) =>
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* use(yield* Host);
+    }).pipe(Effect.provide(Host.layer))
+  );
+
+const none = () => false;
+const all = () => true;
+
+describe("runtimeDirOf", () => {
+  test("is XDG_RUNTIME_DIR when the process has it, else /run/user/<uid> when that exists, else none", () => {
+    expect(runtimeDirOf("/run/user/1001", 1000, none)).toEqual(
+      Option.some("/run/user/1001")
+    );
+    expect(runtimeDirOf(undefined, 1000, all)).toEqual(
+      Option.some("/run/user/1000")
+    );
+    expect(runtimeDirOf("", 1000, all)).toEqual(Option.some("/run/user/1000"));
+    expect(runtimeDirOf(undefined, 1000, none)).toEqual(Option.none());
+  });
+});
+
+describe("Host.vitals", () => {
+  test("reads this machine", async () => {
+    const v = await host((h) => h.vitals("/"));
+    expect(v.load).toBeGreaterThanOrEqual(0);
+    expect(v.memory.used).toBeLessThanOrEqual(v.memory.total);
+    expect(v.memory.total).toBeGreaterThan(0);
+    expect(v.disk.used).toBeLessThanOrEqual(v.disk.total);
+    expect(v.disk.total).toBeGreaterThan(0);
+  });
+
+  test("measures no CPU or network on its first reading, nor on one a moment later", async () => {
+    const [first, second] = await host((h) =>
+      Effect.gen(function* () {
+        const before = yield* h.vitals("/");
+
+        return [before, yield* h.vitals("/")] as const;
+      })
+    );
+
+    expect([first.cpu, first.network]).toEqual([null, null]);
+    expect([second.cpu, second.network]).toEqual([null, null]);
+    expect(second.memory.total).toBeGreaterThan(0);
+  });
+});
+
+const Exited = Schema.fromJsonString(
+  Schema.Struct({ code: Schema.Int, endedAt: Schema.String })
+);
+
+const ended = async (exit: string) =>
+  (await poll(
+    () => (existsSync(exit) ? readFileSync(exit, "utf-8") : undefined),
+    250,
+    20
+  )) ?? "";
+
+describe("Host.spawnDetached with an exit record", () => {
+  test("logs what the command prints, then writes its exit code and when it ended", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "devbox-run-"));
+    const log = path.join(dir, "run.log");
+    const exit = path.join(dir, "run.exit");
+
+    await host((h) =>
+      h.spawnDetached(["/bin/sh", "-c", "echo setting up; exit 3"], {
+        env: {},
+        log,
+        exit,
+      })
+    );
+
+    const record = Schema.decodeUnknownSync(Exited)(await ended(exit));
+
+    expect(record.code).toBe(3);
+    expect(Date.parse(record.endedAt)).not.toBeNaN();
+    expect(readFileSync(log, "utf-8")).toBe("setting up\n");
+  });
+
+  test("while the command runs, its process names the exit record and none is written yet", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "devbox-run-"));
+    const exit = path.join(dir, "run.exit");
+
+    const pid = await host((h) =>
+      h.spawnDetached(["sleep", "5"], {
+        env: {},
+        log: path.join(dir, "log"),
+        exit,
+      })
+    );
+
+    try {
+      const listed = await host((h) => h.processes);
+
+      expect(listed.some((p) => p.pid === pid && p.argv.includes(exit))).toBe(
+        true
+      );
+      expect(existsSync(exit)).toBe(false);
+    } finally {
+      await host((h) => h.stop(pid));
+    }
+  });
+
+  test("records 0 for a command that succeeds", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "devbox-run-"));
+    const exit = path.join(dir, "run.exit");
+
+    await host((h) =>
+      h.spawnDetached(["true"], { env: {}, log: path.join(dir, "log"), exit })
+    );
+
+    expect(Schema.decodeUnknownSync(Exited)(await ended(exit)).code).toBe(0);
+  });
+});
+
+describe("processes where there is no /proc", () => {
+  test("reads each pid and command line that ps lists, and skips its blank lines", () => {
+    expect(
+      procsOf(
+        "    1 /sbin/launchd\n  812 /bin/sh -c run devbox-run /Users/a b/runs/x.exit\n\n"
+      )
+    ).toEqual([
+      { pid: 1, argv: ["/sbin/launchd"] },
+      {
+        pid: 812,
+        argv: [
+          "/bin/sh",
+          "-c",
+          "run",
+          "devbox-run",
+          "/Users/a",
+          "b/runs/x.exit",
+        ],
+      },
+    ]);
+  });
+});

@@ -1,0 +1,194 @@
+import { describe, expect, test } from "bun:test";
+
+import { Option } from "effect";
+
+import { restore, serialize } from "../src/hub/saved.ts";
+import type { Snapshot } from "../src/hub/snapshot.ts";
+import { nextUsage } from "../src/hub/usage.ts";
+import type { Usage } from "../src/hub/usage.ts";
+import { sentence } from "../src/hub/watch.ts";
+
+type Percents = { disk?: number; memory?: number; load?: number } | null;
+
+type Poll = Record<string, Percents>;
+
+const TOTAL = 100;
+
+const vitalsOf = (percents: Percents) =>
+  percents === null
+    ? null
+    : {
+        load: (percents.load ?? 0) / TOTAL,
+        memory: { used: percents.memory ?? 0, total: TOTAL },
+        disk: { used: percents.disk ?? 0, total: TOTAL },
+        cpu: null,
+        network: null,
+      };
+
+const snapshotOf = (minute: number, poll: Poll) =>
+  ({
+    generatedAt: new Date(Date.UTC(2026, 10, 27, 0, minute)).toISOString(),
+    tailscale: true,
+    machines: Object.entries(poll).map(([name, percents]) => ({
+      name,
+      state: "online",
+      here: false,
+      kind: "computer",
+      tailscale: null,
+      t3: null,
+      vitals: vitalsOf(percents),
+      spoke: null,
+      rex: null,
+      apps: [],
+      chosen: null,
+      installed: null,
+      settingUp: false,
+      units: null,
+      runs: null,
+    })),
+  }) satisfies Snapshot;
+
+const said = (polls: readonly Poll[], from?: Usage) => {
+  let usage = from;
+  const out: (readonly [number, string])[] = [];
+
+  for (const [minute, poll] of polls.entries()) {
+    const next = nextUsage(usage, snapshotOf(minute, poll));
+    ({ usage } = next);
+    out.push(...next.notices.map((n) => [minute, sentence(n)] as const));
+  }
+
+  return { out, usage };
+};
+
+const on7 = (percents: Percents) => ({ "edge-7": percents }) satisfies Poll;
+
+const times = (count: number, percents: Percents) =>
+  Array.from({ length: count }, () => on7(percents));
+
+const CASES: [string, Poll[], (readonly [number, string])[]][] = [
+  [
+    "a disk that passes 80% is said once it has held for two samples",
+    [on7({ disk: 70 }), ...times(4, { disk: 81 })],
+    [[2, "The disk on edge-7 is 81% full"]],
+  ],
+  [
+    "one sample over the line is not news",
+    [on7({ disk: 81 }), on7({ disk: 70 }), on7({ disk: 81 })],
+    [],
+  ],
+  [
+    "a disk that goes on to 95% is said again",
+    [...times(2, { disk: 85 }), ...times(2, { disk: 96 })],
+    [
+      [1, "The disk on edge-7 is 85% full"],
+      [3, "The disk on edge-7 is 96% full"],
+    ],
+  ],
+  [
+    "a disk that sits on the line is said once",
+    [
+      ...times(2, { disk: 80 }),
+      ...times(2, { disk: 79 }),
+      ...times(2, { disk: 80 }),
+    ],
+    [[1, "The disk on edge-7 is 80% full"]],
+  ],
+  [
+    "a disk that falls well under the line is said to be back",
+    [...times(2, { disk: 82 }), ...times(2, { disk: 60 })],
+    [
+      [1, "The disk on edge-7 is 82% full"],
+      [3, "The disk on edge-7 is back to 60%"],
+    ],
+  ],
+  [
+    "a disk that eases from high to a warning says nothing more",
+    [...times(2, { disk: 96 }), ...times(3, { disk: 85 })],
+    [[1, "The disk on edge-7 is 96% full"]],
+  ],
+  [
+    "memory is said only when it has been high for ten minutes",
+    [
+      ...times(9, { memory: 97 }),
+      on7({ memory: 50 }),
+      ...times(10, { memory: 97 }),
+    ],
+    [[19, "Memory on edge-7 has been 95% full or more for 10 minutes"]],
+  ],
+  ["memory at 90% is never said", times(30, { memory: 90 }), []],
+  [
+    "load past the cores for fifteen minutes is said, and so is its end",
+    [...times(15, { load: 140 }), ...times(15, { load: 30 })],
+    [
+      [14, "edge-7 has had more work than cores for 15 minutes"],
+      [29, "Load on edge-7 is back to 30%"],
+    ],
+  ],
+  [
+    "a machine that stops reporting keeps what was said, so it is not said twice",
+    [...times(2, { disk: 90 }), on7(null), {}, ...times(3, { disk: 90 })],
+    [[1, "The disk on edge-7 is 90% full"]],
+  ],
+  [
+    "a machine first seen with a full disk is said",
+    times(2, { disk: 99 }),
+    [[1, "The disk on edge-7 is 99% full"]],
+  ],
+];
+
+describe("what the hub says about disk, memory and load", () => {
+  test.each(CASES)("%s", (_name, polls, expected) => {
+    expect(said(polls).out).toEqual(expected);
+  });
+
+  test("a disk that reports no size for a sample is not said twice", () => {
+    const first = said(times(2, { disk: 90 }));
+    const sizeless = snapshotOf(2, on7({ disk: 0 }));
+
+    const blank = nextUsage(first.usage, {
+      ...sizeless,
+      machines: sizeless.machines.map((machine) => ({
+        ...machine,
+        vitals: {
+          load: 0,
+          memory: { used: 0, total: TOTAL },
+          disk: { used: 0, total: 0 },
+          cpu: null,
+          network: null,
+        },
+      })),
+    });
+
+    expect(blank.notices).toEqual([]);
+    expect(said(times(3, { disk: 90 }), blank.usage).out).toEqual([]);
+  });
+
+  test("a hub that starts again carries on from what it said", () => {
+    const first = said(times(2, { disk: 90 }));
+    const at = "2026-11-27T00:02:00.000Z";
+
+    const resumed = restore(
+      serialize(
+        {
+          history: {
+            sampleSeconds: 60,
+            startedAt: at,
+            states: { "edge-7": "11" },
+            latency: {},
+            vitals: {},
+          },
+          watch: { announced: {}, pending: {}, down: {} },
+          usage: first.usage,
+        },
+        at
+      ),
+      Date.parse(at),
+      1440
+    );
+
+    expect(
+      said(times(3, { disk: 90 }), Option.getOrUndefined(resumed)?.usage).out
+    ).toEqual([]);
+  });
+});

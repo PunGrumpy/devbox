@@ -69,8 +69,6 @@
   --text-menu: 1.375rem;
   --text-menu--line-height: 1.375;
 
-  --radius-panel: 0.75rem;
-  --radius-card: calc(3.5rem * 0.225 + 1rem + 1px);
   --radius-icon: 22.5%;
   --radius-search: 1.5rem;
 
@@ -102,6 +100,8 @@
 
 :root {
   color-scheme: light dark;
+
+  --radius-panel: 0.75rem;
 
   --measure: clamp(38rem, calc(38rem + (100vw - 90rem) * 0.2667), 46rem);
 
@@ -175,11 +175,20 @@
   corner-shape: squircle;
 }
 
+/*
+ * The corner of every bordered surface: the page, a section, a card, a field, a log. The radius
+ * and the squircle go together, so one radius is never drawn as two different corners.
+ */
+@utility rounded-panel {
+  border-radius: var(--radius-panel);
+  corner-shape: squircle;
+}
+
 @utility skeleton {
   position: relative;
   display: block;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: 0.25rem;
   background-color: var(--wash);
 
   &::after {
@@ -201,6 +210,24 @@
       content: none;
     }
   }
+}
+
+/*
+ * Fades the edge of a scroller that has more behind it, and only that edge, so the last line of a
+ * log is never dimmed. The strip on the right leaves the scrollbar whole. The scroller sets the two
+ * sizes from where it stands (lib/log.ts): a scroll timeline holds its last fade when the lines
+ * stop overflowing, which dims the first line of a log that no longer scrolls.
+ */
+@utility scroll-fade-y {
+  mask:
+    linear-gradient(black, black) right / 1rem 100% no-repeat,
+    linear-gradient(
+      to bottom,
+      transparent,
+      black var(--fade-start, 0px),
+      black calc(100% - var(--fade-end, 0px)),
+      transparent
+    );
 }
 
 @keyframes skeleton {

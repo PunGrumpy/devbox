@@ -19,24 +19,6 @@
         "wrangler": "4.169.1",
       },
     },
-    "apps/cli": {
-      "name": "devbox",
-      "version": "0.1.0",
-      "bin": {
-        "devbox": "./src/cli.ts",
-      },
-      "dependencies": {
-        "@effect/platform-bun": "4.1.4",
-        "@effect/sql-sqlite-bun": "4.1.4",
-        "better-auth": "1.7.29",
-        "effect": "4.1.4",
-      },
-      "devDependencies": {
-        "@cloudflare/workers-types": "5.20261129.1",
-        "@types/bun": "1.4.4",
-        "tsrs": "0.20.1-ts7.1.0-beta",
-      },
-    },
     "apps/hub": {
       "name": "hub",
       "dependencies": {
@@ -56,6 +38,24 @@
         "tailwindcss": "4.3.5",
         "tsrs": "7.1.0-beta.tsrs4",
         "typescript": "7.0.2",
+      },
+    },
+    "packages/cli": {
+      "name": "devbox",
+      "version": "0.1.0",
+      "bin": {
+        "devbox": "./src/cli.ts",
+      },
+      "dependencies": {
+        "@effect/platform-bun": "4.1.4",
+        "@effect/sql-sqlite-bun": "4.1.4",
+        "better-auth": "1.7.29",
+        "effect": "4.1.4",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "5.20261129.1",
+        "@types/bun": "1.4.4",
+        "tsrs": "0.20.1-ts7.1.0-beta",
       },
     },
   },
@@ -838,7 +838,7 @@
 
     "detect-libc": ["detect-libc@2.1.2", "", {}, "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="],
 
-    "devbox": ["devbox@workspace:apps/cli"],
+    "devbox": ["devbox@workspace:packages/cli"],
 
     "devtools-protocol": ["devtools-protocol@0.0.1182435", "", {}, "sha512-EmlkWb62wSbQNE1gRZZsi4KZYRaF5Skpp183LhRU7+sadKR06O1dHCjZmFSEG6Kv7P6S/UYLxcY3NlYwqKM99w=="],
 

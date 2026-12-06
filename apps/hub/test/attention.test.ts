@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { attention, byMachine, saidOf, worstOf } from "@/lib/attention";
+import { attention, byMachine, keyOf, saidOf, worstOf } from "@/lib/attention";
 import type { Machine, Run, Snapshot } from "@/lib/machines";
 
 const GB = 1024 ** 3;
@@ -25,8 +25,13 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
     ...over,
   }) satisfies Machine;
 
-const snapshot = (machines: readonly Machine[], latest: string | null = null) =>
+const snapshot = (
+  machines: readonly Machine[],
+  latest: string | null = null,
+  looping: Snapshot["looping"] = {}
+) =>
   ({
+    looping,
     cloudflare: null,
     enroll: false,
     generatedAt: "2026-12-02T10:00:00Z",
@@ -56,8 +61,10 @@ const run = (over: Partial<Run> = {}) =>
 
 const vitals = (load: number, memory: number, disk: number) => ({
   load,
+  cpu: null,
   disk: { total: 200 * GB, used: (disk / 100) * 200 * GB },
   memory: { total: 16 * GB, used: (memory / 100) * 16 * GB },
+  network: null,
 });
 
 const t3 = (version: string) => ({
@@ -107,14 +114,18 @@ const failedUpdate = (version: string) =>
     t3: t3(version),
   });
 
-const of = (machines: readonly Machine[], latest: string | null = null) =>
-  attention(snapshot(machines, latest), NOW);
+const of = (
+  machines: readonly Machine[],
+  latest: string | null = null,
+  looping: Snapshot["looping"] = {}
+) => attention(snapshot(machines, latest, looping), NOW);
 
 const sentences = (
   machines: readonly Machine[],
-  latest: string | null = null
+  latest: string | null = null,
+  looping: Snapshot["looping"] = {}
 ) =>
-  of(machines, latest).map((item) => {
+  of(machines, latest, looping).map((item) => {
     const { action, detail, sentence } = saidOf(item);
 
     return {
@@ -330,6 +341,20 @@ describe("what needs attention", () => {
     );
   });
 
+  test("says nothing of CPU, however busy, since load says when work outgrows the cores", () => {
+    expect(
+      of([
+        machine("edge-9", {
+          vitals: {
+            ...vitals(0.1, 10, 10),
+            cpu: 99,
+            network: { received: 9e8, sent: 9e8 },
+          },
+        }),
+      ])
+    ).toEqual([]);
+  });
+
   test("warns about load from 80%, as the table colours it, and needs you only past all of the machine's cores", () => {
     expect(of([machine("edge-9", { vitals: vitals(0.79, 10, 10) })])).toEqual(
       []
@@ -400,26 +425,57 @@ describe("what needs attention", () => {
     ).toEqual([]);
   });
 
+  test("a unit the hub says keeps restarting is a warning that leads to its machine", () => {
+    expect(
+      sentences([machine("edge-7"), machine("edge-8")], null, {
+        "edge-7": ["t3code.service"],
+      })
+    ).toEqual([
+      {
+        action: "View machine",
+        detail: "systemd restarted it 3 times or more in 15 minutes.",
+        machine: "edge-7",
+        sentence: "t3code.service keeps restarting.",
+        severity: "warning",
+      },
+    ]);
+  });
+
+  test("each unit that keeps restarting is its own item", () => {
+    const items = of([machine("edge-7")], null, {
+      "edge-7": ["t3code.service", "devbox-spoke.service"],
+    });
+
+    expect(items.map(keyOf)).toEqual([
+      "edge-7/unit/t3code.service",
+      "edge-7/unit/devbox-spoke.service",
+    ]);
+  });
+
   test("an offline machine raises only that it is offline, and for how long", () => {
     expect(
-      sentences([
-        machine("edge-15", {
-          ...lacking,
-          rex,
-          runs: [run({ status: "failed" })],
-          spoke: "untrusted",
-          state: "offline",
-          t3: t3("0.9.2"),
-          tailscale: {
-            dns: "edge-15.tail1234.ts.net",
-            ip: "tailscale-ip-21",
-            lastSeen: "2026-12-02T08:00:00Z",
-            online: false,
-            os: "linux",
-          },
-          vitals: vitals(4, 99, 99),
-        }),
-      ])
+      sentences(
+        [
+          machine("edge-15", {
+            ...lacking,
+            rex,
+            runs: [run({ status: "failed" })],
+            spoke: "untrusted",
+            state: "offline",
+            t3: t3("0.9.2"),
+            tailscale: {
+              dns: "edge-15.tail1234.ts.net",
+              ip: "tailscale-ip-21",
+              lastSeen: "2026-12-02T08:00:00Z",
+              online: false,
+              os: "linux",
+            },
+            vitals: vitals(4, 99, 99),
+          }),
+        ],
+        null,
+        { "edge-15": ["t3code.service"] }
+      )
     ).toEqual([
       {
         action: "View machine",
@@ -645,9 +701,11 @@ const filling = (disk: readonly (number | null)[], now = 50) => {
         ...shot.history,
         vitals: {
           "edge-7": {
+            cpu: [],
             disk: [...disk],
             load: disk.map(() => 20),
             memory: disk.map(() => 40),
+            network: [],
           },
         },
       },

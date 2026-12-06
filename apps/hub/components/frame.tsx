@@ -17,7 +17,7 @@ import type { Readout } from "@/lib/readout";
 export const PILL =
   "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap hover:[--fill:var(--hover)] [&_svg]:size-3.5";
 
-export const PANEL = "edge squircle rounded-panel min-w-0";
+export const PANEL = "edge rounded-panel min-w-0";
 
 interface ChoiceProps<Key extends string> {
   className?: string;
@@ -199,7 +199,7 @@ const Tile = ({
 
   return (
     <div
-      className={`border-rule-half flex flex-col gap-1.5 px-4 pt-3.5 pb-4 ${index % 2 === 1 ? "border-l" : ""} ${index >= 2 ? "max-side:border-t side:border-l" : ""}`}
+      className={`border-rule-half flex flex-col gap-1.5 px-4 pt-3.5 pb-4 ${index % 2 === 1 ? "max-side:border-l" : ""} ${index >= 2 ? "max-side:border-t" : ""} ${index % 3 === 0 ? "" : "side:border-l"} ${index >= 3 ? "side:border-t" : ""}`}
       ref={tile}
     >
       <dt className="text-label flex items-center gap-1.5 text-[0.8125rem]">
@@ -236,7 +236,7 @@ const Tile = ({
 };
 
 export const Tiles = ({ tiles }: { tiles: readonly TileProps[] }) => (
-  <dl className={`${PANEL} side:grid-cols-4 grid grid-cols-2 overflow-hidden`}>
+  <dl className={`${PANEL} side:grid-cols-3 grid grid-cols-2 overflow-hidden`}>
     {tiles.map((tile, index) => (
       <Tile index={index} key={tile.label} {...tile} />
     ))}

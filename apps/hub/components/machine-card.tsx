@@ -193,7 +193,7 @@ export const MachineDetail = ({
 
   return (
     <>
-      <div className="edge squircle rounded-card @container mt-4 p-4">
+      <div className="edge rounded-panel @container mt-4 p-4">
         <MachineHead controls={controls} machine={machine}>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <PageLink

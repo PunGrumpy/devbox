@@ -252,7 +252,7 @@ const useScrollOnRoute = (route: Route) => {
 };
 
 const Stale = ({ checked }: { checked: string }) => (
-  <output className="edge rounded-panel squircle text-nav flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 [--fill:var(--hover)]">
+  <output className="edge rounded-panel text-nav flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 [--fill:var(--hover)]">
     <span aria-hidden="true" className="bg-accent size-[7px] rounded-full" />
     <p className="min-w-0 flex-[1_1_16rem]">
       The hub stopped answering.{" "}
@@ -411,7 +411,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         shortcut={shortcut}
       />
       <Menu {...nav} now={now} onJump={jump} />
-      <main className="edge squircle rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
+      <main className="edge rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
         <div className="border-rule-half text-soft side:px-6 flex h-13 items-center gap-2 border-b pr-14 pl-4 text-sm">
           <a
             aria-label="Overview"

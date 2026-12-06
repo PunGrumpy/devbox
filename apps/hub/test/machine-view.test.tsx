@@ -79,6 +79,7 @@ const snapshot = (m: Machine, states = "") =>
     },
     key: "hub-key-1",
     latest: { t3: LATEST },
+    looping: {},
     machines: [m],
     tailscale: true,
   }) satisfies Snapshot;
@@ -420,9 +421,11 @@ describe("a machine's tabs", () => {
 
   test("Activity says why a machine shows no runs, in the same words as the fleet's Activity page", () => {
     const vitals = {
+      cpu: null,
       disk: { total: 100, used: 40 },
       load: 0.2,
       memory: { total: 100, used: 30 },
+      network: null,
     };
 
     const silent = [
@@ -578,6 +581,36 @@ describe("a machine's Overview", () => {
 
     expect(html).toContain('href="#/machines/edge-7/activity">View log</a>');
     expect(html).toContain('href="#/machines/edge-7/setup">Show how</a>');
+  });
+
+  test("says which unit keeps restarting when the hub says one does", () => {
+    const m = machine();
+
+    const html = renderToStaticMarkup(
+      <MachineView
+        bands={latencyBands([], 60)}
+        barReadouts={[]}
+        bars={bars("", 60)}
+        cloudflare={null}
+        day=""
+        hubKey="hub-key-1"
+        items={attention(
+          { ...snapshot(m), looping: { "edge-7": ["t3code.service"] } },
+          NOW
+        )}
+        latency={{ buckets: [], percentiles: null, readouts: [] }}
+        latencyNote={latencyNote(snapshot(m).history, [m.name])}
+        latest={LATEST}
+        machine={m}
+        now={NOW}
+        tab="overview"
+        uptime={null}
+        usage={machineUsage(snapshot(m), m.name)}
+      />
+    );
+
+    expect(textOf(html)).toContain("Needs attention");
+    expect(textOf(html)).toContain("t3code.service keeps restarting.");
   });
 
   test("leads nowhere it already is", () => {

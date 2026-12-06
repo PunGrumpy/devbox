@@ -1,0 +1,1453 @@
+import path from "node:path";
+
+import type { Duration } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
+import { Command } from "effect/cli";
+
+import packageJson from "../../package.json" with { type: "json" };
+import { backupPaths, resticRepositoryOf } from "../backup/config.ts";
+import { Locations } from "../migrate/locations.ts";
+import { RuntimeFile } from "../migrate/t3-process.ts";
+import { Output } from "../output.ts";
+import { hubJoinFile, joinHub } from "../spoke/dial.ts";
+import {
+  AgentInstallFailed,
+  agentBin,
+  agentName,
+  chooseAgents,
+  installAgent,
+  isAgentId,
+  loginHint,
+  presentAgents,
+  readSavedAgents,
+  removeDroppedAgents,
+  skillsAgentsOf,
+} from "./agents.ts";
+import type { AppId } from "./app-list.ts";
+import {
+  AppFailed,
+  APP_REGISTRY,
+  appsBefore,
+  chooseApps,
+  readSavedApps,
+} from "./apps.ts";
+import { planBoard } from "./board.ts";
+import { recordChosen } from "./choice.ts";
+import {
+  machineConfig,
+  machineFile,
+  pathsOf,
+  probeHost,
+  serveArgs,
+  serveConfig,
+  upFlags,
+} from "./config.ts";
+import type { MachineConfig } from "./config.ts";
+import { ensureApps } from "./ensure-apps.ts";
+import { checkoutOf, Host } from "./host.ts";
+import {
+  BACKUP_TIMER,
+  HUB_UNIT,
+  BackupFact,
+  Change,
+  DEVBOX_UNITS,
+  dropInPath,
+  machineInfoPath,
+  otherScope,
+  plan,
+  profilePath,
+  SCOPES,
+  scopeInUse,
+  ServeState,
+  SPOKE_UNIT,
+  Supervisor,
+  T3_UNIT,
+  T3Runner,
+  UNIT,
+  t3SettingsPath,
+  unitPath,
+} from "./plan.ts";
+import type { Context, Facts, Installed, Scope, UnitState } from "./plan.ts";
+import { answering } from "./serve.ts";
+import { whileSettingUp } from "./setting-up.ts";
+import {
+  gitEntries,
+  miseDataDir,
+  processEnv,
+  settingsFor,
+  shellQuote,
+  systemctl,
+} from "./settings.ts";
+import {
+  ensureMise,
+  installAddedTools,
+  postStart,
+  removeDroppedTools,
+} from "./setup.ts";
+import type { ToolId } from "./tool-list.ts";
+import {
+  chooseTools,
+  miseGlobalConfig,
+  readSavedTools,
+  toolsBefore,
+  toolsOnDisk,
+} from "./tools.ts";
+import { cloudflaredPath, TUNNEL_UNIT, tunnelTokenFile } from "./tunnel.ts";
+
+export class UpFailed extends Schema.TaggedError<UpFailed>()("UpFailed", {
+  message: Schema.String,
+  hint: Schema.optional(Schema.String),
+}) {}
+
+const T3Package = Schema.fromJsonString(
+  Schema.Struct({ version: Schema.String })
+);
+
+const CANNOT: Record<Scope, string> = {
+  system: "a system unit needs systemd and passwordless sudo",
+  user: "systemctl --user does not answer here",
+};
+
+const pickScope = (
+  config: MachineConfig,
+  sudo: boolean,
+  installed: Installed
+) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    const runs = (scope: Scope) =>
+      scope === "system"
+        ? Effect.succeed(host.systemd && sudo)
+        : Effect.map(
+            host.run(["systemctl", "--user", "show-environment"]),
+            (r) => r.code === 0
+          );
+
+    if (config.supervisor === "system" || config.supervisor === "user") {
+      return (yield* runs(config.supervisor))
+        ? Option.some(config.supervisor)
+        : yield* new UpFailed({ message: CANNOT[config.supervisor] });
+    }
+
+    if (config.supervisor === "detached") {
+      return Option.none<Scope>();
+    }
+
+    const inUse = scopeInUse(installed);
+
+    if (Option.isSome(inUse)) {
+      const scope = inUse.value;
+
+      return (yield* runs(scope))
+        ? inUse
+        : yield* new UpFailed({
+            message: `T3 Code runs here under ${scope} units, and ${CANNOT[scope]}`,
+            hint:
+              scope === "system"
+                ? "give this user passwordless sudo again, then run devbox up again"
+                : `run devbox up where systemctl --user answers, as in a login session, or pass --supervisor system to move T3 Code to system units, which ends every agent session once`,
+          });
+    }
+
+    if (yield* runs("system")) {
+      return Option.some<Scope>("system");
+    }
+
+    return (yield* runs("user"))
+      ? Option.some<Scope>("user")
+      : Option.none<Scope>();
+  });
+
+const resolveSupervisor = (
+  config: MachineConfig,
+  ctx: Context,
+  sudo: boolean,
+  installed: Installed
+) =>
+  Effect.gen(function* () {
+    const scope = yield* pickScope(config, sudo, installed);
+
+    if (Option.isNone(scope)) {
+      return Supervisor.Detached();
+    }
+
+    const stranded = installed.units.system.map(({ unit }) => unit);
+
+    const live = installed.units.system.filter(
+      ({ active, enabled }) => active || enabled
+    );
+
+    if (scope.value === "user" && !sudo && live.length > 0) {
+      return yield* new UpFailed({
+        message: `devbox's system units ${live.map(({ unit }) => unit).join(", ")} must go before it runs user units, and that needs passwordless sudo`,
+        hint: `run \`sudo systemctl disable --now ${stranded.join(" ")} && sudo rm ${stranded.map((unit) => shellQuote(unitPath("system", ctx, unit))).join(" ")}\`, then devbox up again`,
+      });
+    }
+
+    return Supervisor.Systemd({ scope: scope.value });
+  });
+
+const STOPPED: ReadonlySet<string> = new Set(["inactive", "failed"]);
+
+const readSystemctl = (scope: Scope, args: readonly string[]) =>
+  scope === "system" ? ["systemctl", ...args] : systemctl(scope, args);
+
+const scopeOfProcess = (ps: string) => {
+  const [unit, userUnit] = ps.trim().split(/\s+/u);
+
+  if (unit === UNIT) {
+    return Option.some<Scope>("system");
+  }
+
+  return userUnit === UNIT || userUnit === T3_UNIT
+    ? Option.some<Scope>("user")
+    : Option.none<Scope>();
+};
+
+const servingScope = (baseDir: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+
+    const pid = Option.flatMap(
+      yield* fs
+        .readFileString(path.join(baseDir, "userdata", "server-runtime.json"))
+        .pipe(Effect.option),
+      (text) =>
+        Option.flatMap(Schema.decodeUnknownOption(RuntimeFile)(text), (r) =>
+          Option.fromUndefinedOr(r.pid)
+        )
+    );
+
+    if (Option.isNone(pid)) {
+      return Option.none<Scope>();
+    }
+
+    const ps = yield* host.run([
+      "ps",
+      "-o",
+      "unit=,uunit=",
+      "-p",
+      String(pid.value),
+    ]);
+
+    return ps.code === 0 ? scopeOfProcess(ps.stdout) : Option.none<Scope>();
+  });
+
+const scopeOf = (supervisor: Supervisor) =>
+  Supervisor.$match(supervisor, {
+    Systemd: ({ scope }) => Option.some(scope),
+    Detached: () => Option.none<"system" | "user">(),
+  });
+
+const servedBy = (on: boolean) =>
+  on ? ServeState.Running({ pids: [] }) : ServeState.Stopped();
+
+const resolveRunner = (supervisor: Supervisor, config: MachineConfig) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    if (!config.apps.ids.includes("t3")) {
+      return T3Runner.Off();
+    }
+
+    if (
+      Supervisor.$is("Systemd")(supervisor) &&
+      supervisor.scope === "user" &&
+      Option.isNone(config.publicUrl)
+    ) {
+      const unshare = yield* host.run(["unshare", "-Ur", "true"]);
+
+      return T3Runner.T3Service({ sandbox: unshare.code === 0 });
+    }
+
+    return T3Runner.Devbox({ supervisor });
+  });
+
+const resolveNpm = (config: MachineConfig, home: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const { mise, npmShim } = pathsOf(config.data);
+
+    const shimReady = fs
+      .exists(npmShim)
+      .pipe(Effect.orElseSucceed(() => false));
+
+    if (yield* host.which("npm")) {
+      return "npm";
+    }
+
+    if (yield* shimReady) {
+      return npmShim;
+    }
+
+    const env = processEnv(settingsFor(config.data), process.env.PATH ?? "");
+    yield* out.log("node: npm is missing, installing Node LTS with mise");
+
+    if ((yield* host.run(["dpkg", "-s", "libatomic1"])).code === 1) {
+      yield* host.run(
+        ["sudo", "-n", "apt-get", "install", "-y", "-qq", "libatomic1"],
+        {
+          env: { ...env, DEBIAN_FRONTEND: "noninteractive" },
+          inherit: true,
+        }
+      );
+    }
+
+    if (yield* ensureMise(config.data, env)) {
+      const { file } = yield* miseGlobalConfig(home);
+      yield* host.run([mise, "use", "--path", file, "--yes", "node@lts"], {
+        env,
+        inherit: true,
+      });
+    }
+
+    return (yield* shimReady) ? npmShim : "npm";
+  });
+
+const backupOff = (envPath: string) =>
+  BackupFact.Off({
+    why: `off. Run \`devbox backup sources\` to create ${envPath}, set RESTIC_REPOSITORY in it, then run \`devbox up\` again`,
+  });
+
+const gather = (
+  config: MachineConfig,
+  ctx: Context,
+  npm: string,
+  saved: Facts["agents"]["saved"]
+) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const read = (file: string) => fs.readFileString(file).pipe(Effect.option);
+    const sudo = (yield* host.run(["sudo", "-n", "true"])).code === 0;
+
+    const filePaths = [
+      machineInfoPath(ctx.etc),
+      profilePath(ctx.etc),
+      machineFile(ctx.home),
+      pathsOf(config.data).agents,
+      pathsOf(config.data).apps,
+      pathsOf(config.data).tools,
+      t3SettingsPath(config.baseDir),
+      backupPaths(ctx.home).env,
+      ...SCOPES.flatMap((scope) =>
+        DEVBOX_UNITS.map((unit) => unitPath(scope, ctx, unit))
+      ),
+      unitPath("user", ctx, T3_UNIT),
+      dropInPath(ctx),
+    ];
+
+    const files = new Map(
+      yield* Effect.forEach(filePaths, (file) =>
+        Effect.map(read(file), (c) => [file, c] as const)
+      )
+    );
+
+    const present = (file: string) =>
+      Option.isSome(files.get(file) ?? Option.none());
+
+    const stateOf = (scope: Scope, unit: string) =>
+      Effect.map(
+        Effect.all([
+          host.run(readSystemctl(scope, ["is-active", unit])),
+          host.run(readSystemctl(scope, ["is-enabled", unit])),
+        ]),
+        ([active, enabled]) =>
+          ({
+            unit,
+            active: !STOPPED.has(active.stdout.trim()),
+            enabled: enabled.stdout.trim() === "enabled",
+          }) satisfies UnitState
+      );
+
+    const unitsIn = (scope: Scope, names: readonly string[]) =>
+      Effect.forEach(
+        names.filter((unit) => present(unitPath(scope, ctx, unit))),
+        (unit) => stateOf(scope, unit)
+      );
+
+    const units = {
+      system: yield* unitsIn("system", DEVBOX_UNITS),
+      user: yield* unitsIn("user", [...DEVBOX_UNITS, T3_UNIT]),
+    };
+
+    const already: Installed = {
+      units,
+      serving:
+        units.system.length > 0 && units.user.length > 0
+          ? yield* servingScope(config.baseDir)
+          : Option.none<Scope>(),
+    };
+
+    const supervisor = yield* resolveSupervisor(config, ctx, sudo, already);
+    const runner = yield* resolveRunner(supervisor, config);
+
+    const git = new Map(
+      yield* Effect.forEach(gitEntries(ctx.settings), ({ key }) =>
+        Effect.map(
+          host.run(["git", "config", "--global", "--get-all", key]),
+          (r) => {
+            const lines = r.code === 0 ? r.stdout.split("\n") : [];
+
+            return [
+              key,
+              lines.slice(0, Math.max(0, lines.length - 1)),
+            ] as const;
+          }
+        )
+      )
+    );
+
+    const real = (file: string) =>
+      fs.realPath(file).pipe(Effect.orElseSucceed(() => file));
+
+    const dataIsHome = (yield* real(config.data)) === (yield* real(ctx.home));
+
+    const links = new Map(
+      yield* Effect.forEach(
+        [`${ctx.home}/.agents`, `${ctx.home}/.config/gh`],
+        (file) =>
+          Effect.map(
+            fs.readLink(file).pipe(Effect.option),
+            (target) => [file, target] as const
+          )
+      )
+    );
+
+    const ghLoginSaved = yield* fs
+      .exists(`${config.data}/.config/gh/hosts.yml`)
+      .pipe(Effect.orElseSucceed(() => false));
+
+    const installed = yield* read(pathsOf(config.data).t3Package).pipe(
+      Effect.map(
+        Option.flatMap((text) => Schema.decodeUnknownOption(T3Package)(text))
+      ),
+      Effect.map(Option.map((pkg) => pkg.version))
+    );
+
+    const latest = T3Runner.$is("Off")(runner)
+      ? Option.none<string>()
+      : yield* Effect.map(
+          host.run([npm, "view", `t3@${config.channel}`, "version"], {
+            env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+          }),
+          (view) =>
+            Option.filter(
+              Option.some(view.stdout.trim()),
+              (v) => view.code === 0 && v !== ""
+            )
+        );
+
+    const unitRunning = (scope: "system" | "user", unit: string) =>
+      Effect.map(
+        Effect.all([
+          host.run(systemctl(scope, ["is-active", unit])),
+          host.run(systemctl(scope, ["is-enabled", unit])),
+        ]),
+        ([active, enabled]) =>
+          active.stdout.trim() === "active" &&
+          enabled.stdout.trim() === "enabled"
+      );
+
+    const devboxServe = (supervised: Supervisor) =>
+      Supervisor.$match(supervised, {
+        Systemd: ({ scope }) => Effect.map(unitRunning(scope, UNIT), servedBy),
+        Detached: () =>
+          Effect.map(host.processes, (processes) => {
+            const want = [...ctx.self, ...serveArgs(config)];
+
+            const ours = processes.filter(
+              (p) =>
+                ctx.self.every((part, i) => p.argv[i] === part) &&
+                p.argv[ctx.self.length] === "serve" &&
+                p.argv.some(
+                  (arg, i) =>
+                    arg === config.baseDir && p.argv[i - 1] === "--base-dir"
+                )
+            );
+
+            const pids = ours.map((p) => p.pid);
+
+            if (ours.length === 0) {
+              return ServeState.Stopped();
+            }
+
+            return ours.length === 1 &&
+              ours[0]?.argv.join("\0") === want.join("\0")
+              ? ServeState.Running({ pids })
+              : ServeState.Stale({ pids });
+          }),
+      });
+
+    const serve = yield* T3Runner.$match(runner, {
+      Devbox: ({ supervisor: supervised }) => devboxServe(supervised),
+      T3Service: () => Effect.map(unitRunning("user", T3_UNIT), servedBy),
+      Off: () =>
+        Supervisor.$match(supervisor, {
+          Systemd: () => Effect.succeed(ServeState.Stopped()),
+          Detached: () => devboxServe(supervisor),
+        }),
+    });
+
+    const linger = Supervisor.$match(supervisor, {
+      Systemd: ({ scope }) =>
+        scope === "user"
+          ? Effect.map(
+              host.run([
+                "loginctl",
+                "show-user",
+                ctx.user,
+                "--property=Linger",
+              ]),
+              (r) =>
+                r.code === 0
+                  ? Option.some(r.stdout.trim() === "Linger=yes")
+                  : Option.none()
+            )
+          : Effect.succeed(Option.none<boolean>()),
+      Detached: () => Effect.succeed(Option.none<boolean>()),
+    });
+
+    const envPath = backupPaths(ctx.home).env;
+
+    const backup = yield* Option.match(
+      Option.flatten(Option.fromUndefinedOr(files.get(envPath))),
+      {
+        onNone: () => Effect.succeed(backupOff(envPath)),
+        onSome: (text) =>
+          resticRepositoryOf(text) === undefined
+            ? Effect.succeed(backupOff(envPath))
+            : Effect.gen(function* () {
+                const missing = yield* Effect.filter(
+                  ["restic", "sqlite3"],
+                  (name) => Effect.map(host.which(name), (found) => !found)
+                );
+
+                const timer = yield* Supervisor.$match(supervisor, {
+                  Systemd: ({ scope }) =>
+                    Effect.map(
+                      Effect.all([
+                        host.run(systemctl(scope, ["is-active", BACKUP_TIMER])),
+                        host.run(
+                          systemctl(scope, ["is-enabled", BACKUP_TIMER])
+                        ),
+                      ]),
+                      ([active, enabled]) => ({
+                        active: !STOPPED.has(active.stdout.trim()),
+                        enabled: enabled.stdout.trim() === "enabled",
+                      })
+                    ),
+                  Detached: () =>
+                    Effect.succeed({ active: false, enabled: false }),
+                });
+
+                return BackupFact.On({
+                  missing,
+                  timer,
+                  apt: yield* host.which("apt-get"),
+                });
+              }),
+      }
+    );
+
+    const checkout = checkoutOf(ctx.self);
+
+    const revision = yield* Option.match(checkout, {
+      onNone: () => Effect.succeed(Option.none<string>()),
+      onSome: (dir) =>
+        Effect.map(
+          sourceTree(dir, CLI_DIR),
+          Option.flatMap(Schema.decodeUnknownOption(GitTree))
+        ),
+    });
+
+    const running = (unit: string) =>
+      Supervisor.$match(supervisor, {
+        Systemd: ({ scope }) => unitRunning(scope, unit),
+        Detached: () => Effect.succeed(false),
+      });
+
+    const checkHubRunning = running(HUB_UNIT);
+
+    const checkHubBuilt = Option.match(checkout, {
+      onNone: () => Effect.succeed(false),
+      onSome: (dir) =>
+        Effect.map(
+          Effect.all([read(hubStamp(dir)), sourceTree(dir, HUB_DIR)]),
+          ([stamp, tree]) =>
+            Option.isSome(stamp) &&
+            (Option.isNone(tree) || stamp.value.trim() === tree.value)
+        ),
+    });
+
+    const hub = config.hub
+      ? {
+          running: yield* checkHubRunning,
+          built: yield* checkHubBuilt,
+          checkout,
+        }
+      : { running: false, built: false, checkout };
+
+    const lingering = yield* linger;
+
+    const spoke = {
+      running: config.spoke ? yield* running(SPOKE_UNIT) : false,
+    };
+
+    const tunnel = config.tunnel
+      ? {
+          running: yield* running(TUNNEL_UNIT),
+          cloudflared: yield* fs
+            .exists(cloudflaredPath(ctx.home))
+            .pipe(Effect.orElseSucceed(() => false)),
+        }
+      : { running: false, cloudflared: false };
+
+    const agents = { saved, present: yield* presentAgents(config.data) };
+
+    const board = yield* planBoard(
+      config.apps.ids,
+      scopeOf(supervisor),
+      config.data
+    );
+
+    return {
+      revision,
+      board,
+      sudo,
+      files,
+      git,
+      links,
+      dataIsHome,
+      ghLoginSaved,
+      supervisor,
+      runner,
+      serve,
+      backup,
+      hub,
+      spoke,
+      tunnel,
+      agents,
+      t3: { installed, latest },
+      linger: lingering,
+    } satisfies Facts;
+  });
+
+const HUB_DIR = "apps/hub";
+const CLI_DIR = "packages/cli";
+
+const GitTree = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[0-9a-f]{40,64}$/u))
+);
+
+const hubStamp = (checkout: string) =>
+  path.join(checkout, HUB_DIR, "out", ".built");
+
+const sourceTree = (checkout: string, dir: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    const tree = yield* host.run([
+      "git",
+      "-C",
+      checkout,
+      "rev-parse",
+      `HEAD:${dir}`,
+    ]);
+
+    return tree.code === 0
+      ? Option.some(tree.stdout.trim())
+      : Option.none<string>();
+  });
+
+const describe = (change: Change) =>
+  Change.$match(change, {
+    Write: ({ path: file }) => `wrote ${file}`,
+    Git: ({ key, values }) =>
+      `git config --global ${key} = ${values.map((v) => JSON.stringify(v)).join(", ")}`,
+    Link: ({ path: file, target }) => `linked ${file} -> ${target}`,
+    InstallT3: ({ from, to }) =>
+      `t3 ${Option.getOrElse(from, () => "none")} -> ${to}`,
+    InstallAgent: ({ id }) =>
+      `installed ${agentName(id)}. Log in once: ${loginHint(id)}`,
+    Linger: () => "enabled lingering, so the user unit starts at boot",
+    InstallTools: ({ packages }) =>
+      `installed ${packages.join(" and ")} with apt`,
+    EnableTimer: () => `enabled ${BACKUP_TIMER}, daily at 03:30 Asia/Bangkok`,
+    Start: ({ why }) => `started T3 Code, because ${why}`,
+    RemoveServe: () => `removed ${UNIT}, because T3 Code runs as ${T3_UNIT}`,
+    BuildHub: () => "built the hub page",
+    EnableHub: ({ address }) => `enabled ${HUB_UNIT} on ${address}`,
+    RemoveHub: () => `removed ${HUB_UNIT}, because --hub is off`,
+    EnableSpoke: ({ address }) => `enabled ${SPOKE_UNIT} on ${address}`,
+    RemoveSpoke: () => `removed ${SPOKE_UNIT}, because --spoke is off`,
+    Restart: ({ unit, why }) => `restarted ${unit}, because ${why}`,
+    InstallCloudflared: ({ path: file }) =>
+      `installed cloudflared at ${file} with mise`,
+    EnableTunnel: () => `enabled ${TUNNEL_UNIT}`,
+    RemoveTunnel: ({ why }) => `removed ${TUNNEL_UNIT}, because ${why}`,
+    LeaveScope: ({ unit, scope }) =>
+      `removed the ${scope} unit ${unit}, because devbox runs its units as ${otherScope(scope)} units now`,
+    UninstallT3Service: ({ dropIn }) =>
+      `removed ${T3_UNIT} with \`t3 service uninstall\`, and its drop-in ${dropIn}, because devbox runs T3 Code now`,
+    RemoveT3: ({ stop, serve, t3Service, version }) =>
+      `removed T3 Code, because t3 is not one of --apps here. That ended every agent session on this machine: ${[
+        ...(stop.length > 0 ? ["stopped `devbox serve`"] : []),
+        ...Option.match(serve, {
+          onNone: () => [],
+          onSome: () => [`removed ${UNIT}`],
+        }),
+        ...Option.match(t3Service, {
+          onNone: () => [],
+          onSome: () => [`removed ${T3_UNIT} with \`t3 service uninstall\``],
+        }),
+        ...Option.match(version, {
+          onNone: () => [],
+          onSome: (v) => [`uninstalled t3 ${v}`],
+        }),
+      ].join(", ")}`,
+  });
+
+const fsFailed = (error: { readonly message: string }) =>
+  new UpFailed({ message: error.message });
+
+const apply = (
+  change: Change,
+  config: MachineConfig,
+  ctx: Context,
+  supervisor: Supervisor,
+  runner: T3Runner,
+  npm: string
+) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+
+    const must = (
+      argv: readonly string[],
+      options?: { stdin?: string; env?: Record<string, string> }
+    ) =>
+      Effect.flatMap(host.run(argv, options), (r) =>
+        r.code === 0
+          ? Effect.succeed(r)
+          : Effect.fail(
+              new UpFailed({
+                message: `${argv.join(" ")} exited with ${r.code}`,
+                hint: r.stderr.trim() || undefined,
+              })
+            )
+      );
+
+    const enable = (unit: string) =>
+      Supervisor.$match(supervisor, {
+        Systemd: ({ scope }) =>
+          Effect.all(
+            [
+              must(systemctl(scope, ["daemon-reload"])),
+              must(systemctl(scope, ["enable", unit])),
+              must(systemctl(scope, ["restart", unit])),
+            ],
+            { discard: true }
+          ),
+        Detached: () => Effect.void,
+      });
+
+    const removeIn = (
+      scope: "system" | "user",
+      unit: string,
+      file: string,
+      privileged: boolean
+    ) =>
+      Effect.gen(function* () {
+        yield* host.run(systemctl(scope, ["disable", "--now", unit]));
+        yield* privileged
+          ? must(["sudo", "-n", "rm", "-f", file])
+          : fs.remove(file).pipe(Effect.ignore);
+        yield* must(systemctl(scope, ["daemon-reload"]));
+      });
+
+    const remove = (unit: string, file: string, privileged: boolean) =>
+      Supervisor.$match(supervisor, {
+        Systemd: ({ scope }) => removeIn(scope, unit, file, privileged),
+        Detached: () => Effect.void,
+      });
+
+    const uninstallT3Service = (dropIn: string, refused: string) =>
+      Effect.gen(function* () {
+        const uninstalled = yield* must(
+          [
+            pathsOf(config.data).t3,
+            "service",
+            "uninstall",
+            "--base-dir",
+            config.baseDir,
+          ],
+          {
+            env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+          }
+        );
+
+        const stays = yield* fs
+          .exists(unitPath("user", ctx, T3_UNIT))
+          .pipe(Effect.orElseSucceed(() => true));
+
+        if (stays) {
+          const said = [uninstalled.stdout, uninstalled.stderr].flatMap(
+            (text) => (text.trim() === "" ? [] : [`t3 said: ${text.trim()}`])
+          );
+
+          return yield* new UpFailed({
+            message: `T3 Code's own service ${T3_UNIT} is still installed after \`t3 service uninstall\`${refused}`,
+            hint: [
+              ...said,
+              "Run `t3 service uninstall --base-dir` with the base dir that service serves, then devbox up again",
+            ].join(" "),
+          });
+        }
+
+        yield* fs.remove(dropIn).pipe(Effect.ignore);
+        yield* must(systemctl("user", ["daemon-reload"]));
+      });
+
+    yield* Change.$match(change, {
+      Write: ({ path: file, content, privileged, mode }) =>
+        privileged
+          ? must(["sudo", "-n", "tee", file], { stdin: content })
+          : fs
+              .makeDirectory(path.dirname(file), { recursive: true })
+              .pipe(
+                Effect.andThen(
+                  fs.writeFileString(
+                    file,
+                    content,
+                    Option.isSome(mode) ? { mode: mode.value } : {}
+                  )
+                ),
+                Effect.mapError(fsFailed)
+              ),
+      Git: ({ key, values }) =>
+        Effect.andThen(
+          host.run(["git", "config", "--global", "--unset-all", key]),
+          Effect.forEach(
+            values,
+            (value) => must(["git", "config", "--global", "--add", key, value]),
+            {
+              discard: true,
+            }
+          )
+        ),
+      Link: ({ path: file, target }) =>
+        Effect.gen(function* () {
+          const empty = (dir: string) =>
+            fs.readDirectory(dir).pipe(
+              Effect.map((entries) => entries.length === 0),
+              Effect.orElseSucceed(() => false)
+            );
+
+          const move = (from: string, to: string) =>
+            fs
+              .rename(from, to)
+              .pipe(
+                Effect.catchTag("PlatformError", () =>
+                  fs
+                    .copy(from, to)
+                    .pipe(Effect.andThen(fs.remove(from, { recursive: true })))
+                )
+              );
+
+          const isLink = Option.isSome(
+            yield* fs.readLink(file).pipe(Effect.option)
+          );
+
+          if (isLink) {
+            yield* fs.remove(file);
+          } else if (yield* fs.exists(file)) {
+            if (!(yield* fs.exists(target)) || (yield* empty(target))) {
+              yield* fs.remove(target, { recursive: true, force: true });
+              yield* fs.makeDirectory(path.dirname(target), {
+                recursive: true,
+              });
+              yield* move(file, target);
+            } else if (yield* empty(file)) {
+              yield* fs.remove(file, { recursive: true });
+            } else {
+              const aside = `${file}.devbox-${Date.now()}`;
+              yield* fs.rename(file, aside);
+              yield* out.warn(
+                `${file} and ${target} both held files; kept ${target} and moved the other to ${aside}`
+              );
+            }
+          }
+
+          yield* fs.makeDirectory(target, { recursive: true });
+          yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+          yield* fs.symlink(target, file);
+        }).pipe(
+          Effect.catchTag("PlatformError", (error) =>
+            Effect.fail(fsFailed(error))
+          )
+        ),
+      InstallT3: ({ to }) =>
+        must(
+          [
+            npm,
+            "install",
+            "-g",
+            "--prefix",
+            pathsOf(config.data).prefix,
+            `t3@${to}`,
+          ],
+          {
+            env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+          }
+        ),
+      InstallAgent: ({ id }) =>
+        installAgent(id, config.data, npm).pipe(
+          Effect.flatMap((ran) =>
+            Effect.flatMap(
+              fs
+                .exists(agentBin(config.data, id))
+                .pipe(Effect.orElseSucceed(() => false)),
+              (installed) =>
+                installed
+                  ? Effect.void
+                  : Effect.fail(
+                      new AgentInstallFailed({
+                        id,
+                        code: ran.code,
+                        detail: ran.stderr.trim().split("\n").at(-1) ?? "",
+                      })
+                    )
+            )
+          )
+        ),
+      Linger: () =>
+        host
+          .run(["loginctl", "enable-linger", ctx.user])
+          .pipe(
+            Effect.flatMap((r) =>
+              r.code === 0
+                ? Effect.void
+                : out.warn(
+                    "loginctl enable-linger failed; T3 starts when you log in"
+                  )
+            )
+          ),
+      InstallTools: ({ packages }) =>
+        Effect.andThen(
+          must(["sudo", "-n", "apt-get", "update", "-qq"]),
+          must([
+            "sudo",
+            "-n",
+            "env",
+            "DEBIAN_FRONTEND=noninteractive",
+            "apt-get",
+            "install",
+            "-y",
+            "-qq",
+            "--no-install-recommends",
+            ...packages,
+          ])
+        ),
+      EnableTimer: () =>
+        Supervisor.$match(supervisor, {
+          Systemd: ({ scope }) =>
+            Effect.all(
+              [
+                must(systemctl(scope, ["daemon-reload"])),
+                must(systemctl(scope, ["enable", BACKUP_TIMER])),
+                must(systemctl(scope, ["restart", BACKUP_TIMER])),
+              ],
+              { discard: true }
+            ),
+          Detached: () => Effect.void,
+        }),
+      Start: ({ stop }) =>
+        T3Runner.$match(runner, {
+          Devbox: ({ supervisor: supervised }) =>
+            Supervisor.$match(supervised, {
+              Systemd: ({ scope }) =>
+                Effect.all(
+                  [
+                    must(systemctl(scope, ["daemon-reload"])),
+                    must(systemctl(scope, ["enable", UNIT])),
+                    must(systemctl(scope, ["restart", UNIT])),
+                  ],
+                  { discard: true }
+                ),
+              Detached: () =>
+                Effect.andThen(
+                  Effect.forEach(stop, host.stop, { discard: true }),
+                  host.spawnDetached([...ctx.self, ...serveArgs(config)], {
+                    env: {},
+                    log: `${pathsOf(config.data).logs}/serve.log`,
+                  })
+                ),
+            }),
+          T3Service: () =>
+            Effect.all(
+              [
+                must(
+                  [
+                    pathsOf(config.data).t3,
+                    "service",
+                    "install",
+                    "--base-dir",
+                    config.baseDir,
+                  ],
+                  {
+                    env: processEnv(
+                      settingsFor(config.data),
+                      process.env.PATH ?? ""
+                    ),
+                  }
+                ),
+                must(systemctl("user", ["daemon-reload"])),
+                must(systemctl("user", ["restart", T3_UNIT])),
+              ],
+              { discard: true }
+            ),
+          Off: () => Effect.void,
+        }),
+      RemoveServe: ({ path: file }) => remove(UNIT, file, false),
+      EnableHub: () => enable(HUB_UNIT),
+      RemoveHub: ({ path: file, privileged }) =>
+        remove(HUB_UNIT, file, privileged),
+      EnableSpoke: () => enable(SPOKE_UNIT),
+      RemoveSpoke: ({ path: file, privileged }) =>
+        remove(SPOKE_UNIT, file, privileged),
+      Restart: ({ unit }) => enable(unit),
+      InstallCloudflared: ({ path: file }) =>
+        Effect.gen(function* () {
+          const env = processEnv(
+            settingsFor(config.data),
+            process.env.PATH ?? ""
+          );
+
+          if (!(yield* ensureMise(config.data, env))) {
+            return yield* new UpFailed({
+              message: "cannot download mise to install cloudflared",
+            });
+          }
+
+          const { mise } = pathsOf(config.data);
+          const { file: miseFile } = yield* miseGlobalConfig(ctx.home);
+          yield* must(
+            [mise, "use", "--path", miseFile, "--yes", "cloudflared"],
+            {
+              env,
+            }
+          );
+          const which = yield* must([mise, "which", "cloudflared"], { env });
+          yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+          yield* fs.remove(file, { force: true });
+          yield* fs.symlink(which.stdout.trim(), file);
+        }).pipe(
+          Effect.catchTag("PlatformError", (error) =>
+            Effect.fail(fsFailed(error))
+          )
+        ),
+      EnableTunnel: () => enable(TUNNEL_UNIT),
+      RemoveTunnel: ({ path: file, privileged }) =>
+        remove(TUNNEL_UNIT, file, privileged),
+      LeaveScope: ({ unit, scope, path: file }) =>
+        removeIn(scope, unit, file, scope === "system"),
+      UninstallT3Service: ({ dropIn }) =>
+        uninstallT3Service(
+          dropIn,
+          `, and devbox will not start ${UNIT} beside it, because that would run a second T3 Code`
+        ),
+      RemoveT3: ({ stop, serve, t3Service, version }) =>
+        Effect.gen(function* () {
+          yield* Effect.forEach(stop, host.stop, { discard: true });
+
+          if (Option.isSome(serve)) {
+            yield* remove(UNIT, serve.value.path, serve.value.privileged);
+          }
+
+          if (Option.isSome(t3Service)) {
+            yield* uninstallT3Service(t3Service.value, "");
+          }
+
+          if (Option.isSome(version)) {
+            yield* must(
+              [npm, "rm", "-g", "--prefix", pathsOf(config.data).prefix, "t3"],
+              {
+                env: processEnv(
+                  settingsFor(config.data),
+                  process.env.PATH ?? ""
+                ),
+              }
+            );
+          }
+        }),
+      BuildHub: ({ checkout }) =>
+        Effect.gen(function* () {
+          const cwd = path.join(checkout, HUB_DIR);
+          const bun = ctx.self[0] ?? "bun";
+
+          for (const { argv, at } of [
+            {
+              argv: [bun, "install", "--frozen-lockfile", "--filter", "hub"],
+              at: checkout,
+            },
+            { argv: [bun, "run", "build"], at: cwd },
+          ]) {
+            const ran = yield* host.run(argv, { cwd: at, inherit: true });
+
+            if (ran.code !== 0) {
+              return yield* new UpFailed({
+                message: `the hub page did not build: ${argv.slice(1).join(" ")} exited with ${ran.code}`,
+                hint: `the hub still serves /api/machines. Run \`bun run build\` in ${cwd} to see why`,
+              });
+            }
+          }
+
+          const tree = yield* sourceTree(checkout, HUB_DIR);
+          yield* fs
+            .writeFileString(
+              hubStamp(checkout),
+              `${Option.getOrElse(tree, () => "unknown")}\n`
+            )
+            .pipe(Effect.ignore);
+        }),
+    });
+    yield* out.check(true, describe(change));
+  });
+
+const keptBaseDir = (baseDir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+
+    if (yield* fs.exists(baseDir).pipe(Effect.orElseSucceed(() => false))) {
+      yield* out.note(
+        `kept T3 Code's threads and settings in ${baseDir}. \`rm -rf ${shellQuote(baseDir)}\` deletes them`
+      );
+    }
+  });
+
+const npmIsMise = (data: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    return !(yield* host.which("npm", { outside: miseDataDir(data) }));
+  });
+
+const nodeNeeds = (miseNpm: boolean, apps: readonly AppId[]) => {
+  const why = [
+    ...(miseNpm ? ["devbox installs T3 Code and the agents with its npm"] : []),
+    ...(apps.includes("board") ? ["Board runs on it"] : []),
+    ...(apps.includes("agent-browser")
+      ? ["agent-browser came from its npm"]
+      : []),
+  ];
+
+  return new Map<ToolId, string>(
+    why.length === 0 ? [] : [["node", why.join(", and ")]]
+  );
+};
+
+const chosen = (choice: { ids: readonly string[]; from: string }) =>
+  `${choice.ids.join(", ") || "none"} (${choice.from})`;
+
+export const up = Command.make("up", upFlags, (flags) =>
+  Effect.gen(function* () {
+    const { home } = yield* Locations;
+    const host = yield* Host;
+    const out = yield* Output;
+    const fs = yield* FileSystem.FileSystem;
+    const served = yield* serveConfig(flags, home);
+    const saved = yield* readSavedAgents(served.data);
+    const agents = yield* chooseAgents(flags.agents, saved);
+    const savedApps = yield* readSavedApps(served.data);
+
+    const apps = yield* chooseApps(
+      flags.apps,
+      savedApps,
+      flags.rex,
+      served.data
+    );
+
+    const savedTools = yield* readSavedTools(served.data);
+    const tools = yield* chooseTools(flags.tools, savedTools);
+
+    const config = yield* machineConfig(
+      flags,
+      home,
+      host.hostname,
+      agents,
+      apps,
+      tools
+    );
+
+    const setUpBefore = yield* fs
+      .exists(machineFile(home))
+      .pipe(Effect.orElseSucceed(() => false));
+
+    const toolsHad = toolsBefore(savedTools, setUpBefore);
+
+    const toolsReady = yield* toolsOnDisk(served.data, home);
+
+    const ctx: Context = {
+      home,
+      etc: host.etc,
+      user: host.user,
+      self: host.self,
+      path: host.path,
+      settings: settingsFor(config.data),
+    };
+
+    yield* out.line(
+      `${out.paint("bold", "devbox")} ${out.paint("dim", packageJson.version)}`
+    );
+    yield* out.pairs([
+      ["name", config.name],
+      ["data", config.data],
+      ["port", String(config.port)],
+      ["host", config.host],
+      ["public url", Option.getOrElse(config.publicUrl, () => "none")],
+      ["base dir", config.baseDir],
+      ["workspace", config.workspace],
+      ["channel", config.channel],
+      ["agents", chosen(agents)],
+      ["apps", chosen(apps)],
+      ["tools", chosen(tools)],
+    ]);
+
+    if (agents.from === "default") {
+      const dataFlag = config.data === home ? "" : ` --data ${config.data}`;
+
+      yield* out.note(
+        `no terminal to ask which agent CLIs to install, so using the defaults. Run \`devbox up${dataFlag} --agents pick\` on a terminal to choose`
+      );
+    }
+
+    if (apps.keptT3) {
+      yield* out.note(
+        "T3 Code is one of --apps now. It was here before it was a choice, so this run kept it and saved it in the apps. A later devbox up whose --apps leaves out t3 removes it"
+      );
+    }
+
+    const token = tunnelTokenFile(home);
+
+    if (
+      config.tunnel &&
+      apps.ids.includes("t3") &&
+      !(yield* fs.exists(token).pipe(Effect.orElseSucceed(() => false)))
+    ) {
+      return yield* new UpFailed({
+        message: `--tunnel needs the tunnel's token in ${token}, and there is none`,
+        hint: "the hub saves it when it publishes this machine. Without a hub, see Reach T3 without Tailscale in the README",
+      });
+    }
+
+    if (Option.isSome(config.hubUrl)) {
+      const hub = config.hubUrl.value;
+
+      if (Option.isSome(flags.join)) {
+        const name = yield* joinHub(hub, flags.join.value, home);
+        yield* out.check(true, `joined the hub at ${hub} as ${name}`);
+      } else if (
+        !(yield* fs
+          .exists(hubJoinFile(home))
+          .pipe(Effect.orElseSucceed(() => false)))
+      ) {
+        return yield* new UpFailed({
+          message: `--hub-url needs this machine's join token in ${hubJoinFile(home)}, and there is none`,
+          hint: "make a code on the hub's page and pass it with --join",
+        });
+      }
+    }
+
+    const appsHad = yield* recordChosen(APP_REGISTRY, config.data, {
+      chosen: apps.ids,
+      before: appsBefore(savedApps, flags.rex),
+    });
+
+    const npm = yield* resolveNpm(config, home);
+    const facts = yield* gather(config, ctx, npm, saved);
+
+    if (
+      !T3Runner.$is("Off")(facts.runner) &&
+      Option.isNone(facts.t3.installed) &&
+      Option.isNone(facts.t3.latest)
+    ) {
+      return yield* new UpFailed({
+        message: `cannot read t3@${config.channel} from npm, and T3 Code is not installed`,
+        hint: "check that npm is on PATH and the registry answers",
+      });
+    }
+
+    yield* out.log(
+      `supervisor: ${T3Runner.$match(facts.runner, {
+        Devbox: ({ supervisor }) =>
+          Supervisor.$match(supervisor, {
+            Systemd: ({ scope }) => `systemd ${scope} unit ${UNIT}`,
+            Detached: () => "detached process",
+          }),
+        T3Service: () =>
+          `systemd user unit ${T3_UNIT}, T3's own, with ${dropInPath(ctx)}`,
+        Off: () => "none, T3 Code is not one of --apps here",
+      })}`
+    );
+    const { changes, skips } = plan(config, ctx, facts);
+
+    for (const skip of skips) {
+      yield* out.note(`skipped ${skip.what}: ${skip.why}`);
+    }
+
+    let t3Stuck = Option.none<AppFailed>();
+
+    for (const change of changes) {
+      const applied = apply(
+        change,
+        config,
+        ctx,
+        facts.supervisor,
+        facts.runner,
+        npm
+      ).pipe(
+        Effect.catchTag("AgentInstallFailed", (error) =>
+          out.check(
+            false,
+            `${isAgentId(error.id) ? agentName(error.id) : error.id} did not install. The next devbox up tries again`,
+            error.detail
+          )
+        )
+      );
+
+      if (Change.$is("RemoveT3")(change)) {
+        t3Stuck = yield* applied.pipe(
+          Effect.andThen(keptBaseDir(config.baseDir)),
+          Effect.as(Option.none<AppFailed>()),
+          Effect.catch((error) =>
+            Effect.succeed(
+              Option.some(
+                new AppFailed({
+                  id: "t3",
+                  message: error.message,
+                  hint: "hint" in error ? error.hint : undefined,
+                })
+              )
+            )
+          )
+        );
+      } else {
+        yield* applied;
+      }
+    }
+
+    const t3Answers = (knock: string, hint: string) =>
+      Effect.gen(function* () {
+        const [elapsed, answers] = yield* Effect.timed(
+          answering(knock, config.port, 600)
+        );
+
+        if (!answers) {
+          return yield* new UpFailed({
+            message: `T3 Code does not answer on port ${config.port}`,
+            hint,
+          });
+        }
+
+        const where = Option.getOrElse(
+          config.publicUrl,
+          () => `http://${probeHost(knock)}:${config.port}`
+        );
+
+        return Option.some({ elapsed, where });
+      });
+
+    const answered = yield* T3Runner.$match(facts.runner, {
+      Devbox: ({ supervisor }) =>
+        t3Answers(
+          config.host,
+          Supervisor.$match(supervisor, {
+            Systemd: ({ scope }) =>
+              `see journalctl ${scope === "user" ? "--user " : ""}-u ${UNIT}`,
+            Detached: () => `see ${pathsOf(config.data).logs}/serve.log`,
+          })
+        ),
+      T3Service: () =>
+        t3Answers(
+          "127.0.0.1",
+          `see ${path.join(config.baseDir, "userdata", "logs", "boot-service.log")} and \`systemctl --user status ${T3_UNIT}\``
+        ),
+      Off: () =>
+        Effect.succeed(
+          Option.none<{ elapsed: Duration.Duration; where: string }>()
+        ),
+    });
+
+    const started = changes.some(Change.$is("Start"));
+
+    const setUpNow = T3Runner.$match(facts.runner, {
+      Devbox: () => false,
+      T3Service: () => started,
+      Off: () => true,
+    });
+
+    if (setUpNow && config.setup) {
+      yield* whileSettingUp(config.data, postStart(config, home));
+    }
+
+    const toolChanges = yield* installAddedTools(
+      config,
+      home,
+      tools.ids,
+      toolsReady,
+      started || setUpNow
+    );
+
+    const toolRemovals = yield* removeDroppedTools(
+      config,
+      home,
+      { chosen: tools.ids, before: toolsHad },
+      nodeNeeds(yield* npmIsMise(config.data), apps.ids)
+    );
+
+    const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
+      chosen: agents.ids,
+      before: Option.getOrElse(saved, () => []),
+    });
+
+    const appChanges = yield* ensureApps(apps.ids, appsHad, {
+      home,
+      npm,
+      t3Stuck,
+      name: config.name,
+      data: config.data,
+      skillAgents: skillsAgentsOf(agents.ids),
+      tools: tools.ids,
+      setup: config.setup,
+      board: facts.board,
+    });
+
+    const nothing =
+      changes.length +
+        appChanges +
+        toolChanges +
+        toolRemovals +
+        agentRemovals ===
+      0
+        ? "No changes. "
+        : "";
+
+    yield* Option.match(answered, {
+      onSome: ({ elapsed, where }) =>
+        out.success(`${nothing}T3 Code answers on ${where}`, elapsed),
+      onNone: () =>
+        out.success(`${nothing}${config.name} is set up without T3 Code`),
+    });
+  })
+).pipe(
+  Command.withDescription(
+    "Set up this machine for T3 Code and keep it running. Safe to run again: it changes only what differs."
+  )
+);

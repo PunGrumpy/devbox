@@ -35,10 +35,10 @@ fi
 
 bun=$(command -v bun)
 wrapper="#!/bin/sh
-exec '$bun' '$dir/apps/cli/src/cli.ts' \"\$@\""
+exec '$bun' '$dir/packages/cli/src/cli.ts' \"\$@\""
 if [ "$(cat "$HOME/.local/bin/devbox" 2>/dev/null)" != "$wrapper" ]; then
   mkdir -p "$HOME/.local/bin"
   printf '%s\n' "$wrapper" >"$HOME/.local/bin/devbox"
   chmod 755 "$HOME/.local/bin/devbox"
 fi
-exec "$bun" "$dir/apps/cli/src/cli.ts" "$@"
+exec "$bun" "$dir/packages/cli/src/cli.ts" "$@"
