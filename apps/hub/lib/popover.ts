@@ -44,20 +44,11 @@ interface Size {
 const GAP = 8;
 const MARGIN = 8;
 
-/** Which side of its anchor a popover goes to when there is room on both. */
-export type Side = "above" | "below";
-
 /**
- * Where to put a popover so it stays inside the viewport: on the `side` of its anchor it prefers,
- * centred on it, or on the other side when there is no room, and moved in from an edge it would
- * cross.
+ * Where to put a popover so it stays inside the viewport: above its anchor and centred on it, or
+ * below when there is no room above, and moved in from an edge it would cross.
  */
-export const placeOf = (
-  anchor: Anchor,
-  popover: Size,
-  viewport: Size,
-  side: Side = "above"
-) => {
+export const placeOf = (anchor: Anchor, popover: Size, viewport: Size) => {
   const left = clamp(
     anchor.x - popover.width / 2,
     MARGIN,
@@ -69,7 +60,7 @@ export const placeOf = (
   const fitsAbove = above >= MARGIN;
   const fitsBelow = below + popover.height <= viewport.height - MARGIN;
 
-  if (side === "below" ? fitsBelow : !fitsAbove && fitsBelow) {
+  if (!fitsAbove && fitsBelow) {
     return { left, top: below };
   }
 
