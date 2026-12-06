@@ -1,6 +1,6 @@
 import { okBody } from "@devbox/machine/http.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
-import { FromSpoke, MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
+import { FromSpoke, HEARD, MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
@@ -466,9 +466,16 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     return answered;
   }).pipe(Effect.provide(HubStore.inKv(edge.kv, edge.sealer)));
 
-/** What a frame from a spoke means: a report to keep, an answer, or a reason to close the socket. */
+/**
+ * What a frame from a spoke means: a report to keep and the frame to answer it with, an answer, or
+ * a reason to close the socket.
+ */
 export type Heard =
-  | { readonly kind: "report"; readonly attachment: Attachment }
+  | {
+      readonly kind: "report";
+      readonly attachment: Attachment;
+      readonly reply: string;
+    }
   | { readonly kind: "answer"; readonly answer: Up }
   | {
       readonly kind: "refused";
@@ -499,6 +506,7 @@ export const heard = (attachment: Attachment, frame: string, now: number) => {
                 receivedAt: now,
               },
             },
+            reply: HEARD,
           } satisfies Heard),
   });
 };

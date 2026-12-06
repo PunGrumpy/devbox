@@ -16,7 +16,7 @@ import {
 } from "@devbox/machine/signed.ts";
 import type { Do } from "@devbox/machine/signed.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
-import { Down, MAX_FRAME_BYTES, Up } from "@devbox/machine/wire.ts";
+import { Down, HEARD, MAX_FRAME_BYTES, Up } from "@devbox/machine/wire.ts";
 import { Effect, FileSystem, Fiber, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
@@ -316,6 +316,7 @@ describe("devbox spoke --hub-url", () => {
         },
         platform: "linux",
         links: [LINK],
+        hubMs: null,
         tailnet: {
           self: {
             ip: "100.64.0.21",
@@ -614,15 +615,20 @@ const asClockTick = <A, R>(effect: Effect.Effect<A, never, R>) =>
     return fiber;
   });
 
-const onTestClock = async (m: FakeMachine, play: () => Effect.Effect<void>) =>
+const onTestClock = async (
+  m: FakeMachine,
+  play: () => Effect.Effect<void>,
+  report: (hubMs: number | null) => Effect.Effect<string> = () =>
+    Effect.succeed("made-up-report")
+) =>
   await runWith(
     m,
     Effect.gen(function* () {
       const fiber = yield* asClockTick(
         dial({
+          report,
           hub: HUB,
           home: m.home,
-          report: Effect.succeed("made-up-report"),
           answer: onlyNonce,
         }).pipe(
           Effect.provideService(FileSystem.FileSystem, filesReadWithoutWaiting)
@@ -763,5 +769,134 @@ describe("how a spoke holds its socket", () => {
     );
 
     expect(err.split("no join token")).toHaveLength(2);
+  });
+});
+
+const timedReport = (hubMs: number | null) =>
+  Effect.succeed(JSON.stringify({ hubMs }));
+
+const hubMsSent = (m: FakeMachine, socket = 0) =>
+  (m.sockets[socket]?.sent ?? []).map(
+    (frame) => Schema.decodeUnknownSync(HubMs)(frame).hubMs
+  );
+
+const HubMs = Schema.fromJsonString(
+  Schema.Struct({ hubMs: Schema.NullOr(Schema.Number) })
+);
+
+const openedMachine = () => {
+  const m = makeMachine();
+  saveJoinToken(m);
+  m.onDial = (socket) => {
+    socket.open();
+  };
+
+  return m;
+};
+
+const answer = (m: FakeMachine, frame: string) =>
+  asClockTick(
+    Effect.sync(() => {
+      m.sockets.at(-1)?.frame(frame);
+    })
+  );
+
+describe("how a spoke times the hub", () => {
+  test("each report carries how long the hub took to answer the one before, and none before the first answer", async () => {
+    const m = openedMachine();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* after(39);
+          yield* answer(m, HEARD);
+          yield* after(60_000 - 40);
+          yield* after(119);
+          yield* answer(m, HEARD);
+          yield* after(60_000 - 120);
+        }),
+      timedReport
+    );
+
+    expect(hubMsSent(m)).toEqual([null, 40, 120]);
+  });
+
+  test("a hub that never answers leaves every report without a time, and the spoke keeps reporting", async () => {
+    const m = openedMachine();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* after(3 * 60_000);
+        }),
+      timedReport
+    );
+
+    expect(hubMsSent(m)).toEqual([null, null, null, null]);
+    expect(m.sockets).toHaveLength(1);
+  });
+
+  test("a report the hub does not answer keeps the time of the last it did, and an answer with none waiting changes nothing", async () => {
+    const m = openedMachine();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* after(24);
+          yield* answer(m, HEARD);
+          yield* answer(m, HEARD);
+          yield* after(2 * 60_000 - 26);
+        }),
+      timedReport
+    );
+
+    expect(hubMsSent(m)).toEqual([null, 25, 25]);
+  });
+
+  test("a frame that is neither the hub's answer nor a request is not taken for an answer", async () => {
+    const m = openedMachine();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* after(9);
+          yield* answer(m, '{"kind":"something-newer"}');
+          yield* after(60_000 - 10);
+        }),
+      timedReport
+    );
+
+    expect(hubMsSent(m)).toEqual([null, null]);
+  });
+
+  test("a socket dialed again starts with no time, though the one before was answered", async () => {
+    const m = openedMachine();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* after(29);
+          yield* answer(m, HEARD);
+          yield* asClockTick(
+            Effect.sync(() => {
+              m.sockets[0]?.end({ kind: "closed", code: 1006, reason: "" });
+            })
+          );
+          yield* after(1000);
+        }),
+      timedReport
+    );
+
+    expect(hubMsSent(m, 0)).toEqual([null]);
+    expect(hubMsSent(m, 1)).toEqual([null]);
+  });
+
+  test("the frame the hub answers with is never read as a request", () => {
+    expect(Option.isNone(Schema.decodeUnknownOption(Down)(HEARD))).toBe(true);
   });
 });

@@ -14,6 +14,7 @@ import { hubJoinFile, joinHub } from "@devbox/daemon/dial.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Run } from "@devbox/machine/vitals.ts";
+import { HEARD } from "@devbox/machine/wire.ts";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Schema } from "effect";
 
@@ -166,6 +167,19 @@ const open = async (token: string) => {
   return await promise;
 };
 
+const firstFrameOn = async (socket: WebSocket) => {
+  const { promise, resolve } = Promise.withResolvers<unknown>();
+  socket.addEventListener(
+    "message",
+    (event) => {
+      resolve(event.data);
+    },
+    { once: true }
+  );
+
+  return await promise;
+};
+
 const closeCodeOf = async (socket: WebSocket) => {
   const { promise, resolve } = Promise.withResolvers<number>();
   socket.addEventListener("close", (event) => {
@@ -227,8 +241,12 @@ const drive = async () => {
   check(guessed.status === 401, "a socket with a wrong token is refused");
 
   const first = await open(token);
+  const answered = firstFrameOn(first);
   first.send(REPORT);
-  await Bun.sleep(300);
+  check(
+    (await answered) === HEARD,
+    "the Worker answers a report it keeps with the frame a spoke times it by"
+  );
 
   const { machines } = await machinesWith(cookie);
   const edge = machines.find((m) => m.name === "edge-7");

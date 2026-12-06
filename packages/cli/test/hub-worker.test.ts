@@ -2,7 +2,7 @@ import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
 import type { Report } from "@devbox/machine/fleet.ts";
 import type { Rex } from "@devbox/machine/snapshot.ts";
-import { Down, FromSpoke } from "@devbox/machine/wire.ts";
+import { Down, FromSpoke, Heard } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
@@ -295,6 +295,52 @@ describe("a spoke's socket", () => {
         name: "edge-7",
         latest: { report: { name: "edge-7", vitals: VITALS }, receivedAt: NOW },
       },
+    });
+  });
+
+  test("a kept report is answered with a frame the spoke times the hub by, and never reads as a request", () => {
+    const meant = heard(
+      { name: "edge-7", latest: null },
+      JSON.stringify(reportOf("edge-7")),
+      NOW
+    );
+
+    if (meant.kind !== "report") {
+      throw new Error(`the report was not kept: ${meant.kind}`);
+    }
+
+    expect(Schema.decodeUnknownSync(Heard)(meant.reply)).toEqual({
+      kind: "heard",
+    });
+    expect(Option.isNone(Schema.decodeUnknownOption(Down)(meant.reply))).toBe(
+      true
+    );
+  });
+
+  test("a report from a spoke too old to time the hub is kept, with no time", () => {
+    const meant = heard(
+      { name: "edge-7", latest: null },
+      JSON.stringify(reportOf("edge-7")),
+      NOW
+    );
+
+    expect(meant).toMatchObject({
+      kind: "report",
+      attachment: { latest: { report: { name: "edge-7" } } },
+    });
+    expect(meant).not.toHaveProperty("attachment.latest.report.hubMs");
+  });
+
+  test("a report that says how long the hub took to answer the one before keeps it", () => {
+    expect(
+      heard(
+        { name: "edge-7", latest: null },
+        JSON.stringify({ ...reportOf("edge-7"), hubMs: 38 }),
+        NOW
+      )
+    ).toMatchObject({
+      kind: "report",
+      attachment: { latest: { report: { hubMs: 38 } } },
     });
   });
 

@@ -82,3 +82,14 @@ export const storedBytes = (text: string) => {
 export const keepable = (frame: string) =>
   new TextEncoder().encode(frame).length <= MAX_FRAME_BYTES &&
   storedBytes(frame) <= MAX_KEPT_REPORT_BYTES;
+
+/**
+ * What the hub sends back on a spoke's socket each time it keeps a report, so the spoke can time
+ * the hub. It never reads as a `Down`, so a spoke too old to know it ignores it.
+ */
+export const Heard = Schema.fromJsonString(
+  Schema.Struct({ kind: Schema.Literal("heard") })
+);
+
+/** The `Heard` frame, as the hub sends it. */
+export const HEARD = Schema.encodeSync(Heard)({ kind: "heard" });
