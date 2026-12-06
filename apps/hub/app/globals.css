@@ -184,6 +184,11 @@
   corner-shape: squircle;
 }
 
+/* Cuts a bar and its fill into thin upright ticks, so two elements draw every segment. */
+@utility ticks {
+  mask: repeating-linear-gradient(to right, black 0 3px, transparent 3px 6px);
+}
+
 @utility skeleton {
   position: relative;
   display: block;

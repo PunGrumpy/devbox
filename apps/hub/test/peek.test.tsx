@@ -278,6 +278,11 @@ describe("a machine's page", () => {
 
     expect(charts).toEqual([
       [
+        "Load on edge-7 over the last 24 hours",
+        `${newest(stateReadouts(snapshot, "edge-7")).split(",")[0]}, Average 30%, Peak 30%`,
+        "47",
+      ],
+      [
         "State of edge-7 over the last 24 hours",
         newest(stateReadouts(snapshot, "edge-7")),
         "47",
@@ -287,24 +292,12 @@ describe("a machine's page", () => {
         newest(latencyReadouts(snapshot, ["edge-7"])),
         "47",
       ],
-      [
-        "Load on edge-7 over the last 24 hours",
-        `${newest(stateReadouts(snapshot, "edge-7")).split(",")[0]}, Average 30%, Peak 30%`,
-        "47",
-      ],
     ]);
   });
 
-  test("makes Load alone a button, described by what its popover says", () => {
-    const html = page();
-    const buttons = elementsOf(html, "dd button");
-
-    expect(buttons.map(({ text }) => text)).toEqual(["30%"]);
-
-    const described = buttons[0]?.attributes.get("aria-describedby") ?? "";
-
-    expect(elementsOf(html, `[id="${described}"]`)[0]?.text).toBe(
-      "One-minute load average, 0.30 per core, Warning from 80%, high past 100%"
+  test("takes no keyboard stop for a fact or a reading, which says all it has", () => {
+    expect(elementsOf(page(), "dd button, dd a, [role=meter] button")).toEqual(
+      []
     );
   });
 });

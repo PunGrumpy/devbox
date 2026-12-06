@@ -5,10 +5,11 @@ import type { KeyboardEvent, ReactNode, Ref, RefObject } from "react";
 
 import { ActionButton, UntrustedNote } from "@/components/actions";
 import { Activity } from "@/components/activity";
-import { APP_ROW, AppRows } from "@/components/apps";
+import { AppRows } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
 import { BoardSection } from "@/components/board";
-import { Sparkline, StripChart } from "@/components/chart";
+import { StripChart } from "@/components/chart";
+import { Live, Services, Storage, Summary } from "@/components/daemon";
 import {
   Badge,
   Dot,
@@ -16,10 +17,7 @@ import {
   Panel,
   PRIMARY,
   StateText,
-  Tiles,
 } from "@/components/frame";
-import type { TileProps } from "@/components/frame";
-import { KindIcon } from "@/components/icons";
 import {
   Address,
   MachineNotice,
@@ -35,31 +33,19 @@ import { RemoveMachine } from "@/components/remove";
 import { SetupSection, useApply } from "@/components/setup";
 import { UsagePanel } from "@/components/usage";
 import { newestRun, whyNoRuns } from "@/lib/activity";
+import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
 import type { latencyBands } from "@/lib/latency";
-import {
-  latencyTile,
-  linkSentence,
-  networkOf,
-  NO_HISTORY,
-  osLabel,
-  sampled,
-  t3Sentence,
-  upFor,
-  vitalsMeters,
-} from "@/lib/machines";
-import type { Machine, Vitals } from "@/lib/machines";
-import { networkReadout, vitalReadout } from "@/lib/readout";
+import { linkSentence, NO_HISTORY, sampled, upFor } from "@/lib/machines";
+import type { Machine } from "@/lib/machines";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
-import { USAGES } from "@/lib/usage";
+import { summaryOf } from "@/lib/summary";
 import type { MachineUsage } from "@/lib/usage";
 import { needsUpdate } from "@/lib/version";
-
-const UNKNOWN = "–";
 
 const COMPACT_PX = 48;
 
@@ -68,49 +54,6 @@ const TAB_LABEL = {
   overview: "Overview",
   setup: "Setup",
 } satisfies Record<MachineTab, string>;
-
-const trendOf = ({ buckets, summary }: MachineUsage[keyof MachineUsage]) =>
-  summary === null ? undefined : (
-    <Sparkline
-      level={summary.level}
-      values={buckets.map((bucket) => bucket?.average ?? null)}
-    />
-  );
-
-const vitalTiles = (vitals: Vitals | null, usage: MachineUsage) =>
-  USAGES.map(({ key, label }) => {
-    const trend = trendOf(usage[key]);
-    const meters = vitals === null ? [] : vitalsMeters(vitals);
-    const meter = meters.find((each) => each.key === key);
-
-    const network =
-      vitals === null || key !== "network" ? null : networkOf(vitals);
-
-    if (meter !== undefined && vitals !== null) {
-      const { level, percent, value } = meter;
-      const of = value === percent ? undefined : value;
-
-      return {
-        label,
-        level,
-        of,
-        trend,
-        readout: of === undefined ? vitalReadout(meter, vitals) : undefined,
-        value: percent,
-      } satisfies TileProps;
-    }
-
-    if (network !== null) {
-      return {
-        label,
-        trend,
-        readout: networkReadout(network),
-        value: network.value,
-      } satisfies TileProps;
-    }
-
-    return { label, trend, value: UNKNOWN } satisfies TileProps;
-  });
 
 type Controls = ReturnType<typeof useMachineControls>;
 
@@ -622,7 +565,6 @@ export const MachineView = ({
   const idBase = useId();
   const setup = useApply(machine);
   const ids = idsOf(idBase);
-  const tile = latencyTile(machine, latency.percentiles?.p50 ?? null);
 
   return (
     <>
@@ -649,11 +591,21 @@ export const MachineView = ({
             show={needsUpdate(machine, latest) && machine.spoke === "untrusted"}
           />
         </p>
-        <Tiles
-          tiles={[
-            { label: tile.label, value: tile.value ?? UNKNOWN },
-            ...vitalTiles(machine.vitals, usage),
-          ]}
+        <Summary
+          rows={summaryOf(machine, now, latency.percentiles?.p50 ?? null)}
+        />
+        <div className="side:grid-cols-3 grid gap-4">
+          <div className="side:col-span-2 grid min-w-0">
+            <Live machine={machine} />
+          </div>
+          <Services units={machine.units} />
+        </div>
+        <Storage machine={machine} />
+        <UsagePanel
+          name={machine.name}
+          now={now}
+          sampled={sampled(bars)}
+          usage={usage}
         />
         <div className="side:grid-cols-2 grid gap-4">
           <Panel aside={<Uptime uptime={uptime} />} title="State">
@@ -674,25 +626,14 @@ export const MachineView = ({
             readouts={latency.readouts}
           />
         </div>
-        <UsagePanel
-          name={machine.name}
-          now={now}
-          sampled={sampled(bars)}
-          usage={usage}
-        />
-        <h2 className="text-heading pt-4">Apps</h2>
-        <ul className={PANEL}>
-          <li className={`${APP_ROW} flex items-center gap-4`}>
-            <KindIcon kind={machine.kind} state={machine.state} />
-            <div className="min-w-0">
-              <Clipped>{t3Sentence(machine, now)}</Clipped>
-              <Clipped className="text-nav text-muted mt-0.5">
-                {osLabel(machine)} {machine.kind}
-              </Clipped>
-            </div>
-          </li>
-          <AppRows machine={machine} />
-        </ul>
+        {appsOf(machine).length === 0 ? null : (
+          <>
+            <h2 className="text-heading pt-4">Apps</h2>
+            <ul className={PANEL}>
+              <AppRows machine={machine} />
+            </ul>
+          </>
+        )}
       </TabPanel>
       <TabPanel ids={ids.setup} shown={tab === "setup"}>
         <SetupSection hubKey={hubKey} machine={machine} setup={setup} />
