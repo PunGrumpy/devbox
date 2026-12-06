@@ -10,7 +10,7 @@ const base: Machine = {
   name: "edge-7",
   rex: null,
   spoke: "trusted",
-  state: "t3",
+  state: "online",
   t3: null,
   tailscale: null,
   chosen: null,

@@ -265,7 +265,7 @@ describe("the fleet's agents", () => {
       brief([
         machine("edge-3", { rex: rex(sessions), state: "offline" }),
         machine("edge-5", { rex: null }),
-        machine("edge-7", { rex: rex(sessions), state: "t3" }),
+        machine("edge-7", { rex: rex(sessions), state: "online" }),
       ])
     ).toEqual(["edge-7 api Claude Code blocked"]);
   });

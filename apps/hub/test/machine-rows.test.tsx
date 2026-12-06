@@ -100,8 +100,8 @@ const marksOf = (machines: readonly Machine[]) =>
   );
 
 const fleet = [
-  machine("edge-7", { state: "t3" }),
-  machine("edge-9", { state: "t3" }),
+  machine("edge-7", { state: "online" }),
+  machine("edge-9", { state: "online" }),
   machine("edge-12"),
   machine("edge-15", { state: "offline" }),
 ];
@@ -137,7 +137,7 @@ describe("the machine list on a phone", () => {
     const drifting = machine("edge-9", {
       chosen: { agents: ["claude", "grok"], apps: [], tools: [] },
       installed: { agents: ["claude"], tools: [] },
-      state: "t3",
+      state: "online",
       t3: t3("0.9.4"),
       vitals: vitals(0.3, 196),
     });
@@ -145,8 +145,8 @@ describe("the machine list on a phone", () => {
     expect(
       labelsOf(rows([drifting, machine("edge-7", { here: true })]))
     ).toEqual([
-      "edge-9, needs you now, Disk is 98% full, missing one thing it chose, T3 Code ready",
-      "edge-7, this machine, No T3 Code ready",
+      "edge-9, needs you now, Disk is 98% full, missing one thing it chose, Online",
+      "edge-7, this machine, Online",
     ]);
   });
 
@@ -161,7 +161,7 @@ describe("the machine list on a phone", () => {
     };
 
     const machines = [
-      machine("edge-1", { runs: [failed], state: "t3", t3: t3("0.9.2") }),
+      machine("edge-1", { runs: [failed], state: "online", t3: t3("0.9.2") }),
       machine("edge-2", {
         rex: {
           dnsName: null,
@@ -192,7 +192,7 @@ describe("the machine list on a phone", () => {
           os: "linux",
         },
       }),
-      machine("edge-7", { state: "t3", t3: t3("0.9.2") }),
+      machine("edge-7", { state: "online", t3: t3("0.9.2") }),
       machine("edge-8", { spoke: "untrusted" }),
     ];
 
@@ -226,14 +226,14 @@ describe("the machine list on a phone", () => {
       )
     ).toEqual(reasons);
     expect(labelsOf(html)).toEqual([
-      "edge-1, needs you now, Could not update T3 Code, T3 Code ready",
-      "edge-2, needs you now, Codex in api is waiting for you, No T3 Code ready",
-      "edge-3, needs you now, Disk is 97% full, No T3 Code ready",
-      "edge-4, needs you now, Load is 150%, more than its cores keep up with, No T3 Code ready",
-      "edge-5, warning, One thing it chose is missing, No T3 Code ready",
+      "edge-1, needs you now, Could not update T3 Code, Online",
+      "edge-2, needs you now, Codex in api is waiting for you, Online",
+      "edge-3, needs you now, Disk is 97% full, Online",
+      "edge-4, needs you now, Load is 150%, more than its cores keep up with, Online",
+      "edge-5, warning, One thing it chose is missing, Online",
       "edge-6, warning, Offline for 2h",
-      "edge-7, for your information, T3 Code 0.9.4 is out, T3 Code ready",
-      "edge-8, for your information, Does not trust this hub, so changes from here are off, No T3 Code ready",
+      "edge-7, for your information, T3 Code 0.9.4 is out, Online",
+      "edge-8, for your information, Does not trust this hub, so changes from here are off, Online",
     ]);
   });
 

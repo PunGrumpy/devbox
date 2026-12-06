@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { FetchLike } from "@/lib/auth";
 import { isSettingUp } from "@/lib/drift";
+import { t3Answers } from "@/lib/machines";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { needsUpdate } from "@/lib/version";
@@ -246,7 +247,7 @@ export const connectedSentence = ({ kind, zone }: Cloudflare) =>
     : `Connected to ${zone} through OAuth.`;
 
 export const canPair = (machine: Machine) =>
-  machine.spoke === "trusted" && machine.state === "t3";
+  machine.spoke === "trusted" && t3Answers(machine);
 
 export const canPublish = (machine: Machine, cloudflare: Cloudflare | null) =>
   cloudflare !== null && machine.spoke === "trusted" && machine.tunnel === null;

@@ -116,7 +116,7 @@ describe("route", () => {
     for (const route of [
       { kind: "overview" },
       { kind: "machines", state: null },
-      { kind: "machines", state: "t3" },
+      { kind: "machines", state: "online" },
       { kind: "machines", state: "offline" },
       { kind: "agents", machine: null },
       { kind: "agents", machine: "edge-7" },
@@ -174,6 +174,13 @@ describe("route", () => {
     }
 
     expect(parseRoute("#/agents?machine=%E0%A4%A").kind).toBe("agents");
+  });
+
+  test("an address saved when T3 Code had a state of its own lists the online machines", () => {
+    expect(parseRoute("#/machines?state=t3")).toEqual({
+      kind: "machines",
+      state: "online",
+    });
   });
 
   test("a state the hub does not know lists every machine", () => {

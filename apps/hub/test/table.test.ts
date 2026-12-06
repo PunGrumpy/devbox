@@ -79,12 +79,12 @@ const DAY = 40;
 
 const fleet = [
   machine("edge-10", {
-    state: "t3",
+    state: "online",
     t3: t3("0.1.14"),
     vitals: vitals(0.2, 12, 40, 70, { received: 40_000, sent: 10_000 }),
   }),
   machine("edge-9", {
-    state: "t3",
+    state: "online",
     t3: t3("0.1.9"),
     vitals: vitals(0.9, 4, 95, 20, { received: 20_000, sent: 2_000_000 }),
   }),
@@ -111,8 +111,8 @@ const rows = tableRows(
     },
     {
       attic: "0".repeat(DAY),
-      "edge-10": "2".repeat(DAY),
-      "edge-9": `${"0".repeat(DAY / 2)}${"2".repeat(DAY / 2)}`,
+      "edge-10": "1".repeat(DAY),
+      "edge-9": `${"0".repeat(DAY / 2)}${"1".repeat(DAY / 2)}`,
     }
   )
 );
@@ -176,7 +176,7 @@ describe("sortRows", () => {
   });
 
   test("breaks a tie by name, whichever way the column runs", () => {
-    expect(by("state")).toEqual(["attic", "studio", "edge-9", "edge-10"]);
+    expect(by("state")).toEqual(["attic", "edge-9", "edge-10", "studio"]);
     expect(by("state", "descending")).toEqual([
       "edge-9",
       "edge-10",
@@ -329,25 +329,27 @@ const shown = (load: number, memory: number, disk: number) => {
 
 describe("linesOf", () => {
   test("a machine with T3 Code says it is ready, and leaves its version to its apps", () => {
-    const lines = lined(machine("edge-7", { state: "t3", t3: t3("0.9.4") }));
+    const lines = lined(
+      machine("edge-7", { state: "online", t3: t3("0.9.4") })
+    );
 
     expect(lines).toMatchObject({
       here: false,
       mark: null,
       missing: 0,
       name: "edge-7",
-      state: "t3",
+      state: "online",
     });
-    expect(texts(lines)).toEqual(["T3 Code ready"]);
+    expect(texts(lines)).toEqual(["Online"]);
   });
 
   test("a machine with no spoke says only its state", () => {
-    expect(texts(lined(machine("mac-3")))).toEqual(["No T3 Code ready"]);
+    expect(texts(lined(machine("mac-3")))).toEqual(["Online"]);
   });
 
   test("says Setting up… while a machine sets itself up", () => {
     const lines = lined(
-      machine("edge-12", { settingUp: true, state: "t3", t3: t3("0.9.4") })
+      machine("edge-12", { settingUp: true, state: "online", t3: t3("0.9.4") })
     );
 
     expect(texts(lines)).toEqual(["Setting up…"]);
@@ -356,7 +358,7 @@ describe("linesOf", () => {
   test("says first why a machine needs you, as its most urgent item says it, then its state", () => {
     const lines = lined(
       machine("edge-9", {
-        state: "t3",
+        state: "online",
         t3: t3("0.9.2"),
         vitals: vitals(0.5, 4, 97),
       })
@@ -368,34 +370,34 @@ describe("linesOf", () => {
       severity: "urgent",
       text: "Disk is 97% full",
     });
-    expect(texts(lines).slice(1)).toEqual(["T3 Code ready"]);
+    expect(texts(lines).slice(1)).toEqual(["Online"]);
     expect(texts(lined(machine("edge-21", { spoke: "untrusted" })))).toEqual([
       "Does not trust this hub, so changes from here are off",
-      "No T3 Code ready",
+      "Online",
     ]);
   });
 
   test("warns of a reading only when Needs attention raises it, and then with its mark", () => {
-    expect(shown(0.5, 4, 70)).toEqual([null, "No T3 Code ready"]);
+    expect(shown(0.5, 4, 70)).toEqual([null, "Online"]);
     expect(shown(0.85, 4, 70)).toEqual([
       "warning",
       "Load is 85%, close to all of its cores",
-      "No T3 Code ready",
+      "Online",
     ]);
     expect(shown(0.5, 4, 86)).toEqual([
       "warning",
       "Disk is 86% full",
-      "No T3 Code ready",
+      "Online",
     ]);
     expect(shown(0.9, 15.5, 86)).toEqual([
       "urgent",
       "Memory is 97% used",
-      "No T3 Code ready",
+      "Online",
     ]);
     expect(shown(1.5, 4, 70)).toEqual([
       "urgent",
       "Load is 150%, more than its cores keep up with",
-      "No T3 Code ready",
+      "Online",
     ]);
   });
 
@@ -458,10 +460,8 @@ describe("machineLabel", () => {
       vitals: vitals(0.5, 4, 97),
     });
 
-    expect(
-      machineLabel(edge7, worst(edge7), ["T3 Code ready", "Setting up…"])
-    ).toBe(
-      "edge-7, needs you now, Disk is 97% full, missing one thing it chose, this machine, T3 Code ready, Setting up…"
+    expect(machineLabel(edge7, worst(edge7), ["Online", "Setting up…"])).toBe(
+      "edge-7, needs you now, Disk is 97% full, missing one thing it chose, this machine, Online, Setting up…"
     );
   });
 
@@ -479,12 +479,12 @@ describe("machineLabel", () => {
         machine("edge-7", {
           here: true,
           spoke: "untrusted",
-          state: "t3",
+          state: "online",
           t3: t3("0.9.4"),
         })
       ).label
     ).toBe(
-      "edge-7, for your information, Does not trust this hub, so changes from here are off, this machine, T3 Code ready"
+      "edge-7, for your information, Does not trust this hub, so changes from here are off, this machine, Online"
     );
   });
 });

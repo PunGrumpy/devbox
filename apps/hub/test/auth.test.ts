@@ -17,7 +17,7 @@ const sampleSnapshot = {
     latency: { "edge-7": [18] },
     sampleSeconds: 60,
     startedAt: "2026-11-26T02:50:00Z",
-    states: { "edge-7": "2" },
+    states: { "edge-7": "1" },
   },
   key: "hub-public-key-sample",
   latest: { t3: "0.1.14" },
@@ -27,7 +27,7 @@ const sampleSnapshot = {
       kind: "computer",
       name: "edge-7",
       spoke: "trusted",
-      state: "t3",
+      state: "online",
       t3: {
         environmentId: "id",
         label: "edge-7",

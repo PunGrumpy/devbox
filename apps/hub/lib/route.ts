@@ -32,8 +32,11 @@ const decoded = (text: string) => {
   }
 };
 
-const stateOf = (text: string) =>
-  STATES.find((state) => state === text) ?? null;
+const stateOf = (text: string) => {
+  const named = text === "t3" ? "online" : text;
+
+  return STATES.find((state) => state === named) ?? null;
+};
 
 const tabOf = (text: string) => {
   const bare = text.endsWith("/") ? text.slice(0, -1) : text;

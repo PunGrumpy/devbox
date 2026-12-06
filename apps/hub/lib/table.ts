@@ -2,7 +2,7 @@ import { appsWithT3Of } from "@/lib/apps";
 import { saidOf, SEVERITY_LABEL, SEVERITY_RANK } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
 import { isSettingUp, missingCount, missingWords } from "@/lib/drift";
-import { bars, lastSeen, osLabel, stateLabel, uptime } from "@/lib/machines";
+import { bars, lastSeen, osLabel, STATE_LABEL, uptime } from "@/lib/machines";
 import type {
   BarState,
   Machine,
@@ -53,7 +53,6 @@ const byText = (measure: (row: Row) => string | null) =>
 const STATE_RANK = {
   offline: 0,
   online: 1,
-  t3: 2,
 } satisfies Record<MachineState, number>;
 
 const share = (usage: Vitals["disk"] | undefined) =>
@@ -265,7 +264,9 @@ const stateFact = (machine: Machine, now: number) => {
     return plain(seen === null ? "Offline" : `Offline, last seen ${seen}`);
   }
 
-  return plain(isSettingUp(machine) ? "Setting up…" : stateLabel(machine));
+  return plain(
+    isSettingUp(machine) ? "Setting up…" : STATE_LABEL[machine.state]
+  );
 };
 
 /**

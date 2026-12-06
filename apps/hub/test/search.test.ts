@@ -102,7 +102,7 @@ describe("search", () => {
     expect(names("mac")).toEqual(["studio", "Machines"]);
   });
 
-  test("finds a machine whose T3 Code is not ready as online and by its state, linked or not", () => {
+  test("finds a machine as online whether its T3 Code answers or not", () => {
     const linked = machine("edge-3", "linux", {
       t3: {
         environmentId: "env-1",
@@ -125,18 +125,12 @@ describe("search", () => {
       );
 
     expect(found("online")).toEqual(["studio", "edge-7", "edge-3"]);
-    expect(found("no t3 code ready")).toEqual(["studio", "edge-7", "edge-3"]);
   });
 
   test("finds the list of machines in one state, as the Machines page filters it", () => {
     expect(pageKeys("offline")).toEqual(["#/machines?state=offline"]);
-    expect(pageKeys("no t3 code ready")).toEqual(["#/machines?state=online"]);
-    expect(pageKeys("online")).toEqual([
-      "#/machines?state=t3",
-      "#/machines?state=online",
-    ]);
+    expect(pageKeys("online")).toEqual(["#/machines?state=online"]);
     expect(pageKeys("state")).toEqual([
-      "#/machines?state=t3",
       "#/machines?state=online",
       "#/machines?state=offline",
     ]);
@@ -184,7 +178,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search(fleet, "e", NOW);
 
-    expect(count).toBe(10);
+    expect(count).toBe(9);
     expect(groups.map(({ label }) => label)).toEqual([
       "macOS",
       "Linux",
@@ -200,11 +194,10 @@ describe("search", () => {
       "2:#/machines/edge-9",
       "3:#/",
       "4:#/machines",
-      "5:#/machines?state=t3",
-      "6:#/machines?state=online",
-      "7:#/machines?state=offline",
-      "8:#/agents",
-      "9:#/settings",
+      "5:#/machines?state=online",
+      "6:#/machines?state=offline",
+      "7:#/agents",
+      "8:#/settings",
     ]);
   });
 

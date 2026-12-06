@@ -227,7 +227,7 @@ describe("why a machine reports no runs", () => {
   const reported = [[], [run("a", "2026-12-02T09:00:00Z")]];
 
   test("a machine that reports runs, even none, needs no reason", () => {
-    for (const state of ["t3", "online", "offline"] as const) {
+    for (const state of ["online", "offline"] as const) {
       for (const answer of answers) {
         for (const runs of reported) {
           expect(
@@ -252,7 +252,7 @@ describe("why a machine reports no runs", () => {
   });
 
   test("a machine whose spoke answered without runs runs an older devbox, trusted or not, and with or without a hub key", () => {
-    for (const state of ["t3", "online"] as const) {
+    for (const state of ["online"] as const) {
       for (const answer of answers.slice(0, 3)) {
         expect(
           whyNoRuns(machine("edge-7", { ...answer, runs: null, state }))
@@ -262,7 +262,7 @@ describe("why a machine reports no runs", () => {
   });
 
   test("a reachable machine no spoke answered for says only that the hub has heard from none", () => {
-    for (const state of ["t3", "online"] as const) {
+    for (const state of ["online"] as const) {
       expect(
         whyNoRuns(
           machine("edge-7", { state, runs: null, spoke: null, vitals: null })

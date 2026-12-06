@@ -23,7 +23,7 @@ const machine = (name: string) =>
     rex: null,
     runs: null,
     spoke: "trusted",
-    state: "t3",
+    state: "online",
     t3: null,
     tailscale: null,
     tunnel: null,
@@ -54,7 +54,7 @@ const repeat = <T>(count: number, value: T) =>
 
 describe("stateReadouts", () => {
   test("gives every bar the half hour it covers, on the person's clock, ending when the hub took the snapshot, the chart's now", () => {
-    const readouts = stateReadouts(snapshotOf({ "edge-7": "2" }), "edge-7");
+    const readouts = stateReadouts(snapshotOf({ "edge-7": "1" }), "edge-7");
 
     expect(readouts).toHaveLength(BAR_COUNT);
     expect(readouts.at(-1)?.head).toBe("14:02 to 14:32");
@@ -64,13 +64,13 @@ describe("stateReadouts", () => {
 
   test("says what share of the half hour was up and how long each state lasted", () => {
     const readouts = stateReadouts(
-      snapshotOf({ "edge-7": `${"2".repeat(18)}${"0".repeat(12)}` }),
+      snapshotOf({ "edge-7": `${"1".repeat(18)}${"0".repeat(12)}` }),
       "edge-7"
     );
 
     expect(readouts.at(-1)?.lines).toEqual([
       "Up 60%",
-      "T3 Code ready 18 min",
+      "Online 18 min",
       "Offline 12 min",
     ]);
   });
@@ -93,20 +93,20 @@ describe("stateReadouts", () => {
 
     expect(readouts.at(-1)?.lines).toEqual([
       "Up 100%",
-      "No T3 Code ready 20 min",
+      "Online 20 min",
       "No sample 10 min",
     ]);
   });
 
   test("says a state lasted under a minute rather than 0 min, at any sample rate", () => {
     const readouts = stateReadouts(
-      snapshotOf({ "edge-7": `${"2".repeat(1799)}0` }, {}, 1),
+      snapshotOf({ "edge-7": `${"1".repeat(1799)}0` }, {}, 1),
       "edge-7"
     );
 
     expect(readouts.at(-1)?.lines).toEqual([
       "Up 100%",
-      "T3 Code ready 30 min",
+      "Online 30 min",
       "Offline under 1 min",
     ]);
   });
@@ -114,7 +114,7 @@ describe("stateReadouts", () => {
   test("never counts more minutes than the half hour holds", () => {
     const readouts = stateReadouts(
       snapshotOf(
-        { "edge-7": `${"2".repeat(2)}${"1".repeat(2)}${"0".repeat(36)}` },
+        { "edge-7": `${"1".repeat(2)}${"1".repeat(2)}${"0".repeat(36)}` },
         {},
         45
       ),
@@ -133,7 +133,7 @@ describe("onlineReadouts", () => {
   test("counts the machines online throughout the half hour against the whole fleet, as the chart's axis does, then those offline at some point in it or with no sample", () => {
     const readouts = onlineReadouts(
       snapshotOf({
-        a: "2".repeat(30),
+        a: "1".repeat(30),
         b: `${"1".repeat(29)}0`,
         c: "",
         d: `${"0".repeat(29)}1`,
@@ -154,8 +154,8 @@ describe("onlineReadouts", () => {
 
   test("tells of a one-minute drop as the machine's own strip does", () => {
     const snapshot = snapshotOf({
-      blip: `${"2".repeat(10)}0${"2".repeat(19)}`,
-      ready: "2".repeat(30),
+      blip: `${"1".repeat(10)}0${"1".repeat(19)}`,
+      ready: "1".repeat(30),
     });
 
     expect(stateReadouts(snapshot, "blip").at(-1)?.lines).toContain(
@@ -172,7 +172,7 @@ describe("latencyReadouts", () => {
   test("gives a half hour's p50, p95 and p99 across the named machines", () => {
     const readouts = latencyReadouts(
       snapshotOf(
-        { a: "2".repeat(30), b: "2".repeat(30) },
+        { a: "1".repeat(30), b: "1".repeat(30) },
         { a: repeat(30, 10), b: repeat(30, 50) }
       ),
       ["a", "b"]
@@ -188,7 +188,7 @@ describe("latencyReadouts", () => {
   test("reads only the machines it is given", () => {
     const readouts = latencyReadouts(
       snapshotOf(
-        { a: "2".repeat(30), b: "2".repeat(30) },
+        { a: "1".repeat(30), b: "1".repeat(30) },
         { a: repeat(30, 42), b: repeat(30, 50) }
       ),
       ["a"]
@@ -204,7 +204,7 @@ describe("latencyReadouts", () => {
   test("tells a half hour the machine was offline in from one the hub has no sample of", () => {
     const readouts = latencyReadouts(
       snapshotOf(
-        { a: `${"0".repeat(30)}${"2".repeat(30)}` },
+        { a: `${"0".repeat(30)}${"1".repeat(30)}` },
         { a: [...repeat(30, null), ...repeat(30, 40)] }
       ),
       ["a"]
@@ -214,10 +214,10 @@ describe("latencyReadouts", () => {
     expect(readouts.at(-3)?.lines).toEqual(["No sample"]);
   });
 
-  test("says a half hour the machine was online in, with T3 Code ready or without, was not timed when nothing timed it", () => {
+  test("says a half hour the machine was online in, whether T3 Code answered or not, was not timed when nothing timed it", () => {
     const readouts = latencyReadouts(
       snapshotOf(
-        { a: `${"2".repeat(30)}${"1".repeat(30)}` },
+        { a: `${"1".repeat(30)}${"1".repeat(30)}` },
         { a: repeat(60, null) }
       ),
       ["a"]

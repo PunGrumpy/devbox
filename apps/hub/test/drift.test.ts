@@ -30,7 +30,7 @@ const machine = (
     rex: null,
     runs: null,
     spoke: "trusted",
-    state: "t3",
+    state: "online",
     t3: null,
     tailscale: null,
     tunnel: null,
@@ -70,7 +70,7 @@ describe("driftOf", () => {
 
     for (const fields of [
       { state: "online", t3: null },
-      { state: "t3" },
+      { state: "online" },
     ] satisfies Partial<Machine>[]) {
       expect(driftOf(machine({ ...NONE, apps: ["t3"] }, has, fields))).toEqual({
         extra: NONE,
