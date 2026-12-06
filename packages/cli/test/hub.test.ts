@@ -329,9 +329,9 @@ const usage = (
 const sample = (
   generatedAt: string,
   states: Record<string, MachineState>,
-  latency: Record<string, number | null> = {},
+  latency: Record<string, number> = {},
   vitals: Record<string, Vitals> = {},
-  hubLatency: Record<string, number> = {}
+  t3Latency: Record<string, number> = {}
 ) =>
   ({
     generatedAt,
@@ -342,16 +342,16 @@ const sample = (
       here: false,
       kind: "computer",
       tailscale: null,
-      latencyMs: hubLatency[name] ?? null,
+      latencyMs: latency[name] ?? null,
       t3:
-        latency[name] === undefined
+        t3Latency[name] === undefined
           ? null
           : {
               environmentId: `env-${name}`,
               label: name,
               version: "0.2.0",
               url: `http://${name}.tail1234.ts.net:3773`,
-              latencyMs: latency[name],
+              latencyMs: t3Latency[name],
               link: null,
             },
       vitals: vitals[name] ?? null,
@@ -483,19 +483,19 @@ describe("history", () => {
     });
   });
 
-  test("latency is the machine's own, else T3 Code's from a machine too old to time its hub", () => {
+  test("latency is the machine's own, and T3 Code's answer time never stands in for it", () => {
     expect(
       nextHistory(
         undefined,
         sample(
           T0,
           { a: "t3", b: "online", c: "t3", d: "online" },
-          { a: 90, c: 70 },
+          { a: 20.4, b: 31 },
           {},
-          { a: 20.4, b: 31 }
+          { a: 90, c: 70 }
         )
       ).latency
-    ).toEqual({ a: [20], b: [31], c: [70], d: [null] });
+    ).toEqual({ a: [20], b: [31], c: [null], d: [null] });
   });
 
   test("keeps the newest 1440 samples for states, latency and usage", () => {

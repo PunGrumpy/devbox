@@ -349,11 +349,16 @@ const wholeMs = (ms: number | null) => (ms === null ? null : Math.round(ms));
 
 /**
  * How long a machine that is online and its hub take to reach each other, in whole milliseconds,
- * as its hub timed it. A hub too old to time it gives T3 Code's answer time instead. Null when
+ * as its hub timed it. A hub too old to say gives T3 Code's answer time instead. Null when
  * nothing timed it, and for a machine that is not online.
  */
-export const latencyOf = ({ latencyMs, state, t3 }: Machine) =>
-  wholeMs(isOnline(state) ? (latencyMs ?? t3?.latencyMs ?? null) : null);
+export const latencyOf = ({ latencyMs, state, t3 }: Machine) => {
+  if (!isOnline(state)) {
+    return null;
+  }
+
+  return wholeMs(latencyMs === undefined ? (t3?.latencyMs ?? null) : latencyMs);
+};
 
 export const t3Sentence = (machine: Machine, now: number) => {
   const { state, t3, tailscale } = machine;

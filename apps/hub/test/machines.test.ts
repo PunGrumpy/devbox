@@ -489,9 +489,12 @@ describe("a machine's latency", () => {
 
   test("is T3 Code's answer time from a hub too old to time the machine", () => {
     expect(latencyOf(machine({ state: "t3", t3: T3_ANSWERED }))).toBe(40);
+  });
+
+  test("is none while its hub has not timed it, however fast T3 Code answered", () => {
     expect(
       latencyOf(machine({ latencyMs: null, state: "t3", t3: T3_ANSWERED }))
-    ).toBe(40);
+    ).toBeNull();
   });
 
   test("is none for a machine that is offline, or that nothing timed", () => {

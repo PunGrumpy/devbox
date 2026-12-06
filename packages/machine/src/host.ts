@@ -423,7 +423,10 @@ const vitalsReader = () => {
       );
 
       ({ last } = measured);
-      bootedAt ??= bootedAtHere();
+
+      if (bootedAt === undefined) {
+        bootedAt = bootedAtHere();
+      }
 
       return { ...measured.vitals, bootedAt } satisfies Vitals;
     });

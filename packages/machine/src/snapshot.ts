@@ -71,9 +71,10 @@ export interface Machine {
   readonly tailscale: Tailnet | null;
   /**
    * How long the machine and its hub take to reach each other, in whole milliseconds, or null when
-   * nothing timed it. A hub that asks each machine times its spoke's answer. The hub machines dial
-   * takes the time its answer to the machine's report before took to arrive, as the machine timed
-   * it. T3 Code's own answer time is `t3.latencyMs`.
+   * nothing timed it. A hub that asks each machine times its spoke's answer, else T3 Code's where
+   * no spoke answers. The hub machines dial takes the time its answer to the machine's report
+   * before took to arrive, as the machine timed it, and never T3 Code's answer time, which the
+   * machine timed on itself. T3 Code's own answer time is `t3.latencyMs`.
    */
   readonly latencyMs: number | null;
   readonly t3: T3 | null;

@@ -228,7 +228,7 @@ describe("devbox machines --json", () => {
           online: true,
           lastSeen: null,
         },
-        latencyMs: null,
+        latencyMs: 12,
         t3: {
           environmentId: "env-7",
           label: "edge-7",
@@ -259,7 +259,7 @@ describe("devbox machines --json", () => {
           online: true,
           lastSeen: null,
         },
-        latencyMs: null,
+        latencyMs: 12,
         t3: {
           environmentId: "env-8",
           label: "edge-8",
@@ -353,7 +353,7 @@ describe("devbox machines --json", () => {
     expect(m.calls).toContainEqual(["t3", "environment", "list", "--json"]);
   });
 
-  test("a machine's latency is how long its spoke took to answer, whether or not T3 Code answers there", async () => {
+  test("a machine's latency is how long its spoke took to answer the hub, else how long T3 Code did", async () => {
     const m = computer({
       tailscale: status(node("edge-7", "100.64.0.21"), [
         node("edge-8", "100.64.0.22"),
@@ -374,7 +374,7 @@ describe("devbox machines --json", () => {
       }))
     ).toEqual([
       { name: "edge-7", latencyMs: 12, t3: null },
-      { name: "edge-8", latencyMs: null, t3: 12 },
+      { name: "edge-8", latencyMs: 12, t3: 12 },
     ]);
   });
 
@@ -490,7 +490,7 @@ describe("devbox machines --json", () => {
         kind: "computer",
         state: "t3",
         tailscale: null,
-        latencyMs: null,
+        latencyMs: 12,
         t3: {
           environmentId: "env-7",
           label: "edge-7",

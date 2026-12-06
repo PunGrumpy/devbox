@@ -242,7 +242,7 @@ const probe = (seen: Seen, port: number, spokePort: number) =>
     );
 
     const spoke = asked?.spoke ?? null;
-    const latencyMs = asked?.ms ?? null;
+    const latencyMs = asked?.ms ?? Option.getOrNull(t3)?.t3.latencyMs ?? null;
 
     return Option.match(t3, {
       onNone: () => ({ ...seen, spoke, rex, latencyMs }) satisfies Seen,

@@ -27,8 +27,7 @@ export interface History {
   readonly states: Readonly<Record<string, string>>;
   /**
    * The machine's latency to its hub in whole milliseconds per sample, as `Machine.latencyMs` has
-   * it, else T3 Code's answer time for a machine whose devbox is too old to time its hub, null
-   * where neither was timed.
+   * it, null where nothing timed it.
    */
   readonly latency: Readonly<Record<string, Series>>;
   /** Usage per sample, null where the machine reported no vitals. */
@@ -74,11 +73,8 @@ export const usageOf = ({ cpu, disk, load, memory, network }: Vitals) => ({
       : Math.round((network.received + network.sent) / KILOBYTE),
 });
 
-const latencyOf = ({ latencyMs, t3 }: Snapshot["machines"][number]) => {
-  const ms = latencyMs ?? t3?.latencyMs ?? null;
-
-  return ms === null ? null : Math.round(ms);
-};
+const latencyOf = ({ latencyMs }: Snapshot["machines"][number]) =>
+  latencyMs === null ? null : Math.round(latencyMs);
 
 const sampleOf = (machine: Snapshot["machines"][number]) => ({
   state: CODE[machine.state],
