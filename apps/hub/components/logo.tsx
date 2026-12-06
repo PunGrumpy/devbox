@@ -40,7 +40,7 @@ const Mark = ({ id, name, size }: Omit<LogoProps, "slot">) => {
       style={boxOf(mark.viewBox, size)}
       viewBox={mark.viewBox}
     >
-      <path d={mark.path} transform={mark.transform} />
+      <path d={mark.path} fillRule={mark.fillRule} transform={mark.transform} />
     </svg>
   );
 };
