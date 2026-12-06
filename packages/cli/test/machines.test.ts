@@ -527,6 +527,23 @@ describe("devbox machines --json", () => {
     );
   });
 
+  test("the table says online for a machine where T3 Code answers, and --json keeps t3", async () => {
+    const m = computer({
+      tailscale: status(node("edge-7", "100.64.0.21"), [
+        node("Zulu", "100.64.0.30"),
+      ]),
+      pages: { [page("100.64.0.30")]: descriptor("env-z", "Zulu") },
+    });
+
+    const { json } = await machinesJson(m);
+    expect(json.machines.find((x) => x.name === "Zulu")?.state).toBe("t3");
+
+    const r = await devbox({ HOME: m.home }, ["machines"], { machine: m });
+    const printed = `${r.out}${r.err}`;
+    expect(printed).toMatch(/Zulu\s+\S+\s+online\s/u);
+    expect(printed).not.toMatch(/\st3\s/u);
+  });
+
   test("--json says nothing on stderr when Tailscale does not answer", async () => {
     const { json, err } = await machinesJson(computer());
     expect(json.tailscale).toBe(false);
