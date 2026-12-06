@@ -93,7 +93,7 @@ describe("Add a machine", () => {
   test("is one form: no tabs, no templates, every agent, app and tool with devbox's defaults pressed", () => {
     const html = sheet(false);
 
-    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(4);
+    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(5);
     expect(html.match(/aria-pressed="false"/gu)?.length).toBe(18);
     expect(html).toContain("devbox&#x27;s defaults are ticked");
     expect(html).not.toContain("Reset to defaults");

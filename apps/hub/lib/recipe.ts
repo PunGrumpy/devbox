@@ -16,6 +16,11 @@ export type AgentId = (typeof AGENTS)[number]["id"];
 
 export const APPS = [
   {
+    id: "t3",
+    name: "T3 Code",
+    why: "The agents' server, which T3 Code's apps link to.",
+  },
+  {
     id: "rex",
     name: "Rex",
     why: "Terminals you open from any device on the tailnet.",
@@ -74,7 +79,7 @@ export interface Spec {
  */
 export const DEFAULTS: Spec = {
   agents: ["claude", "codex"],
-  apps: [],
+  apps: ["t3"],
   tools: ["go", "rust"],
 };
 

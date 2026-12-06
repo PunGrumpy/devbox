@@ -11,7 +11,7 @@ import { AGENTS } from "./agent-list.ts";
 import { agentsFile, parseAgentsFlag } from "./agents.ts";
 import type { AgentChoice, AgentsFlag } from "./agents.ts";
 import { APP_IDS } from "./app-list.ts";
-import { appsFile, parseAppsFlag } from "./apps.ts";
+import { appsFile, parseAppsFlag, t3PackageFile } from "./apps.ts";
 import type { AppChoice, AppsFlag } from "./apps.ts";
 import { TOOL_IDS } from "./tool-list.ts";
 import { parseToolsFlag, toolsFile } from "./tools.ts";
@@ -209,7 +209,7 @@ export const upFlags = {
   ),
   apps: Flag.String("apps").pipe(
     Flag.withDescription(
-      `apps to run beside T3 Code: pick, none, or a comma list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default none)`
+      `apps to run: pick, none, or a comma list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default t3)`
     ),
     Flag.filterMap(
       (text) => Result.getSuccess(parseAppsFlag(text)),
@@ -260,7 +260,7 @@ export type MachineConfig = ServeConfig & {
   readonly hubUrl: Option.Option<string>;
   /** Keep `cloudflared-t3.service` running. */
   readonly tunnel: boolean;
-  /** What runs beside T3 Code. Rex Server joins the tailnet as `<name>-rex`. */
+  /** What runs here, T3 Code among them. Rex Server joins the tailnet as `<name>-rex`. */
   readonly apps: AppChoice;
   /** What mise installs after T3 starts, beside starship and gh. */
   readonly tools: ToolChoice;
@@ -405,14 +405,7 @@ export const upArgs = (config: MachineConfig) => [
 export const pathsOf = (data: string) => ({
   prefix: path.join(data, ".local"),
   t3: path.join(data, ".local", "bin", "t3"),
-  t3Package: path.join(
-    data,
-    ".local",
-    "lib",
-    "node_modules",
-    "t3",
-    "package.json"
-  ),
+  t3Package: t3PackageFile(data),
   mise: path.join(data, ".local", "bin", "mise"),
   npmShim: path.join(data, ".local", "share", "mise", "shims", "npm"),
   bunHome: path.join(data, ".bun"),

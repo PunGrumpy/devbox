@@ -93,7 +93,7 @@ const skillAdds = (m: FakeMachine, from = 0) =>
 describe("Board", () => {
   test("installs @vercel/board under <data>/.local without sudo, keeps vb serve running on loopback, and a later run changes nothing", async () => {
     const m = makeMachine({ userBus: true });
-    const r = await up(m, ["--apps", "board"]);
+    const r = await up(m, ["--apps", "t3,board"]);
     expect(r.code).toBe(0);
     expect(existsSync(vb(m))).toBe(true);
     expect(r.err).toContain(`installed Board 0.57.0 in ${path.dirname(vb(m))}`);
@@ -139,7 +139,7 @@ describe("Board", () => {
   test("keeps the board under --data, so it survives a rebuild", async () => {
     const m = makeMachine({ userBus: true });
     const data = path.join(m.base, "persist");
-    const r = await up(m, ["--apps", "board", "--data", data]);
+    const r = await up(m, ["--apps", "t3,board", "--data", data]);
     expect(r.code).toBe(0);
     expect(existsSync(path.join(data, ".local/bin/vb"))).toBe(true);
     expect(execStart(m)).toBe(
@@ -149,10 +149,10 @@ describe("Board", () => {
 
   test("gives T3 Code's agents BOARD_URL for the board on this machine, and drops it with the app", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "board"]);
+    await up(m, ["--apps", "t3,board"]);
     expect(t3DropIn(m)).toContain(`Environment=BOARD_URL=${BOARD_URL}`);
 
-    await up(m, ["--apps", "none"]);
+    await up(m, ["--apps", "t3"]);
     expect(t3DropIn(m)).not.toContain("BOARD_URL");
   });
 
@@ -164,7 +164,7 @@ describe("Board", () => {
 
     const r = await devbox(
       { HOME: m.home },
-      ["up", "--agents", "none", "--apps", "board"],
+      ["up", "--agents", "none", "--apps", "t3,board"],
       { machine: m }
     );
 
@@ -213,7 +213,7 @@ describe("Board", () => {
     const dropIn = path.join(`${unitPath(m)}.d`, "tailnet.conf");
     mkdirSync(path.dirname(dropIn), { recursive: true });
     writeFileSync(dropIn, "[Service]\nEnvironment=MINE=1\n");
-    await up(m, ["--apps", "board"]);
+    await up(m, ["--apps", "t3,board"]);
     m.boardLatest = "0.58.0";
     await up(m, []);
     expect(readFileSync(dropIn, "utf-8")).toBe(
@@ -223,7 +223,7 @@ describe("Board", () => {
 
   test("a machine that does not choose Board gets T3's unit, drop-in and login profile exactly as before Board existed", async () => {
     const sys = makeMachine({ systemd: true, sudo: true });
-    const r = await up(sys, ["--apps", "none"]);
+    const r = await up(sys, ["--apps", "t3"]);
     expect(r.code).toBe(0);
     const home = (text: string) => text.replaceAll("<HOME>", sys.home);
 
@@ -275,7 +275,7 @@ describe("Board", () => {
     expect(settled.err).toContain("No changes.");
 
     const usr = makeMachine({ userBus: true });
-    await up(usr, ["--apps", "none"]);
+    await up(usr, ["--apps", "t3"]);
     expect(t3DropIn(usr)).toBe(
       [
         "[Service]",
@@ -298,7 +298,7 @@ describe("Board", () => {
     const run = async () =>
       await devbox(
         { HOME: m.home, PATH: "/usr/bin:/bin" },
-        ["up", "--agents", "claude", "--apps", "board"],
+        ["up", "--agents", "claude", "--apps", "t3,board"],
         { machine: m }
       );
 
@@ -316,7 +316,7 @@ describe("Board", () => {
 
   test("a Node older than 22.18 is a failed check that says to add the node tool, up still succeeds, and the next run tries again", async () => {
     const m = makeMachine({ userBus: true, node: "v20.11.1" });
-    const r = await up(m, ["--apps", "board", "--tools", "go,rust"]);
+    const r = await up(m, ["--apps", "t3,board", "--tools", "go,rust"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       "Board is not set up. The next devbox up tries again"
@@ -336,11 +336,11 @@ describe("Board", () => {
 
   test("with no node, choosing Board leaves T3's environment alone and does not restart it, and once node is there one run adds BOARD_URL and the next changes nothing", async () => {
     const m = makeMachine({ userBus: true, node: null });
-    await up(m, ["--apps", "none"]);
+    await up(m, ["--apps", "t3"]);
     const before = t3DropIn(m);
     const from = m.calls.length;
 
-    const r = await up(m, ["--apps", "board", "--tools", "none"]);
+    const r = await up(m, ["--apps", "t3,board", "--tools", "none"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       "Board needs Node.js 22.18 or later, and there is no node on PATH: add the node tool: devbox up --tools node"
@@ -362,7 +362,7 @@ describe("Board", () => {
 
   test("a fresh machine with a good Node ends its first run with Board running and BOARD_URL set, and the second run changes nothing", async () => {
     const m = makeMachine({ userBus: true });
-    const r = await up(m, ["--apps", "board"]);
+    const r = await up(m, ["--apps", "t3,board"]);
     expect(r.code).toBe(0);
     expect(t3DropIn(m)).toContain(`Environment=BOARD_URL=${BOARD_URL}`);
     expect(m.units.get("user:devbox-board.service")?.active).toBe(true);
@@ -372,7 +372,7 @@ describe("Board", () => {
 
   test("a newer Board on npm is installed and the board restarts on it", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "board"]);
+    await up(m, ["--apps", "t3,board"]);
     m.boardLatest = "0.58.0";
     const before = m.calls.length;
     const r = await up(m, []);
@@ -386,7 +386,7 @@ describe("Board", () => {
 
   test("npm not answering keeps the installed Board, and with none installed is a failed check", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "board"]);
+    await up(m, ["--apps", "t3,board"]);
     m.boardLatest = null;
     const kept = await up(m, []);
     expect(kept.code).toBe(0);
@@ -395,7 +395,7 @@ describe("Board", () => {
     );
 
     const fresh = makeMachine({ userBus: true, boardLatest: null });
-    const r = await up(fresh, ["--apps", "board"]);
+    const r = await up(fresh, ["--apps", "t3,board"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       "Board is not set up. The next devbox up tries again"
@@ -406,7 +406,7 @@ describe("Board", () => {
     "npm printing %j keeps the installed Board and still starts a stopped one",
     async (printed) => {
       const m = makeMachine({ userBus: true });
-      await up(m, ["--apps", "board"]);
+      await up(m, ["--apps", "t3,board"]);
       m.boardLatest = printed;
       m.units.set("user:devbox-board.service", {
         active: false,
@@ -427,7 +427,7 @@ describe("Board", () => {
   test("a failed install is a failed check, up still succeeds, and the next run tries again", async () => {
     const m = makeMachine({ userBus: true });
     m.brokenInstallers.add("board");
-    const r = await up(m, ["--apps", "board"]);
+    const r = await up(m, ["--apps", "t3,board"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       "Board is not set up. The next devbox up tries again"
@@ -443,7 +443,7 @@ describe("Board", () => {
   test("another program on port 4100 is a failed check, Board is not started, each run tries again, and once the port is free a run starts it and the next changes nothing", async () => {
     const m = makeMachine({ userBus: true, boardPortHeld: true });
 
-    refusedForPort(await up(m, ["--apps", "board"]));
+    refusedForPort(await up(m, ["--apps", "t3,board"]));
     const from = m.calls.length;
     refusedForPort(await up(m, []));
     expect(restarts(m)).toEqual([]);
@@ -462,7 +462,7 @@ describe("Board", () => {
 
   test("a board that exits right after it starts is a failed check that names its log, not a start, and the next run tries again", async () => {
     const m = makeMachine({ userBus: true, boardStays: false });
-    const r = await up(m, ["--apps", "board"]);
+    const r = await up(m, ["--apps", "t3,board"]);
     expect(r.code).toBe(0);
     expect(restarts(m)).toHaveLength(1);
     expect(r.err).toContain(
@@ -479,7 +479,7 @@ describe("Board", () => {
 
   test("a stopped board is started again", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "board"]);
+    await up(m, ["--apps", "t3,board"]);
     m.units.set("user:devbox-board.service", { active: false, enabled: true });
     const before = m.calls.length;
     const r = await up(m, []);
@@ -490,7 +490,7 @@ describe("Board", () => {
 
   test("with no systemd to run T3, it installs Board, says how to run it, and puts BOARD_URL nowhere", async () => {
     const m = makeMachine({ sudo: true });
-    const r = await up(m, ["--apps", "board", "--supervisor", "detached"]);
+    const r = await up(m, ["--apps", "t3,board", "--supervisor", "detached"]);
     expect(r.code).toBe(0);
     expect(existsSync(vb(m))).toBe(true);
     expect(r.err).toContain(
@@ -506,12 +506,12 @@ describe("Board", () => {
   test("unticked, Board comes off the machine and its messages stay, and the run after changes nothing", async () => {
     const m = makeMachine({ userBus: true });
 
-    await upForClaude(m, "board");
+    await upForClaude(m, "t3,board");
     const messages = path.join(m.home, ".local/share/board");
     mkdirSync(messages, { recursive: true });
     writeFileSync(path.join(messages, "board.db"), "my messages");
 
-    const r = await upForClaude(m, "none");
+    const r = await upForClaude(m, "t3");
     expect(r.code).toBe(0);
     expect(existsSync(vb(m))).toBe(false);
     expect(
@@ -539,7 +539,7 @@ describe("Board", () => {
     );
     expect(r.err).not.toContain("No changes.");
 
-    const again = await upForClaude(m, "none");
+    const again = await upForClaude(m, "t3");
     expect(again.code).toBe(0);
     expect(again.err).toContain("No changes.");
     expect(again.err).not.toContain("Board");
@@ -547,8 +547,8 @@ describe("Board", () => {
 
   test("unticked where it ran as a system unit, its unit comes off through sudo", async () => {
     const m = makeMachine({ systemd: true, sudo: true });
-    await up(m, ["--apps", "board"]);
-    const r = await up(m, ["--apps", "none"]);
+    await up(m, ["--apps", "t3,board"]);
+    const r = await up(m, ["--apps", "t3"]);
     expect(r.code).toBe(0);
     expect(existsSync(systemUnitPath(m))).toBe(false);
     expect(m.units.get("system:devbox-board.service")).toEqual({
@@ -568,8 +568,8 @@ describe("Board", () => {
 
   test("unticked with no systemd, its package comes off and there is no unit to stop", async () => {
     const m = makeMachine();
-    await up(m, ["--apps", "board", "--supervisor", "detached"]);
-    const r = await up(m, ["--apps", "none", "--supervisor", "detached"]);
+    await up(m, ["--apps", "t3,board", "--supervisor", "detached"]);
+    const r = await up(m, ["--apps", "t3", "--supervisor", "detached"]);
     expect(r.code).toBe(0);
     expect(existsSync(vb(m))).toBe(false);
     expect(r.err).not.toContain("devbox-board.service");
@@ -577,13 +577,13 @@ describe("Board", () => {
 
   test("a removal that fails is a failed check, the run goes on, and the next run finishes it", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "board"]);
+    await up(m, ["--apps", "t3,board"]);
     m.respond = (argv) =>
       argv[1] === "rm" && argv.at(-1) === "@vercel/board"
         ? { code: 1, stdout: "", stderr: "npm error EACCES" }
         : undefined;
 
-    const failed = await up(m, ["--apps", "herdr"]);
+    const failed = await up(m, ["--apps", "t3,herdr"]);
     expect(failed.code).toBe(0);
     expect(failed.err).toContain(
       "Board is not removed. The next devbox up tries again"
@@ -606,25 +606,25 @@ describe("Board", () => {
 
   test("a run cut short after it saved the new choice leaves Board for the next run to remove", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "board"]);
+    await up(m, ["--apps", "t3,board"]);
     writeFileSync(
       path.join(m.home, ".config/devbox/apps.json"),
-      `${JSON.stringify({ apps: [] }, null, 2)}\n`
+      `${JSON.stringify({ apps: ["t3"] }, null, 2)}\n`
     );
 
     const r = await up(m, []);
     expect(r.code).toBe(0);
-    expect(r.err).toContain("apps        none (saved)");
+    expect(r.err).toContain("apps        t3 (saved)");
     expect(existsSync(vb(m))).toBe(false);
     expect(m.units.get("user:devbox-board.service")?.active).toBe(false);
   });
 
   test("on a machine set up before devbox kept a list of what it installed, the saved choice says what to remove", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "board"]);
+    await up(m, ["--apps", "t3,board"]);
     rmSync(path.join(m.home, ".config/devbox/installed-apps.json"));
 
-    const r = await up(m, ["--apps", "none"]);
+    const r = await up(m, ["--apps", "t3"]);
     expect(r.code).toBe(0);
     expect(existsSync(vb(m))).toBe(false);
   });
@@ -632,10 +632,10 @@ describe("Board", () => {
   test("chosen again after it was dropped, Board's skill goes in again, even when devbox's note says the agents had it", async () => {
     const m = makeMachine({ userBus: true });
 
-    await upForClaude(m, "board");
-    await upForClaude(m, "none");
+    await upForClaude(m, "t3,board");
+    await upForClaude(m, "t3");
     const before = m.calls.length;
-    const r = await upForClaude(m, "board");
+    const r = await upForClaude(m, "t3,board");
     expect(r.code).toBe(0);
     expect(skillAdds(m, before).map((argv) => argv.join(" "))).toEqual([
       `${SKILL_ADD} claude-code`,

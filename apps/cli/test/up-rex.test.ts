@@ -89,7 +89,7 @@ describe("devbox up --rex", () => {
         AppsFileSchema,
         readFileSync(path.join(m.home, ".config/devbox/apps.json"), "utf-8")
       ).apps
-    ).toEqual(["rex"]);
+    ).toEqual(["t3", "rex"]);
     expect(
       readJson(
         MachineRecordSchema,

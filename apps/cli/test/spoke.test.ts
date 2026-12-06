@@ -224,7 +224,11 @@ describe("devbox spoke", () => {
       trusts: [fingerprint(KEY)],
       rex: null,
       apps: [],
-      chosen: { agents: ["claude", "codex"], apps: [], tools: ["go", "rust"] },
+      chosen: {
+        agents: ["claude", "codex"],
+        apps: ["t3"],
+        tools: ["go", "rust"],
+      },
       installed: { agents: [], tools: [] },
       runs: [],
       settingUp: false,

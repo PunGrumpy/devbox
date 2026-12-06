@@ -89,10 +89,10 @@ const commandOf = (sheet: Sheet, enroll = false) => {
 };
 
 describe("the sheet", () => {
-  test("starts with devbox's defaults ticked: Claude Code and Codex, no apps, Go and Rust", () => {
+  test("starts with devbox's defaults ticked: Claude Code and Codex, T3 Code, Go and Rust", () => {
     expect(startSheet("edge-7")).toMatchObject({
       agents: ["claude", "codex"],
-      apps: [],
+      apps: ["t3"],
       name: "edge-7",
       tools: ["go", "rust"],
     });
@@ -115,13 +115,14 @@ describe("the sheet", () => {
 
     expect(back).toMatchObject({
       agents: ["claude", "codex"],
-      apps: [],
+      apps: ["t3"],
       tools: ["go", "rust"],
     });
   });
 
   test("unticking everything says none in the command, so devbox installs nothing more", () => {
     const bare = after(
+      { tick: { id: "t3", kind: "apps" }, type: "tick" },
       { tick: { id: "go", kind: "tools" }, type: "tick" },
       { tick: { id: "rust", kind: "tools" }, type: "tick" }
     );
@@ -143,16 +144,16 @@ describe("the sheet", () => {
     );
 
     expect(sheet.agents).toEqual(["codex", "agy", "grok"]);
-    expect(sheet.apps).toEqual(["rex", "orca"]);
+    expect(sheet.apps).toEqual(["t3", "rex", "orca"]);
     expect(sheet.tools).toEqual(["node", "go"]);
     expect(commandOf(sheet)).toContain(
-      "--agents codex,agy,grok --apps rex,orca --tools node,go"
+      "--agents codex,agy,grok --apps t3,rex,orca --tools node,go"
     );
   });
 
   test("a hub on a machine has a command at once, which trusts its key and joins nothing", () => {
     expect(commandOf(after())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps none --tools go,rust --spoke --trust=${KEY}`
+      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps t3 --tools go,rust --spoke --trust=${KEY}`
     );
   });
 
@@ -288,7 +289,7 @@ describe("installing from one of your machines", () => {
       kind: "install",
       request: {
         agents: ["claude", "codex"],
-        apps: [],
+        apps: ["t3"],
         host: "edge-8.example.com",
         installer: "edge-1",
         jump: "bastion.example.com",

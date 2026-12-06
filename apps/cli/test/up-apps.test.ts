@@ -57,50 +57,50 @@ const orcaIde = (m: FakeMachine) =>
   path.join(m.home, ".local/opt/orca-server/bin/orca-ide");
 
 describe("devbox up --apps", () => {
-  test("with no flag and nothing saved it sets up no app, saves nothing and asks nothing, even on a terminal", async () => {
+  test("with no flag and nothing saved it sets up T3 Code alone, saves nothing and asks nothing, even on a terminal", async () => {
     const m = makeMachine({ userBus: true });
     const r = await up(m, [], []);
     expect(r.code).toBe(0);
     expect(r.asked).toEqual([]);
     expect(fetched(m, REX) || fetched(m, HERDR)).toBe(false);
     expect(existsSync(appsFile(m))).toBe(false);
-    expect(r.err).toContain("none (default)");
+    expect(r.err).toContain("t3 (default)");
   });
 
   test("a list installs those apps and saves them, and the recorded flags name neither --apps nor --rex", async () => {
     const m = makeMachine({ userBus: true });
-    const r = await up(m, ["--apps", "herdr,rex"]);
+    const r = await up(m, ["--apps", "t3,herdr,rex"]);
     expect(r.code).toBe(0);
     expect(m.rex.installed).toBe("user");
     expect(existsSync(herdr(m))).toBe(true);
     expect(r.err).toContain(`installed herdr in ${path.dirname(herdr(m))}`);
-    expect(savedApps(m)).toEqual(["rex", "herdr"]);
+    expect(savedApps(m)).toEqual(["t3", "rex", "herdr"]);
     expect(recordedUp(m)).not.toContain("--rex");
     expect(recordedUp(m).some((arg) => arg.startsWith("--apps"))).toBe(false);
   });
 
   test("a later run reads the saved apps and changes nothing", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "herdr"]);
+    await up(m, ["--apps", "t3,herdr"]);
     const before = m.calls.length;
     const again = await up(m, []);
     expect(again.code).toBe(0);
-    expect(again.err).toContain("herdr (saved)");
+    expect(again.err).toContain("t3, herdr (saved)");
     expect(again.err).toContain("No changes.");
     expect(m.calls.slice(before)).not.toContainEqual(["curl", "-fsSL", HERDR]);
   });
 
   test("the flag wins over the saved apps, and the saved apps win over --rex", async () => {
     const m = makeMachine({ userBus: true });
-    saveApps(m, ["herdr"]);
+    saveApps(m, ["t3", "herdr"]);
     const r = await up(m, ["--rex"]);
     expect(r.code).toBe(0);
     expect(fetched(m, HERDR)).toBe(true);
     expect(fetched(m, REX)).toBe(false);
 
-    const flagged = await up(m, ["--rex", "--apps", "none"]);
+    const flagged = await up(m, ["--rex", "--apps", "t3"]);
     expect(flagged.code).toBe(0);
-    expect(savedApps(m)).toEqual([]);
+    expect(savedApps(m)).toEqual(["t3"]);
     expect(fetched(m, REX)).toBe(false);
   });
 
@@ -108,17 +108,17 @@ describe("devbox up --apps", () => {
     const m = makeMachine({ userBus: true });
     const old = await up(m, ["--rex", "--name", "edge-7"]);
     expect(old.code).toBe(0);
-    expect(old.err).toContain("rex (rex)");
+    expect(old.err).toContain("t3, rex (rex)");
     expect(m.rex.installed).toBe("user");
-    expect(savedApps(m)).toEqual(["rex"]);
+    expect(savedApps(m)).toEqual(["t3", "rex"]);
 
     const replayed = await up(m, recordedUp(m));
-    expect(replayed.err).toContain("rex (saved)");
+    expect(replayed.err).toContain("t3, rex (saved)");
 
     const before = m.calls.length;
-    const off = await up(m, ["--apps", "none", "--name", "edge-7"]);
+    const off = await up(m, ["--apps", "t3", "--name", "edge-7"]);
     expect(off.code).toBe(0);
-    expect(savedApps(m)).toEqual([]);
+    expect(savedApps(m)).toEqual(["t3"]);
     expect(
       m.calls.slice(before).some((argv) => argv[0]?.split("/").at(-1) === "rex")
     ).toBe(false);
@@ -147,9 +147,9 @@ describe("devbox up --apps", () => {
     const key = path.join(m.home, ".config/devbox/rex-tailscale-key");
     mkdirSync(path.dirname(key), { recursive: true });
     writeFileSync(key, "made-up-key");
-    await up(m, ["--apps", "rex", "--name", "edge-7"]);
+    await up(m, ["--apps", "t3,rex", "--name", "edge-7"]);
 
-    const r = await up(m, ["--apps", "none", "--name", "edge-7"]);
+    const r = await up(m, ["--apps", "t3", "--name", "edge-7"]);
     expect(r.code).toBe(0);
     expect(m.rex.server).toBeNull();
     expect(readFileSync(key, "utf-8")).toBe("made-up-key");
@@ -165,8 +165,9 @@ describe("devbox up --apps", () => {
     expect(r.code).toBe(0);
     expect(r.asked).toEqual([
       {
-        question: "Which apps should run beside T3 Code?",
+        question: "Which apps should this machine run?",
         choices: [
+          { title: "T3 Code", selected: false },
           { title: "Rex Server", selected: false },
           { title: "herdr", selected: true },
           { title: "Orca", selected: false },
@@ -234,13 +235,13 @@ describe("devbox up --apps", () => {
 
   test("unticked, herdr comes off and the other apps stay", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "herdr,orca"]);
-    const r = await up(m, ["--apps", "orca"]);
+    await up(m, ["--apps", "t3,herdr,orca"]);
+    const r = await up(m, ["--apps", "t3,orca"]);
     expect(r.code).toBe(0);
     expect(existsSync(herdr(m))).toBe(false);
     expect(r.err).toContain(`removed herdr from ${path.dirname(herdr(m))}`);
     expect(existsSync(orcaIde(m))).toBe(true);
-    expect(savedApps(m)).toEqual(["orca"]);
+    expect(savedApps(m)).toEqual(["t3", "orca"]);
 
     const again = await up(m, []);
     expect(again.err).toContain("No changes.");
@@ -250,8 +251,8 @@ describe("devbox up --apps", () => {
 describe("Orca", () => {
   test("unticked, its server stops, its unit goes and its directory is deleted", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "orca"]);
-    const r = await up(m, ["--apps", "none"]);
+    await up(m, ["--apps", "t3,orca"]);
+    const r = await up(m, ["--apps", "t3"]);
     expect(r.code).toBe(0);
     expect(m.units.get("user:orca-serve.service")).toEqual({
       active: false,
@@ -268,13 +269,13 @@ describe("Orca", () => {
 
   test("unticked, an uninstall Orca refuses is a failed check, and the next run removes it", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "orca"]);
+    await up(m, ["--apps", "t3,orca"]);
     m.respond = (argv) =>
       argv.slice(1).join(" ") === "serve service uninstall"
         ? { code: 1, stdout: "", stderr: "orca: busy" }
         : undefined;
 
-    const stuck = await up(m, ["--apps", "none"]);
+    const stuck = await up(m, ["--apps", "t3"]);
     expect(stuck.code).toBe(0);
     expect(stuck.err).toContain(
       "Orca is not removed. The next devbox up tries again"
@@ -291,7 +292,7 @@ describe("Orca", () => {
 
   test("a server that is set to start at boot and has stopped is started again", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "orca"]);
+    await up(m, ["--apps", "t3,orca"]);
     m.units.set("user:orca-serve.service", { active: false, enabled: true });
 
     const r = await up(m, []);
@@ -308,7 +309,7 @@ describe("Orca", () => {
 
   test("a server that dies as it starts is a failed check, not a change, on every run", async () => {
     const m = makeMachine({ userBus: true });
-    await up(m, ["--apps", "orca"]);
+    await up(m, ["--apps", "t3,orca"]);
     m.units.set("user:orca-serve.service", { active: false, enabled: true });
     m.orcaStays = false;
 
@@ -328,7 +329,7 @@ describe("Orca", () => {
 
   test("downloads the server for this machine's arch, checks its sum, unpacks it under <data>, and starts it at boot", async () => {
     const m = makeMachine({ userBus: true, arch: "arm64" });
-    const r = await up(m, ["--apps", "orca"]);
+    const r = await up(m, ["--apps", "t3,orca"]);
     expect(r.code).toBe(0);
     expect(fetched(m, `${ORCA}/orca-server-linux-arm64.tar.gz`)).toBe(true);
     expect(fetched(m, `${ORCA}/orca-server-sha256sums.txt`)).toBe(true);
@@ -466,7 +467,7 @@ const skillAdds = (m: FakeMachine, from = 0) =>
 describe("agent-browser", () => {
   test("installs it under <data>/.local with npm and downloads its Chrome without sudo, and a later run changes nothing", async () => {
     const m = makeMachine({ userBus: true });
-    const r = await up(m, ["--apps", "agent-browser"]);
+    const r = await up(m, ["--apps", "t3,agent-browser"]);
     expect(r.code).toBe(0);
     expect(existsSync(agentBrowser(m))).toBe(true);
     expect(existsSync(chrome(m))).toBe(true);
@@ -576,12 +577,12 @@ describe("agent-browser", () => {
         { machine: m }
       );
 
-    await run("agent-browser");
+    await run("t3,agent-browser");
     expect(m.skills.has("agent-browser")).toBe(true);
     const settings = path.join(m.home, ".agent-browser/config.json");
     writeFileSync(settings, "{}");
 
-    const r = await run("none");
+    const r = await run("t3");
     expect(r.code).toBe(0);
     expect(existsSync(agentBrowser(m))).toBe(false);
     expect(existsSync(chrome(m))).toBe(false);
@@ -591,7 +592,7 @@ describe("agent-browser", () => {
       `kept agent-browser's settings in ${path.dirname(settings)}. \`rm -rf '${path.dirname(settings)}'\` deletes them`
     );
 
-    const again = await run("none");
+    const again = await run("t3");
     expect(again.err).toContain("No changes.");
   });
 });

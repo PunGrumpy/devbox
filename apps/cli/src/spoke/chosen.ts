@@ -1,7 +1,7 @@
 import { Effect, Option } from "effect";
 
 import { currentAgents, presentAgents } from "../machine/agents.ts";
-import { appsBefore, readSavedApps } from "../machine/apps.ts";
+import { chosenApps, readSavedApps } from "../machine/apps.ts";
 import { lastSetUp } from "../machine/config.ts";
 import { isSettingUp } from "../machine/setting-up.ts";
 import { currentTools, toolsOnDisk } from "../machine/tools.ts";
@@ -14,8 +14,8 @@ const dataOf = (
 
 /**
  * The agents, apps and tools this machine has chosen: what the next `devbox up` with its recorded
- * flags would use, from the files it saved, else the defaults it falls back to without a terminal.
- * It never asks.
+ * flags would use, from the files it saved, else the defaults it falls back to without a terminal,
+ * by the rule `devbox up` chooses apps by. It never asks.
  */
 export const chosenHere = (home: string) =>
   Effect.gen(function* () {
@@ -25,7 +25,7 @@ export const chosenHere = (home: string) =>
 
     return {
       agents: yield* currentAgents(data),
-      apps: appsBefore(yield* readSavedApps(data), rex),
+      apps: (yield* chosenApps(yield* readSavedApps(data), rex, data)).ids,
       tools: yield* currentTools(data),
     } satisfies Chosen;
   });

@@ -23,8 +23,9 @@ import {
   skillsAgentsOf,
 } from "./agents.ts";
 import type { AppId } from "./app-list.ts";
-import { appsBefore, chooseApps, readSavedApps } from "./apps.ts";
+import { APP_REGISTRY, appsBefore, chooseApps, readSavedApps } from "./apps.ts";
 import { planBoard } from "./board.ts";
+import { recordChosen } from "./choice.ts";
 import {
   machineConfig,
   machineFile,
@@ -1089,7 +1090,14 @@ export const up = Command.make("up", upFlags, (flags) =>
     const saved = yield* readSavedAgents(served.data);
     const agents = yield* chooseAgents(flags.agents, saved);
     const savedApps = yield* readSavedApps(served.data);
-    const apps = yield* chooseApps(flags.apps, savedApps, flags.rex);
+
+    const apps = yield* chooseApps(
+      flags.apps,
+      savedApps,
+      flags.rex,
+      served.data
+    );
+
     const savedTools = yield* readSavedTools(served.data);
     const tools = yield* chooseTools(flags.tools, savedTools);
 
@@ -1144,6 +1152,12 @@ export const up = Command.make("up", upFlags, (flags) =>
       );
     }
 
+    if (apps.keptT3) {
+      yield* out.note(
+        "T3 Code is one of --apps now. It was here before it was a choice, so this run kept it and saved it in the apps. A later devbox up whose --apps leaves out t3 removes it"
+      );
+    }
+
     const token = tunnelTokenFile(home);
 
     if (
@@ -1173,6 +1187,11 @@ export const up = Command.make("up", upFlags, (flags) =>
         });
       }
     }
+
+    const appsHad = yield* recordChosen(APP_REGISTRY, config.data, {
+      chosen: apps.ids,
+      before: appsBefore(savedApps, flags.rex),
+    });
 
     const npm = yield* resolveNpm(config, home);
     const facts = yield* gather(config, ctx, npm, saved);
@@ -1271,20 +1290,16 @@ export const up = Command.make("up", upFlags, (flags) =>
       before: Option.getOrElse(saved, () => []),
     });
 
-    const appChanges = yield* ensureApps(
-      apps.ids,
-      appsBefore(savedApps, flags.rex),
-      {
-        home,
-        npm,
-        name: config.name,
-        data: config.data,
-        skillAgents: skillsAgentsOf(agents.ids),
-        tools: tools.ids,
-        setup: config.setup,
-        board: facts.board,
-      }
-    );
+    const appChanges = yield* ensureApps(apps.ids, appsHad, {
+      home,
+      npm,
+      name: config.name,
+      data: config.data,
+      skillAgents: skillsAgentsOf(agents.ids),
+      tools: tools.ids,
+      setup: config.setup,
+      board: facts.board,
+    });
 
     const where = Option.getOrElse(
       config.publicUrl,

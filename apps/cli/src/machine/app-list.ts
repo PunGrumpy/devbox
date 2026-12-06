@@ -1,5 +1,6 @@
-/** Programs a machine can run beside T3 Code. The order is the display order and the order of apps.json. */
+/** Programs `devbox up` sets up on a machine. The order is the display order and the order of apps.json. */
 export const APPS = [
+  { id: "t3", name: "T3 Code" },
   { id: "rex", name: "Rex Server" },
   { id: "herdr", name: "herdr" },
   { id: "orca", name: "Orca" },

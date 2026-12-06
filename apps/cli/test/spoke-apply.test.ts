@@ -218,11 +218,15 @@ describe("an apply a trusted hub signed", () => {
     const { spoke, base } = await running(m);
 
     try {
-      expect(await chosenOf(base)).toEqual({ agents: [], apps: [], tools: [] });
+      expect(await chosenOf(base)).toEqual({
+        agents: [],
+        apps: ["t3"],
+        tools: [],
+      });
 
       const response = await apply(base, {
         agents: "none",
-        apps: "herdr",
+        apps: "t3,herdr",
         tools: "none",
       });
 
@@ -257,7 +261,7 @@ describe("an apply a trusted hub signed", () => {
         "--agents",
         "none",
         "--apps",
-        "herdr",
+        "t3,herdr",
         "--tools",
         "none",
       ]);
@@ -269,7 +273,7 @@ describe("an apply a trusted hub signed", () => {
       ).toBe(true);
       expect(await chosenOf(base)).toEqual({
         agents: [],
-        apps: ["herdr"],
+        apps: ["t3", "herdr"],
         tools: [],
       });
     } finally {
@@ -377,11 +381,11 @@ describe("an apply a trusted hub signed", () => {
 
     try {
       const before = await chosenOf(base);
-      expect(before?.apps).toEqual(["rex"]);
+      expect(before?.apps).toEqual(["t3", "rex"]);
 
       const response = await apply(base, {
         agents: "none",
-        apps: "none",
+        apps: "t3",
         tools: "none",
       });
 
@@ -393,7 +397,7 @@ describe("an apply a trusted hub signed", () => {
       const calls = m.calls.length;
       const done = await up(m, ...(flags ?? []));
       expect(done.code).toBe(0);
-      expect(savedApps(m)).toEqual([]);
+      expect(savedApps(m)).toEqual(["t3"]);
       expect(
         m.calls
           .slice(calls)
@@ -402,6 +406,26 @@ describe("an apply a trusted hub signed", () => {
       expect(done.err).toContain("stopped Rex Server and its start at boot");
       expect(m.rex.server).toBeNull();
       expect(existsSync(path.join(m.home, ".local/bin/rex"))).toBe(false);
+    } finally {
+      await spoke.stop();
+    }
+  });
+});
+
+describe("the apps a spoke reports as chosen", () => {
+  test("on a machine that had T3 Code before it was a choice, they name it, as the next devbox up keeps it", async () => {
+    const m = await setUp();
+    const listed = JSON.stringify({ apps: ["herdr"] });
+    writeFileSync(appsFile(m), listed);
+    writeFileSync(
+      path.join(m.home, ".config/devbox/installed-apps.json"),
+      listed
+    );
+    const { spoke, base } = await running(m);
+
+    try {
+      const chosen = await chosenOf(base);
+      expect(chosen?.apps).toEqual(["t3", "herdr"]);
     } finally {
       await spoke.stop();
     }

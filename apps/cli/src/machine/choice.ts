@@ -140,44 +140,68 @@ export const installedFile = <Id extends string>(
   data: string
 ) => path.join(data, ".config", "devbox", `installed-${keyOf(registry)}.json`);
 
-/**
- * Takes off what the machine has from a registry and no longer chooses, and keeps count of what is
- * on it. "Has" is the list in `installedFile`, else `before`, the choice a machine made before that
- * file existed. The file names everything chosen before anything is removed, and drops an id only
- * after `remove` for it succeeded, so a run that stops halfway leaves the next run the same work.
- * A removal that fails runs `failed` and the rest go on. Returns the ids the machine had and how
- * many things changed.
- */
-export const removeUnchosen = <Id extends string, E, R>(
+const recordInstalled = <Id extends string>(
   registry: Registry<Id>,
   data: string,
-  ids: { readonly chosen: readonly Id[]; readonly before: readonly Id[] },
-  remove: (id: Id) => Effect.Effect<number, E, R>,
-  failed: (id: Id, error: E) => Effect.Effect<void, never, Output>
+  kept: readonly Id[]
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const file = installedFile(registry, data);
-    const saved = yield* readSavedIds(registry, file);
+
+    const content = idsJson(
+      registry,
+      registry.ids.filter((id) => kept.includes(id))
+    );
+
+    const current = yield* fs.readFileString(file).pipe(Effect.option);
+
+    if (!Option.contains(current, content)) {
+      yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+      yield* fs.writeFileString(file, content);
+    }
+  });
+
+interface Ids<Id extends string> {
+  readonly chosen: readonly Id[];
+  readonly before: readonly Id[];
+}
+
+/**
+ * Adds the chosen ids to what the machine has from a registry, before anything installs them, and
+ * returns what it had. "Has" is the list in `installedFile`, else `before`, the choice a machine made
+ * before that file existed.
+ */
+export const recordChosen = <Id extends string>(
+  registry: Registry<Id>,
+  data: string,
+  ids: Ids<Id>
+) =>
+  Effect.gen(function* () {
+    const saved = yield* readSavedIds(registry, installedFile(registry, data));
     const had = Option.getOrElse(saved, () => ids.before);
 
-    const record = (kept: readonly Id[]) =>
-      Effect.gen(function* () {
-        const content = idsJson(
-          registry,
-          registry.ids.filter((id) => kept.includes(id))
-        );
+    yield* recordInstalled(registry, data, [...had, ...ids.chosen]);
 
-        const current = yield* fs.readFileString(file).pipe(Effect.option);
+    return had;
+  });
 
-        if (!Option.contains(current, content)) {
-          yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-          yield* fs.writeFileString(file, content);
-        }
-      });
-
-    yield* record([...had, ...ids.chosen]);
-
+/**
+ * Takes off what the machine has from a registry and no longer chooses, and keeps count of what is
+ * on it. The file names everything chosen before anything is removed (`recordChosen`), and drops an
+ * id only after `remove` for it succeeded, so a run that stops halfway leaves the next run the same
+ * work. A removal that fails runs `failed` and the rest go on. Returns the ids the machine had and
+ * how many things changed.
+ */
+export const removeUnchosen = <Id extends string, E, R>(
+  registry: Registry<Id>,
+  data: string,
+  ids: Ids<Id>,
+  remove: (id: Id) => Effect.Effect<number, E, R>,
+  failed: (id: Id, error: E) => Effect.Effect<void, never, Output>
+) =>
+  Effect.gen(function* () {
+    const had = yield* recordChosen(registry, data, ids);
     let changes = 0;
     const stuck: Id[] = [];
 
@@ -195,7 +219,7 @@ export const removeUnchosen = <Id extends string, E, R>(
       );
     }
 
-    yield* record([...ids.chosen, ...stuck]);
+    yield* recordInstalled(registry, data, [...ids.chosen, ...stuck]);
 
     return { had, changes };
   });
