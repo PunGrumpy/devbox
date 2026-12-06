@@ -20,7 +20,7 @@ import {
 } from "node:os";
 import path from "node:path";
 
-import { Context, Effect, Layer, Option } from "effect";
+import { Context, Effect, Layer, Option, Result } from "effect";
 
 import {
   bootedAtOfStat,
@@ -340,6 +340,27 @@ export class Host extends Context.Service<
     }),
   }));
 }
+
+const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
+
+/** The short commit `checkout` is at, or why git could not say. */
+export const headOf = (checkout: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    const ran = yield* host.run([
+      "git",
+      "-C",
+      checkout,
+      "rev-parse",
+      "--short",
+      "HEAD",
+    ]);
+
+    return ran.code === 0
+      ? Result.succeed(ran.stdout.trim())
+      : Result.fail(firstLine(ran.stderr) || `git exited with ${ran.code}`);
+  });
 
 const readable = (file: string) => {
   try {
