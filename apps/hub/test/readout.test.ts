@@ -114,7 +114,7 @@ describe("stateReadouts", () => {
   test("never counts more minutes than the half hour holds", () => {
     const readouts = stateReadouts(
       snapshotOf(
-        { "edge-7": `${"1".repeat(2)}${"1".repeat(2)}${"0".repeat(36)}` },
+        { "edge-7": `${"1".repeat(2)}${"0".repeat(2)}${" ".repeat(36)}` },
         {},
         45
       ),
