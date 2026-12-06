@@ -45,15 +45,18 @@ export const HubSkeleton = () => (
       <div className="border-rule-half side:px-6 flex h-13 items-center gap-3 border-b px-4">
         <HubLogo className="side:hidden size-6" />
         <Skeleton className="h-3.5 w-40" />
-        <Skeleton className="max-side:hidden ml-auto h-8 w-34 rounded-full" />
+        <Skeleton className="max-side:hidden ml-auto h-7.5 w-36 rounded-full" />
       </div>
       <div className="side:px-6 side:pt-7 side:pb-8 flex flex-col gap-4 px-4 py-5">
-        <Skeleton className="h-9 w-44" />
+        <div className="mb-2 flex items-center gap-2">
+          <Skeleton className="mr-auto h-8 w-28" />
+          <Skeleton className="h-7.5 w-24 rounded-full" />
+        </div>
         <Skeleton className="rounded-panel h-10" />
         <div className={`${PANEL} overflow-hidden`}>
           <div className="border-rule flex items-center border-b px-3.5 py-3">
             <Skeleton className="h-4 w-24" />
-            <Skeleton className="ml-auto h-6 w-28 rounded-full" />
+            <Skeleton className="ml-auto h-7 w-28 rounded-full" />
           </div>
           <div>
             {ROWS.map((name) => (
