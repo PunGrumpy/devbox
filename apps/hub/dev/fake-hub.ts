@@ -130,6 +130,7 @@ const machines = new Map<string, Machine>([
       here: true,
       installed: { agents: ["claude", "codex"], tools: ["node"] },
       kind: "mac",
+      latencyMs: 9,
       name: "edge-7",
       rex: {
         dnsName: null,
@@ -168,6 +169,7 @@ const machines = new Map<string, Machine>([
       here: false,
       installed: { agents: ["claude"], tools: ["node"] },
       kind: "vm",
+      latencyMs: 34,
       name: "build-2",
       rex: null,
       runs: [],
@@ -209,6 +211,7 @@ const machines = new Map<string, Machine>([
       here: false,
       installed: null,
       kind: "windows",
+      latencyMs: 21,
       name: "win-1",
       rex: null,
       runs: null,
@@ -268,7 +271,7 @@ const HISTORIES = new Map(
       latency: seriesOf(
         "build-2",
         11,
-        (day, n) => 112 + wave(day, 0.6) * 14 + n * 30
+        (day, n) => 30 + wave(day, 0.6) * 6 + n * 12
       ),
       vitals: {
         disk: seriesOf("build-2", 12, (day, n) => 82 + day * 4 + n * 0.6),
@@ -302,7 +305,7 @@ const HISTORIES = new Map(
       latency: seriesOf(
         "edge-7",
         21,
-        (day, n) => 42 + wave(day, 0.4) * 6 + n * 10
+        (day, n) => 8 + wave(day, 0.4) * 2 + n * 4
       ),
       vitals: {
         disk: seriesOf("edge-7", 22, (day, n) => 41 + day + n * 0.4),
@@ -340,7 +343,11 @@ const HISTORIES = new Map(
       },
     },
     "win-1": {
-      latency: Array.from({ length: HISTORY }, () => null),
+      latency: seriesOf(
+        "win-1",
+        41,
+        (day, n) => 19 + wave(day, 0.65) * 4 + n * 8
+      ),
       vitals: {
         disk: seriesOf("win-1", 42, () => 24),
         load: seriesOf(

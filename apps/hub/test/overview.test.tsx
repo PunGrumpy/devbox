@@ -154,9 +154,9 @@ describe("the Overview", () => {
     const text = textOf(overview(fleet));
 
     expect(text).toContain("uptimeNo history yet.");
-    expect(text).toContain("Latency to T3 CodeNo history yet.");
+    expect(text).toContain("Latency to the hubNo history yet.");
     expect(text).not.toContain("p99p95p50");
-    expect(text).not.toContain("No answer from T3 Code");
+    expect(text).not.toContain("Offline for the last 24 hours");
   });
 
   test("says calmly that nothing needs you when nothing does", () => {
@@ -216,7 +216,7 @@ describe("the Overview", () => {
     expect(at("3 machines")).toBeLessThan(at("Machines3"));
     expect(at("Machines3")).toBeLessThan(at("Fleet health"));
     expect(text).toContain("97.8% uptime, 24h");
-    expect(text).toContain("46 ms p50 to T3 Code");
+    expect(text).toContain("46 ms p50 to the hub");
   });
 
   test("lists each item as a sentence, grouped by machine, most urgent first", () => {

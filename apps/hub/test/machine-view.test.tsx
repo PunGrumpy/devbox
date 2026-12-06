@@ -479,8 +479,8 @@ describe("a machine's Overview", () => {
 
     expect(at("Needs attention")).toBeGreaterThan(-1);
     expect(at("Needs attention")).toBeLessThan(at("Latency, latest"));
-    expect(at("Latency, latest")).toBeLessThan(at("Latency to T3 Code"));
-    expect(at("Latency to T3 Code")).toBeLessThan(at("Apps"));
+    expect(at("Latency, latest")).toBeLessThan(at("Latency to the hub"));
+    expect(at("Latency to the hub")).toBeLessThan(at("Apps"));
     expect(text).toContain("T3 Code 0.9.4 answered in 40 ms");
   });
 
@@ -488,13 +488,13 @@ describe("a machine's Overview", () => {
     const text = textOf(view(machine()));
 
     expect(text).toContain("StateNo history yet.");
-    expect(text).toContain("Latency to T3 CodeNo history yet.");
+    expect(text).toContain("Latency to the hubNo history yet.");
     expect(text).not.toContain("p99p95p50");
-    expect(text).not.toContain("No answer from T3 Code");
+    expect(text).not.toContain("Offline for the last 24 hours");
     expect(text).toContain("T3 Code 0.9.4 answered in 40 ms");
   });
 
-  test("before the hub has a day of answers, shows T3 Code's latest answer time as the latest, as Apps does", () => {
+  test("before the hub has a day of samples, shows the latest latency, which a hub too old to time the machine gives as T3 Code's answer time", () => {
     const html = view(machine());
 
     expect(tiles(html)).toContainEqual(["Latency, latest", "40 ms"]);
@@ -502,22 +502,61 @@ describe("a machine's Overview", () => {
     expect(textOf(html)).toContain("T3 Code 0.9.4 answered in 40 ms");
   });
 
-  test("shows no latency for a machine whose T3 Code has no answer time", () => {
+  test("shows the machine's own latency, not T3 Code's answer time, while Apps still says how fast T3 Code answered", () => {
+    const html = view(machine({ latencyMs: 12.4 }));
+
+    expect(tiles(html)).toContainEqual(["Latency, latest", "12 ms"]);
+    expect(textOf(html)).toContain("T3 Code 0.9.4 answered in 40 ms");
+  });
+
+  test("shows the latency of a machine without T3 Code", () => {
+    const html = view(
+      machine({
+        chosen: { agents: [], apps: [], tools: [] },
+        latencyMs: 23,
+        state: "online",
+        t3: null,
+      })
+    );
+
+    expect(tiles(html)).toContainEqual(["Latency, latest", "23 ms"]);
+    expect(textOf(html)).toContain("Set up without T3 Code");
+  });
+
+  test("shows no latency for a machine nothing timed", () => {
     const html = view(machine({ state: "online", t3: null }));
 
     expect(tiles(html)).toContainEqual(["Latency, p50", "–"]);
   });
 
-  test("with samples and no answer in them, draws the state and says T3 Code gave no answer", () => {
+  test("shows no latency for an offline machine, though its hub once timed it", () => {
+    const html = view(machine({ latencyMs: 30, state: "offline", t3: null }));
+
+    expect(tiles(html)).toContainEqual(["Latency, p50", "–"]);
+  });
+
+  test("with samples that are all offline, draws the state and says nothing was timed", () => {
+    const text = textOf(
+      view(machine({ state: "offline", t3: null }), "overview", null, "0")
+    );
+
+    expect(text).not.toContain("No history yet");
+    expect(text).toContain(
+      "Offline for the last 24 hours, so nothing was timed."
+    );
+  });
+
+  test("with samples online and no time in them, says nothing timed it, and why that can be", () => {
     const text = textOf(
       view(machine({ state: "online", t3: null }), "overview", null, "1")
     );
 
-    expect(text).not.toContain("No history yet");
-    expect(text).toContain("No answer from T3 Code in the last 24 hours.");
+    expect(text).toContain(
+      "Online in the last 24 hours, but nothing timed how long it takes to reach the hub."
+    );
   });
 
-  test("with T3 Code answering only through its link, says the hub does not time it, as Apps says it answers", () => {
+  test("with T3 Code answering only through its link and nothing timing the machine, says why it has no latency, as Apps says T3 Code answers", () => {
     const linked = machine({
       t3: {
         environmentId: "env-1",
@@ -538,9 +577,9 @@ describe("a machine's Overview", () => {
 
     expect(text).toContain("T3 Code answers through its link");
     expect(text).toContain(
-      "T3 Code answered only through a link in the last 24 hours. The hub does not time an answer that comes through a link."
+      "A machine on a devbox too old to time its hub, or reached only through a T3 Code link, has no latency."
     );
-    expect(text).not.toContain("No answer from T3 Code");
+    expect(text).not.toContain("Offline for the last 24 hours");
   });
 
   test("lists Rex with its sessions and no link to the address a spoke sends, which serves no page", () => {

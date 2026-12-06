@@ -33,7 +33,7 @@ export const Latency = ({ buckets, percentiles, readouts }: LatencyProps) => {
         <ChartPeek
           className="min-w-0 flex-1 rounded-sm"
           focusable={false}
-          label="Latency to T3 Code over the last 24 hours"
+          label="Latency to the hub over the last 24 hours"
           readouts={readouts}
         >
           {(shown) => (

@@ -663,7 +663,7 @@ export const MachineView = ({
           </Panel>
           <LatencyPanel
             bands={bands}
-            label={`Latency to T3 Code on ${machine.name}, p50, p95 and p99, over the last 24 hours`}
+            label={`Latency between ${machine.name} and the hub, p50, p95 and p99, over the last 24 hours`}
             note={latencyNote}
             readouts={latency.readouts}
           />

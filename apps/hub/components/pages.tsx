@@ -117,7 +117,7 @@ export const LatencyPanel = ({
   return (
     <Panel
       aside={max === 0 ? null : <Legend bands={lines.toReversed()} />}
-      title="Latency to T3 Code"
+      title="Latency to the hub"
     >
       {max === 0 ? (
         <ChartNote>{note}</ChartNote>
@@ -185,7 +185,7 @@ const FleetStrip = ({ counts, p50, total, uptime }: FleetStripProps) => (
     )}
     {p50 === null ? null : (
       <li>
-        <b className={STRONG}>{`${p50} ms`}</b> p50 to T3 Code
+        <b className={STRONG}>{`${p50} ms`}</b> p50 to the hub
       </li>
     )}
   </ul>
@@ -297,7 +297,7 @@ export const Overview = ({
         </Panel>
         <LatencyPanel
           bands={bands}
-          label="Latency to T3 Code across the fleet, p50, p95 and p99, over the last 24 hours"
+          label="Latency to the hub across the fleet, p50, p95 and p99, over the last 24 hours"
           note={charts.latencyNote}
           readouts={charts.latency}
         />
