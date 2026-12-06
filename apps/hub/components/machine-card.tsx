@@ -20,7 +20,7 @@ import { ChartPeek, Clipped } from "@/components/popover";
 import { Strip } from "@/components/strip";
 import { Meters } from "@/components/vitals";
 import { eligibleActions } from "@/lib/actions";
-import { linkSentence, STATE_LABEL, t3Sentence } from "@/lib/machines";
+import { linkSentence, stateLabel, t3Sentence } from "@/lib/machines";
 import type { BarState, Cloudflare, Machine } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
@@ -116,7 +116,7 @@ export const MachineHead = ({
           />
         ))}
         {url === null ? (
-          <Badge>{STATE_LABEL[machine.state]}</Badge>
+          <Badge>{stateLabel(machine)}</Badge>
         ) : (
           <a
             className="bg-ink text-nav text-paper press shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"

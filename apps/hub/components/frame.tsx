@@ -10,7 +10,7 @@ import { PageLink } from "@/components/page-link";
 import { MetricPeek } from "@/components/popover";
 import { LEVEL_SEVERITY } from "@/lib/attention";
 import { isSettingUp } from "@/lib/drift";
-import { lastSeen, LEVEL_WORD, STATE_LABEL } from "@/lib/machines";
+import { lastSeen, LEVEL_WORD, stateLabel } from "@/lib/machines";
 import type { Level, Machine, MachineState } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 
@@ -112,7 +112,7 @@ export const StateText = ({
   return (
     <>
       <Dot state={machine.state} />
-      {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
+      {settingUp ? "Setting up…" : stateLabel(machine)}
       {seen === null ? null : <span className="text-soft">{seen}</span>}
     </>
   );

@@ -6,6 +6,7 @@ import type { Spec, Tick } from "@/lib/recipe";
 
 interface ChipProps {
   id: string;
+  locked: boolean;
   name: string;
   note: string | null;
   on: boolean;
@@ -13,10 +14,11 @@ interface ChipProps {
   why: string;
 }
 
-const Chip = ({ id, name, note, on, onToggle, why }: ChipProps) => (
+const Chip = ({ id, locked, name, note, on, onToggle, why }: ChipProps) => (
   <button
     aria-pressed={on}
-    className="press edge rounded-panel hover:text-ink aria-pressed:text-ink text-soft flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left [--fill:var(--surface)] aria-pressed:[--edge-bottom:var(--accent)] aria-pressed:[--edge-top:var(--accent)] aria-pressed:[--fill:var(--hover)]"
+    className="press edge rounded-panel hover:text-ink aria-pressed:text-ink text-soft flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left [--fill:var(--surface)] disabled:cursor-default aria-pressed:[--edge-bottom:var(--accent)] aria-pressed:[--edge-top:var(--accent)] aria-pressed:[--fill:var(--hover)]"
+    disabled={locked}
     onClick={onToggle}
     type="button"
   >
@@ -44,6 +46,7 @@ const Chip = ({ id, name, note, on, onToggle, why }: ChipProps) => (
 interface ChipGroupProps<Id extends string> {
   items: readonly { id: Id; name: string; why: string }[];
   legend: string;
+  lockedOf: (id: Id) => boolean;
   noteOf: (id: Id) => string | null;
   on: readonly Id[];
   onToggle: (id: Id) => void;
@@ -52,6 +55,7 @@ interface ChipGroupProps<Id extends string> {
 const ChipGroup = <Id extends string>({
   items,
   legend,
+  lockedOf,
   noteOf,
   on,
   onToggle,
@@ -66,6 +70,7 @@ const ChipGroup = <Id extends string>({
           <Chip
             id={id}
             key={id}
+            locked={lockedOf(id)}
             name={name}
             note={pressed.has(id) ? noteOf(id) : null}
             on={pressed.has(id)}
@@ -81,6 +86,8 @@ const ChipGroup = <Id extends string>({
 };
 
 interface SpecPickerProps {
+  /** Whether a chip stays as it is, such as T3 Code on a machine whose devbox cannot take it off. */
+  lockedOf?: (tick: Tick) => boolean;
   /** What a ticked chip says about a choice the machine does not have, such as "not installed". */
   noteOf?: (tick: Tick) => string | null;
   onTick: (tick: Tick) => void;
@@ -89,8 +96,11 @@ interface SpecPickerProps {
 
 const NO_NOTE = () => null;
 
+const UNLOCKED = () => false;
+
 /** A chip for each agent, app and tool, which Add a machine and a machine's Setup share. */
 export const SpecPicker = ({
+  lockedOf = UNLOCKED,
   noteOf = NO_NOTE,
   onTick,
   spec,
@@ -99,6 +109,7 @@ export const SpecPicker = ({
     <ChipGroup
       items={AGENTS}
       legend="Agents"
+      lockedOf={(id) => lockedOf({ id, kind: "agents" })}
       noteOf={(id) => noteOf({ id, kind: "agents" })}
       on={spec.agents}
       onToggle={(id) => {
@@ -108,6 +119,7 @@ export const SpecPicker = ({
     <ChipGroup
       items={APPS}
       legend="Apps"
+      lockedOf={(id) => lockedOf({ id, kind: "apps" })}
       noteOf={(id) => noteOf({ id, kind: "apps" })}
       on={spec.apps}
       onToggle={(id) => {
@@ -117,6 +129,7 @@ export const SpecPicker = ({
     <ChipGroup
       items={TOOLS}
       legend="Tools"
+      lockedOf={(id) => lockedOf({ id, kind: "tools" })}
       noteOf={(id) => noteOf({ id, kind: "tools" })}
       on={spec.tools}
       onToggle={(id) => {

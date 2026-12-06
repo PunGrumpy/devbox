@@ -38,7 +38,7 @@ const tailscale = (lastSeen: string | null = null) => ({
 const machine = (over: Partial<Machine> = {}) =>
   ({
     apps: [],
-    chosen: { agents: ["claude"], apps: [], tools: ["node"] },
+    chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"] },
     here: false,
     installed: { agents: ["claude"], tools: ["node"] },
     kind: "vm",
@@ -233,7 +233,7 @@ describe("a machine's header", () => {
   test("names the machine and says what state it is really in", () => {
     const cases = [
       [machine(), "T3 Code ready"],
-      [machine({ state: "online", t3: null }), "T3 Code not ready"],
+      [machine({ state: "online", t3: null }), "No T3 Code ready"],
       [
         machine({
           state: "offline",

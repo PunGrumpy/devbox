@@ -2,7 +2,7 @@ import { appsOf } from "@/lib/apps";
 import { saidOf, SEVERITY_LABEL, SEVERITY_RANK } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
 import { isSettingUp, missingCount, missingWords } from "@/lib/drift";
-import { bars, lastSeen, osLabel, STATE_LABEL, uptime } from "@/lib/machines";
+import { bars, lastSeen, osLabel, stateLabel, uptime } from "@/lib/machines";
 import type {
   BarState,
   Machine,
@@ -254,9 +254,7 @@ const stateFact = (machine: Machine, now: number) => {
     return plain(seen === null ? "Offline" : `Offline, last seen ${seen}`);
   }
 
-  return plain(
-    isSettingUp(machine) ? "Setting up…" : STATE_LABEL[machine.state]
-  );
+  return plain(isSettingUp(machine) ? "Setting up…" : stateLabel(machine));
 };
 
 /**

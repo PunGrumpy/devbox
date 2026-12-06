@@ -143,7 +143,7 @@ describe("the machine list on a phone", () => {
       labelsOf(rows([drifting, machine("edge-7", { here: true })]))
     ).toEqual([
       "edge-9, needs you now, Disk is 98% full, missing one thing it chose, T3 Code ready, T3 Code 0.9.4",
-      "edge-7, this machine, T3 Code not ready",
+      "edge-7, this machine, No T3 Code ready",
     ]);
   });
 
@@ -176,7 +176,7 @@ describe("the machine list on a phone", () => {
       machine("edge-3", { vitals: vitals(0.3, 194) }),
       machine("edge-4", { vitals: vitals(1.5, 20) }),
       machine("edge-5", {
-        chosen: { agents: ["claude"], apps: [], tools: ["node"] },
+        chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"] },
         installed: { agents: ["claude"], tools: [] },
       }),
       machine("edge-6", {
@@ -224,13 +224,13 @@ describe("the machine list on a phone", () => {
     ).toEqual(reasons);
     expect(labelsOf(html)).toEqual([
       "edge-1, needs you now, Could not update T3 Code, T3 Code ready, T3 Code 0.9.2",
-      "edge-2, needs you now, Codex in api is waiting for you, T3 Code not ready",
-      "edge-3, needs you now, Disk is 97% full, T3 Code not ready",
-      "edge-4, needs you now, Load is 150%, more than its cores keep up with, T3 Code not ready",
-      "edge-5, warning, One thing it chose is missing, T3 Code not ready",
+      "edge-2, needs you now, Codex in api is waiting for you, No T3 Code ready",
+      "edge-3, needs you now, Disk is 97% full, No T3 Code ready",
+      "edge-4, needs you now, Load is 150%, more than its cores keep up with, No T3 Code ready",
+      "edge-5, warning, One thing it chose is missing, No T3 Code ready",
       "edge-6, warning, Offline for 2h",
       "edge-7, for your information, T3 Code 0.9.4 is out, T3 Code ready, T3 Code 0.9.2",
-      "edge-8, for your information, Does not trust this hub, so changes from here are off, T3 Code not ready",
+      "edge-8, for your information, Does not trust this hub, so changes from here are off, No T3 Code ready",
     ]);
   });
 

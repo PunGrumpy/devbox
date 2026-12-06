@@ -65,6 +65,24 @@ describe("driftOf", () => {
     expect(driftOf(has)).toEqual({ extra: NONE, missing: NONE });
   });
 
+  test("leaves T3 Code to the machine's state, chosen or not, answering or not", () => {
+    const has = { agents: [], tools: [] };
+
+    for (const fields of [
+      { state: "online", t3: null },
+      { state: "t3" },
+    ] satisfies Partial<Machine>[]) {
+      expect(driftOf(machine({ ...NONE, apps: ["t3"] }, has, fields))).toEqual({
+        extra: NONE,
+        missing: NONE,
+      });
+      expect(driftOf(machine(NONE, has, fields))).toEqual({
+        extra: NONE,
+        missing: NONE,
+      });
+    }
+  });
+
   test("names each agent and tool chosen and not there, in catalog order", () => {
     const lacks = machine(
       { agents: ["codex", "claude"], apps: [], tools: ["rust", "node"] },
@@ -284,6 +302,17 @@ describe("removalSentence", () => {
         tools: ["node"],
       })
     ).toBe("Unticking something removes it from the machine.");
+  });
+
+  test("says that taking T3 Code off ends the machine's agent sessions", () => {
+    const t3 = machine({ ...NONE, apps: ["t3", "herdr"] }, null);
+
+    expect(removalSentence(t3, { ...NONE, apps: ["herdr"] })).toBe(
+      "Apply removes T3 Code from edge-7. Its settings and data stay. That ends every agent session on edge-7."
+    );
+    expect(removalSentence(t3, { ...NONE, apps: ["t3"] })).toBe(
+      "Apply removes herdr from edge-7. Its settings and data stay."
+    );
   });
 
   test("names the one thing an Apply takes off", () => {
