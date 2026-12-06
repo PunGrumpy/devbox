@@ -98,6 +98,14 @@ describe("the apps on a machine, as round marks", () => {
     expect(heard(html)).toEqual(["Rex, running"]);
   });
 
+  test("an offline machine has no mark for T3 Code, since nothing says whether it runs there", () => {
+    expect(
+      renderToStaticMarkup(
+        <AppMarks machine={machine([], { state: "offline", t3 })} />
+      )
+    ).toBe("");
+  });
+
   test("a machine with no apps draws nothing", () => {
     expect(renderToStaticMarkup(<AppMarks machine={machine([])} />)).toBe("");
   });

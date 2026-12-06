@@ -140,7 +140,8 @@ export const appsOf = (machine: Machine) => [
 const T3_NAME = APPS.find(({ id }) => id === "t3")?.name ?? "T3 Code";
 
 const t3Of = (machine: Machine) =>
-  machine.t3 === null && machine.chosen?.apps.includes("t3") !== true
+  machine.state === "offline" ||
+  (machine.t3 === null && machine.chosen?.apps.includes("t3") !== true)
     ? []
     : [
         {
@@ -155,7 +156,8 @@ const t3Of = (machine: Machine) =>
 
 /**
  * Every app on a machine, as its marks show them. T3 Code comes first when the hub finds it or the
- * machine chose it, running while it answers and stopped otherwise. Then come the apps its spoke
+ * machine chose it, running while it answers and stopped otherwise. An offline machine has no T3
+ * Code among them, since the hub cannot tell whether it runs there. Then come the apps its spoke
  * reports, as `appsOf` gives them.
  */
 export const appsWithT3Of = (machine: Machine) => [
