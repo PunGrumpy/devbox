@@ -9,6 +9,7 @@ import { APP_REGISTRY } from "./apps.ts";
 import type { AppFailed, AppIds } from "./apps.ts";
 import { ensureBoard, removeBoard } from "./board.ts";
 import type { BoardPlan } from "./board.ts";
+import { ensureCapy, removeCapy } from "./capy.ts";
 import { removeUnchosen } from "./choice.ts";
 import { ensureHerdr, removeHerdr } from "./herdr.ts";
 import type { Host } from "./host.ts";
@@ -69,6 +70,10 @@ const SETUP: Record<AppId, Setup> = {
   board: {
     ensure: ensureBoard,
     remove: removeBoard,
+  },
+  capy: {
+    ensure: (at) => ensureCapy(at.home),
+    remove: (at) => removeCapy(at.home),
   },
 };
 

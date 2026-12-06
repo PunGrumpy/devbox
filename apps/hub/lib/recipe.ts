@@ -45,6 +45,11 @@ export const APPS = [
     name: "Board",
     why: "Channels, threads and tasks your agents coordinate on.",
   },
+  {
+    id: "capy",
+    name: "Capy",
+    why: "Runs your Capy threads on this machine, once you pair it.",
+  },
 ] as const;
 
 export type AppId = (typeof APPS)[number]["id"];

@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 
 import { BOARD_UNIT } from "../machine/board.ts";
+import { CAPY_UNIT } from "../machine/capy.ts";
 import { Host } from "../machine/host.ts";
 import { ORCA_UNIT } from "../machine/orca.ts";
 import { HUB_UNIT, SPOKE_UNIT, T3_UNIT, UNIT } from "../machine/plan.ts";
@@ -12,7 +13,7 @@ import type { UnitStatus } from "./vitals.ts";
 
 const DEVBOX_SERVICES = [UNIT, HUB_UNIT, SPOKE_UNIT, TUNNEL_UNIT, BOARD_UNIT];
 
-const USER_SERVICES = [T3_UNIT, ORCA_UNIT, REX_SERVICE];
+const USER_SERVICES = [T3_UNIT, ORCA_UNIT, REX_SERVICE, CAPY_UNIT];
 
 const SHOW = ["show", "--property=Id,LoadState,ActiveState,NRestarts"];
 
@@ -42,10 +43,10 @@ const loadedIn = (shown: string) =>
 
 /**
  * The units devbox keeps running here, in either scope, with how often systemd has restarted each:
- * its own services, and T3 Code's, Orca's and Rex's, which it starts and leaves to their programs.
- * Its backup is left out, since it runs once each time its timer fires. Only units systemd has
- * loaded are listed. A scope whose manager does not answer gives none, and so does a machine
- * without systemd.
+ * its own services, and T3 Code's, Orca's, Rex's and Capy Dock's, which it starts and leaves to
+ * their programs. Its backup is left out, since it runs once each time its timer fires. Only units
+ * systemd has loaded are listed. A scope whose manager does not answer gives none, and so does a
+ * machine without systemd.
  */
 export const unitsHere = Effect.gen(function* () {
   const host = yield* Host;

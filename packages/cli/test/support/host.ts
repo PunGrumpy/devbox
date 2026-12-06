@@ -170,6 +170,17 @@ export interface FakeMachine {
   boardStays: boolean;
   /** Whether Orca's server stays up once systemctl starts it. */
   orcaStays: boolean;
+  /**
+   * The version Capy's `latest` file names and its installer installs, or null when neither
+   * answers. The fake installer, as the real one, links `~/.capy/bin/capy` to a version under
+   * `~/.capy/dock-install`. The real one appends a line to the shell profile unless it is told
+   * `--no-modify-path`, and that profile is a link into devbox's checkout, so the fake refuses to
+   * run without it. The fake `capy dock service install`, as Capy's, refuses a machine with no
+   * `~/.capy/dock/credential.json`, which is one that is not paired, and one whose user manager
+   * does not answer. Otherwise it writes `capy-dock.service`, enables it and starts it, and
+   * `service uninstall` stops the unit and deletes its file.
+   */
+  capyLatest: string | null;
   /** Another program answers on Board's port, so `vb serve` exits as soon as it starts. */
   boardPortHeld: boolean;
   respond: (argv: readonly string[]) => Ran | undefined;
@@ -221,6 +232,10 @@ const REX_SCRIPT = "#!/bin/sh\n# installs Rex from pkgs.superlogical.com\n";
 
 const HERDR_SCRIPT = "#!/bin/sh\n# installs herdr from herdr.dev\n";
 
+const CAPY = "https://downloads.capy.ai/stable/dock/";
+
+const CAPY_SCRIPT = "#!/bin/sh\n# installs capy dock from downloads.capy.ai\n";
+
 const ORCA = "https://github.com/stablyai/orca/releases/latest/download/";
 
 const orcaTarball = (arch: string) => `fake orca-server for linux-${arch}\n`;
@@ -269,6 +284,16 @@ const curl: Tool = (m, args) => {
 
   if (url === "https://herdr.dev/install.sh") {
     return ok(HERDR_SCRIPT);
+  }
+
+  if (url === `${CAPY}install.sh`) {
+    return ok(CAPY_SCRIPT);
+  }
+
+  if (url === `${CAPY}latest`) {
+    return m.capyLatest === null
+      ? fail(22, "curl: (22) The requested URL returned error: 503")
+      : ok(`${m.capyLatest}\n`);
   }
 
   const agent = AGENTS.find(
@@ -913,7 +938,28 @@ const rex: Tool = (m, args, stdin, _, command) => {
   }
 };
 
+const capyInstaller = (m: Machine, args: readonly string[]) => {
+  if (m.brokenInstallers.has("capy") || m.capyLatest === null) {
+    return fail(1, "capy dock install: download failed");
+  }
+
+  if (!args.includes("--no-modify-path")) {
+    return fail(1, "fake host: capy's installer would edit the shell profile");
+  }
+
+  const installed = path.join(m.home, ".capy", "dock-install", m.capyLatest);
+  writeBin(path.join(installed, "bin"), "capy");
+  writeBin(path.join(m.home, ".capy", "bin"), "capy");
+  writeFileSync(path.join(m.home, ".capy", "bin", "capy"), m.capyLatest);
+
+  return ok(`Installed capy dock ${m.capyLatest}\n`);
+};
+
 const sh: Tool = (m, args, stdin, env) => {
+  if (stdin === CAPY_SCRIPT) {
+    return capyInstaller(m, args);
+  }
+
   if (stdin === HERDR_SCRIPT) {
     if (m.brokenInstallers.has("herdr")) {
       return fail(1, "herdr: install failed");
@@ -977,6 +1023,41 @@ const orcaIde: Tool = (m, args, _, __, command) => {
     m.units.set("user:orca-serve.service", { active: false, enabled: false });
 
     return ok("Uninstalled orca-serve.service.\n");
+  }
+};
+
+const capyTool: Tool = (m, args, _, env, command) => {
+  const unit = path.join(m.home, ".config/systemd/user/capy-dock.service");
+  const key = "user:capy-dock.service";
+
+  if (args.join(" ") === "dock version") {
+    return ok(`${readFileSync(command, "utf-8")}\n`);
+  }
+
+  if (args.join(" ") === "dock service install") {
+    if (!existsSync(path.join(m.home, ".capy/dock/credential.json"))) {
+      return fail(
+        1,
+        "agent has no paired dock. Run capy dock in a terminal once to pair this machine, then install the service."
+      );
+    }
+
+    if (!m.userBus || env.XDG_RUNTIME_DIR === undefined) {
+      return fail(1, "The systemd user manager for agent is not running");
+    }
+
+    mkdirSync(path.dirname(unit), { recursive: true });
+    writeFileSync(unit, `[Service]\nExecStart=${command} dock\n`);
+    m.units.set(key, { active: true, enabled: true });
+
+    return ok("The dock runs as a service and restarts if it stops\n");
+  }
+
+  if (args.join(" ") === "dock service uninstall") {
+    rmSync(unit, { force: true });
+    m.units.set(key, { active: false, enabled: false });
+
+    return ok("Stopped the dock\n");
   }
 };
 
@@ -1214,6 +1295,7 @@ const node: Tool = (m, args) => {
 const TOOLS = new Map<string, Tool>([
   ["node", node],
   ["herdr", herdrTool],
+  ["capy", capyTool],
   ["agent-browser", agentBrowser],
   ["npx", npx],
   ["mise", mise],
@@ -1345,6 +1427,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     boardLatest: "0.57.0",
     boardStays: true,
     orcaStays: true,
+    capyLatest: "0.11.0",
     boardPortHeld: false,
     respond: constUndefined,
     pid: 3999,
