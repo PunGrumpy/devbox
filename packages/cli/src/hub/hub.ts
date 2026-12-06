@@ -9,6 +9,7 @@ import {
   Exit,
   Option,
   Result,
+  Schedule,
   Schema,
   Semaphore,
 } from "effect";
@@ -636,8 +637,8 @@ export const hub = Command.make(
         Effect.map((next) => {
           latest = next;
         }),
-        Effect.delay(`${SAMPLE_SECONDS} seconds`),
-        Effect.forever
+        Effect.repeat(Schedule.fixed(`${SAMPLE_SECONDS} seconds`)),
+        Effect.delay(`${SAMPLE_SECONDS} seconds`)
       );
     }).pipe(Effect.scoped)
 ).pipe(

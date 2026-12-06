@@ -4,6 +4,8 @@ import { Schema } from "effect";
 
 import {
   cpuOfStat,
+  measure,
+  MIN_WINDOW_MS,
   networkOfDev,
   SpokeAnswer,
   vitalsOf,
@@ -180,6 +182,37 @@ describe("Linux's /proc", () => {
     );
 
     expect(v.network).toEqual({ received: 501_000, sent: 0 });
+  });
+});
+
+const busy = (ms: number, ticks: number) =>
+  readings(at(ms, { busy: ticks, total: ms }, eth(ticks, 0)));
+
+describe("a spoke read by more than one reader", () => {
+  test("a reading a moment after another gets the same CPU and network, and the next window is not cut short", () => {
+    const first = measure(busy(0, 0), null);
+    const second = measure(busy(MIN_WINDOW_MS, 1000), first.last);
+    const soon = measure(busy(MIN_WINDOW_MS + 3, 1003), second.last);
+    const third = measure(busy(MIN_WINDOW_MS * 2, 3000), soon.last);
+
+    expect(first.vitals.cpu).toBeNull();
+    expect(second.vitals.cpu).toBe(20);
+    expect([soon.vitals.cpu, soon.vitals.network]).toEqual([
+      second.vitals.cpu,
+      second.vitals.network,
+    ]);
+    expect(third.vitals.cpu).toBe(40);
+    expect(third.vitals.network).toEqual({ received: 400, sent: 0 });
+  });
+
+  test("bonds, bridges and VLANs are left out, so their traffic is counted once", () => {
+    const rows = ["bond0", "team0", "vmbr0", "eth0.100", "enp3s0"]
+      .map((face) => `${face}: 100 1 0 0 0 0 0 0 200 1 0 0 0 0 0 0`)
+      .join("\n");
+
+    expect(networkOfDev(rows)).toEqual({
+      enp3s0: { received: 100, sent: 200 },
+    });
   });
 });
 

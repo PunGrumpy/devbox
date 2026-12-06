@@ -133,6 +133,54 @@ export const vitalsOf = (r: Readings, previous: Counters | null = null) => {
   } satisfies Vitals;
 };
 
+/** The counters CPU and network were last measured from, and what they came to. */
+export interface Measured {
+  readonly from: Counters;
+  readonly cpu: number | null;
+  readonly network: Rate | null;
+}
+
+/** CPU and network are measured over at least this long. */
+export const MIN_WINDOW_MS = 5000;
+
+/**
+ * A machine's vitals, with CPU and network measured since `last`. More than one reader asks the
+ * same spoke: a hub that polls it, the report it dials out with, a person at the command line. A
+ * reading that comes sooner than `MIN_WINDOW_MS` after the one CPU and network were last measured
+ * from gets those again, and does not move where the next is measured from, so two readers a
+ * moment apart do not leave each other a window too short to mean anything.
+ */
+export const measure = (r: Readings, last: Measured | null) => {
+  const waited = last === null ? null : r.counters.at - last.from.at;
+
+  if (
+    last !== null &&
+    waited !== null &&
+    waited >= 0 &&
+    waited < MIN_WINDOW_MS
+  ) {
+    return {
+      last,
+      vitals: {
+        ...vitalsOf(r),
+        cpu: last.cpu,
+        network: last.network,
+      } satisfies Vitals,
+    };
+  }
+
+  const vitals = vitalsOf(r, last?.from ?? null);
+
+  return {
+    vitals,
+    last: {
+      from: r.counters,
+      cpu: vitals.cpu,
+      network: vitals.network,
+    } satisfies Measured,
+  };
+};
+
 /**
  * CPU time from the first line of Linux's `/proc/stat`: user, nice, system, idle, iowait, irq,
  * softirq and steal. Idle is idle and waiting on disk. Guest time is inside user and nice already,
@@ -175,6 +223,9 @@ const VIRTUAL = [
   "kube",
   "dummy",
   "ifb",
+  "bond",
+  "team",
+  "vmbr",
 ];
 
 const DEV_LINE = /^\s*(?<face>[^:\s]+):(?<counts>.*)$/u;
@@ -182,7 +233,7 @@ const DEV_LINE = /^\s*(?<face>[^:\s]+):(?<counts>.*)$/u;
 const SENT_FIELD = 8;
 
 const isVirtual = (face: string) =>
-  VIRTUAL.some((prefix) => face.startsWith(prefix));
+  face.includes(".") || VIRTUAL.some((prefix) => face.startsWith(prefix));
 
 const bytesOf = (line: string) => {
   const { counts = "", face = "" } = DEV_LINE.exec(line)?.groups ?? {};
@@ -200,8 +251,9 @@ const bytesOf = (line: string) => {
 /**
  * Bytes received and sent since boot by each of the machine's own interfaces, from Linux's
  * `/proc/net/dev`. Loopback and the interfaces software makes are left out: container bridges and
- * their veths, virtual machine taps, and tunnels such as Tailscale and WireGuard. What crosses
- * them also crosses a real interface, or never leaves the machine.
+ * their veths, virtual machine taps, tunnels such as Tailscale and WireGuard, and bonds, bridges
+ * and VLANs such as `bond0`, `vmbr0` and `eth0.100`. What crosses them also crosses a real
+ * interface, or never leaves the machine.
  */
 export const networkOfDev = (text: string) =>
   Object.fromEntries(
