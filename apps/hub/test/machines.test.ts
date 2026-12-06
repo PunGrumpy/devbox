@@ -433,6 +433,7 @@ describe("snapshotSchema", () => {
     expect(parsed.key).toBeNull();
     expect(parsed.cloudflare).toBeNull();
     expect(parsed.enroll).toBe(false);
+    expect(parsed.looping).toEqual({});
     expect(parsed.machines[0]?.vitals).toBeNull();
     expect(parsed.machines[0]?.spoke).toBeNull();
     expect(parsed.machines[0]?.tunnel).toBeNull();
@@ -441,7 +442,7 @@ describe("snapshotSchema", () => {
     expect(parsed.machines[0]?.chosen).toBeNull();
   });
 
-  test("keeps vitals, spoke, key, tunnel and cloudflare when present", () => {
+  test("keeps vitals, spoke, key, tunnel, cloudflare and looping units when present", () => {
     const parsed = snapshotSchema.parse({
       cloudflare: { kind: "oauth", zone: "example.com" },
       generatedAt: "2026-11-27T02:49:48Z",
@@ -452,6 +453,7 @@ describe("snapshotSchema", () => {
       },
       key: "hub-public-key-sample",
       latest: { t3: "0.1.14" },
+      looping: { "edge-7": ["t3code.service"] },
       machines: [
         {
           here: false,
@@ -473,6 +475,7 @@ describe("snapshotSchema", () => {
     });
 
     expect(parsed.key).toBe("hub-public-key-sample");
+    expect(parsed.looping).toEqual({ "edge-7": ["t3code.service"] });
     expect(parsed.cloudflare).toEqual({ kind: "oauth", zone: "example.com" });
     expect(parsed.machines[0]?.spoke).toBe("trusted");
     expect(parsed.machines[0]?.tunnel).toEqual({

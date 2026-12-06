@@ -358,6 +358,7 @@ const snapshot = () => {
     },
     key: "fake-hub-key",
     latest: { t3: "0.0.30" },
+    looping: { "build-2": ["t3code.service"] },
     machines: list,
     tailscale: true,
   };

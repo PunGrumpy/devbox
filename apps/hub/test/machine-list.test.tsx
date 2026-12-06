@@ -53,6 +53,7 @@ const marksOf = (machines: readonly Machine[]) =>
         history: HISTORY,
         key: null,
         latest: { t3: null },
+        looping: {},
         machines: [...machines],
         tailscale: true,
       },

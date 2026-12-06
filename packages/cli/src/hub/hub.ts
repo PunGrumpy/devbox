@@ -61,6 +61,8 @@ import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
 import type { Machine, Snapshot } from "./snapshot.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, tunnelOf } from "./tunnel.ts";
+import { loopingOf, nextUnits } from "./units.ts";
+import type { Units } from "./units.ts";
 import { nextUsage } from "./usage.ts";
 import type { Usage } from "./usage.ts";
 import { nextWatch } from "./watch.ts";
@@ -78,6 +80,8 @@ export type Sample = Snapshot & {
   readonly latest: { readonly t3: string | null };
   /** The hub's public key in base64url, which a spoke is told to trust. */
   readonly key: string;
+  /** The units said to be restarting over and over, by machine, for the machines that have one. */
+  readonly looping: Readonly<Record<string, readonly string[]>>;
 };
 
 /**
@@ -437,6 +441,8 @@ export const hub = Command.make(
 
       let usage: Usage | undefined = Option.getOrUndefined(resumed)?.usage;
 
+      let units: Units | undefined = Option.getOrUndefined(resumed)?.units;
+
       let newest: string | null = null;
       let sendFailed = false;
 
@@ -467,11 +473,13 @@ export const hub = Command.make(
           const watched = nextWatch(watch, snapshot);
           const told = nextPrograms(programs, snapshot);
           const strained = nextUsage(usage, snapshot);
+          const restarted = nextUnits(units, snapshot);
 
           const notices = [
             ...watched.notices,
             ...told.notices,
             ...strained.notices,
+            ...restarted.notices,
           ];
 
           const saved = {
@@ -479,9 +487,10 @@ export const hub = Command.make(
             watch: watched.watch,
             programs: told.programs,
             usage: strained.usage,
+            units: restarted.units,
           };
 
-          ({ history, watch, programs, usage } = saved);
+          ({ history, watch, programs, usage, units } = saved);
           yield* store
             .put(
               "hub",
@@ -498,6 +507,7 @@ export const hub = Command.make(
             history: saved.history,
             latest: { t3: newest },
             key: secrets.key,
+            looping: loopingOf(saved.units),
           } satisfies Sample;
         });
 

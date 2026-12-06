@@ -11,6 +11,7 @@ import type { Signer } from "./relay.ts";
 import { forgetIn, restore, serialize } from "./saved.ts";
 import { tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
+import { loopingOf, nextUnits } from "./units.ts";
 import { nextUsage } from "./usage.ts";
 import { nextWatch } from "./watch.ts";
 
@@ -105,6 +106,7 @@ export const tick = (
   const watched = nextWatch(resumed?.watch, snapshot);
   const told = nextPrograms(resumed?.programs, snapshot);
   const strained = nextUsage(resumed?.usage, snapshot);
+  const restarted = nextUnits(resumed?.units, snapshot);
 
   kv.put(
     SAVED,
@@ -114,13 +116,19 @@ export const tick = (
         watch: watched.watch,
         programs: told.programs,
         usage: strained.usage,
+        units: restarted.units,
       },
       new Date(minute * SAMPLE_MS).toISOString()
     )
   );
   kv.put(SAMPLED, String(minute));
 
-  return [...watched.notices, ...told.notices, ...strained.notices];
+  return [
+    ...watched.notices,
+    ...told.notices,
+    ...strained.notices,
+    ...restarted.notices,
+  ];
 };
 
 /**
@@ -151,8 +159,9 @@ const noHistory = (startedAt: string) =>
   }) satisfies History;
 
 /**
- * The machines whose sockets are open, as their reports say, and the history of the samples.
- * With the hub's key, it says which machines trust it.
+ * The machines whose sockets are open, as their reports say, the history of the samples, and the
+ * units the last sample found restarting over and over. With the hub's key, it says which machines
+ * trust it.
  */
 export const served = (
   kv: Kv,
@@ -163,7 +172,7 @@ export const served = (
 ) => {
   const snapshot = snapshotOf(attachments, now, signer?.fingerprint);
 
-  const history = Option.flatMap(sampledMinute(kv), (minute) =>
+  const resumed = Option.flatMap(sampledMinute(kv), (minute) =>
     resumedAt(kv, Math.max(minute * SAMPLE_MS, now - SAMPLE_MS))
   );
 
@@ -173,10 +182,11 @@ export const served = (
       ...m,
       tunnel: tunnelOf(saved.tunnels, m.name),
     })),
-    history: Option.match(history, {
+    history: Option.match(resumed, {
       onNone: () => noHistory(snapshot.generatedAt),
-      onSome: (resumed) => resumed.history,
+      onSome: (sampled) => sampled.history,
     }),
+    looping: loopingOf(Option.getOrUndefined(resumed)?.units),
     latest: { t3: null },
     key: signer?.key ?? null,
     cloudflare: saved.cloudflare,

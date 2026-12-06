@@ -8,6 +8,7 @@ import type {
   Run,
   Rex,
   SpokeAnswer,
+  UnitStatus,
   Vitals,
 } from "../spoke/vitals.ts";
 
@@ -17,6 +18,7 @@ export type {
   Installed,
   Rex,
   Run,
+  UnitStatus,
   Vitals,
 } from "../spoke/vitals.ts";
 
@@ -83,6 +85,8 @@ export interface Machine {
   readonly runs: readonly Run[] | null;
   /** Whether the machine is setting itself up after T3 Code started, false when its spoke did not say. */
   readonly settingUp: boolean;
+  /** The units devbox keeps running there, or null when its spoke did not say. */
+  readonly units: readonly UnitStatus[] | null;
 }
 
 export interface Snapshot {
@@ -267,6 +271,7 @@ export const merge = (
         | "installed"
         | "runs"
         | "settingUp"
+        | "units"
       >
     ]: Machine[K];
   } & {
@@ -346,6 +351,7 @@ export const merge = (
           installed: d.spoke?.installed ?? null,
           runs: d.spoke?.runs ?? null,
           settingUp: d.spoke?.settingUp ?? false,
+          units: d.spoke?.units ?? null,
         }) satisfies Machine
     )
     .toSorted(

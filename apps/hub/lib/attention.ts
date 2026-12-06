@@ -55,6 +55,7 @@ type Fact =
       readonly offer: UpdateOffer;
       readonly version: string;
     }
+  | { readonly kind: "unit"; readonly unit: string }
   | { readonly kind: "untrusted" };
 
 /**
@@ -74,6 +75,7 @@ const SEVERITY = {
   missing: "warning",
   offline: "warning",
   run: "urgent",
+  unit: "warning",
   untrusted: "info",
   update: "info",
 } satisfies Record<Exclude<ItemKind, "filling" | "load" | "usage">, Severity>;
@@ -166,6 +168,11 @@ const agents = (machine: Machine) =>
           sentence,
         }) satisfies Item
     )
+  );
+
+const restarting = (machine: Machine, looping: Snapshot["looping"]) =>
+  (looping[machine.name] ?? []).map(
+    (unit) => ({ ...about(machine, "unit"), kind: "unit", unit }) satisfies Item
   );
 
 const vitals = (machine: Machine) => {
@@ -268,7 +275,7 @@ const update = (machine: Machine, latest: string | null) => {
 
 const itemsOf = (
   machine: Machine,
-  { history, latest: { t3: latest } }: Snapshot,
+  { history, latest: { t3: latest }, looping }: Snapshot,
   now: number
 ) => {
   if (machine.state === "offline") {
@@ -299,6 +306,7 @@ const itemsOf = (
   return [
     ...failedRun(machine, latest, now),
     ...agents(machine),
+    ...restarting(machine, looping),
     ...readings,
     ...forecast,
     ...missing(machine),
@@ -389,6 +397,10 @@ export const keyOf = (item: Item) => {
 
   if (item.kind === "usage") {
     return `${item.machine}/usage/${item.usage}`;
+  }
+
+  if (item.kind === "unit") {
+    return `${item.machine}/unit/${item.unit}`;
   }
 
   return `${item.machine}/${item.kind}`;
@@ -539,6 +551,14 @@ export const saidOf = (item: Item) => {
         action: updateAction(item.machine, item.offer),
         detail: UPDATE_DETAIL[item.offer](runs),
         sentence: `T3 Code ${item.latest} is out.`,
+      } satisfies Said;
+    }
+
+    case "unit": {
+      return {
+        action: view,
+        detail: "systemd restarted it 3 times or more in 15 minutes.",
+        sentence: `${item.unit} keeps restarting.`,
       } satisfies Said;
     }
 

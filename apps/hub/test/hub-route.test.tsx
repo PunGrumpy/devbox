@@ -37,6 +37,7 @@ const SNAPSHOT = {
   },
   key: null,
   latest: { t3: null },
+  looping: {},
   machines: [machine("edge-7")],
   tailscale: true,
 } satisfies Snapshot;
