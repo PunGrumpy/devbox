@@ -23,6 +23,7 @@ const machine = (fields: Partial<Machine>) =>
   ({
     apps: [],
     chosen: null,
+    devbox: null,
     here: false,
     installed: null,
     kind: "computer",
@@ -34,6 +35,7 @@ const machine = (fields: Partial<Machine>) =>
     t3: null,
     tailscale: null,
     tunnel: null,
+    units: null,
     vitals: null,
     ...fields,
   }) satisfies Machine;

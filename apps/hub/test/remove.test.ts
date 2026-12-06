@@ -13,6 +13,7 @@ const KEY = "made-up-hub-key-0123456789abcdefghijklmnopq";
 
 const base: Machine = {
   apps: [],
+  devbox: null,
   here: false,
   rex: null,
   kind: "computer",
@@ -25,6 +26,7 @@ const base: Machine = {
   installed: null,
   runs: null,
   tunnel: null,
+  units: null,
   vitals: null,
 };
 

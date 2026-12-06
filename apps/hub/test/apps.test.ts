@@ -5,6 +5,7 @@ import type { Machine, Rex } from "@/lib/machines";
 
 const base: Machine = {
   apps: [],
+  devbox: null,
   here: false,
   kind: "computer",
   name: "edge-7",
@@ -17,6 +18,7 @@ const base: Machine = {
   installed: null,
   runs: null,
   tunnel: null,
+  units: null,
   vitals: null,
 };
 

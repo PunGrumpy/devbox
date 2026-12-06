@@ -260,6 +260,7 @@ describe("the Usage panel", () => {
 const machine = {
   apps: [],
   chosen: null,
+  devbox: null,
   here: false,
   installed: null,
   kind: "vm",
@@ -271,6 +272,7 @@ const machine = {
   t3: null,
   tailscale: null,
   tunnel: null,
+  units: null,
   vitals: {
     cpu: null,
     disk: { total: 100 * GB, used: 60 * GB },

@@ -15,6 +15,7 @@ const KEY = "-pub-key-123";
 
 const waiting: Machine = {
   apps: [],
+  devbox: null,
   here: false,
   rex: null,
   kind: "computer",
@@ -33,6 +34,7 @@ const waiting: Machine = {
   installed: null,
   runs: null,
   tunnel: null,
+  units: null,
   vitals: null,
 };
 

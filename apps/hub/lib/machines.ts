@@ -40,6 +40,7 @@ const rateSchema = z.object({
 
 const vitalsSchema = z.object({
   bootedAt: z.string().nullable().optional().catch(undefined),
+  cores: z.number().positive().optional().catch(undefined),
   cpu: z.number().nullable().default(null),
   disk: usageSchema,
   load: z.number(),
@@ -142,12 +143,24 @@ const runSchema = z.object({
 
 export type Run = z.infer<typeof runSchema>;
 
+const unitSchema = z.object({
+  active: z.string(),
+  restarts: z.number().nonnegative().catch(0),
+  unit: z.string(),
+});
+
+const devboxSchema = z.object({
+  commit: z.string().nullable().catch(null),
+  version: z.string(),
+});
+
 const machineSchema = z.object({
   apps: z
     .array(appSchema.nullable().catch(null))
     .catch([])
     .transform((apps) => apps.filter((app) => app !== null)),
   chosen: chosenSchema.nullable().catch(null),
+  devbox: devboxSchema.nullable().catch(null),
   here: z.boolean(),
   installed: installedSchema.nullable().catch(null),
   kind: z
@@ -169,6 +182,11 @@ const machineSchema = z.object({
   t3: t3Schema.nullable(),
   tailscale: tailnetSchema.nullable(),
   tunnel: tunnelSchema.nullable().default(null),
+  units: z
+    .array(unitSchema.nullable().catch(null))
+    .nullable()
+    .catch(null)
+    .transform((units) => units?.filter((unit) => unit !== null) ?? null),
   vitals: vitalsSchema.nullable().default(null),
 });
 
@@ -648,8 +666,8 @@ const formatGb = (bytes: number) => {
 const WARN_PERCENT = 80;
 const HIGH_PERCENT = 95;
 
-/** The readings among a machine's vitals. When it booted is not one. */
-export type VitalKey = Exclude<keyof Vitals, "bootedAt">;
+/** The readings among a machine's vitals. When it booted and how many cores it has are not. */
+export type VitalKey = Exclude<keyof Vitals, "bootedAt" | "cores">;
 
 /** The readings the page shows as a percent, each with a level. Network is a rate and has none. */
 export type MeterKey = Exclude<VitalKey, "network">;
