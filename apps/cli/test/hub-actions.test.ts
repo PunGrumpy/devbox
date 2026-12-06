@@ -452,7 +452,7 @@ describe("devbox hub with spokes", () => {
 
   const CHOICE = JSON.stringify({
     agents: ["codex", "claude"],
-    apps: [],
+    apps: ["t3"],
     tools: ["node"],
   });
 
@@ -479,7 +479,7 @@ describe("devbox hub with spokes", () => {
     expect(JSON.parse(sent?.body ?? "{}")).toMatchObject({
       do: "apply",
       agents: "codex,claude",
-      apps: "none",
+      apps: "t3",
       tools: "node",
     });
   });
@@ -597,7 +597,7 @@ describe("devbox hub with spokes", () => {
     port: 22,
     jump: "ops@bastion.example.com",
     agents: ["codex", "claude"],
-    apps: ["herdr"],
+    apps: ["t3", "herdr"],
     tools: [],
   };
 
@@ -632,7 +632,7 @@ describe("devbox hub with spokes", () => {
       port: "22",
       jump: "ops@bastion.example.com",
       agents: "codex,claude",
-      apps: "herdr",
+      apps: "t3,herdr",
       tools: "none",
     });
     expect(sent).not.toHaveProperty("join");

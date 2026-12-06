@@ -89,13 +89,13 @@ describe("what an apply may ask for", () => {
     expect(
       choicesOf({
         agents: " codex , claude,codex",
-        apps: "none",
+        apps: "herdr,t3",
         tools: "rust,node",
       })
     ).toEqual(
       Result.succeed({
         agents: "claude,codex",
-        apps: "none",
+        apps: "t3,herdr",
         tools: "node,rust",
       })
     );
@@ -356,6 +356,47 @@ describe("an apply a trusted hub signed", () => {
 
       expect(m.calls.slice(before)).toEqual([]);
       expect(spoke.err()).not.toContain("rm -rf");
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("an apply without t3 takes T3 Code off the machine, and the spoke then reports it gone", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const response = await apply(base, {
+        agents: "none",
+        apps: "herdr",
+        tools: "none",
+      });
+
+      expect(response.status).toBe(202);
+
+      const [flags] = startedUps(m);
+      expect(flags?.slice(-6)).toEqual([
+        "--agents",
+        "none",
+        "--apps",
+        "herdr",
+        "--tools",
+        "none",
+      ]);
+
+      const done = await up(m, ...(flags ?? []));
+      expect(done.code).toBe(0);
+      expect(done.err).toContain("removed T3 Code");
+      expect(m.units.get("user:t3code.service")?.active).toBe(false);
+      expect(existsSync(path.join(m.home, ".local/lib/node_modules/t3"))).toBe(
+        false
+      );
+      expect(done.err).toContain("edge-7 is set up without T3 Code");
+      expect(await chosenOf(base)).toEqual({
+        agents: [],
+        apps: ["herdr"],
+        tools: [],
+      });
     } finally {
       await spoke.stop();
     }
