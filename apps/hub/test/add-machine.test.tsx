@@ -184,7 +184,12 @@ describe("Add a machine from one of yours", () => {
       "edge-1 is installing devbox on pun@edge-7.example.com as edge-7."
     );
     expect(html).toContain('role="log"');
-    expect(html).toContain("==&gt; devbox\n==&gt; node");
+    expect(html.indexOf("==&gt; devbox")).toBeGreaterThan(
+      html.indexOf('role="log"')
+    );
+    expect(html.indexOf("==&gt; node")).toBeGreaterThan(
+      html.indexOf("==&gt; devbox")
+    );
     expect(html).not.toContain("Open edge-7");
   });
 
@@ -196,7 +201,12 @@ describe("Add a machine from one of yours", () => {
       report: "none",
     });
 
-    expect(html).toContain("==&gt; node\ndownloading bun 40%");
+    expect(html.indexOf("downloading bun 40%")).toBeGreaterThan(
+      html.indexOf("==&gt; node")
+    );
+    expect(html.slice(html.indexOf("downloading bun 40%"))).not.toContain(
+      "==&gt;"
+    );
   });
 
   test("waits for the new machine to report, and leads nowhere until it does", () => {

@@ -43,7 +43,35 @@ const RUN_LINES = [
   "Done",
 ];
 
+const TOOLS = ["node", "python", "uv", "go", "rust", "deno", "pnpm", "zig"];
+
+const LONG_LINES = [
+  "Reading what the hub asked for",
+  ...TOOLS.flatMap((tool) => [
+    `==> ${tool}: checking the version in mise`,
+    `mise ${tool}@latest  download`,
+    `mise ${tool}@latest  extract`,
+    `mise ${tool}@latest  install`,
+    `warning: ${tool} was already on PATH, keeping devbox's copy first`,
+    `${tool} is installed`,
+  ]),
+  "Linking the shell files",
+  "Done",
+];
+
 const runs = new Map<string, FakeRun[]>([
+  [
+    "edge-7",
+    [
+      {
+        endedAt: iso(started - 3 * 60 * MINUTE + 51 * SECOND),
+        id: "20261205T050000000Z-bbb",
+        lines: LONG_LINES,
+        startedAt: started - 3 * 60 * MINUTE,
+        what: "apply",
+      },
+    ],
+  ],
   [
     "build-2",
     [

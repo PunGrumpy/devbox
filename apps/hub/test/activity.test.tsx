@@ -100,7 +100,7 @@ describe("Activity", () => {
     expect(html).toContain("Running</span>");
     expect(html).toContain("Failed</span>");
     expect(html).toContain("Done</span>");
-    expect(html.match(/aria-hidden="true"/gu)?.length).toBe(3);
+    expect(html.match(new RegExp(STATUS_MARK, "gu"))).toHaveLength(3);
   });
 
   test("a status this page does not know is quoted as the machine sent it, neither done nor failed", () => {
@@ -133,7 +133,7 @@ describe("Activity", () => {
     expect(marks[1]?.mark).toContain("border-t-transparent");
   });
 
-  test("a run's log folds away under a summary", () => {
+  test("a run with a log is a row to press, with the log away until it is pressed", () => {
     const html = render([
       run({
         status: "failed",
@@ -141,19 +141,24 @@ describe("Activity", () => {
       }),
     ]);
 
-    expect(html).toContain("<details");
-    expect(html).toContain("Log</summary>");
-    expect(html).not.toContain("<pre");
+    expect(html).toMatch(
+      /<h2[^>]*><button[^>]*aria-expanded="false"[^>]*>.*?Updated T3 Code<\/span><\/button><\/h2>/u
+    );
+    expect(html).not.toContain('role="log"');
+    expect(html).not.toContain("checking herdr");
   });
 
-  test("a run that printed nothing has nothing to unfold", () => {
-    expect(render([run()])).not.toContain("<details");
+  test("a run that printed nothing has nothing to press", () => {
+    const html = render([run()]);
+
+    expect(html).toMatch(/<h2[^>]*>Updated T3 Code<\/h2>/u);
+    expect(html).not.toContain("<button");
   });
 
   test("a running run without a tail offers a log", () => {
     const html = render([run({ status: "running" })]);
 
-    expect(html).toContain("Log</summary>");
-    expect(html).not.toContain("<pre");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('role="log"');
   });
 });
