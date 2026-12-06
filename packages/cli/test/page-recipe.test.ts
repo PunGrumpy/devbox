@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { Option, Result } from "effect";
+import { Result } from "effect";
 
 import {
   AGENTS as PAGE_AGENTS,
@@ -13,7 +13,7 @@ import {
 import { AGENTS } from "../src/machine/agent-list.ts";
 import { DEFAULT_AGENTS, parseAgentsFlag } from "../src/machine/agents.ts";
 import { APPS } from "../src/machine/app-list.ts";
-import { appsBefore, parseAppsFlag } from "../src/machine/apps.ts";
+import { defaultApps, parseAppsFlag } from "../src/machine/apps.ts";
 import { TOOLS } from "../src/machine/tool-list.ts";
 import { DEFAULT_TOOLS, parseToolsFlag } from "../src/machine/tools.ts";
 
@@ -34,7 +34,7 @@ describe("the hub page's Add a machine", () => {
   test("ticks what devbox up gives a machine that names nothing, the defaults a spoke reports as chosen", () => {
     expect(DEFAULTS).toEqual({
       agents: [...DEFAULT_AGENTS],
-      apps: [...appsBefore(Option.none(), false)],
+      apps: [...defaultApps(false)],
       tools: [...DEFAULT_TOOLS],
     });
   });

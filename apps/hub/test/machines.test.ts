@@ -15,6 +15,7 @@ import {
   STATE_LABEL,
   span,
   lastSeen,
+  stateLabel,
   t3Sentence,
   uptime,
   vitalsMeters,
@@ -241,11 +242,30 @@ describe("what the page says about a machine", () => {
       },
     });
 
-    expect(STATE_LABEL[linked.state]).toBe("T3 Code not ready");
+    expect(STATE_LABEL[linked.state]).toBe("No T3 Code ready");
     expect(t3Sentence(linked, now)).toBe("T3 Code is not answering");
     expect(t3Sentence({ ...linked, t3: null }, now)).toBe(
       "On the tailnet, with no T3 Code found"
     );
+  });
+
+  test("a machine set up without T3 Code reads as online and set up so, not as broken", () => {
+    const without = machine({
+      chosen: { agents: ["claude"], apps: ["herdr"], tools: [] },
+    });
+
+    expect(stateLabel(without)).toBe("Online, without T3 Code");
+    expect(t3Sentence(without, now)).toBe("Set up without T3 Code");
+
+    const chose = machine({
+      chosen: { agents: ["claude"], apps: ["t3", "herdr"], tools: [] },
+    });
+
+    expect(stateLabel(chose)).toBe("No T3 Code ready");
+    expect(t3Sentence(chose, now)).toBe(
+      "On the tailnet, with no T3 Code found"
+    );
+    expect(stateLabel({ ...without, state: "offline" })).toBe("Offline");
   });
 
   test("an offline machine says when it was last seen", () => {

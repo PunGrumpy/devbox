@@ -102,7 +102,7 @@ describe("search", () => {
     expect(names("mac")).toEqual(["studio", "Machines"]);
   });
 
-  test("finds a machine whose T3 Code is not ready as online and as not ready, linked or not", () => {
+  test("finds a machine whose T3 Code is not ready as online and by its state, linked or not", () => {
     const linked = machine("edge-3", "linux", {
       t3: {
         environmentId: "env-1",
@@ -125,12 +125,12 @@ describe("search", () => {
       );
 
     expect(found("online")).toEqual(["studio", "edge-7", "edge-3"]);
-    expect(found("not ready")).toEqual(["studio", "edge-7", "edge-3"]);
+    expect(found("no t3 code ready")).toEqual(["studio", "edge-7", "edge-3"]);
   });
 
   test("finds the list of machines in one state, as the Machines page filters it", () => {
     expect(pageKeys("offline")).toEqual(["#/machines?state=offline"]);
-    expect(pageKeys("not ready")).toEqual(["#/machines?state=online"]);
+    expect(pageKeys("no t3 code ready")).toEqual(["#/machines?state=online"]);
     expect(pageKeys("online")).toEqual([
       "#/machines?state=t3",
       "#/machines?state=online",

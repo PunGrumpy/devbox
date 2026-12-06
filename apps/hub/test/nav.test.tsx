@@ -171,7 +171,7 @@ describe("the Machines page", () => {
     expect(filters(list(null))).toEqual([
       ["All 4", "#/machines", "true"],
       ["T3 Code ready 2", "#/machines?state=t3", null],
-      ["T3 Code not ready 1", "#/machines?state=online", null],
+      ["No T3 Code ready 1", "#/machines?state=online", null],
       ["Offline 1", "#/machines?state=offline", null],
     ]);
   });
@@ -209,7 +209,7 @@ describe("the Machines page", () => {
     );
 
     expect(textOf(html)).toContain(
-      "No machine is online with T3 Code not ready right now."
+      "No machine is online without T3 Code ready right now."
     );
   });
 
@@ -259,7 +259,7 @@ describe("the crumb in the top bar", () => {
     const route = parseRoute("#/machines?state=online");
 
     expect(route).toEqual({ kind: "machines", state: "online" });
-    expect(textOf(crumb(route))).toBe("Machines / T3 Code not ready");
+    expect(textOf(crumb(route))).toBe("Machines / No T3 Code ready");
   });
 
   test("names a machine after Machines, the same way", () => {

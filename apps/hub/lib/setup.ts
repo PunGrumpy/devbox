@@ -2,7 +2,7 @@ import { HUB_ACTIONS } from "@/lib/actions";
 import { countOf, driftOf, isSettingUp } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
 import { sameSpec, toggled } from "@/lib/recipe";
-import type { Spec, Tick } from "@/lib/recipe";
+import type { AppId, Spec, Tick } from "@/lib/recipe";
 
 /**
  * One Apply, from the click until the machine's run of it ends. `after` is the newest run id the
@@ -62,6 +62,25 @@ export const setupStart = ({ chosen, runs }: Report) =>
     request: IDLE,
     seen: { chosen, runs },
   }) satisfies SetupState;
+
+/**
+ * Whether the hub finds T3 Code on a machine whose spoke leaves it out of the apps it chose: a
+ * devbox from before T3 Code was one of the apps. That devbox refuses `t3` in an apply, so Setup
+ * shows T3 Code ticked, lets no one untick it, and sends the ticks without it.
+ */
+export const isT3Locked = ({ chosen, t3 }: Machine) =>
+  chosen !== null && !chosen.apps.includes("t3") && t3 !== null;
+
+/** The ticks the chips show: `ticks`, with T3 Code ticked where it is locked. */
+export const shownTicks = (machine: Machine, ticks: Spec) => {
+  const apps: readonly AppId[] = ["t3", ...ticks.apps];
+
+  return isT3Locked(machine) ? { ...ticks, apps } : ticks;
+};
+
+/** Whether a chip can be toggled on this machine. */
+export const isLockedTick = (machine: Machine, { id }: Tick) =>
+  id === "t3" && isT3Locked(machine);
 
 /** The ticks the page shows: the user's own, or what the machine has. */
 export const ticksOf = (state: SetupState, chosen: Spec | null) =>

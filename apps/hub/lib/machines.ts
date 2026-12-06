@@ -314,14 +314,27 @@ export const countStates = (machines: readonly Machine[]) => {
 
 /**
  * What the page calls each state. The middle one is not called online, since a machine where T3
- * Code is ready is online too: see `isOnline`. Nor does it say the machine has no T3 Code, since
- * one with T3 Code linked but not answering is in it too.
+ * Code is ready is online too: see `isOnline`. It holds a machine whose T3 Code does not answer and
+ * one set up without T3 Code, so its words are true of both.
  */
 export const STATE_LABEL = {
   offline: "Offline",
-  online: "T3 Code not ready",
+  online: "No T3 Code ready",
   t3: "T3 Code ready",
 } satisfies Record<MachineState, string>;
+
+/**
+ * Whether a machine chose to run no T3 Code and the hub finds none on it. Such a machine is set
+ * up as asked, not broken.
+ */
+export const isWithoutT3 = ({ chosen, t3 }: Machine) =>
+  chosen !== null && !chosen.apps.includes("t3") && t3 === null;
+
+/** What the page calls one machine's state: its state's label, or that it runs without T3 Code. */
+export const stateLabel = (machine: Machine) =>
+  machine.state === "online" && isWithoutT3(machine)
+    ? "Online, without T3 Code"
+    : STATE_LABEL[machine.state];
 
 /**
  * The page's one meaning of online: the hub reaches the machine, with T3 Code ready or without.
@@ -350,6 +363,10 @@ export const t3Sentence = (machine: Machine, now: number) => {
 
   if (state === "t3") {
     return "T3 Code answers through its link";
+  }
+
+  if (state === "online" && isWithoutT3(machine)) {
+    return "Set up without T3 Code";
   }
 
   if (state === "online") {

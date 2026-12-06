@@ -144,6 +144,19 @@ describe("what needs attention", () => {
     ).toEqual([]);
   });
 
+  test("a machine set up without T3 Code raises nothing about T3 Code", () => {
+    expect(
+      of([
+        machine("edge-7", {
+          chosen: { agents: [], apps: [], tools: [] },
+          installed: { agents: [], tools: [] },
+          state: "online",
+          t3: null,
+        }),
+      ])
+    ).toEqual([]);
+  });
+
   test("a newest run that failed says what it was doing and the last line it printed", () => {
     expect(
       sentences([

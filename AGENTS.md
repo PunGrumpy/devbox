@@ -4,7 +4,7 @@ Guide for coding agents working in this repository. The README says what devbox 
 
 ## What this is
 
-devbox sets up a machine to run T3 Code and coding agents, and shows every machine you have on one page. It is a Turborepo workspace on Bun with one lockfile.
+devbox sets up a machine to run T3 Code and coding agents, and shows every machine you have on one page. T3 Code is one of the apps in `--apps`, as `t3`, ticked by default, so a machine can run without it. It is a Turborepo workspace on Bun with one lockfile.
 
 ## Repo map
 
@@ -50,6 +50,7 @@ bun run smoke:worker # drives that Worker end to end, after bun run build
 - **The repo is public.** No real hostname, tailnet name, IP address, environment id, URL or token goes into any file. Write `edge-7`, `tail1234.ts.net`, `example.com`. The page's lint forbids IP literals, so write `tailscale-ip-21` there.
 - **Never print or log a secret.** Tokens, keys and pairing links stay out of logs, snapshots, error messages and tests. Tests use made-up values.
 - **Do not run `devbox up` to try a change.** It installs software and writes systemd units on the machine it runs on. Tests drive it against the fake machine in `packages/cli/test/support`.
+- **No machine loses T3 Code by accident.** A machine that had T3 Code before it was one of the apps keeps it: `chosenApps` in `packages/cli/src/machine/apps.ts` holds that rule, and both `up` and the spoke's `chosen` use it. Only a `devbox up` whose `--apps` leaves out `t3` removes T3 Code, and that ends every agent session on the machine.
 - **Leave T3's files to T3.** On a systemd user box without `--public-url`, T3 runs as its own `t3code.service`. T3 rewrites that unit on update and owns `<base dir>/service.env`, so devbox changes only its drop-in, `t3code.service.d/devbox.conf`. The fake `t3 service install` in `test/support/host.ts` models what the real one does; keep it in step.
 - **Do not deploy the Worker by hand.** Workers Builds deploys it from GitHub. Run `npx wrangler deploy --dry-run` to check a bundle.
 - **Never call a real service from a test.** Cloudflare, Tailscale and T3 Code are each replaced by a fake.

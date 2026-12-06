@@ -8,19 +8,31 @@ import { RunLog } from "@/components/run-log";
 import { SpecPicker } from "@/components/spec-picker";
 import { HUB_ACTIONS, requestApply } from "@/lib/actions";
 import { driftSentences, missingNote, removalSentence } from "@/lib/drift";
+import type { Drift } from "@/lib/drift";
 import type { Machine } from "@/lib/machines";
-import type { Spec } from "@/lib/recipe";
+import type { Spec, Tick } from "@/lib/recipe";
 import {
   applyLabel,
   canApply,
+  isLockedTick,
   isNewReport,
+  isT3Locked,
   setupReducer,
   setupStart,
   setupStatus,
   shownDrift,
+  shownTicks,
   ticksOf,
 } from "@/lib/setup";
 import { markSignedOut } from "@/lib/store";
+
+const noteOf = (machine: Machine, drift: Drift | null, tick: Tick) => {
+  if (isLockedTick(machine, tick)) {
+    return "update devbox first";
+  }
+
+  return drift === null ? null : missingNote(machine, drift, tick);
+};
 
 const unknownSentence = ({ name, spoke }: Machine) =>
   spoke === null
@@ -96,16 +108,18 @@ export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
       }}
     >
       <SpecPicker
-        noteOf={
-          drift === null
-            ? undefined
-            : (tick) => missingNote(machine, drift, tick)
-        }
+        lockedOf={(tick) => isLockedTick(machine, tick)}
+        noteOf={(tick) => noteOf(machine, drift, tick)}
         onTick={(tick) => {
           dispatch({ tick, type: "tick" });
         }}
-        spec={ticks}
+        spec={shownTicks(machine, ticks)}
       />
+      {isT3Locked(machine) ? (
+        <p className="text-nav text-ink max-w-(--measure)">
+          {`${machine.name} runs a devbox from before T3 Code was one of its apps. Update it, then T3 Code can be unticked here.`}
+        </p>
+      ) : null}
       {said === null || said.missing === null ? null : (
         <p className="text-nav text-ink max-w-(--measure)">{said.missing}</p>
       )}

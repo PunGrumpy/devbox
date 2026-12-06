@@ -2,6 +2,7 @@ import {
   groupByOs,
   isOnline,
   STATE_LABEL,
+  stateLabel,
   STATES,
   t3Sentence,
 } from "@/lib/machines";
@@ -94,7 +95,7 @@ const PAGES_KEY = "devbox-pages";
 
 const STATE_EXCERPT = {
   offline: "Machines the tailnet does not reach.",
-  online: "Machines online where T3 Code does not answer.",
+  online: "Machines online where no T3 Code answers.",
   t3: "Machines where T3 Code answers.",
 } satisfies Record<MachineState, string>;
 
@@ -168,7 +169,7 @@ const holds = (machine: Machine, excerpt: string, words: readonly string[]) => {
     excerpt,
     machine.kind,
     machine.tailscale?.os ?? "",
-    STATE_LABEL[machine.state],
+    stateLabel(machine),
     isOnline(machine.state) ? "online" : "",
     machine.t3?.label ?? "",
   ]

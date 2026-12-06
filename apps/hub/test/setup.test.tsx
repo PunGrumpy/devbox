@@ -158,9 +158,59 @@ describe("SetupSection", () => {
     const html = render(machine());
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(19);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(20);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*type="submit"/u);
     expect(html).toContain("Unticking something removes it from the machine.");
+  });
+
+  test("T3 Code is the first app, ticked where the machine chose it, and can be unticked", () => {
+    const html = render(machine({ chosen: { ...HAS, apps: ["t3"] } }));
+    const apps = html.slice(html.indexOf(">Apps<"));
+
+    const first = /<button[^>]*>(?:(?!<\/button>)[^])*<\/button>/u.exec(
+      apps
+    )?.[0];
+
+    expect(first).toContain('aria-pressed="true"');
+    expect(first).toContain("T3 Code");
+    expect(first).not.toContain('disabled=""');
+
+    const state = after([{ tick: { id: "t3", kind: "apps" }, type: "tick" }], {
+      ...HAS,
+      apps: ["t3"],
+    });
+
+    expect(ticksOf(state, null)?.apps).toEqual([]);
+  });
+
+  test("on a spoke too old to know T3 Code as an app, T3 Code shows ticked and locked, and Apply sends no t3", () => {
+    const old = machine({
+      t3: {
+        environmentId: "env-1",
+        label: "edge-7",
+        latencyMs: 12,
+        link: null,
+        url: null,
+        version: "0.9.4",
+      },
+    });
+
+    const html = render(old);
+
+    const chip =
+      /<button aria-pressed="true"[^>]*disabled=""[^>]*>(?:(?!<\/button>)[^])*T3 Code(?:(?!<\/button>)[^])*<\/button>/u.exec(
+        html
+      )?.[0];
+
+    expect(chip).toContain("update devbox first");
+    expect(html).toContain(
+      "edge-7 runs a devbox from before T3 Code was one of its apps. Update it, then T3 Code can be unticked here."
+    );
+
+    const state = after([ADD_HERDR]);
+
+    expect(ticksOf(state, old.chosen)?.apps).toEqual(["herdr"]);
+    expect(canApply(old, state)).toBe(true);
   });
 
   test("a machine on an older devbox gets a sentence to update it, and no form", () => {

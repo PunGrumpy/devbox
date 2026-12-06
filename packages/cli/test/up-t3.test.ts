@@ -1,0 +1,351 @@
+import { describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+
+import { Schema } from "effect";
+
+import { makeMachine } from "./support/host.ts";
+import type { FakeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
+import { devbox } from "./support/run.ts";
+
+const AppsFile = Schema.Struct({ apps: Schema.Array(Schema.String) });
+
+const KEPT =
+  "T3 Code is one of --apps now. It was here before it was a choice, so this run kept it";
+
+const up = async (
+  m: FakeMachine,
+  args: readonly string[],
+  pick?: readonly (readonly string[])[]
+) =>
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", "--agents", "none", "--tools", "none", ...args],
+    { machine: m, pick }
+  );
+
+const configFile = (m: FakeMachine, name: string) =>
+  path.join(m.home, ".config/devbox", name);
+
+const listIn = (m: FakeMachine, name: string) =>
+  readJson(AppsFile, readFileSync(configFile(m, name), "utf-8")).apps;
+
+const write = (m: FakeMachine, name: string, apps: readonly string[]) => {
+  mkdirSync(path.dirname(configFile(m, name)), { recursive: true });
+  writeFileSync(configFile(m, name), JSON.stringify({ apps }));
+};
+
+const t3Package = (m: FakeMachine) =>
+  path.join(m.home, ".local/lib/node_modules/t3/package.json");
+
+const t3Running = (m: FakeMachine) =>
+  m.units.get("user:t3code.service")?.active === true;
+
+const legacyMachine = async (
+  apps: readonly string[],
+  installed: "listed" | "absent"
+) => {
+  const m = makeMachine({ userBus: true });
+  const first = await up(m, []);
+  expect(first.code).toBe(0);
+  write(m, "apps.json", apps);
+
+  if (installed === "listed") {
+    write(m, "installed-apps.json", apps);
+  } else {
+    rmSync(configFile(m, "installed-apps.json"));
+  }
+
+  return m;
+};
+
+describe("T3 Code as one of --apps", () => {
+  test("a machine that names no apps gets T3 Code, as it always did", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("apps        t3 (default)");
+    expect(existsSync(t3Package(m))).toBe(true);
+    expect(t3Running(m)).toBe(true);
+    expect(listIn(m, "installed-apps.json")).toEqual(["t3"]);
+    expect(r.err).not.toContain(KEPT);
+  });
+
+  test("--apps pick offers T3 Code first, ticked on a machine that would get it", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--apps", "pick"], [["T3 Code", "herdr"]]);
+    expect(r.code).toBe(0);
+    expect(r.asked[0]?.question).toBe("Which apps should this machine run?");
+    expect(r.asked[0]?.choices[0]).toEqual({
+      title: "T3 Code",
+      selected: true,
+    });
+    expect(listIn(m, "apps.json")).toEqual(["t3", "herdr"]);
+  });
+
+  for (const [what, args, apps] of [
+    ["--apps none", ["--apps", "none"], ["rex"]],
+    ["--apps rex", ["--apps", "rex"], []],
+    ["no flag and a saved list", [], ["rex"]],
+  ] as const) {
+    test(`a machine that had T3 Code before it was a choice keeps it with ${what}, records it, and says so once`, async () => {
+      const m = await legacyMachine(apps, "listed");
+      const before = m.calls.length;
+
+      const r = await up(m, [...args, "--name", "edge-7"]);
+      expect(r.code).toBe(0);
+      expect(r.err).toContain(KEPT);
+      expect(r.err).not.toContain("started T3 Code");
+      expect(existsSync(t3Package(m))).toBe(true);
+      expect(t3Running(m)).toBe(true);
+      expect(
+        m.calls
+          .slice(before)
+          .some((argv) => argv.includes("rm") && argv.at(-1) === "t3")
+      ).toBe(false);
+      expect(listIn(m, "apps.json")).toContain("t3");
+      expect(listIn(m, "installed-apps.json")).toContain("t3");
+
+      const again = await up(m, ["--name", "edge-7"]);
+      expect(again.code).toBe(0);
+      expect(again.err).not.toContain(KEPT);
+      expect(t3Running(m)).toBe(true);
+    });
+  }
+
+  test("a machine from before devbox kept a list of what it installed keeps T3 Code too", async () => {
+    const m = await legacyMachine([], "absent");
+    const r = await up(m, ["--apps", "none"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(KEPT);
+    expect(t3Running(m)).toBe(true);
+    expect(listIn(m, "apps.json")).toEqual(["t3"]);
+    expect(listIn(m, "installed-apps.json")).toEqual(["t3"]);
+  });
+
+  test("on a machine that keeps T3 Code from before, pick ticks it", async () => {
+    const m = await legacyMachine(["herdr"], "listed");
+    const r = await up(m, ["--apps", "pick"], [["T3 Code", "herdr"]]);
+    expect(r.code).toBe(0);
+    expect(r.asked[0]?.choices.slice(0, 3)).toEqual([
+      { title: "T3 Code", selected: true },
+      { title: "Rex Server", selected: false },
+      { title: "herdr", selected: true },
+    ]);
+    expect(r.err).not.toContain(KEPT);
+  });
+});
+
+const t3Calls = (m: FakeMachine) =>
+  m.calls.filter(
+    (argv) =>
+      argv.some((arg) => arg.startsWith("t3@")) ||
+      argv[0]?.split("/").at(-1) === "t3"
+  );
+
+describe("a machine without T3 Code", () => {
+  test("is set up with nothing of T3 Code: no package, no npm read, no unit, no wait on its port, and the setup still runs", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--apps", "none", "--name", "edge-7"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("apps        none (flag)");
+    expect(t3Calls(m)).toEqual([]);
+    expect(existsSync(t3Package(m))).toBe(false);
+    expect(m.units.has("user:t3code.service")).toBe(false);
+    expect(m.units.has("user:devbox.service")).toBe(false);
+    expect(
+      existsSync(path.join(m.home, ".config/systemd/user/t3code.service.d"))
+    ).toBe(false);
+    expect(existsSync(path.join(m.home, ".t3"))).toBe(false);
+    expect(m.probes.filter(({ port }) => port === 3773)).toEqual([]);
+    expect(r.err).toContain("setup: starting");
+    expect(r.err).toContain("Success! edge-7 is set up without T3 Code");
+    expect(listIn(m, "installed-apps.json")).toEqual([]);
+
+    const again = await up(m, ["--name", "edge-7"]);
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("apps        none (saved)");
+    expect(again.err).toContain(
+      "Success! No changes. edge-7 is set up without T3 Code"
+    );
+    expect(t3Calls(m)).toEqual([]);
+  });
+
+  test("an update the hub starts replays the recorded flags, which name no apps, and T3 Code stays off", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "none", "--name", "edge-7", "--spoke"]);
+
+    const recorded = readJson(
+      Schema.Struct({ up: Schema.Array(Schema.String) }),
+      readFileSync(configFile(m, "machine.json"), "utf-8")
+    ).up;
+
+    expect(recorded.some((arg) => arg.startsWith("--apps"))).toBe(false);
+
+    const replayed = await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["up", ...recorded],
+      { machine: m }
+    );
+
+    expect(replayed.code).toBe(0);
+    expect(replayed.err).toContain("apps        none (saved)");
+    expect(replayed.err).toContain("edge-7 is set up without T3 Code");
+    expect(t3Calls(m)).toEqual([]);
+  });
+
+  test("--no-setup leaves the setup out there too", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--apps", "none", "--no-setup"]);
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("setup: starting");
+  });
+
+  test("flags that only mean something with T3 Code do not fail the run, and say what they would have done", async () => {
+    const m = makeMachine({ userBus: true });
+
+    const r = await up(m, [
+      "--apps",
+      "none",
+      "--tunnel",
+      "--public-url",
+      "https://edge-7.example.com",
+      "--port",
+      "4000",
+    ]);
+
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "skipped serving T3 Code on https://edge-7.example.com: T3 Code is not one of --apps here"
+    );
+    expect(r.err).toContain(
+      "skipped tunnel: T3 Code is not one of --apps here, so it has nothing to reach"
+    );
+    expect(m.units.has("user:cloudflared-t3.service")).toBe(false);
+    expect(m.probes).toEqual([]);
+  });
+});
+
+const SESSIONS =
+  "removed T3 Code, because t3 is not one of --apps here. That ended every agent session on this machine";
+
+const keptNote = (m: FakeMachine) => {
+  const base = path.join(m.home, ".t3");
+
+  return `kept T3 Code's threads and settings in ${base}. \`rm -rf '${base}'\` deletes them`;
+};
+
+describe("T3 Code unticked", () => {
+  test("where T3 runs its own service, the service, devbox's drop-in and the package go, and the threads stay", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, []);
+    const settings = path.join(m.home, ".t3/userdata/settings.json");
+    expect(existsSync(settings)).toBe(true);
+
+    const r = await up(m, ["--apps", "none", "--name", "edge-7"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      `${SESSIONS}: removed t3code.service with \`t3 service uninstall\`, uninstalled t3 0.2.0`
+    );
+    expect(r.err).toContain(keptNote(m));
+    expect(m.units.get("user:t3code.service")?.active).toBe(false);
+    expect(
+      existsSync(path.join(m.home, ".config/systemd/user/t3code.service"))
+    ).toBe(false);
+    expect(
+      existsSync(
+        path.join(m.home, ".config/systemd/user/t3code.service.d/devbox.conf")
+      )
+    ).toBe(false);
+    expect(existsSync(t3Package(m))).toBe(false);
+    expect(existsSync(path.join(m.home, ".local/bin/t3"))).toBe(false);
+    expect(existsSync(settings)).toBe(true);
+    expect(listIn(m, "installed-apps.json")).toEqual([]);
+    expect(r.err).toContain("edge-7 is set up without T3 Code");
+
+    const again = await up(m, ["--name", "edge-7"]);
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("No changes. edge-7 is set up without T3 Code");
+    expect(again.err).not.toContain(SESSIONS);
+  });
+
+  test("where devbox runs T3 Code as a system unit, the unit and the package go", async () => {
+    const m = makeMachine({ systemd: true, sudo: true });
+    await up(m, []);
+    const unit = path.join(m.etc, "systemd/system/devbox.service");
+    expect(existsSync(unit)).toBe(true);
+
+    const r = await up(m, ["--apps", "none"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      `${SESSIONS}: removed devbox.service, uninstalled t3 0.2.0`
+    );
+    expect(existsSync(unit)).toBe(false);
+    expect(m.units.get("system:devbox.service")?.active).toBe(false);
+    expect(existsSync(t3Package(m))).toBe(false);
+  });
+
+  test("where devbox serves T3 Code as a detached process, the process stops and the package goes", async () => {
+    const m = makeMachine();
+    await up(m, ["--supervisor", "detached"]);
+    expect(m.processes.some((p) => p.argv.includes("serve"))).toBe(true);
+
+    const r = await up(m, ["--apps", "none", "--supervisor", "detached"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      `${SESSIONS}: stopped \`devbox serve\`, uninstalled t3 0.2.0`
+    );
+    expect(m.processes.some((p) => p.argv.includes("serve"))).toBe(false);
+    expect(existsSync(t3Package(m))).toBe(false);
+  });
+
+  test("a removal that fails is a failed check, up still succeeds, the list keeps t3, and the next run removes it", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, []);
+    m.respond = (argv) =>
+      argv[0]?.split("/").at(-1) === "t3" && argv[2] === "uninstall"
+        ? { code: 1, stdout: "", stderr: "t3: busy" }
+        : undefined;
+
+    const stuck = await up(m, ["--apps", "none"]);
+    expect(stuck.code).toBe(0);
+    expect(stuck.err).toContain(
+      "T3 Code is not removed. The next devbox up tries again"
+    );
+    expect(stuck.err).toContain("t3: busy");
+    expect(stuck.err).not.toContain(SESSIONS);
+    expect(listIn(m, "installed-apps.json")).toEqual(["t3"]);
+    expect(listIn(m, "apps.json")).toEqual([]);
+    expect(existsSync(t3Package(m))).toBe(true);
+
+    m.respond = () => {};
+
+    const r = await up(m, []);
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain(KEPT);
+    expect(r.err).toContain(SESSIONS);
+    expect(existsSync(t3Package(m))).toBe(false);
+    expect(listIn(m, "installed-apps.json")).toEqual([]);
+  });
+
+  test("on a machine that kept T3 Code from before, the next run whose --apps leaves it out removes it", async () => {
+    const m = await legacyMachine(["rex"], "listed");
+    const kept = await up(m, ["--apps", "none", "--name", "edge-7"]);
+    expect(kept.err).toContain(KEPT);
+    expect(t3Running(m)).toBe(true);
+
+    const r = await up(m, ["--apps", "none", "--name", "edge-7"]);
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain(KEPT);
+    expect(r.err).toContain(SESSIONS);
+    expect(existsSync(t3Package(m))).toBe(false);
+    expect(listIn(m, "installed-apps.json")).toEqual([]);
+  });
+});

@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import type { FileSystem } from "effect";
 
 import { Output } from "../output.ts";
@@ -26,6 +26,8 @@ interface At {
   readonly tools: readonly ToolId[];
   readonly setup: boolean;
   readonly board: BoardPlan;
+  /** Why the plan could not remove T3 Code this run, when it tried and failed. */
+  readonly t3Stuck: Option.Option<AppFailed>;
 }
 
 type Step = Effect.Effect<
@@ -40,6 +42,14 @@ interface Setup {
 }
 
 const SETUP: Record<AppId, Setup> = {
+  t3: {
+    ensure: () => Effect.succeed(0),
+    remove: (at) =>
+      Option.match(at.t3Stuck, {
+        onNone: () => Effect.succeed(0),
+        onSome: (why) => Effect.fail(why),
+      }),
+  },
   rex: {
     ensure: (at) => ensureRex(at.name, at.home),
     remove: (at) => removeRex(at.home),
@@ -64,11 +74,11 @@ const SETUP: Record<AppId, Setup> = {
 
 /**
  * Takes off each app the machine has and no longer chooses, then sets up each chosen one, after T3
- * Code answers. `before` is what the machine chose before this run, for a machine that has no list
- * of what devbox installed yet. An app that fails, either way, prints a failed check and the rest
- * go on; the next run tries it again. Returns how many things changed.
+ * Code answers. `had` is what the machine had before this run, as `recordChosen` read it. An app
+ * that fails, either way, prints a failed check and the rest go on; the next run tries it again.
+ * Returns how many things changed.
  */
-export const ensureApps = (chosen: AppIds, before: AppIds, at: At) =>
+export const ensureApps = (chosen: AppIds, had: readonly AppId[], at: At) =>
   Effect.gen(function* () {
     const out = yield* Output;
 
@@ -85,7 +95,7 @@ export const ensureApps = (chosen: AppIds, before: AppIds, at: At) =>
     const removed = yield* removeUnchosen(
       APP_REGISTRY,
       at.data,
-      { chosen, before },
+      { chosen, before: had },
       (id) => SETUP[id].remove(at),
       (id, error) => failed(id, "removed")(error)
     );
@@ -94,7 +104,7 @@ export const ensureApps = (chosen: AppIds, before: AppIds, at: At) =>
 
     for (const id of chosen) {
       changes += yield* SETUP[id]
-        .ensure(at, !removed.had.includes(id))
+        .ensure(at, !had.includes(id))
         .pipe(
           Effect.catch((error) => Effect.as(failed(id, "set up")(error), 0))
         );
