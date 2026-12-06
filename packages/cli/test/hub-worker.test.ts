@@ -458,6 +458,7 @@ describe("the machines the page reads", () => {
           kind: "computer",
           state: "online",
           tailscale: reportOf("edge-7").tailnet.self,
+          latencyMs: null,
           t3: null,
           vitals: VITALS,
           spoke: null,

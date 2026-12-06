@@ -330,7 +330,8 @@ const sample = (
   generatedAt: string,
   states: Record<string, MachineState>,
   latency: Record<string, number | null> = {},
-  vitals: Record<string, Vitals> = {}
+  vitals: Record<string, Vitals> = {},
+  hubLatency: Record<string, number> = {}
 ) =>
   ({
     generatedAt,
@@ -341,6 +342,7 @@ const sample = (
       here: false,
       kind: "computer",
       tailscale: null,
+      latencyMs: hubLatency[name] ?? null,
       t3:
         latency[name] === undefined
           ? null
@@ -479,6 +481,21 @@ describe("history", () => {
         },
       },
     });
+  });
+
+  test("latency is the machine's own, else T3 Code's from a machine too old to time its hub", () => {
+    expect(
+      nextHistory(
+        undefined,
+        sample(
+          T0,
+          { a: "t3", b: "online", c: "t3", d: "online" },
+          { a: 90, c: 70 },
+          {},
+          { a: 20.4, b: 31 }
+        )
+      ).latency
+    ).toEqual({ a: [20], b: [31], c: [70], d: [null] });
   });
 
   test("keeps the newest 1440 samples for states, latency and usage", () => {

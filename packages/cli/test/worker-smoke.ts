@@ -52,6 +52,7 @@ const REPORT = JSON.stringify({
   name: "edge-7",
   kind: "computer",
   vitals: VITALS,
+  hubMs: 7,
   trusts: [],
   t3: null,
   platform: "linux",
@@ -75,6 +76,7 @@ const Snapshot = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       state: Schema.String,
+      latencyMs: Schema.NullOr(Schema.Number),
       spoke: Schema.NullOr(Schema.String),
       chosen: Schema.NullOr(
         Schema.Struct({
@@ -253,8 +255,9 @@ const drive = async () => {
 
   check(
     JSON.stringify(edge?.vitals) === JSON.stringify(VITALS) &&
-      edge?.state === "online",
-    "GET /api/machines shows edge-7 with its vitals",
+      edge?.state === "online" &&
+      edge.latencyMs === 7,
+    "GET /api/machines shows edge-7 with its vitals, and its latency as its report timed the hub",
     JSON.stringify(edge)
   );
 

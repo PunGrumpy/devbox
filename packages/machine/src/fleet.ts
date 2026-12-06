@@ -80,6 +80,7 @@ const reported = (report: Report) =>
     name: report.name,
     here: false,
     tailscale: report.tailnet?.self ?? null,
+    latencyMs: report.hubMs ?? null,
     t3: report.t3,
     platform: report.platform,
     spoke: {
@@ -102,6 +103,7 @@ const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>
     name,
     tailscale,
     here: false,
+    latencyMs: null,
     t3: null,
     platform: null,
     spoke: null,
