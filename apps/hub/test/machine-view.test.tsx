@@ -796,10 +796,33 @@ describe("a machine's Summary", () => {
     expect(summaryOf(view(machine())).get("Size")).toBe("–");
   });
 
-  test("says when the machine's daemon does not trust this hub", () => {
+  test("says when the machine's daemon does not trust this hub, with or without its version", () => {
     expect(summaryOf(view(machine({ spoke: "untrusted" }))).get("Daemon")).toBe(
-      "– does not trust this hub"
+      "Runs, and does not trust this hub"
     );
+    expect(
+      summaryOf(
+        view(
+          machine({
+            devbox: { commit: null, version: "0.1.0" },
+            spoke: "untrusted",
+          })
+        )
+      ).get("Daemon")
+    ).toBe("devbox 0.1.0 does not trust this hub");
+  });
+
+  test("names a system once when its OS and its kind are the same word", () => {
+    expect(
+      summaryOf(
+        view(
+          machine({
+            kind: "windows",
+            tailscale: { ...tailscale(), os: "windows" },
+          })
+        )
+      ).get("System")
+    ).toBe("Windows");
   });
 });
 

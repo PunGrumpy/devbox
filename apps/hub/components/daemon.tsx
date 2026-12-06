@@ -20,9 +20,7 @@ import type { Gauge, Reading, SummaryRow, UnitLevel } from "@/lib/summary";
 const LABEL = "text-muted text-[0.8125rem]";
 
 const Note = ({ children }: { children: string }) => (
-  <p className="text-nav text-muted side:h-42 grid place-items-center px-4 py-6 text-center">
-    {children}
-  </p>
+  <p className="text-nav text-muted px-4 py-6 text-center">{children}</p>
 );
 
 const STROKE = {
@@ -108,7 +106,7 @@ const Ring = ({ label, level, percent, text }: Gauge) => {
           className="absolute inset-0"
           viewBox="0 0 100 100"
         >
-          <Arc className="stroke-wash" />
+          <Arc className="stroke-rule" />
         </svg>
         <Face label={label} text={text} />
       </div>
@@ -122,7 +120,7 @@ const Ring = ({ label, level, percent, text }: Gauge) => {
         className="absolute inset-0"
         viewBox="0 0 100 100"
       >
-        <Arc className="stroke-wash" />
+        <Arc className="stroke-rule" />
         <Arc
           className={`${STROKE[level]} [stroke-dasharray:var(--meter-value)_100%]`}
         />

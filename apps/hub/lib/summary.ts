@@ -88,6 +88,21 @@ const t3Short = (status: T3Status) => {
   return status.version === null ? ms : `${status.version} · ${ms}`;
 };
 
+const UNTRUSTED = "does not trust this hub";
+
+const daemonRow = ({ devbox, spoke }: Machine) => {
+  const untrusted = spoke === "untrusted";
+
+  if (devbox === null) {
+    return row("Daemon", untrusted ? `Runs, and ${UNTRUSTED}` : null);
+  }
+
+  return row("Daemon", `devbox ${devbox.version}`, {
+    code: devbox.commit?.slice(0, COMMIT_LENGTH) ?? null,
+    note: untrusted ? UNTRUSTED : null,
+  });
+};
+
 /**
  * The facts at the top of a machine's Overview, in the order the page shows them: what it is, how
  * big, where it is, what its daemon runs, how long it has been up, and how T3 Code and the hub
@@ -98,23 +113,24 @@ export const summaryOf = (
   now: number,
   p50: number | null
 ) => {
-  const { devbox, kind, spoke, tailscale, vitals } = machine;
+  const { kind, tailscale, vitals } = machine;
   const latency = hubLatency(machine, p50);
 
   return [
     row(
       "System",
-      [tailscale === null ? null : osLabel(machine), KIND_LABEL[kind]]
-        .filter((part) => part !== null)
-        .join(" · ")
+      [
+        ...new Set(
+          tailscale === null
+            ? [KIND_LABEL[kind]]
+            : [osLabel(machine), KIND_LABEL[kind]]
+        ),
+      ].join(" · ")
     ),
     row("Size", sizeOf(vitals)),
     row("Address", tailscale?.dns ?? null, { clip: true }),
     row("Tailscale IP", tailscale?.ip ?? null),
-    row("Daemon", devbox === null ? null : `devbox ${devbox.version}`, {
-      code: devbox?.commit?.slice(0, COMMIT_LENGTH) ?? null,
-      note: spoke === "untrusted" ? "does not trust this hub" : null,
-    }),
+    daemonRow(machine),
     row("Up for", upSpan(machine, now)),
     row("T3 Code", t3Short(t3Status(machine))),
     row("Hub latency", latency === null ? null : `${latency.ms} ms`, {
