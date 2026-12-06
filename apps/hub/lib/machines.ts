@@ -40,6 +40,7 @@ const rateSchema = z.object({
 
 const vitalsSchema = z.object({
   bootedAt: z.string().nullable().optional().catch(undefined),
+  cores: z.number().positive().optional().catch(undefined),
   cpu: z.number().nullable().default(null),
   disk: usageSchema,
   load: z.number(),
@@ -142,12 +143,24 @@ const runSchema = z.object({
 
 export type Run = z.infer<typeof runSchema>;
 
+const unitSchema = z.object({
+  active: z.string(),
+  restarts: z.number().nonnegative().catch(0),
+  unit: z.string(),
+});
+
+const devboxSchema = z.object({
+  commit: z.string().nullable().catch(null),
+  version: z.string(),
+});
+
 const machineSchema = z.object({
   apps: z
     .array(appSchema.nullable().catch(null))
     .catch([])
     .transform((apps) => apps.filter((app) => app !== null)),
   chosen: chosenSchema.nullable().catch(null),
+  devbox: devboxSchema.nullable().catch(null),
   here: z.boolean(),
   installed: installedSchema.nullable().catch(null),
   kind: z
@@ -169,6 +182,11 @@ const machineSchema = z.object({
   t3: t3Schema.nullable(),
   tailscale: tailnetSchema.nullable(),
   tunnel: tunnelSchema.nullable().default(null),
+  units: z
+    .array(unitSchema.nullable().catch(null))
+    .nullable()
+    .catch(null)
+    .transform((units) => units?.filter((unit) => unit !== null) ?? null),
   vitals: vitalsSchema.nullable().default(null),
 });
 
@@ -355,67 +373,97 @@ export const latencyOf = ({ latencyMs, state, t3 }: Machine) => {
   return wholeMs(latencyMs === undefined ? (t3?.latencyMs ?? null) : latencyMs);
 };
 
-export const t3Sentence = (machine: Machine, now: number) => {
-  const { state, t3, tailscale } = machine;
+/** What the hub knows of T3 Code on a machine, which the page says at two lengths. */
+export type T3Status =
+  | { kind: "answered"; ms: number; version: string | null }
+  | { kind: "link" }
+  | { kind: "without" }
+  | { kind: "missing" }
+  | { kind: "silent" }
+  | { kind: "offline" };
+
+export const t3Status = (machine: Machine) => {
+  const { state, t3 } = machine;
   const answers = t3Answers(machine);
   const answered = wholeMs(answers ? (t3?.latencyMs ?? null) : null);
 
   if (answered !== null) {
-    const named = ["T3 Code", t3?.version ?? null].filter(
-      (part) => part !== null
-    );
-
-    return `${named.join(" ")} answered in ${answered} ms`;
+    return {
+      kind: "answered",
+      ms: answered,
+      version: t3?.version ?? null,
+    } satisfies T3Status;
   }
 
   if (answers) {
-    return "T3 Code answers through its link";
+    return { kind: "link" } satisfies T3Status;
   }
 
-  if (state === "online" && isWithoutT3(machine)) {
-    return "Set up without T3 Code";
+  if (state !== "online") {
+    return { kind: "offline" } satisfies T3Status;
   }
 
-  if (state === "online") {
-    return t3 === null
-      ? "On the tailnet, with no T3 Code found"
-      : "T3 Code is not answering";
+  if (isWithoutT3(machine)) {
+    return { kind: "without" } satisfies T3Status;
   }
 
-  const lastSeen = tailscale?.lastSeen ?? null;
+  return (
+    t3 === null ? { kind: "missing" } : { kind: "silent" }
+  ) satisfies T3Status;
+};
 
-  return lastSeen === null
-    ? "Not answering"
-    : `Last seen ${ago(lastSeen, now)}`;
+export const t3Sentence = (machine: Machine, now: number) => {
+  const status = t3Status(machine);
+
+  if (status.kind === "answered") {
+    const named = ["T3 Code", status.version].filter((part) => part !== null);
+
+    return `${named.join(" ")} answered in ${status.ms} ms`;
+  }
+
+  if (status.kind !== "offline") {
+    return {
+      link: "T3 Code answers through its link",
+      missing: "On the tailnet, with no T3 Code found",
+      silent: "T3 Code is not answering",
+      without: "Set up without T3 Code",
+    }[status.kind];
+  }
+
+  const seen = machine.tailscale?.lastSeen ?? null;
+
+  return seen === null ? "Not answering" : `Last seen ${ago(seen, now)}`;
 };
 
 /**
- * The latency tile on a machine's page: the p50 of its latency to the hub over the last day once
- * the hub has enough samples, else the latest, labelled as such, else no value.
+ * A machine's latency to the hub as its page says it: the p50 over the last day once the hub has
+ * enough samples, else the latest, else null.
  */
-export const latencyTile = (machine: Machine, p50: number | null) => {
+export const hubLatency = (machine: Machine, p50: number | null) => {
   const latest = latencyOf(machine);
 
-  if (p50 === null && latest !== null) {
-    return { label: "Latency, latest", value: `${latest} ms` };
+  if (p50 !== null) {
+    return { ms: p50, which: "p50" } as const;
   }
 
-  return {
-    label: "Latency, p50",
-    value: p50 === null ? null : `${p50} ms`,
-  };
+  return latest === null ? null : ({ ms: latest, which: "latest" } as const);
 };
 
 /**
- * How long a machine that is online has been up since it booted, such as `Up 12d`, or null when
- * it is not online or its spoke does not say when it booted.
+ * How long a machine that is online has been up since it booted, in the page's short units such
+ * as `12d`, or null when it is not online or its spoke does not say when it booted.
  */
-export const upFor = ({ state, vitals }: Machine, now: number) => {
+export const upSpan = ({ state, vitals }: Machine, now: number) => {
   const booted = Date.parse(vitals?.bootedAt ?? "");
 
-  return isOnline(state) && Number.isFinite(booted)
-    ? `Up ${span(now - booted)}`
-    : null;
+  return isOnline(state) && Number.isFinite(booted) ? span(now - booted) : null;
+};
+
+/** How long a machine has been up, such as `Up 12d`, as `upSpan` tells it. */
+export const upFor = (machine: Machine, now: number) => {
+  const up = upSpan(machine, now);
+
+  return up === null ? null : `Up ${up}`;
 };
 
 /** How long ago an offline machine was last seen on the tailnet, such as `10h ago`, or null. */
@@ -638,7 +686,8 @@ const GIBIBYTE = 1024 ** 3;
 const TENTHS = 10;
 const WHOLE_GB = 10;
 
-const formatGb = (bytes: number) => {
+/** Bytes in gibibytes, as the page writes them: one decimal under 10, whole from there. */
+export const formatGb = (bytes: number) => {
   const gb = Math.max(0, bytes) / GIBIBYTE;
   const rounded = Math.round(gb * TENTHS) / TENTHS;
 
@@ -648,8 +697,8 @@ const formatGb = (bytes: number) => {
 const WARN_PERCENT = 80;
 const HIGH_PERCENT = 95;
 
-/** The readings among a machine's vitals. When it booted is not one. */
-export type VitalKey = Exclude<keyof Vitals, "bootedAt">;
+/** The readings among a machine's vitals. When it booted and how many cores it has are not. */
+export type VitalKey = Exclude<keyof Vitals, "bootedAt" | "cores">;
 
 /** The readings the page shows as a percent, each with a level. Network is a rate and has none. */
 export type MeterKey = Exclude<VitalKey, "network">;

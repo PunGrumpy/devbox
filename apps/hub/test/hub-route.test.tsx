@@ -10,6 +10,7 @@ const machine = (name: string) =>
   ({
     apps: [],
     chosen: null,
+    devbox: null,
     here: false,
     installed: null,
     kind: "vm",
@@ -20,6 +21,7 @@ const machine = (name: string) =>
     t3: null,
     tailscale: null,
     tunnel: null,
+    units: null,
     vitals: null,
     name,
   }) satisfies Machine;

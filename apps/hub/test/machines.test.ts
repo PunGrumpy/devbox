@@ -26,6 +26,7 @@ import type { Machine, Run, Snapshot, Vitals } from "@/lib/machines";
 
 const base: Machine = {
   apps: [],
+  devbox: null,
   here: false,
   rex: null,
   kind: "computer",
@@ -44,6 +45,7 @@ const base: Machine = {
   installed: null,
   runs: null,
   tunnel: null,
+  units: null,
   vitals: null,
 };
 
@@ -401,11 +403,14 @@ const GB = 1024 ** 3;
 const withApps = (fields: {
   apps?: readonly unknown[];
   chosen?: unknown;
+  devbox?: unknown;
   installed?: unknown;
   latencyMs?: unknown;
   rex?: unknown;
   runs?: unknown;
   settingUp?: unknown;
+  units?: unknown;
+  vitals?: unknown;
 }) =>
   snapshotSchema.parse({
     generatedAt: "2026-12-02T02:49:48Z",
@@ -508,6 +513,39 @@ describe("a machine's latency", () => {
 });
 
 describe("snapshotSchema", () => {
+  test("reads the units devbox keeps running, the daemon's version and the machine's cores", () => {
+    const parsed = withApps({
+      devbox: { commit: "ac202d2", version: "0.1.0" },
+      units: [
+        { active: "failed", restarts: 3, unit: "rex.service" },
+        { active: "active", unit: "t3code.service" },
+        "garbled",
+      ],
+      vitals: { ...READINGS, cores: 8 },
+    });
+
+    expect(parsed?.devbox).toEqual({ commit: "ac202d2", version: "0.1.0" });
+    expect(parsed?.units).toEqual([
+      { active: "failed", restarts: 3, unit: "rex.service" },
+      { active: "active", restarts: 0, unit: "t3code.service" },
+    ]);
+    expect(parsed?.vitals?.cores).toBe(8);
+  });
+
+  test("reads units, the daemon's version and cores as unsaid from a hub or daemon too old to send them", () => {
+    const parsed = withApps({ vitals: READINGS });
+
+    expect(parsed?.units).toBeNull();
+    expect(parsed?.devbox).toBeNull();
+    expect(parsed?.vitals?.cores).toBeUndefined();
+    expect(withApps({ devbox: { version: 1 } })?.devbox).toBeNull();
+    expect(withApps({ units: "many" })?.units).toBeNull();
+    expect(withApps({ units: [] })?.units).toEqual([]);
+    expect(
+      withApps({ vitals: { ...READINGS, cores: 0 } })?.vitals?.cores
+    ).toBeUndefined();
+  });
+
   test("reads a machine where T3 Code answers as online, in its state and its samples", () => {
     const parsed = snapshotSchema.parse({
       generatedAt: "2026-11-27T02:49:48Z",

@@ -25,6 +25,7 @@ const CLOUDFLARE: Cloudflare = { kind: "token", zone: "example.com" };
 
 const base: Machine = {
   apps: [],
+  devbox: null,
   here: false,
   rex: null,
   kind: "computer",
@@ -44,6 +45,7 @@ const base: Machine = {
   installed: null,
   runs: null,
   tunnel: null,
+  units: null,
   vitals: null,
 };
 

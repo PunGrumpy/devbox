@@ -18,6 +18,7 @@ const GIB = 1024 ** 3;
 const machine = (name: string, over: Partial<Machine> = {}) =>
   ({
     apps: [],
+    devbox: null,
     here: false,
     rex: null,
     kind: "computer",
@@ -36,6 +37,7 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
     installed: null,
     runs: null,
     tunnel: null,
+    units: null,
     vitals: null,
     ...over,
   }) satisfies Machine;

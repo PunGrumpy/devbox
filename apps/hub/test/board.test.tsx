@@ -18,6 +18,7 @@ const machine = (over: Partial<Machine> = {}) =>
   ({
     apps: [],
     chosen: { agents: [], apps: ["board"], tools: [] },
+    devbox: null,
     here: false,
     installed: null,
     kind: "vm",
@@ -29,6 +30,7 @@ const machine = (over: Partial<Machine> = {}) =>
     t3: null,
     tailscale: null,
     tunnel: null,
+    units: null,
     vitals: null,
     ...over,
   }) satisfies Machine;

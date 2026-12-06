@@ -11,6 +11,7 @@ import type { Machine } from "@/lib/machines";
 
 const sampleMachine: Machine = {
   apps: [],
+  devbox: null,
   here: false,
   rex: null,
   kind: "computer",
@@ -36,6 +37,7 @@ const sampleMachine: Machine = {
   installed: null,
   runs: null,
   tunnel: null,
+  units: null,
   vitals: null,
 };
 

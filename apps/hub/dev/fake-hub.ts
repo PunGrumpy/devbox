@@ -103,6 +103,14 @@ const t3 = (label: string, version: string, latencyMs: number | null) => ({
   version,
 });
 
+const DAEMON = { commit: "ac202d2", version: "0.1.0" };
+
+const unit = (name: string, active = "active", restarts = 0) => ({
+  active,
+  restarts,
+  unit: name,
+});
+
 const vitals = (
   load: number,
   memory: number,
@@ -127,9 +135,10 @@ const machines = new Map<string, Machine>([
         { id: "board", running: false, version: "0.2.0" },
       ],
       chosen: { agents: ["claude", "codex"], apps: ["rex"], tools: ["node"] },
+      devbox: DAEMON,
       here: true,
       installed: { agents: ["claude", "codex"], tools: ["node"] },
-      kind: "mac",
+      kind: "vm",
       latencyMs: 9,
       name: "edge-7",
       rex: {
@@ -158,9 +167,15 @@ const machines = new Map<string, Machine>([
       t3: t3("edge-7", "0.0.30", 42),
       tailscale: tailscale("tailscale-ip-1"),
       tunnel: null,
+      units: [
+        unit("t3code.service"),
+        unit("devbox-spoke.service"),
+        unit("rex.service"),
+      ],
       vitals: {
         ...vitals(0.3, 18, 210, 21.4),
         bootedAt: iso(started - 12 * 24 * 60 * MINUTE),
+        cores: 8,
       },
     },
   ],
@@ -169,6 +184,7 @@ const machines = new Map<string, Machine>([
     {
       apps: [],
       chosen: { agents: ["claude"], apps: [], tools: ["node", "go"] },
+      devbox: DAEMON,
       here: false,
       installed: { agents: ["claude"], tools: ["node"] },
       kind: "vm",
@@ -181,10 +197,15 @@ const machines = new Map<string, Machine>([
       t3: t3("build-2", "0.0.28", 118),
       tailscale: tailscale("tailscale-ip-2"),
       tunnel: null,
-      vitals: vitals(0.7, 27, 430, 63.2, {
-        received: 2_400_000,
-        sent: 180_000,
-      }),
+      units: [
+        unit("t3code.service", "activating", 14),
+        unit("devbox-spoke.service"),
+        unit("devbox-board.service", "failed", 3),
+      ],
+      vitals: {
+        ...vitals(0.7, 27, 430, 63.2, { received: 2_400_000, sent: 180_000 }),
+        cores: 16,
+      },
     },
   ],
   [
@@ -192,6 +213,7 @@ const machines = new Map<string, Machine>([
     {
       apps: [],
       chosen: null,
+      devbox: null,
       here: false,
       installed: null,
       kind: "computer",
@@ -203,6 +225,7 @@ const machines = new Map<string, Machine>([
       t3: null,
       tailscale: tailscale("tailscale-ip-3", false),
       tunnel: null,
+      units: null,
       vitals: null,
     },
   ],
@@ -211,6 +234,7 @@ const machines = new Map<string, Machine>([
     {
       apps: [],
       chosen: null,
+      devbox: null,
       here: false,
       installed: null,
       kind: "windows",
@@ -221,11 +245,38 @@ const machines = new Map<string, Machine>([
       spoke: "untrusted",
       state: "online",
       t3: null,
-      tailscale: tailscale("tailscale-ip-4"),
+      tailscale: { ...tailscale("tailscale-ip-4"), os: "windows" },
       tunnel: null,
+      units: null,
       vitals: {
         ...vitals(0.4, 9, 120),
         bootedAt: iso(started - 3 * 60 * MINUTE),
+      },
+    },
+  ],
+  [
+    "mini-5",
+    {
+      apps: [],
+      chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"] },
+      devbox: { commit: null, version: "0.1.0" },
+      here: false,
+      installed: { agents: ["claude"], tools: ["node"] },
+      kind: "mac",
+      latencyMs: 15,
+      name: "mini-5",
+      rex: null,
+      runs: [],
+      spoke: "trusted",
+      state: "online",
+      t3: t3("mini-5", "0.0.30", 61),
+      tailscale: { ...tailscale("tailscale-ip-5"), os: "macOS" },
+      tunnel: null,
+      units: [],
+      vitals: {
+        ...vitals(0.2, 11, 96, 8.5, { received: 14_000, sent: 3000 }),
+        bootedAt: iso(started - 2 * 24 * 60 * MINUTE),
+        cores: 10,
       },
     },
   ],

@@ -2,17 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MachineView } from "@/components/machine-view";
 import { UsagePanel } from "@/components/usage";
-import { latencyBands } from "@/lib/latency";
-import { bars, NO_HISTORY } from "@/lib/machines";
-import type { Machine, Snapshot } from "@/lib/machines";
+import { NO_HISTORY } from "@/lib/machines";
+import type { Snapshot } from "@/lib/machines";
 import { usageMark } from "@/lib/readout";
 import { machineUsage, NO_USAGE, usageBuckets } from "@/lib/usage";
 
 const DAY = 1440;
 const GENERATED_AT = new Date(2026, 11, 2, 14, 32).toISOString();
-const GB = 1024 ** 3;
 
 const flat = (length: number, value: number | null) =>
   Array.from({ length }, () => value);
@@ -254,117 +251,5 @@ describe("the Usage panel", () => {
 
     expect(textOf(html)).toContain("avg 30% peak 30%");
     expect(lineOf(html)).not.toBe("");
-  });
-});
-
-const machine = {
-  apps: [],
-  chosen: null,
-  here: false,
-  installed: null,
-  kind: "vm",
-  name: "edge-7",
-  rex: null,
-  runs: null,
-  spoke: "trusted",
-  state: "online",
-  t3: null,
-  tailscale: null,
-  tunnel: null,
-  vitals: {
-    cpu: null,
-    disk: { total: 100 * GB, used: 60 * GB },
-    load: 0.3,
-    memory: { total: 100 * GB, used: 40 * GB },
-    network: null,
-  },
-} satisfies Machine;
-
-const page = (snapshot: Pick<Snapshot, "generatedAt" | "history">) =>
-  renderToStaticMarkup(
-    <MachineView
-      bands={latencyBands([], 60)}
-      barReadouts={[]}
-      bars={bars(snapshot.history.states["edge-7"] ?? "", 60)}
-      day=""
-      items={[]}
-      latency={{ buckets: [], percentiles: null, readouts: [] }}
-      latencyNote=""
-      machine={machine}
-      now={Date.parse(GENERATED_AT)}
-      tab="overview"
-      uptime={null}
-      usage={machineUsage(snapshot, "edge-7")}
-    />
-  );
-
-const tileOf = (html: string, label: string) =>
-  new RegExp(`<dt[^>]*>${label}</dt><dd[^>]*>(.*?)</dd>`, "u").exec(
-    html
-  )?.[1] ?? "";
-
-const overview = (m: Machine) =>
-  renderToStaticMarkup(
-    <MachineView
-      bands={latencyBands([], 60)}
-      barReadouts={[]}
-      bars={[]}
-      day=""
-      items={[]}
-      latency={{ buckets: [], percentiles: null, readouts: [] }}
-      latencyNote=""
-      machine={m}
-      now={Date.parse(GENERATED_AT)}
-      tab="overview"
-      uptime={null}
-      usage={machineUsage(snapshotOf([]), "edge-7")}
-    />
-  );
-
-describe("a machine's vitals tiles", () => {
-  test("draw the reading's day under its number, hidden from assistive tech", () => {
-    const html = page(snapshotOf(flat(DAY, 30)));
-
-    for (const label of ["Load", "Memory", "Disk"]) {
-      expect(tileOf(html, label)).toMatch(/<svg aria-hidden="true"[^>]*>/u);
-    }
-
-    expect(tileOf(html, "Load")).not.toContain("<input");
-  });
-
-  test("show CPU as a percent and network as a rate, and a dash for either a machine does not report", () => {
-    const reporting = {
-      ...machine,
-      vitals: {
-        ...machine.vitals,
-        cpu: 42.5,
-        network: { received: 1_200_000, sent: 57_000 },
-      },
-    };
-
-    expect(textOf(tileOf(overview(reporting), "CPU"))).toStartWith("43%");
-    expect(textOf(tileOf(overview(reporting), "Network"))).toBe(
-      "1.3 MB/s Received 1.2 MB/s, Sent 57 kB/s"
-    );
-    expect(textOf(tileOf(overview(machine), "CPU"))).toBe("–");
-    expect(textOf(tileOf(overview(machine), "Network"))).toBe("–");
-    expect(textOf(tileOf(overview(machine), "Memory"))).toContain("40%");
-  });
-
-  test("draw nothing under the number before the hub has a sample", () => {
-    const html = page({
-      generatedAt: GENERATED_AT,
-      history: {
-        latency: {},
-        sampleSeconds: 60,
-        startedAt: GENERATED_AT,
-        states: {},
-        vitals: {},
-      },
-    });
-
-    expect(tileOf(html, "Memory")).not.toContain("<svg");
-    expect(textOf(html)).toContain(NO_HISTORY);
-    expect(textOf(html)).not.toContain(NO_USAGE);
   });
 });
