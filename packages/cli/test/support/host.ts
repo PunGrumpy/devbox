@@ -1407,6 +1407,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     },
     vitals: {
       load: 0.25,
+      cores: 4,
       cpu: 12.5,
       memory: { used: 2_000_000_000, total: 8_000_000_000 },
       disk: { used: 30_000_000_000, total: 100_000_000_000 },

@@ -94,6 +94,7 @@ const reported = (report: Report) =>
       runs: report.runs,
       settingUp: report.settingUp,
       units: report.units,
+      devbox: report.devbox,
     },
     rex: null,
   }) satisfies Seen;

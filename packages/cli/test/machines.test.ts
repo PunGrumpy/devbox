@@ -14,6 +14,7 @@ const UsedSchema = Schema.Struct({
 
 const VitalsSchema = Schema.Struct({
   load: Schema.Number,
+  cores: Schema.optional(Schema.Number),
   memory: UsedSchema,
   disk: UsedSchema,
 });
@@ -59,6 +60,7 @@ const MachineSchema = Schema.Struct({
   runs: Schema.NullOr(Schema.Unknown),
   settingUp: Schema.Boolean,
   units: Schema.NullOr(Schema.Unknown),
+  devbox: Schema.NullOr(Schema.Unknown),
 });
 
 const MachinesSnapshotSchema = Schema.Struct({
@@ -182,7 +184,7 @@ const machinesJson = async (
   return { ...r, json: readJson(MachinesSnapshotSchema, r.out) };
 };
 
-const SPOKE = JSON.stringify({
+const SPOKE_FIELDS = {
   kind: "computer",
   vitals: {
     load: 0.1,
@@ -190,7 +192,9 @@ const SPOKE = JSON.stringify({
     disk: { used: 1, total: 2 },
   },
   trusts: [],
-});
+};
+
+const SPOKE = JSON.stringify(SPOKE_FIELDS);
 
 describe("devbox machines --json", () => {
   test("merges probed nodes with links by environment id, by label, and on their own", async () => {
@@ -245,6 +249,7 @@ describe("devbox machines --json", () => {
         installed: null,
         settingUp: false,
         units: null,
+        devbox: null,
         runs: null,
       },
       {
@@ -281,6 +286,7 @@ describe("devbox machines --json", () => {
         installed: null,
         settingUp: false,
         units: null,
+        devbox: null,
         runs: null,
       },
       {
@@ -311,6 +317,7 @@ describe("devbox machines --json", () => {
         installed: null,
         settingUp: false,
         units: null,
+        devbox: null,
         runs: null,
       },
       {
@@ -347,6 +354,7 @@ describe("devbox machines --json", () => {
         installed: null,
         settingUp: false,
         units: null,
+        devbox: null,
         runs: null,
       },
     ]);
@@ -375,6 +383,39 @@ describe("devbox machines --json", () => {
     ).toEqual([
       { name: "edge-7", latencyMs: 12, t3: null },
       { name: "edge-8", latencyMs: 12, t3: 12 },
+    ]);
+  });
+
+  test("a spoke says how many cores its machine has and which devbox it runs, and an older spoke says neither", async () => {
+    const devboxCode = { version: "0.4.0", commit: null };
+
+    const newer = JSON.stringify({
+      ...SPOKE_FIELDS,
+      vitals: { ...SPOKE_FIELDS.vitals, cores: 4 },
+      devbox: devboxCode,
+    });
+
+    const m = computer({
+      tailscale: status(node("edge-7", "100.64.0.21"), [
+        node("edge-8", "100.64.0.22"),
+      ]),
+      pages: {
+        "http://100.64.0.21:3782/api/spoke": newer,
+        "http://100.64.0.22:3782/api/spoke": SPOKE,
+      },
+    });
+
+    const { json } = await machinesJson(m);
+
+    expect(
+      json.machines.map(({ name, vitals, devbox: code }) => ({
+        name,
+        cores: vitals?.cores ?? null,
+        devbox: code,
+      }))
+    ).toEqual([
+      { name: "edge-7", cores: 4, devbox: devboxCode },
+      { name: "edge-8", cores: null, devbox: null },
     ]);
   });
 
@@ -507,6 +548,7 @@ describe("devbox machines --json", () => {
         installed: null,
         settingUp: false,
         units: null,
+        devbox: null,
         runs: null,
       },
     ]);
