@@ -30,7 +30,7 @@ const base: Machine = {
   kind: "computer",
   name: "edge-7",
   spoke: "trusted",
-  state: "t3",
+  state: "online",
   t3: {
     environmentId: "id",
     label: "edge-7",
@@ -149,11 +149,11 @@ describe("tunnelHostname", () => {
 });
 
 describe("action eligibility", () => {
-  test("canPair is true only when spoke is trusted and state is t3", () => {
+  test("canPair is true only when spoke is trusted and T3 Code answers", () => {
     expect(canPair(base)).toBe(true);
     expect(canPair(machineWith({ spoke: "untrusted" }))).toBe(false);
     expect(canPair(machineWith({ spoke: null }))).toBe(false);
-    expect(canPair(machineWith({ state: "online" }))).toBe(false);
+    expect(canPair(machineWith({ t3: null }))).toBe(false);
     expect(canPair(machineWith({ state: "offline" }))).toBe(false);
   });
 

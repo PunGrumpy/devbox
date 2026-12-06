@@ -46,7 +46,7 @@ const machine = (over: Partial<Machine> = {}) =>
     rex: null,
     runs: [],
     spoke: "trusted",
-    state: "t3",
+    state: "online",
     t3: t3(),
     tailscale: tailscale(),
     tunnel: null,
@@ -233,8 +233,8 @@ const reachableLinks = (html: string) => {
 describe("a machine's header", () => {
   test("names the machine and says what state it is really in", () => {
     const cases = [
-      [machine(), "T3 Code ready"],
-      [machine({ state: "online", t3: null }), "No T3 Code ready"],
+      [machine(), "Online"],
+      [machine({ state: "online", t3: null }), "Online"],
       [
         machine({
           state: "offline",
@@ -474,7 +474,7 @@ const VITALS_SINCE = (bootedAt: string) => ({
 });
 
 describe("a machine's header", () => {
-  test("says how long the machine has been up beside its state, with T3 Code ready or without", () => {
+  test("says how long the machine has been up beside its state, whatever runs on it", () => {
     const ready = textOf(
       view(machine({ vitals: VITALS_SINCE("2026-11-20T10:00:00Z") }))
     );
@@ -490,8 +490,8 @@ describe("a machine's header", () => {
       )
     );
 
-    expect(ready).toContain("T3 Code readyUp 12d");
-    expect(without).toContain("Online, without T3 CodeUp 3h");
+    expect(ready).toContain("OnlineUp 12d");
+    expect(without).toContain("OnlineUp 3h");
   });
 
   test("says nothing of uptime for a machine whose spoke does not say when it booted, or that is offline", () => {
@@ -622,7 +622,7 @@ describe("a machine's Overview", () => {
       },
     });
 
-    const text = textOf(view(linked, "overview", null, "2".repeat(30)));
+    const text = textOf(view(linked, "overview", null, "1".repeat(30)));
 
     expect(text).toContain("T3 Code answers through its link");
     expect(text).toContain(

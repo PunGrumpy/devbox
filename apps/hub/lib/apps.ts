@@ -1,5 +1,6 @@
 import { machineAgents } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
+import { t3Answers } from "@/lib/machines";
 import type { App, Machine, Rex } from "@/lib/machines";
 import { APPS } from "@/lib/recipe";
 
@@ -149,7 +150,7 @@ const t3Of = (machine: Machine) =>
           detail: null,
           id: "t3",
           name: T3_NAME,
-          state: machine.state === "t3" ? "running" : "stopped",
+          state: t3Answers(machine) ? "running" : "stopped",
           version: machine.t3?.version ?? null,
         } satisfies AppView,
       ];

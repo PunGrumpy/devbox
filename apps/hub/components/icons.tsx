@@ -250,8 +250,7 @@ const KindGlyph = ({ kind }: { kind: MachineKind }) => {
 
 const TILE_CLASS = {
   offline: "border-rule text-muted border",
-  online: "bg-wash text-soft",
-  t3: "bg-wash text-ink",
+  online: "bg-wash text-ink",
 } satisfies Record<MachineState, string>;
 
 interface KindIconProps {

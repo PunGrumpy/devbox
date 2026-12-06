@@ -118,8 +118,8 @@ describe("the sidebar", () => {
 });
 
 const fleet = [
-  machine("edge-7", { state: "t3" }),
-  machine("edge-9", { state: "t3" }),
+  machine("edge-7", { state: "online" }),
+  machine("edge-9", { state: "online" }),
   machine("edge-12"),
   machine("edge-15", { state: "offline" }),
 ];
@@ -170,8 +170,7 @@ describe("the Machines page", () => {
   test("filters by state with links that count each, every machine first", () => {
     expect(filters(list(null))).toEqual([
       ["All 4", "#/machines", "true"],
-      ["T3 Code ready 2", "#/machines?state=t3", null],
-      ["No T3 Code ready 1", "#/machines?state=online", null],
+      ["Online 3", "#/machines?state=online", null],
       ["Offline 1", "#/machines?state=offline", null],
     ]);
   });
@@ -208,13 +207,11 @@ describe("the Machines page", () => {
       />
     );
 
-    expect(textOf(html)).toContain(
-      "No machine is online without T3 Code ready right now."
-    );
+    expect(textOf(html)).toContain("No machine is online right now.");
   });
 
   test("keeps its title whatever it filters", () => {
-    expect(elementsOf(list("t3"), "h1").map(({ text }) => text)).toEqual([
+    expect(elementsOf(list("online"), "h1").map(({ text }) => text)).toEqual([
       "Machines",
     ]);
   });
@@ -255,11 +252,11 @@ describe("the crumb in the top bar", () => {
     expect(links(html)).toEqual(["#/machines"]);
   });
 
-  test("names the list of machines online without T3 Code by the address it has always had", () => {
+  test("names the list of online machines by the address it has always had", () => {
     const route = parseRoute("#/machines?state=online");
 
     expect(route).toEqual({ kind: "machines", state: "online" });
-    expect(textOf(crumb(route))).toBe("Machines / No T3 Code ready");
+    expect(textOf(crumb(route))).toBe("Machines / Online");
   });
 
   test("names a machine after Machines, the same way", () => {

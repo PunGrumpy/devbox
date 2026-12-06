@@ -18,7 +18,7 @@ const kept = <Id extends string>(
 /**
  * The difference between what a machine chose and what is on it, each list in catalog order, or
  * null when either side is unknown: a spoke too old to say what is installed shows no drift. T3
- * Code is in neither list, since the machine's state already says whether it answers. An
+ * Code is in neither list, since its own app mark says whether it answers. An
  * app is missing when it is not installed, or when devbox keeps it running and it is not. Tools
  * the machine does not judge, since it was set up with `--no-setup` and installs none, are neither
  * missing nor extra. The next `devbox up` takes off what was dropped, so `extra` is what was

@@ -163,12 +163,16 @@ const machineSchema = z.object({
     .transform((runs) => runs?.filter((run) => run !== null) ?? null),
   settingUp: z.boolean().optional().catch(undefined),
   spoke: z.enum(["trusted", "untrusted"]).nullable().default(null),
-  state: z.enum(["t3", "online", "offline"]),
+  state: z
+    .enum(["t3", "online", "offline"])
+    .transform((state) => (state === "t3" ? "online" : state)),
   t3: t3Schema.nullable(),
   tailscale: tailnetSchema.nullable(),
   tunnel: tunnelSchema.nullable().default(null),
   vitals: vitalsSchema.nullable().default(null),
 });
+
+const onlineOnly = (line: string) => line.replaceAll("2", "1");
 
 const seriesSchema = z.array(z.number().nullable());
 
@@ -188,7 +192,7 @@ export const snapshotSchema = z.object({
     latency: z.record(z.string(), seriesSchema).default({}),
     sampleSeconds: z.number().positive(),
     startedAt: z.string(),
-    states: z.record(z.string(), z.string()),
+    states: z.record(z.string(), z.string().transform(onlineOnly)),
     vitals: z.record(z.string(), usageHistorySchema).default({}),
   }),
   key: z.string().nullable().default(null),
@@ -265,7 +269,6 @@ export const BAR_COUNT = 48;
 export const SAMPLE = {
   offline: "0",
   online: "1",
-  t3: "2",
   unknown: " ",
 } satisfies Record<BarState, string>;
 
@@ -274,11 +277,7 @@ const worstState = (samples: string) => {
     return "offline";
   }
 
-  if (samples.includes(SAMPLE.online)) {
-    return "online";
-  }
-
-  return samples.includes(SAMPLE.t3) ? "t3" : "unknown";
+  return samples.includes(SAMPLE.online) ? "online" : "unknown";
 };
 
 /**
@@ -296,13 +295,12 @@ export const bars = (
   );
 
 export const STATES = [
-  "t3",
   "online",
   "offline",
 ] as const satisfies readonly MachineState[];
 
 export const countStates = (machines: readonly Machine[]) => {
-  const counts = { offline: 0, online: 0, t3: 0 } satisfies Record<
+  const counts = { offline: 0, online: 0 } satisfies Record<
     MachineState,
     number
   >;
@@ -314,15 +312,10 @@ export const countStates = (machines: readonly Machine[]) => {
   return counts;
 };
 
-/**
- * What the page calls each state. The middle one is not called online, since a machine where T3
- * Code is ready is online too: see `isOnline`. It holds a machine whose T3 Code does not answer and
- * one set up without T3 Code, so its words are true of both.
- */
+/** What the page calls each state. Whether T3 Code answers is in the machine's app marks. */
 export const STATE_LABEL = {
   offline: "Offline",
-  online: "No T3 Code ready",
-  t3: "T3 Code ready",
+  online: "Online",
 } satisfies Record<MachineState, string>;
 
 /**
@@ -332,18 +325,20 @@ export const STATE_LABEL = {
 export const isWithoutT3 = ({ chosen, t3 }: Machine) =>
   chosen !== null && !chosen.apps.includes("t3") && t3 === null;
 
-/** What the page calls one machine's state: its state's label, or that it runs without T3 Code. */
-export const stateLabel = (machine: Machine) =>
-  machine.state === "online" && isWithoutT3(machine)
-    ? "Online, without T3 Code"
-    : STATE_LABEL[machine.state];
+/**
+ * Whether T3 Code answers on a machine: it answered the hub's last check, or its link reaches it.
+ * The hub's own `stateOf` reads the same two facts.
+ */
+export const t3Answers = ({ state, t3 }: Machine) =>
+  state === "online" &&
+  t3 !== null &&
+  (t3.latencyMs !== null || t3.link?.status === "reachable");
 
 /**
- * The page's one meaning of online: the hub reaches the machine, with T3 Code ready or without.
- * Only an offline machine, or a moment the hub has no sample of, is not online.
+ * The page's one meaning of online: the hub reaches the machine, whatever runs on it. Only an
+ * offline machine, or a moment the hub has no sample of, is not online.
  */
-export const isOnline = (state: BarState) =>
-  state === "t3" || state === "online";
+export const isOnline = (state: BarState) => state === "online";
 
 const wholeMs = (ms: number | null) => (ms === null ? null : Math.round(ms));
 
@@ -362,7 +357,8 @@ export const latencyOf = ({ latencyMs, state, t3 }: Machine) => {
 
 export const t3Sentence = (machine: Machine, now: number) => {
   const { state, t3, tailscale } = machine;
-  const answered = wholeMs(state === "t3" ? (t3?.latencyMs ?? null) : null);
+  const answers = t3Answers(machine);
+  const answered = wholeMs(answers ? (t3?.latencyMs ?? null) : null);
 
   if (answered !== null) {
     const named = ["T3 Code", t3?.version ?? null].filter(
@@ -372,7 +368,7 @@ export const t3Sentence = (machine: Machine, now: number) => {
     return `${named.join(" ")} answered in ${answered} ms`;
   }
 
-  if (state === "t3") {
+  if (answers) {
     return "T3 Code answers through its link";
   }
 
@@ -579,10 +575,7 @@ const silenceOf = (
     for (let at = start; at < end; at += 1) {
       const sample = line[at] ?? SAMPLE.unknown;
 
-      if (
-        (sample === SAMPLE.t3 || sample === SAMPLE.online) &&
-        (times[at + offset] ?? null) === null
-      ) {
+      if (sample === SAMPLE.online && (times[at + offset] ?? null) === null) {
         return "untimed" satisfies Silence;
       }
 

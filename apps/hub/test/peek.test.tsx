@@ -41,7 +41,7 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
     rex: null,
     runs: null,
     spoke: "trusted",
-    state: "t3",
+    state: "online",
     t3: null,
     tailscale: null,
     tunnel: null,
@@ -57,8 +57,8 @@ const LATENCY: Snapshot["history"]["latency"] = {
 };
 
 const STATES: Snapshot["history"]["states"] = {
-  "edge-7": "2".repeat(DAY),
-  "edge-9": "2".repeat(DAY),
+  "edge-7": "1".repeat(DAY),
+  "edge-9": "1".repeat(DAY),
 };
 
 const flat = (value: number) => Array.from({ length: DAY }, () => value);

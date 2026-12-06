@@ -32,7 +32,7 @@ const snapshotOf = (
       latency: {},
       sampleSeconds: 60,
       startedAt: GENERATED_AT,
-      states: { "edge-7": "2".repeat(load.length) },
+      states: { "edge-7": "1".repeat(load.length) },
       vitals: {
         "edge-7": {
           cpu: rest.cpu ?? [],
@@ -267,7 +267,7 @@ const machine = {
   rex: null,
   runs: null,
   spoke: "trusted",
-  state: "t3",
+  state: "online",
   t3: null,
   tailscale: null,
   tunnel: null,

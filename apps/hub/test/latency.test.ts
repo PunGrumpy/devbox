@@ -16,7 +16,7 @@ const sampleMachine: Machine = {
   kind: "computer",
   name: "edge-7",
   spoke: null,
-  state: "t3",
+  state: "online",
   t3: {
     environmentId: "id",
     label: "edge-7",
@@ -162,7 +162,7 @@ describe("snapshotSchema latency compatibility", () => {
       history: {
         sampleSeconds: 60,
         startedAt: "2026-11-26T00:00:00.000Z",
-        states: { "edge-7": "2" },
+        states: { "edge-7": "1" },
       },
       latest: { t3: "0.1.14" },
       machines: [sampleMachine],

@@ -16,7 +16,6 @@ import {
   span,
   lastSeen,
   latencyOf,
-  stateLabel,
   t3Sentence,
   upFor,
   uptime,
@@ -65,15 +64,15 @@ describe("span", () => {
 
 describe("bars", () => {
   test("the newest sample lands in the last bar", () => {
-    const result = bars("2", 60);
+    const result = bars("1", 60);
     expect(result).toHaveLength(BAR_COUNT);
-    expect(result.at(-1)).toBe("t3");
+    expect(result.at(-1)).toBe("online");
     expect(result.slice(0, -1).every((bar) => bar === "unknown")).toBe(true);
   });
 
   test("a bar shows the worst state in its half hour", () => {
-    const result = bars(`${"2".repeat(29)}0${"2".repeat(30)}`, 60);
-    expect(result.slice(-2)).toEqual(["offline", "t3"]);
+    const result = bars(`${"1".repeat(29)}0${"1".repeat(30)}`, 60);
+    expect(result.slice(-2)).toEqual(["offline", "online"]);
   });
 
   test("samples a machine was not known in are left out", () => {
@@ -82,9 +81,9 @@ describe("bars", () => {
   });
 
   test("a day in 24 bars gives each bar an hour", () => {
-    const result = bars(`${"2".repeat(59)}0${"2".repeat(60)}`, 60, 24);
+    const result = bars(`${"1".repeat(59)}0${"1".repeat(60)}`, 60, 24);
     expect(result).toHaveLength(24);
-    expect(result.slice(-3)).toEqual(["unknown", "offline", "t3"]);
+    expect(result.slice(-3)).toEqual(["unknown", "offline", "online"]);
   });
 });
 
@@ -101,10 +100,10 @@ const fleetOf = (states: Record<string, string>) =>
   }) satisfies Pick<Snapshot, "history" | "machines">;
 
 describe("fleetOnline", () => {
-  test("counts the machines online in every sample of each half hour, with T3 Code ready or without", () => {
+  test("counts the machines online in every sample of each half hour", () => {
     const counts = fleetOnline(
       fleetOf({
-        a: "2".repeat(60),
+        a: "1".repeat(60),
         b: `${"1".repeat(30)}0${"1".repeat(29)}`,
         c: `${" ".repeat(30)}${"0".repeat(30)}`,
       })
@@ -116,23 +115,22 @@ describe("fleetOnline", () => {
 
   test("agrees with each machine's own strip when one drops out for a minute", () => {
     const fleet = fleetOf({
-      blip: `${"2".repeat(40)}0${"2".repeat(19)}`,
-      ready: "2".repeat(60),
+      blip: `${"1".repeat(40)}0${"1".repeat(19)}`,
+      ready: "1".repeat(60),
     });
 
     const strips = Object.values(fleet.history.states).map((states) =>
       bars(states, fleet.history.sampleSeconds)
     );
 
-    expect(strips[0]?.slice(-2)).toEqual(["t3", "offline"]);
+    expect(strips[0]?.slice(-2)).toEqual(["online", "offline"]);
     expect(fleetOnline(fleet)).toEqual(
       Array.from({ length: BAR_COUNT }, (_, bar) => {
         const shown = strips.map((strip) => strip[bar]);
 
         return shown.every((state) => state === "unknown")
           ? null
-          : shown.filter((state) => state === "t3" || state === "online")
-              .length;
+          : shown.filter((state) => state === "online").length;
       })
     );
     expect(fleetOnline(fleet).slice(-2)).toEqual([2, 1]);
@@ -140,32 +138,32 @@ describe("fleetOnline", () => {
 
   test("the last half hour does not count a machine that dropped out in it, though it is online now", () => {
     const fleet = fleetOf({
-      blip: `${"2".repeat(40)}00${"2".repeat(18)}`,
-      ready: "2".repeat(60),
+      blip: `${"1".repeat(40)}00${"1".repeat(18)}`,
+      ready: "1".repeat(60),
     });
 
     const machines = [
-      machine({ name: "blip", state: "t3" }),
-      machine({ name: "ready", state: "t3" }),
+      machine({ name: "blip", state: "online" }),
+      machine({ name: "ready", state: "online" }),
     ];
 
-    expect(countStates(machines).t3).toBe(2);
+    expect(countStates(machines).online).toBe(2);
     expect(fleetOnline({ ...fleet, machines }).at(-1)).toBe(1);
   });
 
   test("a half hour no machine was known in has no count", () => {
-    const counts = fleetOnline(fleetOf({ a: "2".repeat(30) }));
+    const counts = fleetOnline(fleetOf({ a: "1".repeat(30) }));
     expect(counts.slice(-2)).toEqual([null, 1]);
   });
 
   test("leaves out history the hub keeps for a machine it no longer lists", () => {
-    const fleet = fleetOf({ a: "2".repeat(30) });
+    const fleet = fleetOf({ a: "1".repeat(30) });
 
     const counts = fleetOnline({
       ...fleet,
       history: {
         ...fleet.history,
-        states: { a: "2".repeat(30), gone: "2".repeat(30) },
+        states: { a: "1".repeat(30), gone: "1".repeat(30) },
       },
     });
 
@@ -178,7 +176,7 @@ describe("fleetUptime", () => {
     expect(
       fleetUptime(
         fleetOf({
-          a: "2".repeat(500),
+          a: "1".repeat(500),
           b: `${"1".repeat(487)}${"0".repeat(13)}`,
         })
       )
@@ -186,7 +184,7 @@ describe("fleetUptime", () => {
   });
 
   test("says nothing until thirty samples are known", () => {
-    expect(fleetUptime(fleetOf({ a: "2".repeat(29) }))).toBeNull();
+    expect(fleetUptime(fleetOf({ a: "1".repeat(29) }))).toBeNull();
   });
 });
 
@@ -195,7 +193,7 @@ describe("what the page says about a machine", () => {
 
   test("a machine that answered says its version and how long it took", () => {
     const answered = machine({
-      state: "t3",
+      state: "online",
       t3: {
         environmentId: "id",
         label: "edge-7",
@@ -244,30 +242,29 @@ describe("what the page says about a machine", () => {
       },
     });
 
-    expect(STATE_LABEL[linked.state]).toBe("No T3 Code ready");
+    expect(STATE_LABEL[linked.state]).toBe("Online");
     expect(t3Sentence(linked, now)).toBe("T3 Code is not answering");
     expect(t3Sentence({ ...linked, t3: null }, now)).toBe(
       "On the tailnet, with no T3 Code found"
     );
   });
 
-  test("a machine set up without T3 Code reads as online and set up so, not as broken", () => {
+  test("a machine reads as online whether it runs T3 Code or not, and says how it was set up", () => {
     const without = machine({
       chosen: { agents: ["claude"], apps: ["herdr"], tools: [] },
     });
 
-    expect(stateLabel(without)).toBe("Online, without T3 Code");
+    expect(STATE_LABEL[without.state]).toBe("Online");
     expect(t3Sentence(without, now)).toBe("Set up without T3 Code");
 
     const chose = machine({
       chosen: { agents: ["claude"], apps: ["t3", "herdr"], tools: [] },
     });
 
-    expect(stateLabel(chose)).toBe("No T3 Code ready");
+    expect(STATE_LABEL[chose.state]).toBe("Online");
     expect(t3Sentence(chose, now)).toBe(
       "On the tailnet, with no T3 Code found"
     );
-    expect(stateLabel({ ...without, state: "offline" })).toBe("Offline");
   });
 
   test("an offline machine says when it was last seen", () => {
@@ -333,31 +330,31 @@ describe("countStates", () => {
   test("counts each machine once, under its own state", () => {
     expect(
       countStates([
-        machine({ name: "a", state: "t3" }),
-        machine({ name: "b", state: "t3" }),
+        machine({ name: "a", state: "online" }),
+        machine({ name: "b", state: "online" }),
         machine({ name: "c", state: "online" }),
         machine({ name: "d", state: "offline" }),
       ])
-    ).toEqual({ offline: 1, online: 1, t3: 2 });
+    ).toEqual({ offline: 1, online: 3 });
   });
 });
 
 describe("uptime", () => {
   test("says nothing until thirty samples are known", () => {
-    expect(uptime("2".repeat(29))).toBeNull();
-    expect(uptime(`${" ".repeat(100)}${"2".repeat(29)}`)).toBeNull();
+    expect(uptime("1".repeat(29))).toBeNull();
+    expect(uptime(`${" ".repeat(100)}${"1".repeat(29)}`)).toBeNull();
   });
 
   test("counts online and T3 Code samples as up, and skips unknown ones", () => {
-    expect(uptime("2".repeat(40))).toBe(100);
+    expect(uptime("1".repeat(40))).toBe(100);
     expect(uptime(`${"1".repeat(20)}${" ".repeat(50)}${"0".repeat(20)}`)).toBe(
       50
     );
-    expect(uptime(`${"0".repeat(10)}${"2".repeat(20)}`)).toBe(67);
+    expect(uptime(`${"0".repeat(10)}${"1".repeat(20)}`)).toBe(67);
   });
 
   test("a machine that dropped for one minute in a day is not called 100% up", () => {
-    const day = `${"2".repeat(1439)}0`;
+    const day = `${"1".repeat(1439)}0`;
 
     expect(uptime(day)).toBe(99);
     expect(fleetUptime(fleetOf({ a: day }))).toBeCloseTo(99.9);
@@ -366,7 +363,7 @@ describe("uptime", () => {
 
 const running = (version: string | null) =>
   machine({
-    state: "t3",
+    state: "online",
     t3: {
       environmentId: "id",
       label: "edge-7",
@@ -393,7 +390,7 @@ describe("daySentences", () => {
   });
 
   test("puts the day before the update", () => {
-    expect(daySentences(running("0.1.13"), "2".repeat(60), "0.1.14")).toBe(
+    expect(daySentences(running("0.1.13"), "1".repeat(60), "0.1.14")).toBe(
       "Online 100% of the last 24 hours. T3 Code 0.1.14 is out."
     );
   });
@@ -454,13 +451,13 @@ const booted = (bootedAt: string | null) => ({ ...READINGS, bootedAt });
 describe("how long a machine has been up", () => {
   const now = Date.parse("2026-12-06T12:00:00Z");
 
-  test("is the time since it booted, in the page's short units, with T3 Code ready or without", () => {
+  test("is the time since it booted, in the page's short units, whether T3 Code answers or not", () => {
     expect(
       upFor(machine({ vitals: booted("2026-11-24T12:00:00Z") }), now)
     ).toBe("Up 12d");
     expect(
       upFor(
-        machine({ state: "t3", vitals: booted("2026-12-06T09:00:00Z") }),
+        machine({ state: "online", vitals: booted("2026-12-06T09:00:00Z") }),
         now
       )
     ).toBe("Up 3h");
@@ -480,20 +477,20 @@ describe("how long a machine has been up", () => {
 });
 
 describe("a machine's latency", () => {
-  test("is its own while it is online, with T3 Code ready or without", () => {
+  test("is its own while it is online, whether T3 Code answers or not", () => {
     expect(latencyOf(machine({ latencyMs: 12.4, state: "online" }))).toBe(12);
     expect(
-      latencyOf(machine({ latencyMs: 9, state: "t3", t3: T3_ANSWERED }))
+      latencyOf(machine({ latencyMs: 9, state: "online", t3: T3_ANSWERED }))
     ).toBe(9);
   });
 
   test("is T3 Code's answer time from a hub too old to time the machine", () => {
-    expect(latencyOf(machine({ state: "t3", t3: T3_ANSWERED }))).toBe(40);
+    expect(latencyOf(machine({ state: "online", t3: T3_ANSWERED }))).toBe(40);
   });
 
   test("is none while its hub has not timed it, however fast T3 Code answered", () => {
     expect(
-      latencyOf(machine({ latencyMs: null, state: "t3", t3: T3_ANSWERED }))
+      latencyOf(machine({ latencyMs: null, state: "online", t3: T3_ANSWERED }))
     ).toBeNull();
   });
 
@@ -511,13 +508,13 @@ describe("a machine's latency", () => {
 });
 
 describe("snapshotSchema", () => {
-  test("parses a snapshot from an older hub without vitals, spoke, key, tunnel or cloudflare", () => {
+  test("reads a machine where T3 Code answers as online, in its state and its samples", () => {
     const parsed = snapshotSchema.parse({
       generatedAt: "2026-11-27T02:49:48Z",
       history: {
         sampleSeconds: 60,
         startedAt: "2026-11-26T02:50:00Z",
-        states: { "edge-7": "2" },
+        states: { "edge-7": "0212 " },
       },
       latest: { t3: "0.1.14" },
       machines: [
@@ -526,6 +523,42 @@ describe("snapshotSchema", () => {
           kind: "computer",
           name: "edge-7",
           state: "t3",
+          t3: {
+            environmentId: "env-1",
+            label: "edge-7",
+            latencyMs: 12,
+            link: null,
+            url: null,
+            version: "0.1.14",
+          },
+          tailscale: null,
+        },
+      ],
+      tailscale: true,
+    });
+
+    const [edge] = parsed.machines;
+
+    expect(edge?.state).toBe("online");
+    expect(edge === undefined ? null : STATE_LABEL[edge.state]).toBe("Online");
+    expect(parsed.history.states["edge-7"]).toBe("0111 ");
+  });
+
+  test("parses a snapshot from an older hub without vitals, spoke, key, tunnel or cloudflare", () => {
+    const parsed = snapshotSchema.parse({
+      generatedAt: "2026-11-27T02:49:48Z",
+      history: {
+        sampleSeconds: 60,
+        startedAt: "2026-11-26T02:50:00Z",
+        states: { "edge-7": "1" },
+      },
+      latest: { t3: "0.1.14" },
+      machines: [
+        {
+          here: false,
+          kind: "computer",
+          name: "edge-7",
+          state: "online",
           t3: null,
           tailscale: null,
         },
@@ -552,7 +585,7 @@ describe("snapshotSchema", () => {
       history: {
         sampleSeconds: 60,
         startedAt: "2026-11-26T02:50:00Z",
-        states: { "edge-7": "2" },
+        states: { "edge-7": "1" },
       },
       key: "hub-public-key-sample",
       latest: { t3: "0.1.14" },
@@ -563,7 +596,7 @@ describe("snapshotSchema", () => {
           kind: "vm",
           name: "edge-7",
           spoke: "trusted",
-          state: "t3",
+          state: "online",
           t3: null,
           tailscale: null,
           tunnel: { url: "https://t3-edge-7.example.com" },
@@ -605,7 +638,7 @@ describe("snapshotSchema", () => {
           here: false,
           kind: "vm",
           name: "edge-7",
-          state: "t3",
+          state: "online",
           t3: null,
           tailscale: null,
           vitals: {
@@ -646,7 +679,7 @@ describe("snapshotSchema", () => {
           here: false,
           kind: "vm",
           name: "edge-7",
-          state: "t3",
+          state: "online",
           t3: null,
           tailscale: null,
           vitals: {

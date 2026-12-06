@@ -5,10 +5,10 @@ import { Port } from "./config.ts";
 import { Host } from "./host.ts";
 import { Http } from "./http.ts";
 import { Output } from "./output.ts";
-import type { Column, Tone } from "./output.ts";
+import type { Column } from "./output.ts";
 import { rexAt } from "./rex-client.ts";
 import { BARE_METAL, merge, T3Link } from "./snapshot.ts";
-import type { Machine, MachineState, Seen, Snapshot } from "./snapshot.ts";
+import type { Machine, Seen, Snapshot } from "./snapshot.ts";
 import { LINUX_T3_SERVER } from "./t3-process.ts";
 import { SPOKE_PORT, SpokeAnswer } from "./vitals.ts";
 
@@ -374,12 +374,6 @@ export const snapshotFlags = {
   ),
 };
 
-const TONE: Record<MachineState, Tone> = {
-  t3: "green",
-  online: "cyan",
-  offline: "gray",
-};
-
 const NONE = { text: "-", tone: "dim" } as const;
 
 const COLUMNS: readonly Column<Machine>[] = [
@@ -388,7 +382,13 @@ const COLUMNS: readonly Column<Machine>[] = [
     cell: (m) => (m.here ? [m.name, { text: " (here)", tone: "dim" }] : m.name),
   },
   { header: "kind", cell: (m) => m.kind },
-  { header: "state", cell: (m) => ({ text: m.state, tone: TONE[m.state] }) },
+  {
+    header: "state",
+    cell: (m) =>
+      m.state === "offline"
+        ? { text: "offline", tone: "gray" }
+        : { text: "online", tone: "green" },
+  },
   {
     header: "where",
     cell: (m) => {

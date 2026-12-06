@@ -18,7 +18,7 @@ const base: Machine = {
   kind: "computer",
   name: "edge-7",
   spoke: "trusted",
-  state: "t3",
+  state: "online",
   t3: null,
   tailscale: null,
   chosen: null,

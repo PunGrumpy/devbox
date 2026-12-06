@@ -224,13 +224,13 @@ describe("the machine table", () => {
   test("says a machine is setting itself up while it is, or while a run goes", () => {
     const text = table([
       machine("edge-9", { runs: [running] }),
-      machine("edge-10", { settingUp: true, state: "t3" }),
+      machine("edge-10", { settingUp: true, state: "online" }),
       machine("edge-11", { chosen: null }),
       machine("edge-12", { runs: [running], state: "offline" }),
     ]);
 
     expect(text.match(/Setting up…/gu)).toHaveLength(2);
-    expect(text).toContain("edge-11No T3 Code ready");
+    expect(text).toContain("edge-11Online");
     expect(text).toContain("edge-12Offline");
   });
 

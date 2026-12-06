@@ -45,7 +45,7 @@ const day = {
     latency: {},
     sampleSeconds: 60,
     startedAt: new Date(NOW).toISOString(),
-    states: { "edge-7": "2".repeat(60) },
+    states: { "edge-7": "1".repeat(60) },
     vitals: {
       "edge-7": {
         cpu: [],

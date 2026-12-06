@@ -17,7 +17,7 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
     rex: null,
     runs: null,
     spoke: "trusted",
-    state: "t3",
+    state: "online",
     t3: null,
     tailscale: null,
     tunnel: null,

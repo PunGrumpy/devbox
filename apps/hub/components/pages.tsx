@@ -135,14 +135,12 @@ export const Uptime = ({ uptime }: { uptime: number | null }) =>
 
 const COUNTED = {
   offline: "offline",
-  online: "without T3 Code ready",
-  t3: "T3 Code ready",
+  online: "online",
 } satisfies Record<MachineState, string>;
 
 const NONE_IN = {
   offline: "No machine is offline right now.",
-  online: "No machine is online without T3 Code ready right now.",
-  t3: "No machine has T3 Code ready right now.",
+  online: "No machine is online right now.",
 } satisfies Record<MachineState, string>;
 
 const STRONG = "text-ink font-normal tabular-nums";
