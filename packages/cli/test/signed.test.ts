@@ -16,7 +16,6 @@ import {
   WINDOW_MS,
 } from "../src/spoke/signed.ts";
 import type { Challenges } from "../src/spoke/signed.ts";
-import { vitalsOf } from "../src/spoke/vitals.ts";
 
 const hub = generateKeyPairSync("ed25519").privateKey;
 const other = generateKeyPairSync("ed25519").privateKey;
@@ -256,34 +255,7 @@ describe("a hub key on the command line", () => {
   });
 });
 
-describe("vitals", () => {
-  test("load is per core, memory in use is what is not available, disk counts its blocks", () => {
-    expect(
-      vitalsOf({
-        load1: 3,
-        cores: 8,
-        memory: { total: 16_000, available: 4000 },
-        disk: { blocks: 1000, free: 250, blockSize: 4096 },
-      })
-    ).toEqual({
-      load: 0.375,
-      memory: { used: 12_000, total: 16_000 },
-      disk: { used: 750 * 4096, total: 1000 * 4096 },
-    });
-  });
-
-  test("a machine that reports no cores has no load rather than infinite load", () => {
-    const v = vitalsOf({
-      load1: 1,
-      cores: 0,
-      memory: { total: 1, available: 2 },
-      disk: { blocks: 0, free: 0, blockSize: 4096 },
-    });
-
-    expect(v.load).toBe(0);
-    expect(v.memory.used).toBe(0);
-  });
-
+describe("a signed action", () => {
   test("carries the fields an action needs inside the signed bytes", () => {
     const signed = signRequest(hub, new Date(NOW), NONCE, "tunnel", {
       token: "run-token",

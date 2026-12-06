@@ -33,10 +33,17 @@ const usageSchema = z.object({
   used: z.number(),
 });
 
+const rateSchema = z.object({
+  received: z.number(),
+  sent: z.number(),
+});
+
 const vitalsSchema = z.object({
+  cpu: z.number().nullable().default(null),
   disk: usageSchema,
   load: z.number(),
   memory: usageSchema,
+  network: rateSchema.nullable().default(null),
 });
 
 const tunnelSchema = z.object({
@@ -164,9 +171,11 @@ const machineSchema = z.object({
 const seriesSchema = z.array(z.number().nullable());
 
 const usageHistorySchema = z.object({
+  cpu: seriesSchema.default([]),
   disk: seriesSchema,
   load: seriesSchema,
   memory: seriesSchema,
+  network: seriesSchema.default([]),
 });
 
 export const snapshotSchema = z.object({
@@ -192,6 +201,8 @@ export type Cloudflare = z.infer<typeof cloudflareSchema>;
 export type Tunnel = z.infer<typeof tunnelSchema>;
 
 export type Vitals = z.infer<typeof vitalsSchema>;
+
+export type Rate = z.infer<typeof rateSchema>;
 
 export type Machine = z.infer<typeof machineSchema>;
 
@@ -603,6 +614,9 @@ const HIGH_PERCENT = 95;
 
 export type VitalKey = keyof Vitals;
 
+/** The readings the page shows as a percent, each with a level. Network is a rate and has none. */
+export type MeterKey = Exclude<VitalKey, "network">;
+
 /** How worrying a reading is, beside the plain `ok`. */
 export type Level = "ok" | "warning" | "high";
 
@@ -611,7 +625,7 @@ export type Level = "ok" | "warning" | "high";
  * above is high. Load is the one-minute load average for each core, so 100% is all the machine's
  * cores and load is high only past that.
  */
-export const levelOf = (key: VitalKey, percent: number) => {
+export const levelOf = (key: MeterKey, percent: number) => {
   let level: Level = "ok";
 
   if (percent >= WARN_PERCENT) {
@@ -626,7 +640,7 @@ export const levelOf = (key: VitalKey, percent: number) => {
 };
 
 /** The rule `levelOf` keeps for a reading, in words. */
-export const levelRule = (key: VitalKey) =>
+export const levelRule = (key: MeterKey) =>
   key === "load"
     ? `Warning from ${WARN_PERCENT}%, high past ${PERCENT}%`
     : `Warning from ${WARN_PERCENT}%, high from ${HIGH_PERCENT}%`;
@@ -641,12 +655,55 @@ export const LEVEL_WORD = {
 type Usage = Vitals["disk"];
 
 const LABELS = {
+  cpu: "CPU",
   disk: "Disk",
   load: "Load",
   memory: "Memory",
+  network: "Network",
 } satisfies Record<VitalKey, string>;
 
-const meter = (key: VitalKey, share: number, size?: string) => {
+const RATE_UNITS = ["B/s", "kB/s", "MB/s", "GB/s"] as const;
+const THOUSAND = 1000;
+const WHOLE_RATE = 10;
+
+/**
+ * Bytes a second in the largest unit that keeps the number at 1 or more, in thousands as network
+ * speeds are counted, with one decimal under 10: `0 B/s`, `57 kB/s`, `1.2 MB/s`.
+ */
+export const formatRate = (bytesPerSecond: number) => {
+  let value = Math.max(0, bytesPerSecond);
+  let unit = 0;
+
+  while (Math.round(value) >= THOUSAND && unit < RATE_UNITS.length - 1) {
+    value /= THOUSAND;
+    unit += 1;
+  }
+
+  const rounded = Math.round(value * TENTHS) / TENTHS;
+
+  return `${unit > 0 && rounded < WHOLE_RATE ? rounded.toFixed(1) : String(Math.round(value))} ${RATE_UNITS[unit]}`;
+};
+
+/** A machine's network as one rate, received and sent together, with each way apart. */
+export const networkOf = ({ network }: Vitals) =>
+  network === null
+    ? null
+    : {
+        label: LABELS.network,
+        received: formatRate(network.received),
+        sent: formatRate(network.sent),
+        total: network.received + network.sent,
+        value: formatRate(network.received + network.sent),
+      };
+
+/**
+ * One sample of a usage series as the page says it: a whole percent, or for network a rate, which
+ * the history keeps in whole kilobytes a second.
+ */
+export const usageText = (key: VitalKey, value: number) =>
+  key === "network" ? formatRate(value * THOUSAND) : `${Math.round(value)}%`;
+
+const meter = (key: MeterKey, share: number, size?: string) => {
   const percent = Math.max(0, Math.round(share * PERCENT));
 
   return {
@@ -664,9 +721,10 @@ const shareOf = ({ total, used }: Usage) => (total > 0 ? used / total : 0);
 const sizeOf = ({ total, used }: Usage) =>
   `${formatGb(used)} of ${formatGb(total)} GB`;
 
-export const vitalsMeters = (vitals: Vitals) =>
-  [
-    meter("load", vitals.load),
-    meter("memory", shareOf(vitals.memory), sizeOf(vitals.memory)),
-    meter("disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
-  ] as const;
+/** The readings a machine reports as a percent. A spoke too old to report CPU leaves it out. */
+export const vitalsMeters = (vitals: Vitals) => [
+  meter("load", vitals.load),
+  ...(vitals.cpu === null ? [] : [meter("cpu", vitals.cpu / PERCENT)]),
+  meter("memory", shareOf(vitals.memory), sizeOf(vitals.memory)),
+  meter("disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
+];

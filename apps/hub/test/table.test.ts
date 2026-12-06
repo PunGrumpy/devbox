@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { attention, worstOf } from "@/lib/attention";
-import type { Machine, Snapshot } from "@/lib/machines";
+import type { Machine, Snapshot, Vitals } from "@/lib/machines";
 import {
   DEFAULT_SORT,
   linesOf,
@@ -40,8 +40,16 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
     ...over,
   }) satisfies Machine;
 
-const vitals = (load: number, memoryUsed: number, diskUsed: number) => ({
+const vitals = (
+  load: number,
+  memoryUsed: number,
+  diskUsed: number,
+  cpu: number | null = null,
+  network: Vitals["network"] = null
+) => ({
+  cpu,
   load,
+  network,
   disk: { total: 100 * GIB, used: diskUsed * GIB },
   memory: { total: 16 * GIB, used: memoryUsed * GIB },
 });
@@ -73,12 +81,12 @@ const fleet = [
   machine("edge-10", {
     state: "t3",
     t3: t3("0.1.14"),
-    vitals: vitals(0.2, 12, 40),
+    vitals: vitals(0.2, 12, 40, 70, { received: 40_000, sent: 10_000 }),
   }),
   machine("edge-9", {
     state: "t3",
     t3: t3("0.1.9"),
-    vitals: vitals(0.9, 4, 95),
+    vitals: vitals(0.9, 4, 95, 20, { received: 20_000, sent: 2_000_000 }),
   }),
   machine("studio", {
     kind: "mac",
@@ -89,7 +97,7 @@ const fleet = [
       online: true,
       os: "macOS",
     },
-    vitals: vitals(0.5, 8, 10),
+    vitals: vitals(0.5, 8, 10, 35),
   }),
   machine("attic", { kind: "wsl", state: "offline" }),
 ];
@@ -190,6 +198,22 @@ describe("sortRows", () => {
       "studio",
       "attic",
     ]);
+  });
+
+  test("sorts CPU by its percent and network by both ways together, with a machine that reports neither last", () => {
+    expect(by("cpu", "descending")).toEqual([
+      "edge-10",
+      "studio",
+      "edge-9",
+      "attic",
+    ]);
+    expect(by("network", "descending")).toEqual([
+      "edge-9",
+      "edge-10",
+      "attic",
+      "studio",
+    ]);
+    expect(by("network")).toEqual(["edge-10", "edge-9", "attic", "studio"]);
   });
 
   test("reads T3 Code versions by their numbers", () => {

@@ -41,6 +41,7 @@ import type { latencyBands } from "@/lib/latency";
 import {
   latencyTile,
   linkSentence,
+  networkOf,
   NO_HISTORY,
   osLabel,
   sampled,
@@ -48,7 +49,7 @@ import {
   vitalsMeters,
 } from "@/lib/machines";
 import type { Machine, Vitals } from "@/lib/machines";
-import { vitalReadout } from "@/lib/readout";
+import { networkReadout, vitalReadout } from "@/lib/readout";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
@@ -75,31 +76,40 @@ const trendOf = ({ buckets, summary }: MachineUsage[keyof MachineUsage]) =>
     />
   );
 
-const vitalTiles = (vitals: Vitals | null, usage: MachineUsage) => {
-  if (vitals === null) {
-    return USAGES.map(
-      ({ key, label }) =>
-        ({
-          label,
-          trend: trendOf(usage[key]),
-          value: UNKNOWN,
-        }) satisfies TileProps
-    );
-  }
+const vitalTiles = (vitals: Vitals | null, usage: MachineUsage) =>
+  USAGES.map(({ key, label }) => {
+    const trend = trendOf(usage[key]);
+    const meters = vitals === null ? [] : vitalsMeters(vitals);
+    const meter = meters.find((each) => each.key === key);
 
-  return vitalsMeters(vitals).map((meter) => {
-    const { key, label, level, percent, value } = meter;
+    const network =
+      vitals === null || key !== "network" ? null : networkOf(vitals);
 
-    return {
-      label,
-      level,
-      of: value === percent ? undefined : value,
-      readout: key === "load" ? vitalReadout(meter, vitals) : undefined,
-      trend: trendOf(usage[key]),
-      value: percent,
-    } satisfies TileProps;
+    if (meter !== undefined && vitals !== null) {
+      const { level, percent, value } = meter;
+      const of = value === percent ? undefined : value;
+
+      return {
+        label,
+        level,
+        of,
+        trend,
+        readout: of === undefined ? vitalReadout(meter, vitals) : undefined,
+        value: percent,
+      } satisfies TileProps;
+    }
+
+    if (network !== null) {
+      return {
+        label,
+        trend,
+        readout: networkReadout(network),
+        value: network.value,
+      } satisfies TileProps;
+    }
+
+    return { label, trend, value: UNKNOWN } satisfies TileProps;
   });
-};
 
 type Controls = ReturnType<typeof useMachineControls>;
 
@@ -575,7 +585,7 @@ interface MachineViewProps extends MachineDetailProps {
   latencyNote: string;
   tab: MachineTab;
   uptime: number | null;
-  /** The machine's load, memory and disk over the last day. */
+  /** The machine's load, CPU, memory, disk and network over the last day. */
   usage: MachineUsage;
 }
 

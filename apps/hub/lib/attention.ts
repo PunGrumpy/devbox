@@ -182,7 +182,7 @@ const vitals = (machine: Machine) => {
 
   return vitalsMeters(machine.vitals).flatMap<Item>(
     ({ key, level, percent, value }) => {
-      if (level === "ok") {
+      if (level === "ok" || key === "cpu") {
         return [];
       }
 

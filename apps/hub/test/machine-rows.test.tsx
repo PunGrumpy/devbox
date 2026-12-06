@@ -74,9 +74,11 @@ const t3 = (version: string) => ({
 });
 
 const vitals = (load: number, diskGb: number) => ({
+  load,
+  cpu: null,
   disk: { total: 200 * GB, used: diskGb * GB },
   memory: { total: 16 * GB, used: 4 * GB },
-  load,
+  network: null,
 });
 
 const marksOf = (machines: readonly Machine[]) =>

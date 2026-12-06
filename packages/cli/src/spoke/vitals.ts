@@ -1,12 +1,45 @@
 import { Effect, Schema } from "effect";
 
+/** Bytes a second, each way. */
+export interface Rate {
+  readonly received: number;
+  readonly sent: number;
+}
+
 export interface Vitals {
   /** The one minute load average divided by the number of cores. */
   readonly load: number;
+  /**
+   * The percent of CPU time, across all cores, that was not idle since the spoke's previous
+   * reading. Null on its first reading, and where the machine does not say.
+   */
+  readonly cpu: number | null;
   /** NonNegative. */
   readonly memory: { readonly used: number; readonly total: number };
   /** NonNegative, for the filesystem that holds the home directory. */
   readonly disk: { readonly used: number; readonly total: number };
+  /**
+   * Over the machine's own network interfaces since the spoke's previous reading. Null on its
+   * first reading, after a counter went back, and where the machine does not say.
+   */
+  readonly network: Rate | null;
+}
+
+/** CPU time since boot, in whatever ticks the system counts. */
+export interface CpuTime {
+  readonly busy: number;
+  readonly total: number;
+}
+
+/** Bytes since boot, by interface. */
+export type NetworkBytes = Readonly<Record<string, Rate>>;
+
+/** What only means something against an earlier reading of the same. */
+export interface Counters {
+  /** Milliseconds on a clock that never goes back. */
+  readonly at: number;
+  readonly cpu: CpuTime | null;
+  readonly network: NetworkBytes | null;
 }
 
 /** What the system reports, before it means anything. */
@@ -19,12 +52,75 @@ export interface Readings {
     readonly free: number;
     readonly blockSize: number;
   };
+  readonly counters: Counters;
 }
 
-/** Memory in use is what the kernel says a new program could not have without swapping. */
-export const vitalsOf = (r: Readings) =>
-  ({
+const PERCENT = 100;
+const TENTHS = 10;
+const MS = 1000;
+const IDLE = 3;
+const IOWAIT = 4;
+
+const cpuSince = (now: CpuTime | null, before: CpuTime | null) => {
+  if (now === null || before === null) {
+    return null;
+  }
+
+  const busy = now.busy - before.busy;
+  const total = now.total - before.total;
+
+  return busy < 0 || total <= 0 || busy > total
+    ? null
+    : Math.round((busy / total) * PERCENT * TENTHS) / TENTHS;
+};
+
+const networkSince = (
+  now: NetworkBytes | null,
+  before: NetworkBytes | null,
+  seconds: number
+) => {
+  if (now === null || before === null) {
+    return null;
+  }
+
+  let received = 0;
+  let sent = 0;
+
+  for (const [name, bytes] of Object.entries(now)) {
+    const earlier = before[name];
+
+    if (earlier === undefined) {
+      continue;
+    }
+
+    if (bytes.received < earlier.received || bytes.sent < earlier.sent) {
+      return null;
+    }
+
+    received += bytes.received - earlier.received;
+    sent += bytes.sent - earlier.sent;
+  }
+
+  return {
+    received: Math.round(received / seconds),
+    sent: Math.round(sent / seconds),
+  } satisfies Rate;
+};
+
+/**
+ * Memory in use is what the kernel says a new program could not have without swapping. CPU and
+ * network are what changed since `previous`, the counters of the reading before, and none without
+ * one, when no time has passed, or when a counter went back. Network counts the interfaces in
+ * both readings, so one that comes or goes adds nothing.
+ */
+export const vitalsOf = (r: Readings, previous: Counters | null = null) => {
+  const seconds = previous === null ? 0 : (r.counters.at - previous.at) / MS;
+
+  const since = seconds > 0 ? previous : null;
+
+  return {
     load: r.cores > 0 ? Math.round((r.load1 / r.cores) * 1000) / 1000 : 0,
+    cpu: cpuSince(r.counters.cpu, since?.cpu ?? null),
     memory: {
       used: Math.max(0, r.memory.total - r.memory.available),
       total: r.memory.total,
@@ -33,7 +129,87 @@ export const vitalsOf = (r: Readings) =>
       used: Math.max(0, (r.disk.blocks - r.disk.free) * r.disk.blockSize),
       total: r.disk.blocks * r.disk.blockSize,
     },
-  }) satisfies Vitals;
+    network: networkSince(r.counters.network, since?.network ?? null, seconds),
+  } satisfies Vitals;
+};
+
+/**
+ * CPU time from the first line of Linux's `/proc/stat`: user, nice, system, idle, iowait, irq,
+ * softirq and steal. Idle is idle and waiting on disk. Guest time is inside user and nice already,
+ * so it is not counted again. None when the line is not there.
+ */
+export const cpuOfStat = (text: string) => {
+  const line = text.split("\n").find((each) => each.startsWith("cpu "));
+  const ticks = (line ?? "").trim().split(/\s+/u).slice(1, 9).map(Number);
+
+  if (ticks.length < 4 || !ticks.every((n) => Number.isFinite(n))) {
+    return null;
+  }
+
+  const waiting = (ticks[IDLE] ?? 0) + (ticks[IOWAIT] ?? 0);
+  const total = ticks.reduce((sum, n) => sum + n, 0);
+
+  return { busy: total - waiting, total } satisfies CpuTime;
+};
+
+const VIRTUAL = [
+  "lo",
+  "docker",
+  "br-",
+  "veth",
+  "virbr",
+  "vnet",
+  "tap",
+  "tun",
+  "tailscale",
+  "wg",
+  "zt",
+  "cni",
+  "flannel",
+  "cali",
+  "cilium",
+  "vxlan",
+  "lxc",
+  "lxdbr",
+  "podman",
+  "kube",
+  "dummy",
+  "ifb",
+];
+
+const DEV_LINE = /^\s*(?<face>[^:\s]+):(?<counts>.*)$/u;
+
+const SENT_FIELD = 8;
+
+const isVirtual = (face: string) =>
+  VIRTUAL.some((prefix) => face.startsWith(prefix));
+
+const bytesOf = (line: string) => {
+  const { counts = "", face = "" } = DEV_LINE.exec(line)?.groups ?? {};
+  const fields = counts.trim().split(/\s+/u).map(Number);
+  const received = fields[0] ?? Number.NaN;
+  const sent = fields[SENT_FIELD] ?? Number.NaN;
+
+  if (face === "" || !Number.isFinite(received) || !Number.isFinite(sent)) {
+    return [];
+  }
+
+  return [[face, { received, sent } satisfies Rate] as const];
+};
+
+/**
+ * Bytes received and sent since boot by each of the machine's own interfaces, from Linux's
+ * `/proc/net/dev`. Loopback and the interfaces software makes are left out: container bridges and
+ * their veths, virtual machine taps, and tunnels such as Tailscale and WireGuard. What crosses
+ * them also crosses a real interface, or never leaves the machine.
+ */
+export const networkOfDev = (text: string) =>
+  Object.fromEntries(
+    text
+      .split("\n")
+      .flatMap(bytesOf)
+      .filter(([face]) => !isVirtual(face))
+  ) satisfies NetworkBytes;
 
 export const SPOKE_PORT = 3782;
 
@@ -200,7 +376,18 @@ export type UnitStatus = typeof UnitStatus.Type;
 
 export const SpokeFields = Schema.Struct({
   kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
-  vitals: Schema.Struct({ load: NonNegative, memory: Used, disk: Used }),
+  vitals: Schema.Struct({
+    load: NonNegative,
+    memory: Used,
+    disk: Used,
+    /** A spoke too old to send CPU or network reads as one that has none to report. */
+    cpu: Schema.NullOr(NonNegative).pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed(null))
+    ),
+    network: Schema.NullOr(
+      Schema.Struct({ received: NonNegative, sent: NonNegative })
+    ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  }),
   trusts: Schema.Array(Schema.String),
   rex: Schema.optional(Schema.NullOr(Rex)),
   apps: Schema.optional(Schema.Array(AppStatus)),
