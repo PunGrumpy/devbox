@@ -425,6 +425,14 @@ describe("what the Agents page shows", () => {
     expect(view.machine).toBe("edge-9");
   });
 
+  test("reads a machine's name without its case, as the machine's own page does", () => {
+    const view = fleetAgentsView(fleet, "EDGE-9");
+
+    expect(shown(view)).toEqual(["failed: edge-9"]);
+    expect(view.machine).toBe("edge-9");
+    expect(view.unknown).toBeNull();
+  });
+
   test("a name the hub does not know shows every machine, and says so", () => {
     const view = fleetAgentsView(fleet, "edge-99");
 

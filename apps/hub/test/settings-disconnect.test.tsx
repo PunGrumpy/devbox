@@ -252,6 +252,19 @@ describe("Disconnect in Settings", () => {
     expect(document.activeElement).toBe(buttonNamed("Disconnect"));
   });
 
+  test("keeps focus in the Cloudflare card once the hub is disconnected and the button is gone", async () => {
+    await connected();
+    await press(buttonNamed("Disconnect"));
+    await press(inQuestion("Disconnect"));
+    await step(() => {
+      root?.render(<Settings cloudflare={null} />);
+    });
+
+    expect(buttonsNamed("Disconnect")).toEqual([]);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.querySelector("input")).not.toBeNull();
+  });
+
   test("takes the question back on Cancel, Escape and a press on itself, and sends nothing", async () => {
     await connected();
 

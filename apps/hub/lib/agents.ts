@@ -1,3 +1,4 @@
+import { machineNamed } from "@/lib/machines";
 import type { Machine, Rex } from "@/lib/machines";
 import { AGENTS } from "@/lib/recipe";
 
@@ -230,7 +231,11 @@ const emptyOf = (reporting: readonly Machine[], machine: string | null) => {
  * does not know comes back as `unknown`.
  */
 export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
-  const chosen = fleet.machines.find(({ name }) => name === machine);
+  const chosen =
+    machine === null
+      ? undefined
+      : (machineNamed(fleet.machines, machine) ?? undefined);
+
   const machines = chosen === undefined ? fleet.machines : [chosen];
   const agents = fleetAgents({ machines });
 

@@ -308,6 +308,9 @@ const CloudflareSettings = ({
   cloudflare: Cloudflare | null;
 }) => {
   const [notice, setNotice] = useState<Notice | null>(null);
+  const card = useRef<HTMLDivElement>(null);
+
+  useFocusBack(card, cloudflare !== null);
 
   const said =
     notice === null ? null : (
@@ -322,7 +325,7 @@ const CloudflareSettings = ({
 
   return (
     <Section id="cloudflare" title="Cloudflare">
-      <div className={CARD}>
+      <div className={CARD} ref={card} tabIndex={-1}>
         {cloudflare === null ? (
           <ConnectForm notice={said} onNotice={setNotice} />
         ) : (
