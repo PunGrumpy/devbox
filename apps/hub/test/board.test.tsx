@@ -17,7 +17,7 @@ const NOW = Date.parse("2026-12-05T09:10:00.000Z");
 const machine = (over: Partial<Machine> = {}) =>
   ({
     apps: [],
-    chosen: { agents: [], apps: ["board"], tools: [] },
+    chosen: { agents: [], apps: ["board"], tools: [], skills: [] },
     devbox: null,
     here: false,
     installed: null,
@@ -100,7 +100,9 @@ describe("boardSilence", () => {
     );
     expect(
       boardSilence(
-        machine({ chosen: { agents: [], apps: ["rex"], tools: [] } })
+        machine({
+          chosen: { agents: [], apps: ["rex"], tools: [], skills: [] },
+        })
       )
     ).toBe(
       "edge-7 does not run Board. Tick it under Setup to give its agents a board to post on."
@@ -258,7 +260,9 @@ describe("BoardSection", () => {
   test("a machine without Board says so in one line under a Board heading", () => {
     const html = renderToStaticMarkup(
       <BoardSection
-        machine={machine({ chosen: { agents: [], apps: [], tools: [] } })}
+        machine={machine({
+          chosen: { agents: [], apps: [], tools: [], skills: [] },
+        })}
         now={NOW}
         shown
       />

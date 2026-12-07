@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { bucketRanges } from "@/lib/buckets";
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, SKILLS, TOOLS } from "@/lib/recipe";
 import { needsUpdate } from "@/lib/version";
 
 const tailnetSchema = z.object({
@@ -113,6 +113,9 @@ const chosenSchema = z.object({
   agents: idsOf(AGENTS),
   apps: idsOf(APPS),
   tools: idsOf(TOOLS),
+  skills: idsOf(SKILLS)
+    .nullish()
+    .transform((ids) => ids ?? null),
 });
 
 const installedSchema = z.object({
@@ -128,6 +131,7 @@ const installingSchema = z.object({
   name: z.string(),
   port: z.number().int(),
   tools: z.array(z.string()).catch([]),
+  skills: z.array(z.string()).catch([]),
   user: z.string(),
 });
 

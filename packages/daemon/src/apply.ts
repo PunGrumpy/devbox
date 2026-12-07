@@ -1,17 +1,23 @@
 import { parseAgentsFlag } from "@devbox/machine/agents.ts";
 import { parseAppsFlag } from "@devbox/machine/apps.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
+import { parseSkillsFlag } from "@devbox/machine/skills.ts";
 import { parseToolsFlag } from "@devbox/machine/tools.ts";
 import { Result } from "effect";
 
-/** The `--agents`, `--apps` and `--tools` values an apply runs `devbox up` with, rebuilt from parsed ids. */
+/**
+ * The `--agents`, `--apps`, `--tools` and `--skills` values an apply runs `devbox up` with, rebuilt
+ * from parsed ids. `skills` is null when the hub named none, as a hub from before skills were a
+ * choice does, so `devbox up` keeps the ones the machine saved.
+ */
 export interface Choices {
   readonly agents: string;
   readonly apps: string;
   readonly tools: string;
+  readonly skills: string | null;
 }
 
-const FLAGS = ["--agents", "--apps", "--tools"] as const;
+const FLAGS = ["--agents", "--apps", "--tools", "--skills"] as const;
 
 const named = (arg: string | undefined) => FLAGS.some((flag) => arg === flag);
 
@@ -48,12 +54,17 @@ export const choicesOf = (fields: Fields) =>
     agents: flagValue("agents", fields.agents, parseAgentsFlag),
     apps: flagValue("apps", fields.apps, parseAppsFlag),
     tools: flagValue("tools", fields.tools, parseToolsFlag),
+    skills:
+      fields.skills === undefined
+        ? Result.succeed(null)
+        : flagValue("skills", fields.skills, parseSkillsFlag),
   });
 
 /**
- * The recorded flags of `devbox up` with these agents, apps and tools in place of any it named.
- * A legacy `--rex` stays: an explicit `--apps` wins over it, and on a machine that saved no apps it
- * still tells `up` that Rex was there before, so dropping Rex says how to stop it.
+ * The recorded flags of `devbox up` with these choices in place of any it named. Without skills no
+ * `--skills` goes, so `devbox up` keeps the saved ones. A legacy `--rex` stays: an explicit `--apps`
+ * wins over it, and on a machine that saved no apps it still tells `up` that Rex was there before,
+ * so dropping Rex says how to stop it.
  */
 export const withChoices = (up: readonly string[], choices: Choices) => {
   const kept = up.filter(
@@ -71,5 +82,6 @@ export const withChoices = (up: readonly string[], choices: Choices) => {
     choices.apps,
     "--tools",
     choices.tools,
+    ...(choices.skills === null ? [] : ["--skills", choices.skills]),
   ];
 };

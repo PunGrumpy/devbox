@@ -8,12 +8,15 @@ import {
   removalSentence,
 } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
+import type { Spec } from "@/lib/recipe";
 
-type Chosen = NonNullable<Machine["chosen"]>;
+type Chosen = NonNullable<Machine["chosen"]> & Spec;
 
 type Installed = NonNullable<Machine["installed"]>;
 
 const NONE = { agents: [], apps: [], tools: [] };
+
+const EMPTY = { ...NONE, skills: [] };
 
 const machine = (
   chosen: Chosen | null,
@@ -52,14 +55,14 @@ const run = (id: string, status: string) =>
 
 describe("driftOf", () => {
   test("is unknown when the machine does not say what it has, or what it chose", () => {
-    expect(driftOf(machine({ ...NONE, tools: ["node"] }, null))).toBeNull();
+    expect(driftOf(machine({ ...EMPTY, tools: ["node"] }, null))).toBeNull();
     expect(driftOf(machine(null, { agents: [], tools: [] }))).toBeNull();
     expect(driftOf(machine(null, null))).toBeNull();
   });
 
   test("is empty when the machine has exactly what it chose", () => {
     const has = machine(
-      { agents: ["claude"], apps: ["herdr"], tools: ["go"] },
+      { agents: ["claude"], apps: ["herdr"], tools: ["go"], skills: [] },
       { agents: ["claude"], tools: ["go"] },
       { apps: [{ id: "herdr", running: false, version: "0.4.1" }] }
     );
@@ -74,11 +77,13 @@ describe("driftOf", () => {
       { state: "online", t3: null },
       { state: "online" },
     ] satisfies Partial<Machine>[]) {
-      expect(driftOf(machine({ ...NONE, apps: ["t3"] }, has, fields))).toEqual({
-        extra: NONE,
-        missing: NONE,
-      });
-      expect(driftOf(machine(NONE, has, fields))).toEqual({
+      expect(driftOf(machine({ ...EMPTY, apps: ["t3"] }, has, fields))).toEqual(
+        {
+          extra: NONE,
+          missing: NONE,
+        }
+      );
+      expect(driftOf(machine(EMPTY, has, fields))).toEqual({
         extra: NONE,
         missing: NONE,
       });
@@ -87,7 +92,12 @@ describe("driftOf", () => {
 
   test("names each agent and tool chosen and not there, in catalog order", () => {
     const lacks = machine(
-      { agents: ["codex", "claude"], apps: [], tools: ["rust", "node"] },
+      {
+        agents: ["codex", "claude"],
+        apps: [],
+        tools: ["rust", "node"],
+        skills: [],
+      },
       { agents: ["claude"], tools: [] }
     );
 
@@ -100,7 +110,12 @@ describe("driftOf", () => {
 
   test("judges no tool on a machine that installs none, and still judges its agents and apps", () => {
     const noSetup = machine(
-      { agents: ["claude"], apps: ["herdr"], tools: ["go", "rust"] },
+      {
+        agents: ["claude"],
+        apps: ["herdr"],
+        tools: ["go", "rust"],
+        skills: [],
+      },
       { agents: [], tools: null }
     );
 
@@ -110,14 +125,14 @@ describe("driftOf", () => {
     });
     expect(
       missingCount(
-        machine({ ...NONE, tools: ["go"] }, { agents: [], tools: null })
+        machine({ ...EMPTY, tools: ["go"] }, { agents: [], tools: null })
       )
     ).toBe(0);
   });
 
   test("an app is missing when it is not installed, or when devbox keeps it running and it is not", () => {
     const apps = machine(
-      { ...NONE, apps: ["rex", "herdr", "orca", "board", "agent-browser"] },
+      { ...EMPTY, apps: ["rex", "herdr", "orca", "board", "agent-browser"] },
       { agents: [], tools: [] },
       {
         apps: [
@@ -133,7 +148,7 @@ describe("driftOf", () => {
 
   test("an app the machine could not tell runs or not is not missing, since devbox up could not start it there either", () => {
     const unsure = machine(
-      { ...NONE, apps: ["rex", "orca"] },
+      { ...EMPTY, apps: ["rex", "orca"] },
       { agents: [], tools: [] },
       {
         apps: [
@@ -148,7 +163,7 @@ describe("driftOf", () => {
 
   test("Rex that answers counts as running, though the spoke lists no app", () => {
     const rex = machine(
-      { ...NONE, apps: ["rex"] },
+      { ...EMPTY, apps: ["rex"] },
       { agents: [], tools: [] },
       {
         rex: {
@@ -165,7 +180,7 @@ describe("driftOf", () => {
 
   test("lists what is there and no longer chosen as extra, apart from what is missing", () => {
     const dropped = machine(
-      { agents: ["claude"], apps: [], tools: ["node"] },
+      { agents: ["claude"], apps: [], tools: ["node"], skills: [] },
       { agents: ["claude", "codex"], tools: ["go", "rust"] },
       { apps: [{ id: "orca", running: false, version: null }] }
     );
@@ -178,7 +193,7 @@ describe("driftOf", () => {
 
   test("an app a newer spoke reports that this page does not know is neither missing nor extra", () => {
     const newer = machine(
-      NONE,
+      EMPTY,
       { agents: [], tools: [] },
       {
         apps: [{ id: "zed", running: true, version: "1.0.0" }],
@@ -191,7 +206,7 @@ describe("driftOf", () => {
 
 const lacking = (runs: readonly Run[] | null) =>
   machine(
-    { agents: ["claude"], apps: ["herdr"], tools: [] },
+    { agents: ["claude"], apps: ["herdr"], tools: [], skills: [] },
     { agents: [], tools: [] },
     { runs: runs === null ? null : [...runs] }
   );
@@ -231,8 +246,8 @@ describe("missingCount", () => {
   });
 
   test("is 0 for a machine whose spoke is too old to say, and for one with only extra", () => {
-    expect(missingCount(machine({ ...NONE, tools: ["go"] }, null))).toBe(0);
-    expect(missingCount(machine(NONE, { agents: ["codex"], tools: [] }))).toBe(
+    expect(missingCount(machine({ ...EMPTY, tools: ["go"] }, null))).toBe(0);
+    expect(missingCount(machine(EMPTY, { agents: ["codex"], tools: [] }))).toBe(
       0
     );
   });
@@ -246,7 +261,7 @@ const sentencesOf = (m: Machine) => {
 
 describe("what the Setup section says about drift", () => {
   const stopped = machine(
-    { agents: [], apps: ["herdr", "orca"], tools: ["node"] },
+    { agents: [], apps: ["herdr", "orca"], tools: ["node"], skills: [] },
     { agents: [], tools: ["go", "rust"] },
     { apps: [{ id: "orca", running: false, version: null }] }
   );
@@ -267,11 +282,11 @@ describe("what the Setup section says about drift", () => {
 
   test("one missing thing is it, and with nothing to say both are null", () => {
     const one = machine(
-      { ...NONE, tools: ["node"] },
+      { ...EMPTY, tools: ["node"] },
       { agents: [], tools: [] }
     );
 
-    const settled = machine(NONE, { agents: [], tools: [] });
+    const settled = machine(EMPTY, { agents: [], tools: [] });
 
     expect(sentencesOf(one)?.missing).toBe(
       "edge-7 chose Node.js but does not have it."
@@ -292,7 +307,12 @@ describe("what the Setup section says about drift", () => {
 
 describe("removalSentence", () => {
   const has = machine(
-    { agents: ["claude", "codex"], apps: ["board", "rex"], tools: ["node"] },
+    {
+      agents: ["claude", "codex"],
+      apps: ["board", "rex"],
+      tools: ["node"],
+      skills: [],
+    },
     null
   );
 
@@ -302,17 +322,18 @@ describe("removalSentence", () => {
         agents: ["claude", "codex"],
         apps: ["board", "rex", "herdr"],
         tools: ["node"],
+        skills: [],
       })
     ).toBe("Unticking something removes it from the machine.");
   });
 
   test("says that taking T3 Code off ends the machine's agent sessions", () => {
-    const t3 = machine({ ...NONE, apps: ["t3", "herdr"] }, null);
+    const t3 = machine({ ...EMPTY, apps: ["t3", "herdr"] }, null);
 
-    expect(removalSentence(t3, { ...NONE, apps: ["herdr"] })).toBe(
+    expect(removalSentence(t3, { ...EMPTY, apps: ["herdr"] })).toBe(
       "Apply removes T3 Code from edge-7. Its settings and data stay. That ends every agent session on edge-7."
     );
-    expect(removalSentence(t3, { ...NONE, apps: ["t3"] })).toBe(
+    expect(removalSentence(t3, { ...EMPTY, apps: ["t3"] })).toBe(
       "Apply removes herdr from edge-7. Its settings and data stay."
     );
   });
@@ -323,18 +344,29 @@ describe("removalSentence", () => {
         agents: ["claude", "codex"],
         apps: ["rex"],
         tools: ["node"],
+        skills: [],
       })
     ).toBe("Apply removes Board from edge-7. Its settings and data stay.");
   });
 
   test("names every agent, app and tool an Apply takes off", () => {
     const tooled = machine(
-      { agents: ["claude", "codex"], apps: ["board", "rex"], tools: ["go"] },
+      {
+        agents: ["claude", "codex"],
+        apps: ["board", "rex"],
+        tools: ["go"],
+        skills: [],
+      },
       null
     );
 
     expect(
-      removalSentence(tooled, { agents: ["claude"], apps: [], tools: [] })
+      removalSentence(tooled, {
+        agents: ["claude"],
+        apps: [],
+        tools: [],
+        skills: [],
+      })
     ).toBe(
       "Apply removes Codex, Rex, Board and Go from edge-7. Their settings and data stay."
     );
@@ -342,7 +374,12 @@ describe("removalSentence", () => {
 
   test("does not promise to take off Node.js, which stays while devbox's own npm runs on it", () => {
     expect(
-      removalSentence(has, { agents: ["claude"], apps: [], tools: [] })
+      removalSentence(has, {
+        agents: ["claude"],
+        apps: [],
+        tools: [],
+        skills: [],
+      })
     ).toBe(
       "Apply removes Codex, Rex and Board from edge-7. Their settings and data stay. Node.js comes off unless devbox's own npm runs on it."
     );
@@ -351,6 +388,7 @@ describe("removalSentence", () => {
         agents: ["claude", "codex"],
         apps: ["rex"],
         tools: [],
+        skills: [],
       })
     ).toBe(
       "Apply removes Board from edge-7. Its settings and data stay. Node.js comes off unless devbox's own npm runs on it."
@@ -359,12 +397,17 @@ describe("removalSentence", () => {
 
   test("says only what happens to Node.js when it is all the ticks drop", () => {
     const noApps = machine(
-      { agents: ["claude"], apps: [], tools: ["node"] },
+      { agents: ["claude"], apps: [], tools: ["node"], skills: [] },
       null
     );
 
     expect(
-      removalSentence(noApps, { agents: ["claude"], apps: [], tools: [] })
+      removalSentence(noApps, {
+        agents: ["claude"],
+        apps: [],
+        tools: [],
+        skills: [],
+      })
     ).toBe("Node.js comes off unless devbox's own npm runs on it.");
   });
 
@@ -374,6 +417,7 @@ describe("removalSentence", () => {
         agents: ["claude", "codex"],
         apps: ["board", "rex"],
         tools: [],
+        skills: [],
       })
     ).toBe("Node.js stays, since Board runs on it.");
     expect(
@@ -381,6 +425,7 @@ describe("removalSentence", () => {
         agents: ["claude"],
         apps: ["agent-browser", "board"],
         tools: [],
+        skills: [],
       })
     ).toBe(
       "Apply removes Codex and Rex from edge-7. Their settings and data stay. Node.js stays, since agent-browser and Board run on it."
@@ -388,7 +433,7 @@ describe("removalSentence", () => {
   });
 
   test("a machine that does not say what it chose gets the rule", () => {
-    expect(removalSentence(machine(null, null), NONE)).toBe(
+    expect(removalSentence(machine(null, null), EMPTY)).toBe(
       "Unticking something removes it from the machine."
     );
   });

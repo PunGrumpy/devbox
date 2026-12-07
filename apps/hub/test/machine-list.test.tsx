@@ -11,7 +11,12 @@ import { COLUMNS, DEFAULT_SORT, tableRows } from "@/lib/table";
 const machine = (name: string, over: Partial<Machine> = {}) =>
   ({
     apps: [],
-    chosen: { agents: ["claude"], apps: ["herdr"], tools: ["node"] },
+    chosen: {
+      agents: ["claude"],
+      apps: ["herdr"],
+      tools: ["node"],
+      skills: [],
+    },
     devbox: null,
     here: false,
     installed: { agents: ["claude"], tools: ["node"] },

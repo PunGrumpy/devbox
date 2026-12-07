@@ -70,9 +70,24 @@ describe("what an install may ask for", () => {
         port: 2222,
         jump: ["ops@bastion.example.com"],
         join: null,
-        choices: { agents: "claude,codex", apps: "herdr", tools: "node" },
+        choices: {
+          agents: "claude,codex",
+          apps: "herdr",
+          tools: "node",
+          skills: null,
+        },
       })
     );
+  });
+
+  test("skills are rebuilt from known ids too, and pick or an unknown one is refused", () => {
+    expect(
+      installed({ ...TARGET, skills: "emil, grilling,emil" }).choices.skills
+    ).toBe("grilling,emil");
+
+    for (const skills of ["pick", "emil,vim", "emil;id"]) {
+      expect(Result.isFailure(installOf({ ...TARGET, skills }))).toBe(true);
+    }
   });
 
   const SHELL_AND_SSH = [
@@ -195,8 +210,18 @@ describe("the script an install feeds the new machine", () => {
     );
     expect(script).not.toContain("--hub-url");
     expect(script).not.toContain("DEVBOX_JOIN");
+    expect(script).not.toContain("--skills");
     expect(script.startsWith("{\n")).toBe(true);
     expect(script.endsWith("}\n")).toBe(true);
+  });
+
+  test("passes the chosen skills as --skills, quoted like every other value", () => {
+    const script = scriptFor(installed({ ...TARGET, skills: " tstack " }));
+
+    expect(script).toContain("--tools 'node' --skills 'tstack' --spoke");
+    expect(scriptFor(installed({ ...TARGET, skills: "none" }))).toContain(
+      "--skills 'none'"
+    );
   });
 
   test("a join code goes in the environment, with this spoke's own hub", () => {
@@ -559,11 +584,36 @@ describe("an install a trusted hub signed", () => {
           tools: ["node"],
         },
       });
+      expect(runs?.[0]?.install).not.toHaveProperty("skills");
 
       endRun(m, 0, "devbox: cloning\n✔ T3 Code answers on edge-8\n");
 
       const after = await reportOf(base);
       expect(after.runs?.[0]).toMatchObject({ id: run, status: "ok" });
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("an install that names skills passes them as --skills, and its record keeps them", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const response = await ask(base, "install", {
+        ...TARGET,
+        skills: "emil,grilling",
+      });
+
+      expect(response.status).toBe(202);
+
+      const [ssh] = sshRuns(m);
+      expect(ssh?.input).toContain(
+        "--tools 'node' --skills 'grilling,emil' --spoke"
+      );
+
+      const { runs } = await reportOf(base);
+      expect(runs?.[0]?.install?.skills).toEqual(["grilling", "emil"]);
     } finally {
       await spoke.stop();
     }

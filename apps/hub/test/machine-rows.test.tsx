@@ -137,7 +137,7 @@ describe("the machine list on a phone", () => {
 
   test("names each link by the machine, how much it needs you and why, what it lacks and its state", () => {
     const drifting = machine("edge-9", {
-      chosen: { agents: ["claude", "grok"], apps: [], tools: [] },
+      chosen: { agents: ["claude", "grok"], apps: [], tools: [], skills: [] },
       installed: { agents: ["claude"], tools: [] },
       state: "online",
       t3: t3("0.9.4"),
@@ -181,7 +181,12 @@ describe("the machine list on a phone", () => {
       machine("edge-3", { vitals: vitals(0.3, 194) }),
       machine("edge-4", { vitals: vitals(1.5, 20) }),
       machine("edge-5", {
-        chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"] },
+        chosen: {
+          agents: ["claude"],
+          apps: ["t3"],
+          tools: ["node"],
+          skills: [],
+        },
         installed: { agents: ["claude"], tools: [] },
       }),
       machine("edge-6", {

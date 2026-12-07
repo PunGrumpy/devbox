@@ -1,13 +1,16 @@
 import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, SKILLS, TOOLS } from "@/lib/recipe";
 import type { AppId, Spec, Tick } from "@/lib/recipe";
+
+/** The part of a spec a machine can tell it has. Nothing on a machine says which skills it has. */
+export type Judged = Omit<Spec, "skills">;
 
 /** What a machine chose and does not have, and what it still has though it no longer chose it. */
 export interface Drift {
-  readonly missing: Spec;
-  readonly extra: Spec;
+  readonly missing: Judged;
+  readonly extra: Judged;
 }
 
 const kept = <Id extends string>(
@@ -19,7 +22,8 @@ const kept = <Id extends string>(
  * The difference between what a machine chose and what is on it, each list in catalog order, or
  * null when either side is unknown: a spoke too old to say what is installed shows no drift. T3
  * Code is in neither list, since its own app mark says whether it answers. An
- * app is missing when it is not installed, or when devbox keeps it running and it is not. Tools
+ * app is missing when it is not installed, or when devbox keeps it running and it is not. Skills
+ * are in neither list, since no file on the machine says which it has. Tools
  * the machine does not judge, since it was set up with `--no-setup` and installs none, are neither
  * missing nor extra. The next `devbox up` takes off what was dropped, so `extra` is what was
  * dropped and is still there: on a machine that has not run since, after a removal that failed and
@@ -72,7 +76,7 @@ export const driftOf = (machine: Machine) => {
 };
 
 /** How many agents, apps and tools a spec names. */
-export const countOf = (spec: Spec) =>
+export const countOf = (spec: Judged) =>
   spec.agents.length + spec.apps.length + spec.tools.length;
 
 /**
@@ -104,13 +108,13 @@ export const missingWords = (count: number) => {
 };
 
 const NAMES = new Map<string, string>(
-  [...AGENTS, ...APPS, ...TOOLS].map(({ id, name }) => [id, name])
+  [...AGENTS, ...APPS, ...TOOLS, ...SKILLS].map(({ id, name }) => [id, name])
 );
 
 const nameOf = (id: string) => NAMES.get(id) ?? id;
 
-const namesOf = (spec: Spec) =>
-  [...spec.agents, ...spec.apps, ...spec.tools].map(nameOf);
+const namesOf = (spec: Judged, skills: readonly string[] = []) =>
+  [...spec.agents, ...spec.apps, ...spec.tools, ...skills].map(nameOf);
 
 const inWords = (words: readonly string[]) =>
   words.length < 2
@@ -160,11 +164,14 @@ export const removalSentence = (machine: Machine, ticks: Spec) => {
       )
     : null;
 
-  const names = namesOf({
-    agents: dropped(AGENTS, chosen.agents, ticks.agents),
-    apps: dropped(APPS, chosen.apps, ticks.apps),
-    tools: tools.filter((id) => id !== "node"),
-  });
+  const names = namesOf(
+    {
+      agents: dropped(AGENTS, chosen.agents, ticks.agents),
+      apps: dropped(APPS, chosen.apps, ticks.apps),
+      tools: tools.filter((id) => id !== "node"),
+    },
+    dropped(SKILLS, chosen.skills ?? [], ticks.skills)
+  );
 
   if (names.length === 0) {
     return node ?? RULE;
@@ -185,6 +192,10 @@ const isStopped = (machine: Machine, id: string) =>
 
 /** What a chip that is ticked says about a choice the machine does not have, or null when it has it. */
 export const missingNote = (machine: Machine, drift: Drift, tick: Tick) => {
+  if (tick.kind === "skills") {
+    return null;
+  }
+
   const missing: readonly string[] = drift.missing[tick.kind];
 
   if (!missing.includes(tick.id)) {

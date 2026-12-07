@@ -22,7 +22,7 @@ const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 const machine = (over: Partial<Machine> = {}) =>
   ({
     apps: [],
-    chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"] },
+    chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"], skills: [] },
     devbox: null,
     here: false,
     installed: { agents: ["claude"], tools: ["node"] },
@@ -529,7 +529,7 @@ describe("an action that asks from its own button", () => {
 
     expect(sent).toEqual([]);
     expect(question()?.name).toBe(
-      "edge-7 stops trusting this hub and forgets its join token, and its spoke stops once no hub is left. T3 Code, agents, apps, tools and files stay on edge-7."
+      "edge-7 stops trusting this hub and forgets its join token, and its spoke stops once no hub is left. T3 Code, agents, apps, tools, skills and files stay on edge-7."
     );
     expect(document.activeElement).toBe(inQuestion("Cancel"));
     expect(outsideQuestion("Remove from hub")).toHaveLength(1);

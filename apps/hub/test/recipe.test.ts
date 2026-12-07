@@ -8,6 +8,7 @@ import {
   APPS,
   commandFor,
   INSTALL_URL,
+  SKILLS,
   targetProblems,
   TOOLS,
 } from "@/lib/recipe";
@@ -16,6 +17,7 @@ import type {
   AppId,
   Recipe,
   RecipeHub,
+  SkillId,
   Target,
   ToolId,
 } from "@/lib/recipe";
@@ -33,6 +35,7 @@ const recipe = (fields: Partial<Recipe> = {}) => {
     apps: [],
     hub: JOIN,
     name: "edge-7",
+    skills: [],
     tools: [],
     ...fields,
   };
@@ -96,10 +99,16 @@ const toolsWord = (tools: readonly ToolId[]) => {
   return words[words.indexOf("--tools") + 1];
 };
 
+const skillsWord = (skills: readonly SkillId[]) => {
+  const words = upWords(recipe({ skills }));
+
+  return words[words.indexOf("--skills") + 1];
+};
+
 describe("commandFor on the machine", () => {
   test("installs devbox, names the machine, and joins the hub with its code", () => {
     expect(built(recipe())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps none --tools none --spoke --trust=${KEY} --hub-url ${URL} --join=${CODE}`
+      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps none --tools none --skills none --spoke --trust=${KEY} --hub-url ${URL} --join=${CODE}`
     );
   });
 
@@ -123,6 +132,8 @@ describe("commandFor on the machine", () => {
       "none",
       "--tools",
       "none",
+      "--skills",
+      "none",
       "--spoke",
       `--trust=${KEY}`,
     ]);
@@ -135,6 +146,11 @@ describe("commandFor on the machine", () => {
   test("always says which tools, so the page's choice wins over devbox's defaults", () => {
     expect(toolsWord([])).toBe("none");
     expect(toolsWord(["node", "uv"])).toBe("node,uv");
+  });
+
+  test("always says which skills, so a new machine gets exactly the ones ticked", () => {
+    expect(skillsWord([])).toBe("none");
+    expect(skillsWord(["tstack", "emil"])).toBe("tstack,emil");
   });
 });
 
@@ -155,7 +171,12 @@ const TOOL_SETS: readonly (readonly ToolId[])[] = [
   TOOLS.map(({ id }) => id),
 ];
 
-const expectedUp = ({ agents, apps, hub, name, tools }: Recipe) => [
+const SKILL_SETS: readonly (readonly SkillId[])[] = [
+  [],
+  SKILLS.map(({ id }) => id),
+];
+
+const expectedUp = ({ agents, apps, hub, name, skills, tools }: Recipe) => [
   "up",
   "--name",
   name,
@@ -165,6 +186,8 @@ const expectedUp = ({ agents, apps, hub, name, tools }: Recipe) => [
   apps.length === 0 ? "none" : apps.join(","),
   "--tools",
   tools.length === 0 ? "none" : tools.join(","),
+  "--skills",
+  skills.length === 0 ? "none" : skills.join(","),
   "--spoke",
   `--trust=${hub.key}`,
   ...(hub.join === null
@@ -176,15 +199,23 @@ describe("commandFor, every combination", () => {
   for (const agents of AGENT_SETS) {
     for (const apps of APP_SETS) {
       for (const tools of TOOL_SETS) {
-        for (const hub of [JOIN, TRUST]) {
-          const input = recipe({ agents, apps, hub, tools });
+        for (const skills of SKILL_SETS) {
+          for (const hub of [JOIN, TRUST]) {
+            const input = recipe({ agents, apps, hub, skills, tools });
 
-          test(
-            JSON.stringify({ agents, apps, tools, join: hub.join !== null }),
-            () => {
-              expect(upWords(input)).toEqual(expectedUp(input));
-            }
-          );
+            test(
+              JSON.stringify({
+                agents,
+                apps,
+                tools,
+                skills,
+                join: hub.join !== null,
+              }),
+              () => {
+                expect(upWords(input)).toEqual(expectedUp(input));
+              }
+            );
+          }
         }
       }
     }

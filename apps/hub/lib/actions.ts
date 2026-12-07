@@ -4,7 +4,6 @@ import type { FetchLike } from "@/lib/auth";
 import { isSettingUp } from "@/lib/drift";
 import { t3Answers } from "@/lib/machines";
 import type { Cloudflare, Machine } from "@/lib/machines";
-import type { Spec } from "@/lib/recipe";
 import { needsUpdate } from "@/lib/version";
 
 const HTTP_OK = 200;
@@ -537,7 +536,7 @@ export const HUB_ACTIONS = {
   remove: {
     busyLabel: "Removing…",
     confirm: (name) =>
-      `${name} stops trusting this hub and forgets its join token, and its spoke stops once no hub is left. T3 Code, agents, apps, tools and files stay on ${name}.`,
+      `${name} stops trusting this hub and forgets its join token, and its spoke stops once no hub is left. T3 Code, agents, apps, tools, skills and files stay on ${name}.`,
     label: "Remove from hub",
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/leave`,
@@ -641,10 +640,12 @@ export const describeActionReply = (
   return fail(`The hub answered with status ${status}.`);
 };
 
-interface ApplyRequest {
-  agents: readonly string[];
-  apps: readonly string[];
-  tools: readonly string[];
+/** What Apply sends. Without skills, the machine keeps the ones it has. */
+export interface ApplyRequest {
+  readonly agents: readonly string[];
+  readonly apps: readonly string[];
+  readonly tools: readonly string[];
+  readonly skills?: readonly string[];
 }
 
 export interface ConnectRequest {
@@ -695,12 +696,12 @@ export const requestAction = async (
   request: FetchLike = fetch
 ) => await send(action, name, request);
 
-/** Asks the hub to have the machine `name` set itself up with exactly these agents, apps and tools. */
+/** Asks the hub to have the machine `name` set itself up with exactly these agents, apps, tools and skills. */
 export const requestApply = async (
   name: string,
-  { agents, apps, tools }: Spec,
+  body: ApplyRequest,
   request: FetchLike = fetch
-) => await send("apply", name, request, { agents, apps, tools });
+) => await send("apply", name, request, body);
 
 export type EnrollOutcome =
   | {

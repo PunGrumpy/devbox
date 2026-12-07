@@ -79,7 +79,12 @@ const t3 = (version: string) => ({
 });
 
 const lacking = {
-  chosen: { agents: ["claude", "grok"], apps: [], tools: ["node", "rust"] },
+  chosen: {
+    agents: ["claude", "grok"],
+    apps: [],
+    tools: ["node", "rust"],
+    skills: [],
+  },
   installed: { agents: ["claude"], tools: ["node"] },
 } satisfies Partial<Machine>;
 
@@ -150,7 +155,7 @@ describe("what needs attention", () => {
     expect(
       of([
         machine("edge-7", {
-          chosen: { agents: [], apps: [], tools: [] },
+          chosen: { agents: [], apps: [], tools: [], skills: [] },
           installed: { agents: [], tools: [] },
           state: "online",
           t3: null,
@@ -177,7 +182,7 @@ describe("what needs attention", () => {
         action: "View log",
         detail: "error: no space left on device",
         machine: "edge-9",
-        sentence: "Could not change its agents, apps and tools.",
+        sentence: "Could not change its agents, apps, tools and skills.",
         severity: "urgent",
       },
     ]);
@@ -238,7 +243,7 @@ describe("what needs attention", () => {
     expect(
       of([
         machine("edge-9", {
-          chosen: { agents: ["claude"], apps: [], tools: ["node"] },
+          chosen: { agents: ["claude"], apps: [], tools: ["node"], skills: [] },
           installed: { agents: ["claude"], tools: ["node"] },
           runs: [run({ status: "failed" })],
         }),

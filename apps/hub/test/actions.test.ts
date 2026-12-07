@@ -1019,7 +1019,7 @@ describe("requestApply", () => {
 
     const result = await requestApply(
       "edge-7",
-      { agents: ["claude"], apps: ["herdr"], tools: [] },
+      { agents: ["claude"], apps: ["herdr"], tools: [], skills: [] },
       request
     );
 
@@ -1032,7 +1032,7 @@ describe("requestApply", () => {
     );
     expect(
       await new Request("https://hub.example.com/apply", sent?.init).json()
-    ).toEqual({ agents: ["claude"], apps: ["herdr"], tools: [] });
+    ).toEqual({ agents: ["claude"], apps: ["herdr"], tools: [], skills: [] });
     expect(result).toEqual(
       outcome(
         "edge-7 is setting itself up. The boxes here follow within about a minute.",
@@ -1041,10 +1041,28 @@ describe("requestApply", () => {
     );
   });
 
+  test("sends the ticked skills with them, when there are skills to send", async () => {
+    const { request, seen } = recorder(() =>
+      Response.json({ asked: true }, { status: 202 })
+    );
+
+    await requestApply(
+      "edge-7",
+      { agents: [], apps: ["t3"], tools: [], skills: ["tstack"] },
+      request
+    );
+
+    const [sent] = seen;
+
+    expect(
+      await new Request("https://hub.example.com/apply", sent?.init).json()
+    ).toEqual({ agents: [], apps: ["t3"], tools: [], skills: ["tstack"] });
+  });
+
   test("keeps the run id from the hub's accepted reply", async () => {
     const result = await requestApply(
       "edge-7",
-      { agents: ["claude"], apps: ["herdr"], tools: [] },
+      { agents: ["claude"], apps: ["herdr"], tools: [], skills: [] },
       () =>
         Response.json(
           { asked: true, run: "20261202T102000000Z-new000" },

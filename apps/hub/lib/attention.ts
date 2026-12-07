@@ -6,7 +6,7 @@ import { span, vitalsMeters } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
-import { canApply, setupStart } from "@/lib/setup";
+import { canApply, reportOf, setupStart } from "@/lib/setup";
 import { diskForecast } from "@/lib/usage";
 import { compareVersions, needsUpdate } from "@/lib/version";
 
@@ -237,7 +237,7 @@ const missing = (machine: Machine) => {
       count: countOf(drift.missing),
       detail: driftSentences(machine, drift).missing,
       kind: "missing",
-      retry: canApply(machine, setupStart(machine)),
+      retry: canApply(machine, setupStart(reportOf(machine))),
     } satisfies Item,
   ];
 };
@@ -413,7 +413,7 @@ export const SEVERITY_LABEL = {
 } satisfies Record<Severity, string>;
 
 const FAILED = new Map([
-  ["apply", "Could not change its agents, apps and tools."],
+  ["apply", "Could not change its agents, apps, tools and skills."],
   ["leave", "Could not leave the hub."],
   ["tunnel", "Could not go public."],
   ["untunnel", "Could not leave the internet."],

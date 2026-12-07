@@ -13,10 +13,14 @@ import type { Machine } from "@/lib/machines";
 import type { Spec, Tick } from "@/lib/recipe";
 import {
   applyLabel,
+  applyRequestOf,
   canApply,
+  chosenSpec,
   isLockedTick,
   isNewReport,
   isT3Locked,
+  reportOf,
+  saysSkills,
   setupReducer,
   setupStart,
   setupStatus,
@@ -36,23 +40,31 @@ const noteOf = (machine: Machine, drift: Drift | null, tick: Tick) => {
 
 const unknownSentence = ({ name, spoke }: Machine) =>
   spoke === null
-    ? `${name}'s agents, apps and tools show here once it runs the devbox spoke.`
-    : `${name} runs an older devbox. Update it, then its agents, apps and tools show here.`;
+    ? `${name}'s agents, apps, tools and skills show here once it runs the devbox spoke.`
+    : `${name} runs an older devbox. Update it, then its agents, apps, tools and skills show here.`;
 
 /**
  * One request to a machine to set itself up with a spec, followed until its run ends. `state`
  * holds what the Setup section shows, and `apply` sends a spec.
  */
 export const useApply = (machine: Machine) => {
-  const [state, dispatch] = useReducer(setupReducer, machine, setupStart);
+  const [state, dispatch] = useReducer(setupReducer, machine, (first) =>
+    setupStart(reportOf(first))
+  );
 
-  if (isNewReport(state, machine)) {
-    dispatch({ chosen: machine.chosen, runs: machine.runs, type: "reported" });
+  const report = reportOf(machine);
+
+  if (isNewReport(state, report)) {
+    dispatch({ ...report, type: "reported" });
   }
 
   const apply = async (spec: Spec) => {
     dispatch({ runs: machine.runs, type: "sending" });
-    const outcome = await requestApply(machine.name, spec);
+
+    const outcome = await requestApply(
+      machine.name,
+      applyRequestOf(machine, spec)
+    );
 
     if (outcome.signedOut) {
       markSignedOut();
@@ -82,7 +94,7 @@ interface SetupSectionProps {
  */
 export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
   const { apply, dispatch, state } = setup;
-  const ticks = ticksOf(state, machine.chosen);
+  const ticks = ticksOf(state, chosenSpec(machine));
 
   if (ticks === null) {
     return (
@@ -114,6 +126,11 @@ export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
           onTick={(tick) => {
             dispatch({ tick, type: "tick" });
           }}
+          noSkills={
+            saysSkills(machine)
+              ? null
+              : `${machine.name} runs a devbox from before skills were a choice. Update it, then its skills can be ticked here.`
+          }
           spec={shownTicks(machine, ticks)}
         />
         {isT3Locked(machine) ? (

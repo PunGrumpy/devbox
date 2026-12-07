@@ -1,7 +1,7 @@
 "use client";
 
 import { Logo } from "@/components/logo";
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, SKILLS, TOOLS } from "@/lib/recipe";
 import type { Spec, Tick } from "@/lib/recipe";
 
 interface ChipProps {
@@ -85,9 +85,17 @@ const ChipGroup = <Id extends string>({
   );
 };
 
+const SKILL_CHIPS = SKILLS.map(({ id, name, skills }) => ({
+  id,
+  name,
+  why: skills.join(", "),
+}));
+
 interface SpecPickerProps {
   /** Whether a chip stays as it is, such as T3 Code on a machine whose devbox cannot take it off. */
   lockedOf?: (tick: Tick) => boolean;
+  /** What Skills says in place of its chips, for a machine whose devbox cannot take them, or null. */
+  noSkills?: string | null;
   /** What a ticked chip says about a choice the machine does not have, such as "not installed". */
   noteOf?: (tick: Tick) => string | null;
   onTick: (tick: Tick) => void;
@@ -98,9 +106,13 @@ const NO_NOTE = () => null;
 
 const UNLOCKED = () => false;
 
-/** A chip for each agent, app and tool, which Add a machine and a machine's Setup share. */
+/**
+ * A chip for each agent, app, tool and skill source, which Add a machine and a machine's Setup
+ * share. A skill source's chip lists the skills it adds.
+ */
 export const SpecPicker = ({
   lockedOf = UNLOCKED,
+  noSkills = null,
   noteOf = NO_NOTE,
   onTick,
   spec,
@@ -136,5 +148,22 @@ export const SpecPicker = ({
         onTick({ id, kind: "tools" });
       }}
     />
+    {noSkills === null ? (
+      <ChipGroup
+        items={SKILL_CHIPS}
+        legend="Skills"
+        lockedOf={(id) => lockedOf({ id, kind: "skills" })}
+        noteOf={(id) => noteOf({ id, kind: "skills" })}
+        on={spec.skills}
+        onToggle={(id) => {
+          onTick({ id, kind: "skills" });
+        }}
+      />
+    ) : (
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-nav text-soft mb-2">Skills</legend>
+        <p className="text-nav text-ink max-w-(--measure)">{noSkills}</p>
+      </fieldset>
+    )}
   </>
 );

@@ -758,6 +758,6 @@ export const spoke = (version: string) =>
       }).pipe(Effect.scoped)
   ).pipe(
     Command.withDescription(
-      "Answer the hub with this machine's load, memory and disk, and update, pair or publish T3 Code, change its agents, apps and tools, install devbox on another machine over ssh, or stop trusting the hub, when a trusted hub asks"
+      "Answer the hub with this machine's load, memory and disk, and update, pair or publish T3 Code, change its agents, apps, tools and skills, install devbox on another machine over ssh, or stop trusting the hub, when a trusted hub asks"
     )
   );

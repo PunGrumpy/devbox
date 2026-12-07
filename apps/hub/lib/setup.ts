@@ -12,8 +12,8 @@ import type { AppId, Spec, Tick } from "@/lib/recipe";
  * report leaves it out and the next one shows it again.
  *
  * The run decides how a request ends: an ok, or a status this page does not know, ends it, and
- * ticks changed after sending stay. A machine reports its new agents, apps and tools at the start
- * of the run, so they end a request only from a machine too old to report runs.
+ * ticks changed after sending stay. A machine reports its new agents, apps, tools and skills at the
+ * start of the run, so they end a request only from a machine too old to report runs.
  */
 export type Request =
   | { readonly phase: "idle" }
@@ -30,6 +30,32 @@ interface Report {
   readonly chosen: Spec | null;
   readonly runs: readonly Run[] | null;
 }
+
+/** Whether the machine's spoke says which skills it chose. One from before skills were a choice does not. */
+export const saysSkills = ({ chosen }: Machine) =>
+  chosen !== null && chosen.skills !== null;
+
+/**
+ * What the machine chose, as ticks, or null when its spoke does not say. Skills it does not say are
+ * no ticks, and Setup offers none for it.
+ */
+export const chosenSpec = ({ chosen }: Machine) =>
+  chosen === null
+    ? null
+    : ({ ...chosen, skills: chosen.skills ?? [] } satisfies Spec);
+
+/** What the Setup section follows of a machine's report. */
+export const reportOf = (machine: Machine) =>
+  ({ chosen: chosenSpec(machine), runs: machine.runs }) satisfies Report;
+
+/**
+ * What Apply sends for `ticks`. A machine that does not say its skills gets none named, so it keeps
+ * the ones it saved, and a devbox that old ignores them anyway.
+ */
+export const applyRequestOf = (machine: Machine, ticks: Spec) =>
+  saysSkills(machine)
+    ? ticks
+    : { agents: ticks.agents, apps: ticks.apps, tools: ticks.tools };
 
 export interface SetupState {
   readonly request: Request;
@@ -296,19 +322,20 @@ const lacksSomething = (machine: Machine, state: SetupState) => {
  * machine lacks something it chose, the same ticks can go again.
  */
 export const canApply = (machine: Machine, state: SetupState) => {
-  const ticks = ticksOf(state, machine.chosen);
+  const chosen = chosenSpec(machine);
+  const ticks = ticksOf(state, chosen);
   const { request } = state;
 
   if (
     machine.spoke !== "trusted" ||
-    machine.chosen === null ||
+    chosen === null ||
     ticks === null ||
     request.phase === "sending"
   ) {
     return false;
   }
 
-  const more = !sameSpec(ticks, machine.chosen);
+  const more = !sameSpec(ticks, chosen);
 
   switch (request.phase) {
     case "failed": {
@@ -335,12 +362,10 @@ export const canApply = (machine: Machine, state: SetupState) => {
  * While the hub is asked, the button says `HUB_ACTIONS.apply.busyLabel` instead.
  */
 export const applyLabel = (machine: Machine, state: SetupState) => {
-  const ticks = ticksOf(state, machine.chosen);
+  const chosen = chosenSpec(machine);
+  const ticks = ticksOf(state, chosen);
 
-  const resends =
-    ticks !== null &&
-    machine.chosen !== null &&
-    sameSpec(ticks, machine.chosen);
+  const resends = ticks !== null && chosen !== null && sameSpec(ticks, chosen);
 
   return resends && canApply(machine, state)
     ? "Try again"

@@ -1,13 +1,13 @@
 import { ago, span } from "@/lib/machines";
 import type { Machine, Run } from "@/lib/machines";
-import { AGENTS, APPS, SSH_PORT, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, SKILLS, SSH_PORT, TOOLS } from "@/lib/recipe";
 
 /** The run the machine started last, as ids sort by when a run started, or undefined when it reports none. */
 export const newestRun = ({ runs }: Machine) =>
   runs?.toSorted((a, b) => b.id.localeCompare(a.id)).at(0);
 
 const WHAT = new Map([
-  ["apply", "Changed agents, apps and tools"],
+  ["apply", "Changed agents, apps, tools and skills"],
   ["leave", "Left the hub"],
   ["tunnel", "Published"],
   ["untunnel", "Taken off the internet"],
@@ -34,7 +34,7 @@ export const runTitle = ({ install, what }: Run) => {
 };
 
 const CATALOG = new Map<string, string>(
-  [...AGENTS, ...APPS, ...TOOLS].map(({ id, name }) => [id, name])
+  [...AGENTS, ...APPS, ...TOOLS, ...SKILLS].map(({ id, name }) => [id, name])
 );
 
 /** What an install put on the new machine, such as `Claude Code, Codex · VS Code`, or null for any other run. */
@@ -43,7 +43,12 @@ export const runDetail = ({ install }: Run) => {
     return null;
   }
 
-  const chosen = [install.agents, install.apps, install.tools].flatMap((ids) =>
+  const chosen = [
+    install.agents,
+    install.apps,
+    install.tools,
+    install.skills,
+  ].flatMap((ids) =>
     ids.length === 0 ? [] : [ids.map((id) => CATALOG.get(id) ?? id).join(", ")]
   );
 

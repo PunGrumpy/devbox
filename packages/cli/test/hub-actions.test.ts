@@ -8,6 +8,7 @@ import { MAX_BODY_BYTES as SPOKE_BODY_BYTES } from "@devbox/daemon/spoke.ts";
 import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
 import { fingerprint, handOut, verifyRequest } from "@devbox/machine/signed.ts";
+import { SKILL_IDS } from "@devbox/machine/skill-list.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Effect, Schema } from "effect";
 import { constUndefined } from "effect/Function";
@@ -24,6 +25,8 @@ import {
   textOf,
   untilListening,
 } from "./support/run.ts";
+
+const SkillsSent = Schema.Struct({ skills: Schema.String });
 
 const SPOKE_PORT = "3900";
 
@@ -484,6 +487,37 @@ describe("devbox hub with spokes", () => {
       apps: "t3",
       tools: "node",
     });
+    expect(JSON.parse(sent?.body ?? "{}")).not.toHaveProperty("skills");
+  });
+
+  test("an apply that names skills: signed for the spoke with them as ids, and none as none", async () => {
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS })
+        : undefined;
+
+    const named = await applyTo(
+      "edge-8",
+      JSON.stringify({ ...JSON.parse(CHOICE), skills: ["emil", "tstack"] }),
+      { ...owner, origin: base }
+    );
+
+    const none = await applyTo(
+      "edge-8",
+      JSON.stringify({ ...JSON.parse(CHOICE), skills: [] }),
+      { ...owner, origin: base }
+    );
+
+    m.answerPost = constUndefined;
+    expect([named.status, none.status]).toEqual([202, 202]);
+
+    expect(
+      m.posts
+        .slice(before)
+        .filter((post) => post.url.endsWith("/api/do"))
+        .map((post) => readJson(SkillsSent, post.body).skills)
+    ).toEqual(["emil,tstack", "none"]);
   });
 
   test("an older spoke without a run id still answers update and apply with only asked", async () => {
@@ -516,10 +550,16 @@ describe("devbox hub with spokes", () => {
         JSON.stringify({ agents: "claude", apps: [], tools: [] }),
         JSON.stringify({ agents: ["pick"], apps: [], tools: [] }),
         JSON.stringify({ agents: [], apps: [], tools: [], run: "id" }),
+        JSON.stringify({ agents: [], apps: [], tools: [], skills: ["vim"] }),
+        JSON.stringify({ agents: [], apps: [], tools: [], skills: ["pick"] }),
+        JSON.stringify({ agents: [], apps: [], tools: [], skills: "emil" }),
+        JSON.stringify({ agents: [], apps: [], tools: [], skills: null }),
       ].map(async (body) => await statusOf(applyTo("edge-8", body)))
     );
 
-    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400]);
+    expect(statuses).toEqual([
+      400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400,
+    ]);
 
     expect(await statusOf(applyTo("edge-8", " ".repeat(4096)))).toBe(413);
     expect(m.posts).toHaveLength(before);
@@ -638,6 +678,26 @@ describe("devbox hub with spokes", () => {
       tools: "none",
     });
     expect(sent).not.toHaveProperty("join");
+    expect(sent).not.toHaveProperty("skills");
+  });
+
+  test("an install that names skills: signed for the installing spoke with them as ids", async () => {
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? { status: 202, body: JSON.stringify({ asked: true, run: RUN }) }
+        : undefined;
+
+    const response = await installOn(
+      "edge-8",
+      JSON.stringify({ ...INSTALL, skills: ["grilling", "craft"] })
+    );
+
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(202);
+    expect(readJson(SkillsSent, m.posts[before]?.body ?? "{}").skills).toBe(
+      "grilling,craft"
+    );
   });
 
   test("an install whose host, user or jump carries a shell word or an ssh option: 400, and nothing is signed", async () => {
@@ -653,6 +713,7 @@ describe("devbox hub with spokes", () => {
         { jump: "bastion.example.com:99999" },
         { port: 70_000 },
         { agents: ["vim"] },
+        { skills: ["emil;id"] },
       ].map(
         async (bad) =>
           await statusOf(
@@ -661,7 +722,7 @@ describe("devbox hub with spokes", () => {
       )
     );
 
-    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400, 400]);
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400, 400, 400]);
     expect(m.posts).toHaveLength(before);
   });
 
@@ -677,6 +738,7 @@ describe("devbox hub with spokes", () => {
       agents: AGENT_IDS,
       apps: APP_IDS,
       tools: TOOL_IDS,
+      skills: SKILL_IDS,
     };
 
     const before = m.posts.length;

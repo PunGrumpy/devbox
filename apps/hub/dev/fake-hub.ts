@@ -155,7 +155,12 @@ const machines = new Map<string, Machine>([
         { id: "agent-browser", running: false, version: "0.9.1" },
         { id: "board", running: false, version: "0.2.0" },
       ],
-      chosen: { agents: ["claude", "codex"], apps: ["rex"], tools: ["node"] },
+      chosen: {
+        agents: ["claude", "codex"],
+        apps: ["rex"],
+        tools: ["node"],
+        skills: ["tstack", "emil"],
+      },
       devbox: DAEMON,
       here: true,
       installed: { agents: ["claude", "codex"], tools: ["node"] },
@@ -204,7 +209,12 @@ const machines = new Map<string, Machine>([
     "build-2",
     {
       apps: [],
-      chosen: { agents: ["claude"], apps: [], tools: ["node", "go"] },
+      chosen: {
+        agents: ["claude"],
+        apps: [],
+        tools: ["node", "go"],
+        skills: [],
+      },
       devbox: DAEMON,
       here: false,
       installed: { agents: ["claude"], tools: ["node"] },
@@ -279,7 +289,12 @@ const machines = new Map<string, Machine>([
     "mini-5",
     {
       apps: [],
-      chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"] },
+      chosen: {
+        agents: ["claude"],
+        apps: ["t3"],
+        tools: ["node"],
+        skills: null,
+      },
       devbox: { commit: null, version: "0.1.0" },
       here: false,
       installed: { agents: ["claude"], tools: ["node"] },

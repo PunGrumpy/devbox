@@ -371,13 +371,17 @@ export const AppStatus = Schema.Struct({
 export type AppStatus = typeof AppStatus.Type;
 
 /**
- * The agents, apps and tools a machine has chosen, which its next `devbox up` uses. Ids are any
- * string on the wire, for the reason AppStatus gives.
+ * The agents, apps, tools and skills a machine has chosen, which its next `devbox up` uses. Ids are
+ * any string on the wire, for the reason AppStatus gives. `skills` is null from a spoke too old to
+ * say, which is not the same as a machine that chose none.
  */
 export const Chosen = Schema.Struct({
   agents: Schema.Array(Schema.String),
   apps: Schema.Array(Schema.String),
   tools: Schema.Array(Schema.String),
+  skills: Schema.NullOr(Schema.Array(Schema.String)).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null))
+  ),
 });
 
 export type Chosen = typeof Chosen.Type;
@@ -422,6 +426,8 @@ export const Installing = Schema.Struct({
   agents: Schema.Array(Schema.String),
   apps: Schema.Array(Schema.String),
   tools: Schema.Array(Schema.String),
+  /** Absent when the hub named no skills, and from a record written before an install could name them. */
+  skills: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export type Installing = typeof Installing.Type;

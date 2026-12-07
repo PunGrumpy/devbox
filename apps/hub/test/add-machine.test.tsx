@@ -99,11 +99,11 @@ describe("Add a machine", () => {
     expect(html).toContain("Copy it, and this page watches for edge-7.");
   });
 
-  test("is one form: no tabs, no templates, every agent, app and tool with devbox's defaults pressed", () => {
+  test("is one form: no tabs, no templates, every agent, app, tool and skill with devbox's defaults pressed", () => {
     const html = sheet(false);
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(5);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(19);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(30);
     expect(html).toContain("devbox&#x27;s defaults are ticked");
     expect(html).not.toContain("Reset to defaults");
 

@@ -10,7 +10,7 @@ import { bars, latencyNote } from "@/lib/machines";
 import type { Cloudflare, Machine, Run, Snapshot } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import type { MachineTab } from "@/lib/route";
-import { setupReducer, setupStart } from "@/lib/setup";
+import { chosenSpec, reportOf, setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
 import { machineUsage } from "@/lib/usage";
 
@@ -38,7 +38,7 @@ const tailscale = (lastSeen: string | null = null) => ({
 const machine = (over: Partial<Machine> = {}) =>
   ({
     apps: [],
-    chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"] },
+    chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"], skills: [] },
     devbox: null,
     here: false,
     installed: { agents: ["claude"], tools: ["node"] },
@@ -180,7 +180,11 @@ const menuOf = (html: string) =>
 
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 
-const top = (m: Machine, stuck: boolean, setup: SetupState = setupStart(m)) =>
+const top = (
+  m: Machine,
+  stuck: boolean,
+  setup: SetupState = setupStart(reportOf(m))
+) =>
   renderToStaticMarkup(
     <MachineTop
       cloudflare={null}
@@ -195,7 +199,7 @@ const top = (m: Machine, stuck: boolean, setup: SetupState = setupStart(m)) =>
   );
 
 const after = (m: Machine, events: readonly SetupEvent[]) => {
-  let state: SetupState = setupStart(m);
+  let state: SetupState = setupStart(reportOf(m));
 
   for (const event of events) {
     state = setupReducer(state, event);
@@ -204,7 +208,12 @@ const after = (m: Machine, events: readonly SetupEvent[]) => {
   return state;
 };
 
-const SPEC: Spec = { agents: ["claude"], apps: [], tools: ["node", "go"] };
+const SPEC: Spec = {
+  agents: ["claude"],
+  apps: [],
+  tools: ["node", "go"],
+  skills: [],
+};
 
 const answered = (ok: boolean) =>
   ({ ok, run: null, sent: SPEC, text: "", type: "answered" }) as const;
@@ -419,7 +428,7 @@ describe("a machine's tabs", () => {
           sending,
           answered(true),
           {
-            chosen: m.chosen,
+            chosen: chosenSpec(m),
             runs: [run({ status: "failed" })],
             type: "reported",
           },
@@ -505,7 +514,7 @@ describe("a machine's header", () => {
     const without = textOf(
       view(
         machine({
-          chosen: { agents: [], apps: [], tools: [] },
+          chosen: { agents: [], apps: [], tools: [], skills: [] },
           state: "online",
           t3: null,
           vitals: VITALS_SINCE("2026-12-02T07:00:00Z"),
@@ -585,7 +594,7 @@ describe("a machine's Overview", () => {
   test("shows the latency of a machine without T3 Code", () => {
     const html = view(
       machine({
-        chosen: { agents: [], apps: [], tools: [] },
+        chosen: { agents: [], apps: [], tools: [], skills: [] },
         latencyMs: 23,
         state: "online",
         t3: null,

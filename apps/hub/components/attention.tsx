@@ -21,7 +21,7 @@ import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { hrefOf } from "@/lib/route";
-import { canApply, setupStatus } from "@/lib/setup";
+import { canApply, chosenSpec, setupStatus } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 
 const GROUPINGS = [
@@ -96,7 +96,8 @@ export const RetryView = ({
   place,
   state,
 }: RetryViewProps) => {
-  const { chosen, name } = machine;
+  const { name } = machine;
+  const chosen = chosenSpec(machine);
   const { phase } = state.request;
   const status = setupStatus(machine, state);
 

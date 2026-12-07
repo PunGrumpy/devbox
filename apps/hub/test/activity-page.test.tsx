@@ -128,7 +128,7 @@ describe("the Activity page", () => {
 
     const order = [
       ">Today</h2>",
-      "Changed agents, apps and tools",
+      "Changed agents, apps, tools and skills",
       "no space left on device",
       ">Yesterday</h2>",
       "Published",
@@ -153,7 +153,7 @@ describe("the Activity page", () => {
     expect(published).toMatch(
       /<span class="sr-only">, Dec 1, 2026, 11:59\s?PM<\/span>/u
     );
-    const applying = rowOf(html, "Changed agents, apps and tools");
+    const applying = rowOf(html, "Changed agents, apps, tools and skills");
 
     expect(applying).toMatch(
       /<time dateTime="[^"]+" title="Started Dec 2, 2026, 12:08\s?AM">running for 2m<span class="sr-only">, started Dec 2, 2026, 12:08\s?AM<\/span><\/time><\/p>/u
@@ -181,7 +181,7 @@ describe("the Activity page", () => {
       }),
     ]);
 
-    const ahead = rowOf(html, "Changed agents, apps and tools");
+    const ahead = rowOf(html, "Changed agents, apps, tools and skills");
     const backwards = rowOf(html, "Published");
 
     expect(html.match(/<h2/gu)).toHaveLength(1);

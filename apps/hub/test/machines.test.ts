@@ -253,14 +253,19 @@ describe("what the page says about a machine", () => {
 
   test("a machine reads as online whether it runs T3 Code or not, and says how it was set up", () => {
     const without = machine({
-      chosen: { agents: ["claude"], apps: ["herdr"], tools: [] },
+      chosen: { agents: ["claude"], apps: ["herdr"], tools: [], skills: [] },
     });
 
     expect(STATE_LABEL[without.state]).toBe("Online");
     expect(t3Sentence(without, now)).toBe("Set up without T3 Code");
 
     const chose = machine({
-      chosen: { agents: ["claude"], apps: ["t3", "herdr"], tools: [] },
+      chosen: {
+        agents: ["claude"],
+        apps: ["t3", "herdr"],
+        tools: [],
+        skills: [],
+      },
     });
 
     expect(STATE_LABEL[chose.state]).toBe("Online");
@@ -784,9 +789,32 @@ describe("snapshotSchema", () => {
           agents: ["claude", "vim"],
           apps: ["herdr"],
           tools: ["go", 7],
+          skills: ["tstack", "lint-everything", "emil"],
         },
       })?.chosen
-    ).toEqual({ agents: ["claude"], apps: ["herdr"], tools: ["go"] });
+    ).toEqual({
+      agents: ["claude"],
+      apps: ["herdr"],
+      tools: ["go"],
+      skills: ["tstack", "emil"],
+    });
+  });
+
+  test("reads a spoke too old to name skills with its other choices kept and its skills unknown, not none", () => {
+    const chose = {
+      agents: ["claude" as const],
+      apps: ["t3" as const, "herdr" as const],
+      tools: ["go" as const],
+    };
+
+    expect(withApps({ chosen: chose })?.chosen).toEqual({
+      ...chose,
+      skills: null,
+    });
+    expect(withApps({ chosen: { ...chose, skills: [] } })?.chosen).toEqual({
+      ...chose,
+      skills: [],
+    });
   });
 
   test("keeps what a machine has installed, without an id this page does not know, and reads none or garbage as unknown", () => {
@@ -826,6 +854,35 @@ describe("snapshotSchema", () => {
     expect(withApps({ settingUp: false })?.settingUp).toBe(false);
     expect(withApps({})?.settingUp).toBeUndefined();
     expect(withApps({ settingUp: "yes" })?.settingUp).toBeUndefined();
+  });
+
+  test("reads an install's record from before installs named skills as one that named none", () => {
+    const record = {
+      agents: ["claude"],
+      apps: [],
+      host: "edge-8.example.com",
+      jump: null,
+      name: "edge-8",
+      port: 22,
+      tools: ["node"],
+      user: "pun",
+    };
+
+    const runs = withApps({
+      runs: [
+        {
+          endedAt: null,
+          id: "20261202T100000000Z-a1b2c3",
+          install: record,
+          startedAt: "2026-12-02T10:00:00.000Z",
+          status: "running",
+          tail: [],
+          what: "install",
+        },
+      ],
+    })?.runs;
+
+    expect(runs?.[0]?.install).toEqual({ ...record, skills: [] });
   });
 
   test("reads a choice it cannot parse as unknown, not as nothing chosen", () => {

@@ -11,6 +11,7 @@ import {
   PAIR_MS,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
+import { SKILL_IDS } from "@devbox/machine/skill-list.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Option, Result, Schema } from "effect";
@@ -142,7 +143,7 @@ const Paired = Schema.fromJsonString(
 
 /**
  * The most of an apply's or an install's body the hub reads. The longest install `targetOf` takes,
- * four jump hosts with full-length names, is about 1.7 KiB.
+ * four jump hosts with full-length names and every id ticked, is about 1.9 KiB.
  */
 export const MAX_APPLY_BYTES = 2048;
 
@@ -154,6 +155,7 @@ const Applying = Schema.fromJsonString(
     agents: Schema.Array(Schema.Literals(AGENT_IDS)),
     apps: Schema.Array(Schema.Literals(APP_IDS)),
     tools: Schema.Array(Schema.Literals(TOOL_IDS)),
+    skills: Schema.optionalKey(Schema.Array(Schema.Literals(SKILL_IDS))),
   })
 );
 
@@ -167,11 +169,17 @@ const Installing = Schema.fromJsonString(
     agents: Schema.Array(Schema.Literals(AGENT_IDS)),
     apps: Schema.Array(Schema.Literals(APP_IDS)),
     tools: Schema.Array(Schema.Literals(TOOL_IDS)),
+    skills: Schema.optionalKey(Schema.Array(Schema.Literals(SKILL_IDS))),
   })
 );
 
 const listed = (ids: readonly string[]) =>
   ids.length === 0 ? "none" : [...new Set(ids)].join(",");
+
+const withSkills = (fields: Fields, skills: readonly string[] | undefined) =>
+  skills === undefined
+    ? fields
+    : ({ ...fields, skills: listed(skills) } satisfies Fields);
 
 const TOO_LONG = refuse(413, "The hub does not read that much.", {
   connection: "close",
@@ -188,15 +196,16 @@ const applyFields = (body: string) =>
       Result.fail(
         refuse(
           400,
-          'Send {"agents": [...], "apps": [...], "tools": [...]}, each naming only ids devbox knows.'
+          'Send {"agents": [...], "apps": [...], "tools": [...], "skills": [...]}, each naming only ids devbox knows. "skills" may be left out.'
         )
       ),
-    onSome: ({ agents, apps, tools }) =>
-      Result.succeed<Fields>({
-        agents: listed(agents),
-        apps: listed(apps),
-        tools: listed(tools),
-      }),
+    onSome: ({ agents, apps, skills, tools }) =>
+      Result.succeed<Fields>(
+        withSkills(
+          { agents: listed(agents), apps: listed(apps), tools: listed(tools) },
+          skills
+        )
+      ),
   });
 
 const installFields = (body: string) =>
@@ -205,19 +214,22 @@ const installFields = (body: string) =>
       Result.fail(
         refuse(
           400,
-          'Send {"name", "user", "host", "port", "jump", "agents": [...], "apps": [...], "tools": [...]}, with jump null or [user@]host[:port] hops.'
+          'Send {"name", "user", "host", "port", "jump", "agents": [...], "apps": [...], "tools": [...], "skills": [...]}, with jump null or [user@]host[:port] hops. "skills" may be left out.'
         )
       ),
-    onSome: ({ agents, apps, host, jump, name, port, tools, user }) => {
-      const direct: Fields = {
-        name,
-        user,
-        host,
-        port: String(port),
-        agents: listed(agents),
-        apps: listed(apps),
-        tools: listed(tools),
-      };
+    onSome: ({ agents, apps, host, jump, name, port, skills, tools, user }) => {
+      const direct = withSkills(
+        {
+          name,
+          user,
+          host,
+          port: String(port),
+          agents: listed(agents),
+          apps: listed(apps),
+          tools: listed(tools),
+        },
+        skills
+      );
 
       const fields =
         jump === null || jump === "" ? direct : { ...direct, jump };
@@ -251,7 +263,7 @@ const logFields = (url: string) => {
 
 /**
  * What the spoke is sent for an action, from the page's request, or the reply that refuses it. An
- * apply's body names agents, apps and tools from the catalog and nothing else. An install's names
+ * apply's body names agents, apps, tools and maybe skills from the catalog and nothing else. An install's names
  * those and where to reach the new machine, each value as narrow as the page allows. A log read
  * names a run and a byte in its query. Anything else is refused before anything is signed.
  */

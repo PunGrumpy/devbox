@@ -559,6 +559,7 @@ const recipeOf = (sheet: Sheet, key: string) => {
     agents: sheet.agents,
     apps: sheet.apps,
     tools: sheet.tools,
+    skills: sheet.skills,
     hub: {
       join: minted === null ? null : { code: minted.code, url: minted.url },
       key,
@@ -605,6 +606,7 @@ const installRun = (sheet: Sheet, installers: readonly string[]) => {
       jump: target.jump,
       name: target.name,
       port: target.port,
+      skills: sheet.skills,
       tools: sheet.tools,
       user: target.user,
     },
