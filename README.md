@@ -165,7 +165,7 @@ devbox up --skills none            # no skill
 | Improve | `improve` | `shadcn/improve` | `improve` |
 | Turborepo | `turborepo` | `vercel/turborepo` | `turborepo` |
 | React Doctor | `react-doctor` | `millionco/react-doctor` | `react-doctor`, `improve-react`, `improve-threejs`, `performance`, `deslop` |
-| tstack | `tstack` | `t3dotgg/tstack` | `babysit-pr`, `council`, `file-pr`, `full-send`, `full-stop`, `leaving-pr-comments`, `modernize`, `sol-loop`, `takeover` |
+| tstack | `tstack` | `t3dotgg/tstack` | `babysit-pr`, `catch-up`, `council`, `file-pr`, `full-send`, `full-stop`, `leaving-pr-comments`, `modernize`, `sol-loop`, `takeover` |
 | UI Recording Timeline | `rauchg` | `rauchg/skills` | `ui-recording-timeline` |
 | Emil Kowalski | `emil` | `emilkowalski/skills` | `emil-design-eng`, `review-animations` |
 | Stageshow | `benjitaylor` | `benjitaylor/skills` | `stageshow` |
