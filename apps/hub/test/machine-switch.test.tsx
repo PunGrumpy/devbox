@@ -142,6 +142,7 @@ describe("the machine switch", () => {
 
   test.each([
     ["#/agents?machine=edge-7", "#/agents"],
+    ["#/agents?machine=EDGE-7", "#/agents"],
     ["#/machines/edge-7", "#/"],
   ])(
     "at %s names the machine, offers no other name, and All machines opens %s",

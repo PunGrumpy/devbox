@@ -2,6 +2,7 @@ import { Dot } from "@/components/frame";
 import { UpDownIcon } from "@/components/icons";
 import { Select } from "@/components/select";
 import type { Option } from "@/components/select";
+import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { router, scopedTo, scopeOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -31,9 +32,7 @@ export const MachineSwitch = ({
 
   const named =
     scope.of === "machine"
-      ? (viewing ??
-        machines.find(({ name }) => name === scope.name)?.name ??
-        null)
+      ? (viewing ?? machineNamed(machines, scope.name)?.name ?? null)
       : null;
 
   const unknown: readonly Option[] =

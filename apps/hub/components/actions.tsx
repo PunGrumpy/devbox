@@ -120,10 +120,10 @@ export type MachineActionControl = ReturnType<typeof useMachineAction>;
  * Gives focus back to `button` when it can take it again. A button that waits for the hub is
  * disabled meanwhile, and a question that is answered goes away with focus in it, so the browser
  * drops focus to the page; this puts it back where the person left it, unless they have moved on
- * to something else.
+ * to something else. When the button itself goes away with its answer, `button` is what held it.
  */
 export const useFocusBack = (
-  button: RefObject<HTMLButtonElement | null>,
+  button: RefObject<HTMLElement | null>,
   away: boolean
 ) => {
   const wasAway = useRef(away);
