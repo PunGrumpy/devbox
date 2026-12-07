@@ -46,6 +46,13 @@ import {
   shellQuote,
   systemctl,
 } from "@devbox/machine/settings.ts";
+import {
+  chooseSkills,
+  hadEverySkill,
+  readSavedSkills,
+  skillsBefore,
+} from "@devbox/machine/skills.ts";
+import type { SkillChoice } from "@devbox/machine/skills.ts";
 import { RuntimeFile } from "@devbox/machine/t3-process.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
@@ -95,8 +102,10 @@ import type { Context, Facts, Installed, Scope, UnitState } from "./plan.ts";
 import { answering } from "./serve.ts";
 import {
   ensureMise,
+  installAddedSkills,
   installAddedTools,
   postStart,
+  removeDroppedSkills,
   removeDroppedTools,
 } from "./setup.ts";
 
@@ -338,6 +347,7 @@ const gather = (
       pathsOf(config.data).agents,
       pathsOf(config.data).apps,
       pathsOf(config.data).tools,
+      pathsOf(config.data).skills,
       t3SettingsPath(config.baseDir),
       backupPaths(ctx.home).env,
       ...SCOPES.flatMap((scope) =>
@@ -1162,6 +1172,15 @@ const nodeNeeds = (miseNpm: boolean, apps: readonly AppId[]) => {
 const chosen = (choice: { ids: readonly string[]; from: string }) =>
   `${choice.ids.join(", ") || "none"} (${choice.from})`;
 
+const noteKeptSkills = (skills: SkillChoice) =>
+  Effect.flatMap(Output, (out) =>
+    skills.from === "kept"
+      ? out.note(
+          "Agent skills are a choice now, --skills. devbox put every one on this machine before that, so this run kept them and saved them in the skills. A later devbox up whose --skills leaves one out removes it"
+        )
+      : Effect.void
+  );
+
 export const up = Command.make("up", upFlags, (flags) =>
   Effect.gen(function* () {
     const { home } = yield* Locations;
@@ -1182,6 +1201,10 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     const savedTools = yield* readSavedTools(served.data);
     const tools = yield* chooseTools(flags.tools, savedTools);
+    const savedSkills = yield* readSavedSkills(served.data);
+    const hadAllSkills = yield* hadEverySkill(served.data);
+
+    const skills = yield* chooseSkills(flags.skills, savedSkills, hadAllSkills);
 
     const config = yield* machineConfig(
       flags,
@@ -1189,7 +1212,8 @@ export const up = Command.make("up", upFlags, (flags) =>
       host.hostname,
       agents,
       apps,
-      tools
+      tools,
+      skills
     );
 
     const setUpBefore = yield* fs
@@ -1224,6 +1248,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       ["agents", chosen(agents)],
       ["apps", chosen(apps)],
       ["tools", chosen(tools)],
+      ["skills", chosen(skills)],
     ]);
 
     if (agents.from === "default") {
@@ -1239,6 +1264,8 @@ export const up = Command.make("up", upFlags, (flags) =>
         "T3 Code is one of --apps now. It was here before it was a choice, so this run kept it and saved it in the apps. A later devbox up whose --apps leaves out t3 removes it"
       );
     }
+
+    yield* noteKeptSkills(skills);
 
     const token = tunnelTokenFile(home);
 
@@ -1403,12 +1430,14 @@ export const up = Command.make("up", upFlags, (flags) =>
       yield* whileSettingUp(config.data, postStart(config, home));
     }
 
+    const setUpThisRun = started || setUpNow;
+
     const toolChanges = yield* installAddedTools(
       config,
       home,
       tools.ids,
       toolsReady,
-      started || setUpNow
+      setUpThisRun
     );
 
     const toolRemovals = yield* removeDroppedTools(
@@ -1417,6 +1446,18 @@ export const up = Command.make("up", upFlags, (flags) =>
       { chosen: tools.ids, before: toolsHad },
       nodeNeeds(yield* npmIsMise(config.data), apps.ids)
     );
+
+    const skillChanges = yield* installAddedSkills(
+      config,
+      skillsAgentsOf(agents.ids),
+      skills.ids,
+      setUpThisRun
+    );
+
+    const skillRemovals = yield* removeDroppedSkills(config, {
+      chosen: skills.ids,
+      before: skillsBefore(savedSkills, hadAllSkills),
+    });
 
     const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
       chosen: agents.ids,
@@ -1440,6 +1481,8 @@ export const up = Command.make("up", upFlags, (flags) =>
         appChanges +
         toolChanges +
         toolRemovals +
+        skillChanges +
+        skillRemovals +
         agentRemovals ===
       0
         ? "No changes. "

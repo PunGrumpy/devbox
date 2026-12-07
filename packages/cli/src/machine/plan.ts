@@ -25,6 +25,7 @@ import {
   unitEnvironment,
   Setting,
 } from "@devbox/machine/settings.ts";
+import { rememberedSkills, skillsJson } from "@devbox/machine/skills.ts";
 import { rememberedTools, toolsJson } from "@devbox/machine/tools.ts";
 import { cloudflaredPath, TUNNEL_UNIT } from "@devbox/machine/tunnel.ts";
 import {
@@ -879,6 +880,10 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
   if (rememberedTools(config.tools)) {
     write(pathsOf(config.data).tools, toolsJson(config.tools.ids), false);
+  }
+
+  if (rememberedSkills(config.skills)) {
+    write(pathsOf(config.data).skills, skillsJson(config.skills.ids), false);
   }
 
   const runsT3 = !T3Runner.$is("Off")(facts.runner);

@@ -13,6 +13,9 @@ import { UsageError } from "./errors.ts";
 import { absolutePath } from "./paths.ts";
 import type { AbsolutePath } from "./paths.ts";
 import { PublicKey } from "./signed.ts";
+import { SKILL_IDS } from "./skill-list.ts";
+import { parseSkillsFlag, skillsFile } from "./skills.ts";
+import type { SkillChoice, SkillsFlag } from "./skills.ts";
 import { TOOL_IDS } from "./tool-list.ts";
 import { parseToolsFlag, toolsFile } from "./tools.ts";
 import type { ToolChoice, ToolsFlag } from "./tools.ts";
@@ -126,7 +129,7 @@ export const serveFlags = {
   ),
   setup: Flag.Boolean("setup").pipe(
     Flag.withDescription(
-      "after T3 starts, install browser libraries, the chosen tools and agent skills (default on, --no-setup skips)"
+      "after T3 starts, install browser libraries, the chosen tools and the chosen agent skills (default on, --no-setup skips)"
     ),
     Flag.withDefault(true)
   ),
@@ -235,6 +238,20 @@ export const upFlags = {
     ),
     Flag.optional
   ),
+  skills: Flag.String("skills").pipe(
+    Flag.withDescription(
+      `agent skills to install for the chosen agents: pick, none, or a comma list of ${SKILL_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default none)`
+    ),
+    Flag.filterMap(
+      (text) => Result.getSuccess(parseSkillsFlag(text)),
+      (text) =>
+        Result.match(parseSkillsFlag(text), {
+          onSuccess: () => "",
+          onFailure: (why) => why,
+        })
+    ),
+    Flag.optional
+  ),
 };
 
 export interface ServeConfig {
@@ -264,6 +281,8 @@ export type MachineConfig = ServeConfig & {
   readonly apps: AppChoice;
   /** What mise installs after T3 starts, beside starship and gh. */
   readonly tools: ToolChoice;
+  /** What `npx skills` adds for the chosen agents after T3 starts. */
+  readonly skills: SkillChoice;
 };
 
 interface ServeFlags {
@@ -289,6 +308,7 @@ type UpFlags = ServeFlags & {
   readonly tunnel: boolean;
   readonly apps: Option.Option<AppsFlag>;
   readonly tools: Option.Option<ToolsFlag>;
+  readonly skills: Option.Option<SkillsFlag>;
   readonly rex: boolean;
 };
 
@@ -319,7 +339,8 @@ export const machineConfig = (
   hostname: string,
   agents: AgentChoice,
   apps: AppChoice,
-  tools: ToolChoice
+  tools: ToolChoice,
+  skills: SkillChoice
 ) =>
   Effect.gen(function* () {
     if (flags.trust.length > 0 && !flags.spoke) {
@@ -358,6 +379,7 @@ export const machineConfig = (
       tunnel: flags.tunnel,
       apps,
       tools,
+      skills,
     } satisfies MachineConfig;
   });
 
@@ -381,8 +403,9 @@ export const serveArgs = (config: ServeConfig) => [
 
 /**
  * The flags of `devbox up` that make this config again, for the spoke to run when the hub asks for
- * an update. Paths are absolute, so it does not matter where it runs from. The agents, apps and
- * tools are left out: a later run reads the ones saved in <data>. So is --join, whose code is spent.
+ * an update. Paths are absolute, so it does not matter where it runs from. The agents, apps, tools
+ * and skills are left out: a later run reads the ones saved in <data>. So is --join, whose code is
+ * spent.
  */
 export const upArgs = (config: MachineConfig) => [
   ...serveArgs(config).slice(1),
@@ -410,10 +433,10 @@ export const pathsOf = (data: string) => ({
   npmShim: path.join(data, ".local", "share", "mise", "shims", "npm"),
   bunHome: path.join(data, ".bun"),
   logs: path.join(data, ".devbox-logs"),
-  skillsStamp: path.join(data, ".devbox-skills"),
   agents: agentsFile(data),
   apps: appsFile(data),
   tools: toolsFile(data),
+  skills: skillsFile(data),
 });
 
 export const machineFile = (home: string) =>

@@ -12,11 +12,8 @@ import {
 } from "@devbox/machine/agents.ts";
 import { serveConfig } from "@devbox/machine/config.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
-import {
-  parseSkillsList,
-  skillsAddArgs,
-  skillsStamp,
-} from "@devbox/machine/skills.ts";
+import { skillSource } from "@devbox/machine/skill-list.ts";
+import { normalizeSkills, skillsAddArgs } from "@devbox/machine/skills.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { postStart, installSkills } from "../src/machine/setup.ts";
@@ -103,10 +100,7 @@ const starts = (m: Machine) =>
 const curled = (m: Machine, url: string) =>
   m.calls.some((c) => c[0] === "curl" && c.includes(url));
 
-const TEMPLATE = `#!/bin/bash
-skill mattpocock/skills --skill grilling
-skill rauchg/skills
-`;
+const TWO_SKILLS = normalizeSkills(["grilling", "rauchg"]);
 
 const BOTH = ["claude-code", "codex"];
 
@@ -276,7 +270,7 @@ describe("--agents", () => {
 
     const skills = await runWith(
       m,
-      installSkills(m.home, {}, skillsAgentsOf(ids.value))
+      installSkills(m.home, {}, skillsAgentsOf(ids.value), TWO_SKILLS)
     );
 
     expect(skills.err).toContain("skills: no chosen agent takes skills");
@@ -427,52 +421,28 @@ describe("a failed install", () => {
 });
 
 describe("skills follow the choice", () => {
-  const list = parseSkillsList(TEMPLATE);
-
   test("the --agent names come from the chosen agents that take skills", () => {
     expect(skillsAgentsOf(normalize(["opencode", "claude", "devin"]))).toEqual([
       "claude-code",
       "devin",
       "opencode",
     ]);
-    const firstSource = list.sources.at(0);
-    expect(firstSource).toBeDefined();
-
-    if (firstSource === undefined) {
-      throw new Error("expected first skill source");
-    }
-
     expect(
-      skillsAddArgs(firstSource, ["claude-code", "devin"]).slice(-3)
+      skillsAddArgs(skillSource("grilling"), ["claude-code", "devin"]).slice(-3)
     ).toEqual(["--agent", "claude-code", "devin"]);
-  });
-
-  test("the stamp names the list and the agents it was installed for", () => {
-    expect(skillsStamp(list, BOTH)).toBe(`${list.hash} claude-code,codex`);
-    expect(skillsStamp(list, ["claude-code"])).toBe(`${list.hash} claude-code`);
-    expect(skillsStamp(list, [...BOTH, "devin"])).toBe(
-      `${list.hash} claude-code,codex,devin`
-    );
   });
 
   test("choosing a new agent installs the skills again for it, and only then", async () => {
     const m = makeMachine();
-    m.respond = (argv) =>
-      argv[0] === "curl" || argv[0] === "npx"
-        ? { code: 0, stdout: TEMPLATE, stderr: "" }
-        : undefined;
     const npx = () => m.calls.filter((c) => c[0] === "npx");
 
-    await runWith(m, installSkills(m.home, {}, BOTH));
-    expect(
-      readFileSync(path.join(m.home, ".devbox-skills"), "utf-8").trim()
-    ).toBe(`${list.hash} claude-code,codex`);
+    await runWith(m, installSkills(m.home, {}, BOTH, TWO_SKILLS));
     expect(npx()).toHaveLength(2);
 
-    await runWith(m, installSkills(m.home, {}, BOTH));
+    await runWith(m, installSkills(m.home, {}, BOTH, TWO_SKILLS));
     expect(npx()).toHaveLength(2);
 
-    await runWith(m, installSkills(m.home, {}, [...BOTH, "devin"]));
+    await runWith(m, installSkills(m.home, {}, [...BOTH, "devin"], TWO_SKILLS));
     expect(npx()).toHaveLength(4);
     expect(npx().at(-1)?.slice(-4)).toEqual([
       "--agent",
@@ -480,9 +450,6 @@ describe("skills follow the choice", () => {
       "codex",
       "devin",
     ]);
-    expect(
-      readFileSync(path.join(m.home, ".devbox-skills"), "utf-8").trim()
-    ).toBe(`${list.hash} claude-code,codex,devin`);
   });
 });
 
@@ -494,21 +461,15 @@ describe("devbox serve keeps the chosen agents current", () => {
       savedFile(m),
       '{"agents":["claude","codex","devin","opencode"]}\n'
     );
+    writeFileSync(
+      path.join(m.home, ".config/devbox/skills.json"),
+      '{"skills":["grilling"]}\n'
+    );
     mkdirSync(path.join(m.home, ".local/bin"), { recursive: true });
 
     for (const bin of ["claude", "codex", "devin"]) {
       writeFileSync(path.join(m.home, ".local/bin", bin), "");
     }
-
-    m.respond = (argv) => {
-      if (argv[0] === "curl" && argv.some((a) => a.includes("dotfiles"))) {
-        return { code: 0, stdout: TEMPLATE, stderr: "" };
-      }
-
-      if (argv[0] === "npx") {
-        return { code: 0, stdout: "", stderr: "" };
-      }
-    };
 
     const { err } = await runWith(
       m,
