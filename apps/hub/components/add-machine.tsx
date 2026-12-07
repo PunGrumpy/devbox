@@ -11,9 +11,10 @@ import {
 import type { Dispatch, PropsWithChildren, ReactNode, Ref } from "react";
 
 import { Command } from "@/components/command";
-import { Choice, PILL, PRIMARY } from "@/components/frame";
+import { CardFoot, Choice, PILL, PRIMARY } from "@/components/frame";
 import { CloseIcon, PlusIcon } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
+import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
@@ -73,22 +74,33 @@ const WAYS = [
   { key: "install", label: "Install over ssh" },
 ] as const satisfies readonly { key: Way; label: string }[];
 
-const Step = ({
-  aside,
-  children,
-  number,
-  title,
-}: PropsWithChildren<{ aside?: ReactNode; number: string; title: string }>) => (
-  <section className="border-rule-half flex flex-col gap-4 border-t px-5 py-5">
-    <div className="flex min-h-7 items-center justify-between gap-3">
-      <h3 className="text-heading flex items-baseline gap-3">
-        <span className="text-muted font-mono text-xs">{number}</span>
-        {title}
-      </h3>
-      {aside}
+interface StepFrameProps extends PropsWithChildren {
+  aside?: ReactNode;
+  number: string;
+  title: string;
+}
+
+const Step = ({ aside, children, number, title }: StepFrameProps) => (
+  <section className="border-rule-half border-t">
+    <div className="flex flex-col gap-4 px-5 py-5">
+      <div className="flex min-h-7 items-center justify-between gap-3">
+        <h3 className="text-heading flex items-baseline gap-3">
+          <span className="text-muted font-mono text-xs">{number}</span>
+          {title}
+        </h3>
+        {aside}
+      </div>
+      {children}
     </div>
-    {children}
   </section>
+);
+
+const Foot = ({ children, note }: PropsWithChildren<{ note: ReactNode }>) => (
+  <div className="bg-surface shrink-0">
+    <CardFoot note={note} sheet>
+      {children}
+    </CardFoot>
+  </div>
 );
 
 const Reveal = ({ children, open }: PropsWithChildren<{ open: boolean }>) => (
@@ -419,10 +431,38 @@ const leadsTo = ({ phase }: Sheet) => {
     : null;
 };
 
+export interface PasteFootProps {
+  enroll: boolean;
+  run: Run;
+  sheet: Sheet;
+}
+
+/** The button that makes or copies the command, until the sheet leads to a machine instead. */
+export const PasteFoot = ({ enroll, run, sheet }: PasteFootProps) => {
+  const { phase } = sheet;
+
+  return leadsTo(sheet) === null ? (
+    <Foot
+      note={
+        enroll && run.kind !== "ready" && phase.kind !== "expired" ? (
+          <p>The command holds a code that works once, for ten minutes.</p>
+        ) : undefined
+      }
+    >
+      <button
+        className={`${PRIMARY} min-w-34`}
+        disabled={phase.kind === "minting"}
+        type="submit"
+      >
+        {buttonOf(sheet, run)}
+      </button>
+    </Foot>
+  ) : null;
+};
+
 export interface PasteStepProps {
   copyRef: Ref<HTMLButtonElement>;
   dispatch: Dispatch<SheetEvent>;
-  enroll: boolean;
   /** Whether one of your machines could install it over ssh instead. */
   choosable: boolean;
   run: Run;
@@ -434,7 +474,6 @@ export const PasteStep = ({
   choosable,
   copyRef,
   dispatch,
-  enroll,
   run,
   sheet,
 }: PasteStepProps) => {
@@ -445,7 +484,7 @@ export const PasteStep = ({
 
   return (
     <Step number="03" title="Run it there">
-      <div className={`flex flex-col gap-4 ${ARRIVE}`}>
+      <div className={`flex flex-col gap-4 empty:hidden ${ARRIVE}`}>
         {choosable ? null : (
           <p className="text-nav text-soft">
             This works on any machine, and needs nothing there but a shell.
@@ -467,22 +506,7 @@ export const PasteStep = ({
         ) : null}
         <Expired phase={phase} />
         <Failure sheet={sheet} />
-        {to === null ? (
-          <div className="flex items-center justify-end gap-3">
-            {enroll && run.kind !== "ready" && phase.kind !== "expired" ? (
-              <p className="text-nav text-muted mr-auto">
-                The command holds a code that works once, for ten minutes.
-              </p>
-            ) : null}
-            <button
-              className={`${PRIMARY} min-w-34`}
-              disabled={phase.kind === "minting"}
-              type="submit"
-            >
-              {buttonOf(sheet, run)}
-            </button>
-          </div>
-        ) : (
+        {to === null ? null : (
           <NextSteps again="Add another machine" dispatch={dispatch} to={to} />
         )}
       </div>
@@ -492,7 +516,6 @@ export const PasteStep = ({
 
 interface InstallStepProps {
   dispatch: Dispatch<SheetEvent>;
-  installerId: string;
   installers: readonly string[];
   run: Run;
   sheet: Sheet;
@@ -500,31 +523,38 @@ interface InstallStepProps {
 
 const From = ({
   dispatch,
-  installerId,
   installers,
   sheet,
-}: Omit<InstallStepProps, "run">) => {
-  const installer = installerOf(sheet, installers);
+}: Omit<InstallStepProps, "run">) => (
+  <div className="text-nav text-soft flex min-w-0 items-center gap-2">
+    <Select
+      className="edge text-ink press inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-3 [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]"
+      disabled={installers.length < 2 || !editable(sheet)}
+      label="From"
+      labelShown
+      onChoose={(value) => {
+        dispatch({ type: "installer", value });
+      }}
+      options={installers.map((name) => ({ label: name, value: name }))}
+      value={installerOf(sheet, installers)}
+    />
+  </div>
+);
 
-  return (
-    <div className="text-nav text-soft mr-auto flex min-w-0 items-center gap-2">
-      <label htmlFor={installerId}>From</label>
-      <select
-        className="edge text-ink rounded-full py-1 pr-2 pl-3 [--fill:var(--surface)] enabled:cursor-pointer enabled:hover:[--fill:var(--hover)]"
-        disabled={installers.length < 2 || !editable(sheet)}
-        id={installerId}
-        onChange={(event) => {
-          dispatch({ type: "installer", value: event.target.value });
-        }}
-        value={installer}
+/** The button that starts the install, and which machine runs it, until the install starts. */
+export const InstallFoot = (props: Omit<InstallStepProps, "run">) => {
+  const { phase } = props.sheet;
+
+  return hasProgress(phase) ? null : (
+    <Foot note={<From {...props} />}>
+      <button
+        className={`${PRIMARY} min-w-24`}
+        disabled={phase.kind === "starting"}
+        type="submit"
       >
-        {installers.map((name) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </div>
+        {phase.kind === "starting" ? "Starting…" : "Install"}
+      </button>
+    </Foot>
   );
 };
 
@@ -532,26 +562,20 @@ const InstallStep = (props: InstallStepProps) => {
   const { dispatch, run, sheet } = props;
   const { phase } = sheet;
 
+  if (hasProgress(phase)) {
+    return (
+      <Step number="03" title="Install">
+        <InstallProgress dispatch={dispatch} phase={phase} />
+      </Step>
+    );
+  }
+
   return (
     <Step number="03" title="Install">
-      {hasProgress(phase) ? (
-        <InstallProgress dispatch={dispatch} phase={phase} />
-      ) : (
-        <div className={`flex flex-col gap-4 ${ARRIVE}`}>
-          <ProblemList run={run} />
-          <Failure sheet={sheet} />
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <From {...props} />
-            <button
-              className={`${PRIMARY} min-w-24`}
-              disabled={phase.kind === "starting"}
-              type="submit"
-            >
-              {phase.kind === "starting" ? "Starting…" : "Install"}
-            </button>
-          </div>
-        </div>
-      )}
+      <div className={`flex flex-col gap-4 empty:hidden ${ARRIVE}`}>
+        <ProblemList run={run} />
+        <Failure sheet={sheet} />
+      </div>
     </Step>
   );
 };
@@ -593,9 +617,20 @@ const Expiry = ({ code, expiresAt, onExpired }: ExpiryProps) => {
   return null;
 };
 
+const NEWS: ReadonlySet<Phase["kind"]> = new Set([
+  "arrived",
+  "installing",
+  "minted",
+  "watching",
+]);
+
+const newsOf = (sheet: Sheet) =>
+  failureOf(sheet) ?? (NEWS.has(sheet.phase.kind) ? sheet.phase.kind : null);
+
 const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const base = useId();
   const copyRef = useRef<HTMLButtonElement | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const waiting = withoutSpoke(machines).map(({ name }) => name);
   const installers = installersOf(machines);
 
@@ -612,11 +647,15 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const way = wayOf(sheet, installers);
   const installer = installerOf(sheet, installers);
 
+  const news = newsOf(sheet);
+
   useEffect(() => {
-    if (minted !== null) {
-      copyRef.current?.scrollIntoView({ block: "nearest" });
+    const steps = scroller.current;
+
+    if (news !== null && steps !== null) {
+      steps.scrollTo({ top: steps.scrollHeight });
     }
-  }, [minted]);
+  }, [news]);
 
   useEffect(() => {
     dispatch({ machines, type: "listed" });
@@ -726,41 +765,54 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
 
   return (
     <form
+      className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         handleSubmit();
       }}
     >
-      <fieldset className="min-w-0" disabled={!editable(sheet)}>
-        <MachineStep
-          dispatch={dispatch}
-          ids={ids}
-          installer={installer}
-          problems={problems}
-          sheet={sheet}
-          tried={tried}
-          waiting={waiting}
-          way={way}
-        />
-        <WhatStep dispatch={dispatch} sheet={sheet} />
-      </fieldset>
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        ref={scroller}
+      >
+        <fieldset className="min-w-0" disabled={!editable(sheet)}>
+          <MachineStep
+            dispatch={dispatch}
+            ids={ids}
+            installer={installer}
+            problems={problems}
+            sheet={sheet}
+            tried={tried}
+            waiting={waiting}
+            way={way}
+          />
+          <WhatStep dispatch={dispatch} sheet={sheet} />
+        </fieldset>
+        {way === "install" ? (
+          <InstallStep
+            dispatch={dispatch}
+            installers={installers}
+            run={run}
+            sheet={sheet}
+          />
+        ) : (
+          <PasteStep
+            choosable={installers.length > 0}
+            copyRef={watchCopy}
+            dispatch={dispatch}
+            run={run}
+            sheet={sheet}
+          />
+        )}
+      </div>
       {way === "install" ? (
-        <InstallStep
+        <InstallFoot
           dispatch={dispatch}
-          installerId={`${base}-installer`}
           installers={installers}
-          run={run}
           sheet={sheet}
         />
       ) : (
-        <PasteStep
-          choosable={installers.length > 0}
-          copyRef={watchCopy}
-          dispatch={dispatch}
-          enroll={enroll}
-          run={run}
-          sheet={sheet}
-        />
+        <PasteFoot enroll={enroll} run={run} sheet={sheet} />
       )}
       {minted === null ? null : (
         <Expiry
@@ -835,22 +887,24 @@ export const AddMachine = (props: AddMachineProps) => {
         id={ADD_MACHINE}
         ref={dialog}
       >
-        <div className="flex items-center justify-between px-5 pt-5 pb-4">
-          <h2 className="text-heading" id={titleId}>
-            Add a machine
-          </h2>
-          <button
-            aria-label="Close"
-            className="press text-muted hover:text-ink grid size-7 cursor-pointer place-items-center rounded-full"
-            onClick={() => {
-              dialog.current?.close();
-            }}
-            type="button"
-          >
-            <CloseIcon className="size-4" />
-          </button>
+        <div className="flex h-full flex-col">
+          <div className="flex shrink-0 items-center justify-between px-5 pt-5 pb-4">
+            <h2 className="text-heading" id={titleId}>
+              Add a machine
+            </h2>
+            <button
+              aria-label="Close"
+              className="press text-muted hover:text-ink grid size-7 cursor-pointer place-items-center rounded-full"
+              onClick={() => {
+                dialog.current?.close();
+              }}
+              type="button"
+            >
+              <CloseIcon className="size-4" />
+            </button>
+          </div>
+          <AddMachineSheet {...props} />
         </div>
-        <AddMachineSheet {...props} />
       </dialog>
     </>
   );

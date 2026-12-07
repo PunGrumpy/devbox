@@ -1,22 +1,16 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import type { ComponentProps } from "react";
 
 import { NeedsAttention } from "@/components/attention";
 import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
-import {
-  Dot,
-  PageHead,
-  Panel,
-  PANEL,
-  PILL,
-  Segments,
-} from "@/components/frame";
+import { Panel, PANEL, PILL, Section, Segments } from "@/components/frame";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import { MachinesPanel } from "@/components/machines";
+import { MetricPeek } from "@/components/popover";
 import type { Item } from "@/lib/attention";
 import { niceMax } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
@@ -31,47 +25,95 @@ import { subscribe } from "@/lib/store";
 
 type MachinesPanelProps = ComponentProps<typeof MachinesPanel>;
 
-/**
- * Spins while the hub is asked, so a click that changes nothing still shows it was heard. It stops
- * only at the end of a whole turn, so a quick answer shows one turn rather than a flicker.
- */
-export const Refresh = ({
-  label = "Refresh",
-  onRefresh,
-}: {
-  label?: string;
-  onRefresh: () => Promise<void>;
-}) => {
+const useRefresh = (onRefresh: () => Promise<void>) => {
   const [pending, setPending] = useState(false);
+
+  const start = () => {
+    if (pending) {
+      return;
+    }
+
+    const started = performance.now();
+
+    setPending(true);
+    void onRefresh().finally(() => {
+      setTimeout(
+        () => {
+          setPending(false);
+        },
+        spinLeft(performance.now() - started)
+      );
+    });
+  };
+
+  return { pending, start };
+};
+
+const Turning = ({ pending }: { pending: boolean }) => (
+  <RefreshIcon
+    className={pending ? "animate-spin motion-reduce:animate-none" : ""}
+  />
+);
+
+interface RefreshProps {
+  onRefresh: () => Promise<void>;
+}
+
+/** Asks the hub again, in words, where the page says the hub stopped answering. */
+export const Refresh = ({
+  label,
+  onRefresh,
+}: RefreshProps & { label: string }) => {
+  const { pending, start } = useRefresh(onRefresh);
 
   return (
     <button
       aria-busy={pending}
       className={`${PILL} press cursor-pointer`}
-      onClick={() => {
-        if (pending) {
-          return;
-        }
-
-        const started = performance.now();
-
-        setPending(true);
-        void onRefresh().finally(() => {
-          setTimeout(
-            () => {
-              setPending(false);
-            },
-            spinLeft(performance.now() - started)
-          );
-        });
-      }}
+      onClick={start}
       type="button"
     >
-      <RefreshIcon
-        className={pending ? "animate-spin motion-reduce:animate-none" : ""}
-      />
+      <Turning pending={pending} />
       {label}
     </button>
+  );
+};
+
+/**
+ * Asks the hub again from the top bar, on every page, as a round icon that turns for a whole turn
+ * while the hub is asked. Hovering it says when the hub last answered, and so does its description.
+ * On a phone the menu asks instead.
+ */
+export const TopRefresh = ({
+  onRefresh,
+  status,
+}: RefreshProps & {
+  /** When the hub last answered, as the sidebar says it. */
+  status: string;
+}) => {
+  const { pending, start } = useRefresh(onRefresh);
+  const described = useId();
+
+  return (
+    <MetricPeek
+      className="max-side:hidden flex shrink-0"
+      focusable={false}
+      readout={{ head: status, lines: [] }}
+    >
+      <button
+        aria-busy={pending}
+        aria-describedby={described}
+        aria-label="Refresh"
+        className="press text-soft hover:bg-wash hover:text-ink grid size-7.5 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ease-out [&_svg]:size-3.5"
+        onClick={start}
+        type="button"
+      >
+        <Turning pending={pending} />
+      </button>
+      <span hidden id={described}>
+        {status}
+      </span>
+    </MetricPeek>
   );
 };
 
@@ -102,6 +144,7 @@ export const LatencyPanel = ({
   bands,
   label,
   note,
+  p50 = null,
   readouts,
 }: {
   bands: ReturnType<typeof latencyBands>;
@@ -109,14 +152,29 @@ export const LatencyPanel = ({
   note: string;
   /** What a screen reader calls the chart, naming whose latency it is. */
   label: string;
+  /**
+   * The middle latency over the whole day, in milliseconds, said at the right of the head while
+   * the chart shows. The legend then follows the title. A page with its own p50 tile leaves it out.
+   */
+  p50?: number | null;
   readouts: readonly Readout[];
 }) => {
   const lines = bandsOf(bands);
   const max = niceMax(highest(bands.p99));
+  const middle = max === 0 ? null : p50;
 
   return (
     <Panel
-      aside={max === 0 ? null : <Legend bands={lines.toReversed()} />}
+      aside={
+        <>
+          {max === 0 ? null : (
+            <Legend bands={lines.toReversed()} trailing={middle === null} />
+          )}
+          {middle === null ? null : (
+            <span className="text-ink ml-auto tabular-nums">{`${middle} ms p50`}</span>
+          )}
+        </>
+      }
       title="Latency to the hub"
     >
       {max === 0 ? (
@@ -133,61 +191,32 @@ export const Uptime = ({ uptime }: { uptime: number | null }) =>
     <span className="text-ink ml-auto tabular-nums">{`${uptime}% uptime`}</span>
   );
 
-const COUNTED = {
-  offline: "offline",
-  online: "online",
-} satisfies Record<MachineState, string>;
-
 const NONE_IN = {
   offline: "No machine is offline right now.",
   online: "No machine is online right now.",
 } satisfies Record<MachineState, string>;
 
-const STRONG = "text-ink font-normal tabular-nums";
+const QUIET_LINK =
+  "text-soft hover:text-ink press transition-[color] duration-(--speed-quick) ease-out";
 
-const LINK =
-  "inline-flex items-center gap-1.75 hover:text-ink transition-[color] duration-(--speed-quick)";
+const StateCounts = ({ counts }: { counts: Record<MachineState, number> }) => {
+  const shown = STATES.filter((state) => counts[state] > 0);
 
-interface FleetStripProps {
-  counts: Record<MachineState, number>;
-  p50: number | null;
-  total: number;
-  uptime: number | null;
-}
-
-const FleetStrip = ({ counts, p50, total, uptime }: FleetStripProps) => (
-  <ul
-    aria-label="Fleet"
-    className={`${PANEL} text-nav text-soft flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2.5`}
-  >
-    <li>
-      <a className={LINK} href={hrefOf({ kind: "machines", state: null })}>
-        <b className={STRONG}>{total}</b> {total === 1 ? "machine" : "machines"}
-      </a>
-    </li>
-    {STATES.map((state) => (
-      <li key={state}>
-        <a className={LINK} href={hrefOf({ kind: "machines", state })}>
-          <Dot state={state} />
-          <b className={STRONG}>{counts[state]}</b> {COUNTED[state]}
+  return shown.length === 0 ? null : (
+    <span className="flex flex-wrap gap-x-3">
+      {shown.map((state) => (
+        <a
+          className={QUIET_LINK}
+          href={hrefOf({ kind: "machines", state })}
+          key={state}
+        >
+          <span className="tabular-nums">{counts[state]}</span>{" "}
+          {STATE_LABEL[state].toLowerCase()}
         </a>
-      </li>
-    ))}
-    {uptime === null && p50 === null ? null : (
-      <li aria-hidden="true" className="bg-rule max-side:hidden h-4 w-px" />
-    )}
-    {uptime === null ? null : (
-      <li>
-        <b className={STRONG}>{`${uptime}%`}</b> uptime, 24h
-      </li>
-    )}
-    {p50 === null ? null : (
-      <li>
-        <b className={STRONG}>{`${p50} ms`}</b> p50 to the hub
-      </li>
-    )}
-  </ul>
-);
+      ))}
+    </span>
+  );
+};
 
 interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   bands: ReturnType<typeof latencyBands>;
@@ -202,7 +231,6 @@ interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   items: readonly Item[];
   machines: readonly Machine[];
   online: Series;
-  onRefresh: () => Promise<void>;
   p50: number | null;
   tailscale: boolean;
   uptime: number | null;
@@ -217,8 +245,8 @@ const onlineNote = (total: number, online: Series) => {
 };
 
 /**
- * The fleet at a glance: what needs the person first, then the fleet in one line, every machine,
- * and how the fleet did over the last day.
+ * The fleet at a glance: what needs the person first, then every machine under how many are in
+ * each state, and how the fleet did over the last day.
  */
 export const Overview = ({
   bands,
@@ -227,7 +255,6 @@ export const Overview = ({
   items,
   machines,
   online,
-  onRefresh,
   p50,
   tailscale,
   uptime,
@@ -238,9 +265,6 @@ export const Overview = ({
 
   return (
     <>
-      <PageHead title="Overview">
-        <Refresh onRefresh={onRefresh} />
-      </PageHead>
       {tailscale ? null : (
         <Note>
           Tailscale did not answer on the hub machine, so this list holds only
@@ -249,9 +273,6 @@ export const Overview = ({
       )}
       {total === 0 ? null : (
         <NeedsAttention items={items} machines={machines} now={panel.now} />
-      )}
-      {total === 0 ? null : (
-        <FleetStrip counts={counts} p50={p50} total={total} uptime={uptime} />
       )}
       <MachinesPanel
         {...panel}
@@ -273,33 +294,31 @@ export const Overview = ({
             </button>
           </>
         }
+        note={total === 0 ? undefined : <StateCounts counts={counts} />}
       />
-      <h2 className="text-heading pt-4">
-        Fleet health{" "}
-        <span className="text-nav text-muted tracking-normal">
-          last 24 hours
-        </span>
-      </h2>
-      <div className="side:grid-cols-2 grid gap-4">
-        <Panel aside={<Uptime uptime={uptime} />} title="Machines online">
-          {note === null ? (
-            <StepChart
-              label="Machines online over the last 24 hours"
-              max={total}
-              readouts={charts.online}
-              values={online}
-            />
-          ) : (
-            <ChartNote>{note}</ChartNote>
-          )}
-        </Panel>
-        <LatencyPanel
-          bands={bands}
-          label="Latency to the hub across the fleet, p50, p95 and p99, over the last 24 hours"
-          note={charts.latencyNote}
-          readouts={charts.latency}
-        />
-      </div>
+      <Section note="last 24 hours" title="Fleet health">
+        <div className="side:grid-cols-2 grid gap-4">
+          <Panel aside={<Uptime uptime={uptime} />} title="Machines online">
+            {note === null ? (
+              <StepChart
+                label="Machines online over the last 24 hours"
+                max={total}
+                readouts={charts.online}
+                values={online}
+              />
+            ) : (
+              <ChartNote>{note}</ChartNote>
+            )}
+          </Panel>
+          <LatencyPanel
+            bands={bands}
+            label="Latency to the hub across the fleet, p50, p95 and p99, over the last 24 hours"
+            note={charts.latencyNote}
+            p50={p50}
+            readouts={charts.latency}
+          />
+        </div>
+      </Section>
     </>
   );
 };
@@ -311,85 +330,73 @@ interface MachineListProps extends Omit<
   "empty" | "filter"
 > {
   counts: Record<MachineState, number>;
-  onRefresh: () => Promise<void>;
   state: MachineState | null;
 }
 
 /** Every machine, or those in one state, under links that filter by state and count each. */
-export const MachineList = ({
-  counts,
-  onRefresh,
-  state,
-  ...panel
-}: MachineListProps) => {
+export const MachineList = ({ counts, state, ...panel }: MachineListProps) => {
   const total = STATES.reduce((sum, each) => sum + counts[each], 0);
 
   return (
-    <>
-      <PageHead title="Machines">
-        <Refresh onRefresh={onRefresh} />
-      </PageHead>
-      <MachinesPanel
-        {...panel}
-        empty={
-          <>
-            <p>{state === null ? "No machines yet." : NONE_IN[state]}</p>
-            {state === null ? null : (
-              <a className={PILL} href={ALL_MACHINES}>
-                See all machines
-              </a>
-            )}
-          </>
-        }
-        filter={
-          total === 0 ? undefined : (
-            <Segments
-              label="State"
-              segments={[
-                {
-                  count: total,
-                  current: state === null,
-                  href: ALL_MACHINES,
-                  key: "all",
-                  label: "All",
-                },
-                ...STATES.map((each) => ({
-                  count: counts[each],
-                  current: each === state,
-                  href: hrefOf({ kind: "machines", state: each }),
-                  key: each,
-                  label: (
-                    <>
-                      <Dot state={each} />
-                      {STATE_LABEL[each]}
-                    </>
-                  ),
-                })),
-              ]}
-            />
-          )
-        }
-        title={
-          state === null ? "All machines" : `${STATE_LABEL[state]} machines`
-        }
-      />
-    </>
+    <MachinesPanel
+      {...panel}
+      empty={
+        <>
+          <p>{state === null ? "No machines yet." : NONE_IN[state]}</p>
+          {state === null ? null : (
+            <a className={PILL} href={ALL_MACHINES}>
+              See all machines
+            </a>
+          )}
+        </>
+      }
+      filter={
+        total === 0 ? undefined : (
+          <Segments
+            label="State"
+            segments={[
+              {
+                count: total,
+                current: state === null,
+                href: ALL_MACHINES,
+                key: "all",
+                label: "All",
+              },
+              ...STATES.map((each) => ({
+                count: counts[each],
+                current: each === state,
+                href: hrefOf({ kind: "machines", state: each }),
+                key: each,
+                label: STATE_LABEL[each],
+              })),
+            ]}
+          />
+        )
+      }
+      title={state === null ? "All machines" : `${STATE_LABEL[state]} machines`}
+      titleShown={false}
+    />
   );
 };
 
-/** What an address that names no machine the hub knows shows, with the way back to the list. */
+/**
+ * What an address that names no machine the hub knows shows, with the way back to the list. The
+ * top bar names no page here, so the page's title is its own.
+ */
 export const NoSuchMachine = ({ name }: { name: string }) => (
-  <>
-    <PageHead title="No such machine" />
-    <section className={`${PANEL} flex flex-col items-start gap-3 p-4`}>
+  <section aria-labelledby="no-such-machine" className="flex flex-col gap-3">
+    <h1 className="text-heading" id="no-such-machine">
+      No such machine
+    </h1>
+    <div className={`${PANEL} flex flex-col items-start gap-3 p-4`}>
       <p className="text-nav text-soft max-w-(--measure)">
         {`The hub knows no machine named ${name}.`}
       </p>
       <a className={PILL} href={ALL_MACHINES}>
         See all machines
       </a>
-    </section>
-  </>
+    </div>
+  </section>
 );
 
 const FALLBACK_ORIGIN = "http://127.0.0.1:3780";
@@ -400,29 +407,26 @@ export const Api = () => {
   const origin = useSyncExternalStore(subscribe, getOrigin, getServerOrigin);
 
   return (
-    <>
-      <PageHead title="API" />
-      <div className="max-w-(--measure)">
-        <p className="text-soft">
-          The same list is available as JSON. An agent reads it before it picks
-          a machine, then reaches a linked one by its environment id.
-        </p>
-        <CommandTabs
-          items={[
-            { label: "devbox", text: "devbox machines --json" },
-            {
-              label: "curl",
-              text: `curl -s -H "authorization: Bearer $(devbox hub token)" ${origin}/api/machines`,
-            },
-          ]}
-        />
-        <p className="text-soft mt-4">
-          An agent built into the browser can read this page through WebMCP too:
-          the machines, their agents and runs, and the view, filter and tab you
-          have open. It can change those and open another page. It can&apos;t
-          update, pair, install or change a setting. Those stay with you.
-        </p>
-      </div>
-    </>
+    <div className="max-w-(--measure)">
+      <p className="text-soft">
+        The same list is available as JSON. An agent reads it before it picks a
+        machine, then reaches a linked one by its environment id.
+      </p>
+      <CommandTabs
+        items={[
+          { label: "devbox", text: "devbox machines --json" },
+          {
+            label: "curl",
+            text: `curl -s -H "authorization: Bearer $(devbox hub token)" ${origin}/api/machines`,
+          },
+        ]}
+      />
+      <p className="text-soft mt-4">
+        An agent built into the browser can read this page through WebMCP too:
+        the machines, their agents and runs, and the view, filter and tab you
+        have open. It can change those and open another page. It can&apos;t
+        update, pair, install or change a setting. Those stay with you.
+      </p>
+    </div>
   );
 };

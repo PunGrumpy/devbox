@@ -75,7 +75,7 @@ const groupsOf = (machines: readonly Machine[]) => {
         {
           icon: <ActivityIcon />,
           label: "Activity",
-          to: { kind: "activity", machine: null, status: "all" },
+          to: { kind: "activity", status: "all" },
         },
       ],
       title: null,
@@ -206,7 +206,7 @@ export const Sidebar = ({
       >
         <span
           aria-hidden="true"
-          className={`size-1.5 shrink-0 rounded-full ${failing ? "bg-rule" : "bg-accent"}`}
+          className={`size-1.5 shrink-0 rounded-full ${failing ? "bg-accent" : "bg-soft"}`}
         />
         {status}
       </button>

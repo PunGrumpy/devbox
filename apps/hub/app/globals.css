@@ -54,9 +54,6 @@
   --color-code-property: var(--code-property);
   --color-code-operator: var(--code-operator);
 
-  --text-title: 1.75rem;
-  --text-title--line-height: 1.15;
-  --text-title--letter-spacing: -0.02em;
   --text-heading: 1.125rem;
   --text-heading--line-height: 1.3;
   --text-heading--letter-spacing: -0.015em;
@@ -519,8 +516,7 @@
     height: calc(100dvh - 1rem);
     max-height: none;
     margin: 0.5rem;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: hidden;
     box-shadow: var(--shadow-search);
     translate: calc(100% + 1rem);
     transition:

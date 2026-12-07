@@ -133,6 +133,20 @@ const card = (m: Machine) =>
     )
   );
 
+const cardHtml = (m: Machine) =>
+  renderToStaticMarkup(
+    <MachineCard
+      barReadouts={[]}
+      bars={[]}
+      cloudflare={{ kind: "token", zone: "example.com" }}
+      day=""
+      latency={{ buckets: [], percentiles: null, readouts: [] }}
+      latest="0.9.4"
+      machine={m}
+      now={NOW}
+    />
+  );
+
 const running = {
   endedAt: null,
   id: "20261202T102000000Z-new000",
@@ -298,5 +312,48 @@ describe("the machine table", () => {
     expect(text).toContain("CPU43%");
     expect(text).toContain("Network1.3 MB/s");
     expect(card(machine("edge-8", { vitals: fullDisk }))).not.toContain("CPU");
+  });
+});
+
+describe("a machine's card", () => {
+  const t3 = {
+    environmentId: "env-1",
+    label: "T3 Code",
+    latencyMs: 40,
+    link: null,
+    url: "https://edge-7.tail1234.ts.net:3773",
+    version: "0.9.2",
+  };
+
+  test("keeps the machine's actions in one menu, before Open T3 Code", () => {
+    const html = cardHtml(machine("edge-7", { t3 }));
+    const items = elementsOf(html, '[role="menuitem"]').map(({ text }) => text);
+
+    const named = elementsOf(html, "button[aria-label], a").map(
+      ({ attributes, text }) => attributes.get("aria-label") ?? text
+    );
+
+    expect(items).toEqual(["Update", "Pair this device", "Publish"]);
+    const menu = named.indexOf("More actions for edge-7");
+
+    expect(menu).toBeGreaterThan(-1);
+    expect(named[menu + 1]).toBe("Open T3 Code");
+  });
+
+  test("keeps its state where Open T3 Code would be, after the menu, when it has no T3 Code", () => {
+    const html = cardHtml(machine("edge-7"));
+    const items = elementsOf(html, '[role="menuitem"]').map(({ text }) => text);
+    const text = textOf(html);
+
+    expect(items).toEqual(["Publish"]);
+    expect(text).not.toContain("Open T3 Code");
+    expect(text.indexOf("Publish")).toBeLessThan(text.indexOf("Online"));
+  });
+
+  test("shows no menu when there is nothing to do", () => {
+    const html = cardHtml(machine("edge-7", { spoke: "untrusted" }));
+
+    expect(html).not.toContain("More actions for edge-7");
+    expect(textOf(html)).toContain("Online");
   });
 });

@@ -8,17 +8,17 @@ import {
   ActionNotice,
   useMachineAction,
 } from "@/components/actions";
-import { ACTION, BusyLabel, Choice, Dot, PANEL } from "@/components/frame";
-import { CheckIcon } from "@/components/icons";
+import type { MachineActionControl } from "@/components/actions";
+import { ACTION, BusyLabel, Choice, PANEL, Section } from "@/components/frame";
+import { CheckIcon, ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
 import { useApply } from "@/components/setup";
 import { HUB_ACTIONS } from "@/lib/actions";
-import type { MachineAction, MachineActionState } from "@/lib/actions";
 import { byMachine, keyOf, saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { ago } from "@/lib/machines";
-import type { Machine, MachineState } from "@/lib/machines";
+import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { hrefOf } from "@/lib/route";
 import { canApply, setupStatus } from "@/lib/setup";
@@ -51,58 +51,35 @@ const ACT_CELL =
 
 const NOTE_CELL = "col-span-full empty:hidden [&>*]:mt-2";
 
+const GO =
+  "text-nav text-soft hover:text-ink press inline-flex items-center gap-1 whitespace-nowrap transition-[color] duration-(--speed-quick) ease-out pointer-coarse:min-h-11";
+
+const overviewOf = (name: string) =>
+  hrefOf({ kind: "machine", tab: "overview", name });
+
 interface UpdateViewProps {
-  name: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-  onTrigger: (action: MachineAction) => void;
+  control: MachineActionControl;
   place: string;
-  state: MachineActionState | null;
 }
 
-/** Update in a row: the button until the hub takes the update, and the confirm or the answer under the row. */
-export const UpdateView = ({
-  name,
-  onCancel,
-  onConfirm,
-  onTrigger,
-  place,
-  state,
-}: UpdateViewProps) => (
+/** Update in a row: the button, which asks first, until the hub takes the update, and the answer under the row. */
+export const UpdateView = ({ control, place }: UpdateViewProps) => (
   <>
     <span className={`${ACT_CELL} ${place}`}>
-      {state?.phase === "done" && state.ok ? null : (
-        <ActionButton action="update" onTrigger={onTrigger} state={state} />
+      {control.state?.phase === "done" && control.state.ok ? null : (
+        <ActionButton action="update" control={control} />
       )}
     </span>
     <div className={NOTE_CELL}>
-      <ActionNotice
-        eligible={["update"]}
-        name={name}
-        onCancel={onCancel}
-        onConfirm={onConfirm}
-        showLog={false}
-        state={state}
-        zone={null}
-      />
+      <ActionNotice control={control} eligible={["update"]} showLog={false} />
     </div>
   </>
 );
 
 const UpdateAction = ({ name, place }: { name: string; place: string }) => {
-  const { handleCancel, handleConfirm, handleTrigger, state } =
-    useMachineAction(name);
+  const control = useMachineAction(name);
 
-  return (
-    <UpdateView
-      name={name}
-      onCancel={handleCancel}
-      onConfirm={handleConfirm}
-      onTrigger={handleTrigger}
-      place={place}
-      state={state}
-    />
-  );
+  return <UpdateView control={control} place={place} />;
 };
 
 interface RetryViewProps {
@@ -180,27 +157,27 @@ const RetryAction = ({
 
 interface RowProps {
   grouping: Grouping;
-  here?: string | null;
   item: Item;
   machine: Machine | undefined;
   now: number;
 }
 
-const Row = ({ grouping, here = null, item, machine, now }: RowProps) => {
+const Row = ({ grouping, item, machine, now }: RowProps) => {
   const { action, detail, sentence } = saidOf(item);
   const place = PLACE[grouping];
   const act = `${ACT_CELL} ${place.act}`;
 
   const doing = () => {
-    if (action.kind === "link" && action.href === here) {
+    if (action.kind === "link" && action.href === overviewOf(item.machine)) {
       return null;
     }
 
     if (action.kind === "link") {
       return (
         <span className={act}>
-          <a className={ACTION} href={action.href}>
+          <a className={GO} href={action.href}>
             {action.label}
+            <ChevronIcon className="size-3 rotate-90" />
           </a>
         </span>
       );
@@ -215,9 +192,11 @@ const Row = ({ grouping, here = null, item, machine, now }: RowProps) => {
     );
   };
 
+  const acting = doing();
+
   return (
     <li
-      className={`hover:bg-hover grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg px-3 py-1.5 transition-[background-color] duration-(--speed-quick) ease-out ${place.row}`}
+      className={`grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg px-3 py-1.5 ${place.row}`}
     >
       <span className="side:mt-0 side:self-center col-start-1 row-start-1 mt-1.5 self-start">
         <SeverityMark severity={item.severity} />
@@ -235,25 +214,21 @@ const Row = ({ grouping, here = null, item, machine, now }: RowProps) => {
         {grouping === "urgency" ? (
           <a
             className="side:col-start-2 side:row-start-1 side:text-nav text-soft hover:text-ink min-w-0 transition-[color] duration-(--speed-quick)"
-            href={hrefOf({
-              kind: "machine",
-              name: item.machine,
-              tab: "overview",
-            })}
+            href={overviewOf(item.machine)}
           >
             <Clipped>{item.machine}</Clipped>
           </a>
         ) : null}
         {item.at === null ? null : (
           <time
-            className={`side:row-start-1 side:text-right side:text-[0.8125rem] tabular-nums ${place.time}`}
+            className={`side:row-start-1 side:text-right side:text-[0.8125rem] tabular-nums ${place.time} ${acting === null ? "side:col-span-2" : ""}`}
             dateTime={item.at}
           >
             {ago(item.at, now)}
           </time>
         )}
       </span>
-      {doing()}
+      {acting}
     </li>
   );
 };
@@ -262,10 +237,9 @@ interface GroupProps {
   count: number;
   machine: string;
   rows: ReactNode;
-  state: MachineState | null;
 }
 
-const Group = ({ count, machine, rows, state }: GroupProps) => {
+const Group = ({ count, machine, rows }: GroupProps) => {
   const heading = useId();
 
   return (
@@ -277,10 +251,9 @@ const Group = ({ count, machine, rows, state }: GroupProps) => {
         className="text-label flex items-center gap-2 px-3 pb-0.5 text-[0.8125rem]"
         id={heading}
       >
-        {state === null ? null : <Dot state={state} />}
         <a
           className="hover:text-ink min-w-0 transition-[color] duration-(--speed-quick)"
-          href={hrefOf({ kind: "machine", name: machine, tab: "overview" })}
+          href={overviewOf(machine)}
         >
           <Clipped>{machine}</Clipped>
         </a>
@@ -309,6 +282,10 @@ const countOf = (items: readonly Item[]) => {
   return urgent === 0 ? `${items.length}` : `${items.length}, ${urgent} urgent`;
 };
 
+const Count = ({ items }: { items: readonly Item[] }) => (
+  <span className="tabular-nums">{countOf(items)}</span>
+);
+
 interface NeedsAttentionProps {
   items: readonly Item[];
   machines: readonly Machine[];
@@ -317,7 +294,9 @@ interface NeedsAttentionProps {
 
 /**
  * What needs the person across the fleet, each with one sentence and one thing to do. By machine,
- * each machine is a section named by its heading, with its own list; by urgency, one list.
+ * each machine is a section named by its heading, with its own list; by urgency, one list. A row
+ * whose one thing to do is to open its machine's page shows no link of its own: the machine's
+ * name already is one.
  */
 export const NeedsAttention = ({
   items,
@@ -325,7 +304,6 @@ export const NeedsAttention = ({
   now,
 }: NeedsAttentionProps) => {
   const [grouping, setGrouping] = useState<Grouping>("machine");
-  const heading = useId();
   const named = new Map(machines.map((machine) => [machine.name, machine]));
 
   const row = (item: Item) => (
@@ -349,35 +327,29 @@ export const NeedsAttention = ({
             key={machine}
             machine={machine}
             rows={own.map(row)}
-            state={named.get(machine)?.state ?? null}
           />
         ))}
       </div>
     );
 
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 className="text-heading" id={heading}>
-          Needs attention
-        </h2>
-        {items.length === 0 ? null : (
-          <span className="text-nav text-muted tabular-nums">
-            {countOf(items)}
-          </span>
-        )}
-        {items.length === 0 ? null : (
+    <Section
+      controls={
+        items.length === 0 ? undefined : (
           <Choice
-            className="ml-auto text-[0.8125rem]"
+            className="text-[0.8125rem]"
             label="Group"
             onChoose={setGrouping}
             options={GROUPINGS}
             value={grouping}
           />
-        )}
-      </div>
+        )
+      }
+      note={items.length === 0 ? undefined : <Count items={items} />}
+      title="Needs attention"
+    >
       {items.length === 0 ? <AllClear /> : list}
-    </section>
+    </Section>
   );
 };
 
@@ -395,30 +367,13 @@ export const MachineAttention = ({
   items,
   machine,
   now,
-}: MachineAttentionProps) => {
-  const heading = useId();
-
-  if (items.length === 0) {
-    return null;
-  }
-
-  const here = hrefOf({ kind: "machine", name: machine.name, tab: "overview" });
-
-  return (
-    <section aria-labelledby={heading} className="flex flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <h2 className="text-heading" id={heading}>
-          Needs attention
-        </h2>
-        <span className="text-nav text-muted tabular-nums">
-          {countOf(items)}
-        </span>
-      </div>
+}: MachineAttentionProps) =>
+  items.length === 0 ? null : (
+    <Section note={<Count items={items} />} title="Needs attention">
       <ol className={`${PANEL} p-1`}>
         {items.map((item) => (
           <Row
             grouping="machine"
-            here={here}
             item={item}
             key={keyOf(item)}
             machine={machine}
@@ -426,6 +381,5 @@ export const MachineAttention = ({
           />
         ))}
       </ol>
-    </section>
+    </Section>
   );
-};

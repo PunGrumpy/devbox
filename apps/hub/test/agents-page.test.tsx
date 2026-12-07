@@ -92,15 +92,6 @@ const headings = (html: string) =>
 const rowOf = (html: string, text: string) =>
   `<li${html.split("<li").find((row) => row.includes(text)) ?? ""}`;
 
-const options = (chosen: string | null) =>
-  page(fleet, chosen)
-    .split("<option")
-    .slice(1)
-    .map(
-      (option) =>
-        `${option.includes('selected=""') ? "* " : ""}${textOf(option.slice(option.indexOf(">") + 1, option.indexOf("</option>")))}`
-    );
-
 describe("the Agents page", () => {
   test("groups agents waiting, failed, working, done, idle, then status unknown, each with its count apart from its name", () => {
     expect(headings(page(fleet))).toEqual([
@@ -164,14 +155,15 @@ describe("the Agents page", () => {
     );
   });
 
-  test("says in one line what it shows, and that an agent outside Rex does not show", () => {
+  test("starts with the list, and says below it what it shows, after the line about machines with none", () => {
     const html = page(fleet);
-    const intro = textOf(html.slice(0, html.indexOf("<select")));
 
-    expect(intro).toContain(
-      "The coding agents Rex reports, from up to 20 terminals on each machine. An agent started outside Rex does not show."
-    );
-    expect(intro).not.toContain("edge-");
+    const foot =
+      "The coding agents Rex reports, from up to 20 terminals on each machine. An agent started outside Rex does not show.";
+
+    expect(textOf(html.slice(0, html.indexOf("<h2")))).toBe("");
+    expect(html.indexOf(foot)).toBeGreaterThan(html.indexOf("</details>"));
+    expect(textOf(html).endsWith(foot)).toBe(true);
   });
 
   test("names the machines that show nothing below the list, and why when opened", () => {
@@ -207,24 +199,6 @@ describe("the Agents page", () => {
     expect(textOf(html)).toContain("No agent is waiting for you.");
   });
 
-  test("offers every machine the hub knows in its select, and chooses all of them by default or for a name it does not know", () => {
-    expect(options(null)).toEqual([
-      "* All machines",
-      "edge-7",
-      "edge-9",
-      "edge-6",
-      "edge-3",
-    ]);
-    expect(options("edge-6")).toEqual([
-      "All machines",
-      "edge-7",
-      "edge-9",
-      "* edge-6",
-      "edge-3",
-    ]);
-    expect(options("edge-99")[0]).toBe("* All machines");
-  });
-
   test("lists the agents of a machine whose spoke does not trust this hub", () => {
     const html = page([
       machine("edge-7", {
@@ -239,11 +213,11 @@ describe("the Agents page", () => {
     expect(textOf(rowOf(html, "Claude Code"))).toContain("in Rex on edge-7");
   });
 
-  test("shows one machine's agents, with that machine chosen", () => {
+  test("shows one machine's agents, and offers no machine filter of its own", () => {
     const html = page(fleet, "edge-9");
 
     expect(headings(html)).toEqual(["Waiting for you, 0", "Failed, 1"]);
-    expect(html).toMatch(/<option value="edge-9" selected="">/u);
+    expect(html).not.toContain('role="combobox"');
   });
 
   test("with no machine running Rex, says so", () => {
@@ -279,6 +253,11 @@ describe("the Agents page", () => {
     expect(textOf(html)).toContain(
       "The hub knows no machine called “edge-99”, so this shows every machine."
     );
+    expect(
+      textOf(html.slice(0, html.indexOf("<h2"))).startsWith(
+        "The hub knows no machine called “edge-99”"
+      )
+    ).toBe(true);
     expect(headings(html)).toHaveLength(6);
   });
 });

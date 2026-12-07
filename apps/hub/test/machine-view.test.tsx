@@ -169,9 +169,14 @@ const attributesOf = (html: string, role: string) =>
   elementsOf(html, `[role="${role}"]`).map(({ attributes }) => attributes);
 
 const buttonsOf = (html: string) =>
-  elementsOf(headerOf(html), "button, a").flatMap(({ attributes, text }) =>
-    attributes.get("aria-label")?.startsWith("Copy") === true ? [] : [text]
-  );
+  elementsOf(headerOf(html), "button, a").flatMap(({ attributes, text }) => {
+    const label = attributes.get("aria-label");
+
+    return label?.startsWith("Copy") === true ? [] : [label ?? text];
+  });
+
+const menuOf = (html: string) =>
+  elementsOf(headerOf(html), '[role="menuitem"]').map(({ text }) => text);
 
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 
@@ -275,41 +280,54 @@ describe("a machine's header", () => {
     expect(header).toContain("Public at https://t3-edge-7.example.com.");
   });
 
-  test("shows each action only when it can run, as the machine page did", () => {
-    expect(buttonsOf(view(machine()))).toEqual([
-      "Pair this device",
-      "Open T3 Code",
-    ]);
-    expect(
-      buttonsOf(
-        view(machine({ t3: t3({ version: "0.9.2" }) }), "overview", CLOUDFLARE)
-      )
-    ).toEqual(["Update", "Pair this device", "Publish", "Open T3 Code"]);
-    expect(
-      buttonsOf(
-        view(
-          machine({ tunnel: { url: "https://t3-edge-7.example.com" } }),
-          "overview",
-          CLOUDFLARE
-        )
-      )
-    ).toContain("Unpublish");
-    expect(
-      buttonsOf(
-        view(machine({ spoke: "untrusted", t3: t3({ version: "0.9.2" }) }))
-      )
-    ).toEqual(["Open T3 Code"]);
-    expect(
-      buttonsOf(
-        view(
-          machine({
-            state: "offline",
-            t3: null,
-            tailscale: tailscale("2026-12-02T08:00:00Z"),
-          })
-        )
-      )
-    ).toEqual([]);
+  test("keeps each action that can run in one menu, before Open T3 Code", () => {
+    const MORE = "More actions for edge-7";
+
+    const outdated = view(
+      machine({ t3: t3({ version: "0.9.2" }) }),
+      "overview",
+      CLOUDFLARE
+    );
+
+    const published = view(
+      machine({ tunnel: { url: "https://t3-edge-7.example.com" } }),
+      "overview",
+      CLOUDFLARE
+    );
+
+    expect(buttonsOf(view(machine()))).toEqual([MORE, "Open T3 Code"]);
+    expect(menuOf(view(machine()))).toEqual(["Pair this device"]);
+    expect(buttonsOf(outdated)).toEqual([MORE, "Open T3 Code"]);
+    expect(menuOf(outdated)).toEqual(["Update", "Pair this device", "Publish"]);
+    expect(menuOf(published)).toEqual(["Pair this device", "Unpublish"]);
+  });
+
+  test("shows no menu for a machine with nothing to do", () => {
+    const untrusted = view(
+      machine({ spoke: "untrusted", t3: t3({ version: "0.9.2" }) })
+    );
+
+    const offline = view(
+      machine({
+        state: "offline",
+        t3: null,
+        tailscale: tailscale("2026-12-02T08:00:00Z"),
+      })
+    );
+
+    expect(buttonsOf(untrusted)).toEqual(["Open T3 Code"]);
+    expect(menuOf(untrusted)).toEqual([]);
+    expect(buttonsOf(offline)).toEqual([]);
+    expect(menuOf(offline)).toEqual([]);
+  });
+
+  test("keeps Open T3 Code a link to the machine's T3 Code, last in the header's row", () => {
+    const links = elementsOf(headerOf(view(machine())), "a");
+
+    expect(links.at(-1)?.text).toBe("Open T3 Code");
+    expect(links.at(-1)?.attributes.get("href")).toBe(
+      "https://edge-7.tail1234.ts.net:3773"
+    );
   });
 });
 
@@ -460,11 +478,7 @@ describe("a machine's tabs", () => {
 
     for (const [m, sentence] of silent) {
       const fleet = renderToStaticMarkup(
-        <FleetActivity
-          filter={{ machine: m.name, status: "all" }}
-          machines={[m]}
-          now={NOW}
-        />
+        <FleetActivity filter={{ status: "all" }} machines={[m]} now={NOW} />
       );
 
       expect(textOf(view(m, "activity"))).toContain(sentence);
@@ -678,8 +692,42 @@ describe("a machine's Overview", () => {
       })
     );
 
-    expect(html).toContain('href="#/machines/edge-7/activity">View log</a>');
-    expect(html).toContain('href="#/machines/edge-7/setup">Show how</a>');
+    const linked = (href: string) =>
+      elementsOf(html, `a[href="${href}"]`).map(({ text }) => text);
+
+    expect(linked("#/machines/edge-7/activity")).toContain("View log");
+    expect(linked("#/machines/edge-7/setup")).toContain("Show how");
+    expect(textOf(html)).not.toContain("View machine");
+  });
+
+  test("keeps its latency legend at the right and says no p50 there, since the Summary says it", () => {
+    const m = machine();
+    const shot = snapshot(m);
+
+    const text = textOf(
+      renderToStaticMarkup(
+        <MachineView
+          bands={latencyBands([[40, 44, 52, 46]], 60)}
+          barReadouts={[]}
+          bars={bars("", 60)}
+          cloudflare={null}
+          day=""
+          hubKey="hub-key-1"
+          items={[]}
+          latency={{ buckets: [], percentiles: null, readouts: [] }}
+          latencyNote={latencyNote(shot.history, [m.name])}
+          latest={LATEST}
+          machine={m}
+          now={NOW}
+          tab="overview"
+          uptime={null}
+          usage={machineUsage(shot, m.name)}
+        />
+      )
+    );
+
+    expect(text).toContain("Latency to the hubp99p95p50");
+    expect(text).not.toContain("ms p50");
   });
 
   test("says which unit keeps restarting when the hub says one does", () => {

@@ -118,9 +118,8 @@ export const RUN_FILTERS = ["all", "running", "failed", "ok"] as const;
 
 export type RunFilter = (typeof RUN_FILTERS)[number];
 
-/** Which runs the Activity page shows: one machine's or every machine's, of one status or all. */
+/** Which runs the Activity page shows: those of one status, or all. */
 export interface ActivityFilter {
-  readonly machine: string | null;
   readonly status: RunFilter;
 }
 
@@ -128,17 +127,11 @@ const matches = (status: RunFilter, { run }: FleetRun) =>
   status === "all" || run.status === status;
 
 /**
- * What the Activity page shows for `filter`: the runs that match, how many runs of the chosen
- * machines each status holds, and the chosen machines that report no runs. A machine the snapshot
- * does not know chooses every machine, and comes back as `unknown`.
+ * What the Activity page shows for `filter`: the runs that match, how many runs each status
+ * holds, and the machines that report no runs.
  */
-export const fleetActivity = (
-  snapshot: Fleet,
-  { machine, status }: ActivityFilter
-) => {
-  const chosen = snapshot.machines.find(({ name }) => name === machine);
-  const machines = chosen === undefined ? snapshot.machines : [chosen];
-  const runs = fleetRuns({ machines });
+export const fleetActivity = (snapshot: Fleet, { status }: ActivityFilter) => {
+  const runs = fleetRuns(snapshot);
 
   const count = (each: RunFilter) =>
     runs.filter((run) => matches(each, run)).length;
@@ -150,10 +143,8 @@ export const fleetActivity = (
       ok: count("ok"),
       running: count("running"),
     } satisfies Record<RunFilter, number>,
-    machine: chosen?.name ?? null,
     runs: runs.filter((run) => matches(status, run)),
-    silent: machines.filter(({ runs: reported }) => reported === null),
-    unknown: chosen === undefined ? machine : null,
+    silent: snapshot.machines.filter(({ runs: reported }) => reported === null),
   };
 };
 

@@ -1,17 +1,34 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTitle,
+} from "@ui-sdk/react/popover";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import { CopyLabel, CopyLink, useCopied } from "@/components/copy";
-import { ACTION, BusyLabel } from "@/components/frame";
-import { CloseIcon } from "@/components/icons";
+import {
+  ACTION,
+  BusyLabel,
+  POPUP,
+  POPUP_ITEM,
+  POPUP_SURFACE,
+} from "@/components/frame";
+import { CloseIcon, MoreIcon } from "@/components/icons";
 import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
 import { markSignedOut } from "@/lib/store";
 
-export const useMachineAction = (name: string) => {
+/**
+ * What a machine's actions share: which one asks or waits, and how to take it on. `zone` is the
+ * Cloudflare zone a question about publishing names.
+ */
+export const useMachineAction = (name: string, zone: string | null = null) => {
   const [state, setState] = useState<MachineActionState | null>(null);
   const active = useRef(true);
   const requestId = useRef(0);
@@ -91,20 +108,19 @@ export const useMachineAction = (name: string) => {
     handleCancel,
     handleConfirm,
     handleTrigger,
+    name,
     state,
+    zone,
   };
 };
 
-interface ActionButtonProps {
-  action: MachineAction;
-  onTrigger: (action: MachineAction) => void;
-  state: MachineActionState | null;
-}
+export type MachineActionControl = ReturnType<typeof useMachineAction>;
 
 /**
- * Gives focus back to `button` when it can take it again. A button that asks first, or waits for
- * the hub, is disabled meanwhile, so the browser drops focus to the page; this puts it back where
- * the person left it, unless they have moved on to something else.
+ * Gives focus back to `button` when it can take it again. A button that waits for the hub is
+ * disabled meanwhile, and a question that is answered goes away with focus in it, so the browser
+ * drops focus to the page; this puts it back where the person left it, unless they have moved on
+ * to something else.
  */
 export const useFocusBack = (
   button: RefObject<HTMLButtonElement | null>,
@@ -125,100 +141,257 @@ export const useFocusBack = (
   }, [away, button]);
 };
 
-export const ActionButton = ({
-  action,
-  onTrigger,
-  state,
-}: ActionButtonProps) => {
-  const spec = HUB_ACTIONS[action];
-  const button = useRef<HTMLButtonElement>(null);
-  const confirming = state?.phase === "confirming" && state.action === action;
-  const sending = state?.phase === "sending" && state.action === action;
-  const disabled = confirming || state?.phase === "sending";
+/**
+ * A button a popover hangs from: `attach` goes on the button as its ref, `element` is the button
+ * once it is mounted, for the popover's anchor, and `ref` is the same button for {@link useFocusBack}.
+ */
+export const useAnchor = () => {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [element, setElement] = useState<HTMLButtonElement | null>(null);
 
-  useFocusBack(button, confirming || sending);
+  const attach = useCallback((node: HTMLButtonElement | null) => {
+    ref.current = node;
+    setElement(node);
+  }, []);
 
-  return (
-    <button
-      aria-busy={sending}
-      aria-expanded={spec.confirm === null ? undefined : confirming}
-      className={ACTION}
-      disabled={disabled}
-      onClick={() => {
-        onTrigger(action);
-      }}
-      ref={button}
-      type="button"
-    >
-      <BusyLabel busy={sending} idle={spec.label} working={spec.busyLabel} />
-    </button>
-  );
+  return { attach, element, ref };
 };
 
-interface ActionConfirmProps {
+const CANCEL =
+  "edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)]";
+
+const CONFIRM =
+  "bg-ink text-nav text-paper press cursor-pointer rounded-full px-3.5 py-1 hover:opacity-80";
+
+const askingOf = (
+  state: MachineActionState | null,
+  owns: readonly MachineAction[]
+) =>
+  state?.phase === "confirming" && owns.includes(state.action)
+    ? state.action
+    : null;
+
+interface AskProps {
+  anchor: HTMLButtonElement | null;
   confirmLabel: string;
   message: string;
   onCancel: () => void;
   onConfirm: () => void;
+  open: boolean;
+  sending: boolean;
 }
 
 /**
- * Asks before a step that is hard to take back. Focus lands on Cancel, so a second Enter does not
- * confirm by accident, and Escape cancels.
+ * Asks before a step that is hard to take back, in a popover on the control that was pressed, so
+ * the page does not move. Focus lands on Cancel, so a second Enter does not confirm by accident;
+ * Escape and a press outside cancel, and a press on `anchor` is left to it, which takes the
+ * question back. Focus goes back to `anchor` unless a request is on its way, while it is disabled.
  */
-export const ActionConfirm = ({
+export const Ask = ({
+  anchor,
   confirmLabel,
   message,
   onCancel,
   onConfirm,
-}: ActionConfirmProps) => {
-  const box = useRef<HTMLDivElement>(null);
+  open,
+  sending,
+}: AskProps) => {
   const cancel = useRef<HTMLButtonElement>(null);
-  const cancelNow = useEffectEvent(onCancel);
-
-  useEffect(() => {
-    const element = box.current;
-
-    cancel.current?.focus();
-
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        cancelNow();
-      }
-    };
-
-    element?.addEventListener("keydown", onKey);
-
-    return () => {
-      element?.removeEventListener("keydown", onKey);
-    };
-  }, []);
 
   return (
-    <div
-      className="enter border-rule mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
-      ref={box}
+    <Popover
+      onOpenChange={(opening, details) => {
+        if (opening || !open) {
+          return;
+        }
+
+        const target = details.event?.target;
+
+        if (
+          target instanceof Node &&
+          anchor !== null &&
+          anchor.contains(target)
+        ) {
+          details.cancel();
+
+          return;
+        }
+
+        onCancel();
+      }}
+      open={open}
     >
-      <p className="text-nav text-soft min-w-0 flex-[1_1_14rem]">{message}</p>
-      <div className="flex shrink-0 items-center gap-2">
-        <button
-          className="edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)]"
-          onClick={onCancel}
-          ref={cancel}
-          type="button"
+      <PopoverContent
+        align="end"
+        anchor={anchor}
+        className={`${POPUP_SURFACE} w-max max-w-[min(20rem,calc(100vw-2rem))] p-3 outline-none`}
+        finalFocus={sending || anchor === null ? "none" : anchor}
+        initialFocus={() => cancel.current}
+        sideOffset={4}
+      >
+        <PopoverTitle
+          className="text-nav text-soft leading-normal"
+          render={<p />}
         >
-          Cancel
-        </button>
-        <button
-          className="bg-ink text-nav text-paper press cursor-pointer rounded-full px-3.5 py-1 hover:opacity-80"
-          onClick={onConfirm}
-          type="button"
+          {message}
+        </PopoverTitle>
+        <div className="mt-3 flex items-center justify-end gap-2">
+          <PopoverClose className={CANCEL} ref={cancel}>
+            Cancel
+          </PopoverClose>
+          <button className={CONFIRM} onClick={onConfirm} type="button">
+            {confirmLabel}
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+interface ActionAskProps {
+  anchor: HTMLButtonElement | null;
+  control: MachineActionControl;
+  owns: readonly MachineAction[];
+}
+
+const ActionAsk = ({ anchor, control, owns }: ActionAskProps) => {
+  const { handleCancel, handleConfirm, name, state, zone } = control;
+  const asking = askingOf(state, owns);
+  const [shown, setShown] = useState(asking);
+
+  if (asking !== null && asking !== shown) {
+    setShown(asking);
+  }
+
+  const spec = shown === null ? null : HUB_ACTIONS[shown];
+
+  return (
+    <Ask
+      anchor={anchor}
+      confirmLabel={spec?.label ?? ""}
+      message={spec?.confirm?.(name, zone) ?? ""}
+      onCancel={handleCancel}
+      onConfirm={handleConfirm}
+      open={asking !== null}
+      sending={state?.phase === "sending"}
+    />
+  );
+};
+
+interface ActionButtonProps {
+  action: MachineAction;
+  control: MachineActionControl;
+}
+
+/**
+ * One of a machine's actions as its own button. An action that asks first asks from it, and
+ * pressing it again takes the question back; meanwhile the buttons that share its state wait.
+ */
+export const ActionButton = ({ action, control }: ActionButtonProps) => {
+  const { handleCancel, handleTrigger, state } = control;
+  const spec = HUB_ACTIONS[action];
+  const { attach, element, ref } = useAnchor();
+  const confirming = askingOf(state, [action]) !== null;
+  const sending = state?.phase === "sending" && state.action === action;
+
+  const disabled =
+    state?.phase === "sending" ||
+    (state?.phase === "confirming" && !confirming);
+
+  useFocusBack(ref, confirming || sending);
+
+  return (
+    <>
+      <button
+        aria-busy={sending}
+        aria-expanded={spec.confirm === null ? undefined : confirming}
+        className={ACTION}
+        disabled={disabled}
+        onClick={() => {
+          if (confirming) {
+            handleCancel();
+          } else {
+            handleTrigger(action);
+          }
+        }}
+        ref={attach}
+        type="button"
+      >
+        <BusyLabel busy={sending} idle={spec.label} working={spec.busyLabel} />
+      </button>
+      {spec.confirm === null ? null : (
+        <ActionAsk anchor={element} control={control} owns={[action]} />
+      )}
+    </>
+  );
+};
+
+interface ActionMenuProps {
+  actions: readonly MachineAction[];
+  control: MachineActionControl;
+}
+
+/**
+ * A machine's actions behind one round button, beside the one thing a person opens it for. An
+ * action that asks first asks from that button, and pressing it again takes the question back
+ * rather than opening the menu. While an action asks or waits for the hub, every item is disabled,
+ * as each button was, and the trigger stays enabled so focus is not dropped; once that ends, focus
+ * that fell to the page goes back to the trigger.
+ */
+export const ActionMenu = ({ actions, control }: ActionMenuProps) => {
+  const { handleCancel, handleTrigger, name, state } = control;
+  const { attach, element, ref } = useAnchor();
+  const sending = state?.phase === "sending";
+  const busy = sending || state?.phase === "confirming";
+  const asking = askingOf(state, actions) !== null;
+
+  useFocusBack(ref, busy);
+
+  if (actions.length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      <Menu
+        onOpenChange={(open, details) => {
+          if (open && asking) {
+            details.cancel();
+            handleCancel();
+          }
+        }}
+      >
+        <MenuTrigger
+          aria-busy={sending}
+          aria-label={`More actions for ${name}`}
+          className="edge text-soft hover:text-ink data-open:text-ink press grid size-[1.8rem] shrink-0 cursor-pointer place-items-center rounded-full [--fill:var(--paper)] aria-busy:cursor-progress"
+          ref={attach}
         >
-          {confirmLabel}
-        </button>
-      </div>
-    </div>
+          <MoreIcon className="size-4" />
+        </MenuTrigger>
+        <MenuContent
+          align="end"
+          className={`${POPUP} outline-none`}
+          keepMounted
+          sideOffset={4}
+        >
+          {actions.map((action) => (
+            <MenuItem
+              className={`${POPUP_ITEM} data-disabled:cursor-default data-disabled:opacity-50`}
+              disabled={busy}
+              key={action}
+              onSelect={() => {
+                handleTrigger(action);
+              }}
+              value={action}
+            >
+              {HUB_ACTIONS[action].label}
+            </MenuItem>
+          ))}
+        </MenuContent>
+      </Menu>
+      <ActionAsk anchor={element} control={control} owns={actions} />
+    </>
   );
 };
 
@@ -342,25 +515,21 @@ export const ActionResult = ({
 };
 
 interface ActionNoticeProps {
+  control: MachineActionControl;
   eligible: readonly MachineAction[];
-  name: string;
-  onCancel: () => void;
-  onConfirm: () => void;
   showLog?: boolean;
-  state: MachineActionState | null;
-  zone: string | null;
 }
 
+/**
+ * What became of one of `eligible`: the line while the hub is asked, then its answer. The question
+ * before it is the control's, in a popover, so nothing here shows it.
+ */
 export const ActionNotice = ({
+  control: { handleCancel, name, state },
   eligible,
-  name,
-  onCancel,
-  onConfirm,
   showLog = true,
-  state,
-  zone,
 }: ActionNoticeProps) => {
-  if (state === null) {
+  if (state === null || state.phase === "confirming") {
     return null;
   }
 
@@ -370,27 +539,10 @@ export const ActionNotice = ({
     return null;
   }
 
-  if (state.phase === "confirming") {
-    const spec = HUB_ACTIONS[state.action];
-
-    if (spec.confirm === null) {
-      return null;
-    }
-
-    return (
-      <ActionConfirm
-        confirmLabel={spec.label}
-        message={spec.confirm(name, zone)}
-        onCancel={onCancel}
-        onConfirm={onConfirm}
-      />
-    );
-  }
-
   return (
     <ActionResult
       name={name}
-      onDismiss={onCancel}
+      onDismiss={handleCancel}
       showLog={showLog}
       state={state}
     />

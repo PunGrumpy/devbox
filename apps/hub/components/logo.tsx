@@ -2,6 +2,8 @@ import { boxOf, markOf, monogramOf, WIDEST } from "@/lib/marks";
 
 interface LogoProps {
   className?: string;
+  /** True to draw a wide mark no wider than the box, as a round mark that clips it needs. */
+  fit?: boolean;
   id: string;
   name: string;
   /** How many pixels square the box is that a mark is drawn in. */
@@ -13,7 +15,7 @@ interface LogoProps {
   slot?: boolean;
 }
 
-const Mark = ({ id, name, size }: Omit<LogoProps, "slot">) => {
+const Mark = ({ fit = false, id, name, size }: Omit<LogoProps, "slot">) => {
   const mark = markOf(id);
 
   if (mark === null) {
@@ -37,7 +39,7 @@ const Mark = ({ id, name, size }: Omit<LogoProps, "slot">) => {
       aria-hidden="true"
       className="shrink-0"
       fill="currentColor"
-      style={boxOf(mark.viewBox, size)}
+      style={fit ? { height: size, width: size } : boxOf(mark.viewBox, size)}
       viewBox={mark.viewBox}
     >
       <path d={mark.path} fillRule={mark.fillRule} transform={mark.transform} />
@@ -48,12 +50,14 @@ const Mark = ({ id, name, size }: Omit<LogoProps, "slot">) => {
 /**
  * An agent, app or tool's own mark, in the colour of the text beside it, or the first letter of
  * its name in a rounded square when the page has no mark for it. A wide mark is drawn wider than
- * the box, up to half again and more, so it reads at the smallest size the page draws it. The
+ * the box, up to half again and more, so it reads at the smallest size the page draws it, unless
+ * `fit` keeps it inside the box. The
  * letter is drawn by CSS, so it stays out of the text a person copies or finds. The name
  * beside it says what it is, so the mark is hidden from screen readers.
  */
 export const Logo = ({
   className = "",
+  fit = false,
   id,
   name,
   size,
@@ -64,6 +68,6 @@ export const Logo = ({
     className={`inline-flex shrink-0 items-center justify-center ${className}`}
     style={slot ? { width: size * WIDEST } : undefined}
   >
-    <Mark id={id} name={name} size={size} />
+    <Mark fit={fit} id={id} name={name} size={size} />
   </span>
 );

@@ -3,7 +3,7 @@
 import { useReducer } from "react";
 
 import { UntrustedNote } from "@/components/actions";
-import { BusyLabel, PANEL, PRIMARY } from "@/components/frame";
+import { BusyLabel, CARD, CardFoot, PANEL, PRIMARY } from "@/components/frame";
 import { RunLog } from "@/components/run-log";
 import { SpecPicker } from "@/components/spec-picker";
 import { HUB_ACTIONS, requestApply } from "@/lib/actions";
@@ -101,39 +101,62 @@ export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
 
   return (
     <form
-      className={`${PANEL} flex flex-col gap-5 p-4`}
+      className={CARD}
       onSubmit={(event) => {
         event.preventDefault();
         void apply(ticks);
       }}
     >
-      <SpecPicker
-        lockedOf={(tick) => isLockedTick(machine, tick)}
-        noteOf={(tick) => noteOf(machine, drift, tick)}
-        onTick={(tick) => {
-          dispatch({ tick, type: "tick" });
-        }}
-        spec={shownTicks(machine, ticks)}
-      />
-      {isT3Locked(machine) ? (
-        <p className="text-nav text-ink max-w-(--measure)">
-          {`${machine.name} runs a devbox from before T3 Code was one of its apps. Update it, then T3 Code can be unticked here.`}
+      <div className="flex flex-col gap-5 p-4">
+        <SpecPicker
+          lockedOf={(tick) => isLockedTick(machine, tick)}
+          noteOf={(tick) => noteOf(machine, drift, tick)}
+          onTick={(tick) => {
+            dispatch({ tick, type: "tick" });
+          }}
+          spec={shownTicks(machine, ticks)}
+        />
+        {isT3Locked(machine) ? (
+          <p className="text-nav text-ink max-w-(--measure)">
+            {`${machine.name} runs a devbox from before T3 Code was one of its apps. Update it, then T3 Code can be unticked here.`}
+          </p>
+        ) : null}
+        {said === null || said.missing === null ? null : (
+          <p className="text-nav text-ink max-w-(--measure)">{said.missing}</p>
+        )}
+        {said === null || said.extra === null ? null : (
+          <p className="text-nav text-muted max-w-(--measure)">{said.extra}</p>
+        )}
+        <p
+          aria-live="polite"
+          className={`text-nav empty:hidden ${status?.ok === false ? "text-ink" : "text-soft"}`}
+        >
+          {status?.text}
         </p>
-      ) : null}
-      {said === null || said.missing === null ? null : (
-        <p className="text-nav text-ink max-w-(--measure)">{said.missing}</p>
-      )}
-      {said === null || said.extra === null ? null : (
-        <p className="text-nav text-muted max-w-(--measure)">{said.extra}</p>
-      )}
-      <div className="border-rule flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-        <p className="text-nav text-muted min-w-0 flex-[1_1_14rem]">
-          {removalSentence(machine, ticks)}
-          {untrusted
-            ? ` Apply is off because ${machine.name} does not trust this hub yet.`
-            : null}
-          <UntrustedNote hubKey={hubKey} name={machine.name} show={untrusted} />
-        </p>
+        {state.request.phase === "running" ? (
+          <RunLog
+            key={state.request.run}
+            machine={machine.name}
+            run={state.request.run}
+            tail={[]}
+          />
+        ) : null}
+      </div>
+      <CardFoot
+        note={
+          <p>
+            {removalSentence(machine, ticks)}
+            {untrusted
+              ? ` Apply is off because ${machine.name} does not trust this hub yet.`
+              : null}
+            <UntrustedNote
+              hubKey={hubKey}
+              name={machine.name}
+              show={untrusted}
+            />
+          </p>
+        }
+      >
         <button
           aria-busy={state.request.phase === "sending"}
           className={PRIMARY}
@@ -146,21 +169,7 @@ export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
             working={HUB_ACTIONS.apply.busyLabel}
           />
         </button>
-      </div>
-      <p
-        aria-live="polite"
-        className={`text-nav empty:hidden ${status?.ok === false ? "text-ink" : "text-soft"}`}
-      >
-        {status?.text}
-      </p>
-      {state.request.phase === "running" ? (
-        <RunLog
-          key={state.request.run}
-          machine={machine.name}
-          run={state.request.run}
-          tail={[]}
-        />
-      ) : null}
+      </CardFoot>
     </form>
   );
 };

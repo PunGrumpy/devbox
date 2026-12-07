@@ -19,8 +19,9 @@ const ROWS = ["w-24", "w-20", "w-28", "w-16"];
 const COLUMNS = ["w-28", "w-10", "w-14", "w-12", "w-16", "w-24"];
 
 /**
- * The page while the hub has not answered once: the sidebar, the bar over the page and a machine
- * list, each a grey block the size of what comes. A screen reader hears one sentence instead.
+ * The page while the hub has not answered once: the sidebar, the bar over the page, and a machine
+ * list under its head, each a grey block the size of what comes. A screen reader hears one
+ * sentence instead.
  */
 export const HubSkeleton = () => (
   <div
@@ -45,35 +46,30 @@ export const HubSkeleton = () => (
       <div className="border-rule-half side:px-6 flex h-13 items-center gap-3 border-b px-4">
         <HubLogo className="side:hidden size-6" />
         <Skeleton className="h-3.5 w-40" />
-        <Skeleton className="max-side:hidden ml-auto h-7.5 w-36 rounded-full" />
+        <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />
+        <Skeleton className="max-side:ml-auto h-7.5 w-36 rounded-full" />
       </div>
-      <div className="side:px-6 side:pt-7 side:pb-8 flex flex-col gap-4 px-4 py-5">
-        <div className="mb-2 flex items-center gap-2">
-          <Skeleton className="mr-auto h-8 w-28" />
-          <Skeleton className="h-7.5 w-24 rounded-full" />
+      <div className="side:px-6 side:pt-6 side:pb-8 flex flex-col gap-3 px-4 py-5">
+        <div className="flex min-h-7.5 items-center gap-3">
+          <Skeleton className="h-4.5 w-21" />
+          <Skeleton className="h-3.5 w-28" />
+          <Skeleton className="max-side:hidden ml-auto h-7 w-28 rounded-full" />
         </div>
-        <Skeleton className="rounded-panel h-10" />
         <div className={`${PANEL} overflow-hidden`}>
-          <div className="border-rule flex items-center border-b px-3.5 py-3">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="ml-auto h-7 w-28 rounded-full" />
-          </div>
-          <div>
-            {ROWS.map((name) => (
-              <div
-                className="border-rule-half flex h-10 items-center justify-between gap-6 border-t px-3.5 first:border-t-0"
-                key={name}
-              >
-                <Skeleton className={`h-3.5 ${name}`} />
-                {COLUMNS.map((width) => (
-                  <Skeleton
-                    className={`max-side:hidden h-3.5 ${width}`}
-                    key={width}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
+          {ROWS.map((name) => (
+            <div
+              className="border-rule-half flex h-10 items-center justify-between gap-6 border-t px-3.5 first:border-t-0"
+              key={name}
+            >
+              <Skeleton className={`h-3.5 ${name}`} />
+              {COLUMNS.map((width) => (
+                <Skeleton
+                  className={`max-side:hidden h-3.5 ${width}`}
+                  key={width}
+                />
+              ))}
+            </div>
+          ))}
         </div>
       </div>
     </main>

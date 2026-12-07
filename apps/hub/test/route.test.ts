@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { createRouter, hrefOf, parseRoute, tabAfter } from "@/lib/route";
-import type { MachineTab, Route } from "@/lib/route";
+import {
+  createRouter,
+  hrefOf,
+  parseRoute,
+  scopedTo,
+  scopeOf,
+  tabAfter,
+} from "@/lib/route";
+import type { MachineTab, Route, Scope } from "@/lib/route";
 
 const fakeWindow = (hash = "") => {
   const listeners = new Map<string, Set<() => void>>();
@@ -122,7 +129,8 @@ describe("route", () => {
       { kind: "agents", machine: "edge-7" },
       { kind: "api" },
       { kind: "settings" },
-      { kind: "activity", machine: null, status: "all" },
+      { kind: "activity", status: "all" },
+      { kind: "activity", status: "failed" },
     ] as const) {
       expect(parseRoute(hrefOf(route))).toEqual(route);
     }
@@ -208,36 +216,23 @@ describe("route", () => {
 
 describe("the Activity page's address", () => {
   test("holds no filter when it shows every run", () => {
-    expect(hrefOf({ kind: "activity", machine: null, status: "all" })).toBe(
-      "#/activity"
-    );
+    expect(hrefOf({ kind: "activity", status: "all" })).toBe("#/activity");
     expect(parseRoute("#/activity")).toEqual({
       kind: "activity",
-      machine: null,
       status: "all",
     });
   });
 
-  test("holds each filter it shows, and reads back the same", () => {
-    expect(
-      hrefOf({ kind: "activity", machine: "edge-9", status: "failed" })
-    ).toBe("#/activity?machine=edge-9&status=failed");
+  test("holds the status it shows, and reads back the same", () => {
+    expect(hrefOf({ kind: "activity", status: "failed" })).toBe(
+      "#/activity?status=failed"
+    );
 
-    for (const machine of [null, "edge-9", "edge 7 #2", "lab/edge-7&x=1"]) {
-      for (const status of ["all", "running", "failed", "ok"] as const) {
-        const route = { kind: "activity", machine, status } as const;
+    for (const status of ["all", "running", "failed", "ok"] as const) {
+      const route = { kind: "activity", status } as const;
 
-        expect(parseRoute(hrefOf(route))).toEqual(route);
-      }
+      expect(parseRoute(hrefOf(route))).toEqual(route);
     }
-  });
-
-  test("reads its filters in any order", () => {
-    expect(parseRoute("#/activity?status=running&machine=edge-9")).toEqual({
-      kind: "activity",
-      machine: "edge-9",
-      status: "running",
-    });
   });
 
   test("a status it does not know, or none, shows every status", () => {
@@ -248,21 +243,26 @@ describe("the Activity page's address", () => {
       "#/activity?",
       "#/activity?state=failed",
     ]) {
+      expect(parseRoute(hash)).toEqual({ kind: "activity", status: "all" });
+    }
+  });
+
+  test("an old address that names a machine opens that machine's Activity tab, whatever its status", () => {
+    for (const hash of [
+      "#/activity?machine=build-2",
+      "#/activity?machine=build-2&status=failed",
+      "#/activity?status=running&machine=build-2",
+    ]) {
       expect(parseRoute(hash)).toEqual({
-        kind: "activity",
-        machine: null,
-        status: "all",
+        kind: "machine",
+        name: "build-2",
+        tab: "activity",
       });
     }
   });
 
-  test("an empty machine shows every machine, and a badly escaped one still opens the page", () => {
+  test("an empty machine shows every machine", () => {
     expect(parseRoute("#/activity?machine=&status=ok")).toEqual({
-      kind: "activity",
-      machine: null,
-      status: "ok",
-    });
-    expect(parseRoute("#/activity?machine=%E0%A4%A&status=ok")).toMatchObject({
       kind: "activity",
       status: "ok",
     });
@@ -273,6 +273,114 @@ describe("the Activity page's address", () => {
       expect(parseRoute(hash)).toEqual({ kind: "overview" });
     }
   });
+});
+
+describe("what a page is about", () => {
+  test.each([
+    [{ kind: "overview" }, { of: "fleet" }],
+    [{ kind: "machines", state: null }, { of: "fleet" }],
+    [{ kind: "machines", state: "offline" }, { of: "fleet" }],
+    [{ kind: "activity", status: "failed" }, { of: "fleet" }],
+    [{ kind: "agents", machine: null }, { of: "fleet" }],
+    [
+      { kind: "agents", machine: "edge-7" },
+      { name: "edge-7", of: "machine" },
+    ],
+    [
+      { kind: "machine", name: "build-2", tab: "setup" },
+      { name: "build-2", of: "machine" },
+    ],
+    [{ kind: "api" }, { of: "hub" }],
+    [{ kind: "settings" }, { of: "hub" }],
+  ] as const satisfies readonly (readonly [Route, Scope])[])(
+    "%o is about %o",
+    (route, scope) => {
+      expect(scopeOf(route)).toEqual(scope);
+    }
+  );
+});
+
+describe("the same page for another machine", () => {
+  test.each([
+    [
+      { kind: "overview" },
+      { kind: "machine", name: "edge-7", tab: "overview" },
+    ],
+    [
+      { kind: "machines", state: null },
+      { kind: "machine", name: "edge-7", tab: "overview" },
+    ],
+    [
+      { kind: "machines", state: "offline" },
+      { kind: "machine", name: "edge-7", tab: "overview" },
+    ],
+    [
+      { kind: "machine", name: "build-2", tab: "setup" },
+      { kind: "machine", name: "edge-7", tab: "setup" },
+    ],
+    [
+      { kind: "machine", name: "build-2", tab: "activity" },
+      { kind: "machine", name: "edge-7", tab: "activity" },
+    ],
+    [
+      { kind: "activity", status: "failed" },
+      { kind: "machine", name: "edge-7", tab: "activity" },
+    ],
+    [
+      { kind: "agents", machine: null },
+      { kind: "agents", machine: "edge-7" },
+    ],
+    [
+      { kind: "agents", machine: "build-2" },
+      { kind: "agents", machine: "edge-7" },
+    ],
+    [{ kind: "api" }, { kind: "api" }],
+    [{ kind: "settings" }, { kind: "settings" }],
+  ] as const satisfies readonly (readonly [Route, Route])[])(
+    "%o for edge-7 is %o",
+    (route, to) => {
+      expect(scopedTo(route, "edge-7")).toEqual(to);
+    }
+  );
+
+  test.each([
+    [
+      { kind: "machine", name: "build-2", tab: "overview" },
+      { kind: "overview" },
+    ],
+    [
+      { kind: "machine", name: "build-2", tab: "activity" },
+      { kind: "activity", status: "all" },
+    ],
+    [
+      { kind: "machine", name: "build-2", tab: "setup" },
+      { kind: "machines", state: null },
+    ],
+    [
+      { kind: "agents", machine: "build-2" },
+      { kind: "agents", machine: null },
+    ],
+    [
+      { kind: "agents", machine: null },
+      { kind: "agents", machine: null },
+    ],
+    [{ kind: "overview" }, { kind: "overview" }],
+    [
+      { kind: "machines", state: "online" },
+      { kind: "machines", state: "online" },
+    ],
+    [
+      { kind: "activity", status: "running" },
+      { kind: "activity", status: "running" },
+    ],
+    [{ kind: "api" }, { kind: "api" }],
+    [{ kind: "settings" }, { kind: "settings" }],
+  ] as const satisfies readonly (readonly [Route, Route])[])(
+    "%o for every machine is %o",
+    (route, to) => {
+      expect(scopedTo(route, null)).toEqual(to);
+    }
+  );
 });
 
 describe("router", () => {
@@ -392,6 +500,24 @@ describe("router", () => {
       router.tidy(router.getRoute());
 
       expect(place.history()).toEqual(["#/machines", tidy]);
+    }
+  });
+
+  test("an old Activity address that names a machine becomes that machine's Activity tab, in place", () => {
+    for (const hash of [
+      "#/activity?machine=edge-9",
+      "#/activity?machine=edge-9&status=failed",
+    ]) {
+      const place = fakeWindow("#/machines");
+      const router = createRouter(() => place);
+
+      place.go(hash);
+      router.tidy(router.getRoute());
+
+      expect(place.history()).toEqual([
+        "#/machines",
+        "#/machines/edge-9/activity",
+      ]);
     }
   });
 

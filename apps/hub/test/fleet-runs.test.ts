@@ -147,13 +147,7 @@ const filtered = [
 ];
 
 const shown = (status: RunFilter) =>
-  order(fleetActivity({ machines: filtered }, { machine: null, status }).runs);
-
-const silentIn = (name: string | null) =>
-  fleetActivity(
-    { machines: filtered },
-    { machine: name, status: "all" }
-  ).silent.map((each) => each.name);
+  order(fleetActivity({ machines: filtered }, { status }).runs);
 
 describe("what the Activity page shows", () => {
   const machines = filtered;
@@ -170,35 +164,21 @@ describe("what the Activity page shows", () => {
     expect(shown("ok")).toEqual(["edge-9 d"]);
   });
 
-  test("counts each status among the chosen machine's runs", () => {
-    expect(
-      fleetActivity({ machines }, { machine: null, status: "ok" }).counts
-    ).toEqual({ all: 4, failed: 1, ok: 1, running: 1 });
-    expect(
-      fleetActivity({ machines }, { machine: "edge-9", status: "failed" })
-    ).toMatchObject({
-      counts: { all: 1, failed: 0, ok: 1, running: 0 },
-      machine: "edge-9",
-      runs: [],
-      unknown: null,
+  test("counts each status among every machine's runs, whichever status it shows", () => {
+    expect(fleetActivity({ machines }, { status: "ok" }).counts).toEqual({
+      all: 4,
+      failed: 1,
+      ok: 1,
+      running: 1,
     });
   });
 
-  test("a machine the hub does not know shows every machine, and says which name it did not know", () => {
-    const view = fleetActivity(
-      { machines },
-      { machine: "edge-99", status: "all" }
-    );
-
-    expect(view.machine).toBeNull();
-    expect(view.unknown).toBe("edge-99");
-    expect(view.runs).toHaveLength(4);
-  });
-
-  test("names the chosen machines that report no runs", () => {
-    expect(silentIn(null)).toEqual(["edge-3"]);
-    expect(silentIn("edge-3")).toEqual(["edge-3"]);
-    expect(silentIn("edge-7")).toEqual([]);
+  test("names the machines that report no runs", () => {
+    expect(
+      fleetActivity({ machines }, { status: "all" }).silent.map(
+        ({ name }) => name
+      )
+    ).toEqual(["edge-3"]);
   });
 });
 

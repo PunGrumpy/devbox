@@ -191,10 +191,10 @@ export const StepChart = ({ label, max, readouts, values }: StepChartProps) => {
   return (
     <Frame label={label} layout="bars" max={max} readouts={readouts}>
       <path
-        className="fill-[color-mix(in_srgb,var(--accent)_9%,transparent)]"
+        className="fill-[color-mix(in_srgb,var(--ink)_6%,transparent)]"
         d={area}
       />
-      <path className="stroke-accent" d={line} {...STROKE} />
+      <path className="stroke-soft" d={line} {...STROKE} />
     </Frame>
   );
 };
@@ -225,8 +225,18 @@ export const LineChart = ({ bands, label, max, readouts }: LineChartProps) => (
   </Frame>
 );
 
-export const Legend = ({ bands }: { bands: readonly Band[] }) => (
-  <ul aria-hidden="true" className="text-soft ml-auto flex gap-3">
+export const Legend = ({
+  bands,
+  trailing = true,
+}: {
+  bands: readonly Band[];
+  /** Whether the legend sits at the right end of the head it is in, as it does unless told. */
+  trailing?: boolean;
+}) => (
+  <ul
+    aria-hidden="true"
+    className={`text-soft flex gap-3 ${trailing ? "ml-auto" : ""}`}
+  >
     {bands.map(({ className, name }) => (
       <li className="flex items-center gap-[5px]" key={name}>
         <svg aria-hidden="true" className="h-0.5 w-2" viewBox="0 0 8 2">
