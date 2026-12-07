@@ -176,4 +176,31 @@ describe("a machine setting itself up", () => {
     expect(after.err).toContain("tools: Python, Go");
     expect(m.mise.has("python@latest")).toBe(true);
   });
+
+  test("a skill chosen while another process sets the machine up waits for the next run, so two `skills add` never run at once", async () => {
+    const m = makeMachine({ userBus: true });
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const base = ["up", "--agents", "claude", "--tools", "none"];
+    await devbox(env, [...base, "--skills", "grilling"], { machine: m });
+
+    noteBy(m.home, 5555, SERVE);
+    m.processes.push({ pid: 5555, argv: SERVE });
+    const before = m.calls.length;
+
+    const busy = await devbox(env, [...base, "--skills", "grilling,craft"], {
+      machine: m,
+    });
+
+    expect(busy.code).toBe(0);
+    expect(busy.err).toContain(
+      "skipped adding skills: process 5555 is still setting this machine up"
+    );
+    expect(
+      m.calls.slice(before).some((ran) => ran[0] === "npx" && ran[3] === "add")
+    ).toBe(false);
+
+    m.processes = m.processes.filter(({ pid }) => pid !== 5555);
+    await devbox(env, base, { machine: m });
+    expect(m.skills.has("craft-design-engineering")).toBe(true);
+  });
 });

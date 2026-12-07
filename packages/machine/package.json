@@ -35,6 +35,7 @@
     "./setting-up.ts": "./src/setting-up.ts",
     "./settings.ts": "./src/settings.ts",
     "./signed.ts": "./src/signed.ts",
+    "./skill-list.ts": "./src/skill-list.ts",
     "./skills.ts": "./src/skills.ts",
     "./snapshot.ts": "./src/snapshot.ts",
     "./systemd.ts": "./src/systemd.ts",
