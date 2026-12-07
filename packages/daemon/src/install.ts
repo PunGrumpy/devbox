@@ -34,8 +34,8 @@ export const installOf = (fields: Fields) =>
 const idsOf = (listed: string) => (listed === "none" ? [] : listed.split(","));
 
 /** What the run record keeps of an install: where it went and what it chose, and no code. */
-export const installingOf = (install: Install) =>
-  ({
+export const installingOf = (install: Install) => {
+  const record = {
     name: install.name,
     user: install.user,
     host: install.host,
@@ -44,7 +44,17 @@ export const installingOf = (install: Install) =>
     agents: idsOf(install.choices.agents),
     apps: idsOf(install.choices.apps),
     tools: idsOf(install.choices.tools),
-  }) satisfies Installing;
+  } satisfies Installing;
+
+  if (install.choices.skills === null) {
+    return record;
+  }
+
+  return {
+    ...record,
+    skills: idsOf(install.choices.skills),
+  } satisfies Installing;
+};
 
 /**
  * The ssh that reaches the new machine and runs a shell there that reads its script from ssh's
@@ -83,10 +93,10 @@ const quoted = (value: string) => `'${value}'`;
 
 /**
  * The script the new machine's shell reads from ssh: it downloads devbox's installer and runs
- * `devbox up` with the chosen agents, apps and tools, trusting the hub that asked. A join code goes
- * in the environment of `devbox up`, so no process list there or here shows it. The braces make the
- * shell read the whole script before it runs any of it. Every value passed its pattern, which
- * allows no quote, so quoting each one is safe.
+ * `devbox up` with the chosen agents, apps, tools and any skills, trusting the hub that asked. A
+ * join code goes in the environment of `devbox up`, so no process list there or here shows it. The
+ * braces make the shell read the whole script before it runs any of it. Every value passed its
+ * pattern, which allows no quote, so quoting each one is safe.
  */
 export const scriptOf = (install: Install, joining: Joining) => {
   if (!KEY.test(joining.trust)) {
@@ -115,6 +125,9 @@ export const scriptOf = (install: Install, joining: Joining) => {
     quoted(install.choices.apps),
     "--tools",
     quoted(install.choices.tools),
+    ...(install.choices.skills === null
+      ? []
+      : ["--skills", quoted(install.choices.skills)]),
     "--spoke",
     `--trust=${quoted(joining.trust)}`,
     ...(install.join === null || hubUrl === undefined

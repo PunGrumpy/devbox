@@ -2,6 +2,7 @@ import { currentAgents, presentAgents } from "@devbox/machine/agents.ts";
 import { chosenApps, readSavedApps } from "@devbox/machine/apps.ts";
 import { lastSetUp } from "@devbox/machine/config.ts";
 import { isSettingUp } from "@devbox/machine/setting-up.ts";
+import { currentSkills } from "@devbox/machine/skills.ts";
 import { currentTools, toolsOnDisk } from "@devbox/machine/tools.ts";
 import type { Chosen, Installed } from "@devbox/machine/vitals.ts";
 import { Effect, Option } from "effect";
@@ -12,9 +13,9 @@ const dataOf = (
 ) => Option.match(setUp, { onNone: () => home, onSome: ({ data }) => data });
 
 /**
- * The agents, apps and tools this machine has chosen: what the next `devbox up` with its recorded
- * flags would use, from the files it saved, else the defaults it falls back to without a terminal,
- * by the rule `devbox up` chooses apps by. It never asks.
+ * The agents, apps, tools and skills this machine has chosen: what the next `devbox up` with its
+ * recorded flags would use, from the files it saved, else the defaults it falls back to without a
+ * terminal, by the rule `devbox up` chooses apps by. It never asks.
  */
 export const chosenHere = (home: string) =>
   Effect.gen(function* () {
@@ -26,6 +27,7 @@ export const chosenHere = (home: string) =>
       agents: yield* currentAgents(data),
       apps: (yield* chosenApps(yield* readSavedApps(data), rex, data)).ids,
       tools: yield* currentTools(data),
+      skills: yield* currentSkills(data),
     } satisfies Chosen;
   });
 

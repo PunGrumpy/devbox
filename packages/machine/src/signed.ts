@@ -75,9 +75,10 @@ export type Do =
 
 /**
  * What an action needs besides its name. A tunnel sends its run token and the address it serves. An
- * apply sends the agents, apps and tools the machine should have, each `none` or a comma list of ids.
- * An install sends those three, the machine to reach over ssh and the name it takes, and from a hub
- * on Cloudflare the one-time code it joins with. A log read names a run and the byte it reads from.
+ * apply sends the agents, apps and tools the machine should have, each `none` or a comma list of ids,
+ * and the skills the same way, which a hub too old to name them leaves out. An install sends those,
+ * the machine to reach over ssh and the name it takes, and from a hub on Cloudflare the one-time
+ * code it joins with. A log read names a run and the byte it reads from.
  * A Board read needs nothing.
  */
 export interface Fields {
@@ -86,6 +87,7 @@ export interface Fields {
   readonly agents?: string;
   readonly apps?: string;
   readonly tools?: string;
+  readonly skills?: string;
   readonly name?: string;
   readonly user?: string;
   readonly host?: string;
@@ -139,6 +141,7 @@ const Body = Schema.fromJsonString(
     agents: Schema.optionalKey(Schema.String),
     apps: Schema.optionalKey(Schema.String),
     tools: Schema.optionalKey(Schema.String),
+    skills: Schema.optionalKey(Schema.String),
     name: Schema.optionalKey(Schema.String),
     user: Schema.optionalKey(Schema.String),
     host: Schema.optionalKey(Schema.String),

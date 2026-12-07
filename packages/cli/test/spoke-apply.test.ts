@@ -5,7 +5,8 @@ import path from "node:path";
 import { choicesOf, withChoices } from "@devbox/daemon/apply.ts";
 import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
-import { SpokeAnswer } from "@devbox/machine/vitals.ts";
+import { SKILL_IDS } from "@devbox/machine/skill-list.ts";
+import { Chosen, SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Result, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
@@ -23,7 +24,12 @@ const hubKey = dashedHubKey();
 const KEY = publicKeyOf(hubKey);
 const HERDR = "https://herdr.dev/install.sh";
 
-const CHOICES = { agents: "claude", apps: "herdr", tools: "none" };
+const CHOICES = {
+  agents: "claude",
+  apps: "herdr",
+  tools: "none",
+  skills: null,
+};
 
 describe("the flags an apply runs devbox up with", () => {
   test("adds the three choices to flags that named none of them", () => {
@@ -68,6 +74,27 @@ describe("the flags an apply runs devbox up with", () => {
     ]);
   });
 
+  test("adds the skills the hub named, in place of any the flags named, and none when it named none", () => {
+    expect(
+      withChoices(["--skills", "emil", "--skills=craft", "--spoke"], {
+        ...CHOICES,
+        skills: "grilling,tstack",
+      })
+    ).toEqual([
+      "--spoke",
+      "--agents",
+      "claude",
+      "--apps",
+      "herdr",
+      "--tools",
+      "none",
+      "--skills",
+      "grilling,tstack",
+    ]);
+
+    expect(withChoices(["--spoke"], CHOICES)).not.toContain("--skills");
+  });
+
   test("keeps a legacy --rex, which the --apps beside it overrides", () => {
     expect(
       withChoices(["--rex", "--spoke"], { ...CHOICES, apps: "none" })
@@ -91,12 +118,27 @@ describe("what an apply may ask for", () => {
         agents: " codex , claude,codex",
         apps: "herdr,t3",
         tools: "rust,node",
+        skills: "emil, tstack,emil",
       })
     ).toEqual(
       Result.succeed({
         agents: "claude,codex",
         apps: "t3,herdr",
         tools: "node,rust",
+        skills: "tstack,emil",
+      })
+    );
+  });
+
+  test("no skills from a hub too old to name them asks for no change to them", () => {
+    expect(
+      choicesOf({ agents: "claude", apps: "none", tools: "none" })
+    ).toEqual(
+      Result.succeed({
+        agents: "claude",
+        apps: "none",
+        tools: "none",
+        skills: null,
       })
     );
   });
@@ -109,6 +151,9 @@ describe("what an apply may ask for", () => {
       { agents: "claude;rm -rf ~", apps: "none", tools: "none" },
       { agents: "claude", apps: "none", tools: "$(id)" },
       { agents: "", apps: "none", tools: "none" },
+      { agents: "claude", apps: "none", tools: "none", skills: "pick" },
+      { agents: "claude", apps: "none", tools: "none", skills: "emil,vim" },
+      { agents: "claude", apps: "none", tools: "none", skills: "emil;id" },
     ] satisfies Fields[]) {
       expect(Result.isFailure(choicesOf(fields))).toBe(true);
     }
@@ -222,6 +267,7 @@ describe("an apply a trusted hub signed", () => {
         agents: [],
         apps: ["t3"],
         tools: [],
+        skills: [],
       });
 
       const response = await apply(base, {
@@ -275,7 +321,59 @@ describe("an apply a trusted hub signed", () => {
         agents: [],
         apps: ["t3", "herdr"],
         tools: [],
+        skills: [],
       });
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("an apply that names skills runs devbox up with --skills rebuilt from their ids, and the spoke then reports them", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const response = await apply(base, {
+        agents: "none",
+        apps: "t3",
+        tools: "none",
+        skills: " emil,grilling,emil",
+      });
+
+      expect(response.status).toBe(202);
+
+      const [flags] = startedUps(m);
+      expect(flags?.slice(-2)).toEqual(["--skills", "grilling,emil"]);
+
+      const done = await up(m, ...(flags ?? []));
+      expect(done.code).toBe(0);
+      const chosen = await chosenOf(base);
+      expect(chosen?.skills).toEqual(["grilling", "emil"]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("an apply from a hub that names no skills passes no --skills, so the machine keeps the ones it saved", async () => {
+    const m = await setUp("--skills", "tstack");
+    const { spoke, base } = await running(m);
+
+    try {
+      const response = await apply(base, {
+        agents: "none",
+        apps: "t3",
+        tools: "none",
+      });
+
+      expect(response.status).toBe(202);
+
+      const [flags] = startedUps(m);
+      expect(flags).not.toContain("--skills");
+
+      const done = await up(m, ...(flags ?? []));
+      expect(done.code).toBe(0);
+      const chosen = await chosenOf(base);
+      expect(chosen?.skills).toEqual(["tstack"]);
     } finally {
       await spoke.stop();
     }
@@ -343,6 +441,8 @@ describe("an apply a trusted hub signed", () => {
             { agents: "claude", apps: "none", tools: "node --global" },
             { agents: "pick", apps: "none", tools: "none" },
             { agents: "claude", apps: "none" },
+            { agents: "claude", apps: "none", tools: "none", skills: "pick" },
+            { agents: "claude", apps: "none", tools: "none", skills: "vim" },
           ] satisfies Fields[]
         ).map(async (fields) => {
           const response = await apply(base, fields);
@@ -352,7 +452,7 @@ describe("an apply a trusted hub signed", () => {
         })
       );
 
-      expect(refused).toEqual([400, 400, 400, 400, 400, 400]);
+      expect(refused).toEqual([400, 400, 400, 400, 400, 400, 400, 400]);
 
       expect(m.calls.slice(before)).toEqual([]);
       expect(spoke.err()).not.toContain("rm -rf");
@@ -396,6 +496,7 @@ describe("an apply a trusted hub signed", () => {
         agents: [],
         apps: ["herdr"],
         tools: [],
+        skills: [],
       });
     } finally {
       await spoke.stop();
@@ -487,5 +588,51 @@ describe("the apps a spoke reports as chosen", () => {
   test("on a new machine they name T3 Code, and on one set up without it they do not", async () => {
     expect(await chosenAppsOn(await setUp())).toEqual(["t3"]);
     expect(await chosenAppsOn(await setUp("--apps", "none"))).toEqual([]);
+  });
+});
+
+const chosenSkillsOn = async (m: FakeMachine) => {
+  const { spoke, base } = await running(m);
+
+  try {
+    const chosen = await chosenOf(base);
+
+    return chosen?.skills;
+  } finally {
+    await spoke.stop();
+  }
+};
+
+describe("the skills a spoke reports as chosen", () => {
+  test("the ones devbox up saved, in catalog order, and none on a machine that chose none", async () => {
+    expect(
+      await chosenSkillsOn(await setUp("--skills", "emil,tstack"))
+    ).toEqual(["tstack", "emil"]);
+    expect(await chosenSkillsOn(await setUp())).toEqual([]);
+  });
+
+  test("every one on a machine an older devbox gave the whole list and that saved none, as its next devbox up keeps them", async () => {
+    const m = await setUp();
+    writeFileSync(path.join(m.home, ".devbox-skills"), "");
+
+    expect(await chosenSkillsOn(m)).toEqual([...SKILL_IDS]);
+    expect(SKILL_IDS).toHaveLength(11);
+  });
+});
+
+describe("a hub reading what an older spoke chose", () => {
+  test("keeps its agents, apps and tools, and reads its skills as not said, not as none", () => {
+    expect(
+      Schema.decodeUnknownSync(Chosen)({
+        agents: ["claude"],
+        apps: ["t3"],
+        tools: ["node"],
+      })
+    ).toEqual({
+      agents: ["claude"],
+      apps: ["t3"],
+      tools: ["node"],
+      skills: null,
+    });
   });
 });

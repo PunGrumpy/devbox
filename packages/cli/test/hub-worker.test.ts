@@ -489,7 +489,12 @@ describe("the machines the page reads", () => {
   });
 
   test("show what a machine has chosen when its report says, and null from an older spoke", () => {
-    const chosen = { agents: ["claude"], apps: ["herdr"], tools: ["node"] };
+    const chosen = {
+      agents: ["claude"],
+      apps: ["herdr"],
+      tools: ["node"],
+      skills: ["emil"],
+    };
 
     const snapshot = served(
       memoryKv(),
