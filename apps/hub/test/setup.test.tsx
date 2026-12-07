@@ -3,11 +3,16 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SetupSection, useApply } from "@/components/setup";
+import { removalSentence } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
+import { SKILLS } from "@/lib/recipe";
 import {
   applyLabel,
+  applyRequestOf,
   canApply,
+  chosenSpec,
+  reportOf,
   setupReducer,
   setupStart,
   setupStatus,
@@ -16,9 +21,14 @@ import {
 } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
 
-type Chosen = NonNullable<Machine["chosen"]>;
+type Chosen = NonNullable<Machine["chosen"]> & Spec;
 
-const HAS: Chosen = { agents: ["claude", "codex"], apps: [], tools: ["go"] };
+const HAS: Chosen = {
+  agents: ["claude", "codex"],
+  apps: [],
+  tools: ["go"],
+  skills: [],
+};
 
 const machine = (fields: Partial<Machine> = {}) =>
   ({
@@ -160,7 +170,7 @@ describe("SetupSection", () => {
     const html = render(machine());
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(21);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(32);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*type="submit"/u);
     expect(html).toContain("Unticking something removes it from the machine.");
   });
@@ -211,7 +221,7 @@ describe("SetupSection", () => {
 
     const state = after([ADD_HERDR]);
 
-    expect(ticksOf(state, old.chosen)?.apps).toEqual(["herdr"]);
+    expect(ticksOf(state, chosenSpec(old))?.apps).toEqual(["herdr"]);
     expect(canApply(old, state)).toBe(true);
   });
 
@@ -312,6 +322,80 @@ const COULD_NOT = {
 };
 
 const on = (chosen: Chosen) => machine({ chosen });
+
+const ADD_EMIL: SetupEvent = {
+  tick: { id: "emil", kind: "skills" },
+  type: "tick",
+};
+
+const SAYS_NO_SKILLS = machine({ chosen: { ...HAS, skills: null } });
+
+describe("the skills in the Setup section", () => {
+  test("come after the tools, one chip per source, each naming the skills it adds", () => {
+    const html = render(machine({ chosen: { ...HAS, skills: ["tstack"] } }));
+    const skills = html.slice(html.indexOf(">Skills<"));
+
+    expect(html.indexOf(">Tools<")).toBeLessThan(html.indexOf(">Skills<"));
+
+    for (const { name } of SKILLS) {
+      expect(skills).toContain(name);
+    }
+
+    const tstack =
+      /<button aria-pressed="true"(?:(?!<\/button>)[^])*tstack(?:(?!<\/button>)[^])*<\/button>/u.exec(
+        skills
+      )?.[0];
+
+    expect(tstack).toContain(
+      "babysit-pr, council, file-pr, full-send, full-stop, leaving-pr-comments, modernize, sol-loop, takeover"
+    );
+  });
+
+  test("ticking one lets Apply send it, with the agents, apps and tools as they were", () => {
+    const m = machine();
+    const state = after([ADD_EMIL]);
+    const ticks = ticksOf(state, chosenSpec(m));
+
+    expect(canApply(m, state)).toBe(true);
+    expect(ticks === null ? null : applyRequestOf(m, ticks)).toEqual({
+      ...HAS,
+      skills: ["emil"],
+    });
+  });
+
+  test("unticking one names it among what Apply removes", () => {
+    const m = machine({ chosen: { ...HAS, skills: ["grilling", "emil"] } });
+    const state = after([ADD_EMIL], chosenSpec(m));
+    const ticks = ticksOf(state, chosenSpec(m));
+
+    expect(ticks?.skills).toEqual(["grilling"]);
+    expect(ticks === null ? null : removalSentence(m, ticks)).toBe(
+      "Apply removes Emil Kowalski from edge-7. Its settings and data stay."
+    );
+  });
+
+  test("a machine whose devbox does not say its skills offers none to tick, says why, and keeps its other ticks", () => {
+    const html = render(SAYS_NO_SKILLS);
+    const skills = html.slice(html.indexOf(">Skills<"));
+
+    expect(skills).toContain(
+      "edge-7 runs a devbox from before skills were a choice. Update it, then its skills can be ticked here."
+    );
+    expect(skills).not.toContain("aria-pressed");
+    expect(skills).not.toContain("Grilling");
+    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
+  });
+
+  test("Apply sends such a machine no skills, so it keeps the ones it saved", () => {
+    const state = after([ADD_HERDR], chosenSpec(SAYS_NO_SKILLS));
+    const ticks = ticksOf(state, chosenSpec(SAYS_NO_SKILLS));
+
+    expect(canApply(SAYS_NO_SKILLS, state)).toBe(true);
+    expect(
+      ticks === null ? null : applyRequestOf(SAYS_NO_SKILLS, ticks)
+    ).toEqual({ agents: HAS.agents, apps: ["herdr"], tools: HAS.tools });
+  });
+});
 
 describe("the Setup section after Apply, as a devbox up runs it", () => {
   test("keeps the hub's sentence when the machine reports the new choice before its run shows", () => {
@@ -537,7 +621,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     const atClick = { ...LACKS, runs: [EARLIER] };
     const atEnd = { ...LACKS, runs: [done(OURS), EARLIER] };
 
-    const sent = applied(setupStart(atClick), [
+    const sent = applied(setupStart(reportOf(atClick)), [
       { runs: [EARLIER], type: "sending" },
       {
         ok: true,

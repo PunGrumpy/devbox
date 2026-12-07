@@ -43,7 +43,7 @@ describe("appsOf", () => {
   test("leaves T3 Code out, where the hub finds it and where the machine chose it", () => {
     const chose = {
       ...base,
-      chosen: { agents: [], apps: ["t3"], tools: [] },
+      chosen: { agents: [], apps: ["t3"], tools: [], skills: [] },
       t3: {
         environmentId: "env-1",
         label: "T3 Code",

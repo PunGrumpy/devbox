@@ -70,11 +70,79 @@ export const TOOLS = [
 
 export type ToolId = (typeof TOOLS)[number]["id"];
 
+/**
+ * The sources of agent skills `devbox up --skills` picks from, each with the skills it adds. The
+ * CLI's test page-recipe.test.ts keeps this equal to the CLI's catalog.
+ */
+export const SKILLS = [
+  { id: "grilling", name: "Grilling", skills: ["grilling"] },
+  {
+    id: "writing-guidelines",
+    name: "Writing Guidelines",
+    skills: ["writing-guidelines"],
+  },
+  { id: "improve", name: "Improve", skills: ["improve"] },
+  { id: "turborepo", name: "Turborepo", skills: ["turborepo"] },
+  {
+    id: "react-doctor",
+    name: "React Doctor",
+    skills: [
+      "react-doctor",
+      "improve-react",
+      "improve-threejs",
+      "performance",
+      "deslop",
+    ],
+  },
+  {
+    id: "tstack",
+    name: "tstack",
+    skills: [
+      "babysit-pr",
+      "council",
+      "file-pr",
+      "full-send",
+      "full-stop",
+      "leaving-pr-comments",
+      "modernize",
+      "sol-loop",
+      "takeover",
+    ],
+  },
+  {
+    id: "rauchg",
+    name: "UI Recording Timeline",
+    skills: ["ui-recording-timeline"],
+  },
+  {
+    id: "emil",
+    name: "Emil Kowalski",
+    skills: ["emil-design-eng", "review-animations"],
+  },
+  { id: "benjitaylor", name: "Stageshow", skills: ["stageshow"] },
+  { id: "craft", name: "Craft", skills: ["craft-design-engineering"] },
+  {
+    id: "pungrumpy",
+    name: "PunGrumpy",
+    skills: [
+      "cli-builder",
+      "dx-design",
+      "rust-best-practices",
+      "style-transfer",
+      "system-design",
+      "testing-patterns",
+    ],
+  },
+] as const;
+
+export type SkillId = (typeof SKILLS)[number]["id"];
+
 /** What a machine gets. */
 export interface Spec {
   readonly agents: readonly AgentId[];
   readonly apps: readonly AppId[];
   readonly tools: readonly ToolId[];
+  readonly skills: readonly SkillId[];
 }
 
 /**
@@ -86,6 +154,7 @@ export const DEFAULTS: Spec = {
   agents: ["claude", "codex"],
   apps: ["t3"],
   tools: ["go", "rust"],
+  skills: [],
 };
 
 const sameSet = (a: readonly string[], b: readonly string[]) => {
@@ -95,22 +164,25 @@ const sameSet = (a: readonly string[], b: readonly string[]) => {
   return inA.size === inB.size && [...inA].every((item) => inB.has(item));
 };
 
-/** Whether two specs choose the same agents, apps and tools, in any order. */
+/** Whether two specs choose the same agents, apps, tools and skills, in any order. */
 export const sameSpec = (a: Spec, b: Spec) =>
   sameSet(a.agents, b.agents) &&
   sameSet(a.apps, b.apps) &&
-  sameSet(a.tools, b.tools);
+  sameSet(a.tools, b.tools) &&
+  sameSet(a.skills, b.skills);
 
 /** One tick of a spec: what a chip toggles. */
 export type Tick =
   | { readonly kind: "agents"; readonly id: AgentId }
   | { readonly kind: "apps"; readonly id: AppId }
-  | { readonly kind: "tools"; readonly id: ToolId };
+  | { readonly kind: "tools"; readonly id: ToolId }
+  | { readonly kind: "skills"; readonly id: SkillId };
 
 const ORDER = {
   agents: AGENTS.map(({ id }) => id),
   apps: APPS.map(({ id }) => id),
   tools: TOOLS.map(({ id }) => id),
+  skills: SKILLS.map(({ id }) => id),
 };
 
 const flipped = <Id extends string>(
@@ -129,7 +201,7 @@ const flipped = <Id extends string>(
   return order.filter((item) => on.has(item));
 };
 
-/** The spec with one agent, app or tool ticked or unticked, each list in catalog order. */
+/** The spec with one agent, app, tool or skill ticked or unticked, each list in catalog order. */
 export const toggled = (spec: Spec, tick: Tick) => {
   switch (tick.kind) {
     case "agents": {
@@ -150,6 +222,13 @@ export const toggled = (spec: Spec, tick: Tick) => {
       return {
         ...spec,
         tools: flipped(spec.tools, tick.id, ORDER.tools),
+      } satisfies Spec;
+    }
+
+    case "skills": {
+      return {
+        ...spec,
+        skills: flipped(spec.skills, tick.id, ORDER.skills),
       } satisfies Spec;
     }
 
@@ -206,13 +285,14 @@ const MAX_HOPS = 4;
 const listed = (ids: readonly string[]) =>
   ids.length === 0 ? "none" : ids.join(",");
 
-const pasteCommand = ({ agents, apps, hub, name, tools }: Recipe) =>
+const pasteCommand = ({ agents, apps, hub, name, skills, tools }: Recipe) =>
   [
     `curl -fsSL ${INSTALL_URL} | sh -s -- up`,
     `--name ${name}`,
     `--agents ${listed(agents)}`,
     `--apps ${listed(apps)}`,
     `--tools ${listed(tools)}`,
+    `--skills ${listed(skills)}`,
     `--spoke --trust=${hub.key}`,
     hub.join === null
       ? null

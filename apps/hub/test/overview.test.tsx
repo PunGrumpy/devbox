@@ -12,7 +12,7 @@ import { countStates, latencyNote } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { hrefOf } from "@/lib/route";
-import { setupReducer, setupStart } from "@/lib/setup";
+import { reportOf, setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
@@ -130,7 +130,7 @@ const t3 = {
 const fleet = [
   machine("edge-7", { t3: { ...t3, version: "0.9.4" } }),
   machine("edge-9", {
-    chosen: { agents: ["claude", "grok"], apps: [], tools: [] },
+    chosen: { agents: ["claude", "grok"], apps: [], tools: [], skills: [] },
     installed: { agents: ["claude"], tools: [] },
     runs: [
       {
@@ -281,7 +281,7 @@ describe("the Overview", () => {
 
     expect(text).toContain("5, 1 urgent");
     expect(text).toContain(
-      "Needs you now: Could not change its agents, apps and tools. error: no space left on device"
+      "Needs you now: Could not change its agents, apps, tools and skills. error: no space left on device"
     );
     expect(text).toContain("Warning: Disk is 86% full. 172 of 200 GB.");
     expect(text).toContain(
@@ -349,7 +349,7 @@ describe("the Overview", () => {
 
     expect(names).toEqual([
       "edge-7",
-      "edge-9, needs you now, Could not change its agents, apps and tools, missing one thing it chose",
+      "edge-9, needs you now, Could not change its agents, apps, tools and skills, missing one thing it chose",
       "edge-15, warning, Offline for 2h",
     ]);
   });
@@ -505,6 +505,7 @@ const CHOSE = {
   agents: ["claude", "grok"],
   apps: [],
   tools: [],
+  skills: [],
 } satisfies Spec;
 
 const lacking = machine("edge-9", {
@@ -514,7 +515,7 @@ const lacking = machine("edge-9", {
 });
 
 const retry = (events: readonly SetupEvent[]) => {
-  let state: SetupState = setupStart(lacking);
+  let state: SetupState = setupStart(reportOf(lacking));
 
   for (const event of events) {
     state = setupReducer(state, event);

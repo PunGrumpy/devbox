@@ -40,7 +40,7 @@ const chose = (
   picked: NonNullable<Machine["chosen"]>["apps"]
 ) =>
   machine(apps, {
-    chosen: { agents: [], apps: picked, tools: [] },
+    chosen: { agents: [], apps: picked, tools: [], skills: [] },
     state: "online",
   });
 

@@ -18,7 +18,7 @@ const VITALS = {
 const machine = (over: Partial<Machine> = {}) =>
   ({
     apps: [],
-    chosen: { agents: [], apps: ["t3"], tools: [] },
+    chosen: { agents: [], apps: ["t3"], tools: [], skills: [] },
     devbox: null,
     here: false,
     installed: null,

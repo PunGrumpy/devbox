@@ -434,7 +434,12 @@ describe("linesOf", () => {
 
   test("counts what a machine chose and lacks, but not while it sets itself up", () => {
     const drifting = {
-      chosen: { agents: ["claude", "codex"], apps: [], tools: ["node"] },
+      chosen: {
+        agents: ["claude", "codex"],
+        apps: [],
+        tools: ["node"],
+        skills: [],
+      },
       installed: { agents: ["claude"], tools: [] },
     } satisfies Partial<Machine>;
 
@@ -447,7 +452,7 @@ describe("linesOf", () => {
 
 describe("machineLabel", () => {
   const drifting = {
-    chosen: { agents: ["claude", "codex"], apps: [], tools: [] },
+    chosen: { agents: ["claude", "codex"], apps: [], tools: [], skills: [] },
     installed: { agents: ["claude"], tools: [] },
   } satisfies Partial<Machine>;
 

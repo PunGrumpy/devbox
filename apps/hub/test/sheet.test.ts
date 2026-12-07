@@ -153,9 +153,23 @@ describe("the sheet", () => {
     );
   });
 
+  test("starts with no skill ticked, and a ticked skill goes into the command in the catalog's order", () => {
+    expect(startSheet("edge-7").skills).toEqual([]);
+
+    const sheet = after(
+      { tick: { id: "emil", kind: "skills" }, type: "tick" },
+      { tick: { id: "grilling", kind: "skills" }, type: "tick" }
+    );
+
+    expect(sheet.skills).toEqual(["grilling", "emil"]);
+    expect(commandOf(sheet)).toContain(
+      "--tools go,rust --skills grilling,emil --spoke"
+    );
+  });
+
   test("a hub on a machine has a command at once, which trusts its key and joins nothing", () => {
     expect(commandOf(after())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps t3 --tools go,rust --spoke --trust=${KEY}`
+      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps t3 --tools go,rust --skills none --spoke --trust=${KEY}`
     );
   });
 
@@ -280,6 +294,19 @@ describe("installing from one of your machines", () => {
     expect(runOf(ssh, KEY, false, ["edge-1"]).kind).toBe("fix");
   });
 
+  test("an install from a machine asks for the skills ticked", () => {
+    const sheet = fromAMachine({
+      tick: { id: "tstack", kind: "skills" },
+      type: "tick",
+    });
+
+    const run = runOf(sheet, KEY, true, ["edge-1"]);
+
+    expect(run.kind === "install" ? run.request.skills : null).toEqual([
+      "tstack",
+    ]);
+  });
+
   test("asks the hub for exactly what the sheet says: no command, port 22 when empty", () => {
     const sheet = fromAMachine({
       field: "jump",
@@ -297,6 +324,7 @@ describe("installing from one of your machines", () => {
         jump: "bastion.example.com",
         name: "edge-8",
         port: 22,
+        skills: [],
         tools: ["go", "rust"],
         user: "pun",
       },

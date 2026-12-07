@@ -68,6 +68,7 @@ const REQUEST: InstallRequest = {
   jump: null,
   name: "edge-8",
   port: 22,
+  skills: ["emil"],
   tools: ["node"],
   user: "pun",
 };
@@ -221,6 +222,7 @@ describe("requestInstall", () => {
           jump: null,
           name: "edge-8",
           port: 22,
+          skills: ["emil"],
           tools: ["node"],
           user: "pun",
         }),

@@ -33,7 +33,7 @@ describe("a run in words", () => {
         runTitle(run({ what }))
       )
     ).toEqual([
-      "Changed agents, apps and tools",
+      "Changed agents, apps, tools and skills",
       "Updated T3 Code",
       "Published",
       "Taken off the internet",
@@ -50,6 +50,7 @@ describe("a run in words", () => {
         jump: null,
         name: "edge-8",
         port: 2222,
+        skills: ["tstack", "emil"],
         tools: ["node"],
         user: "pun",
       },
@@ -59,8 +60,12 @@ describe("a run in words", () => {
     expect(runTitle(install)).toBe(
       "Installed devbox on edge-8 at pun@edge-8.example.com:2222"
     );
-    expect(runDetail(install)).toBe("Claude Code, Codex · Node.js");
-    expect(render([install])).toContain("Claude Code, Codex · Node.js");
+    expect(runDetail(install)).toBe(
+      "Claude Code, Codex · Node.js · tstack, Emil Kowalski"
+    );
+    expect(render([install])).toContain(
+      "Claude Code, Codex · Node.js · tstack, Emil Kowalski"
+    );
     expect(runTitle(run({ what: "install" }))).toBe(
       "Installed devbox on another machine"
     );
