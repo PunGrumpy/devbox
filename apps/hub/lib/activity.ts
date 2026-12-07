@@ -326,16 +326,20 @@ export const runLength = (run: Run, now: number) => {
   return seconds >= 0 ? `took ${took(seconds)}` : null;
 };
 
-const EXACT = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+const EXACT_DAY = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+const EXACT_MINUTE = new Intl.DateTimeFormat("en", { timeStyle: "short" });
 
-/** When a run started, to the minute, in the person's own time zone, such as `Dec 2, 2026, 10:20 AM`. */
+/**
+ * When a run started, to the minute, in the person's own time zone, such as `Dec 2, 2026, 10:20 AM`.
+ * The day and the minute are formatted apart and joined here, since a browser asked for both at
+ * once joins them with a comma or with "at", whichever its own locale data says.
+ */
 export const exactTime = (iso: string) => {
   const at = new Date(iso);
 
-  return Number.isNaN(at.getTime()) ? iso : EXACT.format(at);
+  return Number.isNaN(at.getTime())
+    ? iso
+    : `${EXACT_DAY.format(at)}, ${EXACT_MINUTE.format(at)}`;
 };
 
 /** The key that names one run's log on one machine. */
