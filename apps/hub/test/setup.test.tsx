@@ -347,7 +347,7 @@ describe("the skills in the Setup section", () => {
       )?.[0];
 
     expect(tstack).toContain(
-      "babysit-pr, council, file-pr, full-send, full-stop, leaving-pr-comments, modernize, sol-loop, takeover"
+      "babysit-pr, catch-up, council, file-pr, full-send, full-stop, leaving-pr-comments, modernize, sol-loop, takeover"
     );
   });
 
