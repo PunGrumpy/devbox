@@ -46,6 +46,7 @@ export const SKILLS = [
     repo: "t3dotgg/tstack",
     skills: [
       "babysit-pr",
+      "catch-up",
       "council",
       "file-pr",
       "full-send",
