@@ -11,6 +11,7 @@ import { latencyBands } from "@/lib/latency";
 import { countStates, latencyNote } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
+import { hrefOf } from "@/lib/route";
 import { setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
@@ -66,13 +67,27 @@ const textOf = (html: string) =>
     .filter((_, i) => i % 2 === 0)
     .join("");
 
-const overview = (machines: readonly Machine[]) => {
+const linkTexts = (html: string) =>
+  [...html.matchAll(/<a [^>]*>(?<text>.*?)<\/a>/gu)].map(({ groups }) =>
+    textOf(groups?.text ?? "")
+  );
+
+const machinesHead = (html: string) => {
+  const from = html.indexOf(">Machines</h2>");
+
+  return html.slice(from, html.indexOf("</div>", from));
+};
+
+const overview = (
+  machines: readonly Machine[],
+  latency: readonly (readonly number[])[] = []
+) => {
   const shot = snapshot(machines);
   const items = attention(shot, NOW);
 
   return renderToStaticMarkup(
     <Overview
-      bands={latencyBands([], 60)}
+      bands={latencyBands(latency, 60)}
       charts={{
         latency: [],
         latencyNote: latencyNote(
@@ -91,9 +106,6 @@ const overview = (machines: readonly Machine[]) => {
       marks={worstOf(items)}
       now={NOW}
       online={[]}
-      onRefresh={async () => {
-        await Promise.resolve();
-      }}
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
@@ -209,16 +221,59 @@ describe("the Overview", () => {
     expect(text).toContain("No machines yet.");
   });
 
-  test("opens with what needs you, then the fleet in one line, the machines and the fleet's health", () => {
+  test("opens with what needs you, then the machines under their counts, then the fleet's health", () => {
     const text = textOf(overview(fleet));
     const at = (part: string) => text.indexOf(part);
 
     expect(at("Needs attention")).toBeGreaterThan(-1);
-    expect(at("Needs attention")).toBeLessThan(at("3 machines"));
-    expect(at("3 machines")).toBeLessThan(at("Machines3"));
-    expect(at("Machines3")).toBeLessThan(at("Fleet health"));
-    expect(text).toContain("97.8% uptime, 24h");
-    expect(text).toContain("46 ms p50 to the hub");
+    expect(at("Needs attention")).toBeLessThan(at("Machines2 online1 offline"));
+    expect(at("Machines2 online1 offline")).toBeLessThan(at("Fleet health"));
+    expect(text).toContain("97.8% uptime");
+    expect(text).not.toContain("3 machines");
+    expect(text).not.toContain("Refresh");
+  });
+
+  test("links each state's count in the Machines head to the list filtered to it", () => {
+    const html = overview(fleet);
+    const head = machinesHead(html);
+
+    expect(head).toContain(
+      `href="${hrefOf({ kind: "machines", state: "online" })}"`
+    );
+    expect(head).toContain(
+      `href="${hrefOf({ kind: "machines", state: "offline" })}"`
+    );
+    expect(linkTexts(head)).toEqual(["2 online", "1 offline"]);
+  });
+
+  test("leaves a state no machine is in out of the Machines head", () => {
+    const html = overview([machine("edge-7"), machine("edge-9")]);
+    const head = machinesHead(html);
+
+    expect(linkTexts(head)).toEqual(["2 online"]);
+    expect(head).not.toContain(
+      `href="${hrefOf({ kind: "machines", state: "offline" })}"`
+    );
+  });
+
+  test("says the fleet's p50 at the head of its latency chart", () => {
+    const text = textOf(overview(fleet, [[40, 44, 52, 46]]));
+
+    expect(text).toContain("Latency to the hubp99p95p5046 ms p50");
+  });
+
+  test("a row whose one thing to do is to open its own machine has no link of its own, since its heading is one", () => {
+    const html = overview(fleet);
+    const from = html.indexOf("Offline for 2h");
+    const row = html.slice(from, html.indexOf("</li>", from));
+    const group = html.slice(html.lastIndexOf("<section", from), from);
+
+    expect(textOf(html)).not.toContain("View machine");
+    expect(row).not.toContain("<a ");
+    expect(linkTexts(group)).toEqual(["edge-15"]);
+    expect(group).toContain(
+      `href="${hrefOf({ kind: "machine", name: "edge-15", tab: "overview" })}"`
+    );
   });
 
   test("lists each item as a sentence, grouped by machine, most urgent first", () => {
@@ -244,7 +299,7 @@ describe("the Overview", () => {
 
     const section = html.slice(
       html.indexOf("Needs attention"),
-      html.indexOf('aria-label="Fleet"')
+      html.lastIndexOf("<section", html.indexOf(">Machines</h2>"))
     );
 
     const groups = section
@@ -300,23 +355,21 @@ describe("the Overview", () => {
   });
 });
 
+const unclicked = () => {
+  throw new Error("nothing is clicked in this test");
+};
+
+const controlOf = (current: MachineActionState | null) => ({
+  handleCancel: unclicked,
+  handleConfirm: unclicked,
+  handleTrigger: unclicked,
+  name: "edge-9",
+  state: current,
+  zone: null,
+});
+
 const updateHtml = (state: MachineActionState | null) =>
-  renderToStaticMarkup(
-    <UpdateView
-      name="edge-9"
-      onCancel={() => {
-        throw new Error("nothing is clicked in this test");
-      }}
-      onConfirm={() => {
-        throw new Error("nothing is clicked in this test");
-      }}
-      onTrigger={() => {
-        throw new Error("nothing is clicked in this test");
-      }}
-      place=""
-      state={state}
-    />
-  );
+  renderToStaticMarkup(<UpdateView control={controlOf(state)} place="" />);
 
 const updateView = (state: MachineActionState | null) =>
   textOf(updateHtml(state));
@@ -334,21 +387,11 @@ describe("Update in Needs attention", () => {
   const notice = (eligible: readonly ("pair" | "update")[], showLog = true) =>
     renderToStaticMarkup(
       <ActionNotice
+        control={controlOf(updateDone)}
         eligible={eligible}
-        name="edge-9"
-        onCancel={() => {}}
-        onConfirm={() => {}}
         showLog={showLog}
-        state={updateDone}
-        zone={null}
       />
     );
-
-  test("asks first, since it restarts T3 Code", () => {
-    expect(updateView({ action: "update", phase: "confirming" })).toContain(
-      "This restarts T3 Code on edge-9 and stops the agents running there."
-    );
-  });
 
   test("cannot be sent twice while the hub is asked", () => {
     expect(updateView({ action: "update", phase: "sending" })).toContain(

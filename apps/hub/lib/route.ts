@@ -63,9 +63,12 @@ const activityOf = (query: string) => {
   const params = new URLSearchParams(query);
   const machine = params.get("machine") ?? "";
 
+  if (machine !== "") {
+    return { kind: "machine", name: machine, tab: "activity" } satisfies Route;
+  }
+
   return {
     kind: "activity",
-    machine: machine === "" ? null : machine,
     status: RUN_FILTERS.find((each) => each === params.get("status")) ?? "all",
   } satisfies Route;
 };
@@ -114,19 +117,9 @@ export const parseRoute = (hash: string) =>
 const pathOf = (route: Route) => {
   switch (route.kind) {
     case "activity": {
-      const params = new URLSearchParams();
-
-      if (route.machine !== null) {
-        params.set("machine", route.machine);
-      }
-
-      if (route.status !== "all") {
-        params.set("status", route.status);
-      }
-
-      const query = params.toString();
-
-      return query === "" ? ACTIVITY : `${ACTIVITY}?${query}`;
+      return route.status === "all"
+        ? ACTIVITY
+        : `${ACTIVITY}?${new URLSearchParams({ status: route.status }).toString()}`;
     }
 
     case "agents": {
@@ -163,6 +156,90 @@ const pathOf = (route: Route) => {
 };
 
 export const hrefOf = (route: Route) => `#/${pathOf(route)}`;
+
+/** What a page is about: one machine, all of them, or the hub itself. */
+export type Scope =
+  | { of: "fleet" }
+  | { of: "hub" }
+  | { of: "machine"; name: string };
+
+export const scopeOf = (route: Route) => {
+  if (route.kind === "machine") {
+    return { name: route.name, of: "machine" } satisfies Scope;
+  }
+
+  if (route.kind === "agents" && route.machine !== null) {
+    return { name: route.machine, of: "machine" } satisfies Scope;
+  }
+
+  return (
+    route.kind === "api" || route.kind === "settings"
+      ? { of: "hub" }
+      : { of: "fleet" }
+  ) satisfies Scope;
+};
+
+const toMachine = (route: Route, name: string) => {
+  switch (route.kind) {
+    case "activity": {
+      return { kind: "machine", tab: "activity", name } satisfies Route;
+    }
+
+    case "agents": {
+      return { kind: "agents", machine: name } satisfies Route;
+    }
+
+    case "machine": {
+      return { kind: "machine", tab: route.tab, name } satisfies Route;
+    }
+
+    case "machines":
+    case "overview": {
+      return { kind: "machine", tab: "overview", name } satisfies Route;
+    }
+
+    case "api":
+    case "settings": {
+      return route;
+    }
+
+    default: {
+      return route satisfies never;
+    }
+  }
+};
+
+const toFleet = (route: Route) => {
+  if (route.kind === "agents") {
+    return { kind: "agents", machine: null } satisfies Route;
+  }
+
+  if (route.kind !== "machine") {
+    return route;
+  }
+
+  switch (route.tab) {
+    case "activity": {
+      return { kind: "activity", status: "all" } satisfies Route;
+    }
+
+    case "setup": {
+      return { kind: "machines", state: null } satisfies Route;
+    }
+
+    case "overview": {
+      return OVERVIEW;
+    }
+
+    default: {
+      return route.tab satisfies never;
+    }
+  }
+};
+
+/** The same page for another machine, or for all of them when `machine` is null. */
+export const scopedTo = (route: Route, machine: string | null) =>
+  machine === null ? toFleet(route) : toMachine(route, machine);
 
 const TAB_KEYS = {
   ArrowLeft: (index: number, count: number) => (index - 1 + count) % count,

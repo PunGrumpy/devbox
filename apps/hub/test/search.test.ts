@@ -143,7 +143,7 @@ describe("search", () => {
 
     expect(groups.map(({ label }) => label)).toEqual(["Pages"]);
     expect(groups[0]?.hits.map(({ key, to }) => [key, to])).toEqual([
-      ["#/activity", { kind: "activity", machine: null, status: "all" }],
+      ["#/activity", { kind: "activity", status: "all" }],
     ]);
     expect(names("api")).toEqual(["API"]);
     expect(names("agents")).toEqual(["Agents"]);

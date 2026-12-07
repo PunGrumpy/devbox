@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import { isValidElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { HubPage } from "@/components/hub";
+import { TopRefresh } from "@/components/pages";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { parseRoute } from "@/lib/route";
 
@@ -53,11 +56,11 @@ const at = (address: string) =>
     />
   );
 
-const headings = (html: string) => {
+const textsOf = (html: string, selector: string) => {
   const found: string[] = [];
 
   new HTMLRewriter()
-    .on("h1", {
+    .on(selector, {
       element: () => {
         found.push("");
       },
@@ -69,6 +72,8 @@ const headings = (html: string) => {
 
   return found;
 };
+
+const headings = (html: string) => textsOf(html, "h1");
 
 describe("a machine's address", () => {
   test("that names no machine the hub knows says so", () => {
@@ -90,5 +95,107 @@ describe("a machine's address", () => {
 
     expect(headings(html)).not.toContain("No such machine");
     expect(headings(html)).toContain("edge-7");
+  });
+});
+
+describe("an old Activity address that names a machine", () => {
+  test("opens that machine's Activity tab, with the machine in the top bar", () => {
+    const html = at("#/activity?machine=edge-7&status=failed");
+
+    expect(headings(html)).toContain("edge-7");
+    expect(textsOf(html, '[role=tab][aria-selected="true"]')).toEqual([
+      "Activity",
+    ]);
+    expect(textsOf(html, "[role=combobox]")).toEqual(["edge-7"]);
+  });
+});
+
+describe("every page", () => {
+  test.each([
+    ["#/", "Overview"],
+    ["#/machines", "Machines"],
+    ["#/machines?state=offline", "Machines"],
+    ["#/activity", "Activity"],
+    ["#/agents", "Agents"],
+    ["#/api", "API"],
+    ["#/settings", "Settings"],
+    ["#/machines/edge-7", "edge-7"],
+    ["#/machines/ghost", "No such machine"],
+  ])("at %s has one title, %s", (address, title) => {
+    expect(headings(at(address))).toEqual([title]);
+  });
+
+  test.each([
+    "#/",
+    "#/machines",
+    "#/agents",
+    "#/settings",
+    "#/machines/edge-7",
+  ])(
+    "at %s offers one Refresh, in the top bar, that says when the hub last answered",
+    (address) => {
+      const html = at(address);
+
+      const found =
+        html.match(/<button[^>]*aria-label="Refresh"[^>]*>/gu) ?? [];
+
+      const described = /aria-describedby="(?<id>[^"]+)"/u.exec(found[0] ?? "")
+        ?.groups?.id;
+
+      expect(found).toHaveLength(1);
+      expect(textsOf(html, `[id="${described}"]`).join("")).toMatch(
+        /^Checked \d+s ago$/u
+      );
+      expect(html.indexOf(found[0] ?? "")).toBeLessThan(
+        html.indexOf("Add<span")
+      );
+    }
+  );
+});
+
+type Pressable = ReactElement<{ children?: ReactNode; onClick?: () => void }>;
+
+const pressOf = (root: ReactNode) => {
+  const nodes: ReactNode[] = [root];
+  const buttons: Pressable[] = [];
+
+  for (const node of nodes) {
+    if (isValidElement<Pressable["props"]>(node)) {
+      if (node.type === "button") {
+        buttons.push(node);
+      }
+
+      nodes.push(...[node.props.children].flat());
+    }
+  }
+
+  return buttons[0]?.props.onClick;
+};
+
+describe("Refresh in the top bar", () => {
+  test("asks the hub once when pressed", async () => {
+    let asked = 0;
+    let pressed: (() => void) | undefined;
+
+    const Probe = () => {
+      const shown = TopRefresh({
+        onRefresh: async () => {
+          asked += 1;
+          await Promise.resolve();
+        },
+        status: "Checked 4s ago",
+      });
+
+      pressed = pressOf(shown);
+
+      return shown;
+    };
+
+    renderToStaticMarkup(<Probe />);
+    pressed?.();
+    await Promise.resolve();
+
+    expect(pressed).toBeDefined();
+    expect(asked).toBe(1);
   });
 });

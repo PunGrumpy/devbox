@@ -3,7 +3,7 @@
 import type { PropsWithChildren } from "react";
 
 import {
-  ActionButton,
+  ActionMenu,
   ActionNotice,
   UntrustedNote,
   useMachineAction,
@@ -84,7 +84,7 @@ export const useMachineControls = (
   latest: string | null,
   cloudflare: Cloudflare | null
 ) => ({
-  action: useMachineAction(machine.name),
+  action: useMachineAction(machine.name, cloudflare?.zone ?? null),
   actions: eligibleActions(machine, latest, cloudflare),
 });
 
@@ -106,15 +106,8 @@ export const MachineHead = ({
       <div className="min-w-0 flex-[1_1_9rem] @md:flex-[1_1_13rem]">
         {children}
       </div>
-      <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
-        {actions.map((kind) => (
-          <ActionButton
-            action={kind}
-            key={kind}
-            onTrigger={action.handleTrigger}
-            state={action.state}
-          />
-        ))}
+      <div className="flex shrink-0 items-center gap-2">
+        <ActionMenu actions={actions} control={action} />
         {url === null ? (
           <Badge>{STATE_LABEL[machine.state]}</Badge>
         ) : (
@@ -132,26 +125,11 @@ export const MachineHead = ({
   );
 };
 
-interface MachineNoticeProps {
-  cloudflare: Cloudflare | null;
-  controls: MachineControls;
-  name: string;
-}
-
 export const MachineNotice = ({
-  cloudflare,
   controls: { action, actions },
-  name,
-}: MachineNoticeProps) => (
-  <ActionNotice
-    eligible={actions}
-    name={name}
-    onCancel={action.handleCancel}
-    onConfirm={action.handleConfirm}
-    state={action.state}
-    zone={cloudflare?.zone ?? null}
-  />
-);
+}: {
+  controls: MachineControls;
+}) => <ActionNotice control={action} eligible={actions} />;
 
 type MachineNoteProps = Required<
   Pick<MachineDetailProps, "cloudflare" | "day" | "hubKey" | "latest">
@@ -224,11 +202,7 @@ export const MachineDetail = ({
         </ChartPeek>
         <Latency {...latency} />
         <Meters vitals={machine.vitals} />
-        <MachineNotice
-          cloudflare={cloudflare}
-          controls={controls}
-          name={machine.name}
-        />
+        <MachineNotice controls={controls} />
       </div>
       <p className="text-nav text-soft mt-4">
         <MachineNote

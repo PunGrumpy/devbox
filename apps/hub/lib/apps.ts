@@ -2,6 +2,7 @@ import { machineAgents } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
 import { t3Answers } from "@/lib/machines";
 import type { App, Machine, Rex } from "@/lib/machines";
+import { markOf } from "@/lib/marks";
 import { APPS } from "@/lib/recipe";
 
 /** An agent in a Rex terminal that waits for you or has failed. */
@@ -165,3 +166,59 @@ export const appsWithT3Of = (machine: Machine) => [
   ...t3Of(machine),
   ...appsOf(machine),
 ];
+
+/** One round mark in a machine's row: the apps drawn with that mark, the first of them naming it. */
+export interface AppCircle {
+  readonly apps: readonly AppView[];
+  /** True when an agent in any of its apps needs you. */
+  readonly attention: boolean;
+  readonly id: string;
+  readonly name: string;
+  /** True only when every app in it is stopped. */
+  readonly stopped: boolean;
+}
+
+const CIRCLES_SHOWN = 3;
+
+/**
+ * The round marks to draw for these apps, in their order, and how many apps are left over. Apps
+ * drawn with the same mark share one circle. At most `limit` circles are drawn, and `more` counts
+ * the apps in the circles past them.
+ */
+export const circlesOf = (apps: readonly AppView[], limit = CIRCLES_SHOWN) => {
+  const groups = new Map<string, AppView[]>();
+
+  for (const app of apps) {
+    const key = markOf(app.id)?.path ?? `id:${app.id}`;
+    const group = groups.get(key);
+
+    if (group === undefined) {
+      groups.set(key, [app]);
+    } else {
+      group.push(app);
+    }
+  }
+
+  const circles = [...groups.values()].flatMap((group) => {
+    const [lead] = group;
+
+    return lead === undefined
+      ? []
+      : [
+          {
+            apps: group,
+            attention: group.some(({ attention }) => attention.length > 0),
+            id: lead.id,
+            name: lead.name,
+            stopped: group.every(({ state }) => state === "stopped"),
+          } satisfies AppCircle,
+        ];
+  });
+
+  return {
+    circles: circles.slice(0, limit),
+    more: circles
+      .slice(limit)
+      .reduce((count, circle) => count + circle.apps.length, 0),
+  };
+};

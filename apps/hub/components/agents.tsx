@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { PageHead, PANEL } from "@/components/frame";
+import { PANEL } from "@/components/frame";
 import { Logo } from "@/components/logo";
 import { AgentMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -13,7 +13,7 @@ import {
 } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
 import type { Machine } from "@/lib/machines";
-import { hrefOf, router } from "@/lib/route";
+import { hrefOf } from "@/lib/route";
 
 const GROUP_LABEL = {
   blocked: "Waiting for you",
@@ -25,45 +25,6 @@ const GROUP_LABEL = {
 } satisfies Record<AgentStatus, string>;
 
 const EVERY_AGENT = hrefOf({ kind: "agents", machine: null });
-
-interface MachineFilterProps {
-  machine: string | null;
-  machines: readonly Machine[];
-}
-
-const MachineFilter = ({ machine, machines }: MachineFilterProps) => {
-  const id = useId();
-
-  if (machines.length === 0) {
-    return null;
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="sr-only" htmlFor={id}>
-        Machine
-      </label>
-      <select
-        className="edge text-nav text-ink h-7.5 max-w-full cursor-pointer rounded-full px-3 [--fill:var(--surface)]"
-        id={id}
-        onChange={(event) => {
-          router.navigate({
-            kind: "agents",
-            machine: event.target.value === "" ? null : event.target.value,
-          });
-        }}
-        value={machine ?? ""}
-      >
-        <option value="">All machines</option>
-        {machines.map(({ name }) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-};
 
 const Row = ({ agent }: { agent: FleetAgent }) => {
   const { app, machine, name, session, status } = agent;
@@ -141,23 +102,18 @@ interface FleetAgentsProps {
 }
 
 /**
- * Every coding agent Rex reports across the fleet, by status, waiting for you first, with a filter
- * for one machine that lives in the address. Below them, one line names the machines that show
- * none, and opens to say why.
+ * Every coding agent Rex reports across the fleet, by status, waiting for you first, or those of
+ * the one machine the address names. Below them, one line names the machines that show none, and
+ * opens to say why, and a footnote says where the agents come from.
  */
 export const FleetAgents = ({ machine, machines }: FleetAgentsProps) => {
   const view = fleetAgentsView({ machines }, machine);
 
   return (
     <>
-      <PageHead title="Agents" />
-      <div className="text-nav text-soft flex max-w-(--measure) flex-col gap-1.5 leading-normal">
-        <p>{`The coding agents Rex reports, from up to ${REX_TERMINALS} terminals on each machine. An agent started outside Rex does not show.`}</p>
-        {view.unknown === null ? null : (
-          <p className="text-ink">{`The hub knows no machine called “${view.unknown}”, so this shows every machine.`}</p>
-        )}
-      </div>
-      <MachineFilter machine={view.machine} machines={machines} />
+      {view.unknown === null ? null : (
+        <p className="text-nav text-ink max-w-(--measure) leading-normal">{`The hub knows no machine called “${view.unknown}”, so this shows every machine.`}</p>
+      )}
       {view.empty === null ? (
         <div className={`${PANEL} overflow-hidden`}>
           {view.groups.map(({ agents, status }) =>
@@ -193,6 +149,7 @@ export const FleetAgents = ({ machine, machines }: FleetAgentsProps) => {
           </div>
         </details>
       )}
+      <p className="text-nav text-muted max-w-(--measure) leading-normal">{`The coding agents Rex reports, from up to ${REX_TERMINALS} terminals on each machine. An agent started outside Rex does not show.`}</p>
     </>
   );
 };

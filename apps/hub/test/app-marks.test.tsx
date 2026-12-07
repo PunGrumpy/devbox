@@ -111,4 +111,65 @@ describe("the apps on a machine, as round marks", () => {
   test("a machine with no apps draws nothing", () => {
     expect(renderToStaticMarkup(<AppMarks machine={machine([])} />)).toBe("");
   });
+
+  test("apps that share a mark are drawn in one circle, and both are still named", () => {
+    const html = renderToStaticMarkup(
+      <AppMarks
+        machine={machine(
+          [
+            { id: "capy", running: true, version: null },
+            { id: "agent-browser", running: false, version: "0.9.1" },
+            { id: "board", running: true, version: null },
+          ],
+          { t3 }
+        )}
+      />
+    );
+
+    expect(html.match(/<svg/gu)).toHaveLength(3);
+    expect(heard(html)).toEqual([
+      "T3 Code, running",
+      "agent-browser, installed",
+      "Board, running",
+      "Capy, running",
+    ]);
+  });
+
+  test("past three circles the rest are a count of apps, and a screen reader still hears every one", () => {
+    const html = renderToStaticMarkup(
+      <AppMarks
+        machine={machine(
+          [
+            { id: "rex", running: true, version: "0.4.0" },
+            { id: "herdr", running: false, version: null },
+            { id: "orca", running: true, version: null },
+            { id: "capy", running: true, version: null },
+          ],
+          { t3 }
+        )}
+      />
+    );
+
+    expect(html.match(/<svg/gu)).toHaveLength(3);
+    expect(html).toContain('data-more="+2"');
+    expect(heard(html)).toEqual([
+      "T3 Code, running",
+      "Rex, running",
+      "herdr, installed",
+      "Orca, running",
+      "Capy, running",
+    ]);
+  });
+
+  test("no count follows three circles or fewer", () => {
+    const html = renderToStaticMarkup(
+      <AppMarks
+        machine={machine([{ id: "rex", running: true, version: "0.4.0" }], {
+          t3,
+        })}
+      />
+    );
+
+    expect(html).not.toContain("data-more");
+  });
 });

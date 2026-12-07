@@ -197,7 +197,7 @@ export const Live = ({ machine }: { machine: Machine }) => {
 };
 
 const DOT = {
-  active: "bg-accent",
+  active: "bg-ink",
   failed: "bg-destructive",
   other: "bg-rule",
 } satisfies Record<UnitLevel, string>;

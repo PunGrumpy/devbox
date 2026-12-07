@@ -3,7 +3,7 @@ import type { PropsWithChildren } from "react";
 
 import { Logo } from "@/components/logo";
 import { Clipped, MetricPeek } from "@/components/popover";
-import { appsOf, appsWithT3Of, attentionShown } from "@/lib/apps";
+import { appsOf, appsWithT3Of, attentionShown, circlesOf } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
 
@@ -32,11 +32,13 @@ const lineOf = (app: AppView) => {
 
 /**
  * One round mark per app on the machine, T3 Code first, for the table and the machine cards,
- * each lapping over the next by 6 of its 20 pixels. A mark under another is cut 1 pixel clear of
- * it, so the gap shows whatever is behind, a hovered row included. A mark is outlined when its app
- * is not running, and carries a dot only when an agent in it needs you. Two apps can share a mark,
- * so the names are in the readout that hover and touch bring up, and in the text a screen reader
- * hears.
+ * each lapping over the next by 6 of its 20 pixels. Apps drawn with the same mark share a circle,
+ * at most three circles are drawn, and the apps past them are counted after the stack. A mark is
+ * drawn to fit inside its circle, which clips it. A circle under another is cut 1 pixel clear of
+ * it, so the gap shows whatever is behind, a hovered row included. A circle is outlined when every
+ * app in it is stopped, and carries a dot, outside its clip and over its edge, when an agent in
+ * one of them needs you. The names are in the readout that hover and touch bring up, and in the
+ * text a screen reader hears, every app included.
  */
 export const AppMarks = ({ machine }: { machine: Machine }) => {
   const apps = appsWithT3Of(machine);
@@ -45,29 +47,44 @@ export const AppMarks = ({ machine }: { machine: Machine }) => {
     return null;
   }
 
+  const { circles, more } = circlesOf(apps);
+
   return (
     <MetricPeek
       className="inline-flex shrink-0 items-center"
       focusable={false}
       readout={{ head: "Apps", lines: apps.map(lineOf) }}
     >
-      {apps.map((app, index) => (
-        <Avatar
-          className={`relative grid size-5 shrink-0 place-items-center rounded-full not-first:-ml-1.5 not-first:mask-[radial-gradient(circle_at_-4px_50%,transparent_11px,black_11.5px)] ${MARK[app.state]}`}
-          key={app.id}
-          style={{ zIndex: apps.length - index }}
+      {circles.map((circle, index) => (
+        <span
+          className="relative size-5 shrink-0 not-first:-ml-1.5"
+          key={circle.id}
+          style={{ zIndex: circles.length - index }}
         >
-          <AvatarFallback className="contents">
-            <Logo id={app.id} name={app.name} size={11} />
-            <span className="sr-only">{` ${lineOf(app)}`}</span>
-          </AvatarFallback>
-          {app.attention.length === 0 ? null : (
+          <Avatar
+            className={`grid size-5 place-items-center overflow-hidden rounded-full ${index === 0 ? "" : "mask-[radial-gradient(circle_at_-4px_50%,transparent_11px,black_11.5px)]"} ${MARK[circle.stopped ? "stopped" : "running"]}`}
+          >
+            <AvatarFallback className="contents">
+              <Logo fit id={circle.id} name={circle.name} size={11} />
+            </AvatarFallback>
+          </Avatar>
+          {circle.attention ? (
             <span
               aria-hidden="true"
-              className="bg-accent absolute top-0 right-0 size-[5px] rounded-full"
+              className="bg-accent absolute top-0 right-0 size-1.5 rounded-full"
             />
-          )}
-        </Avatar>
+          ) : null}
+        </span>
+      ))}
+      {more === 0 ? null : (
+        <span
+          aria-hidden="true"
+          className="text-muted ml-1.5 text-xs tabular-nums before:content-[attr(data-more)]"
+          data-more={`+${more}`}
+        />
+      )}
+      {apps.map((app) => (
+        <span className="sr-only" key={app.id}>{` ${lineOf(app)}`}</span>
       ))}
     </MetricPeek>
   );

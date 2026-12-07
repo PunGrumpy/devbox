@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { appsOf, attentionShown } from "@/lib/apps";
+import { appsOf, attentionShown, circlesOf } from "@/lib/apps";
+import type { AppView } from "@/lib/apps";
 import type { Machine, Rex } from "@/lib/machines";
 
 const base: Machine = {
@@ -188,6 +189,92 @@ describe("Rex programs that need you", () => {
 
     expect(shown).toHaveLength(5);
     expect(shown[0]?.sentence).toBe("Claude Code in tab-0 is waiting for you");
+    expect(more).toBe(3);
+  });
+});
+
+const app = (id: string, over: Partial<AppView> = {}) =>
+  ({
+    attention: [],
+    detail: null,
+    id,
+    name: id,
+    state: "running",
+    version: null,
+    ...over,
+  }) satisfies AppView;
+
+const waiting = [
+  {
+    key: "s1/blocked/claude",
+    sentence: "Claude Code is waiting for you",
+    status: "blocked",
+  },
+] as const;
+
+describe("circlesOf", () => {
+  test("draws one circle per app, in order, when every app has its own mark", () => {
+    const { circles, more } = circlesOf([app("t3"), app("rex"), app("capy")]);
+
+    expect(circles.map(({ id }) => id)).toEqual(["t3", "rex", "capy"]);
+    expect(more).toBe(0);
+  });
+
+  test("apps that share a mark share one circle", () => {
+    const { circles } = circlesOf([
+      app("t3"),
+      app("agent-browser"),
+      app("board"),
+    ]);
+
+    expect(circles.map(({ apps }) => apps.map(({ id }) => id))).toEqual([
+      ["t3"],
+      ["agent-browser", "board"],
+    ]);
+  });
+
+  test("apps the page has no mark for each keep their own circle", () => {
+    const { circles } = circlesOf([app("zed"), app("zig-ls")]);
+
+    expect(circles).toHaveLength(2);
+  });
+
+  test("a shared circle is stopped only when every app in it is stopped", () => {
+    const some = circlesOf([
+      app("agent-browser", { state: "installed" }),
+      app("board", { state: "stopped" }),
+    ]);
+
+    const every = circlesOf([
+      app("agent-browser", { state: "stopped" }),
+      app("board", { state: "stopped" }),
+    ]);
+
+    expect(some.circles[0]?.stopped).toBe(false);
+    expect(every.circles[0]?.stopped).toBe(true);
+  });
+
+  test("a circle needs you when any app in it does", () => {
+    const { circles } = circlesOf([
+      app("t3"),
+      app("agent-browser"),
+      app("board", { attention: waiting }),
+    ]);
+
+    expect(circles.map(({ attention }) => attention)).toEqual([false, true]);
+  });
+
+  test("draws three circles at most and counts the apps past them, not the circles", () => {
+    const { circles, more } = circlesOf([
+      app("t3"),
+      app("rex"),
+      app("herdr"),
+      app("orca"),
+      app("agent-browser"),
+      app("board"),
+    ]);
+
+    expect(circles.map(({ id }) => id)).toEqual(["t3", "rex", "herdr"]);
     expect(more).toBe(3);
   });
 });

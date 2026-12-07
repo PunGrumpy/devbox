@@ -1,8 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AddMachineSheet, PasteStep } from "@/components/add-machine";
+import {
+  AddMachine,
+  AddMachineSheet,
+  InstallFoot,
+  PasteFoot,
+  PasteStep,
+} from "@/components/add-machine";
 import { InstallProgress } from "@/components/install-log";
 import { appendChunk, EMPTY_LOG } from "@/lib/install";
 import type { Job } from "@/lib/install";
@@ -287,17 +294,22 @@ const MINT: readonly SheetEvent[] = [
   { minted: MINTED, type: "minted" },
 ];
 
-const pasted = (at: Sheet, enroll = true) =>
-  renderToStaticMarkup(
-    <PasteStep
-      choosable
-      copyRef={null}
-      dispatch={nothingDispatched}
-      enroll={enroll}
-      run={runOf(at, KEY, enroll, ["edge-1"])}
-      sheet={at}
-    />
+const pasted = (at: Sheet, enroll = true) => {
+  const run = runOf(at, KEY, enroll, ["edge-1"]);
+
+  return renderToStaticMarkup(
+    <>
+      <PasteStep
+        choosable
+        copyRef={null}
+        dispatch={nothingDispatched}
+        run={run}
+        sheet={at}
+      />
+      <PasteFoot enroll={enroll} run={run} sheet={at} />
+    </>
   );
+};
 
 const statusOf = (html: string) => {
   const inside = html.slice(
@@ -356,6 +368,7 @@ describe("Add a machine by its command", () => {
     expect(html).toContain('href="#/machines/edge-7"');
     expect(html).toContain("Open edge-7");
     expect(html).toContain("Add another machine");
+    expect(html).not.toContain('type="submit"');
     expect(html).not.toContain(INSTALL_URL);
     expect(html).not.toContain("Its code works");
     expect(html).not.toContain("animate-pulse");
@@ -373,6 +386,7 @@ describe("Add a machine by its command", () => {
       "A machine named edge-7 already reports to this hub, so this page cannot tell its next report from the last."
     );
     expect(html).toContain("Open edge-7");
+    expect(html).not.toContain('type="submit"');
     expect(html).not.toContain("animate-pulse");
   });
 
@@ -394,5 +408,80 @@ describe("Add a machine by its command", () => {
       expect(html).not.toContain(INSTALL_URL);
       expect(html).not.toContain(MINTED.code);
     }
+  });
+});
+
+const installing = (phase: Sheet["phase"]) =>
+  renderToStaticMarkup(
+    <InstallFoot
+      dispatch={nothingDispatched}
+      installers={["edge-1"]}
+      sheet={{ ...startSheet("edge-7", "edge-1"), phase, way: "install" }}
+    />
+  );
+
+describe("the sheet's foot", () => {
+  test("offers to install until the install starts, and draws nothing while it runs", () => {
+    expect(installing({ failure: null, kind: "editing" })).toMatch(
+      /type="submit">Install</u
+    );
+    expect(
+      installing({ job: JOB, kind: "installing", log: LOG, report: "none" })
+    ).toBe("");
+    expect(installing({ job: JOB, kind: "joined", log: LOG })).toBe("");
+  });
+});
+
+const openSheet = (machines: readonly Machine[]) => {
+  const page = new DOMParser().parseFromString(
+    renderToStaticMarkup(
+      <AddMachine enroll hubKey={KEY} machines={machines} />
+    ),
+    "text/html"
+  );
+
+  const steps = [...page.querySelectorAll("h3")];
+
+  const holdsSteps = (element: Element) =>
+    steps.every((heading) => element.contains(heading));
+
+  let holder = steps[0]?.parentElement ?? null;
+
+  while (holder !== null && !holdsSteps(holder)) {
+    holder = holder.parentElement;
+  }
+
+  return {
+    form: page.querySelector("form"),
+    scrolled: holder,
+    steps: steps.map(({ textContent }) => textContent),
+    submit: page.querySelector<HTMLButtonElement>('button[type="submit"]'),
+    title: page.querySelector("h2"),
+  };
+};
+
+describe("the open sheet", () => {
+  beforeAll(() => {
+    GlobalRegistrator.register({ url: "https://hub.example.com/" });
+  });
+
+  afterAll(async () => {
+    await GlobalRegistrator.unregister();
+  });
+
+  test("keeps its title and its button out of the steps that scroll, and the button submits the form", () => {
+    const { form, scrolled, steps, submit, title } = openSheet([
+      waiting,
+      installer,
+    ]);
+
+    expect(steps).toEqual(["01Machine", "02What it gets", "03Run it there"]);
+    expect(submit?.textContent).toBe("Make a command");
+    expect(submit?.form).toBe(form);
+    expect(submit?.closest("fieldset")).toBeNull();
+    expect(scrolled).not.toBeNull();
+    expect(scrolled?.contains(submit ?? null)).toBe(false);
+    expect(scrolled?.contains(title ?? null)).toBe(false);
+    expect(title?.textContent).toBe("Add a machine");
   });
 });

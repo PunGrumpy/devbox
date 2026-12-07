@@ -1,9 +1,18 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
-import { ActionConfirm, useFocusBack } from "@/components/actions";
-import { ACTION, BusyLabel, PRIMARY } from "@/components/frame";
+import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  ACTION,
+  BusyLabel,
+  CARD,
+  CardFoot,
+  PRIMARY,
+  Section,
+} from "@/components/frame";
+import { Select } from "@/components/select";
 import {
   connectedSentence,
   HUB_ACTIONS,
@@ -50,40 +59,31 @@ interface PickProps {
   optionValue: (option: Named) => string;
 }
 
-const Pick = ({ label, onChange, options, value, optionValue }: PickProps) => {
-  const id = useId();
-
-  return (
-    <div className="flex flex-col gap-2">
-      <label className="text-nav text-soft" htmlFor={id}>
-        {label}
-      </label>
-      <select
-        className={`${FIELD} cursor-pointer`}
-        id={id}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-        value={value}
-      >
-        {options.map((option) => (
-          <option key={option.id} value={optionValue(option)}>
-            {option.name}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-};
+const Pick = ({ label, onChange, options, value, optionValue }: PickProps) => (
+  <div className="flex flex-col gap-2">
+    <Select
+      className={`${FIELD} flex cursor-pointer items-center justify-between gap-2 text-left hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]`}
+      label={label}
+      labelShown
+      onChoose={onChange}
+      options={options.map((option) => ({
+        label: option.name,
+        value: optionValue(option),
+      }))}
+      value={value}
+    />
+  </div>
+);
 
 const idOf = (option: Named) => option.id;
 const nameOf = (option: Named) => option.name;
 
-interface ConnectFormProps {
+interface CardProps {
+  notice: ReactNode;
   onNotice: (notice: Notice | null) => void;
 }
 
-const ConnectForm = ({ onNotice }: ConnectFormProps) => {
+const ConnectForm = ({ notice, onNotice }: CardProps) => {
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
@@ -140,58 +140,67 @@ const ConnectForm = ({ onNotice }: ConnectFormProps) => {
 
   return (
     <form
-      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         void handleSubmit();
       }}
     >
-      <p className="text-nav text-soft">
-        The hub publishes a machine on the internet through a Cloudflare Tunnel.
-        Make an API token with Cloudflare Tunnel Edit, DNS Edit and Zone WAF
-        Edit, for one zone.
-      </p>
-      {accounts === null ? null : (
-        <Pick
-          label="Account"
-          onChange={setAccount}
-          options={accounts}
-          value={account}
-          optionValue={idOf}
-        />
-      )}
-      {zones === null ? null : (
-        <Pick
-          label="Zone"
-          onChange={setZone}
-          options={zones}
-          value={zone}
-          optionValue={nameOf}
-        />
-      )}
-      <label className="sr-only" htmlFor={inputId}>
-        Cloudflare API token
-      </label>
-      <input
-        autoComplete="off"
-        className={`${FIELD} placeholder:text-muted caret-accent font-mono`}
-        id={inputId}
-        onChange={(event) => {
-          setValue(event.target.value);
-        }}
-        placeholder="Paste API token"
-        readOnly={sending}
-        ref={input}
-        spellCheck={false}
-        type="password"
-        value={value}
-      />
-      <div className="flex items-center justify-end gap-3">
-        {sending ? (
-          <p aria-live="polite" className="text-nav text-muted mr-auto">
-            {HUB_ACTIONS.connect.sending()}
+      <div className="p-4">
+        <div className="flex flex-col gap-4">
+          <p className="text-nav text-soft">
+            The hub publishes a machine on the internet through a Cloudflare
+            Tunnel.
           </p>
-        ) : null}
+          {accounts === null ? null : (
+            <Pick
+              label="Account"
+              onChange={setAccount}
+              options={accounts}
+              value={account}
+              optionValue={idOf}
+            />
+          )}
+          {zones === null ? null : (
+            <Pick
+              label="Zone"
+              onChange={setZone}
+              options={zones}
+              value={zone}
+              optionValue={nameOf}
+            />
+          )}
+          <label className="sr-only" htmlFor={inputId}>
+            Cloudflare API token
+          </label>
+          <input
+            autoComplete="off"
+            className={`${FIELD} placeholder:text-muted caret-accent font-mono`}
+            id={inputId}
+            onChange={(event) => {
+              setValue(event.target.value);
+            }}
+            placeholder="Paste API token"
+            readOnly={sending}
+            ref={input}
+            spellCheck={false}
+            type="password"
+            value={value}
+          />
+        </div>
+        {notice}
+      </div>
+      <CardFoot
+        note={
+          sending ? (
+            <p aria-live="polite">{HUB_ACTIONS.connect.sending()}</p>
+          ) : (
+            <p>
+              Make an API token with Cloudflare Tunnel Edit, DNS Edit and Zone
+              WAF Edit, for one zone.
+            </p>
+          )
+        }
+      >
         <button
           aria-busy={sending}
           className={PRIMARY}
@@ -204,24 +213,29 @@ const ConnectForm = ({ onNotice }: ConnectFormProps) => {
             working={HUB_ACTIONS.connect.busyLabel}
           />
         </button>
-      </div>
+      </CardFoot>
     </form>
   );
 };
 
-interface ConnectedProps {
+interface ConnectedProps extends CardProps {
   cloudflare: Cloudflare;
-  onNotice: (notice: Notice | null) => void;
 }
 
 type DisconnectPhase = "confirming" | "idle" | "sending";
 
-const Connected = ({ cloudflare, onNotice }: ConnectedProps) => {
+const Connected = ({ cloudflare, notice, onNotice }: ConnectedProps) => {
   const [phase, setPhase] = useState<DisconnectPhase>("idle");
-  const button = useRef<HTMLButtonElement>(null);
+  const { attach, element, ref } = useAnchor();
   const spec = HUB_ACTIONS.disconnect;
+  const confirming = phase === "confirming";
+  const sending = phase === "sending";
 
-  useFocusBack(button, phase !== "idle");
+  useFocusBack(ref, phase !== "idle");
+
+  const handleCancel = () => {
+    setPhase("idle");
+  };
 
   const handleConfirm = async () => {
     setPhase("sending");
@@ -235,49 +249,55 @@ const Connected = ({ cloudflare, onNotice }: ConnectedProps) => {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-nav text-soft min-w-0 flex-[1_1_14rem]">
-          {connectedSentence(cloudflare)}
-        </p>
+      <div className="p-4">
+        <p className="text-nav text-soft">{connectedSentence(cloudflare)}</p>
+        {sending ? (
+          <p
+            aria-live="polite"
+            className="enter border-rule text-nav text-muted mt-4 border-t pt-3"
+          >
+            {spec.sending()}
+          </p>
+        ) : null}
+        {notice}
+      </div>
+      <CardFoot>
         <button
-          aria-busy={phase === "sending"}
-          aria-expanded={phase === "confirming"}
+          aria-busy={sending}
+          aria-expanded={confirming}
           className={ACTION}
-          disabled={phase !== "idle"}
+          disabled={sending}
           onClick={() => {
+            if (confirming) {
+              handleCancel();
+
+              return;
+            }
+
             onNotice(null);
             setPhase("confirming");
           }}
-          ref={button}
+          ref={attach}
           type="button"
         >
           <BusyLabel
-            busy={phase === "sending"}
+            busy={sending}
             idle={spec.label}
             working={spec.busyLabel}
           />
         </button>
-      </div>
-      {phase === "confirming" ? (
-        <ActionConfirm
+        <Ask
+          anchor={element}
           confirmLabel={spec.label}
           message={spec.confirm()}
-          onCancel={() => {
-            setPhase("idle");
-          }}
+          onCancel={handleCancel}
           onConfirm={() => {
             void handleConfirm();
           }}
+          open={confirming}
+          sending={sending}
         />
-      ) : null}
-      {phase === "sending" ? (
-        <p
-          aria-live="polite"
-          className="enter border-rule text-nav text-muted mt-4 border-t pt-3"
-        >
-          {spec.sending()}
-        </p>
-      ) : null}
+      </CardFoot>
     </>
   );
 };
@@ -289,28 +309,31 @@ const CloudflareSettings = ({
 }) => {
   const [notice, setNotice] = useState<Notice | null>(null);
 
+  const said =
+    notice === null ? null : (
+      <p
+        aria-live="polite"
+        className={`enter border-rule text-nav mt-4 border-t pt-3 ${notice.ok ? "text-soft" : "text-ink"}`}
+        role={notice.ok ? undefined : "alert"}
+      >
+        {notice.message}
+      </p>
+    );
+
   return (
-    <>
-      <h2 className="text-heading pt-10 first:pt-0" id="cloudflare">
-        Cloudflare
-      </h2>
-      <div className="edge rounded-panel mt-4 p-4">
+    <Section id="cloudflare" title="Cloudflare">
+      <div className={CARD}>
         {cloudflare === null ? (
-          <ConnectForm onNotice={setNotice} />
+          <ConnectForm notice={said} onNotice={setNotice} />
         ) : (
-          <Connected cloudflare={cloudflare} onNotice={setNotice} />
-        )}
-        {notice === null ? null : (
-          <p
-            aria-live="polite"
-            className={`enter border-rule text-nav mt-4 border-t pt-3 ${notice.ok ? "text-soft" : "text-ink"}`}
-            role={notice.ok ? undefined : "alert"}
-          >
-            {notice.message}
-          </p>
+          <Connected
+            cloudflare={cloudflare}
+            notice={said}
+            onNotice={setNotice}
+          />
         )}
       </div>
-    </>
+    </Section>
   );
 };
 

@@ -44,7 +44,7 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
     ...over,
   }) satisfies Machine;
 
-const EVERY: ActivityFilter = { machine: null, status: "all" };
+const EVERY: ActivityFilter = { status: "all" };
 
 const page = (machines: readonly Machine[], filter = EVERY, now = NOW) =>
   renderToStaticMarkup(
@@ -96,15 +96,14 @@ afterEach(() => {
 });
 
 describe("the Activity page", () => {
-  test("says in one line that it holds each machine's newest runs, then starts the list", () => {
+  test("starts with its filter, and says below the list that it holds each machine's newest runs", () => {
     const html = page(fleet);
-    const intro = "The newest runs each machine reports, up to 5 from each.";
+    const foot = "The newest runs each machine reports, up to 5 from each.";
 
-    expect(html).toContain("<h1");
-    expect(html).toContain(`<p>${intro}</p>`);
-    expect(html.slice(html.indexOf("</h1>"), html.indexOf("<ol"))).not.toMatch(
-      /offline|spoke|No runs from/u
-    );
+    expect(html).not.toContain("<h1");
+    expect(html.startsWith('<nav aria-label="Status"')).toBe(true);
+    expect(html.indexOf(foot)).toBeGreaterThan(html.lastIndexOf("</details>"));
+    expect(html.endsWith(`>${foot}</p>`)).toBe(true);
   });
 
   test("names the machines that report no runs in one line under the list, with the reasons inside", () => {
@@ -214,9 +213,11 @@ describe("the Activity page", () => {
   });
 
   test("a filter that matches nothing says so and offers every run", () => {
-    const html = page(fleet, { machine: "edge-9", status: "running" });
+    const html = page([machine("edge-9", { runs: [failing] })], {
+      status: "running",
+    });
 
-    expect(html).toContain("Nothing is running on edge-9.");
+    expect(html).toContain("Nothing is running.");
     expect(html).toContain('href="#/activity">Show every run</a>');
     expect(html).not.toContain("<ol");
   });
@@ -225,61 +226,28 @@ describe("the Activity page", () => {
     const ok = run("r1", { status: "ok" });
     const runs = [machine("edge-7", { runs: [ok] })];
 
-    expect(page(runs, { machine: null, status: "running" })).toContain(
-      "Nothing is running."
-    );
-    expect(page(runs, { machine: null, status: "failed" })).toContain(
-      "No run failed."
-    );
+    expect(page(runs, { status: "running" })).toContain("Nothing is running.");
+    expect(page(runs, { status: "failed" })).toContain("No run failed.");
     expect(
       page([machine("edge-7", { runs: [{ ...ok, status: "failed" }] })], {
-        machine: null,
         status: "ok",
       })
     ).toContain("No run succeeded.");
   });
 
-  test("a machine filter shows only that machine's runs, and counts its runs by status", () => {
-    const html = page(fleet, { machine: "edge-7", status: "all" });
+  test("counts every machine's runs by status, each status at its own address, and offers no machine filter", () => {
+    const html = page(fleet, { status: "failed" });
 
-    expect(html).toContain("Published");
-    expect(html).not.toContain("no space left on device");
-    expect(html).toContain(
-      '<option value="edge-7" selected="">edge-7</option>'
-    );
-    expect(html).not.toContain('aria-current="page"');
+    expect(html).toContain("no space left on device");
+    expect(html).not.toContain("Published");
+    expect(html).not.toContain('role="combobox"');
     expect(html.match(/aria-current="true"/gu)).toHaveLength(1);
     expect(html).toMatch(
-      /aria-current="true"[^>]*href="#\/activity\?machine=edge-7">All /u
+      /aria-current="true"[^>]*href="#\/activity\?status=failed">Failed <span[^>]*>1<\/span>/u
     );
+    expect(html).toMatch(/href="#\/activity">All <span[^>]*>3<\/span>/u);
     expect(html).toMatch(
-      /href="#\/activity\?machine=edge-7&amp;status=running">Running <span[^>]*>1<\/span>/u
-    );
-    expect(html).toMatch(
-      /href="#\/activity\?machine=edge-7&amp;status=failed">Failed <span[^>]*>0<\/span>/u
-    );
-  });
-
-  test("an offline machine chosen in the filter says why it shows nothing", () => {
-    const html = page(fleet, { machine: "edge-3", status: "all" });
-
-    expect(html).toContain(
-      '<p class="max-w-(--measure)">edge-3 is offline, and the hub has no runs for a machine it cannot reach.</p>'
-    );
-    expect(html).not.toContain("No runs from");
-    expect(html).not.toContain("spoke on mac-3");
-  });
-
-  test("a machine the hub does not know shows every machine and says so", () => {
-    const html = page(fleet, { machine: "edge-99", status: "all" });
-
-    expect(html).toContain(
-      "The hub knows no machine called “edge-99”, so this shows every machine."
-    );
-    expect(html).toContain("Published");
-    expect(html).toContain("no space left on device");
-    expect(html).toContain(
-      '<option value="" selected="">All machines</option>'
+      /href="#\/activity\?status=running">Running <span[^>]*>1<\/span>/u
     );
   });
 

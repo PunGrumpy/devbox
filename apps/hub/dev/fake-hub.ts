@@ -5,6 +5,12 @@ import type { Machine } from "@/lib/machines";
 const loginSchema = z.object({ token: z.string() });
 const enrollSchema = z.object({ name: z.string().min(1) });
 
+const connectSchema = z.object({
+  account: z.string().optional(),
+  token: z.string().min(1),
+  zone: z.string().optional(),
+});
+
 const PORT = Number(process.env.FAKE_HUB_PORT ?? "3780");
 const SLOW_MS = 700;
 const LINE_MS = 600;
@@ -18,8 +24,23 @@ const JOIN_MS = 8 * SECOND;
 const CODE_MS = 10 * MINUTE;
 const HTTP_NOT_FOUND = 404;
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_CONFLICT = 409;
+const HTTP_NO_CONTENT = 204;
 
 let signedIn = process.env.FAKE_HUB_SIGNED_OUT !== "1";
+
+let cloudflare: { kind: "token"; zone: string } | null = null;
+
+const ACCOUNTS = [
+  { id: "account-1", name: "Example Studio" },
+  { id: "account-2", name: "Example Lab" },
+];
+
+const ZONES = [
+  { id: "zone-1", name: "example.com" },
+  { id: "zone-2", name: "example.org" },
+];
 
 interface FakeRun {
   endedAt: string | null;
@@ -550,7 +571,7 @@ const snapshot = () => {
   );
 
   return {
-    cloudflare: null,
+    cloudflare,
     enroll: true,
     generatedAt: iso(now),
     history: {
@@ -721,6 +742,45 @@ const enroll = async (request: Request) => {
   );
 };
 
+const connect = async (request: Request) => {
+  await later();
+
+  const body = connectSchema.safeParse(await request.json().catch(() => null));
+
+  if (!body.success) {
+    return Response.json({}, { status: HTTP_BAD_REQUEST });
+  }
+
+  const { account, zone } = body.data;
+
+  if (account === undefined) {
+    return Response.json({ accounts: ACCOUNTS }, { status: HTTP_CONFLICT });
+  }
+
+  if (zone === undefined) {
+    return Response.json({ zones: ZONES }, { status: HTTP_CONFLICT });
+  }
+
+  cloudflare = { kind: "token", zone };
+
+  return Response.json(cloudflare);
+};
+
+const cloudflareRoute = async (request: Request) => {
+  if (request.method === "PUT") {
+    return await connect(request);
+  }
+
+  if (request.method === "DELETE") {
+    await later();
+    cloudflare = null;
+
+    return new Response(null, { status: HTTP_NO_CONTENT });
+  }
+
+  return Response.json({ error: "Not here" }, { status: HTTP_NOT_FOUND });
+};
+
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
@@ -754,6 +814,10 @@ const route = async (request: Request) => {
 
   if (head === "enroll" && request.method === "POST") {
     return await enroll(request);
+  }
+
+  if (head === "cloudflare") {
+    return await cloudflareRoute(request);
   }
 
   if (head === "month") {

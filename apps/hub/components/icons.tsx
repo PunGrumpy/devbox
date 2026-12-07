@@ -79,6 +79,22 @@ export const ChevronIcon = (props: IconProps) => (
   </svg>
 );
 
+/** Two chevrons, one up and one down, on a trigger that switches between several. */
+export const UpDownIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <path d="M5.5 6 8 3.5 10.5 6m-5 4L8 12.5 10.5 10" />
+  </Glyph>
+);
+
+/** Three dots in a row, on a button that opens more of what can be done. */
+export const MoreIcon = (props: IconProps) => (
+  <Glyph fill="currentColor" stroke="none" {...props}>
+    <circle cx="3.5" cy="8" r="1.25" />
+    <circle cx="8" cy="8" r="1.25" />
+    <circle cx="12.5" cy="8" r="1.25" />
+  </Glyph>
+);
+
 export const CloseIcon = (props: IconProps) => (
   <Glyph {...props}>
     <path d="m4.5 4.5 7 7m0-7-7 7" />

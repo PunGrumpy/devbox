@@ -1,9 +1,9 @@
 "use client";
 
-import { useId, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
-import { Choice, PANEL } from "@/components/frame";
+import { Choice, PANEL, Section } from "@/components/frame";
 import { MachineCard } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { MachineRows } from "@/components/rows";
@@ -21,20 +21,21 @@ interface MachinesPanelProps {
   cloudflare: Cloudflare | null;
   days: ReadonlyMap<string, Day>;
   empty: ReactNode;
-  /**
-   * What takes the place of the panel's title on screen, such as the links that filter the list.
-   * The title is still heard.
-   */
+  /** What sits at the left of the list's head in place of a shown title, such as the links that filter it. */
   filter?: ReactNode;
   hubKey: string | null;
   latest: string | null;
   marks: ReadonlyMap<string, Item>;
+  /** What follows the list's title in its head, such as how many machines are in each state. */
+  note?: ReactNode;
   now: number;
   onSort: (sort: Sort) => void;
   rows: readonly Row[];
   sort: Sort;
-  /** The list's name, `Machines` unless given, which also names the panel for assistive tech. */
+  /** The list's name, `Machines` unless given, which also names the section for assistive tech. */
   title?: string;
+  /** Whether the title shows, as it does unless the top bar already names the list. */
+  titleShown?: boolean;
 }
 
 interface MachinesLayoutProps extends MachinesPanelProps {
@@ -55,16 +56,16 @@ export const MachinesLayout = ({
   hubKey,
   latest,
   marks,
+  note,
   now,
   onSort,
   rows,
   sort,
   title = "Machines",
+  titleShown = true,
   view,
   wide,
 }: MachinesLayoutProps) => {
-  const heading = useId();
-
   const body = () => {
     if (rows.length === 0) {
       return (
@@ -119,17 +120,11 @@ export const MachinesLayout = ({
   };
 
   return (
-    <section aria-labelledby={heading} className={`${PANEL} overflow-hidden`}>
-      <header className="border-rule text-label flex items-center gap-3 border-b px-3.5 py-3 text-[0.8125rem]">
-        <h2 className={filter === undefined ? "" : "sr-only"} id={heading}>
-          {title}
-        </h2>
-        {filter ?? (
-          <span className="text-soft tabular-nums">{rows.length}</span>
-        )}
-        {wide && rows.length > 0 ? (
+    <Section
+      controls={
+        wide && rows.length > 0 ? (
           <Choice
-            className="ml-auto"
+            className="text-[0.8125rem]"
             label="View"
             onChoose={(chosen) => {
               viewPreference.choose(chosen);
@@ -137,10 +132,14 @@ export const MachinesLayout = ({
             options={VIEWS}
             value={view}
           />
-        ) : null}
-      </header>
-      {body()}
-    </section>
+        ) : undefined
+      }
+      note={filter ?? note}
+      title={title}
+      titleShown={titleShown}
+    >
+      <div className={`${PANEL} overflow-hidden`}>{body()}</div>
+    </Section>
   );
 };
 

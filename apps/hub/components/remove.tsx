@@ -8,7 +8,7 @@ import {
   useMachineAction,
 } from "@/components/actions";
 import { CopyLink } from "@/components/copy";
-import { PANEL } from "@/components/frame";
+import { CARD, CardFoot, Section } from "@/components/frame";
 import { leaveCommand, removalOf, removalSentence } from "@/lib/actions";
 import type { MachineAction } from "@/lib/actions";
 import type { Machine } from "@/lib/machines";
@@ -33,8 +33,8 @@ export const RemoveMachine = ({
   hubKey,
   machine,
 }: RemoveMachineProps) => {
-  const { handleCancel, handleConfirm, handleTrigger, state } =
-    useMachineAction(machine.name);
+  const control = useMachineAction(machine.name);
+  const { state } = control;
 
   const origin = useSyncExternalStore(router.subscribe, originHere, noOrigin);
   const removal = removalOf(machine, enroll);
@@ -64,42 +64,34 @@ export const RemoveMachine = ({
   const showCommand = removal === "command" || removal === "forget" || refused;
 
   return (
-    <>
-      <h2 className="text-heading pt-4">Remove from hub</h2>
-      <section className={`${PANEL} p-4`}>
-        <p className="text-nav text-soft max-w-(--measure) leading-normal">
-          {removalSentence(removal, machine.name)}
-          {showCommand && command !== null ? (
-            <>
-              {" "}
-              <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
-                <CopyLink text={command} />
-              </span>
-            </>
-          ) : null}
-        </p>
+    <Section title="Remove from hub">
+      <div className={CARD}>
+        <div className="p-4">
+          <p className="text-nav text-soft max-w-(--measure) leading-normal">
+            {removalSentence(removal, machine.name)}
+            {showCommand && command !== null ? (
+              <>
+                {" "}
+                <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
+                  <CopyLink text={command} />
+                </span>
+              </>
+            ) : null}
+          </p>
+          <ActionNotice
+            control={control}
+            eligible={["remove", "forget"]}
+            showLog={false}
+          />
+        </div>
         {offered.length === 0 ? null : (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <CardFoot>
             {offered.map((action) => (
-              <ActionButton
-                action={action}
-                key={action}
-                onTrigger={handleTrigger}
-                state={state}
-              />
+              <ActionButton action={action} control={control} key={action} />
             ))}
-          </div>
+          </CardFoot>
         )}
-        <ActionNotice
-          eligible={["remove", "forget"]}
-          name={machine.name}
-          onCancel={handleCancel}
-          onConfirm={handleConfirm}
-          showLog={false}
-          state={state}
-          zone={null}
-        />
-      </section>
-    </>
+      </div>
+    </Section>
   );
 };

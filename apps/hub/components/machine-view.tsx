@@ -3,7 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, Ref, RefObject } from "react";
 
-import { ActionButton, UntrustedNote } from "@/components/actions";
+import { ActionMenu, UntrustedNote } from "@/components/actions";
 import { Activity } from "@/components/activity";
 import { AppRows } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
@@ -16,6 +16,7 @@ import {
   PANEL,
   Panel,
   PRIMARY,
+  Section,
   StateText,
 } from "@/components/frame";
 import {
@@ -132,15 +133,8 @@ const Header = ({
         </h1>
         <StateBadge machine={machine} now={now} />
         {machine.here ? <Badge>this machine</Badge> : null}
-        <div className="side:ml-auto max-side:w-full flex max-w-full flex-wrap items-center gap-2 empty:hidden">
-          {actions.map((kind) => (
-            <ActionButton
-              action={kind}
-              key={kind}
-              onTrigger={action.handleTrigger}
-              state={action.state}
-            />
-          ))}
+        <div className="ml-auto flex shrink-0 items-center gap-2 empty:hidden">
+          <ActionMenu actions={actions} control={action} />
           <OpenT3 away={stuck} url={url} />
         </div>
       </div>
@@ -148,11 +142,7 @@ const Header = ({
         <Address machine={machine} />
         <PublicAt cloudflare={cloudflare} machine={machine} />
       </p>
-      <MachineNotice
-        cloudflare={cloudflare}
-        controls={controls}
-        name={machine.name}
-      />
+      <MachineNotice controls={controls} />
     </header>
   );
 };
@@ -627,12 +617,11 @@ export const MachineView = ({
           />
         </div>
         {appsOf(machine).length === 0 ? null : (
-          <>
-            <h2 className="text-heading pt-4">Apps</h2>
+          <Section title="Apps">
             <ul className={PANEL}>
               <AppRows machine={machine} />
             </ul>
-          </>
+          </Section>
         )}
       </TabPanel>
       <TabPanel ids={ids.setup} shown={tab === "setup"}>

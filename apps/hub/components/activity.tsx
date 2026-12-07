@@ -8,7 +8,7 @@ import {
 import { useId, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
-import { PageHead, PANEL, Segments } from "@/components/frame";
+import { PANEL, Segments } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -28,12 +28,11 @@ import {
   noRunsFrom,
   SHOWN_RUNS,
   silentSentences,
-  whyNoRuns,
 } from "@/lib/activity";
 import type { ActivityFilter, FleetRun, RunFilter } from "@/lib/activity";
 import { ago } from "@/lib/machines";
 import type { Machine, Run } from "@/lib/machines";
-import { hrefOf, router } from "@/lib/route";
+import { hrefOf } from "@/lib/route";
 
 const Status = ({ run }: { run: Run }) => (
   <span
@@ -212,59 +211,25 @@ const NONE = {
   running: "Nothing is running",
 } satisfies Record<RunFilter, string>;
 
-const EVERY_RUN = hrefOf({ kind: "activity", machine: null, status: "all" });
+const EVERY_RUN = hrefOf({ kind: "activity", status: "all" });
 
 interface FiltersProps extends ActivityFilter {
   counts: Record<RunFilter, number>;
-  machines: readonly Machine[];
 }
 
-const Filters = ({ counts, machine, machines, status }: FiltersProps) => {
-  const id = useId();
-
-  if (machines.length === 0) {
-    return null;
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="sr-only" htmlFor={id}>
-        Machine
-      </label>
-      <select
-        className="edge text-nav text-ink h-7.5 max-w-full cursor-pointer rounded-full px-3 [--fill:var(--surface)]"
-        id={id}
-        onChange={(event) => {
-          router.navigate({
-            kind: "activity",
-            machine: event.target.value === "" ? null : event.target.value,
-            status,
-          });
-        }}
-        value={machine ?? ""}
-      >
-        <option value="">All machines</option>
-        {machines.map(({ name }) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </select>
-      {counts.all === 0 && status === "all" ? null : (
-        <Segments
-          label="Status"
-          segments={RUN_FILTERS.map((each) => ({
-            count: counts[each],
-            current: each === status,
-            href: hrefOf({ kind: "activity", status: each, machine }),
-            key: each,
-            label: FILTER_LABEL[each],
-          }))}
-        />
-      )}
-    </div>
+const Filters = ({ counts, status }: FiltersProps) =>
+  counts.all === 0 && status === "all" ? null : (
+    <Segments
+      label="Status"
+      segments={RUN_FILTERS.map((each) => ({
+        count: counts[each],
+        current: each === status,
+        href: hrefOf({ kind: "activity", status: each }),
+        key: each,
+        label: FILTER_LABEL[each],
+      }))}
+    />
   );
-};
 
 interface StartedProps {
   at: string;
@@ -334,15 +299,10 @@ const FleetRow = ({ machine, now, run }: FleetRowProps) => {
   );
 };
 
-const emptyText = ({ machine, status }: ActivityFilter, filtered: boolean) => {
-  if (!filtered) {
-    return "No runs yet. Each time this hub updates, publishes or changes a machine, the run shows here.";
-  }
-
-  return machine === null
-    ? `${NONE[status]}.`
-    : `${NONE[status]} on ${machine}.`;
-};
+const emptyText = ({ status }: ActivityFilter) =>
+  status === "all"
+    ? "No runs yet. Each time this hub updates, publishes or changes a machine, the run shows here."
+    : `${NONE[status]}.`;
 
 interface FleetActivityProps {
   filter: ActivityFilter;
@@ -351,8 +311,9 @@ interface FleetActivityProps {
 }
 
 /**
- * The runs every machine reports, newest first and by day, with a filter for one machine and one
- * status that lives in the address. Below them, one line names the machines that report none.
+ * The runs every machine reports, newest first and by day, with a filter for one status that
+ * lives in the address. Below them, one line names the machines that report none, and a footnote
+ * says how many runs each machine gives.
  */
 export const FleetActivity = ({
   filter,
@@ -362,33 +323,16 @@ export const FleetActivity = ({
   const id = useId();
   const view = fleetActivity({ machines }, filter);
   const days = runDays(view.runs, now);
-  const filtered = view.machine !== null || filter.status !== "all";
-  const chosen = machines.find(({ name }) => name === view.machine);
-  const reason = chosen === undefined ? null : whyNoRuns(chosen);
+  const filtered = filter.status !== "all";
 
   return (
     <>
-      <PageHead title="Activity" />
-      <div className="text-nav text-soft flex max-w-(--measure) flex-col gap-1.5 leading-normal">
-        <p>{`The newest runs each machine reports, up to ${SHOWN_RUNS} from each.`}</p>
-        {view.unknown === null ? null : (
-          <p className="text-ink">{`The hub knows no machine called “${view.unknown}”, so this shows every machine.`}</p>
-        )}
-      </div>
-      <Filters
-        counts={view.counts}
-        machine={view.machine}
-        machines={machines}
-        status={filter.status}
-      />
+      <Filters counts={view.counts} status={filter.status} />
       {days.length === 0 ? (
         <div
           className={`${PANEL} text-nav text-soft flex flex-wrap items-center gap-x-3 gap-y-2 p-4`}
         >
-          <p className="max-w-(--measure)">
-            {reason ??
-              emptyText({ ...filter, machine: view.machine }, filtered)}
-          </p>
+          <p className="max-w-(--measure)">{emptyText(filter)}</p>
           {filtered ? (
             <a
               className="text-ink hover:text-soft underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out"
@@ -428,7 +372,7 @@ export const FleetActivity = ({
           ))}
         </div>
       )}
-      {view.machine !== null || view.silent.length === 0 ? null : (
+      {view.silent.length === 0 ? null : (
         <details className="text-nav text-soft max-w-(--measure) leading-normal">
           <summary className="hover:text-ink w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out">
             {noRunsFrom(view.silent)}
@@ -440,6 +384,7 @@ export const FleetActivity = ({
           </div>
         </details>
       )}
+      <p className="text-nav text-muted max-w-(--measure) leading-normal">{`The newest runs each machine reports, up to ${SHOWN_RUNS} from each.`}</p>
     </>
   );
 };

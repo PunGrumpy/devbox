@@ -138,9 +138,6 @@ const list = (state: MachineState | null) => {
       latest={null}
       marks={new Map()}
       now={NOW}
-      onRefresh={async () => {
-        await Promise.resolve();
-      }}
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
@@ -197,9 +194,6 @@ describe("the Machines page", () => {
         latest={null}
         marks={new Map()}
         now={NOW}
-        onRefresh={async () => {
-          await Promise.resolve();
-        }}
         onSort={() => {
           throw new Error("nothing sorts in this test");
         }}
@@ -212,15 +206,37 @@ describe("the Machines page", () => {
     expect(textOf(html)).toContain("No machine is online right now.");
   });
 
-  test("keeps its title whatever it filters", () => {
-    expect(elementsOf(list("online"), "h1").map(({ text }) => text)).toEqual([
-      "Machines",
-    ]);
+  test("has no title of its own whatever it filters, since the top bar names it", () => {
+    expect(elementsOf(list(null), "h1")).toEqual([]);
+    expect(elementsOf(list("online"), "h1")).toEqual([]);
   });
 
   test("names its list for assistive tech by what it shows, without showing a second title", () => {
     expect(named(list(null))).toEqual([["All machines", "sr-only"]]);
     expect(named(list("offline"))).toEqual([["Offline machines", "sr-only"]]);
+  });
+
+  test("shows no title of its own with no machines at all, only that there are none", () => {
+    const html = renderToStaticMarkup(
+      <MachineList
+        cloudflare={null}
+        counts={countStates([])}
+        days={new Map()}
+        hubKey={null}
+        latest={null}
+        marks={new Map()}
+        now={NOW}
+        onSort={() => {
+          throw new Error("nothing sorts in this test");
+        }}
+        rows={[]}
+        sort={DEFAULT_SORT}
+        state={null}
+      />
+    );
+
+    expect(named(html)).toEqual([["All machines", "sr-only"]]);
+    expect(textOf(html)).toBe("All machinesNo machines yet.");
   });
 });
 
@@ -236,38 +252,178 @@ describe("an address that names no machine", () => {
   });
 });
 
-const crumb = (route: Route, viewing: string | null = null) =>
-  renderToStaticMarkup(<Crumb route={route} viewing={viewing} />);
+const FLEET = [machine("edge-7"), machine("build-2", { state: "offline" })];
+
+const crumb = (
+  route: Route,
+  {
+    machines = FLEET,
+    viewing = null,
+  }: Partial<{
+    machines: readonly Machine[];
+    viewing: string | null;
+  }> = {}
+) =>
+  renderToStaticMarkup(
+    <Crumb machines={machines} route={route} viewing={viewing} />
+  );
+
+const shown = (html: string) =>
+  textOf(
+    new HTMLRewriter()
+      .on("[data-slot=select-label], [role=listbox], textarea", {
+        element: (element) => {
+          element.remove();
+        },
+      })
+      .on("[role=combobox]", {
+        element: (element) => {
+          element.prepend("[");
+          element.append("]");
+        },
+      })
+      .transform(html)
+  ).replaceAll(/\s+/gu, " ");
+
+const offered = (html: string) =>
+  elementsOf(html, "[role=option]").map(
+    ({ attributes, text }) =>
+      `${attributes.get("aria-selected") === "true" ? "* " : ""}${text}`
+  );
 
 describe("the crumb in the top bar", () => {
-  test("says only Machines on the whole list, which the page's title already names", () => {
-    const html = crumb({ kind: "machines", state: null });
+  test.each([
+    [{ kind: "machines", state: null }],
+    [{ kind: "machines", state: "offline" }],
+    [parseRoute("#/machines?state=online")],
+  ] as const satisfies readonly (readonly [Route])[])(
+    "names the list Machines after the machine switch whatever it filters, on %o",
+    (route) => {
+      const html = crumb(route);
 
-    expect(textOf(html)).toBe("Machines");
+      expect(shown(html)).toBe("[All machines] / Machines");
+      expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual([
+        "Machines",
+      ]);
+      expect(links(html)).toEqual([]);
+    }
+  );
+
+  test.each([
+    [{ kind: "overview" }, "Overview"],
+    [{ kind: "activity", status: "failed" }, "Activity"],
+    [{ kind: "agents", machine: "edge-7" }, "Agents"],
+    [{ kind: "api" }, "API"],
+    [{ kind: "settings" }, "Settings"],
+  ] as const satisfies readonly (readonly [Route, string])[])(
+    "makes the page's name on %o its one title, %s",
+    (route, title) => {
+      expect(elementsOf(crumb(route), "h1").map(({ text }) => text)).toEqual([
+        title,
+      ]);
+    }
+  );
+
+  test("adds no title on a machine's page, known or not, which has its own", () => {
+    expect(
+      elementsOf(
+        crumb(
+          { kind: "machine", name: "edge-7", tab: "overview" },
+          { viewing: "edge-7" }
+        ),
+        "h1"
+      )
+    ).toEqual([]);
+    expect(
+      elementsOf(
+        crumb({ kind: "machine", name: "ghost", tab: "overview" }),
+        "h1"
+      )
+    ).toEqual([]);
+  });
+
+  test("with no machines, names the list once rather than as its own section", () => {
+    const html = crumb({ kind: "machines", state: null }, { machines: [] });
+
+    expect(shown(html)).toBe("Machines");
+    expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual([
+      "Machines",
+    ]);
+  });
+
+  test.each([
+    [{ kind: "overview" }, "[All machines] / Overview"],
+    [{ kind: "activity", status: "failed" }, "[All machines] / Activity"],
+    [{ kind: "agents", machine: null }, "[All machines] / Agents"],
+    [{ kind: "agents", machine: "edge-7" }, "[edge-7] / Agents"],
+    [{ kind: "agents", machine: "edge-99" }, "[edge-99] / Agents"],
+    [{ kind: "api" }, "Hub / API"],
+    [{ kind: "settings" }, "Hub / Settings"],
+  ] as const satisfies readonly (readonly [Route, string])[])(
+    "on %o reads %s",
+    (route, text) => {
+      expect(shown(crumb(route))).toBe(text);
+    }
+  );
+
+  test("names a machine the hub knows in the switch alone, as the tabs below say which page", () => {
+    const html = crumb(
+      { kind: "machine", name: "edge-7", tab: "setup" },
+      { viewing: "edge-7" }
+    );
+
+    expect(shown(html)).toBe("[edge-7]");
+    expect(offered(html)).toEqual(["All machines", "* edge-7", "build-2"]);
     expect(links(html)).toEqual([]);
   });
 
-  test("names a filtered list after Machines, which links back to every machine", () => {
-    const html = crumb({ kind: "machines", state: "offline" });
+  test.each([
+    [{ kind: "machine", name: "ghost", tab: "overview" }, "[ghost]"],
+    [{ kind: "agents", machine: "ghost" }, "[ghost] / Agents"],
+  ] as const satisfies readonly (readonly [Route, string])[])(
+    "chooses a machine the hub does not know in the switch, after All machines and before the ones it knows, on %o",
+    (route, text) => {
+      const html = crumb(route);
 
-    expect(textOf(html)).toBe("Machines / Offline");
-    expect(links(html)).toEqual(["#/machines"]);
+      expect(shown(html)).toBe(text);
+      expect(offered(html)).toEqual([
+        "All machines",
+        "* ghost",
+        "edge-7",
+        "build-2",
+      ]);
+    }
+  );
+
+  test("offers All machines, then every machine the hub knows", () => {
+    expect(offered(crumb({ kind: "overview" }))).toEqual([
+      "* All machines",
+      "edge-7",
+      "build-2",
+    ]);
   });
 
-  test("names the list of online machines by the address it has always had", () => {
-    const route = parseRoute("#/machines?state=online");
+  test("names its switch Machine", () => {
+    const html = crumb({ kind: "overview" });
+    const [trigger] = elementsOf(html, "[role=combobox]");
+    const label = trigger?.attributes.get("aria-labelledby") ?? "";
 
-    expect(route).toEqual({ kind: "machines", state: "online" });
-    expect(textOf(crumb(route))).toBe("Machines / Online");
-  });
-
-  test("names a machine after Machines, the same way", () => {
-    const html = crumb(
-      { kind: "machine", name: "edge-7", tab: "overview" },
-      "edge-7"
+    expect(elementsOf(html, `[id="${label}"]`).map(({ text }) => text)).toEqual(
+      ["Machine"]
     );
+  });
 
-    expect(textOf(html)).toBe("Machines / edge-7");
-    expect(links(html)).toEqual(["#/machines"]);
+  test("with no machines, says Machines in words, as there is nothing to switch between", () => {
+    for (const [route, text] of [
+      [{ kind: "machines", state: null }, "Machines"],
+      [{ kind: "overview" }, "Machines / Overview"],
+      [{ kind: "machine", name: "ghost", tab: "overview" }, "Machines / ghost"],
+    ] as const) {
+      const html = crumb(route, { machines: [] });
+
+      expect(shown(html)).toBe(text);
+      expect(html).not.toContain('role="combobox"');
+      expect(links(html)).toEqual([]);
+    }
   });
 });

@@ -14,6 +14,7 @@ import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { HubLogo } from "@/components/icons";
 import { LoginGate, useSignInWay } from "@/components/login";
+import { MachineSwitch } from "@/components/machine-switch";
 import { MachineView } from "@/components/machine-view";
 import type { Day } from "@/components/machines";
 import { Menu } from "@/components/menu";
@@ -23,6 +24,7 @@ import {
   NoSuchMachine,
   Overview,
   Refresh,
+  TopRefresh,
 } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { Settings } from "@/components/settings";
@@ -44,11 +46,10 @@ import {
   fleetUptime,
   latencyNote,
   machineNamed,
-  STATE_LABEL,
   uptime,
   waiting,
 } from "@/lib/machines";
-import type { Snapshot } from "@/lib/machines";
+import type { Machine, Snapshot } from "@/lib/machines";
 import { latencyReadouts, onlineReadouts, stateReadouts } from "@/lib/readout";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -141,44 +142,34 @@ const jump = (to: Route) => {
   router.navigate(to);
 };
 
-const crumbOf = (route: Route, viewing: string | null) => {
+const crumbOf = (route: Route) => {
   switch (route.kind) {
     case "activity": {
-      return { page: "Activity", section: "Machines", to: null };
+      return { page: "Activity", section: "Machines", title: true };
     }
 
     case "agents": {
-      return { page: "Agents", section: "Machines", to: null };
+      return { page: "Agents", section: "Machines", title: true };
     }
 
     case "api": {
-      return { page: "API", section: "Hub", to: null };
+      return { page: "API", section: "Hub", title: true };
     }
 
     case "settings": {
-      return { page: "Settings", section: "Hub", to: null };
+      return { page: "Settings", section: "Hub", title: true };
     }
 
     case "machine": {
-      return {
-        page: viewing ?? route.name,
-        section: "Machines",
-        to: { kind: "machines", state: null } satisfies Route,
-      };
+      return { page: route.name, section: "Machines", title: false };
     }
 
     case "machines": {
-      return route.state === null
-        ? { page: null, section: "Machines", to: null }
-        : {
-            page: STATE_LABEL[route.state],
-            section: "Machines",
-            to: { kind: "machines", state: null } satisfies Route,
-          };
+      return { page: "Machines", section: "Machines", title: true };
     }
 
     case "overview": {
-      return { page: "Overview", section: "Machines", to: null };
+      return { page: "Overview", section: "Machines", title: true };
     }
 
     default: {
@@ -187,39 +178,56 @@ const crumbOf = (route: Route, viewing: string | null) => {
   }
 };
 
-/**
- * Where the page sits, in the top bar: its section, then the page itself when it is not the
- * section's own, such as a machine or a filtered Machines list, with the section as the link
- * back.
- */
-export const Crumb = ({
-  route,
-  viewing,
-}: {
+interface CrumbProps {
+  machines: readonly Machine[];
   route: Route;
+  /** The machine the page shows, as the hub knows its name, when the page is a machine's. */
   viewing: string | null;
-}) => {
-  const { page, section, to } = crumbOf(route, viewing);
+}
 
-  if (page === null) {
-    return <Clipped className="text-ink">{section}</Clipped>;
+/**
+ * Where the page sits, in the top bar: the machine it is about, or all of them, as a switch to
+ * the same page for another, then the page itself when the switch does not already name it. The
+ * hub's own pages, and a hub with no machines, name their section in words. The page's name is
+ * the page's one title, so nothing in the page repeats it; a machine's page has its own, in its
+ * header, and so has the page for a name the hub does not know.
+ */
+export const Crumb = ({ machines, route, viewing }: CrumbProps) => {
+  const crumb = crumbOf(route);
+  const { section, title } = crumb;
+
+  const head =
+    section === "Machines" && machines.length > 0 ? (
+      <MachineSwitch machines={machines} route={route} viewing={viewing} />
+    ) : null;
+
+  const page = head !== null && route.kind === "machine" ? null : crumb.page;
+
+  const named =
+    page === null ? null : <Clipped className="text-ink">{page}</Clipped>;
+
+  const shown = title ? <h1 className="shrink-0">{named}</h1> : named;
+
+  if (head === null && (page === null || page === section)) {
+    return page === null ? (
+      <Clipped className="text-ink">{section}</Clipped>
+    ) : (
+      shown
+    );
   }
 
   return (
-    <p className="flex min-w-0 gap-[0.3em] whitespace-nowrap">
-      {to === null ? (
-        <span className="shrink-0">{section}</span>
-      ) : (
-        <a
-          className="hover:text-ink shrink-0 transition-[color] duration-(--speed-quick)"
-          href={hrefOf(to)}
-        >
-          {section}
-        </a>
-      )}{" "}
-      <span className="text-muted shrink-0">/</span>{" "}
-      <Clipped className="text-ink">{page}</Clipped>
-    </p>
+    <div
+      className={`flex min-w-0 items-center gap-[0.3em] whitespace-nowrap ${head === null ? "" : "side:-ml-2.5"}`}
+    >
+      {head ?? <span className="shrink-0">{section}</span>}
+      {page === null ? null : (
+        <>
+          {" "}
+          <span className="text-muted shrink-0">/</span> {shown}
+        </>
+      )}
+    </div>
   );
 };
 
@@ -322,7 +330,6 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         <MachineList
           {...panel}
           counts={fleet.counts}
-          onRefresh={onRefresh}
           rows={fleet.rows.filter(
             ({ machine }) =>
               route.state === null || machine.state === route.state
@@ -345,12 +352,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     }
 
     if (route.kind === "settings") {
-      return (
-        <>
-          <h1 className="text-title mb-2">Settings</h1>
-          <Settings cloudflare={snapshot.cloudflare} />
-        </>
-      );
+      return <Settings cloudflare={snapshot.cloudflare} />;
     }
 
     const day = viewing === null ? undefined : fleet.days.get(viewing.name);
@@ -392,7 +394,6 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         items={items}
         machines={machines}
         online={fleet.online}
-        onRefresh={onRefresh}
         p50={fleet.p50}
         rows={fleet.rows}
         tailscale={snapshot.tailscale}
@@ -420,14 +421,21 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           >
             <HubLogo className="size-6" />
           </a>
-          <Crumb route={route} viewing={viewing?.name ?? null} />
-          <AddMachine
-            enroll={snapshot.enroll}
-            hubKey={snapshot.key}
+          <Crumb
             machines={machines}
+            route={route}
+            viewing={viewing?.name ?? null}
           />
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <TopRefresh onRefresh={onRefresh} status={nav.status} />
+            <AddMachine
+              enroll={snapshot.enroll}
+              hubKey={snapshot.key}
+              machines={machines}
+            />
+          </div>
         </div>
-        <div className="side:px-6 side:pt-7 side:pb-8 flex flex-col gap-4 px-4 py-5">
+        <div className="side:px-6 side:pt-6 side:pb-8 flex flex-col gap-4 px-4 py-5">
           {status === "not-answering" ? (
             <Stale checked={ago(snapshot.generatedAt, now)} />
           ) : null}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { PANEL } from "@/components/frame";
+import { PANEL, Section } from "@/components/frame";
 import {
   BOARD_POLL_MS,
   boardSentence,
@@ -162,15 +162,14 @@ export const BoardSection = ({ machine, now, shown }: BoardSectionProps) => {
   }, [answer, name, shown, silence]);
 
   return (
-    <>
-      <h2 className="text-heading pt-4">Board</h2>
-      <section className={`${PANEL} p-4`}>
+    <Section title="Board">
+      <div className={`${PANEL} p-4`}>
         {silence === null ? (
           <BoardView answer={answer} name={name} now={now} />
         ) : (
           <Note>{silence}</Note>
         )}
-      </section>
-    </>
+      </div>
+    </Section>
   );
 };

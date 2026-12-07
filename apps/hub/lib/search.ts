@@ -120,7 +120,7 @@ const PAGES = [
     excerpt: "The newest runs each machine reports, by day.",
     keywords: ["runs", "log", "history", "failed", "running"],
     title: "Activity",
-    to: { kind: "activity", machine: null, status: "all" },
+    to: { kind: "activity", status: "all" },
   },
   {
     excerpt: "The machine list as JSON, for agents and scripts.",
