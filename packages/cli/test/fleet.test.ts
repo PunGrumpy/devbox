@@ -414,6 +414,36 @@ describe("the snapshot built from spoke reports", () => {
 });
 
 describe("the machines the hub remembers", () => {
+  test("a machine that reports under a new name from the tailnet address of one remembered takes its place", () => {
+    const roster = rosterOf(reportText("old-7", "100.64.0.21"));
+
+    const renamed = receivedAgo(
+      20,
+      reportText("new-7", "100.64.0.21", {
+        tailnet: { self: tailnetOf("old-7", "100.64.0.21"), peers: [] },
+      })
+    );
+
+    expect(names([renamed])).toEqual(["new-7"]);
+    expect(
+      fleetSnapshot([renamed], NOW, HUB_KEY, roster).machines.map((m) => [
+        m.name,
+        m.state,
+      ])
+    ).toEqual([["new-7", "online"]]);
+    expect(Object.keys(nextRoster(roster, [renamed], NOW))).toEqual(["new-7"]);
+  });
+
+  test("two machines off the tailnet with different names are both remembered", () => {
+    const roster = rosterOf(reportText("edge-7", "", { tailnet: null }));
+    const other = receivedAgo(20, reportText("edge-8", "", { tailnet: null }));
+
+    expect(Object.keys(nextRoster(roster, [other], NOW)).toSorted()).toEqual([
+      "edge-7",
+      "edge-8",
+    ]);
+  });
+
   test("a remembered machine with no fresh report shows offline, as it last reported its kind and address, and when the hub last heard from it", () => {
     const roster = rosterOf(
       reportText("edge-7", "100.64.0.21", { kind: "vm" })

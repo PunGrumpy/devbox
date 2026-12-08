@@ -106,9 +106,32 @@ const knownOf = ({ report, receivedAt }: Received) =>
           },
   }) satisfies Known;
 
+const dnsElseAddress = (at: { readonly ip: string; readonly dns: string }) => {
+  if (at.dns !== "") {
+    return [`dns:${dnsKey(at.dns)}`];
+  }
+
+  return at.ip === "" ? [] : [`ip:${at.ip}`];
+};
+
+const identities = (
+  name: string,
+  at: { readonly ip: string; readonly dns: string } | null
+) => [`name:${keyOf(name)}`, ...(at === null ? [] : dnsElseAddress(at))];
+
+const reportingIds = (reports: readonly Report[]) =>
+  new Set(reports.flatMap((r) => identities(r.name, r.tailnet?.self ?? null)));
+
+const silentIn = (roster: Roster, reporting: ReadonlySet<string>) =>
+  Object.entries(roster).filter(
+    ([name, known]) =>
+      !identities(name, known.tailnet).some((id) => reporting.has(id))
+  );
+
 /**
  * The roster after the reports received by `now`. Each machine with a fresh report is written as
- * it reports now, under the newest spelling of its name, and every other machine is kept as it was.
+ * it reports now, under the name it reports now, and every other machine is kept as it was. A
+ * machine that reports from the tailnet address of one remembered under another name replaces it.
  */
 export const nextRoster = (
   previous: Roster | undefined,
@@ -116,12 +139,9 @@ export const nextRoster = (
   now: DateTime.Utc
 ) => {
   const fresh = newestFresh(received, now);
-  const reporting = new Set(fresh.map((r) => keyOf(r.report.name)));
 
   const roster: Roster = Object.fromEntries([
-    ...Object.entries(previous ?? {}).filter(
-      ([name]) => !reporting.has(keyOf(name))
-    ),
+    ...silentIn(previous ?? {}, reportingIds(fresh.map((r) => r.report))),
     ...fresh.map((r) => [r.report.name, knownOf(r)] as const),
   ]);
 
@@ -164,19 +184,6 @@ const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>
     rex: null,
   }) satisfies Seen;
 
-const dnsElseAddress = (at: { readonly ip: string; readonly dns: string }) => {
-  if (at.dns !== "") {
-    return [`dns:${dnsKey(at.dns)}`];
-  }
-
-  return at.ip === "" ? [] : [`ip:${at.ip}`];
-};
-
-const identities = (
-  name: string,
-  at: { readonly ip: string; readonly dns: string } | null
-) => [`name:${keyOf(name)}`, ...(at === null ? [] : dnsElseAddress(at))];
-
 const asOffline = (tailnet: Known["tailnet"]) =>
   tailnet === null ? null : { ...tailnet, online: false, lastSeen: null };
 
@@ -207,17 +214,9 @@ const seenFrom = (reports: readonly Report[], roster: Roster) => {
     }
   }
 
-  const reporting = new Set(
-    reports.flatMap((r) => identities(r.name, r.tailnet?.self ?? null))
-  );
+  const reporting = reportingIds(reports);
 
-  const reportingNames = new Set(reports.map((r) => keyOf(r.name)));
-
-  const silent = Object.entries(roster).flatMap(([name, known]) => {
-    if (reportingNames.has(keyOf(name))) {
-      return [];
-    }
-
+  const silent = silentIn(roster, reporting).map(([name, known]) => {
     const ids = new Set(identities(name, known.tailnet));
 
     const peer = [...peers.values()].find((p) =>
@@ -228,7 +227,7 @@ const seenFrom = (reports: readonly Report[], roster: Roster) => {
       peers.delete(keyOf(peer.name));
     }
 
-    return [remembered(name, known, peer)];
+    return remembered(name, known, peer);
   });
 
   return [

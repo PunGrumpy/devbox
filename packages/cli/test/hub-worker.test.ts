@@ -8,6 +8,7 @@ import { Option, Schema } from "effect";
 
 import { heard, route } from "../src/hub/api.ts";
 import type { EdgeHub, Routed } from "../src/hub/api.ts";
+import { stillJoined } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
@@ -788,6 +789,28 @@ describe("a machine that stops reporting", () => {
     expect(names(NOW + MINUTE)).toEqual(["edge-8"]);
     tick(kv, [], NOW + MINUTE);
     expect(names(NOW + 2 * MINUTE)).toEqual(["edge-8"]);
+  });
+
+  test("has no say once forgotten, though its socket has yet to close", () => {
+    const kv = memoryKv();
+    takeCode(kv, enrollAs(kv, "edge-7").code);
+    takeCode(kv, enrollAs(kv, "edge-8").code);
+
+    const open = (at: number) =>
+      stillJoined(kv, [reported("Edge-7", at), reported("edge-8", at)]);
+
+    tick(kv, open(NOW), NOW);
+    forget(kv, "edge-7");
+    tick(kv, open(NOW + MINUTE), NOW + MINUTE);
+
+    expect(
+      served(kv, open(NOW + MINUTE), NOW + MINUTE).machines.map(
+        ({ name }) => name
+      )
+    ).toEqual(["edge-8"]);
+    expect(
+      served(kv, [], NOW + 5 * MINUTE).machines.map(({ name }) => name)
+    ).toEqual(["edge-8"]);
   });
 });
 

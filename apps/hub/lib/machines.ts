@@ -379,11 +379,19 @@ export const latencyOf = ({ latencyMs, state, t3 }: Machine) => {
 };
 
 /**
- * When a machine was last seen: when the hub last heard from its spoke, else when the tailnet last
- * saw it, or null when neither says.
+ * When a machine was last seen: the later of when the hub last heard from its spoke and when the
+ * tailnet last saw it, or null when neither says.
  */
-export const lastSeenAt = ({ lastHeard, tailscale }: Machine) =>
-  lastHeard ?? tailscale?.lastSeen ?? null;
+export const lastSeenAt = ({ lastHeard, tailscale }: Machine) => {
+  const heard = lastHeard ?? null;
+  const seen = tailscale?.lastSeen ?? null;
+
+  if (heard === null || seen === null) {
+    return heard ?? seen;
+  }
+
+  return Date.parse(seen) > Date.parse(heard) ? seen : heard;
+};
 
 /** What the hub knows of T3 Code on a machine, which the page says at two lengths. */
 export type T3Status =

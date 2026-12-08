@@ -323,6 +323,22 @@ describe("what the page says about a machine", () => {
       )
     ).toBe("1h ago");
   });
+
+  test("an offline machine the tailnet saw after the hub last heard from it says the later of the two", () => {
+    const seenLater = machine({
+      lastHeard: "2026-11-27T07:00:00.000Z",
+      state: "offline",
+      tailscale: {
+        dns: "edge-8.tail1234.ts.net",
+        ip: "tailscale-ip-22",
+        lastSeen: "2026-11-27T11:00:00Z",
+        online: false,
+        os: "linux",
+      },
+    });
+
+    expect(lastSeen(seenLater, now)).toBe("1h ago");
+  });
 });
 
 describe("waiting", () => {
