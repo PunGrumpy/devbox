@@ -138,7 +138,7 @@ describe("tableRows", () => {
             : percentText(month.percent),
       }))
     ).toEqual([
-      { name: "edge-10", held: "40d", uptime: "100%" },
+      { name: "edge-10", held: "30d+", uptime: "100%" },
       { name: "edge-9", held: "24h", uptime: "98.33%" },
       { name: "studio", held: null, uptime: null },
       { name: "attic", held: "15d", uptime: "50.00%" },

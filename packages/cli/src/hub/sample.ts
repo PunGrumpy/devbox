@@ -117,6 +117,13 @@ export const tick = (
   const restarted = nextUnits(resumed?.units, snapshot);
   const history = nextHistory(resumed?.history, snapshot);
 
+  const ended = nextOutages(
+    kept?.outages,
+    resumed?.watch,
+    watched.watch,
+    snapshot.generatedAt
+  );
+
   kv.put(
     SAVED,
     serialize(
@@ -128,16 +135,12 @@ export const tick = (
         usage: strained.usage,
         units: restarted.units,
         month: nextMonth(kept?.month, history, now),
-        outages: nextOutages(
-          kept?.outages,
-          resumed?.watch,
-          watched.watch,
-          snapshot.generatedAt
-        ),
+        outages: ended.kept,
         watched: nextWatched(
           kept?.watched,
           snapshot.machines,
-          snapshot.generatedAt
+          snapshot.generatedAt,
+          ended.cut
         ),
       },
       new Date(minute * SAMPLE_MS).toISOString()

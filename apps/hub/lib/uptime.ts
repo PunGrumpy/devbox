@@ -177,7 +177,8 @@ const newest = (times: readonly string[]) => {
 /**
  * How long `machine` has been in the state it is in now: since its outage began while it is
  * offline, else since its last outage ended, else since the hub began watching it, such as `12d`.
- * Null when the hub cannot say.
+ * The hub lets go of an outage 30 days after it ends, so a machine watched for longer than that
+ * with no outage left says `30d+`. Null when the hub cannot say.
  */
 export const heldFor = (
   machine: Machine,
@@ -197,11 +198,21 @@ export const heldFor = (
     return began === null ? null : span(now - began);
   }
 
-  const back =
-    newest(mine.flatMap(({ until }) => (until === null ? [] : [until]))) ??
-    (watched === undefined ? null : watchedAt(machine.name, watched));
+  const back = newest(
+    mine.flatMap(({ until }) => (until === null ? [] : [until]))
+  );
 
-  return back === null ? null : span(now - back);
+  if (back !== null) {
+    return span(now - back);
+  }
+
+  const since = watched === undefined ? null : watchedAt(machine.name, watched);
+
+  if (since === null) {
+    return null;
+  }
+
+  return now - since > WINDOW_MS ? `${DAYS}d+` : span(now - since);
 };
 
 /** One cell of the strip of headline numbers on the Overview. */

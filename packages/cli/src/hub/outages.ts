@@ -20,10 +20,11 @@ const newestFirst = (a: Outage, b: Outage) =>
   Date.parse(b.since) - Date.parse(a.since);
 
 /**
- * The ended outages, oldest first, once the sample taken at `at` has turned the watch `before` into
- * `after`. A machine `before` held as offline that `after` no longer does has come back, so its
- * outage ends at `at`. An outage that ended more than 30 days before `at` is let go, and so is
- * every one but the newest 500, so a machine that goes up and down all day cannot fill what is saved.
+ * The ended outages once the sample taken at `at` has turned the watch `before` into `after`. A
+ * machine `before` held as offline that `after` no longer does has come back, so its outage ends at
+ * `at`. An outage that ended more than 30 days before `at` is let go. `kept` is the newest 500 of
+ * the rest, oldest first, so a machine that goes up and down all day cannot fill what is saved, and
+ * `cut` is what that limit let go of while the page still draws the days they fell on.
  */
 export const nextOutages = (
   previous: readonly Ended[] | undefined,
@@ -37,11 +38,13 @@ export const nextOutages = (
 
   const from = Date.parse(at) - KEEP_MS;
 
-  const kept: readonly Ended[] = [...(previous ?? []), ...back]
-    .filter(({ until }) => Date.parse(until) >= from)
-    .slice(-KEEP_ENDED);
+  const recent: readonly Ended[] = [...(previous ?? []), ...back].filter(
+    ({ until }) => Date.parse(until) >= from
+  );
 
-  return kept;
+  const cut = Math.max(0, recent.length - KEEP_ENDED);
+
+  return { kept: recent.slice(cut), cut: recent.slice(0, cut) };
 };
 
 /** Since when the hub has watched each machine for outages, by the machine's name. */
@@ -50,16 +53,22 @@ export type Watched = Readonly<Record<string, string>>;
 const namesOf = (record: Watched | undefined) =>
   new Set(Object.keys(record ?? {}).map((name) => name.toLowerCase()));
 
+const newestOf = (times: readonly string[]) =>
+  times.toSorted((one, other) => Date.parse(other) - Date.parse(one)).at(0);
+
 /**
  * Since when each machine has been watched, once the sample taken at `at` has listed `machines`.
  * Every machine keeps the time it had, and one listed for the first time is watched from `at`.
+ * A machine with an outage in `cut`, which `nextOutages` let go of, is watched from the end of that
+ * outage, so the days whose outages the hub no longer holds are not taken for days it was up.
  * Names are told apart without their case, so a machine that changes the case of its name keeps
  * its time.
  */
 export const nextWatched = (
   previous: Watched | undefined,
   machines: readonly { readonly name: string }[],
-  at: string
+  at: string,
+  cut: readonly Ended[] = []
 ) => {
   const known = namesOf(previous);
 
@@ -67,7 +76,17 @@ export const nextWatched = (
     known.has(name.toLowerCase()) ? [] : [[name, at] as const]
   );
 
-  return { ...previous, ...Object.fromEntries(added) } satisfies Watched;
+  const listed = { ...previous, ...Object.fromEntries(added) };
+
+  return Object.fromEntries(
+    Object.entries(listed).map(([name, since]) => {
+      const ends = cut.flatMap(({ machine, until }) =>
+        machine.toLowerCase() === name.toLowerCase() ? [until] : []
+      );
+
+      return [name, newestOf([since, ...ends]) ?? since] as const;
+    })
+  ) satisfies Watched;
 };
 
 /**

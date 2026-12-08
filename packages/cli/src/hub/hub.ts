@@ -523,6 +523,13 @@ export const hub = Command.make(
 
           const sampled = nextHistory(history, snapshot);
 
+          const ended = nextOutages(
+            outages,
+            watch,
+            watched.watch,
+            snapshot.generatedAt
+          );
+
           const saved = {
             history: sampled,
             watch: watched.watch,
@@ -530,16 +537,12 @@ export const hub = Command.make(
             usage: strained.usage,
             units: restarted.units,
             month: nextMonth(month, sampled, Date.parse(snapshot.generatedAt)),
-            outages: nextOutages(
-              outages,
-              watch,
-              watched.watch,
-              snapshot.generatedAt
-            ),
+            outages: ended.kept,
             watched: nextWatched(
               watchedSince,
               snapshot.machines,
-              snapshot.generatedAt
+              snapshot.generatedAt,
+              ended.cut
             ),
           };
 

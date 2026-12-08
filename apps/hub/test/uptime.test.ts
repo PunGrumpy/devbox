@@ -229,8 +229,14 @@ describe("how long a machine has been in its state", () => {
     ).toBe("12d");
   });
 
-  test("is since the hub began watching a machine that never went down", () => {
-    expect(heldFor(machine("edge-7"), [], LONG_AGO, NOW)).toBe("40d");
+  test("is since the hub began watching a machine with no outage, inside the 30 days the hub keeps outages for", () => {
+    expect(
+      heldFor(machine("edge-7"), [], { "edge-7": ago(9 * DAY) }, NOW)
+    ).toBe("9d");
+  });
+
+  test("is 30d+ for a machine watched longer than the hub keeps outages, since one may have ended before then", () => {
+    expect(heldFor(machine("edge-7"), [], LONG_AGO, NOW)).toBe("30d+");
   });
 
   test("is unknown when the hub cannot say", () => {

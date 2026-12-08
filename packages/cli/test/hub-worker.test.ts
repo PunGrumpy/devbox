@@ -922,10 +922,15 @@ describe("a machine's outages", () => {
       down: { "edge-7": { since: at(minute), told: at(minute) } },
     });
 
-    let ended: ReturnType<typeof nextOutages> = [];
+    let ended: ReturnType<typeof nextOutages>["kept"] = [];
 
     for (let round = 0; round < 502; round += 1) {
-      ended = nextOutages(ended, downSince(round * 2), up, at(round * 2 + 1));
+      ({ kept: ended } = nextOutages(
+        ended,
+        downSince(round * 2),
+        up,
+        at(round * 2 + 1)
+      ));
     }
 
     expect(ended).toHaveLength(500);
@@ -987,6 +992,34 @@ describe("since when the hub has watched a machine", () => {
     forget(kv, "EDGE-7");
 
     expect(served(kv, [], minuteAt(2)).watched).toEqual({ "edge-8": at(0) });
+  });
+
+  test("moves to the end of an outage the hub let go of to keep the newest 500, and only for that machine", () => {
+    const up = { announced: {}, pending: {}, down: {} };
+
+    const full = Array.from({ length: 500 }, (_, round) => ({
+      machine: "EDGE-7",
+      since: at(round * 2),
+      until: at(round * 2 + 1),
+    }));
+
+    const { cut, kept } = nextOutages(
+      full,
+      { ...up, down: { "edge-8": { since: at(1000), told: at(1000) } } },
+      up,
+      at(1001)
+    );
+
+    expect(kept).toHaveLength(500);
+
+    expect(
+      nextWatched(
+        { "edge-7": at(0), "edge-8": at(0) },
+        [{ name: "edge-7" }, { name: "edge-8" }],
+        at(1001),
+        cut
+      )
+    ).toEqual({ "edge-7": at(1), "edge-8": at(0) });
   });
 
   test("is kept when a machine's name changes case", () => {
