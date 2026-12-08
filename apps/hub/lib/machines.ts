@@ -170,6 +170,7 @@ const machineSchema = z.object({
   kind: z
     .enum(["mac", "windows", "wsl", "vm", "computer", "remote"])
     .catch("computer"),
+  lastHeard: z.string().nullish().catch(null),
   latencyMs: z.number().nonnegative().nullable().optional().catch(undefined),
   name: z.string(),
   rex: rexSchema.nullable().catch(null),
@@ -377,6 +378,21 @@ export const latencyOf = ({ latencyMs, state, t3 }: Machine) => {
   return wholeMs(latencyMs === undefined ? (t3?.latencyMs ?? null) : latencyMs);
 };
 
+/**
+ * When a machine was last seen: the later of when the hub last heard from its spoke and when the
+ * tailnet last saw it, or null when neither says.
+ */
+export const lastSeenAt = ({ lastHeard, tailscale }: Machine) => {
+  const heard = lastHeard ?? null;
+  const seen = tailscale?.lastSeen ?? null;
+
+  if (heard === null || seen === null) {
+    return heard ?? seen;
+  }
+
+  return Date.parse(seen) > Date.parse(heard) ? seen : heard;
+};
+
 /** What the hub knows of T3 Code on a machine, which the page says at two lengths. */
 export type T3Status =
   | { kind: "answered"; ms: number; version: string | null }
@@ -434,7 +450,7 @@ export const t3Sentence = (machine: Machine, now: number) => {
     }[status.kind];
   }
 
-  const seen = machine.tailscale?.lastSeen ?? null;
+  const seen = lastSeenAt(machine);
 
   return seen === null ? "Not answering" : `Last seen ${ago(seen, now)}`;
 };
@@ -470,11 +486,11 @@ export const upFor = (machine: Machine, now: number) => {
   return up === null ? null : `Up ${up}`;
 };
 
-/** How long ago an offline machine was last seen on the tailnet, such as `10h ago`, or null. */
-export const lastSeen = ({ state, tailscale }: Machine, now: number) => {
-  const seen = tailscale?.lastSeen ?? null;
+/** How long ago an offline machine was last seen, as `lastSeenAt` has it, such as `10h ago`, or null. */
+export const lastSeen = (machine: Machine, now: number) => {
+  const seen = lastSeenAt(machine);
 
-  return state === "offline" && seen !== null ? ago(seen, now) : null;
+  return machine.state === "offline" && seen !== null ? ago(seen, now) : null;
 };
 
 export const linkSentence = (link: Link | null, now: number) => {

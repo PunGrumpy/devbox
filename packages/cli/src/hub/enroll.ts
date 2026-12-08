@@ -107,6 +107,21 @@ export const revoke = (kv: Kv, name: string) => {
   }
 };
 
+/**
+ * Those of `sockets` whose machine still holds a join token. A machine the hub forgot holds none,
+ * and its socket can stay open a moment longer, so what that socket says no longer counts.
+ */
+export const stillJoined = <A extends { readonly name: string }>(
+  kv: Kv,
+  sockets: readonly A[]
+) => {
+  const holders = new Set(
+    kv.list(JOIN).map(([, holder]) => holder.toLowerCase())
+  );
+
+  return sockets.filter(({ name }) => holders.has(name.toLowerCase()));
+};
+
 /** The machine a join token was given to, if it still holds. */
 export const joined = (kv: Kv, token: string) =>
   Option.fromNullishOr(kv.get(`${JOIN}${sha256(token)}`));

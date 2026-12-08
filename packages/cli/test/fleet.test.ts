@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { fleetSnapshot, Report } from "@devbox/machine/fleet.ts";
+import { fleetSnapshot, nextRoster, Report } from "@devbox/machine/fleet.ts";
 import type { Received } from "@devbox/machine/fleet.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import { DateTime, Option, Schema } from "effect";
@@ -80,6 +80,15 @@ const receivedAgo = (seconds: number, text: string) =>
 const names = (received: readonly Received[]) =>
   fleetSnapshot(received, NOW, HUB_KEY).machines.map((m) => m.name);
 
+const AN_HOUR_AGO = DateTime.subtract(NOW, { hours: 1 });
+
+const rosterOf = (...texts: readonly string[]) =>
+  nextRoster(
+    undefined,
+    texts.map((text) => receivedAgo(3600, text)),
+    AN_HOUR_AGO
+  );
+
 describe("the snapshot built from spoke reports", () => {
   test("a fresh report shows its machine with its vitals, T3 and trust", () => {
     const snapshot = fleetSnapshot(
@@ -115,6 +124,7 @@ describe("the snapshot built from spoke reports", () => {
           units: null,
           devbox: null,
           runs: null,
+          lastHeard: null,
         },
       ],
     });
@@ -257,6 +267,7 @@ describe("the snapshot built from spoke reports", () => {
         units: null,
         devbox: null,
         runs: null,
+        lastHeard: null,
       },
       {
         name: "edge-9",
@@ -276,6 +287,7 @@ describe("the snapshot built from spoke reports", () => {
         units: null,
         devbox: null,
         runs: null,
+        lastHeard: null,
       },
     ]);
   });
@@ -398,6 +410,171 @@ describe("the snapshot built from spoke reports", () => {
         Option.isNone(Schema.decodeUnknownOption(Report)(text))
       )
     ).toEqual(refused.map(() => true));
+  });
+});
+
+describe("the machines the hub remembers", () => {
+  test("a machine that reports under a new name from the tailnet address of one remembered takes its place", () => {
+    const roster = rosterOf(reportText("old-7", "100.64.0.21"));
+
+    const renamed = receivedAgo(
+      20,
+      reportText("new-7", "100.64.0.21", {
+        tailnet: { self: tailnetOf("old-7", "100.64.0.21"), peers: [] },
+      })
+    );
+
+    expect(names([renamed])).toEqual(["new-7"]);
+    expect(
+      fleetSnapshot([renamed], NOW, HUB_KEY, roster).machines.map((m) => [
+        m.name,
+        m.state,
+      ])
+    ).toEqual([["new-7", "online"]]);
+    expect(Object.keys(nextRoster(roster, [renamed], NOW))).toEqual(["new-7"]);
+  });
+
+  test("two machines off the tailnet with different names are both remembered", () => {
+    const roster = rosterOf(reportText("edge-7", "", { tailnet: null }));
+    const other = receivedAgo(20, reportText("edge-8", "", { tailnet: null }));
+
+    expect(Object.keys(nextRoster(roster, [other], NOW)).toSorted()).toEqual([
+      "edge-7",
+      "edge-8",
+    ]);
+  });
+
+  test("a remembered machine with no fresh report shows offline, as it last reported its kind and address, and when the hub last heard from it", () => {
+    const roster = rosterOf(
+      reportText("edge-7", "100.64.0.21", { kind: "vm" })
+    );
+
+    expect(fleetSnapshot([], NOW, HUB_KEY, roster).machines).toEqual([
+      {
+        name: "edge-7",
+        here: false,
+        kind: "vm",
+        state: "offline",
+        tailscale: {
+          ...tailnetOf("edge-7", "100.64.0.21"),
+          online: false,
+          lastSeen: null,
+        },
+        latencyMs: null,
+        t3: null,
+        vitals: null,
+        spoke: null,
+        rex: null,
+        apps: [],
+        chosen: null,
+        installed: null,
+        settingUp: false,
+        units: null,
+        devbox: null,
+        runs: null,
+        lastHeard: "2026-11-30T11:00:00.000Z",
+      },
+    ]);
+  });
+
+  test("a silent machine that a reporting peer lists shows once, with the peer's tailnet facts, its own kind and when the hub last heard from it", () => {
+    const roster = rosterOf(
+      reportText("edge-8", "100.64.0.22", { kind: "vm" })
+    );
+
+    const snapshot = fleetSnapshot(
+      [
+        receivedAgo(
+          10,
+          reportText("edge-7", "100.64.0.21", {
+            tailnet: {
+              self: tailnetOf("edge-7", "100.64.0.21"),
+              peers: [peer("EDGE-8", "100.64.0.22", false)],
+            },
+          })
+        ),
+      ],
+      NOW,
+      HUB_KEY,
+      roster
+    );
+
+    expect(
+      snapshot.machines.map(({ name, kind, state, tailscale, lastHeard }) => ({
+        name,
+        kind,
+        state,
+        tailscale,
+        lastHeard,
+      }))
+    ).toEqual([
+      {
+        name: "edge-7",
+        kind: "computer",
+        state: "online",
+        tailscale: tailnetOf("edge-7", "100.64.0.21"),
+        lastHeard: null,
+      },
+      {
+        name: "edge-8",
+        kind: "vm",
+        state: "offline",
+        tailscale: tailnetOf("edge-8", "100.64.0.22", false),
+        lastHeard: "2026-11-30T11:00:00.000Z",
+      },
+    ]);
+  });
+
+  test("a machine that reports under a name differing only in case from one remembered shows once, as it reports now", () => {
+    const roster = rosterOf(reportText("edge-7", "100.64.0.21"));
+
+    const snapshot = fleetSnapshot(
+      [receivedAgo(10, reportText("Edge-7", "100.64.0.21"))],
+      NOW,
+      HUB_KEY,
+      roster
+    );
+
+    expect(
+      snapshot.machines.map(({ name, state, lastHeard }) => ({
+        name,
+        state,
+        lastHeard,
+      }))
+    ).toEqual([{ name: "Edge-7", state: "online", lastHeard: null }]);
+  });
+
+  test("a sample writes each machine with a fresh report under its newest spelling, keeps the rest, and changes nothing when taken twice", () => {
+    const before = rosterOf(
+      reportText("edge-7", "100.64.0.21"),
+      reportText("edge-9", "100.64.0.23", { kind: "mac", tailnet: null })
+    );
+
+    const received = [
+      receivedAgo(5, reportText("Edge-7", "100.64.0.21", { kind: "vm" })),
+      receivedAgo(40, reportText("edge-7", "100.64.0.21")),
+      receivedAgo(151, reportText("edge-9", "100.64.0.23")),
+    ];
+
+    const after = nextRoster(before, received, NOW);
+
+    expect(after).toEqual({
+      "Edge-7": {
+        lastHeard: "2026-11-30T11:59:55.000Z",
+        kind: "vm",
+        tailnet: {
+          ip: "100.64.0.21",
+          dns: "edge-7.tail1234.ts.net",
+          os: "linux",
+        },
+      },
+      "edge-9": {
+        lastHeard: "2026-11-30T11:00:00.000Z",
+        kind: "mac",
+        tailnet: null,
+      },
+    });
+    expect(nextRoster(after, received, NOW)).toEqual(after);
   });
 });
 

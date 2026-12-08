@@ -12,7 +12,7 @@ import type {
 import { Effect, Option, Schema } from "effect";
 
 import { HISTORY_LIMIT, nextHistory } from "../src/hub/history.ts";
-import { forgetIn, restore, serialize } from "../src/hub/saved.ts";
+import { forgetIn, restore, rosterIn, serialize } from "../src/hub/saved.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -364,6 +364,7 @@ const sample = (
       units: null,
       devbox: null,
       runs: null,
+      lastHeard: null,
     })),
   }) satisfies Snapshot;
 
@@ -625,6 +626,34 @@ describe("history", () => {
         network: [1200, 3, null, null, null],
       },
     });
+  });
+
+  test("keeps the machines it remembers however long ago it was saved, and forgets one without regard to case", () => {
+    const edge = { lastHeard: T0, kind: "vm", tailnet: null } as const;
+
+    const text = serialize(
+      {
+        history: {
+          sampleSeconds: 60,
+          startedAt: T0,
+          states: {},
+          latency: {},
+          vitals: {},
+        },
+        watch: { announced: {}, pending: {}, down: {} },
+        roster: { "edge-7": edge, "edge-8": edge },
+      },
+      T0
+    );
+
+    const twoDaysOn = Date.parse(T0) + 2 * 24 * 60 * 60 * 1000;
+    expect(restore(text, twoDaysOn, HISTORY_LIMIT)).toEqual(Option.none());
+    expect(rosterIn(text)).toEqual(
+      Option.some({ "edge-7": edge, "edge-8": edge })
+    );
+    expect(Option.flatMap(forgetIn(text, "EDGE-7"), rosterIn)).toEqual(
+      Option.some({ "edge-8": edge })
+    );
   });
 
   test("a forgotten machine leaves no usage behind", () => {

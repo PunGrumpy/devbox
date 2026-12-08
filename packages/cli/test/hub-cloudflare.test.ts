@@ -655,6 +655,7 @@ const machine = (
     units: null,
     devbox: null,
     runs: null,
+    lastHeard: null,
     tunnel: null,
   }) satisfies HubMachine;
 

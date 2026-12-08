@@ -11,6 +11,7 @@ import { Effect, Option, Result, Schema, Semaphore } from "effect";
 import { answerRequest, heard, MAX_BODY_BYTES } from "./api.ts";
 import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
+import { stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { gateOf, githubSignInOf } from "./github.ts";
 import type { Gate } from "./github.ts";
@@ -194,9 +195,12 @@ export class Hub {
   }
 
   #attachments() {
-    return this.#state
-      .getWebSockets()
-      .flatMap((socket) => Option.toArray(attachmentOf(socket)));
+    return stillJoined(
+      this.#kv,
+      this.#state
+        .getWebSockets()
+        .flatMap((socket) => Option.toArray(attachmentOf(socket)))
+    );
   }
 
   async fetch(request: WorkerRequest) {

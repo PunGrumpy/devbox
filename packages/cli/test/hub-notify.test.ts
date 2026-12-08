@@ -40,6 +40,7 @@ const sampleAt = (minute: number, state: MachineState) =>
         units: null,
         devbox: null,
         runs: null,
+        lastHeard: null,
         state,
       },
     ],
