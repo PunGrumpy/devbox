@@ -83,7 +83,7 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const connected = async () => {
+const shown = async (cloudflare: Cloudflare | null) => {
   const { createRoot } = await import("react-dom/client");
   const host = document.createElement("div");
 
@@ -91,8 +91,12 @@ const connected = async () => {
   root = createRoot(host);
 
   await step(() => {
-    root?.render(<Settings cloudflare={CLOUDFLARE} />);
+    root?.render(<Settings cloudflare={cloudflare} />);
   });
+};
+
+const connected = async () => {
+  await shown(CLOUDFLARE);
 };
 
 const buttonsNamed = (name: string) =>
@@ -263,6 +267,20 @@ describe("Disconnect in Settings", () => {
     expect(buttonsNamed("Disconnect")).toEqual([]);
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement?.querySelector("input")).not.toBeNull();
+  });
+
+  test("keeps focus in the Cloudflare card once the hub is connected and the form is gone", async () => {
+    await shown(null);
+    document.querySelector("input")?.focus();
+    await step(() => {
+      root?.render(<Settings cloudflare={CLOUDFLARE} />);
+    });
+
+    expect(document.querySelector("input")).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.contains(buttonNamed("Disconnect"))).toBe(
+      true
+    );
   });
 
   test("takes the question back on Cancel, Escape and a press on itself, and sends nothing", async () => {
