@@ -125,7 +125,7 @@ const HIDDEN_BELOW = {
   cpu: "max-side:hidden",
   days: "max-side:hidden",
   disk: "max-side:hidden",
-  load: "max-side:hidden",
+  load: "@max-7xl:hidden",
   memory: "max-side:hidden",
   network: "@max-7xl:hidden",
   name: "",

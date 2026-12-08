@@ -900,7 +900,7 @@ describe("a machine's last 30 days", () => {
 });
 
 describe("a machine's Outages", () => {
-  test("follow its State and latency, and list only its own, without its name", () => {
+  test("follow its last 30 days, ahead of its last 24 hours, and list only its own, without its name", () => {
     const html = view(machine(), "overview", null, "", [
       {
         machine: "EDGE-7",
@@ -919,9 +919,14 @@ describe("a machine's Outages", () => {
       },
     ]);
 
-    expect(html.indexOf(">Outages</h2>")).toBeGreaterThan(
-      html.indexOf("Latency to the hub")
-    );
+    const order = [
+      ">Last 30 days</h2>",
+      ">Outages</h2>",
+      "Latency to the hub",
+    ].map((heading) => html.indexOf(heading));
+
+    expect(order).not.toContain(-1);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
 
     const panel = textOf(outagesPanel(html));
     expect(panel).toContain("3h so far");

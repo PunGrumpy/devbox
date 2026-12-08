@@ -284,6 +284,11 @@ describe("a machine's page", () => {
 
     expect(charts).toEqual([
       [
+        "State of edge-7 over the last 30 days",
+        newest(MONTH === null ? [] : dayReadouts(MONTH)),
+        "29",
+      ],
+      [
         "Load on edge-7 over the last 24 hours",
         `${newest(stateReadouts(snapshot, "edge-7")).split(",")[0]}, Average 30%, Peak 30%`,
         "47",
@@ -297,11 +302,6 @@ describe("a machine's page", () => {
         "Latency between edge-7 and the hub, p50, p95 and p99, over the last 24 hours",
         newest(latencyReadouts(snapshot, ["edge-7"])),
         "47",
-      ],
-      [
-        "State of edge-7 over the last 30 days",
-        newest(MONTH === null ? [] : dayReadouts(MONTH)),
-        "29",
       ],
     ]);
   });

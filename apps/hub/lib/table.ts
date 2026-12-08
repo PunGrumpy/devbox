@@ -73,6 +73,23 @@ export const COLUMNS = [
   },
   {
     first: "descending",
+    key: "days",
+    label: "Last 30 days",
+    end: false,
+    order: byNumber(
+      ({ month }) =>
+        month?.days.filter(({ state }) => state === "down").length ?? null
+    ),
+  },
+  {
+    first: "ascending",
+    key: "uptime",
+    label: "Uptime",
+    end: true,
+    order: byNumber(({ month }) => month?.percent ?? null),
+  },
+  {
+    first: "descending",
     key: "apps",
     label: "Apps",
     end: false,
@@ -123,23 +140,6 @@ export const COLUMNS = [
 
       return network === null ? null : network.received + network.sent;
     }),
-  },
-  {
-    first: "descending",
-    key: "days",
-    label: "Last 30 days",
-    end: false,
-    order: byNumber(
-      ({ month }) =>
-        month?.days.filter(({ state }) => state === "down").length ?? null
-    ),
-  },
-  {
-    first: "ascending",
-    key: "uptime",
-    label: "Uptime",
-    end: true,
-    order: byNumber(({ month }) => month?.percent ?? null),
   },
 ] as const satisfies readonly Column[];
 

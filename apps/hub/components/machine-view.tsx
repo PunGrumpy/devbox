@@ -597,6 +597,8 @@ export const MachineView = ({
             latency.percentiles?.p50 ?? null
           )}
         />
+        <DaysPanel month={month} name={machine.name} />
+        <Outages machine={machine.name} now={now} outages={outages} />
         <Summary
           rows={summaryOf(machine, now, latency.percentiles?.p50 ?? null)}
         />
@@ -632,8 +634,6 @@ export const MachineView = ({
             readouts={latency.readouts}
           />
         </div>
-        <DaysPanel month={month} name={machine.name} />
-        <Outages machine={machine.name} now={now} outages={outages} />
         {appsOf(machine).length === 0 ? null : (
           <Section title="Apps">
             <ul className={PANEL}>

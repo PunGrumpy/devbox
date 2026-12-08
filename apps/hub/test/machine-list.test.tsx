@@ -329,6 +329,8 @@ describe("the machine table", () => {
     expect(elementsOf(html, "thead th").map(({ text }) => text)).toEqual([
       "Name",
       "State",
+      "Last 30 days",
+      "Uptime",
       "Apps",
       "System",
       "Load",
@@ -336,8 +338,6 @@ describe("the machine table", () => {
       "Memory",
       "Disk",
       "Network",
-      "Last 30 days",
-      "Uptime",
     ]);
   });
 
