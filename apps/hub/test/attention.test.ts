@@ -494,6 +494,26 @@ describe("what needs attention", () => {
     ]);
   });
 
+  test("an offline machine off the tailnet is offline for as long since the hub last heard from it", () => {
+    expect(
+      sentences([
+        machine("box-3", {
+          lastHeard: "2026-12-02T08:00:00.000Z",
+          state: "offline",
+          tailscale: null,
+        }),
+      ])
+    ).toEqual([
+      {
+        action: "View machine",
+        detail: null,
+        machine: "box-3",
+        sentence: "Offline for 2h.",
+        severity: "warning",
+      },
+    ]);
+  });
+
   test("an offline machine the tailnet has no date for says only that it is offline", () => {
     const [offline] = sentences([machine("edge-15", { state: "offline" })]);
 

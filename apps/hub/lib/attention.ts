@@ -2,7 +2,7 @@ import { eligibleActions } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
-import { span, vitalsMeters } from "@/lib/machines";
+import { lastSeenAt, span, vitalsMeters } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
@@ -279,7 +279,7 @@ const itemsOf = (
   now: number
 ) => {
   if (machine.state === "offline") {
-    const seen = machine.tailscale?.lastSeen ?? null;
+    const seen = lastSeenAt(machine);
 
     return [
       {

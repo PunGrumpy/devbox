@@ -1,4 +1,8 @@
-import { fleetSnapshot, ReportFields } from "@devbox/machine/fleet.ts";
+import {
+  fleetSnapshot,
+  nextRoster,
+  ReportFields,
+} from "@devbox/machine/fleet.ts";
 import { DateTime, Option, Schema } from "effect";
 
 import { revoke } from "./enroll.ts";
@@ -9,7 +13,7 @@ import type { HubSnapshot } from "./hub.ts";
 import { emptyMonth, nextMonth } from "./month.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Signer } from "./relay.ts";
-import { forgetIn, monthIn, restore, serialize } from "./saved.ts";
+import { forgetIn, monthIn, restore, rosterIn, serialize } from "./saved.ts";
 import { tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
 import { loopingOf, nextUnits } from "./units.ts";
@@ -51,24 +55,16 @@ const SAVED = "saved";
 export const nextSampleAt = (now: number) =>
   (Math.floor(now / SAMPLE_MS) + 1) * SAMPLE_MS;
 
-const snapshotOf = (
-  attachments: readonly Attachment[],
-  now: number,
-  hubFingerprint?: string
-) =>
-  fleetSnapshot(
-    attachments.flatMap(({ latest }) =>
-      latest === null
-        ? []
-        : [
-            {
-              report: latest.report,
-              receivedAt: DateTime.makeUnsafe(latest.receivedAt),
-            },
-          ]
-    ),
-    DateTime.makeUnsafe(now),
-    hubFingerprint
+const receivedOf = (attachments: readonly Attachment[]) =>
+  attachments.flatMap(({ latest }) =>
+    latest === null
+      ? []
+      : [
+          {
+            report: latest.report,
+            receivedAt: DateTime.makeUnsafe(latest.receivedAt),
+          },
+        ]
   );
 
 const sampledMinute = (kv: Kv) =>
@@ -85,10 +81,16 @@ const resumedAt = (kv: Kv, at: number) =>
 const savedMonth = (kv: Kv) =>
   Option.flatMap(Option.fromNullishOr(kv.get(SAVED)), monthIn);
 
+const savedRoster = (kv: Kv) =>
+  Option.getOrUndefined(
+    Option.flatMap(Option.fromNullishOr(kv.get(SAVED)), rosterIn)
+  );
+
 /**
  * Takes the sample for the minute `now` falls in, and the notices it brings. A minute already
  * sampled is skipped, since an alarm can run twice. Each minute between the last sample and this
- * one becomes unknown.
+ * one becomes unknown. Every machine that has reported is remembered, so one that stops reporting
+ * samples as offline.
  */
 export const tick = (
   kv: Kv,
@@ -106,7 +108,10 @@ export const tick = (
     resumedAt(kv, (minute - 1) * SAMPLE_MS)
   );
 
-  const snapshot = snapshotOf(attachments, now);
+  const received = receivedOf(attachments);
+  const at = DateTime.makeUnsafe(now);
+  const roster = nextRoster(savedRoster(kv), received, at);
+  const snapshot = fleetSnapshot(received, at, undefined, roster);
   const watched = nextWatch(resumed?.watch, snapshot);
   const told = nextPrograms(resumed?.programs, snapshot);
   const strained = nextUsage(resumed?.usage, snapshot);
@@ -118,6 +123,7 @@ export const tick = (
     serialize(
       {
         history,
+        roster,
         watch: watched.watch,
         programs: told.programs,
         usage: strained.usage,
@@ -138,9 +144,9 @@ export const tick = (
 };
 
 /**
- * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, and its
- * samples and its month, so its bars, charts and notices go with it. Forgetting a machine the hub
- * never knew changes nothing.
+ * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its
+ * samples and its month, so its bars, charts and notices go with it, and what the hub remembers of
+ * it, so it leaves the page. Forgetting a machine the hub never knew changes nothing.
  */
 export const forget = (kv: Kv, name: string) => {
   revoke(kv, name);
@@ -169,9 +175,9 @@ const noHistory = (startedAt: string) =>
   }) satisfies History;
 
 /**
- * The machines whose sockets are open, as their reports say, the history of the samples, and the
- * units the last sample found restarting over and over. With the hub's key, it says which machines
- * trust it.
+ * The machines whose sockets are open, as their reports say, and every other machine the hub
+ * remembers, as offline, the history of the samples, and the units the last sample found
+ * restarting over and over. With the hub's key, it says which machines trust it.
  */
 export const served = (
   kv: Kv,
@@ -180,7 +186,12 @@ export const served = (
   signer: Pick<Signer, "key" | "fingerprint"> | null = null,
   saved: Saved = NOTHING_SAVED
 ) => {
-  const snapshot = snapshotOf(attachments, now, signer?.fingerprint);
+  const snapshot = fleetSnapshot(
+    receivedOf(attachments),
+    DateTime.makeUnsafe(now),
+    signer?.fingerprint,
+    savedRoster(kv)
+  );
 
   const resumed = Option.flatMap(sampledMinute(kv), (minute) =>
     resumedAt(kv, Math.max(minute * SAMPLE_MS, now - SAMPLE_MS))

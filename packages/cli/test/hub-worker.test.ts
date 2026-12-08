@@ -12,8 +12,8 @@ import type { Kv } from "../src/hub/enroll.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
-import { nextSampleAt, served, tick } from "../src/hub/sample.ts";
-import type { Attachment } from "../src/hub/sample.ts";
+import { forget, nextSampleAt, served, tick } from "../src/hub/sample.ts";
+import type { Attachment, Served } from "../src/hub/sample.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
@@ -470,6 +470,7 @@ describe("the machines the page reads", () => {
           units: null,
           devbox: null,
           runs: null,
+          lastHeard: null,
           tunnel: null,
         },
       ],
@@ -587,7 +588,7 @@ describe("the machines the page reads", () => {
     ]);
   });
 
-  test("a report older than 150 s shows no machine", () => {
+  test("a report older than 150 s shows no machine on a hub that never sampled it", () => {
     const snapshot = served(
       memoryKv(),
       [reported("edge-7", NOW - 151_000)],
@@ -671,6 +672,122 @@ describe("the sample each minute", () => {
         at: "2026-11-30T12:02:30.000Z",
       },
     ]);
+  });
+});
+
+const silent = (kind: Report["kind"], lastHeard: string) =>
+  ({
+    kind,
+    lastHeard,
+    name: "edge-7",
+    here: false,
+    state: "offline",
+    tailscale: { ...tailnetOf("edge-7"), online: false },
+    latencyMs: null,
+    t3: null,
+    vitals: null,
+    spoke: null,
+    rex: null,
+    apps: [],
+    chosen: null,
+    installed: null,
+    settingUp: false,
+    units: null,
+    devbox: null,
+    runs: null,
+    tunnel: null,
+  }) satisfies Served["machines"][number];
+
+describe("a machine that stops reporting", () => {
+  test("stays on the page once, offline, as it last reported its kind, with when the hub last heard from it", () => {
+    const kv = memoryKv();
+    const vm = reported("edge-7", NOW, { ...reportOf("edge-7"), kind: "vm" });
+    tick(kv, [vm], NOW);
+
+    for (const sockets of [[], [vm]]) {
+      expect(served(kv, sockets, NOW + 10 * MINUTE).machines).toEqual([
+        silent("vm", "2026-11-30T12:00:30.000Z"),
+      ]);
+    }
+  });
+
+  test("off the tailnet stays, with no tailnet", () => {
+    const kv = memoryKv();
+
+    tick(
+      kv,
+      [reported("box-3", NOW, { ...reportOf("box-3"), tailnet: null })],
+      NOW
+    );
+
+    expect(served(kv, [], NOW + 10 * MINUTE).machines).toMatchObject([
+      {
+        name: "box-3",
+        state: "offline",
+        tailscale: null,
+        lastHeard: "2026-11-30T12:00:30.000Z",
+      },
+    ]);
+  });
+
+  test("is still remembered by a hub that sampled nothing for two days", () => {
+    const kv = memoryKv();
+    tick(kv, [reported("edge-7")], NOW);
+    const later = NOW + 2 * 24 * 60 * MINUTE;
+    tick(kv, [], later);
+
+    expect(served(kv, [], later).machines).toEqual([
+      silent("computer", "2026-11-30T12:00:30.000Z"),
+    ]);
+  });
+
+  test("is sampled offline, announced once that holds for two samples, and announced back when it reports again", () => {
+    const kv = memoryKv();
+    tick(kv, [reported("edge-7", minuteAt(0))], minuteAt(0));
+    expect(tick(kv, [], minuteAt(1))).toEqual([]);
+    expect(tick(kv, [], minuteAt(2))).toEqual([
+      {
+        kind: "change",
+        machine: "edge-7",
+        from: "online",
+        to: "offline",
+        at: "2026-11-30T12:02:30.000Z",
+      },
+    ]);
+    expect(served(kv, [], minuteAt(2)).history.states).toEqual({
+      "edge-7": "100",
+    });
+
+    expect(tick(kv, [reported("edge-7", minuteAt(3))], minuteAt(3))).toEqual(
+      []
+    );
+
+    const back = [reported("edge-7", minuteAt(4))];
+    expect(tick(kv, back, minuteAt(4))).toEqual([
+      {
+        kind: "change",
+        machine: "edge-7",
+        from: "offline",
+        to: "online",
+        at: "2026-11-30T12:04:30.000Z",
+      },
+    ]);
+    expect(served(kv, back, minuteAt(4)).machines).toMatchObject([
+      { name: "edge-7", state: "online", lastHeard: null },
+    ]);
+  });
+
+  test("is gone from the page once forgotten, and a later sample does not bring it back", () => {
+    const kv = memoryKv();
+    tick(kv, [reported("edge-7"), reported("edge-8")], NOW);
+    forget(kv, "EDGE-7");
+
+    const names = (at: number) =>
+      served(kv, [], at).machines.map(({ name }) => name);
+
+    expect(names(NOW + MINUTE)).toEqual(["edge-8"]);
+    tick(kv, [], NOW + MINUTE);
+    expect(names(NOW + 2 * MINUTE)).toEqual(["edge-8"]);
   });
 });
 
