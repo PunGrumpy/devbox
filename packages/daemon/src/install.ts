@@ -23,7 +23,8 @@ const fail = (why: string) => Result.fail<string>(why);
 
 /**
  * What an install asks for, or why it is refused. Each value passes its pattern and each list is
- * rebuilt from the ids it parses to, so nothing the hub sent reaches ssh or a shell as it was sent.
+ * rebuilt from the ids and refs it parses to, so nothing the hub sent reaches ssh or a shell as it
+ * was sent.
  */
 export const installOf = (fields: Fields) =>
   Result.map(
@@ -96,7 +97,8 @@ const quoted = (value: string) => `'${value}'`;
  * `devbox up` with the chosen agents, apps, tools and any skills, trusting the hub that asked. A
  * join code goes in the environment of `devbox up`, so no process list there or here shows it. The
  * braces make the shell read the whole script before it runs any of it. Every value passed its
- * pattern, which allows no quote, so quoting each one is safe.
+ * pattern, the skills `SKILL_REF` in fields.ts, or was rebuilt from ids devbox lists, and none
+ * allows a quote, so quoting each one is safe.
  */
 export const scriptOf = (install: Install, joining: Joining) => {
   if (!KEY.test(joining.trust)) {

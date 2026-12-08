@@ -4,11 +4,17 @@ import { AGENTS } from "@devbox/machine/agent-list.ts";
 import { DEFAULT_AGENTS, parseAgentsFlag } from "@devbox/machine/agents.ts";
 import { APPS } from "@devbox/machine/app-list.ts";
 import { defaultApps, parseAppsFlag } from "@devbox/machine/apps.ts";
-import { SKILLS } from "@devbox/machine/skill-list.ts";
-import { NO_SKILLS, parseSkillsFlag } from "@devbox/machine/skills.ts";
+import { OLD_SKILL_IDS } from "@devbox/machine/old-skill-ids.ts";
+import {
+  normalizeRefs,
+  oldIdsOf,
+  parseSkillsFlag,
+  refsOfOldId,
+} from "@devbox/machine/skill-refs.ts";
+import { NO_SKILLS } from "@devbox/machine/skills.ts";
 import { TOOLS } from "@devbox/machine/tool-list.ts";
 import { DEFAULT_TOOLS, parseToolsFlag } from "@devbox/machine/tools.ts";
-import { Result } from "effect";
+import { Option, Result } from "effect";
 
 import {
   AGENTS as PAGE_AGENTS,
@@ -39,7 +45,7 @@ describe("the hub page's Add a machine", () => {
       agents: [...DEFAULT_AGENTS],
       apps: [...defaultApps(false)],
       tools: [...DEFAULT_TOOLS],
-      skills: [...NO_SKILLS],
+      skills: [...Option.getOrThrow(oldIdsOf(NO_SKILLS))],
     });
   });
 
@@ -53,10 +59,12 @@ describe("the hub page's Add a machine", () => {
     );
   });
 
-  test("offers the skill sources devbox up installs, each with its name and the skills it adds", () => {
+  test("offers the ids devbox up took before refs, each with its name and the skills devbox up reads it as", () => {
     expect(
       PAGE_SKILLS.map(({ id, name, skills }) => ({ id, name, skills }))
-    ).toEqual(SKILLS.map(({ id, name, skills }) => ({ id, name, skills })));
+    ).toEqual(
+      OLD_SKILL_IDS.map(({ id, name, skills }) => ({ id, name, skills }))
+    );
   });
 
   test("installs from the URL the README gives", () => {
@@ -88,7 +96,10 @@ describe("the hub page's Add a machine", () => {
     ).toBe(true);
     expect(
       Result.getOrThrow(parseSkillsFlag(flagAfter(built.command, "--skills")))
-    ).toMatchObject({ _tag: "Set", ids: ["tstack", "emil"] });
+    ).toMatchObject({
+      _tag: "Set",
+      refs: normalizeRefs([...refsOfOldId("tstack"), ...refsOfOldId("emil")]),
+    });
   });
 
   test("a recipe with no tools says none, which devbox up reads as no tools", () => {

@@ -1,9 +1,10 @@
 /**
- * Sources of agent skills that `npx skills` installs. One entry is one source, the unit a person
- * ticks, and names every skill it adds, so the same list adds them and takes them off. The order
- * is the display order and the order of skills.json.
+ * The ids `--skills` took before it took refs, each with the skills it meant: one `repo@skill` ref
+ * per skill listed, never the whole repo. A command line, a file an older devbox saved, and an
+ * older hub still name skills this way, so the table only translates. `name` is what the hub page
+ * calls each one; page-recipe.test.ts keeps the page's copy equal to this.
  */
-export const SKILLS = [
+export const OLD_SKILL_IDS = [
   {
     id: "grilling",
     name: "Grilling",
@@ -84,7 +85,7 @@ export const SKILLS = [
   {
     id: "pungrumpy",
     name: "PunGrumpy",
-    repo: "https://github.com/PunGrumpy/agents.git",
+    repo: "PunGrumpy/agents",
     skills: [
       "cli-builder",
       "dx-design",
@@ -96,25 +97,4 @@ export const SKILLS = [
   },
 ] as const;
 
-export type SkillId = (typeof SKILLS)[number]["id"];
-
-export const SKILL_IDS: readonly SkillId[] = SKILLS.map((skill) => skill.id);
-
-const skillOf = (id: SkillId) => {
-  const skill = SKILLS.find((candidate) => candidate.id === id);
-
-  if (skill === undefined) {
-    throw new Error(`devbox does not know the skill ${id}`);
-  }
-
-  return skill;
-};
-
-export const skillName = (id: SkillId) => skillOf(id).name;
-
-/** What `npx skills` adds for one entry: its repo and the skills in it. */
-export const skillSource = (id: SkillId) => {
-  const { repo, skills } = skillOf(id);
-
-  return { repo, skills };
-};
+export type OldSkillId = (typeof OLD_SKILL_IDS)[number]["id"];

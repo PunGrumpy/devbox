@@ -24,6 +24,7 @@ import type {
   Listener,
   Request,
 } from "@devbox/machine/http.ts";
+import { OLD_SKILL_IDS } from "@devbox/machine/old-skill-ids.ts";
 import type { Vitals } from "@devbox/machine/vitals.ts";
 import { Effect, Option, Predicate, Schema } from "effect";
 import { constUndefined } from "effect/Function";
@@ -158,11 +159,15 @@ export interface FakeMachine {
    * uses, deletes its directory once no global file names it.
    */
   mise: Set<string>;
-  /**
-   * The skills `npx skills` put on the agents, by name. A source added without `--skill` adds the
-   * skill named after its repo, as agent-browser's does.
-   */
+  /** The skills `npx skills` put on the agents, by name. */
   skills: Set<string>;
+  /** The repo each skill came from, as `npx skills` records it in its lock: `owner/name`. */
+  skillLock: Map<string, string>;
+  /**
+   * The skills each repo on GitHub holds, by `owner/name` in lower case. A repo not listed holds
+   * the one skill named after it, as agent-browser's and Board's do.
+   */
+  repos: Map<string, readonly string[]>;
   /** Orca's published sums do not match its tarball. */
   orcaTampered: boolean;
   /** What `node --version` prints, or null for a machine with no node. */
@@ -1273,23 +1278,50 @@ const npx: Tool = (m, args) => {
   const rest = args.slice(3);
 
   if (args[2] === "add") {
+    const source = (rest[0] ?? "")
+      .replace(/^https:\/\/github\.com\//u, "")
+      .replace(/\.git$/u, "");
+
+    const held = m.repos.get(source.toLowerCase()) ?? [
+      source.split("/").at(-1) ?? "",
+    ];
+
     const after = rest.slice(rest.indexOf("--skill") + 1);
     const end = after.findIndex((arg) => arg.startsWith("--"));
 
     const named = rest.includes("--skill")
       ? after.slice(0, end === -1 ? after.length : end)
-      : [rest[0]?.split("/").at(-1) ?? ""];
+      : held;
+
+    const unknown = named.filter((skill) => !held.includes(skill));
+
+    if (unknown.length > 0) {
+      return fail(
+        1,
+        `fake npx skills: ${source} has no skill ${unknown.join(", ")}`
+      );
+    }
 
     for (const skill of named) {
       m.skills.add(skill);
+      m.skillLock.set(skill, source);
     }
 
     return ok();
   }
 
   if (args[2] === "remove") {
-    for (const skill of rest.filter((arg) => !arg.startsWith("-"))) {
-      m.skills.delete(skill);
+    for (const word of rest.filter((arg) => !arg.startsWith("-"))) {
+      const gone = word.includes("/")
+        ? [...m.skillLock].flatMap(([skill, from]) =>
+            from === word ? [skill] : []
+          )
+        : [word];
+
+      for (const skill of gone) {
+        m.skills.delete(skill);
+        m.skillLock.delete(skill);
+      }
     }
 
     return ok();
@@ -1438,6 +1470,10 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     brokenInstallers: new Set(),
     mise: new Set(),
     skills: new Set(),
+    skillLock: new Map(),
+    repos: new Map(
+      OLD_SKILL_IDS.map(({ repo, skills }) => [repo.toLowerCase(), skills])
+    ),
     orcaTampered: false,
     node: "v24.11.1",
     boardLatest: "0.57.0",

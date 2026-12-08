@@ -7,12 +7,13 @@ import path from "node:path";
 import { MAX_BODY_BYTES as SPOKE_BODY_BYTES } from "@devbox/daemon/spoke.ts";
 import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
+import { OLD_SKILL_IDS } from "@devbox/machine/old-skill-ids.ts";
 import { fingerprint, handOut, verifyRequest } from "@devbox/machine/signed.ts";
-import { SKILL_IDS } from "@devbox/machine/skill-list.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Effect, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
+import { MAX_SKILL_REFS } from "../src/hub/act.ts";
 import { MAX_BODY_BYTES as WORKER_BODY_BYTES } from "../src/hub/api.ts";
 import { keyFile, tokenFile } from "../src/hub/secrets.ts";
 import { freePort } from "../src/machine/proxy.ts";
@@ -25,8 +26,18 @@ import {
   textOf,
   untilListening,
 } from "./support/run.ts";
+import { SHELL_SKILLS } from "./support/skills.ts";
 
 const SkillsSent = Schema.Struct({ skills: Schema.String });
+
+const ErrorSaid = Schema.Struct({ error: Schema.String });
+
+const longestRefs = (count: number) =>
+  Array.from(
+    { length: count },
+    (_, i) =>
+      `${"o".repeat(39)}/${"r".repeat(100)}@${"s".repeat(63)}${i.toString(36)}`
+  );
 
 const SPOKE_PORT = "3900";
 
@@ -520,6 +531,71 @@ describe("devbox hub with spokes", () => {
     ).toEqual(["emil,tstack", "none"]);
   });
 
+  test("an apply that names refs: signed for the spoke with the words as sent, once each, old ids as ids", async () => {
+    const before = m.posts.length;
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS })
+        : undefined;
+
+    const response = await applyTo(
+      "edge-8",
+      JSON.stringify({
+        ...JSON.parse(CHOICE),
+        skills: ["acme/skills@two", "grilling", "acme/skills@two"],
+      }),
+      { ...owner, origin: base }
+    );
+
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(202);
+    expect(readJson(SkillsSent, m.posts.at(-1)?.body ?? "{}").skills).toBe(
+      "acme/skills@two,grilling"
+    );
+    expect(m.posts).toHaveLength(before + 1);
+  });
+
+  test(`an apply may name ${MAX_SKILL_REFS} refs besides every old id, and one more ref is refused before anything is signed`, async () => {
+    m.answerPost = (posted) =>
+      posted.url.includes("100.64.0.22")
+        ? JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS })
+        : undefined;
+
+    const most = await applyTo(
+      "edge-8",
+      JSON.stringify({
+        ...JSON.parse(CHOICE),
+        skills: [
+          ...OLD_SKILL_IDS.map(({ id }) => id),
+          ...longestRefs(MAX_SKILL_REFS),
+        ],
+      }),
+      { ...owner, origin: base }
+    );
+
+    const before = m.posts.length;
+
+    const tooMany = await applyTo(
+      "edge-8",
+      JSON.stringify({
+        ...JSON.parse(CHOICE),
+        skills: Array.from(
+          { length: MAX_SKILL_REFS + 1 },
+          (_, i) => `acme/skills@s${i}`
+        ),
+      }),
+      { ...owner, origin: base }
+    );
+
+    m.answerPost = constUndefined;
+    expect(most.status).toBe(202);
+    expect(tooMany.status).toBe(400);
+    expect(readJson(ErrorSaid, await tooMany.text()).error).toBe(
+      `Name at most ${MAX_SKILL_REFS} skills as owner/repo or owner/repo@skill in one change.`
+    );
+    expect(m.posts).toHaveLength(before);
+  });
+
   test("an older spoke without a run id still answers update and apply with only asked", async () => {
     m.answerPost = (posted) =>
       posted.url.endsWith("/api/do")
@@ -554,15 +630,31 @@ describe("devbox hub with spokes", () => {
         JSON.stringify({ agents: [], apps: [], tools: [], skills: ["pick"] }),
         JSON.stringify({ agents: [], apps: [], tools: [], skills: "emil" }),
         JSON.stringify({ agents: [], apps: [], tools: [], skills: null }),
+        ...SHELL_SKILLS.map((skill) =>
+          JSON.stringify({ agents: [], apps: [], tools: [], skills: [skill] })
+        ),
       ].map(async (body) => await statusOf(applyTo("edge-8", body)))
     );
 
-    expect(statuses).toEqual([
-      400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400,
-    ]);
+    expect(statuses).toEqual(statuses.map(() => 400));
+    expect(statuses).toHaveLength(11 + SHELL_SKILLS.length);
 
-    expect(await statusOf(applyTo("edge-8", " ".repeat(4096)))).toBe(413);
+    expect(
+      await statusOf(applyTo("edge-8", " ".repeat(WORKER_BODY_BYTES + 1)))
+    ).toBe(413);
     expect(m.posts).toHaveLength(before);
+  });
+
+  test("an apply naming a skill that is no ref says what a skill is", async () => {
+    const response = await applyTo(
+      "edge-8",
+      JSON.stringify({ agents: [], apps: [], tools: [], skills: ["a b/c"] })
+    );
+
+    expect(response.status).toBe(400);
+    expect(readJson(ErrorSaid, await response.text()).error).toBe(
+      'A skill is owner/repo for every skill in a repo, or owner/repo@skill for one. "a b/c" is neither.'
+    );
   });
 
   test("an apply passes the same admission as an update: 401, 403, 404 and 409", async () => {
@@ -714,6 +806,8 @@ describe("devbox hub with spokes", () => {
         { port: 70_000 },
         { agents: ["vim"] },
         { skills: ["emil;id"] },
+        ...SHELL_SKILLS.map((skill) => ({ skills: [skill] })),
+        { skills: longestRefs(MAX_SKILL_REFS + 1) },
       ].map(
         async (bad) =>
           await statusOf(
@@ -722,7 +816,8 @@ describe("devbox hub with spokes", () => {
       )
     );
 
-    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400, 400, 400]);
+    expect(statuses).toEqual(statuses.map(() => 400));
+    expect(statuses).toHaveLength(10 + SHELL_SKILLS.length);
     expect(m.posts).toHaveLength(before);
   });
 
@@ -738,7 +833,10 @@ describe("devbox hub with spokes", () => {
       agents: AGENT_IDS,
       apps: APP_IDS,
       tools: TOOL_IDS,
-      skills: SKILL_IDS,
+      skills: [
+        ...OLD_SKILL_IDS.map(({ id }) => id),
+        ...longestRefs(MAX_SKILL_REFS),
+      ],
     };
 
     const before = m.posts.length;
@@ -750,10 +848,12 @@ describe("devbox hub with spokes", () => {
     const response = await installOn("edge-8", JSON.stringify(longest));
     m.answerPost = constUndefined;
 
+    const longestJoin = `,"join":"${"j".repeat(128)}"`;
+
     expect(response.status).toBe(202);
-    expect(Buffer.byteLength(m.posts[before]?.body ?? "")).toBeLessThanOrEqual(
-      SPOKE_BODY_BYTES
-    );
+    expect(
+      Buffer.byteLength(`${m.posts[before]?.body ?? ""}${longestJoin}`)
+    ).toBeLessThanOrEqual(SPOKE_BODY_BYTES);
     expect(Buffer.byteLength(JSON.stringify(longest))).toBeLessThanOrEqual(
       WORKER_BODY_BYTES
     );

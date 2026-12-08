@@ -1,14 +1,17 @@
 import { parseAgentsFlag } from "@devbox/machine/agents.ts";
 import { parseAppsFlag } from "@devbox/machine/apps.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
-import { parseSkillsFlag } from "@devbox/machine/skills.ts";
+import {
+  parseSkillsFlag,
+  skillsFlagValue,
+} from "@devbox/machine/skill-refs.ts";
 import { parseToolsFlag } from "@devbox/machine/tools.ts";
 import { Result } from "effect";
 
 /**
  * The `--agents`, `--apps`, `--tools` and `--skills` values an apply runs `devbox up` with, rebuilt
- * from parsed ids. `skills` is null when the hub named none, as a hub from before skills were a
- * choice does, so `devbox up` keeps the ones the machine saved.
+ * from parsed ids and refs. `skills` is null when the hub named none, as a hub from before skills
+ * were a choice does, so `devbox up` keeps the ones the machine saved.
  */
 export interface Choices {
   readonly agents: string;
@@ -45,19 +48,30 @@ const flagValue = (
   );
 };
 
+const skillsValue = (text: string | undefined) => {
+  if (text === undefined) {
+    return Result.succeed<string | null>(null);
+  }
+
+  return Result.flatMap(parseSkillsFlag(text), (flag) =>
+    flag._tag === "Pick"
+      ? Result.fail(
+          "the hub names the skills; it cannot ask this machine to pick"
+        )
+      : Result.succeed<string | null>(skillsFlagValue(flag.refs))
+  );
+};
+
 /**
  * What an apply asks for, each list parsed with the flag's own parser. The values are rebuilt from
- * the parsed ids, so nothing the hub sent reaches `devbox up` as it was sent.
+ * the parsed ids and refs, so nothing the hub sent reaches `devbox up` as it was sent.
  */
 export const choicesOf = (fields: Fields) =>
   Result.all({
     agents: flagValue("agents", fields.agents, parseAgentsFlag),
     apps: flagValue("apps", fields.apps, parseAppsFlag),
     tools: flagValue("tools", fields.tools, parseToolsFlag),
-    skills:
-      fields.skills === undefined
-        ? Result.succeed(null)
-        : flagValue("skills", fields.skills, parseSkillsFlag),
+    skills: skillsValue(fields.skills),
   });
 
 /**

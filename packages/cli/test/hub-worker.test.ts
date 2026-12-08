@@ -511,6 +511,44 @@ describe("the machines the page reads", () => {
     ]);
   });
 
+  test("pass on the skills a machine chose as refs, beside old ids or null, and no refs from a spoke from before them", () => {
+    const asIds = {
+      agents: ["claude"],
+      apps: ["t3"],
+      tools: [],
+      skills: ["emil"],
+      skillRefs: [
+        "emilkowalski/skills@emil-design-eng",
+        "emilkowalski/skills@review-animations",
+      ],
+    };
+
+    const asRefs = {
+      ...asIds,
+      skills: null,
+      skillRefs: ["acme/skills", "mattpocock/skills@grilling"],
+    };
+
+    const older = { agents: ["claude"], apps: ["t3"], tools: [], skills: [] };
+
+    const snapshot = served(
+      memoryKv(),
+      [
+        reported("edge-7", NOW, { ...reportOf("edge-7"), chosen: asIds }),
+        reported("edge-8", NOW, { ...reportOf("edge-8"), chosen: asRefs }),
+        reported("edge-9", NOW, { ...reportOf("edge-9"), chosen: older }),
+      ],
+      NOW
+    );
+
+    expect(snapshot.machines.map((m) => m.chosen)).toEqual([
+      asIds,
+      asRefs,
+      older,
+    ]);
+    expect(snapshot.machines.at(-1)?.chosen).not.toHaveProperty("skillRefs");
+  });
+
   test("show what a machine has installed when its report says, and null from an older spoke", () => {
     const installed = { agents: ["claude", "kiro"], tools: ["node", "zig"] };
 
@@ -995,7 +1033,45 @@ describe("a signed action over a machine's socket", () => {
     });
   });
 
-  test("an apply whose body is not lists of known ids is 400, and too long a body 413", () => {
+  test("an apply that names refs goes down signed with them as one comma list", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+    const edge7 = spokeLine(calls);
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(
+        askApply(
+          kv,
+          "edge-7",
+          [trusting("edge-7")],
+          JSON.stringify({
+            agents: ["claude"],
+            apps: [],
+            tools: [],
+            skills: ["acme/skills", "emil"],
+          })
+        )
+      ),
+      () => NOW
+    );
+
+    expect(r.status).toBe(202);
+
+    const [, signed] = edge7.down;
+
+    if (signed?.ask !== "do") {
+      throw new Error("the hub sent no signed request");
+    }
+
+    expect(JSON.parse(signed.body)).toMatchObject({
+      do: "apply",
+      skills: "acme/skills,emil",
+    });
+  });
+
+  test("an apply whose body is not lists of known ids and skills is 400, and too long a body 413", () => {
     const kv = memoryKv();
 
     for (const body of [
@@ -1003,6 +1079,7 @@ describe("a signed action over a machine's socket", () => {
       JSON.stringify({ agents: ["claude"], apps: ["vim"], tools: [] }),
       JSON.stringify({ agents: ["$(id)"], apps: [], tools: [] }),
       JSON.stringify({ agents: [], apps: [], tools: [], extra: true }),
+      JSON.stringify({ agents: [], apps: [], tools: [], skills: ["a/$(id)"] }),
     ]) {
       expect(
         replyOf(askApply(kv, "edge-7", [trusting("edge-7")], body)).status

@@ -11,7 +11,7 @@ import {
   PAIR_MS,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
-import { SKILL_IDS } from "@devbox/machine/skill-list.ts";
+import { isOldSkillId, refsOfWord } from "@devbox/machine/skill-refs.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Option, Result, Schema } from "effect";
@@ -142,10 +142,15 @@ const Paired = Schema.fromJsonString(
 );
 
 /**
- * The most of an apply's or an install's body the hub reads. The longest install `targetOf` takes,
- * four jump hosts with full-length names and every id ticked, is about 1.9 KiB.
+ * The most of an apply's or an install's body the hub reads, as much as a spoke reads of what the
+ * hub signs. The longest install the hub takes, four jump hosts with full-length names, every id
+ * ticked, every old skill id and `MAX_SKILL_REFS` refs of full length, is about 3.7 KiB, and signed
+ * with a join code still fits a spoke's read.
  */
-export const MAX_APPLY_BYTES = 2048;
+export const MAX_APPLY_BYTES = 4096;
+
+/** The most skills one apply or install may name as `owner/repo` or `owner/repo@skill`, besides old ids. */
+export const MAX_SKILL_REFS = 8;
 
 /** The actions whose request carries a body the hub reads. */
 export const WITH_BODY: ReadonlySet<Action> = new Set(["apply", "install"]);
@@ -155,7 +160,7 @@ const Applying = Schema.fromJsonString(
     agents: Schema.Array(Schema.Literals(AGENT_IDS)),
     apps: Schema.Array(Schema.Literals(APP_IDS)),
     tools: Schema.Array(Schema.Literals(TOOL_IDS)),
-    skills: Schema.optionalKey(Schema.Array(Schema.Literals(SKILL_IDS))),
+    skills: Schema.optionalKey(Schema.Array(Schema.String)),
   })
 );
 
@@ -169,17 +174,42 @@ const Installing = Schema.fromJsonString(
     agents: Schema.Array(Schema.Literals(AGENT_IDS)),
     apps: Schema.Array(Schema.Literals(APP_IDS)),
     tools: Schema.Array(Schema.Literals(TOOL_IDS)),
-    skills: Schema.optionalKey(Schema.Array(Schema.Literals(SKILL_IDS))),
+    skills: Schema.optionalKey(Schema.Array(Schema.String)),
   })
 );
 
 const listed = (ids: readonly string[]) =>
   ids.length === 0 ? "none" : [...new Set(ids)].join(",");
 
-const withSkills = (fields: Fields, skills: readonly string[] | undefined) =>
-  skills === undefined
-    ? fields
-    : ({ ...fields, skills: listed(skills) } satisfies Fields);
+const withSkills = (fields: Fields, skills: readonly string[] | undefined) => {
+  if (skills === undefined) {
+    return Result.succeed(fields);
+  }
+
+  const bad = skills.find((word) => Result.isFailure(refsOfWord(word)));
+
+  if (bad !== undefined) {
+    return Result.fail(
+      refuse(
+        400,
+        `A skill is owner/repo for every skill in a repo, or owner/repo@skill for one. ${JSON.stringify(bad)} is neither.`
+      )
+    );
+  }
+
+  if (
+    new Set(skills.filter((word) => !isOldSkillId(word))).size > MAX_SKILL_REFS
+  ) {
+    return Result.fail(
+      refuse(
+        400,
+        `Name at most ${MAX_SKILL_REFS} skills as owner/repo or owner/repo@skill in one change.`
+      )
+    );
+  }
+
+  return Result.succeed<Fields>({ ...fields, skills: listed(skills) });
+};
 
 const TOO_LONG = refuse(413, "The hub does not read that much.", {
   connection: "close",
@@ -196,15 +226,13 @@ const applyFields = (body: string) =>
       Result.fail(
         refuse(
           400,
-          'Send {"agents": [...], "apps": [...], "tools": [...], "skills": [...]}, each naming only ids devbox knows. "skills" may be left out.'
+          'Send {"agents": [...], "apps": [...], "tools": [...], "skills": [...]}, the first three naming only ids devbox knows. "skills" may be left out.'
         )
       ),
     onSome: ({ agents, apps, skills, tools }) =>
-      Result.succeed<Fields>(
-        withSkills(
-          { agents: listed(agents), apps: listed(apps), tools: listed(tools) },
-          skills
-        )
+      withSkills(
+        { agents: listed(agents), apps: listed(apps), tools: listed(tools) },
+        skills
       ),
   });
 
@@ -218,25 +246,22 @@ const installFields = (body: string) =>
         )
       ),
     onSome: ({ agents, apps, host, jump, name, port, skills, tools, user }) => {
-      const direct = withSkills(
-        {
-          name,
-          user,
-          host,
-          port: String(port),
-          agents: listed(agents),
-          apps: listed(apps),
-          tools: listed(tools),
-        },
-        skills
-      );
+      const direct: Fields = {
+        name,
+        user,
+        host,
+        port: String(port),
+        agents: listed(agents),
+        apps: listed(apps),
+        tools: listed(tools),
+      };
 
-      const fields =
+      const target =
         jump === null || jump === "" ? direct : { ...direct, jump };
 
-      return Result.match(targetOf(fields), {
+      return Result.match(targetOf(target), {
         onFailure: (why) => Result.fail(refuse(400, sentence(why))),
-        onSuccess: () => Result.succeed(fields),
+        onSuccess: () => withSkills(target, skills),
       });
     },
   });
@@ -263,9 +288,12 @@ const logFields = (url: string) => {
 
 /**
  * What the spoke is sent for an action, from the page's request, or the reply that refuses it. An
- * apply's body names agents, apps, tools and maybe skills from the catalog and nothing else. An install's names
- * those and where to reach the new machine, each value as narrow as the page allows. A log read
- * names a run and a byte in its query. Anything else is refused before anything is signed.
+ * apply's body names agents, apps and tools devbox lists, and maybe skills on GitHub. An install's
+ * names those and where to reach the new machine, each value as narrow as the page allows. Each
+ * skill is a ref by `skillRefOf` in fields.ts or an id devbox took before refs, at most
+ * `MAX_SKILL_REFS` of them refs, and goes on as sent in one comma list, which the spoke parses
+ * again. A log read names a run and a byte in its query. Anything else is refused before anything
+ * is signed.
  */
 export const fieldsFor = (
   action: Action,
