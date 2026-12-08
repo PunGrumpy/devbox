@@ -311,6 +311,7 @@ const CloudflareSettings = ({
   const card = useRef<HTMLDivElement>(null);
 
   useFocusBack(card, cloudflare !== null);
+  useFocusBack(card, cloudflare === null);
 
   const said =
     notice === null ? null : (

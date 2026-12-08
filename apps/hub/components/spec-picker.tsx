@@ -5,8 +5,10 @@ import { AGENTS, APPS, SKILLS, TOOLS } from "@/lib/recipe";
 import type { Spec, Tick } from "@/lib/recipe";
 
 interface ChipProps {
+  adds: string | null;
   id: string;
   locked: boolean;
+  marked: boolean;
   name: string;
   note: string | null;
   on: boolean;
@@ -14,7 +16,17 @@ interface ChipProps {
   why: string;
 }
 
-const Chip = ({ id, locked, name, note, on, onToggle, why }: ChipProps) => (
+const Chip = ({
+  adds,
+  id,
+  locked,
+  marked,
+  name,
+  note,
+  on,
+  onToggle,
+  why,
+}: ChipProps) => (
   <button
     aria-pressed={on}
     className="press edge rounded-panel hover:text-ink aria-pressed:text-ink text-soft flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left [--fill:var(--surface)] disabled:cursor-default aria-pressed:[--edge-bottom:var(--accent)] aria-pressed:[--edge-top:var(--accent)] aria-pressed:[--fill:var(--hover)]"
@@ -23,7 +35,9 @@ const Chip = ({ id, locked, name, note, on, onToggle, why }: ChipProps) => (
     type="button"
   >
     <span className="text-nav flex w-full items-start gap-2">
-      <Logo className="h-[1lh]" id={id} name={name} size={14} slot />
+      {marked ? (
+        <Logo className="h-[1lh]" id={id} name={name} size={14} slot />
+      ) : null}
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
         {name}
         {note === null ? null : (
@@ -40,16 +54,20 @@ const Chip = ({ id, locked, name, note, on, onToggle, why }: ChipProps) => (
       </span>
     </span>
     <span className="text-muted text-xs">{why}</span>
+    {adds === null ? null : (
+      <span className="text-muted mt-1 text-xs">{adds}</span>
+    )}
   </button>
 );
 
 interface ChipGroupProps<Id extends string> {
-  items: readonly { id: Id; name: string; why: string }[];
+  items: readonly { adds?: string; id: Id; name: string; why: string }[];
   legend: string;
   lockedOf: (id: Id) => boolean;
   noteOf: (id: Id) => string | null;
   on: readonly Id[];
   onToggle: (id: Id) => void;
+  wordy?: boolean;
 }
 
 const ChipGroup = <Id extends string>({
@@ -59,18 +77,23 @@ const ChipGroup = <Id extends string>({
   noteOf,
   on,
   onToggle,
+  wordy = false,
 }: ChipGroupProps<Id>) => {
   const pressed = new Set(on);
 
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="@container flex flex-col gap-2">
       <legend className="text-nav text-soft mb-2">{legend}</legend>
-      <div className="grid grid-cols-2 gap-2">
-        {items.map(({ id, name, why }) => (
+      <div
+        className={`grid grid-cols-1 gap-2 ${wordy ? "@2xl:grid-cols-2" : "@sm:grid-cols-2"}`}
+      >
+        {items.map(({ adds = null, id, name, why }) => (
           <Chip
+            adds={adds}
             id={id}
             key={id}
             locked={lockedOf(id)}
+            marked={!wordy}
             name={name}
             note={pressed.has(id) ? noteOf(id) : null}
             on={pressed.has(id)}
@@ -85,10 +108,11 @@ const ChipGroup = <Id extends string>({
   );
 };
 
-const SKILL_CHIPS = SKILLS.map(({ id, name, skills }) => ({
+const SKILL_CHIPS = SKILLS.map(({ id, name, skills, why }) => ({
+  adds: skills.length > 1 ? skills.join(", ") : undefined,
   id,
   name,
-  why: skills.join(", "),
+  why,
 }));
 
 interface SpecPickerProps {
@@ -108,7 +132,9 @@ const UNLOCKED = () => false;
 
 /**
  * A chip for each agent, app, tool and skill source, which Add a machine and a machine's Setup
- * share. A skill source's chip lists the skills it adds.
+ * share. A skill source's chip says what its skills are for, and lists them when it adds more
+ * than the one its name says. It has no mark, and chips stand two to a row only where the group
+ * is wide enough for both to read, which for skills takes a wider group.
  */
 export const SpecPicker = ({
   lockedOf = UNLOCKED,
@@ -158,6 +184,7 @@ export const SpecPicker = ({
         onToggle={(id) => {
           onTick({ id, kind: "skills" });
         }}
+        wordy
       />
     ) : (
       <fieldset className="flex flex-col gap-2">

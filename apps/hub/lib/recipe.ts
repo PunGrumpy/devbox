@@ -71,18 +71,35 @@ export const TOOLS = [
 export type ToolId = (typeof TOOLS)[number]["id"];
 
 /**
- * The sources of agent skills `devbox up --skills` picks from, each with the skills it adds. The
- * CLI's test page-recipe.test.ts keeps this equal to the CLI's catalog.
+ * The sources of agent skills `devbox up --skills` picks from, each with the skills it adds and
+ * what they are for. The CLI's test page-recipe.test.ts keeps the ids, names and skills equal to
+ * the CLI's catalog.
  */
 export const SKILLS = [
-  { id: "grilling", name: "Grilling", skills: ["grilling"] },
+  {
+    id: "grilling",
+    name: "Grilling",
+    skills: ["grilling"],
+    why: "Questions a plan until its weak spots show.",
+  },
   {
     id: "writing-guidelines",
     name: "Writing Guidelines",
     skills: ["writing-guidelines"],
+    why: "Checks docs and prose against a writing handbook.",
   },
-  { id: "improve", name: "Improve", skills: ["improve"] },
-  { id: "turborepo", name: "Turborepo", skills: ["turborepo"] },
+  {
+    id: "improve",
+    name: "Improve",
+    skills: ["improve"],
+    why: "Audits a codebase and writes plans for other agents.",
+  },
+  {
+    id: "turborepo",
+    name: "Turborepo",
+    skills: ["turborepo"],
+    why: "Sets up and troubleshoots a Turborepo.",
+  },
   {
     id: "react-doctor",
     name: "React Doctor",
@@ -93,6 +110,7 @@ export const SKILLS = [
       "performance",
       "deslop",
     ],
+    why: "Scans React and Three.js code and plans its fixes.",
   },
   {
     id: "tstack",
@@ -109,19 +127,32 @@ export const SKILLS = [
       "sol-loop",
       "takeover",
     ],
+    why: "Files, watches and takes over pull requests.",
   },
   {
     id: "rauchg",
     name: "UI Recording Timeline",
     skills: ["ui-recording-timeline"],
+    why: "Turns a screen recording into a timeline of its paints.",
   },
   {
     id: "emil",
     name: "Emil Kowalski",
     skills: ["emil-design-eng", "review-animations"],
+    why: "Interface polish and animation review.",
   },
-  { id: "benjitaylor", name: "Stageshow", skills: ["stageshow"] },
-  { id: "craft", name: "Craft", skills: ["craft-design-engineering"] },
+  {
+    id: "benjitaylor",
+    name: "Stageshow",
+    skills: ["stageshow"],
+    why: "Builds faux product UI for demos and marketing pages.",
+  },
+  {
+    id: "craft",
+    name: "Craft",
+    skills: ["craft-design-engineering"],
+    why: "The details that make an interface feel right.",
+  },
   {
     id: "pungrumpy",
     name: "PunGrumpy",
@@ -133,6 +164,7 @@ export const SKILLS = [
       "system-design",
       "testing-patterns",
     ],
+    why: "Building CLIs, designing APIs, Rust and tests.",
   },
 ] as const;
 
