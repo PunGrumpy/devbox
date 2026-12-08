@@ -2,21 +2,19 @@ import { appsWithT3Of } from "@/lib/apps";
 import { saidOf, SEVERITY_LABEL, SEVERITY_RANK } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
 import { isSettingUp, missingCount, missingWords } from "@/lib/drift";
-import { bars, lastSeen, osLabel, STATE_LABEL, uptime } from "@/lib/machines";
-import type {
-  BarState,
-  Machine,
-  MachineState,
-  Snapshot,
-  Vitals,
-} from "@/lib/machines";
+import { lastSeen, osLabel, STATE_LABEL } from "@/lib/machines";
+import type { Machine, MachineState, Snapshot, Vitals } from "@/lib/machines";
+import { heldFor, uptimeOf } from "@/lib/uptime";
+import type { Uptime } from "@/lib/uptime";
 
 type SortDirection = "ascending" | "descending";
 
 export interface Row {
+  /** How long the machine has been in its state, such as `12d`, or null when the hub cannot say. */
+  held: string | null;
   machine: Machine;
-  strip: readonly BarState[];
-  uptime: number | null;
+  /** Its last 30 days, or null from a hub too old to say since when it watched the machine. */
+  month: Uptime | null;
 }
 
 type Order = (left: Row, right: Row, sign: number) => number;
@@ -127,11 +125,21 @@ export const COLUMNS = [
     }),
   },
   {
+    first: "descending",
+    key: "days",
+    label: "Last 30 days",
+    end: false,
+    order: byNumber(
+      ({ month }) =>
+        month?.days.filter(({ state }) => state === "down").length ?? null
+    ),
+  },
+  {
     first: "ascending",
     key: "uptime",
-    label: "Uptime, 24h",
-    end: false,
-    order: byNumber((row) => row.uptime),
+    label: "Uptime",
+    end: true,
+    order: byNumber(({ month }) => month?.percent ?? null),
   },
 ] as const satisfies readonly Column[];
 
@@ -192,21 +200,25 @@ export const nextSort = (sort: Sort, key: SortKey) => {
   } satisfies Sort;
 };
 
-const HOURS = 24;
-
+/** Each machine as the table shows it, with its last 30 days and how long its state has held at `now`. */
 export const tableRows = (
-  machines: readonly Machine[],
-  { sampleSeconds, states }: Snapshot["history"]
+  {
+    machines,
+    outages,
+    watched,
+  }: Pick<Snapshot, "outages" | "watched"> & {
+    machines: readonly Machine[];
+  },
+  now: number
 ) =>
-  machines.map((machine) => {
-    const line = states[machine.name] ?? "";
-
-    return {
-      strip: bars(line, sampleSeconds, HOURS),
-      uptime: uptime(line),
-      machine,
-    } satisfies Row;
-  });
+  machines.map(
+    (machine) =>
+      ({
+        held: heldFor(machine, outages, watched, now),
+        month: uptimeOf(machine.name, outages, watched, now),
+        machine,
+      }) satisfies Row
+  );
 
 const reasonOf = (item: Item) => saidOf(item).sentence.replace(/\.$/u, "");
 

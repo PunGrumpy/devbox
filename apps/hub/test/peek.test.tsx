@@ -16,6 +16,7 @@ import { latencyReadouts, readoutText, stateReadouts } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
+import { dayReadouts, uptimeOf } from "@/lib/uptime";
 import { machineUsage } from "@/lib/usage";
 
 const GB = 1024 ** 3;
@@ -52,6 +53,13 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
   }) satisfies Machine;
 
 const FLEET = [machine("edge-7"), machine("edge-9")];
+
+const WATCHED = {
+  "edge-7": "2026-10-01T10:00:00Z",
+  "edge-9": "2026-10-01T10:00:00Z",
+};
+
+const MONTH = uptimeOf("edge-7", [], WATCHED, NOW);
 
 const LATENCY: Snapshot["history"]["latency"] = {
   "edge-7": Array.from({ length: DAY }, () => 40),
@@ -121,15 +129,12 @@ const tabStopsOf = (html: string) =>
 const tableHtml = () =>
   renderToStaticMarkup(
     <MachineTable
-      barReadouts={
-        new Map(FLEET.map(({ name }) => [name, stateReadouts(snapshot, name)]))
-      }
       marks={new Map()}
       now={NOW}
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
-      rows={tableRows(FLEET, history)}
+      rows={tableRows({ machines: FLEET, outages: [], watched: WATCHED }, NOW)}
       sort={DEFAULT_SORT}
     />
   );
@@ -258,6 +263,7 @@ const page = () => {
       latency={latencyOf(first.name)}
       latencyNote={latencyNote(snapshot.history, [first.name])}
       machine={first}
+      month={MONTH}
       now={NOW}
       tab="overview"
       uptime={100}
@@ -291,6 +297,11 @@ describe("a machine's page", () => {
         "Latency between edge-7 and the hub, p50, p95 and p99, over the last 24 hours",
         newest(latencyReadouts(snapshot, ["edge-7"])),
         "47",
+      ],
+      [
+        "State of edge-7 over the last 30 days",
+        newest(MONTH === null ? [] : dayReadouts(MONTH)),
+        "29",
       ],
     ]);
   });

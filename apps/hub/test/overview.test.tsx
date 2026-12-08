@@ -15,6 +15,7 @@ import { hrefOf } from "@/lib/route";
 import { reportOf, setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
+import { fleetStats } from "@/lib/uptime";
 
 const GB = 1024 ** 3;
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -81,7 +82,8 @@ const machinesHead = (html: string) => {
 const overview = (
   machines: readonly Machine[],
   latency: readonly (readonly number[])[] = [],
-  outages?: readonly Outage[]
+  outages?: readonly Outage[],
+  watched?: Snapshot["watched"]
 ) => {
   const shot = snapshot(machines);
   const items = attention(shot, NOW);
@@ -112,8 +114,16 @@ const overview = (
       }}
       outages={outages}
       p50={46}
-      rows={tableRows(machines, shot.history)}
+      rows={tableRows({ machines }, NOW)}
       sort={DEFAULT_SORT}
+      stats={fleetStats(
+        {
+          ...shot,
+          outages: outages === undefined ? undefined : [...outages],
+          watched,
+        },
+        NOW
+      )}
       tailscale
       uptime={97.8}
     />
@@ -369,6 +379,50 @@ const outagesPanel = (html: string) =>
     html.indexOf("Outages</h2>"),
     html.indexOf("</section>", html.indexOf("Outages</h2>"))
   );
+
+const statsCard = (html: string) => {
+  const from = html.indexOf('<section aria-label="The fleet at a glance"');
+
+  return from === -1 ? "" : html.slice(from, html.indexOf("</section>", from));
+};
+
+describe("The headline numbers on the Overview", () => {
+  const watched = {
+    "edge-7": "2026-10-01T10:00:00Z",
+    "edge-9": "2026-10-01T10:00:00Z",
+  };
+
+  test("come first, above Needs attention, each a label, a value and a line under it", () => {
+    const html = overview(fleet, [], [outage("edge-9", 30)], watched);
+    const card = statsCard(html);
+
+    expect(html.indexOf("The fleet at a glance")).toBeLessThan(
+      html.indexOf("Needs attention")
+    );
+    expect(textOf(card)).toContain("Machines");
+    expect(textOf(card)).toContain("Uptime, 30 days99.93%1 outage");
+    expect(textOf(card)).toContain("Average CPU");
+  });
+
+  test("link Machines to the Machines page", () => {
+    const card = statsCard(overview(fleet, [], [], watched));
+
+    expect(card).toContain(
+      `href="${hrefOf({ kind: "machines", state: null })}"`
+    );
+    expect(linkTexts(card)).toContain("Machines");
+  });
+
+  test("say uptime is unknown from a hub too old to say since when it watched", () => {
+    expect(textOf(statsCard(overview(fleet, [], [])))).toContain(
+      "Uptime, 30 days–Unknown"
+    );
+  });
+
+  test("are not drawn while the hub knows no machines", () => {
+    expect(statsCard(overview([]))).toBe("");
+  });
+});
 
 describe("Outages on the Overview", () => {
   test("follows the fleet's charts, naming each machine as a link to its page", () => {

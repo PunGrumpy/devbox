@@ -577,7 +577,33 @@ const month = () => ({
   ),
 });
 
-const OLDER_OUTAGE = { at: 4 * 24 * 60 + 130, minutes: 25 };
+const DAY_MINUTES = 24 * 60;
+
+const OLDER_OUTAGES = [
+  { machine: "edge-7", at: 4 * DAY_MINUTES + 130, minutes: 25 },
+  { machine: "lab-3", at: 8 * DAY_MINUTES + 400, minutes: 15 },
+  { machine: "build-2", at: 12 * DAY_MINUTES + 90, minutes: 40 },
+  { machine: "win-1", at: 19 * DAY_MINUTES + 600, minutes: 130 },
+  { machine: "box-6", at: 23 * DAY_MINUTES + 200, minutes: 190 },
+  { machine: "edge-7", at: 26 * DAY_MINUTES + 50, minutes: 10 },
+];
+
+const WATCHED_DAYS = new Map([
+  ["edge-7", 45],
+  ["build-2", 45],
+  ["lab-3", 40],
+  ["box-6", 38],
+  ["win-1", 33],
+  ["mini-5", 9],
+]);
+
+const watchedAt = (now: number) =>
+  Object.fromEntries(
+    [...WATCHED_DAYS].map(([name, days]) => [
+      name,
+      iso(now - days * DAY_MINUTES * MINUTE),
+    ])
+  );
 
 const outagesAt = (now: number) => {
   const minuteAt = (index: number) => iso(now - (HISTORY - index) * MINUTE);
@@ -593,11 +619,11 @@ const outagesAt = (now: number) => {
       since: minuteAt(BUILD_DOWN[0]),
       until: minuteAt(BUILD_DOWN[1]),
     },
-    {
-      machine: "edge-7",
-      since: iso(now - OLDER_OUTAGE.at * MINUTE),
-      until: iso(now - (OLDER_OUTAGE.at - OLDER_OUTAGE.minutes) * MINUTE),
-    },
+    ...OLDER_OUTAGES.map(({ at, machine, minutes }) => ({
+      machine,
+      since: iso(now - at * MINUTE),
+      until: iso(now - (at - minutes) * MINUTE),
+    })),
   ];
 };
 
@@ -667,6 +693,7 @@ const snapshot = () => {
     machines: list,
     outages: outagesAt(now),
     tailscale: true,
+    watched: watchedAt(now),
   };
 };
 

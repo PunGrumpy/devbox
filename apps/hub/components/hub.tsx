@@ -66,6 +66,7 @@ import {
 import type { HubStatus } from "@/lib/store";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Sort } from "@/lib/table";
+import { fleetP50, fleetStats } from "@/lib/uptime";
 import { machineUsage } from "@/lib/usage";
 
 const getShortcut = () =>
@@ -83,12 +84,13 @@ const statusText = (snapshot: Snapshot, status: HubStatus, now: number) => {
 
 const fleetOf = (snapshot: Snapshot) => {
   const { history, latest, machines } = snapshot;
-  const rows = tableRows(machines, history);
+  const at = Date.parse(snapshot.generatedAt);
+  const rows = tableRows(snapshot, at);
   const samplesOf = (name: string) => history.latency[name] ?? [];
   const names = machines.map(({ name }) => name);
 
   const days = new Map(
-    machines.map((machine) => {
+    rows.map(({ held, machine, month }) => {
       const states = history.states[machine.name] ?? "";
       const samples = samplesOf(machine.name);
 
@@ -103,6 +105,8 @@ const fleetOf = (snapshot: Snapshot) => {
             percentiles: latencyPercentiles(samples),
             readouts: latencyReadouts(snapshot, [machine.name]),
           },
+          held,
+          month,
         } satisfies Day,
       ];
     })
@@ -120,9 +124,8 @@ const fleetOf = (snapshot: Snapshot) => {
     },
     counts: countStates(machines),
     online: fleetOnline(snapshot),
-    p50:
-      latencyPercentiles(machines.flatMap(({ name }) => samplesOf(name)))
-        ?.p50 ?? null,
+    p50: fleetP50(snapshot),
+    stats: fleetStats(snapshot, at),
     uptime: fleetUptime(snapshot),
     days,
     rows,
@@ -398,6 +401,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         outages={snapshot.outages}
         p50={fleet.p50}
         rows={fleet.rows}
+        stats={fleet.stats}
         tailscale={snapshot.tailscale}
         uptime={fleet.uptime}
       />

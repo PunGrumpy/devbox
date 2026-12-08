@@ -12,6 +12,7 @@ import {
   tableRows,
 } from "@/lib/table";
 import type { Sort, SortKey } from "@/lib/table";
+import { percentText } from "@/lib/uptime";
 
 const GIB = 1024 ** 3;
 
@@ -77,8 +78,6 @@ const history = (
     vitals: {},
   }) satisfies Snapshot["history"];
 
-const DAY = 40;
-
 const fleet = [
   machine("edge-10", {
     state: "online",
@@ -104,19 +103,21 @@ const fleet = [
   machine("attic", { kind: "wsl", state: "offline" }),
 ];
 
+const AT = Date.parse("2026-12-02T10:00:00Z");
+const HOUR_MS = 3_600_000;
+const ago = (hours: number) => new Date(AT - hours * HOUR_MS).toISOString();
+const LONG_AGO = ago(40 * 24);
+
 const rows = tableRows(
-  fleet,
-  history(
-    {
-      "edge-10": Array.from({ length: DAY }, () => 80),
-      "edge-9": Array.from({ length: DAY }, () => 30),
-    },
-    {
-      attic: "0".repeat(DAY),
-      "edge-10": "1".repeat(DAY),
-      "edge-9": `${"0".repeat(DAY / 2)}${"1".repeat(DAY / 2)}`,
-    }
-  )
+  {
+    machines: fleet,
+    outages: [
+      { machine: "attic", since: ago(15 * 24), until: null },
+      { machine: "edge-9", since: ago(36), until: ago(24) },
+    ],
+    watched: { attic: LONG_AGO, "edge-10": LONG_AGO, "edge-9": LONG_AGO },
+  },
+  AT
 );
 
 const order = (sort: Sort) =>
@@ -126,27 +127,29 @@ const by = (key: SortKey, direction: Sort["direction"] = "ascending") =>
   order({ direction, key });
 
 describe("tableRows", () => {
-  test("carries each machine's share of the day online", () => {
+  test("carries each machine's share of the last 30 days up, and how long its state has held", () => {
     expect(
-      rows.map(({ machine: { name }, uptime }) => ({ name, uptime }))
+      rows.map(({ held, machine: { name }, month }) => ({
+        held,
+        name,
+        uptime:
+          month?.percent === null || month?.percent === undefined
+            ? null
+            : percentText(month.percent),
+      }))
     ).toEqual([
-      { name: "edge-10", uptime: 100 },
-      { name: "edge-9", uptime: 50 },
-      { name: "studio", uptime: null },
-      { name: "attic", uptime: 0 },
+      { name: "edge-10", held: "40d", uptime: "100%" },
+      { name: "edge-9", held: "24h", uptime: "98.33%" },
+      { name: "studio", held: null, uptime: null },
+      { name: "attic", held: "15d", uptime: "50.00%" },
     ]);
   });
-});
 
-describe("tableRows by the hour", () => {
-  test("gives each machine 24 hourly states, the newest last", () => {
-    const [row] = tableRows(
-      [machine("edge-1")],
-      history({}, { "edge-1": `${"1".repeat(60)}0${"1".repeat(59)}` })
-    );
+  test("leave a machine's last 30 days unknown from a hub too old to say since when it watched", () => {
+    const [row] = tableRows({ machines: [machine("edge-1")] }, AT);
 
-    expect(row?.strip).toHaveLength(24);
-    expect(row?.strip.slice(-3)).toEqual(["unknown", "online", "offline"]);
+    expect(row?.month).toBeNull();
+    expect(row?.held).toBeNull();
   });
 });
 
@@ -158,6 +161,15 @@ describe("sortRows", () => {
       "edge-10",
       "edge-9",
       "attic",
+    ]);
+  });
+
+  test("puts the machine with the most days down first by its last 30 days", () => {
+    expect(by("days", "descending")).toEqual([
+      "attic",
+      "edge-9",
+      "edge-10",
+      "studio",
     ]);
   });
 

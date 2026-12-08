@@ -18,6 +18,7 @@ import type { Spec } from "@/lib/recipe";
 import type { MachineTab } from "@/lib/route";
 import { chosenSpec, reportOf, setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
+import { tableRows } from "@/lib/table";
 import { machineUsage } from "@/lib/usage";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -97,9 +98,19 @@ const view = (
   tab: MachineTab = "overview",
   cloudflare: Cloudflare | null = null,
   states = "",
-  outages?: readonly Outage[]
+  outages?: readonly Outage[],
+  watched?: Snapshot["watched"]
 ) => {
   const shot = snapshot(m, states);
+
+  const [row] = tableRows(
+    {
+      machines: [m],
+      outages: outages === undefined ? undefined : [...outages],
+      watched,
+    },
+    NOW
+  );
 
   return renderToStaticMarkup(
     <MachineView
@@ -108,6 +119,7 @@ const view = (
       bars={bars(states, 60)}
       cloudflare={cloudflare}
       day=""
+      held={row?.held}
       hubKey="hub-key-1"
       items={attention(shot, NOW)}
       latency={{
@@ -118,6 +130,7 @@ const view = (
       latencyNote={latencyNote(shot.history, [m.name])}
       latest={LATEST}
       machine={m}
+      month={row?.month}
       now={NOW}
       outages={outages}
       tab={tab}
@@ -795,6 +808,96 @@ const outagesPanel = (html: string) =>
     html.indexOf("Outages</h2>"),
     html.indexOf("</section>", html.indexOf("Outages</h2>"))
   );
+
+const WATCHED = { "edge-7": "2026-10-20T10:00:00Z" };
+
+const ENDED = {
+  machine: "edge-7",
+  since: "2026-12-01T06:00:00Z",
+  until: "2026-12-01T07:00:00Z",
+};
+
+const sectionOf = (html: string, start: string) => {
+  const from = html.lastIndexOf("<section", html.indexOf(start));
+
+  return textOf(html.slice(from, html.indexOf("</section>", from)));
+};
+
+describe("a machine's tiles", () => {
+  test("say its uptime and outages over 30 days, how long it has been online and its latency, above its Summary", () => {
+    const html = view(machine(), "overview", null, "", [ENDED], WATCHED);
+    const tiles = sectionOf(html, "edge-7 at a glance");
+
+    expect(html.indexOf("edge-7 at a glance")).toBeLessThan(
+      html.indexOf(">Summary</h2>")
+    );
+    expect(tiles).toContain("Uptime, 30 days99.86%");
+    expect(tiles).toContain("Outages, 30 days1");
+    expect(tiles).toContain("Online for27h");
+    expect(tiles).toContain("Hub latency, 24 hours–Unknown");
+  });
+
+  test("say None for a machine with no outage, and how long an offline one has been offline", () => {
+    const tiles = sectionOf(
+      view(
+        machine({ state: "offline" }),
+        "overview",
+        null,
+        "",
+        [{ machine: "edge-7", since: "2026-12-02T05:00:00Z", until: null }],
+        WATCHED
+      ),
+      "edge-7 at a glance"
+    );
+
+    expect(tiles).toContain("Offline for5h");
+    expect(
+      sectionOf(
+        view(machine(), "overview", null, "", [], WATCHED),
+        "edge-7 at a glance"
+      )
+    ).toContain("Outages, 30 daysNone");
+  });
+
+  test("say uptime is unknown from a hub too old to say since when it watched", () => {
+    const tiles = sectionOf(
+      view(machine(), "overview", null, "", [ENDED]),
+      "edge-7 at a glance"
+    );
+
+    expect(tiles).toContain("Uptime, 30 days–Unknown");
+    expect(tiles).toContain("Outages, 30 days–Unknown");
+  });
+});
+
+describe("a machine's last 30 days", () => {
+  test("sit right above its Outages, a bar a day from 30 days ago to today, with the share up", () => {
+    const html = view(machine(), "overview", null, "", [ENDED], WATCHED);
+    const panel = sectionOf(html, ">Last 30 days</h2>");
+
+    expect(html.indexOf(">Last 30 days</h2>")).toBeLessThan(
+      html.indexOf(">Outages</h2>")
+    );
+    const outages = html.lastIndexOf("<section", html.indexOf(">Outages</h2>"));
+
+    expect(
+      html.slice(html.indexOf(">Last 30 days</h2>"), outages)
+    ).not.toContain("<h2");
+    expect(panel).toContain("99.86% up");
+    expect(panel).toContain("30 days ago");
+    expect(panel).toContain("Today");
+  });
+
+  test("are unknown from a hub too old to say since when it watched", () => {
+    const panel = sectionOf(
+      view(machine(), "overview", null, "", [ENDED]),
+      ">Last 30 days</h2>"
+    );
+
+    expect(panel).toContain("Unknown");
+    expect(panel).not.toContain("30 days ago");
+  });
+});
 
 describe("a machine's Outages", () => {
   test("follow its State and latency, and list only its own, without its name", () => {

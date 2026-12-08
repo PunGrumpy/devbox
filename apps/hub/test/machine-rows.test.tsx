@@ -113,7 +113,7 @@ const rows = (machines: readonly Machine[]) =>
     <MachineRows
       marks={marksOf(machines)}
       now={NOW}
-      rows={tableRows(machines, HISTORY)}
+      rows={tableRows({ machines }, NOW)}
     />
   );
 

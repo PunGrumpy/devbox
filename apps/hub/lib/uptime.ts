@@ -330,3 +330,56 @@ export const fleetStats = (snapshot: Snapshot, now: number) =>
     latencyStat(snapshot),
     cpuStat(snapshot.machines),
   ] satisfies readonly Stat[];
+
+const outagesValue = (month: Uptime) =>
+  month.outages === 0 ? "None" : String(month.outages);
+
+/**
+ * The tiles at the top of a machine's page: its share up over 30 days, how many outages it had in
+ * them, how long it has been in its state, and its middle latency to the hub over the last day.
+ */
+export const machineStats = (
+  {
+    held,
+    machine,
+    month,
+  }: { held: string | null; machine: Machine; month: Uptime | null },
+  p50: number | null
+) =>
+  [
+    {
+      href: null,
+      key: "uptime",
+      label: "Uptime, 30 days",
+      note: "",
+      of: null,
+      value:
+        month?.percent === null || month?.percent === undefined
+          ? null
+          : percentText(month.percent),
+    },
+    {
+      href: null,
+      key: "outages",
+      label: "Outages, 30 days",
+      note: "",
+      of: null,
+      value: month === null ? null : outagesValue(month),
+    },
+    {
+      href: null,
+      key: "held",
+      label: machine.state === "offline" ? "Offline for" : "Online for",
+      note: "",
+      of: null,
+      value: held,
+    },
+    {
+      href: null,
+      key: "latency",
+      label: "Hub latency, 24 hours",
+      note: "",
+      of: p50 === null ? null : "p50",
+      value: p50 === null ? null : `${p50} ms`,
+    },
+  ] satisfies readonly Stat[];

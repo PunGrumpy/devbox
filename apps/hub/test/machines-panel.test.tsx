@@ -98,7 +98,7 @@ const layout = (view: View, wide: boolean, sort: Sort = BY_NAME_DOWN) => {
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
-      rows={tableRows(fleet, shot.history)}
+      rows={tableRows({ machines: fleet }, NOW)}
       sort={sort}
       view={view}
       wide={wide}

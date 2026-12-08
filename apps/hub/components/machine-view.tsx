@@ -10,6 +10,7 @@ import { MachineAttention } from "@/components/attention";
 import { BoardSection } from "@/components/board";
 import { StripChart } from "@/components/chart";
 import { Live, Services, Storage, Summary } from "@/components/daemon";
+import { DaysPanel } from "@/components/days";
 import {
   Badge,
   Dot,
@@ -33,6 +34,7 @@ import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { RemoveMachine } from "@/components/remove";
 import { SetupSection, useApply } from "@/components/setup";
+import { Stats } from "@/components/stats";
 import { UsagePanel } from "@/components/usage";
 import { newestRun, whyNoRuns } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
@@ -46,6 +48,7 @@ import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 import { summaryOf } from "@/lib/summary";
+import { machineStats } from "@/lib/uptime";
 import type { MachineUsage } from "@/lib/usage";
 import { needsUpdate } from "@/lib/version";
 
@@ -543,12 +546,14 @@ export const MachineView = ({
   cloudflare = null,
   day,
   enroll = false,
+  held = null,
   hubKey = null,
   items,
   latency,
   latencyNote,
   latest = null,
   machine,
+  month = null,
   now,
   outages,
   tab,
@@ -585,6 +590,13 @@ export const MachineView = ({
             show={needsUpdate(machine, latest) && machine.spoke === "untrusted"}
           />
         </p>
+        <Stats
+          label={`${machine.name} at a glance`}
+          stats={machineStats(
+            { held, machine, month },
+            latency.percentiles?.p50 ?? null
+          )}
+        />
         <Summary
           rows={summaryOf(machine, now, latency.percentiles?.p50 ?? null)}
         />
@@ -620,6 +632,7 @@ export const MachineView = ({
             readouts={latency.readouts}
           />
         </div>
+        <DaysPanel month={month} name={machine.name} />
         <Outages machine={machine.name} now={now} outages={outages} />
         {appsOf(machine).length === 0 ? null : (
           <Section title="Apps">
