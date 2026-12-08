@@ -15,7 +15,7 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { devbox, start } from "./support/run.ts";
-import { SHELL_SKILLS } from "./support/skills.ts";
+import { REFUSED_SKILLS } from "./support/skills.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const ErrorSchema = Schema.Struct({ error: Schema.String });
@@ -188,7 +188,7 @@ describe("what an apply may ask for", () => {
   });
 
   test("a skill with a quote, a space, $, a backtick, ;, |, a newline or a leading - is refused, alone or in a list", () => {
-    for (const skill of SHELL_SKILLS) {
+    for (const skill of REFUSED_SKILLS) {
       for (const skills of [skill, `grilling,${skill}`]) {
         expect(
           Result.isFailure(
@@ -440,7 +440,7 @@ describe("an apply a trusted hub signed", () => {
 
     try {
       const statuses = await Promise.all(
-        SHELL_SKILLS.map(async (skills) => {
+        REFUSED_SKILLS.map(async (skills) => {
           const response = await apply(base, {
             agents: "none",
             apps: "t3",
@@ -452,7 +452,7 @@ describe("an apply a trusted hub signed", () => {
         })
       );
 
-      expect(statuses).toEqual(SHELL_SKILLS.map(() => 400));
+      expect(statuses).toEqual(REFUSED_SKILLS.map(() => 400));
       expect(startedUps(m)).toEqual([]);
     } finally {
       await spoke.stop();

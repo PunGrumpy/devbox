@@ -26,7 +26,7 @@ import {
   textOf,
   untilListening,
 } from "./support/run.ts";
-import { SHELL_SKILLS } from "./support/skills.ts";
+import { REFUSED_SKILLS } from "./support/skills.ts";
 
 const SkillsSent = Schema.Struct({ skills: Schema.String });
 
@@ -630,14 +630,14 @@ describe("devbox hub with spokes", () => {
         JSON.stringify({ agents: [], apps: [], tools: [], skills: ["pick"] }),
         JSON.stringify({ agents: [], apps: [], tools: [], skills: "emil" }),
         JSON.stringify({ agents: [], apps: [], tools: [], skills: null }),
-        ...SHELL_SKILLS.map((skill) =>
+        ...REFUSED_SKILLS.map((skill) =>
           JSON.stringify({ agents: [], apps: [], tools: [], skills: [skill] })
         ),
       ].map(async (body) => await statusOf(applyTo("edge-8", body)))
     );
 
     expect(statuses).toEqual(statuses.map(() => 400));
-    expect(statuses).toHaveLength(11 + SHELL_SKILLS.length);
+    expect(statuses).toHaveLength(11 + REFUSED_SKILLS.length);
 
     expect(
       await statusOf(applyTo("edge-8", " ".repeat(WORKER_BODY_BYTES + 1)))
@@ -806,7 +806,7 @@ describe("devbox hub with spokes", () => {
         { port: 70_000 },
         { agents: ["vim"] },
         { skills: ["emil;id"] },
-        ...SHELL_SKILLS.map((skill) => ({ skills: [skill] })),
+        ...REFUSED_SKILLS.map((skill) => ({ skills: [skill] })),
         { skills: longestRefs(MAX_SKILL_REFS + 1) },
       ].map(
         async (bad) =>
@@ -817,7 +817,7 @@ describe("devbox hub with spokes", () => {
     );
 
     expect(statuses).toEqual(statuses.map(() => 400));
-    expect(statuses).toHaveLength(10 + SHELL_SKILLS.length);
+    expect(statuses).toHaveLength(10 + REFUSED_SKILLS.length);
     expect(m.posts).toHaveLength(before);
   });
 

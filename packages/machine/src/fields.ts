@@ -14,7 +14,7 @@ const PORT = /^\d{1,5}$/u;
 const JOIN = /^[A-Za-z0-9_-]{16,128}$/u;
 
 const SKILL_REF =
-  /^(?<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})\/(?<name>[A-Za-z0-9._-]{1,100})(?:@(?<skill>[a-z0-9][a-z0-9-]{0,63}))?$/u;
+  /^(?<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})\/(?<name>[A-Za-z0-9._][A-Za-z0-9._-]{0,99})(?:@(?<skill>[a-z0-9][a-z0-9-]{0,63}))?$/u;
 
 const MAX_PORT = 65_535;
 export const MAX_HOPS = 4;
