@@ -67,11 +67,11 @@ import { emptyMonth, MONTH_PATH, monthReply, nextMonth } from "./month.ts";
 import type { Month } from "./month.ts";
 import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
-import { nextOutages, outagesOf } from "./outages.ts";
-import type { Ended, Outage } from "./outages.ts";
+import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
+import type { Ended, Outage, Watched } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Programs } from "./programs.ts";
-import { monthIn, outagesIn, restore, serialize } from "./saved.ts";
+import { monthIn, outagesIn, restore, serialize, watchedIn } from "./saved.ts";
 import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, tunnelOf } from "./tunnel.ts";
@@ -98,6 +98,8 @@ export type Sample = Snapshot & {
   readonly looping: Readonly<Record<string, readonly string[]>>;
   /** The outages of the last 30 days: the open ones, then the ended ones, each newest first. */
   readonly outages: readonly Outage[];
+  /** Since when the hub has watched each machine it lists for outages, by the machine's name. */
+  readonly watched: Watched;
 };
 
 /**
@@ -464,6 +466,10 @@ export const hub = Command.make(
         Option.flatMap(savedText, outagesIn)
       );
 
+      let watchedSince: Watched | undefined = Option.getOrUndefined(
+        Option.flatMap(savedText, watchedIn)
+      );
+
       let history: History | undefined =
         Option.getOrUndefined(resumed)?.history;
 
@@ -530,9 +536,23 @@ export const hub = Command.make(
               watched.watch,
               snapshot.generatedAt
             ),
+            watched: nextWatched(
+              watchedSince,
+              snapshot.machines,
+              snapshot.generatedAt
+            ),
           };
 
-          ({ history, watch, programs, usage, units, month, outages } = saved);
+          ({
+            history,
+            watch,
+            programs,
+            usage,
+            units,
+            month,
+            outages,
+            watched: watchedSince,
+          } = saved);
           yield* store
             .put(
               "hub",
@@ -551,6 +571,7 @@ export const hub = Command.make(
             key: secrets.key,
             looping: loopingOf(saved.units),
             outages: outagesOf(saved.outages, saved.watch, snapshot.machines),
+            watched: watchedOf(saved.watched, snapshot.machines),
           } satisfies Sample;
         });
 

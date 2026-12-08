@@ -110,6 +110,7 @@ const Snapshot = Schema.Struct({
   history: Schema.Struct({
     states: Schema.Record(Schema.String, Schema.String),
   }),
+  watched: Schema.Record(Schema.String, Schema.String),
 });
 
 const Month = Schema.Struct({
@@ -323,6 +324,14 @@ const drive = async () => {
 
   const states = await untilSampled(cookie, 40);
   check(states === "1", "the alarm samples edge-7 at the next minute", states);
+
+  const { watched } = await machinesWith(cookie);
+
+  check(
+    Date.parse(watched["edge-7"] ?? "") <= Date.now(),
+    "GET /api/machines says since when the hub has watched edge-7",
+    JSON.stringify(watched)
+  );
 
   const month = readJson(
     Month,

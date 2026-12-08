@@ -44,6 +44,58 @@ export const nextOutages = (
   return kept;
 };
 
+/** Since when the hub has watched each machine for outages, by the machine's name. */
+export type Watched = Readonly<Record<string, string>>;
+
+const namesOf = (record: Watched | undefined) =>
+  new Set(Object.keys(record ?? {}).map((name) => name.toLowerCase()));
+
+/**
+ * Since when each machine has been watched, once the sample taken at `at` has listed `machines`.
+ * Every machine keeps the time it had, and one listed for the first time is watched from `at`.
+ * Names are told apart without their case, so a machine that changes the case of its name keeps
+ * its time.
+ */
+export const nextWatched = (
+  previous: Watched | undefined,
+  machines: readonly { readonly name: string }[],
+  at: string
+) => {
+  const known = namesOf(previous);
+
+  const added = machines.flatMap(({ name }) =>
+    known.has(name.toLowerCase()) ? [] : [[name, at] as const]
+  );
+
+  return { ...previous, ...Object.fromEntries(added) } satisfies Watched;
+};
+
+/**
+ * Since when the hub has watched each machine a snapshot lists, by the name the snapshot gives it.
+ * A machine with no time has none here.
+ */
+export const watchedOf = (
+  watched: Watched | undefined,
+  machines: readonly { readonly name: string }[]
+) => {
+  const byName = new Map(
+    Object.entries(watched ?? {}).map(([name, since]) => [
+      name.toLowerCase(),
+      since,
+    ])
+  );
+
+  const listed: Watched = Object.fromEntries(
+    machines.flatMap(({ name }) => {
+      const since = byName.get(name.toLowerCase());
+
+      return since === undefined ? [] : [[name, since] as const];
+    })
+  );
+
+  return listed;
+};
+
 /**
  * Every outage a snapshot shows: the open ones from the watch, then the ended ones, each newest
  * first. Only the outages of `machines`, the ones the snapshot lists, are shown, since the watch

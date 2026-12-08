@@ -11,7 +11,7 @@ import type { EdgeHub, Routed } from "../src/hub/api.ts";
 import { stillJoined } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
-import { nextOutages } from "../src/hub/outages.ts";
+import { nextOutages, nextWatched } from "../src/hub/outages.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
 import { forget, nextSampleAt, served, tick } from "../src/hub/sample.ts";
@@ -486,6 +486,7 @@ describe("the machines the page reads", () => {
       latest: { t3: null },
       looping: {},
       outages: [],
+      watched: {},
       key: null,
       cloudflare: null,
       enroll: true,
@@ -951,6 +952,53 @@ describe("a machine's outages", () => {
     const past = minuteAt(4) + 30 * DAY + MINUTE;
     tick(kv, [reported("edge-7", past)], past);
     expect(served(kv, [], past).outages).toEqual([]);
+  });
+});
+
+describe("since when the hub has watched a machine", () => {
+  test("is the first sample that lists it, and stays that sample", () => {
+    const kv = memoryKv();
+    tick(kv, [reported("edge-7", minuteAt(0))], minuteAt(0));
+
+    const both = [
+      reported("edge-7", minuteAt(3)),
+      reported("edge-8", minuteAt(3)),
+    ];
+
+    tick(kv, both, minuteAt(3));
+    tick(kv, both, minuteAt(4));
+
+    expect(served(kv, both, minuteAt(4)).watched).toEqual({
+      "edge-7": at(0),
+      "edge-8": at(3),
+    });
+  });
+
+  test("goes on for a machine that stops reporting, and is gone once it is forgotten", () => {
+    const kv = memoryKv();
+    tick(kv, [reported("edge-7"), reported("edge-8")], minuteAt(0));
+    goesDown(kv, 1);
+
+    expect(served(kv, [], minuteAt(2)).watched).toEqual({
+      "edge-7": at(0),
+      "edge-8": at(0),
+    });
+
+    forget(kv, "EDGE-7");
+
+    expect(served(kv, [], minuteAt(2)).watched).toEqual({ "edge-8": at(0) });
+  });
+
+  test("is kept when a machine's name changes case", () => {
+    const watched = nextWatched(undefined, [{ name: "edge-7" }], at(0));
+
+    expect(nextWatched(watched, [{ name: "EDGE-7" }], at(5))).toEqual({
+      "edge-7": at(0),
+    });
+  });
+
+  test("is empty before the first sample", () => {
+    expect(served(memoryKv(), [reported("edge-7")], NOW).watched).toEqual({});
   });
 });
 
