@@ -351,6 +351,25 @@ describe("the skills in the Setup section", () => {
     );
   });
 
+  test("each chip says what its skills are for, and one that adds a single skill does not list it under its own name", () => {
+    const html = render(machine());
+    const skills = html.slice(html.indexOf(">Skills<"));
+
+    for (const { why } of SKILLS) {
+      expect(skills).toContain(why);
+    }
+
+    expect(skills).toContain("emil-design-eng, review-animations");
+    expect(skills).not.toContain(">grilling<");
+    expect(skills).not.toContain(">craft-design-engineering<");
+  });
+
+  test("no chip draws a letter in a box, since a skill source has no mark of its own", () => {
+    const html = render(machine());
+
+    expect(html.slice(html.indexOf(">Skills<"))).not.toContain("data-monogram");
+  });
+
   test("ticking one lets Apply send it, with the agents, apps and tools as they were", () => {
     const m = machine();
     const state = after([ADD_EMIL]);
