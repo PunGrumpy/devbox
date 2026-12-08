@@ -577,6 +577,30 @@ const month = () => ({
   ),
 });
 
+const OLDER_OUTAGE = { at: 4 * 24 * 60 + 130, minutes: 25 };
+
+const outagesAt = (now: number) => {
+  const minuteAt = (index: number) => iso(now - (HISTORY - index) * MINUTE);
+
+  return [
+    ...["lab-3", "box-6"].map((machine) => ({
+      machine,
+      since: minuteAt(LEFT_AT.get(machine) ?? 0),
+      until: null,
+    })),
+    {
+      machine: "build-2",
+      since: minuteAt(BUILD_DOWN[0]),
+      until: minuteAt(BUILD_DOWN[1]),
+    },
+    {
+      machine: "edge-7",
+      since: iso(now - OLDER_OUTAGE.at * MINUTE),
+      until: iso(now - (OLDER_OUTAGE.at - OLDER_OUTAGE.minutes) * MINUTE),
+    },
+  ];
+};
+
 const lineOf = (name: string) => {
   const up = machines.get(name)?.state === "online" ? "1" : "2";
 
@@ -641,6 +665,7 @@ const snapshot = () => {
     latest: { t3: "0.0.30" },
     looping: { "build-2": ["t3code.service"] },
     machines: list,
+    outages: outagesAt(now),
     tailscale: true,
   };
 };

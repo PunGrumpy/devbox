@@ -338,6 +338,21 @@ export const exactTime = (iso: string) => {
     : `${EXACT_DAY.format(at)}, ${EXACT_MINUTE.format(at)}`;
 };
 
+/**
+ * When something that began at `since` ended, to the minute: the minute alone, such as `11:05 AM`,
+ * on the day it began, and as `exactTime` says it on a later day.
+ */
+export const exactEnd = (since: string, until: string) => {
+  const from = new Date(since);
+  const to = new Date(until);
+
+  return !Number.isNaN(from.getTime()) &&
+    !Number.isNaN(to.getTime()) &&
+    EXACT_DAY.format(from) === EXACT_DAY.format(to)
+    ? EXACT_MINUTE.format(to)
+    : exactTime(until);
+};
+
 /** The key that names one run's log on one machine. */
 export const runKey = (machine: string, { id }: Run) => `${machine}\n${id}`;
 

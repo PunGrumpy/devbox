@@ -251,6 +251,13 @@ const Saved = Schema.Struct({
 
 const SavedPrograms = Schema.Struct({ programs: Schema.Unknown });
 
+const SavedOutages = Schema.Struct({ outages: Schema.Unknown });
+
+const ServedOutages = Schema.Struct({
+  generatedAt: Schema.String,
+  outages: Schema.Unknown,
+});
+
 const running = async (
   m: ReturnType<typeof makeMachine>,
   env: Record<string, string> = {}
@@ -272,9 +279,9 @@ const running = async (
     headers: asOwner(m.home),
   });
 
-  const json = readJson(Served, await answered.text());
+  const text = await answered.text();
 
-  return { hub, json };
+  return { hub, text, json: readJson(Served, text) };
 };
 
 describe("devbox hub over a restart", () => {
@@ -442,6 +449,56 @@ describe("devbox hub over a restart", () => {
     expect(
       readJson(SavedPrograms, readFileSync(stateFile(m.home), "utf-8")).programs
     ).toEqual({ "edge-7": { "session:1/block:2": "blocked" } });
+  });
+
+  test("it serves the outages it saved, and ends the one open when the machine is back", async () => {
+    const m = onlineComputer();
+    const hour = 60 * 60 * 1000;
+    const ago = (hours: number) => new Date(Date.now() - hours * hour);
+    const downSince = ago(1).toISOString();
+
+    const earlier = {
+      machine: "edge-7",
+      since: ago(72).toISOString(),
+      until: ago(71).toISOString(),
+    };
+
+    mkdirSync(path.dirname(stateFile(m.home)), { recursive: true });
+    writeFileSync(
+      stateFile(m.home),
+      serialize(
+        {
+          history: {
+            sampleSeconds: 60,
+            startedAt: T0,
+            states: {},
+            latency: {},
+            vitals: {},
+          },
+          watch: {
+            announced: { "edge-7": "offline" },
+            pending: { "edge-7": { state: "online", samples: 1 } },
+            down: { "edge-7": { since: downSince, told: downSince } },
+          },
+          outages: [earlier],
+        },
+        new Date().toISOString()
+      )
+    );
+
+    const { hub, text } = await running(m);
+    await hub.stop();
+    const json = readJson(ServedOutages, text);
+
+    const ended = [
+      { machine: "edge-7", since: downSince, until: json.generatedAt },
+      earlier,
+    ];
+
+    expect(json.outages).toEqual(ended);
+    expect(
+      readJson(SavedOutages, readFileSync(stateFile(m.home), "utf-8")).outages
+    ).toEqual(ended.toReversed());
   });
 
   test("a value that is not a URL sends nothing and says so", async () => {

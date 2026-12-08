@@ -67,9 +67,11 @@ import { emptyMonth, MONTH_PATH, monthReply, nextMonth } from "./month.ts";
 import type { Month } from "./month.ts";
 import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
+import { nextOutages, outagesOf } from "./outages.ts";
+import type { Ended, Outage } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Programs } from "./programs.ts";
-import { monthIn, restore, serialize } from "./saved.ts";
+import { monthIn, outagesIn, restore, serialize } from "./saved.ts";
 import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, tunnelOf } from "./tunnel.ts";
@@ -94,6 +96,8 @@ export type Sample = Snapshot & {
   readonly key: string;
   /** The units said to be restarting over and over, by machine, for the machines that have one. */
   readonly looping: Readonly<Record<string, readonly string[]>>;
+  /** The outages of the last 30 days: the open ones, then the ended ones, each newest first. */
+  readonly outages: readonly Outage[];
 };
 
 /**
@@ -456,6 +460,10 @@ export const hub = Command.make(
         Option.flatMap(savedText, monthIn)
       );
 
+      let outages: readonly Ended[] | undefined = Option.getOrUndefined(
+        Option.flatMap(savedText, outagesIn)
+      );
+
       let history: History | undefined =
         Option.getOrUndefined(resumed)?.history;
 
@@ -516,9 +524,15 @@ export const hub = Command.make(
             usage: strained.usage,
             units: restarted.units,
             month: nextMonth(month, sampled, Date.parse(snapshot.generatedAt)),
+            outages: nextOutages(
+              outages,
+              watch,
+              watched.watch,
+              snapshot.generatedAt
+            ),
           };
 
-          ({ history, watch, programs, usage, units, month } = saved);
+          ({ history, watch, programs, usage, units, month, outages } = saved);
           yield* store
             .put(
               "hub",
@@ -536,6 +550,7 @@ export const hub = Command.make(
             latest: { t3: newest },
             key: secrets.key,
             looping: loopingOf(saved.units),
+            outages: outagesOf(saved.outages, saved.watch),
           } satisfies Sample;
         });
 

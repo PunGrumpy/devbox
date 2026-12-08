@@ -207,6 +207,12 @@ const usageHistorySchema = z.object({
   network: seriesSchema.default([]),
 });
 
+const outageSchema = z.object({
+  machine: z.string(),
+  since: z.string(),
+  until: z.string().nullable(),
+});
+
 export const snapshotSchema = z.object({
   cloudflare: cloudflareSchema.nullable().default(null),
   enroll: z.boolean().default(false),
@@ -222,6 +228,11 @@ export const snapshotSchema = z.object({
   latest: z.object({ t3: z.string().nullable() }).catch({ t3: null }),
   looping: z.record(z.string(), z.array(z.string())).catch({}),
   machines: z.array(machineSchema),
+  /**
+   * The outages of the last 30 days, open ones first, newest first. Undefined from a hub too old to
+   * keep them, which is not the same as none.
+   */
+  outages: z.array(outageSchema).optional().catch(undefined),
   tailscale: z.boolean(),
 });
 
@@ -244,6 +255,9 @@ export type MachineState = Machine["state"];
 export type MachineKind = Machine["kind"];
 
 export type Link = z.infer<typeof linkSchema>;
+
+/** A time a machine was offline, from when the hub said it was until it said it was back, or null while it still is. */
+export type Outage = z.infer<typeof outageSchema>;
 
 export type Snapshot = z.infer<typeof snapshotSchema>;
 

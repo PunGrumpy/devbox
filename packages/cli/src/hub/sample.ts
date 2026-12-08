@@ -11,9 +11,17 @@ import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubSnapshot } from "./hub.ts";
 import { emptyMonth, nextMonth } from "./month.ts";
+import { nextOutages, outagesOf } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Signer } from "./relay.ts";
-import { forgetIn, monthIn, restore, rosterIn, serialize } from "./saved.ts";
+import {
+  forgetIn,
+  monthIn,
+  outagesIn,
+  restore,
+  rosterIn,
+  serialize,
+} from "./saved.ts";
 import { tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
 import { loopingOf, nextUnits } from "./units.ts";
@@ -81,6 +89,11 @@ const resumedAt = (kv: Kv, at: number) =>
 const savedMonth = (kv: Kv) =>
   Option.flatMap(Option.fromNullishOr(kv.get(SAVED)), monthIn);
 
+const savedOutages = (kv: Kv) =>
+  Option.getOrUndefined(
+    Option.flatMap(Option.fromNullishOr(kv.get(SAVED)), outagesIn)
+  );
+
 const savedRoster = (kv: Kv) =>
   Option.getOrUndefined(
     Option.flatMap(Option.fromNullishOr(kv.get(SAVED)), rosterIn)
@@ -90,7 +103,7 @@ const savedRoster = (kv: Kv) =>
  * Takes the sample for the minute `now` falls in, and the notices it brings. A minute already
  * sampled is skipped, since an alarm can run twice. Each minute between the last sample and this
  * one becomes unknown. Every machine that has reported is remembered, so one that stops reporting
- * samples as offline.
+ * samples as offline. An outage ends when its machine is said to be back.
  */
 export const tick = (
   kv: Kv,
@@ -129,6 +142,12 @@ export const tick = (
         usage: strained.usage,
         units: restarted.units,
         month: nextMonth(Option.getOrUndefined(savedMonth(kv)), history, now),
+        outages: nextOutages(
+          savedOutages(kv),
+          resumed?.watch,
+          watched.watch,
+          snapshot.generatedAt
+        ),
       },
       new Date(minute * SAMPLE_MS).toISOString()
     )
@@ -145,8 +164,8 @@ export const tick = (
 
 /**
  * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its
- * samples and its month, so its bars, charts and notices go with it, and what the hub remembers of
- * it, so it leaves the page. Forgetting a machine the hub never knew changes nothing.
+ * samples, its month and its outages, so its bars, charts, notices and outages go with it, and what
+ * the hub remembers of it, so it leaves the page. Forgetting a machine the hub never knew changes nothing.
  */
 export const forget = (kv: Kv, name: string) => {
   revoke(kv, name);
@@ -176,8 +195,8 @@ const noHistory = (startedAt: string) =>
 
 /**
  * The machines whose sockets are open, as their reports say, and every other machine the hub
- * remembers, as offline, the history of the samples, and the units the last sample found
- * restarting over and over. With the hub's key, it says which machines trust it.
+ * remembers, as offline, the history of the samples, the units the last sample found restarting
+ * over and over, and the outages of the last 30 days. With the hub's key, it says which machines trust it.
  */
 export const served = (
   kv: Kv,
@@ -208,6 +227,7 @@ export const served = (
       onSome: (sampled) => sampled.history,
     }),
     looping: loopingOf(Option.getOrUndefined(resumed)?.units),
+    outages: outagesOf(savedOutages(kv), Option.getOrUndefined(resumed)?.watch),
     latest: { t3: null },
     key: signer?.key ?? null,
     cloudflare: saved.cloudflare,

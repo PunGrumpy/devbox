@@ -3,6 +3,7 @@ import { Option, Schema } from "effect";
 
 import type { History } from "./history.ts";
 import type { Month } from "./month.ts";
+import type { Ended } from "./outages.ts";
 import type { Programs } from "./programs.ts";
 import { awayOf } from "./units.ts";
 import type { Units } from "./units.ts";
@@ -92,6 +93,15 @@ const Saved = Schema.fromJsonString(
       })
     ),
     roster: Schema.optional(Roster),
+    outages: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          machine: Schema.String,
+          since: Schema.String,
+          until: Schema.String,
+        })
+      )
+    ),
   })
 );
 
@@ -103,6 +113,8 @@ export interface Resumed {
   readonly units?: Units;
   readonly month?: Month;
   readonly roster?: Roster;
+  /** The outages that have ended, oldest first. */
+  readonly outages?: readonly Ended[];
 }
 
 export const serialize = (resumed: Resumed, savedAt: string) =>
@@ -122,8 +134,8 @@ const without = <V>(
 
 /**
  * The saved text with nothing left of the machine `name`: its samples, its latency and usage, its
- * month, what was announced about it, its programs, what was said of its usage and its units, and
- * what the roster remembers of it. None when the text does not parse.
+ * month, what was announced about it, its programs, what was said of its usage and its units, what
+ * the roster remembers of it, and its outages. None when the text does not parse.
  */
 export const forgetIn = (text: string, name: string) =>
   Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) =>
@@ -151,6 +163,9 @@ export const forgetIn = (text: string, name: string) =>
               vitals: without(saved.month.vitals, name) ?? {},
             },
       roster: without(saved.roster, name),
+      outages: saved.outages?.filter(
+        ({ machine }) => machine.toLowerCase() !== name.toLowerCase()
+      ),
     })
   );
 
@@ -171,6 +186,15 @@ export const monthIn = (text: string) =>
 export const rosterIn = (text: string) =>
   Option.flatMap(Schema.decodeUnknownOption(Saved)(text), ({ roster }) =>
     Option.fromUndefinedOr(roster)
+  );
+
+/**
+ * The ended outages the saved text holds, however long ago it was saved: the next sample lets go of
+ * those past 30 days. None when the text does not parse or was saved before the hub kept them.
+ */
+export const outagesIn = (text: string) =>
+  Option.flatMap(Schema.decodeUnknownOption(Saved)(text), ({ outages }) =>
+    Option.fromUndefinedOr(outages)
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;

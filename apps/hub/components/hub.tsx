@@ -378,6 +378,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           latest={snapshot.latest.t3}
           machine={viewing}
           now={now}
+          outages={snapshot.outages}
           tab={route.tab}
           uptime={uptime(snapshot.history.states[viewing.name] ?? "")}
           usage={machineUsage(snapshot, viewing.name)}
@@ -394,6 +395,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         items={items}
         machines={machines}
         online={fleet.online}
+        outages={snapshot.outages}
         p50={fleet.p50}
         rows={fleet.rows}
         tailscale={snapshot.tailscale}
