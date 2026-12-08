@@ -550,7 +550,7 @@ export const hub = Command.make(
             latest: { t3: newest },
             key: secrets.key,
             looping: loopingOf(saved.units),
-            outages: outagesOf(saved.outages, saved.watch),
+            outages: outagesOf(saved.outages, saved.watch, snapshot.machines),
           } satisfies Sample;
         });
 

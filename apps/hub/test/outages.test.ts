@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { snapshotSchema } from "@/lib/machines";
 import type { Outage } from "@/lib/machines";
-import { outageLines } from "@/lib/outages";
+import { outageLines, outagePanel } from "@/lib/outages";
 
 const local = (...parts: [number, number, number, number, number]) =>
   new Date(...parts).toISOString();
@@ -70,6 +70,44 @@ describe("what the Outages panel says of each outage", () => {
       outageLines([open, overnight], NOW).map(({ sentence }) => sentence)
     );
     expect(outageLines([open, ended, overnight], NOW)).toHaveLength(3);
+  });
+});
+
+const many = (count: number) =>
+  Array.from({ length: count }, (_, at) => ({
+    ...ended,
+    machine: "edge-7",
+    since: local(2026, 11, 6, 0, at),
+  }));
+
+describe("how many outages the panel shows", () => {
+  test("the newest 8 across the fleet, and it says how many more each machine's page holds", () => {
+    const panel = outagePanel(many(10), NOW);
+
+    expect(panel.lines).toEqual(outageLines(many(10), NOW).slice(0, 8));
+    expect(panel.more).toBe("2 more outages, each on its machine's page.");
+    expect(outagePanel(many(9), NOW).more).toBe(
+      "1 more outage, on its machine's page."
+    );
+  });
+
+  test("the newest 20 on a machine's page, and it says how many earlier ones it leaves out", () => {
+    const panel = outagePanel(many(23), NOW, "edge-7");
+
+    expect(panel.lines).toEqual(outageLines(many(23), NOW).slice(0, 20));
+    expect(panel.more).toBe("3 earlier outages are not shown.");
+    expect(outagePanel(many(21), NOW, "edge-7").more).toBe(
+      "1 earlier outage is not shown."
+    );
+  });
+
+  test("all of them when they fit, with nothing more to say", () => {
+    expect(outagePanel(many(8), NOW)).toEqual({
+      lines: outageLines(many(8), NOW),
+      more: null,
+    });
+    expect(outagePanel(many(20), NOW, "edge-7").more).toBeNull();
+    expect(outagePanel([], NOW)).toEqual({ lines: [], more: null });
   });
 });
 

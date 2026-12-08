@@ -2,11 +2,9 @@ import { Dot, Panel } from "@/components/frame";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import type { Outage } from "@/lib/machines";
-import { moreOutages, outageLines } from "@/lib/outages";
+import { outagePanel } from "@/lib/outages";
 import type { OutageLine } from "@/lib/outages";
 import { hrefOf } from "@/lib/route";
-
-const FLEET_SHOWN = 8;
 
 const PLACE = {
   fleet: {
@@ -82,7 +80,7 @@ interface OutagesProps {
 /**
  * The times machines were offline over the last 30 days, newest first, the ones still going at
  * the top. Across the fleet each row names its machine as a link to its page, and the newest 8
- * show. A hub that keeps no outages draws nothing.
+ * show. A machine's page shows its newest 20. A hub that keeps no outages draws nothing.
  */
 export const Outages = ({ machine, now, outages }: OutagesProps) => {
   if (outages === undefined) {
@@ -90,9 +88,7 @@ export const Outages = ({ machine, now, outages }: OutagesProps) => {
   }
 
   const named = machine === undefined;
-  const lines = outageLines(outages, now, machine);
-  const shown = named ? lines.slice(0, FLEET_SHOWN) : lines;
-  const rest = lines.length - shown.length;
+  const { lines, more } = outagePanel(outages, now, machine);
 
   return (
     <Panel
@@ -105,16 +101,14 @@ export const Outages = ({ machine, now, outages }: OutagesProps) => {
         </p>
       ) : (
         <ol>
-          {shown.map((line) => (
+          {lines.map((line) => (
             <Row key={line.key} line={line} named={named} />
           ))}
         </ol>
       )}
-      {rest > 0 ? (
-        <p className="text-nav text-muted py-1.5 leading-normal">
-          {moreOutages(rest)}
-        </p>
-      ) : null}
+      {more === null ? null : (
+        <p className="text-nav text-muted py-1.5 leading-normal">{more}</p>
+      )}
     </Panel>
   );
 };

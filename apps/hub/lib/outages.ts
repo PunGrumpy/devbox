@@ -45,6 +45,31 @@ export const outageLines = (
       : []
   );
 
-/** How the Outages panel says how many it leaves out. */
-export const moreOutages = (count: number) =>
-  `${count} more ${count === 1 ? "outage" : "outages"}, each on its machine's page.`;
+const SHOWN = { fleet: 8, machine: 20 };
+
+const left = (count: number, machine: string | undefined) => {
+  const one = count === 1;
+
+  if (machine === undefined) {
+    return `${count} more ${one ? "outage, on" : "outages, each on"} its machine's page.`;
+  }
+
+  return `${count} earlier ${one ? "outage is" : "outages are"} not shown.`;
+};
+
+/**
+ * What the Outages panel shows: the newest 8 across the fleet or the newest 20 of the machine
+ * `machine`, and a sentence that says how many it leaves out, or null when it shows them all.
+ */
+export const outagePanel = (
+  outages: readonly Outage[],
+  now: number,
+  machine?: string
+) => {
+  const all = outageLines(outages, now, machine);
+  const shown = machine === undefined ? SHOWN.fleet : SHOWN.machine;
+  const lines = all.slice(0, shown);
+  const rest = all.length - lines.length;
+
+  return { lines, more: rest === 0 ? null : left(rest, machine) };
+};

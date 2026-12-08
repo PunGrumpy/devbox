@@ -227,7 +227,11 @@ export const served = (
       onSome: (sampled) => sampled.history,
     }),
     looping: loopingOf(Option.getOrUndefined(resumed)?.units),
-    outages: outagesOf(savedOutages(kv), Option.getOrUndefined(resumed)?.watch),
+    outages: outagesOf(
+      savedOutages(kv),
+      Option.getOrUndefined(resumed)?.watch,
+      snapshot.machines
+    ),
     latest: { t3: null },
     key: signer?.key ?? null,
     cloudflare: saved.cloudflare,

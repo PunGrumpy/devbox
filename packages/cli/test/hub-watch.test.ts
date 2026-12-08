@@ -501,6 +501,47 @@ describe("devbox hub over a restart", () => {
     ).toEqual(ended.toReversed());
   });
 
+  test("it serves no outage of a machine it no longer lists", async () => {
+    const m = onlineComputer();
+    const hour = 60 * 60 * 1000;
+    const ago = (hours: number) => new Date(Date.now() - hours * hour);
+    const downSince = ago(1).toISOString();
+
+    mkdirSync(path.dirname(stateFile(m.home)), { recursive: true });
+    writeFileSync(
+      stateFile(m.home),
+      serialize(
+        {
+          history: {
+            sampleSeconds: 60,
+            startedAt: T0,
+            states: {},
+            latency: {},
+            vitals: {},
+          },
+          watch: {
+            announced: { "edge-7": "online", "gone-9": "offline" },
+            pending: {},
+            down: { "gone-9": { since: downSince, told: downSince } },
+          },
+          outages: [
+            {
+              machine: "gone-9",
+              since: ago(72).toISOString(),
+              until: ago(71).toISOString(),
+            },
+          ],
+        },
+        new Date().toISOString()
+      )
+    );
+
+    const { hub, text } = await running(m);
+    await hub.stop();
+
+    expect(readJson(ServedOutages, text).outages).toEqual([]);
+  });
+
   test("a value that is not a URL sends nothing and says so", async () => {
     const m = onlineComputer();
     const { hub } = await running(m, { DEVBOX_HUB_NOTIFY: "not a url" });
