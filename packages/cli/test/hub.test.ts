@@ -12,7 +12,13 @@ import type {
 import { Effect, Option, Schema } from "effect";
 
 import { HISTORY_LIMIT, nextHistory } from "../src/hub/history.ts";
-import { forgetIn, restore, rosterIn, serialize } from "../src/hub/saved.ts";
+import {
+  forgetIn,
+  outagesIn,
+  restore,
+  rosterIn,
+  serialize,
+} from "../src/hub/saved.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -654,6 +660,48 @@ describe("history", () => {
     expect(Option.flatMap(forgetIn(text, "EDGE-7"), rosterIn)).toEqual(
       Option.some({ "edge-8": edge })
     );
+  });
+
+  test("keeps the ended outages however long ago it was saved, and forgets a machine's without regard to case", () => {
+    const edge7 = {
+      machine: "edge-7",
+      since: "2026-11-26T20:00:00.000Z",
+      until: "2026-11-26T21:00:00.000Z",
+    };
+
+    const edge8 = {
+      machine: "edge-8",
+      since: "2026-11-26T22:00:00.000Z",
+      until: "2026-11-26T22:30:00.000Z",
+    };
+
+    const outages = [edge7, edge8];
+
+    const text = serialize(
+      {
+        history: {
+          sampleSeconds: 60,
+          startedAt: T0,
+          states: {},
+          latency: {},
+          vitals: {},
+        },
+        watch: { announced: {}, pending: {}, down: {} },
+        outages,
+      },
+      T0
+    );
+
+    const twoDaysOn = Date.parse(T0) + 2 * 24 * 60 * 60 * 1000;
+    expect(restore(text, twoDaysOn, HISTORY_LIMIT)).toEqual(Option.none());
+    expect(outagesIn(text)).toEqual(Option.some(outages));
+    expect(Option.flatMap(forgetIn(text, "EDGE-7"), outagesIn)).toEqual(
+      Option.some([edge8])
+    );
+  });
+
+  test("reads no outages from a text saved before the hub kept them", () => {
+    expect(outagesIn(saved())).toEqual(Option.none());
   });
 
   test("a forgotten machine leaves no usage behind", () => {

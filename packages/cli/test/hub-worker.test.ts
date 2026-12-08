@@ -11,6 +11,7 @@ import type { EdgeHub, Routed } from "../src/hub/api.ts";
 import { stillJoined } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
+import { nextOutages } from "../src/hub/outages.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
 import { forget, nextSampleAt, served, tick } from "../src/hub/sample.ts";
@@ -484,6 +485,7 @@ describe("the machines the page reads", () => {
       },
       latest: { t3: null },
       looping: {},
+      outages: [],
       key: null,
       cloudflare: null,
       enroll: true,
@@ -811,6 +813,144 @@ describe("a machine that stops reporting", () => {
     expect(
       served(kv, [], NOW + 5 * MINUTE).machines.map(({ name }) => name)
     ).toEqual(["edge-8"]);
+  });
+});
+
+const DAY = 24 * 60 * MINUTE;
+
+const at = (minute: number) => new Date(minuteAt(minute)).toISOString();
+
+const goesDown = (kv: Kv, from: number) => {
+  tick(kv, [], minuteAt(from));
+  tick(kv, [], minuteAt(from + 1));
+};
+
+const comesBack = (kv: Kv, from: number) => {
+  tick(kv, [reported("edge-7", minuteAt(from))], minuteAt(from));
+  tick(kv, [reported("edge-7", minuteAt(from + 1))], minuteAt(from + 1));
+};
+
+describe("a machine's outages", () => {
+  test("one is open from the sample that says the machine went offline, and ends when it is said to be back", () => {
+    const kv = memoryKv();
+    tick(kv, [reported("edge-7", minuteAt(0))], minuteAt(0));
+    goesDown(kv, 1);
+
+    expect(served(kv, [], minuteAt(2)).outages).toEqual([
+      { machine: "edge-7", since: "2026-11-30T12:02:30.000Z", until: null },
+    ]);
+
+    comesBack(kv, 3);
+
+    expect(served(kv, [], minuteAt(4)).outages).toEqual([
+      {
+        machine: "edge-7",
+        since: "2026-11-30T12:02:30.000Z",
+        until: "2026-11-30T12:04:30.000Z",
+      },
+    ]);
+  });
+
+  test("come newest first, the open one before the ended ones", () => {
+    const kv = memoryKv();
+    tick(kv, [reported("edge-7", minuteAt(0))], minuteAt(0));
+    goesDown(kv, 1);
+    comesBack(kv, 3);
+    goesDown(kv, 5);
+
+    expect(served(kv, [], minuteAt(6)).outages).toEqual([
+      { machine: "edge-7", since: "2026-11-30T12:06:30.000Z", until: null },
+      {
+        machine: "edge-7",
+        since: "2026-11-30T12:02:30.000Z",
+        until: "2026-11-30T12:04:30.000Z",
+      },
+    ]);
+
+    comesBack(kv, 7);
+
+    expect(served(kv, [], minuteAt(8)).outages).toEqual([
+      {
+        machine: "edge-7",
+        since: "2026-11-30T12:06:30.000Z",
+        until: "2026-11-30T12:08:30.000Z",
+      },
+      {
+        machine: "edge-7",
+        since: "2026-11-30T12:02:30.000Z",
+        until: "2026-11-30T12:04:30.000Z",
+      },
+    ]);
+  });
+
+  test("of a forgotten machine are gone, open and ended, whatever the case of its name", () => {
+    const kv = memoryKv();
+    tick(kv, [reported("edge-7"), reported("edge-8")], minuteAt(0));
+    goesDown(kv, 1);
+    comesBack(kv, 3);
+    goesDown(kv, 5);
+    forget(kv, "EDGE-7");
+
+    expect(served(kv, [], minuteAt(6)).outages).toEqual([
+      { machine: "edge-8", since: "2026-11-30T12:02:30.000Z", until: null },
+    ]);
+  });
+
+  test("of a machine that now reports under another name are not served under the old one", () => {
+    const kv = memoryKv();
+    tick(kv, [reported("edge-7", minuteAt(0))], minuteAt(0));
+    goesDown(kv, 1);
+
+    const renamed = reported("edge-9", minuteAt(3), {
+      ...reportOf("edge-9"),
+      tailnet: reportOf("edge-7").tailnet,
+    });
+
+    tick(kv, [renamed], minuteAt(3));
+    const after = served(kv, [renamed], minuteAt(3));
+
+    expect(after.machines.map(({ name }) => name)).toEqual(["edge-9"]);
+    expect(after.outages).toEqual([]);
+  });
+
+  test("that have ended are kept to the newest 500", () => {
+    const up = { announced: {}, pending: {}, down: {} };
+
+    const downSince = (minute: number) => ({
+      ...up,
+      down: { "edge-7": { since: at(minute), told: at(minute) } },
+    });
+
+    let ended: ReturnType<typeof nextOutages> = [];
+
+    for (let round = 0; round < 502; round += 1) {
+      ended = nextOutages(ended, downSince(round * 2), up, at(round * 2 + 1));
+    }
+
+    expect(ended).toHaveLength(500);
+    expect(ended.at(0)?.since).toBe(at(4));
+    expect(ended.at(-1)?.until).toBe(at(1003));
+  });
+
+  test("are kept for 30 days after they end", () => {
+    const kv = memoryKv();
+    tick(kv, [reported("edge-7", minuteAt(0))], minuteAt(0));
+    goesDown(kv, 1);
+    comesBack(kv, 3);
+
+    const ended = {
+      machine: "edge-7",
+      since: "2026-11-30T12:02:30.000Z",
+      until: "2026-11-30T12:04:30.000Z",
+    };
+
+    const keptUntil = minuteAt(4) + 29 * DAY;
+    tick(kv, [reported("edge-7", keptUntil)], keptUntil);
+    expect(served(kv, [], keptUntil).outages).toEqual([ended]);
+
+    const past = minuteAt(4) + 30 * DAY + MINUTE;
+    tick(kv, [reported("edge-7", past)], past);
+    expect(served(kv, [], past).outages).toEqual([]);
   });
 });
 

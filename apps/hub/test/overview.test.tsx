@@ -9,7 +9,7 @@ import type { MachineActionState } from "@/lib/actions";
 import { attention, worstOf } from "@/lib/attention";
 import { latencyBands } from "@/lib/latency";
 import { countStates, latencyNote } from "@/lib/machines";
-import type { Machine, Snapshot } from "@/lib/machines";
+import type { Machine, Outage, Snapshot } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { hrefOf } from "@/lib/route";
 import { reportOf, setupReducer, setupStart } from "@/lib/setup";
@@ -80,7 +80,8 @@ const machinesHead = (html: string) => {
 
 const overview = (
   machines: readonly Machine[],
-  latency: readonly (readonly number[])[] = []
+  latency: readonly (readonly number[])[] = [],
+  outages?: readonly Outage[]
 ) => {
   const shot = snapshot(machines);
   const items = attention(shot, NOW);
@@ -109,6 +110,7 @@ const overview = (
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
+      outages={outages}
       p50={46}
       rows={tableRows(machines, shot.history)}
       sort={DEFAULT_SORT}
@@ -352,6 +354,64 @@ describe("the Overview", () => {
       "edge-9, needs you now, Could not change its agents, apps, tools and skills, missing one thing it chose",
       "edge-15, warning, Offline for 2h",
     ]);
+  });
+});
+
+const outage = (name: string, hoursAgo: number) =>
+  ({
+    machine: name,
+    since: new Date(NOW - hoursAgo * 3_600_000).toISOString(),
+    until: new Date(NOW - (hoursAgo - 1) * 3_600_000).toISOString(),
+  }) satisfies Outage;
+
+const outagesPanel = (html: string) =>
+  html.slice(
+    html.indexOf("Outages</h2>"),
+    html.indexOf("</section>", html.indexOf("Outages</h2>"))
+  );
+
+describe("Outages on the Overview", () => {
+  test("follows the fleet's charts, naming each machine as a link to its page", () => {
+    const html = overview(
+      fleet,
+      [],
+      [{ ...outage("edge-15", 2), until: null }, outage("edge-9", 30)]
+    );
+
+    expect(html.indexOf(">Outages</h2>")).toBeGreaterThan(
+      html.indexOf("Latency to the hub")
+    );
+
+    const panel = outagesPanel(html);
+    expect(textOf(panel)).toContain("last 30 days");
+    expect(linkTexts(panel)).toEqual(["edge-15", "edge-9"]);
+    expect(panel).toContain(
+      `href="${hrefOf({ kind: "machine", name: "edge-15", tab: "overview" })}"`
+    );
+    expect(textOf(panel)).toContain("2h so far");
+  });
+
+  test("shows the newest 8 and says how many more there are", () => {
+    const many = Array.from({ length: 11 }, (_, i) =>
+      outage(`edge-${i + 1}`, (i + 1) * 2)
+    );
+
+    const panel = outagesPanel(overview(fleet, [], many));
+
+    expect(linkTexts(panel)).toEqual(
+      many.slice(0, 8).map((each) => each.machine)
+    );
+    expect(textOf(panel)).toContain("3 more outages");
+  });
+
+  test("says in one line that there were none", () => {
+    expect(textOf(outagesPanel(overview(fleet, [], [])))).toContain(
+      "No outages recorded in the last 30 days."
+    );
+  });
+
+  test("is not drawn for a hub that keeps no outages", () => {
+    expect(overview(fleet)).not.toContain(">Outages</h2>");
   });
 });
 
