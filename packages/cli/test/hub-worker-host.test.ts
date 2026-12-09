@@ -1,0 +1,252 @@
+import { describe, expect, test } from "bun:test";
+
+import type { Inventory } from "@devbox/machine/inventory.ts";
+import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_HOST_FRAME_BYTES,
+} from "@devbox/machine/wire.ts";
+
+import { heard } from "../src/hub/api.ts";
+import { enroll, take } from "../src/hub/enroll.ts";
+import type { Kv } from "../src/hub/enroll.ts";
+import { forget, keepHost, served, tick } from "../src/hub/sample.ts";
+import type { Attachment } from "../src/hub/sample.ts";
+import { memoryKv } from "./support/kv.ts";
+
+const NOW = Date.parse("2026-11-30T12:00:30.000Z");
+const MINUTE = 60_000;
+
+const reported = (name: string, receivedAt = NOW) =>
+  ({
+    name,
+    latest: {
+      receivedAt,
+      report: {
+        name,
+        trusts: [],
+        kind: "computer",
+        vitals: {
+          load: 0.12,
+          memory: { used: 5_100_000_000, total: 16_000_000_000 },
+          disk: { used: 61, total: 100 },
+          cpu: null,
+          network: null,
+        },
+        t3: null,
+        platform: "linux",
+        links: [],
+        tailnet: null,
+      },
+    },
+  }) satisfies Attachment;
+
+const inventoryWith = (processes: number) =>
+  ({
+    root: true,
+    disks: [
+      {
+        mount: "/",
+        device: "/dev/vda1",
+        fs: "ext4",
+        total: 100_000_000_000,
+        used: 61_000_000_000,
+      },
+      {
+        mount: "/boot/efi",
+        device: "/dev/vda15",
+        fs: "vfat",
+        total: 104_000_000,
+        used: 6_000_000,
+      },
+    ],
+    swap: { used: 0, total: 2_000_000_000 },
+    processes: Array.from({ length: processes }, (_, i) => ({
+      pid: 1000 + i,
+      user: i % 3 === 0 ? "root" : "edge",
+      name: `worker-${i}`,
+      cpu: (i % 17) * 0.5,
+      memory: 40_000_000 + i * 1024,
+    })),
+    services: [
+      {
+        unit: "ssh.service",
+        description: "OpenBSD Secure Shell server",
+        active: "active",
+        sub: "running",
+        since: "2026-11-18T09:00:00.000Z",
+        restarts: 0,
+      },
+      {
+        unit: "backup.service",
+        description: "Nightly backup",
+        active: "failed",
+        sub: "failed",
+        since: null,
+        restarts: 3,
+      },
+    ],
+    ports: [
+      { protocol: "tcp", address: "*", port: 22, process: "sshd" },
+      { protocol: "udp", address: "*", port: 41_641, process: null },
+    ],
+    updates: {
+      pending: 12,
+      security: 3,
+      rebootRequired: false,
+      checkedAt: "2026-11-30T11:00:00.000Z",
+    },
+  }) satisfies Inventory;
+
+const BIG = inventoryWith(300);
+const SMALL = inventoryWith(2);
+
+const frameOf = (host: Inventory) => JSON.stringify({ kind: "host", host });
+
+const joinedAs = (kv: Kv, name: string) => {
+  take(kv, enroll(kv, name, NOW).code, NOW);
+};
+
+const sends = (kv: Kv, name: string, frame: string, at = NOW) => {
+  const meant = heard({ name, latest: null }, frame, at);
+
+  if (meant.kind === "host") {
+    keepHost(kv, name, meant.host, meant.receivedAt);
+  }
+
+  return meant;
+};
+
+const machineOf = (kv: Kv, attachments: readonly Attachment[], at = NOW) =>
+  served(kv, attachments, at).machines.find(({ name }) => name === "edge-7");
+
+describe("a machine's inventory", () => {
+  test("longer than a socket keeps is kept and served whole, with when the hub received it", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    const frame = frameOf(BIG);
+    expect(new TextEncoder().encode(frame).length).toBeGreaterThan(
+      MAX_ATTACHMENT_BYTES
+    );
+
+    expect(sends(kv, "edge-7", frame)).toMatchObject({ kind: "host" });
+
+    expect(machineOf(kv, [reported("edge-7")])?.host).toEqual({
+      ...BIG,
+      receivedAt: "2026-11-30T12:00:30.000Z",
+    });
+  });
+
+  test("is replaced by the next one the machine sends", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    sends(kv, "edge-7", frameOf(BIG));
+    sends(kv, "edge-7", frameOf(SMALL), NOW + MINUTE);
+
+    expect(machineOf(kv, [reported("edge-7")], NOW + MINUTE)?.host).toEqual({
+      ...SMALL,
+      receivedAt: "2026-11-30T12:01:30.000Z",
+    });
+  });
+
+  test("is absent from a machine that has sent none", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+
+    expect(machineOf(kv, [reported("edge-7")])).not.toHaveProperty("host");
+  });
+
+  test("over the most a host frame holds is refused whole, and the one kept before stays", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    sends(kv, "edge-7", frameOf(SMALL));
+    const huge = frameOf(inventoryWith(4000));
+    expect(new TextEncoder().encode(huge).length).toBeGreaterThan(
+      MAX_HOST_FRAME_BYTES
+    );
+
+    expect(sends(kv, "edge-7", huge, NOW + MINUTE)).toMatchObject({
+      kind: "refused",
+      code: 1009,
+    });
+    expect(machineOf(kv, [reported("edge-7")], NOW + MINUTE)?.host).toEqual({
+      ...SMALL,
+      receivedAt: "2026-11-30T12:00:30.000Z",
+    });
+  });
+
+  test("that this hub cannot read is passed over, keeps the socket open, and leaves the one kept before", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    sends(kv, "edge-7", frameOf(SMALL));
+
+    for (const frame of [
+      JSON.stringify({ kind: "host", host: { ...SMALL, root: "yes" } }),
+      JSON.stringify({ kind: "host", host: { ...SMALL, disks: null } }),
+      JSON.stringify({ kind: "host", host: "everything" }),
+      JSON.stringify({ kind: "host" }),
+    ]) {
+      expect(sends(kv, "edge-7", frame, NOW + MINUTE)).toEqual({
+        kind: "ignored",
+      });
+    }
+
+    expect(machineOf(kv, [reported("edge-7")])?.host?.receivedAt).toBe(
+      "2026-11-30T12:00:30.000Z"
+    );
+  });
+
+  test("from a socket whose machine holds no join token is not kept", () => {
+    const kv = memoryKv();
+    sends(kv, "edge-7", frameOf(SMALL));
+
+    expect(machineOf(kv, [reported("edge-7")])).not.toHaveProperty("host");
+  });
+
+  test("stays with a machine that stops reporting, with when the hub received it", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    tick(kv, [reported("edge-7")], NOW);
+    sends(kv, "edge-7", frameOf(SMALL));
+    const later = NOW + 10 * MINUTE;
+    tick(kv, [], later);
+
+    expect(machineOf(kv, [], later)).toMatchObject({
+      state: "offline",
+      host: { ...SMALL, receivedAt: "2026-11-30T12:00:30.000Z" },
+    });
+  });
+
+  test("is gone once its machine is forgotten, whatever the case of its name, and a socket yet to close keeps none", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    sends(kv, "Edge-7", frameOf(SMALL));
+    expect(machineOf(kv, [reported("edge-7")])?.host).toBeDefined();
+
+    forget(kv, "EDGE-7");
+    sends(kv, "edge-7", frameOf(SMALL), NOW + MINUTE);
+
+    expect(
+      machineOf(kv, [reported("edge-7")], NOW + MINUTE)
+    ).not.toHaveProperty("host");
+  });
+
+  test("is served on its own machine alone", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    joinedAs(kv, "edge-8");
+    sends(kv, "edge-7", frameOf(SMALL));
+
+    const { machines } = served(
+      kv,
+      [reported("edge-7"), reported("edge-8")],
+      NOW
+    );
+
+    expect(
+      machines.map(({ name, host }) => [name, host === undefined])
+    ).toEqual([
+      ["edge-7", false],
+      ["edge-8", true],
+    ]);
+  });
+});

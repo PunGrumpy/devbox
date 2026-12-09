@@ -1,6 +1,13 @@
 import { okBody } from "@devbox/machine/http.ts";
+import type { Inventory } from "@devbox/machine/inventory.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
-import { FromSpoke, HEARD, MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
+import {
+  FromSpoke,
+  HEARD,
+  HostFrame,
+  MAX_FRAME_BYTES,
+  MAX_HOST_FRAME_BYTES,
+} from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
@@ -479,8 +486,8 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
   }).pipe(Effect.provide(HubStore.inKv(edge.kv, edge.sealer)));
 
 /**
- * What a frame from a spoke means: a report to keep and the frame to answer it with, an answer, or
- * a reason to close the socket.
+ * What a frame from a spoke means: a report to keep and the frame to answer it with, an inventory
+ * to keep, an answer, a host frame to pass over, or a reason to close the socket.
  */
 export type Heard =
   | {
@@ -488,7 +495,13 @@ export type Heard =
       readonly attachment: Attachment;
       readonly reply: string;
     }
+  | {
+      readonly kind: "host";
+      readonly host: Inventory;
+      readonly receivedAt: number;
+    }
   | { readonly kind: "answer"; readonly answer: Up }
+  | { readonly kind: "ignored" }
   | {
       readonly kind: "refused";
       readonly code: number;
@@ -498,10 +511,37 @@ export type Heard =
 const refused = (code: number, reason: string) =>
   ({ kind: "refused", code, reason }) satisfies Heard;
 
-/** A report is kept under the name the machine enrolled as, whatever name it gives. */
+const tooLongFrame = refused(1009, "A frame is not that long.");
+
+const HostKind = Schema.fromJsonString(
+  Schema.Struct({ kind: Schema.Literal("host") })
+);
+
+const hostHeard = (frame: string, now: number) =>
+  Option.match(Schema.decodeUnknownOption(HostFrame)(frame), {
+    onNone: () => ({ kind: "ignored" }) satisfies Heard,
+    onSome: ({ host }) =>
+      ({ kind: "host", receivedAt: now, host }) satisfies Heard,
+  });
+
+/**
+ * A report is kept under the name the machine enrolled as, whatever name it gives. A host frame may
+ * be longer than any other, up to `MAX_HOST_FRAME_BYTES`, and one whose inventory this hub cannot
+ * read is passed over, so a spoke newer than the hub keeps its socket.
+ */
 export const heard = (attachment: Attachment, frame: string, now: number) => {
-  if (new TextEncoder().encode(frame).length > MAX_FRAME_BYTES) {
-    return refused(1009, "A frame is not that long.");
+  const bytes = new TextEncoder().encode(frame).length;
+
+  if (bytes > MAX_HOST_FRAME_BYTES) {
+    return tooLongFrame;
+  }
+
+  if (Option.isSome(Schema.decodeUnknownOption(HostKind)(frame))) {
+    return hostHeard(frame, now);
+  }
+
+  if (bytes > MAX_FRAME_BYTES) {
+    return tooLongFrame;
   }
 
   return Option.match(Schema.decodeUnknownOption(FromSpoke)(frame), {

@@ -3,13 +3,14 @@ import {
   nextRoster,
   ReportFields,
 } from "@devbox/machine/fleet.ts";
+import { Inventory } from "@devbox/machine/inventory.ts";
 import { DateTime, Option, Schema } from "effect";
 
-import { revoke } from "./enroll.ts";
+import { revoke, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
-import type { HubSnapshot } from "./hub.ts";
+import type { HubMachine, HubSnapshot } from "./hub.ts";
 import { emptyMonth, nextMonth } from "./month.ts";
 import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
@@ -31,11 +32,17 @@ export const Attachment = Schema.Struct({
 
 export type Attachment = typeof Attachment.Type;
 
+/** A machine's latest inventory, with when the hub received it, as an ISO time. */
+export type ServedHost = Inventory & { readonly receivedAt: string };
+
 /**
  * The snapshot the page reads. This hub hands out join codes, which `enroll` tells the page, so
- * the page offers one where the hub on a machine shows a command per machine on the tailnet.
+ * the page offers one where the hub on a machine shows a command per machine on the tailnet. A
+ * machine whose spoke has sent an inventory has its latest as `host`, and one that has not has no
+ * `host`.
  */
-export type Served = Omit<HubSnapshot, "key"> & {
+export type Served = Omit<HubSnapshot, "key" | "machines"> & {
+  readonly machines: readonly (HubMachine & { readonly host?: ServedHost })[];
   readonly key: string | null;
   readonly enroll: true;
 };
@@ -51,6 +58,11 @@ const NOTHING_SAVED: Saved = { tunnels: {}, cloudflare: null };
 const SAMPLE_MS = SAMPLE_SECONDS * 1000;
 const SAMPLED = "sampled";
 const SAVED = "saved";
+const HOST = "host:";
+
+const KeptHost = Schema.fromJsonString(
+  Schema.Struct({ host: Inventory, receivedAt: Schema.Number })
+);
 
 /** When the sample after the one due at `now` is due: the start of the next minute. */
 export const nextSampleAt = (now: number) =>
@@ -156,14 +168,46 @@ export const tick = (
   ];
 };
 
+const hostKey = (name: string) => `${HOST}${name.toLowerCase()}`;
+
+/**
+ * Keeps `host` as the latest inventory of the machine `name`, in place of the one before, with when
+ * the hub received it. A machine that holds no join token, such as one the hub has just forgotten
+ * while its socket has yet to close, has nothing kept.
+ */
+export const keepHost = (
+  kv: Kv,
+  name: string,
+  host: Inventory,
+  receivedAt: number
+) => {
+  if (stillJoined(kv, [{ name }]).length > 0) {
+    kv.put(hostKey(name), Schema.encodeSync(KeptHost)({ host, receivedAt }));
+  }
+};
+
+const hostOf = (kv: Kv, name: string) =>
+  Option.map(
+    Option.flatMap(
+      Option.fromNullishOr(kv.get(hostKey(name))),
+      Schema.decodeUnknownOption(KeptHost)
+    ),
+    ({ host, receivedAt }) =>
+      ({
+        ...host,
+        receivedAt: new Date(receivedAt).toISOString(),
+      }) satisfies ServedHost
+  );
+
 /**
  * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its
  * samples, its month, its outages and since when it was watched, so its bars, charts, notices and
- * outages go with it, and what
- * the hub remembers of it, so it leaves the page. Forgetting a machine the hub never knew changes nothing.
+ * outages go with it, its inventory, and what the hub remembers of it, so it leaves the page.
+ * Forgetting a machine the hub never knew changes nothing.
  */
 export const forget = (kv: Kv, name: string) => {
   revoke(kv, name);
+  kv.delete(hostKey(name));
 
   const forgotten = Option.flatMap(
     Option.fromNullishOr(kv.get(SAVED)),
@@ -190,7 +234,7 @@ const noHistory = (startedAt: string) =>
 
 /**
  * The machines whose sockets are open, as their reports say, and every other machine the hub
- * remembers, as offline, the history of the samples, the units the last sample found restarting
+ * remembers, as offline, each with the latest inventory the hub kept of it, the history of the samples, the units the last sample found restarting
  * over and over, the outages of the last 30 days, and since when each machine has been watched. With
  * the hub's key, it says which machines trust it.
  */
@@ -225,6 +269,10 @@ export const served = (
     machines: snapshot.machines.map((m) => ({
       ...m,
       tunnel: tunnelOf(saved.tunnels, m.name),
+      ...Option.match(hostOf(kv, m.name), {
+        onNone: () => ({}),
+        onSome: (host) => ({ host }),
+      }),
     })),
     history: resumed?.history ?? noHistory(snapshot.generatedAt),
     looping: loopingOf(resumed?.units),
