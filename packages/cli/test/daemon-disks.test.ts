@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { disksHere } from "@devbox/daemon/host/disks.ts";
+import { disksHere, MOST_DISKS } from "@devbox/daemon/host/disks.ts";
 import { swapHere } from "@devbox/daemon/host/swap.ts";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
@@ -33,7 +33,7 @@ const EFI = { total: 104_000_000, used: 6_000_000 };
 const BACKUP = { total: 2_000_000_000_000, used: 1_250_000_000_000 };
 
 describe("devboxd's disks", () => {
-  test("are the real filesystems in the mount table, each device once, with their bytes", async () => {
+  test("are the real filesystems in the mount table, each device once, largest first, with their bytes", async () => {
     const m = makeMachine();
     writeRoot(m, "proc/mounts", MOUNTS);
     m.disks.set("/", ROOT);
@@ -45,10 +45,36 @@ describe("devboxd's disks", () => {
     const { value } = await runWith(m, disksHere);
 
     expect(value).toEqual([
+      { mount: "/srv/backup disk", device: "/dev/vdb", fs: "xfs", ...BACKUP },
       { mount: "/", device: "/dev/vda1", fs: "ext4", ...ROOT },
       { mount: "/boot/efi", device: "/dev/vda15", fs: "vfat", ...EFI },
-      { mount: "/srv/backup disk", device: "/dev/vdb", fs: "xfs", ...BACKUP },
     ]);
+  });
+
+  test("are the largest MOST_DISKS of hundreds", async () => {
+    const m = makeMachine();
+    const mounts = Array.from({ length: 200 }, (_, i) => `/srv/share-${i}`);
+    writeRoot(
+      m,
+      "proc/mounts",
+      mounts
+        .map((mount, i) => `share-${i}:/export ${mount} nfs4 rw 0 0`)
+        .join("\n")
+    );
+
+    for (const [i, mount] of mounts.entries()) {
+      m.disks.set(mount, {
+        total: 1_000_000_000 * (((i * 37) % 200) + 1),
+        used: 0,
+      });
+    }
+
+    const { value } = await runWith(m, disksHere);
+
+    expect(value).toHaveLength(MOST_DISKS);
+    expect(value.map(({ total }) => total / 1_000_000_000)).toEqual(
+      Array.from({ length: MOST_DISKS }, (_, i) => 200 - i)
+    );
   });
 
   test("leave out a mount that hangs, after a few seconds, and keep the others", async () => {

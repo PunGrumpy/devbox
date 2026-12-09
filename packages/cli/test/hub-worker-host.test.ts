@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import type { Inventory } from "@devbox/machine/inventory.ts";
 import {
+  HostFrame,
   MAX_ATTACHMENT_BYTES,
   MAX_HOST_FRAME_BYTES,
 } from "@devbox/machine/wire.ts";
+import { Schema } from "effect";
 
 import { heard } from "../src/hub/api.ts";
 import { enroll, take } from "../src/hub/enroll.ts";
@@ -100,7 +102,8 @@ const inventoryWith = (processes: number) =>
 const BIG = inventoryWith(300);
 const SMALL = inventoryWith(2);
 
-const frameOf = (host: Inventory) => JSON.stringify({ kind: "host", host });
+const frameOf = (host: Inventory) =>
+  Schema.encodeSync(HostFrame)({ kind: "host", host });
 
 const joinedAs = (kv: Kv, name: string) => {
   take(kv, enroll(kv, name, NOW).code, NOW);
@@ -155,7 +158,7 @@ describe("a machine's inventory", () => {
     expect(machineOf(kv, [reported("edge-7")])).not.toHaveProperty("host");
   });
 
-  test("over the most a host frame holds is refused whole, and the one kept before stays", () => {
+  test("over the most a host frame holds is passed over, keeps the socket open, and leaves the one kept before", () => {
     const kv = memoryKv();
     joinedAs(kv, "edge-7");
     sends(kv, "edge-7", frameOf(SMALL));
@@ -164,14 +167,30 @@ describe("a machine's inventory", () => {
       MAX_HOST_FRAME_BYTES
     );
 
-    expect(sends(kv, "edge-7", huge, NOW + MINUTE)).toMatchObject({
-      kind: "refused",
-      code: 1009,
+    expect(sends(kv, "edge-7", huge, NOW + MINUTE)).toEqual({
+      kind: "ignored",
     });
     expect(machineOf(kv, [reported("edge-7")], NOW + MINUTE)?.host).toEqual({
       ...SMALL,
       receivedAt: "2026-11-30T12:00:30.000Z",
     });
+  });
+
+  test("any other frame over the most a host frame holds still closes the socket", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    const long = "x".repeat(MAX_HOST_FRAME_BYTES);
+
+    for (const frame of [
+      long,
+      JSON.stringify({ name: "edge-7", note: long }),
+      JSON.stringify({ id: "1", body: long }),
+    ]) {
+      expect(sends(kv, "edge-7", frame)).toMatchObject({
+        kind: "refused",
+        code: 1009,
+      });
+    }
   });
 
   test("that this hub cannot read is passed over, keeps the socket open, and leaves the one kept before", () => {

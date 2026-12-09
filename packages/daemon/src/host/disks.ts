@@ -84,10 +84,13 @@ export const mountsOf = (table: string) => {
 
 const DISK_READ = "3 seconds";
 
+/** The most disks devboxd sends, so a machine with hundreds of mounts still fits in a frame. */
+export const MOST_DISKS = 64;
+
 /**
- * Every disk mounted here, with its size and what is used of it. A mount whose size cannot be read
- * within a few seconds, such as a network share that hangs, or is 0, is left out, and a machine with
- * no mount table has none.
+ * The disks mounted here, largest first, and the largest `MOST_DISKS` of them alone, each with its
+ * size and what is used of it. A mount whose size cannot be read within a few seconds, such as a
+ * network share that hangs, or is 0, is left out, and a machine with no mount table has none.
  */
 export const disksHere = Effect.gen(function* () {
   const host = yield* Host;
@@ -114,5 +117,13 @@ export const disksHere = Effect.gen(function* () {
     { concurrency: "unbounded" }
   );
 
-  return sized.flatMap(Option.toArray).filter(({ total }) => total > 0);
+  return sized
+    .flatMap(Option.toArray)
+    .filter(({ total }) => total > 0)
+    .toSorted(
+      (a, b) =>
+        b.total - a.total ||
+        Number(a.mount > b.mount) - Number(a.mount < b.mount)
+    )
+    .slice(0, MOST_DISKS);
 });

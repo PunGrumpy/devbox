@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { portsHere } from "@devbox/daemon/host/ports.ts";
+import { MOST_PORTS, portsHere } from "@devbox/daemon/host/ports.ts";
+import { MAX_HOST_FRAME_BYTES } from "@devbox/machine/wire.ts";
 
 import { makeMachine } from "./support/host.ts";
 import { runWith } from "./support/run.ts";
@@ -16,7 +17,7 @@ const SS = [
 ].join("\n");
 
 describe("devboxd's listening ports", () => {
-  test("are each socket ss lists, with the process where ss shows it", async () => {
+  test("are each socket ss lists, lowest port first, with the process where ss shows it", async () => {
     const m = makeMachine();
     m.respond = (argv) =>
       argv.join(" ") === "ss -H -ltnup"
@@ -26,18 +27,45 @@ describe("devboxd's listening ports", () => {
     const { value } = await runWith(m, portsHere);
 
     expect(value).toEqual([
+      { protocol: "tcp", address: "0.0.0.0", port: 22, process: "sshd" },
+      { protocol: "tcp", address: "::", port: 22, process: "sshd" },
       {
         protocol: "udp",
         address: "127.0.0.53%lo",
         port: 53,
         process: "systemd-resolve",
       },
-      { protocol: "udp", address: "0.0.0.0", port: 41_641, process: null },
-      { protocol: "tcp", address: "0.0.0.0", port: 22, process: "sshd" },
-      { protocol: "tcp", address: "127.0.0.1", port: 3773, process: null },
-      { protocol: "tcp", address: "::", port: 22, process: "sshd" },
       { protocol: "tcp", address: "*", port: 443, process: null },
+      { protocol: "tcp", address: "127.0.0.1", port: 3773, process: null },
+      { protocol: "udp", address: "0.0.0.0", port: 41_641, process: null },
     ]);
+  });
+
+  test("are the lowest MOST_PORTS of thousands, so the host frame stays small", async () => {
+    const listening = Array.from({ length: 3700 }, (_, i) => 60_000 - i * 13);
+    const m = makeMachine();
+    m.respond = (argv) =>
+      argv.join(" ") === "ss -H -ltnup"
+        ? {
+            code: 0,
+            stdout: listening
+              .map(
+                (port) =>
+                  `tcp   LISTEN 0      511      127.0.0.1:${port}       0.0.0.0:*    users:(("worker",pid=${port},fd=3))`
+              )
+              .join("\n"),
+            stderr: "",
+          }
+        : undefined;
+
+    const { value } = await runWith(m, portsHere);
+
+    expect(value.map(({ port }) => port)).toEqual(
+      listening.toSorted((a, b) => a - b).slice(0, MOST_PORTS)
+    );
+    expect(Buffer.byteLength(JSON.stringify(value))).toBeLessThan(
+      MAX_HOST_FRAME_BYTES / 8
+    );
   });
 
   test("are none on a machine with no ss", async () => {

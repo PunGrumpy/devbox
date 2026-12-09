@@ -524,16 +524,22 @@ const hostHeard = (frame: string, now: number) =>
       ({ kind: "host", receivedAt: now, host }) satisfies Heard,
   });
 
+const HOST_FRAME_START = '{"kind":"host"';
+
 /**
  * A report is kept under the name the machine enrolled as, whatever name it gives. A host frame may
- * be longer than any other, up to `MAX_HOST_FRAME_BYTES`, and one whose inventory this hub cannot
- * read is passed over, so a spoke newer than the hub keeps its socket.
+ * be longer than any other, up to `MAX_HOST_FRAME_BYTES`. One longer than that, told by how a
+ * spoke starts every host frame, and one whose inventory this hub cannot read, are passed over, so
+ * a machine never goes offline for what its inventory holds, and a spoke newer than the hub keeps
+ * its socket. Any other frame that is too long closes the socket.
  */
 export const heard = (attachment: Attachment, frame: string, now: number) => {
   const bytes = new TextEncoder().encode(frame).length;
 
   if (bytes > MAX_HOST_FRAME_BYTES) {
-    return tooLongFrame;
+    return frame.startsWith(HOST_FRAME_START)
+      ? ({ kind: "ignored" } satisfies Heard)
+      : tooLongFrame;
   }
 
   if (Option.isSome(Schema.decodeUnknownOption(HostKind)(frame))) {
