@@ -11,7 +11,7 @@ import {
   PAIR_MS,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
-import { isOldSkillId, refsOfWord } from "@devbox/machine/skill-refs.ts";
+import { refsOfWord } from "@devbox/machine/skill-refs.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Option, Result, Schema } from "effect";
@@ -144,13 +144,16 @@ const Paired = Schema.fromJsonString(
 /**
  * The most of an apply's or an install's body the hub reads, as much as a spoke reads of what the
  * hub signs. The longest install the hub takes, four jump hosts with full-length names, every id
- * ticked, every old skill id and `MAX_SKILL_REFS` refs of full length, is about 3.7 KiB, and signed
- * with a join code still fits a spoke's read.
+ * ticked and `MAX_SKILLS_CHARS` of skills, is about 3.7 KiB, and signed with a join code still
+ * fits a spoke's read.
  */
 export const MAX_APPLY_BYTES = 4096;
 
-/** The most skills one apply or install may name as `owner/repo` or `owner/repo@skill`, besides old ids. */
-export const MAX_SKILL_REFS = 8;
+/**
+ * The most characters of skills one apply or install may name, counted as the comma list a spoke
+ * reads: every old id and eight refs of full length, or some fifty of the usual length.
+ */
+export const MAX_SKILLS_CHARS = 1760;
 
 /** The actions whose request carries a body the hub reads. */
 export const WITH_BODY: ReadonlySet<Action> = new Set(["apply", "install"]);
@@ -197,18 +200,18 @@ const withSkills = (fields: Fields, skills: readonly string[] | undefined) => {
     );
   }
 
-  if (
-    new Set(skills.filter((word) => !isOldSkillId(word))).size > MAX_SKILL_REFS
-  ) {
+  const list = listed(skills);
+
+  if (list.length > MAX_SKILLS_CHARS) {
     return Result.fail(
       refuse(
         400,
-        `Name at most ${MAX_SKILL_REFS} skills as owner/repo or owner/repo@skill in one change.`
+        `Name fewer skills in one change. These make a list of ${list.length} characters, and ${MAX_SKILLS_CHARS} fit.`
       )
     );
   }
 
-  return Result.succeed<Fields>({ ...fields, skills: listed(skills) });
+  return Result.succeed<Fields>({ ...fields, skills: list });
 };
 
 const TOO_LONG = refuse(413, "The hub does not read that much.", {
@@ -290,10 +293,9 @@ const logFields = (url: string) => {
  * What the spoke is sent for an action, from the page's request, or the reply that refuses it. An
  * apply's body names agents, apps and tools devbox lists, and maybe skills on GitHub. An install's
  * names those and where to reach the new machine, each value as narrow as the page allows. Each
- * skill is a ref by `skillRefOf` in fields.ts or an id devbox took before refs, at most
- * `MAX_SKILL_REFS` of them refs, and goes on as sent in one comma list, which the spoke parses
- * again. A log read names a run and a byte in its query. Anything else is refused before anything
- * is signed.
+ * skill is a ref by `skillRefOf` in fields.ts or an id devbox took before refs, and they go on as
+ * sent in one comma list of at most `MAX_SKILLS_CHARS` characters, which the spoke parses again. A
+ * log read names a run and a byte in its query. Anything else is refused before anything is signed.
  */
 export const fieldsFor = (
   action: Action,

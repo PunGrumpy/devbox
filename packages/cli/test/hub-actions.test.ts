@@ -13,7 +13,7 @@ import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Effect, Schema } from "effect";
 import { constUndefined } from "effect/Function";
 
-import { MAX_SKILL_REFS } from "../src/hub/act.ts";
+import { MAX_SKILLS_CHARS } from "../src/hub/act.ts";
 import { MAX_BODY_BYTES as WORKER_BODY_BYTES } from "../src/hub/api.ts";
 import { keyFile, tokenFile } from "../src/hub/secrets.ts";
 import { freePort } from "../src/machine/proxy.ts";
@@ -555,7 +555,7 @@ describe("devbox hub with spokes", () => {
     expect(m.posts).toHaveLength(before + 1);
   });
 
-  test(`an apply may name ${MAX_SKILL_REFS} refs besides every old id, and one more ref is refused before anything is signed`, async () => {
+  test("an apply may name every old id and eight refs of full length, or fifty of the usual length, and a longer list is refused before anything is signed", async () => {
     m.answerPost = (posted) =>
       posted.url.includes("100.64.0.22")
         ? JSON.stringify({ asked: true, run: RUN_FOR_ACTIONS })
@@ -565,33 +565,38 @@ describe("devbox hub with spokes", () => {
       "edge-8",
       JSON.stringify({
         ...JSON.parse(CHOICE),
-        skills: [
-          ...OLD_SKILL_IDS.map(({ id }) => id),
-          ...longestRefs(MAX_SKILL_REFS),
-        ],
+        skills: [...OLD_SKILL_IDS.map(({ id }) => id), ...longestRefs(8)],
       }),
       { ...owner, origin: base }
     );
 
-    const before = m.posts.length;
-
-    const tooMany = await applyTo(
+    const usual = await applyTo(
       "edge-8",
       JSON.stringify({
         ...JSON.parse(CHOICE),
         skills: Array.from(
-          { length: MAX_SKILL_REFS + 1 },
-          (_, i) => `acme/skills@s${i}`
+          { length: 50 },
+          (_, i) => `acme/agent-skills@writing-guide-${i}`
         ),
       }),
       { ...owner, origin: base }
     );
 
+    const before = m.posts.length;
+    const tooLong = longestRefs(9);
+
+    const refused = await applyTo(
+      "edge-8",
+      JSON.stringify({ ...JSON.parse(CHOICE), skills: tooLong }),
+      { ...owner, origin: base }
+    );
+
     m.answerPost = constUndefined;
     expect(most.status).toBe(202);
-    expect(tooMany.status).toBe(400);
-    expect(readJson(ErrorSaid, await tooMany.text()).error).toBe(
-      `Name at most ${MAX_SKILL_REFS} skills as owner/repo or owner/repo@skill in one change.`
+    expect(usual.status).toBe(202);
+    expect(refused.status).toBe(400);
+    expect(readJson(ErrorSaid, await refused.text()).error).toBe(
+      `Name fewer skills in one change. These make a list of ${tooLong.join(",").length} characters, and ${MAX_SKILLS_CHARS} fit.`
     );
     expect(m.posts).toHaveLength(before);
   });
@@ -807,7 +812,7 @@ describe("devbox hub with spokes", () => {
         { agents: ["vim"] },
         { skills: ["emil;id"] },
         ...REFUSED_SKILLS.map((skill) => ({ skills: [skill] })),
-        { skills: longestRefs(MAX_SKILL_REFS + 1) },
+        { skills: longestRefs(9) },
       ].map(
         async (bad) =>
           await statusOf(
@@ -833,10 +838,7 @@ describe("devbox hub with spokes", () => {
       agents: AGENT_IDS,
       apps: APP_IDS,
       tools: TOOL_IDS,
-      skills: [
-        ...OLD_SKILL_IDS.map(({ id }) => id),
-        ...longestRefs(MAX_SKILL_REFS),
-      ],
+      skills: [...OLD_SKILL_IDS.map(({ id }) => id), ...longestRefs(8)],
     };
 
     const before = m.posts.length;

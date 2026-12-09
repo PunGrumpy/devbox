@@ -83,10 +83,6 @@ const OLD_REFS: ReadonlyMap<string, readonly SkillRef[]> = new Map(
   ])
 );
 
-/** Whether `word` is an id `--skills` took before refs. */
-export const isOldSkillId = (word: string): word is OldSkillId =>
-  OLD_REFS.has(word);
-
 /** The refs an id `--skills` took before refs meant: one per skill it listed. */
 export const refsOfOldId = (id: OldSkillId) => OLD_REFS.get(id) ?? [];
 
