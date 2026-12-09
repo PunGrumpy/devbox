@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 
+import { SkillSearch } from "@/components/skill-search";
 import { monogramOf } from "@/lib/marks";
 import { covers, sameRef, skillGroups, skillOf } from "@/lib/skills";
 import type { SkillGroup, SkillRef } from "@/lib/skills";
@@ -127,19 +128,29 @@ interface SkillsProps {
 }
 
 /**
- * The Skills section of Setup and of Add a machine: one row per repo, from the refs the form
- * started with and then the refs the fleet reports. Each row has the owner's GitHub picture, in
- * colour only while one of the repo's skills is ticked, and a toggle per ref.
+ * The Skills section of Setup and of Add a machine: a field that finds skills, then one row per
+ * repo, from the refs the form started with, the refs the fleet reports and the refs found in the
+ * field. A found ref keeps its row while it is unticked, until the page reloads. Each row has the
+ * owner's GitHub picture, in colour only while one of the repo's skills is ticked, and a toggle per
+ * ref.
  */
 export const Skills = ({ fleet, on, onToggle, started }: SkillsProps) => {
-  const groups = skillGroups(started, fleet, on);
+  const [found, setFound] = useState<readonly SkillRef[]>([]);
+  const groups = skillGroups(started, fleet, [...found, ...on]);
 
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex flex-col gap-3">
       <legend className="text-nav text-soft mb-2">Skills</legend>
+      <SkillSearch
+        on={on}
+        onAdd={(ref) => {
+          setFound((was) => [...was, ref]);
+          onToggle(ref);
+        }}
+      />
       {groups.length === 0 ? (
         <p className="text-nav text-soft max-w-(--measure)">
-          No machine has chosen a skill yet.
+          No machine has chosen a skill yet. Find one above.
         </p>
       ) : (
         <ul className="flex flex-col gap-3">
