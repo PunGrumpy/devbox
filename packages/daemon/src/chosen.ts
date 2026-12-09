@@ -2,6 +2,7 @@ import { currentAgents, presentAgents } from "@devbox/machine/agents.ts";
 import { chosenApps, readSavedApps } from "@devbox/machine/apps.ts";
 import { lastSetUp } from "@devbox/machine/config.ts";
 import { isSettingUp } from "@devbox/machine/setting-up.ts";
+import { oldIdsOf, refText } from "@devbox/machine/skill-refs.ts";
 import { currentSkills } from "@devbox/machine/skills.ts";
 import { currentTools, toolsOnDisk } from "@devbox/machine/tools.ts";
 import type { Chosen, Installed } from "@devbox/machine/vitals.ts";
@@ -15,19 +16,22 @@ const dataOf = (
 /**
  * The agents, apps, tools and skills this machine has chosen: what the next `devbox up` with its
  * recorded flags would use, from the files it saved, else the defaults it falls back to without a
- * terminal, by the rule `devbox up` chooses apps by. It never asks.
+ * terminal, by the rule `devbox up` chooses apps by. The skills go as refs, and as old ids too when
+ * they are exactly a set of them. It never asks.
  */
 export const chosenHere = (home: string) =>
   Effect.gen(function* () {
     const setUp = yield* lastSetUp(home);
     const data = dataOf(home, setUp);
     const rex = Option.exists(setUp, ({ up }) => up.includes("--rex"));
+    const skills = yield* currentSkills(data);
 
     return {
       agents: yield* currentAgents(data),
       apps: (yield* chosenApps(yield* readSavedApps(data), rex, data)).ids,
       tools: yield* currentTools(data),
-      skills: yield* currentSkills(data),
+      skills: Option.getOrNull(oldIdsOf(skills)),
+      skillRefs: skills.map(refText),
     } satisfies Chosen;
   });
 

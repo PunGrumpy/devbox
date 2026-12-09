@@ -372,8 +372,11 @@ export type AppStatus = typeof AppStatus.Type;
 
 /**
  * The agents, apps, tools and skills a machine has chosen, which its next `devbox up` uses. Ids are
- * any string on the wire, for the reason AppStatus gives. `skills` is null from a spoke too old to
- * say, which is not the same as a machine that chose none.
+ * any string on the wire, for the reason AppStatus gives. `skillRefs` is every skill chosen, each
+ * `owner/repo` or `owner/repo@skill`, and absent from a spoke from before refs. `skills` is the
+ * same choice as the ids `--skills` took before refs, for a hub or page that reads only those, and
+ * null when the choice is not exactly a set of them, or from a spoke too old to say: such a hub
+ * leaves a null alone, where it would take an empty list as none.
  */
 export const Chosen = Schema.Struct({
   agents: Schema.Array(Schema.String),
@@ -382,6 +385,7 @@ export const Chosen = Schema.Struct({
   skills: Schema.NullOr(Schema.Array(Schema.String)).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null))
   ),
+  skillRefs: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 export type Chosen = typeof Chosen.Type;
@@ -426,7 +430,10 @@ export const Installing = Schema.Struct({
   agents: Schema.Array(Schema.String),
   apps: Schema.Array(Schema.String),
   tools: Schema.Array(Schema.String),
-  /** Absent when the hub named no skills, and from a record written before an install could name them. */
+  /**
+   * As `--skills` took them: old ids when the choice is exactly a set of them, else refs. Absent when
+   * the hub named no skills, and from a record written before an install could name them.
+   */
   skills: Schema.optional(Schema.Array(Schema.String)),
 });
 

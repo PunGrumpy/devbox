@@ -15,18 +15,26 @@ import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { setUpElsewhere, whileSettingUp } from "@devbox/machine/setting-up.ts";
 import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
-import { skillName, skillSource } from "@devbox/machine/skill-list.ts";
-import type { SkillId } from "@devbox/machine/skill-list.ts";
 import {
+  byRepo,
+  covers,
+  normalizeRefs,
+  refText,
+} from "@devbox/machine/skill-refs.ts";
+import type { RepoRefs, SkillRefs } from "@devbox/machine/skill-refs.ts";
+import {
+  addSourceOf,
   currentSkills,
   oldSkillsStamp,
-  SKILL_REGISTRY,
+  readAddedSkills,
+  removeUnchosenSkills,
+  removeWordsOf,
   SkillRemovalFailed,
   skillsAddArgs,
   skillsAddedFile,
   skillsRemoveArgs,
+  writeAddedSkills,
 } from "@devbox/machine/skills.ts";
-import type { SkillIds } from "@devbox/machine/skills.ts";
 import { TOOL_IDS, toolName, toolSpec } from "@devbox/machine/tool-list.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
@@ -315,42 +323,29 @@ const cafe = (data: string, env: Record<string, string>) =>
       : out.warn(`tools: cafe did not install, exit ${added.code}`);
   });
 
-const addedLine = (id: SkillId) => {
-  const { repo, skills } = skillSource(id);
-
-  return [repo, ...skills].join(" ");
-};
-
-const writeAdded = (data: string, lines: readonly string[]) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const file = skillsAddedFile(data);
-
-    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-    yield* fs.writeFileString(file, `${lines.join("\n")}\n`);
-  }).pipe(Effect.ignore);
+const refsInWords = (group: { readonly refs: RepoRefs["refs"] }) =>
+  inWords(group.refs.map(refText));
 
 /**
- * Adds the chosen skills for the chosen agents that take skills, each entry with an `npx skills
- * add` of its own, so one that fails leaves the rest added. An entry `skillsAddedFile` names for the
- * same agents is there already, so a run that changes nothing runs nothing. An entry that failed
- * stays out of that file, and the next start tries it again. While another process sets the machine
- * up it adds nothing, so two `npx skills add` never write the agents' skills at once. An entry no
- * longer chosen leaves the file even then, so ticking it again adds it again. Returns how many
- * entries it added.
+ * Adds the chosen skills for the chosen agents that take skills, one `npx skills add` per repo, so
+ * one that fails leaves the rest added. A ref `skillsAddedFile` covers for the same agents is there
+ * already, so a run that changes nothing runs nothing. A repo that failed stays out of that file,
+ * and the next start tries it again. While another process sets the machine up it adds nothing, so
+ * two `npx skills add` never write the agents' skills at once. A ref no longer chosen leaves the
+ * file even then, so choosing it again adds it again. Returns how many repos it added from.
  */
 export const installSkills = (
   data: string,
   env: Record<string, string>,
   agents: readonly string[],
-  ids: SkillIds
+  refs: SkillRefs
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
 
-    if (ids.length === 0) {
+    if (refs.length === 0) {
       yield* fs
         .remove(skillsAddedFile(data), { force: true })
         .pipe(Effect.ignore);
@@ -364,22 +359,18 @@ export const installSkills = (
       return 0;
     }
 
-    const head = `agents ${agents.join(",")}`;
-
-    const [had, ...lines] = Option.match(
-      yield* fs.readFileString(skillsAddedFile(data)).pipe(Effect.option),
-      { onNone: () => [], onSome: (text) => text.trim().split("\n") }
-    );
-
-    const chosen = ids.map(addedLine);
+    const wanted = agents.join(",");
+    const added = yield* readAddedSkills(data);
 
     const there =
-      had === head ? chosen.filter((line) => lines.includes(line)) : [];
+      added.agents === wanted
+        ? refs.filter((ref) => covers(added.refs, ref))
+        : [];
 
-    const missing = ids.filter((id) => !there.includes(addedLine(id)));
+    const missing = normalizeRefs(refs.filter((ref) => !there.includes(ref)));
 
     if (missing.length === 0) {
-      yield* writeAdded(data, [head, ...there]);
+      yield* writeAddedSkills(data, wanted, there);
       yield* out.log("skills: up to date");
 
       return 0;
@@ -388,7 +379,7 @@ export const installSkills = (
     const busy = yield* setUpElsewhere(data);
 
     if (Option.isSome(busy)) {
-      yield* writeAdded(data, [head, ...there]);
+      yield* writeAddedSkills(data, wanted, there);
       yield* out.note(
         `skipped adding skills: process ${busy.value} is still setting this machine up and adds the ones it started with. If one is still missing once it is done, run devbox up again`
       );
@@ -398,49 +389,50 @@ export const installSkills = (
 
     const cwd = mkdtempSync(path.join(tmpdir(), "devbox-skills-"));
 
-    const failed = yield* Effect.filter(missing, (id) =>
+    const failed = (yield* Effect.filter(byRepo(missing), (group) =>
       Effect.map(
-        host.run(skillsAddArgs(skillSource(id), agents), {
+        host.run(skillsAddArgs(addSourceOf(group), agents), {
           env,
           cwd,
           inherit: true,
         }),
         (r) => r.code !== 0
       )
-    );
+    )).flatMap((group) => group.refs);
 
     yield* fs.remove(cwd, { recursive: true }).pipe(Effect.ignore);
 
-    yield* writeAdded(data, [
-      head,
-      ...ids.filter((id) => !failed.includes(id)).map(addedLine),
-    ]);
+    yield* writeAddedSkills(
+      data,
+      wanted,
+      refs.filter((ref) => !failed.includes(ref))
+    );
 
-    const added = missing.filter((id) => !failed.includes(id));
+    const fresh = missing.filter((ref) => !failed.includes(ref));
 
-    if (added.length > 0) {
+    if (fresh.length > 0) {
       yield* out.log(
-        `skills: added ${inWords(added.map(skillName))} for ${agents.join(", ")}`
+        `skills: added ${inWords(fresh.map(refText))} for ${agents.join(", ")}`
       );
     }
 
     if (failed.length > 0) {
       yield* out.warn(
-        `skills: ${inWords(failed.map(skillName))} did not install, trying again on the next start`
+        `skills: ${inWords(failed.map(refText))} did not install, trying again on the next start`
       );
     }
 
-    return added.length;
+    return byRepo(normalizeRefs(fresh)).length;
   });
 
 /**
  * Adds the chosen skills when T3 did not start. A T3 that starts runs the setup, which adds them;
- * one that keeps running would wait for its next start. Returns how many entries it added.
+ * one that keeps running would wait for its next start. Returns how many repos it added from.
  */
 export const installAddedSkills = (
   config: Pick<ServeConfig, "data" | "setup">,
   agents: readonly string[],
-  chosen: SkillIds,
+  chosen: SkillRefs,
   started: boolean
 ) =>
   !config.setup || started
@@ -455,12 +447,12 @@ export const installAddedSkills = (
         )
       );
 
-const removeSkill = (data: string, id: SkillId) =>
+const removeRepoSkills = (data: string, group: RepoRefs) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
-    const argv = skillsRemoveArgs(skillSource(id).skills);
+    const argv = skillsRemoveArgs(removeWordsOf(group));
     const cwd = mkdtempSync(path.join(tmpdir(), "devbox-skills-"));
 
     const ran = yield* host.run(argv, {
@@ -473,26 +465,27 @@ const removeSkill = (data: string, id: SkillId) =>
 
     if (ran.code !== 0) {
       return yield* new SkillRemovalFailed({
-        id,
         message: `${argv.join(" ")} exited with ${ran.code}`,
         hint: ran.stderr.trim() || undefined,
       });
     }
 
-    yield* out.check(true, `removed ${skillName(id)} from your agents`);
+    yield* out.check(true, `removed ${refsInWords(group)} from your agents`);
 
     return 1;
   });
 
 /**
- * Takes off with `npx skills` each entry the machine has and no longer chooses. Once that list is
- * recorded, the old stamp of a machine that had every skill has nothing left to say, so it goes. A
- * machine set up with `--no-setup` installs no skills, so it removes none. Returns how many things
- * changed.
+ * Takes off with `npx skills` each ref the machine has and no longer chooses. A whole repo goes by
+ * its source, which takes every skill the lock says it added, the ones still chosen from it too, so
+ * those go back on at once. Once the list is recorded, the old stamp of a machine that had every
+ * skill has nothing left to say, so it goes. A machine set up with `--no-setup` installs no skills,
+ * so it removes none. Returns how many things changed.
  */
 export const removeDroppedSkills = (
   config: Pick<ServeConfig, "data" | "setup">,
-  ids: { readonly chosen: SkillIds; readonly before: SkillIds }
+  agents: readonly string[],
+  refs: { readonly chosen: SkillRefs; readonly before: SkillRefs }
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -502,15 +495,14 @@ export const removeDroppedSkills = (
       return 0;
     }
 
-    const removed = yield* removeUnchosen(
-      SKILL_REGISTRY,
+    const removed = yield* removeUnchosenSkills(
       config.data,
-      ids,
-      (id) => removeSkill(config.data, id),
-      (id, error) =>
+      refs,
+      (group) => removeRepoSkills(config.data, group),
+      (group, error) =>
         out.check(
           false,
-          `${skillName(id)} is not removed. The next devbox up tries again`,
+          `${refsInWords(group)} ${group.refs.length === 1 ? "is" : "are"} not removed. The next devbox up tries again`,
           error.hint === undefined
             ? error.message
             : `${error.message}: ${error.hint}`
@@ -521,7 +513,36 @@ export const removeDroppedSkills = (
       .remove(oldSkillsStamp(config.data), { force: true })
       .pipe(Effect.ignore);
 
-    return removed.changes;
+    const whole = removed.taken.flatMap((group) =>
+      group.refs.filter((ref) => ref.skill === null)
+    );
+
+    if (!refs.chosen.some((ref) => covers(whole, ref))) {
+      return removed.changes;
+    }
+
+    const added = yield* readAddedSkills(config.data);
+
+    if (added.agents !== null) {
+      yield* writeAddedSkills(
+        config.data,
+        added.agents,
+        added.refs.filter((ref) => !covers(whole, ref))
+      );
+    }
+
+    return (
+      removed.changes +
+      (yield* whileSettingUp(
+        config.data,
+        installSkills(
+          config.data,
+          processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+          agents,
+          refs.chosen
+        )
+      ))
+    );
   });
 
 export const linkInstructions = (

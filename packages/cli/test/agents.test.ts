@@ -12,8 +12,8 @@ import {
 } from "@devbox/machine/agents.ts";
 import { serveConfig } from "@devbox/machine/config.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
-import { skillSource } from "@devbox/machine/skill-list.ts";
-import { normalizeSkills, skillsAddArgs } from "@devbox/machine/skills.ts";
+import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
+import { skillsAddArgs } from "@devbox/machine/skills.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { postStart, installSkills } from "../src/machine/setup.ts";
@@ -100,7 +100,10 @@ const starts = (m: Machine) =>
 const curled = (m: Machine, url: string) =>
   m.calls.some((c) => c[0] === "curl" && c.includes(url));
 
-const TWO_SKILLS = normalizeSkills(["grilling", "rauchg"]);
+const TWO_SKILLS = normalizeRefs([
+  { repo: "mattpocock/skills", skill: "grilling" },
+  { repo: "rauchg/skills", skill: "ui-recording-timeline" },
+]);
 
 const BOTH = ["claude-code", "codex"];
 
@@ -428,7 +431,10 @@ describe("skills follow the choice", () => {
       "opencode",
     ]);
     expect(
-      skillsAddArgs(skillSource("grilling"), ["claude-code", "devin"]).slice(-3)
+      skillsAddArgs({ repo: "mattpocock/skills", skills: ["grilling"] }, [
+        "claude-code",
+        "devin",
+      ]).slice(-3)
     ).toEqual(["--agent", "claude-code", "devin"]);
   });
 

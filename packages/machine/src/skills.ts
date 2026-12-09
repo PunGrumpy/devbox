@@ -1,21 +1,27 @@
 import path from "node:path";
 
+import { Effect, FileSystem, Option, Result, Schema } from "effect";
+
+import { UsageError } from "./errors.ts";
+import { Output } from "./output.ts";
 import {
-  Brand,
-  Data,
-  Effect,
-  FileSystem,
-  Option,
-  Result,
-  Schema,
-} from "effect";
+  ALL_SKILLS,
+  byRepo,
+  covers,
+  normalizeRefs,
+  refsOfWord,
+  refText,
+  sameRef,
+  uniqueRefs,
+} from "./skill-refs.ts";
+import type {
+  RepoRefs,
+  SkillRef,
+  SkillRefs,
+  SkillsFlag,
+} from "./skill-refs.ts";
 
-import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
-import type { Registry } from "./choice.ts";
-import { SKILL_IDS, skillName } from "./skill-list.ts";
-import type { SkillId } from "./skill-list.ts";
-
-/** A repo `npx skills` adds from, and the skills in it. No skills adds the one named after the repo. */
+/** A repo `npx skills` adds from, and the skills in it. No skills adds every one, or for a repo `skills` cannot list, the one named after it. */
 export interface SkillSource {
   readonly repo: string;
   readonly skills: readonly string[];
@@ -38,72 +44,78 @@ export const skillsAddArgs = (
   ...agents,
 ];
 
-/** Takes skills off every agent `skills` put them on. */
-export const skillsRemoveArgs = (skills: readonly string[]) => [
+/** Takes skills off every agent `skills` put them on: each by name, or by `owner/name` every one the lock says that repo added. */
+export const skillsRemoveArgs = (words: readonly string[]) => [
   "npx",
   "-y",
   "skills",
   "remove",
-  ...skills,
+  ...words,
   "--global",
   "--yes",
 ];
 
-export const SKILL_REGISTRY: Registry<SkillId> = {
-  noun: "skill",
-  ids: SKILL_IDS,
-  nameOf: skillName,
-  example: "grilling,emil",
-};
+const isWhole = (group: RepoRefs) =>
+  group.refs.some((ref) => ref.skill === null);
 
-/** Unique and in SKILLS order. Only `normalizeSkills` builds one. */
-export type SkillIds = Brand.Branded<readonly SkillId[], "SkillIds">;
+/** What one `npx skills add` takes for a repo's refs: the repo by its GitHub URL, and the skills named, none for all of them. */
+export const addSourceOf = (group: RepoRefs) =>
+  ({
+    repo: `https://github.com/${group.repo}.git`,
+    skills: group.refs.flatMap((ref) =>
+      ref.skill === null ? [] : [ref.skill]
+    ),
+  }) satisfies SkillSource;
 
-const SkillIds = Brand.nominal<SkillIds>();
-
-export const normalizeSkills = (ids: Iterable<SkillId>) => {
-  const wanted = new Set(ids);
-
-  return SkillIds(SKILL_IDS.filter((id) => wanted.has(id)));
-};
+/** What one `npx skills remove` takes for a repo's refs: the repo itself for the whole of it, else its skills by name. */
+export const removeWordsOf = (group: RepoRefs) =>
+  isWhole(group)
+    ? [group.repo]
+    : group.refs.flatMap((ref) => (ref.skill === null ? [] : [ref.skill]));
 
 /** What a machine that chose nothing gets. */
-export const NO_SKILLS = normalizeSkills([]);
-
-/** What devbox put on every machine before `--skills` existed. */
-export const ALL_SKILLS = normalizeSkills(SKILL_IDS);
-
-export type SkillsFlag = Data.TaggedEnum<{
-  Pick: {};
-  Set: { readonly ids: SkillIds };
-}>;
-
-export const SkillsFlag = Data.taggedEnum<SkillsFlag>();
-
-/** `--skills`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
-export const parseSkillsFlag = (text: string) =>
-  Result.map(parseIdsFlag(SKILL_REGISTRY, text), (ids) =>
-    ids === "pick"
-      ? SkillsFlag.Pick()
-      : SkillsFlag.Set({ ids: normalizeSkills(ids) })
-  );
+export const NO_SKILLS = normalizeRefs([]);
 
 const SKILL_SOURCES = ["flag", "picked", "saved", "kept", "default"] as const;
 
 export interface SkillChoice {
-  readonly ids: SkillIds;
+  readonly refs: SkillRefs;
   /** `kept` is a machine devbox put every skill on before they were a choice, which keeps them. */
   readonly from: (typeof SKILL_SOURCES)[number];
+  /** What this machine chose before and not now. `--skills pick` offers these again. */
+  readonly dropped: readonly SkillRef[];
 }
 
 /** A person made the choice, or the machine kept what it had, so it is saved. Choosing nothing is not. */
 export const rememberedSkills = (choice: SkillChoice) =>
   choice.from === "flag" || choice.from === "picked" || choice.from === "kept";
 
-export const skillsFile = (data: string) =>
-  path.join(data, ".config", "devbox", "skills.json");
+const configFile = (data: string, name: string) =>
+  path.join(data, ".config", "devbox", name);
 
-export const skillsJson = (ids: SkillIds) => idsJson(SKILL_REGISTRY, ids);
+/**
+ * The choice and what this machine chose before and dropped, `{"skills": [...], "dropped": [...]}`,
+ * each a ref as it is written. A file an older devbox saved has no `dropped` and old ids for refs.
+ */
+export const skillsFile = (data: string) => configFile(data, "skills.json");
+
+export const skillsJson = (choice: Pick<SkillChoice, "refs" | "dropped">) =>
+  `${JSON.stringify(
+    {
+      skills: choice.refs.map(refText),
+      dropped: choice.dropped.map(refText),
+    },
+    null,
+    2
+  )}\n`;
+
+/**
+ * What devbox may have put on the machine and not taken off yet, as `{"skills": [...]}`. It is not
+ * the choice: that changes before anything is removed, and this list loses a ref only once its
+ * removal finished, so a removal that failed is still owed.
+ */
+export const installedSkillsFile = (data: string) =>
+  configFile(data, "installed-skills.json");
 
 /**
  * The stamp devbox wrote once it put the whole list from its author's dotfiles on a machine. It is
@@ -114,16 +126,84 @@ export const oldSkillsStamp = (data: string) =>
   path.join(data, ".devbox-skills");
 
 /**
- * Which agents `installSkills` added skills for, on its first line, then one line per entry it
- * added: its repo and its skills. The next run adds only what that does not name.
+ * Which agents `installSkills` added skills for, on its first line, then one ref per line for each
+ * it added. The next run adds only what that does not name.
  */
 export const skillsAddedFile = (data: string) =>
-  path.join(data, ".config", "devbox", "skills-added");
+  configFile(data, "skills-added");
+
+const ListsFile = Schema.fromJsonString(
+  Schema.Record(Schema.String, Schema.Unknown)
+);
+
+const Words = Schema.Array(Schema.String);
+
+const refsOfWords = (words: readonly string[]) =>
+  words.flatMap((word) => Result.getOrElse(refsOfWord(word), () => []));
+
+const readRefsFile = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const text = yield* fs.readFileString(file).pipe(Effect.option);
+
+    if (Option.isNone(text)) {
+      return Option.none<{ skills: SkillRef[]; dropped: SkillRef[] }>();
+    }
+
+    const saved = Schema.decodeUnknownOption(ListsFile)(text.value);
+
+    const listOf = (key: string) =>
+      Option.flatMap(saved, (lists) =>
+        Schema.decodeUnknownOption(Words)(lists[key])
+      );
+
+    const skills = listOf("skills");
+
+    if (Option.isNone(skills)) {
+      yield* out.warn(`${file} is not {"skills": [...]}, ignoring it`);
+
+      return Option.none<{ skills: SkillRef[]; dropped: SkillRef[] }>();
+    }
+
+    const dropped = Option.getOrElse(listOf("dropped"), () => []);
+
+    const bad = [...skills.value, ...dropped].filter((word) =>
+      Result.isFailure(refsOfWord(word))
+    );
+
+    if (bad.length > 0) {
+      yield* out.warn(
+        `${file} names skills that are not owner/repo or owner/repo@skill, ignoring ${bad.join(", ")}`
+      );
+    }
+
+    return Option.some({
+      skills: refsOfWords(skills.value),
+      dropped: refsOfWords(dropped),
+    });
+  });
+
+/**
+ * What this machine chose, and what it chose before and dropped. Each word saved is a ref or an id
+ * devbox took before refs, which reads as the refs it meant. A word that is neither is left out
+ * with a warning, and a file with no `skills` list counts as absent.
+ */
+export interface SavedSkills {
+  readonly refs: SkillRefs;
+  readonly dropped: readonly SkillRef[];
+}
 
 export const readSavedSkills = (data: string) =>
   Effect.map(
-    readSavedIds(SKILL_REGISTRY, skillsFile(data)),
-    Option.map(normalizeSkills)
+    readRefsFile(skillsFile(data)),
+    Option.map(
+      ({ skills, dropped }) =>
+        ({
+          refs: normalizeRefs(skills),
+          dropped: uniqueRefs(dropped),
+        }) satisfies SavedSkills
+    )
   );
 
 /** Whether devbox put every skill on this machine before they were a choice. */
@@ -132,8 +212,11 @@ export const hadEverySkill = (data: string) =>
     fs.exists(oldSkillsStamp(data)).pipe(Effect.orElseSucceed(() => false))
   );
 
-const savedOrKept = (saved: Option.Option<SkillIds>, hadAll: boolean) =>
-  Option.getOrElse(saved, () => (hadAll ? ALL_SKILLS : NO_SKILLS));
+const savedOrKept = (saved: Option.Option<SavedSkills>, hadAll: boolean) =>
+  Option.match(saved, {
+    onNone: () => (hadAll ? ALL_SKILLS : NO_SKILLS),
+    onSome: ({ refs }) => refs,
+  });
 
 /** Saved, else every skill on a machine that had them all, else none. `serve` uses this; it never asks. */
 export const currentSkills = (data: string) =>
@@ -145,56 +228,222 @@ export const currentSkills = (data: string) =>
 
 /**
  * The skills a machine had before this run, when devbox kept no list of what it installed: every
- * one on a machine that had them all, else the saved list, else none.
+ * one on a machine that had them all, else the saved ones, else none.
  */
-export const skillsBefore = (saved: Option.Option<SkillIds>, hadAll: boolean) =>
-  hadAll ? ALL_SKILLS : Option.getOrElse(saved, () => NO_SKILLS);
+export const skillsBefore = (
+  saved: Option.Option<SavedSkills>,
+  hadAll: boolean
+) => (hadAll ? ALL_SKILLS : savedOrKept(saved, false));
+
+const EXAMPLE = "mattpocock/skills@grilling,vercel/turborepo";
+
+const pickSkills = (offered: readonly SkillRef[], ticked: SkillRefs) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (offered.length === 0) {
+      return yield* new UsageError({
+        message:
+          "--skills pick has nothing to offer: this machine has chosen no skill before",
+        hint: `name them instead, owner/repo for every skill in a repo and owner/repo@skill for one, for example --skills ${EXAMPLE}. \`npx skills find <word>\` searches for skills`,
+      });
+    }
+
+    const picked = yield* out
+      .pick(
+        "Which agent skills should this machine install?",
+        offered.map((ref) => ({
+          title: refText(ref),
+          value: ref,
+          selected: ticked.some((chosen) => sameRef(chosen, ref)),
+        }))
+      )
+      .pipe(
+        Effect.catchTag("NotATerminal", () =>
+          Effect.fail(
+            new UsageError({
+              message: "--skills pick needs a terminal",
+              hint: `name them instead, for example --skills ${EXAMPLE}`,
+            })
+          )
+        )
+      );
+
+    return normalizeRefs(picked);
+  });
 
 /**
- * The flag wins, then the saved list, then every skill on a machine that had them all, then none.
- * Only `--skills pick` asks, with what a run without the flag would install ticked.
+ * The flag wins, then the saved choice, then every skill on a machine that had them all, then none.
+ * Only `--skills pick` asks, offering what this machine chose now or before, with what a run without
+ * the flag would install ticked.
  */
 export const chooseSkills = (
   flag: Option.Option<SkillsFlag>,
-  saved: Option.Option<SkillIds>,
+  saved: Option.Option<SavedSkills>,
   hadAll: boolean
 ) =>
   Effect.gen(function* () {
     const current = savedOrKept(saved, hadAll);
 
+    const known = uniqueRefs([
+      ...current,
+      ...Option.match(saved, {
+        onNone: () => [],
+        onSome: ({ dropped }) => dropped,
+      }),
+    ]);
+
+    const choice = (refs: SkillRefs, from: SkillChoice["from"]) =>
+      ({
+        refs,
+        from,
+        dropped: known.filter((ref) => !refs.some((r) => sameRef(r, ref))),
+      }) satisfies SkillChoice;
+
     if (Option.isSome(flag)) {
-      if (flag.value._tag === "Set") {
-        return { ids: flag.value.ids, from: "flag" } satisfies SkillChoice;
-      }
-
-      const picked = yield* pickIds(
-        SKILL_REGISTRY,
-        "Which agent skills should this machine install?",
-        current
-      );
-
-      return {
-        ids: normalizeSkills(picked),
-        from: "picked",
-      } satisfies SkillChoice;
+      return flag.value._tag === "Set"
+        ? choice(flag.value.refs, "flag")
+        : choice(yield* pickSkills(known, current), "picked");
     }
 
     if (Option.isSome(saved)) {
-      return { ids: saved.value, from: "saved" } satisfies SkillChoice;
+      return choice(saved.value.refs, "saved");
     }
 
-    return {
-      ids: current,
-      from: hadAll ? "kept" : "default",
-    } satisfies SkillChoice;
+    return choice(current, hadAll ? "kept" : "default");
   });
 
-/** Why `npx skills` did not take an entry off. It never fails `devbox up`; the next run tries again. */
+const writeInstalled = (data: string, refs: SkillRefs) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = installedSkillsFile(data);
+    const content = `${JSON.stringify({ skills: refs.map(refText) }, null, 2)}\n`;
+    const current = yield* fs.readFileString(file).pipe(Effect.option);
+
+    if (!Option.contains(current, content)) {
+      yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+      yield* fs.writeFileString(file, content);
+    }
+  });
+
+interface Refs {
+  readonly chosen: SkillRefs;
+  /** What the machine had when devbox kept no list of it, the choice before this run. */
+  readonly before: SkillRefs;
+}
+
+/**
+ * Takes off what the machine has and no longer chooses, one `remove` per repo, and keeps count of
+ * what is on it. A ref a chosen whole repo covers stays. `installedSkillsFile` names everything
+ * chosen before anything is removed, and loses a repo's refs only after `remove` for them
+ * succeeded, so a run that stops halfway, or a removal that fails, leaves the next run the same
+ * work. A removal that fails runs `failed` and the rest go on. Returns how many things changed and
+ * the repos taken off.
+ */
+export const removeUnchosenSkills = <E, R>(
+  data: string,
+  refs: Refs,
+  remove: (group: RepoRefs) => Effect.Effect<number, E, R>,
+  failed: (group: RepoRefs, error: E) => Effect.Effect<void, never, Output>
+) =>
+  Effect.gen(function* () {
+    const had = Option.match(yield* readRefsFile(installedSkillsFile(data)), {
+      onNone: () => refs.before,
+      onSome: ({ skills }) => normalizeRefs(skills),
+    });
+
+    yield* writeInstalled(data, normalizeRefs([...had, ...refs.chosen]));
+
+    const dropped = normalizeRefs(
+      had.filter((ref) => !covers(refs.chosen, ref))
+    );
+
+    let changes = 0;
+    const stuck: SkillRef[] = [];
+    const taken: RepoRefs[] = [];
+
+    for (const group of byRepo(dropped)) {
+      changes += yield* remove(group).pipe(
+        Effect.tap(() => Effect.sync(() => taken.push(group))),
+        Effect.catch((error) =>
+          Effect.as(
+            Effect.andThen(
+              Effect.sync(() => stuck.push(...group.refs)),
+              failed(group, error)
+            ),
+            0
+          )
+        )
+      );
+    }
+
+    yield* writeInstalled(data, normalizeRefs([...refs.chosen, ...stuck]));
+
+    return { changes, taken };
+  });
+
+/** Why `npx skills` did not take a repo's skills off. It never fails `devbox up`; the next run tries again. */
 export class SkillRemovalFailed extends Schema.TaggedError<SkillRemovalFailed>()(
   "SkillRemovalFailed",
   {
-    id: Schema.String,
     message: Schema.String,
     hint: Schema.optional(Schema.String),
   }
 ) {}
+
+const AGENTS_LINE = "agents ";
+
+const refsOfOldLine = (line: string) => {
+  const [source = "", ...skills] = line.split(" ");
+
+  const repo = source
+    .replace(/^https:\/\/github\.com\//u, "")
+    .replace(/\.git$/u, "");
+
+  return refsOfWords(skills.map((skill) => `${repo}@${skill}`));
+};
+
+/**
+ * What `skillsAddedFile` says was added: for which agents, null when it says nothing, and which
+ * refs. An older devbox wrote one line per catalog entry, its repo, shorthand or as a GitHub URL,
+ * then the skills it added from it, and such a line reads as a ref per skill.
+ */
+export const readAddedSkills = (data: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const lines = Option.match(
+      yield* fs.readFileString(skillsAddedFile(data)).pipe(Effect.option),
+      { onNone: () => [], onSome: (text) => text.trim().split("\n") }
+    );
+
+    const [head = "", ...rest] = lines;
+
+    return {
+      agents: head.startsWith(AGENTS_LINE)
+        ? head.slice(AGENTS_LINE.length)
+        : null,
+      refs: normalizeRefs(
+        rest.flatMap((line) =>
+          line.includes(" ") ? refsOfOldLine(line) : refsOfWords([line])
+        )
+      ),
+    };
+  });
+
+/** Records that `refs` were added for `agents`, and nothing else. */
+export const writeAddedSkills = (
+  data: string,
+  agents: string,
+  refs: readonly SkillRef[]
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = skillsAddedFile(data);
+
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+    yield* fs.writeFileString(
+      file,
+      [AGENTS_LINE + agents, ...refs.map(refText), ""].join("\n")
+    );
+  }).pipe(Effect.ignore);
