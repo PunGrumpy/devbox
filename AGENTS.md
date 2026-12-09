@@ -20,6 +20,8 @@ packages/cli/            The `devbox` command, on Bun and Effect
   instructions/          The AGENTS.md that `up` links as CLAUDE.md into every Claude home
   test/                  bun:test for all three packages, one file per feature, with a fake machine in test/support
 packages/daemon/         `spoke`: what each machine answers the hub with, and the signed actions it takes
+  src/main.ts            `devboxd`, the daemon that will replace the spoke, compiled to dist/devboxd
+  src/host/              What devboxd reads of the machine: disks, swap, processes, services, ports, updates
 packages/machine/        What both of those are built on: the `Host` service, a machine's settings and apps,
                          and what a spoke and a hub say to each other
 apps/hub/                The hub page, a Next.js app that exports static files
@@ -39,7 +41,7 @@ bun run check        # lint and format, for the whole repo
 bun run fix          # format, and fix what a tool can
 bun run typecheck
 bun run test
-bun run build        # packages/cli/dist/devbox and apps/hub/out
+bun run build        # packages/cli/dist/devbox, packages/daemon/dist/devboxd and apps/hub/out
 bun run dev:worker   # the hub as a Worker, in local workerd on port 8787
 bun run smoke:worker # drives that Worker end to end, after bun run build
 ```

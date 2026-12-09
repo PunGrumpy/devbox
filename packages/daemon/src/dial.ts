@@ -148,6 +148,8 @@ export interface Dialing<RReport, RAnswer> {
   readonly report: (
     hubMs: number | null
   ) => Effect.Effect<string, never, RReport>;
+  /** A frame to send right after each report, such as the machine's inventory. */
+  readonly afterReport?: Effect.Effect<string, never, RReport>;
   readonly answer: (down: Down) => Effect.Effect<Up, never, RAnswer>;
 }
 
@@ -196,6 +198,10 @@ const session = <RReport, RAnswer>(
       const frame = yield* options.report(hubMs);
       sentAt = yield* Clock.currentTimeMillis;
       yield* send(frame);
+
+      if (options.afterReport !== undefined) {
+        yield* send(yield* options.afterReport);
+      }
     });
 
     for (;;) {

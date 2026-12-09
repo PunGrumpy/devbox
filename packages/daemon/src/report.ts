@@ -68,7 +68,8 @@ export const fitRuns = (
   return bare.slice(0, count);
 };
 
-const rosterOf = (seen: readonly Seen[]) => {
+/** This machine and its peers on the tailnet, as a report carries them, or null off the tailnet. */
+export const rosterOf = (seen: readonly Seen[]) => {
   const self = seen.find((s) => s.here)?.tailscale;
 
   if (self === undefined || self === null) {

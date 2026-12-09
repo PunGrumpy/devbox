@@ -19,15 +19,18 @@
     "./install.ts": "./src/install.ts",
     "./leave.ts": "./src/leave.ts",
     "./log.ts": "./src/log.ts",
+    "./main.ts": "./src/main.ts",
     "./report.ts": "./src/report.ts",
     "./runs.ts": "./src/runs.ts",
     "./spoke.ts": "./src/spoke.ts"
   },
   "scripts": {
+    "build": "bun build src/main.ts --compile --minify --outfile dist/devboxd",
     "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@devbox/machine": "workspace:*",
+    "@effect/platform-bun": "4.1.4",
     "effect": "4.1.4"
   },
   "devDependencies": {
