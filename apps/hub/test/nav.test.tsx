@@ -34,14 +34,6 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
     ...over,
   }) satisfies Machine;
 
-const HISTORY = {
-  latency: {},
-  vitals: {},
-  sampleSeconds: 60,
-  startedAt: "2026-12-01T10:00:00Z",
-  states: {},
-};
-
 const textOf = (html: string) =>
   html
     .split(/[<>]/u)
@@ -141,7 +133,7 @@ const list = (state: MachineState | null) => {
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
-      rows={tableRows(shown, HISTORY)}
+      rows={tableRows({ machines: shown }, NOW)}
       sort={DEFAULT_SORT}
       state={state}
     />

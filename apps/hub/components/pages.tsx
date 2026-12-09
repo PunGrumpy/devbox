@@ -12,6 +12,7 @@ import { PlusIcon, RefreshIcon } from "@/components/icons";
 import { MachinesPanel } from "@/components/machines";
 import { Outages } from "@/components/outages";
 import { MetricPeek } from "@/components/popover";
+import { Stats } from "@/components/stats";
 import type { Item } from "@/lib/attention";
 import { niceMax } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
@@ -23,6 +24,7 @@ import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { spinLeft } from "@/lib/spin";
 import { subscribe } from "@/lib/store";
+import type { Stat } from "@/lib/uptime";
 
 type MachinesPanelProps = ComponentProps<typeof MachinesPanel>;
 
@@ -235,6 +237,8 @@ interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   /** The outages the hub keeps, or undefined from a hub too old to keep any. */
   outages?: readonly Outage[];
   p50: number | null;
+  /** The fleet's headline numbers, from `fleetStats`. */
+  stats: readonly Stat[];
   tailscale: boolean;
   uptime: number | null;
 }
@@ -248,8 +252,9 @@ const onlineNote = (total: number, online: Series) => {
 };
 
 /**
- * The fleet at a glance: what needs the person first, then every machine under how many are in
- * each state, how the fleet did over the last day, and its outages over the last 30.
+ * The fleet at a glance: its headline numbers, then what needs the person, then every machine
+ * under how many are in each state, how the fleet did over the last day, and its outages over the
+ * last 30.
  */
 export const Overview = ({
   bands,
@@ -260,6 +265,7 @@ export const Overview = ({
   online,
   outages,
   p50,
+  stats,
   tailscale,
   uptime,
   ...panel
@@ -269,6 +275,9 @@ export const Overview = ({
 
   return (
     <>
+      {total === 0 ? null : (
+        <Stats label="The fleet at a glance" stats={stats} />
+      )}
       {tailscale ? null : (
         <Note>
           Tailscale did not answer on the hub machine, so this list holds only

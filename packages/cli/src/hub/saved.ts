@@ -3,7 +3,7 @@ import { Option, Schema } from "effect";
 
 import type { History } from "./history.ts";
 import type { Month } from "./month.ts";
-import type { Ended } from "./outages.ts";
+import type { Ended, Watched } from "./outages.ts";
 import type { Programs } from "./programs.ts";
 import { awayOf } from "./units.ts";
 import type { Units } from "./units.ts";
@@ -102,6 +102,7 @@ const Saved = Schema.fromJsonString(
         })
       )
     ),
+    watched: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   })
 );
 
@@ -115,6 +116,8 @@ export interface Resumed {
   readonly roster?: Roster;
   /** The outages that have ended, oldest first. */
   readonly outages?: readonly Ended[];
+  /** Since when the hub has watched each machine for outages. */
+  readonly watched?: Watched;
 }
 
 export const serialize = (resumed: Resumed, savedAt: string) =>
@@ -135,7 +138,8 @@ const without = <V>(
 /**
  * The saved text with nothing left of the machine `name`: its samples, its latency and usage, its
  * month, what was announced about it, its programs, what was said of its usage and its units, what
- * the roster remembers of it, and its outages. None when the text does not parse.
+ * the roster remembers of it, its outages and since when it was watched. None when the text does
+ * not parse.
  */
 export const forgetIn = (text: string, name: string) =>
   Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) =>
@@ -166,18 +170,24 @@ export const forgetIn = (text: string, name: string) =>
       outages: saved.outages?.filter(
         ({ machine }) => machine.toLowerCase() !== name.toLowerCase()
       ),
+      watched: without(saved.watched, name),
     })
   );
 
 /**
- * What the saved text holds however long ago it was saved, read in one pass: the month, the roster
- * and the ended outages, each undefined when the text was saved before the hub kept it. None when
- * the text does not parse.
+ * What the saved text holds however long ago it was saved, read in one pass: the month, the roster,
+ * the ended outages and since when each machine was watched, each undefined when the text was
+ * saved before the hub kept it. None when the text does not parse.
  */
 export const keptIn = (text: string) =>
   Option.map(
     Schema.decodeUnknownOption(Saved)(text),
-    ({ month, roster, outages }) => ({ month, roster, outages })
+    ({ month, roster, outages, watched }) => ({
+      month,
+      roster,
+      outages,
+      watched,
+    })
   );
 
 /**
@@ -202,6 +212,16 @@ export const rosterIn = (text: string) =>
 export const outagesIn = (text: string) =>
   Option.flatMap(keptIn(text), ({ outages }) =>
     Option.fromUndefinedOr(outages)
+  );
+
+/**
+ * Since when each machine was watched, as the saved text holds it however long ago it was saved,
+ * since that time never grows stale. None when the text does not parse or was saved before the hub
+ * kept it.
+ */
+export const watchedIn = (text: string) =>
+  Option.flatMap(keptIn(text), ({ watched }) =>
+    Option.fromUndefinedOr(watched)
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -310,4 +330,5 @@ export const readIn = (text: string, now: number, limit: number) =>
     month: saved.month,
     roster: saved.roster,
     outages: saved.outages,
+    watched: saved.watched,
   }));

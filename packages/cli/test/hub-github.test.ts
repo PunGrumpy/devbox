@@ -46,6 +46,7 @@ const SNAPSHOT: HubSnapshot = {
   latest: { t3: null },
   looping: {},
   outages: [],
+  watched: {},
   key: "made-up-public-key",
   cloudflare: null,
 };

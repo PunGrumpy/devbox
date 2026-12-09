@@ -5,32 +5,23 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 import { AppMarks } from "@/components/apps";
 import { MissingBadge } from "@/components/drift";
-import { Badge, StateText } from "@/components/frame";
+import { Badge, StateText, Unknown } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped, MetricPeek } from "@/components/popover";
-import { MiniStrip } from "@/components/strip";
+import { MiniDays } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsWithT3Of } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { LEVEL_WORD, networkOf, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, MeterKey } from "@/lib/machines";
 import { networkReadout, vitalReadout } from "@/lib/readout";
-import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { COLUMNS, machineLabel, rowAfter, sortRows } from "@/lib/table";
 import type { Row, Sort, SortKey } from "@/lib/table";
-
-const Unknown = () => (
-  <>
-    <span aria-hidden="true" className="text-soft">
-      –
-    </span>
-    <span className="sr-only">Unknown</span>
-  </>
-);
+import { dayReadouts, percentText } from "@/lib/uptime";
 
 const Usage = ({ machine, usage }: { machine: Machine; usage: MeterKey }) => {
   const { vitals } = machine;
@@ -95,9 +86,22 @@ const CELLS = {
   load: ({ row }) => <Usage machine={row.machine} usage="load" />,
   memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
   network: ({ row }) => <Network machine={row.machine} />,
-  state: ({ now, row: { machine } }) => (
+  days: ({ row: { month } }) =>
+    month === null ? (
+      <Unknown />
+    ) : (
+      <ChartPeek
+        className="inline-flex items-center py-1"
+        focusable={false}
+        label="State over the last 30 days"
+        readouts={dayReadouts(month)}
+      >
+        {(shown) => <MiniDays days={month.days} shown={shown} />}
+      </ChartPeek>
+    ),
+  state: ({ now, row: { held, machine } }) => (
     <span className="flex items-center gap-2">
-      <StateText machine={machine} now={now} />
+      <StateText held={held} machine={machine} now={now} />
     </span>
   ),
   system: ({ row: { machine } }) => (
@@ -105,37 +109,23 @@ const CELLS = {
       {osLabel(machine)} <span className="text-soft">{machine.kind}</span>
     </>
   ),
-  uptime: ({ readouts, row }) =>
-    row.uptime === null ? (
+  uptime: ({ row: { month } }) =>
+    month === null || month.percent === null ? (
       <Unknown />
     ) : (
-      <>
-        <ChartPeek
-          className="inline-flex items-center py-1"
-          focusable={false}
-          label="State over the last 24 hours"
-          readouts={readouts}
-        >
-          {(shown) => (
-            <MiniStrip
-              bars={row.strip}
-              shown={shown === null ? null : Math.floor(shown / 2)}
-            />
-          )}
-        </ChartPeek>
-        <span className="sr-only">{`${row.uptime}%`}</span>
-      </>
+      percentText(month.percent)
     ),
 } satisfies Record<
   Exclude<SortKey, "name">,
-  (cell: { now: number; readouts: readonly Readout[]; row: Row }) => ReactNode
+  (cell: { now: number; row: Row }) => ReactNode
 >;
 
 const HIDDEN_BELOW = {
   apps: "max-side:hidden",
   cpu: "max-side:hidden",
+  days: "max-side:hidden",
   disk: "max-side:hidden",
-  load: "max-side:hidden",
+  load: "@max-7xl:hidden",
   memory: "max-side:hidden",
   network: "@max-7xl:hidden",
   name: "",
@@ -153,8 +143,6 @@ const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
 );
 
 interface MachineTableProps {
-  /** What each bar of a machine's uptime strip says in its popover, by machine name. */
-  barReadouts: ReadonlyMap<string, readonly Readout[]>;
   marks: ReadonlyMap<string, Item>;
   now: number;
   onSort: (key: SortKey) => void;
@@ -163,7 +151,6 @@ interface MachineTableProps {
 }
 
 export const MachineTable = ({
-  barReadouts,
   marks,
   now,
   onSort,
@@ -295,11 +282,7 @@ export const MachineTable = ({
                       className={`tabular-nums ${end ? "text-right" : ""} ${hiddenBelow(key)}`}
                       key={key}
                     >
-                      {CELLS[key]({
-                        now,
-                        row,
-                        readouts: barReadouts.get(machine.name) ?? [],
-                      })}
+                      {CELLS[key]({ now, row })}
                     </td>
                   )
                 )}

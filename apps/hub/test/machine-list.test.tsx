@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MachineCard } from "@/components/machine-card";
 import { MachineTable } from "@/components/table";
 import { attention, worstOf } from "@/lib/attention";
-import type { Machine, Run } from "@/lib/machines";
+import type { Machine, Run, Snapshot } from "@/lib/machines";
 import { COLUMNS, DEFAULT_SORT, tableRows } from "@/lib/table";
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
@@ -68,16 +68,18 @@ const marksOf = (machines: readonly Machine[]) =>
     )
   );
 
-const tableHtml = (machines: readonly Machine[]) =>
+const tableHtml = (
+  machines: readonly Machine[],
+  kept: Pick<Snapshot, "outages" | "watched"> = {}
+) =>
   renderToStaticMarkup(
     <MachineTable
-      barReadouts={new Map()}
       marks={marksOf(machines)}
       now={NOW}
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
-      rows={tableRows(machines, HISTORY)}
+      rows={tableRows({ ...kept, machines }, NOW)}
       sort={DEFAULT_SORT}
     />
   );
@@ -170,6 +172,54 @@ const cellOf = (vitals: Machine["vitals"], key: string) => {
     `<td${cells?.[COLUMNS.findIndex((column) => column.key === key)] ?? ""}`
   );
 };
+
+const cellsIn = (html: string, key: string) =>
+  (html.split("<tbody")[1]?.split("<tr").slice(1) ?? []).map(
+    (row) =>
+      `<td${row.split("<td")[COLUMNS.findIndex((column) => column.key === key)] ?? ""}`
+  );
+
+describe("the machine list's last 30 days", () => {
+  const html = tableHtml(
+    [machine("edge-7"), machine("edge-8", { state: "offline" })],
+    {
+      outages: [
+        { machine: "edge-8", since: "2026-12-02T05:00:00Z", until: null },
+        {
+          machine: "edge-7",
+          since: "2026-11-20T09:00:00Z",
+          until: "2026-11-20T10:00:00Z",
+        },
+      ],
+      watched: {
+        "edge-7": "2026-10-01T10:00:00Z",
+        "edge-8": "2026-10-01T10:00:00Z",
+      },
+    }
+  );
+
+  test("say how long each machine has been in its state", () => {
+    expect(cellsIn(html, "state").map(textOf)).toEqual([
+      "Online12d",
+      "Offline5h",
+    ]);
+  });
+
+  test("show a bar a day, a day with an outage in the warning tone, and the share up", () => {
+    const [days = ""] = cellsIn(html, "days");
+
+    expect(days.match(/<span class="h-4 w-1 /gu)).toHaveLength(30);
+    expect(days.match(/bg-accent/gu)).toHaveLength(1);
+    expect(cellsIn(html, "uptime").map(textOf)).toEqual(["99.86%", "99.30%"]);
+  });
+
+  test("are unknown from a hub too old to say since when it watched", () => {
+    const old = tableHtml([machine("edge-7")]);
+
+    expect(cellsIn(old, "days").map(textOf)).toEqual(["–Unknown"]);
+    expect(cellsIn(old, "uptime").map(textOf)).toEqual(["–Unknown"]);
+  });
+});
 
 describe("the machine list", () => {
   test("a row's link says the machine lacks what it chose, after how much it needs you and why", () => {
@@ -279,6 +329,8 @@ describe("the machine table", () => {
     expect(elementsOf(html, "thead th").map(({ text }) => text)).toEqual([
       "Name",
       "State",
+      "Last 30 days",
+      "Uptime",
       "Apps",
       "System",
       "Load",
@@ -286,7 +338,6 @@ describe("the machine table", () => {
       "Memory",
       "Disk",
       "Network",
-      "Uptime, 24h",
     ]);
   });
 

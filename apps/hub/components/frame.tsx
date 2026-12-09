@@ -133,26 +133,39 @@ export const Dot = ({ state }: { state: MachineState }) => (
 
 /**
  * What state a machine is really in, in the words the machine list uses: Setting up… while it
- * sets itself up, and how long ago an offline machine was last seen.
+ * sets itself up, then how long it has been in that state when `held` says, such as `12d`, else
+ * how long ago an offline machine was last seen.
  */
 export const StateText = ({
+  held = null,
   machine,
   now,
 }: {
+  held?: string | null;
   machine: Machine;
   now: number;
 }) => {
-  const seen = lastSeen(machine, now);
+  const after = held ?? lastSeen(machine, now);
   const settingUp = machine.state !== "offline" && isSettingUp(machine);
 
   return (
     <>
       <Dot state={machine.state} />
       {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
-      {seen === null ? null : <span className="text-soft">{seen}</span>}
+      {after === null ? null : <span className="text-soft">{after}</span>}
     </>
   );
 };
+
+/** A value the hub cannot say: a dash, heard as Unknown. */
+export const Unknown = () => (
+  <>
+    <span aria-hidden="true" className="text-soft">
+      –
+    </span>
+    <span className="sr-only">Unknown</span>
+  </>
+);
 
 export const Badge = ({ children }: PropsWithChildren) => (
   <span className="bg-wash text-soft inline-block shrink-0 rounded-full px-2 text-xs/[1.45]">

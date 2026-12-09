@@ -258,6 +258,11 @@ const ServedOutages = Schema.Struct({
   outages: Schema.Unknown,
 });
 
+const ServedWatched = Schema.Struct({
+  generatedAt: Schema.String,
+  watched: Schema.Unknown,
+});
+
 const running = async (
   m: ReturnType<typeof makeMachine>,
   env: Record<string, string> = {}
@@ -499,6 +504,48 @@ describe("devbox hub over a restart", () => {
     expect(
       readJson(SavedOutages, readFileSync(stateFile(m.home), "utf-8")).outages
     ).toEqual(ended.toReversed());
+  });
+
+  test("it keeps since when it has watched a machine across a restart, and starts watching one it has no time for", async () => {
+    const m = onlineComputer();
+    const longAgo = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+
+    const savedWith = (watched?: Record<string, string>) =>
+      serialize(
+        {
+          history: {
+            sampleSeconds: 60,
+            startedAt: T0,
+            states: {},
+            latency: {},
+            vitals: {},
+          },
+          watch: { announced: {}, pending: {}, down: {} },
+          watched,
+        },
+        new Date().toISOString()
+      );
+
+    mkdirSync(path.dirname(stateFile(m.home)), { recursive: true });
+    writeFileSync(
+      stateFile(m.home),
+      savedWith({ "edge-7": longAgo.toISOString(), "gone-9": T0 })
+    );
+
+    const kept = await running(m);
+    await kept.hub.stop();
+
+    expect(readJson(ServedWatched, kept.text).watched).toEqual({
+      "edge-7": longAgo.toISOString(),
+    });
+
+    writeFileSync(stateFile(m.home), savedWith());
+
+    const fresh = await running(m);
+    await fresh.hub.stop();
+    const json = readJson(ServedWatched, fresh.text);
+
+    expect(json.watched).toEqual({ "edge-7": json.generatedAt });
   });
 
   test("it serves no outage of a machine it no longer lists", async () => {

@@ -241,6 +241,11 @@ export const snapshotSchema = z.object({
    */
   outages: z.array(outageSchema).optional().catch(undefined),
   tailscale: z.boolean(),
+  /**
+   * Since when the hub has watched each machine for outages, by the machine's name. Undefined from
+   * a hub too old to send it, which cannot tell a day it did not watch from a day with no outage.
+   */
+  watched: z.record(z.string(), z.string()).optional().catch(undefined),
 });
 
 export type Cloudflare = z.infer<typeof cloudflareSchema>;

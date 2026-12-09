@@ -10,14 +10,14 @@ import {
 } from "@/components/actions";
 import { AppMarks } from "@/components/apps";
 import { CopyLink } from "@/components/copy";
+import { CardDays } from "@/components/days";
 import { MissingBadge } from "@/components/drift";
 import { Badge } from "@/components/frame";
 import { KindIcon } from "@/components/icons";
 import { Latency } from "@/components/latency";
 import type { LatencyProps } from "@/components/latency";
 import { PageLink } from "@/components/page-link";
-import { ChartPeek, Clipped } from "@/components/popover";
-import { Strip } from "@/components/strip";
+import { Clipped } from "@/components/popover";
 import { Meters } from "@/components/vitals";
 import { eligibleActions } from "@/lib/actions";
 import { linkSentence, STATE_LABEL, t3Sentence } from "@/lib/machines";
@@ -25,6 +25,7 @@ import type { BarState, Cloudflare, Machine } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
+import type { Uptime } from "@/lib/uptime";
 import { needsUpdate } from "@/lib/version";
 
 /** Where the machine answers on the tailnet, with its name to copy. */
@@ -70,10 +71,14 @@ export interface MachineDetailProps {
   bars: readonly BarState[];
   cloudflare?: Cloudflare | null;
   day: string;
+  /** How long the machine has been in its state, such as `12d`, or null when the hub cannot say. */
+  held?: string | null;
   hubKey?: string | null;
   latency: LatencyProps;
   latest?: string | null;
   machine: Machine;
+  /** Its last 30 days, or null from a hub too old to say since when it watched the machine. */
+  month?: Uptime | null;
   now: number;
 }
 
@@ -157,14 +162,13 @@ export const MachineNote = ({
 );
 
 export const MachineDetail = ({
-  barReadouts,
-  bars,
   cloudflare = null,
   day,
   hubKey = null,
   latency,
   latest = null,
   machine,
+  month = null,
   now,
 }: MachineDetailProps) => {
   const controls = useMachineControls(machine, latest, cloudflare);
@@ -192,14 +196,7 @@ export const MachineDetail = ({
             {t3Sentence(machine, now)}
           </Clipped>
         </MachineHead>
-        <ChartPeek
-          className="mt-4 rounded-sm"
-          focusable={false}
-          label="State over the last 24 hours"
-          readouts={barReadouts}
-        >
-          {(shown) => <Strip bars={bars} shown={shown} />}
-        </ChartPeek>
+        <CardDays month={month} name={machine.name} />
         <Latency {...latency} />
         <Meters vitals={machine.vitals} />
         <MachineNotice controls={controls} />
