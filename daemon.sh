@@ -1,13 +1,15 @@
 #!/bin/sh
 # Installs devboxd, which reports this machine to a devbox hub, as a systemd service that runs as root:
-#   curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | sudo sh -s -- --hub https://hub.example.com --join <code>
+#   curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com
 # It touches only /usr/local/bin/devboxd, /etc/devbox, /var/lib/devbox, /var/log/devbox and
 # /etc/systemd/system/devboxd.service, and `sudo devboxd uninstall` removes all five. It keeps
 # /etc/devbox or /var/lib/devbox if another file is in it, and that file with it.
 # --binary <path> installs that file instead of the latest release. Every other argument goes to
-# `devboxd enroll`, but the join code goes in DEVBOX_JOIN, so no process list shows it.
+# `devboxd enroll`. The join code reaches it only in DEVBOX_JOIN, which sudo passes on and logs
+# nothing of, so it is in no process's arguments. --join is refused.
 set -eu
 repo=${DEVBOX_REPO:-https://github.com/PunGrumpy/devbox}
+raw=https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh
 bin=/usr/local/bin/devboxd
 
 fail() {
@@ -17,7 +19,7 @@ fail() {
 
 [ "$(uname -s)" = Linux ] || fail "devboxd runs on Linux only for now, and this machine runs $(uname -s)"
 [ -d /run/systemd/system ] || fail "devboxd needs systemd, and it does not run on this machine"
-[ "$(id -u)" = 0 ] || fail "devboxd installs a system service, so run this as root: pipe it to sudo sh"
+[ "$(id -u)" = 0 ] || fail "devboxd installs a system service, so run this as root: curl -fsSL $raw | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub <hub>"
 case $(uname -m) in
   x86_64 | amd64) arch=x64 ;;
   aarch64 | arm64) arch=arm64 ;;
@@ -31,24 +33,17 @@ while [ "$n" -gt 0 ]; do
   shift
   n=$((n - 1))
   case $arg in
-    --binary | --join)
-      [ "$n" -gt 0 ] || fail "$arg needs a value"
-      value=$1
+    --binary)
+      [ "$n" -gt 0 ] || fail "--binary needs a value"
+      binary=$1
       shift
       n=$((n - 1))
       ;;
-    --binary=* | --join=*) value=${arg#*=} ;;
-    *)
-      set -- "$@" "$arg"
-      continue
+    --binary=*) binary=${arg#*=} ;;
+    --join | --join=*)
+      fail "the join code goes in DEVBOX_JOIN, not --join, so no process list or sudo log shows it: curl -fsSL $raw | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub <hub>"
       ;;
-  esac
-  case $arg in
-    --binary*) binary=$value ;;
-    *)
-      DEVBOX_JOIN=$value
-      export DEVBOX_JOIN
-      ;;
+    *) set -- "$@" "$arg" ;;
   esac
 done
 

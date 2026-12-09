@@ -731,10 +731,10 @@ Update and Pair go over the machine's socket, with the same steps and checks as 
 On a Linux machine with systemd, on x86_64 or aarch64, make a code under **Settings**, **Add a machine** on the Worker's page, and run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | sudo sh -s -- --hub https://hub.example.com --join <code>
+curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com
 ```
 
-`daemon.sh` stops with one line unless it runs as root on Linux with systemd. It downloads the build for this machine and `SHA256SUMS` from this repo's latest release, or `DEVBOX_REPO`'s, checks the sum, and installs the binary to `/usr/local/bin/devboxd`. A running devboxd is restarted onto a new build. It then runs `devboxd enroll` with the rest of its arguments, such as `--trust=<hub key>` and `--name`, and hands the code over in `DEVBOX_JOIN`, so no process list shows it. `enroll` trades the code for a join token and installs `devboxd.service`, which names no `User=`, so systemd runs it as root. `--binary <path>` installs a build you made with `bun run build` instead of downloading one.
+`daemon.sh` stops with one line unless it runs as root on Linux with systemd. It downloads the build for this machine and `SHA256SUMS` from this repo's latest release, or `DEVBOX_REPO`'s, checks the sum, and installs the binary to `/usr/local/bin/devboxd`. A running devboxd is restarted onto a new build. It then runs `devboxd enroll` with the rest of its arguments, such as `--trust=<hub key>` and `--name`. The code goes in `DEVBOX_JOIN`, never on a command line: `sudo --preserve-env` passes it to `daemon.sh`, and `daemon.sh` to `enroll`, so it is in no process's arguments and not in the command sudo logs. Neither takes `--join`, and each refuses it. The code is in your shell's history, as anything you type is, but it is spent once `enroll` trades it. `enroll` trades the code for a join token and installs `devboxd.service`, which names no `User=`, so systemd runs it as root. `--binary <path>` installs a build you made with `bun run build` instead of downloading one.
 
 It touches these paths and no others:
 
@@ -746,7 +746,7 @@ It touches these paths and no others:
 | `/var/log/devbox` | A record of every root action, once devboxd takes any |
 | `/etc/systemd/system/devboxd.service` | The unit |
 
-Neither the code nor the token reaches the unit, the settings, the output or the journal. Run it again to update: with the same flags it changes no setting, and without `--join` it keeps the token it has. `journalctl -u devboxd` shows what devboxd says.
+Neither the code nor the token reaches the unit, the settings, the output or the journal. Run it again to update: with the same flags it changes no setting, and without `DEVBOX_JOIN` it keeps the token it has. To join again with a new code once devboxd is installed, run `DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN devboxd enroll --hub https://hub.example.com` with the other flags you gave. `journalctl -u devboxd` shows what devboxd says.
 
 `sudo devboxd disconnect` stops and disables the service and keeps every file, and `sudo devboxd enroll --hub <the same hub>` starts it again. `sudo devboxd uninstall` removes the binary, the unit, `/var/log/devbox`, and the files devboxd wrote in `/etc/devbox` and `/var/lib/devbox`, each by name. It removes those two directories only once they are empty, so a directory that holds anything else stays, with that file in it. It finishes after an install that stopped half way. `--etc` and `--state` take only a full path with no `.` or `..` part. `disconnect` is safe to run twice. A tag named `devboxd-v*` builds both binaries and `SHA256SUMS` and publishes them as the latest release.
 

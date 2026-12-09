@@ -158,6 +158,21 @@ const install = async (base: string, code: string) => {
   return token;
 };
 
+const checkRefusesJoinFlag = async (base: string) => {
+  const code = "made-up-code-daemon-sh-refuses";
+  const refused = await sudo("sh", "daemon.sh", "--hub", base, "--join", code);
+  const said = `${refused.stdout}${refused.stderr}`;
+
+  check(
+    refused.code === 1 &&
+      said.includes("goes in DEVBOX_JOIN, not --join") &&
+      !said.includes(code) &&
+      !existsSync(BINARY),
+    "sudo sh daemon.sh --join refuses in one line, says to use DEVBOX_JOIN, never says the code, and installs nothing",
+    said
+  );
+};
+
 const checkRunsAsRoot = async () => {
   const active = await isActive();
   check(active === "active", `systemctl is-active ${UNIT} says active`, active);
@@ -254,6 +269,7 @@ const checkUninstall = async () => {
 const drive = async (base: string) => {
   const cookie = await loggedInCookie(base);
   const code = await joinCode(base, cookie, NAME);
+  await checkRefusesJoinFlag(base);
   const startedAt = performance.now();
   const token = await install(base, code);
 

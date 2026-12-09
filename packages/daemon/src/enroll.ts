@@ -24,8 +24,12 @@ import {
   unitSays,
 } from "./unit.ts";
 
-/** The variable a join code reaches `devboxd enroll` in, so no process list shows it. */
+/** The variable a join code reaches `devboxd enroll` in, so no process list or sudo log shows it. */
 export const JOIN_VARIABLE = "DEVBOX_JOIN";
+
+/** The command that gives `devboxd enroll` a code for `hub`, with sudo passing it on. */
+export const enrollWithCode = (hub: string) =>
+  `${JOIN_VARIABLE}=<code> sudo --preserve-env=${JOIN_VARIABLE} devboxd enroll --hub ${hub}`;
 
 const tokenIn = (file: string) =>
   Effect.gen(function* () {
@@ -38,17 +42,13 @@ const tokenIn = (file: string) =>
     );
   });
 
-const codeFrom = (flag: Option.Option<Redacted.Redacted>) =>
-  Effect.gen(function* () {
-    const fromEnv = yield* Config.option(Config.Redacted(JOIN_VARIABLE)).pipe(
-      Effect.orElseSucceed(Option.none<Redacted.Redacted>)
-    );
+const codeFromEnv = Effect.gen(function* () {
+  const code = yield* Config.option(Config.Redacted(JOIN_VARIABLE)).pipe(
+    Effect.orElseSucceed(Option.none<Redacted.Redacted>)
+  );
 
-    return Option.filter(
-      Option.orElse(flag, () => fromEnv),
-      (code) => Redacted.value(code) !== ""
-    );
-  });
+  return Option.filter(code, (c) => Redacted.value(c) !== "");
+});
 
 interface Joining {
   readonly hub: string;
@@ -69,7 +69,7 @@ const settleToken = ({ hub, code, state }: Joining) =>
     } else if (Option.isNone(before)) {
       return yield* new ServiceError({
         message: `there is no join token in ${file}, and no code to trade for one`,
-        hint: `make a code on the hub's page, and give it as --join or in ${JOIN_VARIABLE}`,
+        hint: `make a code on the hub's page, and give it in ${JOIN_VARIABLE}: ${enrollWithCode(hub)}`,
       });
     }
 
@@ -113,7 +113,7 @@ const runUnit = (changed: boolean, unitChanged: boolean) =>
   });
 
 /**
- * `devboxd enroll`: joins a hub with a code, writes `daemon.json`, and installs `devboxd.service`,
+ * `devboxd enroll`: joins a hub with the code in `DEVBOX_JOIN`, writes `daemon.json`, and installs `devboxd.service`,
  * which runs `devboxd run` as root. Run again with the same settings, it changes nothing. A state
  * directory it makes, only root can open, and one that was already there keeps its mode.
  */
@@ -126,12 +126,6 @@ export const enroll = Command.make(
       ),
       Flag.withSchema(HubUrl),
       Flag.map((url) => url.replace(/\/$/u, ""))
-    ),
-    join: Flag.Redacted("join").pipe(
-      Flag.withDescription(
-        `a one-time code from the hub's page, to trade for this machine's join token (or set ${JOIN_VARIABLE}). Without one, the token already saved is kept`
-      ),
-      Flag.optional
     ),
     trust: Flag.String("trust").pipe(
       Flag.withDescription(
@@ -148,7 +142,7 @@ export const enroll = Command.make(
     etc: etcFlag,
     state: stateFlag,
   },
-  ({ hub, join, trust, name, etc, state }) =>
+  ({ hub, trust, name, etc, state }) =>
     Effect.gen(function* () {
       yield* asRootWithSystemd("enroll");
       const host = yield* Host;
@@ -157,7 +151,7 @@ export const enroll = Command.make(
       const tokenChanged = yield* settleToken({
         hub,
         state,
-        code: yield* codeFrom(join),
+        code: yield* codeFromEnv,
       });
 
       const settings = {
@@ -203,6 +197,6 @@ export const enroll = Command.make(
     })
 ).pipe(
   Command.withDescription(
-    "Join a hub and install devboxd.service, which runs devboxd as root and reports this machine to that hub"
+    `Join a hub and install devboxd.service, which runs devboxd as root and reports this machine to that hub. The one-time code from the hub's page comes in ${JOIN_VARIABLE} alone, never as a flag, so no process list or sudo log shows it: ${enrollWithCode("https://hub.example.com")}. Without it, the token already saved is kept`
   )
 );

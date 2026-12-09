@@ -101,10 +101,9 @@ const written = (places: Places) =>
 const enrolled = async (more: readonly string[] = []) => {
   const machine = rootMachine();
 
-  const ran = await devboxd(
-    machine.m,
-    enrollArgs(machine.places, "--join", CODE, ...more)
-  );
+  const ran = await devboxd(machine.m, enrollArgs(machine.places, ...more), {
+    DEVBOX_JOIN: CODE,
+  });
 
   expect({ code: ran.code, err: ran.err }).toMatchObject({ code: 0 });
 
@@ -181,18 +180,19 @@ describe("devboxd enroll", () => {
     }
   });
 
-  test("takes the code from DEVBOX_JOIN, so it is on no command line", async () => {
+  test("takes no --join, so the code is on no command line, and spends none and writes nothing given one", async () => {
     const { m, places } = rootMachine();
 
-    const { code } = await devboxd(m, enrollArgs(places), {
-      DEVBOX_JOIN: CODE,
-    });
+    const ran = await Promise.all(
+      [["--join", CODE], [`--join=${CODE}`]].map(
+        async (join) => await devboxd(m, enrollArgs(places, ...join))
+      )
+    );
 
-    expect(code).toBe(0);
-    expect(m.requests.map(({ body }) => body)).toEqual([
-      JSON.stringify({ code: CODE }),
-    ]);
-    expect(readFileSync(places.token, "utf-8")).toBe(TOKEN);
+    expect(ran.map(({ code }) => code)).toEqual([2, 2]);
+    expect(m.requests).toEqual([]);
+    expect(existsSync(places.state)).toBe(false);
+    expect(existsSync(places.unit)).toBe(false);
   });
 
   test("run again with the same settings, keeps the token, and changes and restarts nothing", async () => {
@@ -251,7 +251,7 @@ describe("devboxd enroll", () => {
     expect(err).toBe(
       [
         `Error: there is no join token in ${places.token}, and no code to trade for one`,
-        "> make a code on the hub's page, and give it as --join or in DEVBOX_JOIN",
+        `> make a code on the hub's page, and give it in DEVBOX_JOIN: DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN devboxd enroll --hub ${HUB}`,
         "",
       ].join("\n")
     );
@@ -265,7 +265,9 @@ describe("devboxd enroll", () => {
     mkdirSync(places.state, { recursive: true });
     chmodSync(places.state, 0o1777);
 
-    const { code } = await devboxd(m, enrollArgs(places, "--join", CODE));
+    const { code } = await devboxd(m, enrollArgs(places), {
+      DEVBOX_JOIN: CODE,
+    });
 
     expect(code).toBe(0);
     expect(statSync(places.state).mode & 0o7777).toBe(0o1777);
@@ -289,10 +291,9 @@ describe("devboxd enroll", () => {
     test(`${r.name}, refuses in one line, spends no code, and writes nothing`, async () => {
       const { m, places } = rootMachine(r.overrides);
 
-      const { code, err } = await devboxd(
-        m,
-        enrollArgs(places, "--join", CODE)
-      );
+      const { code, err } = await devboxd(m, enrollArgs(places), {
+        DEVBOX_JOIN: CODE,
+      });
 
       expect(code).toBe(1);
       expect(err).toBe(r.says);
@@ -372,7 +373,7 @@ describe("devboxd uninstall", () => {
           }
         : undefined;
 
-    const half = await devboxd(m, enrollArgs(places, "--join", CODE));
+    const half = await devboxd(m, enrollArgs(places), { DEVBOX_JOIN: CODE });
 
     expect(half.code).toBe(1);
     expect(half.err).toEndWith(

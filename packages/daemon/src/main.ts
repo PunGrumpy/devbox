@@ -28,7 +28,7 @@ import { CliConfig, CliError, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
 import { dial } from "./dial.ts";
-import { enroll } from "./enroll.ts";
+import { enroll, enrollWithCode } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";
 import { rosterOf } from "./report.ts";
 import { kindHere } from "./spoke.ts";
@@ -180,8 +180,7 @@ const run = Command.make(
         joinFile,
         hub: settings.hubUrl,
         who: "devboxd",
-        rejoin:
-          "make a new code on the hub's page and run `sudo devboxd enroll` again, with the code as --join and this machine's other flags",
+        rejoin: `make a new code on the hub's page and run enroll again with this machine's other flags: ${enrollWithCode(settings.hubUrl)}`,
         report: (hubMs) => daemonReport(reporting, hubMs),
         afterReport: Effect.map(inventory, (inv) =>
           Schema.encodeSync(HostFrame)({ kind: "host", host: inv })

@@ -262,7 +262,7 @@ describe("devboxd run whose token the hub refuses", () => {
       );
 
       expect(said).toContain(
-        `devboxd: the hub at ${HUB} refused this machine's join token. To join again, make a new code on the hub's page and run \`sudo devboxd enroll\` again, with the code as --join and this machine's other flags`
+        `devboxd: the hub at ${HUB} refused this machine's join token. To join again, make a new code on the hub's page and run enroll again with this machine's other flags: DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN devboxd enroll --hub ${HUB}`
       );
     } finally {
       await daemon.stop();

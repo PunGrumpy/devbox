@@ -23,7 +23,7 @@ Made while grounding the plan, from the code and from ServerOS's install script 
 
 ## Done means
 
-On a Linux machine with systemd and no devbox, one `curl … | sudo sh` command leaves:
+On a Linux machine with systemd and no devbox, one `curl … | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh` command leaves:
 
 - `devboxd.service` active, its main process running as uid 0, its binary `root:root 0755` in `/usr/local/bin`.
 - The machine on the hub page within two minutes, with every mounted disk, its busiest processes, its system services, its listening ports and its pending updates.
