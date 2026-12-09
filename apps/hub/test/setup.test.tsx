@@ -6,7 +6,6 @@ import { SetupSection, useApply } from "@/components/setup";
 import { removalSentence } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
-import { SKILLS } from "@/lib/recipe";
 import {
   applyLabel,
   applyRequestOf,
@@ -20,6 +19,18 @@ import {
   ticksOf,
 } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
+import { refsOf, skillRefOf } from "@/lib/skills";
+import type { SkillRef } from "@/lib/skills";
+
+const refOf = (text: string) => {
+  const ref = skillRefOf(text);
+
+  if (ref === null) {
+    throw new Error(`${text} is no ref`);
+  }
+
+  return ref;
+};
 
 type Chosen = NonNullable<Machine["chosen"]> & Spec;
 
@@ -159,18 +170,26 @@ describe("canApply", () => {
   });
 });
 
-const Section = ({ m }: { m: Machine }) => (
-  <SetupSection hubKey="-pub-key-123" machine={m} setup={useApply(m)} />
+const NO_SKILLS: readonly SkillRef[] = [];
+
+const Section = ({ fleet, m }: { fleet: readonly SkillRef[]; m: Machine }) => (
+  <SetupSection
+    fleet={fleet}
+    hubKey="-pub-key-123"
+    machine={m}
+    setup={useApply(m)}
+  />
 );
 
-const render = (m: Machine) => renderToStaticMarkup(<Section m={m} />);
+const render = (m: Machine, fleet = NO_SKILLS) =>
+  renderToStaticMarkup(<Section fleet={fleet} m={m} />);
 
 describe("SetupSection", () => {
   test("ticks what the machine has, one button per chip, and Apply off until something changes", () => {
     const html = render(machine());
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(32);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(21);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*type="submit"/u);
     expect(html).toContain("Unticking something removes it from the machine.");
   });
@@ -253,6 +272,7 @@ describe("SetupSection", () => {
 
     const html = renderToStaticMarkup(
       <SetupSection
+        fleet={NO_SKILLS}
         hubKey="-pub-key-123"
         machine={machine()}
         setup={{
@@ -323,85 +343,110 @@ const COULD_NOT = {
 
 const on = (chosen: Chosen) => machine({ chosen });
 
-const ADD_EMIL: SetupEvent = {
-  tick: { id: "emil", kind: "skills" },
+const GRILL_ME = refOf("acme/skills@grill-me");
+
+const TICK_GRILL_ME: SetupEvent = {
+  tick: { id: GRILL_ME, kind: "skills" },
   type: "tick",
 };
 
 const SAYS_NO_SKILLS = machine({ chosen: { ...HAS, skills: null } });
 
+const skillsOf = (html: string) => html.slice(html.indexOf(">Skills<"));
+
+const toggleOf = (html: string, name: string) =>
+  new RegExp(
+    `<button aria-pressed="(?:true|false)"[^>]*>(?:(?!</button>)[^])*>${name}<(?:(?!</button>)[^])*</button>`,
+    "u"
+  ).exec(skillsOf(html))?.[0] ?? "";
+
 describe("the skills in the Setup section", () => {
-  test("come after the tools, one chip per source, each naming the skills it adds", () => {
-    const html = render(machine({ chosen: { ...HAS, skills: ["tstack"] } }));
-    const skills = html.slice(html.indexOf(">Skills<"));
+  test("come after the tools, one row per repo, from what the machine chose and then the fleet", () => {
+    const html = render(
+      machine({
+        chosen: { ...HAS, skills: refsOf(["vercel/turborepo@turborepo"]) },
+      }),
+      [
+        refOf("acme/skills"),
+        GRILL_ME,
+        refOf("Vercel/Turborepo@turborepo"),
+        refOf("vercel/turborepo"),
+      ]
+    );
+
+    const skills = skillsOf(html);
 
     expect(html.indexOf(">Tools<")).toBeLessThan(html.indexOf(">Skills<"));
-
-    for (const { name } of SKILLS) {
-      expect(skills).toContain(name);
-    }
-
-    const tstack =
-      /<button aria-pressed="true"(?:(?!<\/button>)[^])*tstack(?:(?!<\/button>)[^])*<\/button>/u.exec(
-        skills
-      )?.[0];
-
-    expect(tstack).toContain(
-      "babysit-pr, catch-up, council, file-pr, full-send, full-stop, leaving-pr-comments, modernize, sol-loop, takeover"
+    expect(skills.indexOf(">vercel/turborepo<")).toBeLessThan(
+      skills.indexOf(">acme/skills<")
+    );
+    expect(skills.match(/>vercel\/turborepo</gu)).toHaveLength(1);
+    expect(skills).toContain('src="https://github.com/vercel.png?size=40"');
+    expect(skills).toContain('referrerPolicy="no-referrer"');
+    expect(skills).toContain('alt=""');
+    expect(toggleOf(html, "turborepo")).toContain('aria-pressed="true"');
+    expect(toggleOf(html, "grill-me")).toContain('aria-pressed="false"');
+    expect(skills.match(/>Every skill</gu)).toHaveLength(2);
+    expect(skills.indexOf(">Every skill<")).toBeLessThan(
+      skills.indexOf(">turborepo<")
     );
   });
 
-  test("each chip says what its skills are for, and one that adds a single skill does not list it under its own name", () => {
-    const html = render(machine());
-    const skills = html.slice(html.indexOf(">Skills<"));
+  test("while every skill in a repo is ticked, its single skills show ticked and cannot be toggled", () => {
+    const html = render(
+      machine({ chosen: { ...HAS, skills: refsOf(["acme/skills"]) } }),
+      [GRILL_ME]
+    );
 
-    for (const { why } of SKILLS) {
-      expect(skills).toContain(why);
-    }
-
-    expect(skills).toContain("emil-design-eng, review-animations");
-    expect(skills).not.toContain(">grilling<");
-    expect(skills).not.toContain(">craft-design-engineering<");
+    expect(toggleOf(html, "grill-me")).toContain('aria-pressed="true"');
+    expect(toggleOf(html, "grill-me")).toContain('disabled=""');
+    expect(toggleOf(html, "Every skill")).not.toContain('disabled=""');
   });
 
-  test("no chip draws a letter in a box, since a skill source has no mark of its own", () => {
-    const html = render(machine());
-
-    expect(html.slice(html.indexOf(">Skills<"))).not.toContain("data-monogram");
+  test("with no skill anywhere, says so", () => {
+    expect(skillsOf(render(machine()))).toContain(
+      "No machine has chosen a skill yet."
+    );
   });
 
   test("ticking one lets Apply send it, with the agents, apps and tools as they were", () => {
     const m = machine();
-    const state = after([ADD_EMIL]);
+    const state = after([TICK_GRILL_ME]);
     const ticks = ticksOf(state, chosenSpec(m));
 
     expect(canApply(m, state)).toBe(true);
     expect(ticks === null ? null : applyRequestOf(m, ticks)).toEqual({
       ...HAS,
-      skills: ["emil"],
+      skills: [GRILL_ME],
     });
   });
 
   test("unticking one names it among what Apply removes", () => {
-    const m = machine({ chosen: { ...HAS, skills: ["grilling", "emil"] } });
-    const state = after([ADD_EMIL], chosenSpec(m));
+    const m = machine({
+      chosen: {
+        ...HAS,
+        skills: refsOf(["vercel/turborepo", "acme/skills@grill-me"]),
+      },
+    });
+
+    const state = after([TICK_GRILL_ME], chosenSpec(m));
     const ticks = ticksOf(state, chosenSpec(m));
 
-    expect(ticks?.skills).toEqual(["grilling"]);
+    expect(ticks?.skills).toEqual(refsOf(["vercel/turborepo"]));
     expect(ticks === null ? null : removalSentence(m, ticks)).toBe(
-      "Apply removes Emil Kowalski from edge-7. Its settings and data stay."
+      "Apply removes acme/skills@grill-me from edge-7. Its settings and data stay."
     );
   });
 
-  test("a machine whose devbox does not say its skills offers none to tick, says why, and keeps its other ticks", () => {
-    const html = render(SAYS_NO_SKILLS);
-    const skills = html.slice(html.indexOf(">Skills<"));
+  test("a machine whose devbox does not name its skills by repo offers none to tick, says why, and keeps its other ticks", () => {
+    const html = render(SAYS_NO_SKILLS, [GRILL_ME]);
+    const skills = skillsOf(html);
 
     expect(skills).toContain(
-      "edge-7 runs a devbox from before skills were a choice. Update it, then its skills can be ticked here."
+      "edge-7 runs a devbox from before skills were named by repo. Update it, then its skills can be chosen here."
     );
     expect(skills).not.toContain("aria-pressed");
-    expect(skills).not.toContain("Grilling");
+    expect(skills).not.toContain("grill-me");
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
   });
 

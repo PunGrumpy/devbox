@@ -18,6 +18,7 @@ import {
 } from "@/lib/install";
 import type { InstallRequest, Job, LogChunk } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
+import { refsOf } from "@/lib/skills";
 
 const machine = (fields: Partial<Machine>) =>
   ({
@@ -68,7 +69,7 @@ const REQUEST: InstallRequest = {
   jump: null,
   name: "edge-8",
   port: 22,
-  skills: ["emil"],
+  skills: refsOf(["acme/skills@grill-me"]),
   tools: ["node"],
   user: "pun",
 };
@@ -222,7 +223,7 @@ describe("requestInstall", () => {
           jump: null,
           name: "edge-8",
           port: 22,
-          skills: ["emil"],
+          skills: ["acme/skills@grill-me"],
           tools: ["node"],
           user: "pun",
         }),

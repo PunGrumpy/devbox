@@ -4,17 +4,16 @@ import { AGENTS } from "@devbox/machine/agent-list.ts";
 import { DEFAULT_AGENTS, parseAgentsFlag } from "@devbox/machine/agents.ts";
 import { APPS } from "@devbox/machine/app-list.ts";
 import { defaultApps, parseAppsFlag } from "@devbox/machine/apps.ts";
-import { OLD_SKILL_IDS } from "@devbox/machine/old-skill-ids.ts";
+import { skillRefOf } from "@devbox/machine/fields.ts";
 import {
   normalizeRefs,
-  oldIdsOf,
   parseSkillsFlag,
-  refsOfOldId,
+  refText,
 } from "@devbox/machine/skill-refs.ts";
 import { NO_SKILLS } from "@devbox/machine/skills.ts";
 import { TOOLS } from "@devbox/machine/tool-list.ts";
 import { DEFAULT_TOOLS, parseToolsFlag } from "@devbox/machine/tools.ts";
-import { Option, Result } from "effect";
+import { Result } from "effect";
 
 import {
   AGENTS as PAGE_AGENTS,
@@ -22,9 +21,24 @@ import {
   commandFor,
   DEFAULTS,
   INSTALL_URL,
-  SKILLS as PAGE_SKILLS,
   TOOLS as PAGE_TOOLS,
 } from "../../../apps/hub/lib/recipe.ts";
+import {
+  refsOf,
+  skillRefOf as pageSkillRefOf,
+} from "../../../apps/hub/lib/skills.ts";
+import { REFUSED_SKILLS } from "./support/skills.ts";
+
+const GOOD_REFS = [
+  "vercel/turborepo",
+  "vercel/turborepo@turborepo",
+  "Vercel-Labs/agent-skills@react-best-practices",
+  "a/b",
+  "acme/.github",
+  "acme/_skills",
+  "acme/skills.v2@one-2",
+  `${"a".repeat(39)}/${"s".repeat(100)}@${"k".repeat(64)}`,
+] as const;
 
 const README = await Bun.file(
   new URL("../../../README.md", import.meta.url)
@@ -45,7 +59,7 @@ describe("the hub page's Add a machine", () => {
       agents: [...DEFAULT_AGENTS],
       apps: [...defaultApps(false)],
       tools: [...DEFAULT_TOOLS],
-      skills: [...Option.getOrThrow(oldIdsOf(NO_SKILLS))],
+      skills: refsOf(NO_SKILLS.map(refText)),
     });
   });
 
@@ -59,11 +73,16 @@ describe("the hub page's Add a machine", () => {
     );
   });
 
-  test("offers the ids devbox up took before refs, each with its name and the skills devbox up reads it as", () => {
-    expect(
-      PAGE_SKILLS.map(({ id, name, skills }) => ({ id, name, skills }))
-    ).toEqual(
-      OLD_SKILL_IDS.map(({ id, name, skills }) => ({ id, name, skills }))
+  test("takes as a skill exactly the refs devbox up takes, and refuses what it refuses", () => {
+    for (const word of [...GOOD_REFS, ...REFUSED_SKILLS]) {
+      expect({ word, page: pageSkillRefOf(word) !== null }).toEqual({
+        word,
+        page: Result.isSuccess(skillRefOf(word)),
+      });
+    }
+
+    expect(GOOD_REFS.filter((word) => pageSkillRefOf(word) === null)).toEqual(
+      []
     );
   });
 
@@ -78,7 +97,7 @@ describe("the hub page's Add a machine", () => {
       hub: { join: null, key: "made-up-key" },
       name: "edge-7",
       tools: ["node", "uv"],
-      skills: ["tstack", "emil"],
+      skills: refsOf(["vercel/turborepo", "acme/skills@grill-me"]),
     });
 
     if (!built.ok) {
@@ -98,7 +117,10 @@ describe("the hub page's Add a machine", () => {
       Result.getOrThrow(parseSkillsFlag(flagAfter(built.command, "--skills")))
     ).toMatchObject({
       _tag: "Set",
-      refs: normalizeRefs([...refsOfOldId("tstack"), ...refsOfOldId("emil")]),
+      refs: normalizeRefs([
+        { repo: "vercel/turborepo", skill: null },
+        { repo: "acme/skills", skill: "grill-me" },
+      ]),
     });
   });
 

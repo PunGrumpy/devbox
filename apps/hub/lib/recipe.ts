@@ -1,5 +1,7 @@
-/** What a new machine gets and how to reach it, and the one command that sets it up. */
+import { sameRefs, toggledRef } from "./skills";
+import type { SkillRef } from "./skills";
 
+/** What a new machine gets and how to reach it, and the one command that sets it up. */
 export const INSTALL_URL =
   "https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh";
 
@@ -70,112 +72,13 @@ export const TOOLS = [
 
 export type ToolId = (typeof TOOLS)[number]["id"];
 
-/**
- * The sources of agent skills `devbox up --skills` picks from, each with the skills it adds and
- * what they are for. The CLI's test page-recipe.test.ts keeps the ids, names and skills equal to
- * the CLI's catalog.
- */
-export const SKILLS = [
-  {
-    id: "grilling",
-    name: "Grilling",
-    skills: ["grilling"],
-    why: "Questions a plan until its weak spots show.",
-  },
-  {
-    id: "writing-guidelines",
-    name: "Writing Guidelines",
-    skills: ["writing-guidelines"],
-    why: "Checks docs and prose against a writing handbook.",
-  },
-  {
-    id: "improve",
-    name: "Improve",
-    skills: ["improve"],
-    why: "Audits a codebase and writes plans for other agents.",
-  },
-  {
-    id: "turborepo",
-    name: "Turborepo",
-    skills: ["turborepo"],
-    why: "Sets up and troubleshoots a Turborepo.",
-  },
-  {
-    id: "react-doctor",
-    name: "React Doctor",
-    skills: [
-      "react-doctor",
-      "improve-react",
-      "improve-threejs",
-      "performance",
-      "deslop",
-    ],
-    why: "Scans React and Three.js code and plans its fixes.",
-  },
-  {
-    id: "tstack",
-    name: "tstack",
-    skills: [
-      "babysit-pr",
-      "catch-up",
-      "council",
-      "file-pr",
-      "full-send",
-      "full-stop",
-      "leaving-pr-comments",
-      "modernize",
-      "sol-loop",
-      "takeover",
-    ],
-    why: "Files, watches and takes over pull requests.",
-  },
-  {
-    id: "rauchg",
-    name: "UI Recording Timeline",
-    skills: ["ui-recording-timeline"],
-    why: "Turns a screen recording into a timeline of its paints.",
-  },
-  {
-    id: "emil",
-    name: "Emil Kowalski",
-    skills: ["emil-design-eng", "review-animations"],
-    why: "Interface polish and animation review.",
-  },
-  {
-    id: "benjitaylor",
-    name: "Stageshow",
-    skills: ["stageshow"],
-    why: "Builds faux product UI for demos and marketing pages.",
-  },
-  {
-    id: "craft",
-    name: "Craft",
-    skills: ["craft-design-engineering"],
-    why: "The details that make an interface feel right.",
-  },
-  {
-    id: "pungrumpy",
-    name: "PunGrumpy",
-    skills: [
-      "cli-builder",
-      "dx-design",
-      "rust-best-practices",
-      "style-transfer",
-      "system-design",
-      "testing-patterns",
-    ],
-    why: "Building CLIs, designing APIs, Rust and tests.",
-  },
-] as const;
-
-export type SkillId = (typeof SKILLS)[number]["id"];
-
 /** What a machine gets. */
 export interface Spec {
   readonly agents: readonly AgentId[];
   readonly apps: readonly AppId[];
   readonly tools: readonly ToolId[];
-  readonly skills: readonly SkillId[];
+  /** Each ref once, and no single skill beside its whole repo, as `normalizeRefs` leaves them. */
+  readonly skills: readonly SkillRef[];
 }
 
 /**
@@ -202,20 +105,19 @@ export const sameSpec = (a: Spec, b: Spec) =>
   sameSet(a.agents, b.agents) &&
   sameSet(a.apps, b.apps) &&
   sameSet(a.tools, b.tools) &&
-  sameSet(a.skills, b.skills);
+  sameRefs(a.skills, b.skills);
 
-/** One tick of a spec: what a chip toggles. */
+/** One tick of a spec: what a chip or a skill's toggle flips. */
 export type Tick =
   | { readonly kind: "agents"; readonly id: AgentId }
   | { readonly kind: "apps"; readonly id: AppId }
   | { readonly kind: "tools"; readonly id: ToolId }
-  | { readonly kind: "skills"; readonly id: SkillId };
+  | { readonly kind: "skills"; readonly id: SkillRef };
 
 const ORDER = {
   agents: AGENTS.map(({ id }) => id),
   apps: APPS.map(({ id }) => id),
   tools: TOOLS.map(({ id }) => id),
-  skills: SKILLS.map(({ id }) => id),
 };
 
 const flipped = <Id extends string>(
@@ -234,7 +136,10 @@ const flipped = <Id extends string>(
   return order.filter((item) => on.has(item));
 };
 
-/** The spec with one agent, app, tool or skill ticked or unticked, each list in catalog order. */
+/**
+ * The spec with one agent, app, tool or skill ticked or unticked: agents, apps and tools in catalog
+ * order, and skills as `toggledRef` leaves them.
+ */
 export const toggled = (spec: Spec, tick: Tick) => {
   switch (tick.kind) {
     case "agents": {
@@ -261,7 +166,7 @@ export const toggled = (spec: Spec, tick: Tick) => {
     case "skills": {
       return {
         ...spec,
-        skills: flipped(spec.skills, tick.id, ORDER.skills),
+        skills: toggledRef(spec.skills, tick.id),
       } satisfies Spec;
     }
 

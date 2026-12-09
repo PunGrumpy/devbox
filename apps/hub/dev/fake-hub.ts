@@ -147,7 +147,13 @@ const vitals = (
   network,
 });
 
-const machines = new Map<string, Machine>([
+type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
+  readonly skillRefs?: readonly string[];
+};
+
+type FakeMachine = Omit<Machine, "chosen"> & { chosen: Chosen | null };
+
+const machines = new Map<string, FakeMachine>([
   [
     "edge-7",
     {
@@ -160,7 +166,11 @@ const machines = new Map<string, Machine>([
         agents: ["claude", "codex"],
         apps: ["rex"],
         tools: ["node"],
-        skills: ["tstack", "emil"],
+        skillRefs: [
+          "vercel/turborepo@turborepo",
+          "acme-tools/agent-skills@grill-me",
+          "acme-tools/agent-skills@write-tests",
+        ],
       },
       devbox: DAEMON,
       here: true,
@@ -214,7 +224,10 @@ const machines = new Map<string, Machine>([
         agents: ["claude"],
         apps: [],
         tools: ["node", "go"],
-        skills: [],
+        skillRefs: [
+          "vercel/turborepo",
+          "vercel-labs/agent-skills@react-best-practices",
+        ],
       },
       devbox: DAEMON,
       here: false,
@@ -287,7 +300,7 @@ const machines = new Map<string, Machine>([
     "win-1",
     {
       apps: [],
-      chosen: null,
+      chosen: { agents: ["claude"], apps: ["t3"], tools: [], skillRefs: [] },
       devbox: null,
       here: false,
       installed: null,
@@ -316,7 +329,6 @@ const machines = new Map<string, Machine>([
         agents: ["claude"],
         apps: ["t3"],
         tools: ["node"],
-        skills: null,
       },
       devbox: { commit: null, version: "0.1.0" },
       here: false,

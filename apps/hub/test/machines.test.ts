@@ -23,6 +23,7 @@ import {
   waiting,
 } from "@/lib/machines";
 import type { Machine, Run, Snapshot, Vitals } from "@/lib/machines";
+import { refsOf } from "@/lib/skills";
 
 const base: Machine = {
   apps: [],
@@ -839,25 +840,44 @@ describe("snapshotSchema", () => {
     expect(parsed?.rex?.dnsName).toBe("edge-7-rex.tail1234.ts.net");
   });
 
-  test("keeps what a machine chose, without an id this page does not know", () => {
+  test("keeps what a machine chose, without an id this page does not know, and its skills as the refs it reports", () => {
     expect(
       withApps({
         chosen: {
           agents: ["claude", "vim"],
           apps: ["herdr"],
           tools: ["go", 7],
-          skills: ["tstack", "lint-everything", "emil"],
+          skills: ["tstack"],
+          skillRefs: [
+            "vercel/turborepo@turborepo",
+            "acme/skills",
+            "acme/skills@grill-me",
+            "Vercel/Turborepo@turborepo",
+          ],
         },
       })?.chosen
     ).toEqual({
       agents: ["claude"],
       apps: ["herdr"],
       tools: ["go"],
-      skills: ["tstack", "emil"],
+      skills: refsOf(["vercel/turborepo@turborepo", "acme/skills"]),
     });
   });
 
-  test("reads a spoke too old to name skills with its other choices kept and its skills unknown, not none", () => {
+  test("drops a skill that is no ref, and keeps the rest", () => {
+    expect(
+      withApps({
+        chosen: {
+          agents: [],
+          apps: [],
+          tools: [],
+          skillRefs: ["tstack", "acme/$(id)", 7, "acme/skills@grill-me"],
+        },
+      })?.chosen?.skills
+    ).toEqual(refsOf(["acme/skills@grill-me"]));
+  });
+
+  test("reads a spoke from before refs with its other choices kept and its skills unknown, not none, whatever old ids it names", () => {
     const chose = {
       agents: ["claude" as const],
       apps: ["t3" as const, "herdr" as const],
@@ -868,10 +888,16 @@ describe("snapshotSchema", () => {
       ...chose,
       skills: null,
     });
+    expect(
+      withApps({ chosen: { ...chose, skills: ["tstack"] } })?.chosen
+    ).toEqual({ ...chose, skills: null });
     expect(withApps({ chosen: { ...chose, skills: [] } })?.chosen).toEqual({
       ...chose,
-      skills: [],
+      skills: null,
     });
+    expect(
+      withApps({ chosen: { ...chose, skills: null, skillRefs: [] } })?.chosen
+    ).toEqual({ ...chose, skills: [] });
   });
 
   test("keeps what a machine has installed, without an id this page does not know, and reads none or garbage as unknown", () => {
