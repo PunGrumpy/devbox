@@ -166,7 +166,7 @@ export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
       value={text}
     >
       <div
-        className="text-muted focus-within:text-soft flex h-10 items-center gap-2.5 px-3.5 transition-[box-shadow,color] duration-(--speed-press) ease-(--ease-out) focus-within:shadow-[inset_0_-1px_0_var(--accent)] motion-reduce:transition-none"
+        className="text-muted focus-within:text-soft flex h-10 items-center gap-2.5 px-3.5 transition-[box-shadow,color] duration-(--speed-press) ease-(--ease-out) focus-within:shadow-[inset_0_-1px_0_var(--focus)] motion-reduce:transition-none"
         ref={setRow}
       >
         <SearchIcon className="size-3.5 shrink-0" />

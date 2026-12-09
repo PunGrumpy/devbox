@@ -330,6 +330,7 @@ describe("the field that finds skills", () => {
     expect(field().value).toBe("");
     expect(document.activeElement).toBe(field());
     expect(toggles()).toEqual(["turborepo from vercel/turborepo:true"]);
+    expect(submitted).toBe(0);
   });
 
   test("stops saying what was added once the field is typed in again", async () => {
@@ -342,7 +343,6 @@ describe("the field that finds skills", () => {
     await type("t");
 
     expect(said()).toBe("");
-    expect(submitted).toBe(0);
   });
 
   test("Enter picks the first result and submits nothing", async () => {

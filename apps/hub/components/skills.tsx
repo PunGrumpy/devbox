@@ -72,7 +72,7 @@ const Toggle = ({ covered, on, onToggle, refOf, repo }: ToggleProps) => {
         aria-hidden="true"
         className={`size-1.5 shrink-0 rounded-full transition-[background-color,scale] duration-(--speed-press) ease-(--ease-out) motion-reduce:transition-none ${pressed ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
       />
-      <span className="truncate">
+      <span className="relative truncate">
         {skill ?? "Every skill"}
         <span className="sr-only">
           {skill === null ? ` in ${repo}` : ` from ${repo}`}
@@ -101,9 +101,11 @@ const RepoRow = ({ group, on, onToggle }: RepoRowProps) => {
           lit={group.refs.some((ref) => covers(on, ref))}
           owner={group.owner}
         />
-        <span className="text-ink truncate">
-          <span className="text-soft">{`${group.owner}/`}</span>
-          {group.repo.slice(group.owner.length + 1)}
+        <span className="flex min-w-0">
+          <span className="text-soft truncate">{`${group.owner}/`}</span>
+          <span className="text-ink max-w-full shrink-0 truncate">
+            {group.repo.slice(group.owner.length + 1)}
+          </span>
         </span>
         {single.length > 1 ? (
           <span className="text-muted ml-auto pl-2 text-xs whitespace-nowrap tabular-nums">
