@@ -12,6 +12,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { hubJoinFile, joinHub } from "@devbox/daemon/dial.ts";
+import {
+  daemonConfigFile,
+  daemonJoinFile,
+} from "@devbox/machine/daemon-config.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Inventory } from "@devbox/machine/inventory.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
@@ -32,6 +36,7 @@ import { textOf } from "./support/run.ts";
 
 const ROOT = path.resolve(import.meta.dir, "../../..");
 const CLI = path.join(ROOT, "packages/cli/src/cli.ts");
+const DEVBOXD = path.join(ROOT, "packages/daemon/dist/devboxd");
 const NO_T3 = "/bin/false";
 const TOKEN = "made-up-hub-token";
 const PORT = await Effect.runPromise(freePort);
@@ -770,6 +775,96 @@ const driveSpoke = async (cookie: string, home: string) => {
   check(!said.includes(PEM_BODY), "the spoke never says the hub's private key");
 };
 
+const untilHostOf: (
+  cookie: string,
+  name: string,
+  rounds: number
+) => Promise<typeof ServedHost.Type | undefined> = async (
+  cookie,
+  name,
+  rounds
+) => {
+  const { machines } = await machinesWith(cookie);
+  const host = machines.find((m) => m.name === name)?.host;
+
+  if (host !== undefined || rounds <= 1) {
+    return host;
+  }
+
+  await Bun.sleep(250);
+
+  return await untilHostOf(cookie, name, rounds - 1);
+};
+
+const enrolled = async (cookie: string, name: string) => {
+  const enroll = await post("/api/enroll", { name }, cookie);
+  check(enroll.status === 201, `the page enrolls ${name}`);
+
+  return readJson(Schema.Struct({ code: Schema.String }), await enroll.text())
+    .code;
+};
+
+const driveDaemon = async (cookie: string, dir: string) => {
+  const etc = path.join(dir, "etc");
+  const state = path.join(dir, "state");
+  await mkdir(etc, { recursive: true });
+  await writeFile(
+    daemonConfigFile(etc),
+    JSON.stringify({ hubUrl: BASE, trust: [], workspace: null, ops: [] })
+  );
+
+  await Effect.runPromise(
+    joinHub(
+      BASE,
+      await enrolled(cookie, "smoke-daemon"),
+      daemonJoinFile(state)
+    ).pipe(Effect.provide(Layer.mergeAll(Http.layer, BunServices.layer)))
+  );
+
+  const token = readFileSync(daemonJoinFile(state), "utf-8");
+
+  const daemon = Bun.spawn([DEVBOXD, "run", "--etc", etc, "--state", state], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+
+  const host = await untilHostOf(cookie, "smoke-daemon", 80);
+  const { machines } = await machinesWith(cookie);
+  const machine = machines.find((m) => m.name === "smoke-daemon");
+  daemon.kill();
+  const said = `${await new Response(daemon.stdout).text()}${await new Response(daemon.stderr).text()}`;
+  const root = process.getuid?.() === 0;
+
+  check(
+    machine?.state === "online" && machine.vitals !== null,
+    "the compiled devboxd dials the Worker, and GET /api/machines shows smoke-daemon online with its vitals",
+    `${JSON.stringify(machine)?.slice(0, 300)}\n${said}`
+  );
+  check(
+    (host?.disks.length ?? 0) >= 1 && (host?.processes.length ?? 0) >= 1,
+    "devboxd sends its machine's inventory, and GET /api/machines serves smoke-daemon's host with at least one disk and one process",
+    JSON.stringify(host)?.slice(0, 300)
+  );
+  check(
+    host?.root === root,
+    `smoke-daemon's host says root is ${root}, as the smoke runs`
+  );
+  console.log(
+    `    smoke-daemon: ${host?.disks.length} disks, ${host?.processes.length} processes, ${host?.services.length} services, ${host?.ports.length} ports, updates ${JSON.stringify(host?.updates)}`
+  );
+  check(
+    said.includes(`devboxd: reporting to ${BASE}`),
+    "devboxd says it reports",
+    said
+  );
+  check(!said.includes(token.trim()), "devboxd never says its join token");
+};
+
+if (!existsSync(DEVBOXD)) {
+  console.error("Build devboxd first: bun run build");
+  process.exit(1);
+}
+
 if (!existsSync(path.join(ROOT, "apps/hub/out/index.html"))) {
   console.error("Build the page first: bun run build");
   process.exit(1);
@@ -777,6 +872,7 @@ if (!existsSync(path.join(ROOT, "apps/hub/out/index.html"))) {
 
 const state = await mkdtemp(path.join(tmpdir(), "devbox-worker-"));
 const home = await mkdtemp(path.join(tmpdir(), "devbox-spoke-"));
+const daemonDir = await mkdtemp(path.join(tmpdir(), "devbox-daemon-"));
 const secrets = path.join(state, "secrets.env");
 
 await writeFile(secrets, `HUB_TOKEN="${TOKEN}"\nHUB_KEY="${PEM}"\n`, {
@@ -831,6 +927,7 @@ try {
   check(await started.promise, "wrangler dev starts the Worker");
   await drive();
   await driveSpoke(await loggedInCookie(), home);
+  await driveDaemon(await loggedInCookie(), daemonDir);
   const [stored] = storedHostBytes(state);
   check(
     stored !== undefined && stored.bytes <= MAX_HOST_FRAME_BYTES,
@@ -850,4 +947,5 @@ try {
   await wrangler.exited;
   await rm(state, { recursive: true, force: true });
   await rm(home, { recursive: true, force: true });
+  await rm(daemonDir, { recursive: true, force: true });
 }
