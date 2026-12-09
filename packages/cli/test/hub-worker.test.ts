@@ -1063,9 +1063,9 @@ describe("since when the hub has watched a machine", () => {
   });
 
   test("is kept when a machine's name changes case", () => {
-    const watched = nextWatched(undefined, [{ name: "edge-7" }], at(0));
+    const watched = nextWatched(undefined, [{ name: "edge-7" }], at(0), []);
 
-    expect(nextWatched(watched, [{ name: "EDGE-7" }], at(5))).toEqual({
+    expect(nextWatched(watched, [{ name: "EDGE-7" }], at(5), [])).toEqual({
       "edge-7": at(0),
     });
   });

@@ -68,7 +68,7 @@ export const nextWatched = (
   previous: Watched | undefined,
   machines: readonly { readonly name: string }[],
   at: string,
-  cut: readonly Ended[] = []
+  cut: readonly Ended[]
 ) => {
   const known = namesOf(previous);
 
