@@ -46,6 +46,7 @@ import {
 import { textOf } from "./support/run.ts";
 
 const CLI = path.join(ROOT, "packages/cli/src/cli.ts");
+const DEVBOXD = path.join(ROOT, "packages/daemon/dist/devboxd");
 const NO_T3 = "/bin/false";
 const PORT = await Effect.runPromise(freePort);
 const BASE = `http://127.0.0.1:${PORT}`;
