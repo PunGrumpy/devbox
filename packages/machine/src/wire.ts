@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 
 import { ReportFields } from "./fleet.ts";
+import { Inventory } from "./inventory.ts";
 
 /**
  * What the hub sends a spoke over its socket. The same two steps as `GET /api/challenge` and
@@ -40,8 +41,22 @@ export const FromSpoke = Schema.fromJsonString(
 
 export type FromSpoke = typeof FromSpoke.Type;
 
-/** The most of one frame the hub reads. */
+/** The most of one frame the hub reads, but for a `HostFrame`. */
 export const MAX_FRAME_BYTES = 12 * 1024;
+
+/**
+ * A machine's inventory, which a spoke sends in a frame of its own, apart from its report: the
+ * Worker keeps the report on the socket, where an inventory does not fit, and keeps this in its
+ * storage instead.
+ */
+export const HostFrame = Schema.fromJsonString(
+  Schema.Struct({ kind: Schema.Literal("host"), host: Inventory })
+);
+
+export type HostFrame = typeof HostFrame.Type;
+
+/** The most of a `HostFrame` the hub reads. One that is longer is refused whole. */
+export const MAX_HOST_FRAME_BYTES = 256 * 1024;
 
 /** The most a socket's attachment holds in the Worker, counted as V8 serializes it. */
 export const MAX_ATTACHMENT_BYTES = 16 * 1024;
