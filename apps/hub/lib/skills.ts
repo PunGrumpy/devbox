@@ -1,10 +1,17 @@
-import { z } from "zod";
-
+// WARNING: the CLI's tests import this file where only the CLI's packages are installed, as on a machine, so it imports no package.
 // WARNING: this pattern keeps shell words out of `--skills`; it is SKILL_REF in packages/machine/src/fields.ts, and the CLI's test page-recipe.test.ts keeps the two refusing the same words.
 const SKILL_REF =
   /^(?<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})\/(?<name>[A-Za-z0-9._][A-Za-z0-9._-]{0,99})(?:@(?<skill>[a-z0-9][a-z0-9-]{0,63}))?$/u;
 
-const isRef = (text: string) => {
+declare const refBrand: unique symbol;
+
+/**
+ * `owner/repo`, every skill in the repo, or `owner/repo@skill`, one. Only `skillRefOf` makes one,
+ * so a ref holds nothing a shell reads.
+ */
+export type SkillRef = string & { readonly [refBrand]: true };
+
+const isRef = (text: string): text is SkillRef => {
   const name = SKILL_REF.exec(text)?.groups?.name;
 
   return (
@@ -15,20 +22,8 @@ const isRef = (text: string) => {
   );
 };
 
-const skillRefSchema = z.string().refine(isRef).brand("SkillRef");
-
-/**
- * `owner/repo`, every skill in the repo, or `owner/repo@skill`, one. Only `skillRefOf` makes one,
- * so a ref holds nothing a shell reads.
- */
-export type SkillRef = z.infer<typeof skillRefSchema>;
-
 /** The ref `text` is, or null when it is none. */
-export const skillRefOf = (text: string) => {
-  const parsed = skillRefSchema.safeParse(text);
-
-  return parsed.success ? parsed.data : null;
-};
+export const skillRefOf = (text: string) => (isRef(text) ? text : null);
 
 const AT = "@";
 
