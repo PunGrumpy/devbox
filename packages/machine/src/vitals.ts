@@ -305,11 +305,13 @@ export const SPOKE_PORT = 3782;
 /** What a machine knows itself to be. */
 export type SelfKind = "vm" | "wsl" | "computer" | "mac";
 
-const NonNegative = Schema.Number.pipe(
+/** A number no less than zero. */
+export const NonNegative = Schema.Number.pipe(
   Schema.check(Schema.isGreaterThanOrEqualTo(0))
 );
 
-const Used = Schema.Struct({ used: NonNegative, total: NonNegative });
+/** How much of something is in use, out of how much there is, both no less than zero. */
+export const Used = Schema.Struct({ used: NonNegative, total: NonNegative });
 
 const ProgramState = Schema.Literals([
   "working",

@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import {
   chmod,
@@ -12,11 +13,17 @@ import path from "node:path";
 
 import { hubJoinFile, joinHub } from "@devbox/daemon/dial.ts";
 import { Http } from "@devbox/machine/http.ts";
+import { Inventory } from "@devbox/machine/inventory.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Run } from "@devbox/machine/vitals.ts";
-import { HEARD } from "@devbox/machine/wire.ts";
+import {
+  HEARD,
+  HostFrame,
+  MAX_ATTACHMENT_BYTES,
+  MAX_HOST_FRAME_BYTES,
+} from "@devbox/machine/wire.ts";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
 import { readJson } from "./support/json.ts";
@@ -69,12 +76,58 @@ const REPORT = JSON.stringify({
   },
 });
 
+const HOST = {
+  root: true,
+  disks: [
+    {
+      mount: "/",
+      device: "/dev/vda1",
+      fs: "ext4",
+      total: 100_000_000_000,
+      used: 61_000_000_000,
+    },
+  ],
+  swap: null,
+  processes: Array.from({ length: 300 }, (_, i) => ({
+    pid: 1000 + i,
+    user: i % 3 === 0 ? "root" : "edge",
+    name: `worker-${i}`,
+    cpu: (i % 17) * 0.5,
+    memory: 40_000_000 + i * 1024,
+  })),
+  services: Array.from({ length: 60 }, (_, i) => ({
+    unit: `service-${i}.service`,
+    description: `Made-up service ${i}`,
+    active: "active",
+    sub: "running",
+    since: "2026-11-18T09:00:00.000Z",
+    restarts: 0,
+  })),
+  ports: [{ protocol: "tcp", address: "*", port: 22, process: "sshd" }],
+  updates: {
+    pending: 12,
+    security: 3,
+    rebootRequired: false,
+    checkedAt: "2026-11-30T11:00:00.000Z",
+  },
+} satisfies Inventory;
+
+const HOST_FRAME = Schema.encodeSync(HostFrame)({ kind: "host", host: HOST });
+
+const Bytes = Schema.Struct({ bytes: Schema.Number });
+
+const ServedHost = Schema.Struct({
+  ...Inventory.fields,
+  receivedAt: Schema.String,
+});
+
 const Snapshot = Schema.Struct({
   key: Schema.NullOr(Schema.String),
   enroll: Schema.Boolean,
   machines: Schema.Array(
     Schema.Struct({
       name: Schema.String,
+      host: Schema.optional(ServedHost),
       state: Schema.String,
       lastHeard: Schema.NullOr(Schema.String),
       latencyMs: Schema.NullOr(Schema.Number),
@@ -231,6 +284,51 @@ const untilSilent: (
   return await untilSilent(cookie, name, rounds - 1);
 };
 
+const untilHost: (
+  cookie: string,
+  rounds: number
+) => Promise<typeof ServedHost.Type | undefined> = async (cookie, rounds) => {
+  const { machines } = await machinesWith(cookie);
+  const host = machines.find((m) => m.name === "edge-7")?.host;
+
+  if (host !== undefined || rounds <= 1) {
+    return host;
+  }
+
+  await Bun.sleep(250);
+
+  return await untilHost(cookie, rounds - 1);
+};
+
+const sameHost = (served: typeof ServedHost.Type | undefined) => {
+  if (served === undefined) {
+    return false;
+  }
+
+  const { receivedAt, ...host } = served;
+
+  return JSON.stringify(host) === JSON.stringify(HOST);
+};
+
+const sendHost = async (socket: WebSocket, cookie: string) => {
+  check(
+    new TextEncoder().encode(HOST_FRAME).length > MAX_ATTACHMENT_BYTES,
+    "the host frame is longer than a socket's attachment holds"
+  );
+
+  const sentAt = Date.now();
+  socket.send(HOST_FRAME);
+  const host = await untilHost(cookie, 40);
+
+  check(
+    sameHost(host) && Date.parse(host?.receivedAt ?? "") >= sentAt - 1000,
+    "GET /api/machines serves edge-7's host whole, with when the Worker received it",
+    JSON.stringify(host)?.slice(0, 200)
+  );
+
+  return host?.receivedAt;
+};
+
 const drive = async () => {
   const page = await textOf(fetch(`${BASE}/`));
   check(page.includes("<html"), "GET / serves the built page");
@@ -289,6 +387,7 @@ const drive = async () => {
   const second = await open(token);
   check((await replaced) === 4000, "a newer socket of edge-7 closes the older");
   second.send(REPORT);
+  const hostReceivedAt = await sendHost(second, cookie);
 
   const snapshot = await machinesWith(cookie);
   check(
@@ -355,6 +454,35 @@ const drive = async () => {
     "edge-7 stays in GET /api/machines once its socket closes, offline, with when the hub last heard from it",
     JSON.stringify(silent)
   );
+  check(
+    sameHost(silent?.host) && silent?.host?.receivedAt === hostReceivedAt,
+    "edge-7 keeps its last host once its socket closes, with when the Worker received it",
+    JSON.stringify(silent?.host)?.slice(0, 200)
+  );
+};
+
+const storedHostBytes = (dir: string) => {
+  const found = new Bun.Glob("v3/do/devbox-Hub/*.sqlite").scanSync({
+    cwd: dir,
+  });
+
+  return [...found].flatMap((file) => {
+    if (path.basename(file) === "metadata.sqlite") {
+      return [];
+    }
+
+    const db = new Database(path.join(dir, file), { readonly: true });
+
+    try {
+      const row = db
+        .query("SELECT length(value) AS bytes FROM _cf_KV WHERE key = ?")
+        .get("host:edge-7");
+
+      return Option.toArray(Schema.decodeUnknownOption(Bytes)(row));
+    } finally {
+      db.close();
+    }
+  });
 };
 
 const untilReported: (
@@ -703,6 +831,15 @@ try {
   check(await started.promise, "wrangler dev starts the Worker");
   await drive();
   await driveSpoke(await loggedInCookie(), home);
+  const [stored] = storedHostBytes(state);
+  check(
+    stored !== undefined && stored.bytes <= MAX_HOST_FRAME_BYTES,
+    "the Durable Object keeps edge-7's host, in under 256 KB",
+    String(stored?.bytes)
+  );
+  console.log(
+    `    the Durable Object stores ${stored?.bytes} bytes for edge-7's host, sent as a ${new TextEncoder().encode(HOST_FRAME).length} byte frame`
+  );
   check(
     !said.includes(PEM_BODY),
     "wrangler dev never says the hub's private key"
