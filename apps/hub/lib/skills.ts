@@ -4,7 +4,7 @@ import { z } from "zod";
 const SKILL_REF =
   /^(?<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})\/(?<name>[A-Za-z0-9._][A-Za-z0-9._-]{0,99})(?:@(?<skill>[a-z0-9][a-z0-9-]{0,63}))?$/u;
 
-const isRepoName = (text: string) => {
+const isRef = (text: string) => {
   const name = SKILL_REF.exec(text)?.groups?.name;
 
   return (
@@ -15,7 +15,7 @@ const isRepoName = (text: string) => {
   );
 };
 
-const skillRefSchema = z.string().refine(isRepoName).brand("SkillRef");
+const skillRefSchema = z.string().refine(isRef).brand("SkillRef");
 
 /**
  * `owner/repo`, every skill in the repo, or `owner/repo@skill`, one. Only `skillRefOf` makes one,

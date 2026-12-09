@@ -164,7 +164,7 @@ export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
     >
       <AutocompleteLabel className="sr-only">Find a skill</AutocompleteLabel>
       <AutocompleteInput
-        className="edge text-nav text-ink placeholder:text-muted h-8 w-full max-w-(--measure) rounded-full px-3.5 outline-none [--fill:var(--surface)] focus-visible:[--edge-bottom:var(--accent)] focus-visible:[--edge-top:var(--accent)]"
+        className="edge text-nav text-ink placeholder:text-muted caret-accent h-8 w-full max-w-(--measure) rounded-full px-3.5 outline-none [--fill:var(--surface)] focus-visible:[--edge-bottom:var(--accent)] focus-visible:[--edge-top:var(--accent)] [&::-webkit-search-cancel-button]:appearance-none"
         placeholder="Find a skill, or name owner/repo"
         type="search"
       />
