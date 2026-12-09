@@ -637,7 +637,7 @@ const driveSpoke = async (cookie: string, home: string) => {
   );
 
   const name = await Effect.runPromise(
-    joinHub(BASE, code, home).pipe(
+    joinHub(BASE, code, hubJoinFile(home)).pipe(
       Effect.provide(Layer.mergeAll(Http.layer, BunServices.layer))
     )
   );
