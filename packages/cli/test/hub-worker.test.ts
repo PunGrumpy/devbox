@@ -1,13 +1,14 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
 import type { Report } from "@devbox/machine/fleet.ts";
+import { Http } from "@devbox/machine/http.ts";
 import type { Rex } from "@devbox/machine/snapshot.ts";
 import { Down, FromSpoke, Heard } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
-import { Option, Schema } from "effect";
+import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 
-import { heard, route } from "../src/hub/api.ts";
-import type { EdgeHub, Routed } from "../src/hub/api.ts";
+import { answerRequest, heard, route } from "../src/hub/api.ts";
+import type { Edge, EdgeHub, Routed } from "../src/hub/api.ts";
 import { stillJoined } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
@@ -16,6 +17,7 @@ import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
 import { forget, nextSampleAt, served, tick } from "../src/hub/sample.ts";
 import type { Attachment, Served } from "../src/hub/sample.ts";
+import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
@@ -1799,5 +1801,73 @@ describe("an install from the hub on Cloudflare", () => {
         ).status
       ).toBe(400);
     }
+  });
+});
+
+describe("a search of skills.sh through the hub on Cloudflare", () => {
+  const SEARCH = "https://skills.sh/api/search?q=turborepo&limit=20";
+
+  const searchOn = async (headers: HubRequest["headers"]) => {
+    const m = makeMachine();
+    m.pages.set(
+      SEARCH,
+      JSON.stringify({
+        skills: [
+          {
+            source: "vercel/turborepo",
+            skillId: "turborepo",
+            installs: 96_303,
+          },
+        ],
+      })
+    );
+
+    const edge: Edge = {
+      kv: memoryKv(),
+      calls: new Calls(),
+      token: TOKEN,
+      signer: null,
+      sealer: Option.none(),
+      attachments: () => [],
+      linesOf: () => [],
+      close: () => {},
+      tunnels: Semaphore.makeUnsafe(1),
+      now: () => NOW,
+    };
+
+    const answered = await Effect.runPromise(
+      answerRequest(
+        request("GET", "/api/skills?q=turborepo", headers),
+        edge
+      ).pipe(Effect.provide(Layer.succeed(Http, m.http)))
+    );
+
+    if ("accept" in answered) {
+      throw new Error("a search opened a socket");
+    }
+
+    return { answered, fetches: m.fetches };
+  };
+
+  test("answers what skills.sh found as refs", async () => {
+    const { answered, fetches } = await searchOn({
+      authorization: `Bearer ${TOKEN}`,
+    });
+
+    const headers: Readonly<Record<string, string>> = answered.headers;
+
+    expect(answered.status).toBe(200);
+    expect(headers["content-type"]).toBe("application/json; charset=utf-8");
+    expect(JSON.parse(String(answered.body))).toEqual({
+      skills: [{ ref: "vercel/turborepo@turborepo", installs: 96_303 }],
+    });
+    expect(fetches).toEqual([SEARCH]);
+  });
+
+  test("needs a login, and asks skills.sh nothing without one", async () => {
+    const { answered, fetches } = await searchOn({});
+
+    expect(answered.status).toBe(401);
+    expect(fetches).toEqual([]);
   });
 });

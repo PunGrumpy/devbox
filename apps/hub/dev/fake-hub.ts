@@ -147,7 +147,13 @@ const vitals = (
   network,
 });
 
-const machines = new Map<string, Machine>([
+type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
+  readonly skillRefs?: readonly string[];
+};
+
+type FakeMachine = Omit<Machine, "chosen"> & { chosen: Chosen | null };
+
+const machines = new Map<string, FakeMachine>([
   [
     "edge-7",
     {
@@ -160,7 +166,11 @@ const machines = new Map<string, Machine>([
         agents: ["claude", "codex"],
         apps: ["rex"],
         tools: ["node"],
-        skills: ["tstack", "emil"],
+        skillRefs: [
+          "vercel/turborepo@turborepo",
+          "acme-tools/agent-skills@grill-me",
+          "acme-tools/agent-skills@write-tests",
+        ],
       },
       devbox: DAEMON,
       here: true,
@@ -214,7 +224,10 @@ const machines = new Map<string, Machine>([
         agents: ["claude"],
         apps: [],
         tools: ["node", "go"],
-        skills: [],
+        skillRefs: [
+          "vercel/turborepo",
+          "vercel-labs/agent-skills@react-best-practices",
+        ],
       },
       devbox: DAEMON,
       here: false,
@@ -287,7 +300,7 @@ const machines = new Map<string, Machine>([
     "win-1",
     {
       apps: [],
-      chosen: null,
+      chosen: { agents: ["claude"], apps: ["t3"], tools: [], skillRefs: [] },
       devbox: null,
       here: false,
       installed: null,
@@ -316,7 +329,6 @@ const machines = new Map<string, Machine>([
         agents: ["claude"],
         apps: ["t3"],
         tools: ["node"],
-        skills: null,
       },
       devbox: { commit: null, version: "0.1.0" },
       here: false,
@@ -849,6 +861,47 @@ const cloudflareRoute = async (request: Request) => {
   return Response.json({ error: "Not here" }, { status: HTTP_NOT_FOUND });
 };
 
+const HTTP_BAD_GATEWAY = 502;
+const SEARCH_SLOW_MS = 2500;
+const SEARCH_BROKEN = "broken";
+const SEARCH_SLOW = "slow";
+
+const FOUND = [
+  { installs: 96_303, ref: "vercel/turborepo@turborepo" },
+  { installs: 41_870, ref: "vercel-labs/agent-skills@react-best-practices" },
+  { installs: 12_400, ref: "vercel-labs/agent-skills@web-design-guidelines" },
+  { installs: 3120, ref: "acme-tools/agent-skills@grill-me" },
+  { installs: 860, ref: "acme-tools/agent-skills@write-tests" },
+  { installs: 1, ref: "acme-tools/review-kit@review-pr" },
+  { installs: 0, ref: "acme-tools/review-kit@review-deps" },
+];
+
+const skillsRoute = async (url: URL) => {
+  const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+
+  if (q.length < 2 || q.length > 64) {
+    return Response.json(
+      {
+        error: "Search for 2 to 64 characters, as in /api/skills?q=turborepo.",
+      },
+      { status: HTTP_BAD_REQUEST }
+    );
+  }
+
+  await later(q === SEARCH_SLOW ? SEARCH_SLOW_MS : SLOW_MS / 2);
+
+  if (q === SEARCH_BROKEN) {
+    return Response.json(
+      { error: "skills.sh did not answer the search." },
+      { status: HTTP_BAD_GATEWAY }
+    );
+  }
+
+  return Response.json({
+    skills: FOUND.filter(({ ref }) => ref.includes(q)),
+  });
+};
+
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
@@ -886,6 +939,10 @@ const route = async (request: Request) => {
 
   if (head === "cloudflare") {
     return await cloudflareRoute(request);
+  }
+
+  if (head === "skills") {
+    return await skillsRoute(url);
   }
 
   if (head === "month") {

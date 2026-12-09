@@ -45,6 +45,7 @@ import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
+import type { SkillRef } from "@/lib/skills";
 import { summaryOf } from "@/lib/summary";
 import type { MachineUsage } from "@/lib/usage";
 import { needsUpdate } from "@/lib/version";
@@ -516,10 +517,14 @@ export const MachineTop = ({
   );
 };
 
+const NO_SKILLS: readonly SkillRef[] = [];
+
 interface MachineViewProps extends MachineDetailProps {
   bands: ReturnType<typeof latencyBands>;
   /** Whether this is a hub on Cloudflare, which hands out join tokens and can forget a machine. */
   enroll?: boolean;
+  /** The skills the fleet's machines report, which Setup offers. */
+  fleet?: readonly SkillRef[];
   items: readonly Item[];
   /** What the latency chart says when it has no line. */
   latencyNote: string;
@@ -543,6 +548,7 @@ export const MachineView = ({
   cloudflare = null,
   day,
   enroll = false,
+  fleet = NO_SKILLS,
   hubKey = null,
   items,
   latency,
@@ -630,7 +636,12 @@ export const MachineView = ({
         )}
       </TabPanel>
       <TabPanel ids={ids.setup} shown={tab === "setup"}>
-        <SetupSection hubKey={hubKey} machine={machine} setup={setup} />
+        <SetupSection
+          fleet={fleet}
+          hubKey={hubKey}
+          machine={machine}
+          setup={setup}
+        />
         <RemoveMachine enroll={enroll} hubKey={hubKey} machine={machine} />
       </TabPanel>
       <TabPanel ids={ids.activity} shown={tab === "activity"}>

@@ -8,7 +8,6 @@ import {
   APPS,
   commandFor,
   INSTALL_URL,
-  SKILLS,
   targetProblems,
   TOOLS,
 } from "@/lib/recipe";
@@ -17,10 +16,11 @@ import type {
   AppId,
   Recipe,
   RecipeHub,
-  SkillId,
   Target,
   ToolId,
 } from "@/lib/recipe";
+import { refsOf } from "@/lib/skills";
+import type { SkillRef } from "@/lib/skills";
 
 const KEY = "-pub-key-123";
 const CODE = "code-abc_123";
@@ -99,7 +99,7 @@ const toolsWord = (tools: readonly ToolId[]) => {
   return words[words.indexOf("--tools") + 1];
 };
 
-const skillsWord = (skills: readonly SkillId[]) => {
+const skillsWord = (skills: readonly SkillRef[]) => {
   const words = upWords(recipe({ skills }));
 
   return words[words.indexOf("--skills") + 1];
@@ -150,7 +150,9 @@ describe("commandFor on the machine", () => {
 
   test("always says which skills, so a new machine gets exactly the ones ticked", () => {
     expect(skillsWord([])).toBe("none");
-    expect(skillsWord(["tstack", "emil"])).toBe("tstack,emil");
+    expect(
+      skillsWord(refsOf(["vercel/turborepo", "acme/skills@grill-me"]))
+    ).toBe("vercel/turborepo,acme/skills@grill-me");
   });
 });
 
@@ -171,9 +173,9 @@ const TOOL_SETS: readonly (readonly ToolId[])[] = [
   TOOLS.map(({ id }) => id),
 ];
 
-const SKILL_SETS: readonly (readonly SkillId[])[] = [
+const SKILL_SETS: readonly (readonly SkillRef[])[] = [
   [],
-  SKILLS.map(({ id }) => id),
+  refsOf(["vercel/turborepo", "acme/skills@grill-me", "acme/skills@one"]),
 ];
 
 const expectedUp = ({ agents, apps, hub, name, skills, tools }: Recipe) => [

@@ -28,6 +28,7 @@ import {
   shownTicks,
   ticksOf,
 } from "@/lib/setup";
+import type { SkillRef } from "@/lib/skills";
 import { markSignedOut } from "@/lib/store";
 
 const noteOf = (machine: Machine, drift: Drift | null, tick: Tick) => {
@@ -83,6 +84,8 @@ export const useApply = (machine: Machine) => {
 };
 
 interface SetupSectionProps {
+  /** The skills the fleet's machines report, which Skills offers. */
+  fleet: readonly SkillRef[];
   hubKey: string | null;
   machine: Machine;
   setup: ReturnType<typeof useApply>;
@@ -92,7 +95,12 @@ interface SetupSectionProps {
  * What a machine has, and a form that asks it to set itself up with something else. `setup` is
  * the machine's `useApply`, held by the page so its tabs can tell how an Apply goes.
  */
-export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
+export const SetupSection = ({
+  fleet,
+  hubKey,
+  machine,
+  setup,
+}: SetupSectionProps) => {
   const { apply, dispatch, state } = setup;
   const ticks = ticksOf(state, chosenSpec(machine));
 
@@ -121,6 +129,7 @@ export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
     >
       <div className="flex flex-col gap-5 p-4">
         <SpecPicker
+          fleet={fleet}
           lockedOf={(tick) => isLockedTick(machine, tick)}
           noteOf={(tick) => noteOf(machine, drift, tick)}
           onTick={(tick) => {
@@ -129,9 +138,10 @@ export const SetupSection = ({ hubKey, machine, setup }: SetupSectionProps) => {
           noSkills={
             saysSkills(machine)
               ? null
-              : `${machine.name} runs a devbox from before skills were a choice. Update it, then its skills can be ticked here.`
+              : `${machine.name} runs a devbox from before skills were named by repo. Update it, then its skills can be chosen here.`
           }
           spec={shownTicks(machine, ticks)}
+          started={state.started}
         />
         {isT3Locked(machine) ? (
           <p className="text-nav text-ink max-w-(--measure)">

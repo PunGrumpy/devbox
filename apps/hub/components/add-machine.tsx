@@ -23,6 +23,7 @@ import type { InstallRequest } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import { DEFAULTS, sameSpec } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
+import { fleetSkills } from "@/lib/setup";
 import {
   editable,
   failureOf,
@@ -43,6 +44,7 @@ import type {
   TargetFields,
   Way,
 } from "@/lib/sheet";
+import type { SkillRef } from "@/lib/skills";
 import { markSignedOut } from "@/lib/store";
 
 const FIELD =
@@ -265,8 +267,9 @@ const MachineStep = ({
 
 const WhatStep = ({
   dispatch,
+  fleet,
   sheet,
-}: Pick<StepProps, "dispatch" | "sheet">) => {
+}: Pick<StepProps, "dispatch" | "sheet"> & { fleet: readonly SkillRef[] }) => {
   const usual = sameSpec(sheet, DEFAULTS);
 
   return (
@@ -293,6 +296,7 @@ const WhatStep = ({
           : "Your own choice. The machine gets exactly what is ticked."}
       </p>
       <SpecPicker
+        fleet={fleet}
         onTick={(tick) => {
           dispatch({ tick, type: "tick" });
         }}
@@ -786,7 +790,11 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
             waiting={waiting}
             way={way}
           />
-          <WhatStep dispatch={dispatch} sheet={sheet} />
+          <WhatStep
+            dispatch={dispatch}
+            fleet={fleetSkills(machines)}
+            sheet={sheet}
+          />
         </fieldset>
         {way === "install" ? (
           <InstallStep

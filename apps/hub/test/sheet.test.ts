@@ -14,6 +14,17 @@ import {
   wayOf,
 } from "@/lib/sheet";
 import type { Sheet, SheetEvent } from "@/lib/sheet";
+import { skillRefOf } from "@/lib/skills";
+
+const refOf = (text: string) => {
+  const ref = skillRefOf(text);
+
+  if (ref === null) {
+    throw new Error(`${text} is no ref`);
+  }
+
+  return ref;
+};
 
 const KEY = "-pub-key-123";
 
@@ -153,17 +164,21 @@ describe("the sheet", () => {
     );
   });
 
-  test("starts with no skill ticked, and a ticked skill goes into the command in the catalog's order", () => {
-    expect(startSheet("edge-7").skills).toEqual([]);
-
-    const sheet = after(
-      { tick: { id: "emil", kind: "skills" }, type: "tick" },
-      { tick: { id: "grilling", kind: "skills" }, type: "tick" }
+  test("starts with no skill ticked, and the ticked refs go into the command in the order ticked", () => {
+    expect(commandOf(startSheet("edge-7"))).toContain(
+      "--tools go,rust --skills none --spoke"
     );
 
-    expect(sheet.skills).toEqual(["grilling", "emil"]);
+    const sheet = after(
+      { tick: { id: refOf("vercel/turborepo"), kind: "skills" }, type: "tick" },
+      {
+        tick: { id: refOf("acme/skills@grill-me"), kind: "skills" },
+        type: "tick",
+      }
+    );
+
     expect(commandOf(sheet)).toContain(
-      "--tools go,rust --skills grilling,emil --spoke"
+      "--tools go,rust --skills vercel/turborepo,acme/skills@grill-me --spoke"
     );
   });
 
@@ -296,14 +311,14 @@ describe("installing from one of your machines", () => {
 
   test("an install from a machine asks for the skills ticked", () => {
     const sheet = fromAMachine({
-      tick: { id: "tstack", kind: "skills" },
+      tick: { id: refOf("acme/skills@grill-me"), kind: "skills" },
       type: "tick",
     });
 
     const run = runOf(sheet, KEY, true, ["edge-1"]);
 
     expect(run.kind === "install" ? run.request.skills : null).toEqual([
-      "tstack",
+      refOf("acme/skills@grill-me"),
     ]);
   });
 

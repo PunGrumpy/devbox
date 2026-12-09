@@ -1,0 +1,205 @@
+"use client";
+
+import { useAsyncOptions } from "@ui-sdk/react/async-options";
+import {
+  Autocomplete,
+  AutocompleteContent,
+  AutocompleteInput,
+  AutocompleteItem,
+  AutocompleteLabel,
+  AutocompleteList,
+} from "@ui-sdk/react/autocomplete";
+import { useState } from "react";
+
+import { POPUP, POPUP_ITEM } from "@/components/frame";
+import { CheckIcon } from "@/components/icons";
+import {
+  addedWords,
+  addWords,
+  installsWords,
+  NOT_ANSWERING,
+  noMatchWords,
+  SEARCH_CHARS,
+  SEARCH_PAUSE_MS,
+  SearchFailedError,
+  SEARCHING,
+  searchSkills,
+  typedRef,
+} from "@/lib/skill-search";
+import type { FoundSkill } from "@/lib/skill-search";
+import { covers, refWords, repoOf, skillOf, skillRefOf } from "@/lib/skills";
+import type { SkillRef } from "@/lib/skills";
+import { markSignedOut } from "@/lib/store";
+
+const TYPED = "typed:";
+
+const ROW = `${POPUP_ITEM} grid-cols-[minmax(0,1fr)_auto_0.875rem]`;
+
+const NOTE = "text-nav text-soft px-2.5 py-1.5";
+
+interface ResultProps {
+  found: FoundSkill;
+  ticked: boolean;
+}
+
+const Result = ({ found, ticked }: ResultProps) => (
+  <AutocompleteItem
+    className={ROW}
+    label={refWords(found.ref)}
+    value={found.ref}
+  >
+    <span className="min-w-0 truncate">
+      <span className="text-ink">{skillOf(found.ref) ?? "Every skill"}</span>{" "}
+      <span className="text-muted">{repoOf(found.ref)}</span>
+    </span>
+    <span className="text-muted text-xs tabular-nums">
+      {installsWords(found.installs)}
+    </span>
+    {ticked ? (
+      <CheckIcon aria-label="Added" className="text-soft size-3.5" />
+    ) : (
+      <span />
+    )}
+  </AutocompleteItem>
+);
+
+interface SkillSearchProps {
+  on: readonly SkillRef[];
+  /** Runs with a ref picked that `on` does not cover yet. */
+  onAdd: (ref: SkillRef) => void;
+}
+
+/**
+ * The field that finds skills on skills.sh through the hub, or takes a ref typed in full, which it
+ * offers first and adds even while skills.sh is not answering. Picking a row adds its ref, empties
+ * the field and keeps focus in it.
+ */
+export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const [said, setSaid] = useState("");
+
+  const search = useAsyncOptions(
+    async (query, { signal }) => {
+      try {
+        return await searchSkills(query, signal);
+      } catch (error) {
+        if (error instanceof SearchFailedError && error.signedOut) {
+          markSignedOut();
+        }
+
+        throw error;
+      }
+    },
+    { debounce: SEARCH_PAUSE_MS, minLength: SEARCH_CHARS.min }
+  );
+
+  const typed = typedRef(text);
+  const searched = text.trim().length >= SEARCH_CHARS.min;
+  const current = search.query.trim() === text.trim();
+  const results = current && search.status === "idle" ? search.items : [];
+
+  const note = () => {
+    if (!searched) {
+      return null;
+    }
+
+    if (search.status === "error") {
+      return NOT_ANSWERING;
+    }
+
+    if (search.status === "loading" || !current) {
+      return SEARCHING;
+    }
+
+    return results.length === 0 ? noMatchWords(text) : null;
+  };
+
+  const shown = note();
+
+  const pick = (value: string) => {
+    const ref = skillRefOf(
+      value.startsWith(TYPED) ? value.slice(TYPED.length) : value
+    );
+
+    setText("");
+    search.setQuery("");
+
+    if (ref === null) {
+      return;
+    }
+
+    if (!covers(on, ref)) {
+      onAdd(ref);
+    }
+
+    setSaid(addedWords(ref));
+  };
+
+  return (
+    <Autocomplete
+      autoHighlight
+      filter={false}
+      onOpenChange={setOpen}
+      onSubmit={(_value, { event }) => {
+        event?.preventDefault();
+      }}
+      onValueChange={(value, details) => {
+        if (details.reason === "item-press") {
+          pick(details.item?.value ?? value);
+
+          return;
+        }
+
+        if (details.reason === "list-navigation") {
+          return;
+        }
+
+        setText(value);
+        search.setQuery(value);
+      }}
+      open={open && (typed !== null || searched)}
+      status={search.status}
+      value={text}
+    >
+      <AutocompleteLabel className="sr-only">Find a skill</AutocompleteLabel>
+      <AutocompleteInput
+        className="edge text-nav text-ink placeholder:text-muted caret-accent h-8 w-full max-w-(--measure) rounded-full px-3.5 outline-none [--fill:var(--surface)] focus-visible:[--edge-bottom:var(--accent)] focus-visible:[--edge-top:var(--accent)] [&::-webkit-search-cancel-button]:appearance-none"
+        placeholder="Find a skill, or name owner/repo"
+        type="search"
+      />
+      <p aria-live="polite" className="text-nav text-soft empty:hidden">
+        {said}
+      </p>
+      <AutocompleteContent align="start" className={POPUP} sideOffset={4}>
+        <AutocompleteList>
+          {typed === null ? null : (
+            <AutocompleteItem
+              className={ROW}
+              label={addWords(typed)}
+              value={`${TYPED}${typed}`}
+            >
+              <span className="text-ink min-w-0 truncate">
+                {addWords(typed)}
+              </span>
+              <span />
+              {covers(on, typed) ? (
+                <CheckIcon aria-label="Added" className="text-soft size-3.5" />
+              ) : (
+                <span />
+              )}
+            </AutocompleteItem>
+          )}
+          {results.map((found) => (
+            <Result
+              found={found}
+              key={found.ref}
+              ticked={covers(on, found.ref)}
+            />
+          ))}
+        </AutocompleteList>
+        {shown === null ? null : <p className={NOTE}>{shown}</p>}
+      </AutocompleteContent>
+    </Autocomplete>
+  );
+};

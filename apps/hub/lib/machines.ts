@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { bucketRanges } from "@/lib/buckets";
-import { AGENTS, APPS, SKILLS, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { refsOf } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
 
 const tailnetSchema = z.object({
@@ -109,14 +110,20 @@ const idsOf = <Id extends string>(items: readonly { id: Id }[]) => {
     );
 };
 
-const chosenSchema = z.object({
-  agents: idsOf(AGENTS),
-  apps: idsOf(APPS),
-  tools: idsOf(TOOLS),
-  skills: idsOf(SKILLS)
-    .nullish()
-    .transform((ids) => ids ?? null),
-});
+const chosenSchema = z
+  .object({
+    agents: idsOf(AGENTS),
+    apps: idsOf(APPS),
+    tools: idsOf(TOOLS),
+    skillRefs: z.array(z.string().nullable().catch(null)).nullish().catch(null),
+  })
+  .transform(({ skillRefs, ...chosen }) => ({
+    ...chosen,
+    skills:
+      skillRefs === null || skillRefs === undefined
+        ? null
+        : refsOf(skillRefs.filter((text) => text !== null)),
+  }));
 
 const installedSchema = z.object({
   agents: idsOf(AGENTS),
