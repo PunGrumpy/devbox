@@ -74,7 +74,15 @@ mkdir -p "$(dirname "$bin")"
 cp "$binary" "$new"
 chown root:root "$new"
 chmod 755 "$new"
+before=
+[ ! -f "$bin" ] || before=$(sha256sum <"$bin")
 mv -f "$new" "$bin"
 echo "devboxd: installed $bin" >&2
+
+# enroll restarts devboxd only when its settings change, so a running one is restarted onto a new build here.
+if [ "$(sha256sum <"$bin")" != "$before" ] && systemctl is-active --quiet devboxd.service; then
+  systemctl restart devboxd.service
+  echo "devboxd: restarted devboxd.service onto the new build" >&2
+fi
 
 "$bin" enroll "$@"
