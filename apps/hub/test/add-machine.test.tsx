@@ -141,8 +141,18 @@ describe("Add a machine", () => {
 
     const skills = html.slice(html.indexOf(">Skills<"));
 
-    expect(skills).toContain(">vercel/turborepo<");
-    expect(skills).toContain(">acme/skills<");
+    const rows = skills
+      .split("<li")
+      .slice(1)
+      .map((row) =>
+        `<li${row}`
+          .split(/[<>]/u)
+          .filter((_, i) => i % 2 === 0)
+          .join("")
+      );
+
+    expect(rows.some((row) => row.startsWith("vercel/turborepo"))).toBe(true);
+    expect(rows.some((row) => row.startsWith("acme/skills"))).toBe(true);
     expect(skills.match(/aria-pressed="false"/gu)?.length).toBe(2);
     expect(skills).not.toContain('aria-pressed="true"');
   });

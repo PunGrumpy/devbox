@@ -333,6 +333,18 @@ describe("the field that finds skills", () => {
     expect(submitted).toBe(0);
   });
 
+  test("stops saying what was added once the field is typed in again", async () => {
+    answers.set("turbo", Promise.resolve(answered({ skills: FOUND.turbo })));
+    await show();
+
+    await type("turbo");
+    await pause();
+    await pick("turborepo");
+    await type("t");
+
+    expect(said()).toBe("");
+  });
+
   test("Enter picks the first result and submits nothing", async () => {
     answers.set("turbo", Promise.resolve(answered({ skills: FOUND.turbo })));
     await show();

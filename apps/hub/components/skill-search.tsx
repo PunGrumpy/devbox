@@ -12,7 +12,7 @@ import {
 import { useState } from "react";
 
 import { POPUP, POPUP_ITEM } from "@/components/frame";
-import { CheckIcon } from "@/components/icons";
+import { CheckIcon, SearchIcon } from "@/components/icons";
 import {
   addedWords,
   addWords,
@@ -70,14 +70,16 @@ interface SkillSearchProps {
 }
 
 /**
- * The field that finds skills on skills.sh through the hub, or takes a ref typed in full, which it
- * offers first and adds even while skills.sh is not answering. Picking a row adds its ref, empties
- * the field and keeps focus in it.
+ * The row that finds skills on skills.sh through the hub, or takes a ref typed in full, which it
+ * offers first and adds even while skills.sh is not answering. Picking a result adds its ref,
+ * empties the field and keeps focus in it. The row's end says how many refs are chosen, or what
+ * was just added until the next keystroke.
  */
 export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState("");
+  const [row, setRow] = useState<HTMLElement | null>(null);
 
   const search = useAsyncOptions(
     async (query, { signal }) => {
@@ -156,22 +158,42 @@ export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
         }
 
         setText(value);
+        setSaid("");
         search.setQuery(value);
       }}
       open={open && (typed !== null || searched)}
       status={search.status}
       value={text}
     >
-      <AutocompleteLabel className="sr-only">Find a skill</AutocompleteLabel>
-      <AutocompleteInput
-        className="edge text-nav text-ink placeholder:text-muted caret-accent h-8 w-full max-w-(--measure) rounded-full px-3.5 outline-none [--fill:var(--surface)] focus-visible:[--edge-bottom:var(--accent)] focus-visible:[--edge-top:var(--accent)] [&::-webkit-search-cancel-button]:appearance-none"
-        placeholder="Find a skill, or name owner/repo"
-        type="search"
-      />
-      <p aria-live="polite" className="text-nav text-soft empty:hidden">
-        {said}
-      </p>
-      <AutocompleteContent align="start" className={POPUP} sideOffset={4}>
+      <div
+        className="text-muted focus-within:text-soft flex h-10 items-center gap-2.5 px-3.5 transition-[box-shadow,color] duration-(--speed-press) ease-(--ease-out) focus-within:shadow-[inset_0_-1px_0_var(--focus)] motion-reduce:transition-none"
+        ref={setRow}
+      >
+        <SearchIcon className="size-3.5 shrink-0" />
+        <AutocompleteLabel className="sr-only">Find a skill</AutocompleteLabel>
+        <AutocompleteInput
+          className="text-nav text-ink placeholder:text-muted caret-accent h-full min-w-24 flex-1 bg-transparent outline-none [&::-webkit-search-cancel-button]:appearance-none"
+          placeholder="Find a skill, or name owner/repo"
+          type="search"
+        />
+        <p
+          aria-live="polite"
+          className="text-nav text-soft max-w-[55%] truncate empty:hidden"
+        >
+          {said}
+        </p>
+        {said === "" && on.length > 0 ? (
+          <span className="text-xs whitespace-nowrap tabular-nums">
+            {on.length} chosen
+          </span>
+        ) : null}
+      </div>
+      <AutocompleteContent
+        align="start"
+        anchor={row}
+        className={POPUP}
+        sideOffset={4}
+      >
         <AutocompleteList>
           {typed === null ? null : (
             <AutocompleteItem
