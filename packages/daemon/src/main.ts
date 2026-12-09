@@ -24,13 +24,16 @@ import {
   Runtime,
   Schema,
 } from "effect";
-import { CliConfig, CliError, Command, Flag, GlobalFlag } from "effect/cli";
+import { CliConfig, CliError, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
 import { dial } from "./dial.ts";
+import { enroll } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";
 import { rosterOf } from "./report.ts";
 import { kindHere } from "./spoke.ts";
+import { disconnect, uninstall } from "./uninstall.ts";
+import { etcFlag, stateFlag } from "./unit.ts";
 
 /** Settings `devboxd` cannot run without, missing or not as it reads them. */
 export class SettingsError extends Schema.TaggedError<SettingsError>()(
@@ -155,18 +158,8 @@ export const daemonReport = (reporting: Reporting, hubMs: number | null) =>
 const run = Command.make(
   "run",
   {
-    etc: Flag.String("etc").pipe(
-      Flag.withDescription(
-        "the directory devboxd reads daemon.json from (default /etc/devbox)"
-      ),
-      Flag.withDefault("/etc/devbox")
-    ),
-    state: Flag.String("state").pipe(
-      Flag.withDescription(
-        "the directory devboxd keeps its join token in (default /var/lib/devbox)"
-      ),
-      Flag.withDefault("/var/lib/devbox")
-    ),
+    etc: etcFlag,
+    state: stateFlag,
   },
   ({ etc, state }) =>
     Effect.gen(function* () {
@@ -207,7 +200,7 @@ export const devboxd = Command.make("devboxd").pipe(
   Command.withDescription(
     "Report this machine to a devbox hub, over one socket it dials"
   ),
-  Command.withSubcommands([run])
+  Command.withSubcommands([run, enroll, disconnect, uninstall])
 );
 
 const isHelp = (error: unknown): error is CliError.ShowHelp =>

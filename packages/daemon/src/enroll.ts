@@ -1,0 +1,208 @@
+import { HubUrl, Name } from "@devbox/machine/config.ts";
+import {
+  DaemonConfig,
+  daemonConfigFile,
+  daemonJoinFile,
+} from "@devbox/machine/daemon-config.ts";
+import { Host } from "@devbox/machine/host.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { PublicKey } from "@devbox/machine/signed.ts";
+import { Config, Effect, FileSystem, Option, Redacted, Schema } from "effect";
+import { Command, Flag } from "effect/cli";
+
+import { joinHub } from "./dial.ts";
+import {
+  asRootWithSystemd,
+  DAEMON_UNIT,
+  daemonUnitFile,
+  daemonUnitPath,
+  etcFlag,
+  ServiceError,
+  settleFile,
+  stateFlag,
+  systemctl,
+  unitSays,
+} from "./unit.ts";
+
+/** The variable a join code reaches `devboxd enroll` in, so no process list shows it. */
+export const JOIN_VARIABLE = "DEVBOX_JOIN";
+
+const tokenIn = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const text = yield* fs.readFileString(file).pipe(Effect.option);
+
+    return Option.filter(
+      Option.map(text, (t) => t.trim()),
+      (t) => t !== ""
+    );
+  });
+
+const codeFrom = (flag: Option.Option<Redacted.Redacted>) =>
+  Effect.gen(function* () {
+    const fromEnv = yield* Config.option(Config.Redacted(JOIN_VARIABLE)).pipe(
+      Effect.orElseSucceed(Option.none<Redacted.Redacted>)
+    );
+
+    return Option.filter(
+      Option.orElse(flag, () => fromEnv),
+      (code) => Redacted.value(code) !== ""
+    );
+  });
+
+interface Joining {
+  readonly hub: string;
+  readonly code: Option.Option<Redacted.Redacted>;
+  readonly state: string;
+}
+
+const settleToken = ({ hub, code, state }: Joining) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const file = daemonJoinFile(state);
+    const before = yield* tokenIn(file);
+
+    if (Option.isSome(code)) {
+      const name = yield* joinHub(hub, Redacted.value(code.value), file);
+      yield* out.log(`joined the hub at ${hub} as ${name}`);
+    } else if (Option.isNone(before)) {
+      return yield* new ServiceError({
+        message: `there is no join token in ${file}, and no code to trade for one`,
+        hint: `make a code on the hub's page, and give it as --join or in ${JOIN_VARIABLE}`,
+      });
+    }
+
+    yield* fs.chmod(state, 0o700).pipe(
+      Effect.andThen(fs.chmod(file, 0o600)),
+      Effect.mapError(
+        (error) =>
+          new ServiceError({
+            message: `cannot set the mode of ${file}: ${error.reason._tag}`,
+          })
+      )
+    );
+
+    const after = yield* tokenIn(file);
+
+    return Option.getOrUndefined(before) !== Option.getOrUndefined(after);
+  });
+
+const runUnit = (changed: boolean, unitChanged: boolean) =>
+  Effect.gen(function* () {
+    if (unitChanged) {
+      yield* systemctl("daemon-reload");
+    }
+
+    if ((yield* unitSays("is-enabled")) !== "enabled") {
+      yield* systemctl("enable", DAEMON_UNIT);
+    }
+
+    if ((yield* unitSays("is-active")) !== "active") {
+      yield* systemctl("start", DAEMON_UNIT);
+
+      return `started ${DAEMON_UNIT}`;
+    }
+
+    if (changed) {
+      yield* systemctl("restart", DAEMON_UNIT);
+
+      return `restarted ${DAEMON_UNIT}, since what it reads changed`;
+    }
+
+    return `${DAEMON_UNIT} already runs with these settings`;
+  });
+
+/**
+ * `devboxd enroll`: joins a hub with a code, writes `daemon.json`, and installs `devboxd.service`,
+ * which runs `devboxd run` as root. Run again with the same settings, it changes nothing.
+ */
+export const enroll = Command.make(
+  "enroll",
+  {
+    hub: Flag.String("hub").pipe(
+      Flag.withDescription(
+        "the hub to report to, such as https://hub.example.com"
+      ),
+      Flag.withSchema(HubUrl),
+      Flag.map((url) => url.replace(/\/$/u, ""))
+    ),
+    join: Flag.Redacted("join").pipe(
+      Flag.withDescription(
+        `a one-time code from the hub's page, to trade for this machine's join token (or set ${JOIN_VARIABLE}). Without one, the token already saved is kept`
+      ),
+      Flag.optional
+    ),
+    trust: Flag.String("trust").pipe(
+      Flag.withDescription(
+        "a hub key, printed by `devbox hub key`, to take signed requests from (repeatable)"
+      ),
+      Flag.withSchema(PublicKey),
+      Flag.atLeast(0)
+    ),
+    name: Flag.String("name").pipe(
+      Flag.withDescription("the name to report, the hostname when not given"),
+      Flag.withSchema(Name),
+      Flag.optional
+    ),
+    etc: etcFlag,
+    state: stateFlag,
+  },
+  ({ hub, join, trust, name, etc, state }) =>
+    Effect.gen(function* () {
+      yield* asRootWithSystemd("enroll");
+      const host = yield* Host;
+      const out = yield* Output;
+
+      const tokenChanged = yield* settleToken({
+        hub,
+        state,
+        code: yield* codeFrom(join),
+      });
+
+      const settings = {
+        hubUrl: hub,
+        trust,
+        workspace: null,
+        ops: [],
+        ...Option.match(name, {
+          onNone: () => ({}),
+          onSome: (n) => ({ name: n }),
+        }),
+      } satisfies DaemonConfig;
+
+      const settingsChanged = yield* settleFile(
+        daemonConfigFile(etc),
+        `${JSON.stringify(Schema.encodeSync(DaemonConfig)(settings), null, 2)}\n`,
+        0o600
+      );
+
+      const unitFile = daemonUnitPath(host.etc);
+
+      const unitChanged = yield* settleFile(
+        unitFile,
+        daemonUnitFile(host.self, { etc, state }),
+        0o644
+      );
+
+      for (const [changed, file] of [
+        [settingsChanged, daemonConfigFile(etc)],
+        [unitChanged, unitFile],
+      ] as const) {
+        if (changed) {
+          yield* out.log(`wrote ${file}`);
+        }
+      }
+
+      const did = yield* runUnit(
+        tokenChanged || settingsChanged || unitChanged,
+        unitChanged
+      );
+
+      yield* out.success(`${did}, reporting this machine to ${hub} as root`);
+    })
+).pipe(
+  Command.withDescription(
+    "Join a hub and install devboxd.service, which runs devboxd as root and reports this machine to that hub"
+  )
+);

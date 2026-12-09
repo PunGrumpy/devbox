@@ -62,7 +62,11 @@ describe("devboxd's disks", () => {
       m,
       Effect.gen(function* () {
         const reading = yield* Effect.forkChild(disksHere);
-        yield* TestClock.adjust("10 seconds");
+
+        for (let s = 0; s < 60 && reading.pollUnsafe() === undefined; s += 1) {
+          yield* TestClock.adjust("1 second");
+          yield* TestClock.withLive(Effect.sleep("5 millis"));
+        }
 
         return yield* Fiber.join(reading);
       }).pipe(Effect.provide(TestClock.layer()))

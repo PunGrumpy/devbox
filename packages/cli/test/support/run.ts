@@ -135,20 +135,26 @@ export const start = (
   };
 };
 
-const daemonLayer = (machine: FakeMachine, output: Output["Service"]) =>
+const daemonLayer = (
+  machine: FakeMachine,
+  output: Output["Service"],
+  env: Record<string, string> = {}
+) =>
   Layer.mergeAll(Layer.succeed(Output, output), machineLayer(machine)).pipe(
-    Layer.provideMerge(BunServices.layer)
+    Layer.provideMerge(BunServices.layer),
+    Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnv({ env })))
   );
 
-/** Runs `devboxd` with `args` on the fake machine, to the end. */
+/** Runs `devboxd` with `args` and the variables in `env` on the fake machine, to the end. */
 export const devboxd = async (
   machine: FakeMachine,
-  args: readonly string[]
+  args: readonly string[],
+  env: Record<string, string> = {}
 ) => {
   const { out, err, output } = capture();
 
   const code = await Effect.runPromise(
-    runDaemon(args).pipe(Effect.provide(daemonLayer(machine, output)))
+    runDaemon(args).pipe(Effect.provide(daemonLayer(machine, output, env)))
   );
 
   return { code, out: out.join(""), err: err.join("") };

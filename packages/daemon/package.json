@@ -9,6 +9,7 @@
     "./apply.ts": "./src/apply.ts",
     "./board.ts": "./src/board.ts",
     "./dial.ts": "./src/dial.ts",
+    "./enroll.ts": "./src/enroll.ts",
     "./host/disks.ts": "./src/host/disks.ts",
     "./host/inventory.ts": "./src/host/inventory.ts",
     "./host/ports.ts": "./src/host/ports.ts",
@@ -22,7 +23,9 @@
     "./main.ts": "./src/main.ts",
     "./report.ts": "./src/report.ts",
     "./runs.ts": "./src/runs.ts",
-    "./spoke.ts": "./src/spoke.ts"
+    "./spoke.ts": "./src/spoke.ts",
+    "./uninstall.ts": "./src/uninstall.ts",
+    "./unit.ts": "./src/unit.ts"
   },
   "scripts": {
     "build": "bun build src/main.ts --compile --minify --outfile dist/devboxd",
