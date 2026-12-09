@@ -156,6 +156,46 @@ describe("a search of skills.sh through the hub on a machine", () => {
     });
   });
 
+  test("counts a skill's installs as 0 when skills.sh gives no whole number of them, and keeps the skill", async () => {
+    upstream(
+      "counts",
+      JSON.stringify({
+        skills: [-1, 1.5, null, "many"].map((installs, i) => ({
+          source: "acme/skills",
+          skillId: `skill-${i}`,
+          installs,
+        })),
+      })
+    );
+    const { answered, body } = await answerOf("?q=counts");
+
+    expect(answered.status).toBe(200);
+    expect(readJson(Found, body).skills).toEqual(
+      Array.from({ length: 4 }, (_, i) => ({
+        ref: `acme/skills@skill-${i}`,
+        installs: 0,
+      }))
+    );
+  });
+
+  test("reads the 20 entries it asked for and no more of a longer answer", async () => {
+    upstream(
+      "long",
+      JSON.stringify({
+        skills: Array.from({ length: 40 }, (_, i) => ({
+          source: "acme/skills",
+          skillId: i < 20 ? `skill-${i % 15}` : `later-${i}`,
+          installs: i,
+        })),
+      })
+    );
+    const { body } = await answerOf("?q=long");
+
+    expect(readJson(Found, body).skills.map(({ ref }) => ref)).toEqual(
+      Array.from({ length: 15 }, (_, i) => `acme/skills@skill-${i}`)
+    );
+  });
+
   test("answers 20 refs at most", async () => {
     upstream(
       "many",
@@ -177,18 +217,10 @@ describe("a search of skills.sh through the hub on a machine", () => {
 
   test("says skills.sh did not answer when it fails or answers something else, and passes none of it on", async () => {
     upstream("odd", JSON.stringify({ skills: "made-up-upstream-text" }));
-    upstream(
-      "negative",
-      JSON.stringify({
-        skills: [{ source: "acme/skills", skillId: "one", installs: -1 }],
-      })
-    );
     upstream("page", "<html>made-up-upstream-text</html>");
 
     const answers = await Promise.all(
-      ["gone", "odd", "negative", "page"].map(
-        async (q) => await answerOf(`?q=${q}`)
-      )
+      ["gone", "odd", "page"].map(async (q) => await answerOf(`?q=${q}`))
     );
 
     for (const { answered, body } of answers) {

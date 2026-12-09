@@ -44,15 +44,17 @@ export const skillsAsk = (request: HubRequest) => {
   return { q, ask: "skills" } satisfies SkillsAsk;
 };
 
+const Installs = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
+  Schema.catchDecoding(() => Effect.succeed(Option.some(0)))
+);
+
 const Found = Schema.fromJsonString(
   Schema.Struct({
     skills: Schema.Array(
       Schema.Struct({
         source: Schema.String,
         skillId: Schema.String,
-        installs: Schema.optional(
-          Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-        ),
+        installs: Schema.optional(Installs),
       })
     ),
   })
@@ -62,8 +64,9 @@ const NOT_ANSWERING = refuse(502, "skills.sh did not answer the search.");
 
 /**
  * What skills.sh finds for `q`: each entry that is a ref, once, in its order, with how many times
- * it was installed. Only `q` reaches skills.sh, and none of what skills.sh says but those reaches
- * the page.
+ * it was installed, or 0 when skills.sh gives no such count. Only `q` reaches skills.sh, and none
+ * of what skills.sh says but those reaches the page. Only the `MAX_FOUND` entries asked for are
+ * read, so an answer far longer than that costs the hub no more.
  */
 export const searchSkills = (q: string) =>
   Effect.gen(function* () {
@@ -81,7 +84,7 @@ export const searchSkills = (q: string) =>
       return NOT_ANSWERING;
     }
 
-    const entries = found.value.skills.flatMap((entry) =>
+    const entries = found.value.skills.slice(0, MAX_FOUND).flatMap((entry) =>
       Result.match(skillRefOf(`${entry.source}@${entry.skillId}`), {
         onFailure: () => [],
         onSuccess: (ref) => [{ ref, installs: entry.installs ?? 0 }],
@@ -94,7 +97,6 @@ export const searchSkills = (q: string) =>
           ({ ref }, i) =>
             entries.findIndex((other) => sameRef(other.ref, ref)) === i
         )
-        .slice(0, MAX_FOUND)
         .map(({ ref, installs }) => ({ installs, ref: refText(ref) })),
     });
   });
