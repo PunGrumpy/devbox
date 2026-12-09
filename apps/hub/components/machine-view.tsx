@@ -27,6 +27,7 @@ import {
 } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
+import { Outages } from "@/components/outages";
 import { PageLink } from "@/components/page-link";
 import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
 import { Clipped } from "@/components/popover";
@@ -39,7 +40,7 @@ import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
 import type { latencyBands } from "@/lib/latency";
 import { linkSentence, NO_HISTORY, sampled, upFor } from "@/lib/machines";
-import type { Machine } from "@/lib/machines";
+import type { Machine, Outage } from "@/lib/machines";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
@@ -522,6 +523,8 @@ interface MachineViewProps extends MachineDetailProps {
   items: readonly Item[];
   /** What the latency chart says when it has no line. */
   latencyNote: string;
+  /** The outages the hub keeps, or undefined from a hub too old to keep any. */
+  outages?: readonly Outage[];
   tab: MachineTab;
   uptime: number | null;
   /** The machine's load, CPU, memory, disk and network over the last day. */
@@ -547,6 +550,7 @@ export const MachineView = ({
   latest = null,
   machine,
   now,
+  outages,
   tab,
   uptime,
   usage,
@@ -616,6 +620,7 @@ export const MachineView = ({
             readouts={latency.readouts}
           />
         </div>
+        <Outages machine={machine.name} now={now} outages={outages} />
         {appsOf(machine).length === 0 ? null : (
           <Section title="Apps">
             <ul className={PANEL}>

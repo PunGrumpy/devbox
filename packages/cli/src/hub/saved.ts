@@ -1,7 +1,9 @@
+import { Roster } from "@devbox/machine/fleet.ts";
 import { Option, Schema } from "effect";
 
 import type { History } from "./history.ts";
 import type { Month } from "./month.ts";
+import type { Ended } from "./outages.ts";
 import type { Programs } from "./programs.ts";
 import { awayOf } from "./units.ts";
 import type { Units } from "./units.ts";
@@ -90,6 +92,16 @@ const Saved = Schema.fromJsonString(
         ),
       })
     ),
+    roster: Schema.optional(Roster),
+    outages: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          machine: Schema.String,
+          since: Schema.String,
+          until: Schema.String,
+        })
+      )
+    ),
   })
 );
 
@@ -100,6 +112,9 @@ export interface Resumed {
   readonly usage?: Usage;
   readonly units?: Units;
   readonly month?: Month;
+  readonly roster?: Roster;
+  /** The outages that have ended, oldest first. */
+  readonly outages?: readonly Ended[];
 }
 
 export const serialize = (resumed: Resumed, savedAt: string) =>
@@ -119,8 +134,8 @@ const without = <V>(
 
 /**
  * The saved text with nothing left of the machine `name`: its samples, its latency and usage, its
- * month, what was announced about it, its programs and what was said of its usage and its units.
- * None when the text does not parse.
+ * month, what was announced about it, its programs, what was said of its usage and its units, what
+ * the roster remembers of it, and its outages. None when the text does not parse.
  */
 export const forgetIn = (text: string, name: string) =>
   Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) =>
@@ -147,7 +162,22 @@ export const forgetIn = (text: string, name: string) =>
               hourAt: saved.month.hourAt,
               vitals: without(saved.month.vitals, name) ?? {},
             },
+      roster: without(saved.roster, name),
+      outages: saved.outages?.filter(
+        ({ machine }) => machine.toLowerCase() !== name.toLowerCase()
+      ),
     })
+  );
+
+/**
+ * What the saved text holds however long ago it was saved, read in one pass: the month, the roster
+ * and the ended outages, each undefined when the text was saved before the hub kept it. None when
+ * the text does not parse.
+ */
+export const keptIn = (text: string) =>
+  Option.map(
+    Schema.decodeUnknownOption(Saved)(text),
+    ({ month, roster, outages }) => ({ month, roster, outages })
   );
 
 /**
@@ -156,11 +186,105 @@ export const forgetIn = (text: string, name: string) =>
  * parse or was saved before the hub kept a month.
  */
 export const monthIn = (text: string) =>
-  Option.flatMap(Schema.decodeUnknownOption(Saved)(text), ({ month }) =>
-    Option.fromUndefinedOr(month)
+  Option.flatMap(keptIn(text), ({ month }) => Option.fromUndefinedOr(month));
+
+/**
+ * The roster the saved text holds, however long ago it was saved, since a machine stays remembered
+ * until it is forgotten. None when the text does not parse or was saved before the hub kept one.
+ */
+export const rosterIn = (text: string) =>
+  Option.flatMap(keptIn(text), ({ roster }) => Option.fromUndefinedOr(roster));
+
+/**
+ * The ended outages the saved text holds, however long ago it was saved: the next sample lets go of
+ * those past 30 days. None when the text does not parse or was saved before the hub kept them.
+ */
+export const outagesIn = (text: string) =>
+  Option.flatMap(keptIn(text), ({ outages }) =>
+    Option.fromUndefinedOr(outages)
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const resumedFrom = (
+  { savedAt, history, watch, programs, usage, units }: typeof Saved.Type,
+  now: number,
+  limit: number
+) => {
+  const away = now - Date.parse(savedAt);
+
+  if (!(away >= 0 && away < DAY_MS && history.sampleSeconds > 0)) {
+    return Option.none();
+  }
+
+  const missed = Math.min(
+    limit,
+    Math.floor(away / (history.sampleSeconds * 1000))
+  );
+
+  const gap = " ".repeat(missed);
+
+  const states = Object.fromEntries(
+    Object.entries(history.states)
+      .map(
+        ([name, samples]) => [name, `${samples}${gap}`.slice(-limit)] as const
+      )
+      .filter(([, samples]) => samples.trim() !== "")
+  );
+
+  const nullGap: readonly null[] = Array.from({ length: missed }, () => null);
+
+  const fill = (samples: readonly (number | null)[]) =>
+    [...samples, ...nullGap].slice(-limit);
+
+  const kept = <V>(record: Readonly<Record<string, V>> | undefined) =>
+    Object.entries(record ?? {}).filter(([name]) =>
+      Object.hasOwn(states, name)
+    );
+
+  const latency = Object.fromEntries(
+    kept(history.latency).map(([name, samples]) => [name, fill(samples)])
+  );
+
+  const vitals = Object.fromEntries(
+    kept(history.vitals).map(([name, { load, cpu, memory, disk, network }]) => {
+      const none = load.map(() => null);
+
+      return [
+        name,
+        {
+          load: fill(load),
+          cpu: fill(cpu ?? none),
+          memory: fill(memory),
+          disk: fill(disk),
+          network: fill(network ?? none),
+        },
+      ];
+    })
+  );
+
+  return Option.some({
+    history: {
+      sampleSeconds: history.sampleSeconds,
+      startedAt: history.startedAt,
+      states,
+      latency,
+      vitals,
+    },
+    watch: { ...watch, down: watch.down ?? {} },
+    units:
+      units === undefined || missed === 0
+        ? units
+        : Object.fromEntries(
+            Object.entries(units).map(([name, each]) => [
+              name,
+              awayOf(each, missed),
+            ])
+          ),
+    programs,
+    usage,
+  });
+};
 
 /**
  * What a hub that starts again takes over from the one before. A file that does not parse, or one
@@ -171,87 +295,19 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * The units count the samples the hub was down as samples their machines did not report in.
  */
 export const restore = (text: string, now: number, limit: number) =>
-  Option.flatMap(
-    Schema.decodeUnknownOption(Saved)(text),
-    ({ savedAt, history, watch, programs, usage, units }) => {
-      const away = now - Date.parse(savedAt);
-
-      if (!(away >= 0 && away < DAY_MS && history.sampleSeconds > 0)) {
-        return Option.none();
-      }
-
-      const missed = Math.min(
-        limit,
-        Math.floor(away / (history.sampleSeconds * 1000))
-      );
-
-      const gap = " ".repeat(missed);
-
-      const states = Object.fromEntries(
-        Object.entries(history.states)
-          .map(
-            ([name, samples]) =>
-              [name, `${samples}${gap}`.slice(-limit)] as const
-          )
-          .filter(([, samples]) => samples.trim() !== "")
-      );
-
-      const nullGap: readonly null[] = Array.from(
-        { length: missed },
-        () => null
-      );
-
-      const fill = (samples: readonly (number | null)[]) =>
-        [...samples, ...nullGap].slice(-limit);
-
-      const kept = <V>(record: Readonly<Record<string, V>> | undefined) =>
-        Object.entries(record ?? {}).filter(([name]) =>
-          Object.hasOwn(states, name)
-        );
-
-      const latency = Object.fromEntries(
-        kept(history.latency).map(([name, samples]) => [name, fill(samples)])
-      );
-
-      const vitals = Object.fromEntries(
-        kept(history.vitals).map(
-          ([name, { load, cpu, memory, disk, network }]) => {
-            const none = load.map(() => null);
-
-            return [
-              name,
-              {
-                load: fill(load),
-                cpu: fill(cpu ?? none),
-                memory: fill(memory),
-                disk: fill(disk),
-                network: fill(network ?? none),
-              },
-            ];
-          }
-        )
-      );
-
-      return Option.some({
-        history: {
-          sampleSeconds: history.sampleSeconds,
-          startedAt: history.startedAt,
-          states,
-          latency,
-          vitals,
-        },
-        watch: { ...watch, down: watch.down ?? {} },
-        units:
-          units === undefined || missed === 0
-            ? units
-            : Object.fromEntries(
-                Object.entries(units).map(([name, each]) => [
-                  name,
-                  awayOf(each, missed),
-                ])
-              ),
-        programs,
-        usage,
-      });
-    }
+  Option.flatMap(Schema.decodeUnknownOption(Saved)(text), (saved) =>
+    resumedFrom(saved, now, limit)
   );
+
+/**
+ * Everything a sample takes from the saved text, read in one pass: what `restore` gives as of
+ * `now`, undefined when the text is too old for it, and what `keptIn` gives. None when the text
+ * does not parse.
+ */
+export const readIn = (text: string, now: number, limit: number) =>
+  Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) => ({
+    resumed: Option.getOrUndefined(resumedFrom(saved, now, limit)),
+    month: saved.month,
+    roster: saved.roster,
+    outages: saved.outages,
+  }));

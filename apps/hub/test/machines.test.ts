@@ -291,6 +291,54 @@ describe("what the page says about a machine", () => {
     expect(lastSeen({ ...offline, state: "online" }, now)).toBeNull();
     expect(lastSeen({ ...offline, tailscale: null }, now)).toBeNull();
   });
+
+  test("an offline machine says when the hub last heard from it, on the tailnet or off it, as a tailnet machine says when it was last seen", () => {
+    const tailnet = {
+      dns: "edge-8.tail1234.ts.net",
+      ip: "tailscale-ip-22",
+      lastSeen: "2026-11-27T09:00:00Z",
+      online: false,
+      os: "linux",
+    };
+
+    const seen = machine({ state: "offline", tailscale: tailnet });
+
+    const heard = machine({
+      lastHeard: "2026-11-27T09:00:00.000Z",
+      state: "offline",
+      tailscale: null,
+    });
+
+    expect(lastSeen(heard, now)).toBe("3h ago");
+    expect(lastSeen(heard, now)).toBe(lastSeen(seen, now));
+    expect(t3Sentence(heard, now)).toBe(t3Sentence(seen, now));
+    expect(
+      lastSeen(
+        machine({
+          lastHeard: "2026-11-27T11:00:00.000Z",
+          state: "offline",
+          tailscale: tailnet,
+        }),
+        now
+      )
+    ).toBe("1h ago");
+  });
+
+  test("an offline machine the tailnet saw after the hub last heard from it says the later of the two", () => {
+    const seenLater = machine({
+      lastHeard: "2026-11-27T07:00:00.000Z",
+      state: "offline",
+      tailscale: {
+        dns: "edge-8.tail1234.ts.net",
+        ip: "tailscale-ip-22",
+        lastSeen: "2026-11-27T11:00:00Z",
+        online: false,
+        os: "linux",
+      },
+    });
+
+    expect(lastSeen(seenLater, now)).toBe("1h ago");
+  });
 });
 
 describe("waiting", () => {
@@ -410,6 +458,7 @@ const withApps = (fields: {
   chosen?: unknown;
   devbox?: unknown;
   installed?: unknown;
+  lastHeard?: unknown;
   latencyMs?: unknown;
   rex?: unknown;
   runs?: unknown;
@@ -518,6 +567,14 @@ describe("a machine's latency", () => {
 });
 
 describe("snapshotSchema", () => {
+  test("reads when the hub last heard from a machine, and none from a hub too old to say", () => {
+    expect(withApps({ lastHeard: "2026-12-02T01:00:00.000Z" })?.lastHeard).toBe(
+      "2026-12-02T01:00:00.000Z"
+    );
+    expect(withApps({})?.lastHeard ?? null).toBeNull();
+    expect(withApps({ lastHeard: 5 })?.lastHeard ?? null).toBeNull();
+  });
+
   test("reads the units devbox keeps running, the daemon's version and the machine's cores", () => {
     const parsed = withApps({
       devbox: { commit: "ac202d2", version: "0.1.0" },

@@ -76,6 +76,7 @@ const Snapshot = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       state: Schema.String,
+      lastHeard: Schema.NullOr(Schema.String),
       latencyMs: Schema.NullOr(Schema.Number),
       spoke: Schema.NullOr(Schema.String),
       chosen: Schema.NullOr(
@@ -208,6 +209,27 @@ const untilSampled: (
   return await untilSampled(cookie, rounds - 1);
 };
 
+const untilSilent: (
+  cookie: string,
+  name: string,
+  rounds: number
+) => Promise<(typeof Snapshot.Type)["machines"][number] | undefined> = async (
+  cookie,
+  name,
+  rounds
+) => {
+  const { machines } = await machinesWith(cookie);
+  const found = machines.find((m) => m.name === name);
+
+  if ((found !== undefined && found.lastHeard !== null) || rounds <= 1) {
+    return found;
+  }
+
+  await Bun.sleep(250);
+
+  return await untilSilent(cookie, name, rounds - 1);
+};
+
 const drive = async () => {
   const page = await textOf(fetch(`${BASE}/`));
   check(page.includes("<html"), "GET / serves the built page");
@@ -315,6 +337,15 @@ const drive = async () => {
     "GET /api/month holds edge-7's hour so far, and needs a login"
   );
   second.close();
+
+  const silent = await untilSilent(cookie, "edge-7", 40);
+
+  check(
+    silent?.state === "offline" &&
+      Date.parse(silent.lastHeard ?? "") <= Date.now(),
+    "edge-7 stays in GET /api/machines once its socket closes, offline, with when the hub last heard from it",
+    JSON.stringify(silent)
+  );
 };
 
 const untilReported: (

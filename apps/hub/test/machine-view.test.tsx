@@ -7,7 +7,13 @@ import { MachineTop, MachineView } from "@/components/machine-view";
 import { attention } from "@/lib/attention";
 import { latencyBands } from "@/lib/latency";
 import { bars, latencyNote } from "@/lib/machines";
-import type { Cloudflare, Machine, Run, Snapshot } from "@/lib/machines";
+import type {
+  Cloudflare,
+  Machine,
+  Outage,
+  Run,
+  Snapshot,
+} from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import type { MachineTab } from "@/lib/route";
 import { chosenSpec, reportOf, setupReducer, setupStart } from "@/lib/setup";
@@ -90,7 +96,8 @@ const view = (
   m: Machine,
   tab: MachineTab = "overview",
   cloudflare: Cloudflare | null = null,
-  states = ""
+  states = "",
+  outages?: readonly Outage[]
 ) => {
   const shot = snapshot(m, states);
 
@@ -112,6 +119,7 @@ const view = (
       latest={LATEST}
       machine={m}
       now={NOW}
+      outages={outages}
       tab={tab}
       uptime={null}
       usage={machineUsage(shot, m.name)}
@@ -779,6 +787,55 @@ describe("a machine's Overview", () => {
 
     expect(textOf(html)).toContain("Offline for 2h");
     expect(html).not.toContain("View machine");
+  });
+});
+
+const outagesPanel = (html: string) =>
+  html.slice(
+    html.indexOf("Outages</h2>"),
+    html.indexOf("</section>", html.indexOf("Outages</h2>"))
+  );
+
+describe("a machine's Outages", () => {
+  test("follow its State and latency, and list only its own, without its name", () => {
+    const html = view(machine(), "overview", null, "", [
+      {
+        machine: "EDGE-7",
+        since: "2026-12-02T07:00:00Z",
+        until: null,
+      },
+      {
+        machine: "edge-8",
+        since: "2026-12-02T06:00:00Z",
+        until: "2026-12-02T06:30:00Z",
+      },
+      {
+        machine: "edge-7",
+        since: "2026-12-01T06:00:00Z",
+        until: "2026-12-01T07:00:00Z",
+      },
+    ]);
+
+    expect(html.indexOf(">Outages</h2>")).toBeGreaterThan(
+      html.indexOf("Latency to the hub")
+    );
+
+    const panel = textOf(outagesPanel(html));
+    expect(panel).toContain("3h so far");
+    expect(panel).toContain("1h");
+    expect(panel).not.toContain("30m");
+    expect(panel).not.toContain("edge-");
+    expect(panel).not.toContain("EDGE-");
+  });
+
+  test("say in one line that there were none", () => {
+    expect(
+      textOf(outagesPanel(view(machine(), "overview", null, "", [])))
+    ).toContain("No outages recorded in the last 30 days.");
+  });
+
+  test("are not drawn for a hub that keeps no outages", () => {
+    expect(view(machine())).not.toContain(">Outages</h2>");
   });
 });
 

@@ -17,6 +17,7 @@ const LINE_MS = 600;
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HISTORY = 1440;
+const BOX_SILENT_MS = 5 * 60 * MINUTE;
 
 const HTTP_ACCEPTED = 202;
 const HTTP_CREATED = 201;
@@ -261,6 +262,28 @@ const machines = new Map<string, Machine>([
     },
   ],
   [
+    "box-6",
+    {
+      apps: [],
+      chosen: null,
+      devbox: null,
+      here: false,
+      installed: null,
+      kind: "vm",
+      lastHeard: iso(started - BOX_SILENT_MS),
+      name: "box-6",
+      rex: null,
+      runs: null,
+      spoke: null,
+      state: "offline",
+      t3: null,
+      tailscale: null,
+      tunnel: null,
+      units: null,
+      vitals: null,
+    },
+  ],
+  [
     "win-1",
     {
       apps: [],
@@ -331,13 +354,18 @@ const seeded = (seed: number) => {
 };
 
 const BUILD_DOWN = [HISTORY - 560, HISTORY - 500] as const;
-const LAB_LEFT = HISTORY - 180;
+
+const LEFT_AT = new Map([
+  ["lab-3", HISTORY - 180],
+  ["box-6", HISTORY - BOX_SILENT_MS / MINUTE],
+]);
 
 const offlineAt = (name: string, index: number) => {
   const outage = index >= BUILD_DOWN[0] && index < BUILD_DOWN[1];
+  const left = LEFT_AT.get(name);
 
   return (
-    (name === "build-2" && outage) || (name === "lab-3" && index >= LAB_LEFT)
+    (name === "build-2" && outage) || (left !== undefined && index >= left)
   );
 };
 
@@ -549,6 +577,30 @@ const month = () => ({
   ),
 });
 
+const OLDER_OUTAGE = { at: 4 * 24 * 60 + 130, minutes: 25 };
+
+const outagesAt = (now: number) => {
+  const minuteAt = (index: number) => iso(now - (HISTORY - index) * MINUTE);
+
+  return [
+    ...["lab-3", "box-6"].map((machine) => ({
+      machine,
+      since: minuteAt(LEFT_AT.get(machine) ?? 0),
+      until: null,
+    })),
+    {
+      machine: "build-2",
+      since: minuteAt(BUILD_DOWN[0]),
+      until: minuteAt(BUILD_DOWN[1]),
+    },
+    {
+      machine: "edge-7",
+      since: iso(now - OLDER_OUTAGE.at * MINUTE),
+      until: iso(now - (OLDER_OUTAGE.at - OLDER_OUTAGE.minutes) * MINUTE),
+    },
+  ];
+};
+
 const lineOf = (name: string) => {
   const up = machines.get(name)?.state === "online" ? "1" : "2";
 
@@ -613,6 +665,7 @@ const snapshot = () => {
     latest: { t3: "0.0.30" },
     looping: { "build-2": ["t3code.service"] },
     machines: list,
+    outages: outagesAt(now),
     tailscale: true,
   };
 };

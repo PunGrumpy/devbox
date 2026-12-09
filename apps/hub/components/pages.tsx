@@ -10,13 +10,14 @@ import { CommandTabs } from "@/components/command";
 import { Panel, PANEL, PILL, Section, Segments } from "@/components/frame";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import { MachinesPanel } from "@/components/machines";
+import { Outages } from "@/components/outages";
 import { MetricPeek } from "@/components/popover";
 import type { Item } from "@/lib/attention";
 import { niceMax } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { latencyBands } from "@/lib/latency";
-import type { Machine, MachineState } from "@/lib/machines";
+import type { Machine, MachineState, Outage } from "@/lib/machines";
 import { NO_HISTORY, sampled, STATE_LABEL, STATES } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
@@ -231,6 +232,8 @@ interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   items: readonly Item[];
   machines: readonly Machine[];
   online: Series;
+  /** The outages the hub keeps, or undefined from a hub too old to keep any. */
+  outages?: readonly Outage[];
   p50: number | null;
   tailscale: boolean;
   uptime: number | null;
@@ -246,7 +249,7 @@ const onlineNote = (total: number, online: Series) => {
 
 /**
  * The fleet at a glance: what needs the person first, then every machine under how many are in
- * each state, and how the fleet did over the last day.
+ * each state, how the fleet did over the last day, and its outages over the last 30.
  */
 export const Overview = ({
   bands,
@@ -255,6 +258,7 @@ export const Overview = ({
   items,
   machines,
   online,
+  outages,
   p50,
   tailscale,
   uptime,
@@ -318,6 +322,7 @@ export const Overview = ({
             readouts={charts.latency}
           />
         </div>
+        <Outages now={panel.now} outages={outages} />
       </Section>
     </>
   );

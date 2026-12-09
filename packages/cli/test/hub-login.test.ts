@@ -45,6 +45,7 @@ const machine = (machineName: string, trust: Machine["spoke"]) =>
     units: null,
     devbox: null,
     runs: null,
+    lastHeard: null,
     tunnel: null,
   }) satisfies HubMachine;
 
@@ -63,6 +64,7 @@ const SNAPSHOT: HubSnapshot = {
   },
   latest: { t3: null },
   looping: {},
+  outages: [],
   key: "made-up-public-key",
   cloudflare: null,
 };

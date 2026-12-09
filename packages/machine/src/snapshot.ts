@@ -99,6 +99,12 @@ export interface Machine {
   readonly units: readonly UnitStatus[] | null;
   /** The devbox the machine's spoke runs, or null when no spoke answered or it did not say. */
   readonly devbox: Devbox | null;
+  /**
+   * When the hub last heard from the machine's spoke, for a machine the hub remembers and hears
+   * nothing from now. Null while its spoke reports, and for a machine the hub never heard from.
+   * The tailnet's own last sight of the machine is `tailscale.lastSeen`.
+   */
+  readonly lastHeard: string | null;
 }
 
 export interface Snapshot {
@@ -133,6 +139,11 @@ export interface Seen {
   /** What the machine's `devbox spoke` answered. */
   readonly spoke: SpokeAnswer | null;
   readonly rex: Rex | null;
+  /** The kind a machine the hub remembers last reported, and when the hub last heard from it. */
+  readonly remembered?: {
+    readonly kind: SpokeAnswer["kind"];
+    readonly lastHeard: string;
+  };
 }
 
 /** `systemd-detect-virt` when this machine is not virtual, or has no such command. */
@@ -287,11 +298,13 @@ export const merge = (
         | "settingUp"
         | "units"
         | "devbox"
+        | "lastHeard"
       >
     ]: Machine[K];
   } & {
     readonly platform: string | null;
     readonly spoke: SpokeAnswer | null;
+    readonly remembered?: Seen["remembered"];
   })[] = seen.map((s) => ({
     ...s,
     t3: s.t3 === null ? null : { ...s.t3, link: null },
@@ -355,7 +368,8 @@ export const merge = (
         ({
           name: d.name,
           here: d.here,
-          kind: d.spoke?.kind ?? kindOf(d, d.platform, virt),
+          kind:
+            d.spoke?.kind ?? d.remembered?.kind ?? kindOf(d, d.platform, virt),
           state: stateOf(d),
           tailscale: d.tailscale,
           latencyMs: d.latencyMs,
@@ -364,6 +378,7 @@ export const merge = (
           spoke: trustOf(d.spoke, hubKey),
           rex: d.spoke?.rex ?? d.rex,
           ...said(d.spoke),
+          lastHeard: d.remembered?.lastHeard ?? null,
         }) satisfies Machine
     )
     .toSorted(

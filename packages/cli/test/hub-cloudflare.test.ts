@@ -655,6 +655,7 @@ const machine = (
     units: null,
     devbox: null,
     runs: null,
+    lastHeard: null,
     tunnel: null,
   }) satisfies HubMachine;
 
@@ -678,6 +679,7 @@ const snapshot = (cloudflare: HubSnapshot["cloudflare"]) =>
     },
     latest: { t3: null },
     looping: {},
+    outages: [],
     key: "made-up-public-key",
     cloudflare,
   }) satisfies HubSnapshot;

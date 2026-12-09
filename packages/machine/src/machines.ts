@@ -54,7 +54,7 @@ const tailnetOf = (node: TailscaleNode, here: boolean) => {
   const ips = node.TailscaleIPs ?? [];
   const seenOnline = here || node.Online === true;
 
-  return {
+  const seen: Seen = {
     here,
     name: node.HostName,
     latencyMs: null,
@@ -74,7 +74,9 @@ const tailnetOf = (node: TailscaleNode, here: boolean) => {
           ? null
           : node.LastSeen,
     },
-  } satisfies Seen;
+  };
+
+  return seen;
 };
 
 const WINDOWS_CLIENT_ON_WSL_PATH = "tailscale.exe";

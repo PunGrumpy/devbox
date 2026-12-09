@@ -49,6 +49,25 @@ const STALE_MS = 150_000;
 
 const keyOf = (name: string) => name.toLowerCase();
 
+/**
+ * What the hub keeps of a machine whose spoke has reported: when its last report arrived, the kind
+ * it reported, and its tailnet address as it reported it, or null off the tailnet.
+ */
+export const Known = Schema.Struct({
+  lastHeard: Schema.String,
+  kind: SpokeFields.fields.kind,
+  tailnet: Schema.NullOr(
+    Schema.Struct({ ip: Schema.String, dns: Schema.String, os: Schema.String })
+  ),
+});
+
+export type Known = typeof Known.Type;
+
+/** What the hub keeps of every machine that has reported, by the name it enrolled as. */
+export const Roster = Schema.Record(Schema.String, Known);
+
+export type Roster = typeof Roster.Type;
+
 const newestFresh = (received: readonly Received[], now: DateTime.Utc) => {
   const cutoff = DateTime.toEpochMillis(now) - STALE_MS;
   const newest = new Map<string, Received>();
@@ -66,13 +85,67 @@ const newestFresh = (received: readonly Received[], now: DateTime.Utc) => {
     }
   }
 
-  return [...newest.values()]
-    .toSorted(
-      (a, b) =>
-        DateTime.toEpochMillis(b.receivedAt) -
-        DateTime.toEpochMillis(a.receivedAt)
-    )
-    .map((r) => r.report);
+  return [...newest.values()].toSorted(
+    (a, b) =>
+      DateTime.toEpochMillis(b.receivedAt) -
+      DateTime.toEpochMillis(a.receivedAt)
+  );
+};
+
+const knownOf = ({ report, receivedAt }: Received) =>
+  ({
+    lastHeard: DateTime.formatIso(receivedAt),
+    kind: report.kind,
+    tailnet:
+      report.tailnet === null
+        ? null
+        : {
+            ip: report.tailnet.self.ip,
+            dns: report.tailnet.self.dns,
+            os: report.tailnet.self.os,
+          },
+  }) satisfies Known;
+
+const dnsElseAddress = (at: { readonly ip: string; readonly dns: string }) => {
+  if (at.dns !== "") {
+    return [`dns:${dnsKey(at.dns)}`];
+  }
+
+  return at.ip === "" ? [] : [`ip:${at.ip}`];
+};
+
+const identities = (
+  name: string,
+  at: { readonly ip: string; readonly dns: string } | null
+) => [`name:${keyOf(name)}`, ...(at === null ? [] : dnsElseAddress(at))];
+
+const reportingIds = (reports: readonly Report[]) =>
+  new Set(reports.flatMap((r) => identities(r.name, r.tailnet?.self ?? null)));
+
+const silentIn = (roster: Roster, reporting: ReadonlySet<string>) =>
+  Object.entries(roster).filter(
+    ([name, known]) =>
+      !identities(name, known.tailnet).some((id) => reporting.has(id))
+  );
+
+/**
+ * The roster after the reports received by `now`. Each machine with a fresh report is written as
+ * it reports now, under the name it reports now, and every other machine is kept as it was. A
+ * machine that reports from the tailnet address of one remembered under another name replaces it.
+ */
+export const nextRoster = (
+  previous: Roster | undefined,
+  received: readonly Received[],
+  now: DateTime.Utc
+) => {
+  const fresh = newestFresh(received, now);
+
+  const roster: Roster = Object.fromEntries([
+    ...silentIn(previous ?? {}, reportingIds(fresh.map((r) => r.report))),
+    ...fresh.map((r) => [r.report.name, knownOf(r)] as const),
+  ]);
+
+  return roster;
 };
 
 const reported = (report: Report) =>
@@ -111,20 +184,28 @@ const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>
     rex: null,
   }) satisfies Seen;
 
-const dnsElseAddress = (at: { readonly ip: string; readonly dns: string }) => {
-  if (at.dns !== "") {
-    return [`dns:${dnsKey(at.dns)}`];
-  }
+const asOffline = (tailnet: Known["tailnet"]) =>
+  tailnet === null ? null : { ...tailnet, online: false, lastSeen: null };
 
-  return at.ip === "" ? [] : [`ip:${at.ip}`];
-};
-
-const identities = (
+const remembered = (
   name: string,
-  at: { readonly ip: string; readonly dns: string } | null
-) => [`name:${keyOf(name)}`, ...(at === null ? [] : dnsElseAddress(at))];
+  known: Known,
+  peer: typeof Peer.Type | undefined
+) =>
+  ({
+    name,
+    here: false,
+    tailscale:
+      peer === undefined ? asOffline(known.tailnet) : rostered(peer).tailscale,
+    latencyMs: null,
+    t3: null,
+    platform: null,
+    spoke: null,
+    rex: null,
+    remembered: { kind: known.kind, lastHeard: known.lastHeard },
+  }) satisfies Seen;
 
-const seenFrom = (reports: readonly Report[]) => {
+const seenFrom = (reports: readonly Report[], roster: Roster) => {
   const peers = new Map<string, typeof Peer.Type>();
 
   for (const peer of reports.flatMap((r) => r.tailnet?.peers ?? [])) {
@@ -133,12 +214,25 @@ const seenFrom = (reports: readonly Report[]) => {
     }
   }
 
-  const reporting = new Set(
-    reports.flatMap((r) => identities(r.name, r.tailnet?.self ?? null))
-  );
+  const reporting = reportingIds(reports);
+
+  const silent = silentIn(roster, reporting).map(([name, known]) => {
+    const ids = new Set(identities(name, known.tailnet));
+
+    const peer = [...peers.values()].find((p) =>
+      identities(p.name, p).some((id) => ids.has(id))
+    );
+
+    if (peer !== undefined) {
+      peers.delete(keyOf(peer.name));
+    }
+
+    return remembered(name, known, peer);
+  });
 
   return [
     ...reports.map(reported),
+    ...silent,
     ...[...peers.values()].flatMap((peer) =>
       identities(peer.name, peer).some((id) => reporting.has(id))
         ? []
@@ -149,15 +243,18 @@ const seenFrom = (reports: readonly Report[]) => {
 
 /**
  * The snapshot the page reads, built from the reports received by `now`. A report older than
- * 150 s counts as none, and the newest report of a name wins. A machine with no report of its own
- * comes from the newest roster that lists it. A link reported twice counts once, the newest.
+ * 150 s counts as none, and the newest report of a name wins. A machine in `roster` with no fresh
+ * report shows offline, with when the hub last heard from it, unless a reporting machine's tailnet
+ * says otherwise. Any other machine with no report of its own comes from the newest tailnet that
+ * lists it. A link reported twice counts once, the newest.
  */
 export const fleetSnapshot = (
   received: readonly Received[],
   now: DateTime.Utc,
-  hubKey?: string
+  hubKey?: string,
+  roster: Roster = {}
 ) => {
-  const reports = newestFresh(received, now);
+  const reports = newestFresh(received, now).map((r) => r.report);
   const links = new Map<string, T3Link>();
 
   for (const link of reports.flatMap((r) => r.links)) {
@@ -169,7 +266,12 @@ export const fleetSnapshot = (
   const snapshot: Snapshot = {
     generatedAt: DateTime.formatIso(now),
     tailscale: reports.some((r) => r.tailnet !== null),
-    machines: merge(seenFrom(reports), [...links.values()], BARE_METAL, hubKey),
+    machines: merge(
+      seenFrom(reports, roster),
+      [...links.values()],
+      BARE_METAL,
+      hubKey
+    ),
   };
 
   return snapshot;
