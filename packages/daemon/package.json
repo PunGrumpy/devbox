@@ -9,18 +9,28 @@
     "./apply.ts": "./src/apply.ts",
     "./board.ts": "./src/board.ts",
     "./dial.ts": "./src/dial.ts",
+    "./host/disks.ts": "./src/host/disks.ts",
+    "./host/inventory.ts": "./src/host/inventory.ts",
+    "./host/ports.ts": "./src/host/ports.ts",
+    "./host/processes.ts": "./src/host/processes.ts",
+    "./host/services.ts": "./src/host/services.ts",
+    "./host/swap.ts": "./src/host/swap.ts",
+    "./host/updates.ts": "./src/host/updates.ts",
     "./install.ts": "./src/install.ts",
     "./leave.ts": "./src/leave.ts",
     "./log.ts": "./src/log.ts",
+    "./main.ts": "./src/main.ts",
     "./report.ts": "./src/report.ts",
     "./runs.ts": "./src/runs.ts",
     "./spoke.ts": "./src/spoke.ts"
   },
   "scripts": {
+    "build": "bun build src/main.ts --compile --minify --outfile dist/devboxd",
     "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@devbox/machine": "workspace:*",
+    "@effect/platform-bun": "4.1.4",
     "effect": "4.1.4"
   },
   "devDependencies": {

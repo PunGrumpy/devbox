@@ -17,6 +17,7 @@
     "./capy.ts": "./src/capy.ts",
     "./choice.ts": "./src/choice.ts",
     "./config.ts": "./src/config.ts",
+    "./daemon-config.ts": "./src/daemon-config.ts",
     "./errors.ts": "./src/errors.ts",
     "./fields.ts": "./src/fields.ts",
     "./fleet.ts": "./src/fleet.ts",

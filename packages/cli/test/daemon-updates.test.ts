@@ -1,0 +1,168 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  updatesReader,
+  UPDATES_EVERY_MS,
+} from "@devbox/daemon/host/updates.ts";
+import type { Ran } from "@devbox/machine/host.ts";
+import { Effect } from "effect";
+import { TestClock } from "effect/testing";
+
+import { makeMachine } from "./support/host.ts";
+import type { FakeMachine } from "./support/host.ts";
+import { writeRoot } from "./support/proc.ts";
+import { runWith } from "./support/run.ts";
+
+const NOW = Date.parse("2026-12-09T10:00:00.000Z");
+
+const APT = [
+  "NOTE: This is only a simulation!",
+  "      apt-get needs root privileges for real execution.",
+  "      Keep also in mind that locking is deactivated,",
+  "      so don't depend on the relevance to the real current situation!",
+  "Reading package lists... Done",
+  "Building dependency tree... Done",
+  "Reading state information... Done",
+  "Calculating upgrade... Done",
+  "The following packages will be upgraded:",
+  "  libssl3t64 openssl tzdata",
+  "3 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.",
+  "Inst libssl3t64 [3.0.13-0ubuntu3.4] (3.0.13-0ubuntu3.5 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])",
+  "Inst openssl [3.0.13-0ubuntu3.4] (3.0.13-0ubuntu3.5 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])",
+  "Inst tzdata [2025b-0ubuntu0.24.04] (2025c-0ubuntu0.24.04 Ubuntu:24.04/noble-updates [all])",
+  "Conf libssl3t64 (3.0.13-0ubuntu3.5 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])",
+  "Conf openssl (3.0.13-0ubuntu3.5 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])",
+  "Conf tzdata (2025c-0ubuntu0.24.04 Ubuntu:24.04/noble-updates [all])",
+  "",
+].join("\n");
+
+const DNF_PENDING = [
+  "",
+  "bash.x86_64                         5.2.26-3.fc40                updates",
+  "kernel.x86_64                       6.10.3-200.fc40              updates",
+  "openssl-libs.x86_64                 1:3.2.2-3.fc40               updates",
+  "Obsoleting Packages",
+  "grub2-tools.x86_64                  1:2.06-121.fc40              updates",
+  "    grub2-tools.x86_64              1:2.06-120.fc40              @updates",
+  "",
+].join("\n");
+
+const DNF_SECURITY = [
+  "FEDORA-2024-1a2b3c4d5e Important/Sec.  kernel-6.10.3-200.fc40.x86_64",
+  "FEDORA-2024-1a2b3c4d5e Important/Sec.  kernel-core-6.10.3-200.fc40.x86_64",
+  "FEDORA-2024-9f8e7d6c5b Moderate/Sec.   openssl-libs-1:3.2.2-3.fc40.x86_64",
+  "FEDORA-2024-0a0b0c0d0e Low/Sec.        openssl-libs-1:3.2.2-3.fc40.x86_64",
+  "",
+].join("\n");
+
+const ran = (code: number, stdout = "") =>
+  ({ code, stdout, stderr: "" }) satisfies Ran;
+
+const reading = async (m: FakeMachine, times: readonly number[]) => {
+  const read = updatesReader();
+
+  const { value } = await runWith(
+    m,
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW);
+
+      return yield* Effect.forEach(times, (after) =>
+        TestClock.adjust(after).pipe(Effect.andThen(read))
+      );
+    }).pipe(Effect.provide(TestClock.layer()))
+  );
+
+  return value;
+};
+
+const asked = (m: FakeMachine, command: string) =>
+  m.calls.filter((argv) => argv[0] === command).length;
+
+describe("devboxd's pending updates", () => {
+  test("on apt are its upgrades, the security ones among them, and whether a reboot is required", async () => {
+    const m = makeMachine();
+    m.binaries.add("apt-get");
+    writeRoot(
+      m,
+      "var/run/reboot-required",
+      "*** System restart required ***\n"
+    );
+    m.respond = (argv) => (argv[0] === "apt-get" ? ran(0, APT) : undefined);
+
+    const [updates] = await reading(m, [0]);
+
+    expect(updates).toEqual({
+      pending: 3,
+      security: 2,
+      rebootRequired: true,
+      checkedAt: "2026-12-09T10:00:00.000Z",
+    });
+  });
+
+  test("on dnf are its updates, the packages with a security advisory, and whether a reboot is required", async () => {
+    const m = makeMachine();
+    m.binaries.add("dnf");
+    m.respond = (argv) => {
+      const said = argv.join(" ");
+
+      if (said === "dnf -q check-update") {
+        return ran(100, DNF_PENDING);
+      }
+
+      if (said === "dnf -q updateinfo list --security") {
+        return ran(0, DNF_SECURITY);
+      }
+
+      return said === "needs-restarting -r" ? ran(1) : undefined;
+    };
+
+    const [updates] = await reading(m, [0]);
+
+    expect(updates).toEqual({
+      pending: 3,
+      security: 3,
+      rebootRequired: true,
+      checkedAt: "2026-12-09T10:00:00.000Z",
+    });
+  });
+
+  test("are asked of the package manager once an hour, and its answer is sent again in between", async () => {
+    const m = makeMachine();
+    m.binaries.add("apt-get");
+    m.respond = (argv) => (argv[0] === "apt-get" ? ran(0, APT) : undefined);
+
+    const answers = await reading(m, [
+      0,
+      60_000,
+      UPDATES_EVERY_MS - 61_000,
+      1000,
+    ]);
+
+    expect(asked(m, "apt-get")).toBe(2);
+    expect(answers.map((u) => u?.checkedAt)).toEqual([
+      "2026-12-09T10:00:00.000Z",
+      "2026-12-09T10:00:00.000Z",
+      "2026-12-09T10:00:00.000Z",
+      "2026-12-09T11:00:00.000Z",
+    ]);
+  });
+
+  test("are null with a package manager devboxd does not know, and with one that fails", async () => {
+    const unknown = makeMachine();
+    unknown.binaries.add("pacman");
+
+    const failing = makeMachine();
+    failing.binaries.add("apt-get");
+    failing.respond = (argv) =>
+      argv[0] === "apt-get"
+        ? ran(100, "E: Could not open lock file")
+        : undefined;
+
+    const [[fromUnknown], [fromFailing]] = await Promise.all([
+      reading(unknown, [0]),
+      reading(failing, [0]),
+    ]);
+
+    expect([fromUnknown, fromFailing]).toEqual([null, null]);
+  });
+});

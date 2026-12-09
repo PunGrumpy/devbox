@@ -58,7 +58,7 @@ import { choicesOf, withChoices } from "./apply.ts";
 import { appsOf, probeApps } from "./apps.ts";
 import { readBoard } from "./board.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
-import { dial, writeSecret } from "./dial.ts";
+import { dial, hubJoinFile, writeSecret } from "./dial.ts";
 import { installingOf, installOf, scriptOf, sshArgv } from "./install.ts";
 import type { Install } from "./install.ts";
 import { forgetHub } from "./leave.ts";
@@ -742,7 +742,9 @@ export const spoke = (version: string) =>
         if (Option.isSome(hubUrl)) {
           yield* Effect.forkScoped(
             dial({
-              home,
+              joinFile: hubJoinFile(home),
+              who: "spoke",
+              rejoin: `make a new code on the hub's page and run devbox up --hub-url ${hubUrl.value} --join <code>`,
               hub: hubUrl.value,
               report: (hubMs) =>
                 reportHere(

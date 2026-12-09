@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { runDaemon } from "@devbox/daemon/main.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Locations } from "@devbox/machine/locations.ts";
@@ -123,6 +124,42 @@ export const start = (
 
   const fiber = Effect.runFork(
     runCli(args).pipe(Effect.provide(layerFor(env, output, options)))
+  );
+
+  return {
+    out: () => out.join(""),
+    err: () => err.join(""),
+    stop: async () => {
+      await Effect.runPromise(Fiber.interrupt(fiber));
+    },
+  };
+};
+
+const daemonLayer = (machine: FakeMachine, output: Output["Service"]) =>
+  Layer.mergeAll(Layer.succeed(Output, output), machineLayer(machine)).pipe(
+    Layer.provideMerge(BunServices.layer)
+  );
+
+/** Runs `devboxd` with `args` on the fake machine, to the end. */
+export const devboxd = async (
+  machine: FakeMachine,
+  args: readonly string[]
+) => {
+  const { out, err, output } = capture();
+
+  const code = await Effect.runPromise(
+    runDaemon(args).pipe(Effect.provide(daemonLayer(machine, output)))
+  );
+
+  return { code, out: out.join(""), err: err.join("") };
+};
+
+/** Starts `devboxd` with `args` on the fake machine, to run until stopped. */
+export const startDevboxd = (machine: FakeMachine, args: readonly string[]) => {
+  const { out, err, output } = capture();
+
+  const fiber = Effect.runFork(
+    runDaemon(args).pipe(Effect.provide(daemonLayer(machine, output)))
   );
 
   return {

@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { dial, MOST_WAIT_MS, REPLACED } from "@devbox/daemon/dial.ts";
+import {
+  dial,
+  hubJoinFile,
+  MOST_WAIT_MS,
+  REPLACED,
+} from "@devbox/daemon/dial.ts";
 import { AGENT_IDS, AGENTS } from "@devbox/machine/agent-list.ts";
 import { APPS } from "@devbox/machine/app-list.ts";
 import { RUN_ID } from "@devbox/machine/fields.ts";
@@ -632,7 +637,9 @@ const onTestClock = async (
         dial({
           report,
           hub: HUB,
-          home: m.home,
+          joinFile: hubJoinFile(m.home),
+          who: "spoke",
+          rejoin: `make a new code on the hub's page and run devbox up --hub-url ${HUB} --join <code>`,
           answer: onlyNonce,
         }).pipe(
           Effect.provideService(FileSystem.FileSystem, filesReadWithoutWaiting)

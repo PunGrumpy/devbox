@@ -49,10 +49,10 @@ const Joined = Schema.fromJsonString(
 const JOIN_MS = 15_000;
 
 /**
- * Trades a one-time code from the hub's page for this machine's join token, and saves the token.
- * Gives the name the hub knows this machine by. Neither the code nor the token is ever said.
+ * Trades a one-time code from the hub's page for this machine's join token, and saves the token to
+ * `file`. Gives the name the hub knows this machine by. Neither the code nor the token is ever said.
  */
-export const joinHub = (hub: string, code: string, home: string) =>
+export const joinHub = (hub: string, code: string, file: string) =>
   Effect.gen(function* () {
     const http = yield* Http;
 
@@ -88,8 +88,6 @@ export const joinHub = (hub: string, code: string, home: string) =>
       });
     }
 
-    const file = hubJoinFile(home);
-
     yield* writeSecret(file, joined.value.token).pipe(
       Effect.mapError(() => new JoinFailed({ message: `cannot write ${file}` }))
     );
@@ -97,13 +95,10 @@ export const joinHub = (hub: string, code: string, home: string) =>
     return joined.value.name;
   });
 
-const readToken = (home: string) =>
+const readToken = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-
-    const text = yield* fs
-      .readFileString(hubJoinFile(home))
-      .pipe(Effect.option);
+    const text = yield* fs.readFileString(file).pipe(Effect.option);
 
     return Option.filter(
       Option.map(text, (t) => t.trim()),
@@ -140,7 +135,12 @@ type Outcome =
 export interface Dialing<RReport, RAnswer> {
   /** The hub's origin, such as https://hub.example.com. */
   readonly hub: string;
-  readonly home: string;
+  /** The file that holds this machine's join token, read again before each dial. */
+  readonly joinFile: string;
+  /** What the lines it says begin with, such as spoke. */
+  readonly who: string;
+  /** How to join the hub again, said when there is no token or the hub refuses it. */
+  readonly rejoin: string;
   /**
    * The report to send, as its frame, given how long in milliseconds the hub took to answer the
    * last report it answered on this socket, or null before it has answered one.
@@ -148,6 +148,8 @@ export interface Dialing<RReport, RAnswer> {
   readonly report: (
     hubMs: number | null
   ) => Effect.Effect<string, never, RReport>;
+  /** A frame to send right after each report, such as the machine's inventory. */
+  readonly afterReport?: Effect.Effect<string, never, RReport>;
   readonly answer: (down: Down) => Effect.Effect<Up, never, RAnswer>;
 }
 
@@ -196,6 +198,10 @@ const session = <RReport, RAnswer>(
       const frame = yield* options.report(hubMs);
       sentAt = yield* Clock.currentTimeMillis;
       yield* send(frame);
+
+      if (options.afterReport !== undefined) {
+        yield* send(yield* options.afterReport);
+      }
     });
 
     for (;;) {
@@ -213,7 +219,7 @@ const session = <RReport, RAnswer>(
 
       if (event.kind === "opened") {
         openedAt = yield* Clock.currentTimeMillis;
-        yield* say(`spoke: reporting to ${options.hub}`);
+        yield* say(`${options.who}: reporting to ${options.hub}`);
         yield* Effect.forkScoped(
           Effect.forever(report.pipe(Effect.andThen(Effect.sleep(REPORT_MS))))
         );
@@ -253,16 +259,13 @@ const lost = (hub: string, end: Ended) => {
 };
 
 const afterDial = (
-  hub: string,
-  home: string,
+  { hub, joinFile, who, rejoin }: Dialing<unknown, unknown>,
   outcome: Outcome,
   attempt: number
 ) => {
-  const rejoin = `make a new code on the hub's page and run devbox up --hub-url ${hub} --join <code>`;
-
   if (outcome.kind === "no token") {
     return {
-      say: `spoke: no join token in ${hubJoinFile(home)}, so this machine cannot report to ${hub}. To join, ${rejoin}`,
+      say: `${who}: no join token in ${joinFile}, so this machine cannot report to ${hub}. To join, ${rejoin}`,
       wait: Effect.succeed(MOST_WAIT_MS),
       attempt,
     };
@@ -272,7 +275,7 @@ const afterDial = (
 
   if (end.kind === "refused" && REFUSED_TOKEN.has(end.status)) {
     return {
-      say: `spoke: the hub at ${hub} refused this machine's join token. To join again, ${rejoin}`,
+      say: `${who}: the hub at ${hub} refused this machine's join token. To join again, ${rejoin}`,
       wait: Effect.succeed(MOST_WAIT_MS),
       attempt,
     };
@@ -280,7 +283,7 @@ const afterDial = (
 
   if (end.kind === "closed" && end.code === REPLACED) {
     return {
-      say: `spoke: another connection with this machine's join token took its place at ${hub}, so it waits ${MOST_WAIT_MS / 60_000} minutes before it dials again`,
+      say: `${who}: another connection with this machine's join token took its place at ${hub}, so it waits ${MOST_WAIT_MS / 60_000} minutes before it dials again`,
       wait: Effect.succeed(MOST_WAIT_MS),
       attempt: 0,
     };
@@ -289,7 +292,7 @@ const afterDial = (
   const from = lastedMs >= REPORT_MS ? 0 : attempt;
 
   return {
-    say: `spoke: ${lost(hub, end)}, dialing again`,
+    say: `${who}: ${lost(hub, end)}, dialing again`,
     wait: backoff(from),
     attempt: from + 1,
   };
@@ -321,13 +324,13 @@ export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
 
     return yield* Effect.forever(
       Effect.gen(function* () {
-        const token = yield* readToken(options.home);
+        const token = yield* readToken(options.joinFile);
 
         const outcome: Outcome = Option.isNone(token)
           ? { kind: "no token" }
           : yield* session(options, token.value, say);
 
-        const then = afterDial(options.hub, options.home, outcome, attempt);
+        const then = afterDial(options, outcome, attempt);
         yield* say(then.say);
         ({ attempt } = then);
         yield* Effect.sleep(yield* then.wait);

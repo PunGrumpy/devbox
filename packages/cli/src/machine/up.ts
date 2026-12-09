@@ -1285,7 +1285,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       const hub = config.hubUrl.value;
 
       if (Option.isSome(flags.join)) {
-        const name = yield* joinHub(hub, flags.join.value, home);
+        const name = yield* joinHub(hub, flags.join.value, hubJoinFile(home));
         yield* out.check(true, `joined the hub at ${hub} as ${name}`);
       } else if (
         !(yield* fs

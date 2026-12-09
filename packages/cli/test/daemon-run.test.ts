@@ -1,0 +1,304 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { Report } from "@devbox/machine/fleet.ts";
+import { fingerprint, publicKeyOf } from "@devbox/machine/signed.ts";
+import { HostFrame, Up } from "@devbox/machine/wire.ts";
+import { Option, Schema } from "effect";
+
+import packageJson from "../../daemon/package.json" with { type: "json" };
+import { makeMachine } from "./support/host.ts";
+import type { FakeMachine, FakeSocket } from "./support/host.ts";
+import { dashedHubKey } from "./support/keys.ts";
+import { PASSWD, writeProcesses, writeRoot } from "./support/proc.ts";
+import { devboxd, poll, startDevboxd } from "./support/run.ts";
+
+const HUB = "https://hub.example.com";
+const JOIN_TOKEN = "made-up-join-token-0123456789";
+const KEY = publicKeyOf(dashedHubKey());
+
+const SETTINGS = {
+  hubUrl: `${HUB}/`,
+  trust: [KEY],
+  workspace: null,
+  ops: [],
+};
+
+interface Dirs {
+  readonly etc: string;
+  readonly state: string;
+}
+
+const dirsOf = (m: FakeMachine) =>
+  ({
+    etc: path.join(m.base, "etc", "devbox"),
+    state: path.join(m.base, "var", "lib", "devbox"),
+  }) satisfies Dirs;
+
+const argsOf = ({ etc, state }: Dirs) => [
+  "run",
+  "--etc",
+  etc,
+  "--state",
+  state,
+];
+
+const settle = (
+  m: FakeMachine,
+  settings: string | null,
+  token: string | null = JOIN_TOKEN
+) => {
+  const dirs = dirsOf(m);
+  mkdirSync(dirs.etc, { recursive: true });
+  mkdirSync(dirs.state, { recursive: true });
+
+  if (settings !== null) {
+    writeFileSync(path.join(dirs.etc, "daemon.json"), settings);
+  }
+
+  if (token !== null) {
+    writeFileSync(path.join(dirs.state, "hub-join"), `${token}\n`, {
+      mode: 0o600,
+    });
+  }
+
+  return dirs;
+};
+
+const ROOT_DISK = { total: 100_000_000_000, used: 61_000_000_000 };
+
+const dialedMachine = (overrides: Partial<FakeMachine> = {}) => {
+  const m = makeMachine({ systemd: true, ...overrides });
+  writeRoot(m, "etc/passwd", PASSWD);
+  writeRoot(m, "proc/mounts", "/dev/vda1 / ext4 rw,relatime 0 0\n");
+  writeRoot(
+    m,
+    "proc/meminfo",
+    "SwapTotal:       0 kB\nSwapFree:        0 kB\n"
+  );
+  writeProcesses(m, 1000, [
+    {
+      pid: 1,
+      name: "systemd",
+      uid: 0,
+      utime: 812,
+      stime: 455,
+      start: 12,
+      rssKib: 15_724,
+    },
+  ]);
+  m.disks.set("/", ROOT_DISK);
+  m.onDial = (socket) => {
+    socket.open();
+  };
+
+  return m;
+};
+
+const decoded = <A>(schema: Schema.Codec<A, string>, socket: FakeSocket) =>
+  socket.sent.flatMap((frame) =>
+    Option.toArray(Schema.decodeUnknownOption(schema)(frame))
+  );
+
+const running = async (m: FakeMachine, dirs: Dirs) => {
+  const daemon = startDevboxd(m, argsOf(dirs));
+
+  const socket = await poll(
+    () => {
+      const [first] = m.sockets;
+
+      return first !== undefined && first.sent.length >= 2 ? first : undefined;
+    },
+    100,
+    20
+  );
+
+  if (socket === undefined) {
+    await daemon.stop();
+    throw new Error(`devboxd sent no report and host: ${daemon.err()}`);
+  }
+
+  return { daemon, socket };
+};
+
+describe("devboxd run", () => {
+  test("dials the hub with its join token, and sends a report and then the machine's inventory", async () => {
+    const m = dialedMachine();
+    const dirs = settle(m, JSON.stringify(SETTINGS));
+    const { daemon, socket } = await running(m, dirs);
+
+    try {
+      expect(socket.url).toBe("wss://hub.example.com/api/spoke");
+      expect(socket.headers).toEqual({ authorization: `Bearer ${JOIN_TOKEN}` });
+      expect(decoded(Report, socket)).toEqual([
+        {
+          name: "box-1.example.internal",
+          kind: "computer",
+          vitals: m.vitals,
+          trusts: [fingerprint(KEY)],
+          devbox: { version: packageJson.version, commit: null },
+          hubMs: null,
+          t3: null,
+          links: [],
+          platform: null,
+          tailnet: null,
+        },
+      ]);
+      expect(m.vitalsAsked).toEqual(["/"]);
+      expect(decoded(HostFrame, socket)).toEqual([
+        {
+          kind: "host",
+          host: {
+            root: false,
+            disks: [
+              { mount: "/", device: "/dev/vda1", fs: "ext4", ...ROOT_DISK },
+            ],
+            swap: null,
+            processes: [
+              {
+                pid: 1,
+                user: "root",
+                name: "systemd",
+                cpu: 0,
+                memory: 15_724 * 1024,
+              },
+            ],
+            services: [],
+            ports: [],
+            updates: null,
+          },
+        },
+      ]);
+      expect(
+        socket.sent.map((frame) =>
+          Option.isSome(Schema.decodeUnknownOption(HostFrame)(frame))
+            ? "host"
+            : "report"
+        )
+      ).toEqual(["report", "host"]);
+      expect(daemon.err()).toContain(`devboxd: reporting to ${HUB}`);
+    } finally {
+      await daemon.stop();
+    }
+
+    expect(`${daemon.out()}${daemon.err()}`).not.toContain(JOIN_TOKEN);
+    expect(`${daemon.out()}${daemon.err()}`).not.toContain(KEY);
+  });
+
+  test("reports the name daemon.json gives, and says it runs as root when its uid is 0", async () => {
+    const m = dialedMachine({ uid: 0 });
+    const dirs = settle(m, JSON.stringify({ ...SETTINGS, name: "edge-7" }));
+    const { daemon, socket } = await running(m, dirs);
+
+    try {
+      expect(decoded(Report, socket)[0]?.name).toBe("edge-7");
+      expect(decoded(HostFrame, socket)[0]?.host.root).toBe(true);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("hands the hub a nonce, and refuses every request, saying why", async () => {
+    const m = dialedMachine();
+    const dirs = settle(m, JSON.stringify(SETTINGS));
+    const { daemon, socket } = await running(m, dirs);
+
+    try {
+      socket.frame(JSON.stringify({ id: "c-1", ask: "challenge" }));
+      socket.frame(
+        JSON.stringify({
+          id: "d-1",
+          ask: "do",
+          body: '{"do":"update"}',
+          key: KEY,
+          signature: "made-up-signature",
+        })
+      );
+
+      const answers = await poll(
+        () => {
+          const ups = decoded(Schema.fromJsonString(Up), socket);
+
+          return ups.length === 2 ? ups : undefined;
+        },
+        100,
+        20
+      );
+
+      const [challenged, refused] = answers ?? [];
+
+      expect(challenged).toMatchObject({ id: "c-1" });
+      expect(challenged !== undefined && "nonce" in challenged).toBe(true);
+      expect(refused).toEqual({
+        id: "d-1",
+        status: 501,
+        body: JSON.stringify({
+          error: "devboxd takes no actions from a hub yet",
+        }),
+      });
+      expect(m.detached).toEqual([]);
+    } finally {
+      await daemon.stop();
+    }
+  });
+});
+
+describe("devboxd run without its settings", () => {
+  const cases = [
+    {
+      name: "no daemon.json",
+      settings: null,
+      token: JOIN_TOKEN,
+      says: (d: Dirs) => `there is no settings file in ${d.etc}/daemon.json`,
+    },
+    {
+      name: "a daemon.json that is not JSON",
+      settings: '{"hubUrl": ',
+      token: JOIN_TOKEN,
+      says: (d: Dirs) => `${d.etc}/daemon.json is not a JSON object`,
+    },
+    {
+      name: "a hub key that is not one",
+      settings: JSON.stringify({ ...SETTINGS, trust: [`${KEY}x`] }),
+      token: JOIN_TOKEN,
+      says: (d: Dirs) => `${d.etc}/daemon.json has no valid "trust"`,
+    },
+    {
+      name: "a hub that is not https",
+      settings: JSON.stringify({
+        ...SETTINGS,
+        hubUrl: "http://hub.example.com",
+      }),
+      token: JOIN_TOKEN,
+      says: (d: Dirs) => `${d.etc}/daemon.json has no valid "hubUrl"`,
+    },
+    {
+      name: "no join token",
+      settings: JSON.stringify(SETTINGS),
+      token: null,
+      says: (d: Dirs) => `there is no join token in ${d.state}/hub-join`,
+    },
+    {
+      name: "an empty join token",
+      settings: JSON.stringify(SETTINGS),
+      token: "",
+      says: (d: Dirs) => `${d.state}/hub-join holds no join token`,
+    },
+  ] as const;
+
+  for (const c of cases) {
+    test(`with ${c.name} ends with one line that says so, and dials nothing`, async () => {
+      const m = dialedMachine();
+      const dirs = settle(m, c.settings, c.token);
+
+      const { code, out, err } = await devboxd(m, argsOf(dirs));
+
+      expect(code).toBe(1);
+      expect(out).toBe("");
+      expect(err).toBe(`Error: ${c.says(dirs)}\n`);
+      expect(err).not.toContain(KEY);
+      expect(m.sockets).toEqual([]);
+    });
+  }
+});
