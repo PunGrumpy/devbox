@@ -147,6 +147,97 @@ const vitals = (
   network,
 });
 
+const PROCESS_NAMES = [
+  "node",
+  "bun",
+  "claude",
+  "codex",
+  "postgres",
+  "sshd",
+  "systemd-journald",
+  "tailscaled",
+  "containerd",
+  "dockerd",
+];
+
+const service = (
+  name: string,
+  description: string,
+  active = "active",
+  restarts = 0
+) => ({
+  active,
+  description,
+  restarts,
+  since: active === "active" ? iso(started - 12 * 24 * 60 * MINUTE) : null,
+  sub: active === "active" ? "running" : active,
+  unit: name,
+});
+
+const host = (receivedAt: number, root: boolean) =>
+  ({
+    root,
+    disks: [
+      {
+        device: "/dev/vda1",
+        fs: "ext4",
+        mount: "/",
+        total: 500e9,
+        used: 210e9,
+      },
+      {
+        device: "/dev/vdb",
+        fs: "xfs",
+        mount: "/srv",
+        total: 2e12,
+        used: 1.7e12,
+      },
+      {
+        device: "/dev/vda15",
+        fs: "vfat",
+        mount: "/boot/efi",
+        total: 104e6,
+        used: 6e6,
+      },
+    ],
+    ports: [
+      { address: "*", port: 22, process: "sshd", protocol: "tcp" },
+      {
+        address: "localhost",
+        port: 5432,
+        process: "postgres",
+        protocol: "tcp",
+      },
+      { address: "*", port: 3773, process: "node", protocol: "tcp" },
+      { address: "*", port: 41_641, process: null, protocol: "udp" },
+    ],
+    processes: PROCESS_NAMES.map((name, index) => ({
+      name,
+      cpu: Math.round((PROCESS_NAMES.length - index) ** 2 * 0.9 * 10) / 10,
+      memory: (PROCESS_NAMES.length - index) * 180e6,
+      pid: 400 + index * 137,
+      user: index % 3 === 0 ? "root" : "edge",
+    })),
+    receivedAt: iso(receivedAt),
+    services: [
+      service("ssh.service", "OpenBSD Secure Shell server"),
+      service("postgresql.service", "PostgreSQL RDBMS"),
+      service("tailscaled.service", "Tailscale node agent"),
+      service("docker.service", "Docker Application Container Engine"),
+      service("backup.service", "Nightly backup", "failed", 3),
+      service("cron.service", "Regular background program processing daemon"),
+    ],
+    swap: { total: 4e9, used: 0.6e9 },
+    updates: root
+      ? {
+          checkedAt: iso(receivedAt - 40 * MINUTE),
+          pending: 14,
+          rebootRequired: true,
+          security: 4,
+        }
+      : null,
+  }) satisfies Machine["host"];
+
 type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
   readonly skillRefs?: readonly string[];
 };
@@ -174,6 +265,7 @@ const machines = new Map<string, FakeMachine>([
       },
       devbox: DAEMON,
       here: true,
+      host: host(started - 2 * MINUTE, true),
       installed: { agents: ["claude", "codex"], tools: ["node"] },
       kind: "vm",
       latencyMs: 9,
@@ -260,6 +352,7 @@ const machines = new Map<string, FakeMachine>([
       chosen: null,
       devbox: null,
       here: false,
+      host: host(started - 3 * 60 * MINUTE, false),
       installed: null,
       kind: "computer",
       name: "lab-3",

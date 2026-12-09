@@ -165,6 +165,56 @@ const devboxSchema = z.object({
   version: z.string(),
 });
 
+const hostSchema = z.object({
+  disks: z.array(
+    z.object({
+      device: z.string(),
+      fs: z.string(),
+      mount: z.string(),
+      total: z.number().nonnegative(),
+      used: z.number().nonnegative(),
+    })
+  ),
+  ports: z.array(
+    z.object({
+      address: z.string(),
+      port: z.number().int(),
+      process: z.string().nullable(),
+      protocol: z.string(),
+    })
+  ),
+  processes: z.array(
+    z.object({
+      cpu: z.number().nonnegative(),
+      memory: z.number().nonnegative(),
+      name: z.string(),
+      pid: z.number().int(),
+      user: z.string(),
+    })
+  ),
+  receivedAt: z.string(),
+  root: z.boolean(),
+  services: z.array(
+    z.object({
+      active: z.string(),
+      description: z.string(),
+      restarts: z.number(),
+      since: z.string().nullable(),
+      sub: z.string(),
+      unit: z.string(),
+    })
+  ),
+  swap: usageSchema.nullable(),
+  updates: z
+    .object({
+      checkedAt: z.string(),
+      pending: z.number().int().nonnegative(),
+      rebootRequired: z.boolean(),
+      security: z.number().int().nonnegative(),
+    })
+    .nullable(),
+});
+
 const machineSchema = z.object({
   apps: z
     .array(appSchema.nullable().catch(null))
@@ -173,6 +223,7 @@ const machineSchema = z.object({
   chosen: chosenSchema.nullable().catch(null),
   devbox: devboxSchema.nullable().catch(null),
   here: z.boolean(),
+  host: hostSchema.optional().catch(undefined),
   installed: installedSchema.nullable().catch(null),
   kind: z
     .enum(["mac", "windows", "wsl", "vm", "computer", "remote"])
@@ -257,6 +308,12 @@ export type Vitals = z.infer<typeof vitalsSchema>;
 export type Rate = z.infer<typeof rateSchema>;
 
 export type Machine = z.infer<typeof machineSchema>;
+
+/**
+ * A machine's latest inventory, with when the hub received it. A machine has none when its agent
+ * has sent none, from a hub too old to keep one, and in a shape this page does not know.
+ */
+export type Host = z.infer<typeof hostSchema>;
 
 export type Rex = z.infer<typeof rexSchema>;
 
