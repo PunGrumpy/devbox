@@ -53,18 +53,18 @@ During D1 to D8 the hub takes both the spoke's report and the daemon's. One func
 ## D1. A report that carries a host
 
 - [ ] Depends on: trunk.
-- [ ] Files: `packages/machine/src/host.ts` (new), `wire.ts`, `snapshot.ts`; `packages/cli/src/hub/worker.ts`, `sample.ts`, `api.ts`; `apps/hub/lib/machines.ts`, `apps/hub/dev/fake-hub.ts`; tests beside each.
+- [ ] Files: `packages/machine/src/inventory.ts` (new; `host.ts` is the `Host` service), `wire.ts`, `snapshot.ts`; `packages/cli/src/hub/worker.ts`, `sample.ts`, `api.ts`; `apps/hub/lib/machines.ts`, `apps/hub/dev/fake-hub.ts`; tests beside each.
 - [ ] Builds: the shape of a host (`Host`: every disk, swap, processes, system services, listening ports, updates, and whether the daemon is root), a second frame from machine to hub that carries it, and a place in the Durable Object that keeps the latest one for each machine. `/api/machines` serves it as `host` on a machine, with the time the hub received it.
 - [ ] Result: nothing on the page changes. A machine whose agent sent no inventory has no `host`. The on-machine hub serves none until D7, since it has no socket to receive one on.
 - [ ] Unit: a host larger than 16 KB is kept and served whole; one over the cap is refused, not truncated into nonsense; a machine that is forgotten loses its host; an offline machine keeps its last one with its time.
 - [ ] Live: `bun run smoke:worker` sends an inventory over the socket from a real process and reads it back from `/api/machines`, then closes the socket and reads it again.
-- [ ] Perf: the Durable Object's saved bytes per machine, measured on trunk first. Fails above 256 KB for a machine.
+- [ ] Perf: the bytes the Durable Object stores for one machine's inventory. Trunk stores none, so there is no baseline. Fails above 256 KB.
 
 ## D2. `devboxd` reads the whole machine
 
 - [ ] Depends on: D1.
-- [ ] Files: `packages/daemon/src/main.ts` (new entry), `packages/daemon/src/host/*.ts` (new), `packages/daemon/package.json` (a `build` that compiles `dist/devboxd`), `packages/machine/src/host.ts`; `packages/cli/test/daemon-*.test.ts`, `test/support/host.ts`.
-- [ ] Builds: `devboxd run`, which sends the report every minute and the inventory every five minutes and when it changes. It reads disks from the mount table, swap from `/proc/meminfo`, processes from `/proc/<pid>`, services from `systemctl`, ports from `ss`, and updates from the package manager. Each read goes through the `Host` service.
+- [ ] Files: `packages/daemon/src/main.ts` (new entry), `packages/daemon/src/host/*.ts` (new), `packages/daemon/package.json` (a `build` that compiles `dist/devboxd`), `packages/machine/src/inventory.ts`; `packages/cli/test/daemon-*.test.ts`, `test/support/host.ts`.
+- [ ] Builds: `devboxd run`, which sends the report every minute and the inventory every five minutes and when it changes. It sends the busiest processes only, not all of them: a frame over 256 KB closes the socket, and 4,000 processes come to about 360 KB. It reads disks from the mount table, swap from `/proc/meminfo`, processes from `/proc/<pid>`, services from `systemctl`, ports from `ss`, and updates from the package manager. Each read goes through the `Host` service.
 - [ ] Result: run by hand without root, it reports what that user can read and says it is not root.
 - [ ] Unit: each reader against the fake machine, including a machine with no `systemctl`, no `ss`, and a package manager it does not know.
 - [ ] Live: `./packages/daemon/dist/devboxd run` against `bun run dev:worker`, then `/api/machines` shows this machine's real disks and services.
