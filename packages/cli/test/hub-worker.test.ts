@@ -1,13 +1,14 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
 import type { Report } from "@devbox/machine/fleet.ts";
+import { Http } from "@devbox/machine/http.ts";
 import type { Rex } from "@devbox/machine/snapshot.ts";
 import { Down, FromSpoke, Heard } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
-import { Option, Schema } from "effect";
+import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 
-import { heard, route } from "../src/hub/api.ts";
-import type { EdgeHub, Routed } from "../src/hub/api.ts";
+import { answerRequest, heard, route } from "../src/hub/api.ts";
+import type { Edge, EdgeHub, Routed } from "../src/hub/api.ts";
 import { stillJoined } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
@@ -16,6 +17,7 @@ import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
 import { forget, nextSampleAt, served, tick } from "../src/hub/sample.ts";
 import type { Attachment, Served } from "../src/hub/sample.ts";
+import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
@@ -514,6 +516,44 @@ describe("the machines the page reads", () => {
       ["edge-7", chosen],
       ["edge-8", null],
     ]);
+  });
+
+  test("pass on the skills a machine chose as refs, beside old ids or null, and no refs from a spoke from before them", () => {
+    const asIds = {
+      agents: ["claude"],
+      apps: ["t3"],
+      tools: [],
+      skills: ["emil"],
+      skillRefs: [
+        "emilkowalski/skills@emil-design-eng",
+        "emilkowalski/skills@review-animations",
+      ],
+    };
+
+    const asRefs = {
+      ...asIds,
+      skills: null,
+      skillRefs: ["acme/skills", "mattpocock/skills@grilling"],
+    };
+
+    const older = { agents: ["claude"], apps: ["t3"], tools: [], skills: [] };
+
+    const snapshot = served(
+      memoryKv(),
+      [
+        reported("edge-7", NOW, { ...reportOf("edge-7"), chosen: asIds }),
+        reported("edge-8", NOW, { ...reportOf("edge-8"), chosen: asRefs }),
+        reported("edge-9", NOW, { ...reportOf("edge-9"), chosen: older }),
+      ],
+      NOW
+    );
+
+    expect(snapshot.machines.map((m) => m.chosen)).toEqual([
+      asIds,
+      asRefs,
+      older,
+    ]);
+    expect(snapshot.machines.at(-1)?.chosen).not.toHaveProperty("skillRefs");
   });
 
   test("show what a machine has installed when its report says, and null from an older spoke", () => {
@@ -1356,7 +1396,45 @@ describe("a signed action over a machine's socket", () => {
     });
   });
 
-  test("an apply whose body is not lists of known ids is 400, and too long a body 413", () => {
+  test("an apply that names refs goes down signed with them as one comma list", async () => {
+    const kv = memoryKv();
+    const calls = new Calls();
+    const edge7 = spokeLine(calls);
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(
+        askApply(
+          kv,
+          "edge-7",
+          [trusting("edge-7")],
+          JSON.stringify({
+            agents: ["claude"],
+            apps: [],
+            tools: [],
+            skills: ["acme/skills", "emil"],
+          })
+        )
+      ),
+      () => NOW
+    );
+
+    expect(r.status).toBe(202);
+
+    const [, signed] = edge7.down;
+
+    if (signed?.ask !== "do") {
+      throw new Error("the hub sent no signed request");
+    }
+
+    expect(JSON.parse(signed.body)).toMatchObject({
+      do: "apply",
+      skills: "acme/skills,emil",
+    });
+  });
+
+  test("an apply whose body is not lists of known ids and skills is 400, and too long a body 413", () => {
     const kv = memoryKv();
 
     for (const body of [
@@ -1364,6 +1442,7 @@ describe("a signed action over a machine's socket", () => {
       JSON.stringify({ agents: ["claude"], apps: ["vim"], tools: [] }),
       JSON.stringify({ agents: ["$(id)"], apps: [], tools: [] }),
       JSON.stringify({ agents: [], apps: [], tools: [], extra: true }),
+      JSON.stringify({ agents: [], apps: [], tools: [], skills: ["a/$(id)"] }),
     ]) {
       expect(
         replyOf(askApply(kv, "edge-7", [trusting("edge-7")], body)).status
@@ -1803,5 +1882,73 @@ describe("an install from the hub on Cloudflare", () => {
         ).status
       ).toBe(400);
     }
+  });
+});
+
+describe("a search of skills.sh through the hub on Cloudflare", () => {
+  const SEARCH = "https://skills.sh/api/search?q=turborepo&limit=20";
+
+  const searchOn = async (headers: HubRequest["headers"]) => {
+    const m = makeMachine();
+    m.pages.set(
+      SEARCH,
+      JSON.stringify({
+        skills: [
+          {
+            source: "vercel/turborepo",
+            skillId: "turborepo",
+            installs: 96_303,
+          },
+        ],
+      })
+    );
+
+    const edge: Edge = {
+      kv: memoryKv(),
+      calls: new Calls(),
+      token: TOKEN,
+      signer: null,
+      sealer: Option.none(),
+      attachments: () => [],
+      linesOf: () => [],
+      close: () => {},
+      tunnels: Semaphore.makeUnsafe(1),
+      now: () => NOW,
+    };
+
+    const answered = await Effect.runPromise(
+      answerRequest(
+        request("GET", "/api/skills?q=turborepo", headers),
+        edge
+      ).pipe(Effect.provide(Layer.succeed(Http, m.http)))
+    );
+
+    if ("accept" in answered) {
+      throw new Error("a search opened a socket");
+    }
+
+    return { answered, fetches: m.fetches };
+  };
+
+  test("answers what skills.sh found as refs", async () => {
+    const { answered, fetches } = await searchOn({
+      authorization: `Bearer ${TOKEN}`,
+    });
+
+    const headers: Readonly<Record<string, string>> = answered.headers;
+
+    expect(answered.status).toBe(200);
+    expect(headers["content-type"]).toBe("application/json; charset=utf-8");
+    expect(JSON.parse(String(answered.body))).toEqual({
+      skills: [{ ref: "vercel/turborepo@turborepo", installs: 96_303 }],
+    });
+    expect(fetches).toEqual([SEARCH]);
+  });
+
+  test("needs a login, and asks skills.sh nothing without one", async () => {
+    const { answered, fetches } = await searchOn({});
+
+    expect(answered.status).toBe(401);
+    expect(fetches).toEqual([]);
   });
 });

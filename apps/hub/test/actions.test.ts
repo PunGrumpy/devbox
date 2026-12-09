@@ -19,6 +19,7 @@ import {
 } from "@/lib/actions";
 import type { FetchLike } from "@/lib/auth";
 import type { Cloudflare, Machine } from "@/lib/machines";
+import { refsOf } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
 
 const CLOUDFLARE: Cloudflare = { kind: "token", zone: "example.com" };
@@ -1048,7 +1049,12 @@ describe("requestApply", () => {
 
     await requestApply(
       "edge-7",
-      { agents: [], apps: ["t3"], tools: [], skills: ["tstack"] },
+      {
+        agents: [],
+        apps: ["t3"],
+        tools: [],
+        skills: refsOf(["vercel/turborepo", "acme/skills@grill-me"]),
+      },
       request
     );
 
@@ -1056,7 +1062,12 @@ describe("requestApply", () => {
 
     expect(
       await new Request("https://hub.example.com/apply", sent?.init).json()
-    ).toEqual({ agents: [], apps: ["t3"], tools: [], skills: ["tstack"] });
+    ).toEqual({
+      agents: [],
+      apps: ["t3"],
+      tools: [],
+      skills: ["vercel/turborepo", "acme/skills@grill-me"],
+    });
   });
 
   test("keeps the run id from the hub's accepted reply", async () => {

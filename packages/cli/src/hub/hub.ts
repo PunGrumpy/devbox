@@ -73,6 +73,7 @@ import { nextPrograms } from "./programs.ts";
 import type { Programs } from "./programs.ts";
 import { monthIn, outagesIn, restore, serialize, watchedIn } from "./saved.ts";
 import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
+import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, tunnelOf } from "./tunnel.ts";
 import { loopingOf, nextUnits } from "./units.ts";
@@ -306,6 +307,10 @@ const replyOrAsk = (
 
   if (pathname === MONTH_PATH) {
     return method === "GET" ? monthReply(hub.month) : onlyGet;
+  }
+
+  if (pathname === SKILLS_PATH) {
+    return skillsAsk(request);
   }
 
   if (pathname !== "/api/machines") {

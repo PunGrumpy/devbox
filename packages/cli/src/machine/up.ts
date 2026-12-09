@@ -46,6 +46,7 @@ import {
   shellQuote,
   systemctl,
 } from "@devbox/machine/settings.ts";
+import { refText } from "@devbox/machine/skill-refs.ts";
 import {
   chooseSkills,
   hadEverySkill,
@@ -1248,7 +1249,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       ["agents", chosen(agents)],
       ["apps", chosen(apps)],
       ["tools", chosen(tools)],
-      ["skills", chosen(skills)],
+      ["skills", chosen({ ...skills, ids: skills.refs.map(refText) })],
     ]);
 
     if (agents.from === "default") {
@@ -1450,14 +1451,18 @@ export const up = Command.make("up", upFlags, (flags) =>
     const skillChanges = yield* installAddedSkills(
       config,
       skillsAgentsOf(agents.ids),
-      skills.ids,
+      skills.refs,
       setUpThisRun
     );
 
-    const skillRemovals = yield* removeDroppedSkills(config, {
-      chosen: skills.ids,
-      before: skillsBefore(savedSkills, hadAllSkills),
-    });
+    const skillRemovals = yield* removeDroppedSkills(
+      config,
+      skillsAgentsOf(agents.ids),
+      {
+        chosen: skills.refs,
+        before: skillsBefore(savedSkills, hadAllSkills),
+      }
+    );
 
     const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
       chosen: agents.ids,

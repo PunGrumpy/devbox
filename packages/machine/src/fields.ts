@@ -2,7 +2,7 @@ import { Result } from "effect";
 
 import type { Fields } from "./signed.ts";
 
-// WARNING: these patterns keep shell words and ssh options out of an install's ssh and script; loosen none without a test in spoke-install.test.ts.
+// WARNING: these patterns keep shell words and ssh options out of an install's ssh and script, and SKILL_REF out of `npx skills` too; loosen none without a test in spoke-install.test.ts.
 const NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
 const USER = /^[A-Za-z_][A-Za-z0-9._-]{0,31}$/u;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/u;
@@ -12,6 +12,10 @@ const HOP =
 
 const PORT = /^\d{1,5}$/u;
 const JOIN = /^[A-Za-z0-9_-]{16,128}$/u;
+
+const SKILL_REF =
+  /^(?<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})\/(?<name>[A-Za-z0-9._][A-Za-z0-9._-]{0,99})(?:@(?<skill>[a-z0-9][a-z0-9-]{0,63}))?$/u;
+
 const MAX_PORT = 65_535;
 export const MAX_HOPS = 4;
 
@@ -19,6 +23,40 @@ export const MAX_HOPS = 4;
 export const RUN_ID = /^[0-9A-Z]{8,32}-[0-9a-f]{6}$/u;
 
 const OFFSET = /^\d{1,12}$/u;
+
+/** One skill in a repo, or every skill in it when `skill` is null. `repo` is `owner/name`. */
+export interface SkillRef {
+  readonly repo: string;
+  readonly skill: string | null;
+}
+
+const isRepoName = (name: string) =>
+  name !== "." && name !== ".." && !name.endsWith(".git");
+
+/**
+ * The ref `word` names, or why it names none: `owner/name` for every skill in a repo, or
+ * `owner/name@skill` for one. The owner is a GitHub login, the name a repo's that is not `.`, `..`
+ * or one ending in `.git`, and the skill a lowercase name. No character in a ref is a quote, a
+ * space or anything else a shell reads, and no part of it starts with `-`.
+ */
+export const skillRefOf = (word: string) => {
+  const groups = SKILL_REF.exec(word)?.groups;
+
+  if (
+    groups?.owner === undefined ||
+    groups.name === undefined ||
+    !isRepoName(groups.name)
+  ) {
+    return Result.fail<string>(
+      `"${word}" is not owner/repo or owner/repo@skill`
+    );
+  }
+
+  return Result.succeed<SkillRef>({
+    repo: `${groups.owner}/${groups.name}`,
+    skill: groups.skill ?? null,
+  });
+};
 
 /** Where an install goes: the machine ssh reaches, the name it takes, and how it joins the hub. */
 export interface Target {

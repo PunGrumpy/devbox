@@ -54,6 +54,7 @@ import { latencyReadouts, onlineReadouts, stateReadouts } from "@/lib/readout";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
+import { fleetSkills } from "@/lib/setup";
 import {
   getHubState,
   getNow,
@@ -374,6 +375,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           )}
           cloudflare={snapshot.cloudflare}
           enroll={snapshot.enroll}
+          fleet={fleetSkills(machines)}
           hubKey={snapshot.key}
           items={items.filter(({ machine }) => machine === viewing.name)}
           key={viewing.name}

@@ -31,7 +31,7 @@ interface Report {
   readonly runs: readonly Run[] | null;
 }
 
-/** Whether the machine's spoke says which skills it chose. One from before skills were a choice does not. */
+/** Whether the machine's spoke says which skills it chose, as refs. One from before skills were named by repo does not. */
 export const saysSkills = ({ chosen }: Machine) =>
   chosen !== null && chosen.skills !== null;
 
@@ -43,6 +43,10 @@ export const chosenSpec = ({ chosen }: Machine) =>
   chosen === null
     ? null
     : ({ ...chosen, skills: chosen.skills ?? [] } satisfies Spec);
+
+/** Every skill the fleet's machines say they chose, in the order of the machines. */
+export const fleetSkills = (machines: readonly Machine[]) =>
+  machines.flatMap(({ chosen }) => chosen?.skills ?? []);
 
 /** What the Setup section follows of a machine's report. */
 export const reportOf = (machine: Machine) =>
@@ -65,6 +69,8 @@ export interface SetupState {
   readonly message: { readonly ok: boolean; readonly text: string } | null;
   /** What the machine reported last, so a new report is noticed once. */
   readonly seen: Report;
+  /** The skills the machine had chosen when the section opened, whose rows Skills shows first. */
+  readonly started: Spec["skills"];
 }
 
 export type SetupEvent =
@@ -87,6 +93,7 @@ export const setupStart = ({ chosen, runs }: Report) =>
     message: null,
     request: IDLE,
     seen: { chosen, runs },
+    started: chosen?.skills ?? [],
   }) satisfies SetupState;
 
 /**

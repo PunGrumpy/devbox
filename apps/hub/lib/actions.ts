@@ -4,6 +4,7 @@ import type { FetchLike } from "@/lib/auth";
 import { isSettingUp } from "@/lib/drift";
 import { t3Answers } from "@/lib/machines";
 import type { Cloudflare, Machine } from "@/lib/machines";
+import type { SkillRef } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
 
 const HTTP_OK = 200;
@@ -645,7 +646,7 @@ export interface ApplyRequest {
   readonly agents: readonly string[];
   readonly apps: readonly string[];
   readonly tools: readonly string[];
-  readonly skills?: readonly string[];
+  readonly skills?: readonly SkillRef[];
 }
 
 export interface ConnectRequest {

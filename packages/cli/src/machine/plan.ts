@@ -883,7 +883,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   }
 
   if (rememberedSkills(config.skills)) {
-    write(pathsOf(config.data).skills, skillsJson(config.skills.ids), false);
+    write(pathsOf(config.data).skills, skillsJson(config.skills), false);
   }
 
   const runsT3 = !T3Runner.$is("Off")(facts.runner);

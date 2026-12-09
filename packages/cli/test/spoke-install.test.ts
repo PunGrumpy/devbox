@@ -24,6 +24,7 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { devbox, start } from "./support/run.ts";
+import { REFUSED_SKILLS } from "./support/skills.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const ErrorSchema = Schema.Struct({ error: Schema.String });
@@ -80,13 +81,25 @@ describe("what an install may ask for", () => {
     );
   });
 
-  test("skills are rebuilt from known ids too, and pick or an unknown one is refused", () => {
+  test("skills are rebuilt from the ids and refs they parse to, and pick or a word that is neither is refused", () => {
     expect(
       installed({ ...TARGET, skills: "emil, grilling,emil" }).choices.skills
-    ).toBe("grilling,emil");
+    ).toBe("emil,grilling");
+    expect(
+      installed({ ...TARGET, skills: "acme/skills@two, Acme/Skills@two" })
+        .choices.skills
+    ).toBe("acme/skills@two");
 
     for (const skills of ["pick", "emil,vim", "emil;id"]) {
       expect(Result.isFailure(installOf({ ...TARGET, skills }))).toBe(true);
+    }
+  });
+
+  test("a skill with a quote, a space, $, a backtick, ;, |, a newline or a leading - is refused", () => {
+    for (const skill of REFUSED_SKILLS) {
+      for (const skills of [skill, `acme/skills,${skill}`]) {
+        expect(Result.isFailure(installOf({ ...TARGET, skills }))).toBe(true);
+      }
     }
   });
 
@@ -222,6 +235,11 @@ describe("the script an install feeds the new machine", () => {
     expect(scriptFor(installed({ ...TARGET, skills: "none" }))).toContain(
       "--skills 'none'"
     );
+    expect(
+      scriptFor(
+        installed({ ...TARGET, skills: "acme/skills,acme/tools.v2@lint-v2" })
+      )
+    ).toContain("--skills 'acme/skills,acme/tools.v2@lint-v2' --spoke");
   });
 
   test("a join code goes in the environment, with this spoke's own hub", () => {
@@ -609,11 +627,58 @@ describe("an install a trusted hub signed", () => {
 
       const [ssh] = sshRuns(m);
       expect(ssh?.input).toContain(
-        "--tools 'node' --skills 'grilling,emil' --spoke"
+        "--tools 'node' --skills 'emil,grilling' --spoke"
       );
 
       const { runs } = await reportOf(base);
-      expect(runs?.[0]?.install?.skills).toEqual(["grilling", "emil"]);
+      expect(runs?.[0]?.install?.skills).toEqual(["emil", "grilling"]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("an install that names refs passes them as --skills, and its record keeps them as refs", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const response = await ask(base, "install", {
+        ...TARGET,
+        skills: "acme/skills@two,grilling",
+      });
+
+      expect(response.status).toBe(202);
+
+      const [ssh] = sshRuns(m);
+      expect(ssh?.input).toContain(
+        "--tools 'node' --skills 'acme/skills@two,mattpocock/skills@grilling' --spoke"
+      );
+
+      const { runs } = await reportOf(base);
+      expect(runs?.[0]?.install?.skills).toEqual([
+        "acme/skills@two",
+        "mattpocock/skills@grilling",
+      ]);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("an install whose skills carry a shell word is refused, and runs no ssh", async () => {
+    const m = await setUp();
+    const { spoke, base } = await running(m);
+
+    try {
+      const statuses = await Promise.all(
+        REFUSED_SKILLS.map(async (skills) => {
+          const response = await ask(base, "install", { ...TARGET, skills });
+
+          return response.status;
+        })
+      );
+
+      expect(statuses).toEqual(REFUSED_SKILLS.map(() => 400));
+      expect(sshRuns(m)).toEqual([]);
     } finally {
       await spoke.stop();
     }

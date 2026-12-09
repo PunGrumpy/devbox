@@ -1,8 +1,9 @@
 import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
-import { AGENTS, APPS, SKILLS, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import type { AppId, Spec, Tick } from "@/lib/recipe";
+import { covers } from "@/lib/skills";
 
 /** The part of a spec a machine can tell it has. Nothing on a machine says which skills it has. */
 export type Judged = Omit<Spec, "skills">;
@@ -108,7 +109,7 @@ export const missingWords = (count: number) => {
 };
 
 const NAMES = new Map<string, string>(
-  [...AGENTS, ...APPS, ...TOOLS, ...SKILLS].map(({ id, name }) => [id, name])
+  [...AGENTS, ...APPS, ...TOOLS].map(({ id, name }) => [id, name])
 );
 
 const nameOf = (id: string) => NAMES.get(id) ?? id;
@@ -143,7 +144,8 @@ const nodeLine = (users: readonly string[]) =>
 
 /**
  * The line beside Apply: what sending `ticks` takes off the machine, which is everything it chose
- * that the ticks no longer name, in catalog order, or the rule itself while the ticks drop nothing.
+ * that the ticks no longer name, agents, apps and tools in catalog order and then skills as refs,
+ * or the rule itself while the ticks drop nothing.
  * Node.js is never among the names and gets its own sentence, since `devbox up` keeps it while a
  * ticked app runs on it, and while devbox's own npm is mise's, which the page cannot see.
  */
@@ -170,7 +172,7 @@ export const removalSentence = (machine: Machine, ticks: Spec) => {
       apps: dropped(APPS, chosen.apps, ticks.apps),
       tools: tools.filter((id) => id !== "node"),
     },
-    dropped(SKILLS, chosen.skills ?? [], ticks.skills)
+    (chosen.skills ?? []).filter((ref) => !covers(ticks.skills, ref))
   );
 
   if (names.length === 0) {

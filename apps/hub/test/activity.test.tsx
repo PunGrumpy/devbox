@@ -41,7 +41,7 @@ describe("a run in words", () => {
     ]);
   });
 
-  test("an install says where it went, by name and ssh target, and what it put there", () => {
+  test("an install says where it went, by name and ssh target, and what it put there, its skills as recorded", () => {
     const install = run({
       install: {
         agents: ["claude", "codex"],
@@ -50,7 +50,7 @@ describe("a run in words", () => {
         jump: null,
         name: "edge-8",
         port: 2222,
-        skills: ["tstack", "emil"],
+        skills: ["vercel/turborepo", "emil"],
         tools: ["node"],
         user: "pun",
       },
@@ -61,10 +61,10 @@ describe("a run in words", () => {
       "Installed devbox on edge-8 at pun@edge-8.example.com:2222"
     );
     expect(runDetail(install)).toBe(
-      "Claude Code, Codex · Node.js · tstack, Emil Kowalski"
+      "Claude Code, Codex · Node.js · vercel/turborepo, emil"
     );
     expect(render([install])).toContain(
-      "Claude Code, Codex · Node.js · tstack, Emil Kowalski"
+      "Claude Code, Codex · Node.js · vercel/turborepo, emil"
     );
     expect(runTitle(run({ what: "install" }))).toBe(
       "Installed devbox on another machine"

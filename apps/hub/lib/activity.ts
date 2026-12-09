@@ -1,6 +1,6 @@
 import { ago, span } from "@/lib/machines";
 import type { Machine, Run } from "@/lib/machines";
-import { AGENTS, APPS, SKILLS, SSH_PORT, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, SSH_PORT, TOOLS } from "@/lib/recipe";
 
 /** The run the machine started last, as ids sort by when a run started, or undefined when it reports none. */
 export const newestRun = ({ runs }: Machine) =>
@@ -34,23 +34,24 @@ export const runTitle = ({ install, what }: Run) => {
 };
 
 const CATALOG = new Map<string, string>(
-  [...AGENTS, ...APPS, ...TOOLS, ...SKILLS].map(({ id, name }) => [id, name])
+  [...AGENTS, ...APPS, ...TOOLS].map(({ id, name }) => [id, name])
 );
 
-/** What an install put on the new machine, such as `Claude Code, Codex · VS Code`, or null for any other run. */
+/**
+ * What an install put on the new machine, such as `Claude Code, Codex · VS Code`, or null for any
+ * other run. Skills read as the run recorded them, a ref or an id from before refs.
+ */
 export const runDetail = ({ install }: Run) => {
   if (install === null || install === undefined) {
     return null;
   }
 
   const chosen = [
-    install.agents,
-    install.apps,
-    install.tools,
+    ...[install.agents, install.apps, install.tools].map((ids) =>
+      ids.map((id) => CATALOG.get(id) ?? id)
+    ),
     install.skills,
-  ].flatMap((ids) =>
-    ids.length === 0 ? [] : [ids.map((id) => CATALOG.get(id) ?? id).join(", ")]
-  );
+  ].flatMap((words) => (words.length === 0 ? [] : [words.join(", ")]));
 
   return chosen.length === 0 ? "Only devbox itself" : chosen.join(" · ");
 };

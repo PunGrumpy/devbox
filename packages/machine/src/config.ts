@@ -13,9 +13,10 @@ import { UsageError } from "./errors.ts";
 import { absolutePath } from "./paths.ts";
 import type { AbsolutePath } from "./paths.ts";
 import { PublicKey } from "./signed.ts";
-import { SKILL_IDS } from "./skill-list.ts";
-import { parseSkillsFlag, skillsFile } from "./skills.ts";
-import type { SkillChoice, SkillsFlag } from "./skills.ts";
+import { parseSkillsFlag } from "./skill-refs.ts";
+import type { SkillsFlag } from "./skill-refs.ts";
+import { skillsFile } from "./skills.ts";
+import type { SkillChoice } from "./skills.ts";
 import { TOOL_IDS } from "./tool-list.ts";
 import { parseToolsFlag, toolsFile } from "./tools.ts";
 import type { ToolChoice, ToolsFlag } from "./tools.ts";
@@ -240,7 +241,7 @@ export const upFlags = {
   ),
   skills: Flag.String("skills").pipe(
     Flag.withDescription(
-      `agent skills to install for the chosen agents: pick, none, or a comma list of ${SKILL_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default none)`
+      "agent skills on GitHub to install for the chosen agents: pick, none, or a comma list of owner/repo for every skill in a repo and owner/repo@skill for one, which `npx skills find <word>` searches for. The ids it took before, such as tstack, still mean what they did. Saved in <data>, so later runs ask nothing (default none)"
     ),
     Flag.filterMap(
       (text) => Result.getSuccess(parseSkillsFlag(text)),

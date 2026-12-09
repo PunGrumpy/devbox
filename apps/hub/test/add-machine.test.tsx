@@ -17,6 +17,7 @@ import type { Machine } from "@/lib/machines";
 import { INSTALL_URL } from "@/lib/recipe";
 import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
 import type { Progress, Sheet, SheetEvent } from "@/lib/sheet";
+import { refsOf } from "@/lib/skills";
 
 const KEY = "-pub-key-123";
 
@@ -99,11 +100,12 @@ describe("Add a machine", () => {
     expect(html).toContain("Copy it, and this page watches for edge-7.");
   });
 
-  test("is one form: no tabs, no templates, every agent, app, tool and skill with devbox's defaults pressed", () => {
+  test("is one form: no tabs, no templates, every agent, app and tool with devbox's defaults pressed", () => {
     const html = sheet(false);
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(5);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(30);
+    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(19);
+    expect(html).toContain("No machine has chosen a skill yet.");
     expect(html).toContain("devbox&#x27;s defaults are ticked");
     expect(html).not.toContain("Reset to defaults");
 
@@ -121,6 +123,38 @@ describe("Add a machine", () => {
     ]) {
       expect(html).not.toContain(gone);
     }
+  });
+
+  test("offers the skills the fleet chose, with none ticked", () => {
+    const html = sheet(false, KEY, [
+      waiting,
+      {
+        ...installer,
+        chosen: {
+          agents: [],
+          apps: [],
+          tools: [],
+          skills: refsOf(["vercel/turborepo@turborepo", "acme/skills"]),
+        },
+      },
+    ]);
+
+    const skills = html.slice(html.indexOf(">Skills<"));
+
+    const rows = skills
+      .split("<li")
+      .slice(1)
+      .map((row) =>
+        `<li${row}`
+          .split(/[<>]/u)
+          .filter((_, i) => i % 2 === 0)
+          .join("")
+      );
+
+    expect(rows.some((row) => row.startsWith("vercel/turborepo"))).toBe(true);
+    expect(rows.some((row) => row.startsWith("acme/skills"))).toBe(true);
+    expect(skills.match(/aria-pressed="false"/gu)?.length).toBe(2);
+    expect(skills).not.toContain('aria-pressed="true"');
   });
 
   test("never asks for a password", () => {
