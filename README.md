@@ -726,7 +726,7 @@ Update and Pair go over the machine's socket, with the same steps and checks as 
 
 ### Install the daemon as root
 
-`devboxd` is the agent that will take over from the spoke: one compiled binary that systemd runs as root, so it can report every disk, process, system service, listening port and pending update on its machine. For now it reports to a hub on Cloudflare only, and it takes no actions from a hub, which it answers with 501. A machine keeps its spoke, and Update, Pair and Setup still go through the spoke.
+`devboxd` is the agent that will take over from the spoke: one compiled binary that systemd runs as root, so it can report every disk, process, system service, listening port and pending update on its machine. For now it reports to a hub on Cloudflare only, and it takes no actions from a hub, which it answers with 501. A machine keeps its spoke, and Update, Pair and Setup still go through the spoke. So make the code for a name the spoke does not use, such as `edge-7-root`, since a new code for a name stops the token that name held before.
 
 On a Linux machine with systemd, on x86_64 or aarch64, make a code under **Settings**, **Add a machine** on the Worker's page, and run:
 
@@ -748,7 +748,7 @@ It touches these paths and no others:
 
 Neither the code nor the token reaches the unit, the settings, the output or the journal. Run it again to update: with the same flags it changes no setting, and without `--join` it keeps the token it has. `journalctl -u devboxd` shows what devboxd says.
 
-`sudo devboxd disconnect` stops and disables the service and keeps every file, and `sudo devboxd enroll --hub <the same hub>` starts it again. `sudo devboxd uninstall` removes all five paths, the binary with them. Each is safe to run twice. A tag named `devboxd-v*` builds both binaries and `SHA256SUMS` and publishes them as the latest release.
+`sudo devboxd disconnect` stops and disables the service and keeps every file, and `sudo devboxd enroll --hub <the same hub>` starts it again. `sudo devboxd uninstall` removes all five paths, the binary with them, and finishes after an install that stopped half way. `disconnect` is safe to run twice. A tag named `devboxd-v*` builds both binaries and `SHA256SUMS` and publishes them as the latest release.
 
 ## Back up agent memory
 
