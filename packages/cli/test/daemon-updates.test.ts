@@ -105,15 +105,15 @@ describe("devboxd's pending updates", () => {
     m.respond = (argv) => {
       const said = argv.join(" ");
 
-      if (said === "dnf -q check-update") {
+      if (said === "dnf -q -C check-update") {
         return ran(100, DNF_PENDING);
       }
 
-      if (said === "dnf -q updateinfo list --security") {
+      if (said === "dnf -q -C updateinfo list --security") {
         return ran(0, DNF_SECURITY);
       }
 
-      return said === "needs-restarting -r" ? ran(1) : undefined;
+      return said === "needs-restarting -C -r" ? ran(1) : undefined;
     };
 
     const [updates] = await reading(m, [0]);
@@ -124,6 +124,20 @@ describe("devboxd's pending updates", () => {
       rebootRequired: true,
       checkedAt: "2026-12-09T10:00:00.000Z",
     });
+  });
+
+  test("on dnf are asked of its cache alone, one command after another, and none after one fails", async () => {
+    const m = makeMachine();
+    m.binaries.add("dnf");
+    m.respond = (argv) =>
+      argv.join(" ") === "dnf -q -C check-update"
+        ? ran(1, "Error: Cache-only enabled but no cache for 'fedora'")
+        : undefined;
+
+    const [updates] = await reading(m, [0]);
+
+    expect(updates).toBeNull();
+    expect(m.calls).toEqual([["dnf", "-q", "-C", "check-update"]]);
   });
 
   test("are asked of the package manager once an hour, and its answer is sent again in between", async () => {
