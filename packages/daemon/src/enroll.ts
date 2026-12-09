@@ -73,8 +73,7 @@ const settleToken = ({ hub, code, state }: Joining) =>
       });
     }
 
-    yield* fs.chmod(state, 0o700).pipe(
-      Effect.andThen(fs.chmod(file, 0o600)),
+    yield* fs.chmod(file, 0o600).pipe(
       Effect.mapError(
         (error) =>
           new ServiceError({
@@ -115,7 +114,8 @@ const runUnit = (changed: boolean, unitChanged: boolean) =>
 
 /**
  * `devboxd enroll`: joins a hub with a code, writes `daemon.json`, and installs `devboxd.service`,
- * which runs `devboxd run` as root. Run again with the same settings, it changes nothing.
+ * which runs `devboxd run` as root. Run again with the same settings, it changes nothing. A state
+ * directory it makes, only root can open, and one that was already there keeps its mode.
  */
 export const enroll = Command.make(
   "enroll",

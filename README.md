@@ -742,13 +742,13 @@ It touches these paths and no others:
 | --- | --- |
 | `/usr/local/bin/devboxd` | The binary, `root:root 0755` |
 | `/etc/devbox/daemon.json` | The hub and the keys devboxd trusts, `0600` |
-| `/var/lib/devbox/hub-join` | The join token, `0600`, in a directory only root can open |
+| `/var/lib/devbox/hub-join` | The join token, `0600`. A directory `enroll` makes, only root can open, and one already there keeps its mode |
 | `/var/log/devbox` | A record of every root action, once devboxd takes any |
 | `/etc/systemd/system/devboxd.service` | The unit |
 
 Neither the code nor the token reaches the unit, the settings, the output or the journal. Run it again to update: with the same flags it changes no setting, and without `--join` it keeps the token it has. `journalctl -u devboxd` shows what devboxd says.
 
-`sudo devboxd disconnect` stops and disables the service and keeps every file, and `sudo devboxd enroll --hub <the same hub>` starts it again. `sudo devboxd uninstall` removes all five paths, the binary with them, and finishes after an install that stopped half way. `disconnect` is safe to run twice. A tag named `devboxd-v*` builds both binaries and `SHA256SUMS` and publishes them as the latest release.
+`sudo devboxd disconnect` stops and disables the service and keeps every file, and `sudo devboxd enroll --hub <the same hub>` starts it again. `sudo devboxd uninstall` removes the binary, the unit, `/var/log/devbox`, and the files devboxd wrote in `/etc/devbox` and `/var/lib/devbox`, each by name. It removes those two directories only once they are empty, so a directory that holds anything else stays, with that file in it. It finishes after an install that stopped half way. `--etc` and `--state` take only a full path with no `.` or `..` part. `disconnect` is safe to run twice. A tag named `devboxd-v*` builds both binaries and `SHA256SUMS` and publishes them as the latest release.
 
 ## Back up agent memory
 

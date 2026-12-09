@@ -19,9 +19,11 @@ export const daemonLogDir = (rootDir: string) =>
 
 const Dir = Schema.String.pipe(
   Schema.check(
-    Schema.isPattern(/^\/.*[^/]$/u, {
-      message: "expected an absolute directory such as /etc/devbox",
-    })
+    Schema.makeFilter(
+      (dir: string) =>
+        path.resolve(dir) === dir ||
+        "expected a full path with no . or .. part and no / at its end, such as /etc/devbox"
+    )
   )
 );
 

@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { DaemonConfig } from "@devbox/machine/daemon-config.ts";
@@ -252,6 +260,18 @@ describe("devboxd enroll", () => {
     expect(systemctlCalls(m)).toEqual([]);
   });
 
+  test("with --state at a directory already there, keeps that directory's mode", async () => {
+    const { m, places } = rootMachine();
+    mkdirSync(places.state, { recursive: true });
+    chmodSync(places.state, 0o1777);
+
+    const { code } = await devboxd(m, enrollArgs(places, "--join", CODE));
+
+    expect(code).toBe(0);
+    expect(statSync(places.state).mode & 0o7777).toBe(0o1777);
+    expect(modeOf(places.token)).toBe(0o600);
+  });
+
   const refusals = [
     {
       name: "not root",
@@ -377,6 +397,26 @@ describe("devboxd uninstall", () => {
     expect(systemctlCalls(m)).toEqual([]);
   });
 
+  test("with --etc at a directory that holds other files, removes only what devboxd wrote, and keeps the directory", async () => {
+    const { m, places } = await enrolled();
+    const other = path.join(places.etc, "other.conf");
+    const leftover = `${places.settings}.made-up-nonce-0123456789`;
+    writeFileSync(other, "a made-up setting of another program\n");
+    writeFileSync(leftover, "{}\n");
+
+    const { code, err } = await devboxd(m, uninstallArgs(places));
+
+    expect(code).toBe(0);
+    expect(readFileSync(other, "utf-8")).toBe(
+      "a made-up setting of another program\n"
+    );
+    expect(readdirSync(places.etc)).toEqual(["other.conf"]);
+    expect(leftOf(places)).toEqual([places.etc]);
+    expect(err).toContain(
+      `kept ${places.etc}, since it holds files devboxd did not write`
+    );
+  });
+
   test("from a checkout, keeps the checkout and the runtime it runs on", async () => {
     const { m, places } = await enrolled();
     m.self = ["/opt/bun", "/opt/devbox/packages/daemon/src/main.ts"];
@@ -386,6 +426,30 @@ describe("devboxd uninstall", () => {
     expect(code).toBe(0);
     expect(err).not.toContain("/opt/bun");
     expect(err).not.toContain("/opt/devbox");
+  });
+
+  test("and enroll refuse --etc and --state at a path with .., or a relative one, and touch nothing", async () => {
+    const { m, places } = await enrolled();
+    const before = written(places);
+    m.calls.length = 0;
+    m.requests.length = 0;
+
+    const refused = ["--etc", "--state"].flatMap((flag) =>
+      [`${places.etc}/..`, "etc/devbox"].flatMap((dir) => [
+        ["enroll", "--hub", HUB, flag, dir],
+        ["uninstall", flag, dir],
+      ])
+    );
+
+    const ran = await Promise.all(
+      refused.map(async (args) => await devboxd(m, args, { DEVBOX_JOIN: CODE }))
+    );
+
+    expect(ran.map(({ code }) => code)).toEqual(refused.map(() => 2));
+    expect(written(places)).toEqual(before);
+    expect(leftOf(places)).toHaveLength(4);
+    expect(m.calls).toEqual([]);
+    expect(m.requests).toEqual([]);
   });
 
   test("not as root, refuses in one line, and removes nothing", async () => {
