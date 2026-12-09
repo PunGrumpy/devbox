@@ -32,13 +32,21 @@ import { Effect, Layer, Option, Schema } from "effect";
 import { freePort } from "../src/machine/proxy.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
+import {
+  check,
+  DEVBOXD,
+  exitUnlessBuilt,
+  HUB_TOKEN,
+  joinCode,
+  loggedInCookie,
+  postJson,
+  ROOT,
+  startWorker,
+} from "./support/local-worker.ts";
 import { textOf } from "./support/run.ts";
 
-const ROOT = path.resolve(import.meta.dir, "../../..");
 const CLI = path.join(ROOT, "packages/cli/src/cli.ts");
-const DEVBOXD = path.join(ROOT, "packages/daemon/dist/devboxd");
 const NO_T3 = "/bin/false";
-const TOKEN = "made-up-hub-token";
 const PORT = await Effect.runPromise(freePort);
 const BASE = `http://127.0.0.1:${PORT}`;
 const PRIVATE_KEY = dashedHubKey();
@@ -183,30 +191,11 @@ const Month = Schema.Struct({
   ),
 });
 
-const check = (ok: boolean, step: string, detail = "") => {
-  if (!ok) {
-    throw new Error(`${step} ${detail}`);
-  }
-
-  console.log(`ok  ${step}`);
-};
-
 const post = async (
   pathname: string,
   body: Readonly<Record<string, string | readonly string[]>>,
   cookie = ""
-) =>
-  await fetch(`${BASE}${pathname}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", cookie },
-    body: JSON.stringify(body),
-  });
-
-const loggedInCookie = async () => {
-  const login = await post("/api/login", { token: TOKEN });
-
-  return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-};
+) => await postJson(BASE, pathname, body, cookie);
 
 const machinesWith = async (cookie: string) =>
   readJson(
@@ -341,7 +330,7 @@ const drive = async () => {
   const anonymous = await fetch(`${BASE}/api/machines`);
   check(anonymous.status === 401, "GET /api/machines needs a login");
 
-  const cookie = await loggedInCookie();
+  const cookie = await loggedInCookie(BASE);
   check(cookie !== "", "POST /api/login sets a cookie");
 
   const enroll = await post("/api/enroll", { name: "edge-7" }, cookie);
@@ -796,14 +785,6 @@ const untilHostOf: (
   return await untilHostOf(cookie, name, rounds - 1);
 };
 
-const enrolled = async (cookie: string, name: string) => {
-  const enroll = await post("/api/enroll", { name }, cookie);
-  check(enroll.status === 201, `the page enrolls ${name}`);
-
-  return readJson(Schema.Struct({ code: Schema.String }), await enroll.text())
-    .code;
-};
-
 const driveDaemon = async (cookie: string, dir: string) => {
   const etc = path.join(dir, "etc");
   const state = path.join(dir, "state");
@@ -816,7 +797,7 @@ const driveDaemon = async (cookie: string, dir: string) => {
   await Effect.runPromise(
     joinHub(
       BASE,
-      await enrolled(cookie, "smoke-daemon"),
+      await joinCode(BASE, cookie, "smoke-daemon"),
       daemonJoinFile(state)
     ).pipe(Effect.provide(Layer.mergeAll(Http.layer, BunServices.layer)))
   );
@@ -860,24 +841,10 @@ const driveDaemon = async (cookie: string, dir: string) => {
   check(!said.includes(token.trim()), "devboxd never says its join token");
 };
 
-if (!existsSync(DEVBOXD)) {
-  console.error("Build devboxd first: bun run build");
-  process.exit(1);
-}
+exitUnlessBuilt();
 
-if (!existsSync(path.join(ROOT, "apps/hub/out/index.html"))) {
-  console.error("Build the page first: bun run build");
-  process.exit(1);
-}
-
-const state = await mkdtemp(path.join(tmpdir(), "devbox-worker-"));
 const home = await mkdtemp(path.join(tmpdir(), "devbox-spoke-"));
 const daemonDir = await mkdtemp(path.join(tmpdir(), "devbox-daemon-"));
-const secrets = path.join(state, "secrets.env");
-
-await writeFile(secrets, `HUB_TOKEN="${TOKEN}"\nHUB_KEY="${PEM}"\n`, {
-  mode: 0o600,
-});
 
 await fakeT3(home);
 
@@ -885,50 +852,14 @@ await pastRuns(home);
 
 await somethingInstalled(home);
 
-const wrangler = Bun.spawn(
-  [
-    process.execPath,
-    "x",
-    "wrangler",
-    "dev",
-    "--ip",
-    "127.0.0.1",
-    "--port",
-    String(PORT),
-    "--persist-to",
-    state,
-    "--env-file",
-    secrets,
-    "--show-interactive-dev-session=false",
-  ],
-  { cwd: ROOT, stdout: "pipe", stderr: "inherit" }
-);
-
-const started = Promise.withResolvers<boolean>();
-let said = "";
-
-void wrangler.stdout
-  .pipeTo(
-    new WritableStream({
-      write: (chunk) => {
-        said += new TextDecoder().decode(chunk);
-
-        if (said.includes("Ready on")) {
-          started.resolve(true);
-        }
-      },
-    })
-  )
-  .finally(() => {
-    started.resolve(false);
-  });
+const worker = await startWorker(PORT, { HUB_TOKEN, HUB_KEY: PEM });
 
 try {
-  check(await started.promise, "wrangler dev starts the Worker");
+  check(worker.ready, "wrangler dev starts the Worker");
   await drive();
-  await driveSpoke(await loggedInCookie(), home);
-  await driveDaemon(await loggedInCookie(), daemonDir);
-  const [stored] = storedHostBytes(state);
+  await driveSpoke(await loggedInCookie(BASE), home);
+  await driveDaemon(await loggedInCookie(BASE), daemonDir);
+  const [stored] = storedHostBytes(worker.state);
   check(
     stored !== undefined && stored.bytes <= MAX_HOST_FRAME_BYTES,
     "the Durable Object keeps edge-7's host, in under 256 KB",
@@ -938,14 +869,12 @@ try {
     `    the Durable Object stores ${stored?.bytes} bytes for edge-7's host, sent as a ${new TextEncoder().encode(HOST_FRAME).length} byte frame`
   );
   check(
-    !said.includes(PEM_BODY),
+    !worker.said().includes(PEM_BODY),
     "wrangler dev never says the hub's private key"
   );
   console.log("smoke passed");
 } finally {
-  wrangler.kill();
-  await wrangler.exited;
-  await rm(state, { recursive: true, force: true });
+  await worker.stop();
   await rm(home, { recursive: true, force: true });
   await rm(daemonDir, { recursive: true, force: true });
 }
