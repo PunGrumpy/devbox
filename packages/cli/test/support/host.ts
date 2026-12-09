@@ -16,7 +16,7 @@ import path from "node:path";
 import { AGENTS } from "@devbox/machine/agent-list.ts";
 import { BOARD_PORT } from "@devbox/machine/board.ts";
 import { isWithin, recordingExit, runtimeDirOf } from "@devbox/machine/host.ts";
-import type { Host, Proc, Ran } from "@devbox/machine/host.ts";
+import type { DiskBytes, Host, Proc, Ran } from "@devbox/machine/host.ts";
 import type {
   Answer,
   Ended,
@@ -72,6 +72,7 @@ export const REX_LOGIN = "https://login.tailscale.com/a/made-up-link";
 type PostReply = string | Answer;
 
 export interface FakeMachine {
+  /** The fake machine's own `/`, which `host.rootDir` names: a test writes `<base>/proc` there. */
   base: string;
   home: string;
   etc: string;
@@ -139,6 +140,10 @@ export interface FakeMachine {
   arch: string;
   rex: FakeRex;
   vitals: Vitals;
+  /** The bytes of each filesystem `statfs` can read, by where it is mounted. */
+  disks: Map<string, DiskBytes>;
+  /** The uid of the process under test, 0 for root. */
+  uid: number;
   /** The directories vitals were asked for. */
   vitalsAsked: string[];
   runs: {
@@ -1464,6 +1469,8 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
       network: { received: 120_000, sent: 8000 },
       bootedAt: "2026-11-28T06:00:00.000Z",
     },
+    disks: new Map(),
+    uid: 1000,
     vitalsAsked: [],
     runs: [],
     stdin: new Map(),
@@ -1526,9 +1533,12 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
 
   const host: Host["Service"] = {
     etc,
+    rootDir: base,
     hostname: "box-1.example.internal",
     user: "agent",
-    uid: 1000,
+    get uid() {
+      return machine.uid;
+    },
     pid: machine.pid,
     get path() {
       return machine.env.PATH ?? "/usr/bin:/bin";
@@ -1626,6 +1636,8 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
 
         return machine.vitals;
       }),
+    diskOf: (mount) =>
+      Effect.sync(() => Option.fromUndefinedOr(machine.disks.get(mount))),
     readLine: Effect.sync(() => {
       machine.calls.push(["<enter>"]);
 

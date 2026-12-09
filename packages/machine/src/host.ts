@@ -47,6 +47,12 @@ export interface RunOptions {
 
 export const TIMED_OUT = 124;
 
+/** A filesystem's size and what is used of it, in bytes. */
+export interface DiskBytes {
+  readonly total: number;
+  readonly used: number;
+}
+
 export interface Proc {
   readonly pid: number;
   readonly argv: readonly string[];
@@ -142,6 +148,11 @@ export class Host extends Context.Service<
     /** This process's id. */
     readonly pid: number;
     readonly etc: string;
+    /**
+     * The directory the machine's own files are under, such as `proc`: `/`, or the fake machine's
+     * directory in a test.
+     */
+    readonly rootDir: string;
     readonly path: string;
     readonly self: readonly string[];
     readonly systemd: boolean;
@@ -185,6 +196,8 @@ export class Host extends Context.Service<
      * this one, and when the machine booted: on Linux from `/proc/stat`, on macOS from `sysctl`.
      */
     readonly vitals: (dir: string) => Effect.Effect<Vitals>;
+    /** The bytes of the filesystem mounted at `mount`, or none where it cannot be read. */
+    readonly diskOf: (mount: string) => Effect.Effect<Option.Option<DiskBytes>>;
     readonly readLine: Effect.Effect<string>;
   }
 >()("devbox/machine/Host") {
@@ -196,6 +209,7 @@ export class Host extends Context.Service<
     uid: process.getuid?.() ?? userInfo().uid,
     pid: process.pid,
     etc: "/etc",
+    rootDir: "/",
     path: process.env.PATH ?? "",
     self: Bun.main.endsWith(".ts")
       ? [process.execPath, Bun.main]
@@ -317,6 +331,19 @@ export class Host extends Context.Service<
         }
       }),
     vitals: vitalsReader(),
+    diskOf: (mount) =>
+      Effect.sync(() => {
+        try {
+          const { blocks, bfree, bsize } = statfsSync(mount);
+
+          return Option.some({
+            total: blocks * bsize,
+            used: (blocks - bfree) * bsize,
+          } satisfies DiskBytes);
+        } catch {
+          return Option.none<DiskBytes>();
+        }
+      }),
     readLine: Effect.suspend(() => {
       const decoder = new TextDecoder();
       let line = "";
