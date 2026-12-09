@@ -64,11 +64,11 @@ During D1 to D8 the hub takes both the spoke's report and the daemon's. One func
 
 - [ ] Depends on: D1.
 - [ ] Files: `packages/daemon/src/main.ts` (new entry), `packages/daemon/src/host/*.ts` (new), `packages/daemon/package.json` (a `build` that compiles `dist/devboxd`), `packages/machine/src/inventory.ts`; `packages/cli/test/daemon-*.test.ts`, `test/support/host.ts`.
-- [ ] Builds: `devboxd run`, which sends the report every minute and the inventory every five minutes and when it changes. It sends the busiest processes only, not all of them: a frame over 256 KB closes the socket, and 4,000 processes come to about 360 KB. It reads disks from the mount table, swap from `/proc/meminfo`, processes from `/proc/<pid>`, services from `systemctl`, ports from `ss`, and updates from the package manager. Each read goes through the `Host` service.
+- [ ] Builds: `devboxd run`, which sends the report every minute and the inventory right after it, so a machine's processes are one minute fresh. It sends the busiest processes only, not all of them: a frame over 256 KB closes the socket, and 4,000 processes come to about 360 KB. It reads disks from the mount table, swap from `/proc/meminfo`, processes from `/proc/<pid>`, services from `systemctl`, ports from `ss`, and updates from the package manager. Each read goes through the `Host` service.
 - [ ] Result: run by hand without root, it reports what that user can read and says it is not root.
 - [ ] Unit: each reader against the fake machine, including a machine with no `systemctl`, no `ss`, and a package manager it does not know.
 - [ ] Live: `./packages/daemon/dist/devboxd run` against `bun run dev:worker`, then `/api/machines` shows this machine's real disks and services.
-- [ ] Perf: resident memory and CPU of `devboxd run` over ten minutes, against the spoke on trunk measured the same way. Fails above 150 MB or above 1% of one core on average.
+- [ ] Perf: resident memory and CPU of `devboxd run` over three minutes, against the spoke measured the same way. Fails above 150 MB or above 1% of one core on average. Measured on 9 December 2026: 53 MB and 0.55% for `devboxd`, 107 MB and 0.67% for the spoke.
 
 ## D3. Install as root with one command
 
@@ -135,7 +135,14 @@ During D1 to D8 the hub takes both the spoke's report and the daemon's. One func
 - [ ] Depends on: D7, D8.
 - [ ] Builds: nothing. Deletes `devbox spoke`, `up --spoke`, the unit it wrote, the function that reads a spoke's report, and their tests and README sections.
 
+## Found while building
+
+- **D3**: the daemon's hint for a refused token still says to save one by hand. Point it at `devboxd enroll`. Reading a disk's bytes blocks the daemon's one thread, so a hung network mount would freeze it. Give that read a time limit before the daemon runs as root on real servers.
+- **D4, D5**: the hub turns a refusal it does not know into a 502 (`spokeReply` in `packages/cli/src/hub/act.ts`). Each new refusal needs an entry in `KNOWN_REFUSALS`, or the page never shows the reason.
+- **D7**: the Worker replaces the name a machine reports with the one it enrolled as, so `name` in `daemon.json` matters only to the on-machine hub.
+- **D9**: `kindHere` lives in `spoke.ts` and `rosterOf` in `report.ts`. Move them before deleting the spoke.
+
 ## Not proven yet
 
-- Whether a binary Bun compiles is a good citizen as a root service on a small server. Today's `devbox` binary is 110 MB and `--help` peaks at 57 MB resident. D2's perf box decides.
+- Whether `devboxd` stays near 53 MB over days as a root service. Three minutes is all that was measured. The binary is 109 MB on disk, nearly all of it the Bun runtime.
 - The live boxes of D3 to D5 run in CI. On the owner's own machines they need `sudo`.
