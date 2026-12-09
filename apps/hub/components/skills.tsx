@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 
+import { PANEL } from "@/components/frame";
 import { SkillSearch } from "@/components/skill-search";
 import { monogramOf } from "@/lib/marks";
 import { covers, sameRef, skillGroups, skillOf } from "@/lib/skills";
@@ -62,21 +63,21 @@ const Toggle = ({ covered, on, onToggle, refOf, repo }: ToggleProps) => {
   return (
     <button
       aria-pressed={pressed}
-      className="press edge hover:text-ink aria-pressed:text-ink text-soft text-nav inline-flex h-7 cursor-pointer items-center gap-2 rounded-full pr-2.5 pl-3 whitespace-nowrap [--fill:var(--surface)] disabled:cursor-default aria-pressed:[--edge-bottom:var(--accent)] aria-pressed:[--edge-top:var(--accent)] aria-pressed:[--fill:var(--hover)]"
+      className="press border-rule-half text-nav text-soft hover:bg-wash hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink inline-flex h-6.5 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border pr-2.5 pl-2 disabled:cursor-default aria-pressed:border-transparent"
       disabled={covered}
       onClick={onToggle}
       type="button"
     >
-      <span>
+      <span
+        aria-hidden="true"
+        className={`size-1.5 shrink-0 rounded-full transition-[background-color,scale] duration-(--speed-press) ease-(--ease-out) motion-reduce:transition-none ${pressed ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
+      />
+      <span className="truncate">
         {skill ?? "Every skill"}
         <span className="sr-only">
           {skill === null ? ` in ${repo}` : ` from ${repo}`}
         </span>
       </span>
-      <span
-        aria-hidden="true"
-        className={`size-[7px] rounded-full transition-[background-color,scale] duration-(--speed-press) ease-(--ease-out) motion-reduce:transition-none ${pressed ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
-      />
     </button>
   );
 };
@@ -90,17 +91,28 @@ interface RepoRowProps {
 const RepoRow = ({ group, on, onToggle }: RepoRowProps) => {
   const whole = group.refs.find((ref) => skillOf(ref) === null);
   const wholeOn = whole !== undefined && on.some((ref) => sameRef(ref, whole));
+  const single = group.refs.filter((ref) => skillOf(ref) !== null);
+  const chosen = single.filter((ref) => covers(on, ref)).length;
 
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <span className="flex min-w-0 items-center gap-2">
+    <li className="grid grid-cols-1 gap-x-4 gap-y-2 px-3.5 py-2.5 @xl:grid-cols-[15rem_minmax(0,1fr)]">
+      <span className="text-nav flex h-6.5 min-w-0 items-center gap-2">
         <OwnerPicture
           lit={group.refs.some((ref) => covers(on, ref))}
           owner={group.owner}
         />
-        <span className="text-nav text-ink truncate">{group.repo}</span>
+        <span className="text-ink truncate">
+          <span className="text-soft">{`${group.owner}/`}</span>
+          {group.repo.slice(group.owner.length + 1)}
+        </span>
+        {single.length > 1 ? (
+          <span className="text-muted ml-auto pl-2 text-xs whitespace-nowrap tabular-nums">
+            {chosen} of {single.length}
+            <span className="sr-only"> skills chosen</span>
+          </span>
+        ) : null}
       </span>
-      <span className="flex flex-wrap gap-1.5">
+      <span className="flex min-w-0 flex-wrap gap-1.5">
         {group.refs.map((ref) => (
           <Toggle
             covered={wholeOn && skillOf(ref) !== null}
@@ -128,42 +140,44 @@ interface SkillsProps {
 }
 
 /**
- * The Skills section of Setup and of Add a machine: a field that finds skills, then one row per
- * repo, from the refs the form started with, the refs the fleet reports and the refs found in the
- * field. A found ref keeps its row while it is unticked, until the page reloads. Each row has the
- * owner's GitHub picture, in colour only while one of the repo's skills is ticked, and a toggle per
- * ref.
+ * The Skills section of Setup and of Add a machine: one panel with a field that finds skills, then
+ * a row per repo, from the refs the form started with, the refs the fleet reports and the refs
+ * found in the field. A found ref keeps its row while it is unticked, until the page reloads. Each
+ * row has the owner's GitHub picture, in colour only while one of the repo's skills is ticked, how
+ * many of the repo's skills are ticked when it has several, and a toggle per ref.
  */
 export const Skills = ({ fleet, on, onToggle, started }: SkillsProps) => {
   const [found, setFound] = useState<readonly SkillRef[]>([]);
   const groups = skillGroups(started, fleet, [...found, ...on]);
 
   return (
-    <fieldset className="flex flex-col gap-3">
+    <fieldset className="@container">
       <legend className="text-nav text-soft mb-2">Skills</legend>
-      <SkillSearch
-        on={on}
-        onAdd={(ref) => {
-          setFound((was) => [...was, ref]);
-          onToggle(ref);
-        }}
-      />
-      {groups.length === 0 ? (
-        <p className="text-nav text-soft max-w-(--measure)">
-          No machine has chosen a skill yet. Find one above.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {groups.map((group) => (
-            <RepoRow
-              group={group}
-              key={group.repo}
-              on={on}
-              onToggle={onToggle}
-            />
-          ))}
-        </ul>
-      )}
+      <div className={`${PANEL} divide-rule-half divide-y`}>
+        <SkillSearch
+          on={on}
+          onAdd={(ref) => {
+            setFound((was) => [...was, ref]);
+            onToggle(ref);
+          }}
+        />
+        {groups.length === 0 ? (
+          <p className="text-nav text-soft px-3.5 py-3">
+            No machine has chosen a skill yet. Find one above.
+          </p>
+        ) : (
+          <ul className="divide-rule-half divide-y">
+            {groups.map((group) => (
+              <RepoRow
+                group={group}
+                key={group.repo}
+                on={on}
+                onToggle={onToggle}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
     </fieldset>
   );
 };

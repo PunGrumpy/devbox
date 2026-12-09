@@ -330,6 +330,18 @@ describe("the field that finds skills", () => {
     expect(field().value).toBe("");
     expect(document.activeElement).toBe(field());
     expect(toggles()).toEqual(["turborepo from vercel/turborepo:true"]);
+  });
+
+  test("stops saying what was added once the field is typed in again", async () => {
+    answers.set("turbo", Promise.resolve(answered({ skills: FOUND.turbo })));
+    await show();
+
+    await type("turbo");
+    await pause();
+    await pick("turborepo");
+    await type("t");
+
+    expect(said()).toBe("");
     expect(submitted).toBe(0);
   });
 

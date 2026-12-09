@@ -354,6 +354,18 @@ const SAYS_NO_SKILLS = machine({ chosen: { ...HAS, skills: null } });
 
 const skillsOf = (html: string) => html.slice(html.indexOf(">Skills<"));
 
+const textOf = (html: string) =>
+  html
+    .split(/[<>]/u)
+    .filter((_, i) => i % 2 === 0)
+    .join("");
+
+const rowsOf = (html: string) =>
+  skillsOf(html)
+    .split("<li")
+    .slice(1)
+    .map((row) => textOf(`<li${row}`));
+
 const toggleOf = (html: string, name: string) =>
   new RegExp(
     `<button aria-pressed="(?:true|false)"[^>]*>(?:(?!</button>)[^])*>${name}<(?:(?!</button>)[^])*</button>`,
@@ -377,18 +389,22 @@ describe("the skills in the Setup section", () => {
     const skills = skillsOf(html);
 
     expect(html.indexOf(">Tools<")).toBeLessThan(html.indexOf(">Skills<"));
-    expect(skills.indexOf(">vercel/turborepo<")).toBeLessThan(
-      skills.indexOf(">acme/skills<")
-    );
-    expect(skills.match(/>vercel\/turborepo</gu)).toHaveLength(1);
+    const rows = rowsOf(html);
+
+    expect(
+      rows.findIndex((row) => row.startsWith("vercel/turborepo"))
+    ).toBeLessThan(rows.findIndex((row) => row.startsWith("acme/skills")));
+    expect(
+      rows.filter((row) => row.startsWith("vercel/turborepo"))
+    ).toHaveLength(1);
     expect(skills).toContain('src="https://github.com/vercel.png?size=40"');
     expect(skills).toContain('referrerPolicy="no-referrer"');
     expect(skills).toContain('alt=""');
     expect(toggleOf(html, "turborepo")).toContain('aria-pressed="true"');
     expect(toggleOf(html, "grill-me")).toContain('aria-pressed="false"');
     expect(skills.match(/>Every skill</gu)).toHaveLength(2);
-    expect(skills.indexOf(">Every skill<")).toBeLessThan(
-      skills.indexOf(">turborepo<")
+    expect(skills.indexOf(toggleOf(html, "Every skill"))).toBeLessThan(
+      skills.indexOf(toggleOf(html, "turborepo"))
     );
   });
 
@@ -401,6 +417,27 @@ describe("the skills in the Setup section", () => {
     expect(toggleOf(html, "grill-me")).toContain('aria-pressed="true"');
     expect(toggleOf(html, "grill-me")).toContain('disabled=""');
     expect(toggleOf(html, "Every skill")).not.toContain('disabled=""');
+  });
+
+  test("says how many skills are chosen, and how many of a repo's when it has several", () => {
+    const html = render(
+      machine({
+        chosen: {
+          ...HAS,
+          skills: refsOf([
+            "acme/skills@grill-me",
+            "vercel/turborepo@turborepo",
+          ]),
+        },
+      }),
+      [refOf("acme/skills@write-tests")]
+    );
+
+    const words = textOf(`<legend${skillsOf(html)}`);
+
+    expect(words).toContain("2 chosen");
+    expect(words).toContain("1 of 2 skills chosen");
+    expect(words.match(/ of \d+ skills chosen/gu)).toHaveLength(1);
   });
 
   test("with no skill anywhere, says so", () => {
@@ -579,12 +616,6 @@ describe("the Setup section after Apply, as a devbox up runs it", () => {
     expect(html).not.toContain("could not set itself up");
   });
 });
-
-const textOf = (html: string) =>
-  html
-    .split(/[<>]/u)
-    .filter((_, i) => i % 2 === 0)
-    .join("");
 
 const LACKS_CHOSEN: Chosen = {
   ...HAS,
