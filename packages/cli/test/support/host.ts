@@ -142,6 +142,8 @@ export interface FakeMachine {
   vitals: Vitals;
   /** The bytes of each filesystem `statfs` can read, by where it is mounted. */
   disks: Map<string, DiskBytes>;
+  /** The mounts whose `statfs` never returns, as a network share that hangs. */
+  hungDisks: Set<string>;
   /** The uid of the process under test, 0 for root. */
   uid: number;
   /** The directories vitals were asked for. */
@@ -1470,6 +1472,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
       bootedAt: "2026-11-28T06:00:00.000Z",
     },
     disks: new Map(),
+    hungDisks: new Set(),
     uid: 1000,
     vitalsAsked: [],
     runs: [],
@@ -1637,7 +1640,9 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
         return machine.vitals;
       }),
     diskOf: (mount) =>
-      Effect.sync(() => Option.fromUndefinedOr(machine.disks.get(mount))),
+      machine.hungDisks.has(mount)
+        ? Effect.never
+        : Effect.sync(() => Option.fromUndefinedOr(machine.disks.get(mount))),
     readLine: Effect.sync(() => {
       machine.calls.push(["<enter>"]);
 

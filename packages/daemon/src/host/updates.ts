@@ -11,9 +11,11 @@ const ASK_MS = 60_000;
 
 const APT = ["apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade"];
 
-const DNF_PENDING = ["dnf", "-q", "check-update"];
+const DNF_PENDING = ["dnf", "-q", "-C", "check-update"];
 
-const DNF_SECURITY = ["dnf", "-q", "updateinfo", "list", "--security"];
+const DNF_SECURITY = ["dnf", "-q", "-C", "updateinfo", "list", "--security"];
+
+const DNF_RESTARTING = ["needs-restarting", "-C", "-r"];
 
 const DNF_HAS_UPDATES = 100;
 
@@ -84,22 +86,19 @@ const apt = Effect.gen(function* () {
 
 const dnf = Effect.gen(function* () {
   const host = yield* Host;
+  const pending = yield* host.run(DNF_PENDING, { timeoutMs: ASK_MS });
 
-  const [pending, security, restarting] = yield* Effect.all(
-    [
-      host.run(DNF_PENDING, { timeoutMs: ASK_MS }),
-      host.run(DNF_SECURITY, { timeoutMs: ASK_MS }),
-      host.run(["needs-restarting", "-r"], { timeoutMs: ASK_MS }),
-    ],
-    { concurrency: 3 }
-  );
-
-  if (
-    (pending.code !== 0 && pending.code !== DNF_HAS_UPDATES) ||
-    security.code !== 0
-  ) {
+  if (pending.code !== 0 && pending.code !== DNF_HAS_UPDATES) {
     return null;
   }
+
+  const security = yield* host.run(DNF_SECURITY, { timeoutMs: ASK_MS });
+
+  if (security.code !== 0) {
+    return null;
+  }
+
+  const restarting = yield* host.run(DNF_RESTARTING, { timeoutMs: ASK_MS });
 
   return {
     pending: dnfPendingOf(pending.stdout),
@@ -126,6 +125,11 @@ const askHere = Effect.gen(function* () {
  * A reader of what this machine's package manager, apt or dnf, has to install, which asks it at
  * most once in `UPDATES_EVERY_MS` and gives its last answer in between, with when it asked. A
  * machine with another package manager, or one that does not answer, gives null.
+ *
+ * dnf is asked from its cache alone (`-C`), one command after another, so the hourly look never
+ * reaches the network and never holds dnf's lock while it refreshes metadata, which a person's own
+ * `dnf` would wait on. Its counts are as fresh as the machine's own last metadata refresh, such as
+ * the one `dnf-makecache.timer` makes.
  */
 export const updatesReader = () => {
   let last: { readonly at: number; readonly updates: Updates | null } | null =

@@ -724,6 +724,32 @@ Update and Pair go over the machine's socket, with the same steps and checks as 
 
 **Publish** and **Unpublish** work on the Worker as on a hub machine, with two differences. The Worker takes an API token only: paste one under **Settings**, **Cloudflare** on its page. "Login with Cloudflare" waits for Cloudflare on the hub machine's loopback, so it works with `devbox hub` alone. And the tunnel sends `t3-<name>.<your domain>` to the T3 Code address the machine's spoke reports, since cloudflared runs on the machine and reaches T3 Code from there. On a tailnet that address is the machine's MagicDNS name, so the machine needs MagicDNS on. The Worker hands the tunnel to the spoke over its socket, signed like Update and Pair, and runs one publish or unpublish at a time.
 
+### Install the daemon as root
+
+`devboxd` is the agent that will take over from the spoke: one compiled binary that systemd runs as root, so it can report every disk, process, system service, listening port and pending update on its machine. For now it reports to a hub on Cloudflare only, and it takes no actions from a hub, which it answers with 501. A machine keeps its spoke, and Update, Pair and Setup still go through the spoke. So make the code for a name the spoke does not use, such as `edge-7-root`, since a new code for a name stops the token that name held before.
+
+On a Linux machine with systemd, on x86_64 or aarch64, make a code under **Settings**, **Add a machine** on the Worker's page, and run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com
+```
+
+`daemon.sh` stops with one line unless it runs as root on Linux with systemd. It downloads the build for this machine and `SHA256SUMS` from this repo's latest release, or `DEVBOX_REPO`'s, over https alone, redirects included, checks the sum, and installs the binary to `/usr/local/bin/devboxd`. A running devboxd is restarted onto a new build. It then runs `devboxd enroll` with the rest of its arguments, such as `--trust=<hub key>` and `--name`. The code goes in `DEVBOX_JOIN`, never on a command line: `sudo --preserve-env` passes it to `daemon.sh`, and `daemon.sh` to `enroll`, so it is in no process's arguments and not in the command sudo logs. Neither takes `--join`, and each refuses it. The code is in your shell's history, as anything you type is, but it is spent once `enroll` trades it. `enroll` trades the code for a join token and installs `devboxd.service`, which names no `User=`, so systemd runs it as root. `--binary <path>` installs a build you made with `bun run build` instead of downloading one.
+
+It touches these paths and no others:
+
+| Path | What it holds |
+| --- | --- |
+| `/usr/local/bin/devboxd` | The binary, `root:root 0755` |
+| `/etc/devbox/daemon.json` | The hub and the keys devboxd trusts, `0600` |
+| `/var/lib/devbox/hub-join` | The join token, `0600`. A directory `enroll` makes, only root can open, and one already there keeps its mode |
+| `/var/log/devbox` | A record of every root action, once devboxd takes any |
+| `/etc/systemd/system/devboxd.service` | The unit |
+
+Neither the code nor the token reaches the unit, the settings, the output or the journal. Run it again to update: with the same flags it changes no setting, and without `DEVBOX_JOIN` it keeps the token it has. To join again with a new code once devboxd is installed, run `DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN devboxd enroll --hub https://hub.example.com` with the other flags you gave. `journalctl -u devboxd` shows what devboxd says.
+
+`sudo devboxd disconnect` stops and disables the service and keeps every file, and `sudo devboxd enroll --hub <the same hub>` starts it again. `sudo devboxd uninstall` removes the binary, the unit, `/var/log/devbox`, and the files devboxd wrote in `/etc/devbox` and `/var/lib/devbox`, each by name. It removes those two directories only once they are empty, so a directory that holds anything else stays, with that file in it. It finishes after an install that stopped half way. `--etc` and `--state` take only a full path with no `.` or `..` part. `disconnect` is safe to run twice. A tag named `devboxd-v*` builds both binaries and `SHA256SUMS` and publishes them as the latest release.
+
 ## Back up agent memory
 
 Agents keep their memory and threads in files under `~`. `devbox backup` copies them every night to an encrypted [restic](https://restic.net) repository. The repository can be a Cloudflare R2 bucket.

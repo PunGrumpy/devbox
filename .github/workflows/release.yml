@@ -1,0 +1,38 @@
+name: Release devboxd
+
+on:
+  push:
+    tags: ["devboxd-v*"]
+
+permissions: {}
+
+jobs:
+  release:
+    name: Release / devboxd
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # daemon.sh downloads these names from the latest release, so renaming one breaks every install.
+      - name: Build devboxd for Linux on x64 and arm64
+        working-directory: packages/daemon
+        run: |
+          for arch in x64 arm64; do
+            bun build src/main.ts --compile --minify --target="bun-linux-$arch" --outfile "../../release/devboxd-linux-$arch"
+          done
+      - name: Write SHA256SUMS
+        working-directory: release
+        run: sha256sum devboxd-linux-x64 devboxd-linux-arm64 > SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: >
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "$TAG" --notes "devboxd $TAG" release/devboxd-linux-x64 release/devboxd-linux-arm64 release/SHA256SUMS

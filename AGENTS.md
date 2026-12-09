@@ -29,6 +29,7 @@ apps/hub/                The hub page, a Next.js app that exports static files
   test/                  bun:test for lib/
 scripts/                 Start scripts for hosted boxes (Upstash Box, instabox)
 install.sh               What a machine runs to install or update devbox
+daemon.sh                What a machine runs, as root, to install devboxd as a system service
 wrangler.jsonc           The Worker that Workers Builds deploys from this repo
 ```
 
@@ -44,6 +45,7 @@ bun run test
 bun run build        # packages/cli/dist/devbox, packages/daemon/dist/devboxd and apps/hub/out
 bun run dev:worker   # the hub as a Worker, in local workerd on port 8787
 bun run smoke:worker # drives that Worker end to end, after bun run build
+bun run smoke:daemon # installs devboxd as root against that Worker; skips without passwordless sudo
 ```
 
 `typecheck`, `test` and `build` run through `turbo`. Add `-- --filter devbox` or `-- --filter hub` for one package. `check` and `fix` run Ultracite once for the repo. All four of `check`, `typecheck`, `test` and `build` must pass before a change is done.
@@ -53,6 +55,7 @@ bun run smoke:worker # drives that Worker end to end, after bun run build
 - **The repo is public.** No real hostname, tailnet name, IP address, environment id, URL or token goes into any file. Write `edge-7`, `tail1234.ts.net`, `example.com`. The page's lint forbids IP literals, so write `tailscale-ip-21` there.
 - **Never print or log a secret.** Tokens, keys and pairing links stay out of logs, snapshots, error messages and tests. Tests use made-up values.
 - **Do not run `devbox up` to try a change.** It installs software and writes systemd units on the machine it runs on. Tests drive it against the fake machine in `packages/cli/test/support`.
+- **Do not run `daemon.sh` or `devboxd enroll` on your own machine to try a change.** They install a service that runs as root. Tests drive `enroll` against the fake machine, and CI's `Daemon / ubuntu-latest` job runs `bun run smoke:daemon --require`, which installs it with real `sudo` and systemd on a throwaway runner and uninstalls it.
 - **No machine loses T3 Code by accident.** A machine that had T3 Code before it was one of the apps keeps it: `chosenApps` in `packages/machine/src/apps.ts` holds that rule, and both `up` and the spoke's `chosen` use it. Only a `devbox up` whose `--apps` leaves out `t3` removes T3 Code, and that ends every agent session on the machine.
 - **Leave T3's files to T3.** On a systemd user box without `--public-url`, T3 runs as its own `t3code.service`. T3 rewrites that unit on update and owns `<base dir>/service.env`, so devbox changes only its drop-in, `t3code.service.d/devbox.conf`. The fake `t3 service install` in `test/support/host.ts` models what the real one does; keep it in step.
 - **Do not deploy the Worker by hand.** Workers Builds deploys it from GitHub. Run `npx wrangler deploy --dry-run` to check a bundle.
@@ -77,5 +80,7 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | `wrangler.jsonc` | Workers Builds, which reads it from the repo root and deploys the Worker named in it |
 | `scripts/upstash-start.sh` | The Init Command pasted into the Upstash Console |
 | `scripts/instabox-setup.sh` | The setup command in the README |
+| `daemon.sh` | The daemon's install command in the README |
+| `devboxd-linux-x64`, `devboxd-linux-arm64`, `SHA256SUMS` in the latest release | `daemon.sh`, which downloads them by these names. `.github/workflows/release.yml` makes them from a `devboxd-v*` tag |
 
 `devbox up` replaces a link whose target is gone, so a moved file under `shell/` or `instructions/` heals on the next `up`. Nothing heals the other rows.

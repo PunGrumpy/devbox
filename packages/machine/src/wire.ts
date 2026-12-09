@@ -55,7 +55,10 @@ export const HostFrame = Schema.fromJsonString(
 
 export type HostFrame = typeof HostFrame.Type;
 
-/** The most of a `HostFrame` the hub reads. One that is longer is refused whole. */
+/**
+ * The most of a `HostFrame` the hub reads. One that is longer is passed over whole, and the socket
+ * it came on stays open.
+ */
 export const MAX_HOST_FRAME_BYTES = 256 * 1024;
 
 /** The most a socket's attachment holds in the Worker, counted as V8 serializes it. */

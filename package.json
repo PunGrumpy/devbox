@@ -11,6 +11,7 @@
     "dev": "turbo run dev",
     "dev:worker": "turbo run build --filter hub && wrangler dev",
     "smoke:worker": "bun packages/cli/test/worker-smoke.ts",
+    "smoke:daemon": "bun packages/cli/test/daemon-smoke.ts",
     "typecheck": "turbo run typecheck",
     "check": "ultracite check",
     "fix": "ultracite fix",
