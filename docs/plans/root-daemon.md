@@ -53,9 +53,9 @@ During D1 to D8 the hub takes both the spoke's report and the daemon's. One func
 ## D1. A report that carries a host
 
 - [ ] Depends on: trunk.
-- [ ] Files: `packages/machine/src/host.ts` (new), `wire.ts`, `fleet.ts`, `snapshot.ts`; `packages/cli/src/hub/worker.ts`, `sample.ts`, `api.ts`, `hub.ts`; `apps/hub/lib/machines.ts`, `apps/hub/dev/fake-hub.ts`; tests beside each.
-- [ ] Builds: the shape of a host (`Host`: every disk, swap, processes, system units, listening ports, updates, and whether the daemon is root), a second frame from machine to hub that carries it, and a place in the Durable Object and in the on-machine hub's saved state that keeps the latest one for each machine. `/api/machines` serves it as `host` on a machine, with the time it was read.
-- [ ] Result: nothing on the page changes. A machine whose agent sent no inventory has no `host`.
+- [ ] Files: `packages/machine/src/host.ts` (new), `wire.ts`, `snapshot.ts`; `packages/cli/src/hub/worker.ts`, `sample.ts`, `api.ts`; `apps/hub/lib/machines.ts`, `apps/hub/dev/fake-hub.ts`; tests beside each.
+- [ ] Builds: the shape of a host (`Host`: every disk, swap, processes, system services, listening ports, updates, and whether the daemon is root), a second frame from machine to hub that carries it, and a place in the Durable Object that keeps the latest one for each machine. `/api/machines` serves it as `host` on a machine, with the time the hub received it.
+- [ ] Result: nothing on the page changes. A machine whose agent sent no inventory has no `host`. The on-machine hub serves none until D7, since it has no socket to receive one on.
 - [ ] Unit: a host larger than 16 KB is kept and served whole; one over the cap is refused, not truncated into nonsense; a machine that is forgotten loses its host; an offline machine keeps its last one with its time.
 - [ ] Live: `bun run smoke:worker` sends an inventory over the socket from a real process and reads it back from `/api/machines`, then closes the socket and reads it again.
 - [ ] Perf: the Durable Object's saved bytes per machine, measured on trunk first. Fails above 256 KB for a machine.
