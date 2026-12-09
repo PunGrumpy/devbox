@@ -56,8 +56,8 @@ if [ -z "$binary" ]; then
   asset=devboxd-linux-$arch
   url=$repo/releases/latest/download
   echo "devboxd: downloading $asset from $url" >&2
-  curl -fsSL -o "$tmp/$asset" "$url/$asset" || fail "cannot download $url/$asset"
-  curl -fsSL -o "$tmp/SHA256SUMS" "$url/SHA256SUMS" || fail "cannot download $url/SHA256SUMS"
+  curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp/$asset" "$url/$asset" || fail "cannot download $url/$asset"
+  curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp/SHA256SUMS" "$url/SHA256SUMS" || fail "cannot download $url/SHA256SUMS"
   (cd "$tmp" && grep "  $asset\$" SHA256SUMS | sha256sum -c --status) ||
     fail "$asset does not match its sum in SHA256SUMS, so it was not installed"
   binary=$tmp/$asset
