@@ -244,6 +244,34 @@ describe("devboxd run", () => {
   });
 });
 
+describe("devboxd run whose token the hub refuses", () => {
+  test("says to enroll again with a new code, and never says the token", async () => {
+    const m = dialedMachine();
+    m.onDial = (socket) => {
+      socket.end({ kind: "refused", status: 401 });
+    };
+
+    const dirs = settle(m, JSON.stringify(SETTINGS));
+    const daemon = startDevboxd(m, argsOf(dirs));
+
+    try {
+      const said = await poll(
+        () => (daemon.err().includes("refused") ? daemon.err() : undefined),
+        100,
+        20
+      );
+
+      expect(said).toContain(
+        `devboxd: the hub at ${HUB} refused this machine's join token. To join again, make a new code on the hub's page and run \`sudo devboxd enroll\` again, with the code as --join and this machine's other flags`
+      );
+    } finally {
+      await daemon.stop();
+    }
+
+    expect(`${daemon.out()}${daemon.err()}`).not.toContain(JOIN_TOKEN);
+  });
+});
+
 describe("devboxd run without its settings", () => {
   const cases = [
     {

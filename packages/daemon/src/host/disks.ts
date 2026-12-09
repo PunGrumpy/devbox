@@ -82,9 +82,12 @@ export const mountsOf = (table: string) => {
   return [...byDevice.values()];
 };
 
+const DISK_READ = "3 seconds";
+
 /**
- * Every disk mounted here, with its size and what is used of it. A mount whose size cannot be read,
- * or is 0, is left out, and a machine with no mount table has none.
+ * Every disk mounted here, with its size and what is used of it. A mount whose size cannot be read
+ * within a few seconds, such as a network share that hangs, or is 0, is left out, and a machine with
+ * no mount table has none.
  */
 export const disksHere = Effect.gen(function* () {
   const host = yield* Host;
@@ -96,10 +99,19 @@ export const disksHere = Effect.gen(function* () {
 
   const mounted = Option.match(table, { onNone: () => [], onSome: mountsOf });
 
-  const sized = yield* Effect.forEach(mounted, (m) =>
-    Effect.map(host.diskOf(m.mount), (bytes) =>
-      Option.map(bytes, (b) => ({ ...m, ...b }) satisfies Disk)
-    )
+  const sized = yield* Effect.forEach(
+    mounted,
+    (m) =>
+      host.diskOf(m.mount).pipe(
+        Effect.timeoutOption(DISK_READ),
+        Effect.map((bytes) =>
+          Option.map(
+            Option.flatten(bytes),
+            (b) => ({ ...m, ...b }) satisfies Disk
+          )
+        )
+      ),
+    { concurrency: "unbounded" }
   );
 
   return sized.flatMap(Option.toArray).filter(({ total }) => total > 0);

@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { disksHere } from "@devbox/daemon/host/disks.ts";
 import { swapHere } from "@devbox/daemon/host/swap.ts";
+import { Effect, Fiber } from "effect";
+import { TestClock } from "effect/testing";
 
 import { makeMachine } from "./support/host.ts";
 import { writeRoot } from "./support/proc.ts";
@@ -46,6 +48,29 @@ describe("devboxd's disks", () => {
       { mount: "/", device: "/dev/vda1", fs: "ext4", ...ROOT },
       { mount: "/boot/efi", device: "/dev/vda15", fs: "vfat", ...EFI },
       { mount: "/srv/backup disk", device: "/dev/vdb", fs: "xfs", ...BACKUP },
+    ]);
+  });
+
+  test("leave out a mount that hangs, after a few seconds, and keep the others", async () => {
+    const m = makeMachine();
+    writeRoot(m, "proc/mounts", MOUNTS);
+    m.disks.set("/", ROOT);
+    m.disks.set("/boot/efi", EFI);
+    m.hungDisks.add("/srv/backup disk");
+
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        const reading = yield* Effect.forkChild(disksHere);
+        yield* TestClock.adjust("10 seconds");
+
+        return yield* Fiber.join(reading);
+      }).pipe(Effect.provide(TestClock.layer()))
+    );
+
+    expect(value).toEqual([
+      { mount: "/", device: "/dev/vda1", fs: "ext4", ...ROOT },
+      { mount: "/boot/efi", device: "/dev/vda15", fs: "vfat", ...EFI },
     ]);
   });
 

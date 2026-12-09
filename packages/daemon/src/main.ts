@@ -187,7 +187,8 @@ const run = Command.make(
         joinFile,
         hub: settings.hubUrl,
         who: "devboxd",
-        rejoin: `make a new code on the hub's page and save the join token it trades for in ${joinFile}`,
+        rejoin:
+          "make a new code on the hub's page and run `sudo devboxd enroll` again, with the code as --join and this machine's other flags",
         report: (hubMs) => daemonReport(reporting, hubMs),
         afterReport: Effect.map(inventory, (inv) =>
           Schema.encodeSync(HostFrame)({ kind: "host", host: inv })

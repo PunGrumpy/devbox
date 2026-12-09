@@ -9,6 +9,8 @@ import {
   realpathSync,
   statfsSync,
 } from "node:fs";
+import type { StatsFs } from "node:fs";
+import { statfs } from "node:fs/promises";
 import {
   availableParallelism,
   cpus,
@@ -196,7 +198,11 @@ export class Host extends Context.Service<
      * this one, and when the machine booted: on Linux from `/proc/stat`, on macOS from `sysctl`.
      */
     readonly vitals: (dir: string) => Effect.Effect<Vitals>;
-    /** The bytes of the filesystem mounted at `mount`, or none where it cannot be read. */
+    /**
+     * The bytes of the filesystem mounted at `mount`, or none where it cannot be read. The read
+     * does not hold this process's thread, and an ask while one for the same mount is still out
+     * joins it, so a hung network mount holds one of the runtime's threads at most.
+     */
     readonly diskOf: (mount: string) => Effect.Effect<Option.Option<DiskBytes>>;
     readonly readLine: Effect.Effect<string>;
   }
@@ -331,19 +337,7 @@ export class Host extends Context.Service<
         }
       }),
     vitals: vitalsReader(),
-    diskOf: (mount) =>
-      Effect.sync(() => {
-        try {
-          const { blocks, bfree, bsize } = statfsSync(mount);
-
-          return Option.some({
-            total: blocks * bsize,
-            used: (blocks - bfree) * bsize,
-          } satisfies DiskBytes);
-        } catch {
-          return Option.none<DiskBytes>();
-        }
-      }),
+    diskOf: diskReader(),
     readLine: Effect.suspend(() => {
       const decoder = new TextDecoder();
       let line = "";
@@ -478,6 +472,37 @@ const vitalsReader = () => {
 
       return { ...measured.vitals, bootedAt } satisfies Vitals;
     });
+};
+
+const bytesOfStatfs = ({ blocks, bfree, bsize }: StatsFs) =>
+  Option.some({
+    total: blocks * bsize,
+    used: (blocks - bfree) * bsize,
+  } satisfies DiskBytes);
+
+const diskReader = () => {
+  const asking = new Map<string, Promise<Option.Option<DiskBytes>>>();
+
+  const ask = async (mount: string) => {
+    const out = asking.get(mount);
+
+    if (out !== undefined) {
+      return await out;
+    }
+
+    const asked = statfs(mount)
+      .then(bytesOfStatfs)
+      .catch(() => Option.none<DiskBytes>())
+      .finally(() => {
+        asking.delete(mount);
+      });
+
+    asking.set(mount, asked);
+
+    return await asked;
+  };
+
+  return (mount: string) => Effect.promise(async () => await ask(mount));
 };
 
 const fromProc = () =>
