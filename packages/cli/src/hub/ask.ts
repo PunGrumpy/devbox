@@ -13,6 +13,8 @@ import { answerCloudflare } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import type { Reply } from "./login.ts";
 import type { HubSecrets } from "./secrets.ts";
+import { searchSkills } from "./skills.ts";
+import type { SkillsAsk } from "./skills.ts";
 import type { HubStore } from "./store.ts";
 import { publish, TUNNEL_MS, unpublish } from "./tunnel.ts";
 import type { TunnelJob } from "./tunnel.ts";
@@ -85,8 +87,8 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
 };
 
 /**
- * A request the hub has admitted: one that only a machine's spoke can answer, or one that saves
- * or forgets the hub's Cloudflare login.
+ * A request the hub has admitted: one that only a machine's spoke can answer, one that saves or
+ * forgets the hub's Cloudflare login, or a search of skills.sh.
  */
 export type Ask =
   | {
@@ -94,13 +96,19 @@ export type Ask =
       readonly machine: Machine;
       readonly fields: Fields;
     }
-  | CloudflareAsk;
+  | CloudflareAsk
+  | SkillsAsk;
 
 /** Runs what an admitted request asks for. */
-export const answer = (asked: Ask, context: AskContext) =>
-  "machine" in asked
-    ? ACTIONS[asked.ask](asked.machine, context, asked.fields)
+export const answer = (asked: Ask, context: AskContext) => {
+  if ("machine" in asked) {
+    return ACTIONS[asked.ask](asked.machine, context, asked.fields);
+  }
+
+  return asked.ask === "skills"
+    ? searchSkills(asked.q)
     : answerCloudflare(asked);
+};
 
 const Challenge = Schema.fromJsonString(Schema.Struct({ nonce: Nonce }));
 

@@ -34,6 +34,7 @@ import { forget, served, servedMonth } from "./sample.ts";
 import type { Attachment, Saved } from "./sample.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
+import { searchSkills, SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, publish, TUNNEL_MS, unpublish } from "./tunnel.ts";
 import type { TunnelJob } from "./tunnel.ts";
@@ -64,8 +65,8 @@ export interface Tunneling {
 }
 
 /**
- * The reply, the machine whose socket to accept, what to ask a machine over its socket, or a
- * change to the Cloudflare login or to what the hub publishes.
+ * The reply, the machine whose socket to accept, what to ask a machine over its socket, a change
+ * to the Cloudflare login or to what the hub publishes, or what to search skills.sh for.
  */
 export type Routed =
   | Reply
@@ -73,7 +74,8 @@ export type Routed =
   | { readonly relay: Relayed }
   | { readonly cloudflare: CloudflareAsk }
   | { readonly tunnel: Tunneling }
-  | { readonly forget: string };
+  | { readonly forget: string }
+  | { readonly skills: string };
 
 /** The most of a request body the hub on Cloudflare reads: as much as its longest, an install. */
 export { MAX_APPLY_BYTES as MAX_BODY_BYTES } from "./act.ts";
@@ -305,6 +307,12 @@ const loggedInRoute = (
     return cloudflareRoute(request, hub);
   }
 
+  if (pathname === SKILLS_PATH) {
+    const asked = skillsAsk(request);
+
+    return "status" in asked ? asked : ({ skills: asked.q } satisfies Routed);
+  }
+
   return refuse(404, "Nothing is here.");
 };
 
@@ -459,6 +467,10 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
 
     if ("tunnel" in routed) {
       return yield* tunnelling(routed.tunnel, edge);
+    }
+
+    if ("skills" in routed) {
+      return yield* searchSkills(routed.skills);
     }
 
     const answered: Reply | { readonly accept: string } = routed;
