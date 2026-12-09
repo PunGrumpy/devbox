@@ -73,8 +73,8 @@ During D1 to D8 the hub takes both the spoke's report and the daemon's. One func
 ## D3. Install as root with one command
 
 - [ ] Depends on: D2.
-- [ ] Files: `daemon.sh` (new, a path machines depend on, so it joins the table in `AGENTS.md`), `packages/daemon/src/enroll.ts`, `unit.ts`, `uninstall.ts` (new), `.github/workflows/release.yml` (new), `.github/workflows/ci.yml` (a `Daemon / ubuntu-latest` job), `scripts/daemon-smoke.sh` (new), `apps/hub/lib/recipe.ts`, `README.md`, `AGENTS.md`.
-- [ ] Builds: `devboxd enroll`, which trades a join code for a token, writes `/etc/devbox/daemon.json` (`0600`), writes and enables `devboxd.service` with no `User=`, and stops a `devbox-spoke.service` that reports under the same name. `devboxd disconnect` and `devboxd uninstall`. A release workflow that builds `linux-x64` and `linux-arm64` with `SHA256SUMS`. `daemon.sh`, which checks for Linux, systemd and root, downloads the binary, checks its sum, installs it and runs `enroll`.
+- [ ] Files: `daemon.sh` (new, a path machines depend on, so it joins the table in `AGENTS.md`), `packages/daemon/src/enroll.ts`, `unit.ts`, `uninstall.ts` (new), `.github/workflows/release.yml` (new), `.github/workflows/ci.yml` (a `Daemon / ubuntu-latest` job), `packages/cli/test/daemon-smoke.ts` (new), `README.md`, `AGENTS.md`.
+- [ ] Builds: `devboxd enroll`, which trades a join code for a token, writes `/etc/devbox/daemon.json` (`0600`), and writes and enables `devboxd.service` with no `User=`. It leaves a machine's spoke alone, so until D4 a machine that has one enrolls its daemon under another name. `devboxd disconnect` and `devboxd uninstall`. A release workflow that builds `linux-x64` and `linux-arm64` with `SHA256SUMS`. `daemon.sh`, which checks for Linux, systemd and root, downloads the binary, checks its sum, installs it and runs `enroll`.
 - [ ] Result: one command installs the daemon. The join code never reaches a log, a run record or the unit file.
 - [ ] Unit: the unit text, the file modes, a second `enroll` that changes nothing, an `uninstall` after a half-finished `enroll`.
 - [ ] Live: the CI job installs with real `sudo` against a local Worker and asserts the first and fifth lines of "Done means".
@@ -138,11 +138,16 @@ During D1 to D8 the hub takes both the spoke's report and the daemon's. One func
 ## Found while building
 
 - **D3**: the daemon's hint for a refused token still says to save one by hand. Point it at `devboxd enroll`. Reading a disk's bytes blocks the daemon's one thread, so a hung network mount would freeze it. Give that read a time limit before the daemon runs as root on real servers.
+- **D4**: a new join code for a name cancels the token that name holds. Enrolling a daemon under its spoke's name cuts the spoke off, and `enroll` does not stop `devbox-spoke.service`. The workspace takes over the spoke's name and stops its unit.
 - **D4, D5**: the hub turns a refusal it does not know into a 502 (`spokeReply` in `packages/cli/src/hub/act.ts`). Each new refusal needs an entry in `KNOWN_REFUSALS`, or the page never shows the reason.
 - **D7**: the Worker replaces the name a machine reports with the one it enrolled as, so `name` in `daemon.json` matters only to the on-machine hub.
+- **D6c**: the page's command for adding a machine (`apps/hub/lib/recipe.ts`) does not offer `daemon.sh` yet.
+- **D8**: `daemon.sh` refuses anything but Linux.
+- **Releases**: `daemon.sh` downloads from the repo's latest release, so a release of anything but `devboxd` breaks every install until the next one.
 - **D9**: `kindHere` lives in `spoke.ts` and `rosterOf` in `report.ts`. Move them before deleting the spoke.
 
 ## Not proven yet
 
+- The release workflow. It runs only on a `devboxd-v*` tag, and none exists. Until one does, `daemon.sh` installs only with `--binary`.
 - Whether `devboxd` stays near 53 MB over days as a root service. Three minutes is all that was measured. The binary is 109 MB on disk, nearly all of it the Bun runtime.
 - The live boxes of D3 to D5 run in CI. On the owner's own machines they need `sudo`.
