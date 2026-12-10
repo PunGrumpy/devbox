@@ -184,6 +184,9 @@ describe("where a machine runs", () => {
     ["Dell Inc.", "PowerEdge R640", "Dell"],
     ["LENOVO", "20XW", "Lenovo"],
     ["Amazon EC2", "t3.micro", "Amazon EC2"],
+    ["Proxmox", "Proxmox VE", "Proxmox"],
+    ["ASUSTeK COMPUTER INC.", "PN51", "ASUS"],
+    ["OVHcloud", "VPS", "OVHcloud"],
   ])("%s with %s is %s", (vendor, product, name) => {
     expect(providerBrand({ product, vendor })?.name).toBe(name);
   });
@@ -196,19 +199,63 @@ describe("where a machine runs", () => {
     });
   });
 
-  test("is nothing where the firmware names no one, or devboxd sent no maker", () => {
+  test.each([
+    ["Google", "Pixelbook", "Google"],
+    ["HPE", "ProLiant DL360 Gen10", "HPE"],
+    ["Hewlett Packard Enterprise", "Synergy 480 Gen10", "HPE"],
+    ["Intelligent Systems Corp", "IS-100", "Intelligent Systems Corp"],
+    ["Amazon.com, Inc.", "Kindle", "Amazon.com, Inc."],
+    ["Dellingr Labs", "D1", "Dellingr Labs"],
+  ])(
+    "%s with %s is %s, with no mark, since the firmware does not name the brand it only starts like",
+    (vendor, product, name) => {
+      expect(providerBrand({ product, vendor })).toEqual({
+        kind: "provider",
+        mark: null,
+        name,
+      });
+    }
+  );
+
+  test("draws HP's mark only for HP and the Hewlett-Packard it came from", () => {
     expect(
-      providerBrand({
-        product: "System Product Name",
-        vendor: "System manufacturer",
-      })
-    ).toBeNull();
+      providerBrand({ product: "HP EliteDesk 800 G4", vendor: "HP" })?.mark
+    ).not.toBeNull();
     expect(
-      providerBrand({
-        product: "Default string",
-        vendor: "To Be Filled By O.E.M.",
-      })
-    ).toBeNull();
+      providerBrand({ product: "HP Compaq 8200", vendor: "Hewlett-Packard" })
+        ?.name
+    ).toBe("HP");
+  });
+
+  test.each([
+    "Not Applicable",
+    "Not Specified",
+    "Notebook",
+    "Desktop",
+    "OEM",
+    "O.E.M.",
+    "Default string",
+    "System manufacturer",
+    "System Product Name",
+    "To Be Filled By O.E.M.",
+    "To be filled by O.E.M.",
+    "Unknown",
+    "None",
+    "N/A",
+    "0000000000",
+    "   ",
+    "--",
+  ])("takes %p as the firmware naming no one", (filler) => {
+    expect(providerBrand({ product: filler, vendor: filler })).toBeNull();
+    expect(providerBrand({ product: "Droplet", vendor: filler })?.name).toBe(
+      "DigitalOcean"
+    );
+    expect(providerBrand({ product: filler, vendor: "Dell Inc." })?.name).toBe(
+      "Dell"
+    );
+  });
+
+  test("is nothing where devboxd sent no maker", () => {
     expect(providerBrand({ product: null, vendor: null })).toBeNull();
     expect(providerBrand(undefined)).toBeNull();
   });

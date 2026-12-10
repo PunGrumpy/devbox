@@ -637,7 +637,7 @@ const machines = new Map<string, FakeMachine>([
       devbox: null,
       here: false,
       host: host({
-        hardware: { product: "To Be Filled By O.E.M.", vendor: "Framework" },
+        hardware: { product: "N650DU", vendor: "Notebook" },
         ops: ALL_OPS,
         os: { id: "fedora", name: "Fedora Linux", version: "41" },
         receivedAt: started - 3 * 60 * MINUTE,

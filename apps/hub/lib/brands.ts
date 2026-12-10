@@ -395,53 +395,96 @@ const maker = (match: RegExp, name: string, icon: SimpleIcon | null = null) =>
   ({ icon, match, name }) satisfies Maker;
 
 const VENDORS: readonly Maker[] = [
-  maker(/^digitalocean/iu, "DigitalOcean", siDigitalocean),
-  maker(/^hetzner/iu, "Hetzner", siHetzner),
-  maker(/^vultr/iu, "Vultr", siVultr),
-  maker(/^linode|^akamai/iu, "Linode"),
-  maker(/^ovh/iu, "OVHcloud", siOvh),
-  maker(/^scaleway/iu, "Scaleway", siScaleway),
-  maker(/^upcloud/iu, "UpCloud", siUpcloud),
-  maker(/^amazon/iu, "Amazon EC2"),
-  maker(/^google/iu, "Google Cloud", siGooglecloud),
-  maker(/^openstack/iu, "OpenStack", siOpenstack),
-  maker(/^dell/iu, "Dell", siDell),
-  maker(/^lenovo/iu, "Lenovo", siLenovo),
-  maker(/^(?:hp|hewlett)/iu, "HP", siHp),
-  maker(/^apple/iu, "Apple", siApple),
-  maker(/^intel/iu, "Intel", siIntel),
-  maker(/^framework/iu, "Framework", siFramework),
-  maker(/^asus/iu, "ASUS", siAsus),
-  maker(/^micro-star/iu, "MSI"),
-  maker(/^supermicro/iu, "Supermicro"),
-  maker(/^raspberry/iu, "Raspberry Pi", siRaspberrypi),
-  maker(/^qemu/iu, "QEMU", siQemu),
-  maker(/^innotek/iu, "VirtualBox", siVirtualbox),
-  maker(/^vmware/iu, "VMware", siVmware),
+  maker(/^digitalocean(?![a-z])/iu, "DigitalOcean", siDigitalocean),
+  maker(/^hetzner(?![a-z])/iu, "Hetzner", siHetzner),
+  maker(/^vultr(?![a-z])/iu, "Vultr", siVultr),
+  maker(/^(?:linode|akamai)(?![a-z])/iu, "Linode"),
+  maker(/^ovh(?:cloud)?(?![a-z])/iu, "OVHcloud", siOvh),
+  maker(/^scaleway(?![a-z])/iu, "Scaleway", siScaleway),
+  maker(/^upcloud(?![a-z])/iu, "UpCloud", siUpcloud),
+  maker(/^amazon ec2(?![a-z])/iu, "Amazon EC2"),
+  maker(/^openstack(?![a-z])/iu, "OpenStack", siOpenstack),
+  maker(/^dell(?![a-z])/iu, "Dell", siDell),
+  maker(/^lenovo(?![a-z])/iu, "Lenovo", siLenovo),
+  maker(/^(?:hpe|hewlett[- ]packard enterprise)(?![a-z])/iu, "HPE"),
+  maker(/^(?:hp|hewlett-packard)(?![a-z])/iu, "HP", siHp),
+  maker(/^apple(?![a-z])/iu, "Apple", siApple),
+  maker(/^intel(?![a-z])/iu, "Intel", siIntel),
+  maker(/^framework(?![a-z])/iu, "Framework", siFramework),
+  maker(/^asus(?:tek)?(?![a-z])/iu, "ASUS", siAsus),
+  maker(/^micro-star(?![a-z])/iu, "MSI"),
+  maker(/^supermicro(?![a-z])/iu, "Supermicro"),
+  maker(/^raspberry pi(?![a-z])/iu, "Raspberry Pi", siRaspberrypi),
+  maker(/^qemu(?![a-z])/iu, "QEMU", siQemu),
+  maker(/^innotek(?![a-z])/iu, "VirtualBox", siVirtualbox),
+  maker(/^vmware(?![a-z])/iu, "VMware", siVmware),
+  maker(/^proxmox(?![a-z])/iu, "Proxmox", siProxmox),
 ];
 
 const PRODUCTS: readonly Maker[] = [
-  maker(/droplet/iu, "DigitalOcean", siDigitalocean),
-  maker(/google compute engine/iu, "Google Cloud", siGooglecloud),
-  maker(/openstack/iu, "OpenStack", siOpenstack),
-  maker(/virtualbox/iu, "VirtualBox", siVirtualbox),
-  maker(/vmware/iu, "VMware", siVmware),
-  maker(/proxmox/iu, "Proxmox", siProxmox),
-  maker(/hvm domu/iu, "Xen"),
+  maker(/^droplet$/iu, "DigitalOcean", siDigitalocean),
+  maker(/^google compute engine$/iu, "Google Cloud", siGooglecloud),
+  maker(/^openstack(?![a-z])/iu, "OpenStack", siOpenstack),
+  maker(/^virtualbox$/iu, "VirtualBox", siVirtualbox),
+  maker(/^vmware(?![a-z])/iu, "VMware", siVmware),
+  maker(/^proxmox(?![a-z])/iu, "Proxmox", siProxmox),
+  maker(/^hvm domu$/iu, "Xen"),
   maker(/^kvm$/iu, "KVM"),
   maker(/^virtual machine$/iu, "Hyper-V"),
-  maker(/^standard pc/iu, "QEMU", siQemu),
+  maker(/^standard pc(?![a-z])/iu, "QEMU", siQemu),
 ];
 
-const GENERIC = /^(?:qemu|innotek|vmware|xen|red hat|microsoft|bochs)/iu;
+const GENERIC =
+  /^(?:qemu|innotek|vmware|xen|red hat|microsoft|bochs|google)(?![a-z])/iu;
 
-const PLACEHOLDER =
-  /^(?:to be filled|default string|system manufacturer|system product|o\.?e\.?m\.?|not specified|none|unknown|n\/a)/iu;
+const FILLERS = new Set([
+  "baseboardmanufacturer",
+  "chassismanufacture",
+  "chassismanufacturer",
+  "default",
+  "defaultstring",
+  "desktop",
+  "empty",
+  "invalid",
+  "laptop",
+  "manufacturer",
+  "na",
+  "none",
+  "notapplicable",
+  "notavailable",
+  "notdefined",
+  "notebook",
+  "notprovided",
+  "notspecified",
+  "oem",
+  "oemdefault",
+  "productname",
+  "standard",
+  "systemmanufacturer",
+  "systemproductname",
+  "systemversion",
+  "tbd",
+  "tbdbyoem",
+  "tobedefinedbyoem",
+  "tobefilled",
+  "tobefilledbyoem",
+  "type1family",
+  "type1productconfigid",
+  "undefined",
+  "unknown",
+  "vendor",
+]);
+
+const filler = (text: string) => {
+  const key = text.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
+
+  return FILLERS.has(key) || /^(?:0*|x*|f*|1234567890?|0123456789)$/u.test(key);
+};
 
 const named = (text: string | null | undefined) => {
   const trimmed = text?.trim() ?? "";
 
-  return trimmed === "" || PLACEHOLDER.test(trimmed) ? null : trimmed;
+  return filler(trimmed) ? null : trimmed;
 };
 
 const found = (makers: readonly Maker[], text: string | null) => {
