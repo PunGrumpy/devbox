@@ -93,6 +93,71 @@ export const anyRunning = (dir: string) =>
     (live) => live.size > 0
   );
 
+const MOST_ANCESTORS = 32;
+
+const parentIn = (stat: string) => {
+  const parent = Number(
+    stat
+      .slice(stat.lastIndexOf(")") + 1)
+      .trim()
+      .split(" ")[1]
+  );
+
+  return Number.isInteger(parent) && parent > 1
+    ? Option.some(parent)
+    : Option.none<number>();
+};
+
+const ancestorsOf = (pid: number) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+    const found = new Set<number>();
+    let at = Option.some(pid);
+
+    while (Option.isSome(at) && found.size < MOST_ANCESTORS) {
+      const stat = yield* fs
+        .readFileString(
+          path.join(host.rootDir, "proc", String(at.value), "stat")
+        )
+        .pipe(Effect.option);
+
+      at = Option.filter(
+        Option.flatMap(stat, parentIn),
+        (parent) => !found.has(parent)
+      );
+
+      if (Option.isSome(at)) {
+        found.add(at.value);
+      }
+    }
+
+    return found;
+  });
+
+/**
+ * Whether a run recorded in `dir` is going that this process is not part of. A run's `devbox up`,
+ * whether the run started it or the run's `devbox update` did, has the run's wrapper among the
+ * processes it runs under, as `/proc/<pid>/stat` names each one's parent, so its own run does not
+ * count. Where there is no `/proc`, every run that is going counts.
+ */
+export const anotherRunning = (dir: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const names = yield* namesIn(dir);
+
+    if (names.length === 0) {
+      return false;
+    }
+
+    const mine = yield* ancestorsOf(host.pid);
+    const others = (yield* host.processes).filter((p) => !mine.has(p.pid));
+
+    return newestFirst(names.map(idOf)).some((id) =>
+      isAlive(filesOf(dir, id), others)
+    );
+  });
+
 const KEPT_HERE = "[link kept in the log on the machine]";
 
 const ONE_TIME = [

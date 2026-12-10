@@ -14,6 +14,7 @@ import {
   SPOKE_UNIT,
   T3_UNIT,
   UNIT,
+  WORKSPACE_UNIT,
 } from "./unit-names.ts";
 
 /** Where systemd runs a unit: under the system manager, or under this user's own. */
@@ -28,6 +29,7 @@ export const DEVBOX_UNITS = [
   SPOKE_UNIT,
   TUNNEL_UNIT,
   BOARD_UNIT,
+  WORKSPACE_UNIT,
 ] as const;
 
 /**

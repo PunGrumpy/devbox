@@ -1,8 +1,9 @@
 import path from "node:path";
 
-import { Option, Schema } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
 
 import { HubUrl } from "./config.ts";
+import { Host } from "./host.ts";
 import { PublicKey } from "./signed.ts";
 import { MAX_WORKSPACE_FRAME_BYTES } from "./wire.ts";
 
@@ -19,6 +20,22 @@ export const WORKSPACE_SOCKET = "/run/devboxd/workspace.sock";
  */
 export const carriedUserFile = (etc: string) =>
   path.join(etc, "devbox", "workspace");
+
+/**
+ * Whether devboxd carries this machine for the user this process runs as: `carriedUserFile` names
+ * them. A file that is not there, that cannot be read, or that names another user carries no one
+ * here.
+ */
+export const carriesThisUser = Effect.gen(function* () {
+  const host = yield* Host;
+  const fs = yield* FileSystem.FileSystem;
+
+  const named = yield* fs
+    .readFileString(carriedUserFile(host.etc))
+    .pipe(Effect.option);
+
+  return Option.exists(named, (text) => text.trim() === host.user);
+});
 
 /**
  * The protocol of the lines devboxd and the agent trade, which the agent names in its first line.

@@ -384,6 +384,18 @@ export const machineConfig = (
     } satisfies MachineConfig;
   });
 
+/**
+ * `config` without the spoke and the hub it answers, as `devbox up` keeps a machine devboxd carries:
+ * there devboxd answers the hub, and only a spoke would take `--trust` and `--hub-url`.
+ */
+export const withoutSpoke = (config: MachineConfig) =>
+  ({
+    ...config,
+    spoke: false,
+    trust: [],
+    hubUrl: Option.none(),
+  }) satisfies MachineConfig;
+
 export const serveArgs = (config: ServeConfig) => [
   "serve",
   "--data",

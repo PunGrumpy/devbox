@@ -31,11 +31,13 @@ import {
 import type { Scope } from "@devbox/machine/unit-scope.ts";
 import {
   codeRevision,
+  workspaceStartedFile,
   workspaceUnitFile,
 } from "@devbox/machine/workspace-unit.ts";
 import {
   AGENT_PROTOCOL,
   carriedUserFile,
+  carriesThisUser,
   FromAgent,
   ToAgent,
   WORKSPACE_SOCKET,
@@ -515,16 +517,13 @@ const gate = (hub: string, trust: readonly string[]) =>
 
 const carriesMe = Effect.gen(function* () {
   const host = yield* Host;
-  const fs = yield* FileSystem.FileSystem;
-  const file = carriedUserFile(host.etc);
-  const named = yield* fs.readFileString(file).pipe(Effect.option);
 
-  if (Option.exists(named, (text) => text.trim() === host.user)) {
+  if (yield* carriesThisUser) {
     return;
   }
 
   return yield* new WorkspaceFailed({
-    message: `devboxd does not carry this user: ${file} does not name ${host.user}`,
+    message: `devboxd does not carry this user: ${carriedUserFile(host.etc)} does not name ${host.user}`,
     hint: `devboxd enroll --workspace ${host.user}, run as root, runs this once devboxd carries this user`,
   });
 });
@@ -586,9 +585,6 @@ const deleteUnitFile = (scope: Scope, file: string) =>
     yield* systemctlMust(scope, ["daemon-reload"]);
   });
 
-const startedFile = (home: string) =>
-  path.join(home, ".config", "devbox", "workspace-started");
-
 const startAgent = (scope: Scope, recorded: Recorded) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -610,7 +606,7 @@ const startAgent = (scope: Scope, recorded: Recorded) =>
     const before = yield* fs.readFileString(file).pipe(Effect.option);
 
     const started = yield* fs
-      .readFileString(startedFile(home))
+      .readFileString(workspaceStartedFile(home))
       .pipe(Effect.option);
 
     const state = yield* runSystemctl(scope, ["is-active", WORKSPACE_UNIT]);
@@ -648,7 +644,7 @@ const startAgent = (scope: Scope, recorded: Recorded) =>
       });
     }
 
-    yield* fs.writeFileString(startedFile(home), text).pipe(
+    yield* fs.writeFileString(workspaceStartedFile(home), text).pipe(
       Effect.mapError(
         () =>
           new WorkspaceFailed({
@@ -788,11 +784,11 @@ const release = Command.make("release", {}, () =>
       }
     }
 
-    yield* fs.remove(startedFile(home), { force: true }).pipe(
+    yield* fs.remove(workspaceStartedFile(home), { force: true }).pipe(
       Effect.mapError(
         () =>
           new WorkspaceFailed({
-            message: `cannot delete ${startedFile(home)}`,
+            message: `cannot delete ${workspaceStartedFile(home)}`,
           })
       )
     );

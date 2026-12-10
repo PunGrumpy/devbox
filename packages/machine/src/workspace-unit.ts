@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { Effect, Option, Schema } from "effect";
 
 import { checkoutOf, Host } from "./host.ts";
@@ -25,10 +27,25 @@ export interface WorkspaceUnit {
   readonly revision: Option.Option<string>;
 }
 
-const EFFECT_INTERRUPT_EXIT = 130;
+/**
+ * The line a unit of devbox's own names the code it runs with. New code changes the line, and so
+ * the unit, which is what restarts it.
+ */
+export const REVISION_LINE = "Environment=DEVBOX_REVISION=";
+
+/** A unit of devbox's own that Effect stops on SIGTERM exits 130, which is a clean stop. */
+export const CLEAN_STOP = "SuccessExitStatus=130";
 
 /**
- * The agent's unit file, as `devbox workspace adopt` writes it and `devbox up` will. KillMode=process,
+ * Where the agent's unit file is kept as it was when the agent last started from it. `devbox
+ * workspace adopt` and `devbox up` write it once the agent runs that file, so the next of them
+ * restarts the agent only when the file changed, or a run before it did not see it start.
+ */
+export const workspaceStartedFile = (home: string) =>
+  path.join(home, ".config", "devbox", "workspace-started");
+
+/**
+ * The agent's unit file, as `devbox workspace adopt` and `devbox up` write it. KillMode=process,
  * because the `devbox up` the agent starts must outlive a restart of the agent, as the spoke's does.
  */
 export const workspaceUnitFile = (
@@ -48,7 +65,7 @@ export const workspaceUnitFile = (
     `Environment=${systemdQuote(searchPath)}`,
     ...Option.match(unit.revision, {
       onNone: () => [],
-      onSome: (tree) => [`Environment=DEVBOX_REVISION=${tree}`],
+      onSome: (tree) => [`${REVISION_LINE}${tree}`],
     }),
     `ExecStart=${[
       ...unit.self,
@@ -63,7 +80,7 @@ export const workspaceUnitFile = (
       .map(systemdQuote)
       .join(" ")}`,
     "KillMode=process",
-    `SuccessExitStatus=${EFFECT_INTERRUPT_EXIT}`,
+    CLEAN_STOP,
     "Restart=always",
     "RestartSec=5",
     "",
