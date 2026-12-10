@@ -385,6 +385,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           now={now}
           outages={snapshot.outages}
           tab={route.tab}
+          unit={route.unit}
           uptime={uptime(snapshot.history.states[viewing.name] ?? "")}
           usage={machineUsage(snapshot, viewing.name)}
         />
@@ -421,7 +422,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       />
       <Menu {...nav} now={now} onJump={jump} />
       <main className="edge rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
-        <div className="border-rule-half text-soft side:px-6 flex h-13 items-center gap-2 border-b pr-14 pl-4 text-sm">
+        <div className="border-rule-half text-soft side:px-6 side:h-16 flex h-13 items-center gap-2 border-b pr-14 pl-4 text-sm">
           <a
             aria-label="Overview"
             className="side:hidden -ml-2.5 grid size-11 shrink-0 place-items-center"
@@ -443,7 +444,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
             />
           </div>
         </div>
-        <div className="side:px-6 side:pt-6 side:pb-8 flex flex-col gap-4 px-4 py-5">
+        <div className="side:px-6 side:pt-6 side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-4 py-5">
           {status === "not-answering" ? (
             <Stale checked={ago(snapshot.generatedAt, now)} />
           ) : null}

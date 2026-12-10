@@ -135,6 +135,25 @@ describe("the machine list on a phone", () => {
     ]);
   });
 
+  test("leads each name with the mark of the system it runs, where the hub can tell", () => {
+    const html = rows([
+      machine("edge-7", {
+        tailscale: {
+          dns: "edge-7.tail1234.ts.net",
+          ip: "tailscale-ip-21",
+          lastSeen: null,
+          online: true,
+          os: "linux",
+        },
+      }),
+      machine("edge-9"),
+    ]);
+
+    expect(elementsOf(html, "li").length).toBe(2);
+    expect(elementsOf(html, "li:nth-child(1) svg path").length).toBe(1);
+    expect(elementsOf(html, "li:nth-child(2) svg path").length).toBe(0);
+  });
+
   test("names each link by the machine, how much it needs you and why, what it lacks and its state", () => {
     const drifting = machine("edge-9", {
       chosen: { agents: ["claude", "grok"], apps: [], tools: [], skills: [] },

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import { AppMarks } from "@/components/apps";
+import { SystemMark } from "@/components/brand";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText, Unknown } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
@@ -272,6 +273,7 @@ export const MachineTable = ({
                             )}
                           </span>
                         ) : null}
+                        <SystemMark machine={machine} />
                         <Clipped className="max-w-36">{machine.name}</Clipped>
                         {machine.here ? <Badge>this machine</Badge> : null}
                       </PageLink>

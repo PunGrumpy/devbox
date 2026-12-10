@@ -1,6 +1,7 @@
 import { CrossMark, TickMark } from "@/components/icons";
 import type { AgentStatus } from "@/lib/agents";
 import type { Severity } from "@/lib/attention";
+import type { Tone } from "@/lib/services";
 
 const MARK = {
   info: "m-px size-1.5 bg-severity-info",
@@ -16,6 +17,26 @@ export const SeverityMark = ({ severity }: { severity: Severity }) => (
   <span
     aria-hidden="true"
     className={`inline-block shrink-0 rounded-full ${MARK[severity]}`}
+  />
+);
+
+const STATUS = {
+  idle: "bg-rule",
+  ok: "bg-ink",
+  urgent: "bg-destructive",
+  warning: "shadow-[inset_0_0_0_1.5px_var(--severity-warning)]",
+} satisfies Record<Tone, string>;
+
+/**
+ * How a thing that runs stands, by its look alone, as ServerOS dots a service: ink while it runs,
+ * the colour of a rule at rest, an orange ring when it keeps failing and red when it has failed.
+ * The page has no green, so running is ink, as a machine that is online is. Say the state in
+ * words beside it.
+ */
+export const StatusDot = ({ tone }: { tone: Tone }) => (
+  <span
+    aria-hidden="true"
+    className={`inline-block size-1.5 shrink-0 rounded-full ${STATUS[tone]}`}
   />
 );
 

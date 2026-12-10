@@ -83,7 +83,7 @@ export const boardSilence = ({ chosen, name, spoke, state }: Machine) => {
   }
 
   if (chosen !== null && !chosen.apps.includes("board")) {
-    return `${name} does not run Board. Tick it under Setup to give its agents a board to post on.`;
+    return `${name} does not run Board. Tick it under Workspace to give its agents a board to post on.`;
   }
 
   return null;

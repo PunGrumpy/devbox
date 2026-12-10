@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 
+import { SystemMark } from "@/components/brand";
 import { Badge, Dot } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -59,6 +60,7 @@ export const MachineRows = ({ marks, now, rows }: MachineRowsProps) => (
           >
             <Dot state={lines.state} />
             <span className="flex min-w-0 items-center gap-2">
+              <SystemMark machine={machine} />
               <Clipped>{lines.name}</Clipped>
               {lines.missing === 0 ? null : (
                 <Badge>{`${lines.missing} missing`}</Badge>

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   createRouter,
   hrefOf,
+  MACHINE_TABS,
   parseRoute,
   scopedTo,
   scopeOf,
@@ -77,8 +78,8 @@ describe("route", () => {
   });
 
   test("each other tab of a machine has its own link", () => {
-    expect(hrefOf({ kind: "machine", name: "edge-7", tab: "setup" })).toBe(
-      "#/machines/edge-7/setup"
+    expect(hrefOf({ kind: "machine", name: "edge-7", tab: "workspace" })).toBe(
+      "#/machines/edge-7/workspace"
     );
     expect(hrefOf({ kind: "machine", name: "edge-7", tab: "activity" })).toBe(
       "#/machines/edge-7/activity"
@@ -87,7 +88,7 @@ describe("route", () => {
 
   test("a name with characters a URL escapes survives the round trip on every tab", () => {
     for (const name of ["edge 7 #2", "lab/edge-7", "setup", "edge-7/setup"]) {
-      for (const tab of ["overview", "setup", "activity"] as const) {
+      for (const tab of MACHINE_TABS) {
         const route = { kind: "machine", name, tab } as const;
 
         expect(parseRoute(hrefOf(route))).toEqual(route);
@@ -98,7 +99,7 @@ describe("route", () => {
   test("a tab the page does not know opens the machine's Overview", () => {
     for (const hash of [
       "#/machines/edge-7/",
-      "#/machines/edge-7/logs",
+      "#/machines/edge-7/terminal",
       "#/machines/edge-7/Setup",
       "#/machines/edge-7//setup",
       "#/machines/edge-7/setup/more",
@@ -112,11 +113,51 @@ describe("route", () => {
   });
 
   test("a trailing slash opens the same tab", () => {
-    expect(parseRoute("#/machines/edge-7/setup/")).toEqual({
+    expect(parseRoute("#/machines/edge-7/workspace/")).toEqual({
       kind: "machine",
       name: "edge-7",
-      tab: "setup",
+      tab: "workspace",
     });
+  });
+
+  test("the old address of Setup opens Workspace, which holds what Setup did", () => {
+    expect(parseRoute("#/machines/edge-7/setup")).toEqual({
+      kind: "machine",
+      name: "edge-7",
+      tab: "workspace",
+    });
+  });
+
+  test("Logs carries the service it reads in its address, and no other tab does", () => {
+    const logs = {
+      kind: "machine",
+      name: "edge-7",
+      tab: "logs",
+      unit: "user@1000.service",
+    } as const;
+
+    expect(hrefOf(logs)).toBe(
+      "#/machines/edge-7/logs?unit=user%401000.service"
+    );
+    expect(parseRoute(hrefOf(logs))).toEqual(logs);
+    expect(parseRoute("#/machines/edge-7/logs")).toEqual({
+      kind: "machine",
+      name: "edge-7",
+      tab: "logs",
+    });
+    expect(parseRoute("#/machines/edge-7/logs?unit=")).toEqual({
+      kind: "machine",
+      name: "edge-7",
+      tab: "logs",
+    });
+    expect(
+      hrefOf({
+        kind: "machine",
+        name: "edge-7",
+        tab: "services",
+        unit: "ssh.service",
+      })
+    ).toBe("#/machines/edge-7/services");
   });
 
   test("every page's link reads back as that page", () => {
@@ -287,7 +328,7 @@ describe("what a page is about", () => {
       { name: "edge-7", of: "machine" },
     ],
     [
-      { kind: "machine", name: "build-2", tab: "setup" },
+      { kind: "machine", name: "build-2", tab: "workspace" },
       { name: "build-2", of: "machine" },
     ],
     [{ kind: "api" }, { of: "hub" }],
@@ -315,8 +356,8 @@ describe("the same page for another machine", () => {
       { kind: "machine", name: "edge-7", tab: "overview" },
     ],
     [
-      { kind: "machine", name: "build-2", tab: "setup" },
-      { kind: "machine", name: "edge-7", tab: "setup" },
+      { kind: "machine", name: "build-2", tab: "workspace" },
+      { kind: "machine", name: "edge-7", tab: "workspace" },
     ],
     [
       { kind: "machine", name: "build-2", tab: "activity" },
@@ -353,7 +394,7 @@ describe("the same page for another machine", () => {
       { kind: "activity", status: "all" },
     ],
     [
-      { kind: "machine", name: "build-2", tab: "setup" },
+      { kind: "machine", name: "build-2", tab: "workspace" },
       { kind: "machines", state: null },
     ],
     [
@@ -432,9 +473,9 @@ describe("router", () => {
     });
 
     for (const hash of [
-      "#/machines/edge-3/setup",
+      "#/machines/edge-3/workspace",
       "#/machines/edge-3/activity",
-      "#/machines/edge-3/setup",
+      "#/machines/edge-3/workspace",
       "#/machines/edge-3",
     ]) {
       place.go(hash);
@@ -444,7 +485,7 @@ describe("router", () => {
       heard.flatMap((route, at) =>
         route === heard[at - 1] || route.kind !== "machine" ? [] : [route.tab]
       )
-    ).toEqual(["setup", "activity", "setup", "overview"]);
+    ).toEqual(["workspace", "activity", "workspace", "overview"]);
   });
   test("a tab chosen by key takes the place of the last one, so Back leaves the machine", () => {
     const place = fakeWindow("#/machines");
@@ -488,7 +529,8 @@ describe("router", () => {
 
   test("an address for a tab the page does not know becomes the machine's own, in place", () => {
     for (const [hash, tidy] of [
-      ["#/machines/edge-9/setup/", "#/machines/edge-9/setup"],
+      ["#/machines/edge-9/workspace/", "#/machines/edge-9/workspace"],
+      ["#/machines/edge-9/setup", "#/machines/edge-9/workspace"],
       ["#/machines/edge-9/bogus", "#/machines/edge-9"],
       ["#/machines/edge-9/Setup", "#/machines/edge-9"],
       ["#/machines/edge-9//setup", "#/machines/edge-9"],
@@ -545,11 +587,11 @@ describe("router", () => {
     const place = fakeWindow("#/machines/edge-9");
     const router = createRouter(() => place);
 
-    router.navigate({ kind: "machine", name: "edge-9", tab: "setup" });
+    router.navigate({ kind: "machine", name: "edge-9", tab: "workspace" });
 
     expect(place.history()).toEqual([
       "#/machines/edge-9",
-      "#/machines/edge-9/setup",
+      "#/machines/edge-9/workspace",
     ]);
 
     place.back();
@@ -564,11 +606,11 @@ describe("router", () => {
 
 describe("the tabs of a machine", () => {
   test("Left and Right move to the tab beside, and wrap around", () => {
-    expect(tabAfter("ArrowRight", "overview")).toBe("setup");
-    expect(tabAfter("ArrowRight", "setup")).toBe("activity");
+    expect(tabAfter("ArrowRight", "overview")).toBe("services");
+    expect(tabAfter("ArrowRight", "logs")).toBe("workspace");
     expect(tabAfter("ArrowRight", "activity")).toBe("overview");
     expect(tabAfter("ArrowLeft", "overview")).toBe("activity");
-    expect(tabAfter("ArrowLeft", "activity")).toBe("setup");
+    expect(tabAfter("ArrowLeft", "activity")).toBe("workspace");
   });
 
   test("Home and End go to the first and the last tab", () => {
@@ -578,7 +620,7 @@ describe("the tabs of a machine", () => {
 
   test("any other key leaves the tab where it is", () => {
     for (const key of ["ArrowDown", "ArrowUp", "Enter", " ", "a"]) {
-      expect(tabAfter(key, "setup")).toBeNull();
+      expect(tabAfter(key, "workspace")).toBeNull();
     }
   });
 });

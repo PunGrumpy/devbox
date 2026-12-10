@@ -105,7 +105,7 @@ describe("boardSilence", () => {
         })
       )
     ).toBe(
-      "edge-7 does not run Board. Tick it under Setup to give its agents a board to post on."
+      "edge-7 does not run Board. Tick it under Workspace to give its agents a board to post on."
     );
   });
 });

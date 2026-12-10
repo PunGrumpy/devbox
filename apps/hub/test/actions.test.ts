@@ -67,6 +67,18 @@ const on = (version: string) =>
     },
   });
 
+const host = (ops: readonly string[]) => ({
+  disks: [],
+  ops: [...ops],
+  ports: [],
+  processes: [],
+  receivedAt: "2026-12-09T10:00:00.000Z",
+  root: true,
+  services: [],
+  swap: null,
+  updates: null,
+});
+
 describe("needsUpdate", () => {
   test("is true only when the latest is a higher version than the machine's", () => {
     expect(needsUpdate(on("0.9.2"), "0.9.4")).toBe(true);
@@ -234,6 +246,71 @@ describe("action eligibility", () => {
       )
     ).toEqual(["update", "pair", "unpublish"]);
     expect(eligibleActions(base, "0.1.14", null)).toEqual(["update", "pair"]);
+  });
+
+  test("eligibleActions offers Reboot only where the machine's devboxd allows it and the machine is online", () => {
+    expect(
+      eligibleActions(machineWith({ host: host(["reboot"]) }), null, null)
+    ).toEqual(["pair", "reboot"]);
+    expect(
+      eligibleActions(machineWith({ host: host(["journal"]) }), null, null)
+    ).toEqual(["pair"]);
+    expect(
+      eligibleActions(
+        machineWith({ host: host(["reboot"]), state: "offline" }),
+        null,
+        null
+      )
+    ).toEqual([]);
+  });
+});
+
+describe("a root op the hub refused", () => {
+  test("shows the reason the hub gave, for a reboot and for security updates", () => {
+    const why =
+      "edge-7 does not allow reboot. Root on edge-7 allows it with devboxd enroll --ops.";
+
+    expect(
+      describeActionReply("reboot", "edge-7", 403, { error: why })
+    ).toEqual({
+      message: why,
+      ok: false,
+      run: null,
+      signedOut: false,
+      url: null,
+    });
+    expect(
+      describeActionReply("updates", "edge-7", 409, {
+        error:
+          "edge-7 is already installing security updates. The journal of devbox-updates.service on it shows how they go",
+      }).message
+    ).toBe(
+      "edge-7 is already installing security updates. The journal of devbox-updates.service on it shows how they go."
+    );
+  });
+
+  test("says plainly what did not happen when the hub gave no reason", () => {
+    expect(describeActionReply("reboot", "edge-7", 502).message).toBe(
+      "edge-7 did not take the reboot."
+    );
+    expect(describeActionReply("updates", "edge-7", 500).message).toBe(
+      "edge-7 did not start its security updates."
+    );
+  });
+
+  test("says what was set going when the machine took it", () => {
+    expect(describeActionReply("reboot", "edge-7", 202)).toMatchObject({
+      message:
+        "edge-7 reboots in a moment. It shows as offline here until it starts again.",
+      ok: true,
+    });
+    expect(describeActionReply("updates", "edge-7", 202).ok).toBe(true);
+  });
+
+  test("asks before a reboot with the machine's name", () => {
+    expect(HUB_ACTIONS.reboot.confirm("edge-7")).toBe(
+      "Reboot edge-7? Every program on it stops, agent sessions included, and it is offline until it starts again."
+    );
   });
 });
 

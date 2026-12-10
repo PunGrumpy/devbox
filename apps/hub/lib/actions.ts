@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { FetchLike } from "@/lib/auth";
 import { isSettingUp } from "@/lib/drift";
+import { allowedOps } from "@/lib/host";
 import { t3Answers } from "@/lib/machines";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import type { SkillRef } from "@/lib/skills";
@@ -17,6 +18,7 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const HTTP_TOO_LARGE = 413;
+const HTTP_SERVER_ERROR = 500;
 const HTTP_BAD_GATEWAY = 502;
 const HTTP_UNAVAILABLE = 503;
 const HTTP_GATEWAY_TIMEOUT = 504;
@@ -31,9 +33,11 @@ export type MachineAction =
   | "forget"
   | "pair"
   | "publish"
+  | "reboot"
   | "remove"
   | "unpublish"
-  | "update";
+  | "update"
+  | "updates";
 
 export type CloudflareAction = "connect" | "disconnect";
 
@@ -258,7 +262,7 @@ export const canUnpublish = (machine: Machine, cloudflare: Cloudflare | null) =>
 /**
  * What the page offers to do to a machine, in display order. Update, Publish and Unpublish each
  * start a run of devbox up, so none is offered while the machine has a run going or is setting
- * itself up.
+ * itself up. Reboot is offered where the machine's devboxd allows it and the machine is online.
  */
 export const eligibleActions = (
   machine: Machine,
@@ -280,6 +284,10 @@ export const eligibleActions = (
     list.push("publish");
   } else if (free && canUnpublish(machine, cloudflare)) {
     list.push("unpublish");
+  }
+
+  if (allowedOps(machine).has("reboot")) {
+    list.push("reboot");
   }
 
   return list;
@@ -315,6 +323,29 @@ const SHARED_REPLIES = new Map<number, ReplyHandler>([
       fail(sentenceOf(reply.error, "The hub is not set up to do that yet.")),
   ],
 ]);
+
+/**
+ * The replies to a root op that a machine refused, or that the hub refused for it: each comes with
+ * the hub's own sentence, which the person reads as it is, and `fallback` stands in for a reply
+ * without one.
+ */
+export const refusedReplies = (fallback: (name: string) => string) =>
+  [
+    HTTP_BAD_REQUEST,
+    HTTP_FORBIDDEN,
+    HTTP_NOT_FOUND,
+    HTTP_CONFLICT,
+    HTTP_SERVER_ERROR,
+    HTTP_BAD_GATEWAY,
+    HTTP_GATEWAY_TIMEOUT,
+  ].map(
+    (status) =>
+      [
+        status,
+        (name: string, reply: ActionReply) =>
+          fail(sentenceOf(reply.error, fallback(name))),
+      ] as const
+  );
 
 const choicesOf = (reply: ActionReply) => {
   if (reply.accounts !== null && reply.accounts !== undefined) {
@@ -534,6 +565,26 @@ export const HUB_ACTIONS = {
     sending: (name) => `Asking ${name} to go public…`,
     ttlMs: null,
   },
+  reboot: {
+    busyLabel: "Rebooting…",
+    confirm: (name) =>
+      `Reboot ${name}? Every program on it stops, agent sessions included, and it is offline until it starts again.`,
+    label: "Reboot",
+    method: "POST",
+    path: (name) => `/api/machines/${encodeURIComponent(name)}/reboot`,
+    replies: new Map<number, ReplyHandler>([
+      [
+        HTTP_ACCEPTED,
+        (name) =>
+          ok(
+            `${name} reboots in a moment. It shows as offline here until it starts again.`
+          ),
+      ],
+      ...refusedReplies((name) => `${name} did not take the reboot.`),
+    ]),
+    sending: (name) => `Asking ${name} to reboot…`,
+    ttlMs: null,
+  },
   remove: {
     busyLabel: "Removing…",
     confirm: (name) =>
@@ -617,6 +668,28 @@ export const HUB_ACTIONS = {
       [HTTP_OK, updateAccepted],
     ]),
     sending: (name) => `Asking ${name} to update…`,
+    ttlMs: null,
+  },
+  updates: {
+    busyLabel: "Starting…",
+    confirm: (name) =>
+      `Install security updates on ${name}? A service they touch may restart while they install.`,
+    label: "Install security updates",
+    method: "POST",
+    path: (name) => `/api/machines/${encodeURIComponent(name)}/updates`,
+    replies: new Map<number, ReplyHandler>([
+      [
+        HTTP_ACCEPTED,
+        (name) =>
+          ok(
+            `${name} is installing its security updates. The journal of devbox-updates.service on it shows how they go.`
+          ),
+      ],
+      ...refusedReplies(
+        (name) => `${name} did not start its security updates.`
+      ),
+    ]),
+    sending: (name) => `Asking ${name} to install its security updates…`,
     ttlMs: null,
   },
 } satisfies Record<HubAction, ActionSpec>;

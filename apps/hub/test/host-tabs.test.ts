@@ -1,0 +1,482 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  allowedOps,
+  BUSIEST,
+  canReadJournal,
+  canRestart,
+  disksOf,
+  enrollAgain,
+  enrollCommand,
+  glanceOf,
+  isStale,
+  nextProcessSort,
+  opsWith,
+  REPORT_MS,
+  restartQuestion,
+  sortPorts,
+  sortProcesses,
+  STALE_AFTER_MS,
+  staleNote,
+  updatesOf,
+  updatesQuestion,
+  withheldOf,
+  withheldSentence,
+} from "@/lib/host";
+import type { Service } from "@/lib/host";
+import type { Host, Machine } from "@/lib/machines";
+
+const NOW = Date.parse("2026-12-09T12:00:00.000Z");
+
+const service = (over: Partial<Service> & Pick<Service, "unit">) =>
+  ({
+    active: "active",
+    description: "",
+    restarts: 0,
+    since: "2026-12-01T00:00:00.000Z",
+    sub: "running",
+    ...over,
+  }) satisfies Service;
+
+const HOST: Host = {
+  disks: [
+    {
+      device: "/dev/vdb1",
+      fs: "ext4",
+      mount: "/srv",
+      total: 200_000_000_000,
+      used: 20_000_000_000,
+    },
+    {
+      device: "/dev/vda1",
+      fs: "ext4",
+      mount: "/",
+      total: 100_000_000_000,
+      used: 95_000_000_000,
+    },
+    {
+      device: "/dev/vda15",
+      fs: "vfat",
+      mount: "/boot/efi",
+      total: 100_000_000,
+      used: 6_000_000,
+    },
+  ],
+  ops: ["restart-unit", "journal", "updates", "reboot"],
+  ports: [
+    { address: "*", port: 443, process: "caddy", protocol: "tcp" },
+    { address: "tailscale-ip-21", port: 5432, process: null, protocol: "tcp" },
+    { address: "*", port: 22, process: "sshd", protocol: "tcp" },
+    { address: "*", port: 53, process: "resolved", protocol: "udp" },
+  ],
+  processes: [
+    {
+      cpu: 2,
+      memory: 900_000_000,
+      name: "postgres",
+      pid: 30,
+      user: "postgres",
+    },
+    { cpu: 40, memory: 100_000_000, name: "node", pid: 20, user: "edge" },
+    { cpu: 40, memory: 300_000_000, name: "bun", pid: 10, user: "edge" },
+  ],
+  receivedAt: "2026-12-09T11:00:00.000Z",
+  root: true,
+  services: [
+    service({
+      description: "OpenBSD Secure Shell server",
+      unit: "ssh.service",
+    }),
+    service({ active: "failed", sub: "failed", unit: "nginx.service" }),
+    service({ description: "Docker", unit: "docker.service" }),
+    service({ active: "failed", sub: "failed", unit: "backup.service" }),
+    service({ active: "inactive", sub: "dead", unit: "cups.service" }),
+  ],
+  swap: { total: 2_000_000_000, used: 500_000_000 },
+  updates: {
+    checkedAt: "2026-12-09T09:00:00.000Z",
+    pending: 12,
+    rebootRequired: true,
+    security: 3,
+  },
+};
+
+const MACHINE: Machine = {
+  apps: [],
+  chosen: null,
+  devbox: null,
+  here: false,
+  host: HOST,
+  installed: null,
+  kind: "computer",
+  name: "edge-7",
+  rex: null,
+  runs: null,
+  spoke: "trusted",
+  state: "online",
+  t3: null,
+  tailscale: null,
+  tunnel: null,
+  units: null,
+  vitals: null,
+};
+
+const { ops: _ops, ...HOST_WITHOUT_OPS } = HOST;
+const { host: _host, ...NO_HOST } = MACHINE;
+
+describe("a restart the page offers", () => {
+  test("is offered for a service that runs, one systemd waits to start again, and one that failed", () => {
+    expect(canRestart(service({ unit: "ssh.service" }))).toBe(true);
+    expect(
+      canRestart(
+        service({
+          active: "activating",
+          sub: "auto-restart",
+          unit: "a.service",
+        })
+      )
+    ).toBe(true);
+    expect(
+      canRestart(
+        service({ active: "failed", sub: "failed", unit: "b.service" })
+      )
+    ).toBe(true);
+    expect(
+      canRestart(
+        service({ active: "failed", sub: "exit-code", unit: "c.service" })
+      )
+    ).toBe(true);
+  });
+
+  test("is not offered for a stopped service, one that ran its command and exited, or one that is starting", () => {
+    for (const [active, sub] of [
+      ["inactive", "dead"],
+      ["active", "exited"],
+      ["activating", "start"],
+      ["deactivating", "stop"],
+      ["reloading", "running"],
+    ] as const) {
+      expect(canRestart(service({ active, sub, unit: "d.service" }))).toBe(
+        false
+      );
+    }
+  });
+
+  test("is never offered for devboxd itself or the unit its security updates run in", () => {
+    expect(canRestart(service({ unit: "devboxd.service" }))).toBe(false);
+    expect(canRestart(service({ unit: "devbox-updates.service" }))).toBe(false);
+  });
+
+  test("is not offered for a name devboxd would refuse", () => {
+    expect(canRestart(service({ unit: "-dash.service" }))).toBe(false);
+    expect(canRestart(service({ unit: "ssh.socket" }))).toBe(false);
+    expect(canRestart(service({ unit: "a b.service" }))).toBe(false);
+  });
+
+  test("asks with the unit's and the machine's names, and says a user manager ends every agent session", () => {
+    expect(restartQuestion("edge-7", "nginx.service")).toBe(
+      "Restart nginx.service on edge-7? Whatever it serves stops for a moment."
+    );
+    expect(restartQuestion("edge-7", "user@1000.service")).toBe(
+      "Restart user@1000.service on edge-7? It stops and starts every user service under it, which ends every agent session T3 Code runs there."
+    );
+  });
+});
+
+describe("a journal the page offers", () => {
+  test("is offered for a unit whose name the hub takes, and not for one systemd escapes", () => {
+    expect(canReadJournal("ssh.service")).toBe(true);
+    expect(canReadJournal("postgresql@16-main.service")).toBe(true);
+    expect(
+      canReadJournal(String.raw`systemd-fsck@dev-disk-by\x2duuid-1234.service`)
+    ).toBe(false);
+    expect(canReadJournal("ssh.socket")).toBe(false);
+  });
+});
+
+describe("the processes table", () => {
+  test("opens busiest by CPU, and keeps a tie in pid order", () => {
+    expect(
+      sortProcesses(HOST.processes, BUSIEST).map(({ name }) => name)
+    ).toEqual(["bun", "node", "postgres"]);
+  });
+
+  test("sorts by memory, and by name from A, at a press on their headers", () => {
+    const byMemory = nextProcessSort(BUSIEST, "memory");
+
+    expect(byMemory).toEqual({ direction: "descending", key: "memory" });
+    expect(
+      sortProcesses(HOST.processes, byMemory).map(({ name }) => name)
+    ).toEqual(["postgres", "bun", "node"]);
+
+    const byName = nextProcessSort(byMemory, "name");
+
+    expect(byName).toEqual({ direction: "ascending", key: "name" });
+    expect(
+      sortProcesses(HOST.processes, byName).map(({ name }) => name)
+    ).toEqual(["bun", "node", "postgres"]);
+  });
+
+  test("turns the other way at a second press on the same header", () => {
+    expect(nextProcessSort(BUSIEST, "cpu")).toEqual({
+      direction: "ascending",
+      key: "cpu",
+    });
+  });
+});
+
+describe("what a host shows of its disks, ports and updates", () => {
+  test("lists the root disk first, then the others by mount", () => {
+    expect(disksOf(HOST).map(({ mount }) => mount)).toEqual([
+      "/",
+      "/boot/efi",
+      "/srv",
+    ]);
+    expect(disksOf(HOST)[0]?.detail).toBe("/dev/vda1 · ext4");
+    expect(disksOf(HOST)[0]?.meter.level).toBe("high");
+  });
+
+  test("lists ports by number, then by protocol", () => {
+    expect(sortPorts(HOST.ports).map(({ port }) => port)).toEqual([
+      22, 53, 443, 5432,
+    ]);
+  });
+
+  test("gives each socket one row, however many processes share it, and two processes on one port a row each", () => {
+    const worker = {
+      address: "*",
+      port: 80,
+      process: "nginx",
+      protocol: "tcp",
+    } as const;
+
+    const rows = sortPorts([
+      worker,
+      worker,
+      { ...worker, process: "caddy" },
+      worker,
+    ]);
+
+    expect(rows.map(({ process }) => process)).toEqual(["caddy", "nginx"]);
+    expect(new Set(rows.map(({ key }) => key)).size).toBe(rows.length);
+  });
+
+  test("says how many updates wait, how many are for security, and that a reboot is required", () => {
+    expect(updatesOf(HOST, NOW)).toMatchObject({
+      checked: "Checked 3h ago",
+      headline: "12 updates waiting",
+      reboot: true,
+      security: 3,
+      sentence: "3 for security, a reboot is required",
+    });
+    expect(updatesOf({ updates: null }, NOW)).toBeNull();
+  });
+
+  test("puts the failed services and a required reboot first on the Overview", () => {
+    expect(glanceOf(HOST)).toEqual({
+      failed: ["backup.service", "nginx.service"],
+      reboot: true,
+      running: 2,
+      services: 5,
+    });
+  });
+});
+
+describe("what a machine lets this hub ask root for", () => {
+  test("is the ops its devboxd lists that the page knows", () => {
+    expect([...allowedOps(MACHINE)]).toEqual([
+      "restart-unit",
+      "journal",
+      "updates",
+      "reboot",
+    ]);
+    expect([
+      ...allowedOps({
+        ...MACHINE,
+        host: { ...HOST, ops: ["journal", "format-disk"] },
+      }),
+    ]).toEqual(["journal"]);
+  });
+
+  test("is nothing from a devboxd that lists none, a machine with no devboxd, an offline machine, or one that does not trust this hub", () => {
+    expect(allowedOps({ ...MACHINE, host: { ...HOST, ops: [] } }).size).toBe(0);
+    expect(allowedOps({ ...MACHINE, host: HOST_WITHOUT_OPS }).size).toBe(0);
+    expect(allowedOps(NO_HOST).size).toBe(0);
+    expect(allowedOps({ ...MACHINE, state: "offline" }).size).toBe(0);
+    expect(allowedOps({ ...MACHINE, spoke: "untrusted" }).size).toBe(0);
+    expect(allowedOps({ ...MACHINE, spoke: null }).size).toBe(0);
+  });
+});
+
+describe("why the hub would refuse an op", () => {
+  test("is that the machine runs no devboxd", () => {
+    expect(withheldOf(NO_HOST, ["journal"])).toEqual({ why: "no-daemon" });
+  });
+
+  test("is that the machine is offline, before anything its devboxd allows", () => {
+    const offline = { ...MACHINE, spoke: null, state: "offline" } as const;
+
+    expect(withheldOf(offline, ["journal"])).toEqual({ why: "offline" });
+    expect(withheldSentence("edge-7", { why: "offline" })).toBe(
+      "edge-7 is offline, so the hub can ask it for nothing until it reports again."
+    );
+  });
+
+  test("is that the machine does not trust this hub's key, though its devboxd allows the op", () => {
+    const untrusted = { ...MACHINE, spoke: "untrusted" } as const;
+
+    expect(withheldOf(untrusted, ["journal"])).toEqual({ why: "untrusted" });
+    expect(withheldSentence("edge-7", { why: "untrusted" })).toBe(
+      "edge-7 does not trust this hub's key, so the hub asks it for nothing."
+    );
+  });
+
+  test("is that the machine has not said whether it trusts this hub", () => {
+    expect(withheldOf({ ...MACHINE, spoke: null }, ["journal"])).toEqual({
+      why: "silent",
+    });
+  });
+
+  test("is that its devboxd allows none of the ops", () => {
+    const journalOnly = { ...MACHINE, host: { ...HOST, ops: ["journal"] } };
+
+    expect(withheldOf(journalOnly, ["updates"])).toEqual({
+      ops: ["updates"],
+      why: "not-allowed",
+    });
+    expect(withheldOf(journalOnly, ["restart-unit", "journal"])).toBeNull();
+    expect(
+      withheldSentence("edge-7", {
+        ops: ["restart-unit", "journal"],
+        why: "not-allowed",
+      })
+    ).toBe(
+      "edge-7 does not allow restart-unit or journal, so the hub cannot ask for it."
+    );
+  });
+
+  test("names the ops enroll keeps and the ones it adds, in the page's order", () => {
+    const journalOnly = { host: { ...HOST, ops: ["reboot", "journal"] } };
+
+    expect(opsWith(journalOnly, ["updates"])).toEqual([
+      "journal",
+      "updates",
+      "reboot",
+    ]);
+    expect(
+      enrollAgain("edge-7", { ops: ["updates"], why: "not-allowed" }, [
+        "journal",
+        "updates",
+        "reboot",
+      ])
+    ).toBe(
+      "Root on edge-7 allows it by running devboxd enroll again with the flags it gave before and --ops journal,updates,reboot."
+    );
+    expect(enrollAgain("edge-7", { why: "offline" }, ["journal"])).toBeNull();
+  });
+});
+
+const receivedBefore = (ms: number) => ({
+  ...MACHINE,
+  host: { ...HOST, receivedAt: new Date(NOW - ms).toISOString() },
+});
+
+describe("how old a host is", () => {
+  test("is stale past three of devboxd's minutely reports, and not at three", () => {
+    expect(STALE_AFTER_MS).toBe(3 * REPORT_MS);
+    expect(isStale(receivedBefore(STALE_AFTER_MS).host, NOW)).toBe(false);
+    expect(isStale(receivedBefore(STALE_AFTER_MS + 1000).host, NOW)).toBe(true);
+  });
+
+  test("says nothing over a host the hub received within that", () => {
+    expect(staleNote(receivedBefore(30_000), NOW)).toBeNull();
+    expect(staleNote(receivedBefore(STALE_AFTER_MS), NOW)).toBeNull();
+    expect(staleNote({ ...NO_HOST, state: "offline" }, NOW)).toBeNull();
+  });
+
+  test("says how long devboxd has sent nothing on a machine that is still online", () => {
+    expect(staleNote(receivedBefore(25 * 60_000), NOW)).toStartWith(
+      "devboxd on edge-7 has sent nothing new for 25m, though it reports each minute. What follows is what it sent at "
+    );
+  });
+
+  test("says plainly when the hub received it on an offline machine, however new", () => {
+    expect(
+      staleNote({ ...receivedBefore(30_000), state: "offline" }, NOW)
+    ).toStartWith("Offline. What follows is what its devboxd sent ");
+    expect(staleNote({ ...MACHINE, state: "offline" }, NOW)).toStartWith(
+      "Offline. What follows is what its devboxd sent 1h ago, at "
+    );
+  });
+});
+
+describe("the devboxd enroll the page offers to copy", () => {
+  const KEY = "k".repeat(43);
+  const HUB = { key: KEY, url: "https://hub.example.com" };
+
+  test("names the hub, its key, the machine's name and the ops", () => {
+    expect(enrollCommand(HUB, "edge-7-root", ["journal", "updates"])).toBe(
+      `sudo devboxd enroll --hub https://hub.example.com --trust=${KEY} --name edge-7-root --ops journal,updates`
+    );
+  });
+
+  test("is not offered where the page cannot fill in the hub, its key or the name", () => {
+    expect(enrollCommand(null, "edge-7", ["journal"])).toBeNull();
+    expect(
+      enrollCommand({ ...HUB, key: "short" }, "edge-7", ["journal"])
+    ).toBeNull();
+    expect(
+      enrollCommand({ ...HUB, key: `${KEY.slice(1)};` }, "edge-7", ["journal"])
+    ).toBeNull();
+    expect(
+      enrollCommand({ ...HUB, url: "https://hub.example.com/x" }, "edge-7", [
+        "journal",
+      ])
+    ).toBeNull();
+    expect(
+      enrollCommand({ ...HUB, url: "http://hub.example.com" }, "edge-7", [
+        "journal",
+      ])
+    ).toBeNull();
+    expect(enrollCommand(HUB, "edge 7", ["journal"])).toBeNull();
+    expect(enrollCommand(HUB, "edge-7", [])).toBeNull();
+  });
+
+  test("never lacks --hub or --trust when it is offered", () => {
+    for (const hub of [
+      HUB,
+      null,
+      { ...HUB, key: "" },
+      { ...HUB, url: "" },
+      { key: KEY, url: "http://localhost:3790" },
+    ]) {
+      const command = enrollCommand(hub, "edge-7", ["journal"]);
+
+      if (command !== null) {
+        expect(command).toContain(" --hub http");
+        expect(command).toContain(` --trust=${KEY}`);
+      }
+    }
+  });
+});
+
+describe("what the page asks before it installs security updates", () => {
+  test("says how many wait, that none did, or that the machine did not say", () => {
+    expect(updatesQuestion("edge-7", HOST.updates)).toBe(
+      "Install the 3 security updates waiting on edge-7? A service they touch may restart while they install."
+    );
+    expect(
+      updatesQuestion("edge-7", {
+        checkedAt: "2026-12-09T09:00:00.000Z",
+        pending: 2,
+        rebootRequired: false,
+        security: 0,
+      })
+    ).toBe(
+      "edge-7 said no security update waited when it last looked. Install security updates anyway? A service they touch may restart while they install."
+    );
+    expect(updatesQuestion("edge-7", null)).toBe(
+      "Install security updates on edge-7? Its devboxd did not say what waits. A service they touch may restart while they install."
+    );
+  });
+});

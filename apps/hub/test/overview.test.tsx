@@ -295,7 +295,7 @@ describe("the Overview", () => {
     expect(text).toContain(
       "Needs you now: Could not change its agents, apps, tools and skills. error: no space left on device"
     );
-    expect(text).toContain("Warning: Disk is 86% full. 172 of 200 GB.");
+    expect(text).toContain("Warning: Disk is 86% full. 172 of 200 GiB.");
     expect(text).toContain(
       "Warning: One thing it chose is missing. edge-9 chose Grok Build but does not have it."
     );

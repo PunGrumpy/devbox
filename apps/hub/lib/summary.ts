@@ -63,7 +63,7 @@ const sizeOf = (vitals: Vitals | null) => {
     return null;
   }
 
-  const memory = `${formatGb(vitals.memory.total)} GB`;
+  const memory = `${formatGb(vitals.memory.total)} GiB`;
 
   return vitals.cores === undefined
     ? memory
@@ -249,7 +249,7 @@ export const liveOf = ({ state, vitals }: Machine) => {
   const cpu = meters.get("cpu");
   const memory = meters.get("memory");
 
-  const used = `${formatGb(vitals.memory.used)} GB`;
+  const used = `${formatGb(vitals.memory.used)} GiB`;
 
   const gauges = [
     cpu === undefined

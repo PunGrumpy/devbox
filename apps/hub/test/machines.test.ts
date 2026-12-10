@@ -1081,7 +1081,7 @@ describe("vitalsMeters", () => {
         label: "Memory",
         level: "ok",
         percent: "34%",
-        value: "11 of 32 GB",
+        value: "11 of 32 GiB",
       },
       {
         fill: 42,
@@ -1089,7 +1089,7 @@ describe("vitalsMeters", () => {
         label: "Disk",
         level: "ok",
         percent: "42%",
-        value: "210 of 500 GB",
+        value: "210 of 500 GiB",
       },
     ]);
   });
@@ -1129,7 +1129,7 @@ describe("vitalsMeters", () => {
     });
   });
 
-  test("keeps one decimal below 10 GB and whole gigabytes above", () => {
+  test("keeps one decimal below 10 GiB and whole gigabytes above", () => {
     const [, memory, disk] = vitalsMeters({
       cpu: null,
       disk: { total: 100 * GB, used: 0 },
@@ -1138,14 +1138,14 @@ describe("vitalsMeters", () => {
       network: null,
     });
 
-    expect(memory?.value).toBe("0.8 of 8.0 GB");
+    expect(memory?.value).toBe("0.8 of 8.0 GiB");
     expect(disk).toEqual({
       fill: 0,
       key: "disk",
       label: "Disk",
       level: "ok",
       percent: "0%",
-      value: "0.0 of 100 GB",
+      value: "0.0 of 100 GiB",
     });
   });
 });

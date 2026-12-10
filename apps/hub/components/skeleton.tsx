@@ -43,13 +43,13 @@ export const HubSkeleton = () => (
       <Skeleton className="mt-auto ml-2 h-3 w-28" />
     </aside>
     <main className="edge rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
-      <div className="border-rule-half side:px-6 flex h-13 items-center gap-3 border-b px-4">
+      <div className="border-rule-half side:px-6 side:h-16 flex h-13 items-center gap-3 border-b px-4">
         <HubLogo className="side:hidden size-6" />
         <Skeleton className="h-3.5 w-40" />
         <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />
         <Skeleton className="max-side:ml-auto h-7.5 w-36 rounded-full" />
       </div>
-      <div className="side:px-6 side:pt-6 side:pb-8 flex flex-col gap-3 px-4 py-5">
+      <div className="side:px-6 side:pt-6 side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-3 px-4 py-5">
         <div className="flex min-h-7.5 items-center gap-3">
           <Skeleton className="h-4.5 w-21" />
           <Skeleton className="h-3.5 w-28" />

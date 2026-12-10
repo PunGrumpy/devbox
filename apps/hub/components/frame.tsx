@@ -46,7 +46,12 @@ interface ChoiceProps<Key extends string> {
   className?: string;
   label: string;
   onChoose: (key: Key) => void;
-  options: readonly { readonly key: Key; readonly label: string }[];
+  options: readonly {
+    /** How many items the choice shows, muted after its label. */
+    readonly count?: number;
+    readonly key: Key;
+    readonly label: string;
+  }[];
   value: Key;
 }
 
@@ -72,11 +77,16 @@ export const Choice = <Key extends string>({
   >
     {options.map((option) => (
       <SegmentedControlItem
-        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink press cursor-pointer rounded-full px-2.5 py-0.5 data-checked:shadow-(--shadow-search)"
+        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink press inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 whitespace-nowrap data-checked:shadow-(--shadow-search)"
         key={option.key}
         value={option.key}
       >
         {option.label}
+        {option.count === undefined ? null : (
+          <span className="text-muted text-xs tabular-nums">
+            {option.count}
+          </span>
+        )}
       </SegmentedControlItem>
     ))}
   </SegmentedControl>
@@ -138,10 +148,13 @@ export const Dot = ({ state }: { state: MachineState }) => (
  */
 export const StateText = ({
   held = null,
+  lead = null,
   machine,
   now,
 }: {
   held?: string | null;
+  /** What stands before the words in place of the state's dot, such as the header's icon. */
+  lead?: ReactNode;
   machine: Machine;
   now: number;
 }) => {
@@ -150,7 +163,7 @@ export const StateText = ({
 
   return (
     <>
-      <Dot state={machine.state} />
+      {lead ?? <Dot state={machine.state} />}
       {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
       {after === null ? null : <span className="text-soft">{after}</span>}
     </>
