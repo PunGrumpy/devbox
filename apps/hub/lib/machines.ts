@@ -933,9 +933,9 @@ export const meter = (key: MeterKey, share: number, size?: string) => {
 export const shareOf = ({ total, used }: Usage) =>
   total > 0 ? used / total : 0;
 
-/** How much of `usage` is used and how much there is, in GB: `12 of 32 GB`. */
+/** How much of `usage` is used and how much there is, in GiB: `12 of 32 GiB`. */
 export const sizeOf = ({ total, used }: Usage) =>
-  `${formatGb(used)} of ${formatGb(total)} GB`;
+  `${formatGb(used)} of ${formatGb(total)} GiB`;
 
 /** The readings a machine reports as a percent. A spoke too old to report CPU leaves it out. */
 export const vitalsMeters = (vitals: Vitals) => [

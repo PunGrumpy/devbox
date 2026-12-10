@@ -327,14 +327,14 @@ describe("what needs attention", () => {
     ).toEqual([
       {
         action: "View machine",
-        detail: "15 of 16 GB.",
+        detail: "15 of 16 GiB.",
         machine: "edge-9",
         sentence: "Memory is 95% used.",
         severity: "urgent",
       },
       {
         action: "View machine",
-        detail: "160 of 200 GB.",
+        detail: "160 of 200 GiB.",
         machine: "edge-9",
         sentence: "Disk is 80% full.",
         severity: "warning",

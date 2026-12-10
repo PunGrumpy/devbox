@@ -52,7 +52,7 @@ describe("summaryOf", () => {
       vitals: { ...VITALS, cores: 1 },
     });
 
-    expect(facts.Size).toEqual(["1 core · 8.0 GB", null, null]);
+    expect(facts.Size).toEqual(["1 core · 8.0 GiB", null, null]);
     expect(facts.Daemon).toEqual(["devbox 0.2.0", "0123456", null]);
     expect(facts["Up for"]).toEqual(["25h", null, null]);
   });
@@ -130,8 +130,8 @@ describe("liveOf", () => {
           label: "Memory",
           level: "ok",
           percent: 25,
-          said: "2.0 of 8.0 GB, 25%",
-          text: "2.0 GB",
+          said: "2.0 of 8.0 GiB, 25%",
+          text: "2.0 GiB",
         },
       ],
       kind: "readings",
@@ -158,7 +158,7 @@ describe("storageOf", () => {
       fill: 82,
       level: "warning",
       percent: "82%",
-      size: "410 of 500 GB",
+      size: "410 of 500 GiB",
     });
     expect(storageOf(null)).toBeNull();
   });

@@ -1034,7 +1034,7 @@ describe("a machine's Summary", () => {
 
     expect([...summary]).toEqual([
       ["System", "Linux · VM"],
-      ["Size", "8 cores · 30 GB"],
+      ["Size", "8 cores · 30 GiB"],
       ["Address", "edge-7.tail1234.ts.net"],
       ["Tailscale IP", "tailscale-ip-21"],
       ["Daemon", "devbox 0.1.0 · ac202d2"],
@@ -1054,7 +1054,7 @@ describe("a machine's Summary", () => {
       })
     );
 
-    expect(summaryOf(html).get("Size")).toBe("16 GB");
+    expect(summaryOf(html).get("Size")).toBe("16 GiB");
     expect(summaryOf(html).get("Daemon")).toBe("–");
     expect(summaryOf(view(machine())).get("Size")).toBe("–");
   });
@@ -1135,8 +1135,8 @@ describe("a machine's Live readings", () => {
 
     expect(metersOf(html)).toEqual([
       ["CPU", "43%"],
-      ["Memory", "17 of 32 GB, 53%"],
-      ["Storage", "196 of 466 GB, 42%"],
+      ["Memory", "17 of 32 GiB, 53%"],
+      ["Storage", "196 of 466 GiB, 42%"],
     ]);
     expect(live).toContain("Network in12 MB/s");
     expect(live).toContain("Network out3.1 MB/s");
@@ -1160,8 +1160,8 @@ describe("a machine's Live readings", () => {
     const live = textOf(panelOf(html, "Live"));
 
     expect(metersOf(html)).toEqual([
-      ["Memory, warning", "27 of 32 GB, 84%"],
-      ["Storage", "97 of 100 GB, 97%"],
+      ["Memory, warning", "27 of 32 GiB, 84%"],
+      ["Storage", "97 of 100 GiB, 97%"],
     ]);
     expect(live).toContain("CPU");
     expect(live).toContain("Network in–");

@@ -240,11 +240,11 @@ describe("a machine's card", () => {
       ],
       [
         "Memory, 83%, warning",
-        "26 of 32 GB used, Warning from 80%, high from 95%",
+        "26 of 32 GiB used, Warning from 80%, high from 95%",
       ],
       [
         "Disk, 97%, high",
-        "194 of 200 GB used, Warning from 80%, high from 95%",
+        "194 of 200 GiB used, Warning from 80%, high from 95%",
       ],
     ]);
   });

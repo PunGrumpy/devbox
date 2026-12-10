@@ -254,7 +254,7 @@ describe("vitalReadout", () => {
   test("gives memory in gigabytes as its tile does, with its level and the levels the page marks", () => {
     expect(readoutOf("memory")).toEqual({
       head: "Memory, 83%, warning",
-      lines: ["26 of 32 GB used", "Warning from 80%, high from 95%"],
+      lines: ["26 of 32 GiB used", "Warning from 80%, high from 95%"],
     });
   });
 
