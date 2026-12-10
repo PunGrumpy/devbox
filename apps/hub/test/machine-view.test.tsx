@@ -9,6 +9,7 @@ import { latencyBands } from "@/lib/latency";
 import { bars, latencyNote } from "@/lib/machines";
 import type {
   Cloudflare,
+  Host,
   Machine,
   Outage,
   Run,
@@ -296,6 +297,32 @@ describe("a machine's header", () => {
 
       expect(header).toStartWith(`edge-7${words}`);
     }
+  });
+
+  test("says where it runs and what it runs as far as devboxd or Tailscale tell, and nothing it does not know", () => {
+    const host: Host = {
+      disks: [],
+      hardware: { product: "Droplet", vendor: "DigitalOcean" },
+      ops: [],
+      os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
+      ports: [],
+      processes: [],
+      receivedAt: "2026-12-02T09:59:30Z",
+      root: true,
+      services: [],
+      swap: null,
+      updates: null,
+    };
+
+    const read = textOf(headerOf(view(machine({ host }))));
+    const told = textOf(headerOf(view(machine())));
+    const unknown = textOf(headerOf(view(machine({ tailscale: null }))));
+
+    expect(read).toContain("Runs on DigitalOcean");
+    expect(read).toContain("Runs Ubuntu 24.04");
+    expect(told).not.toContain("Runs on");
+    expect(told).toContain("Runs Linux");
+    expect(unknown).not.toContain("Runs");
   });
 
   test("gives the address to copy, and the public one once published", () => {

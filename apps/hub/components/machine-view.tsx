@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode, Ref, RefObject } from "react";
+import type { KeyboardEvent, ReactNode, Ref, RefObject, SVGProps } from "react";
 
 import { ActionMenu, UntrustedNote } from "@/components/actions";
 import { Activity } from "@/components/activity";
 import { AppRows } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
 import { BoardSection } from "@/components/board";
+import { Chip } from "@/components/brand";
 import { StripChart } from "@/components/chart";
 import { Live, Services, Storage, Summary } from "@/components/daemon";
 import { DaysPanel } from "@/components/days";
@@ -30,6 +31,18 @@ import {
   StaleNote,
   Updates,
 } from "@/components/host";
+import {
+  ActivityIcon,
+  DownIcon,
+  LiveIcon,
+  LogsIcon,
+  NetworkIcon,
+  OverviewIcon,
+  ProcessesIcon,
+  ServicesIcon,
+  UpdatesIcon,
+  WorkspaceIcon,
+} from "@/components/icons";
 import { Journal } from "@/components/journal";
 import {
   Address,
@@ -51,6 +64,7 @@ import { UsagePanel } from "@/components/usage";
 import { newestRun, whyNoRuns } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
+import { providerBrand, systemBrand } from "@/lib/brands";
 import { missingCount } from "@/lib/drift";
 import { daemonHubOf, glanceOf } from "@/lib/host";
 import type { latencyBands } from "@/lib/latency";
@@ -67,6 +81,17 @@ import type { MachineUsage } from "@/lib/usage";
 import { needsUpdate } from "@/lib/version";
 
 const COMPACT_PX = 48;
+
+const TAB_ICON = {
+  activity: ActivityIcon,
+  logs: LogsIcon,
+  network: NetworkIcon,
+  overview: OverviewIcon,
+  processes: ProcessesIcon,
+  services: ServicesIcon,
+  updates: UpdatesIcon,
+  workspace: WorkspaceIcon,
+} satisfies Record<MachineTab, (props: SVGProps<SVGSVGElement>) => ReactNode>;
 
 const TAB_LABEL = {
   activity: "Activity",
@@ -106,12 +131,37 @@ const STATE_PILL =
 
 const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
   const up = upFor(machine, now);
+  const online = machine.state === "online";
 
   return (
-    <span className={`${STATE_PILL} bg-wash py-0.5`}>
-      <StateText machine={machine} now={now} />
-      {up === null ? null : <span className="text-soft">{up}</span>}
+    <span
+      className={`${STATE_PILL} bg-wash h-6 font-medium ${online ? "text-ink" : ""}`}
+    >
+      <StateText
+        lead={
+          online ? (
+            <LiveIcon className="size-3.5 shrink-0" />
+          ) : (
+            <DownIcon className="text-muted size-3.5 shrink-0" />
+          )
+        }
+        machine={machine}
+        now={now}
+      />
+      {up === null ? null : <span className="text-soft font-normal">{up}</span>}
     </span>
+  );
+};
+
+const HostChips = ({ machine }: { machine: Machine }) => {
+  const provider = providerBrand(machine.host?.hardware);
+  const system = systemBrand(machine);
+
+  return (
+    <>
+      {provider === null ? null : <Chip brand={provider} said="Runs on" />}
+      {system === null ? null : <Chip brand={system} said="Runs" />}
+    </>
   );
 };
 
@@ -155,6 +205,7 @@ const Header = ({
           {machine.name}
         </h1>
         <StateBadge machine={machine} now={now} />
+        <HostChips machine={machine} />
         {machine.here ? <Badge>this machine</Badge> : null}
         <div className="ml-auto flex shrink-0 items-center gap-2 empty:hidden">
           <ActionMenu actions={actions} control={action} />
@@ -467,23 +518,28 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
       ref={list}
       role="tablist"
     >
-      {MACHINE_TABS.map((key) => (
-        <PageLink
-          aria-controls={ids[key].panel}
-          aria-selected={key === tab}
-          className="text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 items-center gap-1.5 rounded-none pt-3.5 pb-4 text-sm whitespace-nowrap transition-[color] duration-(--speed-quick)"
-          data-tab={key}
-          href={hrefOf({ kind: "machine", name: machine.name, tab: key })}
-          id={ids[key].tab}
-          key={key}
-          onKeyDown={move}
-          role="tab"
-          tabIndex={key === tab ? 0 : -1}
-        >
-          {TAB_LABEL[key]}
-          <TabMark machine={machine} setup={setup} tab={key} />
-        </PageLink>
-      ))}
+      {MACHINE_TABS.map((key) => {
+        const Icon = TAB_ICON[key];
+
+        return (
+          <PageLink
+            aria-controls={ids[key].panel}
+            aria-selected={key === tab}
+            className="text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 items-center gap-1.75 rounded-none pt-3.5 pb-4 text-sm whitespace-nowrap transition-[color] duration-(--speed-quick)"
+            data-tab={key}
+            href={hrefOf({ kind: "machine", name: machine.name, tab: key })}
+            id={ids[key].tab}
+            key={key}
+            onKeyDown={move}
+            role="tab"
+            tabIndex={key === tab ? 0 : -1}
+          >
+            <Icon className="size-4 shrink-0" />
+            {TAB_LABEL[key]}
+            <TabMark machine={machine} setup={setup} tab={key} />
+          </PageLink>
+        );
+      })}
       <span
         aria-hidden="true"
         className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left scale-x-0 data-moves:duration-(--speed-enter) data-moves:ease-out motion-safe:data-moves:transition-[translate,scale]"

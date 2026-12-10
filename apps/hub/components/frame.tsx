@@ -148,10 +148,13 @@ export const Dot = ({ state }: { state: MachineState }) => (
  */
 export const StateText = ({
   held = null,
+  lead = null,
   machine,
   now,
 }: {
   held?: string | null;
+  /** What stands before the words in place of the state's dot, such as the header's icon. */
+  lead?: ReactNode;
   machine: Machine;
   now: number;
 }) => {
@@ -160,7 +163,7 @@ export const StateText = ({
 
   return (
     <>
-      <Dot state={machine.state} />
+      {lead ?? <Dot state={machine.state} />}
       {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
       {after === null ? null : <span className="text-soft">{after}</span>}
     </>
