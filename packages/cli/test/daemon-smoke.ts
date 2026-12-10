@@ -69,6 +69,8 @@ const Machines = Schema.Struct({
           root: Schema.Boolean,
           ports: Inventory.fields.ports,
           ops: Inventory.fields.ops,
+          services: Inventory.fields.services,
+          os: Inventory.fields.os,
         })
       ),
     })
@@ -248,6 +250,41 @@ const checkRunsAsRoot = async () => {
   for (const [i, [file, mode]] of modes.entries()) {
     check(actual[i] === mode, `${file} is ${mode}`, actual[i]);
   }
+};
+
+const checkServiceUsage = (machine: Machine | undefined) => {
+  const target = machine?.host?.services.find(({ unit }) => unit === TARGET);
+  const memory = target?.memory ?? null;
+  const pid = target?.pid ?? null;
+
+  check(
+    memory !== null && memory > 0 && pid !== null && pid > 0,
+    `GET /api/machines serves ${TARGET}, the running throwaway unit, with the bytes its control group uses and its main process`,
+    JSON.stringify(target)
+  );
+  check(
+    machine?.host?.os?.id === "ubuntu",
+    `GET /api/machines serves ${NAME}'s host.os with id ubuntu`,
+    JSON.stringify(machine?.host?.os)
+  );
+
+  const listening = (machine?.host?.services ?? []).flatMap(
+    ({ unit, ports = [] }) =>
+      ports.length === 0
+        ? []
+        : [
+            [
+              unit,
+              ports
+                .map(({ protocol, port }) => `${protocol}/${port}`)
+                .join(","),
+            ].join(" "),
+          ]
+  );
+
+  console.log(
+    `    ${NAME}: ${TARGET} uses ${memory} bytes as pid ${pid}; services with ports as root: ${listening.join("; ") || "none"}`
+  );
 };
 
 const checkNoSecrets = async (base: string, secrets: readonly string[]) => {
@@ -642,6 +679,7 @@ const drive = async (base: string) => {
     `    ${NAME} showed online ${seconds.toFixed(1)} s after sudo sh daemon.sh started`
   );
 
+  checkServiceUsage(machine);
   await checkNoSecrets(base, [code, token]);
   await checkOps(base, cookie, [code, token, HUB_TOKEN, PEM]);
   await checkEnrollAgain(base);

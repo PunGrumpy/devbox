@@ -811,6 +811,38 @@ const checkDaemonRefuses = async (cookie: string) => {
   );
 };
 
+const checkServiceUsage = (host: typeof ServedHost.Type | undefined) => {
+  check(
+    (host?.os?.id ?? "") !== "",
+    "GET /api/machines serves smoke-daemon's host.os with an id, from this machine's os-release",
+    JSON.stringify(host?.os)
+  );
+
+  const measured = host?.services.filter(
+    ({ memory }) => memory !== undefined && memory !== null
+  );
+
+  if (existsSync("/run/systemd/system")) {
+    check(
+      (measured?.length ?? 0) >= 1,
+      "at least one of smoke-daemon's services carries the bytes its control group uses, read without root",
+      JSON.stringify(host?.services.slice(0, 3))
+    );
+  } else {
+    console.log(
+      "    skip  a service's memory, since no systemd runs here, so devboxd lists no services"
+    );
+  }
+
+  const listening = host?.services.filter(
+    ({ ports }) => (ports?.length ?? 0) > 0
+  );
+
+  console.log(
+    `    smoke-daemon: os ${JSON.stringify(host?.os)}, hardware ${JSON.stringify(host?.hardware ?? null)}, ${measured?.length ?? 0} services with memory, ${listening?.length ?? 0} with ports`
+  );
+};
+
 const driveDaemon = async (cookie: string, dir: string) => {
   const etc = path.join(dir, "etc");
   const state = path.join(dir, "state");
@@ -875,6 +907,7 @@ const driveDaemon = async (cookie: string, dir: string) => {
     "GET /api/machines serves the ops smoke-daemon's daemon.json allows",
     JSON.stringify(host?.ops)
   );
+  checkServiceUsage(host);
   console.log(
     `    smoke-daemon: ${host?.disks.length} disks, ${host?.processes.length} processes, ${host?.services.length} services, ${host?.ports.length} ports, updates ${JSON.stringify(host?.updates)}`
   );
