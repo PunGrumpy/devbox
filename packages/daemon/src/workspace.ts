@@ -18,7 +18,11 @@ import {
   userManagerAnswers,
   watchStarted,
 } from "@devbox/machine/systemd.ts";
-import { SPOKE_UNIT, WORKSPACE_UNIT } from "@devbox/machine/unit-names.ts";
+import {
+  HUB_UNIT,
+  SPOKE_UNIT,
+  WORKSPACE_UNIT,
+} from "@devbox/machine/unit-names.ts";
 import {
   installedHere,
   scopeInUse,
@@ -334,9 +338,10 @@ interface Spoke {
   readonly hubUrl: string | undefined;
   readonly trust: readonly string[];
   readonly host: string;
+  readonly hubHere: boolean;
 }
 
-const spokeOf = (recorded: Recorded) => {
+const spokeOf = (recorded: Recorded, hubUnit: boolean) => {
   const up = recorded.up ?? [];
 
   return up.includes("--spoke")
@@ -344,6 +349,7 @@ const spokeOf = (recorded: Recorded) => {
         hubUrl: valuesOf(up, "--hub-url")[0],
         trust: valuesOf(up, "--trust"),
         host: boundTo(recorded),
+        hubHere: hubUnit || up.includes("--hub"),
       })
     : Option.none<Spoke>();
 };
@@ -352,6 +358,12 @@ const whySpokeStays = (spoke: Spoke, hub: string, trust: readonly string[]) => {
   if (spoke.hubUrl === undefined) {
     return Option.some(
       "the spoke here answers a hub on a machine, which reads it over HTTP"
+    );
+  }
+
+  if (spoke.hubHere) {
+    return Option.some(
+      "a hub runs on this machine, and reads the spoke here over loopback"
     );
   }
 
@@ -382,6 +394,18 @@ const exists = (file: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
     fs.exists(file).pipe(Effect.orElseSucceed(() => false))
   );
+
+const unitAnywhere = (unit: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const { home } = yield* Locations;
+
+    const found = yield* Effect.forEach(SCOPES, (scope) =>
+      exists(unitFilePath(scope, unit, { etc: host.etc, home }))
+    );
+
+    return found.includes(true);
+  });
 
 const sudoAnswers = Effect.flatMap(Host, (host) =>
   Effect.map(host.run(["sudo", "-n", "true"]), (ran) => ran.code === 0)
@@ -435,6 +459,11 @@ const RUNNING = new WorkspaceFailed({
   hint: "run this again when the run ends",
 });
 
+const UNRECORDED = new WorkspaceFailed({
+  message: `devboxd cannot take this machine over: ${SPOKE_UNIT} is here, and devbox up's record does not say which hub it answers`,
+  hint: "run devbox up as this user, then run this again",
+});
+
 const gate = (hub: string, trust: readonly string[]) =>
   Effect.gen(function* () {
     const { home } = yield* Locations;
@@ -460,7 +489,13 @@ const gate = (hub: string, trust: readonly string[]) =>
       return yield* RUNNING;
     }
 
-    const spoke = Option.flatMap(recorded, spokeOf);
+    const hubUnit = yield* unitAnywhere(HUB_UNIT);
+    const spoke = Option.flatMap(recorded, (r) => spokeOf(r, hubUnit));
+
+    if (Option.isNone(spoke) && (yield* unitAnywhere(SPOKE_UNIT))) {
+      return yield* UNRECORDED;
+    }
+
     const stays = Option.flatMap(spoke, (s) => whySpokeStays(s, hub, trust));
 
     if (Option.isSome(stays)) {

@@ -618,6 +618,20 @@ const recordedFlags = (m: FakeMachine) =>
     Schema.fromJsonString(Schema.Struct({ up: Schema.Array(Schema.String) }))
   )(readFileSync(recordFile(m), "utf-8")).up;
 
+const recordAgain = (
+  m: FakeMachine,
+  up: (was: readonly string[]) => readonly string[]
+) => {
+  const record = Schema.decodeUnknownSync(
+    Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
+  )(readFileSync(recordFile(m), "utf-8"));
+
+  writeFileSync(
+    recordFile(m),
+    JSON.stringify({ ...record, up: up(recordedFlags(m)) })
+  );
+};
+
 const goingRun = (m: FakeMachine) => {
   const dir = path.join(m.home, ".devbox-logs", "runs");
   const id = "20261210T100000000Z-abcdef";
@@ -748,6 +762,46 @@ const REFUSALS: readonly {
     machine: async () => {
       const m = await spokeMachine(undefined, { systemd: true, sudo: true });
       m.sudo = false;
+
+      return m;
+    },
+  },
+  {
+    why: "a spoke that the hub on this machine reads, as --hub records",
+    says: "a hub runs on this machine, and reads the spoke here over loopback",
+    machine: async () => {
+      const m = await spokeMachine();
+      recordAgain(m, (up) => ["--hub", ...up]);
+
+      return m;
+    },
+  },
+  {
+    why: "a spoke beside a hub unit the record does not name",
+    says: "a hub runs on this machine, and reads the spoke here over loopback",
+    machine: async () => {
+      const m = await spokeMachine();
+      writeFileSync(userUnit(m, "devbox-hub.service"), "[Unit]\n");
+
+      return m;
+    },
+  },
+  {
+    why: "a spoke unit whose record cannot be read",
+    says: `${SPOKE} is here, and devbox up's record does not say which hub it answers`,
+    machine: async () => {
+      const m = await spokeMachine();
+      writeFileSync(recordFile(m), "{ not the record");
+
+      return m;
+    },
+  },
+  {
+    why: "a spoke unit whose record names no --spoke",
+    says: `${SPOKE} is here, and devbox up's record does not say which hub it answers`,
+    machine: async () => {
+      const m = await spokeMachine();
+      recordAgain(m, () => ["--name", "edge-7"]);
 
       return m;
     },
