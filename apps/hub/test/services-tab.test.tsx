@@ -220,7 +220,7 @@ describe("an opened row", () => {
       CPU: "12% of one core",
       "Listens on": "6379/tcp",
       Memory: "380 MiB",
-      "Running for": "9d",
+      "Running for": "8d 12h",
     });
 
     await open("redis-server");

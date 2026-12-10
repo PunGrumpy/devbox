@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { cpuGauge, litOf, SEGMENTS } from "@/lib/gauge";
+import { uptimeText } from "@/lib/host";
 import type { Service } from "@/lib/host";
 import {
   countsOf,
@@ -235,9 +236,26 @@ describe("one row", () => {
   });
 
   test("says how long a running service has run, and how long a failed one has been down", () => {
-    expect(row("ssh.service").since).toEqual({ running: true, text: "9d" });
-    expect(row("nginx.service").since).toEqual({ running: false, text: "9d" });
+    expect(row("ssh.service").since).toEqual({ running: true, text: "8d 12h" });
+    expect(row("nginx.service").since).toEqual({
+      running: false,
+      text: "8d 12h",
+    });
     expect(row("cups.service").since).toBeNull();
+  });
+});
+
+describe("an uptime", () => {
+  test.each([
+    [37 * 3_600_000, "1d 13h"],
+    [(9 * 24 + 2) * 3_600_000 + 500_000, "9d 2h"],
+    [5 * 3_600_000, "5h"],
+    [3 * 3_600_000 + 20 * 60_000, "3h 20m"],
+    [12 * 60_000 + 59_000, "12m"],
+    [45_000, "45s"],
+    [-1000, "0s"],
+  ])("of %d ms is %s", (ms, text) => {
+    expect(uptimeText(ms)).toBe(text);
   });
 });
 

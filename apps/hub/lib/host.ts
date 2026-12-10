@@ -262,11 +262,49 @@ export const restartQuestion = (machine: string, unit: string) =>
     ? `Restart ${unit} on ${machine}? It stops and starts every user service under it, which ends every agent session T3 Code runs there.`
     : `Restart ${unit} on ${machine}? Whatever it serves stops for a moment.`;
 
-/** How long a service has been in its state, such as `12d`, or null where systemd does not say. */
+const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+const twoUnits = (
+  ms: number,
+  big: readonly [number, string],
+  small: readonly [number, string]
+) => {
+  const whole = Math.floor(ms / big[0]);
+  const rest = Math.floor((ms % big[0]) / small[0]);
+
+  return rest === 0
+    ? `${whole}${big[1]}`
+    : `${whole}${big[1]} ${rest}${small[1]}`;
+};
+
+/**
+ * How long something has run, as ServerOS writes uptime: in days and hours, `9d 2h`, or hours and
+ * minutes, `3h 20m`, under that in minutes or seconds alone, always cut down, never rounded up.
+ */
+export const uptimeText = (milliseconds: number) => {
+  const ms = Math.max(0, milliseconds);
+
+  if (ms >= DAY_MS) {
+    return twoUnits(ms, [DAY_MS, "d"], [HOUR_MS, "h"]);
+  }
+
+  if (ms >= HOUR_MS) {
+    return twoUnits(ms, [HOUR_MS, "h"], [MINUTE_MS, "m"]);
+  }
+
+  return ms >= MINUTE_MS
+    ? `${Math.floor(ms / MINUTE_MS)}m`
+    : `${Math.floor(ms / SECOND_MS)}s`;
+};
+
+/** How long a service has been in its state, such as `9d 2h`, or null where systemd does not say. */
 export const sinceText = ({ since }: Pick<Service, "since">, now: number) =>
   since === null || Number.isNaN(Date.parse(since))
     ? null
-    : span(now - Date.parse(since));
+    : uptimeText(now - Date.parse(since));
 
 /** What systemd says of a service beside its state, such as `running` or `exited`, or null when it says nothing more. */
 export const subOf = ({ active, sub }: Pick<Service, "active" | "sub">) =>
