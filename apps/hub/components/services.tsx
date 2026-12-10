@@ -40,6 +40,7 @@ const useRestart = (name: string) => {
   const anchor = useRef<HTMLButtonElement | null>(null);
   const [element, setElement] = useState<HTMLButtonElement | null>(null);
   const turn = useRef(0);
+  const sending = useRef<number | null>(null);
   const live = useRef(true);
 
   useEffect(() => {
@@ -56,11 +57,20 @@ const useRestart = (name: string) => {
   );
 
   const send = async (unit: string) => {
+    if (sending.current !== null) {
+      return;
+    }
+
     turn.current += 1;
     const mine = turn.current;
+    sending.current = mine;
     setRestart({ phase: "sending", unit });
 
     const outcome = await requestRestart(name, unit);
+
+    if (sending.current === mine) {
+      sending.current = null;
+    }
 
     if (!live.current || mine !== turn.current) {
       return;
@@ -89,6 +99,7 @@ const useRestart = (name: string) => {
     },
     cancel: () => {
       turn.current += 1;
+      sending.current = null;
       setRestart(null);
     },
     confirm: () => {

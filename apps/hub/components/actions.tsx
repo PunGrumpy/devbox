@@ -32,6 +32,7 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
   const [state, setState] = useState<MachineActionState | null>(null);
   const active = useRef(true);
   const requestId = useRef(0);
+  const sending = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -44,12 +45,21 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
   }, []);
 
   const send = async (action: MachineAction) => {
+    if (sending.current !== null) {
+      return;
+    }
+
     clearTimeout(timer.current);
     requestId.current += 1;
     const turn = requestId.current;
+    sending.current = turn;
     setState({ action, phase: "sending" });
 
     const outcome = await requestAction(action, name);
+
+    if (sending.current === turn) {
+      sending.current = null;
+    }
 
     if (!active.current || turn !== requestId.current) {
       return;
@@ -95,6 +105,7 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
   const handleCancel = () => {
     clearTimeout(timer.current);
     requestId.current += 1;
+    sending.current = null;
     setState(null);
   };
 
@@ -252,9 +263,10 @@ interface ActionAskProps {
   anchor: HTMLButtonElement | null;
   control: MachineActionControl;
   owns: readonly MachineAction[];
+  question?: string;
 }
 
-const ActionAsk = ({ anchor, control, owns }: ActionAskProps) => {
+const ActionAsk = ({ anchor, control, owns, question }: ActionAskProps) => {
   const { handleCancel, handleConfirm, name, state, zone } = control;
   const asking = askingOf(state, owns);
   const [shown, setShown] = useState(asking);
@@ -269,7 +281,7 @@ const ActionAsk = ({ anchor, control, owns }: ActionAskProps) => {
     <Ask
       anchor={anchor}
       confirmLabel={spec?.label ?? ""}
-      message={spec?.confirm?.(name, zone) ?? ""}
+      message={question ?? spec?.confirm?.(name, zone) ?? ""}
       onCancel={handleCancel}
       onConfirm={handleConfirm}
       open={asking !== null}
@@ -281,13 +293,19 @@ const ActionAsk = ({ anchor, control, owns }: ActionAskProps) => {
 interface ActionButtonProps {
   action: MachineAction;
   control: MachineActionControl;
+  /** What it asks in place of the action's own question, where the caller knows more. */
+  question?: string;
 }
 
 /**
  * One of a machine's actions as its own button. An action that asks first asks from it, and
  * pressing it again takes the question back; meanwhile the buttons that share its state wait.
  */
-export const ActionButton = ({ action, control }: ActionButtonProps) => {
+export const ActionButton = ({
+  action,
+  control,
+  question,
+}: ActionButtonProps) => {
   const { handleCancel, handleTrigger, state } = control;
   const spec = HUB_ACTIONS[action];
   const { attach, element, ref } = useAnchor();
@@ -320,7 +338,12 @@ export const ActionButton = ({ action, control }: ActionButtonProps) => {
         <BusyLabel busy={sending} idle={spec.label} working={spec.busyLabel} />
       </button>
       {spec.confirm === null ? null : (
-        <ActionAsk anchor={element} control={control} owns={[action]} />
+        <ActionAsk
+          anchor={element}
+          control={control}
+          owns={[action]}
+          question={question}
+        />
       )}
     </>
   );

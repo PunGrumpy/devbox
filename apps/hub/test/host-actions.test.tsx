@@ -353,9 +353,9 @@ const press = async (button: Element | undefined) => {
   });
 };
 
-const confirmOf = (trigger: Element | undefined, label: string) =>
-  [...document.querySelectorAll("button")].find(
-    (each) => each !== trigger && each.textContent === label
+const confirmOf = (label: string) =>
+  [...document.querySelectorAll('[role="dialog"] button')].find(
+    (each) => each.textContent === label
   );
 
 const settle = async () => {
@@ -427,7 +427,7 @@ describe("Install security updates, once it started", () => {
     const [install] = labelled("Install security updates");
 
     await press(install);
-    await press(confirmOf(install, "Install security updates"));
+    await press(confirmOf("Install security updates"));
     await settle();
 
     expect(sent).toEqual(["POST /api/machines/edge-7/updates"]);
@@ -439,5 +439,75 @@ describe("Install security updates, once it started", () => {
     expect(link?.getAttribute("href")).toBe(
       "#/machines/edge-7/logs?unit=devbox-updates.service"
     );
+  });
+});
+
+describe("Install security updates, before it starts", () => {
+  test("is offered where the machine did not say what waits, and asks so", async () => {
+    await updates(machine({}, { updates: null }));
+
+    const [install] = labelled("Install security updates");
+
+    expect(text()).toContain("could not tell what its package manager");
+
+    await press(install);
+
+    expect(text()).toContain("Its devboxd did not say what waits.");
+  });
+
+  test("asks with how many security updates wait", async () => {
+    await updates(machine());
+    await press(labelled("Install security updates")[0]);
+
+    expect(text()).toContain(
+      "Install the 2 security updates waiting on edge-7?"
+    );
+  });
+});
+
+describe("an op confirmed twice before the page draws again", () => {
+  test("sends one request for Install security updates", async () => {
+    await updates(machine());
+
+    const [install] = labelled("Install security updates");
+
+    await press(install);
+
+    const confirm = confirmOf("Install security updates");
+
+    expect(confirm).toBeInstanceOf(HTMLButtonElement);
+
+    await step(() => {
+      if (confirm instanceof HTMLButtonElement) {
+        confirm.click();
+        confirm.click();
+      }
+    });
+    await settle();
+
+    expect(sent).toEqual(["POST /api/machines/edge-7/updates"]);
+  });
+
+  test("sends one request for a restart", async () => {
+    answer = { body: { restarted: "nginx.service" }, status: 200 };
+    await services(machine());
+
+    const [restart] = labelled("Restart nginx.service");
+
+    await press(restart);
+
+    const confirm = confirmOf("Restart");
+
+    expect(confirm).toBeInstanceOf(HTMLButtonElement);
+
+    await step(() => {
+      if (confirm instanceof HTMLButtonElement) {
+        confirm.click();
+        confirm.click();
+      }
+    });
+    await settle();
+
+    expect(sent).toEqual(["POST /api/machines/edge-7/restart-unit"]);
   });
 });

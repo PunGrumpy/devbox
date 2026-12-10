@@ -20,6 +20,7 @@ import {
   STALE_AFTER_MS,
   staleNote,
   updatesOf,
+  updatesQuestion,
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
@@ -65,7 +66,7 @@ const HOST: Host = {
   ops: ["restart-unit", "journal", "updates", "reboot"],
   ports: [
     { address: "*", port: 443, process: "caddy", protocol: "tcp" },
-    { address: "127.0.0.1", port: 5432, process: null, protocol: "tcp" },
+    { address: "tailscale-ip-21", port: 5432, process: null, protocol: "tcp" },
     { address: "*", port: 22, process: "sshd", protocol: "tcp" },
     { address: "*", port: 53, process: "resolved", protocol: "udp" },
   ],
@@ -274,6 +275,25 @@ describe("what a host shows of its disks, ports and updates", () => {
     ]);
   });
 
+  test("gives each socket one row, however many processes share it, and two processes on one port a row each", () => {
+    const worker = {
+      address: "*",
+      port: 80,
+      process: "nginx",
+      protocol: "tcp",
+    } as const;
+
+    const rows = sortPorts([
+      worker,
+      worker,
+      { ...worker, process: "caddy" },
+      worker,
+    ]);
+
+    expect(rows.map(({ process }) => process)).toEqual(["caddy", "nginx"]);
+    expect(new Set(rows.map(({ key }) => key)).size).toBe(rows.length);
+  });
+
   test("says how many updates wait, how many are for security, and that a reboot is required", () => {
     expect(updatesOf(HOST, NOW)).toMatchObject({
       checked: "Checked 3h ago",
@@ -470,5 +490,26 @@ describe("the devboxd enroll the page offers to copy", () => {
         expect(command).toContain(` --trust=${KEY}`);
       }
     }
+  });
+});
+
+describe("what the page asks before it installs security updates", () => {
+  test("says how many wait, that none did, or that the machine did not say", () => {
+    expect(updatesQuestion("edge-7", HOST.updates)).toBe(
+      "Install the 3 security updates waiting on edge-7? A service they touch may restart while they install."
+    );
+    expect(
+      updatesQuestion("edge-7", {
+        checkedAt: "2026-12-09T09:00:00.000Z",
+        pending: 2,
+        rebootRequired: false,
+        security: 0,
+      })
+    ).toBe(
+      "edge-7 said no security update waited when it last looked. Install security updates anyway? A service they touch may restart while they install."
+    );
+    expect(updatesQuestion("edge-7", null)).toBe(
+      "Install security updates on edge-7? Its devboxd did not say what waits. A service they touch may restart while they install."
+    );
   });
 });

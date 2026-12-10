@@ -377,14 +377,28 @@ const TENTH = 10;
 export const cpuText = (cpu: number) =>
   `${cpu < TENTH ? (Math.round(cpu * TENTH) / TENTH).toFixed(1) : Math.round(cpu)}%`;
 
-/** The listening ports, by port, then by protocol and address. */
-export const sortPorts = (ports: readonly Port[]) =>
-  ports.toSorted(
+const portKey = ({ address, port, process, protocol }: Port) =>
+  `${protocol} ${address} ${port} ${process ?? ""}`;
+
+/**
+ * The listening ports, by port, then by protocol, address and process, each once: processes that
+ * share a socket, such as a server's workers, are one row, and no two rows have the same `key`.
+ */
+export const sortPorts = (ports: readonly Port[]) => {
+  const rows = new Map<string, Port>();
+
+  for (const port of ports.toSorted(
     (left, right) =>
       left.port - right.port ||
       collator.compare(left.protocol, right.protocol) ||
-      collator.compare(left.address, right.address)
-  );
+      collator.compare(left.address, right.address) ||
+      collator.compare(left.process ?? "", right.process ?? "")
+  )) {
+    rows.set(portKey(port), port);
+  }
+
+  return [...rows].map(([key, port]) => ({ ...port, key }));
+};
 
 /** One disk as the page draws it: where it is mounted, what it is, and how full. */
 export interface DiskRow {
@@ -454,6 +468,22 @@ export const updatesOf = ({ updates }: Pick<Host, "updates">, now: number) => {
       .filter((part) => part !== null)
       .join(", "),
   } satisfies UpdatesView;
+};
+
+/**
+ * What the page asks before it installs security updates on `name`, from what its devboxd said
+ * waits: how many, that none did when it last looked, or that it did not say.
+ */
+export const updatesQuestion = (name: string, updates: Host["updates"]) => {
+  const after = "A service they touch may restart while they install.";
+
+  if (updates === null) {
+    return `Install security updates on ${name}? Its devboxd did not say what waits. ${after}`;
+  }
+
+  return updates.security === 0
+    ? `${name} said no security update waited when it last looked. Install security updates anyway? ${after}`
+    : `Install the ${counted(updates.security, "security update")} waiting on ${name}? ${after}`;
 };
 
 /** What a host says at a glance on a machine's Overview, and what needs the person first. */

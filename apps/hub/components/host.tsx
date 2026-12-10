@@ -36,11 +36,18 @@ import {
   staleNote,
   swapOf,
   updatesOf,
+  updatesQuestion,
   UPDATES_UNIT,
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
-import type { DaemonHub, DiskRow, ProcessSort, RootOp } from "@/lib/host";
+import type {
+  DaemonHub,
+  DiskRow,
+  ProcessSort,
+  RootOp,
+  UpdatesView,
+} from "@/lib/host";
 import type { Host, Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { Stat } from "@/lib/uptime";
@@ -481,7 +488,7 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
             </thead>
             <tbody>
               {ports.map((port) => (
-                <tr key={`${port.protocol} ${port.address} ${port.port}`}>
+                <tr key={port.key}>
                   <th
                     className="text-right font-normal tabular-nums"
                     scope="row"
@@ -509,40 +516,8 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
   );
 };
 
-/**
- * What waits to be installed on a host: how many updates, how many of them fix security, whether
- * a reboot is required, and when devboxd last looked. Install security updates is offered where the
- * machine allows it, behind a question.
- */
-export const Updates = ({
-  host,
-  hub = null,
-  machine,
-  now,
-}: {
-  host: Host;
-  hub?: DaemonHub | null;
-  machine: Machine;
-  now: number;
-}) => {
-  const control = useMachineAction(machine.name);
-  const updates = updatesOf(host, now);
-  const allowed = allowedOps(machine).has("updates");
-
-  const started =
-    control.state?.phase === "done" &&
-    control.state.action === "updates" &&
-    control.state.ok;
-
-  if (updates === null) {
-    return (
-      <PanelNote>
-        {`devboxd on ${machine.name} could not tell what its package manager has to install.`}
-      </PanelNote>
-    );
-  }
-
-  const stats = [
+const updateStats = (updates: UpdatesView, host: Host) =>
+  [
     {
       href: null,
       key: "pending",
@@ -577,19 +552,61 @@ export const Updates = ({
     },
   ] satisfies Stat[];
 
+/**
+ * What waits to be installed on a host: how many updates, how many of them fix security, whether
+ * a reboot is required, and when devboxd last looked. Install security updates is offered where the
+ * machine allows it, behind a question.
+ */
+export const Updates = ({
+  host,
+  hub = null,
+  machine,
+  now,
+}: {
+  host: Host;
+  hub?: DaemonHub | null;
+  machine: Machine;
+  now: number;
+}) => {
+  const control = useMachineAction(machine.name);
+  const updates = updatesOf(host, now);
+  const allowed = allowedOps(machine).has("updates");
+
+  const started =
+    control.state?.phase === "done" &&
+    control.state.action === "updates" &&
+    control.state.ok;
+
   return (
     <Section
       controls={
         allowed ? (
-          <ActionButton action="updates" control={control} />
+          <ActionButton
+            action="updates"
+            control={control}
+            question={updatesQuestion(machine.name, host.updates)}
+          />
         ) : undefined
       }
-      note={[updates.headline, updates.sentence]
-        .filter((part) => part !== "")
-        .join(", ")}
+      note={
+        updates === null
+          ? undefined
+          : [updates.headline, updates.sentence]
+              .filter((part) => part !== "")
+              .join(", ")
+      }
       title="Updates"
     >
-      <Stats label={`Updates on ${machine.name}`} stats={stats} />
+      {updates === null ? (
+        <PanelNote>
+          {`devboxd on ${machine.name} could not tell what its package manager has to install.`}
+        </PanelNote>
+      ) : (
+        <Stats
+          label={`Updates on ${machine.name}`}
+          stats={updateStats(updates, host)}
+        />
+      )}
       <ActionNotice control={control} eligible={["updates"]} showLog={false} />
       {started && allowedOps(machine).has("journal") ? (
         <PageLink
