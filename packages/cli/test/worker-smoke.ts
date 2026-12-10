@@ -19,7 +19,7 @@ import {
 import { Http } from "@devbox/machine/http.ts";
 import { Inventory } from "@devbox/machine/inventory.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
-import { Run } from "@devbox/machine/vitals.ts";
+import { Daemon, Run } from "@devbox/machine/vitals.ts";
 import {
   HEARD,
   HostFrame,
@@ -29,6 +29,7 @@ import {
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Option, Schema } from "effect";
 
+import daemonPackage from "../../daemon/package.json" with { type: "json" };
 import { freePort } from "../src/machine/proxy.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
@@ -141,6 +142,7 @@ const Snapshot = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       host: Schema.optional(ServedHost),
+      daemon: Schema.optional(Daemon),
       state: Schema.String,
       lastHeard: Schema.NullOr(Schema.String),
       latencyMs: Schema.NullOr(Schema.Number),
@@ -722,6 +724,11 @@ const driveSpoke = async (cookie: string, home: string) => {
     JSON.stringify(reported?.vitals)
   );
   check(
+    reported !== undefined && reported.daemon === undefined,
+    "GET /api/machines serves no daemon for a machine a spoke reports",
+    JSON.stringify(reported?.daemon)
+  );
+  check(
     said.includes(`spoke: reporting to ${BASE}`),
     "the spoke says it reports"
   );
@@ -843,6 +850,16 @@ const checkServiceUsage = (host: typeof ServedHost.Type | undefined) => {
   );
 };
 
+const checkDaemonVersion = (
+  machine: (typeof Snapshot.Type)["machines"][number] | undefined
+) => {
+  check(
+    machine?.daemon?.version === daemonPackage.version,
+    `GET /api/machines serves smoke-daemon's daemon.version, ${daemonPackage.version}, as devboxd sends it`,
+    JSON.stringify(machine?.daemon)
+  );
+};
+
 const driveDaemon = async (cookie: string, dir: string) => {
   const etc = path.join(dir, "etc");
   const state = path.join(dir, "state");
@@ -893,6 +910,7 @@ const driveDaemon = async (cookie: string, dir: string) => {
     "the compiled devboxd dials the Worker, and GET /api/machines shows smoke-daemon online with its vitals",
     `${JSON.stringify(machine)?.slice(0, 300)}\n${said}`
   );
+  checkDaemonVersion(machine);
   check(
     (host?.disks.length ?? 0) >= 1 && (host?.processes.length ?? 0) >= 1,
     "devboxd sends its machine's inventory, and GET /api/machines serves smoke-daemon's host with at least one disk and one process",
