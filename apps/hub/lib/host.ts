@@ -120,9 +120,9 @@ export const sinceText = ({ since }: Pick<Service, "since">, now: number) =>
     ? null
     : span(now - Date.parse(since));
 
-/** How a service stands, in the words systemd uses: `active (running)`, `failed (failed)`. */
-export const stateText = ({ active, sub }: Pick<Service, "active" | "sub">) =>
-  sub === "" || sub === active ? active : `${active} (${sub})`;
+/** What systemd says of a service beside its state, such as `running` or `exited`, or null when it says nothing more. */
+export const subOf = ({ active, sub }: Pick<Service, "active" | "sub">) =>
+  sub === "" || sub === active ? null : sub;
 
 /** A column of the processes table, and the way it sorts first. */
 export type ProcessKey = "name" | "pid" | "user" | "cpu" | "memory";

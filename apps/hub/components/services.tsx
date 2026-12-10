@@ -16,7 +16,7 @@ import {
   restartQuestion,
   servicesShown,
   sinceText,
-  stateText,
+  subOf,
 } from "@/lib/host";
 import type { Service, ServiceFilter } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
@@ -122,29 +122,34 @@ const ServiceRow = ({
 }: RowProps) => {
   const failed = isFailed(service);
   const since = sinceText(service, now);
+  const sub = subOf(service);
   const mine = restart?.unit === service.unit;
   const sending = mine && restart.phase === "sending";
   const busy = restart !== null && restart.phase !== "done";
 
   return (
     <tr>
-      <th className="max-w-80 text-left font-normal" scope="row">
-        <span className="flex min-w-0 items-center gap-2">
-          {failed ? <SeverityMark severity="urgent" /> : null}
-          <span className="min-w-0">
-            <Clipped className="font-mono text-[0.8125rem]">
-              {service.unit}
-            </Clipped>
-            {service.description === "" ? null : (
-              <Clipped className="text-muted max-side:hidden text-[0.8125rem]">
-                {service.description}
-              </Clipped>
-            )}
-          </span>
+      <th
+        className="max-side:max-w-44 max-w-80 text-left font-normal"
+        scope="row"
+      >
+        <span className="block truncate font-mono text-[0.8125rem]">
+          {service.unit}
         </span>
+        {service.description === "" ? null : (
+          <Clipped className="text-muted max-side:hidden text-[0.8125rem]">
+            {service.description}
+          </Clipped>
+        )}
       </th>
       <td className={failed ? "text-destructive" : "text-soft"}>
-        {stateText(service)}
+        <span className="inline-flex items-center gap-2 whitespace-nowrap">
+          {failed ? <SeverityMark severity="urgent" /> : null}
+          {service.active}
+          {sub === null ? null : (
+            <span className="max-side:hidden">{`(${sub})`}</span>
+          )}
+        </span>
       </td>
       <td className="text-soft max-side:hidden text-right tabular-nums">
         {since ?? <span className="text-muted">–</span>}
@@ -278,6 +283,7 @@ export const Services = ({
           {`Asking ${machine.name} to restart ${restart.unit}…`}
         </p>
       ) : null}
+      {acts ? null : <OpsNote machine={machine} />}
       {shown.length === 0 ? (
         <PanelNote>
           {host.services.length === 0
@@ -286,7 +292,7 @@ export const Services = ({
         </PanelNote>
       ) : (
         <div
-          className={`${CARD} scroll-edge overflow-x-auto overscroll-x-contain`}
+          className={`${CARD} scroll-edge relative overflow-x-auto overscroll-x-contain`}
         >
           <table className="machine-table w-full border-collapse">
             <caption className="sr-only">
@@ -346,7 +352,6 @@ export const Services = ({
           </table>
         </div>
       )}
-      {acts ? null : <OpsNote machine={machine} />}
       <Ask
         anchor={element}
         confirmLabel="Restart"

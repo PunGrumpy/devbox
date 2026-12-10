@@ -114,7 +114,7 @@ const Bar = ({
   label: string;
   level: Level;
 }) => (
-  <Meter getValueLabel={() => label} value={fill}>
+  <Meter aria-label={label} getValueLabel={() => label} value={fill}>
     <MeterTrack className="ticks bg-rule relative h-4">
       <MeterIndicator className={`absolute inset-y-0 ${FILL[level]}`} />
     </MeterTrack>
@@ -330,7 +330,7 @@ export const Processes = ({ host, name }: { host: Host; name: string }) => {
         <PanelNote>devboxd reported no processes.</PanelNote>
       ) : (
         <div
-          className={`${CARD} scroll-edge overflow-x-auto overscroll-x-contain`}
+          className={`${CARD} scroll-edge relative overflow-x-auto overscroll-x-contain`}
         >
           <table className="machine-table w-full border-collapse">
             <caption className="sr-only">
@@ -408,7 +408,7 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
         <PanelNote>{`Nothing listens on ${name}.`}</PanelNote>
       ) : (
         <div
-          className={`${CARD} scroll-edge overflow-x-auto overscroll-x-contain`}
+          className={`${CARD} scroll-edge relative overflow-x-auto overscroll-x-contain`}
         >
           <table className="machine-table w-full border-collapse">
             <caption className="sr-only">{`Ports ${name} listens on, by port`}</caption>
