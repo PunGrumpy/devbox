@@ -7,8 +7,10 @@ import {
   HostFrame,
   MAX_FRAME_BYTES,
   MAX_HOST_FRAME_BYTES,
+  MAX_WORKSPACE_FRAME_BYTES,
+  WorkspaceFrame,
 } from "@devbox/machine/wire.ts";
-import type { Up } from "@devbox/machine/wire.ts";
+import type { Up, WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
 
@@ -487,7 +489,8 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
 
 /**
  * What a frame from a spoke means: a report to keep and the frame to answer it with, an inventory
- * to keep, an answer, a host frame to pass over, or a reason to close the socket.
+ * or a workspace's half to keep, a half passed over and why, an answer, a host frame to pass over,
+ * or a reason to close the socket.
  */
 export type Heard =
   | {
@@ -500,6 +503,12 @@ export type Heard =
       readonly host: Inventory;
       readonly receivedAt: number;
     }
+  | {
+      readonly kind: "half";
+      readonly half: WorkspaceHalf;
+      readonly receivedAt: number;
+    }
+  | { readonly kind: "half-passed-over"; readonly why: string }
   | { readonly kind: "answer"; readonly answer: Up }
   | { readonly kind: "ignored" }
   | {
@@ -508,13 +517,23 @@ export type Heard =
       readonly reason: string;
     };
 
+/** Why the hub passed over a workspace's half longer than it reads, as the page shows it. */
+export const HALF_TOO_LONG = `the hub passed over the latest half from the workspace, which is longer than ${MAX_WORKSPACE_FRAME_BYTES / 1024} KiB`;
+
+/** Why the hub passed over a workspace's half it cannot read, as the page shows it. */
+export const HALF_UNREADABLE =
+  "the hub passed over the latest half from the workspace, which it cannot read";
+
 const refused = (code: number, reason: string) =>
   ({ kind: "refused", code, reason }) satisfies Heard;
 
 const tooLongFrame = refused(1009, "A frame is not that long.");
 
-const HostKind = Schema.fromJsonString(
-  Schema.Struct({ kind: Schema.Literal("host") })
+const passedOver = (why: string) =>
+  ({ kind: "half-passed-over", why }) satisfies Heard;
+
+const KeptKind = Schema.fromJsonString(
+  Schema.Struct({ kind: Schema.Literals(["host", "workspace"]) })
 );
 
 const hostHeard = (frame: string, now: number) =>
@@ -524,17 +543,38 @@ const hostHeard = (frame: string, now: number) =>
       ({ kind: "host", receivedAt: now, host }) satisfies Heard,
   });
 
+const halfHeard = (frame: string, bytes: number, now: number) => {
+  if (bytes > MAX_WORKSPACE_FRAME_BYTES) {
+    return passedOver(HALF_TOO_LONG);
+  }
+
+  return Option.match(Schema.decodeUnknownOption(WorkspaceFrame)(frame), {
+    onNone: () => passedOver(HALF_UNREADABLE),
+    onSome: ({ workspace }) =>
+      ({ kind: "half", half: workspace, receivedAt: now }) satisfies Heard,
+  });
+};
+
 const HOST_FRAME_START = '{"kind":"host"';
+const WORKSPACE_FRAME_START = '{"kind":"workspace"';
 
 /**
  * A report is kept under the name the machine enrolled as, whatever name it gives. A host frame may
- * be longer than any other, up to `MAX_HOST_FRAME_BYTES`. One longer than that, told by how a
- * spoke starts every host frame, and one whose inventory this hub cannot read, are passed over, so
- * a machine never goes offline for what its inventory holds, and a spoke newer than the hub keeps
- * its socket. Any other frame that is too long closes the socket.
+ * be longer than any other, up to `MAX_HOST_FRAME_BYTES`, and a workspace's half up to
+ * `MAX_WORKSPACE_FRAME_BYTES`. One of either that is longer, told by how devboxd starts each, and
+ * one the hub cannot read, are passed over, so a machine never goes offline for what its inventory
+ * or its workspace holds, and a sender newer than the hub keeps its socket. A half passed over says
+ * why. Any other frame that is too long closes the socket.
  */
 export const heard = (attachment: Attachment, frame: string, now: number) => {
   const bytes = new TextEncoder().encode(frame).length;
+
+  if (
+    bytes > MAX_WORKSPACE_FRAME_BYTES &&
+    frame.startsWith(WORKSPACE_FRAME_START)
+  ) {
+    return passedOver(HALF_TOO_LONG);
+  }
 
   if (bytes > MAX_HOST_FRAME_BYTES) {
     return frame.startsWith(HOST_FRAME_START)
@@ -542,8 +582,12 @@ export const heard = (attachment: Attachment, frame: string, now: number) => {
       : tooLongFrame;
   }
 
-  if (Option.isSome(Schema.decodeUnknownOption(HostKind)(frame))) {
-    return hostHeard(frame, now);
+  const kept = Schema.decodeUnknownOption(KeptKind)(frame);
+
+  if (Option.isSome(kept)) {
+    return kept.value.kind === "host"
+      ? hostHeard(frame, now)
+      : halfHeard(frame, bytes, now);
   }
 
   if (bytes > MAX_FRAME_BYTES) {

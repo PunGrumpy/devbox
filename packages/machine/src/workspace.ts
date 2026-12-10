@@ -1,17 +1,8 @@
 import { Option, Schema } from "effect";
 
 import { HubUrl } from "./config.ts";
-import { ReportFields } from "./fleet.ts";
 import { PublicKey } from "./signed.ts";
-import {
-  AppStatus,
-  Chosen,
-  Devbox,
-  Installed,
-  Rex,
-  Run,
-  UnitStatus,
-} from "./vitals.ts";
+import { MAX_WORKSPACE_FRAME_BYTES } from "./wire.ts";
 
 /**
  * Where devboxd binds the socket the workspace user's agent connects to. Only root makes a file in
@@ -27,43 +18,10 @@ export const WORKSPACE_SOCKET = "/run/devboxd/workspace.sock";
 export const AGENT_PROTOCOL = 1;
 
 /**
- * The most of a `WorkspaceFrame` the hub reads. The hub keeps the half in its storage, not on the
- * socket, so this is its own cap, and one that is longer is passed over with the socket left open.
- */
-export const MAX_WORKSPACE_FRAME_BYTES = 32 * 1024;
-
-/**
  * The longest line devboxd reads from the agent, in bytes, not counting its newline. A half's line
  * becomes a frame of the same length, so it is the frame's cap.
  */
 export const MAX_AGENT_LINE_BYTES = MAX_WORKSPACE_FRAME_BYTES;
-
-/**
- * The half of a report only the workspace user can read, which the agent sends each minute, as the
- * hub and the agent read it. Each field as `ReportFields` types it, and every one optional, so a hub
- * and an agent of different builds read each other's. A field is added optional and never changes
- * type. It holds none of devboxd's own fields, so a half can set none of them.
- */
-export const WorkspaceHalf = Schema.Struct({
-  devbox: Schema.optionalKey(Devbox),
-  t3: Schema.optionalKey(ReportFields.fields.t3),
-  platform: Schema.optionalKey(ReportFields.fields.platform),
-  links: Schema.optionalKey(ReportFields.fields.links),
-  rex: Schema.optionalKey(Schema.NullOr(Rex)),
-  apps: Schema.optionalKey(Schema.Array(AppStatus)),
-  chosen: Schema.optionalKey(Chosen),
-  installed: Schema.optionalKey(Installed),
-  runs: Schema.optionalKey(Schema.Array(Run)),
-  settingUp: Schema.optionalKey(Schema.Boolean),
-  units: Schema.optionalKey(Schema.Array(UnitStatus)),
-});
-
-export type WorkspaceHalf = typeof WorkspaceHalf.Type;
-
-/** The frame devboxd sends the hub with a half in it, as the host travels in a `HostFrame`. */
-export const WorkspaceFrame = Schema.fromJsonString(
-  Schema.Struct({ kind: Schema.Literal("workspace"), workspace: WorkspaceHalf })
-);
 
 const Opaque = Schema.Record(Schema.String, Schema.Unknown);
 

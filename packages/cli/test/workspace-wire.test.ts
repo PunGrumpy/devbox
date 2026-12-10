@@ -7,15 +7,15 @@ import {
   publicKeyOf,
   verifyRequest,
 } from "@devbox/machine/signed.ts";
+import { WorkspaceFrame } from "@devbox/machine/wire.ts";
+import type { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import {
   AGENT_PROTOCOL,
   agentLine,
   FromAgent,
   MAX_AGENT_LINE_BYTES,
   ToAgent,
-  WorkspaceFrame,
 } from "@devbox/machine/workspace.ts";
-import type { WorkspaceHalf } from "@devbox/machine/workspace.ts";
 import { Option, Schema } from "effect";
 
 import { dashedHubKey } from "./support/keys.ts";

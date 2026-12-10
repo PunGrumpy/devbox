@@ -169,6 +169,11 @@ const daemonSchema = z.object({
   version: z.string(),
 });
 
+const halfSchema = z.object({
+  passedOver: z.string().nullable(),
+  receivedAt: z.string().nullable(),
+});
+
 const workspaceSchema = z.object({
   heardAt: z.string().nullable(),
   missing: z.string().nullable(),
@@ -256,6 +261,7 @@ const machineSchema = z.object({
   chosen: chosenSchema.nullable().catch(null),
   daemon: daemonSchema.optional().catch(undefined),
   devbox: devboxSchema.nullable().catch(null),
+  half: halfSchema.optional().catch(undefined),
   here: z.boolean(),
   host: hostSchema.optional().catch(undefined),
   installed: installedSchema.nullable().catch(null),

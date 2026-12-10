@@ -18,7 +18,14 @@ import type { Gate } from "./github.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { hookOf, notify } from "./notify.ts";
 import { Calls, signerOf } from "./relay.ts";
-import { Attachment, keepHost, nextSampleAt, tick } from "./sample.ts";
+import {
+  Attachment,
+  keepHalf,
+  keepHost,
+  nextSampleAt,
+  passOverHalf,
+  tick,
+} from "./sample.ts";
 import { sealerOf } from "./sealed.ts";
 import type { Notice } from "./watch.ts";
 
@@ -254,6 +261,10 @@ export class Hub {
       socket.send(meant.reply);
     } else if (meant.kind === "host") {
       keepHost(this.#kv, attachment.value.name, meant.host, meant.receivedAt);
+    } else if (meant.kind === "half") {
+      keepHalf(this.#kv, attachment.value.name, meant.half, meant.receivedAt);
+    } else if (meant.kind === "half-passed-over") {
+      passOverHalf(this.#kv, attachment.value.name, meant.why);
     } else if (meant.kind === "answer") {
       this.#calls.answer(socket, meant.answer);
     } else if (meant.kind === "refused") {

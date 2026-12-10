@@ -2,6 +2,15 @@ import { Schema } from "effect";
 
 import { ReportFields } from "./fleet.ts";
 import { Inventory } from "./inventory.ts";
+import {
+  AppStatus,
+  Chosen,
+  Devbox,
+  Installed,
+  Rex,
+  Run,
+  UnitStatus,
+} from "./vitals.ts";
 
 /**
  * What the hub sends a spoke over its socket. The same two steps as `GET /api/challenge` and
@@ -60,6 +69,39 @@ export type HostFrame = typeof HostFrame.Type;
  * it came on stays open.
  */
 export const MAX_HOST_FRAME_BYTES = 256 * 1024;
+
+/**
+ * The most of a `WorkspaceFrame` the hub reads. The hub keeps the half in its storage, not on the
+ * socket, so this is its own cap, and one that is longer is passed over with the socket left open.
+ */
+export const MAX_WORKSPACE_FRAME_BYTES = 32 * 1024;
+
+/**
+ * The half of a report only the workspace user can read, which the agent sends each minute, as the
+ * hub and the agent read it. Each field as `ReportFields` types it, and every one optional, so a hub
+ * and an agent of different builds read each other's. A field is added optional and never changes
+ * type. It holds none of devboxd's own fields, so a half can set none of them.
+ */
+export const WorkspaceHalf = Schema.Struct({
+  devbox: Schema.optionalKey(Devbox),
+  t3: Schema.optionalKey(ReportFields.fields.t3),
+  platform: Schema.optionalKey(ReportFields.fields.platform),
+  links: Schema.optionalKey(ReportFields.fields.links),
+  rex: Schema.optionalKey(Schema.NullOr(Rex)),
+  apps: Schema.optionalKey(Schema.Array(AppStatus)),
+  chosen: Schema.optionalKey(Chosen),
+  installed: Schema.optionalKey(Installed),
+  runs: Schema.optionalKey(Schema.Array(Run)),
+  settingUp: Schema.optionalKey(Schema.Boolean),
+  units: Schema.optionalKey(Schema.Array(UnitStatus)),
+});
+
+export type WorkspaceHalf = typeof WorkspaceHalf.Type;
+
+/** The frame devboxd sends the hub with a half in it, as the host travels in a `HostFrame`. */
+export const WorkspaceFrame = Schema.fromJsonString(
+  Schema.Struct({ kind: Schema.Literal("workspace"), workspace: WorkspaceHalf })
+);
 
 /** The most a socket's attachment holds in the Worker, counted as V8 serializes it. */
 export const MAX_ATTACHMENT_BYTES = 16 * 1024;

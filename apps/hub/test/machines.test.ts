@@ -459,6 +459,7 @@ const withApps = (fields: {
   chosen?: unknown;
   daemon?: unknown;
   devbox?: unknown;
+  half?: unknown;
   installed?: unknown;
   lastHeard?: unknown;
   latencyMs?: unknown;
@@ -1279,5 +1280,40 @@ describe("what devboxd says of a machine, as a snapshot holds it", () => {
       undefined,
     ]);
     expect([badDaemon?.name, badWorkspace?.name]).toEqual(["edge-7", "edge-7"]);
+  });
+});
+
+describe("what the hub says of a workspace's half, as a snapshot holds it", () => {
+  const HALF = {
+    passedOver: null,
+    receivedAt: "2026-12-02T02:49:30Z",
+  };
+
+  test("is read as the hub sends it, and a half passed over says why", () => {
+    const passedOver = {
+      passedOver:
+        "the hub passed over the latest half from the workspace, which it cannot read",
+      receivedAt: null,
+    };
+
+    expect(withApps({ half: HALF })?.half).toEqual(HALF);
+    expect(withApps({ half: passedOver })?.half).toEqual(passedOver);
+  });
+
+  test("is absent from a machine a spoke reports", () => {
+    expect(withApps({})?.half).toBeUndefined();
+  });
+
+  test("is dropped alone when its shape is one this page does not know", () => {
+    const read = withApps({
+      daemon: { version: "0.2.0" },
+      half: { receivedAt: 7 },
+    });
+
+    expect([read?.half, read?.daemon, read?.name]).toEqual([
+      undefined,
+      { version: "0.2.0" },
+      "edge-7",
+    ]);
   });
 });

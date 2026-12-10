@@ -130,11 +130,8 @@ workspace: Schema.optionalKey(
 export const WORKSPACE_ENTRY = "workspace"; // the entry in ops
 export const WORKSPACE_READS = ["log", "board"] as const; // forwarded without it
 
-// packages/machine/src/workspace.ts (new). The local socket: one JSON object per line, each way.
-export const WORKSPACE_SOCKET = "/run/devboxd/workspace.sock";
-export const AGENT_PROTOCOL = 1;
+// packages/machine/src/wire.ts. What crosses the socket to the hub, beside HostFrame.
 export const MAX_WORKSPACE_FRAME_BYTES = 32 * 1024;
-export const MAX_AGENT_LINE_BYTES = MAX_WORKSPACE_FRAME_BYTES;
 
 /** The half of a report only the workspace user can read, as the hub and the agent read it. */
 export const WorkspaceHalf = Schema.Struct({
@@ -146,6 +143,11 @@ export const WorkspaceHalf = Schema.Struct({
 export const WorkspaceFrame = Schema.fromJsonString(
   Schema.Struct({ kind: Schema.Literal("workspace"), workspace: WorkspaceHalf })
 );
+
+// packages/machine/src/workspace.ts (new). The local socket: one JSON object per line, each way.
+export const WORKSPACE_SOCKET = "/run/devboxd/workspace.sock";
+export const AGENT_PROTOCOL = 1;
+export const MAX_AGENT_LINE_BYTES = MAX_WORKSPACE_FRAME_BYTES;
 
 /** From the agent: a hello first, then its half each minute and its answers. */
 export const FromAgent = Schema.fromJsonString(
@@ -269,12 +271,12 @@ The Worker keeps each machine's half by name, merges it as "The shape" says, ser
 ### D4a. The shapes
 
 - [x] Depends on: D3.
-- [ ] Files: `packages/machine/src/daemon-config.ts`, `fleet.ts`, `vitals.ts` (`Daemon`, `WorkspaceStatus`), `snapshot.ts` (`Machine`, `Seen`), `workspace.ts` (new), `signed.ts` (`WORKSPACE_ENTRY`, `WORKSPACE_READS`, the refusals' words); `packages/daemon/src/main.ts` (`daemon` in the report); `packages/cli/src/hub/api.ts` (`heard`), `sample.ts` (`keepHalf`, the merge, `half`), `worker.ts`; `apps/hub/lib/machines.ts` (`half`); tests beside each.
-- [ ] Builds: `workspace` in `daemon.json` takes `null` or `{ user }`, so a devboxd of this build loads a file a later `enroll` writes. Today's schema takes `null` alone, so it would refuse that file and stop. The report's optional `daemon` and `workspace`, which the Worker keeps and `/api/machines` serves, and devboxd sends `daemon: { version }`. The lines devboxd and the agent will trade, as "The shape" gives them: the hello with `AGENT_PROTOCOL`, the half as any JSON object on root's side, put in its frame and checked against `MAX_WORKSPACE_FRAME_BYTES`, and as `WorkspaceHalf` with every field optional on the hub's side, the answer, and `ToAgent` with the signed body. The Worker keeps a half frame by name, passes over one it cannot read or one too long without closing the socket, and merges the half into a report that carries `workspace`, as "The shape" says.
+- [x] Files: `packages/machine/src/daemon-config.ts`, `fleet.ts`, `vitals.ts` (`Daemon`, `WorkspaceStatus`), `snapshot.ts` (`Machine`, `Seen`), `wire.ts` (`WorkspaceHalf`, `WorkspaceFrame`), `workspace.ts` (new), `signed.ts` (`WORKSPACE_ENTRY`, `WORKSPACE_READS`, the refusals' words); `packages/daemon/src/main.ts` (`daemon` in the report); `packages/cli/src/hub/api.ts` (`heard`), `sample.ts` (`keepHalf`, the merge, `half`), `worker.ts`; `apps/hub/lib/machines.ts` (`half`); tests beside each, `packages/cli/test/hub-worker-half.test.ts` (new) and `worker-smoke.ts`.
+- [x] Builds: `workspace` in `daemon.json` takes `null` or `{ user }`, so a devboxd of this build loads a file a later `enroll` writes. Today's schema takes `null` alone, so it would refuse that file and stop. The report's optional `daemon` and `workspace`, which the Worker keeps and `/api/machines` serves, and devboxd sends `daemon: { version }`. The lines devboxd and the agent will trade, as "The shape" gives them: the hello with `AGENT_PROTOCOL`, the half as any JSON object on root's side, put in its frame and checked against `MAX_WORKSPACE_FRAME_BYTES`, and as `WorkspaceHalf` with every field optional on the hub's side, the answer, and `ToAgent` with the signed body. The Worker keeps a half frame by name, passes over one it cannot read or one too long without closing the socket, and merges the half into a report that carries `workspace`, as "The shape" says.
 - [ ] Release: D4a has to be in the first `devboxd-v*` release. A devboxd from before it reads a `daemon.json` that names a workspace as broken, exits, and starts again every 5 s, forever (see "Found while building"). D4a's is the first that loads such a file and runs, so a machine whose devboxd is ever rolled back lands on a build that starts.
-- [ ] Result: the page is as it was. `/api/machines` shows `daemon.version` for each machine on devboxd, and a spoke's machine is served as before.
-- [ ] Unit: a spoke's report without either field reads as before. `daemon.json` with `"workspace": null` and with `{ "user": "dev" }` loads; with `{ "user": "a b" }` it fails naming `workspace` and not its value. Each line from the agent reads back as it was written. A line over `MAX_AGENT_LINE_BYTES` is refused before it is parsed, one at it is read, and the count is in bytes. A half with a field this build does not know, or with none of its fields, reaches the hub's frame whole, and one whose frame would pass the cap is refused. A forwarded body reaches the agent byte for byte as `verifyRequest` took it, with a field `signed.ts` does not know. At the hub: a half frame is kept and served under the report's own `name`, `trusts`, `vitals`, `tailnet`, `daemon` and `workspace`, whatever it says of them; a spoke's report under the same name takes nothing from it; a half frame too long, or one the hub cannot read, leaves the socket open, the half before it served, and `half.passedOver` says which; a forgotten machine loses its half.
-- [ ] Live: `bun run smoke:worker` reads `daemon.version` back from `/api/machines`. A fake devboxd sends a report and a half over a real socket, and `/api/machines` shows one machine with both.
+- [x] Result: the page is as it was. `/api/machines` shows `daemon.version` for each machine on devboxd, and a spoke's machine is served as before.
+- [x] Unit: a spoke's report without either field reads as before. `daemon.json` with `"workspace": null` and with `{ "user": "dev" }` loads; with `{ "user": "a b" }` it fails naming `workspace` and not its value. Each line from the agent reads back as it was written. A line over `MAX_AGENT_LINE_BYTES` is refused before it is parsed, one at it is read, and the count is in bytes. A half with a field this build does not know, or with none of its fields, reaches the hub's frame whole, and one whose frame would pass the cap is refused. A forwarded body reaches the agent byte for byte as `verifyRequest` took it, with a field `signed.ts` does not know. At the hub: a half frame is kept and served under the report's own `name`, `trusts`, `vitals`, `tailnet`, `daemon` and `workspace`, whatever it says of them; a spoke's report under the same name takes nothing from it; a half frame too long, or one the hub cannot read, leaves the socket open, the half before it served, and `half.passedOver` says which; a forgotten machine loses its half.
+- [x] Live: `bun run smoke:worker` reads `daemon.version` back from `/api/machines`. A fake devboxd sends a report and a half over a real socket, and `/api/machines` shows one machine with both.
 - [x] Perf: none.
 
 ### D4b. The agent
@@ -432,6 +434,8 @@ The machine this was designed on has no passwordless sudo, so CI's `Daemon / ubu
 - **D4, the review, the half's size**: the half is kept in the Durable Object's storage, not the socket's attachment, so its cap is its own, `MAX_WORKSPACE_FRAME_BYTES`, 32 KiB, over twice the 12 KB a spoke's whole report has to fit. The agent's line cap is the same number, since a half line becomes a frame of its length. devboxd still checks the frame it builds, since writing a JSON value again can lengthen it: `1e5` becomes `100000`.
 - **D4, the review, the merge**: the hub merges the half in `served` and in `tick` both, at the report, before `fleetSnapshot`. Merged at `/api/machines` alone, a devboxd machine's T3 state, history, notices and looping units would come from devboxd's `t3: null` and no units, and disagree with the page. "The report's own fields win" means devboxd's eight: its `t3: null`, `platform: null`, `links: []` and `devbox` are there because every report carries them, and the half's take their place.
 - **D4, the review, a hub that cannot read a half**: it says so as `half.passedOver`, beside `half.receivedAt`, on the machine `/api/machines` serves, and keeps serving the half it read before. A half with one field of a type the hub does not know cannot be read at all, since `WorkspaceHalf` decodes as one struct; the rule that a field never changes type is what keeps that from happening.
+- **D4a, as built after the review**: the shape first put `WorkspaceHalf`, `WorkspaceFrame` and `MAX_WORKSPACE_FRAME_BYTES` in `workspace.ts`. `workspace.ts` takes `HubUrl` from `config.ts`, which holds the CLI's flags, and the Worker's bundle then failed on `import("bun")` from `@effect/platform-bun`. They are in `wire.ts`, beside `HostFrame`, since they are what crosses the socket to the hub, and `workspace.ts` holds the local socket's lines alone. The Worker imports no `workspace.ts`.
+- **D4a, as built after the review**: the hub keeps one record per machine, `half:<name>`, with the half, when it came, and why it passed over the last one. A half passed over before any was read keeps an empty half, which fills nothing. `stillJoined` guards it as it guards the host.
 - **D4, for D4c**: a root op newer than a machine's devboxd, asked of one with a workspace, is forwarded to the agent, which answers `this spoke does not do that`, and the hub then tells the page the machine has no devboxd. Rare, and wrong only in its advice.
 - **D4a, for D4f**: `daemon.version` is `packages/daemon/package.json`'s `version`, `0.1.0`, which nothing bumps, and devboxd's `devbox.version` is the same string. Until a release bumps it, the page cannot tell two devboxd builds apart by it.
 - **D4a**: the page drops `daemon` or `workspace` alone when its shape is one it does not know, and keeps the machine.
