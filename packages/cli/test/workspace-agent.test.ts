@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -580,6 +581,13 @@ const workspaceAs = async (m: FakeMachine, ...args: readonly string[]) =>
 
 const adopting = [`--hub`, HUB, `--trust=${KEY}`];
 
+const carriedFile = (m: FakeMachine) => path.join(m.etc, "devbox", "workspace");
+
+const carry = (m: FakeMachine, user: string) => {
+  mkdirSync(path.dirname(carriedFile(m)), { recursive: true });
+  writeFileSync(carriedFile(m), `${user}\n`);
+};
+
 const spokeMachine = async (
   spoke: readonly string[] = ["--spoke", `--trust=${KEY}`, "--hub-url", HUB],
   machine?: Partial<FakeMachine>
@@ -601,6 +609,7 @@ const spokeMachine = async (
   );
 
   expect(r.code).toBe(0);
+  carry(m, "agent");
 
   return m;
 };
@@ -829,12 +838,46 @@ describe("what adopt refuses, with --check and without", () => {
 
   test("adopt without a record of devbox up refuses and writes no unit", async () => {
     const m = makeMachine({ userBus: true });
+    carry(m, "agent");
     const r = await workspaceAs(m, "adopt", ...adopting);
 
     expect(r.code).not.toBe(0);
     expect(r.err).toContain("devbox up has not recorded");
     expect(whatAdoptTouches(m).agent).toEqual([null, null]);
   });
+});
+
+describe("adopt before devboxd carries this user", () => {
+  for (const [why, prepare] of [
+    [
+      "with no /etc/devbox/workspace",
+      (m: FakeMachine) => {
+        rmSync(carriedFile(m));
+      },
+    ],
+    [
+      "with /etc/devbox/workspace naming another user",
+      (m: FakeMachine) => {
+        carry(m, "dev");
+      },
+    ],
+  ] as const) {
+    test(`${why}, refuses and changes nothing, while --check still passes`, async () => {
+      const m = await spokeMachine();
+      prepare(m);
+      const before = whatAdoptTouches(m);
+      const r = await workspaceAs(m, "adopt", ...adopting);
+
+      expect(r.code).not.toBe(0);
+      expect(r.err).toContain("devboxd does not carry this user");
+      expect(r.err).toContain("does not name agent");
+      expect(whatAdoptTouches(m)).toEqual(before);
+      expect(m.units.get(`user:${SPOKE}`)?.active).toBe(true);
+
+      const checked = await workspaceAs(m, "adopt", "--check", ...adopting);
+      expect(checked.code).toBe(0);
+    });
+  }
 });
 
 describe("devbox workspace adopt", () => {

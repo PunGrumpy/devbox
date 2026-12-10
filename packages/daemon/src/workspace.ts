@@ -35,6 +35,7 @@ import {
 } from "@devbox/machine/workspace-unit.ts";
 import {
   AGENT_PROTOCOL,
+  carriedUserFile,
   FromAgent,
   ToAgent,
   WORKSPACE_SOCKET,
@@ -512,6 +513,22 @@ const gate = (hub: string, trust: readonly string[]) =>
     };
   });
 
+const carriesMe = Effect.gen(function* () {
+  const host = yield* Host;
+  const fs = yield* FileSystem.FileSystem;
+  const file = carriedUserFile(host.etc);
+  const named = yield* fs.readFileString(file).pipe(Effect.option);
+
+  if (Option.exists(named, (text) => text.trim() === host.user)) {
+    return;
+  }
+
+  return yield* new WorkspaceFailed({
+    message: `devboxd does not carry this user: ${file} does not name ${host.user}`,
+    hint: `devboxd enroll --workspace ${host.user}, run as root, runs this once devboxd carries this user`,
+  });
+});
+
 const systemctlMust = (scope: Scope, args: readonly string[]) =>
   Effect.flatMap(runSystemctl(scope, args), (ran) =>
     ran.code === 0
@@ -704,6 +721,8 @@ const adopt = Command.make(
 
         return;
       }
+
+      yield* carriesMe;
 
       if (Option.isNone(gated.recorded)) {
         return yield* new WorkspaceFailed({
