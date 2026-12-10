@@ -25,7 +25,7 @@ import { Effect, Exit, Option, Result } from "effect";
 import type { FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
 
-import { actionsHere, refuse, reply } from "./actions.ts";
+import { actionsHere, NOT_DONE, refuse, reply } from "./actions.ts";
 import type { Action, Asked, Reply } from "./actions.ts";
 import { appsOf, probeApps } from "./apps.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
@@ -181,7 +181,7 @@ export const spoke = (version: string) =>
             const action = actions.get(verdict.do);
 
             if (action === undefined) {
-              return refuse(400, "this spoke does not do that");
+              return refuse(400, NOT_DONE);
             }
 
             return yield* action({

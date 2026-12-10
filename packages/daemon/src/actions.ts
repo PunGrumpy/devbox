@@ -80,6 +80,9 @@ export const reply = (status: number, body: ReplyBody) =>
 export const refuse = (status: number, error: string) =>
   reply(status, { error });
 
+/** What a spoke or an agent answers, with 400, to a request it has no action for. The hub reads it as "update it". */
+export const NOT_DONE = "this spoke does not do that";
+
 /** What an action takes from a request whose signature was checked. */
 export interface Asked {
   readonly fields: Fields;

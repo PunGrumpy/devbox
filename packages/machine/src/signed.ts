@@ -239,6 +239,19 @@ const Body = Schema.fromJsonString(
   })
 );
 
+/**
+ * What a signed body asks for and with what, read without checking its signature: as the workspace
+ * agent reads a request devboxd verified before it forwarded it. None for a body that is not one.
+ */
+export const requestOf = (body: string) =>
+  Option.map(
+    Schema.decodeUnknownOption(Body)(body),
+    ({ at: _at, nonce: _nonce, do: asked, ...fields }) => ({
+      do: asked,
+      fields: fields satisfies Fields,
+    })
+  );
+
 export const MAX_CHALLENGES = 64;
 
 /** Each nonce a spoke handed out and has not taken, with when, oldest first. */

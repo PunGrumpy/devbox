@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { leave } from "@devbox/daemon/leave.ts";
 import { spoke } from "@devbox/daemon/spoke.ts";
+import { workspace } from "@devbox/daemon/workspace.ts";
 import { hintOf } from "@devbox/machine/errors.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
@@ -46,6 +47,7 @@ export const devbox = Command.make("devbox").pipe(
     machines,
     hub,
     spoke(packageJson.version),
+    workspace(packageJson.version),
     leave,
     migrateRoot.pipe(
       Command.withSubcommands([doctor, moveThreads, renameRoot])

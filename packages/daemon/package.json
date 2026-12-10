@@ -28,7 +28,8 @@
     "./runs.ts": "./src/runs.ts",
     "./spoke.ts": "./src/spoke.ts",
     "./uninstall.ts": "./src/uninstall.ts",
-    "./unit.ts": "./src/unit.ts"
+    "./unit.ts": "./src/unit.ts",
+    "./workspace.ts": "./src/workspace.ts"
   },
   "scripts": {
     "build": "bun build src/main.ts --compile --minify --outfile dist/devboxd",

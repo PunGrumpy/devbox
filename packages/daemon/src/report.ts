@@ -4,7 +4,8 @@ import { askT3, linksOf, tailnet } from "@devbox/machine/machines.ts";
 import { rexHere } from "@devbox/machine/rex-client.ts";
 import type { Seen } from "@devbox/machine/snapshot.ts";
 import type { Devbox, Run, SelfKind } from "@devbox/machine/vitals.ts";
-import { keepable } from "@devbox/machine/wire.ts";
+import { keepable, WorkspaceFrame } from "@devbox/machine/wire.ts";
+import { MAX_AGENT_LINE_BYTES } from "@devbox/machine/workspace.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { appsOf, probeApps } from "./apps.ts";
@@ -84,18 +85,17 @@ export const rosterOf = (seen: readonly Seen[]) => {
   };
 };
 
-/**
- * What this machine tells the hub each minute, as the frame it sends, with how long the hub took
- * to answer the last report it answered.
- */
-export const reportHere = (options: ReportOptions, hubMs: number | null) =>
-  Effect.gen(function* () {
-    const host = yield* Host;
+/** What the workspace half is read with: the devbox that sends it, and where T3 Code answers. */
+export type HalfOptions = Pick<
+  ReportOptions,
+  "devbox" | "home" | "t3Host" | "t3Port" | "t3"
+>;
 
+const workspaceRead = (options: HalfOptions) =>
+  Effect.gen(function* () {
     const [
       nodes,
       links,
-      vitals,
       rex,
       probed,
       chosen,
@@ -107,7 +107,6 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
       [
         tailnet,
         linksOf(options.t3),
-        host.vitals(options.home),
         rexHere(options.home),
         probeApps(options.home),
         chosenHere(options.home),
@@ -116,11 +115,10 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
         settingUpHere(options.home),
         unitsHere,
       ],
-      { concurrency: 10 }
+      { concurrency: 9 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
-    const apps = appsOf(probed, rex);
 
     const said = yield* askT3(
       options.t3Host,
@@ -128,25 +126,47 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
       roster === null ? options.t3Host : roster.self.dns || roster.self.ip
     );
 
+    return {
+      roster,
+      runs,
+      half: {
+        links,
+        rex,
+        chosen,
+        installed,
+        settingUp,
+        units,
+        apps: appsOf(probed, rex),
+        devbox: options.devbox,
+        t3: Option.match(said, { onNone: () => null, onSome: (s) => s.t3 }),
+        platform: Option.match(said, {
+          onNone: () => null,
+          onSome: (s) => s.platform,
+        }),
+      },
+    };
+  });
+
+/**
+ * What this machine tells the hub each minute, as the frame it sends, with how long the hub took
+ * to answer the last report it answered.
+ */
+export const reportHere = (options: ReportOptions, hubMs: number | null) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    const [vitals, { roster, runs, half }] = yield* Effect.all(
+      [host.vitals(options.home), workspaceRead(options)],
+      { concurrency: 2 }
+    );
+
     const report = {
+      ...half,
       hubMs,
       vitals,
-      links,
-      rex,
-      apps,
-      chosen,
-      installed,
-      settingUp,
-      units,
       name: host.hostname,
       kind: options.kind,
-      devbox: options.devbox,
       trusts: options.trusts(),
-      t3: Option.match(said, { onNone: () => null, onSome: (s) => s.t3 }),
-      platform: Option.match(said, {
-        onNone: () => null,
-        onSome: (s) => s.platform,
-      }),
       tailnet: roster,
       runs: [],
     } satisfies Report;
@@ -155,4 +175,26 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
       Schema.encodeSync(Report)({ ...report, runs: kept });
 
     return frameOf(fitRuns(runs, (kept) => keepable(frameOf(kept))));
+  });
+
+const bytesOf = (text: string) => new TextEncoder().encode(text).length;
+
+/**
+ * The workspace's half as the line the agent sends devboxd, its oldest run lines dropped first until
+ * it fits `MAX_AGENT_LINE_BYTES`, or none when it does not fit even without them.
+ */
+export const halfHere = (options: HalfOptions) =>
+  Effect.map(workspaceRead(options), ({ runs, half }) => {
+    const lineOf = (kept: readonly Run[]) =>
+      Schema.encodeSync(WorkspaceFrame)({
+        kind: "workspace",
+        workspace: { ...half, runs: kept },
+      });
+
+    const fits = (kept: readonly Run[]) =>
+      bytesOf(lineOf(kept)) <= MAX_AGENT_LINE_BYTES;
+
+    const kept = fitRuns(runs, fits);
+
+    return fits(kept) ? Option.some(lineOf(kept)) : Option.none<string>();
   });
