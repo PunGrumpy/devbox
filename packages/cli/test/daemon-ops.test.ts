@@ -15,7 +15,7 @@ import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import { answerer } from "@devbox/daemon/answer.ts";
-import { REBOOT_AFTER_MS, restartVerdict } from "@devbox/daemon/ops.ts";
+import { REBOOT_AFTER_MS } from "@devbox/daemon/ops.ts";
 import { MAX_BODY_BYTES } from "@devbox/daemon/spoke.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import {
@@ -170,7 +170,7 @@ const running = (m: FakeMachine, ...units: readonly string[]) => {
 const stateRead = (unit: string) => [
   "systemctl",
   "show",
-  "--property=ActiveState,Type",
+  "--property=ActiveState,SubState,Type",
   "--",
   unit,
 ];
@@ -309,6 +309,9 @@ describe("devboxd asked for an op by a hub it trusts", () => {
   });
 });
 
+const notRunningSaid = (unit: string) =>
+  `devboxd does not see ${unit} running a process or failed, and it restarts only a service that runs one or that failed`;
+
 describe("devboxd asked to restart a unit this machine does not run", () => {
   const NOT_RUNNING = [
     "systemd-poweroff.service",
@@ -317,7 +320,6 @@ describe("devboxd asked to restart a unit this machine does not run", () => {
     "systemd-kexec.service",
     "apt-daily-upgrade.service",
     "modprobe@x.service",
-    "user@1000.service",
   ] as const;
 
   for (const unit of NOT_RUNNING) {
@@ -331,14 +333,16 @@ describe("devboxd asked to restart a unit this machine does not run", () => {
 
       expect({ status: answered.status, body: answered.body }).toEqual({
         status: 409,
-        body: {
-          error: `devboxd does not see ${unit} running, and it restarts only a service this machine runs`,
-        },
+        body: { error: notRunningSaid(unit) },
       });
       expect(changesOf(m)).toEqual([]);
       expect(logOf(m)).toMatchObject([
         { event: "asked" },
-        { event: "answered", status: 409 },
+        {
+          event: "answered",
+          status: 409,
+          said: `ran nothing, since systemctl did not say ${unit}'s ActiveState, SubState and Type`,
+        },
       ]);
     });
   }
@@ -399,8 +403,16 @@ const showing = (m: FakeMachine, printed: string) => {
 
 describe("devboxd asked to restart a oneshot unit, which is a job and not a service", () => {
   const ONESHOTS = [
-    ["apt-daily-upgrade.service", { active: false, failed: true }, "failed"],
-    ["systemd-tmpfiles-setup.service", { active: true }, "active"],
+    [
+      "apt-daily-upgrade.service",
+      { active: false, failed: true },
+      "failed (failed)",
+    ],
+    [
+      "systemd-tmpfiles-setup.service",
+      { active: true, sub: "exited" },
+      "active (exited)",
+    ],
   ] as const;
 
   for (const [unit, state, said] of ONESHOTS) {
@@ -432,7 +444,7 @@ describe("devboxd asked to restart a oneshot unit, which is a job and not a serv
 
   test("one still starting: 409, and runs nothing", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
-    showing(m, "Type=oneshot\nActiveState=activating\n");
+    showing(m, "Type=oneshot\nActiveState=activating\nSubState=start\n");
 
     const answered = await restartOn(m, "systemd-udev-trigger.service");
 
@@ -442,8 +454,8 @@ describe("devboxd asked to restart a oneshot unit, which is a job and not a serv
   });
 });
 
-describe("devboxd restarting a long-running service", () => {
-  test("an active simple service: reads its state and type, then try-restart, and nothing else", async () => {
+describe("devboxd restarting a service that runs a process, or one that failed", () => {
+  test("an active simple service that runs: reads its state, sub-state and type, then try-restart, and nothing else", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
     m.units.set("system:nginx.service", {
       active: true,
@@ -459,7 +471,38 @@ describe("devboxd restarting a long-running service", () => {
       ["systemctl", "try-restart", "--", "nginx.service"],
     ]);
     expect(logOf(m).at(-1)?.said).toBe(
-      "ran systemctl try-restart, since nginx.service was active, Type=simple"
+      "ran systemctl try-restart, since nginx.service was active (running), Type=simple"
+    );
+  });
+
+  test("user@1000.service, which runs that user's own systemd while they are logged in or linger: try-restart", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.units.set("system:user@1000.service", {
+      active: true,
+      enabled: false,
+      type: "notify-reload",
+    });
+
+    const answered = await restartOn(m, "user@1000.service");
+
+    expect(answered.status).toBe(200);
+    expect(changesOf(m)).toEqual([
+      ["systemctl", "try-restart", "--", "user@1000.service"],
+    ]);
+  });
+
+  test("one systemd waits to start again after it crashed, activating (auto-restart): try-restart", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    showing(m, "ActiveState=activating\nSubState=auto-restart\nType=exec\n");
+
+    const answered = await restartOn(m, "crashy.service");
+
+    expect(answered.status).toBe(200);
+    expect(changesOf(m)).toEqual([
+      ["systemctl", "try-restart", "--", "crashy.service"],
+    ]);
+    expect(logOf(m).at(-1)?.said).toBe(
+      "ran systemctl try-restart, since crashy.service was activating (auto-restart), Type=exec"
     );
   });
 
@@ -479,12 +522,15 @@ describe("devboxd restarting a long-running service", () => {
       ["systemctl", "restart", "--", "crashy.service"],
     ]);
     expect(m.units.get("system:crashy.service")?.active).toBe(true);
+    expect(logOf(m).at(-1)?.said).toBe(
+      "ran systemctl restart, since crashy.service was failed (failed), Type=notify"
+    );
   });
 
-  test("systemctl saying its type before its state: still restarts it", async () => {
+  test("systemctl saying its lines in another order: still restarts it", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
     running(m, "app.service");
-    showing(m, "Type=exec\nActiveState=active\n");
+    showing(m, "Type=exec\nSubState=running\nActiveState=active\n");
 
     const answered = await restartOn(m, "app.service");
 
@@ -494,10 +540,12 @@ describe("devboxd restarting a long-running service", () => {
     ]);
   });
 
-  test("systemctl saying its state but no type, or an empty one: 409 as a unit it cannot read, and runs nothing", async () => {
+  test("systemctl leaving out its type or sub-state, or saying one empty: 409 as a unit it cannot read, and runs nothing", async () => {
     const machines = [
-      "ActiveState=active\n",
-      "ActiveState=active\nType=\n",
+      "ActiveState=active\nSubState=running\n",
+      "ActiveState=active\nSubState=running\nType=\n",
+      "ActiveState=active\nType=simple\n",
+      "ActiveState=active\nSubState=\nType=simple\n",
     ].map((printed) => {
       const m = makeMachine({ uid: 0, systemd: true });
       running(m, "app.service");
@@ -513,51 +561,87 @@ describe("devboxd restarting a long-running service", () => {
     expect(answered.map(({ status, body }) => ({ status, body }))).toEqual(
       machines.map(() => ({
         status: 409,
-        body: {
-          error:
-            "devboxd does not see app.service running, and it restarts only a service this machine runs",
-        },
+        body: { error: notRunningSaid("app.service") },
       }))
     );
     expect(machines.flatMap(changesOf)).toEqual([]);
     expect(machines.map((m) => logOf(m).at(-1)?.said)).toEqual(
       machines.map(
         () =>
-          "ran nothing, since systemctl did not say app.service's ActiveState and Type"
+          "ran nothing, since systemctl did not say app.service's ActiveState, SubState and Type"
       )
     );
   });
+});
 
-  test("decides from each state and type alone", () => {
-    const verdicts = [
-      ["active", "simple"],
-      ["reloading", "notify"],
-      ["activating", "forking"],
-      ["failed", "exec"],
-      ["inactive", "simple"],
-      ["deactivating", "simple"],
-      ["active", "oneshot"],
-      ["failed", "oneshot"],
-    ].map(([state, type]) => {
-      const verdict = restartVerdict(
-        "x.service",
-        `ActiveState=${state}\nType=${type}\n`
-      );
-
-      return "verb" in verdict ? verdict.verb : verdict.refuse.split(",")[0];
+describe("devboxd asked to restart a unit that runs no process and has not failed", () => {
+  test("rc-local.service, Type=forking with RemainAfterExit=yes, active (exited) once booted: 409, and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.units.set("system:rc-local.service", {
+      active: true,
+      enabled: true,
+      type: "forking",
+      sub: "exited",
     });
 
-    expect(verdicts).toEqual([
-      "try-restart",
-      "try-restart",
-      "try-restart",
-      "restart",
-      "devboxd does not see x.service running",
-      "devboxd does not see x.service running",
-      "x.service is a one-off job",
-      "x.service is a one-off job",
-    ]);
+    const answered = await restartOn(m, "rc-local.service");
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 409,
+      body: { error: notRunningSaid("rc-local.service") },
+    });
+    expect(changesOf(m)).toEqual([]);
+    expect(logOf(m).at(-1)).toMatchObject({
+      event: "answered",
+      status: 409,
+      said: "ran nothing, since rc-local.service was active (exited), Type=forking",
+    });
   });
+
+  test("a simple unit with RemainAfterExit=yes, active (exited): 409, and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.units.set("system:setup-once.service", {
+      active: true,
+      enabled: true,
+      type: "simple",
+      sub: "exited",
+    });
+
+    const answered = await restartOn(m, "setup-once.service");
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 409,
+      body: { error: notRunningSaid("setup-once.service") },
+    });
+    expect(changesOf(m)).toEqual([]);
+  });
+
+  const BETWEEN = [
+    ["activating", "start", "notify"],
+    ["activating", "start-pre", "simple"],
+    ["activating", "auto-restart-queued", "simple"],
+    ["reloading", "reload", "notify-reload"],
+    ["deactivating", "stop-sigterm", "simple"],
+    ["inactive", "dead", "simple"],
+  ] as const;
+
+  for (const [state, sub, type] of BETWEEN) {
+    test(`a ${type} unit ${state} (${sub}): 409, and runs nothing`, async () => {
+      const m = makeMachine({ uid: 0, systemd: true });
+      showing(m, `ActiveState=${state}\nSubState=${sub}\nType=${type}\n`);
+
+      const answered = await restartOn(m, "app.service");
+
+      expect({ status: answered.status, body: answered.body }).toEqual({
+        status: 409,
+        body: { error: notRunningSaid("app.service") },
+      });
+      expect(changesOf(m)).toEqual([]);
+      expect(logOf(m).at(-1)?.said).toBe(
+        `ran nothing, since app.service was ${state} (${sub}), Type=${type}`
+      );
+    });
+  }
 });
 
 describe("devboxd refuses", () => {
@@ -1418,12 +1502,12 @@ describe("a hub asking a machine for an op", () => {
       pageGets(
         "restart-unit",
         409,
-        "devboxd does not see systemd-poweroff.service running, and it restarts only a service this machine runs"
+        "devboxd does not see rc-local.service running a process or failed, and it restarts only a service that runs one or that failed"
       )
     ).toEqual({
       status: 409,
       error:
-        "edge-7 does not run that unit now, and devboxd restarts only a service the machine runs. If it should run, start it on edge-7 yourself.",
+        "devboxd on edge-7 does not see that unit running a process or failed, and it restarts only a service that runs one or that failed. To run it again, restart it on edge-7 yourself.",
     });
     expect(
       pageGets(

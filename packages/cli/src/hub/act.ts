@@ -641,7 +641,7 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     is: isNotRunning,
     reply: CONFLICT,
     say: (name) =>
-      `${name} does not run that unit now, and devboxd restarts only a service the machine runs. If it should run, start it on ${name} yourself.`,
+      `devboxd on ${name} does not see that unit running a process or failed, and it restarts only a service that runs one or that failed. To run it again, restart it on ${name} yourself.`,
   },
   {
     status: CONFLICT,

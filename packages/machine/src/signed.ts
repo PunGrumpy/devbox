@@ -88,11 +88,12 @@ export const LOG_UNWRITTEN =
   "devboxd could not write its action log, so it ran nothing";
 
 /**
- * What devboxd answers, with 409, to a restart of a unit it does not see running or failed, which
- * covers one it could not read the state or type of.
+ * What devboxd answers, with 409, to a restart of a unit it does not see running a process or
+ * failed: one that is stopped, starting, reloading or stopping, active with no process, unknown to
+ * systemd, or whose state, sub-state or type it could not read.
  */
 export const notRunning = (unit: string) =>
-  `devboxd does not see ${unit} running, and it restarts only a service this machine runs`;
+  `devboxd does not see ${unit} running a process or failed, and it restarts only a service that runs one or that failed`;
 
 /** What devboxd answers, with 409, to a restart of a oneshot unit, in any state. */
 export const oneshotRefused = (unit: string) =>

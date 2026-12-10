@@ -75,7 +75,10 @@ type PostReply = string | Answer;
  * A unit's state. `restarts` is how often systemd has restarted it on its own, which `systemctl
  * show` reports as `NRestarts`, 0 when not given. `failed` is whether it failed the last time it
  * ran, which its `ActiveState` says while it is not active. `type` is its unit file's `Type=`,
- * which `systemctl show` reports, `simple` when not given, as systemd's default is.
+ * which `systemctl show` reports, `simple` when not given, as systemd's default is. `sub` is its
+ * `SubState`, when not given `running` while active, `failed` once failed, and `dead` otherwise. A
+ * unit the fake does not hold is shown as systemd shows one it does not know: `inactive`, `dead`,
+ * and an empty `Type=`.
  */
 export interface UnitState {
   active: boolean;
@@ -83,6 +86,7 @@ export interface UnitState {
   restarts?: number;
   failed?: boolean;
   type?: string;
+  sub?: string;
 }
 
 export interface FakeMachine {
@@ -642,6 +646,11 @@ const unitVerb = (
   }
 };
 
+const SUB_STATE = new Map([
+  ["active", "running"],
+  ["failed", "failed"],
+]);
+
 const SHOWN: readonly (readonly [
   string,
   (m: Machine, scope: "system" | "user", unit: string) => string,
@@ -664,8 +673,20 @@ const SHOWN: readonly (readonly [
     (m, scope, unit) => String(m.units.get(`${scope}:${unit}`)?.restarts ?? 0),
   ],
   [
+    "SubState",
+    (m, scope, unit) => {
+      const state = m.units.get(`${scope}:${unit}`);
+
+      return state?.sub ?? SUB_STATE.get(activeStateOf(state)) ?? "dead";
+    },
+  ],
+  [
     "Type",
-    (m, scope, unit) => m.units.get(`${scope}:${unit}`)?.type ?? "simple",
+    (m, scope, unit) => {
+      const state = m.units.get(`${scope}:${unit}`);
+
+      return state === undefined ? "" : (state.type ?? "simple");
+    },
   ],
 ];
 

@@ -102,68 +102,81 @@ const shown = (unit: string, properties: readonly string[]) =>
 
 const WORD = /^[a-z-]+$/u;
 
+type Verb = "try-restart" | "restart";
+
+/** A state, as systemd's `ActiveState` and `SubState` say it, that devboxd restarts a unit in. */
+export interface Restartable {
+  readonly state: string;
+  /** The one `SubState` this row takes, or `null` for any. */
+  readonly sub: string | null;
+  readonly verb: Verb;
+}
+
 /**
- * The verb devboxd restarts a service with in each state, and so which states it restarts at all. A
- * service that runs, or is starting or reloading, gets `try-restart`, which never starts a stopped
- * unit, so one that stops after the state is read stays stopped. A failed service gets `restart`,
- * the one case that starts it again: systemd marks a unit failed only once this machine ran it, and
- * a crashed service is what a person most often restarts from the page. Any other state is refused,
- * which covers a unit systemd does not know, since it says that one is inactive.
+ * Every state devboxd restarts a unit in, for any `Type` but `oneshot`: a service with a running
+ * process, one systemd waits to start again after it crashed, and one that failed. Every other state
+ * is refused, and so nothing outside these rows runs. An `active` unit with no process, `exited`,
+ * which is any unit with `RemainAfterExit=yes` once its command ended, is refused, since its restart
+ * runs that command again. `try-restart` never starts a stopped unit, so one that stops after the
+ * read stays stopped. A failed unit gets `restart`, the one case that starts a unit.
  */
-export const RESTART_VERB: ReadonlyMap<string, "try-restart" | "restart"> =
-  new Map([
-    ["active", "try-restart"],
-    ["reloading", "try-restart"],
-    ["activating", "try-restart"],
-    ["failed", "restart"],
-  ]);
+export const RESTARTABLE: readonly Restartable[] = [
+  { state: "active", sub: "running", verb: "try-restart" },
+  { state: "activating", sub: "auto-restart", verb: "try-restart" },
+  { state: "failed", sub: null, verb: "restart" },
+];
 
 /** A restart's verb, or why devboxd refuses it, with what it read of the unit. */
 export type RestartVerdict =
-  | { readonly verb: "try-restart" | "restart"; readonly saw: string }
+  | { readonly verb: Verb; readonly saw: string }
   | { readonly refuse: string; readonly saw: string };
 
+const RESTART_READ = ["ActiveState", "SubState", "Type"] as const;
+
 /**
- * What devboxd does with a restart of `unit`, from what `systemctl show --property=ActiveState,Type`
- * printed of it, "" when it printed nothing: the verb to run, or why it refuses. Either way, `saw`
- * says what it read, for the action log. A hub restarts a long-running service this machine runs. A
- * oneshot unit is a job, for which restart means run it again, so it is refused in every state.
- * Either property missing, or not one word, is refused as a unit that does not run.
+ * What devboxd does with a restart of `unit`, from what `systemctl show` printed of `RESTART_READ`,
+ * "" when it printed nothing: the verb in `RESTARTABLE`, or why it refuses. Either way, `saw` says
+ * what it read, for the action log. A oneshot unit is a job, which a restart runs again, so it has a
+ * refusal of its own in every state. Any of the three missing, or not one word, is refused as a
+ * unit devboxd does not see running.
  */
 export const restartVerdict: (
   unit: string,
   printed: string
 ) => RestartVerdict = (unit, printed) => {
   const properties = propertiesOf(printed);
-  const state = properties.get("ActiveState") ?? "";
-  const type = properties.get("Type") ?? "";
 
-  if (!(WORD.test(state) && WORD.test(type))) {
+  const [state = "", sub = "", type = ""] = RESTART_READ.map(
+    (name) => properties.get(name) ?? ""
+  );
+
+  if (![state, sub, type].every((word) => WORD.test(word))) {
     return {
       refuse: notRunning(unit),
-      saw: `systemctl did not say ${unit}'s ActiveState and Type`,
+      saw: `systemctl did not say ${unit}'s ActiveState, SubState and Type`,
     };
   }
 
-  const saw = `${unit} was ${state}, Type=${type}`;
+  const saw = `${unit} was ${state} (${sub}), Type=${type}`;
 
   if (type === "oneshot") {
     return { refuse: oneshotRefused(unit), saw };
   }
 
-  const verb = RESTART_VERB.get(state);
+  const row = RESTARTABLE.find(
+    (r) => r.state === state && (r.sub === null || r.sub === sub)
+  );
 
-  return verb === undefined ? { refuse: notRunning(unit), saw } : { verb, saw };
+  return row === undefined
+    ? { refuse: notRunning(unit), saw }
+    : { verb: row.verb, saw };
 };
 
 const restartUnit = ({ unit }: Restart) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
-    const verdict = restartVerdict(
-      unit,
-      yield* shown(unit, ["ActiveState", "Type"])
-    );
+    const verdict = restartVerdict(unit, yield* shown(unit, RESTART_READ));
 
     if ("refuse" in verdict) {
       return failed(409, verdict.refuse, `ran nothing, since ${verdict.saw}`);
