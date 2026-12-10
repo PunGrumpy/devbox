@@ -9,6 +9,7 @@ import {
   useMachineAction,
 } from "@/components/actions";
 import { AppMarks } from "@/components/apps";
+import { SystemBadge } from "@/components/brand";
 import { CopyLink } from "@/components/copy";
 import { CardDays } from "@/components/days";
 import { MissingBadge } from "@/components/drift";
@@ -107,7 +108,10 @@ export const MachineHead = ({
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <KindIcon kind={machine.kind} state={machine.state} />
+      <span className="relative shrink-0">
+        <KindIcon kind={machine.kind} state={machine.state} />
+        <SystemBadge machine={machine} />
+      </span>
       <div className="min-w-0 flex-[1_1_9rem] @md:flex-[1_1_13rem]">
         {children}
       </div>
