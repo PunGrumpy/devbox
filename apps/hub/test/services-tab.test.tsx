@@ -301,3 +301,78 @@ describe("a row", () => {
     expect(facts().has("Unit")).toBe(false);
   });
 });
+
+const shown = () =>
+  [...document.querySelectorAll("tbody th .font-medium")].map(
+    (each) => each.textContent
+  );
+
+const choose = async (label: string) => {
+  const choice = [...document.querySelectorAll("[role=radio]")].find((each) =>
+    each.textContent?.startsWith(label)
+  );
+
+  await step(() => {
+    if (choice instanceof HTMLElement) {
+      choice.click();
+    }
+  });
+};
+
+const search = async (query: string) => {
+  await step(() => {
+    const box = document.querySelector("input[type=search]");
+
+    if (box instanceof HTMLInputElement) {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(box, query);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+};
+
+describe("the filter and search above the table", () => {
+  test("change the rows a person sees", async () => {
+    await services(
+      machine({
+        services: [
+          service({
+            cpu: 2,
+            memory: MIB,
+            ports: [],
+            unit: "postgresql.service",
+          }),
+          service({ cpu: 1, memory: MIB, ports: [], unit: "mongod.service" }),
+          service({ active: "failed", sub: "failed", unit: "nginx.service" }),
+          service({
+            active: "inactive",
+            since: null,
+            sub: "dead",
+            unit: "cups.service",
+          }),
+        ],
+      })
+    );
+
+    expect(shown()).toEqual(["nginx", "mongod", "postgresql", "cups"]);
+
+    await choose("Problems");
+
+    expect(shown()).toEqual(["nginx"]);
+
+    await choose("All");
+    await search("database");
+
+    expect(shown()).toEqual(["mongod", "postgresql"]);
+
+    await search("mongodb");
+
+    expect(shown()).toEqual(["mongod"]);
+
+    await choose("Stopped");
+
+    expect(text()).toContain("No service matches.");
+  });
+});
