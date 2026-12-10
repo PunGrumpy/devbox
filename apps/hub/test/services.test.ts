@@ -241,7 +241,7 @@ describe("one row", () => {
 describe("a service's state", () => {
   test.each([
     ["active", "running", "running", "ok", "Running"],
-    ["active", "exited", "running", "ok", "Exited"],
+    ["active", "exited", "stopped", "idle", "Exited"],
     ["reloading", "reload", "running", "ok", "Reloading"],
     ["activating", "start", "running", "idle", "Starting"],
     ["activating", "auto-restart", "problem", "warning", "Restarting"],

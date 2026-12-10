@@ -49,8 +49,9 @@ const capital = (word: string) =>
 
 /**
  * What systemd's active and sub states mean to a person: a failed unit and one systemd keeps
- * starting again after it crashed are problems, one that runs or has done its work is running,
- * and one that is stopped or stopping is stopped.
+ * starting again after it crashed are problems, one that runs is running, and one that is stopped
+ * or stopping is stopped. A oneshot that ran and exited, which systemd still calls active, runs
+ * nothing, so it is Exited and counts with the stopped ones.
  */
 export const stateOf = ({ active, sub }: Pick<Service, "active" | "sub">) => {
   if (active === "failed") {
@@ -73,6 +74,14 @@ export const stateOf = ({ active, sub }: Pick<Service, "active" | "sub">) => {
           tone: "idle",
           word: "Starting",
         } satisfies ServiceState);
+  }
+
+  if (active === "active" && sub === "exited") {
+    return {
+      group: "stopped",
+      tone: "idle",
+      word: "Exited",
+    } satisfies ServiceState;
   }
 
   if (active === "active" || active === "reloading") {
