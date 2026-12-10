@@ -5,7 +5,10 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -278,6 +281,32 @@ describe("devboxd enroll", () => {
     expect(
       readJson(DaemonConfig, readFileSync(places.settings, "utf-8")).trust
     ).toEqual([KEY]);
+  });
+
+  test("with a log directory it cannot keep, fails with daemon.json as it was, and once that is fixed, writes it and restarts", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`]);
+    const before = readFileSync(places.settings, "utf-8");
+    const elsewhere = path.join(m.base, "elsewhere");
+    mkdirSync(elsewhere);
+    rmSync(places.log, { recursive: true });
+    symlinkSync(elsewhere, places.log);
+    m.calls.length = 0;
+
+    const refused = await devboxd(m, enrollArgs(places));
+
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("cannot keep devboxd's action log");
+    expect(readFileSync(places.settings, "utf-8")).toBe(before);
+    expect(systemctlCalls(m)).toEqual([]);
+
+    unlinkSync(places.log);
+    const again = await devboxd(m, enrollArgs(places));
+
+    expect(again.code).toBe(0);
+    expect(
+      readJson(DaemonConfig, readFileSync(places.settings, "utf-8")).trust
+    ).toEqual([]);
+    expect(systemctlCalls(m)).toContain("restart devboxd.service");
   });
 
   test("with no token saved and no code, refuses in one line, and writes and starts nothing", async () => {
