@@ -89,18 +89,23 @@ export const LOG_UNWRITTEN =
 
 /**
  * What devboxd answers, with 409, to a restart of a unit it does not see running or failed, which
- * covers one it could not read the state of.
+ * covers one it could not read the state or type of.
  */
 export const notRunning = (unit: string) =>
-  `devboxd does not see ${unit} running, and it starts nothing this machine does not already run`;
+  `devboxd does not see ${unit} running, and it restarts only a service this machine runs`;
+
+/** What devboxd answers, with 409, to a restart of a oneshot unit, in any state. */
+export const oneshotRefused = (unit: string) =>
+  `${unit} is a one-off job, Type=oneshot, and a hub restarts services and runs no one-off jobs`;
+
+const forAnyUnit = (says: (unit: string) => string) => (error: string) =>
+  error.split(" ").some((word) => error === says(word));
 
 /** Whether `error` is what `notRunning` says, for any unit. */
-export const isNotRunning = (error: string) => {
-  const unit = /^devboxd does not see (?<unit>\S+) running, /u.exec(error)
-    ?.groups?.unit;
+export const isNotRunning = forAnyUnit(notRunning);
 
-  return unit !== undefined && error === notRunning(unit);
-};
+/** Whether `error` is what `oneshotRefused` says, for any unit. */
+export const isOneshotRefused = forAnyUnit(oneshotRefused);
 
 /** What devboxd answers, with 504, when systemctl did not finish a restart in the time it gives it. */
 export const RESTART_UNFINISHED =

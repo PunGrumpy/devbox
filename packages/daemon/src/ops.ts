@@ -6,13 +6,16 @@ import {
   NO_PACKAGE_MANAGER,
   NO_UNATTENDED,
   notRunning,
+  oneshotRefused,
   RESTART_UNFINISHED,
   UPDATES_RUNNING,
 } from "@devbox/machine/signed.ts";
 import type { Fields, RootOp } from "@devbox/machine/signed.ts";
 import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
-import { Effect, Option, Result, Semaphore } from "effect";
+import { Effect, Result, Semaphore } from "effect";
+
+import { propertiesOf } from "./host/services.ts";
 
 /**
  * How long devboxd gives systemctl to restart a unit before it answers that the restart did not
@@ -85,30 +88,27 @@ const firstLine = (ran: Ran) => {
   return first === "" ? `exit ${ran.code}` : first;
 };
 
-const activeState = (unit: string) =>
+const shown = (unit: string, properties: readonly string[]) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
     const ran = yield* host.run(
-      ["systemctl", "show", "--property=ActiveState", "--value", "--", unit],
+      ["systemctl", "show", `--property=${properties.join(",")}`, "--", unit],
       { timeoutMs: STATE_MS }
     );
 
-    const state = ran.stdout.trim();
-
-    return ran.code === 0 && /^[a-z-]+$/u.test(state)
-      ? Option.some(state)
-      : Option.none<string>();
+    return ran.code === 0 ? ran.stdout : "";
   });
 
+const WORD = /^[a-z-]+$/u;
+
 /**
- * How devboxd restarts a unit in each state, and so which states it restarts at all. A unit that
- * runs, or is starting or reloading, gets `try-restart`, which never starts a stopped unit, so one
- * that stops after the state is read stays stopped. A failed unit gets `restart`, the one case that
- * starts a unit: systemd marks a unit failed only once this machine ran it, and a crashed service is
- * what a person most often restarts from the page. Any other state starts nothing, so a hub cannot
- * start a unit such as `systemd-poweroff.service`. That covers a unit systemd does not know, which
- * it says is inactive, and one whose state systemctl did not say in time.
+ * The verb devboxd restarts a service with in each state, and so which states it restarts at all. A
+ * service that runs, or is starting or reloading, gets `try-restart`, which never starts a stopped
+ * unit, so one that stops after the state is read stays stopped. A failed service gets `restart`,
+ * the one case that starts it again: systemd marks a unit failed only once this machine ran it, and
+ * a crashed service is what a person most often restarts from the page. Any other state is refused,
+ * which covers a unit systemd does not know, since it says that one is inactive.
  */
 export const RESTART_VERB: ReadonlyMap<string, "try-restart" | "restart"> =
   new Map([
@@ -118,21 +118,58 @@ export const RESTART_VERB: ReadonlyMap<string, "try-restart" | "restart"> =
     ["failed", "restart"],
   ]);
 
+/** A restart's verb, or why devboxd refuses it, with what it read of the unit. */
+export type RestartVerdict =
+  | { readonly verb: "try-restart" | "restart"; readonly saw: string }
+  | { readonly refuse: string; readonly saw: string };
+
+/**
+ * What devboxd does with a restart of `unit`, from what `systemctl show --property=ActiveState,Type`
+ * printed of it, "" when it printed nothing: the verb to run, or why it refuses. Either way, `saw`
+ * says what it read, for the action log. A hub restarts a long-running service this machine runs. A
+ * oneshot unit is a job, for which restart means run it again, so it is refused in every state.
+ * Either property missing, or not one word, is refused as a unit that does not run.
+ */
+export const restartVerdict: (
+  unit: string,
+  printed: string
+) => RestartVerdict = (unit, printed) => {
+  const properties = propertiesOf(printed);
+  const state = properties.get("ActiveState") ?? "";
+  const type = properties.get("Type") ?? "";
+
+  if (!(WORD.test(state) && WORD.test(type))) {
+    return {
+      refuse: notRunning(unit),
+      saw: `systemctl did not say ${unit}'s ActiveState and Type`,
+    };
+  }
+
+  const saw = `${unit} was ${state}, Type=${type}`;
+
+  if (type === "oneshot") {
+    return { refuse: oneshotRefused(unit), saw };
+  }
+
+  const verb = RESTART_VERB.get(state);
+
+  return verb === undefined ? { refuse: notRunning(unit), saw } : { verb, saw };
+};
+
 const restartUnit = ({ unit }: Restart) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const state = Option.getOrElse(yield* activeState(unit), () => "unknown");
-    const verb = RESTART_VERB.get(state);
 
-    if (verb === undefined) {
-      return failed(
-        409,
-        notRunning(unit),
-        `started nothing, since ${unit} is ${state}`
-      );
+    const verdict = restartVerdict(
+      unit,
+      yield* shown(unit, ["ActiveState", "Type"])
+    );
+
+    if ("refuse" in verdict) {
+      return failed(409, verdict.refuse, `ran nothing, since ${verdict.saw}`);
     }
 
-    const ran = yield* host.run(["systemctl", verb, "--", unit], {
+    const ran = yield* host.run(["systemctl", verdict.verb, "--", unit], {
       timeoutMs: RESTART_MS,
     });
 
@@ -144,7 +181,7 @@ const restartUnit = ({ unit }: Restart) =>
       ? ({
           status: 200,
           body: { restarted: unit },
-          said: `ran systemctl ${verb} on ${unit}, which was ${state}`,
+          said: `ran systemctl ${verdict.verb}, since ${verdict.saw}`,
         } satisfies Done)
       : failed(502, RESTART_FAILED, firstLine(ran));
   });
@@ -189,13 +226,17 @@ const updates = () =>
   updating.withPermits(1)(
     Effect.gen(function* () {
       const host = yield* Host;
-      const state = yield* activeState(UPDATES_UNIT);
 
-      if (Option.isNone(state)) {
+      const state =
+        propertiesOf(yield* shown(UPDATES_UNIT, ["ActiveState"])).get(
+          "ActiveState"
+        ) ?? "";
+
+      if (!WORD.test(state)) {
         return failed(502, UPDATES_UNKNOWN);
       }
 
-      if (!ENDED.has(state.value)) {
+      if (!ENDED.has(state)) {
         return failed(409, UPDATES_RUNNING);
       }
 

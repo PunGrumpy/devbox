@@ -74,13 +74,15 @@ type PostReply = string | Answer;
 /**
  * A unit's state. `restarts` is how often systemd has restarted it on its own, which `systemctl
  * show` reports as `NRestarts`, 0 when not given. `failed` is whether it failed the last time it
- * ran, which its `ActiveState` says while it is not active.
+ * ran, which its `ActiveState` says while it is not active. `type` is its unit file's `Type=`,
+ * which `systemctl show` reports, `simple` when not given, as systemd's default is.
  */
 export interface UnitState {
   active: boolean;
   enabled: boolean;
   restarts?: number;
   failed?: boolean;
+  type?: string;
 }
 
 export interface FakeMachine {
@@ -640,6 +642,33 @@ const unitVerb = (
   }
 };
 
+const SHOWN: readonly (readonly [
+  string,
+  (m: Machine, scope: "system" | "user", unit: string) => string,
+])[] = [
+  ["Id", (_, __, unit) => unit],
+  [
+    "LoadState",
+    (m, scope, unit) =>
+      existsSync(unitFileOf(m, scope, unit)) ||
+      m.units.get(`${scope}:${unit}`)?.active === true
+        ? "loaded"
+        : "not-found",
+  ],
+  [
+    "ActiveState",
+    (m, scope, unit) => activeStateOf(m.units.get(`${scope}:${unit}`)),
+  ],
+  [
+    "NRestarts",
+    (m, scope, unit) => String(m.units.get(`${scope}:${unit}`)?.restarts ?? 0),
+  ],
+  [
+    "Type",
+    (m, scope, unit) => m.units.get(`${scope}:${unit}`)?.type ?? "simple",
+  ],
+];
+
 const show = (
   m: Machine,
   scope: "system" | "user",
@@ -647,30 +676,22 @@ const show = (
 ) => {
   const units = args.filter((arg) => !arg.startsWith("-"));
 
-  if (args.includes("--value") && args.includes("--property=ActiveState")) {
-    return ok(
-      units
-        .map((unit) => activeStateOf(m.units.get(`${scope}:${unit}`)))
-        .join("\n")
-    );
-  }
+  const asked = new Set(
+    args
+      .filter((arg) => arg.startsWith("--property="))
+      .flatMap((arg) => arg.slice("--property=".length).split(","))
+  );
 
   return ok(
     units
-      .map((unit) => {
-        const state = m.units.get(`${scope}:${unit}`);
-
-        const loaded =
-          existsSync(unitFileOf(m, scope, unit)) || state?.active === true;
-
-        return [
-          `Id=${unit}`,
-          `LoadState=${loaded ? "loaded" : "not-found"}`,
-          `ActiveState=${activeStateOf(state)}`,
-          `NRestarts=${state?.restarts ?? 0}`,
+      .map((unit) =>
+        [
+          ...SHOWN.flatMap(([name, read]) =>
+            asked.has(name) ? [`${name}=${read(m, scope, unit)}`] : []
+          ),
           "",
-        ].join("\n");
-      })
+        ].join("\n")
+      )
       .join("\n")
   );
 };

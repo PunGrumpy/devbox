@@ -17,6 +17,7 @@ import type { Answer } from "@devbox/machine/http.ts";
 import {
   ALREADY_RUNNING,
   isNotRunning,
+  isOneshotRefused,
   isRootOp,
   LOG_UNWRITTEN,
   NO_PACKAGE_MANAGER,
@@ -640,7 +641,14 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     is: isNotRunning,
     reply: CONFLICT,
     say: (name) =>
-      `${name} does not run that unit now, and devboxd starts nothing the machine does not already run. If it should run, start it on ${name} yourself.`,
+      `${name} does not run that unit now, and devboxd restarts only a service the machine runs. If it should run, start it on ${name} yourself.`,
+  },
+  {
+    status: CONFLICT,
+    is: isOneshotRefused,
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} runs that unit as a one-off job, and a hub restarts services and runs no one-off jobs. If it should run again, run it on ${name} yourself.`,
   },
   {
     status: GATEWAY_TIMEOUT,

@@ -15,7 +15,7 @@ import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import { answerer } from "@devbox/daemon/answer.ts";
-import { REBOOT_AFTER_MS } from "@devbox/daemon/ops.ts";
+import { REBOOT_AFTER_MS, restartVerdict } from "@devbox/daemon/ops.ts";
 import { MAX_BODY_BYTES } from "@devbox/daemon/spoke.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import {
@@ -170,8 +170,7 @@ const running = (m: FakeMachine, ...units: readonly string[]) => {
 const stateRead = (unit: string) => [
   "systemctl",
   "show",
-  "--property=ActiveState",
-  "--value",
+  "--property=ActiveState,Type",
   "--",
   unit,
 ];
@@ -333,7 +332,7 @@ describe("devboxd asked to restart a unit this machine does not run", () => {
       expect({ status: answered.status, body: answered.body }).toEqual({
         status: 409,
         body: {
-          error: `devboxd does not see ${unit} running, and it starts nothing this machine does not already run`,
+          error: `devboxd does not see ${unit} running, and it restarts only a service this machine runs`,
         },
       });
       expect(changesOf(m)).toEqual([]);
@@ -385,6 +384,179 @@ describe("devboxd asked to restart a unit this machine does not run", () => {
 
     expect(answered.map(({ status }) => status)).toEqual([409, 409, 409]);
     expect(machines.flatMap(changesOf)).toEqual([]);
+  });
+});
+
+const restartOn = async (m: FakeMachine, unit: string) =>
+  await ask(m, daemonOn(m, ["restart-unit"]), {
+    action: "restart-unit",
+    fields: { unit },
+  });
+
+const showing = (m: FakeMachine, printed: string) => {
+  m.respond = (argv) => (argv[1] === "show" ? ok(printed) : undefined);
+};
+
+describe("devboxd asked to restart a oneshot unit, which is a job and not a service", () => {
+  const ONESHOTS = [
+    ["apt-daily-upgrade.service", { active: false, failed: true }, "failed"],
+    ["systemd-tmpfiles-setup.service", { active: true }, "active"],
+  ] as const;
+
+  for (const [unit, state, said] of ONESHOTS) {
+    test(`${unit}, ${said}: 409 saying it runs no one-off jobs, and runs nothing`, async () => {
+      const m = makeMachine({ uid: 0, systemd: true });
+      m.units.set(`system:${unit}`, {
+        ...state,
+        enabled: true,
+        type: "oneshot",
+      });
+
+      const answered = await restartOn(m, unit);
+
+      expect({ status: answered.status, body: answered.body }).toEqual({
+        status: 409,
+        body: {
+          error: `${unit} is a one-off job, Type=oneshot, and a hub restarts services and runs no one-off jobs`,
+        },
+      });
+      expect(changesOf(m)).toEqual([]);
+      expect(m.units.get(`system:${unit}`)?.active).toBe(state.active);
+      expect(logOf(m).at(-1)).toMatchObject({
+        event: "answered",
+        status: 409,
+        said: `ran nothing, since ${unit} was ${said}, Type=oneshot`,
+      });
+    });
+  }
+
+  test("one still starting: 409, and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    showing(m, "Type=oneshot\nActiveState=activating\n");
+
+    const answered = await restartOn(m, "systemd-udev-trigger.service");
+
+    expect(answered.status).toBe(409);
+    expect(errorOf(answered)).toContain("runs no one-off jobs");
+    expect(changesOf(m)).toEqual([]);
+  });
+});
+
+describe("devboxd restarting a long-running service", () => {
+  test("an active simple service: reads its state and type, then try-restart, and nothing else", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.units.set("system:nginx.service", {
+      active: true,
+      enabled: true,
+      type: "simple",
+    });
+
+    const answered = await restartOn(m, "nginx.service");
+
+    expect(answered.status).toBe(200);
+    expect(commandsOf(m, "systemctl")).toEqual([
+      stateRead("nginx.service"),
+      ["systemctl", "try-restart", "--", "nginx.service"],
+    ]);
+    expect(logOf(m).at(-1)?.said).toBe(
+      "ran systemctl try-restart, since nginx.service was active, Type=simple"
+    );
+  });
+
+  test("a failed notify service: restart, and it runs again", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.units.set("system:crashy.service", {
+      active: false,
+      enabled: true,
+      failed: true,
+      type: "notify",
+    });
+
+    const answered = await restartOn(m, "crashy.service");
+
+    expect(answered.status).toBe(200);
+    expect(changesOf(m)).toEqual([
+      ["systemctl", "restart", "--", "crashy.service"],
+    ]);
+    expect(m.units.get("system:crashy.service")?.active).toBe(true);
+  });
+
+  test("systemctl saying its type before its state: still restarts it", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    running(m, "app.service");
+    showing(m, "Type=exec\nActiveState=active\n");
+
+    const answered = await restartOn(m, "app.service");
+
+    expect(answered.status).toBe(200);
+    expect(changesOf(m)).toEqual([
+      ["systemctl", "try-restart", "--", "app.service"],
+    ]);
+  });
+
+  test("systemctl saying its state but no type, or an empty one: 409 as a unit it cannot read, and runs nothing", async () => {
+    const machines = [
+      "ActiveState=active\n",
+      "ActiveState=active\nType=\n",
+    ].map((printed) => {
+      const m = makeMachine({ uid: 0, systemd: true });
+      running(m, "app.service");
+      showing(m, printed);
+
+      return m;
+    });
+
+    const answered = await Promise.all(
+      machines.map(async (m) => await restartOn(m, "app.service"))
+    );
+
+    expect(answered.map(({ status, body }) => ({ status, body }))).toEqual(
+      machines.map(() => ({
+        status: 409,
+        body: {
+          error:
+            "devboxd does not see app.service running, and it restarts only a service this machine runs",
+        },
+      }))
+    );
+    expect(machines.flatMap(changesOf)).toEqual([]);
+    expect(machines.map((m) => logOf(m).at(-1)?.said)).toEqual(
+      machines.map(
+        () =>
+          "ran nothing, since systemctl did not say app.service's ActiveState and Type"
+      )
+    );
+  });
+
+  test("decides from each state and type alone", () => {
+    const verdicts = [
+      ["active", "simple"],
+      ["reloading", "notify"],
+      ["activating", "forking"],
+      ["failed", "exec"],
+      ["inactive", "simple"],
+      ["deactivating", "simple"],
+      ["active", "oneshot"],
+      ["failed", "oneshot"],
+    ].map(([state, type]) => {
+      const verdict = restartVerdict(
+        "x.service",
+        `ActiveState=${state}\nType=${type}\n`
+      );
+
+      return "verb" in verdict ? verdict.verb : verdict.refuse.split(",")[0];
+    });
+
+    expect(verdicts).toEqual([
+      "try-restart",
+      "try-restart",
+      "try-restart",
+      "restart",
+      "devboxd does not see x.service running",
+      "devboxd does not see x.service running",
+      "x.service is a one-off job",
+      "x.service is a one-off job",
+    ]);
   });
 });
 
@@ -1246,12 +1418,23 @@ describe("a hub asking a machine for an op", () => {
       pageGets(
         "restart-unit",
         409,
-        "devboxd does not see systemd-poweroff.service running, and it starts nothing this machine does not already run"
+        "devboxd does not see systemd-poweroff.service running, and it restarts only a service this machine runs"
       )
     ).toEqual({
       status: 409,
       error:
-        "edge-7 does not run that unit now, and devboxd starts nothing the machine does not already run. If it should run, start it on edge-7 yourself.",
+        "edge-7 does not run that unit now, and devboxd restarts only a service the machine runs. If it should run, start it on edge-7 yourself.",
+    });
+    expect(
+      pageGets(
+        "restart-unit",
+        409,
+        "systemd-tmpfiles-setup.service is a one-off job, Type=oneshot, and a hub restarts services and runs no one-off jobs"
+      )
+    ).toEqual({
+      status: 409,
+      error:
+        "edge-7 runs that unit as a one-off job, and a hub restarts services and runs no one-off jobs. If it should run again, run it on edge-7 yourself.",
     });
     expect(
       pageGets(
