@@ -1,0 +1,470 @@
+import type { BoardRead } from "@devbox/machine/board-read.ts";
+import { lastSetUp } from "@devbox/machine/config.ts";
+import { logReadOf } from "@devbox/machine/fields.ts";
+import { Host } from "@devbox/machine/host.ts";
+import { Http } from "@devbox/machine/http.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { Pairing, pairingUrl } from "@devbox/machine/pair.ts";
+import {
+  ALREADY_RUNNING,
+  NOT_RECORDED,
+  PAIR_MS,
+} from "@devbox/machine/signed.ts";
+import type { Do, Fields } from "@devbox/machine/signed.ts";
+import { userManagerEnv } from "@devbox/machine/systemd.ts";
+import {
+  isTunnelToken,
+  isTunnelUrl,
+  tunnelTokenFile,
+  withTunnel,
+} from "@devbox/machine/tunnel.ts";
+import type {
+  AppStatus,
+  Chosen,
+  Devbox,
+  Installed,
+  Installing,
+  Rex,
+  Run,
+  RunWhat,
+  SelfKind,
+  UnitStatus,
+  Vitals,
+} from "@devbox/machine/vitals.ts";
+import { Effect, FileSystem, Option, Result, Schema } from "effect";
+
+import { choicesOf, withChoices } from "./apply.ts";
+import { readBoard } from "./board.ts";
+import { writeSecret } from "./dial.ts";
+import { installingOf, installOf, scriptOf, sshArgv } from "./install.ts";
+import type { Install } from "./install.ts";
+import { forgetHub } from "./leave.ts";
+import { readLog } from "./log.ts";
+import type { LogChunk } from "./log.ts";
+import { anyRunning, beginRun, dataOf, runsDir } from "./runs.ts";
+import type { RunFiles } from "./runs.ts";
+
+/** What a spoke or a workspace agent answers a request with, as JSON. */
+export type ReplyBody =
+  | { readonly error: string }
+  | { readonly asked: true }
+  | { readonly asked: true; readonly run: string }
+  | { readonly left: true }
+  | LogChunk
+  | BoardRead
+  | { readonly url: string }
+  | { readonly nonce: string }
+  | {
+      readonly kind: SelfKind;
+      readonly vitals: Vitals;
+      readonly trusts: readonly string[];
+      readonly rex: Rex | null;
+      readonly apps: readonly AppStatus[];
+      readonly chosen: Chosen;
+      readonly installed: Installed;
+      readonly runs: readonly Run[];
+      readonly settingUp: boolean;
+      readonly units: readonly UnitStatus[];
+      readonly devbox: Devbox;
+    };
+
+/** A status and the body that goes with it. */
+export interface Reply {
+  readonly status: number;
+  readonly body: ReplyBody;
+}
+
+export const reply = (status: number, body: ReplyBody) =>
+  ({ status, body }) satisfies Reply;
+
+export const refuse = (status: number, error: string) =>
+  reply(status, { error });
+
+/** What an action takes from a request whose signature was checked. */
+export interface Asked {
+  readonly fields: Fields;
+  /** The trusted hub key that signed it. */
+  readonly key: string;
+  readonly via: "http" | "socket";
+  /** The hub the machine reports to, which an install names and a leave over the socket forgets. */
+  readonly hubUrl: Option.Option<string>;
+}
+
+export type Action = (
+  asked: Asked
+) => Effect.Effect<Reply, never, FileSystem.FileSystem | Host>;
+
+/** What the actions need of whoever runs them. */
+export interface ActionsOptions {
+  readonly home: string;
+  /** What the lines it says begin with, such as spoke. */
+  readonly who: string;
+  /** Stops trusting `key` here, once a leave it signed forgot its hub. */
+  readonly untrust: (key: string) => void;
+}
+
+const saveToken = (home: string, token: string) =>
+  writeSecret(tunnelTokenFile(home), token).pipe(Effect.option);
+
+const removeToken = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.remove(tunnelTokenFile(home), { force: true });
+  }).pipe(Effect.option);
+
+const Paired = Schema.fromJsonString(Pairing);
+
+const singleFlight = <A>(whileRunning: A) => {
+  let running = false;
+
+  return <E, R>(run: Effect.Effect<A, E, R>) =>
+    Effect.suspend(() => {
+      if (running) {
+        return Effect.succeed(whileRunning);
+      }
+
+      running = true;
+
+      return run.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            running = false;
+          })
+        )
+      );
+    });
+};
+
+/**
+ * What a hub may ask the workspace for, by name, each its action: start a run of `devbox up` or
+ * `devbox update`, publish or unpublish T3 Code, pair, install devbox on another machine over ssh,
+ * read a run's log or the Board, and leave. One run at a time: a second while one goes is refused.
+ */
+export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+    const computer = yield* Host;
+    const http = yield* Http;
+
+    const busy = refuse(409, ALREADY_RUNNING);
+    const oneRunAtATime = singleFlight(busy);
+
+    const begin = (
+      data: string,
+      what: RunWhat,
+      install: Installing | undefined,
+      spawn: (
+        run: RunFiles
+      ) => Effect.Effect<boolean, never, FileSystem.FileSystem | Host>
+    ) =>
+      Effect.gen(function* () {
+        if (yield* anyRunning(runsDir(data))) {
+          return Result.fail<Reply>(busy);
+        }
+
+        const run = yield* beginRun(data, what, install).pipe(Effect.option);
+
+        if (Option.isNone(run)) {
+          return Result.fail<Reply>(
+            refuse(500, "this spoke could not record the run")
+          );
+        }
+
+        return (yield* spawn(run.value))
+          ? Result.succeed<RunFiles>(run.value)
+          : Result.fail<Reply>(
+              refuse(500, "this spoke could not start the run")
+            );
+      });
+
+    const start = (
+      what: RunWhat,
+      said: string,
+      args: (up: readonly string[]) => readonly string[],
+      prepare: Effect.Effect<Option.Option<Reply>, never, FileSystem.FileSystem>
+    ) =>
+      Effect.gen(function* () {
+        const setUp = yield* lastSetUp(home);
+
+        if (Option.isNone(setUp)) {
+          return refuse(409, NOT_RECORDED);
+        }
+
+        const { data, up } = setUp.value;
+
+        if (yield* anyRunning(runsDir(data))) {
+          return busy;
+        }
+
+        const failed = yield* prepare;
+
+        if (Option.isSome(failed)) {
+          return failed.value;
+        }
+
+        const env = yield* userManagerEnv;
+
+        const begun = yield* begin(data, what, undefined, (run) =>
+          Effect.as(
+            computer.spawnDetached([...computer.self, ...args(up)], {
+              env,
+              log: run.log,
+              exit: run.exit,
+            }),
+            true
+          )
+        );
+
+        if (Result.isFailure(begun)) {
+          return begun.failure;
+        }
+
+        yield* out.log(`${who}: ${said}`);
+
+        return reply(202, { asked: true, run: begun.success.id });
+      });
+
+    const nothingFirst = Effect.succeed(Option.none<Reply>());
+
+    const update = () =>
+      oneRunAtATime(
+        start(
+          "update",
+          "the hub asked for an update, running devbox update",
+          () => ["update"],
+          nothingFirst
+        )
+      );
+
+    const tunnel = ({ fields: { token, url } }: Asked) => {
+      if (token === undefined || !isTunnelToken(token)) {
+        return Effect.succeed(
+          refuse(400, "a tunnel request needs a tunnel token")
+        );
+      }
+
+      if (url === undefined || !isTunnelUrl(url)) {
+        return Effect.succeed(
+          refuse(
+            400,
+            "a tunnel request needs an https origin with nothing after the host name"
+          )
+        );
+      }
+
+      return oneRunAtATime(
+        start(
+          "tunnel",
+          `the hub asked to publish this machine at ${url}, running devbox up again`,
+          (up) => ["up", ...withTunnel(up, Option.some(url))],
+          Effect.map(saveToken(home, token), (saved) =>
+            Option.isSome(saved)
+              ? Option.none()
+              : Option.some(
+                  refuse(500, "this spoke could not save the tunnel token")
+                )
+          )
+        )
+      );
+    };
+
+    const untunnel = () =>
+      oneRunAtATime(
+        start(
+          "untunnel",
+          "the hub asked to take this machine off the internet, running devbox up again",
+          (up) => ["up", ...withTunnel(up, Option.none())],
+          Effect.map(removeToken(home), (removed) =>
+            Option.isSome(removed)
+              ? Option.none()
+              : Option.some(
+                  refuse(500, "this spoke could not delete the tunnel token")
+                )
+          )
+        )
+      );
+
+    const apply = ({ fields }: Asked) =>
+      Result.match(choicesOf(fields), {
+        onFailure: (why) => Effect.succeed(refuse(400, why)),
+        onSuccess: (choices) =>
+          oneRunAtATime(
+            start(
+              "apply",
+              "the hub asked to change what this machine has, running devbox up again",
+              (up) => ["up", ...withChoices(up, choices)],
+              nothingFirst
+            )
+          ),
+      });
+
+    const pair = () =>
+      Effect.gen(function* () {
+        const ran = yield* computer.run(
+          [...computer.self, "pair", "--json", "--label", "hub"],
+          {
+            timeoutMs: PAIR_MS,
+          }
+        );
+
+        const pairing = Schema.decodeUnknownOption(Paired)(ran.stdout.trim());
+
+        if (ran.code !== 0 || Option.isNone(pairing)) {
+          return refuse(502, "devbox pair gave no pairing link");
+        }
+
+        yield* out.log(`${who}: the hub asked for a pairing link`);
+
+        return reply(200, { url: pairingUrl(pairing.value) });
+      });
+
+    const installing = (install: Install, script: string) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const data = yield* dataOf(home);
+        const env = yield* userManagerEnv;
+
+        const begun = yield* begin(
+          data,
+          "install",
+          installingOf(install),
+          (run) => {
+            const input = `${run.log}.in`;
+
+            return writeSecret(input, script).pipe(
+              Effect.andThen(
+                computer.spawnDetached(sshArgv(install), {
+                  env,
+                  log: run.log,
+                  exit: run.exit,
+                  stdin: input,
+                })
+              ),
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+              Effect.ensuring(
+                fs.remove(input, { force: true }).pipe(Effect.ignore)
+              )
+            );
+          }
+        );
+
+        if (Result.isFailure(begun)) {
+          return begun.failure;
+        }
+
+        yield* out.log(
+          `${who}: the hub asked to install devbox on ${install.user}@${install.host} as ${install.name}, running ssh`
+        );
+
+        return reply(202, { asked: true, run: begun.success.id });
+      });
+
+    const install = ({ fields, key, hubUrl }: Asked) =>
+      Result.match(
+        Result.flatMap(installOf(fields), (asked) =>
+          Result.map(
+            scriptOf(asked, { trust: key, hubUrl }),
+            (script) => [asked, script] as const
+          )
+        ),
+        {
+          onFailure: (why) => Effect.succeed(refuse(400, why)),
+          onSuccess: ([asked, script]) =>
+            oneRunAtATime(installing(asked, script)),
+        }
+      );
+
+    const log = ({ fields }: Asked) =>
+      Result.match(logReadOf(fields), {
+        onFailure: (why) => Effect.succeed(refuse(400, why)),
+        onSuccess: (read) =>
+          Effect.gen(function* () {
+            const chunk = yield* readLog(yield* dataOf(home), read);
+
+            return Option.match(chunk, {
+              onNone: () =>
+                refuse(404, "this spoke recorded no run with that id"),
+              onSome: (found) => reply(200, found),
+            });
+          }),
+      });
+
+    const board = () =>
+      Effect.map(Effect.provideService(readBoard(home), Http, http), (read) =>
+        reply(200, read)
+      );
+
+    const leave = ({ key, via, hubUrl }: Asked) =>
+      oneRunAtATime(
+        Effect.gen(function* () {
+          const setUp = yield* lastSetUp(home);
+
+          if (
+            Option.isSome(setUp) &&
+            (yield* anyRunning(runsDir(setUp.value.data)))
+          ) {
+            return busy;
+          }
+
+          const leaving = {
+            key,
+            hubUrl: via === "socket" ? hubUrl : Option.none<string>(),
+          };
+
+          const forgot = yield* forgetHub(
+            home,
+            Option.match(setUp, {
+              onNone: () => [],
+              onSome: ({ up }) => up,
+            }),
+            leaving
+          ).pipe(Effect.option);
+
+          if (Option.isNone(forgot)) {
+            return refuse(500, "this spoke could not forget the hub");
+          }
+
+          untrust(key);
+          yield* out.log(`${who}: a hub asked this machine to leave it`);
+
+          if (Option.isNone(setUp) || Option.isNone(forgot.value)) {
+            return reply(200, { left: true });
+          }
+
+          const up = forgot.value.value;
+          const env = yield* userManagerEnv;
+
+          const begun = yield* begin(
+            setUp.value.data,
+            "leave",
+            undefined,
+            (run) =>
+              Effect.as(
+                computer.spawnDetached([...computer.self, "up", ...up], {
+                  env,
+                  log: run.log,
+                  exit: run.exit,
+                }),
+                true
+              )
+          );
+
+          return Result.isFailure(begun)
+            ? begun.failure
+            : reply(202, { asked: true, run: begun.success.id });
+        })
+      );
+
+    return new Map<Do, Action>([
+      ["update", update],
+      ["pair", pair],
+      ["tunnel", tunnel],
+      ["untunnel", untunnel],
+      ["apply", apply],
+      ["install", install],
+      ["log", log],
+      ["board", board],
+      ["leave", leave],
+    ]) satisfies ReadonlyMap<string, Action>;
+  });

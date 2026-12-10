@@ -1,72 +1,37 @@
 import type http from "node:http";
 
-import type { BoardRead } from "@devbox/machine/board-read.ts";
-import {
-  BindHost,
-  hubUrlFlag,
-  lastSetUp,
-  Port,
-} from "@devbox/machine/config.ts";
-import { logReadOf } from "@devbox/machine/fields.ts";
+import { BindHost, hubUrlFlag, Port } from "@devbox/machine/config.ts";
 import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { header, listen, readBody } from "@devbox/machine/listen.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { BARE_METAL, origin, snapshotFlags } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { Pairing, pairingUrl } from "@devbox/machine/pair.ts";
 import { rexHere } from "@devbox/machine/rex-client.ts";
 import {
-  ALREADY_RUNNING,
   fingerprint,
   handOut,
   KEY_HEADER,
   newNonce,
-  NOT_RECORDED,
-  PAIR_MS,
   PublicKey,
   SIGNATURE_HEADER,
   verifyRequest,
 } from "@devbox/machine/signed.ts";
-import type { Challenges, Do, Fields } from "@devbox/machine/signed.ts";
-import { userManagerEnv } from "@devbox/machine/systemd.ts";
-import {
-  isTunnelToken,
-  isTunnelUrl,
-  tunnelTokenFile,
-  withTunnel,
-} from "@devbox/machine/tunnel.ts";
+import type { Challenges } from "@devbox/machine/signed.ts";
 import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
-import type {
-  AppStatus,
-  Chosen,
-  Devbox,
-  Installed,
-  Installing,
-  Rex,
-  Run,
-  RunWhat,
-  SelfKind,
-  UnitStatus,
-  Vitals,
-} from "@devbox/machine/vitals.ts";
+import type { Devbox, SelfKind } from "@devbox/machine/vitals.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";
-import { Effect, Exit, FileSystem, Option, Result, Schema } from "effect";
+import { Effect, Exit, Option, Result } from "effect";
+import type { FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
 
-import { choicesOf, withChoices } from "./apply.ts";
+import { actionsHere, refuse, reply } from "./actions.ts";
+import type { Action, Asked, Reply } from "./actions.ts";
 import { appsOf, probeApps } from "./apps.ts";
-import { readBoard } from "./board.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
-import { dial, hubJoinFile, writeSecret } from "./dial.ts";
-import { installingOf, installOf, scriptOf, sshArgv } from "./install.ts";
-import type { Install } from "./install.ts";
-import { forgetHub } from "./leave.ts";
-import { readLog } from "./log.ts";
-import type { LogChunk } from "./log.ts";
+import { dial, hubJoinFile } from "./dial.ts";
 import { reportHere } from "./report.ts";
-import { anyRunning, beginRun, dataOf, runsDir, runsHere } from "./runs.ts";
-import type { RunFiles } from "./runs.ts";
+import { runsHere } from "./runs.ts";
 import { unitsHere } from "./units.ts";
 
 /** What this machine is, from what it can see of itself. */
@@ -100,81 +65,29 @@ export const devboxHere = (version: string) =>
     return { version, commit } satisfies Devbox;
   });
 
-type ReplyBody =
-  | { readonly error: string }
-  | { readonly asked: true }
-  | { readonly asked: true; readonly run: string }
-  | { readonly left: true }
-  | LogChunk
-  | BoardRead
-  | { readonly url: string }
-  | { readonly nonce: string }
-  | {
-      readonly kind: SelfKind;
-      readonly vitals: Vitals;
-      readonly trusts: readonly string[];
-      readonly rex: Rex | null;
-      readonly apps: readonly AppStatus[];
-      readonly chosen: Chosen;
-      readonly installed: Installed;
-      readonly runs: readonly Run[];
-      readonly settingUp: boolean;
-      readonly units: readonly UnitStatus[];
-      readonly devbox: Devbox;
-    };
-
-interface Reply {
-  readonly status: number;
-  readonly body: ReplyBody;
-}
-
-const reply = (status: number, body: ReplyBody) =>
-  ({ status, body }) satisfies Reply;
-
-const refuse = (status: number, error: string) => reply(status, { error });
-
 export const MAX_BODY_BYTES = 4096;
 
-interface Asked {
-  readonly fields: Fields;
-  readonly key: string;
-  readonly via: "http" | "socket";
-}
+const respond = (res: http.ServerResponse, answered: Exit.Exit<Reply>) => {
+  if (Exit.isFailure(answered)) {
+    res.writeHead(500);
+    res.end();
 
-type Action = (
-  asked: Asked
-) => Effect.Effect<Reply, never, FileSystem.FileSystem | Host>;
+    return;
+  }
 
-const saveToken = (home: string, token: string) =>
-  writeSecret(tunnelTokenFile(home), token).pipe(Effect.option);
+  const { status, body } = answered.value;
 
-const removeToken = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    yield* fs.remove(tunnelTokenFile(home), { force: true });
-  }).pipe(Effect.option);
+  const headers: http.OutgoingHttpHeaders = {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+  };
 
-const Paired = Schema.fromJsonString(Pairing);
+  if (status === 413) {
+    headers.connection = "close";
+  }
 
-const singleFlight = <A>(whileRunning: A) => {
-  let running = false;
-
-  return <E, R>(run: Effect.Effect<A, E, R>) =>
-    Effect.suspend(() => {
-      if (running) {
-        return Effect.succeed(whileRunning);
-      }
-
-      running = true;
-
-      return run.pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            running = false;
-          })
-        )
-      );
-    });
+  res.writeHead(status, headers);
+  res.end(`${JSON.stringify(body)}\n`);
 };
 
 /** `devbox spoke`, which reports `version` as the devbox it runs. */
@@ -224,339 +137,14 @@ export const spoke = (version: string) =>
         >();
 
         let challenges: Challenges = new Map();
-        const busy = refuse(409, ALREADY_RUNNING);
-        const oneRunAtATime = singleFlight(busy);
 
-        const begin = (
-          data: string,
-          what: RunWhat,
-          install: Installing | undefined,
-          spawn: (
-            run: RunFiles
-          ) => Effect.Effect<boolean, never, FileSystem.FileSystem | Host>
-        ) =>
-          Effect.gen(function* () {
-            if (yield* anyRunning(runsDir(data))) {
-              return Result.fail<Reply>(busy);
-            }
-
-            const run = yield* beginRun(data, what, install).pipe(
-              Effect.option
-            );
-
-            if (Option.isNone(run)) {
-              return Result.fail<Reply>(
-                refuse(500, "this spoke could not record the run")
-              );
-            }
-
-            return (yield* spawn(run.value))
-              ? Result.succeed<RunFiles>(run.value)
-              : Result.fail<Reply>(
-                  refuse(500, "this spoke could not start the run")
-                );
-          });
-
-        const start = (
-          what: RunWhat,
-          said: string,
-          args: (up: readonly string[]) => readonly string[],
-          prepare: Effect.Effect<
-            Option.Option<Reply>,
-            never,
-            FileSystem.FileSystem
-          >
-        ) =>
-          Effect.gen(function* () {
-            const setUp = yield* lastSetUp(home);
-
-            if (Option.isNone(setUp)) {
-              return refuse(409, NOT_RECORDED);
-            }
-
-            const { data, up } = setUp.value;
-
-            if (yield* anyRunning(runsDir(data))) {
-              return busy;
-            }
-
-            const failed = yield* prepare;
-
-            if (Option.isSome(failed)) {
-              return failed.value;
-            }
-
-            const env = yield* userManagerEnv;
-
-            const begun = yield* begin(data, what, undefined, (run) =>
-              Effect.as(
-                computer.spawnDetached([...computer.self, ...args(up)], {
-                  env,
-                  log: run.log,
-                  exit: run.exit,
-                }),
-                true
-              )
-            );
-
-            if (Result.isFailure(begun)) {
-              return begun.failure;
-            }
-
-            yield* out.log(`spoke: ${said}`);
-
-            return reply(202, { asked: true, run: begun.success.id });
-          });
-
-        const nothingFirst = Effect.succeed(Option.none<Reply>());
-
-        const update = () =>
-          oneRunAtATime(
-            start(
-              "update",
-              "the hub asked for an update, running devbox update",
-              () => ["update"],
-              nothingFirst
-            )
-          );
-
-        const tunnel = ({ fields: { token, url } }: Asked) => {
-          if (token === undefined || !isTunnelToken(token)) {
-            return Effect.succeed(
-              refuse(400, "a tunnel request needs a tunnel token")
-            );
-          }
-
-          if (url === undefined || !isTunnelUrl(url)) {
-            return Effect.succeed(
-              refuse(
-                400,
-                "a tunnel request needs an https origin with nothing after the host name"
-              )
-            );
-          }
-
-          return oneRunAtATime(
-            start(
-              "tunnel",
-              `the hub asked to publish this machine at ${url}, running devbox up again`,
-              (up) => ["up", ...withTunnel(up, Option.some(url))],
-              Effect.map(saveToken(home, token), (saved) =>
-                Option.isSome(saved)
-                  ? Option.none()
-                  : Option.some(
-                      refuse(500, "this spoke could not save the tunnel token")
-                    )
-              )
-            )
-          );
-        };
-
-        const untunnel = () =>
-          oneRunAtATime(
-            start(
-              "untunnel",
-              "the hub asked to take this machine off the internet, running devbox up again",
-              (up) => ["up", ...withTunnel(up, Option.none())],
-              Effect.map(removeToken(home), (removed) =>
-                Option.isSome(removed)
-                  ? Option.none()
-                  : Option.some(
-                      refuse(
-                        500,
-                        "this spoke could not delete the tunnel token"
-                      )
-                    )
-              )
-            )
-          );
-
-        const apply = ({ fields }: Asked) =>
-          Result.match(choicesOf(fields), {
-            onFailure: (why) => Effect.succeed(refuse(400, why)),
-            onSuccess: (choices) =>
-              oneRunAtATime(
-                start(
-                  "apply",
-                  "the hub asked to change what this machine has, running devbox up again",
-                  (up) => ["up", ...withChoices(up, choices)],
-                  nothingFirst
-                )
-              ),
-          });
-
-        const pair = () =>
-          Effect.gen(function* () {
-            const ran = yield* computer.run(
-              [...computer.self, "pair", "--json", "--label", "hub"],
-              {
-                timeoutMs: PAIR_MS,
-              }
-            );
-
-            const pairing = Schema.decodeUnknownOption(Paired)(
-              ran.stdout.trim()
-            );
-
-            if (ran.code !== 0 || Option.isNone(pairing)) {
-              return refuse(502, "devbox pair gave no pairing link");
-            }
-
-            yield* out.log("spoke: the hub asked for a pairing link");
-
-            return reply(200, { url: pairingUrl(pairing.value) });
-          });
-
-        const installing = (install: Install, script: string) =>
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const data = yield* dataOf(home);
-            const env = yield* userManagerEnv;
-
-            const begun = yield* begin(
-              data,
-              "install",
-              installingOf(install),
-              (run) => {
-                const input = `${run.log}.in`;
-
-                return writeSecret(input, script).pipe(
-                  Effect.andThen(
-                    computer.spawnDetached(sshArgv(install), {
-                      env,
-                      log: run.log,
-                      exit: run.exit,
-                      stdin: input,
-                    })
-                  ),
-                  Effect.as(true),
-                  Effect.orElseSucceed(() => false),
-                  Effect.ensuring(
-                    fs.remove(input, { force: true }).pipe(Effect.ignore)
-                  )
-                );
-              }
-            );
-
-            if (Result.isFailure(begun)) {
-              return begun.failure;
-            }
-
-            yield* out.log(
-              `spoke: the hub asked to install devbox on ${install.user}@${install.host} as ${install.name}, running ssh`
-            );
-
-            return reply(202, { asked: true, run: begun.success.id });
-          });
-
-        const install = ({ fields, key }: Asked) =>
-          Result.match(
-            Result.flatMap(installOf(fields), (asked) =>
-              Result.map(
-                scriptOf(asked, { trust: key, hubUrl }),
-                (script) => [asked, script] as const
-              )
-            ),
-            {
-              onFailure: (why) => Effect.succeed(refuse(400, why)),
-              onSuccess: ([asked, script]) =>
-                oneRunAtATime(installing(asked, script)),
-            }
-          );
-
-        const log = ({ fields }: Asked) =>
-          Result.match(logReadOf(fields), {
-            onFailure: (why) => Effect.succeed(refuse(400, why)),
-            onSuccess: (read) =>
-              Effect.gen(function* () {
-                const chunk = yield* readLog(yield* dataOf(home), read);
-
-                return Option.match(chunk, {
-                  onNone: () =>
-                    refuse(404, "this spoke recorded no run with that id"),
-                  onSome: (found) => reply(200, found),
-                });
-              }),
-          });
-
-        const board = () =>
-          Effect.map(
-            Effect.provideService(readBoard(home), Http, http),
-            (read) => reply(200, read)
-          );
-
-        const leave = ({ key, via }: Asked) =>
-          oneRunAtATime(
-            Effect.gen(function* () {
-              const setUp = yield* lastSetUp(home);
-
-              if (
-                Option.isSome(setUp) &&
-                (yield* anyRunning(runsDir(setUp.value.data)))
-              ) {
-                return busy;
-              }
-
-              const leaving = {
-                key,
-                hubUrl: via === "socket" ? hubUrl : Option.none<string>(),
-              };
-
-              const forgot = yield* forgetHub(
-                home,
-                Option.match(setUp, {
-                  onNone: () => [],
-                  onSome: ({ up }) => up,
-                }),
-                leaving
-              ).pipe(Effect.option);
-
-              if (Option.isNone(forgot)) {
-                return refuse(500, "this spoke could not forget the hub");
-              }
-
-              trusted = trusted.filter((k) => k !== key);
-              yield* out.log("spoke: a hub asked this machine to leave it");
-
-              if (Option.isNone(setUp) || Option.isNone(forgot.value)) {
-                return reply(200, { left: true });
-              }
-
-              const up = forgot.value.value;
-              const env = yield* userManagerEnv;
-
-              const begun = yield* begin(
-                setUp.value.data,
-                "leave",
-                undefined,
-                (run) =>
-                  Effect.as(
-                    computer.spawnDetached([...computer.self, "up", ...up], {
-                      env,
-                      log: run.log,
-                      exit: run.exit,
-                    }),
-                    true
-                  )
-              );
-
-              return Result.isFailure(begun)
-                ? begun.failure
-                : reply(202, { asked: true, run: begun.success.id });
-            })
-          );
-
-        const actions: ReadonlyMap<string, Action> = new Map<Do, Action>([
-          ["update", update],
-          ["pair", pair],
-          ["tunnel", tunnel],
-          ["untunnel", untunnel],
-          ["apply", apply],
-          ["install", install],
-          ["log", log],
-          ["board", board],
-          ["leave", leave],
-        ]);
+        const actions: ReadonlyMap<string, Action> = yield* actionsHere({
+          home,
+          who: "spoke",
+          untrust: (key) => {
+            trusted = trusted.filter((k) => k !== key);
+          },
+        });
 
         const challenge = Effect.sync(() => {
           const nonce = newNonce();
@@ -600,6 +188,7 @@ export const spoke = (version: string) =>
               fields: verdict.fields,
               key: verdict.key,
               via,
+              hubUrl,
             });
           });
 
@@ -701,32 +290,6 @@ export const spoke = (version: string) =>
                     body: JSON.stringify(body),
                   }) satisfies Up
               );
-
-        const respond = (
-          res: http.ServerResponse,
-          answered: Exit.Exit<Reply>
-        ) => {
-          if (Exit.isFailure(answered)) {
-            res.writeHead(500);
-            res.end();
-
-            return;
-          }
-
-          const { status, body } = answered.value;
-
-          const headers: http.OutgoingHttpHeaders = {
-            "cache-control": "no-store",
-            "content-type": "application/json; charset=utf-8",
-          };
-
-          if (status === 413) {
-            headers.connection = "close";
-          }
-
-          res.writeHead(status, headers);
-          res.end(`${JSON.stringify(body)}\n`);
-        };
 
         yield* listen(host, port, (req, res) => {
           Effect.runCallbackWith(context)(answer(req), {
