@@ -38,6 +38,43 @@ const HOST: Host = {
   },
 };
 
+const NGINX_UNMEASURED: Host["services"][number] = {
+  active: "active",
+  cpu: 0.4,
+  description: "A high performance web server",
+  pid: 812,
+  ports: [
+    { port: 80, protocol: "tcp" },
+    { port: 443, protocol: "tcp" },
+  ],
+  restarts: 0,
+  since: "2026-11-18T09:00:00.000Z",
+  sub: "running",
+  unit: "nginx.service",
+};
+
+const NGINX = { ...NGINX_UNMEASURED, memory: 27_262_976 };
+
+const BACKUP: Host["services"][number] = {
+  active: "inactive",
+  cpu: null,
+  description: "Nightly backup",
+  memory: null,
+  pid: null,
+  ports: [],
+  restarts: 0,
+  since: null,
+  sub: "dead",
+  unit: "backup.service",
+};
+
+const WITH_USAGE: Host = {
+  ...HOST,
+  hardware: { product: "Droplet", vendor: "DigitalOcean" },
+  os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
+  services: [NGINX, BACKUP],
+};
+
 const machineNamed = (name: string) => ({
   name,
   here: false,
@@ -61,10 +98,32 @@ const hostsOf = (machines: readonly object[]) =>
     .machines.map(({ host, name }) => [name, host]);
 
 describe("a machine's inventory, as a snapshot holds it", () => {
-  test("is read as the hub sends it", () => {
+  test("is read as the hub sends it, from an agent too old to send usage, an OS or a maker", () => {
     expect(hostsOf([{ ...machineNamed("edge-7"), host: HOST }])).toEqual([
       ["edge-7", HOST],
     ]);
+  });
+
+  test("holds each service's memory, CPU, main process and ports, the machine's OS and its maker", () => {
+    expect(hostsOf([{ ...machineNamed("edge-7"), host: WITH_USAGE }])).toEqual([
+      ["edge-7", WITH_USAGE],
+    ]);
+  });
+
+  test("keeps the rest when its OS, its maker or a service's usage has a shape this page does not know", () => {
+    expect(
+      hostsOf([
+        {
+          ...machineNamed("edge-7"),
+          host: {
+            ...WITH_USAGE,
+            hardware: "a droplet",
+            os: { id: 7 },
+            services: [{ ...NGINX, memory: "26 MiB" }, BACKUP],
+          },
+        },
+      ])
+    ).toEqual([["edge-7", { ...HOST, services: [NGINX_UNMEASURED, BACKUP] }]]);
   });
 
   test("is absent from a machine whose agent sent none", () => {

@@ -192,12 +192,34 @@ const hostSchema = z.object({
       user: z.string(),
     })
   ),
+  hardware: z
+    .object({
+      product: z.string().nullable(),
+      vendor: z.string().nullable(),
+    })
+    .optional()
+    .catch(undefined),
+  os: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      version: z.string().nullable(),
+    })
+    .optional()
+    .catch(undefined),
   receivedAt: z.string(),
   root: z.boolean(),
   services: z.array(
     z.object({
       active: z.string(),
+      cpu: z.number().nonnegative().nullable().optional().catch(undefined),
       description: z.string(),
+      memory: z.number().nonnegative().nullable().optional().catch(undefined),
+      pid: z.number().int().nullable().optional().catch(undefined),
+      ports: z
+        .array(z.object({ port: z.number().int(), protocol: z.string() }))
+        .optional()
+        .catch(undefined),
       restarts: z.number(),
       since: z.string().nullable(),
       sub: z.string(),
