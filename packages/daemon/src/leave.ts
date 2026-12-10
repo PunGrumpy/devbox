@@ -17,7 +17,8 @@ export interface Leaving {
   readonly hubUrl: Option.Option<string>;
 }
 
-const flagValue = (up: readonly string[], flag: string, i: number) => {
+/** The value `up[i]` gives `flag`, as `--flag=value` or `--flag value`, with the words it takes. */
+export const flagValue = (up: readonly string[], flag: string, i: number) => {
   const arg = up[i] ?? "";
 
   if (arg.startsWith(`${flag}=`)) {
@@ -27,7 +28,8 @@ const flagValue = (up: readonly string[], flag: string, i: number) => {
   return arg === flag ? { value: up[i + 1] ?? "", words: 2 } : undefined;
 };
 
-const sameOrigin = (a: string, b: string) =>
+/** Whether two hub URLs name the same origin, with or without a trailing slash. */
+export const sameOrigin = (a: string, b: string) =>
   a.replace(/\/$/u, "") === b.replace(/\/$/u, "");
 
 /**

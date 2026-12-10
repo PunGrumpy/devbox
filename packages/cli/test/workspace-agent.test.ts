@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -22,7 +29,7 @@ import { TestClock } from "effect/testing";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { poll, runWith } from "./support/run.ts";
+import { devbox, poll, runWith } from "./support/run.ts";
 
 const hubKey = dashedHubKey();
 const KEY = publicKeyOf(hubKey);
@@ -497,5 +504,360 @@ describe("when the connection to devboxd drops", () => {
         expect(agentLine(connection.lines[0] ?? "").kind).toBe("hello");
       })
     );
+  });
+});
+
+const OTHER_KEY = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
+const JOIN_TOKEN = "made-up-join-token-0123456789";
+
+const recordFile = (m: FakeMachine) =>
+  path.join(m.home, ".config", "devbox", "machine.json");
+
+const joinFile = (m: FakeMachine) =>
+  path.join(m.home, ".config", "devbox", "hub-join");
+
+const userUnit = (m: FakeMachine, unit: string) =>
+  path.join(m.home, ".config", "systemd", "user", unit);
+
+const systemUnit = (m: FakeMachine, unit: string) =>
+  path.join(m.etc, "systemd", "system", unit);
+
+const SPOKE = "devbox-spoke.service";
+const AGENT = "devbox-workspace.service";
+
+const readOr = (file: string) =>
+  existsSync(file) ? readFileSync(file, "utf-8") : null;
+
+const upAs = async (m: FakeMachine, ...args: readonly string[]) =>
+  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
+    machine: m,
+  });
+
+const workspaceAs = async (m: FakeMachine, ...args: readonly string[]) =>
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["workspace", ...args],
+    { machine: m }
+  );
+
+const adopting = [`--hub`, HUB, `--trust=${KEY}`];
+
+const spokeMachine = async (
+  spoke: readonly string[] = ["--spoke", `--trust=${KEY}`, "--hub-url", HUB],
+  machine?: Partial<FakeMachine>
+) => {
+  const m = makeMachine(machine ?? { userBus: true });
+  mkdirSync(path.dirname(joinFile(m)), { recursive: true });
+  writeFileSync(joinFile(m), JOIN_TOKEN, { mode: 0o600 });
+
+  const r = await upAs(
+    m,
+    ...spoke,
+    "--name",
+    "edge-7",
+    "--no-setup",
+    "--agents",
+    "none",
+    "--tools",
+    "none"
+  );
+
+  expect(r.code).toBe(0);
+
+  return m;
+};
+
+const whatAdoptTouches = (m: FakeMachine) => ({
+  record: readOr(recordFile(m)),
+  join: readOr(joinFile(m)),
+  spoke: [readOr(userUnit(m, SPOKE)), readOr(systemUnit(m, SPOKE))],
+  agent: [readOr(userUnit(m, AGENT)), readOr(systemUnit(m, AGENT))],
+  units: [...m.units.entries()].toSorted(([a], [b]) => a.localeCompare(b)),
+});
+
+const recordedFlags = (m: FakeMachine) =>
+  Schema.decodeUnknownSync(
+    Schema.fromJsonString(Schema.Struct({ up: Schema.Array(Schema.String) }))
+  )(readFileSync(recordFile(m), "utf-8")).up;
+
+const goingRun = (m: FakeMachine) => {
+  const dir = path.join(m.home, ".devbox-logs", "runs");
+  const id = "20261210T100000000Z-abcdef";
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    path.join(dir, `${id}.json`),
+    JSON.stringify({ what: "apply", startedAt: "2026-12-10T10:00:00Z" })
+  );
+  const exit = path.join(dir, `${id}.exit`);
+  m.processes.push({ pid: 4321, argv: ["sh", "-c", `devbox up > ${exit}`] });
+};
+
+const adopted = async (m: FakeMachine) => {
+  const r = await workspaceAs(m, "adopt", ...adopting);
+  expect(r.code).toBe(0);
+};
+
+const Checked = Schema.fromJsonString(
+  Schema.Struct({ protocol: Schema.Number, spokeTookHub: Schema.Boolean })
+);
+
+describe("devbox workspace adopt --check", () => {
+  test("prints the protocol and that the spoke took this hub's requests, as one JSON line, and changes nothing", async () => {
+    const m = await spokeMachine();
+    const before = whatAdoptTouches(m);
+    const r = await workspaceAs(m, "adopt", "--check", ...adopting);
+
+    expect(r.code).toBe(0);
+    expect(r.out.split("\n")).toHaveLength(2);
+    expect(Schema.decodeUnknownSync(Checked)(r.out.trim())).toEqual({
+      protocol: AGENT_PROTOCOL,
+      spokeTookHub: true,
+    });
+    expect(whatAdoptTouches(m)).toEqual(before);
+  });
+
+  test("passes a machine with no spoke, and says its spoke took no requests", async () => {
+    const m = await spokeMachine([]);
+    const r = await workspaceAs(m, "adopt", "--check", ...adopting);
+
+    expect(r.code).toBe(0);
+    expect(Schema.decodeUnknownSync(Checked)(r.out.trim())).toEqual({
+      protocol: AGENT_PROTOCOL,
+      spokeTookHub: false,
+    });
+  });
+
+  test("passes a spoke that reports to the hub and trusts no key, and says it took no requests", async () => {
+    const m = await spokeMachine(["--spoke", "--hub-url", HUB]);
+    const r = await workspaceAs(m, "adopt", "--check", ...adopting);
+
+    expect(r.code).toBe(0);
+    expect(Schema.decodeUnknownSync(Checked)(r.out.trim()).spokeTookHub).toBe(
+      false
+    );
+  });
+});
+
+const REFUSALS: readonly {
+  readonly why: string;
+  readonly says: string;
+  readonly machine: () => Promise<FakeMachine>;
+}[] = [
+  {
+    why: "a spoke a hub on a machine reads",
+    says: "answers a hub on a machine",
+    machine: async () => await spokeMachine(["--spoke", `--trust=${KEY}`]),
+  },
+  {
+    why: "a spoke that reports to another Worker",
+    says: "reports to the hub at https://other.example.com",
+    machine: async () =>
+      await spokeMachine([
+        "--spoke",
+        `--trust=${KEY}`,
+        "--hub-url",
+        "https://other.example.com",
+      ]),
+  },
+  {
+    why: "a spoke that listens on an address other machines reach",
+    says: "listens on edge-7.tail1234.ts.net",
+    machine: async () =>
+      await spokeMachine([
+        "--spoke",
+        `--trust=${KEY}`,
+        "--hub-url",
+        HUB,
+        "--host",
+        "edge-7.tail1234.ts.net",
+      ]),
+  },
+  {
+    why: "a spoke that trusts a key --trust does not name",
+    says: `trusts the hub key ${OTHER_KEY}`,
+    machine: async () =>
+      await spokeMachine([
+        "--spoke",
+        `--trust=${KEY}`,
+        `--trust=${OTHER_KEY}`,
+        "--hub-url",
+        HUB,
+      ]),
+  },
+  {
+    why: "a run that is still going",
+    says: "a run the spoke started is still going",
+    machine: async () => {
+      const m = await spokeMachine();
+      goingRun(m);
+
+      return m;
+    },
+  },
+  {
+    why: "a user manager that does not answer",
+    says: "systemd manager does not answer",
+    machine: async () => {
+      const m = await spokeMachine();
+      m.userBus = false;
+
+      return m;
+    },
+  },
+  {
+    why: "system units without passwordless sudo",
+    says: "lost the passwordless sudo",
+    machine: async () => {
+      const m = await spokeMachine(undefined, { systemd: true, sudo: true });
+      m.sudo = false;
+
+      return m;
+    },
+  },
+];
+
+describe("what adopt refuses, with --check and without", () => {
+  for (const { why, says, machine } of REFUSALS) {
+    test(`${why} is refused, says so, and nothing changes`, async () => {
+      const m = await machine();
+      const before = whatAdoptTouches(m);
+
+      const checked = await workspaceAs(m, "adopt", "--check", ...adopting);
+      const tried = await workspaceAs(m, "adopt", ...adopting);
+
+      for (const r of [checked, tried]) {
+        expect(r.code).not.toBe(0);
+        expect(r.out).toBe("");
+        expect(r.err).toContain(says);
+      }
+
+      expect(whatAdoptTouches(m)).toEqual(before);
+    });
+  }
+
+  test("adopt without a record of devbox up refuses and writes no unit", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await workspaceAs(m, "adopt", ...adopting);
+
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain("devbox up has not recorded");
+    expect(whatAdoptTouches(m).agent).toEqual([null, null]);
+  });
+});
+
+describe("devbox workspace adopt", () => {
+  test("starts the agent as a user unit, then forgets the spoke's hub, deletes its join token and removes its unit, and leaves T3 Code alone", async () => {
+    const m = await spokeMachine();
+    const t3 = m.units.get("user:t3code.service");
+    const from = m.calls.length;
+    const r = await workspaceAs(m, "adopt", ...adopting);
+
+    expect(r.code).toBe(0);
+
+    const unit = readFileSync(userUnit(m, AGENT), "utf-8");
+    expect(unit).toContain(
+      `ExecStart=${SELF.join(" ")} workspace --t3 ${m.home}/.local/bin/t3 --t3-port 3773 --t3-host 127.0.0.1\n`
+    );
+    expect(unit).toContain("KillMode=process\n");
+    expect(unit).toContain("WantedBy=default.target\n");
+    expect(unit).not.toContain("User=");
+    expect(m.units.get(`user:${AGENT}`)).toMatchObject({
+      active: true,
+      enabled: true,
+    });
+
+    expect(existsSync(userUnit(m, SPOKE))).toBe(false);
+    expect(m.units.get(`user:${SPOKE}`)).toMatchObject({
+      active: false,
+      enabled: false,
+    });
+    expect(existsSync(joinFile(m))).toBe(false);
+
+    const flags = recordedFlags(m);
+    expect(flags).not.toContain("--spoke");
+    expect(flags).not.toContain("--hub-url");
+    expect(flags.some((flag) => flag.startsWith("--trust"))).toBe(false);
+    expect(flags).toContain("edge-7");
+
+    expect(m.units.get("user:t3code.service")).toEqual(t3);
+    expect(
+      m.calls
+        .slice(from)
+        .filter((argv) => argv.some((arg) => arg.includes("t3code")))
+    ).toEqual([]);
+    expect(`${r.out}${r.err}`).not.toContain(JOIN_TOKEN);
+  });
+
+  test("twice leaves the same record and units, and restarts nothing the second time", async () => {
+    const m = await spokeMachine();
+    await adopted(m);
+    const once = whatAdoptTouches(m);
+    const from = m.calls.length;
+
+    await adopted(m);
+    expect(whatAdoptTouches(m)).toEqual(once);
+    expect(
+      m.calls.slice(from).filter((argv) => argv.includes("restart"))
+    ).toEqual([]);
+  });
+
+  test("on a machine whose devbox runs system units, writes a system unit that runs as the user", async () => {
+    const m = await spokeMachine(undefined, { systemd: true, sudo: true });
+    expect(existsSync(systemUnit(m, SPOKE))).toBe(true);
+
+    const r = await workspaceAs(m, "adopt", ...adopting);
+
+    expect(r.code).toBe(0);
+    const unit = readFileSync(systemUnit(m, AGENT), "utf-8");
+    expect(unit).toContain("User=agent\n");
+    expect(unit).toContain("WantedBy=multi-user.target\n");
+    expect(m.units.get(`system:${AGENT}`)?.active).toBe(true);
+    expect(existsSync(systemUnit(m, SPOKE))).toBe(false);
+    expect(existsSync(userUnit(m, AGENT))).toBe(false);
+  });
+
+  test("names the code it runs, so new code changes the unit and restarts the agent", async () => {
+    const m = await spokeMachine();
+    let tree = "a".repeat(40);
+    m.respond = (argv) =>
+      argv.at(-1) === "HEAD:packages"
+        ? { code: 0, stdout: `${tree}\n`, stderr: "" }
+        : undefined;
+
+    await adopted(m);
+    expect(readFileSync(userUnit(m, AGENT), "utf-8")).toContain(
+      `Environment=DEVBOX_REVISION=${tree}\n`
+    );
+
+    tree = "b".repeat(40);
+    const from = m.calls.length;
+    await adopted(m);
+    expect(readFileSync(userUnit(m, AGENT), "utf-8")).toContain(
+      `Environment=DEVBOX_REVISION=${tree}\n`
+    );
+    expect(
+      m.calls
+        .slice(from)
+        .filter((argv) => argv.includes("restart") && argv.includes(AGENT))
+    ).toHaveLength(1);
+  });
+});
+
+describe("devbox workspace release", () => {
+  test("stops and removes the agent's unit, and a second release finds none", async () => {
+    const m = await spokeMachine();
+    await adopted(m);
+
+    const r = await workspaceAs(m, "release");
+    expect(r.code).toBe(0);
+    expect(existsSync(userUnit(m, AGENT))).toBe(false);
+    expect(m.units.get(`user:${AGENT}`)).toMatchObject({
+      active: false,
+      enabled: false,
+    });
+
+    const again = await workspaceAs(m, "release");
+    expect(again.code).toBe(0);
+    expect(again.err).toContain(`there is no ${AGENT} here`);
   });
 });

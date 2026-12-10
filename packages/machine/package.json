@@ -49,6 +49,7 @@
     "./unit-names.ts": "./src/unit-names.ts",
     "./vitals.ts": "./src/vitals.ts",
     "./wire.ts": "./src/wire.ts",
+    "./workspace-unit.ts": "./src/workspace-unit.ts",
     "./workspace.ts": "./src/workspace.ts"
   },
   "scripts": {
