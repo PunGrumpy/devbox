@@ -1,0 +1,313 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  allowedOps,
+  BUSIEST,
+  canRestart,
+  disksOf,
+  glanceOf,
+  nextProcessSort,
+  restartQuestion,
+  servicesShown,
+  sortPorts,
+  sortProcesses,
+  staleNote,
+  updatesOf,
+} from "@/lib/host";
+import type { Service } from "@/lib/host";
+import type { Host, Machine } from "@/lib/machines";
+
+const NOW = Date.parse("2026-12-09T12:00:00.000Z");
+
+const service = (over: Partial<Service> & Pick<Service, "unit">) =>
+  ({
+    active: "active",
+    description: "",
+    restarts: 0,
+    since: "2026-12-01T00:00:00.000Z",
+    sub: "running",
+    ...over,
+  }) satisfies Service;
+
+const HOST: Host = {
+  disks: [
+    {
+      device: "/dev/vdb1",
+      fs: "ext4",
+      mount: "/srv",
+      total: 200_000_000_000,
+      used: 20_000_000_000,
+    },
+    {
+      device: "/dev/vda1",
+      fs: "ext4",
+      mount: "/",
+      total: 100_000_000_000,
+      used: 95_000_000_000,
+    },
+    {
+      device: "/dev/vda15",
+      fs: "vfat",
+      mount: "/boot/efi",
+      total: 100_000_000,
+      used: 6_000_000,
+    },
+  ],
+  ops: ["restart-unit", "journal", "updates", "reboot"],
+  ports: [
+    { address: "*", port: 443, process: "caddy", protocol: "tcp" },
+    { address: "127.0.0.1", port: 5432, process: null, protocol: "tcp" },
+    { address: "*", port: 22, process: "sshd", protocol: "tcp" },
+    { address: "*", port: 53, process: "resolved", protocol: "udp" },
+  ],
+  processes: [
+    {
+      cpu: 2,
+      memory: 900_000_000,
+      name: "postgres",
+      pid: 30,
+      user: "postgres",
+    },
+    { cpu: 40, memory: 100_000_000, name: "node", pid: 20, user: "edge" },
+    { cpu: 40, memory: 300_000_000, name: "bun", pid: 10, user: "edge" },
+  ],
+  receivedAt: "2026-12-09T11:00:00.000Z",
+  root: true,
+  services: [
+    service({
+      description: "OpenBSD Secure Shell server",
+      unit: "ssh.service",
+    }),
+    service({ active: "failed", sub: "failed", unit: "nginx.service" }),
+    service({ description: "Docker", unit: "docker.service" }),
+    service({ active: "failed", sub: "failed", unit: "backup.service" }),
+    service({ active: "inactive", sub: "dead", unit: "cups.service" }),
+  ],
+  swap: { total: 2_000_000_000, used: 500_000_000 },
+  updates: {
+    checkedAt: "2026-12-09T09:00:00.000Z",
+    pending: 12,
+    rebootRequired: true,
+    security: 3,
+  },
+};
+
+const MACHINE: Machine = {
+  apps: [],
+  chosen: null,
+  devbox: null,
+  here: false,
+  host: HOST,
+  installed: null,
+  kind: "computer",
+  name: "edge-7",
+  rex: null,
+  runs: null,
+  spoke: "trusted",
+  state: "online",
+  t3: null,
+  tailscale: null,
+  tunnel: null,
+  units: null,
+  vitals: null,
+};
+
+const { ops: _ops, ...HOST_WITHOUT_OPS } = HOST;
+const { host: _host, ...NO_HOST } = MACHINE;
+
+const units = (services: readonly Service[]) =>
+  services.map(({ unit }) => unit);
+
+describe("the services a machine's Services tab lists", () => {
+  test("put the failed ones first, then go by name", () => {
+    expect(units(servicesShown(HOST.services, "all", ""))).toEqual([
+      "backup.service",
+      "nginx.service",
+      "cups.service",
+      "docker.service",
+      "ssh.service",
+    ]);
+  });
+
+  test("keep only the failed ones when the person asks for those", () => {
+    expect(units(servicesShown(HOST.services, "failed", ""))).toEqual([
+      "backup.service",
+      "nginx.service",
+    ]);
+  });
+
+  test("find a service by its unit or its description, in any case", () => {
+    expect(units(servicesShown(HOST.services, "all", "SSH"))).toEqual([
+      "ssh.service",
+    ]);
+    expect(units(servicesShown(HOST.services, "all", " docker "))).toEqual([
+      "docker.service",
+    ]);
+    expect(servicesShown(HOST.services, "failed", "docker")).toEqual([]);
+  });
+});
+
+describe("a restart the page offers", () => {
+  test("is offered for a service that runs, one systemd waits to start again, and one that failed", () => {
+    expect(canRestart(service({ unit: "ssh.service" }))).toBe(true);
+    expect(
+      canRestart(
+        service({
+          active: "activating",
+          sub: "auto-restart",
+          unit: "a.service",
+        })
+      )
+    ).toBe(true);
+    expect(
+      canRestart(
+        service({ active: "failed", sub: "failed", unit: "b.service" })
+      )
+    ).toBe(true);
+    expect(
+      canRestart(
+        service({ active: "failed", sub: "exit-code", unit: "c.service" })
+      )
+    ).toBe(true);
+  });
+
+  test("is not offered for a stopped service, one that ran its command and exited, or one that is starting", () => {
+    for (const [active, sub] of [
+      ["inactive", "dead"],
+      ["active", "exited"],
+      ["activating", "start"],
+      ["deactivating", "stop"],
+      ["reloading", "running"],
+    ] as const) {
+      expect(canRestart(service({ active, sub, unit: "d.service" }))).toBe(
+        false
+      );
+    }
+  });
+
+  test("is never offered for devboxd itself or the unit its security updates run in", () => {
+    expect(canRestart(service({ unit: "devboxd.service" }))).toBe(false);
+    expect(canRestart(service({ unit: "devbox-updates.service" }))).toBe(false);
+  });
+
+  test("is not offered for a name devboxd would refuse", () => {
+    expect(canRestart(service({ unit: "-dash.service" }))).toBe(false);
+    expect(canRestart(service({ unit: "ssh.socket" }))).toBe(false);
+    expect(canRestart(service({ unit: "a b.service" }))).toBe(false);
+  });
+
+  test("asks with the unit's and the machine's names, and says a user manager ends every agent session", () => {
+    expect(restartQuestion("edge-7", "nginx.service")).toBe(
+      "Restart nginx.service on edge-7? Whatever it serves stops for a moment."
+    );
+    expect(restartQuestion("edge-7", "user@1000.service")).toBe(
+      "Restart user@1000.service on edge-7? It stops and starts every user service under it, which ends every agent session T3 Code runs there."
+    );
+  });
+});
+
+describe("the processes table", () => {
+  test("opens busiest by CPU, and keeps a tie in pid order", () => {
+    expect(
+      sortProcesses(HOST.processes, BUSIEST).map(({ name }) => name)
+    ).toEqual(["bun", "node", "postgres"]);
+  });
+
+  test("sorts by memory, and by name from A, at a press on their headers", () => {
+    const byMemory = nextProcessSort(BUSIEST, "memory");
+
+    expect(byMemory).toEqual({ direction: "descending", key: "memory" });
+    expect(
+      sortProcesses(HOST.processes, byMemory).map(({ name }) => name)
+    ).toEqual(["postgres", "bun", "node"]);
+
+    const byName = nextProcessSort(byMemory, "name");
+
+    expect(byName).toEqual({ direction: "ascending", key: "name" });
+    expect(
+      sortProcesses(HOST.processes, byName).map(({ name }) => name)
+    ).toEqual(["bun", "node", "postgres"]);
+  });
+
+  test("turns the other way at a second press on the same header", () => {
+    expect(nextProcessSort(BUSIEST, "cpu")).toEqual({
+      direction: "ascending",
+      key: "cpu",
+    });
+  });
+});
+
+describe("what a host shows of its disks, ports and updates", () => {
+  test("lists the root disk first, then the others by mount", () => {
+    expect(disksOf(HOST).map(({ mount }) => mount)).toEqual([
+      "/",
+      "/boot/efi",
+      "/srv",
+    ]);
+    expect(disksOf(HOST)[0]?.detail).toBe("/dev/vda1 · ext4");
+    expect(disksOf(HOST)[0]?.meter.level).toBe("high");
+  });
+
+  test("lists ports by number, then by protocol", () => {
+    expect(sortPorts(HOST.ports).map(({ port }) => port)).toEqual([
+      22, 53, 443, 5432,
+    ]);
+  });
+
+  test("says how many updates wait, how many are for security, and that a reboot is required", () => {
+    expect(updatesOf(HOST, NOW)).toMatchObject({
+      checked: "Checked 3h ago",
+      headline: "12 updates waiting",
+      reboot: true,
+      security: 3,
+      sentence: "3 for security, a reboot is required",
+    });
+    expect(updatesOf({ updates: null }, NOW)).toBeNull();
+  });
+
+  test("puts the failed services and a required reboot first on the Overview", () => {
+    expect(glanceOf(HOST)).toEqual({
+      failed: ["backup.service", "nginx.service"],
+      reboot: true,
+      running: 2,
+      services: 5,
+    });
+  });
+});
+
+describe("what a machine lets this hub ask root for", () => {
+  test("is the ops its devboxd lists that the page knows", () => {
+    expect([...allowedOps(MACHINE)]).toEqual([
+      "restart-unit",
+      "journal",
+      "updates",
+      "reboot",
+    ]);
+    expect([
+      ...allowedOps({
+        ...MACHINE,
+        host: { ...HOST, ops: ["journal", "format-disk"] },
+      }),
+    ]).toEqual(["journal"]);
+  });
+
+  test("is nothing from a devboxd that lists none, a machine with no devboxd, or an offline machine", () => {
+    expect(allowedOps({ ...MACHINE, host: { ...HOST, ops: [] } }).size).toBe(0);
+    expect(allowedOps({ ...MACHINE, host: HOST_WITHOUT_OPS }).size).toBe(0);
+    expect(allowedOps(NO_HOST).size).toBe(0);
+    expect(allowedOps({ ...MACHINE, state: "offline" }).size).toBe(0);
+  });
+});
+
+describe("a host on an offline machine", () => {
+  test("says plainly when the hub received it", () => {
+    expect(staleNote({ ...MACHINE, state: "offline" }, NOW)).toStartWith(
+      "Offline. What follows is what its devboxd sent 1h ago, at "
+    );
+  });
+
+  test("says nothing over a host from a machine that reports now", () => {
+    expect(staleNote(MACHINE, NOW)).toBeNull();
+    expect(staleNote({ ...NO_HOST, state: "offline" }, NOW)).toBeNull();
+  });
+});

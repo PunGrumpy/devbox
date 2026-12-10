@@ -84,4 +84,18 @@ describe("a machine's inventory, as a snapshot holds it", () => {
       ["edge-9", HOST],
     ]);
   });
+
+  test("keeps the ops its devboxd allows, and reads a list it cannot as none, keeping the rest", () => {
+    const ops = ["restart-unit", "journal"];
+
+    expect(
+      hostsOf([
+        { ...machineNamed("edge-7"), host: { ...HOST, ops } },
+        { ...machineNamed("edge-8"), host: { ...HOST, ops: "all" } },
+      ])
+    ).toEqual([
+      ["edge-7", { ...HOST, ops }],
+      ["edge-8", HOST],
+    ]);
+  });
 });

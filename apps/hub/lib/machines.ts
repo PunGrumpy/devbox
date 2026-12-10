@@ -192,6 +192,7 @@ const hostSchema = z.object({
       user: z.string(),
     })
   ),
+  ops: z.array(z.string().catch("")).optional().catch(undefined),
   receivedAt: z.string(),
   root: z.boolean(),
   services: z.array(
@@ -892,7 +893,8 @@ export const networkOf = ({ network }: Vitals) =>
 export const usageText = (key: VitalKey, value: number) =>
   key === "network" ? formatRate(value * THOUSAND) : `${Math.round(value)}%`;
 
-const meter = (key: MeterKey, share: number, size?: string) => {
+/** A reading as a meter shows it: its fill, its level, the percent, and `size` or the percent as its value. */
+export const meter = (key: MeterKey, share: number, size?: string) => {
   const percent = Math.max(0, Math.round(share * PERCENT));
 
   return {
@@ -905,9 +907,12 @@ const meter = (key: MeterKey, share: number, size?: string) => {
   };
 };
 
-const shareOf = ({ total, used }: Usage) => (total > 0 ? used / total : 0);
+/** How much of `usage` is used, from 0 to 1, or 0 when it has no size. */
+export const shareOf = ({ total, used }: Usage) =>
+  total > 0 ? used / total : 0;
 
-const sizeOf = ({ total, used }: Usage) =>
+/** How much of `usage` is used and how much there is, in GB: `12 of 32 GB`. */
+export const sizeOf = ({ total, used }: Usage) =>
   `${formatGb(used)} of ${formatGb(total)} GB`;
 
 /** The readings a machine reports as a percent. A spoke too old to report CPU leaves it out. */
