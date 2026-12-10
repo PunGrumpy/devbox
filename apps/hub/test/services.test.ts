@@ -105,8 +105,11 @@ describe("the rows of a Services table", () => {
     expect(problem + running + stopped).toBe(all);
   });
 
-  test("find a service by its unit or its description, in any case", () => {
+  test("find a service by its unit, its description, its brand or its kind, in any case", () => {
     expect(units("all", "SSH")).toEqual(["ssh.service"]);
+    expect(units("all", "openssh")).toEqual(["ssh.service"]);
+    expect(units("all", "web server")).toEqual(["nginx.service"]);
+    expect(units("all", "object storage")).toEqual(["minio.service"]);
     expect(units("all", " docker ")).toEqual(["docker.service"]);
     expect(units("problem", "docker")).toEqual([]);
   });

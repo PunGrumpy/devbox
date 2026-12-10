@@ -248,6 +248,14 @@ const collator = new Intl.Collator("en", { numeric: true });
 const holds = (text: string, query: string) =>
   text.toLowerCase().includes(query.trim().toLowerCase());
 
+const found = (service: Service, query: string) => {
+  const { kind, name } = serviceBrand(service.unit);
+
+  return [service.unit, service.description, name, kind ?? ""].some((text) =>
+    holds(text, query)
+  );
+};
+
 const NEED = { problem: 0, running: 1, stopped: 2 } satisfies Record<
   ServiceGroup,
   number
@@ -294,8 +302,8 @@ interface Shown {
 }
 
 /**
- * The rows a Services table shows: those in the group `filter` keeps whose unit or description
- * holds `query`, in any case, ordered by `sort` and by name within a tie, so the order holds from
+ * The rows a Services table shows: those in the group `filter` keeps whose unit, description,
+ * brand or kind holds `query`, in any case, ordered by `sort` and by name within a tie, so the order holds from
  * one report to the next. `size` is the machine's, which each row's usage is measured against.
  */
 export const serviceRows = (
@@ -308,7 +316,7 @@ export const serviceRows = (
     .filter(
       (service) =>
         (filter === "all" || stateOf(service).group === filter) &&
-        (holds(service.unit, query) || holds(service.description, query))
+        found(service, query)
     )
     .toSorted(
       (left, right) =>
