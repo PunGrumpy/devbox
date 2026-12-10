@@ -286,6 +286,10 @@ const SERVICES = [
   service("certbot-renew.service", "Certbot renewal", "failed", 1),
   service("logrotate.service", "Rotate log files", "inactive"),
   service("man-db.service", "Daily man-db regeneration", "inactive"),
+  service(
+    String.raw`systemd-fsck@dev-disk-by\x2duuid-1234.service`,
+    "File System Check on /dev/disk/by-uuid/1234"
+  ),
   {
     ...service("rc-local.service", "/etc/rc.local Compatibility"),
     sub: "exited",
@@ -1107,6 +1111,36 @@ const refuse = (status: number, error: string) =>
 
 const updating = new Map<string, number>();
 
+const UPGRADED = [
+  "Starting unattended upgrades script",
+  "Packages that will be upgraded: libssl3 openssl",
+  "Writing dpkg log to /var/log/unattended-upgrades/unattended-upgrades-dpkg.log",
+  "Unpacking libssl3 over the installed version",
+  "Setting up openssl",
+  "All upgrades installed",
+];
+
+const lineOfJournal = (
+  asked: string,
+  failing: boolean,
+  index: number,
+  count: number
+) => {
+  if (asked === "devbox-updates.service") {
+    return `unattended-upgrade[4120]: ${UPGRADED[index % UPGRADED.length]}`;
+  }
+
+  if (failing && index >= count - 3) {
+    return [
+      `${asked}: Main process exited, code=exited, status=1/FAILURE`,
+      `${asked}: Failed with result 'exit-code'.`,
+      `Failed to start ${asked}.`,
+    ][index - (count - 3)];
+  }
+
+  return `${asked.replace(/\.service$/u, "")}[${900 + (index % 40)}]: handled request ${index + 1} in ${(index * 13) % 90} ms`;
+};
+
 const journalLines = (asked: string, count: number) => {
   const failing =
     SERVICES.find((each) => each.unit === asked)?.active === "failed";
@@ -1117,17 +1151,29 @@ const journalLines = (asked: string, count: number) => {
       .slice(5, 19)
       .replace("T", " ");
 
-    const said =
-      failing && index >= count - 3
-        ? [
-            `${asked}: Main process exited, code=exited, status=1/FAILURE`,
-            `${asked}: Failed with result 'exit-code'.`,
-            `Failed to start ${asked}.`,
-          ][index - (count - 3)]
-        : `${asked.replace(/\.service$/u, "")}[${900 + (index % 40)}]: handled request ${index + 1} in ${(index * 13) % 90} ms`;
-
-    return `${at} edge ${said}`;
+    return `${at} edge ${lineOfJournal(asked, failing, index, count)}`;
   });
+};
+
+const UNIT_NAME = /^[A-Za-z0-9][A-Za-z0-9@_.:-]{0,246}\.service$/u;
+
+const UPDATE_LINES_MS = 3 * SECOND;
+
+const journalKept = (asked: string, machine: FakeMachine) => {
+  if (asked === "devbox-updates.service") {
+    const until = updating.get(machine.name);
+
+    return until === undefined
+      ? 0
+      : Math.max(
+          1,
+          Math.floor((Date.now() - (until - UPDATES_MS)) / UPDATE_LINES_MS)
+        );
+  }
+
+  return machine.host?.services.some((each) => each.unit === asked) === true
+    ? Number.POSITIVE_INFINITY
+    : 0;
 };
 
 const restartUnit = async (request: Request, machine: FakeMachine) => {
@@ -1185,15 +1231,16 @@ const readJournal = (url: URL, machine: FakeMachine) => {
     );
   }
 
-  if (machine.host?.services.every((each) => each.unit !== asked) ?? true) {
+  if (!UNIT_NAME.test(asked)) {
     return refuse(
       HTTP_BAD_REQUEST,
       "A unit is a name that ends in .service, of letters, digits and @ _ . : -, starting with a letter or digit."
     );
   }
 
-  const cut = count > JOURNAL_CUT_AT;
-  const lines = journalLines(asked, cut ? JOURNAL_CUT_AT : count);
+  const kept = journalKept(asked, machine);
+  const cut = count > JOURNAL_CUT_AT && kept > JOURNAL_CUT_AT;
+  const lines = journalLines(asked, Math.min(count, kept, JOURNAL_CUT_AT));
 
   return Response.json({ cut, lines, unit: asked });
 };

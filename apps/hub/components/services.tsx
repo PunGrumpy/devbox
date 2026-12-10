@@ -11,6 +11,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import {
   allowedOps,
+  canReadJournal,
   canRestart,
   isFailed,
   restartQuestion,
@@ -327,7 +328,7 @@ export const Services = ({
             <tbody>
               {shown.map((service) => (
                 <ServiceRow
-                  journal={ops.has("journal")}
+                  journal={ops.has("journal") && canReadJournal(service.unit)}
                   key={service.unit}
                   machine={machine.name}
                   now={now}

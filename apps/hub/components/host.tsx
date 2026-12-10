@@ -36,6 +36,7 @@ import {
   staleNote,
   swapOf,
   updatesOf,
+  UPDATES_UNIT,
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
@@ -528,6 +529,11 @@ export const Updates = ({
   const updates = updatesOf(host, now);
   const allowed = allowedOps(machine).has("updates");
 
+  const started =
+    control.state?.phase === "done" &&
+    control.state.action === "updates" &&
+    control.state.ok;
+
   if (updates === null) {
     return (
       <PanelNote>
@@ -585,6 +591,19 @@ export const Updates = ({
     >
       <Stats label={`Updates on ${machine.name}`} stats={stats} />
       <ActionNotice control={control} eligible={["updates"]} showLog={false} />
+      {started && allowedOps(machine).has("journal") ? (
+        <PageLink
+          className={`${README_LINK} text-nav self-start`}
+          href={hrefOf({
+            kind: "machine",
+            name: machine.name,
+            tab: "logs",
+            unit: UPDATES_UNIT,
+          })}
+        >
+          {`Read the journal of ${UPDATES_UNIT}`}
+        </PageLink>
+      ) : null}
       <OpsNote hub={hub} machine={machine} ops={["updates"]} />
     </Section>
   );

@@ -251,7 +251,16 @@ export const servicesShown = (
 // WARNING: these mirror UNIT and RESTARTABLE in packages/machine/src/fields.ts and packages/daemon/src/ops.ts. devboxd decides again, so a looser copy only offers a restart it then refuses.
 const UNIT = /^[A-Za-z0-9][A-Za-z0-9@_.:-]{0,246}\.service$/u;
 
-const NEVER_RESTARTED = new Set(["devboxd.service", "devbox-updates.service"]);
+/** The unit devboxd installs security updates in, whose journal says how they go. */
+export const UPDATES_UNIT = "devbox-updates.service";
+
+const NEVER_RESTARTED = new Set(["devboxd.service", UPDATES_UNIT]);
+
+/**
+ * Whether the hub reads `unit`'s journal: a name it takes, which leaves out one systemd escapes,
+ * such as `systemd-fsck@dev-disk-by\x2duuid-1234.service`, though devboxd lists it.
+ */
+export const canReadJournal = (unit: string) => UNIT.test(unit);
 
 const RESTARTABLE = [
   { active: "active", sub: "running" },

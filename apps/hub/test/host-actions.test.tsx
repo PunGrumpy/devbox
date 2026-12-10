@@ -26,6 +26,8 @@ const service = (unit: string, active = "active", sub = "running") => ({
   unit,
 });
 
+const ESCAPED = String.raw`systemd-fsck@dev-disk-by\x2duuid-1234.service`;
+
 const HOST: Host = {
   disks: [],
   ops: ["restart-unit", "journal", "updates", "reboot"],
@@ -36,6 +38,7 @@ const HOST: Host = {
   services: [
     service("ssh.service"),
     service("nginx.service", "failed", "failed"),
+    service(ESCAPED, "active", "exited"),
   ],
   swap: null,
   updates: {
@@ -70,6 +73,17 @@ const machine = (over: Partial<Machine> = {}, host: Partial<Host> = {}) =>
 
 let root: Root | null = null;
 
+const sent: string[] = [];
+
+const ACCEPTED = { body: {}, status: 202 };
+
+interface Answer {
+  readonly body: unknown;
+  readonly status: number;
+}
+
+let answer: Answer = ACCEPTED;
+
 const step = async (run: () => void) => {
   await act(async () => {
     run();
@@ -82,13 +96,18 @@ beforeAll(() => {
     settings: {
       fetch: {
         interceptor: {
-          beforeAsyncRequest: async ({ window }) =>
-            await Promise.resolve(
-              new window.Response("{}", {
+          beforeAsyncRequest: async ({ request, window }) => {
+            const url = new URL(request.url);
+
+            sent.push(`${request.method} ${url.pathname}${url.search}`);
+
+            return await Promise.resolve(
+              new window.Response(JSON.stringify(answer.body), {
                 headers: { "content-type": "application/json" },
-                status: 202,
+                status: answer.status,
               })
-            ),
+            );
+          },
         },
       },
     },
@@ -102,6 +121,8 @@ afterEach(async () => {
     root?.unmount();
   });
   root = null;
+  sent.length = 0;
+  answer = ACCEPTED;
   document.body.replaceChildren();
 });
 
@@ -147,10 +168,10 @@ const updates = async (m: Machine, hub: DaemonHub | null = null) => {
   );
 };
 
-const logs = async (m: Machine) => {
+const logs = async (m: Machine, unit?: string) => {
   const { Journal } = await import("@/components/journal");
 
-  await mount(<Journal host={m.host ?? HOST} machine={m} unit={undefined} />);
+  await mount(<Journal host={m.host ?? HOST} machine={m} unit={unit} />);
 };
 
 const UNTRUSTED = machine({ spoke: "untrusted" });
@@ -321,5 +342,102 @@ describe("what root runs to let this hub ask", () => {
 
     expect(commands()).toEqual([]);
     expect(text()).not.toContain("devboxd enroll");
+  });
+});
+
+const press = async (button: Element | undefined) => {
+  await step(() => {
+    if (button instanceof HTMLElement) {
+      button.click();
+    }
+  });
+};
+
+const confirmOf = (trigger: Element | undefined, label: string) =>
+  [...document.querySelectorAll("button")].find(
+    (each) => each !== trigger && each.textContent === label
+  );
+
+const settle = async () => {
+  await step(() => {});
+  await step(() => {});
+};
+
+describe("a unit whose name the hub refuses", () => {
+  test("still shows in Services, with no Logs, beside rows that have it", async () => {
+    await services(machine());
+
+    expect(text()).toContain(ESCAPED);
+    expect(labelled(`Logs of ${ESCAPED}`)).toHaveLength(0);
+    expect(labelled("Logs of ssh.service")).toHaveLength(1);
+  });
+
+  test("is not read from the address, and the Logs tab says why", async () => {
+    await logs(machine(), ESCAPED);
+    await settle();
+
+    expect(sent).toEqual([]);
+    expect(text()).toContain(`and ${ESCAPED} is not one.`);
+  });
+});
+
+describe("the Logs tab's journal", () => {
+  const JOURNAL = "GET /api/machines/edge-7/journal";
+
+  test("reads a unit the machine does not list, since the hub checks the name, and says when it has no journal", async () => {
+    answer = {
+      body: { cut: false, lines: [], unit: "devbox-updates.service" },
+      status: 200,
+    };
+    await logs(machine(), "devbox-updates.service");
+    await settle();
+
+    expect(sent).toEqual([`${JOURNAL}?lines=200&unit=devbox-updates.service`]);
+    expect(text()).toContain(
+      "edge-7 has no journal for devbox-updates.service."
+    );
+  });
+
+  test("reads the same unit again at Read again", async () => {
+    answer = {
+      body: { cut: false, lines: ["a line"], unit: "ssh.service" },
+      status: 200,
+    };
+    await logs(machine(), "ssh.service");
+    await settle();
+
+    expect(sent).toHaveLength(1);
+
+    const [again] = labelled("Read again");
+
+    await press(again);
+    await settle();
+
+    expect(sent).toEqual([
+      `${JOURNAL}?lines=200&unit=ssh.service`,
+      `${JOURNAL}?lines=200&unit=ssh.service`,
+    ]);
+  });
+});
+
+describe("Install security updates, once it started", () => {
+  test("links to the Logs of the unit the updates run in", async () => {
+    await updates(machine());
+
+    const [install] = labelled("Install security updates");
+
+    await press(install);
+    await press(confirmOf(install, "Install security updates"));
+    await settle();
+
+    expect(sent).toEqual(["POST /api/machines/edge-7/updates"]);
+
+    const link = [...document.querySelectorAll("a")].find(({ textContent }) =>
+      textContent?.includes("devbox-updates.service")
+    );
+
+    expect(link?.getAttribute("href")).toBe(
+      "#/machines/edge-7/logs?unit=devbox-updates.service"
+    );
   });
 });

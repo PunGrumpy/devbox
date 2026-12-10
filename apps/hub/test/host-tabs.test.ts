@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   allowedOps,
   BUSIEST,
+  canReadJournal,
   canRestart,
   disksOf,
   enrollAgain,
@@ -211,6 +212,17 @@ describe("a restart the page offers", () => {
     expect(restartQuestion("edge-7", "user@1000.service")).toBe(
       "Restart user@1000.service on edge-7? It stops and starts every user service under it, which ends every agent session T3 Code runs there."
     );
+  });
+});
+
+describe("a journal the page offers", () => {
+  test("is offered for a unit whose name the hub takes, and not for one systemd escapes", () => {
+    expect(canReadJournal("ssh.service")).toBe(true);
+    expect(canReadJournal("postgresql@16-main.service")).toBe(true);
+    expect(
+      canReadJournal(String.raw`systemd-fsck@dev-disk-by\x2duuid-1234.service`)
+    ).toBe(false);
+    expect(canReadJournal("ssh.socket")).toBe(false);
   });
 });
 
