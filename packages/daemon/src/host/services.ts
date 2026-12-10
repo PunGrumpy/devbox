@@ -59,6 +59,9 @@ const rankOf = ({ active }: Service) => RANK.get(active) ?? 1;
 
 const STOPPED = new Set(["inactive", "failed"]);
 
+const runsNothing = ({ active, sub }: Service) =>
+  STOPPED.has(active) || sub.startsWith("auto-restart");
+
 interface Shown {
   readonly service: Service;
   readonly invocation: string;
@@ -107,8 +110,8 @@ interface Round {
  * systemd could not load. It keeps the CPU each
  * used between its rounds: a service's CPU is the percent of one core it used since the round
  * before, over the seconds `/proc/uptime` says passed. It is null in the first round, for a unit
- * systemd does not account, for one that is inactive or failed, whose count systemd keeps after it
- * stops, and for one that started again since, which `InvocationID` tells, or whose count went back. A machine without systemd, or one where `systemctl` does not answer, has
+ * systemd does not account, for one that is inactive, failed or waiting to start again after a
+ * crash, whose count systemd keeps after it stops, and for one that started again since, which `InvocationID` tells, or whose count went back. A machine without systemd, or one where `systemctl` does not answer, has
  * none.
  */
 export const servicesReader = () => {
@@ -151,7 +154,7 @@ export const servicesReader = () => {
         was === null ||
         cpuNsec === null ||
         seconds <= 0 ||
-        STOPPED.has(service.active)
+        runsNothing(service)
       ) {
         return null;
       }
