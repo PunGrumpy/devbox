@@ -248,6 +248,7 @@ const SERVICES = [
   service("grafana-server.service", "Grafana instance"),
   service("minio.service", "MinIO object storage", "activating", 7),
   service("t3code.service", "T3 Code"),
+  service("ollama.service", "Ollama Service"),
   service("devboxd.service", "devboxd, what this machine tells its hub"),
   service("devbox-spoke.service", "devbox spoke"),
   service("user@1000.service", "User Manager for UID 1000"),
@@ -303,6 +304,101 @@ const ONESHOTS = new Set([
   "man-db.service",
 ]);
 
+const MIB = 1024 ** 2;
+
+interface Usage {
+  readonly cpu: number;
+  readonly memory: number;
+  readonly ports?: readonly (readonly [number, string])[];
+}
+
+const USAGE = new Map<string, Usage>(
+  Object.entries({
+    "caddy.service": {
+      cpu: 2.6,
+      memory: 38 * MIB,
+      ports: [
+        [80, "tcp"],
+        [443, "tcp"],
+        [443, "udp"],
+        [2019, "tcp"],
+      ],
+    },
+    "chrony.service": { cpu: 0, memory: 3 * MIB, ports: [[123, "udp"]] },
+    "containerd.service": { cpu: 0.6, memory: 54 * MIB },
+    "cron.service": { cpu: 0, memory: 2 * MIB },
+    "devbox-spoke.service": {
+      cpu: 0.2,
+      memory: 41 * MIB,
+      ports: [[3780, "tcp"]],
+    },
+    "devboxd.service": { cpu: 0.3, memory: 24 * MIB },
+    "docker.service": { cpu: 1.2, memory: 96 * MIB, ports: [[8080, "tcp"]] },
+    "fail2ban.service": { cpu: 0.3, memory: 42 * MIB },
+    "grafana-server.service": {
+      cpu: 1.9,
+      memory: 182 * MIB,
+      ports: [[3000, "tcp"]],
+    },
+    "ollama.service": {
+      cpu: 240,
+      memory: 5.4 * 1024 * MIB,
+      ports: [[11_434, "tcp"]],
+    },
+    "postgresql@16-main.service": {
+      cpu: 3.4,
+      memory: 412 * MIB,
+      ports: [[5432, "tcp"]],
+    },
+    "prometheus-node-exporter.service": {
+      cpu: 0.4,
+      memory: 18 * MIB,
+      ports: [[9100, "tcp"]],
+    },
+    "prometheus.service": {
+      cpu: 4.8,
+      memory: 620 * MIB,
+      ports: [[9090, "tcp"]],
+    },
+    "redis-server.service": {
+      cpu: 1.1,
+      memory: 380 * MIB,
+      ports: [[6379, "tcp"]],
+    },
+    "ssh.service": { cpu: 0.1, memory: 6 * MIB, ports: [[22, "tcp"]] },
+    "systemd-journald.service": { cpu: 0.2, memory: 64 * MIB },
+    "systemd-resolved.service": {
+      cpu: 0.1,
+      memory: 12 * MIB,
+      ports: [
+        [53, "udp"],
+        [53, "tcp"],
+      ],
+    },
+    "t3code.service": { cpu: 86, memory: 840 * MIB, ports: [[3773, "tcp"]] },
+    "tailscaled.service": {
+      cpu: 0.8,
+      memory: 48 * MIB,
+      ports: [[41_641, "udp"]],
+    },
+  } satisfies Record<string, Usage>)
+);
+
+const withUsage = (each: (typeof SERVICES)[number], index: number) => {
+  const running = each.active === "active" && each.sub === "running";
+  const usage = USAGE.get(each.unit);
+
+  return {
+    ...each,
+    cpu: running ? (usage?.cpu ?? 0) : null,
+    memory: running ? (usage?.memory ?? ((index % 7) + 2) * MIB) : null,
+    pid: running ? 600 + index * 53 : null,
+    ports: running
+      ? (usage?.ports ?? []).map(([port, protocol]) => ({ port, protocol }))
+      : [],
+  };
+};
+
 const RESTARTABLE = new Set(["active running", "activating auto-restart"]);
 
 const JOURNAL_CUT_AT = 300;
@@ -333,8 +429,17 @@ const PORTS = [
   [51_820, "udp", "*", null],
 ] as const;
 
-const host = (receivedAt: number, root: boolean, ops: readonly string[]) =>
-  ({
+interface HostOptions {
+  readonly hardware?: { product: string | null; vendor: string | null };
+  readonly ops: readonly string[];
+  readonly os?: { id: string; name: string; version: string | null };
+  readonly receivedAt: number;
+  readonly root: boolean;
+  readonly usage: boolean;
+}
+
+const host = ({ hardware, ops, os, receivedAt, root, usage }: HostOptions) => {
+  const sent = {
     root,
     disks: [
       {
@@ -381,7 +486,9 @@ const host = (receivedAt: number, root: boolean, ops: readonly string[]) =>
       user: index % 3 === 0 ? "root" : "edge",
     })),
     receivedAt: iso(receivedAt),
-    services: SERVICES.map((each) => ({ ...each })),
+    services: SERVICES.map((each, index) =>
+      usage ? withUsage(each, index) : { ...each }
+    ),
     swap: { total: 4e9, used: 0.6e9 },
     updates: root
       ? {
@@ -391,7 +498,10 @@ const host = (receivedAt: number, root: boolean, ops: readonly string[]) =>
           security: 4,
         }
       : null,
-  }) satisfies Machine["host"];
+  } satisfies Machine["host"];
+
+  return usage ? { ...sent, hardware, os } : sent;
+};
 
 const ALL_OPS = ["restart-unit", "journal", "updates", "reboot"];
 
@@ -428,7 +538,14 @@ const machines = new Map<string, FakeMachine>([
       },
       devbox: DAEMON,
       here: true,
-      host: host(started - 2 * MINUTE, true, ALL_OPS),
+      host: host({
+        hardware: { product: "Droplet", vendor: "DigitalOcean" },
+        ops: ALL_OPS,
+        os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
+        receivedAt: started - 2 * MINUTE,
+        root: true,
+        usage: true,
+      }),
       installed: { agents: ["claude", "codex"], tools: ["node"] },
       kind: "vm",
       latencyMs: 9,
@@ -515,7 +632,14 @@ const machines = new Map<string, FakeMachine>([
       chosen: null,
       devbox: null,
       here: false,
-      host: host(started - 3 * 60 * MINUTE, false, ALL_OPS),
+      host: host({
+        hardware: { product: "To Be Filled By O.E.M.", vendor: "Framework" },
+        ops: ALL_OPS,
+        os: { id: "fedora", name: "Fedora Linux", version: "41" },
+        receivedAt: started - 3 * 60 * MINUTE,
+        root: false,
+        usage: true,
+      }),
       installed: null,
       kind: "computer",
       name: "lab-3",
@@ -537,7 +661,12 @@ const machines = new Map<string, FakeMachine>([
       chosen: null,
       devbox: DAEMON,
       here: false,
-      host: host(started - 25 * MINUTE, true, []),
+      host: host({
+        ops: [],
+        receivedAt: started - 25 * MINUTE,
+        root: true,
+        usage: false,
+      }),
       installed: null,
       kind: "vm",
       latencyMs: 27,
@@ -611,7 +740,14 @@ const machines = new Map<string, FakeMachine>([
       chosen: null,
       devbox: null,
       here: false,
-      host: host(started, true, ALL_OPS),
+      host: host({
+        hardware: { product: "vServer", vendor: "Hetzner" },
+        ops: ALL_OPS,
+        os: { id: "debian", name: "Debian GNU/Linux", version: "12" },
+        receivedAt: started,
+        root: true,
+        usage: true,
+      }),
       installed: null,
       kind: "vm",
       latencyMs: 18,
