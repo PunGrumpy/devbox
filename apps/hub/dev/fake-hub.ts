@@ -28,6 +28,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_CONFLICT = 409;
 const HTTP_NO_CONTENT = 204;
+const HTTP_FORBIDDEN = 403;
 
 let signedIn = process.env.FAKE_HUB_SIGNED_OUT !== "1";
 
@@ -158,6 +159,46 @@ const PROCESS_NAMES = [
   "tailscaled",
   "containerd",
   "dockerd",
+  "caddy",
+  "redis-server",
+  "nginx",
+  "prometheus",
+  "node_exporter",
+  "grafana",
+  "systemd",
+  "systemd-logind",
+  "systemd-resolved",
+  "systemd-networkd",
+  "cron",
+  "rsyslogd",
+  "dbus-daemon",
+  "polkitd",
+  "unattended-upgr",
+  "snapd",
+  "multipathd",
+  "agetty",
+  "chronyd",
+  "fail2ban-server",
+  "zsh",
+  "tmux: server",
+  "git",
+  "rg",
+  "esbuild",
+  "tsserver",
+  "next-server",
+  "turbo",
+  "python3",
+  "uvicorn",
+  "minio",
+  "restic",
+  "containerd-shim",
+  "docker-proxy",
+  "postgres: walwriter",
+  "postgres: checkpointer",
+  "postgres: autovacuum",
+  "kworker/0:1",
+  "ksoftirqd/0",
+  "rcu_sched",
 ];
 
 const service = (
@@ -169,12 +210,126 @@ const service = (
   active,
   description,
   restarts,
-  since: active === "active" ? iso(started - 12 * 24 * 60 * MINUTE) : null,
-  sub: active === "active" ? "running" : active,
+  since:
+    active === "inactive"
+      ? null
+      : iso(started - (restarts + 1) * 37 * 60 * MINUTE),
+  sub:
+    {
+      active: "running",
+      activating: "auto-restart",
+      failed: "failed",
+      inactive: "dead",
+    }[active] ?? active,
   unit: name,
 });
 
-const host = (receivedAt: number, root: boolean) =>
+const SERVICES = [
+  service("ssh.service", "OpenBSD Secure Shell server"),
+  service("postgresql@16-main.service", "PostgreSQL Cluster 16-main"),
+  service("tailscaled.service", "Tailscale node agent"),
+  service("docker.service", "Docker Application Container Engine"),
+  service("containerd.service", "containerd container runtime"),
+  service("backup.service", "Nightly restic backup", "failed", 3),
+  service(
+    "nginx.service",
+    "A high performance web server and a reverse proxy server",
+    "failed",
+    5
+  ),
+  service("cron.service", "Regular background program processing daemon"),
+  service("caddy.service", "Caddy web server"),
+  service("redis-server.service", "Advanced key-value store"),
+  service("prometheus.service", "Monitoring system and time series database"),
+  service(
+    "prometheus-node-exporter.service",
+    "Prometheus exporter for machine metrics"
+  ),
+  service("grafana-server.service", "Grafana instance"),
+  service("minio.service", "MinIO object storage", "activating", 7),
+  service("t3code.service", "T3 Code"),
+  service("devboxd.service", "devboxd, what this machine tells its hub"),
+  service("devbox-spoke.service", "devbox spoke"),
+  service("user@1000.service", "User Manager for UID 1000"),
+  service(
+    "user-runtime-dir@1000.service",
+    "User Runtime Directory /run/user/1000"
+  ),
+  service("systemd-journald.service", "Journal Service"),
+  service("systemd-logind.service", "User Login Management"),
+  service("systemd-resolved.service", "Network Name Resolution"),
+  service("systemd-networkd.service", "Network Configuration"),
+  service(
+    "systemd-timesyncd.service",
+    "Network Time Synchronization",
+    "inactive"
+  ),
+  service(
+    "systemd-udevd.service",
+    "Rule-based Manager for Device Events and Files"
+  ),
+  service("dbus.service", "D-Bus System Message Bus"),
+  service("polkit.service", "Authorization Manager"),
+  service("rsyslog.service", "System Logging Service"),
+  service("unattended-upgrades.service", "Unattended Upgrades Shutdown"),
+  service("snapd.service", "Snap Daemon"),
+  service("multipathd.service", "Device-Mapper Multipath Device Controller"),
+  service("getty@tty1.service", "Getty on tty1"),
+  service("serial-getty@ttyS0.service", "Serial Getty on ttyS0"),
+  service("chrony.service", "chrony, an NTP client/server"),
+  service("fail2ban.service", "Fail2Ban Service"),
+  service("ufw.service", "Uncomplicated firewall"),
+  service("apparmor.service", "Load AppArmor profiles"),
+  service("cups.service", "CUPS Scheduler", "inactive"),
+  service("ModemManager.service", "Modem Manager", "inactive"),
+  service("cloud-init.service", "Cloud-init: Network Stage", "inactive"),
+  service("certbot-renew.service", "Certbot renewal", "failed", 1),
+  service("logrotate.service", "Rotate log files", "inactive"),
+  service("man-db.service", "Daily man-db regeneration", "inactive"),
+  {
+    ...service("rc-local.service", "/etc/rc.local Compatibility"),
+    sub: "exited",
+  },
+];
+
+const ONESHOTS = new Set([
+  "backup.service",
+  "certbot-renew.service",
+  "logrotate.service",
+  "man-db.service",
+]);
+
+const RESTARTABLE = new Set(["active running", "activating auto-restart"]);
+
+const JOURNAL_CUT_AT = 300;
+const MAX_JOURNAL_LINES = 500;
+const UPDATES_MS = 45 * SECOND;
+const REBOOT_MS = 20 * SECOND;
+
+const PORTS = [
+  [22, "tcp", "*", "sshd"],
+  [53, "udp", "localhost", "systemd-resolved"],
+  [53, "tcp", "localhost", "systemd-resolved"],
+  [80, "tcp", "*", "caddy"],
+  [123, "udp", "*", "chronyd"],
+  [443, "tcp", "*", "caddy"],
+  [443, "udp", "*", "caddy"],
+  [2019, "tcp", "localhost", "caddy"],
+  [3000, "tcp", "*", "grafana"],
+  [3773, "tcp", "*", "node"],
+  [3780, "tcp", "*", "bun"],
+  [5432, "tcp", "localhost", "postgres"],
+  [6379, "tcp", "localhost", "redis-server"],
+  [8080, "tcp", "*", "docker-proxy"],
+  [9000, "tcp", "*", "minio"],
+  [9090, "tcp", "*", "prometheus"],
+  [9100, "tcp", "*", "node_exporter"],
+  [41_641, "udp", "*", "tailscaled"],
+  [44_123, "tcp", "tailscale-ip-1", "tailscaled"],
+  [51_820, "udp", "*", null],
+] as const;
+
+const host = (receivedAt: number, root: boolean, ops: readonly string[]) =>
   ({
     root,
     disks: [
@@ -183,14 +338,21 @@ const host = (receivedAt: number, root: boolean) =>
         fs: "ext4",
         mount: "/",
         total: 500e9,
-        used: 210e9,
+        used: 462e9,
       },
       {
         device: "/dev/vdb",
         fs: "xfs",
         mount: "/srv",
         total: 2e12,
-        used: 1.7e12,
+        used: 1.1e12,
+      },
+      {
+        device: "/dev/vdc1",
+        fs: "ext4",
+        mount: "/var/lib/docker",
+        total: 250e9,
+        used: 171e9,
       },
       {
         device: "/dev/vda15",
@@ -200,33 +362,22 @@ const host = (receivedAt: number, root: boolean) =>
         used: 6e6,
       },
     ],
-    ports: [
-      { address: "*", port: 22, process: "sshd", protocol: "tcp" },
-      {
-        address: "localhost",
-        port: 5432,
-        process: "postgres",
-        protocol: "tcp",
-      },
-      { address: "*", port: 3773, process: "node", protocol: "tcp" },
-      { address: "*", port: 41_641, process: null, protocol: "udp" },
-    ],
+    ops: [...ops],
+    ports: PORTS.map(([port, protocol, address, process]) => ({
+      address,
+      port,
+      process,
+      protocol,
+    })),
     processes: PROCESS_NAMES.map((name, index) => ({
       name,
-      cpu: Math.round((PROCESS_NAMES.length - index) ** 2 * 0.9 * 10) / 10,
-      memory: (PROCESS_NAMES.length - index) * 180e6,
+      cpu: Math.round(((PROCESS_NAMES.length - index) ** 2 / 60) * 10) / 10,
+      memory: ((index * 7919) % 23) * 96e6 + 4e6,
       pid: 400 + index * 137,
       user: index % 3 === 0 ? "root" : "edge",
     })),
     receivedAt: iso(receivedAt),
-    services: [
-      service("ssh.service", "OpenBSD Secure Shell server"),
-      service("postgresql.service", "PostgreSQL RDBMS"),
-      service("tailscaled.service", "Tailscale node agent"),
-      service("docker.service", "Docker Application Container Engine"),
-      service("backup.service", "Nightly backup", "failed", 3),
-      service("cron.service", "Regular background program processing daemon"),
-    ],
+    services: SERVICES.map((each) => ({ ...each })),
     swap: { total: 4e9, used: 0.6e9 },
     updates: root
       ? {
@@ -237,6 +388,8 @@ const host = (receivedAt: number, root: boolean) =>
         }
       : null,
   }) satisfies Machine["host"];
+
+const ALL_OPS = ["restart-unit", "journal", "updates", "reboot"];
 
 type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
   readonly skillRefs?: readonly string[];
@@ -265,7 +418,7 @@ const machines = new Map<string, FakeMachine>([
       },
       devbox: DAEMON,
       here: true,
-      host: host(started - 2 * MINUTE, true),
+      host: host(started - 2 * MINUTE, true, ALL_OPS),
       installed: { agents: ["claude", "codex"], tools: ["node"] },
       kind: "vm",
       latencyMs: 9,
@@ -352,7 +505,7 @@ const machines = new Map<string, FakeMachine>([
       chosen: null,
       devbox: null,
       here: false,
-      host: host(started - 3 * 60 * MINUTE, false),
+      host: host(started - 3 * 60 * MINUTE, false, ALL_OPS),
       installed: null,
       kind: "computer",
       name: "lab-3",
@@ -365,6 +518,33 @@ const machines = new Map<string, FakeMachine>([
       tunnel: null,
       units: null,
       vitals: null,
+    },
+  ],
+  [
+    "node-8",
+    {
+      apps: [],
+      chosen: null,
+      devbox: DAEMON,
+      here: false,
+      host: host(started - MINUTE, true, []),
+      installed: null,
+      kind: "vm",
+      latencyMs: 27,
+      name: "node-8",
+      rex: null,
+      runs: [],
+      spoke: "trusted",
+      state: "online",
+      t3: null,
+      tailscale: tailscale("tailscale-ip-8"),
+      tunnel: null,
+      units: [unit("devbox-spoke.service")],
+      vitals: {
+        ...vitals(0.5, 12, 180, 14.2),
+        bootedAt: iso(started - 40 * 24 * 60 * MINUTE),
+        cores: 4,
+      },
     },
   ],
   [
@@ -877,6 +1057,172 @@ const BOARD = {
   v: 1,
 };
 
+const refuse = (status: number, error: string) =>
+  Response.json({ error }, { status });
+
+const updating = new Map<string, number>();
+
+const journalLines = (asked: string, count: number) => {
+  const failing =
+    SERVICES.find((each) => each.unit === asked)?.active === "failed";
+
+  return Array.from({ length: count }, (_, index) => {
+    const at = new Date(Date.now() - (count - index) * 7 * SECOND)
+      .toISOString()
+      .slice(5, 19)
+      .replace("T", " ");
+
+    const said =
+      failing && index >= count - 3
+        ? [
+            `${asked}: Main process exited, code=exited, status=1/FAILURE`,
+            `${asked}: Failed with result 'exit-code'.`,
+            `Failed to start ${asked}.`,
+          ][index - (count - 3)]
+        : `${asked.replace(/\.service$/u, "")}[${900 + (index % 40)}]: handled request ${index + 1} in ${(index * 13) % 90} ms`;
+
+    return `${at} edge ${said}`;
+  });
+};
+
+const restartUnit = async (request: Request, machine: FakeMachine) => {
+  const body = z
+    .object({ unit: z.string() })
+    .safeParse(await request.json().catch(() => null));
+
+  const asked = body.success ? body.data.unit : "";
+  const found = machine.host?.services.find((each) => each.unit === asked);
+  const { name } = machine;
+
+  if (asked === "devboxd.service") {
+    return refuse(
+      HTTP_BAD_REQUEST,
+      "Restarting devboxd.service would cut off devboxd's answer, so a hub cannot ask for it."
+    );
+  }
+
+  if (ONESHOTS.has(asked)) {
+    return refuse(
+      HTTP_CONFLICT,
+      `${name} runs that unit as a one-off job, and a hub restarts services and runs no one-off jobs. If it should run again, run it on ${name} yourself.`
+    );
+  }
+
+  if (
+    found === undefined ||
+    (found.active !== "failed" &&
+      !RESTARTABLE.has(`${found.active} ${found.sub}`))
+  ) {
+    return refuse(
+      HTTP_CONFLICT,
+      `devboxd on ${name} does not see that unit running a process or failed, and it restarts only a service that runs one or that failed. To run it again, restart it on ${name} yourself.`
+    );
+  }
+
+  Object.assign(found, {
+    active: "active",
+    restarts: found.restarts + 1,
+    since: iso(Date.now()),
+    sub: "running",
+  });
+
+  return Response.json({ restarted: asked });
+};
+
+const readJournal = (url: URL, machine: FakeMachine) => {
+  const asked = url.searchParams.get("unit") ?? "";
+  const count = Number(url.searchParams.get("lines") ?? "200");
+
+  if (!Number.isInteger(count) || count < 1 || count > MAX_JOURNAL_LINES) {
+    return refuse(
+      HTTP_BAD_REQUEST,
+      `A journal read asks for 1 to ${MAX_JOURNAL_LINES} lines.`
+    );
+  }
+
+  if (machine.host?.services.every((each) => each.unit !== asked) ?? true) {
+    return refuse(
+      HTTP_BAD_REQUEST,
+      "A unit is a name that ends in .service, of letters, digits and @ _ . : -, starting with a letter or digit."
+    );
+  }
+
+  const cut = count > JOURNAL_CUT_AT;
+  const lines = journalLines(asked, cut ? JOURNAL_CUT_AT : count);
+
+  return Response.json({ cut, lines, unit: asked });
+};
+
+const startUpdates = (machine: FakeMachine) => {
+  const { name } = machine;
+
+  if ((updating.get(name) ?? 0) > Date.now()) {
+    return refuse(
+      HTTP_CONFLICT,
+      `${name} is already installing security updates. The journal of devbox-updates.service on it shows how they go.`
+    );
+  }
+
+  updating.set(name, Date.now() + UPDATES_MS);
+
+  return Response.json(
+    { started: "devbox-updates.service" },
+    { status: HTTP_ACCEPTED }
+  );
+};
+
+const reboot = (machine: FakeMachine) => {
+  const was = machine.state;
+
+  machine.state = "offline";
+  setTimeout(() => {
+    machine.state = was;
+    machine.vitals =
+      machine.vitals === null
+        ? null
+        : { ...machine.vitals, bootedAt: iso(Date.now()) };
+  }, REBOOT_MS);
+
+  return Response.json({ rebooting: true }, { status: HTTP_ACCEPTED });
+};
+
+const ROOT_OPS = new Set(["restart-unit", "journal", "updates", "reboot"]);
+
+const rootOp = async (
+  request: Request,
+  url: URL,
+  machine: FakeMachine,
+  op: string
+) => {
+  const { name } = machine;
+
+  if (machine.host === undefined) {
+    return refuse(
+      HTTP_CONFLICT,
+      `${name} has no devboxd, which is what takes ${op} from a hub. Install devboxd there with daemon.sh, then try again.`
+    );
+  }
+
+  if (!(machine.host.ops ?? []).includes(op)) {
+    return refuse(
+      HTTP_FORBIDDEN,
+      `${name} does not allow ${op}. Root on ${name} allows it with devboxd enroll --ops.`
+    );
+  }
+
+  if (op === "journal") {
+    return readJournal(url, machine);
+  }
+
+  if (op === "updates") {
+    return startUpdates(machine);
+  }
+
+  return op === "reboot"
+    ? reboot(machine)
+    : await restartUnit(request, machine);
+};
+
 const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   const [name = "", what = ""] = parts;
 
@@ -896,6 +1242,12 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   }
 
   await later();
+
+  const machine = machines.get(name);
+
+  if (ROOT_OPS.has(what) && machine !== undefined) {
+    return await rootOp(request, url, machine, what);
+  }
 
   if (what === "apply" || what === "update") {
     return Response.json(
