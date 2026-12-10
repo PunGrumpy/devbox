@@ -9,6 +9,7 @@ import {
   ActionNotice,
   useMachineAction,
 } from "@/components/actions";
+import { Command } from "@/components/command";
 import { CARD, PANEL, Section } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
@@ -22,7 +23,9 @@ import {
   cpuText,
   DAEMON_README,
   disksOf,
+  ENROLL_CAVEAT,
   enrollAgain,
+  enrollCommand,
   formatBytes,
   glanceOf,
   nextProcessSort,
@@ -36,7 +39,7 @@ import {
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
-import type { DiskRow, ProcessSort, RootOp } from "@/lib/host";
+import type { DaemonHub, DiskRow, ProcessSort, RootOp } from "@/lib/host";
 import type { Host, Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { Stat } from "@/lib/uptime";
@@ -76,7 +79,7 @@ export const NoDaemon = ({ name }: { name: string }) => (
   </PanelNote>
 );
 
-/** Over a host on an offline machine: when the hub received it, since every number in it is that old. */
+/** Over a host on an offline machine or one devboxd has stopped sending: when the hub received it, since every number in it is that old. */
 export const StaleNote = ({
   machine,
   now,
@@ -97,12 +100,16 @@ export const StaleNote = ({
 /**
  * What a host tab says where the hub would refuse every one of `ops` on the machine, in place of
  * the controls it would offer: why, as {@link withheldOf} finds it, and what root on the machine
- * does about it where it can do something. Nothing where the hub would take one of them.
+ * does about it where it can. That is the whole `devboxd enroll` when the page knows `hub`, and
+ * otherwise which flag to add, since `enroll` keeps only the flags it is given. Nothing where the
+ * hub would take one of them.
  */
 export const OpsNote = ({
+  hub,
   machine,
   ops,
 }: {
+  hub: DaemonHub | null;
   machine: Machine;
   ops: readonly RootOp[];
 }) => {
@@ -112,7 +119,21 @@ export const OpsNote = ({
     return null;
   }
 
-  const again = enrollAgain(machine.name, withheld, opsWith(machine, ops));
+  const wanted = opsWith(machine, ops);
+  const again = enrollAgain(machine.name, withheld, wanted);
+
+  const command =
+    again === null ? null : enrollCommand(hub, machine.name, wanted);
+
+  if (command !== null) {
+    return (
+      <div className="text-nav text-muted flex flex-col gap-2 leading-normal">
+        <p>{`${withheldSentence(machine.name, withheld)} Root on ${machine.name} runs:`}</p>
+        <Command selected={0} texts={[command]} />
+        <p>{ENROLL_CAVEAT}</p>
+      </div>
+    );
+  }
 
   return (
     <p className="text-nav text-muted leading-normal">
@@ -494,10 +515,12 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
  */
 export const Updates = ({
   host,
+  hub = null,
   machine,
   now,
 }: {
   host: Host;
+  hub?: DaemonHub | null;
   machine: Machine;
   now: number;
 }) => {
@@ -562,7 +585,7 @@ export const Updates = ({
     >
       <Stats label={`Updates on ${machine.name}`} stats={stats} />
       <ActionNotice control={control} eligible={["updates"]} showLog={false} />
-      <OpsNote machine={machine} ops={["updates"]} />
+      <OpsNote hub={hub} machine={machine} ops={["updates"]} />
     </Section>
   );
 };

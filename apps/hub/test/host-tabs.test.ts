@@ -6,6 +6,7 @@ import {
   canRestart,
   disksOf,
   enrollAgain,
+  enrollCommand,
   glanceOf,
   isStale,
   nextProcessSort,
@@ -407,5 +408,55 @@ describe("how old a host is", () => {
     expect(staleNote({ ...MACHINE, state: "offline" }, NOW)).toStartWith(
       "Offline. What follows is what its devboxd sent 1h ago, at "
     );
+  });
+});
+
+describe("the devboxd enroll the page offers to copy", () => {
+  const KEY = "k".repeat(43);
+  const HUB = { key: KEY, url: "https://hub.example.com" };
+
+  test("names the hub, its key, the machine's name and the ops", () => {
+    expect(enrollCommand(HUB, "edge-7-root", ["journal", "updates"])).toBe(
+      `sudo devboxd enroll --hub https://hub.example.com --trust=${KEY} --name edge-7-root --ops journal,updates`
+    );
+  });
+
+  test("is not offered where the page cannot fill in the hub, its key or the name", () => {
+    expect(enrollCommand(null, "edge-7", ["journal"])).toBeNull();
+    expect(
+      enrollCommand({ ...HUB, key: "short" }, "edge-7", ["journal"])
+    ).toBeNull();
+    expect(
+      enrollCommand({ ...HUB, key: `${KEY.slice(1)};` }, "edge-7", ["journal"])
+    ).toBeNull();
+    expect(
+      enrollCommand({ ...HUB, url: "https://hub.example.com/x" }, "edge-7", [
+        "journal",
+      ])
+    ).toBeNull();
+    expect(
+      enrollCommand({ ...HUB, url: "http://hub.example.com" }, "edge-7", [
+        "journal",
+      ])
+    ).toBeNull();
+    expect(enrollCommand(HUB, "edge 7", ["journal"])).toBeNull();
+    expect(enrollCommand(HUB, "edge-7", [])).toBeNull();
+  });
+
+  test("never lacks --hub or --trust when it is offered", () => {
+    for (const hub of [
+      HUB,
+      null,
+      { ...HUB, key: "" },
+      { ...HUB, url: "" },
+      { key: KEY, url: "http://localhost:3790" },
+    ]) {
+      const command = enrollCommand(hub, "edge-7", ["journal"]);
+
+      if (command !== null) {
+        expect(command).toContain(" --hub http");
+        expect(command).toContain(` --trust=${KEY}`);
+      }
+    }
   });
 });

@@ -110,6 +110,51 @@ export const opsWith = (
   return ROOT_OPS.filter((op) => has.has(op));
 };
 
+/** The hub a machine's devboxd reports to, as this page knows it: its address and its key. */
+export interface DaemonHub {
+  readonly key: string;
+  readonly url: string;
+}
+
+/**
+ * The hub this page's devboxd commands name: a hub on Cloudflare (`enroll`), the one devboxd
+ * reports to, at the page's own address and with the key it serves. Null anywhere else.
+ */
+export const daemonHubOf = (enroll: boolean, key: string | null) =>
+  enroll && key !== null && typeof window !== "undefined"
+    ? ({ key, url: window.location.origin } satisfies DaemonHub)
+    : null;
+
+// WARNING: these narrow what the page puts in a command a person runs as root to what enroll takes: PublicKey and HubUrl in packages/machine, and a name as recipe.ts allows one.
+const HUB_KEY = /^[A-Za-z0-9_-]{43}$/u;
+
+const HUB_URL =
+  /^(?:https:\/\/[A-Za-z0-9.-]+|http:\/\/localhost)(?::\d{1,5})?$/u;
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
+
+const fits = (hub: DaemonHub, name: string) =>
+  HUB_KEY.test(hub.key) && HUB_URL.test(hub.url) && NAME.test(name);
+
+/**
+ * The whole `devboxd enroll` root runs on `name` to let this hub ask for `ops`, or null when the
+ * page cannot write it all. `enroll` writes `daemon.json` from its flags alone, so a run without
+ * `--hub`, `--trust` or the name the machine reports as breaks it; each is here or there is no
+ * command.
+ */
+export const enrollCommand = (
+  hub: DaemonHub | null,
+  name: string,
+  ops: readonly RootOp[]
+) =>
+  hub === null || ops.length === 0 || !fits(hub, name)
+    ? null
+    : `sudo devboxd enroll --hub ${hub.url} --trust=${hub.key} --name ${name} --ops ${ops.join(",")}`;
+
+/** What the page says under {@link enrollCommand}: what it cannot know, and so leaves out. */
+export const ENROLL_CAVEAT =
+  "enroll keeps only what its flags say, so add any other --trust, --etc or --state root gave it before.";
+
 /**
  * What root on `name` does about `withheld` when the page cannot write the whole command: run
  * `enroll` again with the flags it gave before and the one it lacks. Null when root can do nothing.

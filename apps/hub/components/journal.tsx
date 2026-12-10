@@ -8,6 +8,7 @@ import { LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
 import { Select } from "@/components/select";
 import { allowedOps, JOURNAL_LINES, servicesShown } from "@/lib/host";
+import type { DaemonHub } from "@/lib/host";
 import { EMPTY_LOG } from "@/lib/install";
 import type { Host, Machine } from "@/lib/machines";
 import { journalNote, requestJournal } from "@/lib/ops";
@@ -73,6 +74,7 @@ const useJournal = (name: string, unit: string | null, lines: number) => {
 
 interface JournalProps {
   host: Host;
+  hub?: DaemonHub | null;
   machine: Machine;
   unit: string | undefined;
 }
@@ -82,7 +84,7 @@ interface JournalProps {
  * person picks a unit from its services, failed first. The unit is in the address, so a row's Logs
  * link on the Services tab opens it here. It says how many lines came and when the machine cut them.
  */
-export const Journal = ({ host, machine, unit }: JournalProps) => {
+export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
   const [lines, setLines] = useState<number>(JOURNAL_LINES[1]);
   const allowed = allowedOps(machine).has("journal");
 
@@ -97,7 +99,7 @@ export const Journal = ({ host, machine, unit }: JournalProps) => {
   if (!allowed) {
     return (
       <Section title="Logs">
-        <OpsNote machine={machine} ops={["journal"]} />
+        <OpsNote hub={hub} machine={machine} ops={["journal"]} />
       </Section>
     );
   }

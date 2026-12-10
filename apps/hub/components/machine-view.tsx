@@ -52,7 +52,7 @@ import { newestRun, whyNoRuns } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
-import { glanceOf } from "@/lib/host";
+import { daemonHubOf, glanceOf } from "@/lib/host";
 import type { latencyBands } from "@/lib/latency";
 import { linkSentence, NO_HISTORY, sampled, upFor } from "@/lib/machines";
 import type { Host, Machine, Outage } from "@/lib/machines";
@@ -671,6 +671,7 @@ export const MachineView = ({
   const idBase = useId();
   const setup = useApply(machine);
   const ids = idsOf(idBase);
+  const hub = daemonHubOf(enroll, hubKey);
 
   return (
     <>
@@ -753,7 +754,9 @@ export const MachineView = ({
       </TabPanel>
       <TabPanel ids={ids.services} shown={tab === "services"}>
         <HostTab machine={machine} now={now}>
-          {(host) => <SystemServices host={host} machine={machine} now={now} />}
+          {(host) => (
+            <SystemServices host={host} hub={hub} machine={machine} now={now} />
+          )}
         </HostTab>
       </TabPanel>
       <TabPanel ids={ids.processes} shown={tab === "processes"}>
@@ -768,12 +771,16 @@ export const MachineView = ({
       </TabPanel>
       <TabPanel ids={ids.updates} shown={tab === "updates"}>
         <HostTab machine={machine} now={now}>
-          {(host) => <Updates host={host} machine={machine} now={now} />}
+          {(host) => (
+            <Updates host={host} hub={hub} machine={machine} now={now} />
+          )}
         </HostTab>
       </TabPanel>
       <TabPanel ids={ids.logs} shown={tab === "logs"}>
         <HostTab machine={machine} now={now}>
-          {(host) => <Journal host={host} machine={machine} unit={unit} />}
+          {(host) => (
+            <Journal host={host} hub={hub} machine={machine} unit={unit} />
+          )}
         </HostTab>
       </TabPanel>
       <TabPanel ids={ids.workspace} shown={tab === "workspace"}>

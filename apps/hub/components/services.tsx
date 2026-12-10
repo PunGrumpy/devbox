@@ -18,7 +18,7 @@ import {
   sinceText,
   subOf,
 } from "@/lib/host";
-import type { Service, ServiceFilter } from "@/lib/host";
+import type { DaemonHub, Service, ServiceFilter } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 import { requestRestart } from "@/lib/ops";
 import { hrefOf } from "@/lib/route";
@@ -205,10 +205,12 @@ const SEARCH =
  */
 export const Services = ({
   host,
+  hub = null,
   machine,
   now,
 }: {
   host: Host;
+  hub?: DaemonHub | null;
   machine: Machine;
   now: number;
 }) => {
@@ -282,7 +284,7 @@ export const Services = ({
           {`Asking ${machine.name} to restart ${restart.unit}…`}
         </p>
       ) : null}
-      <OpsNote machine={machine} ops={["restart-unit", "journal"]} />
+      <OpsNote hub={hub} machine={machine} ops={["restart-unit", "journal"]} />
       {shown.length === 0 ? (
         <PanelNote>
           {host.services.length === 0

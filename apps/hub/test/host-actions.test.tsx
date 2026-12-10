@@ -12,6 +12,7 @@ import { act } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
+import type { DaemonHub } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 
 const NOW = Date.parse("2026-12-09T12:00:00.000Z");
@@ -136,10 +137,14 @@ const services = async (m: Machine) => {
   await mount(<Services host={m.host ?? HOST} machine={m} now={NOW} />);
 };
 
-const updates = async (m: Machine) => {
+const KEY = "k".repeat(43);
+
+const updates = async (m: Machine, hub: DaemonHub | null = null) => {
   const { Updates } = await import("@/components/host");
 
-  await mount(<Updates host={m.host ?? HOST} machine={m} now={NOW} />);
+  await mount(
+    <Updates host={m.host ?? HOST} hub={hub} machine={m} now={NOW} />
+  );
 };
 
 const logs = async (m: Machine) => {
@@ -266,5 +271,55 @@ describe("a host the hub received long ago", () => {
     await mount(<StaleNote machine={machine()} now={NOW} />);
 
     expect(text()).toBe("");
+  });
+});
+
+const commands = () =>
+  [...document.querySelectorAll("code")].map(
+    ({ textContent }) => textContent ?? ""
+  );
+
+describe("what root runs to let this hub ask", () => {
+  test("is the whole devboxd enroll, on a hub on Cloudflare at the page's address", async () => {
+    const { daemonHubOf } = await import("@/lib/host");
+    const hub = daemonHubOf(true, KEY);
+
+    expect(hub).toEqual({ key: KEY, url: "https://hub.example.com" });
+    expect(daemonHubOf(false, KEY)).toBeNull();
+    expect(daemonHubOf(true, null)).toBeNull();
+
+    await updates(machine({}, { ops: ["journal"] }), hub);
+
+    expect(commands()).toEqual([
+      `sudo devboxd enroll --hub https://hub.example.com --trust=${KEY} --name edge-7 --ops journal,updates`,
+    ]);
+    expect(text()).toContain("add any other --trust, --etc or --state");
+  });
+
+  test("trusts this hub's key on a machine that does not, and keeps the ops it allows", async () => {
+    await updates(UNTRUSTED, {
+      key: KEY,
+      url: "https://hub.example.com",
+    });
+
+    expect(commands()).toEqual([
+      `sudo devboxd enroll --hub https://hub.example.com --trust=${KEY} --name edge-7 --ops restart-unit,journal,updates,reboot`,
+    ]);
+  });
+
+  test("is no command, only which flag to add, where the page does not know the hub", async () => {
+    await updates(machine({}, { ops: ["journal"] }));
+
+    expect(commands()).toEqual([]);
+    expect(text()).toContain(
+      "Root on edge-7 allows it by running devboxd enroll again with the flags it gave before and --ops journal,updates."
+    );
+  });
+
+  test("is nothing on an offline machine, which root fixes by bringing it back", async () => {
+    await updates(OFFLINE, { key: KEY, url: "https://hub.example.com" });
+
+    expect(commands()).toEqual([]);
+    expect(text()).not.toContain("devboxd enroll");
   });
 });
