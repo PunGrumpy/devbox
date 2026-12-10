@@ -23,32 +23,153 @@ export type Port = Host["ports"][number];
 const isRootOp = (op: string): op is RootOp =>
   ROOT_OPS.some((known) => known === op);
 
+/** The ops a machine's `daemon.json` allows that this page knows, whether or not the hub may ask. */
+export const opsOf = ({ host }: Pick<Machine, "host">) =>
+  (host?.ops ?? []).filter(isRootOp);
+
 /**
- * The ops a hub may ask root on `machine` to do: the ones its `daemon.json` allows that this page
- * knows, and none while the machine is offline, since nothing there would answer.
+ * Why the hub would refuse every one of some ops on a machine, the first that holds: it has no
+ * devboxd, it is offline, it has not said it trusts this hub's key, it trusts another, or its
+ * `daemon.json` allows none of them.
  */
-export const allowedOps = ({ host, state }: Machine) =>
-  new Set<RootOp>(
-    host === undefined || state === "offline"
-      ? []
-      : (host.ops ?? []).filter(isRootOp)
+export type Withheld =
+  | { readonly why: "no-daemon" }
+  | { readonly why: "offline" }
+  | { readonly why: "silent" }
+  | { readonly why: "untrusted" }
+  | { readonly why: "not-allowed"; readonly ops: readonly RootOp[] };
+
+/**
+ * Why the hub would refuse all of `ops` on `machine`, or null when it would take one. The hub
+ * takes an op only from a machine whose report says it trusts the hub's key, as `admit` in the
+ * hub checks, and the machine then does only the ops its `daemon.json` allows.
+ */
+export const withheldOf = (
+  machine: Pick<Machine, "host" | "spoke" | "state">,
+  ops: readonly RootOp[]
+) => {
+  if (machine.host === undefined) {
+    return { why: "no-daemon" } satisfies Withheld;
+  }
+
+  if (machine.state === "offline") {
+    return { why: "offline" } satisfies Withheld;
+  }
+
+  if (machine.spoke !== "trusted") {
+    return {
+      why: machine.spoke === null ? "silent" : "untrusted",
+    } satisfies Withheld;
+  }
+
+  const allowed = new Set(opsOf(machine));
+
+  return ops.some((op) => allowed.has(op))
+    ? null
+    : ({ ops, why: "not-allowed" } satisfies Withheld);
+};
+
+const either = (ops: readonly string[]) =>
+  ops.length < 2
+    ? ops.join("")
+    : `${ops.slice(0, -1).join(", ")} or ${ops.at(-1)}`;
+
+const WITHHELD = {
+  "no-daemon": (name) =>
+    `${name} does not run devboxd, which is what takes these from a hub.`,
+  "not-allowed": (name, ops) =>
+    `${name} does not allow ${either(ops)}, so the hub cannot ask for it.`,
+  offline: (name) =>
+    `${name} is offline, so the hub can ask it for nothing until it reports again.`,
+  silent: (name) =>
+    `${name} has not told this hub whether it trusts the hub's key, so the hub asks it for nothing.`,
+  untrusted: (name) =>
+    `${name} does not trust this hub's key, so the hub asks it for nothing.`,
+} satisfies Record<
+  Withheld["why"],
+  (name: string, ops: readonly RootOp[]) => string
+>;
+
+/** Why the hub asks `name` for none of some ops, in one sentence. */
+export const withheldSentence = (name: string, withheld: Withheld) =>
+  WITHHELD[withheld.why](
+    name,
+    withheld.why === "not-allowed" ? withheld.ops : []
   );
 
-/** The command root runs on a machine to let a hub ask for every op. */
-export const OPS_COMMAND = `devboxd enroll --ops ${ROOT_OPS.join(",")}`;
+/**
+ * The ops `devboxd enroll --ops` names to let the hub ask for `wanted` on `machine`: the ones its
+ * `daemon.json` allows now, so a run of `enroll` takes none away, and `wanted`, in the page's order.
+ */
+export const opsWith = (
+  machine: Pick<Machine, "host">,
+  wanted: readonly RootOp[]
+) => {
+  const has = new Set([...opsOf(machine), ...wanted]);
 
-/** Where the README says how to install devboxd on a machine. */
+  return ROOT_OPS.filter((op) => has.has(op));
+};
+
+/**
+ * What root on `name` does about `withheld` when the page cannot write the whole command: run
+ * `enroll` again with the flags it gave before and the one it lacks. Null when root can do nothing.
+ */
+export const enrollAgain = (
+  name: string,
+  withheld: Withheld,
+  ops: readonly RootOp[]
+) => {
+  if (withheld.why === "untrusted") {
+    return `Root on ${name} trusts it by running devboxd enroll again with the flags it gave before and --trust with this hub's key.`;
+  }
+
+  return withheld.why === "not-allowed"
+    ? `Root on ${name} allows it by running devboxd enroll again with the flags it gave before and --ops ${ops.join(",")}.`
+    : null;
+};
+
+/** The ops this hub would take for `machine` now, as {@link withheldOf} decides each. */
+export const allowedOps = (machine: Machine) =>
+  new Set<RootOp>(ROOT_OPS.filter((op) => withheldOf(machine, [op]) === null));
+
+/** Where the README says how to install devboxd on a machine and what `enroll` takes. */
 export const DAEMON_README =
   "https://github.com/PunGrumpy/devbox#install-the-daemon-as-root";
 
+/** How often devboxd sends what it reads, as `REPORT_MS` in `packages/daemon/src/dial.ts` says. */
+export const REPORT_MS = 60_000;
+
 /**
- * What the page says over a host it shows: nothing for a machine that reports now, and for an
- * offline one when the hub received what it shows, since every number in it is that old.
+ * How old a host is before the page says so: three reports, so one late or lost report and the
+ * page's own wait between reads of the hub never set it off, and a devboxd that stopped does.
  */
-export const staleNote = ({ host, state }: Machine, now: number) =>
-  host === undefined || state !== "offline"
-    ? null
-    : `Offline. What follows is what its devboxd sent ${ago(host.receivedAt, now)}, at ${new Date(host.receivedAt).toLocaleString("en")}.`;
+export const STALE_AFTER_MS = 3 * REPORT_MS;
+
+/** Whether the hub received `host` so long ago that devboxd has missed reports since. */
+export const isStale = (
+  { receivedAt }: Pick<Host, "receivedAt">,
+  now: number
+) => now - Date.parse(receivedAt) > STALE_AFTER_MS;
+
+/**
+ * What the page says over a host it shows: nothing for one the hub received within
+ * {@link STALE_AFTER_MS}, and otherwise when it received it, since every number in it is that old.
+ */
+export const staleNote = ({ host, name, state }: Machine, now: number) => {
+  if (host === undefined) {
+    return null;
+  }
+
+  const at = new Date(host.receivedAt).toLocaleString("en");
+
+  if (state === "offline") {
+    return `Offline. What follows is what its devboxd sent ${ago(host.receivedAt, now)}, at ${at}.`;
+  }
+
+  return isStale(host, now)
+    ? `devboxd on ${name} has sent nothing new for ${span(now - Date.parse(host.receivedAt))}, though it reports each minute. What follows is what it sent at ${at}.`
+    : null;
+};
 
 /** Which services a list shows: all of them, or only the failed ones. */
 export type ServiceFilter = "all" | "failed";

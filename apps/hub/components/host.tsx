@@ -9,7 +9,6 @@ import {
   ActionNotice,
   useMachineAction,
 } from "@/components/actions";
-import { CopyLink } from "@/components/copy";
 import { CARD, PANEL, Section } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
@@ -23,18 +22,21 @@ import {
   cpuText,
   DAEMON_README,
   disksOf,
+  enrollAgain,
   formatBytes,
   glanceOf,
   nextProcessSort,
-  OPS_COMMAND,
+  opsWith,
   PROCESS_COLUMNS,
   sortPorts,
   sortProcesses,
   staleNote,
   swapOf,
   updatesOf,
+  withheldOf,
+  withheldSentence,
 } from "@/lib/host";
-import type { DiskRow, ProcessSort } from "@/lib/host";
+import type { DiskRow, ProcessSort, RootOp } from "@/lib/host";
 import type { Host, Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { Stat } from "@/lib/uptime";
@@ -52,6 +54,9 @@ export const PanelNote = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
+const README_LINK =
+  "text-ink decoration-rule underline underline-offset-4 hover:decoration-current";
+
 /**
  * What a host tab says for a machine whose devboxd has sent nothing: that it does not run devboxd
  * yet, and where the README says how to install it.
@@ -60,7 +65,7 @@ export const NoDaemon = ({ name }: { name: string }) => (
   <PanelNote>
     {`${name} does not run devboxd yet, so the hub has no services, processes, ports or updates for it. `}
     <a
-      className="text-ink decoration-rule underline underline-offset-4 hover:decoration-current"
+      className={README_LINK}
       href={DAEMON_README}
       rel="noreferrer"
       target="_blank"
@@ -90,20 +95,44 @@ export const StaleNote = ({
 };
 
 /**
- * The one line a host tab shows where the machine lets this hub ask root for nothing it would
- * offer there: what root runs on the machine to allow it. An offline machine says nothing, since it
- * would answer nothing either way.
+ * What a host tab says where the hub would refuse every one of `ops` on the machine, in place of
+ * the controls it would offer: why, as {@link withheldOf} finds it, and what root on the machine
+ * does about it where it can do something. Nothing where the hub would take one of them.
  */
-export const OpsNote = ({ machine }: { machine: Machine }) =>
-  machine.state === "offline" ? null : (
+export const OpsNote = ({
+  machine,
+  ops,
+}: {
+  machine: Machine;
+  ops: readonly RootOp[];
+}) => {
+  const withheld = withheldOf(machine, ops);
+
+  if (withheld === null || withheld.why === "no-daemon") {
+    return null;
+  }
+
+  const again = enrollAgain(machine.name, withheld, opsWith(machine, ops));
+
+  return (
     <p className="text-nav text-muted leading-normal">
-      {`${machine.name} lets this hub change nothing here. Root on ${machine.name} allows it with `}
-      <span className="font-mono text-[0.8125rem] [&_button]:inline [&_button]:text-left [&_button]:break-all">
-        <CopyLink text={OPS_COMMAND} />
-      </span>
-      .
+      {withheldSentence(machine.name, withheld)}
+      {again === null ? null : (
+        <>
+          {` ${again} `}
+          <a
+            className={README_LINK}
+            href={DAEMON_README}
+            rel="noreferrer"
+            target="_blank"
+          >
+            How to run devboxd enroll
+          </a>
+        </>
+      )}
     </p>
   );
+};
 
 const Bar = ({
   fill,
@@ -533,7 +562,7 @@ export const Updates = ({
     >
       <Stats label={`Updates on ${machine.name}`} stats={stats} />
       <ActionNotice control={control} eligible={["updates"]} showLog={false} />
-      {allowed ? null : <OpsNote machine={machine} />}
+      <OpsNote machine={machine} ops={["updates"]} />
     </Section>
   );
 };

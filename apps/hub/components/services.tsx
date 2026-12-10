@@ -219,7 +219,6 @@ export const Services = ({
   const { ask, cancel, confirm, element, restart } = useRestart(machine.name);
   const shown = servicesShown(host.services, filter, query);
   const failed = host.services.filter(isFailed).length;
-  const acts = ops.has("restart-unit") || ops.has("journal");
 
   return (
     <Section
@@ -283,7 +282,7 @@ export const Services = ({
           {`Asking ${machine.name} to restart ${restart.unit}…`}
         </p>
       ) : null}
-      {acts ? null : <OpsNote machine={machine} />}
+      <OpsNote machine={machine} ops={["restart-unit", "journal"]} />
       {shown.length === 0 ? (
         <PanelNote>
           {host.services.length === 0

@@ -391,6 +391,12 @@ const host = (receivedAt: number, root: boolean, ops: readonly string[]) =>
 
 const ALL_OPS = ["restart-unit", "journal", "updates", "reboot"];
 
+const REPORTED_MS = 20 * SECOND;
+
+const FAKE_KEY = "fakeHubKeyFakeHubKeyFakeHubKeyFakeHubKey000";
+
+const SILENT_HOSTS = new Set(["node-8"]);
+
 type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
   readonly skillRefs?: readonly string[];
 };
@@ -527,7 +533,7 @@ const machines = new Map<string, FakeMachine>([
       chosen: null,
       devbox: DAEMON,
       here: false,
-      host: host(started - MINUTE, true, []),
+      host: host(started - 25 * MINUTE, true, []),
       installed: null,
       kind: "vm",
       latencyMs: 27,
@@ -591,6 +597,33 @@ const machines = new Map<string, FakeMachine>([
       vitals: {
         ...vitals(0.4, 9, 120),
         bootedAt: iso(started - 3 * 60 * MINUTE),
+      },
+    },
+  ],
+  [
+    "core-4",
+    {
+      apps: [],
+      chosen: null,
+      devbox: null,
+      here: false,
+      host: host(started, true, ALL_OPS),
+      installed: null,
+      kind: "vm",
+      latencyMs: 18,
+      name: "core-4",
+      rex: null,
+      runs: null,
+      spoke: "untrusted",
+      state: "online",
+      t3: null,
+      tailscale: tailscale("tailscale-ip-6"),
+      tunnel: null,
+      units: null,
+      vitals: {
+        ...vitals(0.6, 22, 300, 31.5),
+        bootedAt: iso(started - 6 * 24 * 60 * MINUTE),
+        cores: 8,
       },
     },
   ],
@@ -942,11 +975,23 @@ const runsOf = (name: string, now: number) =>
 const snapshot = () => {
   const now = Date.now();
 
-  const list = [...machines.values()].map((machine) =>
-    machine.runs === null
-      ? machine
-      : { ...machine, runs: runsOf(machine.name, now) }
-  );
+  const list = [...machines.values()].map((machine) => {
+    const shown = { ...machine };
+
+    if (machine.runs !== null) {
+      shown.runs = runsOf(machine.name, now);
+    }
+
+    if (
+      machine.host !== undefined &&
+      machine.state !== "offline" &&
+      !SILENT_HOSTS.has(machine.name)
+    ) {
+      shown.host = { ...machine.host, receivedAt: iso(now - REPORTED_MS) };
+    }
+
+    return shown;
+  });
 
   return {
     cloudflare,
@@ -972,7 +1017,7 @@ const snapshot = () => {
         })
       ),
     },
-    key: "fake-hub-key",
+    key: FAKE_KEY,
     latest: { t3: "0.0.30" },
     looping: { "build-2": ["t3code.service"] },
     machines: list,
@@ -1195,6 +1240,14 @@ const rootOp = async (
   op: string
 ) => {
   const { name } = machine;
+
+  if (machine.state === "offline" || machine.spoke === null) {
+    return refuse(HTTP_CONFLICT, `${name} has no devbox spoke that answers.`);
+  }
+
+  if (machine.spoke === "untrusted") {
+    return refuse(HTTP_CONFLICT, `${name} does not trust this hub's key.`);
+  }
 
   if (machine.host === undefined) {
     return refuse(

@@ -1,0 +1,270 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
+import type { ReactNode } from "react";
+import type { Root } from "react-dom/client";
+
+import type { Host, Machine } from "@/lib/machines";
+
+const NOW = Date.parse("2026-12-09T12:00:00.000Z");
+
+const service = (unit: string, active = "active", sub = "running") => ({
+  description: "",
+  restarts: 0,
+  since: "2026-12-01T00:00:00.000Z",
+  active,
+  sub,
+  unit,
+});
+
+const HOST: Host = {
+  disks: [],
+  ops: ["restart-unit", "journal", "updates", "reboot"],
+  ports: [],
+  processes: [],
+  receivedAt: new Date(NOW - 30_000).toISOString(),
+  root: true,
+  services: [
+    service("ssh.service"),
+    service("nginx.service", "failed", "failed"),
+  ],
+  swap: null,
+  updates: {
+    checkedAt: "2026-12-09T11:00:00.000Z",
+    pending: 4,
+    rebootRequired: false,
+    security: 2,
+  },
+};
+
+const machine = (over: Partial<Machine> = {}, host: Partial<Host> = {}) =>
+  ({
+    apps: [],
+    chosen: null,
+    devbox: null,
+    here: false,
+    host: { ...HOST, ...host },
+    installed: null,
+    kind: "vm",
+    name: "edge-7",
+    rex: null,
+    runs: null,
+    spoke: "trusted",
+    state: "online",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    units: null,
+    vitals: null,
+    ...over,
+  }) satisfies Machine;
+
+let root: Root | null = null;
+
+const step = async (run: () => void) => {
+  await act(async () => {
+    run();
+    await Promise.resolve();
+  });
+};
+
+beforeAll(() => {
+  GlobalRegistrator.register({
+    settings: {
+      fetch: {
+        interceptor: {
+          beforeAsyncRequest: async ({ window }) =>
+            await Promise.resolve(
+              new window.Response("{}", {
+                headers: { "content-type": "application/json" },
+                status: 202,
+              })
+            ),
+        },
+      },
+    },
+    url: "https://hub.example.com/",
+  });
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+});
+
+afterEach(async () => {
+  await step(() => {
+    root?.unmount();
+  });
+  root = null;
+  document.body.replaceChildren();
+});
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
+
+const mount = async (page: ReactNode) => {
+  const { createRoot } = await import("react-dom/client");
+  const box = document.createElement("div");
+
+  document.body.append(box);
+  root = createRoot(box);
+
+  await step(() => {
+    root?.render(page);
+  });
+};
+
+const text = () => document.body.textContent ?? "";
+
+const labelled = (label: string) =>
+  [...document.querySelectorAll("button, a")].filter(
+    (each) =>
+      each.getAttribute("aria-label") === label ||
+      (each.getAttribute("aria-label") === null &&
+        each.textContent?.trim() === label)
+  );
+
+const services = async (m: Machine) => {
+  const { Services } = await import("@/components/services");
+
+  await mount(<Services host={m.host ?? HOST} machine={m} now={NOW} />);
+};
+
+const updates = async (m: Machine) => {
+  const { Updates } = await import("@/components/host");
+
+  await mount(<Updates host={m.host ?? HOST} machine={m} now={NOW} />);
+};
+
+const logs = async (m: Machine) => {
+  const { Journal } = await import("@/components/journal");
+
+  await mount(<Journal host={m.host ?? HOST} machine={m} unit={undefined} />);
+};
+
+const UNTRUSTED = machine({ spoke: "untrusted" });
+const OFFLINE = machine({ spoke: null, state: "offline" });
+const NOTHING_ALLOWED = machine({}, { ops: [] });
+
+describe("the Services tab", () => {
+  test("offers Restart and Logs on a row where the machine allows them and trusts this hub", async () => {
+    await services(machine());
+
+    expect(labelled("Restart nginx.service")).toHaveLength(1);
+    expect(labelled("Logs of nginx.service")).toHaveLength(1);
+    expect(text()).not.toContain("so the hub");
+  });
+
+  test("offers neither on a machine that allows neither, and says so", async () => {
+    await services(NOTHING_ALLOWED);
+
+    expect(labelled("Restart nginx.service")).toHaveLength(0);
+    expect(labelled("Logs of nginx.service")).toHaveLength(0);
+    expect(text()).toContain(
+      "edge-7 does not allow restart-unit or journal, so the hub cannot ask for it."
+    );
+  });
+
+  test("offers neither on a machine that does not trust this hub, though it allows both, and says why", async () => {
+    await services(UNTRUSTED);
+
+    expect(labelled("Restart nginx.service")).toHaveLength(0);
+    expect(labelled("Logs of nginx.service")).toHaveLength(0);
+    expect(text()).toContain("edge-7 does not trust this hub's key");
+  });
+
+  test("offers neither on an offline machine, and says it is offline", async () => {
+    await services(OFFLINE);
+
+    expect(labelled("Restart nginx.service")).toHaveLength(0);
+    expect(text()).toContain("edge-7 is offline");
+  });
+});
+
+describe("the Updates tab", () => {
+  test("offers Install security updates where the machine allows it", async () => {
+    await updates(machine());
+
+    expect(labelled("Install security updates")).toHaveLength(1);
+  });
+
+  test.each([
+    [machine({}, { ops: ["journal"] }), "edge-7 does not allow updates"],
+    [UNTRUSTED, "edge-7 does not trust this hub's key"],
+    [OFFLINE, "edge-7 is offline"],
+  ] as const)(
+    "offers nothing, and says why, where the hub would refuse it",
+    async (m, why) => {
+      await updates(m);
+
+      expect(labelled("Install security updates")).toHaveLength(0);
+      expect(text()).toContain(why);
+    }
+  );
+});
+
+describe("the Logs tab", () => {
+  test("lets the person pick a service where the machine allows journal", async () => {
+    await logs(machine());
+
+    expect(text()).toContain("Pick a service");
+    expect(text()).not.toContain("so the hub");
+  });
+
+  test("says the machine is offline, not that root refuses, on an offline machine", async () => {
+    await logs(OFFLINE);
+
+    expect(text()).toContain("edge-7 is offline");
+    expect(text()).not.toContain("does not allow");
+  });
+
+  test("says the machine does not trust this hub, or does not allow journal, whichever is so", async () => {
+    await logs(UNTRUSTED);
+
+    expect(text()).toContain("edge-7 does not trust this hub's key");
+
+    await step(() => {
+      root?.unmount();
+    });
+    await logs(machine({}, { ops: ["updates"] }));
+
+    expect(text()).toContain("edge-7 does not allow journal");
+    expect(text()).not.toContain("Pick a service");
+  });
+});
+
+describe("a host the hub received long ago", () => {
+  test("is said over a machine that is still online, and its actions stay", async () => {
+    const { StaleNote } = await import("@/components/host");
+
+    const stale = machine(
+      {},
+      { receivedAt: new Date(NOW - 20 * 60_000).toISOString() }
+    );
+
+    await mount(<StaleNote machine={stale} now={NOW} />);
+
+    expect(text()).toContain("devboxd on edge-7 has sent nothing new for 20m");
+
+    await step(() => {
+      root?.unmount();
+    });
+    await updates(stale);
+
+    expect(labelled("Install security updates")).toHaveLength(1);
+  });
+
+  test("is not said over one the hub received within the last reports", async () => {
+    const { StaleNote } = await import("@/components/host");
+
+    await mount(<StaleNote machine={machine()} now={NOW} />);
+
+    expect(text()).toBe("");
+  });
+});

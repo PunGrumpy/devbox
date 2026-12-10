@@ -5,14 +5,21 @@ import {
   BUSIEST,
   canRestart,
   disksOf,
+  enrollAgain,
   glanceOf,
+  isStale,
   nextProcessSort,
+  opsWith,
+  REPORT_MS,
   restartQuestion,
   servicesShown,
   sortPorts,
   sortProcesses,
+  STALE_AFTER_MS,
   staleNote,
   updatesOf,
+  withheldOf,
+  withheldSentence,
 } from "@/lib/host";
 import type { Service } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
@@ -291,23 +298,114 @@ describe("what a machine lets this hub ask root for", () => {
     ]).toEqual(["journal"]);
   });
 
-  test("is nothing from a devboxd that lists none, a machine with no devboxd, or an offline machine", () => {
+  test("is nothing from a devboxd that lists none, a machine with no devboxd, an offline machine, or one that does not trust this hub", () => {
     expect(allowedOps({ ...MACHINE, host: { ...HOST, ops: [] } }).size).toBe(0);
     expect(allowedOps({ ...MACHINE, host: HOST_WITHOUT_OPS }).size).toBe(0);
     expect(allowedOps(NO_HOST).size).toBe(0);
     expect(allowedOps({ ...MACHINE, state: "offline" }).size).toBe(0);
+    expect(allowedOps({ ...MACHINE, spoke: "untrusted" }).size).toBe(0);
+    expect(allowedOps({ ...MACHINE, spoke: null }).size).toBe(0);
   });
 });
 
-describe("a host on an offline machine", () => {
-  test("says plainly when the hub received it", () => {
-    expect(staleNote({ ...MACHINE, state: "offline" }, NOW)).toStartWith(
-      "Offline. What follows is what its devboxd sent 1h ago, at "
+describe("why the hub would refuse an op", () => {
+  test("is that the machine runs no devboxd", () => {
+    expect(withheldOf(NO_HOST, ["journal"])).toEqual({ why: "no-daemon" });
+  });
+
+  test("is that the machine is offline, before anything its devboxd allows", () => {
+    const offline = { ...MACHINE, spoke: null, state: "offline" } as const;
+
+    expect(withheldOf(offline, ["journal"])).toEqual({ why: "offline" });
+    expect(withheldSentence("edge-7", { why: "offline" })).toBe(
+      "edge-7 is offline, so the hub can ask it for nothing until it reports again."
     );
   });
 
-  test("says nothing over a host from a machine that reports now", () => {
-    expect(staleNote(MACHINE, NOW)).toBeNull();
+  test("is that the machine does not trust this hub's key, though its devboxd allows the op", () => {
+    const untrusted = { ...MACHINE, spoke: "untrusted" } as const;
+
+    expect(withheldOf(untrusted, ["journal"])).toEqual({ why: "untrusted" });
+    expect(withheldSentence("edge-7", { why: "untrusted" })).toBe(
+      "edge-7 does not trust this hub's key, so the hub asks it for nothing."
+    );
+  });
+
+  test("is that the machine has not said whether it trusts this hub", () => {
+    expect(withheldOf({ ...MACHINE, spoke: null }, ["journal"])).toEqual({
+      why: "silent",
+    });
+  });
+
+  test("is that its devboxd allows none of the ops", () => {
+    const journalOnly = { ...MACHINE, host: { ...HOST, ops: ["journal"] } };
+
+    expect(withheldOf(journalOnly, ["updates"])).toEqual({
+      ops: ["updates"],
+      why: "not-allowed",
+    });
+    expect(withheldOf(journalOnly, ["restart-unit", "journal"])).toBeNull();
+    expect(
+      withheldSentence("edge-7", {
+        ops: ["restart-unit", "journal"],
+        why: "not-allowed",
+      })
+    ).toBe(
+      "edge-7 does not allow restart-unit or journal, so the hub cannot ask for it."
+    );
+  });
+
+  test("names the ops enroll keeps and the ones it adds, in the page's order", () => {
+    const journalOnly = { host: { ...HOST, ops: ["reboot", "journal"] } };
+
+    expect(opsWith(journalOnly, ["updates"])).toEqual([
+      "journal",
+      "updates",
+      "reboot",
+    ]);
+    expect(
+      enrollAgain("edge-7", { ops: ["updates"], why: "not-allowed" }, [
+        "journal",
+        "updates",
+        "reboot",
+      ])
+    ).toBe(
+      "Root on edge-7 allows it by running devboxd enroll again with the flags it gave before and --ops journal,updates,reboot."
+    );
+    expect(enrollAgain("edge-7", { why: "offline" }, ["journal"])).toBeNull();
+  });
+});
+
+const receivedBefore = (ms: number) => ({
+  ...MACHINE,
+  host: { ...HOST, receivedAt: new Date(NOW - ms).toISOString() },
+});
+
+describe("how old a host is", () => {
+  test("is stale past three of devboxd's minutely reports, and not at three", () => {
+    expect(STALE_AFTER_MS).toBe(3 * REPORT_MS);
+    expect(isStale(receivedBefore(STALE_AFTER_MS).host, NOW)).toBe(false);
+    expect(isStale(receivedBefore(STALE_AFTER_MS + 1000).host, NOW)).toBe(true);
+  });
+
+  test("says nothing over a host the hub received within that", () => {
+    expect(staleNote(receivedBefore(30_000), NOW)).toBeNull();
+    expect(staleNote(receivedBefore(STALE_AFTER_MS), NOW)).toBeNull();
     expect(staleNote({ ...NO_HOST, state: "offline" }, NOW)).toBeNull();
+  });
+
+  test("says how long devboxd has sent nothing on a machine that is still online", () => {
+    expect(staleNote(receivedBefore(25 * 60_000), NOW)).toStartWith(
+      "devboxd on edge-7 has sent nothing new for 25m, though it reports each minute. What follows is what it sent at "
+    );
+  });
+
+  test("says plainly when the hub received it on an offline machine, however new", () => {
+    expect(
+      staleNote({ ...receivedBefore(30_000), state: "offline" }, NOW)
+    ).toStartWith("Offline. What follows is what its devboxd sent ");
+    expect(staleNote({ ...MACHINE, state: "offline" }, NOW)).toStartWith(
+      "Offline. What follows is what its devboxd sent 1h ago, at "
+    );
   });
 });

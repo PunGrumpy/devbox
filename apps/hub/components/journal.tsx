@@ -97,10 +97,7 @@ export const Journal = ({ host, machine, unit }: JournalProps) => {
   if (!allowed) {
     return (
       <Section title="Logs">
-        <PanelNote>
-          {`The hub reads a service's journal only where root on ${machine.name} allows it.`}
-        </PanelNote>
-        <OpsNote machine={machine} />
+        <OpsNote machine={machine} ops={["journal"]} />
       </Section>
     );
   }
