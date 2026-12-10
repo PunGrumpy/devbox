@@ -37,6 +37,9 @@ const STOPPED = "devbox-smoke-stopped.service";
 const STOPPED_FILE = `/etc/systemd/system/${STOPPED}`;
 const ONESHOT = "devbox-smoke-oneshot.service";
 const ONESHOT_FILE = `/etc/systemd/system/${ONESHOT}`;
+const EXITED = "devbox-smoke-exited.service";
+const EXITED_FILE = `/etc/systemd/system/${EXITED}`;
+const EXITED_WITHIN_MS = 10_000;
 
 const PRIVATE_KEY = dashedHubKey();
 const PEM = PRIVATE_KEY.export({ format: "pem", type: "pkcs8" });
@@ -115,6 +118,22 @@ const shownOf = async (unit: string, property: string) =>
     "--value",
     unit,
   ]);
+
+const untilSubState: (
+  unit: string,
+  want: string,
+  deadline: number
+) => Promise<string> = async (unit, want, deadline) => {
+  const sub = await shownOf(unit, "SubState");
+
+  if (sub === want || performance.now() > deadline) {
+    return sub;
+  }
+
+  await Bun.sleep(200);
+
+  return await untilSubState(unit, want, deadline);
+};
 
 const unitSays = async (property: string) => await shownOf(UNIT, property);
 
@@ -289,6 +308,12 @@ const installTarget = async () => {
       "runs once and never again",
       "Type=oneshot\nRemainAfterExit=yes\nExecStart=/bin/true",
     ],
+    [
+      EXITED,
+      EXITED_FILE,
+      "keeps active once its command exits",
+      "Type=simple\nRemainAfterExit=yes\nExecStart=/bin/true",
+    ],
   ] as const;
 
   const installed = await Promise.all(
@@ -309,22 +334,31 @@ const installTarget = async () => {
     await sudo("systemctl", "daemon-reload"),
     await sudo("systemctl", "start", TARGET),
     await sudo("systemctl", "start", ONESHOT),
+    await sudo("systemctl", "start", EXITED),
   ];
 
   await rm(dir, { recursive: true, force: true });
+
+  const exited = await untilSubState(
+    EXITED,
+    "exited",
+    performance.now() + EXITED_WITHIN_MS
+  );
 
   const states = [
     await shownOf(TARGET, "ActiveState"),
     await shownOf(STOPPED, "ActiveState"),
     await shownOf(ONESHOT, "ActiveState"),
+    await shownOf(EXITED, "ActiveState"),
+    exited,
   ];
+
+  const expected = ["active", "inactive", "active", "active", "exited"];
 
   check(
     steps.every(({ code }) => code === 0) &&
-      states[0] === "active" &&
-      states[1] === "inactive" &&
-      states[2] === "active",
-    `${TARGET}, a throwaway unit that runs sleep, starts, ${STOPPED}, one like it, is installed and stays stopped, and ${ONESHOT}, a oneshot that stays active once /bin/true exits, ran once`,
+      JSON.stringify(states) === JSON.stringify(expected),
+    `${TARGET}, a throwaway unit that runs sleep, starts, ${STOPPED}, one like it, is installed and stays stopped, ${ONESHOT}, a oneshot that stays active once /bin/true exits, ran once, and ${EXITED}, Type=simple with RemainAfterExit=yes, is active (exited) within ${EXITED_WITHIN_MS / 1000} s`,
     `${states.join(" ")} ${steps.map(({ stderr }) => stderr).join(" ")}`
   );
 };
@@ -333,6 +367,7 @@ const THROWAWAY = [
   [TARGET, TARGET_FILE],
   [STOPPED, STOPPED_FILE],
   [ONESHOT, ONESHOT_FILE],
+  [EXITED, EXITED_FILE],
 ] as const;
 
 const removeTarget = async () => {
@@ -366,6 +401,7 @@ const Logged = Schema.Struct({
 const machinePath = (op: string) => `/api/machines/${NAME}/${op}`;
 
 const ASKED = [
+  "restart-unit",
   "restart-unit",
   "restart-unit",
   "restart-unit",
@@ -409,7 +445,7 @@ const checkStoppedRefused = async (base: string, cookie: string) => {
 
   check(
     refused.status === 409 &&
-      said.includes("does not run that unit now") &&
+      said.includes("does not see that unit running a process or failed") &&
       state === "inactive",
     `a restart-unit of ${STOPPED}, installed and never started, answers 409 through the hub, and it is still not running`,
     `${refused.status} ${said} ${state}`
@@ -435,6 +471,29 @@ const checkOneshotRefused = async (base: string, cookie: string) => {
       before !== "0" &&
       after === before,
     `a restart-unit of ${ONESHOT}, an active oneshot, answers 409 through the hub, and its ActiveEnterTimestampMonotonic does not move`,
+    `${refused.status} ${said} ${before} ${after}`
+  );
+};
+
+const checkExitedRefused = async (base: string, cookie: string) => {
+  const before = await shownOf(EXITED, "ActiveEnterTimestampMonotonic");
+
+  const refused = await postJson(
+    base,
+    machinePath("restart-unit"),
+    { unit: EXITED },
+    cookie
+  );
+
+  const said = await refused.text();
+  const after = await shownOf(EXITED, "ActiveEnterTimestampMonotonic");
+
+  check(
+    refused.status === 409 &&
+      said.includes("does not see that unit running a process or failed") &&
+      before !== "0" &&
+      after === before,
+    `a restart-unit of ${EXITED}, Type=simple and active (exited), answers 409 through the hub, and its ActiveEnterTimestampMonotonic does not move`,
     `${refused.status} ${said} ${before} ${after}`
   );
 };
@@ -496,12 +555,12 @@ const checkActionLog = async (secrets: readonly string[]) => {
 
   check(
     JSON.stringify(asked) === JSON.stringify(ASKED) &&
-      refusedRestarts.length === 2 &&
+      refusedRestarts.length === 3 &&
       lines.some(
         ({ op, event, status }) =>
           op === "reboot" && event === "refused" && status === 403
       ),
-    `${ACTION_LOG} holds a line asking for each op the hub was let do, the restarts of a stopped unit and of a oneshot each answered 409, and the refused reboot`,
+    `${ACTION_LOG} holds a line asking for each op the hub was let do, the restarts of a stopped unit, a oneshot and an active (exited) unit each answered 409, and the refused reboot`,
     text
   );
 
@@ -530,6 +589,7 @@ const checkOps = async (
   await checkRestart(base, cookie);
   await checkStoppedRefused(base, cookie);
   await checkOneshotRefused(base, cookie);
+  await checkExitedRefused(base, cookie);
   await checkJournal(base, cookie);
   await checkRebootRefused(base, cookie);
   await checkActionLog(secrets);
