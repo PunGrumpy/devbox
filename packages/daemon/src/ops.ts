@@ -44,6 +44,9 @@ const JOURNAL_FAILED = "journalctl could not read that unit's journal";
 
 const UPDATES_FAILED = "systemd-run could not start the security updates";
 
+const UPDATES_UNKNOWN =
+  "systemctl did not say whether security updates already run, so devboxd started none";
+
 /** The last lines of a unit's journal, and whether any were left out or shortened to fit. */
 export interface Journal {
   readonly unit: string;
@@ -178,7 +181,7 @@ const updater = Effect.gen(function* () {
   return Result.fail(failed(409, NO_PACKAGE_MANAGER));
 });
 
-const RUNNING = new Set(["active", "activating", "reloading", "deactivating"]);
+const ENDED = new Set(["inactive", "failed"]);
 
 const updating = Semaphore.makeUnsafe(1);
 
@@ -186,9 +189,13 @@ const updates = () =>
   updating.withPermits(1)(
     Effect.gen(function* () {
       const host = yield* Host;
-      const state = yield* host.run(["systemctl", "is-active", UPDATES_UNIT]);
+      const state = yield* activeState(UPDATES_UNIT);
 
-      if (RUNNING.has(state.stdout.trim())) {
+      if (Option.isNone(state)) {
+        return failed(502, UPDATES_UNKNOWN);
+      }
+
+      if (!ENDED.has(state.value)) {
         return failed(409, UPDATES_RUNNING);
       }
 

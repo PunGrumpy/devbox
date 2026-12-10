@@ -779,6 +779,33 @@ describe("devboxd installing security updates", () => {
   });
 });
 
+describe("devboxd asked for security updates when it cannot tell whether they run", () => {
+  test("systemctl says no state in time: refused, and starts nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.binaries.add("dnf");
+    const answer = updatesOn(m);
+    const started = m.respond;
+    m.respond = (argv) =>
+      argv[1] === "show"
+        ? { code: TIMED_OUT, stdout: "", stderr: "" }
+        : started(argv);
+
+    const answered = await ask(m, answer, { action: "updates" });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 502,
+      body: {
+        error:
+          "systemctl did not say whether security updates already run, so devboxd started none",
+      },
+    });
+    expect(commandsOf(m, "systemd-run")).toEqual([]);
+    expect(
+      m.runs.find(({ argv }) => argv[1] === "show")?.timeoutMs
+    ).toBeGreaterThan(0);
+  });
+});
+
 describe("devboxd asked to reboot", () => {
   test("answers first, and asks systemd to reboot a moment later", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
