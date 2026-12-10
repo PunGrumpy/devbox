@@ -10,7 +10,8 @@ import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { tailnet } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { fingerprint } from "@devbox/machine/signed.ts";
+import { fingerprint, isRootOp } from "@devbox/machine/signed.ts";
+import type { RootOp } from "@devbox/machine/signed.ts";
 import type { SelfKind } from "@devbox/machine/vitals.ts";
 import { HostFrame } from "@devbox/machine/wire.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
@@ -68,6 +69,12 @@ const firstWrongKey = (settings: typeof JsonObject.Type) =>
     Option.isNone(Schema.decodeUnknownOption(field)(settings[key]))
   )?.[0];
 
+/** devboxd's settings, with the ops it allows apart from the names in `ops` it does not do. */
+export interface Settings extends Omit<DaemonConfig, "ops"> {
+  readonly ops: readonly RootOp[];
+  readonly ignored: readonly string[];
+}
+
 /**
  * The settings in `<etc>/daemon.json`. A file that is missing, unreadable, or not as `DaemonConfig`
  * says, fails with the first key that is wrong, and never with a value, since a value may be a key.
@@ -100,7 +107,9 @@ export const readSettings = (etc: string) =>
     return {
       ...settings.value,
       hubUrl: settings.value.hubUrl.replace(/\/$/u, ""),
-    } satisfies DaemonConfig;
+      ops: settings.value.ops.filter(isRootOp),
+      ignored: settings.value.ops.filter((op) => !isRootOp(op)),
+    } satisfies Settings;
   });
 
 const hasJoinToken = (file: string) =>
@@ -153,6 +162,13 @@ const run = Command.make(
       const joinFile = daemonJoinFile(state);
       yield* hasJoinToken(joinFile);
       const host = yield* Host;
+
+      if (settings.ignored.length > 0) {
+        yield* (yield* Output).log(
+          `devboxd: allows none of ${settings.ignored.map((op) => JSON.stringify(op)).join(", ")} from ${daemonConfigFile(etc)}'s ops, since it does not do them`
+        );
+      }
+
       const kind = yield* kindHere;
       const inventory = inventoryReader();
 

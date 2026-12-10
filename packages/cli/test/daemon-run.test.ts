@@ -271,6 +271,34 @@ describe("devboxd run whose token the hub refuses", () => {
   });
 });
 
+describe("devboxd run with an op in daemon.json it does not do", () => {
+  test("runs, allows and reports only the ops it does, and says once which names it ignored", async () => {
+    const m = dialedMachine({ uid: 0 });
+
+    const dirs = settle(
+      m,
+      JSON.stringify({ ...SETTINGS, ops: ["journal", "made-up-op", "reboot"] })
+    );
+
+    const { daemon, socket } = await running(m, dirs);
+
+    try {
+      expect(decoded(HostFrame, socket)[0]?.host.ops).toEqual([
+        "journal",
+        "reboot",
+      ]);
+    } finally {
+      await daemon.stop();
+    }
+
+    const said = `${daemon.out()}${daemon.err()}`;
+    expect(said.split('"made-up-op"').length).toBe(2);
+    expect(said).toContain(
+      `devboxd: allows none of "made-up-op" from ${dirs.etc}/daemon.json's ops, since it does not do them`
+    );
+  });
+});
+
 describe("devboxd run without its settings", () => {
   const cases = [
     {
