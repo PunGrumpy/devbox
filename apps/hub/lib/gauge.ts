@@ -34,12 +34,20 @@ export const cpuText = (cpu: number) =>
 /**
  * A process or service's CPU, the percent of one core it used, as a gauge: the segments fill at
  * one whole core, and past it they stay full while the figure says how many cores' worth, such
- * as `240%`. The level is the page's rule for CPU, so a service that holds a whole core warns.
+ * as `240%`. Its level is the page's rule for CPU applied to its share of the whole machine where
+ * `cores` says how many it has, so 240% of one core on eight is 30% and does not warn, and to the
+ * percent of one core where the page does not know.
  */
-export const cpuGauge = (cpu: number) =>
-  ({
-    level: levelOf("cpu", cpu),
+export const cpuGauge = (cpu: number, cores: number | null) => {
+  const known = cores !== null && cores > 0;
+  const machine = known ? cpu / cores : cpu;
+
+  return {
+    level: levelOf("cpu", machine),
     lit: litOf(cpu),
-    said: `${cpuText(cpu)} of one core`,
+    said: known
+      ? `${cpuText(cpu)} of one core, ${cpuText(machine)} of all ${cores}`
+      : `${cpuText(cpu)} of one core`,
     text: cpuText(cpu),
-  }) satisfies Gauge;
+  } satisfies Gauge;
+};

@@ -834,7 +834,13 @@ export const MachineView = ({
       </TabPanel>
       <TabPanel ids={ids.processes} shown={tab === "processes"}>
         <HostTab machine={machine} now={now}>
-          {(host) => <Processes host={host} name={machine.name} />}
+          {(host) => (
+            <Processes
+              cores={machine.vitals?.cores ?? null}
+              host={host}
+              name={machine.name}
+            />
+          )}
         </HostTab>
       </TabPanel>
       <TabPanel ids={ids.network} shown={tab === "network"}>

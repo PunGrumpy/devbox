@@ -89,7 +89,7 @@ const unitsOf = (host: Host, chosen: string | null) => {
   const listed = serviceRows(
     host.services,
     { filter: "all", query: "", sort: "need" },
-    null,
+    { cores: null, memory: null },
     0
   ).flatMap(({ unit }) => (canReadJournal(unit) ? [unit] : []));
 

@@ -64,9 +64,12 @@ const SERVICES = [
 ];
 
 const units = (filter: ServiceFilter, query = "", sort: ServiceSort = "need") =>
-  serviceRows(SERVICES, { filter, query, sort }, 16 * GIB, NOW).map(
-    ({ unit }) => unit
-  );
+  serviceRows(
+    SERVICES,
+    { filter, query, sort },
+    { cores: null, memory: 16 * GIB },
+    NOW
+  ).map(({ unit }) => unit);
 
 describe("the rows of a Services table", () => {
   test("put the failed ones first, then a service that keeps crashing, then the rest by group and name", () => {
@@ -138,7 +141,7 @@ const row = (unit: string) => {
     throw new Error(unit);
   }
 
-  return rowOf(found, 16 * GIB, NOW);
+  return rowOf(found, { cores: null, memory: 16 * GIB }, NOW);
 };
 
 describe("one row", () => {
@@ -158,13 +161,17 @@ describe("one row", () => {
           description: "Nightly restic backup",
           unit: "backup.service",
         }),
-        null,
+        { cores: null, memory: null },
         NOW
       ).line
     ).toBe("Nightly restic backup");
-    expect(rowOf(service({ unit: "acme.service" }), null, NOW).line).toBe(
-      "systemd service"
-    );
+    expect(
+      rowOf(
+        service({ unit: "acme.service" }),
+        { cores: null, memory: null },
+        NOW
+      ).line
+    ).toBe("systemd service");
   });
 
   test("says its memory against the machine's, in binary units", () => {
@@ -175,7 +182,7 @@ describe("one row", () => {
     expect(
       rowOf(
         service({ memory: 3.3 * GIB, unit: "postgresql.service" }),
-        null,
+        { cores: null, memory: null },
         NOW
       ).memory
     ).toEqual({ of: null, value: "3.3 GiB" });
@@ -187,7 +194,11 @@ describe("one row", () => {
       sockets: ["6379/tcp", "6379/tcp6"],
     });
     expect(
-      rowOf(service({ ports: [], unit: "cron.service" }), null, NOW).ports
+      rowOf(
+        service({ ports: [], unit: "cron.service" }),
+        { cores: null, memory: null },
+        NOW
+      ).ports
     ).toEqual([]);
   });
 
@@ -200,7 +211,7 @@ describe("one row", () => {
     expect(
       rowOf(
         service({ active: "failed", cpu: 0, sub: "failed", unit: "x.service" }),
-        null,
+        { cores: null, memory: null },
         NOW
       ).cpu
     ).toBeNull();
@@ -248,11 +259,23 @@ describe("a CPU gauge", () => {
   });
 
   test("says the figure as a percent of one core, past 100 on a machine with more", () => {
-    expect(cpuGauge(240)).toMatchObject({
+    expect(cpuGauge(240, null)).toMatchObject({
       level: "high",
       said: "240% of one core",
       text: "240%",
     });
-    expect(cpuGauge(0.4)).toMatchObject({ level: "ok", text: "0.4%" });
+    expect(cpuGauge(0.4, null)).toMatchObject({ level: "ok", text: "0.4%" });
+  });
+
+  test("is coloured by the share of the whole machine where its cores are known", () => {
+    expect(cpuGauge(240, 8)).toMatchObject({
+      level: "ok",
+      lit: SEGMENTS,
+      said: "240% of one core, 30% of all 8",
+      text: "240%",
+    });
+    expect(cpuGauge(700, 8).level).toBe("warning");
+    expect(cpuGauge(790, 8).level).toBe("high");
+    expect(cpuGauge(90, 1).level).toBe("warning");
   });
 });

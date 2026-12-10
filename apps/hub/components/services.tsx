@@ -393,7 +393,10 @@ export const Services = ({
   const rows = serviceRows(
     host.services,
     { filter, query, sort },
-    machine.vitals?.memory.total ?? null,
+    {
+      cores: machine.vitals?.cores ?? null,
+      memory: machine.vitals?.memory.total ?? null,
+    },
     now
   );
 

@@ -407,8 +407,19 @@ const ProcessMark = ({ name }: { name: string }) => {
   );
 };
 
-/** The busiest processes a host reports, sortable by each column, busiest by CPU first. */
-export const Processes = ({ host, name }: { host: Host; name: string }) => {
+/**
+ * The busiest processes a host reports, sortable by each column, busiest by CPU first. `cores` is
+ * how many the machine has, which each process's CPU is coloured against where known.
+ */
+export const Processes = ({
+  cores,
+  host,
+  name,
+}: {
+  cores: number | null;
+  host: Host;
+  name: string;
+}) => {
   const [sort, setSort] = useState<ProcessSort>(BUSIEST);
   const sorted = sortProcesses(host.processes, sort);
   const by = PROCESS_COLUMNS.find(({ key }) => key === sort.key)?.label ?? "";
@@ -476,7 +487,7 @@ export const Processes = ({ host, name }: { host: Host; name: string }) => {
                   </td>
                   <td className="text-soft max-side:hidden">{process.user}</td>
                   <td className="text-right">
-                    <GaugeCell gauge={cpuGauge(process.cpu)} />
+                    <GaugeCell gauge={cpuGauge(process.cpu, cores)} />
                   </td>
                   <td className="text-right tabular-nums">
                     {formatMemory(process.memory)}

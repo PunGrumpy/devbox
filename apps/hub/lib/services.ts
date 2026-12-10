@@ -152,8 +152,14 @@ const portsOf = (ports: Service["ports"]) => {
   };
 };
 
-/** One service as a row draws it, with the machine's memory to measure its own against. */
-export const rowOf = (service: Service, total: number | null, now: number) => {
+/** What a service's usage is measured against: its machine's cores and memory, null where not known. */
+export interface MachineSize {
+  readonly cores: number | null;
+  readonly memory: number | null;
+}
+
+/** One service as a row draws it, with its machine's size to measure its own usage against. */
+export const rowOf = (service: Service, size: MachineSize, now: number) => {
   const brand = serviceBrand(service.unit);
   const name = service.unit.replace(/\.service$/u, "");
   const state = stateOf(service);
@@ -166,7 +172,7 @@ export const rowOf = (service: Service, total: number | null, now: number) => {
       service.cpu === undefined ||
       state.group !== "running"
         ? null
-        : cpuGauge(service.cpu),
+        : cpuGauge(service.cpu, size.cores),
     description: service.description,
     line: lineOf(brand, baseOf(service.unit), service.description),
     memory:
@@ -174,7 +180,9 @@ export const rowOf = (service: Service, total: number | null, now: number) => {
         ? null
         : {
             of:
-              total === null || total <= 0 ? null : `of ${formatMemory(total)}`,
+              size.memory === null || size.memory <= 0
+                ? null
+                : `of ${formatMemory(size.memory)}`,
             value: formatMemory(service.memory),
           },
     name,
@@ -279,12 +287,12 @@ interface Shown {
 /**
  * The rows a Services table shows: those in the group `filter` keeps whose unit or description
  * holds `query`, in any case, ordered by `sort` and by name within a tie, so the order holds from
- * one report to the next. `total` is the machine's memory, which each row's own is measured against.
+ * one report to the next. `size` is the machine's, which each row's usage is measured against.
  */
 export const serviceRows = (
   services: readonly Service[],
   { filter, query, sort }: Shown,
-  total: number | null,
+  size: MachineSize,
   now: number
 ) =>
   services
@@ -297,4 +305,4 @@ export const serviceRows = (
       (left, right) =>
         ORDER[sort](left, right) || collator.compare(left.unit, right.unit)
     )
-    .map((service) => rowOf(service, total, now));
+    .map((service) => rowOf(service, size, now));
