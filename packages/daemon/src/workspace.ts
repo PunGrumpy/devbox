@@ -766,6 +766,14 @@ const adopt = Command.make(
   )
 );
 
+const USER_LINE = /^User=(?<user>.+)$/mu;
+
+const runsAsAnother = (unit: string, user: string) => {
+  const named = USER_LINE.exec(unit)?.groups?.user;
+
+  return named !== undefined && named.trim() !== user;
+};
+
 const release = Command.make("release", {}, () =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -777,7 +785,15 @@ const release = Command.make("release", {}, () =>
     for (const scope of SCOPES) {
       const file = unitFilePath(scope, WORKSPACE_UNIT, { etc: host.etc, home });
 
-      if (yield* exists(file)) {
+      const unit = yield* fs.readFileString(file).pipe(Effect.option);
+
+      if (Option.exists(unit, (text) => runsAsAnother(text, host.user))) {
+        return yield* new WorkspaceFailed({
+          message: `${file} runs the agent of another user, so this leaves it as it is. Run devbox workspace release as that user`,
+        });
+      }
+
+      if (Option.isSome(unit)) {
         yield* stopUnit(scope, WORKSPACE_UNIT);
         yield* deleteUnitFile(scope, file);
         removed = true;

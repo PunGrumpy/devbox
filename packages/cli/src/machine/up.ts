@@ -33,6 +33,7 @@ import {
   serveArgs,
   serveConfig,
   upFlags,
+  lastSetUp,
   withoutSpoke,
 } from "@devbox/machine/config.ts";
 import type { MachineConfig } from "@devbox/machine/config.ts";
@@ -1162,7 +1163,18 @@ const keepTheAgent = (carried: boolean, asked: MachineConfig) =>
       return;
     }
 
-    if (yield* anotherRunning(runsDir(asked.data))) {
+    const { home } = yield* Locations;
+
+    const dataDirs = new Set([
+      asked.data,
+      ...Option.toArray(yield* lastSetUp(home)).map(({ data }) => data),
+    ]);
+
+    const going = yield* Effect.forEach([...dataDirs], (data) =>
+      anotherRunning(runsDir(data))
+    );
+
+    if (going.includes(true)) {
       return yield* new UpFailed({
         message:
           "devboxd carries this machine, and a run the spoke or the workspace agent started is still going",

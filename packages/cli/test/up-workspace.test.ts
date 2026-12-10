@@ -303,6 +303,45 @@ describe("devbox up on a machine devboxd carries for this user", () => {
     expect(whatUpTouches(m)).toEqual(before);
   });
 
+  test("refuses DEVBOX_JOIN as it refuses --join", async () => {
+    const { m } = await carriedSpoke("user");
+    const before = whatUpTouches(m);
+
+    const r = await devbox(
+      { ...env(m), DEVBOX_JOIN: "made-up-join-code-4711" },
+      ["up", ...recorded(m)],
+      { machine: m }
+    );
+
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      "devboxd carries this machine, so there is no spoke here to spend --join"
+    );
+    expect(m.requests).toEqual([]);
+    expect(whatUpTouches(m)).toEqual(before);
+  });
+
+  test("refuses while a run is going in the data folder the record names, whatever --data this run gives", async () => {
+    const { m } = await carriedSpoke("user");
+    goingRun(m, 4321, [...SELF, "up", ...recorded(m)]);
+    const before = whatUpTouches(m);
+
+    const flags = recorded(m);
+    const at = flags.indexOf("--data");
+
+    const r = await up(
+      m,
+      ...flags.slice(0, at),
+      ...flags.slice(at + 2),
+      "--data",
+      path.join(m.home, "elsewhere")
+    );
+
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("is still going");
+    expect(whatUpTouches(m)).toEqual(before);
+  });
+
   test("refuses while a run the spoke started is going, and changes nothing", async () => {
     const { m } = await carriedSpoke("user");
     goingRun(m, 4321, [...SELF, "up", ...recorded(m)]);
@@ -374,7 +413,7 @@ describe("devbox up on a machine with an agent that devboxd does not carry for t
       const r = await up(m, ...recorded(m));
       expect(r.code).toBe(0);
       expect(r.err).toContain(
-        `devboxd does not carry this user here, so devbox up leaves ${AGENT} as it is. \`devbox workspace release\` removes it`
+        `devboxd does not carry this user here, so devbox up leaves ${AGENT} as it is. \`devbox workspace release\`, run as the user it runs as, removes it`
       );
       expect(readOr(unitFile(m, "user", AGENT))).toBe(agent);
       expect(m.units.get(`user:${AGENT}`)).toEqual({

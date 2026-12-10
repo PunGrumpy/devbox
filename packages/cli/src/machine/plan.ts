@@ -730,7 +730,7 @@ const agentLeft = (ctx: Context, facts: Facts) =>
       ? [
           {
             what: file,
-            why: `devboxd does not carry this user here, so devbox up leaves ${WORKSPACE_UNIT} as it is. \`devbox workspace release\` removes it`,
+            why: `devboxd does not carry this user here, so devbox up leaves ${WORKSPACE_UNIT} as it is. \`devbox workspace release\`, run as the user it runs as, removes it`,
           },
         ]
       : [];
