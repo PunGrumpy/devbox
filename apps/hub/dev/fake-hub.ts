@@ -288,8 +288,12 @@ const SERVICES = [
   service("logrotate.service", "Rotate log files", "inactive"),
   service("man-db.service", "Daily man-db regeneration", "inactive"),
   service(
-    String.raw`systemd-fsck@dev-disk-by\x2duuid-1234.service`,
-    "File System Check on /dev/disk/by-uuid/1234"
+    String.raw`systemd-fsck@dev-disk-by\x2duuid-6f3c2b6e\x2d8f1a\x2d4c55\x2d9d2e\x2d1b3c4d5e6f70.service`,
+    "File System Check on /dev/disk/by-uuid/6f3c2b6e-8f1a-4c55-9d2e-1b3c4d5e6f70"
+  ),
+  service(
+    "actions.runner.acme-widgets.edge-7-runner-01.service",
+    "GitHub Actions Runner (acme-widgets.edge-7-runner-01)"
   ),
   {
     ...service("rc-local.service", "/etc/rc.local Compatibility"),

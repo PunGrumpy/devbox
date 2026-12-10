@@ -15,6 +15,7 @@ import {
 } from "@/components/icons";
 import { SeverityMark, StatusDot } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import { Select } from "@/components/select";
 import {
   allowedOps,
@@ -189,7 +190,7 @@ const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
         {facts.map(({ term, value }) => (
           <div className="contents" key={term}>
             <dt className="text-muted">{term}</dt>
-            <dd className="text-soft min-w-0 truncate font-mono text-xs/5">
+            <dd className="text-soft min-w-0 font-mono text-xs/5 [overflow-wrap:anywhere] whitespace-normal">
               {value}
             </dd>
           </div>
@@ -248,7 +249,7 @@ const Row = ({ onToggle, open, usage, ...detail }: RowProps) => {
     <>
       <tr className="has-[button[data-row]:hover]:bg-hover/60 relative">
         <th
-          className="max-side:w-full max-side:max-w-0 w-[38%] text-left font-normal"
+          className="max-side:w-full max-side:min-w-0 w-[38%] max-w-0 min-w-48 text-left font-normal"
           scope="row"
         >
           <button
@@ -261,8 +262,8 @@ const Row = ({ onToggle, open, usage, ...detail }: RowProps) => {
           >
             <BrandTile brand={row.brand} />
             <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-ink truncate font-medium">{row.name}</span>
-              <span className="text-muted truncate text-xs">{row.line}</span>
+              <Clipped className="text-ink font-medium">{row.name}</Clipped>
+              <Clipped className="text-muted text-xs">{row.line}</Clipped>
             </span>
           </button>
         </th>
