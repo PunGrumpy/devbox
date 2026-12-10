@@ -12,7 +12,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { snapshotFlags } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { PublicKey, requestOf } from "@devbox/machine/signed.ts";
+import { PublicKey, unverifiedRequestOf } from "@devbox/machine/signed.ts";
 import {
   runSystemctl,
   userManagerAnswers,
@@ -130,7 +130,7 @@ const connectLines = (socket: string, offer: (event: Event) => void) =>
 
 const answerOf = (actions: ReadonlyMap<string, Action>, asked: ToAgent) =>
   Effect.gen(function* () {
-    const request = requestOf(asked.body);
+    const request = unverifiedRequestOf(asked.body);
     const action = Option.flatMapNullishOr(request, (r) => actions.get(r.do));
 
     const replied =

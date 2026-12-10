@@ -240,10 +240,11 @@ const Body = Schema.fromJsonString(
 );
 
 /**
- * What a signed body asks for and with what, read without checking its signature: as the workspace
+ * What a signed body asks for and with what, read WITHOUT checking its signature: as the workspace
  * agent reads a request devboxd verified before it forwarded it. None for a body that is not one.
+ * Anything that takes a request from a hub calls `verifyRequest` instead.
  */
-export const requestOf = (body: string) =>
+export const unverifiedRequestOf = (body: string) =>
   Option.map(
     Schema.decodeUnknownOption(Body)(body),
     ({ at: _at, nonce: _nonce, do: asked, ...fields }) => ({
