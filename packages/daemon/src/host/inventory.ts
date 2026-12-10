@@ -3,7 +3,7 @@ import type { Inventory } from "@devbox/machine/inventory.ts";
 import { Effect } from "effect";
 
 import { disksHere } from "./disks.ts";
-import { portsHere } from "./ports.ts";
+import { listeningHere, portsOf, servicePortsOf } from "./ports.ts";
 import { processesReader } from "./processes.ts";
 import { servicesReader } from "./services.ts";
 import { swapHere } from "./swap.ts";
@@ -22,16 +22,21 @@ export const inventoryReader = () => {
   return Effect.gen(function* () {
     const host = yield* Host;
 
-    const [disks, swap, running, units, ports, pending] = yield* Effect.all(
-      [disksHere, swapHere, processes, services, portsHere, updates],
+    const [disks, swap, running, units, listening, pending] = yield* Effect.all(
+      [disksHere, swapHere, processes, services, listeningHere, updates],
       { concurrency: 6 }
     );
+
+    const owned = yield* servicePortsOf(listening);
 
     return {
       disks,
       swap,
-      ports,
-      services: units,
+      ports: portsOf(listening),
+      services: units.map((service) => ({
+        ...service,
+        ports: owned.get(service.unit) ?? [],
+      })),
       root: host.uid === 0,
       processes: running,
       updates: pending,
