@@ -39,7 +39,8 @@ export type ServedHost = Inventory & { readonly receivedAt: string };
 /**
  * What the hub says of the half it merged into a machine: when it received that half, as an ISO
  * time, or null before it has read one, and why it passed over the latest half it was sent, or null
- * when it read it.
+ * when it read it. Once the machine's devboxd says the half is missing, the hub takes no `t3` from
+ * the half it kept, so a workspace that stopped answering never reads as running T3 Code.
  */
 export interface ServedHalf {
   readonly receivedAt: string | null;
@@ -257,9 +258,12 @@ export const passOverHalf = (kv: Kv, name: string, why: string) => {
   const kept = Option.getOrElse(halfOf(kv, name), () => ({
     half: {},
     receivedAt: null,
+    passedOver: null,
   }));
 
-  keptHalf(kv, name, { ...kept, passedOver: why });
+  if (kept.passedOver !== why) {
+    keptHalf(kv, name, { ...kept, passedOver: why });
+  }
 };
 
 const withHalves = (kv: Kv, attachments: readonly Attachment[]) =>
@@ -270,36 +274,48 @@ const withHalves = (kv: Kv, attachments: readonly Attachment[]) =>
       return attachment;
     }
 
+    const { report } = latest;
+    const heardOfT3 = report.workspace?.missing === null;
+
     return Option.match(halfOf(kv, attachment.name), {
       onNone: () => attachment,
       onSome: ({ half }) =>
         ({
           ...attachment,
-          latest: { ...latest, report: { ...latest.report, ...half } },
+          latest: {
+            ...latest,
+            report: {
+              ...report,
+              ...half,
+              t3: heardOfT3 && half.t3 !== undefined ? half.t3 : report.t3,
+            },
+          },
         }) satisfies Attachment,
     });
   });
 
+const NO_HALF = { receivedAt: null, passedOver: null } satisfies ServedHalf;
+
 const servedHalfOf = (
   kv: Kv,
   machine: Pick<HubMachine, "name" | "workspace">
-) =>
-  Option.match(
-    Option.filter(
-      halfOf(kv, machine.name),
-      () => machine.workspace !== undefined
-    ),
-    {
-      onNone: () => ({}),
-      onSome: ({ receivedAt, passedOver }) => ({
-        half: {
+) => {
+  if (machine.workspace === undefined) {
+    return {};
+  }
+
+  return {
+    half: Option.match(halfOf(kv, machine.name), {
+      onNone: () => NO_HALF,
+      onSome: ({ receivedAt, passedOver }) =>
+        ({
           receivedAt:
             receivedAt === null ? null : new Date(receivedAt).toISOString(),
           passedOver,
-        } satisfies ServedHalf,
-      }),
-    }
-  );
+        }) satisfies ServedHalf,
+    }),
+  };
+};
 
 /**
  * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its

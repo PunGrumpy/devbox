@@ -330,8 +330,67 @@ describe("a workspace's half", () => {
     for (const k of [stranger, kv]) {
       const machine = machineOf(k, FROM_DEVBOXD);
 
-      expect(machine).not.toHaveProperty("half");
+      expect(machine?.half).toEqual({ receivedAt: null, passedOver: null });
       expect(machine?.chosen).toBeNull();
     }
+  });
+
+  test("longer than any other frame may be, and under its own cap, is kept", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+
+    const long = frameOf({
+      ...HALF,
+      runs: [{ ...RUN, tail: ["x".repeat(20 * 1024)] }],
+    });
+
+    expect(sends(kv, long)).toMatchObject({ kind: "half" });
+    expect(machineOf(kv, FROM_DEVBOXD)?.runs?.[0]?.tail[0]).toHaveLength(
+      20 * 1024
+    );
+  });
+
+  test("says nothing of T3 once devboxd says the half is missing, and the rest of it is still served", () => {
+    const kv = joinedWithHalf();
+
+    const stale = reportedBy({
+      ...DEVBOXD_SAYS,
+      workspace: {
+        ...DEVBOXD_SAYS.workspace,
+        missing: "the workspace agent disconnected at 12:00",
+      },
+    });
+
+    tick(kv, [stale], NOW);
+
+    expect(machineOf(kv, stale)).toMatchObject({
+      state: "online",
+      t3: null,
+      chosen: HALF.chosen,
+      half: { receivedAt: "2026-12-10T12:00:30.000Z", passedOver: null },
+    });
+    expect(served(kv, [stale], NOW).history.states).toEqual({ "edge-7": "1" });
+  });
+
+  test("passed over again for the same reason writes nothing more", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+
+    const puts: string[] = [];
+
+    const counted = {
+      ...kv,
+      put: (key: string, value: string) => {
+        puts.push(key);
+        kv.put(key, value);
+      },
+    } satisfies Kv;
+
+    const unreadable = '{"kind":"workspace","workspace":7}';
+    sends(counted, unreadable);
+    sends(counted, unreadable, NOW + MINUTE);
+
+    expect(puts).toHaveLength(1);
+    expect(machineOf(kv, FROM_DEVBOXD)?.half?.passedOver).toBe(HALF_UNREADABLE);
   });
 });
