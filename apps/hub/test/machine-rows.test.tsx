@@ -149,9 +149,9 @@ describe("the machine list on a phone", () => {
       machine("edge-9"),
     ]);
 
-    expect(elementsOf(html, "li").length).toBe(2);
-    expect(elementsOf(html, "li:nth-child(1) svg path").length).toBe(1);
-    expect(elementsOf(html, "li:nth-child(2) svg path").length).toBe(0);
+    expect(elementsOf(html, "li")).toHaveLength(2);
+    expect(elementsOf(html, "li:nth-child(1) svg path")).toHaveLength(1);
+    expect(elementsOf(html, "li:nth-child(2) svg path")).toHaveLength(0);
   });
 
   test("names each link by the machine, how much it needs you and why, what it lacks and its state", () => {
