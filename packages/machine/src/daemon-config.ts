@@ -6,16 +6,31 @@ import { HubUrl, Name } from "./config.ts";
 import { PublicKey } from "./signed.ts";
 
 /**
+ * A local user's name as `useradd` takes it by default: a lower-case letter or an underscore, then
+ * at most 31 lower-case letters, digits, underscores and hyphens. `root` is one. devboxd refuses
+ * uid 0 where it looks the name up, which a name alone cannot tell.
+ */
+export const LocalUser = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-z_][a-z0-9_-]{0,31}$/u))
+);
+
+/** The workspace a machine names: the local user its dev side runs as. */
+export const Workspace = Schema.Struct({ user: LocalUser });
+
+export type Workspace = typeof Workspace.Type;
+
+/**
  * What `devboxd` reads from `<etc>/daemon.json`: the hub it reports to, the hub keys it trusts, the
- * user whose workspace it keeps, none yet, and the names of the ops a trusted hub may ask root to
- * do. A devboxd allows only the names its own `ROOT_OPS` holds and ignores the rest, so a file
- * written by a newer build, or by hand, loads and gives less power, never more. `name` is the name
- * it reports, the hostname when absent.
+ * workspace the machine names, or null on a server, and the names of the ops a trusted hub may ask
+ * root to do. A devboxd allows only the names its own `ROOT_OPS` holds and ignores the rest, so a
+ * file written by a newer build, or by hand, loads and gives less power, never more. A devboxd that
+ * keeps no workspace yet loads a file that names one, so one rolled back still starts. `name` is
+ * the name it reports, the hostname when absent.
  */
 export const DaemonConfig = Schema.Struct({
   hubUrl: HubUrl,
   trust: Schema.Array(PublicKey),
-  workspace: Schema.Null,
+  workspace: Schema.NullOr(Workspace),
   ops: Schema.Array(Schema.String),
   name: Schema.optional(Name),
 });

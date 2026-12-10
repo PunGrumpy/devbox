@@ -15,6 +15,7 @@ import path from "node:path";
 
 import { DaemonConfig } from "@devbox/machine/daemon-config.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
+import { Schema } from "effect";
 
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
@@ -178,6 +179,27 @@ describe("devboxd enroll", () => {
     expect(ran.err).toContain(
       `started devboxd.service, reporting this machine to ${HUB} as root`
     );
+  });
+
+  test("names no workspace, in a daemon.json a devboxd from before workspaces reads", async () => {
+    const BeforeWorkspaces = Schema.Struct({
+      hubUrl: Schema.String,
+      trust: Schema.Array(Schema.String),
+      workspace: Schema.Null,
+      ops: Schema.Array(Schema.String),
+      name: Schema.optional(Schema.String),
+    });
+
+    const { places } = await enrolled([`--trust=${KEY}`, "--ops", "journal"]);
+    const text = readFileSync(places.settings, "utf-8");
+
+    expect(readJson(BeforeWorkspaces, text)).toEqual({
+      hubUrl: HUB,
+      trust: [KEY],
+      workspace: null,
+      ops: ["journal"],
+    });
+    expect(readJson(DaemonConfig, text).workspace).toBeNull();
   });
 
   test("with --ops, writes the ops it names, each once, for a trusted hub to ask root for", async () => {

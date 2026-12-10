@@ -243,6 +243,46 @@ describe("devboxd run", () => {
   });
 });
 
+describe("devboxd run with a workspace in daemon.json", () => {
+  const ENROLLED_BEFORE_WORKSPACES = `${JSON.stringify(
+    {
+      hubUrl: HUB,
+      trust: [KEY],
+      workspace: null,
+      ops: ["journal"],
+      name: "edge-7",
+    },
+    null,
+    2
+  )}\n`;
+
+  const cases = [
+    {
+      name: "the file an enroll from before workspaces wrote",
+      settings: ENROLLED_BEFORE_WORKSPACES,
+    },
+    ...["dev", "root", "_build-2", `d${"e".repeat(31)}`].map((user) => ({
+      name: `a workspace user named ${user}`,
+      settings: JSON.stringify({ ...SETTINGS, workspace: { user } }),
+    })),
+  ];
+
+  for (const c of cases) {
+    test(`with ${c.name} runs and reports`, async () => {
+      const m = dialedMachine();
+      const dirs = settle(m, c.settings);
+      const { daemon, socket } = await running(m, dirs);
+
+      try {
+        expect(decoded(Report, socket)).toHaveLength(1);
+        expect(decoded(HostFrame, socket)).toHaveLength(1);
+      } finally {
+        await daemon.stop();
+      }
+    });
+  }
+});
+
 describe("devboxd run whose token the hub refuses", () => {
   test("says to enroll again with a new code, and never says the token", async () => {
     const m = dialedMachine();
@@ -327,6 +367,24 @@ describe("devboxd run without its settings", () => {
       }),
       token: JOIN_TOKEN,
       says: (d: Dirs) => `${d.etc}/daemon.json has no valid "hubUrl"`,
+    },
+    ...[
+      { what: "a space", user: "a b" },
+      { what: "an upper-case letter", user: "Dev" },
+      { what: "a slash", user: "dev/x" },
+      { what: "nothing", user: "" },
+      { what: "33 characters", user: `d${"e".repeat(32)}` },
+    ].map(({ what, user }) => ({
+      name: `a workspace user with ${what}`,
+      settings: JSON.stringify({ ...SETTINGS, workspace: { user } }),
+      token: JOIN_TOKEN,
+      says: (d: Dirs) => `${d.etc}/daemon.json has no valid "workspace"`,
+    })),
+    {
+      name: "a workspace that is a bare name",
+      settings: JSON.stringify({ ...SETTINGS, workspace: "dev" }),
+      token: JOIN_TOKEN,
+      says: (d: Dirs) => `${d.etc}/daemon.json has no valid "workspace"`,
     },
     {
       name: "no join token",
