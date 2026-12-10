@@ -292,7 +292,7 @@ describe("devboxd run with an op in daemon.json it does not do", () => {
     }
 
     const said = `${daemon.out()}${daemon.err()}`;
-    expect(said.split('"made-up-op"').length).toBe(2);
+    expect(said.split('"made-up-op"')).toHaveLength(2);
     expect(said).toContain(
       `devboxd: allows none of "made-up-op" from ${dirs.etc}/daemon.json's ops, since it does not do them`
     );
