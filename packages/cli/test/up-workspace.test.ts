@@ -8,14 +8,16 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { halfHere } from "@devbox/daemon/report.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import { recordingExit } from "@devbox/machine/host.ts";
-import { Schema } from "effect";
+import { WorkspaceFrame } from "@devbox/machine/wire.ts";
+import { Option, Schema } from "effect";
 
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, runWith } from "./support/run.ts";
 
 const KEY = "eN47Xx9wEgNy7CJFc9o3REKX-XBSbhtNPy5WCk-LSD8";
 const HUB = "https://hub.example.com";
@@ -75,10 +77,14 @@ const restarted = (m: FakeMachine, from: number) =>
 const readOr = (file: string) =>
   existsSync(file) ? readFileSync(file, "utf-8") : null;
 
-const carriedSpoke = async (scope: "user" | "system") => {
-  const m = makeMachine(
-    scope === "user" ? { userBus: true } : { systemd: true, sudo: true }
-  );
+const carriedSpoke = async (
+  scope: "user" | "system",
+  machine: Partial<FakeMachine> = {}
+) => {
+  const m = makeMachine({
+    ...(scope === "user" ? { userBus: true } : { systemd: true, sudo: true }),
+    ...machine,
+  });
 
   const code = { tree: OLD };
 
@@ -176,6 +182,35 @@ describe("devbox up on a machine devboxd carries for this user", () => {
       expect(recorded(m)).not.toContain("--hub-url");
     });
   }
+
+  test("the agent's half lists its unit among the units devbox keeps running", async () => {
+    const { m } = await carriedSpoke("user", { systemd: true });
+    await up(m, ...recorded(m));
+
+    const { value: line } = await runWith(
+      m,
+      halfHere({
+        devbox: { version: "0.1.0", commit: null },
+        home: m.home,
+        t3: Option.some(path.join(m.home, ".local", "bin", "t3")),
+        t3Host: "127.0.0.1",
+        t3Port: 3773,
+      })
+    );
+
+    const units = Option.match(line, {
+      onNone: () => [],
+      onSome: (text) =>
+        Schema.decodeUnknownSync(WorkspaceFrame)(text).workspace.units ?? [],
+    });
+
+    expect(units).toContainEqual({
+      unit: AGENT,
+      active: "active",
+      restarts: 0,
+    });
+    expect(units.map(({ unit }) => unit)).not.toContain(SPOKE);
+  });
 
   test("a second run changes nothing", async () => {
     const { m } = await carriedSpoke("user");
