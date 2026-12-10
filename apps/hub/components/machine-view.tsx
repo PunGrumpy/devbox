@@ -285,6 +285,19 @@ const useStuck = () => {
   return { compact, head, stuck };
 };
 
+const inView = (box: HTMLElement, chosen: HTMLElement) => {
+  const left = chosen.offsetLeft;
+  const right = left + chosen.offsetWidth;
+
+  if (left < box.scrollLeft) {
+    return left;
+  }
+
+  return right > box.scrollLeft + box.clientWidth
+    ? right - box.clientWidth
+    : box.scrollLeft;
+};
+
 const useUnderline = (tab: MachineTab) => {
   const list = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLSpanElement>(null);
@@ -298,6 +311,10 @@ const useUnderline = (tab: MachineTab) => {
       if (chosen && line.current) {
         line.current.style.scale = `${chosen.offsetWidth} 1`;
         line.current.style.translate = `${chosen.offsetLeft}px`;
+      }
+
+      if (chosen && list.current) {
+        list.current.scrollLeft = inView(list.current, chosen);
       }
     };
 
