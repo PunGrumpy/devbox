@@ -41,9 +41,12 @@ export type ServicePort = typeof ServicePort.Type;
  *
  * `memory` is the bytes its control group uses, and `cpu` the percent of one core it used since the
  * agent's read before, above 100 for a unit that used more than one core. Each is null where
- * systemd does not account it, and `cpu` also on the agent's first read and after the unit started
- * again. `pid` is its main process, null where it has none. `ports` are the ports a process in its
- * control group listens on, lowest first and 8 at most. An agent before these sends none of them.
+ * systemd does not account it, and `cpu` also on the agent's first read, after the unit started
+ * again, and for a unit that is inactive or failed. `pid` is its main process, null where it has
+ * none. `ports` are the ports a process in its control group listens on, lowest first and 8 at most,
+ * and absent where the agent could not list the machine's sockets. An agent that does not run as
+ * root sees who holds only its own user's sockets, so `ports` is short there. An agent before these
+ * sends none of them.
  */
 export const Service = Schema.Struct({
   unit: Schema.String,

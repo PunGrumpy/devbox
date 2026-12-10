@@ -11,10 +11,20 @@ import { swapHere } from "./swap.ts";
 import { hardwareHere, osHere } from "./system.ts";
 import { updatesReader } from "./updates.ts";
 
+const socketsHere = Effect.gen(function* () {
+  const listening = yield* listeningHere;
+
+  return listening === null
+    ? null
+    : { listening, owned: yield* servicePortsOf(listening) };
+});
+
 /**
  * A reader of everything this machine holds beyond its report, which keeps what it needs between
  * rounds: the ticks of each process, the CPU each service used, and the last answer of the package
- * manager. Each part it cannot read is empty or null, and the others are read all the same.
+ * manager. Each part it cannot read is empty or null, and the others are read all the same. It reads
+ * which service holds each socket straight after it lists them, so a process has little time to end
+ * in between, and a service has no `ports` at all where `ss` does not answer.
  */
 export const inventoryReader = () => {
   const processes = processesReader();
@@ -24,14 +34,14 @@ export const inventoryReader = () => {
   return Effect.gen(function* () {
     const host = yield* Host;
 
-    const [disks, swap, running, units, listening, pending, os, hardware] =
+    const [disks, swap, running, units, sockets, pending, os, hardware] =
       yield* Effect.all(
         [
           disksHere,
           swapHere,
           processes,
           services,
-          listeningHere,
+          socketsHere,
           updates,
           osHere,
           hardwareHere,
@@ -39,16 +49,17 @@ export const inventoryReader = () => {
         { concurrency: 8 }
       );
 
-    const owned = yield* servicePortsOf(listening);
-
     const inventory: Types.Mutable<Inventory> = {
       disks,
       swap,
-      ports: portsOf(listening),
-      services: units.map((service) => ({
-        ...service,
-        ports: owned.get(service.unit) ?? [],
-      })),
+      ports: sockets === null ? [] : portsOf(sockets.listening),
+      services:
+        sockets === null
+          ? units
+          : units.map((service) => ({
+              ...service,
+              ports: sockets.owned.get(service.unit) ?? [],
+            })),
       root: host.uid === 0,
       processes: running,
       updates: pending,

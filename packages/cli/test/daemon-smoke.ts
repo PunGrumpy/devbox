@@ -252,6 +252,18 @@ const checkRunsAsRoot = async () => {
   }
 };
 
+const OS_ID = /^ID="?(?<id>[^"\n]+)"?$/mu;
+
+const checkOs = (os: { readonly id: string } | undefined) => {
+  const here = OS_ID.exec(readFileSync("/etc/os-release", "utf-8"))?.groups?.id;
+
+  check(
+    here !== undefined && os?.id === here,
+    `GET /api/machines serves ${NAME}'s host.os with the id this machine's os-release gives, ${here}`,
+    JSON.stringify(os)
+  );
+};
+
 const checkServiceUsage = (machine: Machine | undefined) => {
   const target = machine?.host?.services.find(({ unit }) => unit === TARGET);
   const memory = target?.memory ?? null;
@@ -262,11 +274,7 @@ const checkServiceUsage = (machine: Machine | undefined) => {
     `GET /api/machines serves ${TARGET}, the running throwaway unit, with the bytes its control group uses and its main process`,
     JSON.stringify(target)
   );
-  check(
-    machine?.host?.os?.id === "ubuntu",
-    `GET /api/machines serves ${NAME}'s host.os with id ubuntu`,
-    JSON.stringify(machine?.host?.os)
-  );
+  checkOs(machine?.host?.os);
 
   const listening = (machine?.host?.services ?? []).flatMap(
     ({ unit, ports = [] }) =>

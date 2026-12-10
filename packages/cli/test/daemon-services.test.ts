@@ -255,6 +255,34 @@ describe("devboxd's services", () => {
     expect(used["ssh.service"]).toBeCloseTo(200, 6);
   });
 
+  test("use none for CPU of a unit that is inactive or failed, though systemd keeps its count", async () => {
+    const stopped = {
+      ...SSH,
+      id: "apt-daily.service",
+      active: "inactive",
+      sub: "dead",
+      cpu: String(4 * SECOND_NS),
+      invocation: "d1",
+    } satisfies Shown;
+
+    const failed = {
+      ...BACKUP,
+      cpu: String(2 * SECOND_NS),
+      invocation: "e1",
+    } satisfies Shown;
+
+    const [, second] = await twoRounds(
+      [NGINX, stopped, failed],
+      [{ ...NGINX, cpu: String(46 * SECOND_NS) }, stopped, failed],
+      1060
+    );
+
+    const used = cpuByUnit(second);
+    expect(used["nginx.service"]).toBeCloseTo(10, 6);
+    expect(used["apt-daily.service"]).toBeNull();
+    expect(used["backup.service"]).toBeNull();
+  });
+
   test("use none for CPU where a unit's count went back, where it started again since, and where systemd does not count it", async () => {
     const [, second] = await twoRounds(
       [

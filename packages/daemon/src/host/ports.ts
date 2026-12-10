@@ -18,7 +18,9 @@ const LOCAL = 4;
 
 const PROCESS = /users:\(\("(?<name>[^"]*)"/u;
 
-const PID = /pid=(?<pid>\d+)/gu;
+const HOLDERS = /^users:\((?:\("[^"]*",pid=\d+,fd=\d+\),?)+\)$/u;
+
+const HOLDER = /\("[^"]*",pid=(?<pid>\d+),fd=\d+\)/gu;
 
 const UNIFIED = /^0::(?<path>.*)$/mu;
 
@@ -31,6 +33,11 @@ const byPort = (a: Port, b: Port) =>
   ordinal(a.protocol, b.protocol) ||
   ordinal(a.address, b.address);
 
+const pidsOf = (users: string) =>
+  HOLDERS.test(users)
+    ? [...users.matchAll(HOLDER)].map((found) => Number(found.groups?.pid))
+    : [];
+
 /** A socket that listens, and the processes `ss` shows holding it. */
 export interface Listening {
   readonly port: Port;
@@ -40,7 +47,9 @@ export interface Listening {
 /**
  * The sockets `ss -H -ltnup` lists as listening, lowest port first. Its process is null, and it has
  * no pids, where `ss` does not show them, as for one another user holds when `ss` does not run as
- * root.
+ * root. Its pids are read only where the whole of `users:(("sshd",pid=901,fd=3),...)` is such a
+ * list, so a process named to look like part of one, as `x",pid=1,fd=3`, puts its socket on no
+ * process and never on another's.
  */
 export const listeningOf = (listed: string) =>
   listed
@@ -69,9 +78,7 @@ export const listeningOf = (listed: string) =>
                   .replace(/^\[(?<ip>.*)\]$/u, "$<ip>"),
                 process: PROCESS.exec(users)?.groups?.name ?? null,
               },
-              pids: [...users.matchAll(PID)].map((found) =>
-                Number(found.groups?.pid)
-              ),
+              pids: pidsOf(users),
             } satisfies Listening,
           ]
         : [];
@@ -82,23 +89,40 @@ export const listeningOf = (listed: string) =>
 export const portsOf = (listening: readonly Listening[]) =>
   listening.slice(0, MOST_PORTS).map(({ port }) => port);
 
-/** The sockets that listen here, or none where `ss` does not answer. */
+/** The sockets that listen here, or null where `ss` does not answer. */
 export const listeningHere = Effect.gen(function* () {
   const host = yield* Host;
   const ran = yield* host.run(SS, { timeoutMs: SS_MS });
 
-  return ran.code === 0 ? listeningOf(ran.stdout) : [];
+  return ran.code === 0 ? listeningOf(ran.stdout) : null;
 });
+
+const pathOf = (text: string) => {
+  const unified = UNIFIED.exec(text)?.groups?.path ?? "";
+
+  return unified === "" || unified === "/"
+    ? (SYSTEMD_V1.exec(text)?.groups?.path ?? unified)
+    : unified;
+};
 
 /**
  * The system service whose control group a process is in, from its `/proc/<pid>/cgroup`: the first
- * `.service` on its path, so a process of a user's own service is in `user@<uid>.service`, and one
- * in no service, as a login session's scope, is in none.
+ * `.service` on its path, where only slices come before it. So a process of a user's own service is
+ * in `user@<uid>.service`, one in a login session's scope is in none, and one in a container, whose
+ * path passes through a scope or a group that is no slice, is in none, whatever the container names
+ * its own services. A machine with both cgroup versions keeps its services in the `name=systemd`
+ * line, which is read where the unified line names the root.
  */
-export const serviceOfCgroup = (text: string) =>
-  (UNIFIED.exec(text) ?? SYSTEMD_V1.exec(text))?.groups?.path
-    ?.split("/")
-    .find((part) => part.endsWith(".service")) ?? null;
+export const serviceOfCgroup = (text: string) => {
+  const parts = pathOf(text)
+    .split("/")
+    .filter((part) => part !== "");
+
+  const at = parts.findIndex((part) => !part.endsWith(".slice"));
+  const unit = parts[at] ?? "";
+
+  return unit.endsWith(".service") ? unit : null;
+};
 
 /**
  * The ports each system service listens on, by unit, lowest first and `MOST_SERVICE_PORTS` at most:
