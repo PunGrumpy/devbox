@@ -11,6 +11,7 @@ import {
   notDone,
   verifyRequest,
 } from "@devbox/machine/signed.ts";
+import type { Host } from "@devbox/machine/host.ts";
 import type { Challenges, RootOp } from "@devbox/machine/signed.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";
 import { Clock, DateTime, Effect, FileSystem, Option, Result } from "effect";
@@ -160,7 +161,7 @@ export const answerer = ({ trust, ops, log }: Allowing) => {
       return { status: done.status, body: done.body } satisfies Said;
     });
 
-  return (down: Down) =>
+  return (down: Down): Effect.Effect<Up, never, Host | FileSystem.FileSystem> =>
     down.ask === "challenge"
       ? Effect.map(Clock.currentTimeMillis, (now) => {
           const nonce = newNonce();
