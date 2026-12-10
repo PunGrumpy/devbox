@@ -257,15 +257,15 @@ The Worker keeps each machine's half by name, merges it as "The shape" says, ser
 ### Decided by the owner on 10 December 2026, after the review
 
 - The relay stays. The agent is a long-lived process of the user's that devboxd relays to, not a command devboxd starts for each request. `devbox up` runs as the user's child of that agent, as it does under the spoke now.
-- A workspace request that changes anything is asked for: the `workspace` entry in `ops`, which `enroll` writes only when `--ops` names it.
-- `daemon.json` stays `0600`. `/etc/devbox/workspace`, `0644`, holds the user alone, and is what `devbox up` reads.
-- One workspace user per machine.
-- `devboxd` drops a key from `trust` when that key's hub leaves.
 
 ### For the owner to decide
 
-- `leave` on devboxd drops the key that signed it, and the hub forgets the machine. A machine the page forgets without a leave, with Remove while it is offline (`DELETE /api/machines/<name>`), keeps trusting that hub's key. If that hub is ever taken over, and takes devboxd's token, it can still sign root ops and workspace requests for that machine until root runs `devboxd enroll` without that key or `devboxd uninstall`. After a leave, devboxd stays installed as root, idle, and nothing on the user's side runs `devbox up` again.
-- `workspace` in `ops` is per machine, not per key: every key the machine trusts gets it.
+The plan was written with each of these chosen, so the work could go on, and the owner has confirmed none of them. Each can change before D4c.
+
+- A workspace request that changes anything is asked for: the `workspace` entry in `ops`, which `enroll` writes only when `--ops` names it. It is per machine, not per key: every key the machine trusts gets it.
+- `daemon.json` stays `0600`. `/etc/devbox/workspace`, `0644`, holds the user alone, and is what `devbox up` reads.
+- One workspace user per machine.
+- `leave` on devboxd drops the key that signed it from `trust`, and the hub forgets the machine. A machine the page forgets without a leave, with Remove while it is offline (`DELETE /api/machines/<name>`), keeps trusting that hub's key. If that hub is ever taken over, and takes devboxd's token, it can still sign root ops and workspace requests for that machine until root runs `devboxd enroll` without that key or `devboxd uninstall`. After a leave, devboxd stays installed as root, idle, and nothing on the user's side runs `devbox up` again.
 - `log` and `board` reads stay out of the action log.
 
 ### D4a. The shapes
