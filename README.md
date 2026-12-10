@@ -726,7 +726,7 @@ Update and Pair go over the machine's socket, with the same steps and checks as 
 
 ### Install the daemon as root
 
-`devboxd` is the agent that will take over from the spoke: one compiled binary that systemd runs as root, so it can report every disk, process, system service, listening port and pending update on its machine. For now it reports to a hub on Cloudflare only, and it takes no actions from a hub, which it answers with 501. A machine keeps its spoke, and Update, Pair and Setup still go through the spoke. So make the code for a name the spoke does not use, such as `edge-7-root`, since a new code for a name stops the token that name held before.
+`devboxd` is the agent that will take over from the spoke: one compiled binary that systemd runs as root, so it can report every disk, process, system service, listening port and pending update on its machine. For now it reports to a hub on Cloudflare only, and of all a hub asks it takes only the root ops below. A machine keeps its spoke, and Update, Pair and Setup still go through the spoke. So make the code for a name the spoke does not use, such as `edge-7-root`, since a new code for a name stops the token that name held before.
 
 On a Linux machine with systemd, on x86_64 or aarch64, make a code under **Settings**, **Add a machine** on the Worker's page, and run:
 
@@ -741,12 +741,14 @@ It touches these paths and no others:
 | Path | What it holds |
 | --- | --- |
 | `/usr/local/bin/devboxd` | The binary, `root:root 0755` |
-| `/etc/devbox/daemon.json` | The hub and the keys devboxd trusts, `0600` |
+| `/etc/devbox/daemon.json` | The hub, the keys devboxd trusts and the ops it allows, `0600` |
 | `/var/lib/devbox/hub-join` | The join token, `0600`. A directory `enroll` makes, only root can open, and one already there keeps its mode |
-| `/var/log/devbox` | A record of every root action, once devboxd takes any |
+| `/var/log/devbox/actions.log` | One line for each op a trusted hub asked for, `0600`, in a directory only root opens |
 | `/etc/systemd/system/devboxd.service` | The unit |
 
 Neither the code nor the token reaches the unit, the settings, the output or the journal. Run it again to update: with the same flags it changes no setting, and without `DEVBOX_JOIN` it keeps the token it has. To join again with a new code once devboxd is installed, run `DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN devboxd enroll --hub https://hub.example.com` with the other flags you gave. `journalctl -u devboxd` shows what devboxd says.
+
+A hub whose key a machine trusts can ask root there for four ops, and for nothing else: `restart-unit` restarts one system service, `reboot` reboots a moment after it answers, `updates` installs security updates (with `unattended-upgrade` on apt, which it says when it is missing, or `dnf upgrade --security`) in a unit of their own, `devbox-updates.service`, one run at a time, and `journal` reads up to 500 of a unit's last journal lines, cut to what a socket carries. The machine decides which: `--ops restart-unit,journal` names them, with a comma between, and without `--ops` it allows none. A unit is a name that ends in `.service`, and devboxd never restarts its own. Each request needs a signature from a trusted key over a nonce devboxd handed out in the last minute. devboxd writes a line to `/var/log/devbox/actions.log`, with the time, the op, what it names and the fingerprint of the key that signed it, before it runs anything, and a second line with how it went. It never writes a token or a journal's text there. A hub asks with `POST /api/machines/<name>/restart-unit` and `{"unit": "<name>.service"}`, `POST …/reboot`, `POST …/updates`, and `GET …/journal?unit=<name>.service&lines=<1 to 500>`, and `GET /api/machines` lists the ops a machine allows as `host.ops`. Only the Worker reaches devboxd for now. The hub on a machine asks its spoke, which takes none of these.
 
 `sudo devboxd disconnect` stops and disables the service and keeps every file, and `sudo devboxd enroll --hub <the same hub>` starts it again. `sudo devboxd uninstall` removes the binary, the unit, `/var/log/devbox`, and the files devboxd wrote in `/etc/devbox` and `/var/lib/devbox`, each by name. It removes those two directories only once they are empty, so a directory that holds anything else stays, with that file in it. It finishes after an install that stopped half way. `--etc` and `--state` take only a full path with no `.` or `..` part. `disconnect` is safe to run twice. A tag named `devboxd-v*` builds both binaries and `SHA256SUMS` and publishes them as the latest release.
 
