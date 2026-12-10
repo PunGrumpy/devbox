@@ -1,0 +1,180 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
+import type { ReactNode } from "react";
+import type { Root } from "react-dom/client";
+
+import type { Service } from "@/lib/host";
+import type { Host, Machine } from "@/lib/machines";
+
+const NOW = Date.parse("2026-12-09T12:00:00.000Z");
+const MIB = 1024 ** 2;
+
+const service = (over: Partial<Service> & Pick<Service, "unit">) =>
+  ({
+    active: "active",
+    description: "",
+    restarts: 0,
+    since: "2026-12-01T00:00:00.000Z",
+    sub: "running",
+    ...over,
+  }) satisfies Service;
+
+const HOST: Host = {
+  disks: [],
+  ops: [],
+  ports: [],
+  processes: [],
+  receivedAt: new Date(NOW - 30_000).toISOString(),
+  root: true,
+  services: [],
+  swap: null,
+  updates: null,
+};
+
+const machine = (host: Partial<Host>) =>
+  ({
+    apps: [],
+    chosen: null,
+    devbox: null,
+    here: false,
+    host: { ...HOST, ...host },
+    installed: null,
+    kind: "vm",
+    name: "edge-7",
+    rex: null,
+    runs: null,
+    spoke: "trusted",
+    state: "online",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    units: null,
+    vitals: null,
+  }) satisfies Machine;
+
+let root: Root | null = null;
+
+const step = async (run: () => void) => {
+  await act(async () => {
+    run();
+    await Promise.resolve();
+  });
+};
+
+beforeAll(() => {
+  GlobalRegistrator.register({ url: "https://hub.example.com/" });
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+});
+
+afterEach(async () => {
+  await step(() => {
+    root?.unmount();
+  });
+  root = null;
+  document.body.replaceChildren();
+});
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
+
+const mount = async (page: ReactNode) => {
+  const { createRoot } = await import("react-dom/client");
+  const box = document.createElement("div");
+
+  document.body.append(box);
+  root = createRoot(box);
+
+  await step(() => {
+    root?.render(page);
+  });
+};
+
+const text = () => document.body.textContent ?? "";
+
+const columns = () =>
+  [...document.querySelectorAll("thead th")].map(
+    (each) => each.textContent?.trim() ?? ""
+  );
+
+const services = async (m: Machine) => {
+  const { Services } = await import("@/components/services");
+
+  await mount(<Services host={m.host ?? HOST} machine={m} now={NOW} />);
+};
+
+const network = async (m: Machine) => {
+  const { Ports } = await import("@/components/host");
+
+  await mount(<Ports host={m.host ?? HOST} name={m.name} />);
+};
+
+const UNLISTED = machine({
+  ports: [],
+  services: [service({ cpu: 1, memory: 40 * MIB, unit: "ssh.service" })],
+});
+
+const SILENT = machine({
+  ports: [],
+  services: [
+    service({ cpu: 1, memory: 40 * MIB, ports: [], unit: "ssh.service" }),
+  ],
+});
+
+describe("a machine whose devboxd could not list its sockets", () => {
+  test("has no Ports column in Services, and the section says why", async () => {
+    await services(UNLISTED);
+
+    expect(columns()).not.toContain("Ports");
+    expect(text()).toContain(
+      "devboxd could not list this machine's sockets, so no service's ports are shown."
+    );
+  });
+
+  test("is not said to listen on nothing in Network", async () => {
+    await network(UNLISTED);
+
+    expect(text()).toContain(
+      "devboxd on edge-7 could not list its sockets, so the hub does not know which ports it listens on."
+    );
+    expect(text()).not.toContain("Nothing listens");
+  });
+
+  test("has no count of listening ports on its Overview", async () => {
+    const { HostStats } = await import("@/components/host");
+
+    await mount(
+      <HostStats host={UNLISTED.host} machine={UNLISTED} now={NOW} />
+    );
+
+    const listening = [...document.querySelectorAll("dt")].find(
+      (each) => each.textContent?.trim() === "Listening"
+    );
+
+    expect(listening?.parentElement?.textContent).toContain(
+      "devboxd could not tell"
+    );
+  });
+});
+
+describe("a machine whose services listen on nothing", () => {
+  test("keeps the Ports column, and Network says nothing listens", async () => {
+    await services(SILENT);
+
+    expect(columns()).toContain("Ports");
+    expect(text()).not.toContain("could not list");
+
+    await network(SILENT);
+
+    expect(text()).toContain("Nothing listens on edge-7.");
+  });
+});

@@ -53,6 +53,7 @@ import type {
 } from "@/lib/host";
 import type { Host, Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
+import { listedSockets } from "@/lib/services";
 import type { Stat } from "@/lib/uptime";
 
 const FILL = {
@@ -279,6 +280,7 @@ export const HostStats = ({
 }) => {
   const glance = glanceOf(host);
   const updates = updatesOf(host, now);
+  const listed = listedSockets(host);
 
   const stats = [
     {
@@ -307,9 +309,9 @@ export const HostStats = ({
       href: tabHref(machine.name, "network"),
       key: "ports",
       label: "Listening",
-      note: "ports",
+      note: listed ? "ports" : "devboxd could not tell",
       of: null,
-      value: String(host.ports.length),
+      value: listed ? String(host.ports.length) : null,
     },
     {
       href: hrefOf({ kind: "machine", name: machine.name, tab: "processes" }),
@@ -492,14 +494,19 @@ export const Processes = ({ host, name }: { host: Host; name: string }) => {
 /** The sockets a host listens on, by port, each with the process that holds it. */
 export const Ports = ({ host, name }: { host: Host; name: string }) => {
   const ports = sortPorts(host.ports);
+  const listed = listedSockets(host);
 
   return (
     <Section
-      note={countWords(ports.length, "listening port")}
+      note={listed ? countWords(ports.length, "listening port") : undefined}
       title="Listening ports"
     >
       {ports.length === 0 ? (
-        <PanelNote>{`Nothing listens on ${name}.`}</PanelNote>
+        <PanelNote>
+          {listed
+            ? `Nothing listens on ${name}.`
+            : `devboxd on ${name} could not list its sockets, so the hub does not know which ports it listens on.`}
+        </PanelNote>
       ) : (
         <div
           className={`${CARD} scroll-edge relative overflow-x-auto overscroll-x-contain`}

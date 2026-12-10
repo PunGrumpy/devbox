@@ -388,19 +388,29 @@ const USAGE = new Map<string, Usage>(
   } satisfies Record<string, Usage>)
 );
 
-const withUsage = (each: (typeof SERVICES)[number], index: number) => {
+const withUsage = (
+  each: (typeof SERVICES)[number],
+  index: number,
+  sockets: boolean
+) => {
   const running = each.active === "active" && each.sub === "running";
   const usage = USAGE.get(each.unit);
 
-  return {
+  const read = {
     ...each,
     cpu: running ? (usage?.cpu ?? 0) : null,
     memory: running ? (usage?.memory ?? ((index % 7) + 2) * MIB) : null,
     pid: running ? 600 + index * 53 : null,
-    ports: running
-      ? (usage?.ports ?? []).map(([port, protocol]) => ({ port, protocol }))
-      : [],
   };
+
+  return sockets
+    ? {
+        ...read,
+        ports: running
+          ? (usage?.ports ?? []).map(([port, protocol]) => ({ port, protocol }))
+          : [],
+      }
+    : read;
 };
 
 const RESTARTABLE = new Set(["active running", "activating auto-restart"]);
@@ -439,10 +449,19 @@ interface HostOptions {
   readonly os?: { id: string; name: string; version: string | null };
   readonly receivedAt: number;
   readonly root: boolean;
+  readonly sockets?: boolean;
   readonly usage: boolean;
 }
 
-const host = ({ hardware, ops, os, receivedAt, root, usage }: HostOptions) => {
+const host = ({
+  hardware,
+  ops,
+  os,
+  receivedAt,
+  root,
+  sockets = true,
+  usage,
+}: HostOptions) => {
   const sent = {
     root,
     disks: [
@@ -476,12 +495,14 @@ const host = ({ hardware, ops, os, receivedAt, root, usage }: HostOptions) => {
       },
     ],
     ops: [...ops],
-    ports: PORTS.map(([port, protocol, address, process]) => ({
-      address,
-      port,
-      process,
-      protocol,
-    })),
+    ports: sockets
+      ? PORTS.map(([port, protocol, address, process]) => ({
+          address,
+          port,
+          process,
+          protocol,
+        }))
+      : [],
     processes: PROCESS_NAMES.map((name, index) => ({
       name,
       cpu: Math.round(((PROCESS_NAMES.length - index) ** 2 / 60) * 10) / 10,
@@ -491,7 +512,7 @@ const host = ({ hardware, ops, os, receivedAt, root, usage }: HostOptions) => {
     })),
     receivedAt: iso(receivedAt),
     services: SERVICES.map((each, index) =>
-      usage ? withUsage(each, index) : { ...each }
+      usage ? withUsage(each, index, sockets) : { ...each }
     ),
     swap: { total: 4e9, used: 0.6e9 },
     updates: root
@@ -750,6 +771,7 @@ const machines = new Map<string, FakeMachine>([
         os: { id: "debian", name: "Debian GNU/Linux", version: "12" },
         receivedAt: started,
         root: true,
+        sockets: false,
         usage: true,
       }),
       installed: null,

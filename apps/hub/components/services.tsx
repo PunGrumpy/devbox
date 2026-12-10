@@ -29,10 +29,12 @@ import { requestRestart } from "@/lib/ops";
 import { hrefOf } from "@/lib/route";
 import {
   countsOf,
+  listedSockets,
   reportsUsage,
   SERVICE_FILTERS,
   SERVICE_SORTS,
   serviceRows,
+  servicesNote,
 } from "@/lib/services";
 import type { ServiceFilter, ServiceRow, ServiceSort } from "@/lib/services";
 import { markSignedOut } from "@/lib/store";
@@ -136,8 +138,7 @@ const Blank = ({ said }: { said: string }) => (
   </>
 );
 
-/** Ports as ServerOS lists them: `:5432 :8080`, in mono. */
-export const PortList = ({ ports }: { ports: readonly string[] | null }) =>
+const PortList = ({ ports }: { ports: readonly string[] | null }) =>
   ports === null || ports.length === 0 ? (
     <Blank said={ports === null ? "No reading" : "None"} />
   ) : (
@@ -238,10 +239,11 @@ const WIDE = "max-side:hidden";
 interface RowProps extends DetailProps {
   onToggle: () => void;
   open: boolean;
+  ports: boolean;
   usage: boolean;
 }
 
-const Row = ({ onToggle, open, usage, ...detail }: RowProps) => {
+const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
   const { row } = detail;
   const id = useId();
 
@@ -308,7 +310,7 @@ const Row = ({ onToggle, open, usage, ...detail }: RowProps) => {
             {row.restarts > 0 ? <Restarts count={row.restarts} /> : null}
           </span>
         </td>
-        {usage ? (
+        {ports ? (
           <td className={WIDE}>
             <PortList ports={row.ports} />
           </td>
@@ -321,7 +323,10 @@ const Row = ({ onToggle, open, usage, ...detail }: RowProps) => {
       </tr>
       {open ? (
         <tr id={id}>
-          <td className="bg-paper/50" colSpan={usage ? 7 : 4}>
+          <td
+            className="bg-paper/50"
+            colSpan={4 + (usage ? 2 : 0) + (ports ? 1 : 0)}
+          >
             <Detail {...detail} />
           </td>
         </tr>
@@ -364,6 +369,7 @@ export const Services = ({
   const ops = allowedOps(machine);
   const { ask, cancel, confirm, element, restart } = useRestart(machine.name);
   const usage = reportsUsage(host);
+  const ports = usage && listedSockets(host);
   const counts = countsOf(host.services);
 
   const rows = serviceRows(
@@ -380,14 +386,7 @@ export const Services = ({
   );
 
   return (
-    <Section
-      note={
-        usage
-          ? `${counts.all} system services`
-          : `${counts.all} system services. This devboxd is too old to send each one's CPU, memory and ports.`
-      }
-      title="Services"
-    >
+    <Section note={servicesNote(counts.all, usage, ports)} title="Services">
       <div className="flex flex-wrap items-center gap-2">
         <Choice
           className="text-nav max-w-full overflow-x-auto"
@@ -500,7 +499,7 @@ export const Services = ({
                 <th className={`${HEAD} ${WIDE}`} scope="col">
                   Uptime
                 </th>
-                {usage ? (
+                {ports ? (
                   <th className={`${HEAD} ${WIDE}`} scope="col">
                     Ports
                   </th>
@@ -550,6 +549,7 @@ export const Services = ({
                       });
                     }}
                     open={open.has(row.unit)}
+                    ports={ports}
                     restart={restart}
                     row={row}
                     usage={usage}

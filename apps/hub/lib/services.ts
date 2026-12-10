@@ -202,6 +202,30 @@ export const reportsUsage = ({ services }: { services: readonly Service[] }) =>
       service.ports !== undefined
   );
 
+/**
+ * Whether devboxd could list the machine's sockets. One new enough to send each service's usage
+ * gives every service its ports where `ss` answered and none where it did not, and then sends an
+ * empty list of listening ports too, which is not a machine that listens on nothing. One too old to
+ * send usage lists its ports all the same.
+ */
+export const listedSockets = (host: { services: readonly Service[] }) =>
+  !reportsUsage(host) ||
+  host.services.some((service) => service.ports !== undefined);
+
+/**
+ * What the Services section says beside its title: how many services, and what the table leaves out
+ * and why, where devboxd is too old to send usage or could not list the machine's sockets.
+ */
+export const servicesNote = (count: number, usage: boolean, ports: boolean) => {
+  if (!usage) {
+    return `${count} system services. This devboxd is too old to send each one's CPU, memory and ports.`;
+  }
+
+  return ports
+    ? `${count} system services`
+    : `${count} system services. devboxd could not list this machine's sockets, so no service's ports are shown.`;
+};
+
 const collator = new Intl.Collator("en", { numeric: true });
 
 const holds = (text: string, query: string) =>
