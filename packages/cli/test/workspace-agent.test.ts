@@ -27,6 +27,7 @@ import {
 import { Effect, Fiber, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
+import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
@@ -468,7 +469,113 @@ describe("the requests devboxd forwards", () => {
   });
 });
 
+const PAIRING_TOKEN = "made-up-pairing-token-0123";
+const JOIN_CODE = "made-up-join-code-0123456789";
+
+describe("the secrets a forwarded request carries", () => {
+  test("a tunnel's token, a pairing link and an install's join code never reach the agent's log, and an install names the hub devboxd reports to", async () => {
+    const m = setUpMachine();
+    m.respond = (argv) =>
+      argv[SELF.length] === "pair"
+        ? {
+            code: 0,
+            stdout: `${JSON.stringify({ url: "http://edge-7.tail1234.ts.net:3773", token: PAIRING_TOKEN })}\n`,
+            stderr: "",
+          }
+        : undefined;
+
+    const socket = socketIn();
+    const devboxd = devboxdAt(socket);
+
+    const { err } = await withAgent(m, socket, () =>
+      Effect.gen(function* () {
+        const connection = yield* waitFor(() => devboxd.connections[0]);
+
+        yield* forward(
+          connection,
+          "t1",
+          bodyOf("tunnel", {
+            token: TUNNEL_TOKEN,
+            url: "https://edge-7.example.com",
+          })
+        );
+        expect((yield* answerTo(connection, "t1")).status).toBe(202);
+        endRun(m, 0);
+
+        yield* forward(connection, "p1", bodyOf("pair"));
+        const paired = yield* answerTo(connection, "p1");
+        expect(paired.status).toBe(200);
+        expect(paired.body).toContain(PAIRING_TOKEN);
+
+        yield* forward(
+          connection,
+          "i1",
+          bodyOf("install", {
+            name: "edge-8",
+            user: "pun",
+            host: "edge-8.example.com",
+            port: "22",
+            join: JOIN_CODE,
+            ...APPLY,
+          })
+        );
+        expect((yield* answerTo(connection, "i1")).status).toBe(202);
+      })
+    );
+
+    const ssh = m.detached.find(({ argv }) => argv[0] === "ssh");
+    expect(ssh?.input).toContain(`--hub-url '${HUB}'`);
+    expect(ssh?.input).toContain(`DEVBOX_JOIN='${JOIN_CODE}'`);
+    expect(ssh?.argv.join(" ")).not.toContain(JOIN_CODE);
+
+    expect(err).toContain("the hub asked to publish this machine");
+    expect(err).toContain("the hub asked for a pairing link");
+    expect(err).toContain("the hub asked to install devbox on pun@edge-8");
+
+    for (const secret of [TUNNEL_TOKEN, PAIRING_TOKEN, JOIN_CODE]) {
+      expect(err).not.toContain(secret);
+    }
+  });
+});
+
 describe("when the connection to devboxd drops", () => {
+  test("an apply whose connection drops before it answers still starts its run, and the next half shows it", async () => {
+    const m = setUpMachine();
+    const socket = socketIn();
+
+    const devboxd = devboxdAt(socket, (connection) => {
+      if (devboxd.connections.length === 1) {
+        connection.send(
+          Schema.encodeSync(ToAgent)({
+            id: "d1",
+            body: bodyOf("apply", APPLY),
+            key: KEY,
+            hubUrl: HUB,
+          })
+        );
+        connection.close();
+      }
+    });
+
+    await withAgent(m, socket, () =>
+      Effect.gen(function* () {
+        yield* waitFor(() => (m.detached.length > 0 ? true : undefined));
+        yield* settle;
+        yield* TestClock.adjust(1000);
+        const next = yield* waitFor(() => devboxd.connections[1]);
+        const half = yield* waitFor(() => halvesOn(next)[0]);
+
+        expect(answersOn(devboxd.connections[0])).toEqual([]);
+        expect(m.detached).toHaveLength(1);
+        expect(
+          Schema.decodeUnknownSync(WorkspaceFrame)(half).workspace.runs?.map(
+            ({ what }) => what
+          )
+        ).toEqual(["apply"]);
+      })
+    );
+  });
+
   test("it dials again after 1 s, then 2, 4, 8 and 15, and 15 after that", async () => {
     const m = setUpMachine();
     const socket = socketIn();
@@ -698,6 +805,19 @@ describe("devbox workspace adopt --check", () => {
     expect(Schema.decodeUnknownSync(Checked)(r.out.trim())).toEqual({
       protocol: AGENT_PROTOCOL,
       spokeTookHub: true,
+    });
+    expect(whatAdoptTouches(m)).toEqual(before);
+  });
+
+  test("passes a machine with no record of devbox up at all, and writes nothing", async () => {
+    const m = makeMachine({ userBus: true });
+    const before = whatAdoptTouches(m);
+    const r = await workspaceAs(m, "adopt", "--check", ...adopting);
+
+    expect(r.code).toBe(0);
+    expect(Schema.decodeUnknownSync(Checked)(r.out.trim())).toEqual({
+      protocol: AGENT_PROTOCOL,
+      spokeTookHub: false,
     });
     expect(whatAdoptTouches(m)).toEqual(before);
   });
@@ -1025,6 +1145,27 @@ describe("devbox workspace adopt", () => {
 });
 
 describe("a failed adopt or release, run again", () => {
+  test("an adopt whose agent does not stay running fails, and leaves the spoke, its record and its token as they were", async () => {
+    const m = await spokeMachine();
+    m.respond = (argv) =>
+      argv.includes("is-active") && argv.includes(AGENT)
+        ? { code: 3, stdout: "failed\n", stderr: "" }
+        : undefined;
+    const before = whatAdoptTouches(m);
+
+    const r = await workspaceAs(m, "adopt", ...adopting);
+
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain(`${AGENT} did not stay running, and is failed`);
+    expect(whatAdoptTouches(m).record).toEqual(before.record);
+    expect(whatAdoptTouches(m).join).toEqual(before.join);
+    expect(whatAdoptTouches(m).spoke).toEqual(before.spoke);
+    expect(m.units.get(`user:${SPOKE}`)).toMatchObject({
+      active: true,
+      enabled: true,
+    });
+  });
+
   test("an adopt whose reload failed after it wrote new code's unit restarts the agent when run again", async () => {
     const m = await spokeMachine();
     let tree = "a".repeat(40);
@@ -1121,5 +1262,21 @@ describe("devbox workspace release", () => {
     const again = await workspaceAs(m, "release");
     expect(again.code).toBe(0);
     expect(again.err).toContain(`there is no ${AGENT} here`);
+  });
+
+  test("on a machine whose devbox runs system units, stops and removes the agent's system unit", async () => {
+    const m = await spokeMachine(undefined, { systemd: true, sudo: true });
+    await adopted(m);
+    expect(existsSync(systemUnit(m, AGENT))).toBe(true);
+
+    const r = await workspaceAs(m, "release");
+
+    expect(r.code).toBe(0);
+    expect(existsSync(systemUnit(m, AGENT))).toBe(false);
+    expect(m.units.get(`system:${AGENT}`)).toMatchObject({
+      active: false,
+      enabled: false,
+    });
+    expect(m.units.get("system:devbox.service")?.active).toBe(true);
   });
 });
