@@ -110,7 +110,7 @@ const FLAG = /(?<flag>--ops [a-z,-]+|--[a-z]+)/u;
 const Flagged = ({ text }: { text: string }) =>
   text.split(FLAG).map((part, index) =>
     index % 2 === 1 ? (
-      <span className="font-mono text-[0.8125rem]" key={part}>
+      <span className="font-mono text-[0.8125rem] whitespace-nowrap" key={part}>
         {part}
       </span>
     ) : (
