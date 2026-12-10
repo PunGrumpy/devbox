@@ -1,4 +1,4 @@
-import { constants, existsSync } from "node:fs";
+import { constants } from "node:fs";
 import { mkdir, open } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
@@ -59,11 +59,11 @@ const checkedDir = async (dir: string) => {
   }
 };
 
-const inDir = (dir: FileHandle, dirPath: string, name: string) => {
-  const opened = `/proc/self/fd/${dir.fd}`;
-
-  return path.join(existsSync(opened) ? opened : dirPath, name);
-};
+const inDir = (dir: FileHandle, dirPath: string, name: string) =>
+  path.join(
+    process.platform === "linux" ? `/proc/self/fd/${dir.fd}` : dirPath,
+    name
+  );
 
 const appendChecked = async (file: string, text: string) => {
   const dirPath = path.dirname(file);
@@ -126,7 +126,9 @@ export const settleActionLogDir = (rootDir: string) =>
  * passes `settleActionLogDir`'s checks and the file is a regular file, not a link, that this
  * process's user owns under one name. Each write checks again and sets 0700 and 0600 back. Nothing
  * is opened through a link: the directory is opened first, and on Linux the file is opened inside
- * that open directory, so swapping the directory for a link while it writes reaches nothing else.
+ * that open directory, by its `/proc/self/fd` path, so swapping the directory for a link while it
+ * writes reaches nothing else. On Linux it never opens the file by its path: without `/proc` the
+ * write fails, and so the op is refused. Elsewhere, where there is no `/proc`, it opens it by path.
  */
 export const appendToActionLog = (file: string, text: string) =>
   checked(async () => {
