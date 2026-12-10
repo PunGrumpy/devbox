@@ -152,6 +152,19 @@ const Restarts = ({ count }: { count: number }) => (
   </span>
 );
 
+const Uptime = ({ row }: { row: ServiceRow }) => (
+  <span className="inline-flex items-center gap-2">
+    {row.since?.running === true ? (
+      <span className="text-soft">{row.since.text}</span>
+    ) : (
+      <Blank
+        said={row.state.group === "running" ? "Not known" : "Not running"}
+      />
+    )}
+    {row.restarts > 0 ? <Restarts count={row.restarts} /> : null}
+  </span>
+);
+
 interface DetailProps {
   journal: boolean;
   machine: string;
@@ -319,14 +332,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
           </>
         ) : null}
         <td className={`${WIDE} tabular-nums`}>
-          <span className="inline-flex items-center gap-2">
-            {row.since?.running === true ? (
-              <span className="text-soft">{row.since.text}</span>
-            ) : (
-              <Blank said="Not running" />
-            )}
-            {row.restarts > 0 ? <Restarts count={row.restarts} /> : null}
-          </span>
+          <Uptime row={row} />
         </td>
         {ports ? (
           <td className={WIDE}>

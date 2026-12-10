@@ -229,3 +229,39 @@ describe("an opened row", () => {
     expect(facts().get("Listens on")).toBe("Nothing");
   });
 });
+
+const uptimeSaid = (name: string) => {
+  const row = [...document.querySelectorAll("tbody tr")].find(
+    (each) => each.querySelector(".font-medium")?.textContent === name
+  );
+
+  return row?.children[4]?.querySelector(".sr-only")?.textContent;
+};
+
+describe("the Uptime column", () => {
+  test("says it does not know how long a running service has run where systemd does not say", async () => {
+    await services(
+      machine({
+        services: [
+          service({
+            cpu: 1,
+            memory: MIB,
+            ports: [],
+            since: null,
+            unit: "a.service",
+          }),
+          service({
+            active: "inactive",
+            ports: [],
+            since: null,
+            sub: "dead",
+            unit: "b.service",
+          }),
+        ],
+      })
+    );
+
+    expect(uptimeSaid("a")).toBe("Not known");
+    expect(uptimeSaid("b")).toBe("Not running");
+  });
+});
