@@ -170,6 +170,38 @@ describe("devboxd enroll", () => {
     );
   });
 
+  test("with --ops, writes the ops it names, each once, for a trusted hub to ask root for", async () => {
+    const { places } = await enrolled([
+      `--trust=${KEY}`,
+      "--ops",
+      "restart-unit,journal,restart-unit",
+    ]);
+
+    expect(JSON.parse(readFileSync(places.settings, "utf-8"))).toMatchObject({
+      trust: [KEY],
+      ops: ["restart-unit", "journal"],
+    });
+  });
+
+  test("with an op it does not know, refuses naming the ops it does, spends no code, and writes nothing", async () => {
+    const { m, places } = rootMachine();
+
+    const { code, err } = await devboxd(
+      m,
+      enrollArgs(places, "--ops", "journal,nonsense"),
+      { DEVBOX_JOIN: CODE }
+    );
+
+    expect(code).toBe(1);
+    expect(err).toBe(
+      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, with a comma between\n'
+    );
+    expect(m.requests).toEqual([]);
+    expect(existsSync(places.state)).toBe(false);
+    expect(existsSync(places.etc)).toBe(false);
+    expect(existsSync(places.unit)).toBe(false);
+  });
+
   test("never writes or says the join code, and never says the token", async () => {
     const { places, ran } = await enrolled();
     const [unit = "", settings = ""] = written(places);

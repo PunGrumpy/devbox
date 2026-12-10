@@ -1,19 +1,36 @@
 import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
 import { BoardRead } from "@devbox/machine/board-read.ts";
-import { logReadOf, RUN_ID, targetOf } from "@devbox/machine/fields.ts";
+import {
+  journalReadOf,
+  LINES_REFUSED,
+  logReadOf,
+  restartOf,
+  RUN_ID,
+  SELF_RESTART,
+  targetOf,
+  UNIT_REFUSED,
+} from "@devbox/machine/fields.ts";
 import { okBody } from "@devbox/machine/http.ts";
 import type { Answer } from "@devbox/machine/http.ts";
 import {
   ALREADY_RUNNING,
+  isRootOp,
+  LOG_UNWRITTEN,
+  NO_PACKAGE_MANAGER,
+  NO_UNATTENDED,
   NOT_RECORDED,
   NOT_TRUSTED,
+  notAllowed,
+  notDone,
   PAIR_MS,
+  UPDATES_RUNNING,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
 import { refsOfWord } from "@devbox/machine/skill-refs.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
+import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
 import { Option, Result, Schema } from "effect";
 
 import { json, LOGGED_OUT, loggedIn, refuse } from "./login.ts";
@@ -38,10 +55,14 @@ const PATHS: MethodsByPath = {
   log: { GET: "log" },
   board: { GET: "board" },
   leave: { POST: "leave" },
+  "restart-unit": { POST: "restart-unit" },
+  reboot: { POST: "reboot" },
+  updates: { POST: "updates" },
+  journal: { GET: "journal" },
 };
 
 const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal)$/u;
 
 const decoded = Option.liftThrowable(decodeURIComponent);
 
@@ -156,7 +177,11 @@ export const MAX_APPLY_BYTES = 4096;
 export const MAX_SKILLS_CHARS = 1760;
 
 /** The actions whose request carries a body the hub reads. */
-export const WITH_BODY: ReadonlySet<Action> = new Set(["apply", "install"]);
+export const WITH_BODY: ReadonlySet<Action> = new Set([
+  "apply",
+  "install",
+  "restart-unit",
+]);
 
 const Applying = Schema.fromJsonString(
   Schema.Struct({
@@ -269,6 +294,34 @@ const installFields = (body: string) =>
     },
   });
 
+const Restarting = Schema.fromJsonString(
+  Schema.Struct({ unit: Schema.String })
+);
+
+const restartFields = (body: string) =>
+  Option.match(Schema.decodeUnknownOption(Restarting)(body, STRICT), {
+    onNone: () => Result.fail(refuse(400, 'Send {"unit": "<name>.service"}.')),
+    onSome: ({ unit }) =>
+      Result.match(restartOf({ unit }), {
+        onFailure: (why) => Result.fail(refuse(400, sentence(why))),
+        onSuccess: () => Result.succeed<Fields>({ unit }),
+      }),
+  });
+
+const journalFields = (url: string) => {
+  const query = new URL(url, "http://hub").searchParams;
+
+  const fields: Fields = {
+    unit: query.get("unit") ?? "",
+    lines: query.get("lines") ?? "",
+  };
+
+  return Result.match(journalReadOf(fields), {
+    onFailure: (why) => Result.fail(refuse(400, sentence(why))),
+    onSuccess: () => Result.succeed(fields),
+  });
+};
+
 const logFields = (url: string) => {
   const query = new URL(url, "http://hub").searchParams;
 
@@ -295,7 +348,9 @@ const logFields = (url: string) => {
  * names those and where to reach the new machine, each value as narrow as the page allows. Each
  * skill is a ref by `skillRefOf` in fields.ts or an id devbox took before refs, and they go on as
  * sent in one comma list of at most `MAX_SKILLS_CHARS` characters, which the spoke parses again. A
- * log read names a run and a byte in its query. Anything else is refused before anything is signed.
+ * log read names a run and a byte in its query. A restart's body names a unit by `restartOf` in
+ * fields.ts, and a journal read's query a unit and its lines by `journalReadOf`, the same checks
+ * devboxd makes again. Anything else is refused before anything is signed.
  */
 export const fieldsFor = (
   action: Action,
@@ -303,6 +358,10 @@ export const fieldsFor = (
 ) => {
   if (action === "log") {
     return logFields(request.url);
+  }
+
+  if (action === "journal") {
+    return journalFields(request.url);
   }
 
   if (!WITH_BODY.has(action)) {
@@ -313,16 +372,17 @@ export const fieldsFor = (
     return Result.fail(TOO_LONG);
   }
 
+  if (action === "restart-unit") {
+    return restartFields(request.body);
+  }
+
   return action === "install"
     ? installFields(request.body)
     : applyFields(request.body);
 };
 
-/** An action a spoke answers by itself, with no Cloudflare step around it. */
-export type SpokeAction = Extract<
-  Action,
-  "update" | "pair" | "apply" | "install" | "log" | "board" | "leave"
->;
+/** An action a machine's spoke or devboxd answers by itself, with no Cloudflare step around it. */
+export type SpokeAction = Exclude<Action, "tunnel" | "untunnel">;
 
 interface SpokeRule {
   /** How long the hub waits for the spoke's answer to the signed request. */
@@ -358,6 +418,26 @@ const Logged = Schema.fromJsonString(
     status: Schema.String,
     endedAt: Schema.NullOr(Schema.String),
     code: Schema.NullOr(Schema.Int),
+  })
+);
+
+const Restarted = Schema.fromJsonString(
+  Schema.Struct({ restarted: Schema.String })
+);
+
+const Rebooting = Schema.fromJsonString(
+  Schema.Struct({ rebooting: Schema.Literal(true) })
+);
+
+const UpdatesStarted = Schema.fromJsonString(
+  Schema.Struct({ started: Schema.String })
+);
+
+const JournalLines = Schema.fromJsonString(
+  Schema.Struct({
+    unit: Schema.String,
+    lines: Schema.Array(Schema.String),
+    cut: Schema.Boolean,
   })
 );
 
@@ -424,6 +504,39 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
       ),
     failed: (name) => `${name} did not leave this hub.`,
   },
+  "restart-unit": {
+    timeoutMs: 30_000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(Restarted)(body), ({ restarted }) =>
+        json(200, { restarted })
+      ),
+    failed: (name) => `${name} did not restart the unit.`,
+  },
+  reboot: {
+    timeoutMs: 5000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(Rebooting)(body), () =>
+        json(202, { rebooting: true })
+      ),
+    failed: (name) => `${name} did not take the reboot.`,
+  },
+  updates: {
+    timeoutMs: 20_000,
+    took: (body) =>
+      Option.map(
+        Schema.decodeUnknownOption(UpdatesStarted)(body),
+        ({ started }) => json(202, { started })
+      ),
+    failed: (name) => `${name} did not start its security updates.`,
+  },
+  journal: {
+    timeoutMs: 20_000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(JournalLines)(body), (read) =>
+        json(200, read)
+      ),
+    failed: (name) => `${name} gave no journal for that unit.`,
+  },
 };
 
 const Refused = Schema.fromJsonString(Schema.Struct({ error: Schema.String }));
@@ -432,52 +545,128 @@ const UNKNOWN_TO_AN_OLDER_SPOKE = "this spoke does not do that";
 
 const BAD_REQUEST = 400;
 
+const UNAUTHORIZED = 401;
+
 const FORBIDDEN = 403;
+
+const NOT_FOUND = 404;
 
 const CONFLICT = 409;
 
-const refusedWith = (
-  answered: Option.Option<Answer>,
-  status: number,
-  error: string
-) =>
-  Option.exists(
-    answered,
-    (a) =>
-      a.status === status &&
-      Option.exists(
-        Schema.decodeUnknownOption(Refused)(a.body),
-        (r) => r.error === error
-      )
+const SERVER_ERROR = 500;
+
+const BAD_GATEWAY = 502;
+
+interface Refusal {
+  readonly status: number;
+  readonly error: string;
+}
+
+const refusalOf = (answered: Option.Option<Answer>) =>
+  Option.flatMap(answered, (a) =>
+    Option.map(
+      Schema.decodeUnknownOption(Refused)(a.body),
+      ({ error }) => ({ status: a.status, error }) satisfies Refusal
+    )
   );
 
-const KNOWN_REFUSALS = [
+interface KnownRefusal {
+  readonly status: number;
+  readonly is: (error: string, action: SpokeAction) => boolean;
+  readonly reply: number;
+  readonly say: (name: string, action: SpokeAction) => string;
+}
+
+const saying = (text: string) => (error: string) => error === text;
+
+const KNOWN_REFUSALS: readonly KnownRefusal[] = [
   {
     status: BAD_REQUEST,
-    error: UNKNOWN_TO_AN_OLDER_SPOKE,
-    say: (name: string) =>
-      `${name} runs an older devbox. Update it, then try again.`,
+    is: saying(UNKNOWN_TO_AN_OLDER_SPOKE),
+    reply: CONFLICT,
+    say: (name, action) =>
+      isRootOp(action)
+        ? `${name} has no devboxd, which is what takes ${action} from a hub. Install devboxd there with daemon.sh, then try again.`
+        : `${name} runs an older devbox. Update it, then try again.`,
   },
   {
     status: CONFLICT,
-    error: ALREADY_RUNNING,
-    say: (name: string) =>
+    is: saying(ALREADY_RUNNING),
+    reply: CONFLICT,
+    say: (name) =>
       `${name} is already running something this hub asked for. Activity on its page shows how that run goes.`,
   },
   {
     status: CONFLICT,
-    error: NOT_RECORDED,
-    say: (name: string) =>
+    is: saying(NOT_RECORDED),
+    reply: CONFLICT,
+    say: (name) =>
       `${name} has no record of how devbox up set it up. Run devbox up on ${name} once, then try again.`,
+  },
+  {
+    status: UNAUTHORIZED,
+    is: () => true,
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name} did not take this hub's signature. Check that its clock is right, then try again.`,
+  },
+  {
+    status: NOT_FOUND,
+    is: (error, action) => error === notDone(action),
+    reply: NOT_FOUND,
+    say: (name, action) => `${name}'s devboxd does not do ${action}.`,
+  },
+  {
+    status: FORBIDDEN,
+    is: (error, action) => error === notAllowed(action),
+    reply: FORBIDDEN,
+    say: (name, action) =>
+      `${name} does not allow ${action}. Root on ${name} allows it with devboxd enroll --ops.`,
+  },
+  ...[UNIT_REFUSED, SELF_RESTART, LINES_REFUSED].map(
+    (why) =>
+      ({
+        status: BAD_REQUEST,
+        is: saying(why),
+        reply: BAD_REQUEST,
+        say: () => sentence(why),
+      }) satisfies KnownRefusal
+  ),
+  {
+    status: SERVER_ERROR,
+    is: saying(LOG_UNWRITTEN),
+    reply: SERVER_ERROR,
+    say: (name) => `${name} could not write its action log, so it ran nothing.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(UPDATES_RUNNING),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} is already installing security updates. The journal of ${UPDATES_UNIT} on it shows how they go.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NO_UNATTENDED),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} has no unattended-upgrade. Install the unattended-upgrades package there, then try again.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NO_PACKAGE_MANAGER),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} has neither apt nor dnf, so devboxd installs no security updates there.`,
   },
 ];
 
 /**
- * The page's reply to a spoke's answer, or to none. A spoke too old for the action, one already
- * running devbox up, and one with no record of how to run it are told apart, each as a 409 in the
- * hub's own words. A leave refused because the spoke no longer trusts this hub already happened, so
- * asking twice answers the same. Any other refusal is the hub's 502, so no text from a spoke reaches
- * the page.
+ * The page's reply to a spoke's or devboxd's answer, or to none. Each refusal in `KNOWN_REFUSALS`
+ * is told apart, in the hub's own words, with the status it lists. A machine's 401 reaches the
+ * page as a 502, since the page takes a 401 to mean it is logged out. A leave refused because the
+ * spoke no longer trusts this hub already happened, so asking twice answers the same. Any other
+ * refusal is the hub's 502, so no text from a machine reaches the page.
  */
 export const spokeReply = (
   action: SpokeAction,
@@ -486,16 +675,26 @@ export const spokeReply = (
 ) => {
   const rule = SPOKE_ACTIONS[action];
 
-  if (action === "leave" && refusedWith(answered, FORBIDDEN, NOT_TRUSTED)) {
+  const refused = refusalOf(answered);
+
+  if (
+    action === "leave" &&
+    Option.exists(
+      refused,
+      ({ status, error }) => status === FORBIDDEN && error === NOT_TRUSTED
+    )
+  ) {
     return json(200, { left: true, run: null });
   }
 
-  const known = KNOWN_REFUSALS.find(({ status, error }) =>
-    refusedWith(answered, status, error)
+  const known = Option.flatMap(refused, ({ status, error }) =>
+    Option.fromUndefinedOr(
+      KNOWN_REFUSALS.find((k) => k.status === status && k.is(error, action))
+    )
   );
 
-  if (known !== undefined) {
-    return refuse(CONFLICT, known.say(name));
+  if (Option.isSome(known)) {
+    return refuse(known.value.reply, known.value.say(name, action));
   }
 
   return Option.getOrElse(Option.flatMap(okBody(answered), rule.took), () =>

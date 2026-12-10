@@ -454,7 +454,7 @@ describe("a request for a machine passes one admission step", () => {
       reply(request("POST", "/api/machines/edge-7/untunnel", signedIn)).status
     ).toBe(404);
     expect(
-      reply(request("POST", "/api/machines/edge-7/reboot", signedIn)).status
+      reply(request("POST", "/api/machines/edge-7/shell", signedIn)).status
     ).toBe(404);
   });
 });

@@ -1,0 +1,1005 @@
+import { describe, expect, test } from "bun:test";
+import { generateKeyPairSync } from "node:crypto";
+import type { KeyObject } from "node:crypto";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { actionLogFile, answerer } from "@devbox/daemon/answer.ts";
+import { REBOOT_AFTER_MS } from "@devbox/daemon/ops.ts";
+import {
+  fingerprint,
+  KEY_HEADER,
+  publicKeyOf,
+  ROOT_OPS,
+  SIGNATURE_HEADER,
+  signRequest,
+} from "@devbox/machine/signed.ts";
+import type { Do, Fields, RootOp } from "@devbox/machine/signed.ts";
+import { Down, MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
+import type { Up } from "@devbox/machine/wire.ts";
+import { Effect, Option, Schema } from "effect";
+import { TestClock } from "effect/testing";
+
+import { spokeReply } from "../src/hub/act.ts";
+import { route } from "../src/hub/api.ts";
+import type { EdgeHub, Routed } from "../src/hub/api.ts";
+import type { HubRequest } from "../src/hub/login.ts";
+import { Calls, relay, signerOf } from "../src/hub/relay.ts";
+import type { Line, Signer } from "../src/hub/relay.ts";
+import type { Attachment } from "../src/hub/sample.ts";
+import { makeMachine } from "./support/host.ts";
+import type { FakeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
+import { memoryKv } from "./support/kv.ts";
+import { runWith } from "./support/run.ts";
+
+const HUB_KEY = generateKeyPairSync("ed25519").privateKey;
+const OTHER_KEY = generateKeyPairSync("ed25519").privateKey;
+const TRUSTED = publicKeyOf(HUB_KEY);
+
+const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" });
+
+const ErrorSaid = Schema.Struct({ error: Schema.String });
+
+const JournalSaid = Schema.Struct({
+  unit: Schema.String,
+  lines: Schema.Array(Schema.String),
+  cut: Schema.Boolean,
+});
+
+const LogLine = Schema.Struct({
+  at: Schema.String,
+  op: Schema.String,
+  key: Schema.String,
+  event: Schema.String,
+  status: Schema.optional(Schema.Number),
+  said: Schema.optional(Schema.String),
+  why: Schema.optional(Schema.String),
+  params: Schema.optional(Schema.Unknown),
+});
+
+type Answer = ReturnType<typeof answerer>;
+
+const daemonOn = (
+  m: FakeMachine,
+  ops: readonly RootOp[],
+  trust: readonly string[] = [TRUSTED]
+) => answerer({ trust, ops, log: actionLogFile(m.base) });
+
+interface Signing {
+  readonly action: Do;
+  readonly fields?: Fields;
+  readonly key?: KeyObject;
+}
+
+const signedFor = (answer: Answer, { action, fields, key }: Signing) =>
+  Effect.gen(function* () {
+    const challenged = yield* answer({ id: "c-1", ask: "challenge" });
+    const nonce = "nonce" in challenged ? challenged.nonce : "";
+
+    const signed = signRequest(
+      key ?? HUB_KEY,
+      new Date(),
+      nonce,
+      action,
+      fields
+    );
+
+    return {
+      id: "d-1",
+      ask: "do",
+      body: signed.body,
+      key: signed.headers[KEY_HEADER],
+      signature: signed.headers[SIGNATURE_HEADER],
+    } as const;
+  });
+
+const answeredOf = (up: Up) => {
+  if (!("status" in up)) {
+    throw new Error(`devboxd answered no status: ${JSON.stringify(up)}`);
+  }
+
+  return {
+    status: up.status,
+    text: up.body,
+    body: readJson(Schema.Unknown, up.body),
+    frame: JSON.stringify(up),
+  };
+};
+
+const errorOf = (answered: { readonly text: string }) =>
+  readJson(ErrorSaid, answered.text).error;
+
+const askFor = (answer: Answer, signing: Signing) =>
+  Effect.map(Effect.flatMap(signedFor(answer, signing), answer), answeredOf);
+
+const ask = async (m: FakeMachine, answer: Answer, signing: Signing) => {
+  const { value } = await runWith(m, askFor(answer, signing));
+
+  return value;
+};
+
+const logOf = (m: FakeMachine) => {
+  const text = readFileSync(actionLogFile(m.base), "utf-8");
+
+  return text
+    .trim()
+    .split("\n")
+    .map((line) => readJson(LogLine, line));
+};
+
+const commandsOf = (m: FakeMachine, first: string, then?: string) =>
+  m.calls.filter(
+    (argv) => argv[0] === first && (then === undefined || argv[1] === then)
+  );
+
+const KEY_PRINT = fingerprint(TRUSTED);
+
+describe("devboxd asked for an op by a hub it trusts", () => {
+  test("restarts the unit with systemctl by argv, once its line is in the action log, and logs how it went", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    let logged = "";
+    m.respond = (argv) => {
+      if (argv[0] === "systemctl" && argv[1] === "restart") {
+        logged = readFileSync(actionLogFile(m.base), "utf-8");
+      }
+    };
+
+    const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
+      action: "restart-unit",
+      fields: { unit: "nginx.service" },
+    });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 200,
+      body: { restarted: "nginx.service" },
+    });
+    expect(commandsOf(m, "systemctl")).toEqual([
+      ["systemctl", "restart", "--", "nginx.service"],
+    ]);
+    expect(m.units.get("system:nginx.service")?.active).toBe(true);
+    expect(readJson(LogLine, logged)).toMatchObject({
+      event: "asked",
+      op: "restart-unit",
+      key: KEY_PRINT,
+      params: { unit: "nginx.service" },
+    });
+    expect(logOf(m)).toMatchObject([
+      { event: "asked", op: "restart-unit" },
+      { event: "answered", op: "restart-unit", key: KEY_PRINT, status: 200 },
+    ]);
+    expect(Number.isNaN(Date.parse(logOf(m)[0]?.at ?? ""))).toBe(false);
+  });
+
+  test("keeps its action log readable by root alone, in a directory only root opens", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+
+    await ask(m, daemonOn(m, ["restart-unit"]), {
+      action: "restart-unit",
+      fields: { unit: "nginx.service" },
+    });
+
+    const file = actionLogFile(m.base);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+  });
+
+  test("says when a restart fails, and keeps systemctl's words in its log, not in its answer", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.respond = (argv) =>
+      argv[1] === "restart"
+        ? {
+            code: 5,
+            stdout: "",
+            stderr:
+              "Failed to restart nope.service: Unit nope.service not found.\n",
+          }
+        : undefined;
+
+    const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
+      action: "restart-unit",
+      fields: { unit: "nope.service" },
+    });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 502,
+      body: { error: "systemctl could not restart that unit" },
+    });
+    expect(logOf(m).at(-1)).toMatchObject({
+      event: "answered",
+      status: 502,
+      said: "Failed to restart nope.service: Unit nope.service not found.",
+    });
+  });
+});
+
+describe("devboxd refuses", () => {
+  test("a request with no signature: 401, and logs and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    const answer = daemonOn(m, [...ROOT_OPS]);
+
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        const down = yield* signedFor(answer, {
+          action: "restart-unit",
+          fields: { unit: "nginx.service" },
+        });
+
+        return answeredOf(yield* answer({ ...down, signature: "" }));
+      })
+    );
+
+    expect({ status: value.status, body: value.body }).toEqual({
+      status: 401,
+      body: { error: "the request is not signed" },
+    });
+    expect(m.calls).toEqual([]);
+  });
+
+  test("a signature that does not match the body: 401, and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    const answer = daemonOn(m, [...ROOT_OPS]);
+
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        const down = yield* signedFor(answer, {
+          action: "restart-unit",
+          fields: { unit: "nginx.service" },
+        });
+
+        return answeredOf(
+          yield* answer({
+            ...down,
+            body: down.body.replace("nginx.service", "sshd.service"),
+          })
+        );
+      })
+    );
+
+    expect({ status: value.status, body: value.body }).toEqual({
+      status: 401,
+      body: { error: "the signature does not match" },
+    });
+    expect(m.calls).toEqual([]);
+  });
+
+  test("a key it does not trust, or any key when it trusts none: 403, as the spoke does, and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+
+    const stranger = await ask(m, daemonOn(m, [...ROOT_OPS]), {
+      action: "reboot",
+      key: OTHER_KEY,
+    });
+
+    const trustsNone = await ask(m, daemonOn(m, [...ROOT_OPS], []), {
+      action: "reboot",
+    });
+
+    for (const answered of [stranger, trustsNone]) {
+      expect({ status: answered.status, body: answered.body }).toEqual({
+        status: 403,
+        body: { error: "this spoke does not trust that key" },
+      });
+    }
+
+    expect(m.calls).toEqual([]);
+  });
+
+  test("a request sent again with the nonce it already took: 401, and the op runs once", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    const answer = daemonOn(m, ["restart-unit"]);
+
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        const down = yield* signedFor(answer, {
+          action: "restart-unit",
+          fields: { unit: "nginx.service" },
+        });
+
+        const first = answeredOf(yield* answer(down));
+        const again = answeredOf(yield* answer({ ...down, id: "d-2" }));
+
+        return [first.status, again] as const;
+      })
+    );
+
+    const [first, again] = value;
+    expect(first).toBe(200);
+    expect({ status: again.status, body: again.body }).toEqual({
+      status: 401,
+      body: {
+        error: "this spoke did not hand out that nonce, or already took it",
+      },
+    });
+    expect(commandsOf(m, "systemctl", "restart")).toHaveLength(1);
+  });
+
+  test("an op its daemon.json leaves out: 403 naming the op, logged with the key, and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+
+    const answered = await ask(m, daemonOn(m, ["journal"]), {
+      action: "reboot",
+    });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 403,
+      body: { error: "this machine does not allow reboot" },
+    });
+    expect(m.calls).toEqual([]);
+    expect(logOf(m)).toMatchObject([
+      {
+        event: "refused",
+        op: "reboot",
+        key: KEY_PRINT,
+        status: 403,
+        why: "this machine does not allow reboot",
+      },
+    ]);
+  });
+
+  test("an op its table does not hold: 404 naming it, and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+
+    const answered = await ask(m, daemonOn(m, [...ROOT_OPS]), {
+      action: "update",
+    });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 404,
+      body: { error: "devboxd does not do update" },
+    });
+    expect(m.calls).toEqual([]);
+    expect(m.detached).toEqual([]);
+  });
+
+  const BAD_UNITS = [
+    ["-f", "a unit is a name"],
+    ["--no-block", "a unit is a name"],
+    ["a b.service", "a unit is a name"],
+    ["../x.service", "a unit is a name"],
+    ["/etc/x.service", "a unit is a name"],
+    ["x.service;reboot", "a unit is a name"],
+    ["$(reboot).service", "a unit is a name"],
+    ["x.socket", "a unit is a name"],
+    ["", "a unit is a name"],
+    ["devboxd.service", "restarting devboxd.service would cut off"],
+  ] as const;
+
+  for (const [unit, says] of BAD_UNITS) {
+    test(`a restart of ${JSON.stringify(unit)}: 400, and runs nothing`, async () => {
+      const m = makeMachine({ uid: 0, systemd: true });
+
+      const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
+        action: "restart-unit",
+        fields: { unit },
+      });
+
+      expect(answered.status).toBe(400);
+      expect(errorOf(answered)).toStartWith(says);
+      expect(m.calls).toEqual([]);
+      expect(logOf(m)).toMatchObject([{ event: "refused", status: 400 }]);
+    });
+  }
+
+  test("a journal read of a bad unit, or of 0 or 501 lines: 400, and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    const answer = daemonOn(m, ["journal"]);
+
+    const answered = await Promise.all(
+      [
+        { unit: "-f", lines: "10" },
+        { unit: "nginx.service", lines: "501" },
+        { unit: "nginx.service", lines: "0" },
+        { unit: "nginx.service", lines: "1e2" },
+        { unit: "nginx.service" },
+      ].map(
+        async (fields) => await ask(m, answer, { action: "journal", fields })
+      )
+    );
+
+    expect(answered.map((a) => [a.status, errorOf(a)])).toEqual([
+      [
+        400,
+        "a unit is a name that ends in .service, of letters, digits and @ _ . : -, starting with a letter or digit",
+      ],
+      [400, "a journal read asks for 1 to 500 lines"],
+      [400, "a journal read asks for 1 to 500 lines"],
+      [400, "a journal read asks for 1 to 500 lines"],
+      [400, "a journal read asks for 1 to 500 lines"],
+    ]);
+    expect(m.calls).toEqual([]);
+  });
+
+  test("any op when its action log cannot be written: 500, and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    mkdirSync(path.join(m.base, "var", "log"), { recursive: true });
+    writeFileSync(path.join(m.base, "var", "log", "devbox"), "not a dir\n");
+
+    const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
+      action: "restart-unit",
+      fields: { unit: "nginx.service" },
+    });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 500,
+      body: {
+        error: "devboxd could not write its action log, so it ran nothing",
+      },
+    });
+    expect(m.calls).toEqual([]);
+  });
+});
+
+describe("devboxd reading a unit's journal", () => {
+  test("runs journalctl by argv for the lines asked, and answers them, keeping their text out of its log", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+
+    const printed =
+      "2026-12-10T09:00:01+0000 edge-7 nginx[812]: started\n2026-12-10T09:00:02+0000 edge-7 nginx[812]: made-up-secret-in-journal\n";
+
+    m.respond = (argv) => (argv[0] === "journalctl" ? ok(printed) : undefined);
+
+    const answered = await ask(m, daemonOn(m, ["journal"]), {
+      action: "journal",
+      fields: { unit: "nginx.service", lines: "50" },
+    });
+
+    expect(m.calls).toEqual([
+      [
+        "journalctl",
+        "-u",
+        "nginx.service",
+        "-n",
+        "50",
+        "--no-pager",
+        "-o",
+        "short-iso",
+      ],
+    ]);
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 200,
+      body: {
+        unit: "nginx.service",
+        lines: printed.trimEnd().split("\n"),
+        cut: false,
+      },
+    });
+    expect(readFileSync(actionLogFile(m.base), "utf-8")).not.toContain(
+      "made-up-secret-in-journal"
+    );
+    expect(logOf(m)[0]).toMatchObject({
+      event: "asked",
+      params: { unit: "nginx.service", lines: 50 },
+    });
+  });
+
+  test("larger than a frame holds, answers its newest lines cut to fit, and says it cut them", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+
+    const lines = Array.from(
+      { length: 500 },
+      (_, i) =>
+        `2026-12-10T09:00:00+0000 edge-7 app[1]: "line ${i}" ${"\\x".repeat(40)}`
+    );
+
+    const long = `2026-12-10T09:00:00+0000 edge-7 app[1]: ${"y".repeat(5000)}`;
+    m.respond = (argv) =>
+      argv[0] === "journalctl"
+        ? ok(`${[...lines, long].join("\n")}\n`)
+        : undefined;
+
+    const answered = await ask(m, daemonOn(m, ["journal"]), {
+      action: "journal",
+      fields: { unit: "app.service", lines: "500" },
+    });
+
+    const read = readJson(JournalSaid, answered.text);
+    expect(answered.status).toBe(200);
+    expect(read.cut).toBe(true);
+    expect(read.lines.length).toBeGreaterThan(0);
+    expect(read.lines.length).toBeLessThan(501);
+    expect(read.lines.at(-1)).toBe(long.slice(0, 1000));
+    expect(read.lines.at(-2)).toBe(lines.at(-1));
+    expect(new TextEncoder().encode(answered.frame).length).toBeLessThanOrEqual(
+      MAX_FRAME_BYTES
+    );
+  });
+});
+
+const updatesOn = (m: FakeMachine) => {
+  m.respond = (argv) => {
+    if (argv[0] === "systemd-run") {
+      m.units.set("system:devbox-updates.service", {
+        active: true,
+        enabled: false,
+      });
+
+      return ok();
+    }
+  };
+
+  return daemonOn(m, ["updates"]);
+};
+
+describe("devboxd installing security updates", () => {
+  test("on apt, starts unattended-upgrade in a unit of its own and answers that it started", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.binaries.add("apt-get");
+    m.binaries.add("unattended-upgrade");
+
+    const answered = await ask(m, updatesOn(m), { action: "updates" });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 202,
+      body: { started: "devbox-updates.service" },
+    });
+    expect(commandsOf(m, "systemd-run")).toEqual([
+      [
+        "systemd-run",
+        "--unit=devbox-updates.service",
+        "--description=Security updates a devbox hub asked for",
+        "--collect",
+        "--quiet",
+        "--setenv=DEBIAN_FRONTEND=noninteractive",
+        "--",
+        "unattended-upgrade",
+      ],
+    ]);
+  });
+
+  test("on apt without unattended-upgrade: 409 saying so, and starts nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.binaries.add("apt-get");
+
+    const answered = await ask(m, updatesOn(m), { action: "updates" });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 409,
+      body: {
+        error:
+          "unattended-upgrade is not installed, so devboxd installs no security updates here",
+      },
+    });
+    expect(commandsOf(m, "systemd-run")).toEqual([]);
+  });
+
+  test("on dnf, starts dnf's security upgrade", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.binaries.add("dnf");
+
+    const answered = await ask(m, updatesOn(m), { action: "updates" });
+
+    expect(answered.status).toBe(202);
+    expect(commandsOf(m, "systemd-run")[0]?.slice(-5)).toEqual([
+      "--",
+      "dnf",
+      "-y",
+      "upgrade",
+      "--security",
+    ]);
+  });
+
+  test("on a machine with neither apt nor dnf: 409 saying so", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+
+    const answered = await ask(m, updatesOn(m), { action: "updates" });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 409,
+      body: {
+        error:
+          "this machine has neither apt nor dnf, so devboxd installs no security updates here",
+      },
+    });
+  });
+
+  test("a second while the first still runs: 409, and starts nothing more", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.binaries.add("dnf");
+    const answer = updatesOn(m);
+
+    const first = await ask(m, answer, { action: "updates" });
+    const second = await ask(m, answer, { action: "updates" });
+
+    expect(first.status).toBe(202);
+    expect({ status: second.status, body: second.body }).toEqual({
+      status: 409,
+      body: { error: "security updates already run on this machine" },
+    });
+    expect(commandsOf(m, "systemd-run")).toHaveLength(1);
+  });
+});
+
+describe("devboxd asked to reboot", () => {
+  test("answers first, and asks systemd to reboot a moment later", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    const answer = daemonOn(m, ["reboot"]);
+    const reboots = () => commandsOf(m, "systemctl", "reboot").length;
+
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.now());
+        const answered = yield* askFor(answer, { action: "reboot" });
+        const atAnswer = reboots();
+        yield* TestClock.adjust(REBOOT_AFTER_MS - 1);
+        const before = reboots();
+        yield* TestClock.adjust(1);
+        yield* Effect.sleep(0);
+
+        return { answered, atAnswer, before };
+      }).pipe(Effect.provide(TestClock.layer()))
+    );
+
+    expect({
+      status: value.answered.status,
+      body: value.answered.body,
+    }).toEqual({ status: 202, body: { rebooting: true } });
+    expect([value.atAnswer, value.before]).toEqual([0, 0]);
+    expect(commandsOf(m, "systemctl")).toEqual([["systemctl", "reboot"]]);
+    expect(logOf(m).map(({ event }) => event)).toEqual([
+      "asked",
+      "answered",
+      "after",
+    ]);
+  });
+});
+
+const NOW = Date.now();
+const TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
+
+const SIGNER: Signer = Option.getOrThrow(
+  signerOf(HUB_KEY.export({ format: "pem", type: "pkcs8" }))
+);
+
+const request = (
+  method: string,
+  url: string,
+  headers: HubRequest["headers"] = {},
+  body: string | null = ""
+) => ({ method, url, headers, body }) satisfies HubRequest;
+
+const daemonMachine = {
+  name: "edge-7",
+  latest: {
+    receivedAt: NOW,
+    report: {
+      name: "edge-7",
+      trusts: [SIGNER.fingerprint],
+      kind: "computer",
+      vitals: {
+        load: 0.12,
+        memory: { used: 5_100_000_000, total: 16_000_000_000 },
+        disk: { used: 61, total: 100 },
+        cpu: 23.5,
+        network: { received: 48_000, sent: 3200 },
+      },
+      t3: null,
+      platform: null,
+      links: [],
+      tailnet: null,
+    },
+  },
+} satisfies Attachment;
+
+const hubWith = () =>
+  ({
+    token: TOKEN,
+    attachments: () => [daemonMachine],
+    sealed: false,
+    saved: { tunnels: {}, cloudflare: null },
+    kv: memoryKv(),
+    now: NOW,
+    signer: SIGNER,
+  }) satisfies EdgeHub;
+
+const cookieFor = (hub: EdgeHub) => {
+  const login = route(
+    request("POST", "/api/login", {}, JSON.stringify({ token: TOKEN })),
+    hub
+  );
+
+  return "headers" in login
+    ? (login.headers["set-cookie"]?.split(";")[0] ?? "")
+    : "";
+};
+
+const routed = (method: string, url: string, body: string | null = "") => {
+  const hub = hubWith();
+
+  return route(request(method, url, { cookie: cookieFor(hub) }, body), hub);
+};
+
+const replied = (r: Routed) =>
+  "status" in r
+    ? { status: r.status, body: readJson(Schema.Unknown, r.body) }
+    : r;
+
+const refusing = (status: number, error: string) =>
+  Option.some({ status, body: JSON.stringify({ error }) });
+
+const pageGets = (
+  action: Parameters<typeof spokeReply>[0],
+  status: number,
+  error: string
+) => {
+  const reply = spokeReply(action, "edge-7", refusing(status, error));
+
+  return { status: reply.status, error: readJson(ErrorSaid, reply.body).error };
+};
+
+describe("a hub asking a machine for an op", () => {
+  test("signs a restart, a reboot, security updates and a journal read for the machine, with what each names", () => {
+    expect(
+      routed(
+        "POST",
+        "/api/machines/edge-7/restart-unit",
+        JSON.stringify({ unit: "nginx.service" })
+      )
+    ).toMatchObject({
+      relay: { action: "restart-unit", fields: { unit: "nginx.service" } },
+    });
+    expect(routed("POST", "/api/machines/edge-7/reboot")).toMatchObject({
+      relay: { action: "reboot", fields: {} },
+    });
+    expect(routed("POST", "/api/machines/edge-7/updates")).toMatchObject({
+      relay: { action: "updates", fields: {} },
+    });
+    expect(
+      routed("GET", "/api/machines/edge-7/journal?unit=nginx.service&lines=100")
+    ).toMatchObject({
+      relay: {
+        action: "journal",
+        fields: { unit: "nginx.service", lines: "100" },
+      },
+    });
+  });
+
+  test("refuses a bad unit, devboxd's own, or too many lines with 400 before it signs anything", () => {
+    const restart = (unit: string) =>
+      replied(
+        routed(
+          "POST",
+          "/api/machines/edge-7/restart-unit",
+          JSON.stringify({ unit })
+        )
+      );
+
+    expect(restart("x.service;reboot")).toEqual({
+      status: 400,
+      body: {
+        error:
+          "A unit is a name that ends in .service, of letters, digits and @ _ . : -, starting with a letter or digit.",
+      },
+    });
+    expect(restart("-f")).toMatchObject({ status: 400 });
+    expect(restart("devboxd.service")).toEqual({
+      status: 400,
+      body: {
+        error:
+          "Restarting devboxd.service would cut off devboxd's answer, so a hub cannot ask for it.",
+      },
+    });
+    expect(
+      replied(
+        routed(
+          "POST",
+          "/api/machines/edge-7/restart-unit",
+          JSON.stringify({ unit: "nginx.service", shell: "reboot" })
+        )
+      )
+    ).toEqual({
+      status: 400,
+      body: { error: 'Send {"unit": "<name>.service"}.' },
+    });
+    expect(
+      replied(
+        routed("GET", "/api/machines/edge-7/journal?unit=a%20b.service&lines=5")
+      )
+    ).toMatchObject({ status: 400 });
+    expect(
+      replied(
+        routed(
+          "GET",
+          "/api/machines/edge-7/journal?unit=nginx.service&lines=501"
+        )
+      )
+    ).toEqual({
+      status: 400,
+      body: { error: "A journal read asks for 1 to 500 lines." },
+    });
+    expect(replied(routed("GET", "/api/machines/edge-7/reboot"))).toMatchObject(
+      { status: 405 }
+    );
+  });
+
+  test("tells the page each refusal devboxd gives, in its own words and with its status", () => {
+    expect(
+      pageGets("reboot", 403, "this machine does not allow reboot")
+    ).toEqual({
+      status: 403,
+      error:
+        "edge-7 does not allow reboot. Root on edge-7 allows it with devboxd enroll --ops.",
+    });
+    expect(pageGets("journal", 404, "devboxd does not do journal")).toEqual({
+      status: 404,
+      error: "edge-7's devboxd does not do journal.",
+    });
+    expect(pageGets("update", 404, "devboxd does not do update")).toEqual({
+      status: 404,
+      error: "edge-7's devboxd does not do update.",
+    });
+    expect(
+      pageGets(
+        "restart-unit",
+        400,
+        "a unit is a name that ends in .service, of letters, digits and @ _ . : -, starting with a letter or digit"
+      )
+    ).toMatchObject({ status: 400 });
+    expect(
+      pageGets(
+        "restart-unit",
+        400,
+        "restarting devboxd.service would cut off devboxd's answer, so a hub cannot ask for it"
+      )
+    ).toMatchObject({ status: 400 });
+    expect(
+      pageGets("journal", 400, "a journal read asks for 1 to 500 lines")
+    ).toEqual({
+      status: 400,
+      error: "A journal read asks for 1 to 500 lines.",
+    });
+    expect(
+      pageGets(
+        "restart-unit",
+        500,
+        "devboxd could not write its action log, so it ran nothing"
+      )
+    ).toEqual({
+      status: 500,
+      error: "edge-7 could not write its action log, so it ran nothing.",
+    });
+    expect(
+      pageGets("updates", 409, "security updates already run on this machine")
+    ).toEqual({
+      status: 409,
+      error:
+        "edge-7 is already installing security updates. The journal of devbox-updates.service on it shows how they go.",
+    });
+    expect(
+      pageGets(
+        "updates",
+        409,
+        "unattended-upgrade is not installed, so devboxd installs no security updates here"
+      )
+    ).toEqual({
+      status: 409,
+      error:
+        "edge-7 has no unattended-upgrade. Install the unattended-upgrades package there, then try again.",
+    });
+    expect(
+      pageGets(
+        "updates",
+        409,
+        "this machine has neither apt nor dnf, so devboxd installs no security updates here"
+      )
+    ).toEqual({
+      status: 409,
+      error:
+        "edge-7 has neither apt nor dnf, so devboxd installs no security updates there.",
+    });
+    expect(
+      pageGets("restart-unit", 401, "the request is too old or too new")
+    ).toEqual({
+      status: 502,
+      error:
+        "edge-7 did not take this hub's signature. Check that its clock is right, then try again.",
+    });
+  });
+
+  test("tells the page a spoke, which takes no op, needs devboxd", () => {
+    expect(
+      pageGets("restart-unit", 400, "this spoke does not do that")
+    ).toEqual({
+      status: 409,
+      error:
+        "edge-7 has no devboxd, which is what takes restart-unit from a hub. Install devboxd there with daemon.sh, then try again.",
+    });
+  });
+
+  test("passes devboxd's answer on, and its words for a failure stay its own", () => {
+    const ok200 = spokeReply(
+      "restart-unit",
+      "edge-7",
+      Option.some({
+        status: 200,
+        body: JSON.stringify({ restarted: "nginx.service" }),
+      })
+    );
+
+    const failed = spokeReply(
+      "restart-unit",
+      "edge-7",
+      refusing(502, "systemctl could not restart that unit")
+    );
+
+    expect([ok200.status, readJson(Schema.Unknown, ok200.body)]).toEqual([
+      200,
+      { restarted: "nginx.service" },
+    ]);
+    expect([failed.status, readJson(Schema.Unknown, failed.body)]).toEqual([
+      502,
+      { error: "edge-7 did not restart the unit." },
+    ]);
+  });
+});
+
+const lineTo = (m: FakeMachine, answer: Answer, calls: Calls) => {
+  const line: Line = {
+    send: (text) => {
+      const down = Schema.decodeUnknownSync(Down)(text);
+
+      void (async () => {
+        const { value } = await runWith(m, answer(down));
+        calls.answer(line, value);
+      })();
+    },
+  };
+
+  return line;
+};
+
+const relayed = async (
+  m: FakeMachine,
+  answer: Answer,
+  action: "restart-unit" | "reboot",
+  fields: Fields
+) => {
+  const calls = new Calls();
+  const line = lineTo(m, answer, calls);
+
+  return await relay(
+    calls,
+    () => [line],
+    { action, fields, name: "edge-7", signer: SIGNER },
+    Date.now
+  );
+};
+
+describe("the Worker hub relaying an op to devboxd", () => {
+  test("signs a restart devboxd runs, and the page gets its answer", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    const answer = daemonOn(m, ["restart-unit"]);
+
+    const reply = await relayed(m, answer, "restart-unit", {
+      unit: "nginx.service",
+    });
+
+    expect([reply.status, readJson(Schema.Unknown, reply.body)]).toEqual([
+      200,
+      { restarted: "nginx.service" },
+    ]);
+    expect(commandsOf(m, "systemctl")).toEqual([
+      ["systemctl", "restart", "--", "nginx.service"],
+    ]);
+  });
+
+  test("an op the machine does not allow: the page gets 403, and nothing runs", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    const answer = daemonOn(m, ["restart-unit"]);
+
+    const reply = await relayed(m, answer, "reboot", {});
+
+    expect([reply.status, readJson(Schema.Unknown, reply.body)]).toEqual([
+      403,
+      {
+        error:
+          "edge-7 does not allow reboot. Root on edge-7 allows it with devboxd enroll --ops.",
+      },
+    ]);
+    expect(m.calls).toEqual([]);
+  });
+});

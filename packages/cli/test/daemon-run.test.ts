@@ -167,6 +167,7 @@ describe("devboxd run", () => {
             services: [],
             ports: [],
             updates: null,
+            ops: [],
           },
         },
       ]);
@@ -199,7 +200,7 @@ describe("devboxd run", () => {
     }
   });
 
-  test("hands the hub a nonce, and refuses every request, saying why", async () => {
+  test("hands the hub a nonce, and answers a request with no signature 401, running nothing", async () => {
     const m = dialedMachine();
     const dirs = settle(m, JSON.stringify(SETTINGS));
     const { daemon, socket } = await running(m, dirs);
@@ -210,9 +211,9 @@ describe("devboxd run", () => {
         JSON.stringify({
           id: "d-1",
           ask: "do",
-          body: '{"do":"update"}',
-          key: KEY,
-          signature: "made-up-signature",
+          body: '{"do":"restart-unit","unit":"nginx.service"}',
+          key: fingerprint(KEY),
+          signature: "",
         })
       );
 
@@ -232,12 +233,10 @@ describe("devboxd run", () => {
       expect(challenged !== undefined && "nonce" in challenged).toBe(true);
       expect(refused).toEqual({
         id: "d-1",
-        status: 501,
-        body: JSON.stringify({
-          error: "devboxd takes no actions from a hub yet",
-        }),
+        status: 401,
+        body: JSON.stringify({ error: "the request is not signed" }),
       });
-      expect(m.detached).toEqual([]);
+      expect(m.calls.filter((argv) => argv.includes("restart"))).toEqual([]);
     } finally {
       await daemon.stop();
     }

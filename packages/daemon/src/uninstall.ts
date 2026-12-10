@@ -7,12 +7,12 @@ import {
 } from "@devbox/machine/daemon-config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 
 import {
   asRootWithSystemd,
-  DAEMON_UNIT,
   daemonLogDir,
   daemonUnitPath,
   etcFlag,

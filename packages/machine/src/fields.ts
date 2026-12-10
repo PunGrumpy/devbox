@@ -1,8 +1,10 @@
-import { Result } from "effect";
+import { Option, Result, Schema, SchemaTransformation } from "effect";
 
 import type { Fields } from "./signed.ts";
+import { DAEMON_UNIT } from "./unit-names.ts";
 
 // WARNING: these patterns keep shell words and ssh options out of an install's ssh and script, and SKILL_REF out of `npx skills` too; loosen none without a test in spoke-install.test.ts.
+// WARNING: UNIT keeps shell words and options out of the systemctl and journalctl devboxd runs as root; loosen it none without a test in daemon-ops.test.ts.
 const NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
 const USER = /^[A-Za-z_][A-Za-z0-9._-]{0,31}$/u;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/u;
@@ -15,6 +17,9 @@ const JOIN = /^[A-Za-z0-9_-]{16,128}$/u;
 
 const SKILL_REF =
   /^(?<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})\/(?<name>[A-Za-z0-9._][A-Za-z0-9._-]{0,99})(?:@(?<skill>[a-z0-9][a-z0-9-]{0,63}))?$/u;
+
+const UNIT = /^[A-Za-z0-9][A-Za-z0-9@_.:-]{0,246}\.service$/u;
+const LINES = /^\d{1,3}$/u;
 
 const MAX_PORT = 65_535;
 export const MAX_HOPS = 4;
@@ -159,3 +164,65 @@ export const logReadOf = (fields: Fields) => {
     from: Number(fields.from),
   });
 };
+
+/** Why devboxd refuses a unit, and why the hub does before it signs. */
+export const UNIT_REFUSED =
+  "a unit is a name that ends in .service, of letters, digits and @ _ . : -, starting with a letter or digit";
+
+/** Why devboxd refuses to restart its own unit, which would cut off its answer. */
+export const SELF_RESTART = `restarting ${DAEMON_UNIT} would cut off devboxd's answer, so a hub cannot ask for it`;
+
+/** The most lines of a unit's journal one read asks for. */
+export const MAX_JOURNAL_LINES = 500;
+
+/** Why devboxd refuses a journal read's lines, and why the hub does before it signs. */
+export const LINES_REFUSED = `a journal read asks for 1 to ${MAX_JOURNAL_LINES} lines`;
+
+/** A system service, by a name no shell, systemctl or journalctl reads as anything but a unit. */
+export const Unit = Schema.String.check(Schema.isPattern(UNIT));
+
+/** How many lines of a journal to read, as a request carries it, from 1 to `MAX_JOURNAL_LINES`. */
+export const JournalLines = Schema.String.check(Schema.isPattern(LINES)).pipe(
+  Schema.decodeTo(
+    Schema.Int.check(
+      Schema.isBetween({ minimum: 1, maximum: MAX_JOURNAL_LINES })
+    ),
+    SchemaTransformation.numberFromString
+  )
+);
+
+const decoded = <T>(
+  schema: Schema.Codec<T, string>,
+  text: string | undefined,
+  why: string
+) =>
+  Option.match(Schema.decodeUnknownOption(schema)(text), {
+    onNone: () => Result.fail(why),
+    onSome: (value) => Result.succeed(value),
+  });
+
+/** A restart of one unit. */
+export interface Restart {
+  readonly unit: string;
+}
+
+/** What a restart asks for, or why it is refused: a unit by `Unit`, and never devboxd's own. */
+export const restartOf = (fields: Fields) =>
+  Result.flatMap(decoded(Unit, fields.unit, UNIT_REFUSED), (unit) =>
+    unit === DAEMON_UNIT
+      ? Result.fail<string>(SELF_RESTART)
+      : Result.succeed<Restart>({ unit })
+  );
+
+/** A read of the last `lines` lines of a unit's journal. */
+export interface JournalRead {
+  readonly unit: string;
+  readonly lines: number;
+}
+
+/** What a journal read asks for, or why it is refused: a unit by `Unit`, and its lines. */
+export const journalReadOf = (fields: Fields) =>
+  Result.all({
+    unit: decoded(Unit, fields.unit, UNIT_REFUSED),
+    lines: decoded(JournalLines, fields.lines, LINES_REFUSED),
+  }) satisfies Result.Result<JournalRead, string>;

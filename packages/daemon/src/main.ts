@@ -10,10 +10,9 @@ import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { tailnet } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { fingerprint, newNonce } from "@devbox/machine/signed.ts";
+import { fingerprint } from "@devbox/machine/signed.ts";
 import type { SelfKind } from "@devbox/machine/vitals.ts";
 import { HostFrame } from "@devbox/machine/wire.ts";
-import type { Down, Up } from "@devbox/machine/wire.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import {
   Cause,
@@ -27,6 +26,7 @@ import {
 import { CliConfig, CliError, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
+import { actionLogFile, answerer } from "./answer.ts";
 import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";
@@ -113,21 +113,6 @@ const hasJoinToken = (file: string) =>
     }
   });
 
-const REFUSED = JSON.stringify({
-  error: "devboxd takes no actions from a hub yet",
-});
-
-/**
- * The answer to a frame from the hub: a nonce to a challenge, so the hub's request comes through,
- * and a refusal that says why to the request itself.
- */
-export const answerDown = (down: Down) =>
-  Effect.succeed(
-    down.ask === "challenge"
-      ? ({ id: down.id, nonce: newNonce() } satisfies Up)
-      : ({ id: down.id, status: 501, body: REFUSED } satisfies Up)
-  );
-
 interface Reporting {
   readonly name: string;
   readonly kind: SelfKind;
@@ -183,14 +168,21 @@ const run = Command.make(
         rejoin: `make a new code on the hub's page and run enroll again with this machine's other flags: ${enrollWithCode(settings.hubUrl)}`,
         report: (hubMs) => daemonReport(reporting, hubMs),
         afterReport: Effect.map(inventory, (inv) =>
-          Schema.encodeSync(HostFrame)({ kind: "host", host: inv })
+          Schema.encodeSync(HostFrame)({
+            kind: "host",
+            host: { ...inv, ops: settings.ops },
+          })
         ),
-        answer: answerDown,
+        answer: answerer({
+          trust: settings.trust,
+          ops: settings.ops,
+          log: actionLogFile(host.rootDir),
+        }),
       });
     })
 ).pipe(
   Command.withDescription(
-    "Report this machine to the hub in daemon.json each minute, with its disks, processes, services, listening ports and pending updates"
+    "Report this machine to the hub in daemon.json each minute, with its disks, processes, services, listening ports and pending updates, and do the ops daemon.json allows when a hub it trusts asks"
   )
 );
 

@@ -646,7 +646,8 @@ const show = (m: Machine, scope: "system" | "user", args: readonly string[]) =>
 const systemctl: Tool = (m, args, _, env) => {
   const user = args[0] === "--user";
   const scope = user ? "user" : "system";
-  const [verb, unit] = user ? args.slice(1) : args;
+  const [verb, ...named] = user ? args.slice(1) : args;
+  const [unit] = named[0] === "--" ? named.slice(1) : named;
 
   if (user && (!m.userBus || env.XDG_RUNTIME_DIR === undefined)) {
     return fail(1, NO_BUS);

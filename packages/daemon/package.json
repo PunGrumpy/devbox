@@ -6,6 +6,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./answer.ts": "./src/answer.ts",
     "./apply.ts": "./src/apply.ts",
     "./board.ts": "./src/board.ts",
     "./dial.ts": "./src/dial.ts",
@@ -21,6 +22,7 @@
     "./leave.ts": "./src/leave.ts",
     "./log.ts": "./src/log.ts",
     "./main.ts": "./src/main.ts",
+    "./ops.ts": "./src/ops.ts",
     "./report.ts": "./src/report.ts",
     "./runs.ts": "./src/runs.ts",
     "./spoke.ts": "./src/spoke.ts",

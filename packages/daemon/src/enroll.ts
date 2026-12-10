@@ -6,14 +6,15 @@ import {
 } from "@devbox/machine/daemon-config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { PublicKey } from "@devbox/machine/signed.ts";
+import { isRootOp, PublicKey, ROOT_OPS } from "@devbox/machine/signed.ts";
+import type { RootOp } from "@devbox/machine/signed.ts";
+import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { Config, Effect, FileSystem, Option, Redacted, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
 import { joinHub } from "./dial.ts";
 import {
   asRootWithSystemd,
-  DAEMON_UNIT,
   daemonUnitFile,
   daemonUnitPath,
   etcFlag,
@@ -49,6 +50,32 @@ const codeFromEnv = Effect.gen(function* () {
 
   return Option.filter(code, (c) => Redacted.value(c) !== "");
 });
+
+/**
+ * The ops a comma list names, each once, or why it is refused: a name `ROOT_OPS` does not hold,
+ * said with the names it does.
+ */
+export const opsOf = (list: string) => {
+  const names = [
+    ...new Set(
+      list
+        .split(",")
+        .map((name) => name.trim())
+        .filter((name) => name !== "")
+    ),
+  ];
+
+  const unknown = names.find((name) => !isRootOp(name));
+
+  return unknown === undefined
+    ? Effect.succeed<readonly RootOp[]>(names.filter(isRootOp))
+    : Effect.fail(
+        new ServiceError({
+          message: `--ops names ${JSON.stringify(unknown)}, which is not an op devboxd does`,
+          hint: `name any of ${ROOT_OPS.join(", ")}, with a comma between`,
+        })
+      );
+};
 
 interface Joining {
   readonly hub: string;
@@ -134,6 +161,12 @@ export const enroll = Command.make(
       Flag.withSchema(PublicKey),
       Flag.atLeast(0)
     ),
+    ops: Flag.String("ops").pipe(
+      Flag.withDescription(
+        `the ops a trusted hub may ask root to do here, with a comma between, from ${ROOT_OPS.join(", ")} (default none)`
+      ),
+      Flag.withDefault("")
+    ),
     name: Flag.String("name").pipe(
       Flag.withDescription("the name to report, the hostname when not given"),
       Flag.withSchema(Name),
@@ -142,8 +175,9 @@ export const enroll = Command.make(
     etc: etcFlag,
     state: stateFlag,
   },
-  ({ hub, trust, name, etc, state }) =>
+  ({ hub, trust, ops, name, etc, state }) =>
     Effect.gen(function* () {
+      const allowed = yield* opsOf(ops);
       yield* asRootWithSystemd("enroll");
       const host = yield* Host;
       const out = yield* Output;
@@ -158,7 +192,7 @@ export const enroll = Command.make(
         hubUrl: hub,
         trust,
         workspace: null,
-        ops: [],
+        ops: allowed,
         ...Option.match(name, {
           onNone: () => ({}),
           onSome: (n) => ({ name: n }),
