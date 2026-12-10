@@ -160,6 +160,61 @@ describe("a machine's inventory", () => {
     expect(machineOf(kv, [reported("edge-7")])?.host?.ops).toEqual(ops);
   });
 
+  test("serves each service's memory, CPU, main process and ports, the machine's OS and its maker", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+
+    const host = {
+      ...SMALL,
+      os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
+      hardware: { vendor: "DigitalOcean", product: "Droplet" },
+      services: [
+        {
+          unit: "ssh.service",
+          description: "OpenBSD Secure Shell server",
+          active: "active",
+          sub: "running",
+          since: "2026-11-18T09:00:00.000Z",
+          restarts: 0,
+          memory: 5_242_880,
+          cpu: 0.25,
+          pid: 901,
+          ports: [{ protocol: "tcp", port: 22 }],
+        },
+        {
+          unit: "backup.service",
+          description: "Nightly backup",
+          active: "failed",
+          sub: "failed",
+          since: null,
+          restarts: 3,
+          memory: null,
+          cpu: null,
+          pid: null,
+          ports: [],
+        },
+      ],
+    } satisfies Inventory;
+
+    sends(kv, "edge-7", frameOf(host));
+
+    expect(machineOf(kv, [reported("edge-7")])?.host).toEqual({
+      ...host,
+      receivedAt: "2026-11-30T12:00:30.000Z",
+    });
+  });
+
+  test("from an agent that sends no usage, OS or maker is kept and served as it came", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    sends(kv, "edge-7", frameOf(SMALL));
+
+    const host = machineOf(kv, [reported("edge-7")])?.host;
+    expect(host).toEqual({ ...SMALL, receivedAt: "2026-11-30T12:00:30.000Z" });
+    expect(host).not.toHaveProperty("os");
+    expect(host?.services[0]).not.toHaveProperty("memory");
+  });
+
   test("is absent from a machine that has sent none", () => {
     const kv = memoryKv();
     joinedAs(kv, "edge-7");
