@@ -186,7 +186,13 @@ describe("one row", () => {
       ports: [":6379"],
       sockets: ["6379/tcp", "6379/tcp6"],
     });
-    expect(row("ssh.service").ports).toEqual([]);
+    expect(
+      rowOf(service({ ports: [], unit: "cron.service" }), null, NOW).ports
+    ).toEqual([]);
+  });
+
+  test("says nothing of the ports of a service whose devboxd could not list the machine's sockets", () => {
+    expect(row("ssh.service")).toMatchObject({ ports: null, sockets: [] });
   });
 
   test("has no CPU reading for a service that does not run, whatever devboxd sent", () => {

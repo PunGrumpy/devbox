@@ -114,8 +114,11 @@ export interface ServiceRow {
   /** The unit without `.service`, as the row names it. */
   readonly name: string;
   readonly pid: number | null;
-  /** Each port it listens on once, lowest first, such as `:5432`. */
-  readonly ports: readonly string[];
+  /**
+   * Each port it listens on once, lowest first, such as `:5432`, or null where devboxd could not
+   * list the machine's sockets, which is not the same as a service that listens on none.
+   */
+  readonly ports: readonly string[] | null;
   /** Each socket it listens on, such as `53/udp`. */
   readonly sockets: readonly string[];
   readonly restarts: number;
@@ -141,7 +144,10 @@ const portsOf = (ports: Service["ports"]) => {
   );
 
   return {
-    ports: [...new Set(sorted.map(({ port }) => `:${port}`))],
+    ports:
+      ports === undefined
+        ? null
+        : [...new Set(sorted.map(({ port }) => `:${port}`))],
     sockets: sorted.map(({ port, protocol }) => `${port}/${protocol}`),
   };
 };

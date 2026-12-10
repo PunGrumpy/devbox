@@ -136,9 +136,9 @@ const Blank = ({ said }: { said: string }) => (
 );
 
 /** Ports as ServerOS lists them: `:5432 :8080`, in mono. */
-export const PortList = ({ ports }: { ports: readonly string[] }) =>
-  ports.length === 0 ? (
-    <Blank said="None" />
+export const PortList = ({ ports }: { ports: readonly string[] | null }) =>
+  ports === null || ports.length === 0 ? (
+    <Blank said={ports === null ? "No reading" : "None"} />
   ) : (
     <span className="text-soft font-mono text-xs">{ports.join(" ")}</span>
   );
