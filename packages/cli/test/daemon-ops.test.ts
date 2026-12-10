@@ -3,6 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -15,6 +16,7 @@ import path from "node:path";
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import { answerer } from "@devbox/daemon/answer.ts";
 import { REBOOT_AFTER_MS } from "@devbox/daemon/ops.ts";
+import { MAX_BODY_BYTES } from "@devbox/daemon/spoke.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import {
   fingerprint,
@@ -527,6 +529,45 @@ describe("devboxd refuses", () => {
     });
     expect(m.calls).toEqual([]);
     expect(m.detached).toEqual([]);
+    expect(logOf(m)).toMatchObject([
+      {
+        event: "refused",
+        op: "update",
+        key: KEY_PRINT,
+        status: 404,
+        why: "devboxd does not do update",
+      },
+    ]);
+  });
+
+  test("a body longer than any signed request: 413 before it checks a signature, and logs and runs nothing", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    const answer = daemonOn(m, [...ROOT_OPS]);
+
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        const down = yield* signedFor(answer, {
+          action: "restart-unit",
+          fields: { unit: "nginx.service" },
+        });
+
+        return answeredOf(
+          yield* answer({
+            ...down,
+            body: `${down.body}${" ".repeat(MAX_BODY_BYTES)}`,
+            signature: "",
+          })
+        );
+      })
+    );
+
+    expect({ status: value.status, body: value.body }).toEqual({
+      status: 413,
+      body: { error: "a signed request is not that long" },
+    });
+    expect(m.calls).toEqual([]);
+    expect(existsSync(actionLogFile(m.base))).toBe(false);
   });
 
   const BAD_UNITS = [
@@ -1080,6 +1121,30 @@ describe("a hub asking a machine for an op", () => {
         fields: { unit: "nginx.service", lines: "100" },
       },
     });
+  });
+
+  test("refuses each of the four ops, with 401 and nothing signed, to a caller who is not logged in", () => {
+    const asks = [
+      ["POST", "/api/machines/edge-7/restart-unit", '{"unit":"nginx.service"}'],
+      ["POST", "/api/machines/edge-7/reboot", ""],
+      ["POST", "/api/machines/edge-7/updates", ""],
+      ["GET", "/api/machines/edge-7/journal?unit=nginx.service&lines=10", ""],
+    ] as const;
+
+    for (const cookie of [undefined, "devbox_session=made-up-session"]) {
+      for (const [method, url, body] of asks) {
+        const headers = cookie === undefined ? {} : { cookie };
+
+        expect(
+          replied(route(request(method, url, headers, body), hubWith()))
+        ).toEqual({
+          status: 401,
+          body: {
+            error: "Sign in with the token that devbox hub token prints.",
+          },
+        });
+      }
+    }
   });
 
   test("refuses a bad unit, devboxd's own, or too many lines with 400 before it signs anything", () => {
