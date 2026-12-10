@@ -252,13 +252,14 @@ const checkRunsAsRoot = async () => {
   }
 };
 
-const OS_ID = /^ID="?(?<id>[^"\n]+)"?$/mu;
+const OS_ID = /^ID=["']?(?<id>[^"'\s]+)["']?\s*$/mu;
 
 const checkOs = (os: { readonly id: string } | undefined) => {
-  const here = OS_ID.exec(readFileSync("/etc/os-release", "utf-8"))?.groups?.id;
+  const here =
+    OS_ID.exec(readFileSync("/etc/os-release", "utf-8"))?.groups?.id ?? "linux";
 
   check(
-    here !== undefined && os?.id === here,
+    os?.id === here,
     `GET /api/machines serves ${NAME}'s host.os with the id this machine's os-release gives, ${here}`,
     JSON.stringify(os)
   );

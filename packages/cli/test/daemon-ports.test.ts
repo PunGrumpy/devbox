@@ -228,6 +228,8 @@ describe("the ports a service listens on", () => {
       [
         'tcp   LISTEN 0      511      0.0.0.0:31337       0.0.0.0:*    users:(("pid=901",pid=5555,fd=3))',
         'tcp   LISTEN 0      511      0.0.0.0:31338       0.0.0.0:*    users:(("a",pid=901,fd=3))",pid=5555,fd=3))',
+        'tcp   LISTEN 0      128      127.0.0.1:41011     0.0.0.0:*    users:(("',
+        'tcp b c d :22 ",pid=5555,fd=3),(" users:(("",pid=5556,fd=3))',
       ].join("\n")
     );
     writeRoot(m, "proc/901/cgroup", "0::/system.slice/ssh.service\n");
@@ -243,7 +245,37 @@ describe("the ports a service listens on", () => {
       "ssh.service": [],
       "user@1000.service": [{ protocol: "tcp", port: 31_337 }],
     });
-    expect(inventory.ports.map(({ port }) => port)).toEqual([31_337, 31_338]);
+    expect(inventory.ports.map(({ port }) => port)).toEqual([
+      31_337, 31_338, 41_011,
+    ]);
+  });
+
+  test("are a service's own on a machine that is a container and sees its host's groups", async () => {
+    const m = makeMachine({ systemd: true });
+    showing(m, ["ssh.service"]);
+
+    listing(
+      m,
+      [
+        listen("tcp", "0.0.0.0:22", "sshd", 901),
+        listen("tcp", "0.0.0.0:2222", "sshd", 3100),
+      ].join("\n")
+    );
+    writeRoot(m, "proc/1/cgroup", "0::/docker/0a1b2c/init.scope\n");
+    writeRoot(
+      m,
+      "proc/901/cgroup",
+      "0::/docker/0a1b2c/system.slice/ssh.service\n"
+    );
+    writeRoot(
+      m,
+      "proc/3100/cgroup",
+      "0::/docker/0a1b2c/docker/9f8e7d/system.slice/ssh.service\n"
+    );
+
+    expect(servicePorts(await inventoryOf(m))).toEqual({
+      "ssh.service": [{ protocol: "tcp", port: 22 }],
+    });
   });
 
   test("are left out, not empty, where ss does not answer", async () => {

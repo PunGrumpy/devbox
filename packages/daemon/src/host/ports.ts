@@ -26,6 +26,25 @@ const UNIFIED = /^0::(?<path>.*)$/mu;
 
 const SYSTEMD_V1 = /^\d+:name=systemd:(?<path>.*)$/mu;
 
+const PROTOCOLS = new Set(["tcp", "udp"]);
+
+const STATES = new Set(["LISTEN", "UNCONN"]);
+
+const QUEUE = /^\d+$/u;
+
+const INIT = "/init.scope";
+
+const isSocket = ([
+  protocol = "",
+  state = "",
+  received = "",
+  sent = "",
+]: readonly string[]) =>
+  PROTOCOLS.has(protocol) &&
+  STATES.has(state) &&
+  QUEUE.test(received) &&
+  QUEUE.test(sent);
+
 const ordinal = (a: string, b: string) => Number(a > b) - Number(a < b);
 
 const byPort = (a: Port, b: Port) =>
@@ -49,7 +68,9 @@ export interface Listening {
  * no pids, where `ss` does not show them, as for one another user holds when `ss` does not run as
  * root. Its pids are read only where the whole of `users:(("sshd",pid=901,fd=3),...)` is such a
  * list, so a process named to look like part of one, as `x",pid=1,fd=3`, puts its socket on no
- * process and never on another's.
+ * process and never on another's. `ss` prints a process's name as it is, so one with a newline in it
+ * starts a line of its own: a line is a socket only where it opens as `ss` opens one, with `tcp` or
+ * `udp`, `LISTEN` or `UNCONN` and its two queue lengths, which the 15 bytes of a name cannot hold.
  */
 export const listeningOf = (listed: string) =>
   listed
@@ -60,7 +81,12 @@ export const listeningOf = (listed: string) =>
       const local = fields[LOCAL];
       const at = local?.lastIndexOf(":") ?? -1;
 
-      if (protocol === undefined || local === undefined || at === -1) {
+      if (
+        protocol === undefined ||
+        local === undefined ||
+        at === -1 ||
+        !isSocket(fields)
+      ) {
         return [];
       }
 
@@ -106,17 +132,30 @@ const pathOf = (text: string) => {
 };
 
 /**
+ * Where this machine's own control groups begin, from the `/proc/1/cgroup` of its systemd: empty on
+ * a machine of its own, and the path of the container on one that is a container and sees its
+ * host's groups, as `/docker/<id>`.
+ */
+export const cgroupRootOf = (text: string) => {
+  const init = pathOf(text);
+
+  return init.endsWith(INIT) ? init.slice(0, -INIT.length) : "";
+};
+
+/**
  * The system service whose control group a process is in, from its `/proc/<pid>/cgroup`: the first
- * `.service` on its path, where only slices come before it. So a process of a user's own service is
- * in `user@<uid>.service`, one in a login session's scope is in none, and one in a container, whose
- * path passes through a scope or a group that is no slice, is in none, whatever the container names
- * its own services. A machine with both cgroup versions keeps its services in the `name=systemd`
+ * `.service` on its path below `root`, where only slices come before it. So a process of a user's own service is
+ * in `user@<uid>.service`, one in a login session's scope is in none, and one in a container whose
+ * path passes through a scope or a group that is no slice is in none, whatever the container names
+ * its own services. A container a service runs, as systemd-nspawn's or a user's Podman, is in that
+ * service. A machine with both cgroup versions keeps its services in the `name=systemd`
  * line, which is read where the unified line names the root.
  */
-export const serviceOfCgroup = (text: string) => {
-  const parts = pathOf(text)
-    .split("/")
-    .filter((part) => part !== "");
+export const serviceOfCgroup = (text: string, root = "") => {
+  const whole = pathOf(text);
+  const below = whole.startsWith(`${root}/`) ? whole.slice(root.length) : whole;
+
+  const parts = below.split("/").filter((part) => part !== "");
 
   const at = parts.findIndex((part) => !part.endsWith(".slice"));
   const unit = parts[at] ?? "";
@@ -135,24 +174,31 @@ export const servicePortsOf = (listening: readonly Listening[]) =>
     const fs = yield* FileSystem.FileSystem;
     const pids = [...new Set(listening.flatMap(({ pids: held }) => held))];
 
+    const cgroupOf = (pid: number) =>
+      fs
+        .readFileString(path.join(host.rootDir, "proc", String(pid), "cgroup"))
+        .pipe(Effect.option);
+
+    const root = Option.getOrElse(
+      Option.map(yield* cgroupOf(1), cgroupRootOf),
+      () => ""
+    );
+
     const services = new Map(
       yield* Effect.forEach(
         pids,
         (pid) =>
-          fs
-            .readFileString(
-              path.join(host.rootDir, "proc", String(pid), "cgroup")
+          cgroupOf(pid).pipe(
+            Effect.map(
+              (cgroup) =>
+                [
+                  pid,
+                  Option.getOrNull(
+                    Option.map(cgroup, (text) => serviceOfCgroup(text, root))
+                  ),
+                ] as const
             )
-            .pipe(
-              Effect.option,
-              Effect.map(
-                (cgroup) =>
-                  [
-                    pid,
-                    Option.getOrNull(Option.map(cgroup, serviceOfCgroup)),
-                  ] as const
-              )
-            ),
+          ),
         { concurrency: 32 }
       )
     );
