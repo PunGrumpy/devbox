@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { actionLogFile, answerer } from "@devbox/daemon/answer.ts";
 import { REBOOT_AFTER_MS } from "@devbox/daemon/ops.ts";
+import { TIMED_OUT } from "@devbox/machine/host.ts";
 import {
   fingerprint,
   KEY_HEADER,
@@ -149,12 +150,35 @@ const commandsOf = (m: FakeMachine, first: string, then?: string) =>
 
 const KEY_PRINT = fingerprint(TRUSTED);
 
+const running = (m: FakeMachine, ...units: readonly string[]) => {
+  for (const unit of units) {
+    m.units.set(`system:${unit}`, { active: true, enabled: true });
+  }
+};
+
+const stateRead = (unit: string) => [
+  "systemctl",
+  "show",
+  "--property=ActiveState",
+  "--value",
+  "--",
+  unit,
+];
+
+const CHANGES_A_UNIT = new Set(["restart", "try-restart", "start"]);
+
+const changesOf = (m: FakeMachine) =>
+  m.calls.filter(
+    (argv) => argv[0] === "systemctl" && CHANGES_A_UNIT.has(argv[1] ?? "")
+  );
+
 describe("devboxd asked for an op by a hub it trusts", () => {
-  test("restarts the unit with systemctl by argv, once its line is in the action log, and logs how it went", async () => {
+  test("restarts a unit that runs with systemctl try-restart by argv, once its line is in the action log, and logs how it went", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
+    running(m, "nginx.service");
     let logged = "";
     m.respond = (argv) => {
-      if (argv[0] === "systemctl" && argv[1] === "restart") {
+      if (argv[0] === "systemctl" && argv[1] === "try-restart") {
         logged = readFileSync(actionLogFile(m.base), "utf-8");
       }
     };
@@ -169,7 +193,8 @@ describe("devboxd asked for an op by a hub it trusts", () => {
       body: { restarted: "nginx.service" },
     });
     expect(commandsOf(m, "systemctl")).toEqual([
-      ["systemctl", "restart", "--", "nginx.service"],
+      stateRead("nginx.service"),
+      ["systemctl", "try-restart", "--", "nginx.service"],
     ]);
     expect(m.units.get("system:nginx.service")?.active).toBe(true);
     expect(readJson(LogLine, logged)).toMatchObject({
@@ -198,21 +223,46 @@ describe("devboxd asked for an op by a hub it trusts", () => {
     expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
   });
 
+  test("restarts a failed unit with systemctl restart, the one case that starts a unit, and it runs again", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.units.set("system:crashy.service", {
+      active: false,
+      enabled: true,
+      failed: true,
+    });
+
+    const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
+      action: "restart-unit",
+      fields: { unit: "crashy.service" },
+    });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 200,
+      body: { restarted: "crashy.service" },
+    });
+    expect(commandsOf(m, "systemctl")).toEqual([
+      stateRead("crashy.service"),
+      ["systemctl", "restart", "--", "crashy.service"],
+    ]);
+    expect(m.units.get("system:crashy.service")?.active).toBe(true);
+  });
+
   test("says when a restart fails, and keeps systemctl's words in its log, not in its answer", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
+    running(m, "app.service");
     m.respond = (argv) =>
-      argv[1] === "restart"
+      argv[1] === "try-restart"
         ? {
-            code: 5,
+            code: 1,
             stdout: "",
             stderr:
-              "Failed to restart nope.service: Unit nope.service not found.\n",
+              "Job for app.service failed because the control process exited with error code.\n",
           }
         : undefined;
 
     const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
       action: "restart-unit",
-      fields: { unit: "nope.service" },
+      fields: { unit: "app.service" },
     });
 
     expect({ status: answered.status, body: answered.body }).toEqual({
@@ -222,8 +272,108 @@ describe("devboxd asked for an op by a hub it trusts", () => {
     expect(logOf(m).at(-1)).toMatchObject({
       event: "answered",
       status: 502,
-      said: "Failed to restart nope.service: Unit nope.service not found.",
+      said: "Job for app.service failed because the control process exited with error code.",
     });
+  });
+
+  test("a restart systemctl does not finish in time: 504 saying systemd may still be at it, not that it failed", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    running(m, "slow.service");
+    m.respond = (argv) =>
+      argv[1] === "try-restart"
+        ? { code: TIMED_OUT, stdout: "", stderr: "" }
+        : undefined;
+
+    const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
+      action: "restart-unit",
+      fields: { unit: "slow.service" },
+    });
+
+    expect({ status: answered.status, body: answered.body }).toEqual({
+      status: 504,
+      body: {
+        error:
+          "systemctl did not finish the restart in time, and systemd may still be working on it",
+      },
+    });
+  });
+});
+
+describe("devboxd asked to restart a unit this machine does not run", () => {
+  const NOT_RUNNING = [
+    "systemd-poweroff.service",
+    "systemd-reboot.service",
+    "systemd-halt.service",
+    "systemd-kexec.service",
+    "apt-daily-upgrade.service",
+    "modprobe@x.service",
+    "user@1000.service",
+  ] as const;
+
+  for (const unit of NOT_RUNNING) {
+    test(`${unit}, which no machine runs until it is started: 409, and starts nothing`, async () => {
+      const m = makeMachine({ uid: 0, systemd: true });
+
+      const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
+        action: "restart-unit",
+        fields: { unit },
+      });
+
+      expect({ status: answered.status, body: answered.body }).toEqual({
+        status: 409,
+        body: {
+          error: `devboxd does not see ${unit} running, and it starts nothing this machine does not already run`,
+        },
+      });
+      expect(changesOf(m)).toEqual([]);
+      expect(logOf(m)).toMatchObject([
+        { event: "asked" },
+        { event: "answered", status: 409 },
+      ]);
+    });
+  }
+
+  test("an installed unit that is stopped: 409, and it stays stopped", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.units.set("system:nginx.service", { active: false, enabled: true });
+
+    const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
+      action: "restart-unit",
+      fields: { unit: "nginx.service" },
+    });
+
+    expect(answered.status).toBe(409);
+    expect(changesOf(m)).toEqual([]);
+    expect(m.units.get("system:nginx.service")?.active).toBe(false);
+  });
+
+  test("a unit whose state systemctl cannot say, or says in time: 409, and starts nothing", async () => {
+    const failing = [
+      { code: 1, stdout: "", stderr: "Failed to connect to bus\n" },
+      { code: TIMED_OUT, stdout: "", stderr: "" },
+      { code: 0, stdout: "", stderr: "" },
+    ];
+
+    const machines = failing.map((ran) => {
+      const m = makeMachine({ uid: 0, systemd: true });
+      running(m, "nginx.service");
+      m.respond = (argv) => (argv[1] === "show" ? ran : undefined);
+
+      return m;
+    });
+
+    const answered = await Promise.all(
+      machines.map(
+        async (m) =>
+          await ask(m, daemonOn(m, ["restart-unit"]), {
+            action: "restart-unit",
+            fields: { unit: "nginx.service" },
+          })
+      )
+    );
+
+    expect(answered.map(({ status }) => status)).toEqual([409, 409, 409]);
+    expect(machines.flatMap(changesOf)).toEqual([]);
   });
 });
 
@@ -303,6 +453,7 @@ describe("devboxd refuses", () => {
 
   test("a request sent again with the nonce it already took: 401, and the op runs once", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
+    running(m, "nginx.service");
     const answer = daemonOn(m, ["restart-unit"]);
 
     const { value } = await runWith(
@@ -328,7 +479,7 @@ describe("devboxd refuses", () => {
         error: "this spoke did not hand out that nonce, or already took it",
       },
     });
-    expect(commandsOf(m, "systemctl", "restart")).toHaveLength(1);
+    expect(commandsOf(m, "systemctl", "try-restart")).toHaveLength(1);
   });
 
   test("an op its daemon.json leaves out: 403 naming the op, logged with the key, and runs nothing", async () => {
@@ -380,6 +531,7 @@ describe("devboxd refuses", () => {
     ["x.socket", "a unit is a name"],
     ["", "a unit is a name"],
     ["devboxd.service", "restarting devboxd.service would cut off"],
+    ["devbox-updates.service", "restarting devbox-updates.service would stop"],
   ] as const;
 
   for (const [unit, says] of BAD_UNITS) {
@@ -789,6 +941,13 @@ describe("a hub asking a machine for an op", () => {
       },
     });
     expect(restart("-f")).toMatchObject({ status: 400 });
+    expect(restart("devbox-updates.service")).toEqual({
+      status: 400,
+      body: {
+        error:
+          "Restarting devbox-updates.service would stop the security updates it runs, so a hub cannot ask for it.",
+      },
+    });
     expect(restart("devboxd.service")).toEqual({
       status: 400,
       body: {
@@ -859,6 +1018,28 @@ describe("a hub asking a machine for an op", () => {
         "restarting devboxd.service would cut off devboxd's answer, so a hub cannot ask for it"
       )
     ).toMatchObject({ status: 400 });
+    expect(
+      pageGets(
+        "restart-unit",
+        409,
+        "devboxd does not see systemd-poweroff.service running, and it starts nothing this machine does not already run"
+      )
+    ).toEqual({
+      status: 409,
+      error:
+        "edge-7 does not run that unit now, and devboxd starts nothing the machine does not already run. If it should run, start it on edge-7 yourself.",
+    });
+    expect(
+      pageGets(
+        "restart-unit",
+        504,
+        "systemctl did not finish the restart in time, and systemd may still be working on it"
+      )
+    ).toEqual({
+      status: 504,
+      error:
+        "edge-7 did not finish restarting the unit in time, and systemd there may still be working on it. Read its journal before you try again.",
+    });
     expect(
       pageGets("journal", 400, "a journal read asks for 1 to 500 lines")
     ).toEqual({
@@ -992,6 +1173,7 @@ const relayed = async (
 describe("the Worker hub relaying an op to devboxd", () => {
   test("signs a restart devboxd runs, and the page gets its answer", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
+    running(m, "nginx.service");
     const answer = daemonOn(m, ["restart-unit"]);
 
     const reply = await relayed(m, answer, "restart-unit", {
@@ -1002,8 +1184,8 @@ describe("the Worker hub relaying an op to devboxd", () => {
       reply.status,
       readJson(Schema.Unknown, String(reply.body)),
     ]).toEqual([200, { restarted: "nginx.service" }]);
-    expect(commandsOf(m, "systemctl")).toEqual([
-      ["systemctl", "restart", "--", "nginx.service"],
+    expect(changesOf(m)).toEqual([
+      ["systemctl", "try-restart", "--", "nginx.service"],
     ]);
   });
 

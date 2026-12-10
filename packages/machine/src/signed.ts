@@ -87,6 +87,25 @@ export const notAllowed = (op: string) => `this machine does not allow ${op}`;
 export const LOG_UNWRITTEN =
   "devboxd could not write its action log, so it ran nothing";
 
+/**
+ * What devboxd answers, with 409, to a restart of a unit it does not see running or failed, which
+ * covers one it could not read the state of.
+ */
+export const notRunning = (unit: string) =>
+  `devboxd does not see ${unit} running, and it starts nothing this machine does not already run`;
+
+/** Whether `error` is what `notRunning` says, for any unit. */
+export const isNotRunning = (error: string) => {
+  const unit = /^devboxd does not see (?<unit>\S+) running, /u.exec(error)
+    ?.groups?.unit;
+
+  return unit !== undefined && error === notRunning(unit);
+};
+
+/** What devboxd answers, with 504, when systemctl did not finish a restart in the time it gives it. */
+export const RESTART_UNFINISHED =
+  "systemctl did not finish the restart in time, and systemd may still be working on it";
+
 /** What devboxd answers, with 409, to security updates while the last ones still run. */
 export const UPDATES_RUNNING = "security updates already run on this machine";
 

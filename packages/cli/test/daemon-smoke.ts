@@ -33,6 +33,8 @@ const ACTION_LOG = "/var/log/devbox/actions.log";
 const TARGET = "devbox-smoke-target.service";
 const TARGET_FILE = `/etc/systemd/system/${TARGET}`;
 const TARGET_SAYS = "devbox smoke target up";
+const STOPPED = "devbox-smoke-stopped.service";
+const STOPPED_FILE = `/etc/systemd/system/${STOPPED}`;
 
 const PRIVATE_KEY = dashedHubKey();
 const PEM = PRIVATE_KEY.export({ format: "pem", type: "pkcs8" });
@@ -272,34 +274,64 @@ const checkEnrollAgain = async (base: string) => {
 
 const installTarget = async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "devbox-smoke-"));
-  const file = path.join(dir, TARGET);
   const sleep = Bun.which("sleep") ?? "/bin/sleep";
 
-  await writeFile(
-    file,
-    `[Unit]\nDescription=A unit the devbox daemon smoke restarts\n\n[Service]\nExecStart=/bin/sh -c 'echo ${TARGET_SAYS}; exec ${sleep} infinity'\n`
+  const units = [
+    [TARGET, TARGET_FILE, "restarts"],
+    [STOPPED, STOPPED_FILE, "never starts"],
+  ] as const;
+
+  const installed = await Promise.all(
+    units.map(async ([unit, unitFile, does]) => {
+      const file = path.join(dir, unit);
+
+      await writeFile(
+        file,
+        `[Unit]\nDescription=A unit the devbox daemon smoke ${does}\n\n[Service]\nExecStart=/bin/sh -c 'echo ${TARGET_SAYS}; exec ${sleep} infinity'\n`
+      );
+
+      return await sudo("install", "-m", "0644", file, unitFile);
+    })
   );
 
   const steps = [
-    await sudo("install", "-m", "0644", file, TARGET_FILE),
+    ...installed,
     await sudo("systemctl", "daemon-reload"),
     await sudo("systemctl", "start", TARGET),
   ];
 
   await rm(dir, { recursive: true, force: true });
 
-  const state = await shownOf(TARGET, "ActiveState");
+  const states = [
+    await shownOf(TARGET, "ActiveState"),
+    await shownOf(STOPPED, "ActiveState"),
+  ];
+
   check(
-    steps.every(({ code }) => code === 0) && state === "active",
-    `${TARGET}, a throwaway unit that runs sleep, starts`,
-    `${state} ${steps.map(({ stderr }) => stderr).join(" ")}`
+    steps.every(({ code }) => code === 0) &&
+      states[0] === "active" &&
+      states[1] === "inactive",
+    `${TARGET}, a throwaway unit that runs sleep, starts, and ${STOPPED}, one like it, is installed and stays stopped`,
+    `${states.join(" ")} ${steps.map(({ stderr }) => stderr).join(" ")}`
   );
 };
 
+const THROWAWAY = [
+  [TARGET, TARGET_FILE],
+  [STOPPED, STOPPED_FILE],
+] as const;
+
 const removeTarget = async () => {
-  if (existsSync(TARGET_FILE)) {
-    await sudo("systemctl", "stop", TARGET);
-    await sudo("rm", "-f", TARGET_FILE);
+  const there = THROWAWAY.filter(([, file]) => existsSync(file));
+
+  await Promise.all(
+    there.map(async ([unit, file]) => {
+      await sudo("systemctl", "stop", unit);
+      await sudo("rm", "-f", file);
+    })
+  );
+
+  if (there.length > 0) {
     await sudo("systemctl", "daemon-reload");
   }
 };
@@ -318,6 +350,8 @@ const Logged = Schema.Struct({
 });
 
 const machinePath = (op: string) => `/api/machines/${NAME}/${op}`;
+
+const ASKED = ["restart-unit", "restart-unit", "journal"] as const;
 
 const checkRestart = async (base: string, cookie: string) => {
   const before = await shownOf(TARGET, "ActiveEnterTimestampMonotonic");
@@ -340,6 +374,26 @@ const checkRestart = async (base: string, cookie: string) => {
       state === "active",
     `a restart-unit of ${TARGET} through the hub, signed by HUB_KEY, restarts it: its ActiveEnterTimestampMonotonic moves`,
     `${restarted.status} ${said} ${before} ${after} ${state}`
+  );
+};
+
+const checkStoppedRefused = async (base: string, cookie: string) => {
+  const refused = await postJson(
+    base,
+    machinePath("restart-unit"),
+    { unit: STOPPED },
+    cookie
+  );
+
+  const said = await refused.text();
+  const state = await shownOf(STOPPED, "ActiveState");
+
+  check(
+    refused.status === 409 &&
+      said.includes("does not run that unit now") &&
+      state === "inactive",
+    `a restart-unit of ${STOPPED}, installed and never started, answers 409 through the hub, and it is still not running`,
+    `${refused.status} ${said} ${state}`
   );
 };
 
@@ -394,12 +448,16 @@ const checkActionLog = async (secrets: readonly string[]) => {
     .map(({ op }) => op);
 
   check(
-    JSON.stringify(asked) === JSON.stringify(OPS) &&
+    JSON.stringify(asked) === JSON.stringify(ASKED) &&
+      lines.some(
+        ({ op, event, status }) =>
+          op === "restart-unit" && event === "answered" && status === 409
+      ) &&
       lines.some(
         ({ op, event, status }) =>
           op === "reboot" && event === "refused" && status === 403
       ),
-    `${ACTION_LOG} holds one line asking for each op the hub was let do, and the refused reboot`,
+    `${ACTION_LOG} holds a line asking for each op the hub was let do, the restart of a stopped unit answered 409, and the refused reboot`,
     text
   );
 
@@ -426,6 +484,7 @@ const checkOps = async (
   secrets: readonly string[]
 ) => {
   await checkRestart(base, cookie);
+  await checkStoppedRefused(base, cookie);
   await checkJournal(base, cookie);
   await checkRebootRefused(base, cookie);
   await checkActionLog(secrets);

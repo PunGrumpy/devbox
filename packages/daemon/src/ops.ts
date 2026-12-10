@@ -5,15 +5,22 @@ import type { Ran } from "@devbox/machine/host.ts";
 import {
   NO_PACKAGE_MANAGER,
   NO_UNATTENDED,
+  notRunning,
+  RESTART_UNFINISHED,
   UPDATES_RUNNING,
 } from "@devbox/machine/signed.ts";
 import type { Fields, RootOp } from "@devbox/machine/signed.ts";
 import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
-import { Effect, Result, Semaphore } from "effect";
+import { Effect, Option, Result, Semaphore } from "effect";
 
-/** How long devboxd gives systemctl to restart a unit before it answers that it did not. */
+/**
+ * How long devboxd gives systemctl to restart a unit before it answers that the restart did not
+ * finish. With `STATE_MS` it stays under the 30 s the hub waits for a restart's answer.
+ */
 export const RESTART_MS = 25_000;
+
+const STATE_MS = 3000;
 
 /** How long devboxd waits, once it has answered a reboot, before it asks systemd for one. */
 export const REBOOT_AFTER_MS = 2000;
@@ -75,19 +82,66 @@ const firstLine = (ran: Ran) => {
   return first === "" ? `exit ${ran.code}` : first;
 };
 
-const restartUnit = ({ unit }: Restart) =>
+const activeState = (unit: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
-    const ran = yield* host.run(["systemctl", "restart", "--", unit], {
+    const ran = yield* host.run(
+      ["systemctl", "show", "--property=ActiveState", "--value", "--", unit],
+      { timeoutMs: STATE_MS }
+    );
+
+    const state = ran.stdout.trim();
+
+    return ran.code === 0 && /^[a-z-]+$/u.test(state)
+      ? Option.some(state)
+      : Option.none<string>();
+  });
+
+/**
+ * How devboxd restarts a unit in each state, and so which states it restarts at all. A unit that
+ * runs, or is starting or reloading, gets `try-restart`, which never starts a stopped unit, so one
+ * that stops after the state is read stays stopped. A failed unit gets `restart`, the one case that
+ * starts a unit: systemd marks a unit failed only once this machine ran it, and a crashed service is
+ * what a person most often restarts from the page. Any other state starts nothing, so a hub cannot
+ * start a unit such as `systemd-poweroff.service`. That covers a unit systemd does not know, which
+ * it says is inactive, and one whose state systemctl did not say in time.
+ */
+export const RESTART_VERB: ReadonlyMap<string, "try-restart" | "restart"> =
+  new Map([
+    ["active", "try-restart"],
+    ["reloading", "try-restart"],
+    ["activating", "try-restart"],
+    ["failed", "restart"],
+  ]);
+
+const restartUnit = ({ unit }: Restart) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const state = Option.getOrElse(yield* activeState(unit), () => "unknown");
+    const verb = RESTART_VERB.get(state);
+
+    if (verb === undefined) {
+      return failed(
+        409,
+        notRunning(unit),
+        `started nothing, since ${unit} is ${state}`
+      );
+    }
+
+    const ran = yield* host.run(["systemctl", verb, "--", unit], {
       timeoutMs: RESTART_MS,
     });
+
+    if (ran.code === TIMED_OUT) {
+      return failed(504, RESTART_UNFINISHED);
+    }
 
     return ran.code === 0
       ? ({
           status: 200,
           body: { restarted: unit },
-          said: `restarted ${unit}`,
+          said: `ran systemctl ${verb} on ${unit}, which was ${state}`,
         } satisfies Done)
       : failed(502, RESTART_FAILED, firstLine(ran));
   });

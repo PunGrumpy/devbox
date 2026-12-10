@@ -10,11 +10,13 @@ import {
   SELF_RESTART,
   targetOf,
   UNIT_REFUSED,
+  UPDATES_RESTART,
 } from "@devbox/machine/fields.ts";
 import { okBody } from "@devbox/machine/http.ts";
 import type { Answer } from "@devbox/machine/http.ts";
 import {
   ALREADY_RUNNING,
+  isNotRunning,
   isRootOp,
   LOG_UNWRITTEN,
   NO_PACKAGE_MANAGER,
@@ -24,6 +26,7 @@ import {
   notAllowed,
   notDone,
   PAIR_MS,
+  RESTART_UNFINISHED,
   UPDATES_RUNNING,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
@@ -557,6 +560,8 @@ const SERVER_ERROR = 500;
 
 const BAD_GATEWAY = 502;
 
+const GATEWAY_TIMEOUT = 504;
+
 interface Refusal {
   readonly status: number;
   readonly error: string;
@@ -630,7 +635,21 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     say: (name, action) =>
       `${name} does not allow ${action}. Root on ${name} allows it with devboxd enroll --ops.`,
   },
-  ...[UNIT_REFUSED, SELF_RESTART, LINES_REFUSED].map(
+  {
+    status: CONFLICT,
+    is: isNotRunning,
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} does not run that unit now, and devboxd starts nothing the machine does not already run. If it should run, start it on ${name} yourself.`,
+  },
+  {
+    status: GATEWAY_TIMEOUT,
+    is: saying(RESTART_UNFINISHED),
+    reply: GATEWAY_TIMEOUT,
+    say: (name) =>
+      `${name} did not finish restarting the unit in time, and systemd there may still be working on it. Read its journal before you try again.`,
+  },
+  ...[UNIT_REFUSED, SELF_RESTART, UPDATES_RESTART, LINES_REFUSED].map(
     (why) =>
       ({
         status: BAD_REQUEST,

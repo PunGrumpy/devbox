@@ -1,7 +1,7 @@
 import { Option, Result, Schema, SchemaTransformation } from "effect";
 
 import type { Fields } from "./signed.ts";
-import { DAEMON_UNIT } from "./unit-names.ts";
+import { DAEMON_UNIT, UPDATES_UNIT } from "./unit-names.ts";
 
 // WARNING: these patterns keep shell words and ssh options out of an install's ssh and script, and SKILL_REF out of `npx skills` too; loosen none without a test in spoke-install.test.ts.
 // WARNING: UNIT keeps shell words and options out of the systemctl and journalctl devboxd runs as root; loosen it none without a test in daemon-ops.test.ts.
@@ -172,6 +172,14 @@ export const UNIT_REFUSED =
 /** Why devboxd refuses to restart its own unit, which would cut off its answer. */
 export const SELF_RESTART = `restarting ${DAEMON_UNIT} would cut off devboxd's answer, so a hub cannot ask for it`;
 
+/** Why devboxd refuses to restart the unit security updates run in, which only `updates` starts. */
+export const UPDATES_RESTART = `restarting ${UPDATES_UNIT} would stop the security updates it runs, so a hub cannot ask for it`;
+
+const REFUSED_RESTARTS: ReadonlyMap<string, string> = new Map([
+  [DAEMON_UNIT, SELF_RESTART],
+  [UPDATES_UNIT, UPDATES_RESTART],
+]);
+
 /** The most lines of a unit's journal one read asks for. */
 export const MAX_JOURNAL_LINES = 500;
 
@@ -206,13 +214,18 @@ export interface Restart {
   readonly unit: string;
 }
 
-/** What a restart asks for, or why it is refused: a unit by `Unit`, and never devboxd's own. */
+/**
+ * What a restart asks for, or why it is refused: a unit by `Unit`, and never devboxd's own or the
+ * one security updates run in. Names compare as systemd compares them, case and all.
+ */
 export const restartOf = (fields: Fields) =>
-  Result.flatMap(decoded(Unit, fields.unit, UNIT_REFUSED), (unit) =>
-    unit === DAEMON_UNIT
-      ? Result.fail<string>(SELF_RESTART)
-      : Result.succeed<Restart>({ unit })
-  );
+  Result.flatMap(decoded(Unit, fields.unit, UNIT_REFUSED), (unit) => {
+    const refused = REFUSED_RESTARTS.get(unit);
+
+    return refused === undefined
+      ? Result.succeed<Restart>({ unit })
+      : Result.fail<string>(refused);
+  });
 
 /** A read of the last `lines` lines of a unit's journal. */
 export interface JournalRead {

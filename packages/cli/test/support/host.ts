@@ -71,6 +71,18 @@ export const REX_LOGIN = "https://login.tailscale.com/a/made-up-link";
 /** A 200 with this body, or this status and body. */
 type PostReply = string | Answer;
 
+/**
+ * A unit's state. `restarts` is how often systemd has restarted it on its own, which `systemctl
+ * show` reports as `NRestarts`, 0 when not given. `failed` is whether it failed the last time it
+ * ran, which its `ActiveState` says while it is not active.
+ */
+export interface UnitState {
+  active: boolean;
+  enabled: boolean;
+  restarts?: number;
+  failed?: boolean;
+}
+
 export interface FakeMachine {
   /** The fake machine's own `/`, which `host.rootDir` names: a test writes `<base>/proc` there. */
   base: string;
@@ -94,11 +106,8 @@ export interface FakeMachine {
    * where git cannot read it.
    */
   head: string | null;
-  /**
-   * The units systemd knows, keyed `<scope>:<unit>`. `restarts` is how often systemd has restarted
-   * one on its own, which `systemctl show` reports as `NRestarts`, 0 when not given.
-   */
-  units: Map<string, { active: boolean; enabled: boolean; restarts?: number }>;
+  /** The units systemd knows, keyed `<scope>:<unit>`. */
+  units: Map<string, UnitState>;
   /**
    * The processes in a unit's control group besides its main one, keyed `<scope>:<unit>`, such as a
    * `devbox up` the spoke started. As systemd does, stopping or restarting the unit ends them,
@@ -581,6 +590,14 @@ const disable = (
   return ok();
 };
 
+const activeStateOf = (state: UnitState | undefined) => {
+  if (state?.active === true) {
+    return "active";
+  }
+
+  return state?.failed === true ? "failed" : "inactive";
+};
+
 const unitVerb = (
   m: Machine,
   scope: "system" | "user",
@@ -591,7 +608,7 @@ const unitVerb = (
   const state = m.units.get(key) ?? { active: false, enabled: false };
 
   if (verb === "is-active") {
-    return ok(state.active ? "active\n" : "inactive\n");
+    return ok(`${activeStateOf(state)}\n`);
   }
 
   if (verb === "is-enabled") {
@@ -608,25 +625,39 @@ const unitVerb = (
     return ok();
   }
 
-  if (verb === "restart" && unit !== undefined) {
+  if (verb === "try-restart" && !state.active) {
+    return ok();
+  }
+
+  if ((verb === "restart" || verb === "try-restart") && unit !== undefined) {
     stopGroup(m, scope, unit);
   }
 
-  if (verb === "start" || verb === "restart") {
+  if (verb === "start" || verb === "restart" || verb === "try-restart") {
     m.units.set(key, { ...state, active: !exitsAtStart(m, unit) });
 
     return ok();
   }
 };
 
-const show = (m: Machine, scope: "system" | "user", args: readonly string[]) =>
-  ok(
-    args
-      .flatMap((unit) => {
-        if (unit.startsWith("-")) {
-          return [];
-        }
+const show = (
+  m: Machine,
+  scope: "system" | "user",
+  args: readonly string[]
+) => {
+  const units = args.filter((arg) => !arg.startsWith("-"));
 
+  if (args.includes("--value") && args.includes("--property=ActiveState")) {
+    return ok(
+      units
+        .map((unit) => activeStateOf(m.units.get(`${scope}:${unit}`)))
+        .join("\n")
+    );
+  }
+
+  return ok(
+    units
+      .map((unit) => {
         const state = m.units.get(`${scope}:${unit}`);
 
         const loaded =
@@ -635,13 +666,14 @@ const show = (m: Machine, scope: "system" | "user", args: readonly string[]) =>
         return [
           `Id=${unit}`,
           `LoadState=${loaded ? "loaded" : "not-found"}`,
-          `ActiveState=${state?.active === true ? "active" : "inactive"}`,
+          `ActiveState=${activeStateOf(state)}`,
           `NRestarts=${state?.restarts ?? 0}`,
           "",
         ].join("\n");
       })
       .join("\n")
   );
+};
 
 const systemctl: Tool = (m, args, _, env) => {
   const user = args[0] === "--user";
