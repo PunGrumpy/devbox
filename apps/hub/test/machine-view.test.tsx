@@ -15,6 +15,7 @@ import type {
   Snapshot,
 } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
+import { MACHINE_TABS } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { chosenSpec, reportOf, setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
@@ -375,12 +376,17 @@ describe("Open T3 Code", () => {
 
 describe("a machine's tabs", () => {
   test("are a tab list with the chosen tab alone in the Tab order", () => {
-    for (const tab of ["overview", "setup", "activity"] as const) {
+    for (const tab of MACHINE_TABS) {
       const tabs = attributesOf(view(machine(), tab), "tab");
 
       expect(tabs.map((attrs) => attrs.get("href"))).toEqual([
         "#/machines/edge-7",
-        "#/machines/edge-7/setup",
+        "#/machines/edge-7/services",
+        "#/machines/edge-7/processes",
+        "#/machines/edge-7/network",
+        "#/machines/edge-7/updates",
+        "#/machines/edge-7/logs",
+        "#/machines/edge-7/workspace",
         "#/machines/edge-7/activity",
       ]);
       expect(
@@ -390,7 +396,7 @@ describe("a machine's tabs", () => {
           attrs.get("tabindex"),
         ])
       ).toEqual(
-        (["overview", "setup", "activity"] as const).map((key) =>
+        MACHINE_TABS.map((key) =>
           key === tab ? [key, "true", "0"] : [key, "false", "-1"]
         )
       );
@@ -398,23 +404,25 @@ describe("a machine's tabs", () => {
   });
 
   test("label each panel by its tab, and show only the chosen one", () => {
-    const html = view(machine(), "setup");
+    const html = view(machine(), "workspace");
     const tabs = attributesOf(html, "tab");
     const panels = attributesOf(html, "tabpanel");
 
-    expect(panels).toHaveLength(3);
+    expect(panels).toHaveLength(MACHINE_TABS.length);
 
     for (const [at, panel] of panels.entries()) {
       expect(panel.get("aria-labelledby")).toBe(tabs[at]?.get("id") ?? "");
       expect(tabs[at]?.get("aria-controls")).toBe(panel.get("id") ?? "");
-      expect(panel.has("hidden")).toBe(at !== 1);
+      expect(panel.has("hidden")).toBe(MACHINE_TABS[at] !== "workspace");
     }
   });
 
-  test("keep Setup in the page while another tab shows, so its ticks are there on the way back", () => {
+  test("keep Workspace in the page while another tab shows, so its ticks are there on the way back", () => {
     for (const tab of ["overview", "activity"] as const) {
       const html = view(machine(), tab);
-      const [tag = ""] = /<section [^>]*-setup-panel"[^>]*>/u.exec(html) ?? [];
+
+      const [tag = ""] =
+        /<section [^>]*-workspace-panel"[^>]*>/u.exec(html) ?? [];
 
       const [own = ""] = html
         .slice(html.indexOf(tag) + tag.length)
@@ -428,22 +436,22 @@ describe("a machine's tabs", () => {
     }
   });
 
-  test("Setup says how many things the machine chose and lacks", () => {
+  test("Workspace says how many things the machine chose and lacks", () => {
     const tabs = textOf(
       view(machine({ installed: { agents: [], tools: [] } }))
     );
 
-    expect(tabs).toContain("Setup, 2 missing");
+    expect(tabs).toContain("Workspace, 2 missing");
   });
 
-  test("Setup says when a change is being applied, and when the last one failed, from any tab", () => {
+  test("Workspace says when a change is being applied, and when the last one failed, from any tab", () => {
     const m = machine();
     const sending: SetupEvent = { runs: m.runs, type: "sending" };
 
     const cases: [readonly SetupEvent[], string][] = [
-      [[sending], "Setup, a change is being applied"],
-      [[sending, answered(true)], "Setup, a change is being applied"],
-      [[sending, answered(false)], "Setup, the last change failed"],
+      [[sending], "Workspace, a change is being applied"],
+      [[sending, answered(true)], "Workspace, a change is being applied"],
+      [[sending, answered(false)], "Workspace, the last change failed"],
       [
         [
           sending,
@@ -454,9 +462,9 @@ describe("a machine's tabs", () => {
             type: "reported",
           },
         ],
-        "Setup, the last change failed",
+        "Workspace, the last change failed",
       ],
-      [[], "Setup"],
+      [[], "Workspace"],
     ];
 
     for (const [events, name] of cases) {
@@ -464,6 +472,11 @@ describe("a machine's tabs", () => {
 
       expect(tabs.map(({ text }) => text)).toEqual([
         "Overview",
+        "Services",
+        "Processes",
+        "Network",
+        "Updates",
+        "Logs",
         name,
         "Activity",
       ]);
@@ -579,9 +592,10 @@ describe("a machine's Overview", () => {
       )
     );
 
-    const at = (part: string) => text.indexOf(part);
+    const panel = text.slice(text.indexOf("Needs attention"));
+    const at = (part: string) => panel.indexOf(part);
 
-    expect(at("Needs attention")).toBeGreaterThan(-1);
+    expect(text).toContain("Needs attention");
     expect(at("Needs attention")).toBeLessThan(at("Summary"));
     expect(at("Summary")).toBeLessThan(at("Live"));
     expect(at("Live")).toBeLessThan(at("Services"));
@@ -713,7 +727,7 @@ describe("a machine's Overview", () => {
     expect(textOf(view(machine()))).not.toContain("Needs attention");
   });
 
-  test("sends a failed run to Activity, and a machine that does not trust this hub to Setup", () => {
+  test("sends a failed run to Activity, and a machine that does not trust this hub to Workspace", () => {
     const html = view(
       machine({
         installed: { agents: ["claude"], tools: [] },
@@ -726,7 +740,7 @@ describe("a machine's Overview", () => {
       elementsOf(html, `a[href="${href}"]`).map(({ text }) => text);
 
     expect(linked("#/machines/edge-7/activity")).toContain("View log");
-    expect(linked("#/machines/edge-7/setup")).toContain("Show how");
+    expect(linked("#/machines/edge-7/workspace")).toContain("Show how");
     expect(textOf(html)).not.toContain("View machine");
   });
 

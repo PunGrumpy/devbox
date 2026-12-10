@@ -105,7 +105,7 @@ describe("the sidebar", () => {
       "#/machines",
     ]);
     expect(
-      current(nav({ kind: "machine", name: "edge-7", tab: "setup" }))
+      current(nav({ kind: "machine", name: "edge-7", tab: "workspace" }))
     ).toEqual(["#/machines"]);
     expect(current(nav({ kind: "settings" }))).toEqual(["#/settings"]);
   });
@@ -360,7 +360,7 @@ describe("the crumb in the top bar", () => {
 
   test("names a machine the hub knows in the switch alone, as the tabs below say which page", () => {
     const html = crumb(
-      { kind: "machine", name: "edge-7", tab: "setup" },
+      { kind: "machine", name: "edge-7", tab: "workspace" },
       { viewing: "edge-7" }
     );
 

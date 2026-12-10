@@ -11,7 +11,7 @@ type LinkProps = Pick<
 
 /**
  * A quiet mark beside a machine's name when it chose something it does not have, which opens
- * its Setup tab. A list that moves by arrow keys passes its own Tab stop and key handling.
+ * its Workspace tab. A list that moves by arrow keys passes its own Tab stop and key handling.
  */
 export const MissingBadge = ({
   machine,
@@ -26,11 +26,11 @@ export const MissingBadge = ({
   return (
     <a
       className="bg-wash text-soft hover:text-ink relative inline-block shrink-0 rounded-full px-2 text-xs/[1.45] transition-[color] duration-(--speed-quick)"
-      href={hrefOf({ kind: "machine", name: machine.name, tab: "setup" })}
+      href={hrefOf({ kind: "machine", name: machine.name, tab: "workspace" })}
       {...link}
     >
       {`${count} missing`}
-      <span className="sr-only">, open Setup</span>
+      <span className="sr-only">, open Workspace</span>
     </a>
   );
 };

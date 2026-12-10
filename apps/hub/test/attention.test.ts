@@ -417,7 +417,7 @@ describe("what needs attention", () => {
     ]);
 
     expect(missing?.sentence).toBe("2 things it chose are missing.");
-    expect(missing?.action).toBe("View setup");
+    expect(missing?.action).toBe("View workspace");
   });
 
   test("says nothing missing while a machine sets itself up or a run goes", () => {
@@ -691,8 +691,8 @@ describe("where an item leads", () => {
     expect(
       hrefs([machine("edge-21", { ...lacking, spoke: "untrusted" })])
     ).toEqual([
-      ["View setup", "#/machines/edge-21/setup"],
-      ["Show how", "#/machines/edge-21/setup"],
+      ["View workspace", "#/machines/edge-21/workspace"],
+      ["Show how", "#/machines/edge-21/workspace"],
     ]);
   });
 

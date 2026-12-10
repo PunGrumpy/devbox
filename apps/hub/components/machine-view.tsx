@@ -21,6 +21,17 @@ import {
   StateText,
 } from "@/components/frame";
 import {
+  Disks,
+  HostAlerts,
+  HostStats,
+  NoDaemon,
+  Ports,
+  Processes,
+  StaleNote,
+  Updates,
+} from "@/components/host";
+import { Journal } from "@/components/journal";
+import {
   Address,
   MachineNotice,
   PublicAt,
@@ -33,6 +44,7 @@ import { PageLink } from "@/components/page-link";
 import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { RemoveMachine } from "@/components/remove";
+import { Services as SystemServices } from "@/components/services";
 import { SetupSection, useApply } from "@/components/setup";
 import { Stats } from "@/components/stats";
 import { UsagePanel } from "@/components/usage";
@@ -40,9 +52,10 @@ import { newestRun, whyNoRuns } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
+import { glanceOf } from "@/lib/host";
 import type { latencyBands } from "@/lib/latency";
 import { linkSentence, NO_HISTORY, sampled, upFor } from "@/lib/machines";
-import type { Machine, Outage } from "@/lib/machines";
+import type { Host, Machine, Outage } from "@/lib/machines";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
@@ -57,8 +70,13 @@ const COMPACT_PX = 48;
 
 const TAB_LABEL = {
   activity: "Activity",
+  logs: "Logs",
+  network: "Network",
   overview: "Overview",
-  setup: "Setup",
+  processes: "Processes",
+  services: "Services",
+  updates: "Updates",
+  workspace: "Workspace",
 } satisfies Record<MachineTab, string>;
 
 type Controls = ReturnType<typeof useMachineControls>;
@@ -172,8 +190,39 @@ interface TabMarkProps {
   tab: MachineTab;
 }
 
+const Waiting = ({ said }: { said: string }) => (
+  <>
+    <SeverityMark severity="warning" />
+    <span className="sr-only">{`, ${said}`}</span>
+  </>
+);
+
+const HostMark = ({ host, tab }: { host: Host; tab: MachineTab }) => {
+  const { failed, reboot } = glanceOf(host);
+
+  if (tab === "services" && failed.length > 0) {
+    return (
+      <Failed
+        said={
+          failed.length === 1
+            ? "a service failed"
+            : `${failed.length} services failed`
+        }
+      />
+    );
+  }
+
+  return tab === "updates" && reboot ? (
+    <Waiting said="a reboot is required" />
+  ) : null;
+};
+
 const TabMark = ({ machine, setup, tab }: TabMarkProps) => {
-  if (tab === "setup") {
+  if ((tab === "services" || tab === "updates") && machine.host !== undefined) {
+    return <HostMark host={machine.host} tab={tab} />;
+  }
+
+  if (tab === "workspace") {
     const mark = applyMark(setup);
     const count = missingCount(machine);
 
@@ -346,11 +395,21 @@ const useScrollPadding = (
 
 type Ids = Record<MachineTab, { panel: string; tab: string }>;
 
+const idOf = (base: string, tab: MachineTab) => ({
+  panel: `${base}-${tab}-panel`,
+  tab: `${base}-${tab}`,
+});
+
 const idsOf = (base: string) =>
   ({
-    activity: { panel: `${base}-activity-panel`, tab: `${base}-activity` },
-    overview: { panel: `${base}-overview-panel`, tab: `${base}-overview` },
-    setup: { panel: `${base}-setup-panel`, tab: `${base}-setup` },
+    activity: idOf(base, "activity"),
+    logs: idOf(base, "logs"),
+    network: idOf(base, "network"),
+    overview: idOf(base, "overview"),
+    processes: idOf(base, "processes"),
+    services: idOf(base, "services"),
+    updates: idOf(base, "updates"),
+    workspace: idOf(base, "workspace"),
   }) satisfies Ids;
 
 interface TabsProps {
@@ -387,7 +446,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
   return (
     <div
       aria-label={machine.name}
-      className="relative flex [scrollbar-width:none] gap-5 overflow-x-auto"
+      className="relative flex [scrollbar-width:none] gap-6 overflow-x-auto overscroll-x-contain"
       ref={list}
       role="tablist"
     >
@@ -395,7 +454,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
         <PageLink
           aria-controls={ids[key].panel}
           aria-selected={key === tab}
-          className="text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 items-center gap-1.5 rounded-none pt-2 pb-2.5 text-sm whitespace-nowrap transition-[color] duration-(--speed-quick)"
+          className="text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 items-center gap-1.5 rounded-none pt-3.5 pb-4 text-sm whitespace-nowrap transition-[color] duration-(--speed-quick)"
           data-tab={key}
           href={hrefOf({ kind: "machine", name: machine.name, tab: key })}
           id={ids[key].tab}
@@ -474,8 +533,9 @@ interface MachineTopProps {
  * The top of a machine's page: its header and tab list, and on a phone the one-line bar that
  * stands in for the header once it has scrolled away (`stuck`). Only the copy of Open T3 Code
  * a person can see is in the Tab order and the accessibility tree. While it shows, the page keeps
- * a scroll-padding-top as tall as what stays stuck, so focus never lands under it. The Setup tab marks how the
- * last Apply in `setup` goes, so a change that fails while another tab shows is not missed.
+ * a scroll-padding-top as tall as what stays stuck, so focus never lands under it. The Workspace tab marks how
+ * the last Apply in `setup` goes, so a change that fails while another tab shows is not missed, and the
+ * Services and Updates tabs mark a failed service and a reboot the machine waits for.
  */
 export const MachineTop = ({
   cloudflare = null,
@@ -526,7 +586,7 @@ interface MachineViewProps extends MachineDetailProps {
   bands: ReturnType<typeof latencyBands>;
   /** Whether this is a hub on Cloudflare, which hands out join tokens and can forget a machine. */
   enroll?: boolean;
-  /** The skills the fleet's machines report, which Setup offers. */
+  /** The skills the fleet's machines report, which Workspace offers. */
   fleet?: readonly SkillRef[];
   items: readonly Item[];
   /** What the latency chart says when it has no line. */
@@ -534,15 +594,55 @@ interface MachineViewProps extends MachineDetailProps {
   /** The outages the hub keeps, or undefined from a hub too old to keep any. */
   outages?: readonly Outage[];
   tab: MachineTab;
+  /** The service the Logs tab reads, from the address. */
+  unit?: string;
   uptime: number | null;
   /** The machine's load, CPU, memory, disk and network over the last day. */
   usage: MachineUsage;
 }
 
+interface HostTabProps {
+  children: (host: Host) => ReactNode;
+  machine: Machine;
+  now: number;
+}
+
+const HostTab = ({ children, machine, now }: HostTabProps) =>
+  machine.host === undefined ? (
+    <NoDaemon name={machine.name} />
+  ) : (
+    <>
+      <StaleNote machine={machine} now={now} />
+      {children(machine.host)}
+    </>
+  );
+
+const HostFirst = ({ machine, now }: { machine: Machine; now: number }) =>
+  machine.host === undefined ? null : (
+    <>
+      <StaleNote machine={machine} now={now} />
+      <HostAlerts host={machine.host} name={machine.name} />
+    </>
+  );
+
+const HostGlance = ({ machine, now }: { machine: Machine; now: number }) =>
+  machine.host === undefined ? null : (
+    <HostStats host={machine.host} machine={machine} now={now} />
+  );
+
+const DiskPanel = ({ machine }: { machine: Machine }) =>
+  machine.host === undefined ? (
+    <Storage machine={machine} />
+  ) : (
+    <Disks host={machine.host} />
+  );
+
 /**
  * One machine's page: a header that stays at the top with its state, address and actions, and
- * three tabs under it. Every tab stays in the page while another shows, so what was ticked in
- * Setup is still there on the way back.
+ * eight tabs under it. Overview, Workspace and Activity hold what the spoke reports; Services,
+ * Processes, Network, Updates and Logs hold what its devboxd reads as root, and say how to install
+ * it where it sends nothing. Every tab stays in the page while another shows, so what was ticked
+ * in Workspace is still there on the way back.
  */
 export const MachineView = ({
   bands,
@@ -563,6 +663,7 @@ export const MachineView = ({
   now,
   outages,
   tab,
+  unit,
   uptime,
   usage,
 }: MachineViewProps) => {
@@ -587,6 +688,7 @@ export const MachineView = ({
       />
       <TabPanel ids={ids.overview} shown={tab === "overview"}>
         <MachineAttention items={items} machine={machine} now={now} />
+        <HostFirst machine={machine} now={now} />
         <p className="text-soft text-nav max-w-(--measure) leading-normal">
           {linkSentence(machine.t3?.link ?? null, now)}
           {day === "" ? null : ` ${day}`}
@@ -603,6 +705,7 @@ export const MachineView = ({
             latency.percentiles?.p50 ?? null
           )}
         />
+        <HostGlance machine={machine} now={now} />
         <DaysPanel month={month} name={machine.name} />
         <Outages machine={machine.name} now={now} outages={outages} />
         <Summary
@@ -614,7 +717,7 @@ export const MachineView = ({
           </div>
           <Services machine={machine} />
         </div>
-        <Storage machine={machine} />
+        <DiskPanel machine={machine} />
         <UsagePanel
           name={machine.name}
           now={now}
@@ -648,7 +751,32 @@ export const MachineView = ({
           </Section>
         )}
       </TabPanel>
-      <TabPanel ids={ids.setup} shown={tab === "setup"}>
+      <TabPanel ids={ids.services} shown={tab === "services"}>
+        <HostTab machine={machine} now={now}>
+          {(host) => <SystemServices host={host} machine={machine} now={now} />}
+        </HostTab>
+      </TabPanel>
+      <TabPanel ids={ids.processes} shown={tab === "processes"}>
+        <HostTab machine={machine} now={now}>
+          {(host) => <Processes host={host} name={machine.name} />}
+        </HostTab>
+      </TabPanel>
+      <TabPanel ids={ids.network} shown={tab === "network"}>
+        <HostTab machine={machine} now={now}>
+          {(host) => <Ports host={host} name={machine.name} />}
+        </HostTab>
+      </TabPanel>
+      <TabPanel ids={ids.updates} shown={tab === "updates"}>
+        <HostTab machine={machine} now={now}>
+          {(host) => <Updates host={host} machine={machine} now={now} />}
+        </HostTab>
+      </TabPanel>
+      <TabPanel ids={ids.logs} shown={tab === "logs"}>
+        <HostTab machine={machine} now={now}>
+          {(host) => <Journal host={host} machine={machine} unit={unit} />}
+        </HostTab>
+      </TabPanel>
+      <TabPanel ids={ids.workspace} shown={tab === "workspace"}>
         <SetupSection
           fleet={fleet}
           hubKey={hubKey}

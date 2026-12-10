@@ -527,7 +527,7 @@ export const saidOf = (item: Item) => {
       return {
         action: item.retry
           ? { kind: "retry" }
-          : link(item.machine, "View setup", "setup"),
+          : link(item.machine, "View workspace", "workspace"),
         detail: item.detail,
         sentence: thingsChosen(item.count),
       } satisfies Said;
@@ -564,7 +564,7 @@ export const saidOf = (item: Item) => {
 
     case "untrusted": {
       return {
-        action: link(item.machine, "Show how", "setup"),
+        action: link(item.machine, "Show how", "workspace"),
         detail: `One command on ${item.machine} fixes it.`,
         sentence: "Does not trust this hub, so changes from here are off.",
       } satisfies Said;

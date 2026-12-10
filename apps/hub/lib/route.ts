@@ -4,15 +4,32 @@ import { STATES } from "@/lib/machines";
 import type { MachineState } from "@/lib/machines";
 
 /** The tabs of a machine's page, in the order they show. */
-export const MACHINE_TABS = ["overview", "setup", "activity"] as const;
+export const MACHINE_TABS = [
+  "overview",
+  "services",
+  "processes",
+  "network",
+  "updates",
+  "logs",
+  "workspace",
+  "activity",
+] as const;
 
 export type MachineTab = (typeof MACHINE_TABS)[number];
+
+const FORMER_TABS = new Map<string, MachineTab>([["setup", "workspace"]]);
 
 export type Route =
   | ({ kind: "activity" } & ActivityFilter)
   | { kind: "agents"; machine: string | null }
   | { kind: "api" }
-  | { kind: "machine"; name: string; tab: MachineTab }
+  | {
+      kind: "machine";
+      name: string;
+      tab: MachineTab;
+      /** The unit whose journal Logs reads, which only the Logs tab carries. */
+      unit?: string;
+    }
   | { kind: "machines"; state: MachineState | null }
   | { kind: "overview" }
   | { kind: "settings" };
@@ -41,7 +58,11 @@ const stateOf = (text: string) => {
 const tabOf = (text: string) => {
   const bare = text.endsWith("/") ? text.slice(0, -1) : text;
 
-  return MACHINE_TABS.find((tab) => tab === bare) ?? "overview";
+  return (
+    MACHINE_TABS.find((tab) => tab === bare) ??
+    FORMER_TABS.get(bare) ??
+    "overview"
+  );
 };
 
 const machineOf = (rest: string) => {
@@ -52,11 +73,26 @@ const machineOf = (rest: string) => {
     return OVERVIEW;
   }
 
-  return {
-    tab: tabOf(cut === -1 ? "" : rest.slice(cut + 1)),
+  const after = cut === -1 ? "" : rest.slice(cut + 1);
+  const ask = after.indexOf("?");
+  const tab = tabOf(ask === -1 ? after : after.slice(0, ask));
+
+  const unit =
+    tab === "logs" && ask !== -1
+      ? (new URLSearchParams(after.slice(ask + 1)).get("unit") ?? "")
+      : "";
+
+  const route: Extract<Route, { kind: "machine" }> = {
     kind: "machine",
     name,
-  } satisfies Route;
+    tab,
+  };
+
+  if (unit !== "") {
+    route.unit = unit;
+  }
+
+  return route;
 };
 
 const activityOf = (query: string) => {
@@ -133,7 +169,12 @@ const pathOf = (route: Route) => {
     case "machine": {
       const tab = route.tab === "overview" ? "" : `/${route.tab}`;
 
-      return `${MACHINE}${encodeURIComponent(route.name)}${tab}`;
+      const unit =
+        route.tab === "logs" && route.unit !== undefined && route.unit !== ""
+          ? `?${new URLSearchParams({ unit: route.unit }).toString()}`
+          : "";
+
+      return `${MACHINE}${encodeURIComponent(route.name)}${tab}${unit}`;
     }
 
     case "machines": {
@@ -223,7 +264,12 @@ const toFleet = (route: Route) => {
       return { kind: "activity", status: "all" } satisfies Route;
     }
 
-    case "setup": {
+    case "logs":
+    case "network":
+    case "processes":
+    case "services":
+    case "updates":
+    case "workspace": {
       return { kind: "machines", state: null } satisfies Route;
     }
 

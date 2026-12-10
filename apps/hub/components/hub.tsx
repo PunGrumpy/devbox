@@ -385,6 +385,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           now={now}
           outages={snapshot.outages}
           tab={route.tab}
+          unit={route.unit}
           uptime={uptime(snapshot.history.states[viewing.name] ?? "")}
           usage={machineUsage(snapshot, viewing.name)}
         />

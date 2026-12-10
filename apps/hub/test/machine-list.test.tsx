@@ -248,7 +248,7 @@ describe("the machine list", () => {
       machine("edge-8", { installed: { agents: [], tools: [] } }),
     ]);
 
-    const marks = elementsOf(html, 'a[href$="/setup"]');
+    const marks = elementsOf(html, 'a[href$="/workspace"]');
 
     expect(
       marks.map(({ attributes, text }) => [
@@ -257,8 +257,8 @@ describe("the machine list", () => {
         attributes.get("tabindex"),
       ])
     ).toEqual([
-      ["3 missing, open Setup", "#/machines/edge-7/setup", "0"],
-      ["3 missing, open Setup", "#/machines/edge-8/setup", "-1"],
+      ["3 missing, open Workspace", "#/machines/edge-7/workspace", "0"],
+      ["3 missing, open Workspace", "#/machines/edge-8/workspace", "-1"],
     ]);
     expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<a /u);
   });
@@ -266,7 +266,7 @@ describe("the machine list", () => {
   test("the card says the same beside the machine's name", () => {
     expect(
       card(machine("edge-7", { installed: { agents: [], tools: [] } }))
-    ).toContain("edge-73 missing, open Setup");
+    ).toContain("edge-73 missing, open Workspace");
   });
 
   test("shows nothing for what is left over, for an older spoke, while a run goes, or while the machine still sets itself up", () => {

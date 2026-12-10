@@ -25,7 +25,7 @@ interface RemoveMachineProps {
 }
 
 /**
- * Taking a machine off the hub, at the foot of its Setup tab. A leave the machine does not take,
+ * Taking a machine off the hub, at the foot of its Workspace tab. A leave the machine does not take,
  * on a hub on Cloudflare, offers to forget it on the hub alone, with what to run on the machine.
  */
 export const RemoveMachine = ({
