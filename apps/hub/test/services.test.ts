@@ -144,6 +144,13 @@ const row = (unit: string) => {
   return rowOf(found, { cores: null, memory: 16 * GIB }, NOW);
 };
 
+const memoryOf = (bytes: number) =>
+  rowOf(
+    service({ memory: bytes, unit: "a.service" }),
+    { cores: null, memory: null },
+    NOW
+  ).memory?.value;
+
 describe("one row", () => {
   test("names the unit without .service, and says what kind of thing it is", () => {
     expect(row("redis-server.service")).toMatchObject({
@@ -186,6 +193,13 @@ describe("one row", () => {
         NOW
       ).memory
     ).toEqual({ of: null, value: "3.3 GiB" });
+  });
+
+  test("says memory under half a MiB in KiB, and never 0 for memory a service holds", () => {
+    expect(memoryOf(300 * 1024)).toBe("300 KiB");
+    expect(memoryOf(200)).toBe("1 KiB");
+    expect(memoryOf(0)).toBe("0 KiB");
+    expect(memoryOf(MIB / 2)).toBe("1 MiB");
   });
 
   test("lists each port once, lowest first, and each socket with its protocol", () => {

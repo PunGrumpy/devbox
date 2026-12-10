@@ -335,14 +335,24 @@ export const nextProcessSort = (sort: ProcessSort, key: ProcessKey) => {
   } satisfies ProcessSort;
 };
 
+const KIBIBYTE = 1024;
 const MEBIBYTE = 1024 ** 2;
 const GIBIBYTE = 1024 ** 3;
 
-/** Memory as the page writes it, in binary units: whole MiB under 1 GiB, else GiB as `formatGb` rounds it. */
-export const formatMemory = (bytes: number) =>
-  bytes < GIBIBYTE
-    ? `${Math.round(Math.max(0, bytes) / MEBIBYTE)} MiB`
+/**
+ * Memory as the page writes it, in binary units: whole KiB under half a MiB, which would round to
+ * 0 MiB, whole MiB under 1 GiB, else GiB as `formatGb` rounds it. Any memory at all is at least
+ * 1 KiB.
+ */
+export const formatMemory = (bytes: number) => {
+  if (bytes < MEBIBYTE / 2) {
+    return `${Math.max(bytes > 0 ? 1 : 0, Math.round(bytes / KIBIBYTE))} KiB`;
+  }
+
+  return bytes < GIBIBYTE
+    ? `${Math.round(bytes / MEBIBYTE)} MiB`
     : `${formatGb(bytes)} GiB`;
+};
 
 const portKey = ({ address, port, process, protocol }: Port) =>
   `${protocol} ${address} ${port} ${process ?? ""}`;
