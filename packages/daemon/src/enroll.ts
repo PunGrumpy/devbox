@@ -12,6 +12,7 @@ import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { Config, Effect, FileSystem, Option, Redacted, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
+import { settleActionLogDir } from "./action-log.ts";
 import { joinHub } from "./dial.ts";
 import {
   asRootWithSystemd,
@@ -142,7 +143,8 @@ const runUnit = (changed: boolean, unitChanged: boolean) =>
 /**
  * `devboxd enroll`: joins a hub with the code in `DEVBOX_JOIN`, writes `daemon.json`, and installs `devboxd.service`,
  * which runs `devboxd run` as root. Run again with the same settings, it changes nothing. A state
- * directory it makes, only root can open, and one that was already there keeps its mode.
+ * directory it makes, only root can open, and one that was already there keeps its mode. The action
+ * log's directory it makes, or sets back, as a directory only root opens, before any op can ask.
  */
 export const enroll = Command.make(
   "enroll",
@@ -203,6 +205,15 @@ export const enroll = Command.make(
         daemonConfigFile(etc),
         `${JSON.stringify(Schema.encodeSync(DaemonConfig)(settings), null, 2)}\n`,
         0o600
+      );
+
+      yield* settleActionLogDir(host.rootDir).pipe(
+        Effect.mapError(
+          ({ message }) =>
+            new ServiceError({
+              message: `cannot keep devboxd's action log: ${message}`,
+            })
+        )
       );
 
       const unitFile = daemonUnitPath(host.etc);

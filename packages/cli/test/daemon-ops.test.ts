@@ -1,10 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import type { KeyObject } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
-import { actionLogFile, answerer } from "@devbox/daemon/answer.ts";
+import { actionLogFile } from "@devbox/daemon/action-log.ts";
+import { answerer } from "@devbox/daemon/answer.ts";
 import { REBOOT_AFTER_MS } from "@devbox/daemon/ops.ts";
 import { TIMED_OUT } from "@devbox/machine/host.ts";
 import {
@@ -596,6 +605,76 @@ describe("devboxd refuses", () => {
       },
     });
     expect(m.calls).toEqual([]);
+  });
+});
+
+const restartAsked = async (m: FakeMachine) =>
+  await ask(m, daemonOn(m, ["restart-unit"]), {
+    action: "restart-unit",
+    fields: { unit: "nginx.service" },
+  });
+
+const LOG_REFUSED = {
+  status: 500,
+  body: {
+    error: "devboxd could not write its action log, so it ran nothing",
+  },
+};
+
+describe("devboxd's action log, checked before each write", () => {
+  test("a directory already there with mode 0755 ends 0700, and a log with 0644 ends 0600", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    running(m, "nginx.service");
+    const file = actionLogFile(m.base);
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o755 });
+    chmodSync(path.dirname(file), 0o755);
+    writeFileSync(file, "", { mode: 0o644 });
+    chmodSync(file, 0o644);
+
+    const answered = await restartAsked(m);
+
+    expect(answered.status).toBe(200);
+    expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  test("a log that is a link: 500, nothing runs, and what it points at is untouched", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    running(m, "nginx.service");
+    const file = actionLogFile(m.base);
+    const target = path.join(m.base, "etc", "made-up-target");
+    writeFileSync(target, "kept as it was\n", { mode: 0o644 });
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    symlinkSync(target, file);
+
+    const answered = await restartAsked(m);
+
+    expect({ status: answered.status, body: answered.body }).toEqual(
+      LOG_REFUSED
+    );
+    expect(m.calls).toEqual([]);
+    expect(readFileSync(target, "utf-8")).toBe("kept as it was\n");
+    expect(statSync(target).mode & 0o777).toBe(0o644);
+  });
+
+  test("a log directory that is a link: 500, nothing runs, and nothing is written where it points", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    running(m, "nginx.service");
+    const file = actionLogFile(m.base);
+    const target = path.join(m.base, "etc", "made-up-dir");
+    mkdirSync(target, { mode: 0o755 });
+    chmodSync(target, 0o755);
+    mkdirSync(path.dirname(path.dirname(file)), { recursive: true });
+    symlinkSync(target, path.dirname(file));
+
+    const answered = await restartAsked(m);
+
+    expect({ status: answered.status, body: answered.body }).toEqual(
+      LOG_REFUSED
+    );
+    expect(m.calls).toEqual([]);
+    expect(readdirSync(target)).toEqual([]);
+    expect(statSync(target).mode & 0o777).toBe(0o755);
   });
 });
 

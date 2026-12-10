@@ -26,7 +26,8 @@ import {
 import { CliConfig, CliError, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
-import { actionLogFile, answerer } from "./answer.ts";
+import { actionLogFile } from "./action-log.ts";
+import { answerer } from "./answer.ts";
 import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";

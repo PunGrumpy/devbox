@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import type { Host } from "@devbox/machine/host.ts";
 import {
   fingerprint,
@@ -14,16 +12,12 @@ import {
 } from "@devbox/machine/signed.ts";
 import type { Challenges, RootOp } from "@devbox/machine/signed.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";
-import { Clock, DateTime, Effect, FileSystem, Option, Result } from "effect";
+import { Clock, DateTime, Effect, Option, Result } from "effect";
 
+import { appendToActionLog } from "./action-log.ts";
 import { opOf } from "./ops.ts";
 import type { Body } from "./ops.ts";
 import { MAX_BODY_BYTES } from "./spoke.ts";
-import { daemonLogDir } from "./unit.ts";
-
-/** Where devboxd records every op a hub asked of it, under the machine's `/`. */
-export const actionLogFile = (rootDir: string) =>
-  path.join(daemonLogDir(rootDir), "actions.log");
 
 /** What devboxd answers, with 401, to a request that carries no signature. */
 export const NOT_SIGNED = "the request is not signed";
@@ -54,17 +48,11 @@ const record = (
   entry: Entry
 ) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     const at = DateTime.formatIso(yield* DateTime.now);
 
-    yield* fs.makeDirectory(path.dirname(file), {
-      recursive: true,
-      mode: 0o700,
-    });
-    yield* fs.writeFileString(
+    yield* appendToActionLog(
       file,
-      `${JSON.stringify({ at, ...asked, ...entry })}\n`,
-      { flag: "a", mode: 0o600 }
+      `${JSON.stringify({ at, ...asked, ...entry })}\n`
     );
   });
 
@@ -85,8 +73,9 @@ const said = (status: number, error: string) =>
  * 404, and one this machine does not allow 403. Its parameters are parsed next, and a request
  * that gets this far is in the action log, as is its refusal. An op runs only once the line that
  * asks for it is written, and its outcome is written after it. Each line of the log, readable by
- * root alone in a directory only root opens, says when, the op, the fingerprint of the key that
- * signed for it, and what happened.
+ * root alone in a directory only root opens, each checked before every write as
+ * `appendToActionLog` says, says when, the op, the fingerprint of the key that signed for it, and
+ * what happened.
  */
 export const answerer = ({ trust, ops, log }: Allowing) => {
   let challenges: Challenges = new Map();
@@ -161,9 +150,7 @@ export const answerer = ({ trust, ops, log }: Allowing) => {
       return { status: done.status, body: done.body } satisfies Said;
     });
 
-  const answerTo: (
-    down: Down
-  ) => Effect.Effect<Up, never, Host | FileSystem.FileSystem> = (down) =>
+  const answerTo: (down: Down) => Effect.Effect<Up, never, Host> = (down) =>
     down.ask === "challenge"
       ? Effect.map(Clock.currentTimeMillis, (now) => {
           const nonce = newNonce();

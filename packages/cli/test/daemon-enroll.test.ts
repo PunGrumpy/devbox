@@ -143,6 +143,13 @@ describe("devboxd enroll", () => {
     ]);
   });
 
+  test("makes the action log's directory, only root opens, before a hub can ask for any op", async () => {
+    const { places } = await enrolled();
+
+    expect(statSync(places.log).isDirectory()).toBe(true);
+    expect(modeOf(places.log)).toBe(0o700);
+  });
+
   test("trades the code for a token, and writes the settings, each readable by root alone", async () => {
     const { m, places, ran } = await enrolled([
       `--trust=${KEY}`,
@@ -480,7 +487,7 @@ describe("devboxd uninstall", () => {
 
     expect(ran.map(({ code }) => code)).toEqual(refused.map(() => 2));
     expect(written(places)).toEqual(before);
-    expect(leftOf(places)).toHaveLength(4);
+    expect(leftOf(places)).toHaveLength(5);
     expect(m.calls).toEqual([]);
     expect(m.requests).toEqual([]);
   });
