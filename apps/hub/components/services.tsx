@@ -247,7 +247,10 @@ const Row = ({ onToggle, open, usage, ...detail }: RowProps) => {
   return (
     <>
       <tr className="has-[button[data-row]:hover]:bg-hover/60 relative">
-        <th className="w-[38%] text-left font-normal" scope="row">
+        <th
+          className="max-side:w-full max-side:max-w-0 w-[38%] text-left font-normal"
+          scope="row"
+        >
           <button
             aria-controls={open ? id : undefined}
             aria-expanded={open}

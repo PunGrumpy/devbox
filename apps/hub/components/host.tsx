@@ -395,8 +395,13 @@ const NARROW = {
 const ProcessMark = ({ name }: { name: string }) => {
   const brand = serviceBrand(name);
 
-  return brand.mark === null && brand.logo === undefined ? null : (
-    <BrandMark brand={brand} className="size-3.5 shrink-0" />
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-3.5 shrink-0 place-items-center"
+    >
+      <BrandMark brand={brand} className="size-3.5" />
+    </span>
   );
 };
 
