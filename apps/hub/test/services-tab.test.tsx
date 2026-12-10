@@ -178,3 +178,54 @@ describe("a machine whose services listen on nothing", () => {
     expect(text()).toContain("Nothing listens on edge-7.");
   });
 });
+
+const facts = () =>
+  new Map(
+    [...document.querySelectorAll("dt")].map((term) => [
+      term.textContent?.trim() ?? "",
+      term.nextElementSibling?.textContent?.trim() ?? "",
+    ])
+  );
+
+const open = async (name: string) => {
+  const row = [...document.querySelectorAll("th button[aria-expanded]")].find(
+    (each) => each.querySelector(".font-medium")?.textContent === name
+  );
+
+  await step(() => {
+    if (row instanceof HTMLButtonElement) {
+      row.click();
+    }
+  });
+};
+
+describe("an opened row", () => {
+  test("says the service's CPU, memory, uptime and ports, which a phone hides from the row", async () => {
+    await services(
+      machine({
+        services: [
+          service({
+            cpu: 12,
+            memory: 380 * MIB,
+            ports: [{ port: 6379, protocol: "tcp" }],
+            unit: "redis-server.service",
+          }),
+          service({ cpu: 0, memory: 2 * MIB, ports: [], unit: "cron.service" }),
+        ],
+      })
+    );
+    await open("redis-server");
+
+    expect(Object.fromEntries(facts())).toMatchObject({
+      CPU: "12% of one core",
+      "Listens on": "6379/tcp",
+      Memory: "380 MiB",
+      "Running for": "9d",
+    });
+
+    await open("redis-server");
+    await open("cron");
+
+    expect(facts().get("Listens on")).toBe("Nothing");
+  });
+});

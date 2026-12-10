@@ -178,11 +178,29 @@ const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
             value: row.since.text,
           },
         ]),
+    ...(row.cpu === null ? [] : [{ term: "CPU", value: row.cpu.said }]),
+    ...(row.memory === null
+      ? []
+      : [
+          {
+            term: "Memory",
+            value:
+              row.memory.of === null
+                ? row.memory.value
+                : `${row.memory.value} ${row.memory.of}`,
+          },
+        ]),
     ...(row.pid === null ? [] : [{ term: "PID", value: String(row.pid) }]),
     { term: "Restarts", value: String(row.restarts) },
-    ...(row.sockets.length === 0
+    ...(row.ports === null
       ? []
-      : [{ term: "Listens on", value: row.sockets.join(", ") }]),
+      : [
+          {
+            term: "Listens on",
+            value:
+              row.sockets.length === 0 ? "Nothing" : row.sockets.join(", "),
+          },
+        ]),
   ];
 
   return (
