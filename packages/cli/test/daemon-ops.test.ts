@@ -15,7 +15,7 @@ import path from "node:path";
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import { answerer } from "@devbox/daemon/answer.ts";
 import { REBOOT_AFTER_MS } from "@devbox/daemon/ops.ts";
-import { TIMED_OUT } from "@devbox/machine/host.ts";
+import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import {
   fingerprint,
   KEY_HEADER,
@@ -27,7 +27,7 @@ import {
 import type { Do, Fields, RootOp } from "@devbox/machine/signed.ts";
 import { Down, MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
-import { Effect, Option, Schema } from "effect";
+import { Deferred, Effect, Fiber, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { spokeReply } from "../src/hub/act.ts";
@@ -620,6 +620,59 @@ const LOG_REFUSED = {
     error: "devboxd could not write its action log, so it ran nothing",
   },
 };
+
+describe("devboxd's answer cut off while its op runs", () => {
+  test("still ends with the asked line and the answered line in its log", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    running(m, "nginx.service");
+    const answer = daemonOn(m, ["restart-unit"]);
+
+    await runWith(
+      m,
+      Effect.gen(function* () {
+        const reached = yield* Deferred.make<boolean>();
+        const gate = yield* Deferred.make<boolean>();
+
+        const held: Host["Service"] = {
+          ...m.host,
+          run: (argv, options) =>
+            argv[1] === "try-restart"
+              ? Deferred.succeed(reached, true).pipe(
+                  Effect.andThen(Deferred.await(gate)),
+                  Effect.andThen(m.host.run(argv, options))
+                )
+              : m.host.run(argv, options),
+        };
+
+        const down = yield* signedFor(answer, {
+          action: "restart-unit",
+          fields: { unit: "nginx.service" },
+        });
+
+        const answering = yield* Effect.forkChild(
+          answer(down).pipe(Effect.provideService(Host, held))
+        );
+
+        yield* Deferred.await(reached);
+
+        const interrupting = yield* Effect.forkChild(
+          Fiber.interrupt(answering)
+        );
+
+        yield* Deferred.succeed(gate, true);
+        yield* Fiber.join(interrupting);
+      })
+    );
+
+    expect(logOf(m)).toMatchObject([
+      { event: "asked", op: "restart-unit" },
+      { event: "answered", op: "restart-unit", status: 200 },
+    ]);
+    expect(changesOf(m)).toEqual([
+      ["systemctl", "try-restart", "--", "nginx.service"],
+    ]);
+  });
+});
 
 describe("devboxd's action log, checked before each write", () => {
   test("a directory already there with mode 0755 ends 0700, and a log with 0644 ends 0600", async () => {

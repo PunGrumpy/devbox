@@ -72,10 +72,11 @@ const said = (status: number, error: string) =>
  * that signature is by a key in `trust`. A trusted request for an op the table does not hold gets
  * 404, and one this machine does not allow 403. Its parameters are parsed next, and a request
  * that gets this far is in the action log, as is its refusal. An op runs only once the line that
- * asks for it is written, and its outcome is written after it. Each line of the log, readable by
- * root alone in a directory only root opens, each checked before every write as
- * `appendToActionLog` says, says when, the op, the fingerprint of the key that signed for it, and
- * what happened.
+ * asks for it is written, and its outcome is written after it, even when the socket that asked
+ * drops while it runs, so a request the log says was asked always has its outcome. Each line of
+ * the log, readable by root alone in a directory only root opens, both checked before every write
+ * as `appendToActionLog` says, says when, the op, the fingerprint of the key that signed for it,
+ * and what happened.
  */
 export const answerer = ({ trust, ops, log }: Allowing) => {
   let challenges: Challenges = new Map();
@@ -120,34 +121,38 @@ export const answerer = ({ trust, ops, log }: Allowing) => {
         return yield* refused(400, op.failure);
       }
 
-      const written = yield* record(log, asked, {
-        event: "asked",
-        params: op.success.params,
-      }).pipe(Effect.option);
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const written = yield* record(log, asked, {
+            event: "asked",
+            params: op.success.params,
+          }).pipe(Effect.option);
 
-      if (Option.isNone(written)) {
-        return said(500, LOG_UNWRITTEN);
-      }
+          if (Option.isNone(written)) {
+            return said(500, LOG_UNWRITTEN);
+          }
 
-      const done = yield* op.success.run;
+          const done = yield* op.success.run;
 
-      yield* record(log, asked, {
-        event: "answered",
-        status: done.status,
-        said: done.said,
-      }).pipe(Effect.ignore);
+          yield* record(log, asked, {
+            event: "answered",
+            status: done.status,
+            said: done.said,
+          }).pipe(Effect.ignore);
 
-      if (done.after !== undefined) {
-        yield* Effect.forkDetach(
-          Effect.flatMap(done.after, (after) =>
-            record(log, asked, { event: "after", said: after }).pipe(
-              Effect.ignore
-            )
-          )
-        );
-      }
+          if (done.after !== undefined) {
+            yield* Effect.forkDetach(
+              Effect.flatMap(done.after, (after) =>
+                record(log, asked, { event: "after", said: after }).pipe(
+                  Effect.ignore
+                )
+              )
+            );
+          }
 
-      return { status: done.status, body: done.body } satisfies Said;
+          return { status: done.status, body: done.body } satisfies Said;
+        })
+      );
     });
 
   const answerTo: (down: Down) => Effect.Effect<Up, never, Host> = (down) =>
