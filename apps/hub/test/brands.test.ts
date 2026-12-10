@@ -1,17 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import * as simpleIcons from "simple-icons";
+import type { SimpleIcon } from "simple-icons";
+
 import {
   colorOf,
   contrast,
+  GROUNDS,
   LEAST_CONTRAST,
   osBrand,
   providerBrand,
   serviceBrand,
-  SURFACE,
   systemBrand,
 } from "@/lib/brands";
 import type { Host } from "@/lib/machines";
+
+const isIcon = (value: unknown): value is SimpleIcon =>
+  typeof value === "object" &&
+  value !== null &&
+  "hex" in value &&
+  "title" in value;
 
 const tailnet = (os: string) => ({
   dns: "host-1.tail1234.ts.net",
@@ -271,43 +280,45 @@ describe("a brand's colour", () => {
     expect(colorOf("FFEC6E")).toBe("light-dark(var(--ink), #ffec6e)");
   });
 
-  test("every mark drawn in its own colour stands out from the surface", () => {
-    for (const unit of [
-      "redis.service",
-      "nginx.service",
-      "tailscaled.service",
-      "containerd.service",
-      "clickhouse-server.service",
-    ]) {
-      const color = serviceBrand(unit).mark?.color ?? "";
+  test("is drawn 3:1 from every ground of a theme, or in ink there, for every mark simple-icons has", () => {
+    const faint = Object.values(simpleIcons)
+      .filter(isIcon)
+      .flatMap(({ hex, title }) => {
+        const color = colorOf(hex);
 
-      const [light = color, dark = color] =
-        /^light-dark\((?<light>[^,]+), (?<dark>.+)\)$/u.exec(color)?.slice(1) ??
-        [];
+        const [light = color, dark = color] =
+          /^light-dark\((?<light>[^,]+), (?<dark>.+)\)$/u
+            .exec(color)
+            ?.slice(1) ?? [];
 
-      for (const [theme, tone] of [
-        ["light", light],
-        ["dark", dark],
-      ] as const) {
-        if (tone.startsWith("#")) {
-          expect(contrast(tone, SURFACE[theme])).toBeGreaterThanOrEqual(
-            LEAST_CONTRAST
-          );
-        } else {
-          expect(tone).toBe("var(--ink)");
-        }
-      }
-    }
+        return Object.entries({ dark, light }).flatMap(([theme, tone]) =>
+          Object.values(theme === "dark" ? GROUNDS.dark : GROUNDS.light)
+            .filter(
+              (ground) =>
+                tone !== "var(--ink)" && contrast(tone, ground) < LEAST_CONTRAST
+            )
+            .map((ground) => `${title} ${tone} on ${ground}`)
+        );
+      });
+
+    expect(faint).toEqual([]);
   });
 
-  test("is measured against the surface the stylesheet sets", () => {
+  test("draws Debian's red and Nomad's green in ink where they would be faint", () => {
+    expect(colorOf("A81D33")).toBe("light-dark(#a81d33, var(--ink))");
+    expect(colorOf("00CA8E")).toBe("light-dark(var(--ink), #00ca8e)");
+  });
+
+  test("is measured against the grounds the stylesheet sets", () => {
     const css = readFileSync(
       new URL("../app/globals.css", import.meta.url),
       "utf-8"
     );
 
-    expect(css).toContain(
-      `--surface: light-dark(${SURFACE.light}, ${SURFACE.dark});`
-    );
+    for (const ground of ["paper", "surface"] as const) {
+      expect(css).toContain(
+        `--${ground}: light-dark(${GROUNDS.light[ground]}, ${GROUNDS.dark[ground]});`
+      );
+    }
   });
 });

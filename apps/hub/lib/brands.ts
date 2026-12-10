@@ -87,15 +87,21 @@ import type { SimpleIcon } from "simple-icons";
 import type { Host, Machine } from "@/lib/machines";
 import { markOf } from "@/lib/marks";
 
-/** The ground every brand mark is drawn on, as `--surface` sets it in each theme. */
-export const SURFACE = { dark: "#191c17", light: "#ffffff" } as const;
+/**
+ * The grounds a brand mark is drawn on in each theme, as `--surface` and `--paper` set them: a
+ * service's tile sits on the surface, and a chip in a machine's header on paper.
+ */
+export const GROUNDS = {
+  dark: { paper: "#10120f", surface: "#191c17" },
+  light: { paper: "#f5f5f4", surface: "#ffffff" },
+} as const;
 
 /**
- * How far a mark's own colour must stand from the surface before the page draws it in that colour.
- * Below this, a near-black mark on the dark theme or a pale one on the light theme vanishes, so it
- * is drawn in ink instead.
+ * How far a mark's own colour must stand from every ground of a theme before the page draws it in
+ * that colour: 3:1, what WCAG asks of a graphic a person must make out. Below it, a dark red on the
+ * dark theme or a pale yellow on the light one is faint, so it is drawn in ink instead.
  */
-export const LEAST_CONTRAST = 2;
+export const LEAST_CONTRAST = 3;
 
 /** One drawn mark: an SVG path, and the colour to fill it with in CSS. */
 export interface BrandMark {
@@ -140,14 +146,19 @@ export const contrast = (one: string, other: string) => {
 
 const INK = "var(--ink)";
 
-const toneOn = (hex: string, ground: string) =>
-  contrast(hex, ground) >= LEAST_CONTRAST ? hex : INK;
+const toneOn = (
+  hex: string,
+  { paper, surface }: { paper: string; surface: string }
+) =>
+  Math.min(contrast(hex, paper), contrast(hex, surface)) >= LEAST_CONTRAST
+    ? hex
+    : INK;
 
-/** A brand's colour in each theme: its own, or ink where its own would vanish on the surface. */
+/** A brand's colour in each theme: its own, or ink where its own would be faint on that theme's grounds. */
 export const colorOf = (hex: string) => {
   const own = `#${hex.toLowerCase()}`;
-  const light = toneOn(own, SURFACE.light);
-  const dark = toneOn(own, SURFACE.dark);
+  const light = toneOn(own, GROUNDS.light);
+  const dark = toneOn(own, GROUNDS.dark);
 
   return light === dark ? light : `light-dark(${light}, ${dark})`;
 };
