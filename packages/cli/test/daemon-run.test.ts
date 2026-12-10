@@ -3,7 +3,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Report } from "@devbox/machine/fleet.ts";
-import { fingerprint, publicKeyOf } from "@devbox/machine/signed.ts";
+import {
+  fingerprint,
+  publicKeyOf,
+  WORKSPACE_ENTRY,
+} from "@devbox/machine/signed.ts";
 import { HostFrame, Up } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
@@ -282,6 +286,32 @@ describe("devboxd run with a workspace in daemon.json", () => {
       }
     });
   }
+
+  test("with workspace requests allowed in ops runs, and says it does not do them yet", async () => {
+    const m = dialedMachine({ uid: 0 });
+
+    const dirs = settle(
+      m,
+      JSON.stringify({
+        ...SETTINGS,
+        workspace: { user: "dev" },
+        ops: ["journal", WORKSPACE_ENTRY],
+      })
+    );
+
+    const { daemon, socket } = await running(m, dirs);
+
+    try {
+      expect(decoded(Report, socket)).toHaveLength(1);
+      expect(decoded(HostFrame, socket)[0]?.host.ops).toEqual(["journal"]);
+    } finally {
+      await daemon.stop();
+    }
+
+    expect(`${daemon.out()}${daemon.err()}`).toContain(
+      `devboxd: allows none of "${WORKSPACE_ENTRY}" from ${dirs.etc}/daemon.json's ops, since it does not do them`
+    );
+  });
 });
 
 describe("devboxd run whose token the hub refuses", () => {

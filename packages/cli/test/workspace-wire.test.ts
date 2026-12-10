@@ -1,20 +1,29 @@
 import { describe, expect, test } from "bun:test";
+import { sign } from "node:crypto";
 
-import { Report } from "@devbox/machine/fleet.ts";
-import { publicKeyOf, WORKSPACE_OPS } from "@devbox/machine/signed.ts";
 import {
+  fingerprint,
+  newNonce,
+  publicKeyOf,
+  verifyRequest,
+} from "@devbox/machine/signed.ts";
+import {
+  AGENT_PROTOCOL,
   agentLine,
   FromAgent,
   MAX_AGENT_LINE_BYTES,
   ToAgent,
+  WorkspaceFrame,
 } from "@devbox/machine/workspace.ts";
 import type { WorkspaceHalf } from "@devbox/machine/workspace.ts";
 import { Option, Schema } from "effect";
 
 import { dashedHubKey } from "./support/keys.ts";
 
-const KEY = publicKeyOf(dashedHubKey());
+const PRIVATE_KEY = dashedHubKey();
+const KEY = publicKeyOf(PRIVATE_KEY);
 const HUB = "https://hub.example.com";
+const NOW = Date.parse("2026-12-10T10:00:00.000Z");
 
 const halfWith = (tail: string) =>
   ({
@@ -54,66 +63,85 @@ const halfWith = (tail: string) =>
 
 const HALF = halfWith("installing claude");
 
-const lineOf = (half: WorkspaceHalf) =>
-  Schema.encodeSync(FromAgent)({ kind: "workspace", workspace: half });
+const lineOf = (workspace: WorkspaceHalf) =>
+  JSON.stringify({ kind: "workspace", workspace });
 
-const forwardedWith = (
-  changed: Partial<Record<"do" | "key" | "hubUrl", string>>
-) =>
-  JSON.stringify({
-    id: "fwd-1",
-    do: "apply",
-    fields: {},
-    key: KEY,
-    hubUrl: HUB,
-    ...changed,
-  });
+const frameOf = (line: string) => {
+  const read = agentLine(line);
+
+  if (read.kind !== "half") {
+    throw new Error(`the half made no frame: ${read.kind}`);
+  }
+
+  return read.frame;
+};
 
 const readBack = <T>(schema: Schema.Codec<T, string>, value: T) =>
   Schema.decodeUnknownSync(schema)(Schema.encodeSync(schema)(value));
 
 describe("what the workspace agent sends devboxd", () => {
-  test("its half reads back as it was written", () => {
-    const frame = { kind: "workspace", workspace: HALF } as const;
+  test("its hello, its half and its answer each read back as they were written", () => {
+    const lines = [
+      { kind: "hello", protocol: AGENT_PROTOCOL },
+      { kind: "workspace", workspace: HALF },
+      { id: "fwd-1", status: 202, body: '{"run":"r-1"}' },
+    ] as const;
 
-    expect(readBack(FromAgent, frame)).toEqual(frame);
+    for (const line of lines) {
+      expect(readBack(FromAgent, line)).toEqual(line);
+    }
   });
 
-  test("its answer to a forwarded request reads back as it was written", () => {
-    const answer = { id: "fwd-1", status: 202, body: '{"run":"r-1"}' };
-
-    expect(readBack(FromAgent, answer)).toEqual(answer);
+  test("its hello says the protocol it speaks, and its answer is the answer", () => {
+    expect(agentLine(JSON.stringify({ kind: "hello", protocol: 7 }))).toEqual({
+      kind: "hello",
+      protocol: 7,
+    });
+    expect(
+      agentLine(JSON.stringify({ id: "fwd-1", status: 409, body: "{}" }))
+    ).toEqual({
+      kind: "answer",
+      answer: { id: "fwd-1", status: 409, body: "{}" },
+    });
   });
 
-  test("its half, under devboxd's own fields, is a report the hub reads", () => {
-    const report = {
-      ...HALF,
-      name: "edge-7",
-      kind: "vm",
-      trusts: [],
-      vitals: {
-        load: 0.1,
-        memory: { used: 1, total: 2 },
-        disk: { used: 1, total: 2 },
-        cpu: null,
-        network: null,
-      },
-      tailnet: null,
-      hubMs: null,
-      daemon: { version: "0.2.0" },
-      workspace: { user: "dev", heardAt: null, missing: null },
-    } as const;
-
-    expect(readBack(Report, report)).toEqual(report);
+  test("its half becomes a frame the hub reads whole", () => {
+    expect(
+      Schema.decodeUnknownSync(WorkspaceFrame)(frameOf(lineOf(HALF)))
+    ).toEqual({ kind: "workspace", workspace: HALF });
   });
 
-  test("a line over 64 KiB is refused before it is parsed, and one at 64 KiB is read", () => {
+  test("a half with a field this build does not know reaches the hub's frame with it, and so does an empty one", () => {
+    const newer = { ...HALF, sessions: [{ id: "s-1", agent: "claude" }] };
+
+    expect(JSON.parse(frameOf(lineOf(newer)))).toEqual({
+      kind: "workspace",
+      workspace: newer,
+    });
+    expect(JSON.parse(frameOf(lineOf({})))).toEqual({
+      kind: "workspace",
+      workspace: {},
+    });
+  });
+
+  test("a half whose field has a shape this build does not know still reaches the hub's frame", () => {
+    const odd = { ...HALF, settingUp: "maybe" };
+
+    expect(
+      JSON.parse(frameOf(JSON.stringify({ kind: "workspace", workspace: odd })))
+    ).toEqual({
+      kind: "workspace",
+      workspace: odd,
+    });
+  });
+
+  test("a line over the cap is refused before it is parsed, and one at the cap is read", () => {
     const pad = MAX_AGENT_LINE_BYTES - lineOf(halfWith("")).length;
     const longest = lineOf(halfWith("x".repeat(pad)));
     const over = lineOf(halfWith("x".repeat(pad + 1)));
 
     expect(longest).toHaveLength(MAX_AGENT_LINE_BYTES);
-    expect(agentLine(longest)).toMatchObject({ kind: "frame" });
+    expect(agentLine(longest)).toMatchObject({ kind: "half" });
     expect(agentLine(over)).toEqual({ kind: "too-long" });
     expect(agentLine("{".repeat(MAX_AGENT_LINE_BYTES + 1))).toEqual({
       kind: "too-long",
@@ -130,46 +158,140 @@ describe("what the workspace agent sends devboxd", () => {
     expect(agentLine(lineOf(halfWith(wide)))).toEqual({ kind: "too-long" });
   });
 
-  test("a line that is neither a half nor an answer is unreadable", () => {
+  test("a half at the cap whose frame comes out longer is not sent", () => {
+    const head = '{"kind":"workspace","workspace":{"count":1e9,"pad":"';
+    const tail = '"}}';
+    const pad = "x".repeat(MAX_AGENT_LINE_BYTES - head.length - tail.length);
+    const line = `${head}${pad}${tail}`;
+
+    expect(line).toHaveLength(MAX_AGENT_LINE_BYTES);
+    expect(agentLine(line)).toEqual({ kind: "half-too-long" });
+  });
+
+  test("a line that is no hello, half or answer is unreadable", () => {
     expect(
       [
         "",
         "not json",
-        JSON.stringify({ kind: "workspace", workspace: { devbox: null } }),
+        "[]",
+        JSON.stringify({ kind: "workspace", workspace: "dev" }),
+        JSON.stringify({ kind: "workspace" }),
+        JSON.stringify({ kind: "hello", protocol: "1" }),
+        JSON.stringify({ kind: "hello", protocol: 1.5 }),
         JSON.stringify({ kind: "host" }),
+        JSON.stringify({ id: "fwd-1", nonce: "n" }),
+        JSON.stringify({ id: "fwd-1", status: 200 }),
       ].map((line) => agentLine(line).kind)
-    ).toEqual(["unreadable", "unreadable", "unreadable", "unreadable"]);
+    ).toEqual(Array.from({ length: 10 }, () => "unreadable"));
   });
 });
 
-describe("what devboxd forwards to the workspace agent", () => {
-  test("each workspace op reads back as it was written, with its fields, key and hub", () => {
-    for (const op of WORKSPACE_OPS) {
-      const forwarded = {
-        id: `fwd-${op}`,
-        do: op,
-        fields: { url: "https://edge-7.example.com", run: "r-1" },
-        key: KEY,
-        hubUrl: HUB,
-      };
+describe("the half, as the hub reads it", () => {
+  test("takes a half that lacks any of its fields", () => {
+    const { runs, units, ...older } = HALF;
 
-      expect(readBack(ToAgent, forwarded)).toEqual(forwarded);
-    }
+    expect(
+      Schema.decodeUnknownSync(WorkspaceFrame)(lineOf(older)).workspace
+    ).toEqual(older);
   });
 
-  test("is never leave, a root op or something made up, and names a hub key", () => {
+  test("holds none of devboxd's own fields, whatever the half says of them", () => {
+    const claiming = {
+      ...HALF,
+      name: "edge-8",
+      kind: "vm",
+      trusts: ["made-up-fingerprint"],
+      vitals: null,
+      tailnet: null,
+      daemon: { version: "9.9.9" },
+      workspace: { user: "root", heardAt: null, missing: null },
+      host: { root: true },
+    };
+
+    expect(
+      Schema.decodeUnknownSync(WorkspaceFrame)(lineOf(claiming)).workspace
+    ).toEqual(HALF);
+  });
+});
+
+const signedAndVerified = (fields: Readonly<Record<string, string>>) => {
+  const nonce = newNonce();
+
+  const body = JSON.stringify({
+    ...fields,
+    at: new Date(NOW).toISOString(),
+    nonce,
+  });
+
+  const verdict = verifyRequest(
+    {
+      body,
+      key: fingerprint(KEY),
+      signature: sign(null, Buffer.from(body), PRIVATE_KEY).toString(
+        "base64url"
+      ),
+    },
+    [KEY],
+    NOW,
+    new Map([[nonce, NOW]])
+  );
+
+  if (!verdict.ok) {
+    throw new Error(`the request was refused: ${verdict.why}`);
+  }
+
+  return { body, verdict };
+};
+
+const forwardedLine = (changed: Partial<Record<"key" | "hubUrl", string>>) =>
+  JSON.stringify({
+    id: "fwd-1",
+    body: "{}",
+    key: KEY,
+    hubUrl: HUB,
+    ...changed,
+  });
+
+const Newer = Schema.fromJsonString(Schema.Struct({ newer: Schema.String }));
+
+describe("what devboxd forwards to the workspace agent", () => {
+  test("is the signed body byte for byte, with a field this build does not know", () => {
+    const { body, verdict } = signedAndVerified({
+      apps: "t3",
+      newer: "an option from a newer hub",
+      do: "apply",
+    });
+
+    const forwarded = readBack(ToAgent, {
+      id: "fwd-1",
+      key: verdict.key,
+      hubUrl: HUB,
+      body,
+    });
+
+    expect(forwarded).toEqual({ id: "fwd-1", key: KEY, hubUrl: HUB, body });
+    expect(Schema.decodeUnknownSync(Newer)(forwarded.body).newer).toBe(
+      "an option from a newer hub"
+    );
+  });
+
+  test("carries an op devboxd has never heard of as it was signed", () => {
+    const { body, verdict } = signedAndVerified({ do: "sessions" });
+
+    expect(verdict.do).toBe("sessions");
+    expect(
+      readBack(ToAgent, { id: "fwd-2", key: verdict.key, hubUrl: HUB, body })
+        .body
+    ).toBe(body);
+  });
+
+  test("names a hub key and a hub that devboxd reports to", () => {
     expect(
       [
-        forwardedWith({ do: "leave" }),
-        forwardedWith({ do: "reboot" }),
-        forwardedWith({ do: "restart-unit" }),
-        forwardedWith({ do: "made-up-op" }),
-        forwardedWith({ key: "made-up-key" }),
-        forwardedWith({ hubUrl: "http://hub.example.com" }),
-      ].map((line) => Option.isNone(Schema.decodeUnknownOption(ToAgent)(line)))
-    ).toEqual([true, true, true, true, true, true]);
-    expect(
-      Option.isSome(Schema.decodeUnknownOption(ToAgent)(forwardedWith({})))
-    ).toBe(true);
+        forwardedLine({}),
+        forwardedLine({ key: "made-up-key" }),
+        forwardedLine({ hubUrl: "http://hub.example.com" }),
+      ].map((l) => Option.isSome(Schema.decodeUnknownOption(ToAgent)(l)))
+    ).toEqual([true, false, false]);
   });
 });
