@@ -514,7 +514,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
   return (
     <div
       aria-label={machine.name}
-      className="relative flex [scrollbar-width:none] gap-6 overflow-x-auto overscroll-x-contain"
+      className="relative -mx-2.5 flex [scrollbar-width:none] gap-1 overflow-x-auto overscroll-x-contain"
       ref={list}
       role="tablist"
     >
@@ -525,7 +525,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
           <PageLink
             aria-controls={ids[key].panel}
             aria-selected={key === tab}
-            className="text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 items-center gap-1.75 rounded-none pt-3.5 pb-4 text-sm whitespace-nowrap transition-[color] duration-(--speed-quick)"
+            className="group text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 rounded-none pt-2 pb-2.5 text-sm whitespace-nowrap transition-[color] duration-(--speed-quick)"
             data-tab={key}
             href={hrefOf({ kind: "machine", name: machine.name, tab: key })}
             id={ids[key].tab}
@@ -534,9 +534,11 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
             role="tab"
             tabIndex={key === tab ? 0 : -1}
           >
-            <Icon className="size-4 shrink-0" />
-            {TAB_LABEL[key]}
-            <TabMark machine={machine} setup={setup} tab={key} />
+            <span className="group-aria-selected:bg-wash inline-flex items-center gap-1.75 rounded-lg px-2.5 py-1.5 transition-[background-color] duration-(--speed-quick)">
+              <Icon className="size-4 shrink-0" />
+              {TAB_LABEL[key]}
+              <TabMark machine={machine} setup={setup} tab={key} />
+            </span>
           </PageLink>
         );
       })}
