@@ -46,7 +46,12 @@ interface ChoiceProps<Key extends string> {
   className?: string;
   label: string;
   onChoose: (key: Key) => void;
-  options: readonly { readonly key: Key; readonly label: string }[];
+  options: readonly {
+    /** How many items the choice shows, muted after its label. */
+    readonly count?: number;
+    readonly key: Key;
+    readonly label: string;
+  }[];
   value: Key;
 }
 
@@ -72,11 +77,16 @@ export const Choice = <Key extends string>({
   >
     {options.map((option) => (
       <SegmentedControlItem
-        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink press cursor-pointer rounded-full px-2.5 py-0.5 data-checked:shadow-(--shadow-search)"
+        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink press inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 whitespace-nowrap data-checked:shadow-(--shadow-search)"
         key={option.key}
         value={option.key}
       >
         {option.label}
+        {option.count === undefined ? null : (
+          <span className="text-muted text-xs tabular-nums">
+            {option.count}
+          </span>
+        )}
       </SegmentedControlItem>
     ))}
   </SegmentedControl>

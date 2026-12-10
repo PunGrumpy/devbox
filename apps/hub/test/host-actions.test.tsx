@@ -152,10 +152,30 @@ const labelled = (label: string) =>
         each.textContent?.trim() === label)
   );
 
-const services = async (m: Machine) => {
+const openRow = async (unit: string) => {
+  const name = unit.replace(/\.service$/u, "");
+
+  const row = [...document.querySelectorAll("th button[aria-expanded]")].find(
+    (each) => each.querySelector(".font-medium")?.textContent === name
+  );
+
+  expect(row).toBeInstanceOf(HTMLButtonElement);
+  await step(() => {
+    if (row instanceof HTMLButtonElement) {
+      row.click();
+    }
+  });
+};
+
+const services = async (m: Machine, open: readonly string[] = []) => {
   const { Services } = await import("@/components/services");
 
   await mount(<Services host={m.host ?? HOST} machine={m} now={NOW} />);
+
+  for (const unit of open) {
+    // oxlint-disable-next-line no-await-in-loop -- a person opens one row after another
+    await openRow(unit);
+  }
 };
 
 const KEY = "k".repeat(43);
@@ -180,7 +200,7 @@ const NOTHING_ALLOWED = machine({}, { ops: [] });
 
 describe("the Services tab", () => {
   test("offers Restart and Logs on a row where the machine allows them and trusts this hub", async () => {
-    await services(machine());
+    await services(machine(), ["nginx.service"]);
 
     expect(labelled("Restart nginx.service")).toHaveLength(1);
     expect(labelled("Logs of nginx.service")).toHaveLength(1);
@@ -188,7 +208,7 @@ describe("the Services tab", () => {
   });
 
   test("offers neither on a machine that allows neither, and says so", async () => {
-    await services(NOTHING_ALLOWED);
+    await services(NOTHING_ALLOWED, ["nginx.service"]);
 
     expect(labelled("Restart nginx.service")).toHaveLength(0);
     expect(labelled("Logs of nginx.service")).toHaveLength(0);
@@ -198,7 +218,7 @@ describe("the Services tab", () => {
   });
 
   test("offers neither on a machine that does not trust this hub, though it allows both, and says why", async () => {
-    await services(UNTRUSTED);
+    await services(UNTRUSTED, ["nginx.service"]);
 
     expect(labelled("Restart nginx.service")).toHaveLength(0);
     expect(labelled("Logs of nginx.service")).toHaveLength(0);
@@ -206,7 +226,7 @@ describe("the Services tab", () => {
   });
 
   test("offers neither on an offline machine, and says it is offline", async () => {
-    await services(OFFLINE);
+    await services(OFFLINE, ["nginx.service"]);
 
     expect(labelled("Restart nginx.service")).toHaveLength(0);
     expect(text()).toContain("edge-7 is offline");
@@ -365,9 +385,9 @@ const settle = async () => {
 
 describe("a unit whose name the hub refuses", () => {
   test("still shows in Services, with no Logs, beside rows that have it", async () => {
-    await services(machine());
+    await services(machine(), ["ssh.service", ESCAPED]);
 
-    expect(text()).toContain(ESCAPED);
+    expect(text()).toContain(ESCAPED.replace(/\.service$/u, ""));
     expect(labelled(`Logs of ${ESCAPED}`)).toHaveLength(0);
     expect(labelled("Logs of ssh.service")).toHaveLength(1);
   });
@@ -490,7 +510,7 @@ describe("an op confirmed twice before the page draws again", () => {
 
   test("sends one request for a restart", async () => {
     answer = { body: { restarted: "nginx.service" }, status: 200 };
-    await services(machine());
+    await services(machine(), ["nginx.service"]);
 
     const [restart] = labelled("Restart nginx.service");
 

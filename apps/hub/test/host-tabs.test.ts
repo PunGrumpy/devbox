@@ -14,7 +14,6 @@ import {
   opsWith,
   REPORT_MS,
   restartQuestion,
-  servicesShown,
   sortPorts,
   sortProcesses,
   STALE_AFTER_MS,
@@ -124,38 +123,6 @@ const MACHINE: Machine = {
 
 const { ops: _ops, ...HOST_WITHOUT_OPS } = HOST;
 const { host: _host, ...NO_HOST } = MACHINE;
-
-const units = (services: readonly Service[]) =>
-  services.map(({ unit }) => unit);
-
-describe("the services a machine's Services tab lists", () => {
-  test("put the failed ones first, then go by name", () => {
-    expect(units(servicesShown(HOST.services, "all", ""))).toEqual([
-      "backup.service",
-      "nginx.service",
-      "cups.service",
-      "docker.service",
-      "ssh.service",
-    ]);
-  });
-
-  test("keep only the failed ones when the person asks for those", () => {
-    expect(units(servicesShown(HOST.services, "failed", ""))).toEqual([
-      "backup.service",
-      "nginx.service",
-    ]);
-  });
-
-  test("find a service by its unit or its description, in any case", () => {
-    expect(units(servicesShown(HOST.services, "all", "SSH"))).toEqual([
-      "ssh.service",
-    ]);
-    expect(units(servicesShown(HOST.services, "all", " docker "))).toEqual([
-      "docker.service",
-    ]);
-    expect(servicesShown(HOST.services, "failed", "docker")).toEqual([]);
-  });
-});
 
 describe("a restart the page offers", () => {
   test("is offered for a service that runs, one systemd waits to start again, and one that failed", () => {

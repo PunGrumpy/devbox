@@ -165,6 +165,77 @@ export const ReturnIcon = (props: IconProps) => (
   </Glyph>
 );
 
+/** Three sheets stacked, for a machine's services. */
+export const ServicesIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <path d="M8 2.5 13.5 5.25 8 8 2.5 5.25z" />
+    <path d="m2.5 8 5.5 2.75L13.5 8M2.5 10.75 8 13.5l5.5-2.75" />
+  </Glyph>
+);
+
+/** A chip with its pins, for the processes a machine runs. */
+export const ProcessesIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <rect height="8" rx="1.75" width="8" x="4" y="4" />
+    <rect height="3" rx="0.5" width="3" x="6.5" y="6.5" />
+    <path d="M6.5 2v2m3-2v2m-3 8v2m3-2v2M2 6.5h2m-2 3h2m8-3h2m-2 3h2" />
+  </Glyph>
+);
+
+/** A globe, for what a machine listens on. */
+export const NetworkIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <circle cx="8" cy="8" r="5.75" />
+    <path d="M2.25 8h11.5M8 2.25c1.6 1.7 2.25 3.6 2.25 5.75S9.6 12.05 8 13.75C6.4 12.05 5.75 10.15 5.75 8S6.4 3.95 8 2.25" />
+  </Glyph>
+);
+
+/** An arrow up out of a circle, for what waits to be installed. */
+export const UpdatesIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <circle cx="8" cy="8" r="5.75" />
+    <path d="M8 10.75v-5.5M5.75 7.5 8 5.25l2.25 2.25" />
+  </Glyph>
+);
+
+/** Lines of text of unequal length, for a journal. */
+export const LogsIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <path d="M3 4h10M3 7h7M3 10h10M3 13h5" />
+  </Glyph>
+);
+
+/** A box with its lid, for what devbox sets up in a workspace. */
+export const WorkspaceIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <path d="M2.5 5.5h11v6a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2zM2 3.25a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 .75.75V5.5H2zM6.5 8.25h3" />
+  </Glyph>
+);
+
+/** A cube, for a service the page has no mark for. */
+export const UnitIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <path d="M8 2.25 13.25 5v6L8 13.75 2.75 11V5z" />
+    <path d="M2.75 5 8 7.75 13.25 5M8 7.75v6" />
+  </Glyph>
+);
+
+/** A circle with a check, for a machine that is online. */
+export const LiveIcon = (props: IconProps) => (
+  <Glyph strokeWidth="1.5" {...props}>
+    <circle cx="8" cy="8" r="5.75" />
+    <path d="m5.75 8.1 1.6 1.6 3-3.2" />
+  </Glyph>
+);
+
+/** A circle struck through, for a machine that is offline. */
+export const DownIcon = (props: IconProps) => (
+  <Glyph strokeWidth="1.5" {...props}>
+    <circle cx="8" cy="8" r="5.75" />
+    <path d="m4 12 8-8" />
+  </Glyph>
+);
+
 const Mark = ({ children, ...props }: IconProps) => (
   <svg
     aria-hidden="true"

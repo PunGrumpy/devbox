@@ -216,37 +216,10 @@ export const staleNote = ({ host, name, state }: Machine, now: number) => {
     : null;
 };
 
-/** Which services a list shows: all of them, or only the failed ones. */
-export type ServiceFilter = "all" | "failed";
-
 export const isFailed = ({ active }: Pick<Service, "active">) =>
   active === "failed";
 
 const collator = new Intl.Collator("en", { numeric: true });
-
-const holds = (text: string, query: string) =>
-  text.toLowerCase().includes(query.trim().toLowerCase());
-
-/**
- * The services a list shows, failed first and by name within each, keeping those that `filter`
- * keeps and whose unit or description holds `query`, in any case.
- */
-export const servicesShown = (
-  services: readonly Service[],
-  filter: ServiceFilter,
-  query: string
-) =>
-  services
-    .filter(
-      (service) =>
-        (filter === "all" || isFailed(service)) &&
-        (holds(service.unit, query) || holds(service.description, query))
-    )
-    .toSorted(
-      (left, right) =>
-        Number(isFailed(right)) - Number(isFailed(left)) ||
-        collator.compare(left.unit, right.unit)
-    );
 
 // WARNING: these mirror UNIT and RESTARTABLE in packages/machine/src/fields.ts and packages/daemon/src/ops.ts. devboxd decides again, so a looser copy only offers a restart it then refuses.
 const UNIT = /^[A-Za-z0-9][A-Za-z0-9@_.:-]{0,246}\.service$/u;
@@ -365,17 +338,11 @@ export const nextProcessSort = (sort: ProcessSort, key: ProcessKey) => {
 const MEBIBYTE = 1024 ** 2;
 const GIBIBYTE = 1024 ** 3;
 
-/** Bytes as the page writes a process's memory: whole MB under 1 GB, else GB as `formatGb` writes it. */
-export const formatBytes = (bytes: number) =>
+/** Memory as the page writes it, in binary units: whole MiB under 1 GiB, else GiB as `formatGb` rounds it. */
+export const formatMemory = (bytes: number) =>
   bytes < GIBIBYTE
-    ? `${Math.round(Math.max(0, bytes) / MEBIBYTE)} MB`
-    : `${formatGb(bytes)} GB`;
-
-const TENTH = 10;
-
-/** A process's CPU, the percent of one core it uses: `0.4%`, `112%`. */
-export const cpuText = (cpu: number) =>
-  `${cpu < TENTH ? (Math.round(cpu * TENTH) / TENTH).toFixed(1) : Math.round(cpu)}%`;
+    ? `${Math.round(Math.max(0, bytes) / MEBIBYTE)} MiB`
+    : `${formatGb(bytes)} GiB`;
 
 const portKey = ({ address, port, process, protocol }: Port) =>
   `${protocol} ${address} ${port} ${process ?? ""}`;

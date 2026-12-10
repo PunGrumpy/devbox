@@ -7,18 +7,14 @@ import { OpsNote, PanelNote } from "@/components/host";
 import { LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
 import { Select } from "@/components/select";
-import {
-  allowedOps,
-  canReadJournal,
-  JOURNAL_LINES,
-  servicesShown,
-} from "@/lib/host";
+import { allowedOps, canReadJournal, JOURNAL_LINES } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { EMPTY_LOG } from "@/lib/install";
 import type { Host, Machine } from "@/lib/machines";
 import { journalNote, requestJournal } from "@/lib/ops";
 import type { Journal as JournalAnswer } from "@/lib/ops";
 import { router } from "@/lib/route";
+import { serviceRows } from "@/lib/services";
 import { markSignedOut } from "@/lib/store";
 
 type Read =
@@ -90,9 +86,12 @@ interface JournalProps {
 }
 
 const unitsOf = (host: Host, chosen: string | null) => {
-  const listed = servicesShown(host.services, "all", "").flatMap((service) =>
-    canReadJournal(service.unit) ? [service.unit] : []
-  );
+  const listed = serviceRows(
+    host.services,
+    { filter: "all", query: "", sort: "need" },
+    null,
+    0
+  ).flatMap(({ unit }) => (canReadJournal(unit) ? [unit] : []));
 
   return chosen === null || listed.includes(chosen)
     ? listed

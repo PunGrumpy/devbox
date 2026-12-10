@@ -3,26 +3,37 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Ask, useFocusBack } from "@/components/actions";
+import { BrandTile } from "@/components/brand";
 import { BusyLabel, CARD, Choice, Section } from "@/components/frame";
+import { GaugeCell } from "@/components/gauge";
 import { OpsNote, PanelNote } from "@/components/host";
-import { CloseIcon } from "@/components/icons";
-import { SeverityMark } from "@/components/mark";
+import {
+  ChevronIcon,
+  CloseIcon,
+  SearchIcon,
+  UpDownIcon,
+} from "@/components/icons";
+import { SeverityMark, StatusDot } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
-import { Clipped } from "@/components/popover";
+import { Select } from "@/components/select";
 import {
   allowedOps,
   canReadJournal,
   canRestart,
-  isFailed,
   restartQuestion,
-  servicesShown,
-  sinceText,
-  subOf,
 } from "@/lib/host";
-import type { DaemonHub, Service, ServiceFilter } from "@/lib/host";
+import type { DaemonHub, Service } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 import { requestRestart } from "@/lib/ops";
 import { hrefOf } from "@/lib/route";
+import {
+  countsOf,
+  reportsUsage,
+  SERVICE_FILTERS,
+  SERVICE_SORTS,
+  serviceRows,
+} from "@/lib/services";
+import type { ServiceFilter, ServiceRow, ServiceSort } from "@/lib/services";
 import { markSignedOut } from "@/lib/store";
 
 type Restart =
@@ -115,71 +126,86 @@ const useRestart = (name: string) => {
 const ROW_ACTION =
   "edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-3 py-0.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100";
 
-interface RowProps {
+const Blank = ({ said }: { said: string }) => (
+  <>
+    <span aria-hidden="true" className="text-muted">
+      –
+    </span>
+    <span className="sr-only">{said}</span>
+  </>
+);
+
+/** Ports as ServerOS lists them: `:5432 :8080`, in mono. */
+export const PortList = ({ ports }: { ports: readonly string[] }) =>
+  ports.length === 0 ? (
+    <Blank said="None" />
+  ) : (
+    <span className="text-soft font-mono text-xs">{ports.join(" ")}</span>
+  );
+
+const Restarts = ({ count }: { count: number }) => (
+  <span className="bg-severity-warning/12 text-severity-warning inline-flex h-4.5 items-center rounded-full px-1.5 text-xs font-medium tabular-nums">
+    <span aria-hidden="true">{`↻ ${count}`}</span>
+    <span className="sr-only">{`, restarted ${count} ${count === 1 ? "time" : "times"}`}</span>
+  </span>
+);
+
+interface DetailProps {
   journal: boolean;
   machine: string;
-  now: number;
   onRestart: ((button: HTMLButtonElement) => void) | null;
   restart: Restart | null;
-  service: Service;
+  row: ServiceRow;
 }
 
-const ServiceRow = ({
-  journal,
-  machine,
-  now,
-  onRestart,
-  restart,
-  service,
-}: RowProps) => {
-  const failed = isFailed(service);
-  const since = sinceText(service, now);
-  const sub = subOf(service);
-  const mine = restart?.unit === service.unit;
+const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
+  const mine = restart?.unit === row.unit;
   const sending = mine && restart.phase === "sending";
   const busy = restart !== null && restart.phase !== "done";
 
+  const facts = [
+    { term: "Unit", value: row.unit },
+    ...(row.description === ""
+      ? []
+      : [{ term: "Description", value: row.description }]),
+    ...(row.since === null
+      ? []
+      : [
+          {
+            term: row.since.running ? "Running for" : `${row.state.word} for`,
+            value: row.since.text,
+          },
+        ]),
+    ...(row.pid === null ? [] : [{ term: "PID", value: String(row.pid) }]),
+    { term: "Restarts", value: String(row.restarts) },
+    ...(row.sockets.length === 0
+      ? []
+      : [{ term: "Listens on", value: row.sockets.join(", ") }]),
+  ];
+
   return (
-    <tr>
-      <th
-        className="max-side:max-w-44 max-w-80 text-left font-normal"
-        scope="row"
-      >
-        <span className="block truncate font-mono text-[0.8125rem]">
-          {service.unit}
-        </span>
-        {service.description === "" ? null : (
-          <Clipped className="text-muted max-side:hidden text-[0.8125rem]">
-            {service.description}
-          </Clipped>
-        )}
-      </th>
-      <td className={failed ? "text-destructive" : "text-soft"}>
-        <span className="inline-flex items-center gap-2 whitespace-nowrap">
-          {failed ? <SeverityMark severity="urgent" /> : null}
-          {service.active}
-          {sub === null ? null : (
-            <span className="max-side:hidden">{`(${sub})`}</span>
-          )}
-        </span>
-      </td>
-      <td className="text-soft max-side:hidden text-right tabular-nums">
-        {since ?? <span className="text-muted">–</span>}
-      </td>
-      <td className="text-soft max-side:hidden text-right tabular-nums">
-        {service.restarts}
-      </td>
-      <td className="text-right">
-        <span className="inline-flex items-center justify-end gap-1.5">
+    <div className="flex flex-wrap items-end gap-x-6 gap-y-3 py-1 pl-12">
+      <dl className="grid min-w-0 flex-[1_1_20rem] grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[0.8125rem]">
+        {facts.map(({ term, value }) => (
+          <div className="contents" key={term}>
+            <dt className="text-muted">{term}</dt>
+            <dd className="text-soft min-w-0 truncate font-mono text-xs/5">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {journal || onRestart !== null ? (
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {journal ? (
             <PageLink
-              aria-label={`Logs of ${service.unit}`}
+              aria-label={`Logs of ${row.unit}`}
               className={ROW_ACTION}
               href={hrefOf({
                 kind: "machine",
                 name: machine,
                 tab: "logs",
-                unit: service.unit,
+                unit: row.unit,
               })}
             >
               Logs
@@ -189,7 +215,7 @@ const ServiceRow = ({
             <button
               aria-busy={sending}
               aria-expanded={mine && restart.phase === "asking"}
-              aria-label={`Restart ${service.unit}`}
+              aria-label={`Restart ${row.unit}`}
               className={ROW_ACTION}
               disabled={busy && !(mine && restart.phase === "asking")}
               onClick={(event) => {
@@ -200,20 +226,120 @@ const ServiceRow = ({
               <BusyLabel busy={sending} idle="Restart" working="Restarting…" />
             </button>
           )}
-        </span>
-      </td>
-    </tr>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+const WIDE = "max-side:hidden";
+
+interface RowProps extends DetailProps {
+  onToggle: () => void;
+  open: boolean;
+  usage: boolean;
+}
+
+const Row = ({ onToggle, open, usage, ...detail }: RowProps) => {
+  const { row } = detail;
+  const id = useId();
+
+  return (
+    <>
+      <tr className="has-[button[data-row]:hover]:bg-hover/60 relative">
+        <th className="w-[38%] text-left font-normal" scope="row">
+          <button
+            aria-controls={open ? id : undefined}
+            aria-expanded={open}
+            className="flex w-full min-w-0 cursor-pointer items-center gap-3 text-left after:absolute after:inset-0 after:content-['']"
+            data-row=""
+            onClick={onToggle}
+            type="button"
+          >
+            <BrandTile brand={row.brand} />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-ink truncate font-medium">{row.name}</span>
+              <span className="text-muted truncate text-xs">{row.line}</span>
+            </span>
+          </button>
+        </th>
+        <td>
+          <span
+            className={`inline-flex items-center gap-[7px] ${row.state.tone === "urgent" ? "text-destructive" : "text-soft"}`}
+          >
+            <StatusDot tone={row.state.tone} />
+            {row.state.word}
+          </span>
+        </td>
+        {usage ? (
+          <>
+            <td className={WIDE}>
+              {row.cpu === null ? (
+                <Blank said="No reading" />
+              ) : (
+                <GaugeCell gauge={row.cpu} />
+              )}
+            </td>
+            <td className={`${WIDE} tabular-nums`}>
+              {row.memory === null ? (
+                <Blank said="No reading" />
+              ) : (
+                <span className="flex flex-col">
+                  <span className="text-ink">{row.memory.value}</span>
+                  {row.memory.of === null ? null : (
+                    <span className="text-muted text-xs">{row.memory.of}</span>
+                  )}
+                </span>
+              )}
+            </td>
+          </>
+        ) : null}
+        <td className={`${WIDE} tabular-nums`}>
+          <span className="inline-flex items-center gap-2">
+            {row.since?.running === true ? (
+              <span className="text-soft">{row.since.text}</span>
+            ) : (
+              <Blank said="Not running" />
+            )}
+            {row.restarts > 0 ? <Restarts count={row.restarts} /> : null}
+          </span>
+        </td>
+        {usage ? (
+          <td className={WIDE}>
+            <PortList ports={row.ports} />
+          </td>
+        ) : null}
+        <td aria-hidden="true" className="w-10 text-right">
+          <ChevronIcon
+            className={`text-muted inline-block size-3.5 transition-transform duration-(--speed-quick) ease-out ${open ? "rotate-180" : "rotate-90"}`}
+          />
+        </td>
+      </tr>
+      {open ? (
+        <tr id={id}>
+          <td className="bg-paper/50" colSpan={usage ? 7 : 4}>
+            <Detail {...detail} />
+          </td>
+        </tr>
+      ) : null}
+    </>
   );
 };
 
 const SEARCH =
-  "edge text-ink placeholder:text-muted caret-accent h-7.5 w-52 max-w-full min-w-0 rounded-full px-3 text-nav [--fill:var(--surface)]";
+  "edge text-ink placeholder:text-muted caret-accent text-nav h-7.5 w-56 max-w-full min-w-0 rounded-full pr-3 pl-8 [--fill:var(--surface)]";
+
+const SORT =
+  "edge text-soft hover:text-ink press text-nav inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-full pr-2.5 pl-3 whitespace-nowrap [--fill:var(--surface)]";
+
+const HEAD = "text-left text-xs font-medium";
 
 /**
- * Every system service a host reports, failed first, with how it stands, since when, and how many
- * times systemd restarted it. A search and a choice between all and failed narrow the list. Where
- * the machine allows it, a row offers its journal and, for a service devboxd would restart, a
- * restart behind a question that names the unit.
+ * Every system service a host reports, as ServerOS lists them: a filter by how each stands with
+ * its counts, a search and a sort above one card that holds the table. A row shows the service's
+ * logo, name and kind, its state, its CPU on a gauge and its memory against the machine's, how
+ * long it has run and the ports it listens on. Its chevron opens what systemd says of it, with its
+ * journal and a restart behind a question that names the unit, where the machine allows them.
  */
 export const Services = ({
   host,
@@ -228,48 +354,86 @@ export const Services = ({
 }) => {
   const [filter, setFilter] = useState<ServiceFilter>("all");
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<ServiceSort>("need");
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const searchId = useId();
   const ops = allowedOps(machine);
   const { ask, cancel, confirm, element, restart } = useRestart(machine.name);
-  const shown = servicesShown(host.services, filter, query);
-  const failed = host.services.filter(isFailed).length;
+  const usage = reportsUsage(host);
+  const counts = countsOf(host.services);
+
+  const rows = serviceRows(
+    host.services,
+    { filter, query, sort },
+    machine.vitals?.memory.total ?? null,
+    now
+  );
+
+  const sorts = SERVICE_SORTS.filter((each) => usage || !each.usage);
+
+  const byUnit = new Map<string, Service>(
+    host.services.map((service) => [service.unit, service])
+  );
 
   return (
     <Section
-      controls={
-        <>
-          <label className="sr-only" htmlFor={searchId}>
-            Find a service
-          </label>
-          <input
-            autoCapitalize="none"
-            autoComplete="off"
-            autoCorrect="off"
-            className={SEARCH}
-            id={searchId}
-            onChange={(event) => {
-              setQuery(event.target.value);
-            }}
-            placeholder="Find a service"
-            spellCheck={false}
-            type="search"
-            value={query}
-          />
-          <Choice
-            className="text-[0.8125rem]"
-            label="Show"
-            onChoose={setFilter}
-            options={[
-              { key: "all", label: `All ${host.services.length}` },
-              { key: "failed", label: `Failed ${failed}` },
-            ]}
-            value={filter}
-          />
-        </>
+      note={
+        usage
+          ? `${counts.all} system services`
+          : `${counts.all} system services. This devboxd is too old to send each one's CPU, memory and ports.`
       }
-      note={`${host.services.length} system services, failed first`}
       title="Services"
     >
+      <div className="flex flex-wrap items-center gap-2">
+        <Choice
+          className="text-nav max-w-full overflow-x-auto"
+          label="Show"
+          onChoose={setFilter}
+          options={SERVICE_FILTERS.map(({ key, label }) => ({
+            count: counts[key],
+            key,
+            label,
+          }))}
+          value={filter}
+        />
+        <div className="ml-auto flex min-w-0 items-center gap-2">
+          <div className="relative min-w-0">
+            <label className="sr-only" htmlFor={searchId}>
+              Find a service
+            </label>
+            <SearchIcon className="text-muted pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
+            <input
+              autoCapitalize="none"
+              autoComplete="off"
+              autoCorrect="off"
+              className={SEARCH}
+              id={searchId}
+              onChange={(event) => {
+                setQuery(event.target.value);
+              }}
+              placeholder="Find a service"
+              spellCheck={false}
+              type="search"
+              value={query}
+            />
+          </div>
+          <Select
+            className={SORT}
+            icon={<UpDownIcon className="text-label size-3.5 shrink-0" />}
+            label="Sort by"
+            labelShown={false}
+            onChoose={(next) => {
+              const chosen = sorts.find(({ key }) => key === next);
+
+              if (chosen !== undefined) {
+                setSort(chosen.key);
+              }
+            }}
+            options={sorts.map(({ key, label }) => ({ label, value: key }))}
+            value={sort}
+          />
+        </div>
+      </div>
       {restart?.phase === "done" ? (
         <div
           aria-live="polite"
@@ -297,7 +461,7 @@ export const Services = ({
         </p>
       ) : null}
       <OpsNote hub={hub} machine={machine} ops={["restart-unit", "journal"]} />
-      {shown.length === 0 ? (
+      {rows.length === 0 ? (
         <PanelNote>
           {host.services.length === 0
             ? "devboxd reported no system services."
@@ -307,60 +471,87 @@ export const Services = ({
         <div
           className={`${CARD} scroll-edge relative overflow-x-auto overscroll-x-contain`}
         >
-          <table className="machine-table w-full border-collapse">
+          <table className="machine-table w-full border-collapse [&_tbody_:where(th,td)]:py-2.5">
             <caption className="sr-only">
-              {`System services on ${machine.name}, failed first, then by name.`}
+              {`System services on ${machine.name}. Open a row for its unit, its journal and a restart.`}
             </caption>
             <thead>
               <tr>
-                <th className="text-left font-normal" scope="col">
+                <th className={HEAD} scope="col">
                   Service
                 </th>
-                <th className="text-left font-normal" scope="col">
-                  State
+                <th className={HEAD} scope="col">
+                  Status
                 </th>
-                <th
-                  className="max-side:hidden text-right font-normal"
-                  scope="col"
-                >
-                  Since
+                {usage ? (
+                  <>
+                    <th className={`${HEAD} ${WIDE}`} scope="col">
+                      CPU
+                    </th>
+                    <th className={`${HEAD} ${WIDE}`} scope="col">
+                      Memory
+                    </th>
+                  </>
+                ) : null}
+                <th className={`${HEAD} ${WIDE}`} scope="col">
+                  Uptime
                 </th>
-                <th
-                  className="max-side:hidden text-right font-normal"
-                  scope="col"
-                >
-                  Restarts
-                </th>
-                <th className="text-right font-normal" scope="col">
-                  <span className="sr-only">Actions</span>
+                {usage ? (
+                  <th className={`${HEAD} ${WIDE}`} scope="col">
+                    Ports
+                  </th>
+                ) : null}
+                <th className="w-10" scope="col">
+                  <span className="sr-only">Details</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {shown.map((service) => (
-                <ServiceRow
-                  journal={ops.has("journal") && canReadJournal(service.unit)}
-                  key={service.unit}
-                  machine={machine.name}
-                  now={now}
-                  onRestart={
-                    ops.has("restart-unit") && canRestart(service)
-                      ? (button) => {
-                          if (
-                            restart?.phase === "asking" &&
-                            restart.unit === service.unit
-                          ) {
-                            cancel();
-                          } else {
-                            ask(service.unit, button);
+              {rows.map((row) => {
+                const service = byUnit.get(row.unit);
+
+                const restartable =
+                  service !== undefined &&
+                  ops.has("restart-unit") &&
+                  canRestart(service);
+
+                return (
+                  <Row
+                    journal={ops.has("journal") && canReadJournal(row.unit)}
+                    key={row.unit}
+                    machine={machine.name}
+                    onRestart={
+                      restartable
+                        ? (button) => {
+                            if (
+                              restart?.phase === "asking" &&
+                              restart.unit === row.unit
+                            ) {
+                              cancel();
+                            } else {
+                              ask(row.unit, button);
+                            }
                           }
+                        : null
+                    }
+                    onToggle={() => {
+                      setOpen((was) => {
+                        const next = new Set(was);
+
+                        if (!next.delete(row.unit)) {
+                          next.add(row.unit);
                         }
-                      : null
-                  }
-                  restart={restart}
-                  service={service}
-                />
-              ))}
+
+                        return next;
+                      });
+                    }}
+                    open={open.has(row.unit)}
+                    restart={restart}
+                    row={row}
+                    usage={usage}
+                  />
+                );
+              })}
             </tbody>
           </table>
         </div>

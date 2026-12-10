@@ -9,24 +9,27 @@ import {
   ActionNotice,
   useMachineAction,
 } from "@/components/actions";
+import { BrandMark } from "@/components/brand";
 import { Command } from "@/components/command";
 import { CARD, PANEL, Section } from "@/components/frame";
+import { GaugeCell } from "@/components/gauge";
 import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Stats } from "@/components/stats";
+import { serviceBrand } from "@/lib/brands";
+import { cpuGauge, cpuText } from "@/lib/gauge";
 import {
   allowedOps,
   BUSIEST,
   countWords,
-  cpuText,
   DAEMON_README,
   disksOf,
   ENROLL_CAVEAT,
   enrollAgain,
   enrollCommand,
-  formatBytes,
+  formatMemory,
   glanceOf,
   nextProcessSort,
   opsWith,
@@ -389,6 +392,14 @@ const NARROW = {
   user: "max-side:hidden",
 } satisfies Record<ProcessSort["key"], string>;
 
+const ProcessMark = ({ name }: { name: string }) => {
+  const brand = serviceBrand(name);
+
+  return brand.mark === null && brand.logo === undefined ? null : (
+    <BrandMark brand={brand} className="size-3.5 shrink-0" />
+  );
+};
+
 /** The busiest processes a host reports, sortable by each column, busiest by CPU first. */
 export const Processes = ({ host, name }: { host: Host; name: string }) => {
   const [sort, setSort] = useState<ProcessSort>(BUSIEST);
@@ -446,19 +457,22 @@ export const Processes = ({ host, name }: { host: Host; name: string }) => {
               {sorted.map((process) => (
                 <tr key={process.pid}>
                   <th className="max-w-64 text-left font-normal" scope="row">
-                    <Clipped className="font-mono text-[0.8125rem]">
-                      {process.name}
-                    </Clipped>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ProcessMark name={process.name} />
+                      <Clipped className="font-mono text-[0.8125rem]">
+                        {process.name}
+                      </Clipped>
+                    </span>
                   </th>
                   <td className="text-soft max-side:hidden text-right tabular-nums">
                     {process.pid}
                   </td>
                   <td className="text-soft max-side:hidden">{process.user}</td>
-                  <td className="text-right tabular-nums">
-                    {cpuText(process.cpu)}
+                  <td className="text-right">
+                    <GaugeCell gauge={cpuGauge(process.cpu)} />
                   </td>
                   <td className="text-right tabular-nums">
-                    {formatBytes(process.memory)}
+                    {formatMemory(process.memory)}
                   </td>
                 </tr>
               ))}
@@ -506,11 +520,8 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
             <tbody>
               {ports.map((port) => (
                 <tr key={port.key}>
-                  <th
-                    className="text-right font-normal tabular-nums"
-                    scope="row"
-                  >
-                    {port.port}
+                  <th className="text-right font-normal" scope="row">
+                    <span className="text-soft font-mono text-xs">{`:${port.port}`}</span>
                   </th>
                   <td className="text-soft uppercase">{port.protocol}</td>
                   <td className="font-mono text-[0.8125rem]">{port.address}</td>
@@ -518,8 +529,11 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
                     {port.process === null ? (
                       <span className="text-muted">Not seen</span>
                     ) : (
-                      <span className="font-mono text-[0.8125rem]">
-                        {port.process}
+                      <span className="flex min-w-0 items-center gap-2">
+                        <ProcessMark name={port.process} />
+                        <span className="font-mono text-[0.8125rem]">
+                          {port.process}
+                        </span>
                       </span>
                     )}
                   </td>
