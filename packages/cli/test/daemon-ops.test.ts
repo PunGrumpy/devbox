@@ -128,13 +128,18 @@ const logOf = (m: FakeMachine) => {
     .map((line) => readJson(LogLine, line));
 };
 
-/** The events in the action log once it holds `count` lines, which a reboot writes after it answers. */
-const eventsOnceDone = async (m: FakeMachine, count: number) => {
-  for (let tries = 0; tries < 100 && logOf(m).length < count; tries += 1) {
-    await Bun.sleep(10);
+const eventsOnceDone: (
+  m: FakeMachine,
+  count: number,
+  tries?: number
+) => Promise<readonly string[]> = async (m, count, tries = 100) => {
+  if (logOf(m).length >= count || tries <= 0) {
+    return logOf(m).map(({ event }) => event);
   }
 
-  return logOf(m).map(({ event }) => event);
+  await Bun.sleep(10);
+
+  return await eventsOnceDone(m, count, tries - 1);
 };
 
 const commandsOf = (m: FakeMachine, first: string, then?: string) =>
@@ -649,11 +654,7 @@ describe("devboxd asked to reboot", () => {
     }).toEqual({ status: 202, body: { rebooting: true } });
     expect([value.atAnswer, value.before]).toEqual([0, 0]);
     expect(commandsOf(m, "systemctl")).toEqual([["systemctl", "reboot"]]);
-    expect(await eventsOnceDone(m, 3)).toEqual([
-      "asked",
-      "answered",
-      "after",
-    ]);
+    expect(await eventsOnceDone(m, 3)).toEqual(["asked", "answered", "after"]);
   });
 });
 
@@ -737,7 +738,10 @@ const pageGets = (
 ) => {
   const reply = spokeReply(action, "edge-7", refusing(status, error));
 
-  return { status: reply.status, error: readJson(ErrorSaid, String(reply.body)).error };
+  return {
+    status: reply.status,
+    error: readJson(ErrorSaid, String(reply.body)).error,
+  };
 };
 
 describe("a hub asking a machine for an op", () => {
@@ -942,14 +946,14 @@ describe("a hub asking a machine for an op", () => {
       refusing(502, "systemctl could not restart that unit")
     );
 
-    expect([ok200.status, readJson(Schema.Unknown, String(ok200.body))]).toEqual([
-      200,
-      { restarted: "nginx.service" },
-    ]);
-    expect([failed.status, readJson(Schema.Unknown, String(failed.body))]).toEqual([
-      502,
-      { error: "edge-7 did not restart the unit." },
-    ]);
+    expect([
+      ok200.status,
+      readJson(Schema.Unknown, String(ok200.body)),
+    ]).toEqual([200, { restarted: "nginx.service" }]);
+    expect([
+      failed.status,
+      readJson(Schema.Unknown, String(failed.body)),
+    ]).toEqual([502, { error: "edge-7 did not restart the unit." }]);
   });
 });
 
@@ -994,10 +998,10 @@ describe("the Worker hub relaying an op to devboxd", () => {
       unit: "nginx.service",
     });
 
-    expect([reply.status, readJson(Schema.Unknown, String(reply.body))]).toEqual([
-      200,
-      { restarted: "nginx.service" },
-    ]);
+    expect([
+      reply.status,
+      readJson(Schema.Unknown, String(reply.body)),
+    ]).toEqual([200, { restarted: "nginx.service" }]);
     expect(commandsOf(m, "systemctl")).toEqual([
       ["systemctl", "restart", "--", "nginx.service"],
     ]);
@@ -1009,7 +1013,10 @@ describe("the Worker hub relaying an op to devboxd", () => {
 
     const reply = await relayed(m, answer, "reboot", {});
 
-    expect([reply.status, readJson(Schema.Unknown, String(reply.body))]).toEqual([
+    expect([
+      reply.status,
+      readJson(Schema.Unknown, String(reply.body)),
+    ]).toEqual([
       403,
       {
         error:
