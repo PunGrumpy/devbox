@@ -280,7 +280,17 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
 
   return (
     <>
-      <tr className="has-[button[data-row]:hover]:bg-hover/60 relative">
+      <tr
+        className="hover:bg-hover/60 cursor-pointer"
+        onClick={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest("button, a") === null
+          ) {
+            onToggle();
+          }
+        }}
+      >
         <th
           className="max-side:w-full max-side:min-w-0 w-[38%] max-w-0 min-w-48 text-left font-normal"
           scope="row"
@@ -288,8 +298,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
           <button
             aria-controls={open ? id : undefined}
             aria-expanded={open}
-            className="flex w-full min-w-0 cursor-pointer items-center gap-3 text-left after:absolute after:inset-0 after:content-['']"
-            data-row=""
+            className="flex w-full min-w-0 cursor-pointer items-center gap-3 text-left"
             onClick={onToggle}
             type="button"
           >

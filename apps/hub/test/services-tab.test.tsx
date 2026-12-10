@@ -265,3 +265,39 @@ describe("the Uptime column", () => {
     expect(uptimeSaid("b")).toBe("Not running");
   });
 });
+
+describe("a row", () => {
+  test("opens from a click anywhere on it, as from its button", async () => {
+    await services(
+      machine({
+        services: [
+          service({ cpu: 1, memory: MIB, ports: [], unit: "a.service" }),
+        ],
+      })
+    );
+
+    const row = document.querySelector("tbody tr");
+    const status = row?.children[1];
+
+    await step(() => {
+      if (status instanceof HTMLElement) {
+        status.click();
+      }
+    });
+
+    expect(
+      document.querySelector("th button")?.getAttribute("aria-expanded")
+    ).toBe("true");
+    expect(facts().get("Unit")).toBe("a.service");
+
+    await step(() => {
+      const button = document.querySelector("th button");
+
+      if (button instanceof HTMLElement) {
+        button.click();
+      }
+    });
+
+    expect(facts().has("Unit")).toBe(false);
+  });
+});
