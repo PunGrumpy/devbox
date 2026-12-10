@@ -653,6 +653,31 @@ const goingRun = (m: FakeMachine) => {
   m.processes.push({ pid: 4321, argv: ["sh", "-c", `devbox up > ${exit}`] });
 };
 
+const endGoingRun = (m: FakeMachine) => {
+  writeFileSync(
+    path.join(
+      m.home,
+      ".devbox-logs",
+      "runs",
+      "20261210T100000000Z-abcdef.exit"
+    ),
+    JSON.stringify({ code: 0, endedAt: "2026-12-10T10:01:00Z" })
+  );
+  m.processes = m.processes.filter((p) => p.pid !== 4321);
+};
+
+const failing =
+  (...words: readonly string[]) =>
+  (argv: readonly string[]) =>
+    words.every((word) => argv.includes(word))
+      ? { code: 1, stdout: "", stderr: "Failed to connect to bus\n" }
+      : undefined;
+
+const restartsOf = (m: FakeMachine, from: number, unit: string) =>
+  m.calls
+    .slice(from)
+    .filter((argv) => argv.includes("restart") && argv.includes(unit));
+
 const adopted = async (m: FakeMachine) => {
   const r = await workspaceAs(m, "adopt", ...adopting);
   expect(r.code).toBe(0);
@@ -996,6 +1021,87 @@ describe("devbox workspace adopt", () => {
         .slice(from)
         .filter((argv) => argv.includes("restart") && argv.includes(AGENT))
     ).toHaveLength(1);
+  });
+});
+
+describe("a failed adopt or release, run again", () => {
+  test("an adopt whose reload failed after it wrote new code's unit restarts the agent when run again", async () => {
+    const m = await spokeMachine();
+    let tree = "a".repeat(40);
+
+    const answer = (argv: readonly string[]) =>
+      argv.at(-1) === "HEAD:packages"
+        ? { code: 0, stdout: `${tree}\n`, stderr: "" }
+        : undefined;
+
+    m.respond = answer;
+    await adopted(m);
+
+    tree = "b".repeat(40);
+    m.respond = (argv) => failing("daemon-reload")(argv) ?? answer(argv);
+    const failed = await workspaceAs(m, "adopt", ...adopting);
+    expect(failed.code).not.toBe(0);
+    expect(failed.err).toContain("daemon-reload");
+
+    m.respond = answer;
+    const from = m.calls.length;
+    await adopted(m);
+    expect(restartsOf(m, from, AGENT)).toHaveLength(1);
+    expect(m.units.get(`user:${AGENT}`)?.active).toBe(true);
+
+    const again = m.calls.length;
+    await adopted(m);
+    expect(restartsOf(m, again, AGENT)).toEqual([]);
+  });
+
+  test("a spoke that starts a run while adopt stops it leaves adopt refused with the spoke stopped, and adopt again once the run ends finishes it", async () => {
+    const m = await spokeMachine();
+    m.respond = (argv) => {
+      if (argv.includes("disable") && argv.includes(SPOKE)) {
+        goingRun(m);
+      }
+    };
+
+    const refused = await workspaceAs(m, "adopt", ...adopting);
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain("a run the spoke started is still going");
+    expect(m.units.get(`user:${SPOKE}`)?.active).toBe(false);
+    expect(recordedFlags(m)).toContain("--spoke");
+    expect(readOr(joinFile(m))).toBe(JOIN_TOKEN);
+    expect(m.units.get(`user:${AGENT}`)?.active).toBe(true);
+
+    m.respond = () => {};
+
+    const whileItRuns = await workspaceAs(m, "adopt", ...adopting);
+    expect(whileItRuns.code).not.toBe(0);
+
+    endGoingRun(m);
+    await adopted(m);
+    expect(recordedFlags(m)).not.toContain("--spoke");
+    expect(existsSync(joinFile(m))).toBe(false);
+    expect(existsSync(userUnit(m, SPOKE))).toBe(false);
+  });
+
+  test("a release whose disable fails keeps the unit and says so, and release again removes it", async () => {
+    const m = await spokeMachine();
+    await adopted(m);
+
+    m.respond = failing("disable", AGENT);
+    const failed = await workspaceAs(m, "release");
+    expect(failed.code).not.toBe(0);
+    expect(failed.err).toContain("disable --now");
+    expect(existsSync(userUnit(m, AGENT))).toBe(true);
+    expect(m.units.get(`user:${AGENT}`)?.active).toBe(true);
+
+    m.respond = () => {};
+
+    const again = await workspaceAs(m, "release");
+    expect(again.code).toBe(0);
+    expect(existsSync(userUnit(m, AGENT))).toBe(false);
+    expect(m.units.get(`user:${AGENT}`)).toMatchObject({
+      active: false,
+      enabled: false,
+    });
   });
 });
 

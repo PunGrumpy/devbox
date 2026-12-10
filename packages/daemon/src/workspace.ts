@@ -562,31 +562,32 @@ const writeUnit = (scope: Scope, file: string, text: string) =>
     )
   );
 
-const removeUnit = (scope: Scope, unit: string, file: string) =>
+const stopUnit = (scope: Scope, unit: string) =>
+  systemctlMust(scope, ["disable", "--now", unit]);
+
+const deleteUnitFile = (scope: Scope, file: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
-
-    yield* runSystemctl(scope, ["disable", "--now", unit]);
+    const failed = new WorkspaceFailed({ message: `cannot delete ${file}` });
 
     if (scope === "system") {
       const ran = yield* host.run(["sudo", "-n", "rm", "-f", file]);
 
       if (ran.code !== 0) {
-        return yield* new WorkspaceFailed({ message: `cannot delete ${file}` });
+        return yield* failed;
       }
     } else {
       yield* fs
         .remove(file, { force: true })
-        .pipe(
-          Effect.mapError(
-            () => new WorkspaceFailed({ message: `cannot delete ${file}` })
-          )
-        );
+        .pipe(Effect.mapError(() => failed));
     }
 
     yield* systemctlMust(scope, ["daemon-reload"]);
   });
+
+const startedFile = (home: string) =>
+  path.join(home, ".config", "devbox", "workspace-started");
 
 const startAgent = (scope: Scope, recorded: Recorded) =>
   Effect.gen(function* () {
@@ -607,34 +608,54 @@ const startAgent = (scope: Scope, recorded: Recorded) =>
     });
 
     const before = yield* fs.readFileString(file).pipe(Effect.option);
-    const changed = Option.getOrUndefined(before) !== text;
 
-    if (changed) {
+    const started = yield* fs
+      .readFileString(startedFile(home))
+      .pipe(Effect.option);
+
+    const state = yield* runSystemctl(scope, ["is-active", WORKSPACE_UNIT]);
+
+    const runsThis =
+      Option.getOrUndefined(before) === text &&
+      Option.getOrUndefined(started) === text &&
+      state.stdout.trim() === "active";
+
+    if (Option.getOrUndefined(before) !== text) {
       yield* writeUnit(scope, file, text);
+    }
+
+    if (!runsThis) {
       yield* systemctlMust(scope, ["daemon-reload"]);
     }
 
     yield* systemctlMust(scope, ["enable", WORKSPACE_UNIT]);
-    const state = yield* runSystemctl(scope, ["is-active", WORKSPACE_UNIT]);
 
-    if (changed || state.stdout.trim() !== "active") {
+    if (!runsThis) {
       yield* systemctlMust(scope, ["restart", WORKSPACE_UNIT]);
     }
 
-    const started = yield* watchStarted(
+    const watched = yield* watchStarted(
       scope,
       WORKSPACE_UNIT,
       3,
       Effect.succeed(false)
     );
 
-    if (started._tag === "Down") {
+    if (watched._tag === "Down") {
       return yield* new WorkspaceFailed({
-        message: `${WORKSPACE_UNIT} did not stay running, and is ${started.state}`,
+        message: `${WORKSPACE_UNIT} did not stay running, and is ${watched.state}`,
         hint: `read why with journalctl${scope === "user" ? " --user" : ""} -u ${WORKSPACE_UNIT}`,
       });
     }
 
+    yield* fs.writeFileString(startedFile(home), text).pipe(
+      Effect.mapError(
+        () =>
+          new WorkspaceFailed({
+            message: `cannot record that ${WORKSPACE_UNIT} runs its unit file`,
+          })
+      )
+    );
     yield* out.log(`workspace: ${WORKSPACE_UNIT} runs`);
   });
 
@@ -648,8 +669,35 @@ const retireSpoke = (
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const { home } = yield* Locations;
-    const up = recorded.up ?? [];
+    const where = { etc: host.etc, home };
 
+    const spokes = yield* Effect.filter(SCOPES, (scope) =>
+      exists(unitFilePath(scope, SPOKE_UNIT, where))
+    );
+
+    for (const scope of spokes) {
+      yield* stopUnit(scope, SPOKE_UNIT);
+    }
+
+    if (yield* anyRunning(runsDir(recorded.data))) {
+      return yield* RUNNING;
+    }
+
+    yield* fs.remove(hubJoinFile(home), { force: true }).pipe(
+      Effect.mapError(
+        () =>
+          new WorkspaceFailed({
+            message: "cannot delete the spoke's join token",
+          })
+      )
+    );
+
+    for (const scope of spokes) {
+      yield* deleteUnitFile(scope, unitFilePath(scope, SPOKE_UNIT, where));
+      yield* out.log(`workspace: removed ${SPOKE_UNIT}`);
+    }
+
+    const up = recorded.up ?? [];
     let kept = up;
 
     for (const key of trust) {
@@ -668,24 +716,6 @@ const retireSpoke = (
       yield* out.log(
         "workspace: devbox up records this machine's flags without --spoke, --trust and --hub-url now"
       );
-    }
-
-    yield* fs.remove(hubJoinFile(home), { force: true }).pipe(
-      Effect.mapError(
-        () =>
-          new WorkspaceFailed({
-            message: "cannot delete the spoke's join token",
-          })
-      )
-    );
-
-    for (const scope of SCOPES) {
-      const file = unitFilePath(scope, SPOKE_UNIT, { etc: host.etc, home });
-
-      if (yield* exists(file)) {
-        yield* removeUnit(scope, SPOKE_UNIT, file);
-        yield* out.log(`workspace: removed ${SPOKE_UNIT}`);
-      }
     }
   });
 
@@ -743,6 +773,7 @@ const adopt = Command.make(
 const release = Command.make("release", {}, () =>
   Effect.gen(function* () {
     const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const { home } = yield* Locations;
     let removed = false;
@@ -751,10 +782,20 @@ const release = Command.make("release", {}, () =>
       const file = unitFilePath(scope, WORKSPACE_UNIT, { etc: host.etc, home });
 
       if (yield* exists(file)) {
-        yield* removeUnit(scope, WORKSPACE_UNIT, file);
+        yield* stopUnit(scope, WORKSPACE_UNIT);
+        yield* deleteUnitFile(scope, file);
         removed = true;
       }
     }
+
+    yield* fs.remove(startedFile(home), { force: true }).pipe(
+      Effect.mapError(
+        () =>
+          new WorkspaceFailed({
+            message: `cannot delete ${startedFile(home)}`,
+          })
+      )
+    );
 
     yield* out.log(
       removed
