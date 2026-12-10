@@ -1,0 +1,252 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+
+import {
+  colorOf,
+  contrast,
+  LEAST_CONTRAST,
+  osBrand,
+  providerBrand,
+  serviceBrand,
+  SURFACE,
+  systemBrand,
+} from "@/lib/brands";
+import type { Host } from "@/lib/machines";
+
+const tailnet = (os: string) => ({
+  dns: "host-1.tail1234.ts.net",
+  ip: "tailscale-ip-1",
+  lastSeen: null,
+  online: true,
+  os,
+});
+
+const HOST: Host = {
+  disks: [],
+  ops: [],
+  ports: [],
+  processes: [],
+  receivedAt: "2026-12-09T12:00:00.000Z",
+  root: true,
+  services: [],
+  swap: null,
+  updates: null,
+};
+
+const named = (unit: string) => {
+  const { kind, mark, name } = serviceBrand(unit);
+
+  return { drawn: mark !== null, kind, name };
+};
+
+describe("a service's brand", () => {
+  test.each([
+    ["postgresql@16-main.service", "PostgreSQL", "database"],
+    ["postgresql.service", "PostgreSQL", "database"],
+    ["redis-server.service", "Redis", "cache"],
+    ["redis.service", "Redis", "cache"],
+    ["nginx.service", "NGINX", "web server"],
+    ["caddy.service", "Caddy", "web server"],
+    ["apache2.service", "Apache", "web server"],
+    ["httpd.service", "Apache", "web server"],
+    ["mysql.service", "MySQL", "database"],
+    ["mariadb.service", "MariaDB", "database"],
+    ["docker.service", "Docker", "container runtime"],
+    ["containerd.service", "containerd", "container runtime"],
+    ["tailscaled.service", "Tailscale", "VPN"],
+    ["cloudflared.service", "Cloudflare Tunnel", "tunnel"],
+    ["prometheus-node-exporter.service", "Node exporter", "monitoring"],
+    ["grafana-server.service", "Grafana", "dashboards"],
+    ["php8.3-fpm.service", "PHP-FPM", "app server"],
+    ["t3code.service", "T3 Code", "coding agents"],
+    ["wg-quick@wg0.service", "WireGuard", "VPN"],
+    ["postgres", "PostgreSQL", "database"],
+    ["dockerd", "Docker", "container runtime"],
+  ])("%s is %s, a %s, with its mark", (unit, name, kind) => {
+    expect(named(unit)).toEqual({ drawn: true, kind, name });
+  });
+
+  test.each([
+    ["ssh.service", "OpenSSH", "ssh"],
+    ["sshd.service", "OpenSSH", "ssh"],
+    ["cron.service", "cron", "scheduler"],
+    ["crond.service", "cron", "scheduler"],
+    ["memcached.service", "Memcached", "cache"],
+    ["fail2ban.service", "Fail2Ban", "intrusion prevention"],
+    ["systemd-journald.service", "Journal", "logs"],
+  ])(
+    "%s is known as %s, a %s, though no mark is drawn for it",
+    (unit, name, kind) => {
+      expect(named(unit)).toEqual({ drawn: false, kind, name });
+    }
+  );
+
+  test("devbox's own units are drawn with devbox's logo", () => {
+    for (const unit of [
+      "devboxd.service",
+      "devbox-spoke.service",
+      "devbox-updates.service",
+    ]) {
+      expect(serviceBrand(unit)).toMatchObject({
+        logo: "devbox",
+        name: "devbox",
+      });
+    }
+  });
+
+  test("a unit the page does not know is named by itself, with no kind and no mark", () => {
+    expect(named("acme-billing@blue.service")).toEqual({
+      drawn: false,
+      kind: null,
+      name: "acme-billing",
+    });
+  });
+
+  test("a name that only starts like a known one is not taken for it", () => {
+    expect(named("nginx-exporter.service").name).toBe("nginx-exporter");
+    expect(named("sshguard.service").name).toBe("sshguard");
+  });
+});
+
+describe("a machine's operating system", () => {
+  test("reads its name and version with its mark", () => {
+    expect(
+      osBrand({ id: "ubuntu", name: "Ubuntu", version: "24.04" })
+    ).toMatchObject({ name: "Ubuntu 24.04" });
+    expect(
+      osBrand({ id: "ubuntu", name: "Ubuntu", version: "24.04" })?.mark
+    ).not.toBeNull();
+  });
+
+  test("leaves the version out where os-release has none, and draws an unknown Linux with Linux's mark", () => {
+    const arch = osBrand({ id: "arch", name: "Arch Linux", version: null });
+    const odd = osBrand({ id: "acmeos", name: "Acme OS", version: "1" });
+
+    expect(arch?.name).toBe("Arch Linux");
+    expect(odd?.name).toBe("Acme OS 1");
+    expect(odd?.mark?.path).toBe(
+      osBrand({ id: "linux", name: "Linux", version: null })?.mark?.path
+    );
+  });
+
+  test("is nothing where devboxd sent none", () => {
+    expect(osBrand(undefined)).toBeNull();
+  });
+
+  test("falls back to what Tailscale says, then to a Mac by its kind, then to nothing", () => {
+    expect(systemBrand({ kind: "vm", tailscale: tailnet("linux") })?.name).toBe(
+      "Linux"
+    );
+    expect(
+      systemBrand({ kind: "mac", tailscale: tailnet("macOS") })?.name
+    ).toBe("macOS");
+    expect(systemBrand({ kind: "mac", tailscale: null })?.name).toBe("macOS");
+    expect(systemBrand({ kind: "vm", tailscale: null })).toBeNull();
+  });
+
+  test("prefers what devboxd read over what Tailscale says", () => {
+    expect(
+      systemBrand({
+        host: {
+          ...HOST,
+          os: { id: "debian", name: "Debian GNU/Linux", version: "12" },
+        },
+        kind: "vm",
+        tailscale: null,
+      })?.name
+    ).toBe("Debian GNU/Linux 12");
+  });
+});
+
+describe("where a machine runs", () => {
+  test.each([
+    ["DigitalOcean", "Droplet", "DigitalOcean"],
+    ["Hetzner", "vServer", "Hetzner"],
+    ["Google", "Google Compute Engine", "Google Cloud"],
+    ["QEMU", "Standard PC (Q35 + ICH9, 2009)", "QEMU"],
+    ["QEMU", "OpenStack Nova", "OpenStack"],
+    ["innotek GmbH", "VirtualBox", "VirtualBox"],
+    ["VMware, Inc.", "VMware Virtual Platform", "VMware"],
+    ["Dell Inc.", "PowerEdge R640", "Dell"],
+    ["LENOVO", "20XW", "Lenovo"],
+    ["Amazon EC2", "t3.micro", "Amazon EC2"],
+  ])("%s with %s is %s", (vendor, product, name) => {
+    expect(providerBrand({ product, vendor })?.name).toBe(name);
+  });
+
+  test("is the vendor's own words where the page knows none of it", () => {
+    expect(providerBrand({ product: "X1", vendor: "Acme Servers" })).toEqual({
+      kind: "provider",
+      mark: null,
+      name: "Acme Servers",
+    });
+  });
+
+  test("is nothing where the firmware names no one, or devboxd sent no maker", () => {
+    expect(
+      providerBrand({
+        product: "System Product Name",
+        vendor: "System manufacturer",
+      })
+    ).toBeNull();
+    expect(
+      providerBrand({
+        product: "Default string",
+        vendor: "To Be Filled By O.E.M.",
+      })
+    ).toBeNull();
+    expect(providerBrand({ product: null, vendor: null })).toBeNull();
+    expect(providerBrand(undefined)).toBeNull();
+  });
+});
+
+describe("a brand's colour", () => {
+  test("is its own where it stands out from the surface in both themes", () => {
+    expect(colorOf("4169E1")).toBe("#4169e1");
+  });
+
+  test("is ink in a theme where its own would vanish", () => {
+    expect(colorOf("242424")).toBe("light-dark(#242424, var(--ink))");
+    expect(colorOf("FFEC6E")).toBe("light-dark(var(--ink), #ffec6e)");
+  });
+
+  test("every mark drawn in its own colour stands out from the surface", () => {
+    for (const unit of [
+      "redis.service",
+      "nginx.service",
+      "tailscaled.service",
+      "containerd.service",
+      "clickhouse-server.service",
+    ]) {
+      const color = serviceBrand(unit).mark?.color ?? "";
+
+      const [light = color, dark = color] =
+        /^light-dark\((?<light>[^,]+), (?<dark>.+)\)$/u.exec(color)?.slice(1) ??
+        [];
+
+      for (const [theme, tone] of [
+        ["light", light],
+        ["dark", dark],
+      ] as const) {
+        if (tone.startsWith("#")) {
+          expect(contrast(tone, SURFACE[theme])).toBeGreaterThanOrEqual(
+            LEAST_CONTRAST
+          );
+        } else {
+          expect(tone).toBe("var(--ink)");
+        }
+      }
+    }
+  });
+
+  test("is measured against the surface the stylesheet sets", () => {
+    const css = readFileSync(
+      new URL("../app/globals.css", import.meta.url),
+      "utf-8"
+    );
+
+    expect(css).toContain(
+      `--surface: light-dark(${SURFACE.light}, ${SURFACE.dark});`
+    );
+  });
+});
