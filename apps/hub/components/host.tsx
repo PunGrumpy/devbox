@@ -105,6 +105,19 @@ export const StaleNote = ({
   );
 };
 
+const FLAG = /(?<flag>--ops [a-z,-]+|--[a-z]+)/u;
+
+const Flagged = ({ text }: { text: string }) =>
+  text.split(FLAG).map((part, index) =>
+    index % 2 === 1 ? (
+      <span className="font-mono text-[0.8125rem]" key={part}>
+        {part}
+      </span>
+    ) : (
+      part
+    )
+  );
+
 /**
  * What a host tab says where the hub would refuse every one of `ops` on the machine, in place of
  * the controls it would offer: why, as {@link withheldOf} finds it, and what root on the machine
@@ -138,7 +151,9 @@ export const OpsNote = ({
       <div className="text-nav text-muted flex flex-col gap-2 leading-normal">
         <p>{`${withheldSentence(machine.name, withheld)} Root on ${machine.name} runs:`}</p>
         <Command selected={0} texts={[command]} />
-        <p>{ENROLL_CAVEAT}</p>
+        <p>
+          <Flagged text={ENROLL_CAVEAT} />
+        </p>
       </div>
     );
   }
@@ -148,7 +163,8 @@ export const OpsNote = ({
       {withheldSentence(machine.name, withheld)}
       {again === null ? null : (
         <>
-          {` ${again} `}
+          {" "}
+          <Flagged text={again} />{" "}
           <a
             className={README_LINK}
             href={DAEMON_README}
@@ -401,6 +417,7 @@ export const Processes = ({ host, name }: { host: Host; name: string }) => {
 
                   return (
                     <th
+                      aria-label={label}
                       aria-sort={active ? sort.direction : undefined}
                       className={`font-normal ${end ? "text-right" : "text-left"} ${NARROW[key]}`}
                       key={key}
@@ -413,7 +430,7 @@ export const Processes = ({ host, name }: { host: Host; name: string }) => {
                         }}
                         type="button"
                       >
-                        {label}
+                        <span>{label}</span>
                         <span className={active ? "" : "opacity-0"}>
                           <SortArrow
                             direction={active ? sort.direction : "descending"}
