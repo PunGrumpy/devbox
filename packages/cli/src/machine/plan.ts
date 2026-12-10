@@ -36,7 +36,7 @@ import {
   T3_UNIT,
   UNIT,
 } from "@devbox/machine/unit-names.ts";
-import { DEVBOX_UNITS } from "@devbox/machine/unit-scope.ts";
+import { DEVBOX_UNITS, unitFilePath } from "@devbox/machine/unit-scope.ts";
 import type { Scope } from "@devbox/machine/unit-scope.ts";
 import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
 import { Data, Option, Schema } from "effect";
@@ -263,10 +263,8 @@ export const machineInfoPath = (etc: string) => path.join(etc, "machine-info");
 export const profilePath = (etc: string) =>
   path.join(etc, "profile.d", "devbox.sh");
 
-export const unitPath = (scope: "system" | "user", ctx: Context, unit = UNIT) =>
-  scope === "system"
-    ? path.join(ctx.etc, "systemd", "system", unit)
-    : path.join(ctx.home, ".config", "systemd", "user", unit);
+export const unitPath = (scope: Scope, ctx: Context, unit = UNIT) =>
+  unitFilePath(scope, unit, ctx);
 
 /** devbox's part of t3code.service. T3 rewrites the unit on update and leaves this file alone. */
 export const dropInPath = (ctx: Context) =>
