@@ -389,6 +389,44 @@ describe("the requests devboxd forwards", () => {
     );
   });
 
+  test("a forwarded line it cannot read is answered 400 when its id can be read, and the requests after it are still answered", async () => {
+    const m = setUpMachine();
+    const socket = socketIn();
+    const devboxd = devboxdAt(socket);
+
+    await withAgent(m, socket, () =>
+      Effect.gen(function* () {
+        const connection = yield* waitFor(() => devboxd.connections[0]);
+
+        connection.send(
+          JSON.stringify({
+            id: "b1",
+            body: bodyOf("apply", APPLY),
+            key: KEY,
+            hubUrl: "not a url",
+          })
+        );
+        const answer = yield* answerTo(connection, "b1");
+        expect(answer.status).toBe(400);
+        expect(JSON.parse(answer.body)).toEqual({
+          error:
+            "the workspace agent cannot read the request devboxd forwarded",
+        });
+        expect(m.detached).toEqual([]);
+
+        connection.send("not a line of JSON");
+        yield* forward(
+          connection,
+          "b2",
+          bodyOf("log", { run: "20261210T100000000Z-abcdef", from: "0" })
+        );
+        expect((yield* answerTo(connection, "b2")).status).toBe(404);
+        expect(answersOn(connection).map(({ id }) => id)).toEqual(["b1", "b2"]);
+        expect(devboxd.connections).toHaveLength(1);
+      })
+    );
+  });
+
   test("an op the agent does not know, and a leave, which devboxd takes itself, answer 400 and change nothing", async () => {
     const m = setUpMachine(["--spoke", `--trust=${KEY}`, "--name", "edge-7"]);
 

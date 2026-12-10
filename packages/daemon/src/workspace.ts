@@ -42,7 +42,7 @@ import { Command, Flag } from "effect/cli";
 import { constVoid } from "effect/Function";
 
 import { actionsHere, NOT_DONE, refuse } from "./actions.ts";
-import type { Action } from "./actions.ts";
+import type { Action, Reply } from "./actions.ts";
 import { hubJoinFile } from "./dial.ts";
 import { flagValue, sameOrigin, withoutHub } from "./leave.ts";
 import { halfHere } from "./report.ts";
@@ -128,8 +128,32 @@ const connectLines = (socket: string, offer: (event: Event) => void) =>
     } satisfies Line;
   });
 
-const answerOf = (actions: ReadonlyMap<string, Action>, asked: ToAgent) =>
+const Forwarded = Schema.fromJsonString(Schema.Struct({ id: Schema.String }));
+
+const answered = (id: string, replied: Reply) =>
+  Schema.encodeSync(FromAgent)({
+    id,
+    status: replied.status,
+    body: JSON.stringify(replied.body),
+  });
+
+const answerOf = (actions: ReadonlyMap<string, Action>, text: string) =>
   Effect.gen(function* () {
+    const read = Schema.decodeUnknownOption(ToAgent)(text);
+
+    if (Option.isNone(read)) {
+      return Option.map(Schema.decodeUnknownOption(Forwarded)(text), ({ id }) =>
+        answered(
+          id,
+          refuse(
+            400,
+            "the workspace agent cannot read the request devboxd forwarded"
+          )
+        )
+      );
+    }
+
+    const asked = read.value;
     const request = unverifiedRequestOf(asked.body);
     const action = Option.flatMapNullishOr(request, (r) => actions.get(r.do));
 
@@ -148,11 +172,7 @@ const answerOf = (actions: ReadonlyMap<string, Action>, asked: ToAgent) =>
             hubUrl: Option.some(asked.hubUrl),
           });
 
-    return Schema.encodeSync(FromAgent)({
-      id: asked.id,
-      status: replied.status,
-      body: JSON.stringify(replied.body),
-    });
+    return Option.some(answered(asked.id, replied));
   });
 
 /** What `devbox workspace` runs: the half it reads, and the socket devboxd listens on. */
@@ -234,18 +254,14 @@ export const agent = (options: AgentOptions) =>
           return (yield* Clock.currentTimeMillis) - openedAt;
         }
 
-        const asked = Schema.decodeUnknownOption(ToAgent)(event.text);
-
-        if (Option.isSome(asked)) {
-          yield* answerOf(actions, asked.value).pipe(
-            Effect.flatMap((text) =>
-              Effect.sync(() => {
-                line.send(text);
-              })
-            ),
-            Effect.forkIn(answers)
-          );
-        }
+        yield* answerOf(actions, event.text).pipe(
+          Effect.flatMap((text) =>
+            Effect.sync(() => {
+              Option.map(text, line.send);
+            })
+          ),
+          Effect.forkIn(answers)
+        );
       }
     }).pipe(Effect.scoped, Effect.option);
 
