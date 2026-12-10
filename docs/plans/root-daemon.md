@@ -82,13 +82,222 @@ During D1 to D8 the hub takes both the spoke's report and the daemon's. One func
 
 ## D4. The workspace
 
-- [ ] Depends on: D3. Waits for the owner's review.
-- [ ] Files: `packages/daemon/src/workspace.ts` (new), `spoke.ts` (the actions move behind a table of `{ op, as }`), `packages/cli/src/machine/plan.ts`, `up.ts`; `packages/machine/src/apps.ts` stays as it is.
-- [ ] Builds: `workspace: { user }` in `daemon.json`. `update`, `apply`, `pair`, `install`, `tunnel`, `log` and `board` run as that user through `runuser`. `devbox up` stops writing `devbox-spoke.service`.
-- [ ] Result: a machine with no workspace shows no Workspace tab. A machine that had T3 Code keeps it.
-- [ ] Unit: `chosenApps` still decides; an action with no workspace user is refused with a reason.
-- [ ] Live: in CI, **Apply** leaves files owned by the workspace user and a `devbox up` process whose uid is that user's.
-- [ ] Perf: none. It adds no loop.
+One machine, one entry. devboxd reports under the machine's name, and the dev side (T3 Code, agents, skills, apps) runs as a named workspace user, through an agent of that user's that devboxd relays to. A machine that has a spoke today moves to devboxd with one command, and keeps its name, T3 Code and every agent session. A server names no workspace and shows no Workspace tab. This was designed on 10 December 2026, before any code, and waits for the owner's review. D4a to D4f are its pull requests, in order. `packages/machine/src/apps.ts` and `chosenApps` stay as they are.
+
+### The shape
+
+`daemon.json` names the workspace user. It becomes readable by every user, `0644`, since `devbox up` reads it as that user, and it holds no secret: the join token stays in `/var/lib/devbox/hub-join`, `0600`.
+
+```jsonc
+// /etc/devbox/daemon.json, root:root 0644
+{
+  "hubUrl": "https://hub.example.com",
+  "trust": ["<hub key>"],
+  "workspace": { "user": "dev" }, // null on a server
+  "ops": ["journal"],
+  "name": "edge-7",
+}
+```
+
+```ts
+// packages/machine/src/daemon-config.ts. devboxd refuses uid 0 when it looks the name up.
+export const LocalUser = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-z_][a-z0-9_-]{0,31}$/u))
+);
+export const Workspace = Schema.Struct({ user: LocalUser });
+// DaemonConfig.workspace: Schema.Null becomes Schema.NullOr(Workspace)
+
+// packages/machine/src/fleet.ts. ReportFields gains two optional fields.
+daemon: Schema.optionalKey(Schema.Struct({ version: Schema.String })),
+workspace: Schema.optionalKey(
+  Schema.Struct({
+    user: Schema.String,
+    /** When devboxd last heard the agent's half, as an ISO time, or null before it has. */
+    heardAt: Schema.NullOr(Schema.String),
+    /** Why the half is missing or older than three minutes, in devboxd's own words, or null. */
+    missing: Schema.NullOr(Schema.String),
+  })
+),
+
+// packages/machine/src/workspace.ts (new). The local socket: one JSON object per line, each way.
+export const WORKSPACE_SOCKET = "/run/devboxd/workspace.sock";
+export const MAX_AGENT_LINE_BYTES = 64 * 1024;
+export const WORKSPACE_OPS = ["update", "pair", "tunnel", "untunnel", "apply", "install", "log", "board"] as const;
+
+/** The half of a report only the workspace user can read. Each field as ReportFields types it, none optional. */
+export const WorkspaceHalf = Schema.Struct({
+  devbox, t3, platform, links, rex, apps, chosen, installed, runs, settingUp, units,
+});
+
+/** From the agent: its half each minute, or its answer to a request devboxd forwarded. */
+export const FromAgent = Schema.fromJsonString(
+  Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("workspace"), workspace: WorkspaceHalf }),
+    Up,
+  ])
+);
+
+/** From devboxd: a request it verified and forwards, with the key that signed it and its hub, for install. */
+export const ToAgent = Schema.fromJsonString(
+  Schema.Struct({
+    id: Schema.String,
+    do: Schema.Literals(WORKSPACE_OPS),
+    fields: SignedFields, // the signed body's fields, as verifyRequest gives them
+    key: PublicKey,
+    hubUrl: HubUrl,
+  })
+);
+```
+
+devboxd sends one report built from both halves. Its own fields are `name`, `kind`, `trusts`, `vitals`, `tailnet`, `hubMs`, `daemon` and `workspace`, and nothing from the agent replaces them, `trusts` least of all, since the hub admits actions by it. The agent's half fills `devbox`, `t3`, `platform`, `links`, `rex`, `apps`, `chosen`, `installed`, `runs`, `settingUp` and `units`. `fitRuns` cuts the runs after the merge, so the frame stays `keepable`. devboxd keeps the last half it heard, in memory, and sends it with `heardAt`; once it is three minutes old it also says why in `missing`. `devbox` is then the workspace's devbox, the one Update updates, and `daemon.version` is devboxd's. Without a workspace the report is today's, plus `daemon`.
+
+### Who runs what, as whom
+
+- **devboxd**, as root, in `devboxd.service`. It dials the hub, verifies every request, writes the action log and runs the four root ops. With a workspace, its unit gains `RuntimeDirectory=devboxd` with `RuntimeDirectoryMode=0755`, so systemd makes `/run/devboxd` as `root:root 0755`. devboxd binds `workspace.sock` there, then `lchown`s it to the workspace user and sets it `0600`. Bun binds a socket with the process's umask, `0755` under `0022` (measured here), and Linux asks for write permission on a socket to connect to it, so before the `lchown` only root can connect, and after it only that user and root. No other user can make a file in `/run/devboxd`. devboxd never opens, reads, stats or follows a path in the user's home or runtime directory, and on a hub's say it runs nothing as that user.
+- **The agent**, `devbox workspace`, as the workspace user, from that user's checkout, in `devbox-workspace.service`. `devbox up` writes that unit in the scope T3 Code's units use: a user unit under the user's manager, or, where devbox runs system units, a system unit with `User=`. It has the spoke unit's `KillMode=process`, `Restart=always` and `PATH` line. It connects to `workspace.sock` as that user, sends its half every 60 s, and answers each forwarded request with the spoke's own action code, moved out of `spoke.ts` into a module both use. It checks no signature: only root can make that socket, so what comes through it, devboxd verified.
+- **`devbox up`, `devbox update`, `devbox pair`, and ssh for an install**, as the workspace user, started by the agent exactly as the spoke starts them now: detached, written to the run's files under `<data>/.devbox-logs/runs`, outliving a restart of the agent.
+- **At the takeover only**, `devboxd enroll`, as root at the owner's terminal, runs the user side twice: `systemd-run --uid=<user> --wait --pipe --quiet --collect -p RuntimeMaxSec=120 --setenv=XDG_RUNTIME_DIR=/run/user/<uid> -- /bin/sh -c 'exec "$HOME/.local/bin/devbox" workspace adopt "$@"' devbox [--check] --hub <hub>`. systemd runs it in a unit of its own, with `HOME`, `USER`, `LOGNAME` and `SHELL` from the passwd entry, `/` as its working directory, and none of `enroll`'s environment, so `DEVBOX_JOIN` never reaches it. `/bin/sh` finds the user's `devbox` as the user, so root follows no path of the user's. Its stdin, stdout and stderr are pipes, never root's terminal, so it cannot push keystrokes into root's shell with `TIOCSTI`, which kernels before 6.2 allow. Its stdout is one JSON line of at most 16 KB, parsed, and whatever it leaves running is killed with its unit.
+- **The user's systemd manager.** With lingering on, `user@<uid>.service` runs from boot with no login, starts the agent, and answers `systemctl --user` from any process of that user that names `XDG_RUNTIME_DIR`, whatever session it is in. Without lingering and with no login, no manager runs, a user-unit agent does not run, and the page says the agent has not connected. `devbox up` turns lingering on whenever it writes user units, so a machine it set up has it. A machine whose devbox runs system units needs no user manager, and its user keeps the passwordless sudo `devbox up` already needs there.
+
+The workspace user can make the half say anything about the workspace, and can hold the socket and answer nothing, so their actions time out. devboxd drops the rest: a line over 64 KB closes the connection, a half more often than once in 30 s is dropped, an answer whose id devboxd did not forward to that agent is dropped, and a status outside 100 to 599 becomes 502. They cannot change what root runs, the root ops, the trust, the name or the host tabs, since devboxd takes no path, argv, unit name or setting from the agent, and its own fields win. They receive what their own workspace's requests carry, a tunnel token, an install's join code, a pairing link, as the spoke, which runs as that same user, does today. A workspace user with passwordless sudo is root already, and devboxd adds nothing to that. Another local user cannot connect to the socket, finds no secret in `daemon.json` or in the arguments of `enroll`'s units, and has no port to bind that anything reads, since the agent listens on none.
+
+Ruled out:
+
+- **Root reads the workspace itself.** The spoke's report reads `machine.json`, `apps.json` and the tails of run logs under `<data>`. A user who links `<data>/.devbox-logs/runs/<id>.log` to `/etc/shadow` would have root send its lines to the hub.
+- **Root starts a user-side command for each report and request**, with `systemd-run --uid`, `setpriv` or `runuser`. It follows the words "the daemon runs `devbox up`" most closely, and pays a start for every call. Measured here: the whole CLI starts in 0.43 to 0.58 s and 107 MB, the report's modules alone in 0.28 s and 73 MB. The page reads a run's log once a second while someone watches it (`POLL_MS` in `apps/hub/lib/install.ts`), which would cost about a third of one core for as long as they watch. `setpriv` and `runuser` also leave whatever the command forks in `devboxd.service`'s cgroup, and `runuser` opens a PAM session each time.
+- **Root asks the user's manager**, with `systemd-run --user -M <user>@.host`. sd-bus reaches another user's bus by running `systemd-stdio-bridge` in a unit with `PAMName=login` (in `libsystemd.so.0`'s strings here), which opens a login session for every call.
+- **devboxd connects to a socket the agent makes.** Root would follow a path in a directory the user owns, and another user could stand at it while the agent is down.
+- **The spoke's TCP port on loopback.** Any local user can bind `127.0.0.1:3782` while the agent is down, and would be sent tunnel tokens and join codes.
+- **The agent checks signatures as well.** Two lists of trusted keys, root's and the user's, that can disagree.
+
+### What the half costs, and the page without it
+
+The agent is the spoke without its port and without its socket to the hub, so it costs what the spoke costs: 107 MB and 0.67% of one core, measured for D2. A machine that ran a spoke trades it for the agent and adds devboxd's 53 MB and 0.55%. The half is pushed once a minute, and a log read, a Board read or any other request is one line each way.
+
+Without a half, `workspace.missing` says why, as one of `the workspace agent has not connected since devboxd started`, `the workspace agent disconnected at <time>`, `the workspace agent sends nothing devboxd can read` and `there is no user <user> here`. The Workspace tab shows the last half it had with its age, that sentence, and the fix, `devbox up as <user> on <name> starts it`, and offers no Apply or Update until the agent is back.
+
+### Actions
+
+| Action | Spoke today | devboxd with a workspace | devboxd without one |
+| --- | --- | --- | --- |
+| `update`, `apply`, `tunnel`, `untunnel`, `install` | the spoke starts the run | devboxd verifies, logs and forwards; the agent starts the run | 409 `this machine names no workspace user` |
+| `pair`, `log`, `board` | the spoke answers | forwarded; the agent answers | the same 409 |
+| `leave` | the spoke forgets the hub and runs `devbox up` | 404 `devboxd does not do leave`; the hub forgets the machine itself | the same |
+| `restart-unit`, `reboot`, `updates`, `journal` | 400, the spoke does none | root, as D5 built them | the same |
+
+- `OPS` in `ops.ts` takes the eight with `as: "workspace"`. An op is allowed when its `as` is `"root"` and `ops` lists it, or its `as` is `"workspace"` and `daemon.json` names a workspace. Naming the user allows all eight, as a spoke's `--trust` does now, and `ops` stays the list of what root does.
+- A workspace op whose agent is not connected answers 409 `the workspace agent is not connected`. devboxd waits for the agent's answer for less than the hub waits for it, 28 s for `pair`, 7 s for `board` and 4 s for the rest, then answers 504 `the workspace agent did not answer in time`.
+- The action log gets an `asked` and an `answered` line for `update`, `apply`, `tunnel`, `untunnel`, `install` and `pair`, each with `"as": "<user>"`. Their params never hold `token` or `join`: a tunnel's are its `url`, an install's its target and choices. `answered` holds the status and the run's id, never the agent's words or a pairing link. `log` and `board` read and change nothing, the page asks for a log once a second, and the log has no rotation, so neither is logged.
+- The hub's routes are the same for both: it relays to whichever socket holds the name. It changes in two places. `KNOWN_REFUSALS` gets the three refusals above in the hub's own words. `leave` for a machine whose report carries `daemon` is not relayed: the hub checks the tunnel as it does now, forgets the machine, closes its socket and answers `{"left": true, "run": null}`. devboxd keeps the key until root runs `devboxd uninstall`, and dials with a token the hub no longer takes once each five minutes.
+
+### Taking over the name
+
+1. On the page, make a code for the machine's own name, such as `edge-7`.
+2. On `edge-7`: `curl -fsSL …/daemon.sh | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com --trust=<hub key> --workspace dev`, with `--ops` as wanted.
+3. `daemon.sh` installs the binary as D3 does and runs `devboxd enroll` with the rest.
+4. `enroll` checks root and systemd and settles the log's directory, as now. It looks `dev` up in passwd, and refuses a name that is not there, uid 0, and a run without `--workspace` when `daemon.json` already names one: `--workspace none` gives one up.
+5. `enroll` runs `devbox workspace adopt --check --hub <hub>` as `dev`, as above. That refuses, saying why, when `dev`'s devbox has no `workspace` command (update it as `dev` first), when it cannot write the units T3 Code runs under (the user's manager does not answer, or a machine with system units lost its passwordless sudo), and when the spoke reports to another hub, a hub on a machine among them, since that takes no devboxd until D7. Nothing has changed, and the spoke still reports.
+6. `enroll` trades the code. That stops the spoke's token, but the spoke's open socket goes on carrying the name until another dials, since the hub matches sockets to tokens by name. A code that is spent, expired or unknown changes nothing, and the spoke keeps its token.
+7. `enroll` writes `daemon.json` with the workspace and the unit with `RuntimeDirectory`, and starts or restarts devboxd. devboxd dials, the hub closes the spoke's socket with 4000, and the page's requests reach devboxd from then on. devboxd binds `workspace.sock` for `dev`.
+8. `enroll` runs `devbox workspace adopt --hub <hub>` as `dev`. It writes `devbox-workspace.service` and waits until it is active. It then drops `--spoke`, `--trust` and `--hub-url` from the flags `machine.json` records (`withoutHub` in `leave.ts`), deletes `~/.config/devbox/hub-join`, and stops, disables and deletes `devbox-spoke.service`. A run the spoke started goes on, since that unit says `KillMode=process`, and the agent reports it. It touches no other unit, T3 Code's least of all, so no agent session ends.
+9. `enroll` waits up to 60 s for `/run/devboxd/workspace.state`, which devboxd writes, to say the agent connected, and says so.
+
+The same command again, without `DEVBOX_JOIN`, keeps the token and changes nothing. A failure before step 6 leaves the spoke reporting. A failure in steps 7 to 9 leaves the name with devboxd, or about to be, and the workspace not yet on it: the page says the agent has not connected, the spoke runs but can no longer dial, and T3 Code runs on. The same command without `DEVBOX_JOIN` finishes it, and so does the next `devbox up` as `dev`. To undo: `sudo devboxd uninstall`, then, as `dev`, `devbox workspace release` and `DEVBOX_JOIN=<new code> devbox up <the recorded flags> --spoke --hub-url <hub> --trust=<hub key>`.
+
+### `devbox up` and `devbox update`
+
+`devbox up` reads `/etc/devbox/daemon.json`. When that file is there, parses, and names the user who runs `devbox up`, devboxd carries the machine, and:
+
+- It drops `--spoke`, `--trust` and `--hub-url`, with one line that says devboxd carries this machine, records the flags without them, and refuses `--join`, which only a spoke spends. `devbox update` runs `devbox up` with the recorded flags, so a record that still holds `--spoke` loses it the same way.
+- It writes `devbox-workspace.service` where the spoke's unit would go, restarts it on new code as it restarts the spoke's now, and deletes `devbox-spoke.service`.
+
+Otherwise it does exactly what it does on `main` now: when there is no file, when it cannot read it (every `daemon.json` before D4c is `0600`), and when it names no workspace or another user. It never deletes `devbox-workspace.service` on its own, so a file it misreads cannot take a workspace's agent away: it says the unit is there and that `devbox workspace release` removes it. Machines pick up `main` on their own, and no machine has a `daemon.json` that names a workspace before D4c, so this changes none of them the day it merges.
+
+### The hubs
+
+The Worker serves `daemon` and `workspace` in `/api/machines`, adds the refusals and the `leave` above, and changes nothing else. The page shows the Workspace tab when a report has `chosen` or `workspace`, so a server's devboxd shows none. The hub on a machine reads spokes over HTTP and takes no devboxd until D7. A machine that reports to it keeps its spoke, and step 5 refuses to take it over. D9 then deletes the spoke's port and its socket to the hub, and keeps the shared actions and `devbox workspace`.
+
+### For the owner to decide
+
+- The agent is a long-lived process of the user's that devboxd relays to, not a command devboxd starts for each request. `devbox up` runs as the user's child of that agent, as it does under the spoke now.
+- `daemon.json` becomes `0644`. The other way is a second file, `/etc/devbox/workspace`, `0644`, that holds the user alone.
+- Naming a workspace user allows all eight workspace requests, as `--trust` does for a spoke, apart from `ops`.
+- `log` and `board` reads stay out of the action log.
+- `leave` on devboxd forgets the machine at the hub, and leaves devboxd installed and trusting the key until root uninstalls it.
+
+### D4a. The shapes
+
+- [ ] Depends on: D3.
+- [ ] Files: `packages/machine/src/daemon-config.ts`, `fleet.ts`, `workspace.ts` (new), `signed.ts` (`WORKSPACE_OPS`, the three refusals' words); `packages/daemon/src/main.ts` (`daemon` in the report); `packages/cli/src/hub/sample.ts`, `api.ts`; `apps/hub/lib/machines.ts`; tests beside each.
+- [ ] Builds: `workspace` in `daemon.json` takes `null` or `{ user }`, so a devboxd of this build loads a file a later `enroll` writes. Today's schema takes `null` alone, so it would refuse that file and stop. The report's optional `daemon` and `workspace`, which the Worker keeps and `/api/machines` serves. devboxd sends `daemon: { version }`.
+- [ ] Result: the page is as it was. `/api/machines` shows `daemon.version` for each machine on devboxd.
+- [ ] Unit: a spoke's report without either field reads as before. `daemon.json` with `"workspace": null` and with `{ "user": "dev" }` loads; with `{ "user": "a b" }` it fails naming `workspace` and not its value. `FromAgent` and `ToAgent` read what they write, and a line over 64 KB is refused before it is parsed.
+- [ ] Live: `bun run smoke:worker` reads `daemon.version` back from `/api/machines`.
+- [ ] Perf: none.
+
+### D4b. The agent
+
+- [ ] Depends on: D4a.
+- [ ] Files: `packages/daemon/src/actions.ts` (new: the spoke's actions, moved out of the closure in `spoke.ts` unchanged), `spoke.ts`, `workspace.ts` (new: `devbox workspace`, `adopt` and `release`); `packages/cli/src/cli.ts` (registers it); `packages/cli/test/workspace-agent.test.ts` (new).
+- [ ] Builds: `devbox workspace --t3 <path> --t3-port <port> [--socket <path>]`. It connects to the socket, sends its half every 60 s with `reportHere`'s readers, answers each `ToAgent` with the spoke's action and its exact reply, and dials again after a drop, sooner at first and later each time, as `dial` does. `devbox workspace adopt [--check] --hub <hub>` and `devbox workspace release`, as "Taking over the name" says. No unit runs any of them yet.
+- [ ] Result: nothing on any machine changes. The spoke's tests pass untouched, which shows the actions moved without changing.
+- [ ] Unit: against a fake devboxd on a real socket in a temporary directory: the first half within a second of connecting, and one each minute after. `apply` starts its run and answers 202 with its id, and a second answers 409 `ALREADY_RUNNING`. `log` returns the chunk. An op the agent does not know answers 400 `this spoke does not do that`, which the hub turns into "update it". A dropped socket is dialed again. `adopt --check` refuses a record whose spoke reports to a hub on a machine or to another Worker, and passes one that reports to `--hub` and one with no spoke. `adopt` twice leaves the same record and units, and a run that was going goes on.
+- [ ] Live: none. Its first run as a real user under a real root is D4c's.
+- [ ] Perf: resident memory and CPU of `devbox workspace` over three minutes against a fake devboxd, beside the spoke's 107 MB and 0.67% of one core. Fails above either by more than 10%.
+
+### D4c. devboxd carries a workspace
+
+- [ ] Depends on: D4b. Waits for the owner's review.
+- [ ] Files: `packages/daemon/src/agent-socket.ts` (new: bind, `lchown`, read lines, forward, keep the half), `answer.ts` (the `as` rule), `ops.ts` (the eight with `as: "workspace"`), `main.ts` (the merge, `workspace.state`), `enroll.ts` (`--workspace`, the passwd look-up, the check, `0644`), `unit.ts` (`RuntimeDirectory`); `packages/cli/src/hub/act.ts` (`KNOWN_REFUSALS`); `packages/cli/test/daemon-workspace.test.ts` (new), `daemon-enroll.test.ts`, `daemon-smoke.ts`.
+- [ ] Builds: root's side of "Who runs what, as whom", and the actions table. `enroll --workspace <user>` works on a machine where that user has no spoke; `adopt --check` refuses one that has, until D4e.
+- [ ] Result: a machine with a workspace and its agent running shows once, with its host and its Workspace, and Apply runs `devbox up` as that user. A machine without one answers each workspace request with a reason the page shows.
+- [ ] Unit: against the fake machine and a fake agent. The socket is bound, then owned by the user's uid and `0600`, in a directory devboxd did not make itself. The half is merged under devboxd's own `name`, `trusts`, `vitals` and `tailnet`, whatever the agent sends for them. A half that would overflow the report loses its oldest run lines first. An agent that sends a 65 KB line is dropped, one that sends halves twice a second keeps one each 30 s, and an answer for an id never forwarded to it reaches no one. Each `missing` sentence, in turn. A workspace request with no workspace, with no agent, and with an agent that never answers gets its 409 or 504 and its log lines. A tunnel's log line holds its url and no token, an install's no join code, a pair's no link. `enroll --workspace root` and a missing user change nothing, and a run without `--workspace` keeps it and says how to give it up.
+- [ ] Live: CI's root smoke, checks 1 to 7 under "Proven only in CI".
+- [ ] Perf: devboxd's own memory and CPU over three minutes with an agent connected, beside D2's 53 MB and 0.55%. Fails above 150 MB or 1% of one core, D2's bar.
+
+### D4d. `devbox up` keeps the agent
+
+- [ ] Depends on: D4b. Can run beside D4c.
+- [ ] Files: `packages/cli/src/machine/plan.ts` (`workspaceUnitFile`, `EnableWorkspace`, the carried rule), `up.ts` (reads `daemon.json`, drops the flags), `packages/machine/src/config.ts`, `unit-names.ts` (`WORKSPACE_UNIT`); `packages/daemon/src/units.ts` (lists it); `packages/cli/test/up-*.test.ts`.
+- [ ] Builds: "`devbox up` and `devbox update`" above.
+- [ ] Result: no machine changes the day it merges. On a machine devboxd carries, `devbox up` as its workspace user writes and starts the agent and never brings the spoke back.
+- [ ] Unit: the plan and every unit file a spoke machine gets, with user units and with system units, are byte for byte what `main` gives them, with no `daemon.json`, with one it cannot read, with one that names no workspace, and with one that names another user. With one that names this user: the workspace unit, `RemoveSpoke`, a record without `--spoke`, `--trust` or `--hub-url`, `--join` refused, a second run that changes nothing, and new code that restarts the agent and not T3 Code.
+- [ ] Live: in D4c's smoke, `devbox up` as the workspace user on the carried machine writes and starts the agent, and the page shows the workspace within two minutes.
+- [ ] Perf: none.
+
+### D4e. Take over a spoke's name
+
+- [ ] Depends on: D4c, D4d. Waits for the owner's review.
+- [ ] Files: `packages/daemon/src/enroll.ts` (steps 5 to 9), `workspace.ts` (`adopt` retires a spoke); `README.md` (the daemon section: one machine, one command, the undo, `0644`), `AGENTS.md` (the rule below); `packages/cli/test/daemon-enroll.test.ts`, `daemon-smoke.ts`.
+- [ ] Builds: "Taking over the name". `AGENTS.md` gains: devboxd runs nothing as the workspace user on a hub's say, and reaches that user's side only over `workspace.sock`.
+- [ ] Result: one command moves a spoke machine to devboxd under its name, with T3 Code and every session going on.
+- [ ] Unit: `enroll`'s order against the fake machine. Each refusal in step 5 leaves the spoke's unit, its record and the code untouched. A code the hub refuses leaves everything. An `adopt` that fails after the trade exits 1 with the command to run again, and that command, without the code, finishes it. A second run changes nothing. A run without `--workspace` is refused.
+- [ ] Live: CI's root smoke, checks 8 to 11 under "Proven only in CI".
+- [ ] Perf: seconds from the command to `/api/machines` showing one entry with a host and a workspace. Fails above 120.
+
+### D4f. The page
+
+- [ ] Depends on: D4a; live against D4c. Waits for the owner's review.
+- [ ] Files: `apps/hub/lib/machines.ts`, the Workspace tab, Remove in the machine's menu; `packages/cli/src/hub/api.ts` (`leave` for a machine on devboxd); tests beside each.
+- [ ] Builds: the Workspace tab follows `chosen` or `workspace`. `missing` shows with the half's age and the fix, and Apply and Update are off while it does. Remove on a machine with devboxd says devboxd stays installed until `sudo devboxd uninstall`.
+- [ ] Live: the built page against the fake hub for edge-7 (devboxd with a workspace), node-8 (devboxd with none: no tab), lab-3 (an agent that has not connected) and build-2 (a spoke), at 1280 px and 390 px, light and dark.
+- [ ] Perf: none.
+
+### Proven only in CI
+
+The machine this was designed on has no passwordless sudo, so CI's `Daemon / ubuntu-latest` is the first to run each of these, with real sudo and systemd. The smoke makes `devbox-smoke-ws` with `useradd -m`, turns lingering on for it, installs this checkout for it with `install.sh`, runs `devbox up --apps none --agents none --tools none --skills none --no-setup` as it, and removes the user and its units when it ends, pass or fail.
+
+1. The socket: `stat -c '%U:%G %a' /run/devboxd` prints `root:root 755`, and `stat -c '%U %a' /run/devboxd/workspace.sock` prints `devbox-smoke-ws 600`.
+2. No one else connects: `sudo -u nobody bun -e 'await Bun.connect({ unix: "/run/devboxd/workspace.sock", socket: {} })'` exits non-zero with `EACCES`, and so does the runner's own user.
+3. The agent is the user: `pgrep -u devbox-smoke-ws -f 'cli.ts workspace'` gives one process, and `pgrep -u 0 -f 'cli.ts workspace'` none.
+4. One entry: within 120 s, `/api/machines` has one machine named `smoke-ws`, with `host.root` true, `daemon.version`, `workspace.user` `devbox-smoke-ws`, `workspace.missing` null, and `chosen`.
+5. Apply as the user: `POST /api/machines/smoke-ws/apply` naming no agents, apps or tools answers 202 with a run. While it runs, `ps -o uid= -p "$(pgrep -u devbox-smoke-ws -f 'cli.ts up')"` prints that user's uid. Once its log says it ended, `sudo find /home/devbox-smoke-ws -newer <stamp> ! -user devbox-smoke-ws` prints nothing.
+6. The user's manager from a system unit: `sudo systemd-run --uid=devbox-smoke-ws --wait --pipe --quiet --collect --setenv=XDG_RUNTIME_DIR=/run/user/<uid> -- systemctl --user is-active default.target` prints `active` with lingering on. With lingering off and the manager stopped, `enroll --workspace` refuses at step 5, and the code it was given still trades afterwards.
+7. No secret on the user's side: `/proc/<agent pid>/environ`, and the environment of the `adopt` unit, which the smoke has it print, hold no `DEVBOX_JOIN`. `actions.log` holds the apply's lines with `"as":"devbox-smoke-ws"` and neither the join code nor a token. `systemctl show` of every `run-*` unit `enroll` started holds no secret.
+8. The takeover: the user first runs `devbox up` with `--spoke --hub-url <local Worker> --trust=<its key>` and a code for `smoke-ws`, and the page shows `smoke-ws` from a spoke, with no host. `daemon.sh --workspace devbox-smoke-ws` with a second code for `smoke-ws` then leaves, within 120 s, one `smoke-ws` with a host and a workspace. As the user, `systemctl --user is-active devbox-spoke.service` prints `inactive`, its unit file and `~/.config/devbox/hub-join` are gone, `machine.json`'s `up` holds none of `--spoke`, `--hub-url` and `--trust`, and every other user unit's `ActiveEnterTimestampMonotonic` is what it was before.
+9. Twice: the same command without `DEVBOX_JOIN` leaves the `ActiveEnterTimestampMonotonic` of `devboxd.service` and of `devbox-workspace.service` where they were.
+10. The undo: `sudo devboxd uninstall`, `devbox workspace release` and a third code with `--spoke` bring back one `smoke-ws` from a spoke, with no host, and no `devbox-workspace.service`.
+11. System units: a second user, `devbox-smoke-sys`, with passwordless sudo, whose devbox runs system units, gets its agent as `/etc/systemd/system/devbox-workspace.service` with `User=devbox-smoke-sys`, and check 3 holds for it.
 
 ## D5. What a hub may ask root to do
 
@@ -166,9 +375,18 @@ During D1 to D8 the hub takes both the spoke's report and the daemon's. One func
 ## Found while building
 
 - **D3**: the daemon's hint for a refused token still says to save one by hand. Point it at `devboxd enroll`. Reading a disk's bytes blocks the daemon's one thread, so a hung network mount would freeze it. Give that read a time limit before the daemon runs as root on real servers.
-- **D4**: a new join code for a name cancels the token that name holds. Enrolling a daemon under its spoke's name cuts the spoke off, and `enroll` does not stop `devbox-spoke.service`. The workspace takes over the spoke's name and stops its unit.
+- **D4**: a new join code for a name cancels the token that name holds. Enrolling a daemon under its spoke's name cuts the spoke off, and `enroll` does not stop `devbox-spoke.service`. The workspace takes over the spoke's name and stops its unit. More exactly, read in `packages/cli/src/hub/enroll.ts` and `worker.ts`: `take` revokes the name's old tokens only when the code is good, so a spent or expired code changes nothing. The Worker matches open sockets to tokens by name, so the spoke's socket keeps the name until devboxd dials, and the Worker then closes it with 4000. The spoke waits five minutes, dials with its revoked token, is refused 401 and logs `refused token`. "Taking over the name" leans on that order.
 - **D4, D5**: the hub turns a refusal it does not know into a 502 (`spokeReply` in `packages/cli/src/hub/act.ts`). Each new refusal needs an entry in `KNOWN_REFUSALS`, or the page never shows the reason. D5 added one for each of devboxd's, in the table under D5.
 - **D4**: `Do` in `signed.ts` now holds the four root ops. The spoke's own map leaves them out, so it answers them as any action it does not know. devboxd keeps its own nonces in `answer.ts`, apart from the spoke's. The workspace's ops join `OPS` in `ops.ts` with `as: "workspace"`; `Op` allows only `"root"` today.
+- **D4, read while designing it**: `DaemonConfig.workspace` is `Schema.Null`, so today's devboxd refuses a `daemon.json` that names a workspace and exits, and `Restart=` starts it again into the same refusal. D4a widens it first, so a devboxd rolled back from D4c still starts.
+- **D4**: `pickScope` in `packages/cli/src/machine/up.ts` puts the spoke in a system unit with `User=` when the user has passwordless sudo, so spokes run in both scopes, and the agent's unit must follow T3 Code's into either.
+- **D4**: `/etc/pam.d/runuser` has no `pam_systemd`, and `runuser-l` has. A command root starts with `runuser` or `setpriv` stays in `devboxd.service`'s control group with all it forks, and `setpriv --reset-env` sets only `HOME`, `SHELL`, `USER`, `LOGNAME` and `PATH`.
+- **D4**: `systemctl --user -M <user>@.host` reaches the user's manager through `systemd-stdio-bridge` in a unit with `PAMName=login`, by the strings in `libsystemd.so.0` of systemd 259, so each call opens a login session. A process of the user's own reaches that manager with `XDG_RUNTIME_DIR` alone: `env -i XDG_RUNTIME_DIR=/run/user/<uid> systemctl --user is-active default.target` printed `active`, and without it, `$DBUS_SESSION_BUS_ADDRESS and $XDG_RUNTIME_DIR not defined`. `/run/user/<uid>/systemd/private` is `0700`.
+- **D4**: Bun 1.4 binds a unix socket with the process's umask, `0755` under `0022`, and `chmod` to `0600` takes. Linux asks for write permission on a socket to connect, so a socket root binds is root's alone until it is handed over.
+- **D4**: the CLI costs 0.43 to 0.58 s and 107 MB to start (`bun packages/cli/src/cli.ts --version`), and the report's modules alone 0.28 s and 73 MB, against 0.11 s and 12 MB for bare Bun, on a machine with 20 cores. The page reads a run's log once a second (`POLL_MS`, `apps/hub/lib/install.ts`). A command started for each request would cost a third of a core while someone watches a run.
+- **D4**: `/proc/sys/dev/tty/legacy_tiocsti` is 0 on the 6.18 kernel here, so a process cannot push keystrokes into a terminal it shares. Kernels before 6.2 allow it, so a command root runs as another user never gets root's terminal.
+- **D4**: the hub's `DELETE /api/machines/<name>` forgets a machine without the tunnel check its `leave` makes, so the Workspace's Remove and the page's forget can disagree about a tunnelled machine.
+- **D4**: `leave` on a spoke rewrites the user's record and runs `devbox up`. Nothing in that is a root op, and devboxd may write no user's file, so on devboxd `leave` is the hub forgetting the machine.
 - **D5**: three rules in a row named kinds of unit to refuse, and each missed one. The first took any name, the second any state but stopped, and the third any type but `oneshot`. The third still let a hub run `rc-local.service` again, `Type=forking` with `RemainAfterExit=yes`, which is `active` with no process once booted, so `try-restart` runs `/etc/rc.local` again as root, and a `Type=simple` unit with `RemainAfterExit=yes` the same way. The rule now names what a hub may restart instead: a service with a running process, one systemd waits to start again after it crashed, and one that failed, as `ActiveState` and `SubState` say. What that still allows, and a reader may not expect: a machine that allows `restart-unit` lets a hub restart any service with a running process, whatever it is. `user@1000.service` runs while its user is logged in or lingers, so it is not a unit that gets 409, as this plan once said: its restart stops and starts every `systemctl --user` service of that user, which on a user box includes T3 Code's `t3code.service`, and so ends every agent session T3 runs. A failed unit of any type but oneshot is started again, a failed job a timer started included, and a `Type=simple` job a timer started is killed and started again while it runs. A restart also starts the stopped units the service's own unit files want, require or bind to, as `systemd-logind.service` wants `modprobe@drm.service`, and restarts the active units that require it, bind to it or are part of it, exited oneshots among them, whose commands then run again: a `compose.service` that is `Type=oneshot` and requires `docker.service` runs again when a hub restarts `docker.service`. Restarting `dbus.service` is allowed like any other, and a machine does not recover from it without a reboot. A service that stops between devboxd's read and its `try-restart` stays stopped, and the page is told it restarted. A `RemainAfterExit=yes` unit whose command ends between the read and the `try-restart` runs it again. Which units a machine lets a hub restart, by name, is a question for the owner. Anyone who can write in `/var/log` can make every op refuse by putting something of theirs at `/var/log/devbox`, which fails closed. A machine's 401 reaches the page as a 502, since the page takes a 401 for its own login. `updates` logs only that it started; how it went is the journal of `devbox-updates.service`, which a machine that allows `journal` can be asked for. The log line after a reboot is written only when `systemctl reboot` returns before the machine stops.
 - **enroll**, already so on `main` and left for a follow-up: `enroll` writes `daemon.json` before the unit file, and restarts `devboxd.service` only when that run changed the token, `daemon.json` or the unit file. When a step after writing `daemon.json` fails while `devboxd.service` runs, the new settings sit on disk and the service keeps running on the old ones. A re-run heals it only when it still has something to change: a unit file it failed to write is written and the service restarted, and a service a failed `start` left stopped is started. After a failed `daemon-reload` or `enable`, or an enroll killed between writing `daemon.json` and the restart, a re-run with the same flags sees no change, and the service stays on the old settings until something else restarts it.
 - **D6b**: the Logs tab reads `journal`, and says how many lines came of how many were asked when the answer is cut. `host.ops` is in the page's schema now.
