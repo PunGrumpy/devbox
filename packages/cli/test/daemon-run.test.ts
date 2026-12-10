@@ -138,6 +138,7 @@ describe("devboxd run", () => {
           vitals: m.vitals,
           trusts: [fingerprint(KEY)],
           devbox: { version: packageJson.version, commit: null },
+          daemon: { version: packageJson.version },
           hubMs: null,
           t3: null,
           links: [],

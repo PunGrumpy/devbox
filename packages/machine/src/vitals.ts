@@ -490,6 +490,24 @@ export const Devbox = Schema.Struct({
 
 export type Devbox = typeof Devbox.Type;
 
+/** The devboxd that sends a machine's report: the version `devboxd --version` prints. */
+export const Daemon = Schema.Struct({ version: Schema.String });
+
+export type Daemon = typeof Daemon.Type;
+
+/**
+ * The workspace devboxd keeps for a machine: its user, when devboxd last heard that user's agent,
+ * as an ISO time or null before it has, and why the agent's half is missing or older than three
+ * minutes, in devboxd's own words, or null when it is not.
+ */
+export const WorkspaceStatus = Schema.Struct({
+  user: Schema.String,
+  heardAt: Schema.NullOr(Schema.String),
+  missing: Schema.NullOr(Schema.String),
+});
+
+export type WorkspaceStatus = typeof WorkspaceStatus.Type;
+
 export const SpokeFields = Schema.Struct({
   kind: Schema.Literals(["vm", "wsl", "computer", "mac"]),
   vitals: Schema.Struct({

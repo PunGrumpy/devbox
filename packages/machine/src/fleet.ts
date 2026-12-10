@@ -2,7 +2,7 @@ import { DateTime, Schema } from "effect";
 
 import { BARE_METAL, merge, T3Link, Tailnet } from "./snapshot.ts";
 import type { Seen, Snapshot } from "./snapshot.ts";
-import { dnsKey, SpokeFields } from "./vitals.ts";
+import { Daemon, dnsKey, SpokeFields, WorkspaceStatus } from "./vitals.ts";
 
 const Peer = Schema.Struct({ name: Schema.String, ...Tailnet.fields });
 
@@ -33,6 +33,10 @@ export const ReportFields = Schema.Struct({
       Schema.Number.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))
     )
   ),
+  /** The devboxd that sent this report. Absent from a spoke, and from a devboxd too old to say. */
+  daemon: Schema.optionalKey(Daemon),
+  /** The workspace devboxd keeps here. Absent from a spoke, and from a devboxd that keeps none. */
+  workspace: Schema.optionalKey(WorkspaceStatus),
 });
 
 /** A report as JSON text, parsed where the hub reads it. */
@@ -170,6 +174,8 @@ const reported = (report: Report) =>
       devbox: report.devbox,
     },
     rex: null,
+    daemon: report.daemon,
+    workspace: report.workspace,
   }) satisfies Seen;
 
 const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>

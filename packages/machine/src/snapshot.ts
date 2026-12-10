@@ -4,6 +4,7 @@ import { dnsKey, rexDevice } from "./vitals.ts";
 import type {
   AppStatus,
   Chosen,
+  Daemon,
   Devbox,
   Installed,
   Run,
@@ -11,17 +12,20 @@ import type {
   SpokeAnswer,
   UnitStatus,
   Vitals,
+  WorkspaceStatus,
 } from "./vitals.ts";
 
 export type {
   AppStatus,
   Chosen,
+  Daemon,
   Devbox,
   Installed,
   Rex,
   Run,
   UnitStatus,
   Vitals,
+  WorkspaceStatus,
 } from "./vitals.ts";
 
 export type MachineState = "t3" | "online" | "offline";
@@ -105,6 +109,10 @@ export interface Machine {
    * The tailnet's own last sight of the machine is `tailscale.lastSeen`.
    */
   readonly lastHeard: string | null;
+  /** The devboxd that reports the machine. Absent for a spoke, and for a machine not reporting now. */
+  readonly daemon?: Daemon;
+  /** The workspace devboxd keeps there. Absent where devboxd keeps none, and as `daemon` is. */
+  readonly workspace?: WorkspaceStatus;
 }
 
 export interface Snapshot {
@@ -139,6 +147,9 @@ export interface Seen {
   /** What the machine's `devbox spoke` answered. */
   readonly spoke: SpokeAnswer | null;
   readonly rex: Rex | null;
+  /** What devboxd says of itself and the workspace it keeps, from a machine on devboxd. */
+  readonly daemon?: Daemon;
+  readonly workspace?: WorkspaceStatus;
   /** The kind a machine the hub remembers last reported, and when the hub last heard from it. */
   readonly remembered?: {
     readonly kind: SpokeAnswer["kind"];
@@ -379,6 +390,8 @@ export const merge = (
           rex: d.spoke?.rex ?? d.rex,
           ...said(d.spoke),
           lastHeard: d.remembered?.lastHeard ?? null,
+          daemon: d.daemon,
+          workspace: d.workspace,
         }) satisfies Machine
     )
     .toSorted(
