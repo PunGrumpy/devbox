@@ -161,14 +161,20 @@ describe("devboxd's services", () => {
     ]);
   });
 
-  test("are cut to the most a round sends, and the failed ones are never the ones cut", async () => {
-    const many = Array.from(
+  test("are cut to the most a round sends, and neither the failed nor the running are the ones cut", async () => {
+    const stopped = Array.from(
       { length: 250 },
       (_, i) =>
         ({
           ...SSH,
-          id: `worker-${String(i).padStart(3, "0")}.service`,
+          id: `idle-${String(i).padStart(3, "0")}.service`,
+          active: "inactive",
+          sub: "dead",
         }) satisfies Shown
+    );
+
+    const running = ["zy-1", "zy-2"].map(
+      (name) => ({ ...SSH, id: `${name}.service` }) satisfies Shown
     );
 
     const failed = ["zz-1", "zz-2", "zz-3"].map(
@@ -176,14 +182,20 @@ describe("devboxd's services", () => {
     );
 
     const { value } = await runWith(
-      showing([...many, ...failed]),
+      showing([...stopped, ...running, ...failed]),
       servicesReader()
     );
 
     expect(value).toHaveLength(MOST_SERVICES);
     expect(
-      value.filter(({ active }) => active === "failed").map(({ unit }) => unit)
-    ).toEqual(["zz-1.service", "zz-2.service", "zz-3.service"]);
+      value.slice(0, 5).map(({ unit, active }) => `${unit} ${active}`)
+    ).toEqual([
+      "zz-1.service failed",
+      "zz-2.service failed",
+      "zz-3.service failed",
+      "zy-1.service active",
+      "zy-2.service active",
+    ]);
   });
 
   test("are none on a machine with no systemctl, and on one without systemd", async () => {

@@ -50,6 +50,13 @@ const counterOf = (value: string | undefined) =>
     ? null
     : Number(value);
 
+const RANK = new Map([
+  ["failed", 0],
+  ["inactive", 2],
+]);
+
+const rankOf = ({ active }: Service) => RANK.get(active) ?? 1;
+
 interface Shown {
   readonly service: Service;
   readonly invocation: string;
@@ -82,10 +89,9 @@ const shownOf = (shown: string) => {
       : [];
   });
 
-  return [
-    ...services.filter(({ service }) => service.active === "failed"),
-    ...services.filter(({ service }) => service.active !== "failed"),
-  ].slice(0, MOST_SERVICES);
+  return services
+    .toSorted((a, b) => rankOf(a.service) - rankOf(b.service))
+    .slice(0, MOST_SERVICES);
 };
 
 interface Round {
@@ -94,8 +100,9 @@ interface Round {
 }
 
 /**
- * A reader of this machine's own services, as `systemctl show` lists them, the failed first and then
- * in its order, `MOST_SERVICES` at most, and none systemd could not load. It keeps the CPU each
+ * A reader of this machine's own services, as `systemctl show` lists them: the failed first, then
+ * the rest but the inactive, then the inactive, each in its order, `MOST_SERVICES` at most, and none
+ * systemd could not load. It keeps the CPU each
  * used between its rounds: a service's CPU is the percent of one core it used since the round
  * before, over the seconds `/proc/uptime` says passed. It is null in the first round, for a unit
  * systemd does not account, and for one that started again since, which `InvocationID` tells, or
