@@ -176,6 +176,87 @@ describe("the ports a service listens on", () => {
     expect(inventory.ports).toHaveLength(10);
   });
 
+  test("are none of a container's process, and are a service's own under nested slices and on a machine with both cgroup versions", async () => {
+    const m = makeMachine({ systemd: true });
+
+    showing(m, ["ssh.service", "postgresql@16-main.service", "cron.service"]);
+
+    listing(
+      m,
+      [
+        listen("tcp", "0.0.0.0:2222", "sshd", 3100),
+        listen("tcp", "0.0.0.0:2223", "sshd", 3200),
+        listen("tcp", "127.0.0.1:5432", "postgres", 1200),
+        listen("tcp", "127.0.0.1:8125", "cron", 700),
+      ].join("\n")
+    );
+
+    writeRoot(
+      m,
+      "proc/3100/cgroup",
+      "0::/system.slice/docker-0a1b2c.scope/system.slice/ssh.service\n"
+    );
+    writeRoot(
+      m,
+      "proc/3200/cgroup",
+      "0::/docker/0a1b2c/system.slice/ssh.service\n"
+    );
+    writeRoot(
+      m,
+      "proc/1200/cgroup",
+      "0::/system.slice/system-postgresql.slice/postgresql@16-main.service\n"
+    );
+    writeRoot(
+      m,
+      "proc/700/cgroup",
+      "1:name=systemd:/system.slice/cron.service\n0::/\n"
+    );
+
+    expect(servicePorts(await inventoryOf(m))).toEqual({
+      "ssh.service": [],
+      "postgresql@16-main.service": [{ protocol: "tcp", port: 5432 }],
+      "cron.service": [{ protocol: "tcp", port: 8125 }],
+    });
+  });
+
+  test("never go to another service for a process named to look like one of ss's holders", async () => {
+    const m = makeMachine({ systemd: true });
+    showing(m, ["ssh.service", "user@1000.service"]);
+
+    listing(
+      m,
+      [
+        'tcp   LISTEN 0      511      0.0.0.0:31337       0.0.0.0:*    users:(("pid=901",pid=5555,fd=3))',
+        'tcp   LISTEN 0      511      0.0.0.0:31338       0.0.0.0:*    users:(("a",pid=901,fd=3))",pid=5555,fd=3))',
+      ].join("\n")
+    );
+    writeRoot(m, "proc/901/cgroup", "0::/system.slice/ssh.service\n");
+    writeRoot(
+      m,
+      "proc/5555/cgroup",
+      "0::/user.slice/user-1000.slice/user@1000.service/app.slice/x.service\n"
+    );
+
+    const inventory = await inventoryOf(m);
+
+    expect(servicePorts(inventory)).toEqual({
+      "ssh.service": [],
+      "user@1000.service": [{ protocol: "tcp", port: 31_337 }],
+    });
+    expect(inventory.ports.map(({ port }) => port)).toEqual([31_337, 31_338]);
+  });
+
+  test("are left out, not empty, where ss does not answer", async () => {
+    const m = makeMachine({ systemd: true });
+    showing(m, ["ssh.service"]);
+
+    const inventory = await inventoryOf(m);
+
+    expect(inventory.ports).toEqual([]);
+    expect(inventory.services.map(({ unit }) => unit)).toEqual(["ssh.service"]);
+    expect(inventory.services[0]).not.toHaveProperty("ports");
+  });
+
   test("are the lowest 8 of a service that listens on more", async () => {
     const m = makeMachine({ systemd: true });
     showing(m, ["dev.service"]);
