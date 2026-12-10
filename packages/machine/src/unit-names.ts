@@ -6,3 +6,9 @@ export const SPOKE_UNIT = "devbox-spoke.service";
 
 /** T3's own user unit. `t3 service install` writes and rewrites it, so devbox only adds a drop-in. */
 export const T3_UNIT = "t3code.service";
+
+/** The system unit that runs `devboxd run` as root. */
+export const DAEMON_UNIT = "devboxd.service";
+
+/** The transient unit `devboxd` runs a hub's security updates in, so a second waits for the first. */
+export const UPDATES_UNIT = "devbox-updates.service";

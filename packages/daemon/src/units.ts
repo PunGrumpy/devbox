@@ -15,6 +15,7 @@ import type { UnitStatus } from "@devbox/machine/vitals.ts";
 import { Effect } from "effect";
 
 import { PROBE_MS } from "./apps.ts";
+import { propertiesOf } from "./host/services.ts";
 
 const DEVBOX_SERVICES = [UNIT, HUB_UNIT, SPOKE_UNIT, TUNNEL_UNIT, BOARD_UNIT];
 
@@ -23,15 +24,6 @@ const USER_SERVICES = [T3_UNIT, ORCA_UNIT, REX_SERVICE, CAPY_UNIT];
 const SHOW = ["show", "--property=Id,LoadState,ActiveState,NRestarts"];
 
 const RESTARTS = /^\d+$/u;
-
-const propertiesOf = (block: string) =>
-  new Map(
-    block.split("\n").flatMap((line) => {
-      const at = line.indexOf("=");
-
-      return at === -1 ? [] : [[line.slice(0, at), line.slice(at + 1)]];
-    })
-  );
 
 const loadedIn = (shown: string) =>
   shown.split(/\n\s*\n/u).flatMap((block) => {

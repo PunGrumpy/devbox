@@ -3,11 +3,9 @@ import path from "node:path";
 import { Host } from "@devbox/machine/host.ts";
 import { systemdQuote } from "@devbox/machine/settings.ts";
 import { newNonce } from "@devbox/machine/signed.ts";
+import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Flag } from "effect/cli";
-
-/** The system unit that runs `devboxd run` as root. */
-export const DAEMON_UNIT = "devboxd.service";
 
 /** Where `devboxd` writes its own unit, under the machine's `/etc`. */
 export const daemonUnitPath = (systemEtc: string) =>

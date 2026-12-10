@@ -66,7 +66,8 @@ export type Updates = typeof Updates.Type;
  * What a machine holds beyond its report: every disk, its swap, its processes, its system services,
  * its listening ports and its pending updates. `root` is whether the agent that read it runs as uid
  * 0, since one that does not sees less. `swap` is null on a machine with none, and `updates` null
- * where the agent could not tell.
+ * where the agent could not tell. `ops` names the ops its daemon.json lets a hub ask root to do, as
+ * any string, so a hub older than an op still keeps the rest; an agent before them sends none.
  */
 export const Inventory = Schema.Struct({
   root: Schema.Boolean,
@@ -76,6 +77,7 @@ export const Inventory = Schema.Struct({
   services: Schema.Array(Service),
   ports: Schema.Array(Port),
   updates: Schema.NullOr(Updates),
+  ops: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 export type Inventory = typeof Inventory.Type;

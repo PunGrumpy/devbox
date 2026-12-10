@@ -151,6 +151,15 @@ describe("a machine's inventory", () => {
     });
   });
 
+  test("names the ops its machine allows a hub to ask root for, an op newer than the hub too", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    const ops = ["restart-unit", "journal", "an-op-from-a-newer-devboxd"];
+    sends(kv, "edge-7", frameOf({ ...SMALL, ops }));
+
+    expect(machineOf(kv, [reported("edge-7")])?.host?.ops).toEqual(ops);
+  });
+
   test("is absent from a machine that has sent none", () => {
     const kv = memoryKv();
     joinedAs(kv, "edge-7");

@@ -1,10 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { Inventory } from "@devbox/machine/inventory.ts";
+import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
 import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
 import {
   check,
   DEVBOXD,
@@ -12,6 +17,7 @@ import {
   HUB_TOKEN,
   joinCode,
   loggedInCookie,
+  postJson,
   ROOT,
   startWorker,
 } from "./support/local-worker.ts";
@@ -22,6 +28,25 @@ const BINARY = "/usr/local/bin/devboxd";
 const UNIT_FILE = "/etc/systemd/system/devboxd.service";
 const SETTINGS = "/etc/devbox/daemon.json";
 const JOIN_FILE = "/var/lib/devbox/hub-join";
+const ACTION_LOG = "/var/log/devbox/actions.log";
+
+const TARGET = "devbox-smoke-target.service";
+const TARGET_FILE = `/etc/systemd/system/${TARGET}`;
+const TARGET_SAYS = "devbox smoke target up";
+const STOPPED = "devbox-smoke-stopped.service";
+const STOPPED_FILE = `/etc/systemd/system/${STOPPED}`;
+const ONESHOT = "devbox-smoke-oneshot.service";
+const ONESHOT_FILE = `/etc/systemd/system/${ONESHOT}`;
+const EXITED = "devbox-smoke-exited.service";
+const EXITED_FILE = `/etc/systemd/system/${EXITED}`;
+const EXITED_WITHIN_MS = 10_000;
+
+const PRIVATE_KEY = dashedHubKey();
+const PEM = PRIVATE_KEY.export({ format: "pem", type: "pkcs8" });
+const HUB_KEY = publicKeyOf(PRIVATE_KEY);
+const OPS = ["restart-unit", "journal"] as const;
+
+const ENROLL_FLAGS = [`--trust=${HUB_KEY}`, "--ops", OPS.join(",")] as const;
 
 const PATHS = [
   BINARY,
@@ -43,6 +68,7 @@ const Machines = Schema.Struct({
         Schema.Struct({
           root: Schema.Boolean,
           ports: Inventory.fields.ports,
+          ops: Inventory.fields.ops,
         })
       ),
     })
@@ -84,14 +110,32 @@ const stdoutOf = async (argv: readonly string[]) => {
 const sudoSays = async (...args: readonly string[]) =>
   await stdoutOf(["sudo", "-n", ...args]);
 
-const unitSays = async (property: string) =>
+const shownOf = async (unit: string, property: string) =>
   await stdoutOf([
     "systemctl",
     "show",
     `--property=${property}`,
     "--value",
-    UNIT,
+    unit,
   ]);
+
+const untilSubState: (
+  unit: string,
+  want: string,
+  deadline: number
+) => Promise<string> = async (unit, want, deadline) => {
+  const sub = await shownOf(unit, "SubState");
+
+  if (sub === want || performance.now() > deadline) {
+    return sub;
+  }
+
+  await Bun.sleep(200);
+
+  return await untilSubState(unit, want, deadline);
+};
+
+const unitSays = async (property: string) => await shownOf(UNIT, property);
 
 const isActive = async () => await stdoutOf(["systemctl", "is-active", UNIT]);
 
@@ -135,6 +179,7 @@ const install = async (base: string, code: string) => {
       DEVBOXD,
       "--hub",
       base,
+      ...ENROLL_FLAGS,
     ],
     { ...process.env, DEVBOX_JOIN: code }
   );
@@ -143,7 +188,7 @@ const install = async (base: string, code: string) => {
 
   check(
     installed.code === 0,
-    "sudo sh daemon.sh --binary installs devboxd and enrolls it, with the join code in DEVBOX_JOIN",
+    "sudo sh daemon.sh --binary --trust --ops installs devboxd and enrolls it, with the join code in DEVBOX_JOIN",
     said.replaceAll(code, "<join code>")
   );
 
@@ -238,14 +283,316 @@ const checkNoSecrets = async (base: string, secrets: readonly string[]) => {
 
 const checkEnrollAgain = async (base: string) => {
   const before = await unitSays("ActiveEnterTimestampMonotonic");
-  const again = await sudo("devboxd", "enroll", "--hub", base);
+  const again = await sudo("devboxd", "enroll", "--hub", base, ...ENROLL_FLAGS);
   const after = await unitSays("ActiveEnterTimestampMonotonic");
 
   check(
     again.code === 0 && before !== "0" && after === before,
-    `a second sudo devboxd enroll --hub with the same settings leaves ${UNIT}'s ActiveEnterTimestamp as it was`,
+    `a second sudo devboxd enroll with the same settings leaves ${UNIT}'s ActiveEnterTimestamp as it was`,
     `${again.code} ${before} ${after} ${again.stderr}`
   );
+};
+
+const installTarget = async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "devbox-smoke-"));
+  const sleep = Bun.which("sleep") ?? "/bin/sleep";
+
+  const service = `ExecStart=/bin/sh -c 'echo ${TARGET_SAYS}; exec ${sleep} infinity'`;
+
+  const units = [
+    [TARGET, TARGET_FILE, "restarts", service],
+    [STOPPED, STOPPED_FILE, "never starts", service],
+    [
+      ONESHOT,
+      ONESHOT_FILE,
+      "runs once and never again",
+      "Type=oneshot\nRemainAfterExit=yes\nExecStart=/bin/true",
+    ],
+    [
+      EXITED,
+      EXITED_FILE,
+      "keeps active once its command exits",
+      "Type=simple\nRemainAfterExit=yes\nExecStart=/bin/true",
+    ],
+  ] as const;
+
+  const installed = await Promise.all(
+    units.map(async ([unit, unitFile, does, body]) => {
+      const file = path.join(dir, unit);
+
+      await writeFile(
+        file,
+        `[Unit]\nDescription=A unit the devbox daemon smoke ${does}\n\n[Service]\n${body}\n`
+      );
+
+      return await sudo("install", "-m", "0644", file, unitFile);
+    })
+  );
+
+  const steps = [
+    ...installed,
+    await sudo("systemctl", "daemon-reload"),
+    await sudo("systemctl", "start", TARGET),
+    await sudo("systemctl", "start", ONESHOT),
+    await sudo("systemctl", "start", EXITED),
+  ];
+
+  await rm(dir, { recursive: true, force: true });
+
+  const exited = await untilSubState(
+    EXITED,
+    "exited",
+    performance.now() + EXITED_WITHIN_MS
+  );
+
+  const states = [
+    await shownOf(TARGET, "ActiveState"),
+    await shownOf(STOPPED, "ActiveState"),
+    await shownOf(ONESHOT, "ActiveState"),
+    await shownOf(EXITED, "ActiveState"),
+    exited,
+  ];
+
+  const expected = ["active", "inactive", "active", "active", "exited"];
+
+  check(
+    steps.every(({ code }) => code === 0) &&
+      JSON.stringify(states) === JSON.stringify(expected),
+    `${TARGET}, a throwaway unit that runs sleep, starts, ${STOPPED}, one like it, is installed and stays stopped, ${ONESHOT}, a oneshot that stays active once /bin/true exits, ran once, and ${EXITED}, Type=simple with RemainAfterExit=yes, is active (exited) within ${EXITED_WITHIN_MS / 1000} s`,
+    `${states.join(" ")} ${steps.map(({ stderr }) => stderr).join(" ")}`
+  );
+};
+
+const THROWAWAY = [
+  [TARGET, TARGET_FILE],
+  [STOPPED, STOPPED_FILE],
+  [ONESHOT, ONESHOT_FILE],
+  [EXITED, EXITED_FILE],
+] as const;
+
+const removeTarget = async () => {
+  const there = THROWAWAY.filter(([, file]) => existsSync(file));
+
+  await Promise.all(
+    there.map(async ([unit, file]) => {
+      await sudo("systemctl", "stop", unit);
+      await sudo("rm", "-f", file);
+    })
+  );
+
+  if (there.length > 0) {
+    await sudo("systemctl", "daemon-reload");
+  }
+};
+
+const Journal = Schema.Struct({
+  unit: Schema.String,
+  lines: Schema.Array(Schema.String),
+  cut: Schema.Boolean,
+});
+
+const Logged = Schema.Struct({
+  op: Schema.String,
+  key: Schema.String,
+  event: Schema.String,
+  status: Schema.optional(Schema.Number),
+});
+
+const machinePath = (op: string) => `/api/machines/${NAME}/${op}`;
+
+const ASKED = [
+  "restart-unit",
+  "restart-unit",
+  "restart-unit",
+  "restart-unit",
+  "journal",
+] as const;
+
+const checkRestart = async (base: string, cookie: string) => {
+  const before = await shownOf(TARGET, "ActiveEnterTimestampMonotonic");
+
+  const restarted = await postJson(
+    base,
+    machinePath("restart-unit"),
+    { unit: TARGET },
+    cookie
+  );
+
+  const said = await restarted.text();
+  const after = await shownOf(TARGET, "ActiveEnterTimestampMonotonic");
+  const state = await shownOf(TARGET, "ActiveState");
+
+  check(
+    restarted.status === 200 &&
+      before !== "0" &&
+      after !== before &&
+      state === "active",
+    `a restart-unit of ${TARGET} through the hub, signed by HUB_KEY, restarts it: its ActiveEnterTimestampMonotonic moves`,
+    `${restarted.status} ${said} ${before} ${after} ${state}`
+  );
+};
+
+const checkStoppedRefused = async (base: string, cookie: string) => {
+  const refused = await postJson(
+    base,
+    machinePath("restart-unit"),
+    { unit: STOPPED },
+    cookie
+  );
+
+  const said = await refused.text();
+  const state = await shownOf(STOPPED, "ActiveState");
+
+  check(
+    refused.status === 409 &&
+      said.includes("does not see that unit running a process or failed") &&
+      state === "inactive",
+    `a restart-unit of ${STOPPED}, installed and never started, answers 409 through the hub, and it is still not running`,
+    `${refused.status} ${said} ${state}`
+  );
+};
+
+const checkOneshotRefused = async (base: string, cookie: string) => {
+  const before = await shownOf(ONESHOT, "ActiveEnterTimestampMonotonic");
+
+  const refused = await postJson(
+    base,
+    machinePath("restart-unit"),
+    { unit: ONESHOT },
+    cookie
+  );
+
+  const said = await refused.text();
+  const after = await shownOf(ONESHOT, "ActiveEnterTimestampMonotonic");
+
+  check(
+    refused.status === 409 &&
+      said.includes("one-off job") &&
+      before !== "0" &&
+      after === before,
+    `a restart-unit of ${ONESHOT}, an active oneshot, answers 409 through the hub, and its ActiveEnterTimestampMonotonic does not move`,
+    `${refused.status} ${said} ${before} ${after}`
+  );
+};
+
+const checkExitedRefused = async (base: string, cookie: string) => {
+  const before = await shownOf(EXITED, "ActiveEnterTimestampMonotonic");
+
+  const refused = await postJson(
+    base,
+    machinePath("restart-unit"),
+    { unit: EXITED },
+    cookie
+  );
+
+  const said = await refused.text();
+  const after = await shownOf(EXITED, "ActiveEnterTimestampMonotonic");
+
+  check(
+    refused.status === 409 &&
+      said.includes("does not see that unit running a process or failed") &&
+      before !== "0" &&
+      after === before,
+    `a restart-unit of ${EXITED}, Type=simple and active (exited), answers 409 through the hub, and its ActiveEnterTimestampMonotonic does not move`,
+    `${refused.status} ${said} ${before} ${after}`
+  );
+};
+
+const checkJournal = async (base: string, cookie: string) => {
+  const read = await fetch(
+    `${base}${machinePath("journal")}?unit=${TARGET}&lines=20`,
+    { headers: { cookie } }
+  );
+
+  const said = await read.text();
+
+  check(
+    read.status === 200 &&
+      readJson(Journal, said).lines.some((line) => line.includes(TARGET_SAYS)),
+    `a journal read of ${TARGET} through the hub answers its lines`,
+    `${read.status} ${said.slice(0, 300)}`
+  );
+};
+
+const uptime = () =>
+  Number(readFileSync("/proc/uptime", "utf-8").split(" ")[0] ?? "0");
+
+const checkRebootRefused = async (base: string, cookie: string) => {
+  const upBefore = uptime();
+
+  const refused = await postJson(base, machinePath("reboot"), {}, cookie);
+
+  const said = await refused.text();
+  await Bun.sleep(3000);
+  const active = await isActive();
+
+  check(
+    refused.status === 403 &&
+      said.includes("does not allow reboot") &&
+      active === "active" &&
+      uptime() > upBefore,
+    "a reboot, which this machine's --ops leaves out, answers 403 through the hub, and the machine stays up",
+    `${refused.status} ${said} ${active}`
+  );
+};
+
+const checkActionLog = async (secrets: readonly string[]) => {
+  const text = await sudoSays("cat", ACTION_LOG);
+
+  const lines = text
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => readJson(Logged, line));
+
+  const asked = lines
+    .filter(({ event }) => event === "asked")
+    .map(({ op }) => op);
+
+  const refusedRestarts = lines.filter(
+    ({ op, event, status }) =>
+      op === "restart-unit" && event === "answered" && status === 409
+  );
+
+  check(
+    JSON.stringify(asked) === JSON.stringify(ASKED) &&
+      refusedRestarts.length === 3 &&
+      lines.some(
+        ({ op, event, status }) =>
+          op === "reboot" && event === "refused" && status === 403
+      ),
+    `${ACTION_LOG} holds a line asking for each op the hub was let do, the restarts of a stopped unit, a oneshot and an active (exited) unit each answered 409, and the refused reboot`,
+    text
+  );
+
+  const modes = await Promise.all(
+    [ACTION_LOG, path.dirname(ACTION_LOG)].map(
+      async (file) => await sudoSays("stat", "-c", "%U:%G %a", file)
+    )
+  );
+
+  check(
+    modes[0] === "root:root 600" && modes[1] === "root:root 700",
+    `${ACTION_LOG} is root:root 600, in a directory that is root:root 700`,
+    modes.join(", ")
+  );
+  check(
+    [...secrets, TARGET_SAYS].every((secret) => !text.includes(secret)),
+    `${ACTION_LOG} holds no join code, token or key, and no journal text`
+  );
+};
+
+const checkOps = async (
+  base: string,
+  cookie: string,
+  secrets: readonly string[]
+) => {
+  await checkRestart(base, cookie);
+  await checkStoppedRefused(base, cookie);
+  await checkOneshotRefused(base, cookie);
+  await checkExitedRefused(base, cookie);
+  await checkJournal(base, cookie);
+  await checkRebootRefused(base, cookie);
+  await checkActionLog(secrets);
 };
 
 const checkUninstall = async () => {
@@ -270,6 +617,7 @@ const drive = async (base: string) => {
   const cookie = await loggedInCookie(base);
   const code = await joinCode(base, cookie, NAME);
   await checkRefusesJoinFlag(base);
+  await installTarget();
   const startedAt = performance.now();
   const token = await install(base, code);
 
@@ -284,8 +632,10 @@ const drive = async (base: string) => {
   const seconds = (performance.now() - startedAt) / 1000;
 
   check(
-    reportsAsRoot(machine) && seconds <= ONLINE_WITHIN_MS / 1000,
-    `GET /api/machines shows ${NAME} online within ${ONLINE_WITHIN_MS / 1000} s, as root, with a listening port whose process it names`,
+    reportsAsRoot(machine) &&
+      JSON.stringify(machine?.host?.ops) === JSON.stringify(OPS) &&
+      seconds <= ONLINE_WITHIN_MS / 1000,
+    `GET /api/machines shows ${NAME} online within ${ONLINE_WITHIN_MS / 1000} s, as root, with a listening port whose process it names and the ops it allows`,
     JSON.stringify(machine)?.slice(0, 300)
   );
   console.log(
@@ -293,11 +643,14 @@ const drive = async (base: string) => {
   );
 
   await checkNoSecrets(base, [code, token]);
+  await checkOps(base, cookie, [code, token, HUB_TOKEN, PEM]);
   await checkEnrollAgain(base);
   await checkUninstall();
 };
 
 const cleanUp = async () => {
+  await removeTarget();
+
   if (existsSync(BINARY)) {
     await sudo(BINARY, "uninstall");
   }
@@ -342,7 +695,7 @@ if (already.length > 0) {
 exitUnlessBuilt();
 
 const port = await Effect.runPromise(freePort);
-const worker = await startWorker(port, { HUB_TOKEN });
+const worker = await startWorker(port, { HUB_TOKEN, HUB_KEY: PEM });
 
 try {
   check(worker.ready, "wrangler dev starts the Worker");

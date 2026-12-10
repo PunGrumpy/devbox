@@ -167,6 +167,7 @@ describe("devboxd run", () => {
             services: [],
             ports: [],
             updates: null,
+            ops: [],
           },
         },
       ]);
@@ -199,7 +200,7 @@ describe("devboxd run", () => {
     }
   });
 
-  test("hands the hub a nonce, and refuses every request, saying why", async () => {
+  test("hands the hub a nonce, and answers a request with no signature 401, running nothing", async () => {
     const m = dialedMachine();
     const dirs = settle(m, JSON.stringify(SETTINGS));
     const { daemon, socket } = await running(m, dirs);
@@ -210,9 +211,9 @@ describe("devboxd run", () => {
         JSON.stringify({
           id: "d-1",
           ask: "do",
-          body: '{"do":"update"}',
-          key: KEY,
-          signature: "made-up-signature",
+          body: '{"do":"restart-unit","unit":"nginx.service"}',
+          key: fingerprint(KEY),
+          signature: "",
         })
       );
 
@@ -232,12 +233,10 @@ describe("devboxd run", () => {
       expect(challenged !== undefined && "nonce" in challenged).toBe(true);
       expect(refused).toEqual({
         id: "d-1",
-        status: 501,
-        body: JSON.stringify({
-          error: "devboxd takes no actions from a hub yet",
-        }),
+        status: 401,
+        body: JSON.stringify({ error: "the request is not signed" }),
       });
-      expect(m.detached).toEqual([]);
+      expect(m.calls.filter((argv) => argv.includes("restart"))).toEqual([]);
     } finally {
       await daemon.stop();
     }
@@ -269,6 +268,34 @@ describe("devboxd run whose token the hub refuses", () => {
     }
 
     expect(`${daemon.out()}${daemon.err()}`).not.toContain(JOIN_TOKEN);
+  });
+});
+
+describe("devboxd run with an op in daemon.json it does not do", () => {
+  test("runs, allows and reports only the ops it does, and says once which names it ignored", async () => {
+    const m = dialedMachine({ uid: 0 });
+
+    const dirs = settle(
+      m,
+      JSON.stringify({ ...SETTINGS, ops: ["journal", "made-up-op", "reboot"] })
+    );
+
+    const { daemon, socket } = await running(m, dirs);
+
+    try {
+      expect(decoded(HostFrame, socket)[0]?.host.ops).toEqual([
+        "journal",
+        "reboot",
+      ]);
+    } finally {
+      await daemon.stop();
+    }
+
+    const said = `${daemon.out()}${daemon.err()}`;
+    expect(said.split('"made-up-op"').length).toBe(2);
+    expect(said).toContain(
+      `devboxd: allows none of "made-up-op" from ${dirs.etc}/daemon.json's ops, since it does not do them`
+    );
   });
 });
 

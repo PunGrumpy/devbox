@@ -5,7 +5,10 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -143,6 +146,13 @@ describe("devboxd enroll", () => {
     ]);
   });
 
+  test("makes the action log's directory, only root opens, before a hub can ask for any op", async () => {
+    const { places } = await enrolled();
+
+    expect(statSync(places.log).isDirectory()).toBe(true);
+    expect(modeOf(places.log)).toBe(0o700);
+  });
+
   test("trades the code for a token, and writes the settings, each readable by root alone", async () => {
     const { m, places, ran } = await enrolled([
       `--trust=${KEY}`,
@@ -168,6 +178,38 @@ describe("devboxd enroll", () => {
     expect(ran.err).toContain(
       `started devboxd.service, reporting this machine to ${HUB} as root`
     );
+  });
+
+  test("with --ops, writes the ops it names, each once, for a trusted hub to ask root for", async () => {
+    const { places } = await enrolled([
+      `--trust=${KEY}`,
+      "--ops",
+      "restart-unit,journal,restart-unit",
+    ]);
+
+    expect(JSON.parse(readFileSync(places.settings, "utf-8"))).toMatchObject({
+      trust: [KEY],
+      ops: ["restart-unit", "journal"],
+    });
+  });
+
+  test("with an op it does not know, refuses naming the ops it does, spends no code, and writes nothing", async () => {
+    const { m, places } = rootMachine();
+
+    const { code, err } = await devboxd(
+      m,
+      enrollArgs(places, "--ops", "journal,nonsense"),
+      { DEVBOX_JOIN: CODE }
+    );
+
+    expect(code).toBe(1);
+    expect(err).toBe(
+      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, with a comma between\n'
+    );
+    expect(m.requests).toEqual([]);
+    expect(existsSync(places.state)).toBe(false);
+    expect(existsSync(places.etc)).toBe(false);
+    expect(existsSync(places.unit)).toBe(false);
   });
 
   test("never writes or says the join code, and never says the token", async () => {
@@ -239,6 +281,32 @@ describe("devboxd enroll", () => {
     expect(
       readJson(DaemonConfig, readFileSync(places.settings, "utf-8")).trust
     ).toEqual([KEY]);
+  });
+
+  test("with a log directory it cannot keep, fails with daemon.json as it was, and once that is fixed, writes it and restarts", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`]);
+    const before = readFileSync(places.settings, "utf-8");
+    const elsewhere = path.join(m.base, "elsewhere");
+    mkdirSync(elsewhere);
+    rmSync(places.log, { recursive: true });
+    symlinkSync(elsewhere, places.log);
+    m.calls.length = 0;
+
+    const refused = await devboxd(m, enrollArgs(places));
+
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("cannot keep devboxd's action log");
+    expect(readFileSync(places.settings, "utf-8")).toBe(before);
+    expect(systemctlCalls(m)).toEqual([]);
+
+    unlinkSync(places.log);
+    const again = await devboxd(m, enrollArgs(places));
+
+    expect(again.code).toBe(0);
+    expect(
+      readJson(DaemonConfig, readFileSync(places.settings, "utf-8")).trust
+    ).toEqual([]);
+    expect(systemctlCalls(m)).toContain("restart devboxd.service");
   });
 
   test("with no token saved and no code, refuses in one line, and writes and starts nothing", async () => {
@@ -448,7 +516,7 @@ describe("devboxd uninstall", () => {
 
     expect(ran.map(({ code }) => code)).toEqual(refused.map(() => 2));
     expect(written(places)).toEqual(before);
-    expect(leftOf(places)).toHaveLength(4);
+    expect(leftOf(places)).toHaveLength(5);
     expect(m.calls).toEqual([]);
     expect(m.requests).toEqual([]);
   });

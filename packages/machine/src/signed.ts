@@ -61,6 +61,68 @@ export interface Signed {
 /** How long a spoke gives `devbox pair` to print a pairing link. */
 export const PAIR_MS = 25_000;
 
+/**
+ * What a hub may ask root to do on a machine that runs devboxd: restart a service, reboot, install
+ * security updates, and read a unit's journal. A machine does only those its own daemon.json allows.
+ */
+export const ROOT_OPS = [
+  "restart-unit",
+  "reboot",
+  "updates",
+  "journal",
+] as const;
+
+export type RootOp = (typeof ROOT_OPS)[number];
+
+export const isRootOp = (asked: string): asked is RootOp =>
+  ROOT_OPS.some((op) => op === asked);
+
+/** What devboxd answers, with 404, to a signed request for anything its table of ops does not hold. */
+export const notDone = (asked: string) => `devboxd does not do ${asked}`;
+
+/** What devboxd answers, with 403, to an op its machine's daemon.json does not allow. */
+export const notAllowed = (op: string) => `this machine does not allow ${op}`;
+
+/** What devboxd answers, with 500, when it cannot write an op's line to its action log. */
+export const LOG_UNWRITTEN =
+  "devboxd could not write its action log, so it ran nothing";
+
+/**
+ * What devboxd answers, with 409, to a restart of a unit it does not see running a process or
+ * failed: one that is stopped, starting, reloading or stopping, active with no process, unknown to
+ * systemd, or whose state, sub-state or type it could not read.
+ */
+export const notRunning = (unit: string) =>
+  `devboxd does not see ${unit} running a process or failed, and it restarts only a service that runs one or that failed`;
+
+/** What devboxd answers, with 409, to a restart of a oneshot unit, in any state. */
+export const oneshotRefused = (unit: string) =>
+  `${unit} is a one-off job, Type=oneshot, and a hub restarts services and runs no one-off jobs`;
+
+const forAnyUnit = (says: (unit: string) => string) => (error: string) =>
+  error.split(" ").some((word) => error === says(word));
+
+/** Whether `error` is what `notRunning` says, for any unit. */
+export const isNotRunning = forAnyUnit(notRunning);
+
+/** Whether `error` is what `oneshotRefused` says, for any unit. */
+export const isOneshotRefused = forAnyUnit(oneshotRefused);
+
+/** What devboxd answers, with 504, when systemctl did not finish a restart in the time it gives it. */
+export const RESTART_UNFINISHED =
+  "systemctl did not finish the restart in time, and systemd may still be working on it";
+
+/** What devboxd answers, with 409, to security updates while the last ones still run. */
+export const UPDATES_RUNNING = "security updates already run on this machine";
+
+/** What devboxd answers, with 409, to security updates on apt without unattended-upgrade. */
+export const NO_UNATTENDED =
+  "unattended-upgrade is not installed, so devboxd installs no security updates here";
+
+/** What devboxd answers, with 409, to security updates on a machine with neither apt nor dnf. */
+export const NO_PACKAGE_MANAGER =
+  "this machine has neither apt nor dnf, so devboxd installs no security updates here";
+
 /** What a hub may ask a spoke to do. A spoke does only the ones it has an entry for. */
 export type Do =
   | "update"
@@ -71,7 +133,8 @@ export type Do =
   | "install"
   | "log"
   | "board"
-  | "leave";
+  | "leave"
+  | RootOp;
 
 /**
  * What an action needs besides its name. A tunnel sends its run token and the address it serves. An
@@ -79,7 +142,7 @@ export type Do =
  * and the skills the same way, which a hub too old to name them leaves out. An install sends those,
  * the machine to reach over ssh and the name it takes, and from a hub on Cloudflare the one-time
  * code it joins with. A log read names a run and the byte it reads from.
- * A Board read needs nothing.
+ * A Board read needs nothing. A restart names a unit, and a journal read a unit and how many lines.
  */
 export interface Fields {
   readonly token?: string;
@@ -96,6 +159,8 @@ export interface Fields {
   readonly join?: string;
   readonly run?: string;
   readonly from?: string;
+  readonly unit?: string;
+  readonly lines?: string;
 }
 
 /**
@@ -150,6 +215,8 @@ const Body = Schema.fromJsonString(
     join: Schema.optionalKey(Schema.String),
     run: Schema.optionalKey(Schema.String),
     from: Schema.optionalKey(Schema.String),
+    unit: Schema.optionalKey(Schema.String),
+    lines: Schema.optionalKey(Schema.String),
   })
 );
 

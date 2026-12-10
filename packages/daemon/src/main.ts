@@ -10,10 +10,10 @@ import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { tailnet } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { fingerprint, newNonce } from "@devbox/machine/signed.ts";
+import { fingerprint, isRootOp } from "@devbox/machine/signed.ts";
+import type { RootOp } from "@devbox/machine/signed.ts";
 import type { SelfKind } from "@devbox/machine/vitals.ts";
 import { HostFrame } from "@devbox/machine/wire.ts";
-import type { Down, Up } from "@devbox/machine/wire.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import {
   Cause,
@@ -27,6 +27,8 @@ import {
 import { CliConfig, CliError, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
+import { actionLogFile } from "./action-log.ts";
+import { answerer } from "./answer.ts";
 import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";
@@ -67,6 +69,12 @@ const firstWrongKey = (settings: typeof JsonObject.Type) =>
     Option.isNone(Schema.decodeUnknownOption(field)(settings[key]))
   )?.[0];
 
+/** devboxd's settings, with the ops it allows apart from the names in `ops` it does not do. */
+export interface Settings extends Omit<DaemonConfig, "ops"> {
+  readonly ops: readonly RootOp[];
+  readonly ignored: readonly string[];
+}
+
 /**
  * The settings in `<etc>/daemon.json`. A file that is missing, unreadable, or not as `DaemonConfig`
  * says, fails with the first key that is wrong, and never with a value, since a value may be a key.
@@ -99,7 +107,9 @@ export const readSettings = (etc: string) =>
     return {
       ...settings.value,
       hubUrl: settings.value.hubUrl.replace(/\/$/u, ""),
-    } satisfies DaemonConfig;
+      ops: settings.value.ops.filter(isRootOp),
+      ignored: settings.value.ops.filter((op) => !isRootOp(op)),
+    } satisfies Settings;
   });
 
 const hasJoinToken = (file: string) =>
@@ -112,21 +122,6 @@ const hasJoinToken = (file: string) =>
       });
     }
   });
-
-const REFUSED = JSON.stringify({
-  error: "devboxd takes no actions from a hub yet",
-});
-
-/**
- * The answer to a frame from the hub: a nonce to a challenge, so the hub's request comes through,
- * and a refusal that says why to the request itself.
- */
-export const answerDown = (down: Down) =>
-  Effect.succeed(
-    down.ask === "challenge"
-      ? ({ id: down.id, nonce: newNonce() } satisfies Up)
-      : ({ id: down.id, status: 501, body: REFUSED } satisfies Up)
-  );
 
 interface Reporting {
   readonly name: string;
@@ -167,6 +162,13 @@ const run = Command.make(
       const joinFile = daemonJoinFile(state);
       yield* hasJoinToken(joinFile);
       const host = yield* Host;
+
+      if (settings.ignored.length > 0) {
+        yield* (yield* Output).log(
+          `devboxd: allows none of ${settings.ignored.map((op) => JSON.stringify(op)).join(", ")} from ${daemonConfigFile(etc)}'s ops, since it does not do them`
+        );
+      }
+
       const kind = yield* kindHere;
       const inventory = inventoryReader();
 
@@ -183,14 +185,21 @@ const run = Command.make(
         rejoin: `make a new code on the hub's page and run enroll again with this machine's other flags: ${enrollWithCode(settings.hubUrl)}`,
         report: (hubMs) => daemonReport(reporting, hubMs),
         afterReport: Effect.map(inventory, (inv) =>
-          Schema.encodeSync(HostFrame)({ kind: "host", host: inv })
+          Schema.encodeSync(HostFrame)({
+            kind: "host",
+            host: { ...inv, ops: settings.ops },
+          })
         ),
-        answer: answerDown,
+        answer: answerer({
+          trust: settings.trust,
+          ops: settings.ops,
+          log: actionLogFile(host.rootDir),
+        }),
       });
     })
 ).pipe(
   Command.withDescription(
-    "Report this machine to the hub in daemon.json each minute, with its disks, processes, services, listening ports and pending updates"
+    "Report this machine to the hub in daemon.json each minute, with its disks, processes, services, listening ports and pending updates, and do the ops daemon.json allows when a hub it trusts asks"
   )
 );
 

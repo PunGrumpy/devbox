@@ -71,6 +71,24 @@ export const REX_LOGIN = "https://login.tailscale.com/a/made-up-link";
 /** A 200 with this body, or this status and body. */
 type PostReply = string | Answer;
 
+/**
+ * A unit's state. `restarts` is how often systemd has restarted it on its own, which `systemctl
+ * show` reports as `NRestarts`, 0 when not given. `failed` is whether it failed the last time it
+ * ran, which its `ActiveState` says while it is not active. `type` is its unit file's `Type=`,
+ * which `systemctl show` reports, `simple` when not given, as systemd's default is. `sub` is its
+ * `SubState`, when not given `running` while active, `failed` once failed, and `dead` otherwise. A
+ * unit the fake does not hold is shown as systemd shows one it does not know: `inactive`, `dead`,
+ * and an empty `Type=`.
+ */
+export interface UnitState {
+  active: boolean;
+  enabled: boolean;
+  restarts?: number;
+  failed?: boolean;
+  type?: string;
+  sub?: string;
+}
+
 export interface FakeMachine {
   /** The fake machine's own `/`, which `host.rootDir` names: a test writes `<base>/proc` there. */
   base: string;
@@ -94,11 +112,8 @@ export interface FakeMachine {
    * where git cannot read it.
    */
   head: string | null;
-  /**
-   * The units systemd knows, keyed `<scope>:<unit>`. `restarts` is how often systemd has restarted
-   * one on its own, which `systemctl show` reports as `NRestarts`, 0 when not given.
-   */
-  units: Map<string, { active: boolean; enabled: boolean; restarts?: number }>;
+  /** The units systemd knows, keyed `<scope>:<unit>`. */
+  units: Map<string, UnitState>;
   /**
    * The processes in a unit's control group besides its main one, keyed `<scope>:<unit>`, such as a
    * `devbox up` the spoke started. As systemd does, stopping or restarting the unit ends them,
@@ -581,6 +596,14 @@ const disable = (
   return ok();
 };
 
+const activeStateOf = (state: UnitState | undefined) => {
+  if (state?.active === true) {
+    return "active";
+  }
+
+  return state?.failed === true ? "failed" : "inactive";
+};
+
 const unitVerb = (
   m: Machine,
   scope: "system" | "user",
@@ -591,7 +614,7 @@ const unitVerb = (
   const state = m.units.get(key) ?? { active: false, enabled: false };
 
   if (verb === "is-active") {
-    return ok(state.active ? "active\n" : "inactive\n");
+    return ok(`${activeStateOf(state)}\n`);
   }
 
   if (verb === "is-enabled") {
@@ -608,45 +631,97 @@ const unitVerb = (
     return ok();
   }
 
-  if (verb === "restart" && unit !== undefined) {
+  if (verb === "try-restart" && !state.active) {
+    return ok();
+  }
+
+  if ((verb === "restart" || verb === "try-restart") && unit !== undefined) {
     stopGroup(m, scope, unit);
   }
 
-  if (verb === "start" || verb === "restart") {
+  if (verb === "start" || verb === "restart" || verb === "try-restart") {
     m.units.set(key, { ...state, active: !exitsAtStart(m, unit) });
 
     return ok();
   }
 };
 
-const show = (m: Machine, scope: "system" | "user", args: readonly string[]) =>
-  ok(
+const SUB_STATE = new Map([
+  ["active", "running"],
+  ["failed", "failed"],
+]);
+
+const SHOWN: readonly (readonly [
+  string,
+  (m: Machine, scope: "system" | "user", unit: string) => string,
+])[] = [
+  ["Id", (_, __, unit) => unit],
+  [
+    "LoadState",
+    (m, scope, unit) =>
+      existsSync(unitFileOf(m, scope, unit)) ||
+      m.units.get(`${scope}:${unit}`)?.active === true
+        ? "loaded"
+        : "not-found",
+  ],
+  [
+    "ActiveState",
+    (m, scope, unit) => activeStateOf(m.units.get(`${scope}:${unit}`)),
+  ],
+  [
+    "NRestarts",
+    (m, scope, unit) => String(m.units.get(`${scope}:${unit}`)?.restarts ?? 0),
+  ],
+  [
+    "SubState",
+    (m, scope, unit) => {
+      const state = m.units.get(`${scope}:${unit}`);
+
+      return state?.sub ?? SUB_STATE.get(activeStateOf(state)) ?? "dead";
+    },
+  ],
+  [
+    "Type",
+    (m, scope, unit) => {
+      const state = m.units.get(`${scope}:${unit}`);
+
+      return state === undefined ? "" : (state.type ?? "simple");
+    },
+  ],
+];
+
+const show = (
+  m: Machine,
+  scope: "system" | "user",
+  args: readonly string[]
+) => {
+  const units = args.filter((arg) => !arg.startsWith("-"));
+
+  const asked = new Set(
     args
-      .flatMap((unit) => {
-        if (unit.startsWith("-")) {
-          return [];
-        }
+      .filter((arg) => arg.startsWith("--property="))
+      .flatMap((arg) => arg.slice("--property=".length).split(","))
+  );
 
-        const state = m.units.get(`${scope}:${unit}`);
-
-        const loaded =
-          existsSync(unitFileOf(m, scope, unit)) || state?.active === true;
-
-        return [
-          `Id=${unit}`,
-          `LoadState=${loaded ? "loaded" : "not-found"}`,
-          `ActiveState=${state?.active === true ? "active" : "inactive"}`,
-          `NRestarts=${state?.restarts ?? 0}`,
+  return ok(
+    units
+      .map((unit) =>
+        [
+          ...SHOWN.flatMap(([name, read]) =>
+            asked.has(name) ? [`${name}=${read(m, scope, unit)}`] : []
+          ),
           "",
-        ].join("\n");
-      })
+        ].join("\n")
+      )
       .join("\n")
   );
+};
 
 const systemctl: Tool = (m, args, _, env) => {
   const user = args[0] === "--user";
   const scope = user ? "user" : "system";
-  const [verb, unit] = user ? args.slice(1) : args;
+  const [verb, ...named] = user ? args.slice(1) : args;
+  const [unit] = named[0] === "--" ? named.slice(1) : named;
 
   if (user && (!m.userBus || env.XDG_RUNTIME_DIR === undefined)) {
     return fail(1, NO_BUS);

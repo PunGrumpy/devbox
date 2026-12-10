@@ -785,13 +785,44 @@ const untilHostOf: (
   return await untilHostOf(cookie, name, rounds - 1);
 };
 
+const checkDaemonRefuses = async (cookie: string) => {
+  const rebooted = await post("/api/machines/smoke-daemon/reboot", {}, cookie);
+
+  const rebootSaid = await rebooted.text();
+
+  check(
+    rebooted.status === 403 && rebootSaid.includes("does not allow reboot"),
+    "a reboot, which smoke-daemon's daemon.json leaves out, comes back from devboxd through the Worker as 403",
+    `${rebooted.status} ${rebootSaid}`
+  );
+
+  const read = await fetch(
+    `${BASE}/api/machines/smoke-daemon/journal?unit=devboxd.service&lines=5`,
+    { headers: { cookie } }
+  );
+
+  const readSaid = await read.text();
+
+  check(
+    read.status === 500 &&
+      readSaid.includes("could not write its action log, so it ran nothing"),
+    "a journal read devboxd allows, signed and relayed by the Worker, is refused 500 by a devboxd that cannot write its action log",
+    `${read.status} ${readSaid}`
+  );
+};
+
 const driveDaemon = async (cookie: string, dir: string) => {
   const etc = path.join(dir, "etc");
   const state = path.join(dir, "state");
   await mkdir(etc, { recursive: true });
   await writeFile(
     daemonConfigFile(etc),
-    JSON.stringify({ hubUrl: BASE, trust: [], workspace: null, ops: [] })
+    JSON.stringify({
+      hubUrl: BASE,
+      trust: [HUB_KEY],
+      workspace: null,
+      ops: ["journal"],
+    })
   );
 
   await Effect.runPromise(
@@ -812,9 +843,18 @@ const driveDaemon = async (cookie: string, dir: string) => {
   const host = await untilHostOf(cookie, "smoke-daemon", 80);
   const { machines } = await machinesWith(cookie);
   const machine = machines.find((m) => m.name === "smoke-daemon");
+  const root = process.getuid?.() === 0;
+
+  if (root) {
+    console.log(
+      "    skip  the ops smoke-daemon refuses, since as root it would write /var/log/devbox/actions.log here"
+    );
+  } else {
+    await checkDaemonRefuses(cookie);
+  }
+
   daemon.kill();
   const said = `${await new Response(daemon.stdout).text()}${await new Response(daemon.stderr).text()}`;
-  const root = process.getuid?.() === 0;
 
   check(
     machine?.state === "online" && machine.vitals !== null,
@@ -829,6 +869,11 @@ const driveDaemon = async (cookie: string, dir: string) => {
   check(
     host?.root === root,
     `smoke-daemon's host says root is ${root}, as the smoke runs`
+  );
+  check(
+    JSON.stringify(host?.ops) === JSON.stringify(["journal"]),
+    "GET /api/machines serves the ops smoke-daemon's daemon.json allows",
+    JSON.stringify(host?.ops)
   );
   console.log(
     `    smoke-daemon: ${host?.disks.length} disks, ${host?.processes.length} processes, ${host?.services.length} services, ${host?.ports.length} ports, updates ${JSON.stringify(host?.updates)}`

@@ -19,7 +19,8 @@ const STAMP = /^\w+ (?<day>\d{4}-\d{2}-\d{2}) (?<time>\d{2}:\d{2}:\d{2}) UTC$/u;
 
 const RESTARTS = /^\d+$/u;
 
-const propertiesOf = (block: string) =>
+/** One unit's block of `systemctl show`, by property name, whatever order its lines come in. */
+export const propertiesOf = (block: string) =>
   new Map(
     block.split("\n").flatMap((line) => {
       const at = line.indexOf("=");
