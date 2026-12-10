@@ -901,6 +901,13 @@ describe("a hub asking a machine for an op", () => {
         "edge-7 has neither apt nor dnf, so devboxd installs no security updates there.",
     });
     expect(
+      pageGets("journal", 403, "this spoke does not trust that key")
+    ).toEqual({
+      status: 403,
+      error:
+        "edge-7 does not trust this hub's key. Root on edge-7 trusts it with devboxd enroll --trust.",
+    });
+    expect(
       pageGets("restart-unit", 401, "the request is too old or too new")
     ).toEqual({
       status: 502,

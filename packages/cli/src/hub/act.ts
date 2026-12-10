@@ -611,6 +611,13 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
       `${name} did not take this hub's signature. Check that its clock is right, then try again.`,
   },
   {
+    status: FORBIDDEN,
+    is: (error, action) => error === NOT_TRUSTED && isRootOp(action),
+    reply: FORBIDDEN,
+    say: (name) =>
+      `${name} does not trust this hub's key. Root on ${name} trusts it with devboxd enroll --trust.`,
+  },
+  {
     status: NOT_FOUND,
     is: (error, action) => error === notDone(action),
     reply: NOT_FOUND,
