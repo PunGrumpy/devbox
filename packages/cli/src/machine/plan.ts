@@ -4,7 +4,7 @@ import type { AgentId } from "@devbox/machine/agent-list.ts";
 import { agentsJson, remembered } from "@devbox/machine/agents.ts";
 import type { AgentIds } from "@devbox/machine/agents.ts";
 import { appsJson, rememberedApps } from "@devbox/machine/apps.ts";
-import { BOARD_UNIT, boardEnv } from "@devbox/machine/board.ts";
+import { boardEnv } from "@devbox/machine/board.ts";
 import type { BoardPlan } from "@devbox/machine/board.ts";
 import {
   ALL_INTERFACES,
@@ -36,23 +36,16 @@ import {
   T3_UNIT,
   UNIT,
 } from "@devbox/machine/unit-names.ts";
+import { DEVBOX_UNITS } from "@devbox/machine/unit-scope.ts";
+import type { Scope } from "@devbox/machine/unit-scope.ts";
 import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
 import { Data, Option, Schema } from "effect";
 
 export const HUB_PORT = 3780;
 
-/** Every unit devbox writes in the systemd scope that runs T3 Code. A run that picks the other scope finds them there. */
-export const DEVBOX_UNITS = [
-  UNIT,
-  BACKUP_SERVICE,
-  BACKUP_TIMER,
-  HUB_UNIT,
-  SPOKE_UNIT,
-  TUNNEL_UNIT,
-  BOARD_UNIT,
-] as const;
+export { scopeInUse } from "@devbox/machine/unit-scope.ts";
 
-export type Scope = "system" | "user";
+export type { Installed } from "@devbox/machine/unit-scope.ts";
 
 export const otherScope = (scope: Scope) =>
   scope === "system" ? "user" : "system";
@@ -65,68 +58,6 @@ export type Supervisor = Data.TaggedEnum<{
 export const Supervisor = Data.taggedEnum<Supervisor>();
 
 export const SCOPES = ["system", "user"] as const;
-
-/**
- * A unit whose file is in place, and whether systemd runs it now and starts it at boot. A unit
- * counts as active unless systemd says it is stopped: one that is starting again, or whose
- * manager gives no answer, may still hold the T3 Code that serves.
- */
-export interface UnitState {
-  readonly unit: string;
-  readonly active: boolean;
-  readonly enabled: boolean;
-}
-
-/** What a machine already runs T3 Code and devbox's units under, read before `devbox up` changes anything. */
-export interface Installed {
-  /** The units of `DEVBOX_UNITS` whose file is in each scope, and T3's own `t3code.service` among the user ones. */
-  readonly units: { readonly [scope in Scope]: readonly UnitState[] };
-  /** The scope of the unit that runs the T3 Code server owning the base dir, where that can be told. */
-  readonly serving: Option.Option<Scope>;
-}
-
-const unitIn = (installed: Installed, scope: Scope, unit: string) =>
-  installed.units[scope].find((state) => state.unit === unit);
-
-const running = (installed: Installed) => {
-  if (unitIn(installed, "user", T3_UNIT)?.active === true) {
-    return Option.some<Scope>("user");
-  }
-
-  const serve = SCOPES.filter(
-    (scope) => unitIn(installed, scope, UNIT)?.active === true
-  );
-
-  if (serve.length === 1) {
-    return Option.fromUndefinedOr(serve[0]);
-  }
-
-  return unitIn(installed, "user", T3_UNIT) === undefined
-    ? Option.none<Scope>()
-    : Option.some<Scope>("user");
-};
-
-/**
- * The scope a machine already keeps T3 Code in, which `--supervisor auto` keeps, or none on a
- * machine with no unit in either. With units in both, it is the scope whose T3 Code serves, so
- * the live one survives. When that cannot be told, it is the scope of the T3 Code systemd runs:
- * an active `t3code.service`, else the one scope with an active `devbox.service`, else the user
- * scope that holds `t3code.service`.
- */
-export const scopeInUse = (installed: Installed) => {
-  const system = installed.units.system.length > 0;
-  const user = installed.units.user.length > 0;
-
-  if (system && user) {
-    return Option.orElse(installed.serving, () => running(installed));
-  }
-
-  if (system) {
-    return Option.some<Scope>("system");
-  }
-
-  return user ? Option.some<Scope>("user") : Option.none<Scope>();
-};
 
 /**
  * What keeps T3 Code running. T3 Connect opens only under T3's own service launcher, so a systemd

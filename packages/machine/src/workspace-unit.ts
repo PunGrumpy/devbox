@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import { Effect, Option, Schema } from "effect";
 
 import { checkoutOf, Host } from "./host.ts";
@@ -26,16 +24,6 @@ export interface WorkspaceUnit {
   /** The git tree of the code the agent runs, so new code changes the unit, or none. */
   readonly revision: Option.Option<string>;
 }
-
-/** Where `unit`'s file is, as a system unit under `etc` or a user unit under `home`. */
-export const unitFilePath = (
-  scope: "system" | "user",
-  unit: string,
-  where: { readonly etc: string; readonly home: string }
-) =>
-  scope === "system"
-    ? path.join(where.etc, "systemd", "system", unit)
-    : path.join(where.home, ".config", "systemd", "user", unit);
 
 const EFFECT_INTERRUPT_EXIT = 130;
 

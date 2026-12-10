@@ -54,7 +54,6 @@ import {
   skillsBefore,
 } from "@devbox/machine/skills.ts";
 import type { SkillChoice } from "@devbox/machine/skills.ts";
-import { RuntimeFile } from "@devbox/machine/t3-process.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
   chooseTools,
@@ -75,6 +74,13 @@ import {
   T3_UNIT,
   UNIT,
 } from "@devbox/machine/unit-names.ts";
+import {
+  DEVBOX_UNITS,
+  installedHere,
+  scopeInUse,
+  STOPPED,
+} from "@devbox/machine/unit-scope.ts";
+import type { Installed, Scope } from "@devbox/machine/unit-scope.ts";
 import type { Duration } from "effect";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
@@ -85,21 +91,19 @@ import { ensureApps } from "./ensure-apps.ts";
 import {
   BackupFact,
   Change,
-  DEVBOX_UNITS,
   dropInPath,
   machineInfoPath,
   otherScope,
   plan,
   profilePath,
   SCOPES,
-  scopeInUse,
   ServeState,
   Supervisor,
   T3Runner,
   t3SettingsPath,
   unitPath,
 } from "./plan.ts";
-import type { Context, Facts, Installed, Scope, UnitState } from "./plan.ts";
+import type { Context, Facts } from "./plan.ts";
 import { answering } from "./serve.ts";
 import {
   ensureMise,
@@ -202,53 +206,6 @@ const resolveSupervisor = (
     }
 
     return Supervisor.Systemd({ scope: scope.value });
-  });
-
-const STOPPED: ReadonlySet<string> = new Set(["inactive", "failed"]);
-
-const readSystemctl = (scope: Scope, args: readonly string[]) =>
-  scope === "system" ? ["systemctl", ...args] : systemctl(scope, args);
-
-const scopeOfProcess = (ps: string) => {
-  const [unit, userUnit] = ps.trim().split(/\s+/u);
-
-  if (unit === UNIT) {
-    return Option.some<Scope>("system");
-  }
-
-  return userUnit === UNIT || userUnit === T3_UNIT
-    ? Option.some<Scope>("user")
-    : Option.none<Scope>();
-};
-
-const servingScope = (baseDir: string) =>
-  Effect.gen(function* () {
-    const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
-
-    const pid = Option.flatMap(
-      yield* fs
-        .readFileString(path.join(baseDir, "userdata", "server-runtime.json"))
-        .pipe(Effect.option),
-      (text) =>
-        Option.flatMap(Schema.decodeUnknownOption(RuntimeFile)(text), (r) =>
-          Option.fromUndefinedOr(r.pid)
-        )
-    );
-
-    if (Option.isNone(pid)) {
-      return Option.none<Scope>();
-    }
-
-    const ps = yield* host.run([
-      "ps",
-      "-o",
-      "unit=,uunit=",
-      "-p",
-      String(pid.value),
-    ]);
-
-    return ps.code === 0 ? scopeOfProcess(ps.stdout) : Option.none<Scope>();
   });
 
 const scopeOf = (supervisor: Supervisor) =>
@@ -364,41 +321,7 @@ const gather = (
       )
     );
 
-    const present = (file: string) =>
-      Option.isSome(files.get(file) ?? Option.none());
-
-    const stateOf = (scope: Scope, unit: string) =>
-      Effect.map(
-        Effect.all([
-          host.run(readSystemctl(scope, ["is-active", unit])),
-          host.run(readSystemctl(scope, ["is-enabled", unit])),
-        ]),
-        ([active, enabled]) =>
-          ({
-            unit,
-            active: !STOPPED.has(active.stdout.trim()),
-            enabled: enabled.stdout.trim() === "enabled",
-          }) satisfies UnitState
-      );
-
-    const unitsIn = (scope: Scope, names: readonly string[]) =>
-      Effect.forEach(
-        names.filter((unit) => present(unitPath(scope, ctx, unit))),
-        (unit) => stateOf(scope, unit)
-      );
-
-    const units = {
-      system: yield* unitsIn("system", DEVBOX_UNITS),
-      user: yield* unitsIn("user", [...DEVBOX_UNITS, T3_UNIT]),
-    };
-
-    const already: Installed = {
-      units,
-      serving:
-        units.system.length > 0 && units.user.length > 0
-          ? yield* servingScope(config.baseDir)
-          : Option.none<Scope>(),
-    };
+    const already = yield* installedHere(ctx, config.baseDir);
 
     const supervisor = yield* resolveSupervisor(config, ctx, sudo, already);
     const runner = yield* resolveRunner(supervisor, config);

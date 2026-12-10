@@ -822,6 +822,8 @@ describe("devbox workspace adopt", () => {
       m.calls
         .slice(from)
         .filter((argv) => argv.some((arg) => arg.includes("t3code")))
+        .filter((argv) => !argv.includes("is-active"))
+        .filter((argv) => !argv.includes("is-enabled"))
     ).toEqual([]);
     expect(`${r.out}${r.err}`).not.toContain(JOIN_TOKEN);
   });
@@ -853,6 +855,25 @@ describe("devbox workspace adopt", () => {
     expect(existsSync(systemUnit(m, SPOKE))).toBe(false);
     expect(existsSync(userUnit(m, AGENT))).toBe(false);
   });
+
+  for (const sudo of [false, true]) {
+    test(`on a user-unit machine that kept inactive system unit files, writes a user unit as devbox up would${sudo ? ", with passwordless sudo" : ""}`, async () => {
+      const m = await spokeMachine();
+      mkdirSync(path.dirname(systemUnit(m, "devbox.service")), {
+        recursive: true,
+      });
+      writeFileSync(systemUnit(m, "devbox.service"), "[Unit]\n");
+      m.systemd = true;
+      m.sudo = sudo;
+
+      const r = await workspaceAs(m, "adopt", ...adopting);
+
+      expect(r.code).toBe(0);
+      expect(existsSync(userUnit(m, AGENT))).toBe(true);
+      expect(existsSync(systemUnit(m, AGENT))).toBe(false);
+      expect(m.units.get(`user:${AGENT}`)?.active).toBe(true);
+    });
+  }
 
   test("names the code it runs, so new code changes the unit and restarts the agent", async () => {
     const m = await spokeMachine();

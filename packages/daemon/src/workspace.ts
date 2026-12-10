@@ -18,17 +18,15 @@ import {
   userManagerAnswers,
   watchStarted,
 } from "@devbox/machine/systemd.ts";
+import { SPOKE_UNIT, WORKSPACE_UNIT } from "@devbox/machine/unit-names.ts";
 import {
-  BACKUP_SERVICE,
-  BACKUP_TIMER,
-  HUB_UNIT,
-  SPOKE_UNIT,
-  UNIT,
-  WORKSPACE_UNIT,
-} from "@devbox/machine/unit-names.ts";
+  installedHere,
+  scopeInUse,
+  unitFilePath,
+} from "@devbox/machine/unit-scope.ts";
+import type { Scope } from "@devbox/machine/unit-scope.ts";
 import {
   codeRevision,
-  unitFilePath,
   workspaceUnitFile,
 } from "@devbox/machine/workspace-unit.ts";
 import {
@@ -298,6 +296,7 @@ export class WorkspaceFailed extends Schema.TaggedError<WorkspaceFailed>()(
 const Recorded = Schema.fromJsonString(
   Schema.Struct({
     data: Schema.String,
+    baseDir: Schema.String,
     port: Schema.Number,
     t3: Schema.String,
     host: Schema.optional(Schema.String),
@@ -377,35 +376,35 @@ const whySpokeStays = (spoke: Spoke, hub: string, trust: readonly string[]) => {
       );
 };
 
-const OWN_UNITS = [
-  UNIT,
-  BACKUP_SERVICE,
-  BACKUP_TIMER,
-  HUB_UNIT,
-  SPOKE_UNIT,
-  WORKSPACE_UNIT,
-];
-
 const SCOPES = ["user", "system"] as const;
-
-type Scope = (typeof SCOPES)[number];
 
 const exists = (file: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
     fs.exists(file).pipe(Effect.orElseSucceed(() => false))
   );
 
-const scopeHere = (where: { readonly etc: string; readonly home: string }) =>
-  Effect.map(
-    Effect.forEach(OWN_UNITS, (unit) =>
-      exists(unitFilePath("system", unit, where))
-    ),
-    (found) => {
-      const scope: Scope = found.includes(true) ? "system" : "user";
+const sudoAnswers = Effect.flatMap(Host, (host) =>
+  Effect.map(host.run(["sudo", "-n", "true"]), (ran) => ran.code === 0)
+);
 
-      return scope;
+const scopeHere = (baseDir: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const { home } = yield* Locations;
+
+    const inUse = scopeInUse(
+      yield* installedHere({ etc: host.etc, home }, baseDir)
+    );
+
+    if (Option.isSome(inUse)) {
+      return inUse.value;
     }
-  );
+
+    const scope: Scope =
+      host.systemd && (yield* sudoAnswers) ? "system" : "user";
+
+    return scope;
+  });
 
 const unitsWritable = (scope: Scope) =>
   Effect.gen(function* () {
@@ -415,7 +414,7 @@ const unitsWritable = (scope: Scope) =>
       return yield* userManagerAnswers();
     }
 
-    return host.systemd && (yield* host.run(["sudo", "-n", "true"])).code === 0;
+    return host.systemd && (yield* sudoAnswers);
   });
 
 const CANNOT_WRITE: Record<Scope, WorkspaceFailed> = {
@@ -438,10 +437,15 @@ const RUNNING = new WorkspaceFailed({
 
 const gate = (hub: string, trust: readonly string[]) =>
   Effect.gen(function* () {
-    const host = yield* Host;
     const { home } = yield* Locations;
     const recorded = yield* recordHere(home);
-    const scope = yield* scopeHere({ etc: host.etc, home });
+
+    const scope = yield* scopeHere(
+      Option.match(recorded, {
+        onNone: () => home,
+        onSome: (r) => r.baseDir,
+      })
+    );
 
     if (!(yield* unitsWritable(scope))) {
       return yield* CANNOT_WRITE[scope];
