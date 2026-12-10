@@ -74,6 +74,7 @@ describe("a service's brand", () => {
     ["memcached.service", "Memcached", "cache"],
     ["fail2ban.service", "Fail2Ban", "intrusion prevention"],
     ["systemd-journald.service", "Journal", "logs"],
+    ["certbot-renew.service", "Certbot", "certificates"],
   ])(
     "%s is known as %s, a %s, though no mark is drawn for it",
     (unit, name, kind) => {
@@ -127,6 +128,19 @@ describe("a machine's operating system", () => {
     expect(odd?.mark?.path).toBe(
       osBrand({ id: "linux", name: "Linux", version: null })?.mark?.path
     );
+  });
+
+  test("is named without a mark where the page may not draw its owner's", () => {
+    expect(
+      osBrand({ id: "fedora", name: "Fedora Linux", version: "41" })
+    ).toMatchObject({
+      kind: "operating system",
+      mark: null,
+      name: "Fedora Linux 41",
+    });
+    expect(
+      osBrand({ id: "openbsd", name: "OpenBSD", version: "7.6" })?.mark
+    ).toBeNull();
   });
 
   test("is nothing where devboxd sent none", () => {

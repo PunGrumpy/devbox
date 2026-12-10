@@ -20,7 +20,6 @@ import {
   siDovecot,
   siElasticsearch,
   siEtcd,
-  siFedora,
   siFramework,
   siFreebsd,
   siGentoo,
@@ -39,7 +38,6 @@ import {
   siKalilinux,
   siKubernetes,
   siLenovo,
-  siLetsencrypt,
   siLinux,
   siLinuxmint,
   siManjaro,
@@ -268,7 +266,7 @@ const SERVICES: readonly Rule[] = [
   rule(/^postfix$/u, "Postfix", "mail"),
   rule(/^cockpit$/u, "Cockpit", "admin", siCockpit),
   rule(/^snapd$/u, "snapd", "packages", siSnapcraft),
-  rule(/^certbot(?:-renew)?$/u, "Certbot", "certificates", siLetsencrypt),
+  rule(/^certbot(?:-renew)?$/u, "Certbot", "certificates"),
   rule(/^fail2ban$/u, "Fail2Ban", "intrusion prevention"),
   rule(/^ufw$/u, "ufw", "firewall"),
   rule(/^apparmor$/u, "AppArmor", "security"),
@@ -302,19 +300,22 @@ export const serviceBrand = (unit: string) => {
   );
 };
 
-const SYSTEMS = new Map<string, SimpleIcon>([
+const SYSTEMS = new Map<string, SimpleIcon | null>([
   ["almalinux", siAlmalinux],
   ["alpine", siAlpinelinux],
   ["arch", siArchlinux],
   ["centos", siCentos],
   ["debian", siDebian],
-  ["fedora", siFedora],
+  ["dragonfly", null],
+  ["fedora", null],
   ["freebsd", siFreebsd],
   ["gentoo", siGentoo],
   ["kali", siKalilinux],
   ["linuxmint", siLinuxmint],
   ["manjaro", siManjaro],
+  ["netbsd", null],
   ["nixos", siNixos],
+  ["openbsd", null],
   ["opensuse", siOpensuse],
   ["opensuse-leap", siOpensuse],
   ["opensuse-tumbleweed", siOpensuse],
@@ -326,19 +327,18 @@ const SYSTEMS = new Map<string, SimpleIcon>([
   ["void", siVoidlinux],
 ]);
 
-const BSD = new Set(["freebsd", "openbsd", "netbsd", "dragonfly"]);
-
 /**
  * The operating system a host's devboxd read from os-release, as a chip says it: its name and
- * version, such as `Ubuntu 24.04`, with its mark. A Linux the page has no mark for is drawn with
- * Linux's own. Null where devboxd sent none.
+ * version, such as `Ubuntu 24.04`, with its mark. A Linux the page does not know is drawn with
+ * Linux's own, and one it knows but may not draw, such as Fedora, and a BSD with none, have no
+ * mark. Null where devboxd sent none.
  */
 export const osBrand = (os: Host["os"]) => {
   if (os === undefined || os.name.trim() === "") {
     return null;
   }
 
-  const icon = SYSTEMS.get(os.id) ?? (BSD.has(os.id) ? null : siLinux);
+  const icon = SYSTEMS.has(os.id) ? (SYSTEMS.get(os.id) ?? null) : siLinux;
 
   const version = os.version?.trim() ?? "";
 
