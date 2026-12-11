@@ -37,11 +37,12 @@ const machine = (over: Partial<Machine> = {}) =>
     ...over,
   }) satisfies Machine;
 
-const summary = (over: Partial<Machine>, p50: number | null = null) =>
+const summary = (over: Partial<Machine>) =>
   Object.fromEntries(
-    summaryOf(machine(over), NOW, null, p50).map(
-      ({ code, label, note, value }) => [label, [value, code, note]]
-    )
+    summaryOf(machine(over), NOW, null).map(({ code, label, note, value }) => [
+      label,
+      [value, code, note],
+    ])
   );
 
 describe("summaryOf", () => {
@@ -56,12 +57,12 @@ describe("summaryOf", () => {
     expect(facts["Up for"]).toEqual(["25h", null, null]);
   });
 
-  test("names the system its kind implies off the tailnet, and the p50 once the hub has a day of samples", () => {
-    const facts = summary({}, 9);
+  test("names the system its kind implies off the tailnet, and leaves out the addresses it has none of", () => {
+    const facts = summary({});
 
     expect(facts.System).toEqual(["Linux · WSL", null, null]);
     expect(facts.Address).toBeUndefined();
-    expect(facts["Hub latency"]).toEqual(["9 ms", null, "p50"]);
+    expect(facts["Tailnet name"]).toBeUndefined();
   });
 
   test("says T3 Code in a few words, and leaves it out for an offline machine", () => {

@@ -9,7 +9,7 @@ import type {
   RefObject,
 } from "react";
 
-import { ActionMenu, UntrustedNote } from "@/components/actions";
+import { ActionMenu } from "@/components/actions";
 import { Activity } from "@/components/activity";
 import { AppRows } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
@@ -41,6 +41,7 @@ import { DownIcon, LiveIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { Journal } from "@/components/journal";
 import { TabRow } from "@/components/list";
+import { MachineAside } from "@/components/machine-aside";
 import { MachineNotice, useMachineControls } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
@@ -59,7 +60,7 @@ import { providerBrand, systemBrand } from "@/lib/brands";
 import { missingCount } from "@/lib/drift";
 import { daemonHubOf, glanceOf } from "@/lib/host";
 import type { latencyBands } from "@/lib/latency";
-import { linkSentence, NO_HISTORY, sampled, upFor } from "@/lib/machines";
+import { NO_HISTORY, sampled, upFor } from "@/lib/machines";
 import type { Host, Machine, Outage } from "@/lib/machines";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
@@ -68,7 +69,6 @@ import type { SetupState } from "@/lib/setup";
 import type { SkillRef } from "@/lib/skills";
 import { machineStats } from "@/lib/uptime";
 import type { MachineUsage } from "@/lib/usage";
-import { needsUpdate } from "@/lib/version";
 
 const COMPACT_PX = 48;
 
@@ -675,72 +675,74 @@ export const MachineView = ({
         tab={tab}
       />
       <TabPanel ids={ids.overview} shown={tab === "overview"}>
-        <MachineAttention items={items} machine={machine} now={now} />
-        <HostFirst machine={machine} now={now} />
-        <p className="text-soft text-nav max-w-(--measure) leading-normal">
-          {linkSentence(machine.t3?.link ?? null, now)}
-          {day === "" ? null : ` ${day}`}
-          <UntrustedNote
-            hubKey={hubKey}
-            name={machine.name}
-            show={needsUpdate(machine, latest) && machine.spoke === "untrusted"}
-          />
-        </p>
-        <Stats
-          label={`${machine.name} at a glance`}
-          stats={machineStats(
-            { held, machine, month },
-            latency.percentiles?.p50 ?? null
-          )}
-        />
-        <HostGlance machine={machine} now={now} />
-        <DaysPanel month={month} name={machine.name} />
-        <Outages machine={machine.name} now={now} outages={outages} />
-        <Summary
-          cloudflare={cloudflare}
-          machine={machine}
-          now={now}
-          p50={latency.percentiles?.p50 ?? null}
-        />
-        <div className="side:grid-cols-3 grid gap-4">
-          <div className="side:col-span-2 grid min-w-0">
-            <Live machine={machine} />
-          </div>
-          <Services machine={machine} />
-        </div>
-        <DiskPanel machine={machine} />
-        <UsagePanel
-          name={machine.name}
-          now={now}
-          sampled={sampled(bars)}
-          usage={usage}
-        />
-        <div className="side:grid-cols-2 grid gap-4">
-          <Panel meta={<Uptime uptime={uptime} />} title="State">
-            {sampled(bars) ? (
-              <StripChart
-                bars={bars}
-                label={`State of ${machine.name} over the last 24 hours`}
-                readouts={barReadouts}
-              />
-            ) : (
-              <ChartNote>{NO_HISTORY}</ChartNote>
+        <div className="-mx-(--page-x) -mt-4 grid min-[68.75rem]:grid-cols-[minmax(0,1fr)_19.75rem]">
+          <div className="flex min-w-0 flex-col gap-2.5 px-(--page-x) pt-4 pb-5">
+            <MachineAttention items={items} machine={machine} now={now} />
+            <HostFirst machine={machine} now={now} />
+            {day === "" ? null : (
+              <p className="text-soft text-nav max-w-(--measure) leading-normal">
+                {day}
+              </p>
             )}
-          </Panel>
-          <LatencyPanel
-            bands={bands}
-            label={`Latency between ${machine.name} and the hub, p50, p95 and p99, over the last 24 hours`}
-            note={latencyNote}
-            readouts={latency.readouts}
+            <Stats
+              label={`${machine.name} at a glance`}
+              stats={machineStats(
+                { held, machine, month },
+                latency.percentiles?.p50 ?? null
+              )}
+            />
+            <HostGlance machine={machine} now={now} />
+            <DaysPanel month={month} name={machine.name} />
+            <Outages machine={machine.name} now={now} outages={outages} />
+            <Summary cloudflare={cloudflare} machine={machine} now={now} />
+            <div className="side:grid-cols-3 grid gap-4">
+              <div className="side:col-span-2 grid min-w-0">
+                <Live machine={machine} />
+              </div>
+              <Services machine={machine} />
+            </div>
+            <DiskPanel machine={machine} />
+            <UsagePanel
+              name={machine.name}
+              now={now}
+              sampled={sampled(bars)}
+              usage={usage}
+            />
+            <div className="side:grid-cols-2 grid gap-4">
+              <Panel meta={<Uptime uptime={uptime} />} title="State">
+                {sampled(bars) ? (
+                  <StripChart
+                    bars={bars}
+                    label={`State of ${machine.name} over the last 24 hours`}
+                    readouts={barReadouts}
+                  />
+                ) : (
+                  <ChartNote>{NO_HISTORY}</ChartNote>
+                )}
+              </Panel>
+              <LatencyPanel
+                bands={bands}
+                label={`Latency between ${machine.name} and the hub, p50, p95 and p99, over the last 24 hours`}
+                note={latencyNote}
+                readouts={latency.readouts}
+              />
+            </div>
+            {appsOf(machine).length === 0 ? null : (
+              <Section title="Apps">
+                <ul className={PANEL}>
+                  <AppRows machine={machine} />
+                </ul>
+              </Section>
+            )}
+          </div>
+          <MachineAside
+            hubKey={hubKey}
+            latest={latest}
+            machine={machine}
+            now={now}
+            p50={latency.percentiles?.p50 ?? null}
           />
         </div>
-        {appsOf(machine).length === 0 ? null : (
-          <Section title="Apps">
-            <ul className={PANEL}>
-              <AppRows machine={machine} />
-            </ul>
-          </Section>
-        )}
       </TabPanel>
       <TabPanel ids={ids.services} shown={tab === "services"}>
         <HostTab machine={machine} now={now}>

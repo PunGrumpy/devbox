@@ -3,7 +3,6 @@ import type { Brand } from "@/lib/brands";
 import {
   formatGb,
   formatRate,
-  hubLatency,
   osLabel,
   t3Status,
   upSpan,
@@ -112,20 +111,10 @@ const systemRow = (machine: Machine) => {
   );
 };
 
-const UNTRUSTED = "does not trust this hub";
-
-const devboxRow = ({ devbox, spoke }: Machine) => {
-  const untrusted = spoke === "untrusted";
-
-  if (devbox === null) {
-    return row("devbox", untrusted ? `Runs, and ${UNTRUSTED}` : null);
-  }
-
-  return row("devbox", devbox.version, {
-    code: devbox.commit?.slice(0, COMMIT_LENGTH) ?? null,
-    note: untrusted ? UNTRUSTED : null,
+const devboxRow = ({ devbox }: Machine) =>
+  row("devbox", devbox?.version ?? null, {
+    code: devbox?.commit?.slice(0, COMMIT_LENGTH) ?? null,
   });
-};
 
 const addressRow = ({ t3, tailscale }: Machine) => {
   const [url = null] = t3?.link?.urls ?? [];
@@ -142,11 +131,9 @@ const addressRow = ({ t3, tailscale }: Machine) => {
 export const summaryOf = (
   machine: Machine,
   now: number,
-  cloudflare: Cloudflare | null,
-  p50: number | null
+  cloudflare: Cloudflare | null
 ) => {
   const { daemon, tailscale, tunnel, vitals } = machine;
-  const latency = hubLatency(machine, p50);
 
   return [
     ...systemRow(machine),
@@ -160,9 +147,6 @@ export const summaryOf = (
     ...row("devboxd", daemon?.version ?? null),
     ...row("Up for", upSpan(machine, now)),
     ...row("T3 Code", t3Short(t3Status(machine))),
-    ...row("Hub latency", latency === null ? null : `${latency.ms} ms`, {
-      note: latency?.which ?? null,
-    }),
   ] satisfies SummaryRow[];
 };
 

@@ -215,6 +215,9 @@ const summaryOf = (html: string) => {
   );
 };
 
+const asideOf = (html: string) =>
+  textOf(html.slice(html.indexOf("<aside"), html.indexOf("</aside>")));
+
 const attributesOf = (html: string, role: string) =>
   elementsOf(html, `[role="${role}"]`).map(({ attributes }) => attributes);
 
@@ -695,14 +698,14 @@ describe("a machine's Overview", () => {
   });
 
   test("before the hub has a day of samples, shows the latest latency, which a hub too old to time the machine gives as T3 Code's answer time", () => {
-    expect(summaryOf(view(machine())).get("Hub latency")).toBe("40 ms latest");
+    expect(asideOf(view(machine()))).toContain("40 ms to the hub, latest");
   });
 
   test("shows the machine's own latency, not T3 Code's answer time, while the Summary still says how fast T3 Code answered", () => {
-    const summary = summaryOf(view(machine({ latencyMs: 12.4 })));
+    const html = view(machine({ latencyMs: 12.4 }));
 
-    expect(summary.get("Hub latency")).toBe("12 ms latest");
-    expect(summary.get("T3 Code")).toBe("0.9.4 · 40 ms");
+    expect(asideOf(html)).toContain("12 ms to the hub, latest");
+    expect(summaryOf(html).get("T3 Code")).toBe("0.9.4 · 40 ms");
   });
 
   test("shows the latency of a machine without T3 Code", () => {
@@ -715,20 +718,20 @@ describe("a machine's Overview", () => {
       })
     );
 
-    expect(summaryOf(html).get("Hub latency")).toBe("23 ms latest");
+    expect(asideOf(html)).toContain("23 ms to the hub, latest");
     expect(summaryOf(html).get("T3 Code")).toBe("Set up without it");
   });
 
   test("shows no latency for a machine nothing timed", () => {
     const html = view(machine({ state: "online", t3: null }));
 
-    expect(summaryOf(html).has("Hub latency")).toBe(false);
+    expect(asideOf(html)).not.toContain("to the hub");
   });
 
   test("shows no latency for an offline machine, though its hub once timed it", () => {
     const html = view(machine({ latencyMs: 30, state: "offline", t3: null }));
 
-    expect(summaryOf(html).has("Hub latency")).toBe(false);
+    expect(asideOf(html)).not.toContain("to the hub");
   });
 
   test("with samples that are all offline, draws the state and says nothing was timed", () => {
@@ -1017,8 +1020,13 @@ const panelOf = (html: string, title: string) => {
 
 const said = (html: string) => textOf(html).replaceAll("&#x27;", "'");
 
-const metersOf = (html: string) =>
-  elementsOf(html, '[role="meter"]').map(({ attributes }) => {
+const metersOf = (whole: string, part: "aside" | "panels" = "panels") => {
+  const html =
+    part === "aside"
+      ? whole.slice(whole.indexOf("<aside"))
+      : whole.slice(0, whole.indexOf("<aside"));
+
+  return elementsOf(html, '[role="meter"]').map(({ attributes }) => {
     const label = attributes.get("aria-labelledby") ?? "";
 
     return [
@@ -1026,6 +1034,7 @@ const metersOf = (html: string) =>
       attributes.get("aria-valuetext"),
     ];
   });
+};
 
 describe("a machine's Summary", () => {
   test("says what the machine is, how big, where, and what its daemon runs", () => {
@@ -1050,7 +1059,6 @@ describe("a machine's Summary", () => {
       ["devbox", "0.1.0 · ac202d2"],
       ["Up for", "12d"],
       ["T3 Code", "0.9.4 · 40 ms"],
-      ["Hub latency", "40 ms latest"],
     ]);
   });
 
@@ -1069,20 +1077,20 @@ describe("a machine's Summary", () => {
     expect(summaryOf(view(machine())).has("Size")).toBe(false);
   });
 
-  test("says when the machine's daemon does not trust this hub, with or without its version", () => {
-    expect(summaryOf(view(machine({ spoke: "untrusted" }))).get("devbox")).toBe(
-      "Runs, and does not trust this hub"
+  test("leaves to the aside whether the machine's devbox trusts this hub, with or without its version", () => {
+    const untrusted = view(machine({ spoke: "untrusted" }));
+
+    const known = view(
+      machine({
+        devbox: { commit: null, version: "0.1.0" },
+        spoke: "untrusted",
+      })
     );
-    expect(
-      summaryOf(
-        view(
-          machine({
-            devbox: { commit: null, version: "0.1.0" },
-            spoke: "untrusted",
-          })
-        )
-      ).get("devbox")
-    ).toBe("0.1.0 does not trust this hub");
+
+    expect(summaryOf(untrusted).has("devbox")).toBe(false);
+    expect(asideOf(untrusted)).toContain("does not trust this hub");
+    expect(summaryOf(known).get("devbox")).toBe("0.1.0");
+    expect(asideOf(known)).toContain("devbox 0.1.0 does not trust this hub");
   });
 
   test("names a system once when its OS and its kind are the same word", () => {
@@ -1147,6 +1155,11 @@ describe("a machine's Live readings", () => {
       ["CPU", "43%"],
       ["Memory", "17 of 32 GiB, 53%"],
       ["Storage", "196 of 466 GiB, 42%"],
+    ]);
+    expect(metersOf(html, "aside")).toEqual([
+      ["CPU", "43%"],
+      ["Memory", "17 of 32 GiB, 53%"],
+      ["Disk", "196 of 466 GiB, 42%"],
     ]);
     expect(live).toContain("Network in12 MB/s");
     expect(live).toContain("Network out3.1 MB/s");

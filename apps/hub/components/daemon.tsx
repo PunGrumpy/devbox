@@ -88,8 +88,6 @@ interface SummaryProps {
   cloudflare: Cloudflare | null;
   machine: Machine;
   now: number;
-  /** The machine's middle latency to the hub over the last day, when the hub has enough samples. */
-  p50: number | null;
 }
 
 /**
@@ -98,7 +96,7 @@ interface SummaryProps {
  * how long it has been up and how T3 Code answers. A fact it did not send is left out. Over a
  * report the hub received long ago, it says once how old what the page shows is.
  */
-export const Summary = ({ cloudflare, machine, now, p50 }: SummaryProps) => {
+export const Summary = ({ cloudflare, machine, now }: SummaryProps) => {
   const stale = staleNote(machine, now);
 
   return (
@@ -112,7 +110,7 @@ export const Summary = ({ cloudflare, machine, now, p50 }: SummaryProps) => {
         </p>
       )}
       <dl className="side:grid-cols-4 grid grid-cols-2 gap-x-5 gap-y-4">
-        {summaryOf(machine, now, cloudflare, p50).map((row) => (
+        {summaryOf(machine, now, cloudflare).map((row) => (
           <Fact key={row.label} {...row} />
         ))}
       </dl>
