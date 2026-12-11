@@ -4,9 +4,12 @@ import {
   createOpenTails,
   fleetActivity,
   fleetRuns,
+  runClock,
+  runCount,
   runDays,
   runKey,
   runLength,
+  runsFound,
   silentSentences,
   whyNoRuns,
 } from "@/lib/activity";
@@ -336,6 +339,63 @@ describe("runs by day", () => {
   });
 });
 
+describe("a run's row", () => {
+  const NOW = new Date(2026, 11, 2, 21, 30).getTime();
+
+  test("says when it started on a 24-hour clock, in local time", () => {
+    expect(
+      [local(2026, 11, 2, 21, 20), local(2026, 11, 2, 0, 8)].map((at) =>
+        runClock(run("a", at), NOW)
+      )
+    ).toEqual(["21:20", "00:08"]);
+  });
+
+  test("a start after now, by a clock that runs ahead, reads as now, and one that is not a time as none", () => {
+    expect(runClock(run("a", local(2026, 11, 2, 21, 34)), NOW)).toBe("21:30");
+    expect(runClock(run("a", "soon"), NOW)).toBeNull();
+  });
+
+  test("its day says how many runs it holds", () => {
+    const one = { machine: "edge-7", run: run("a", local(2026, 11, 2, 9, 0)) };
+    const two = { machine: "edge-9", run: run("b", local(2026, 11, 2, 8, 0)) };
+
+    expect(
+      [[one], [one, two]].map((runs) => {
+        const [day] = runDays(runs, NOW);
+
+        return day === undefined ? null : runCount(day);
+      })
+    ).toEqual(["1 run", "2 runs"]);
+  });
+});
+
+const found = (query: string) =>
+  runsFound(
+    fleetRuns({
+      machines: [
+        machine("edge-7", {
+          runs: [
+            run("a", "2026-12-02T09:00:00Z", { what: "update" }),
+            run("b", "2026-12-02T08:00:00Z", { what: "tunnel" }),
+          ],
+        }),
+        machine("mac-3", {
+          runs: [run("c", "2026-12-02T07:00:00Z", { what: "apply" })],
+        }),
+      ],
+    }),
+    query
+  ).map(({ machine: name, run: { id } }) => `${name} ${id}`);
+
+describe("a search of the runs", () => {
+  test("finds runs by what they did or the machine they ran on, whatever the case", () => {
+    expect(found(" PUBLISHED ")).toEqual(["edge-7 b"]);
+    expect(found("mac")).toEqual(["mac-3 c"]);
+    expect(found("")).toEqual(["edge-7 a", "edge-7 b", "mac-3 c"]);
+    expect(found("backup")).toEqual([]);
+  });
+});
+
 describe("how long a run took", () => {
   const NOW = Date.parse("2026-12-02T10:00:00Z");
   const started = "2026-12-02T09:50:00Z";
@@ -348,7 +408,7 @@ describe("how long a run took", () => {
         "2026-12-02T09:52:00Z",
         "2026-12-02T11:05:00Z",
       ].map((endedAt) => runLength(run("a", started, { endedAt }), NOW))
-    ).toEqual(["took 41s", "took 1m 48s", "took 2m", "took 1h 15m"]);
+    ).toEqual(["41s", "1m 48s", "2m", "1h 15m"]);
   });
 
   test("a run still going says how long it has run", () => {

@@ -10,7 +10,13 @@ import { CommandTabs } from "@/components/command";
 import { EmptyCard, Panel, PANEL, PILL, Section } from "@/components/frame";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
-import { SortMenu, TabRow, Toolbar, ToolSearch } from "@/components/list";
+import {
+  SortMenu,
+  TabRow,
+  TEXT_LINK,
+  Toolbar,
+  ToolSearch,
+} from "@/components/list";
 import { MachinesPanel } from "@/components/machines";
 import { Outages } from "@/components/outages";
 import { MetricPeek } from "@/components/popover";
@@ -362,9 +368,6 @@ const NONE_IN = {
   offline: "No machine is offline right now.",
   online: "No machine is online right now.",
 } satisfies Record<MachineFilter, string>;
-
-const TEXT_LINK =
-  "text-ink hover:text-soft press cursor-pointer underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out";
 
 const NoneShown = ({
   onClear,

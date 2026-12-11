@@ -154,6 +154,20 @@ export const fleetActivity = (snapshot: Fleet, { status }: ActivityFilter) => {
   };
 };
 
+/**
+ * The runs whose title, detail or machine holds `query`, whatever its case and the spaces around
+ * it. An empty query finds every run.
+ */
+export const runsFound = (runs: readonly FleetRun[], query: string) => {
+  const wanted = query.trim().toLocaleLowerCase("en");
+
+  return runs.filter(({ machine, run }) =>
+    [runTitle(run), runDetail(run) ?? "", machine].some((text) =>
+      text.toLocaleLowerCase("en").includes(wanted)
+    )
+  );
+};
+
 const names = new Intl.ListFormat("en", { type: "conjunction" });
 
 const REASONS = ["offline", "noSpoke", "oldSpoke"] as const;
@@ -302,8 +316,8 @@ const took = (seconds: number) => {
 };
 
 /**
- * How long a run took, such as `took 1m 48s`, or how long one still going has run. Null when the
- * run says nothing that backs a length: no end, an end before its start, or a start after `now`.
+ * How long a run took, such as `1m 48s`, or how long one still going has run. Null when the run
+ * says nothing that backs a length: no end, an end before its start, or a start after `now`.
  */
 export const runLength = (run: Run, now: number) => {
   const started = Date.parse(run.startedAt);
@@ -320,8 +334,29 @@ export const runLength = (run: Run, now: number) => {
 
   const seconds = Math.round((Date.parse(run.endedAt) - started) / 1000);
 
-  return seconds >= 0 ? `took ${took(seconds)}` : null;
+  return seconds >= 0 ? took(seconds) : null;
 };
+
+const CLOCK = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  hourCycle: "h23",
+  minute: "2-digit",
+});
+
+/**
+ * When a run started on a 24-hour clock in the person's own time zone, such as `21:20`, as the
+ * day it sits under says the date. A start after `now` reads as now, and null stands for a start
+ * that does not read as a time.
+ */
+export const runClock = ({ startedAt }: Run, now: number) => {
+  const at = Date.parse(startedAt);
+
+  return Number.isNaN(at) ? null : CLOCK.format(Math.min(at, now));
+};
+
+/** How many runs a day holds, as its row says after its name, such as `7 runs`. */
+export const runCount = ({ runs }: RunDay) =>
+  `${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
 
 const EXACT_DAY = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 const EXACT_MINUTE = new Intl.DateTimeFormat("en", { timeStyle: "short" });

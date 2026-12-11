@@ -23,6 +23,10 @@ import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 
+/** A link or button in a line of text, such as an `EmptyCard`'s way out of a filter that matches nothing. */
+export const TEXT_LINK =
+  "text-ink hover:text-soft press cursor-pointer underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out";
+
 /** One tab of a `TabRow`. */
 export interface Tab {
   /** How many items the tab shows, muted after its label. */
