@@ -9,25 +9,20 @@ import {
 } from "@ui-sdk/react/meter";
 
 import { PANEL, Panel } from "@/components/frame";
+import { RingGauge } from "@/components/gauge";
 import { SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
 import { LEVEL_SEVERITY } from "@/lib/attention";
 import { LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { liveOf, servicesOf, storageOf } from "@/lib/summary";
-import type { Gauge, Reading, SummaryRow, UnitLevel } from "@/lib/summary";
+import type { Reading, SummaryRow, UnitLevel } from "@/lib/summary";
 
 const LABEL = "text-muted text-[0.8125rem]";
 
 const Note = ({ children }: { children: string }) => (
   <p className="text-nav text-muted px-4 py-6 text-center">{children}</p>
 );
-
-const STROKE = {
-  high: "stroke-destructive",
-  ok: "stroke-soft",
-  warning: "stroke-accent",
-} satisfies Record<Level, string>;
 
 const FILL = {
   high: "bg-destructive",
@@ -73,71 +68,6 @@ export const Summary = ({ rows }: { rows: readonly SummaryRow[] }) => (
   </Panel>
 );
 
-const ARC = "M 20.3 79.7 A 42 42 0 1 1 79.7 79.7";
-
-const RING = "relative grid size-36 shrink-0 place-items-center";
-
-const Arc = ({ className }: { className: string }) => (
-  <path
-    className={className}
-    d={ARC}
-    fill="none"
-    pathLength={100}
-    strokeLinecap="round"
-    strokeWidth={7}
-  />
-);
-
-const Face = ({ label, text }: { label: string; text: string }) => (
-  <span className="flex flex-col items-center">
-    <span className="text-2xl leading-[1.1] tracking-[-0.02em] tabular-nums">
-      {text}
-    </span>
-    <span className="text-muted text-xs">{label}</span>
-  </span>
-);
-
-const Ring = ({ label, level, percent, said, text }: Gauge) => {
-  if (percent === null) {
-    return (
-      <div className={RING}>
-        <svg
-          aria-hidden="true"
-          className="absolute inset-0"
-          viewBox="0 0 100 100"
-        >
-          <Arc className="stroke-rule" />
-        </svg>
-        <Face label={label} text={text} />
-      </div>
-    );
-  }
-
-  return (
-    <Meter className={RING} getValueLabel={() => said} value={percent}>
-      <svg
-        aria-hidden="true"
-        className="absolute inset-0"
-        viewBox="0 0 100 100"
-      >
-        <Arc className="stroke-rule" />
-        <Arc
-          className={`${STROKE[level]} [stroke-dasharray:var(--meter-value)_100%]`}
-        />
-      </svg>
-      <span className="flex flex-col items-center">
-        <MeterValue className="text-2xl leading-[1.1] tracking-[-0.02em] tabular-nums">
-          {() => text}
-        </MeterValue>
-        <MeterLabel className="text-muted text-xs">
-          {label}
-          <LevelWord level={level} />
-        </MeterLabel>
-      </span>
-    </Meter>
-  );
-};
-
 const ReadingCell = ({ label, level, unit, value }: Reading) => (
   <div className="min-w-0">
     <dt className={`${LABEL} flex items-center gap-1.5`}>
@@ -160,9 +90,8 @@ const ReadingCell = ({ label, level, unit, value }: Reading) => (
 
 /**
  * What a machine's daemon said in its last report, which it sends once a minute: CPU and memory
- * as rings, then network, load and disk as numbers. Nothing in it moves when a reading changes.
- * A ring's arc follows the meter's `--meter-value`: a dash in percent is that many units of the
- * ring's 100 unit box, and the arc's `pathLength` of 100 makes those units its share of the arc.
+ * as 124 px rings, then network, load and disk as numbers. Nothing in it moves when a reading
+ * changes.
  */
 export const Live = ({ machine }: { machine: Machine }) => {
   const live = liveOf(machine);
@@ -182,7 +111,7 @@ export const Live = ({ machine }: { machine: Machine }) => {
         <div className="flex flex-wrap items-center gap-x-8 gap-y-5 py-2">
           <div className="max-side:w-full flex justify-center gap-4">
             {live.gauges.map((gauge) => (
-              <Ring key={gauge.label} {...gauge} />
+              <RingGauge key={gauge.label} {...gauge} size="large" />
             ))}
           </div>
           <dl className="grid min-w-56 flex-1 grid-cols-2 gap-x-6 gap-y-4">
