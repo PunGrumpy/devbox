@@ -12,7 +12,12 @@ import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { snapshotFlags } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { PublicKey, unverifiedRequestOf } from "@devbox/machine/signed.ts";
+import {
+  isRootOp,
+  notDone,
+  PublicKey,
+  unverifiedRequestOf,
+} from "@devbox/machine/signed.ts";
 import {
   runSystemctl,
   userManagerAnswers,
@@ -142,6 +147,16 @@ const answered = (id: string, replied: Reply) =>
     body: JSON.stringify(replied.body),
   });
 
+const refusalOf = (request: Option.Option<{ readonly do: string }>) => {
+  if (Option.isNone(request)) {
+    return refuse(400, "the body is not a signed request");
+  }
+
+  return isRootOp(request.value.do)
+    ? refuse(404, notDone(request.value.do))
+    : refuse(400, NOT_DONE);
+};
+
 const answerOf = (actions: ReadonlyMap<string, Action>, text: string) =>
   Effect.gen(function* () {
     const read = Schema.decodeUnknownOption(ToAgent)(text);
@@ -164,12 +179,7 @@ const answerOf = (actions: ReadonlyMap<string, Action>, text: string) =>
 
     const replied =
       Option.isNone(request) || Option.isNone(action)
-        ? refuse(
-            400,
-            Option.isNone(request)
-              ? "the body is not a signed request"
-              : NOT_DONE
-          )
+        ? refusalOf(request)
         : yield* action.value({
             fields: request.value.fields,
             key: asked.key,

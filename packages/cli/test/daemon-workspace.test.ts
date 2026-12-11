@@ -17,6 +17,8 @@ import {
 import { Effect, Fiber, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
+import { connectAgent, halfLine, HELLO } from "./support/agent.ts";
+import type { FakeAgent } from "./support/agent.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { PASSWD, writeRoot } from "./support/proc.ts";
@@ -25,80 +27,8 @@ import { poll, runWith } from "./support/run.ts";
 const USER = "edge";
 const HUB = "https://hub.example.com";
 const KEY = "A".repeat(43);
-const HELLO = JSON.stringify({ kind: "hello", protocol: AGENT_PROTOCOL });
-
-type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | readonly Json[]
-  | { readonly [key: string]: Json };
-
-const halfLine = (workspace: { readonly [key: string]: Json }) =>
-  JSON.stringify({ kind: "workspace", workspace });
 
 const HALF = halfLine({ devbox: { version: "0.2.0", commit: "1a2b3c4" } });
-
-interface FakeAgent {
-  readonly lines: string[];
-  readonly closed: () => boolean;
-  readonly send: (text: string) => void;
-  readonly sendRaw: (bytes: Uint8Array) => void;
-  readonly close: () => void;
-}
-
-const connectAgent = async (socket: string) => {
-  const lines: string[] = [];
-  let buffered = "";
-  let closed = false;
-  let pending = Buffer.alloc(0);
-
-  const flush = (s: Bun.Socket) => {
-    if (pending.length > 0) {
-      pending = pending.subarray(Math.max(s.write(pending), 0));
-    }
-  };
-
-  const s = await Bun.connect({
-    unix: socket,
-    socket: {
-      data: (_, chunk) => {
-        buffered += chunk.toString();
-        const all = buffered.split("\n");
-        buffered = all.pop() ?? "";
-        lines.push(...all);
-      },
-      drain: flush,
-      close: () => {
-        closed = true;
-      },
-      end: () => {
-        closed = true;
-      },
-      error: () => {
-        closed = true;
-      },
-    },
-  });
-
-  const sendRaw = (bytes: Uint8Array) => {
-    pending = Buffer.concat([pending, bytes]);
-    flush(s);
-  };
-
-  return {
-    lines,
-    sendRaw,
-    closed: () => closed,
-    send: (text) => {
-      sendRaw(Buffer.from(`${text}\n`));
-    },
-    close: () => {
-      s.end();
-    },
-  } satisfies FakeAgent;
-};
 
 const until = async <T>(look: () => T | undefined) => {
   const found = await poll(look, 400, 5);

@@ -155,6 +155,14 @@ export const AGENT_DROPPED =
 export const AGENT_ANSWER_TOO_LONG =
   "the workspace agent's answer is longer than a frame to the hub";
 
+/** What devboxd answers, with 502, in place of an answer from the agent whose status is outside 100 to 599. */
+export const AGENT_BAD_STATUS =
+  "the workspace agent answered with a status outside 100 to 599";
+
+/** What devboxd answers, with 500, to a leave it could not write to its settings, so it still trusts the key. */
+export const LEAVE_UNWRITTEN =
+  "devboxd could not drop that key from its settings, so it still trusts it";
+
 /** What a hub may ask a spoke to do. A spoke does only the ones it has an entry for. */
 export type Do =
   | "update"

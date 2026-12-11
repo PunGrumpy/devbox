@@ -31,7 +31,7 @@ export interface Result {
   asked: readonly Asked[];
 }
 
-type Provided = Host | Http | HubStore;
+export type Provided = Host | Http | HubStore;
 
 /** The fake machine as the services that touch a machine. */
 export const machineLayer = (machine: FakeMachine) =>

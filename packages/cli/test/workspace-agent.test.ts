@@ -429,7 +429,7 @@ describe("the requests devboxd forwards", () => {
     );
   });
 
-  test("an op the agent does not know, and a leave, which devboxd takes itself, answer 400 and change nothing", async () => {
+  test("an op the agent does not know and a leave, which devboxd takes itself, answer 400, a root op, which reaches it only past a devboxd too old to know it, answers that devboxd does not do it, and none changes anything", async () => {
     const m = setUpMachine(["--spoke", `--trust=${KEY}`, "--name", "edge-7"]);
 
     const record = readFileSync(
@@ -444,17 +444,15 @@ describe("the requests devboxd forwards", () => {
       Effect.gen(function* () {
         const connection = yield* waitFor(() => devboxd.connections[0]);
 
-        for (const [id, action] of [
-          ["u1", "frobnicate"],
-          ["u2", "leave"],
-          ["u3", "restart-unit"],
+        for (const [id, action, status, error] of [
+          ["u1", "frobnicate", 400, "this spoke does not do that"],
+          ["u2", "leave", 400, "this spoke does not do that"],
+          ["u3", "restart-unit", 404, "devboxd does not do restart-unit"],
         ] as const) {
           yield* forward(connection, id, bodyOf(action));
           const answer = yield* answerTo(connection, id);
-          expect(answer.status).toBe(400);
-          expect(JSON.parse(answer.body)).toEqual({
-            error: "this spoke does not do that",
-          });
+          expect(answer.status).toBe(status);
+          expect(JSON.parse(answer.body)).toEqual({ error });
         }
 
         expect(m.detached).toEqual([]);

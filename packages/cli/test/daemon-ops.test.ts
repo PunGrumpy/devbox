@@ -772,7 +772,7 @@ describe("devboxd refuses", () => {
     ]);
   });
 
-  test("an op its table does not hold: 404 naming it, and runs nothing", async () => {
+  test("an op its table does not hold is the workspace's, and on a machine that names no workspace: 409, logged as refused, and runs nothing", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
 
     const answered = await ask(m, daemonOn(m, [...ROOT_OPS]), {
@@ -780,8 +780,8 @@ describe("devboxd refuses", () => {
     });
 
     expect({ status: answered.status, body: answered.body }).toEqual({
-      status: 404,
-      body: { error: "devboxd does not do update" },
+      status: 409,
+      body: { error: "this machine names no workspace user" },
     });
     expect(m.calls).toEqual([]);
     expect(m.detached).toEqual([]);
@@ -790,8 +790,8 @@ describe("devboxd refuses", () => {
         event: "refused",
         op: "update",
         key: KEY_PRINT,
-        status: 404,
-        why: "devboxd does not do update",
+        status: 409,
+        why: "this machine names no workspace user",
       },
     ]);
   });
