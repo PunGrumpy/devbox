@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { Option, Schema } from "effect";
 
 import { HubUrl } from "./config.ts";
@@ -9,6 +11,14 @@ import { MAX_WORKSPACE_FRAME_BYTES } from "./wire.ts";
  * its directory. One JSON object per line, each way.
  */
 export const WORKSPACE_SOCKET = "/run/devboxd/workspace.sock";
+
+/**
+ * The file that names the workspace user devboxd carries, under the system's `etc`: the name and a
+ * newline, `root:root 0644`, so that user's own devbox can read it. `enroll` writes it, and devboxd
+ * writes it again from `daemon.json` each time it starts.
+ */
+export const carriedUserFile = (etc: string) =>
+  path.join(etc, "devbox", "workspace");
 
 /**
  * The protocol of the lines devboxd and the agent trade, which the agent names in its first line.

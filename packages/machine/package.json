@@ -47,8 +47,10 @@
     "./tools.ts": "./src/tools.ts",
     "./tunnel.ts": "./src/tunnel.ts",
     "./unit-names.ts": "./src/unit-names.ts",
+    "./unit-scope.ts": "./src/unit-scope.ts",
     "./vitals.ts": "./src/vitals.ts",
     "./wire.ts": "./src/wire.ts",
+    "./workspace-unit.ts": "./src/workspace-unit.ts",
     "./workspace.ts": "./src/workspace.ts"
   },
   "scripts": {
