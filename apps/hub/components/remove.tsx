@@ -8,7 +8,7 @@ import {
   useMachineAction,
 } from "@/components/actions";
 import { CopyLink } from "@/components/copy";
-import { CARD, CardFoot, Section } from "@/components/frame";
+import { CardFoot, Panel } from "@/components/frame";
 import { leaveCommand, removalOf, removalSentence } from "@/lib/actions";
 import type { MachineAction } from "@/lib/actions";
 import type { Machine } from "@/lib/machines";
@@ -25,7 +25,7 @@ interface RemoveMachineProps {
 }
 
 /**
- * Taking a machine off the hub, at the foot of its Workspace tab. A leave the machine does not take,
+ * Taking a machine off the hub, in a framed panel of its own at the foot of its Workspace tab. A leave the machine does not take,
  * on a hub on Cloudflare, offers to forget it on the hub alone, with what to run on the machine.
  */
 export const RemoveMachine = ({
@@ -64,34 +64,37 @@ export const RemoveMachine = ({
   const showCommand = removal === "command" || removal === "forget" || refused;
 
   return (
-    <Section title="Remove from hub">
-      <div className={CARD}>
-        <div className="p-4">
-          <p className="text-nav text-soft max-w-(--measure) leading-normal">
-            {removalSentence(removal, machine.name)}
-            {showCommand && command !== null ? (
-              <>
-                {" "}
-                <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
-                  <CopyLink text={command} />
-                </span>
-              </>
-            ) : null}
-          </p>
-          <ActionNotice
-            control={control}
-            eligible={["remove", "forget"]}
-            showLog={false}
-          />
-        </div>
-        {offered.length === 0 ? null : (
+    <Panel
+      foot={
+        offered.length === 0 ? undefined : (
           <CardFoot>
             {offered.map((action) => (
               <ActionButton action={action} control={control} key={action} />
             ))}
           </CardFoot>
-        )}
-      </div>
-    </Section>
+        )
+      }
+      icon="warning"
+      title="Remove this machine"
+    >
+      <>
+        <p className="text-nav text-soft max-w-(--measure) leading-normal">
+          {removalSentence(removal, machine.name)}
+          {showCommand && command !== null ? (
+            <>
+              {" "}
+              <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
+                <CopyLink text={command} />
+              </span>
+            </>
+          ) : null}
+        </p>
+        <ActionNotice
+          control={control}
+          eligible={["remove", "forget"]}
+          showLog={false}
+        />
+      </>
+    </Panel>
   );
 };
