@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-import { ACTION, EmptyCard, Section } from "@/components/frame";
+import { ACTION, EmptyCard } from "@/components/frame";
 import { OpsNote } from "@/components/host";
 import { LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
 import { Select } from "@/components/select";
+import { TabSection, TOOL_SELECT } from "@/components/tab-parts";
 import { allowedOps, canReadJournal, JOURNAL_LINES } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { EMPTY_LOG } from "@/lib/install";
@@ -30,9 +31,6 @@ type Read =
     };
 
 const READING = { phase: "reading" } as const;
-
-const TRIGGER =
-  "edge text-ink text-nav press inline-flex h-7.5 max-w-full min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-3 [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]";
 
 const useJournal = (
   name: string,
@@ -111,15 +109,22 @@ const Answer = ({
     <EmptyCard>{`${machine} has no journal for ${read.journal.unit}.`}</EmptyCard>
   ) : (
     <>
-      <p aria-live="polite" className="text-nav text-soft">
-        {journalNote(read.journal, lines)}
-      </p>
       <LogView
         className="max-h-[32rem]"
         empty={`${machine} has no journal for ${read.journal.unit}.`}
         label={`Journal of ${read.journal.unit} on ${machine}`}
         log={{ ...EMPTY_LOG, lines: read.journal.lines }}
+        title={
+          <>
+            {machine}
+            <span className="text-muted"> / </span>
+            {read.journal.unit}
+          </>
+        }
       />
+      <p aria-live="polite" className="text-nav text-muted">
+        {journalNote(read.journal, lines)}
+      </p>
     </>
   );
 
@@ -141,9 +146,9 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
 
   if (!allowed) {
     return (
-      <Section title="Logs">
+      <TabSection title="Logs">
         <OpsNote hub={hub} machine={machine} ops={["journal"]} />
-      </Section>
+      </TabSection>
     );
   }
 
@@ -161,11 +166,11 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
   };
 
   return (
-    <Section
-      controls={
+    <TabSection
+      action={
         <>
           <Select
-            className={`${TRIGGER} max-w-72`}
+            className={`${TOOL_SELECT} max-w-72`}
             label="Service"
             labelShown={false}
             onChoose={choose}
@@ -178,7 +183,7 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
             value={chosen ?? ""}
           />
           <Select
-            className={TRIGGER}
+            className={TOOL_SELECT}
             label="Lines"
             labelShown={false}
             onChoose={(next) => {
@@ -192,7 +197,7 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
           />
           {chosen === null ? null : (
             <button
-              className={ACTION}
+              className={`${ACTION} h-8 py-0`}
               disabled={read?.phase === "reading"}
               onClick={() => {
                 setTurn((last) => last + 1);
@@ -204,7 +209,7 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
           )}
         </>
       }
-      note={chosen ?? "Pick a service to read its journal"}
+      meta={chosen ?? "Pick a service to read its journal"}
       title="Logs"
     >
       {chosen === null ? (
@@ -231,6 +236,6 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
       {read?.phase === "read" ? (
         <Answer lines={lines} machine={machine.name} read={read} />
       ) : null}
-    </Section>
+    </TabSection>
   );
 };
