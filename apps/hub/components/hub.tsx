@@ -12,12 +12,13 @@ import {
 import { FleetActivity } from "@/components/activity";
 import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
-import { HubLogo } from "@/components/icons";
+import { BrandMark } from "@/components/brand";
+import { ChevronIcon, HubLogo } from "@/components/icons";
 import { LoginGate, useSignInWay } from "@/components/login";
-import { MachineSwitch } from "@/components/machine-switch";
 import { MachineView } from "@/components/machine-view";
 import type { Day } from "@/components/machines";
 import { Menu } from "@/components/menu";
+import { PageLink } from "@/components/page-link";
 import {
   Api,
   MachineList,
@@ -32,6 +33,8 @@ import { Sidebar } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
+import { providerBrand, systemBrand } from "@/lib/brands";
+import type { Brand } from "@/lib/brands";
 import {
   latencyBands,
   latencyBuckets,
@@ -146,34 +149,65 @@ const jump = (to: Route) => {
   router.navigate(to);
 };
 
-const crumbOf = (route: Route) => {
+interface Step {
+  brand?: Brand | null;
+  href: string | null;
+  label: string;
+  title?: boolean;
+}
+
+const MACHINES_STEP = {
+  href: hrefOf({ kind: "machines", state: null }),
+  label: "Machines",
+} satisfies Step;
+
+const stepsOf = (route: Route, viewing: Machine | null) => {
   switch (route.kind) {
     case "activity": {
-      return { page: "Activity", section: "Machines", title: true };
+      return [{ href: null, label: "Activity", title: true }] satisfies Step[];
     }
 
     case "agents": {
-      return { page: "Agents", section: "Machines", title: true };
+      return route.machine === null
+        ? ([{ href: null, label: "Agents", title: true }] satisfies Step[])
+        : ([
+            {
+              href: hrefOf({ kind: "agents", machine: null }),
+              label: "Agents",
+              title: true,
+            },
+            { href: null, label: viewing?.name ?? route.machine },
+          ] satisfies Step[]);
     }
 
     case "api": {
-      return { page: "API", section: "Hub", title: true };
-    }
-
-    case "settings": {
-      return { page: "Settings", section: "Hub", title: true };
+      return [{ href: null, label: "API", title: true }] satisfies Step[];
     }
 
     case "machine": {
-      return { page: route.name, section: "Machines", title: false };
+      return [
+        MACHINES_STEP,
+        {
+          brand:
+            viewing === null
+              ? null
+              : (providerBrand(viewing.host?.hardware) ?? systemBrand(viewing)),
+          href: null,
+          label: viewing?.name ?? route.name,
+        },
+      ] satisfies Step[];
     }
 
     case "machines": {
-      return { page: "Machines", section: "Machines", title: true };
+      return [{ href: null, label: "Machines", title: true }] satisfies Step[];
     }
 
     case "overview": {
-      return { page: "Overview", section: "Machines", title: true };
+      return [{ href: null, label: "Overview", title: true }] satisfies Step[];
+    }
+
+    case "settings": {
+      return [{ href: null, label: "Settings", title: true }] satisfies Step[];
     }
 
     default: {
@@ -182,58 +216,82 @@ const crumbOf = (route: Route) => {
   }
 };
 
+const STEP_LINK =
+  "text-soft hover:text-ink press transition-[color] duration-(--speed-quick)";
+
+const StepText = ({ step }: { step: Step }) => {
+  const text = (
+    <>
+      {step.brand === undefined || step.brand === null ? null : (
+        <BrandMark brand={step.brand} className="size-4" />
+      )}
+      <Clipped>{step.label}</Clipped>
+    </>
+  );
+
+  const shown =
+    step.href === null ? (
+      <span
+        aria-current="page"
+        className="text-ink flex min-w-0 items-center gap-1.5"
+      >
+        {text}
+      </span>
+    ) : (
+      <PageLink
+        className={`${STEP_LINK} flex min-w-0 items-center gap-1.5`}
+        href={step.href}
+      >
+        {text}
+      </PageLink>
+    );
+
+  return step.title === true ? (
+    <h1 className="flex min-w-0">{shown}</h1>
+  ) : (
+    shown
+  );
+};
+
 interface CrumbProps {
-  machines: readonly Machine[];
   route: Route;
-  /** The machine the page shows, as the hub knows its name, when the page is a machine's. */
-  viewing: string | null;
+  /** The machine the page shows or is scoped to, as the hub knows it, or null. */
+  viewing: Machine | null;
 }
 
 /**
- * Where the page sits, in the top bar: the machine it is about, or all of them, as a switch to
- * the same page for another, then the page itself when the switch does not already name it. The
- * hub's own pages, and a hub with no machines, name their section in words. The page's name is
- * the page's one title, so nothing in the page repeats it; a machine's page has its own, in its
- * header, and so has the page for a name the hub does not know.
+ * Where the page sits, in the top bar: the hub's tile and devbox, then the section, then on a
+ * machine its mark and name. The section's name is the page's one title; a machine's page has
+ * its own, in its header, so its step is not a heading.
  */
-export const Crumb = ({ machines, route, viewing }: CrumbProps) => {
-  const crumb = crumbOf(route);
-  const { section, title } = crumb;
-
-  const head =
-    section === "Machines" && machines.length > 0 ? (
-      <MachineSwitch machines={machines} route={route} viewing={viewing} />
-    ) : null;
-
-  const page = head !== null && route.kind === "machine" ? null : crumb.page;
-
-  const named =
-    page === null ? null : <Clipped className="text-ink">{page}</Clipped>;
-
-  const shown = title ? <h1 className="shrink-0">{named}</h1> : named;
-
-  if (head === null && (page === null || page === section)) {
-    return page === null ? (
-      <Clipped className="text-ink">{section}</Clipped>
-    ) : (
-      shown
-    );
-  }
-
-  return (
-    <div
-      className={`flex min-w-0 items-center gap-[0.3em] whitespace-nowrap ${head === null ? "" : "side:-ml-2.5"}`}
-    >
-      {head ?? <span className="shrink-0">{section}</span>}
-      {page === null ? null : (
-        <>
-          {" "}
-          <span className="text-muted shrink-0">/</span> {shown}
-        </>
-      )}
-    </div>
-  );
-};
+export const Crumb = ({ route, viewing }: CrumbProps) => (
+  <nav aria-label="Breadcrumb" className="min-w-0">
+    <ol className="text-nav flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+      <li className="max-side:hidden flex shrink-0">
+        <PageLink
+          className={`${STEP_LINK} flex items-center gap-2`}
+          href={hrefOf({ kind: "overview" })}
+        >
+          <span className="edge grid size-5 place-items-center rounded-md [--fill:var(--surface)]">
+            <HubLogo className="size-3.5 shadow-none!" />
+          </span>
+          devbox
+        </PageLink>
+      </li>
+      {stepsOf(route, viewing).map((step, index) => (
+        <li
+          className={`flex min-w-0 items-center gap-1.5 ${step.href === null ? "" : "shrink-0"}`}
+          key={step.label}
+        >
+          <ChevronIcon
+            className={`text-muted size-3 shrink-0 rotate-90 ${index === 0 ? "max-side:hidden" : ""}`}
+          />
+          <StepText step={step} />
+        </li>
+      ))}
+    </ol>
+  </nav>
+);
 
 const useScrollOnRoute = (route: Route) => {
   const last = useRef<Route | null>(null);
@@ -301,6 +359,11 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   const viewing =
     route.kind === "machine" ? machineNamed(machines, route.name) : null;
+
+  const scoped =
+    route.kind === "agents" && route.machine !== null
+      ? machineNamed(machines, route.machine)
+      : viewing;
 
   useScrollOnRoute(route);
 
@@ -412,7 +475,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   return (
-    <div className="side:grid side:grid-cols-[15rem_minmax(0,1fr)] min-h-dvh">
+    <div className="side:grid side:grid-cols-[14rem_minmax(0,1fr)] min-h-dvh">
       <Sidebar
         {...nav}
         failing={status === "not-answering"}
@@ -422,7 +485,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       />
       <Menu {...nav} now={now} onJump={jump} />
       <main className="edge rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
-        <div className="border-rule-half text-soft side:px-6 side:h-16 flex h-13 items-center gap-2 border-b pr-14 pl-4 text-sm">
+        <div className="border-rule-half side:pr-4 side:pl-5 flex h-14 items-center gap-2 border-b pr-14 pl-4">
           <a
             aria-label="Overview"
             className="side:hidden -ml-2.5 grid size-11 shrink-0 place-items-center"
@@ -430,17 +493,14 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           >
             <HubLogo className="size-6" />
           </a>
-          <Crumb
-            machines={machines}
-            route={route}
-            viewing={viewing?.name ?? null}
-          />
+          <Crumb route={route} viewing={scoped} />
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <TopRefresh onRefresh={onRefresh} status={nav.status} />
             <AddMachine
               enroll={snapshot.enroll}
               hubKey={snapshot.key}
               machines={machines}
+              trigger={route.kind === "overview" || route.kind === "machines"}
             />
           </div>
         </div>

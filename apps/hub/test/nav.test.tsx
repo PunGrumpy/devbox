@@ -7,7 +7,6 @@ import { MachineList, NoSuchMachine } from "@/components/pages";
 import { Nav } from "@/components/sidebar";
 import { countStates } from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
-import { parseRoute } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
@@ -97,15 +96,25 @@ describe("the sidebar", () => {
     );
   });
 
-  test("Machines is the current page on every machine list and on a machine", () => {
+  test("Machines is the current page on every machine list, and the section a machine's page is in", () => {
     expect(current(nav({ kind: "machines", state: null }))).toEqual([
       "#/machines",
     ]);
     expect(current(nav({ kind: "machines", state: "offline" }))).toEqual([
       "#/machines",
     ]);
+
+    const onMachine = nav({
+      kind: "machine",
+      name: "edge-7",
+      tab: "workspace",
+    });
+
+    expect(current(onMachine)).toEqual([]);
     expect(
-      current(nav({ kind: "machine", name: "edge-7", tab: "workspace" }))
+      elementsOf(onMachine, 'a[aria-current="true"]').map(({ attributes }) =>
+        attributes.get("href")
+      )
     ).toEqual(["#/machines"]);
     expect(current(nav({ kind: "settings" }))).toEqual(["#/settings"]);
   });
@@ -246,176 +255,129 @@ describe("an address that names no machine", () => {
 
 const FLEET = [machine("edge-7"), machine("build-2", { state: "offline" })];
 
-const crumb = (
-  route: Route,
-  {
-    machines = FLEET,
-    viewing = null,
-  }: Partial<{
-    machines: readonly Machine[];
-    viewing: string | null;
-  }> = {}
-) =>
-  renderToStaticMarkup(
-    <Crumb machines={machines} route={route} viewing={viewing} />
+const crumb = (route: Route, viewing: Machine | null = null) =>
+  renderToStaticMarkup(<Crumb route={route} viewing={viewing} />);
+
+const steps = (html: string) =>
+  elementsOf(html, 'nav[aria-label="Breadcrumb"] ol > li').map(
+    ({ text }) => text
   );
 
-const shown = (html: string) =>
-  textOf(
-    new HTMLRewriter()
-      .on("[data-slot=select-label], [role=listbox], textarea", {
-        element: (element) => {
-          element.remove();
-        },
-      })
-      .on("[role=combobox]", {
-        element: (element) => {
-          element.prepend("[");
-          element.append("]");
-        },
-      })
-      .transform(html)
-  ).replaceAll(/\s+/gu, " ");
-
-const offered = (html: string) =>
-  elementsOf(html, "[role=option]").map(
-    ({ attributes, text }) =>
-      `${attributes.get("aria-selected") === "true" ? "* " : ""}${text}`
-  );
+const here = (html: string) =>
+  elementsOf(html, '[aria-current="page"]').map(({ text }) => text);
 
 describe("the crumb in the top bar", () => {
   test.each([
-    [{ kind: "machines", state: null }],
-    [{ kind: "machines", state: "offline" }],
-    [parseRoute("#/machines?state=online")],
-  ] as const satisfies readonly (readonly [Route])[])(
-    "names the list Machines after the machine switch whatever it filters, on %o",
-    (route) => {
+    [{ kind: "overview" }, ["devbox", "Overview"]],
+    [{ kind: "machines", state: null }, ["devbox", "Machines"]],
+    [{ kind: "machines", state: "offline" }, ["devbox", "Machines"]],
+    [{ kind: "activity", status: "failed" }, ["devbox", "Activity"]],
+    [{ kind: "agents", machine: null }, ["devbox", "Agents"]],
+    [{ kind: "api" }, ["devbox", "API"]],
+    [{ kind: "settings" }, ["devbox", "Settings"]],
+  ] as const satisfies readonly (readonly [Route, readonly string[]])[])(
+    "on %o reads %o, the page's name its one title and the page that shows",
+    (route, text) => {
       const html = crumb(route);
 
-      expect(shown(html)).toBe("[All machines] / Machines");
-      expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual([
-        "Machines",
+      expect(steps(html)).toEqual([...text]);
+      expect(elementsOf(html, "h1").map((each) => each.text)).toEqual([
+        text[1],
       ]);
-      expect(links(html)).toEqual([]);
+      expect(here(html)).toEqual([text[1]]);
+      expect(links(html)).toEqual(["#/"]);
     }
   );
 
-  test.each([
-    [{ kind: "overview" }, "Overview"],
-    [{ kind: "activity", status: "failed" }, "Activity"],
-    [{ kind: "agents", machine: "edge-7" }, "Agents"],
-    [{ kind: "api" }, "API"],
-    [{ kind: "settings" }, "Settings"],
-  ] as const satisfies readonly (readonly [Route, string])[])(
-    "makes the page's name on %o its one title, %s",
-    (route, title) => {
-      expect(elementsOf(crumb(route), "h1").map(({ text }) => text)).toEqual([
-        title,
-      ]);
-    }
-  );
+  test("on a machine names it after Machines, which links to the list, and adds no title", () => {
+    const [edge] = FLEET;
 
-  test("adds no title on a machine's page, known or not, which has its own", () => {
-    expect(
-      elementsOf(
-        crumb(
-          { kind: "machine", name: "edge-7", tab: "overview" },
-          { viewing: "edge-7" }
-        ),
-        "h1"
-      )
-    ).toEqual([]);
-    expect(
-      elementsOf(
-        crumb({ kind: "machine", name: "ghost", tab: "overview" }),
-        "h1"
-      )
-    ).toEqual([]);
-  });
-
-  test("with no machines, names the list once rather than as its own section", () => {
-    const html = crumb({ kind: "machines", state: null }, { machines: [] });
-
-    expect(shown(html)).toBe("Machines");
-    expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual([
-      "Machines",
-    ]);
-  });
-
-  test.each([
-    [{ kind: "overview" }, "[All machines] / Overview"],
-    [{ kind: "activity", status: "failed" }, "[All machines] / Activity"],
-    [{ kind: "agents", machine: null }, "[All machines] / Agents"],
-    [{ kind: "agents", machine: "edge-7" }, "[edge-7] / Agents"],
-    [{ kind: "agents", machine: "edge-99" }, "[edge-99] / Agents"],
-    [{ kind: "api" }, "Hub / API"],
-    [{ kind: "settings" }, "Hub / Settings"],
-  ] as const satisfies readonly (readonly [Route, string])[])(
-    "on %o reads %s",
-    (route, text) => {
-      expect(shown(crumb(route))).toBe(text);
-    }
-  );
-
-  test("names a machine the hub knows in the switch alone, as the tabs below say which page", () => {
     const html = crumb(
       { kind: "machine", name: "edge-7", tab: "workspace" },
-      { viewing: "edge-7" }
+      edge
     );
 
-    expect(shown(html)).toBe("[edge-7]");
-    expect(offered(html)).toEqual(["All machines", "* edge-7", "build-2"]);
-    expect(links(html)).toEqual([]);
+    expect(steps(html)).toEqual(["devbox", "Machines", "edge-7"]);
+    expect(here(html)).toEqual(["edge-7"]);
+    expect(links(html)).toEqual(["#/", "#/machines"]);
+    expect(elementsOf(html, "h1")).toEqual([]);
   });
 
-  test.each([
-    [{ kind: "machine", name: "ghost", tab: "overview" }, "[ghost]"],
-    [{ kind: "agents", machine: "ghost" }, "[ghost] / Agents"],
-  ] as const satisfies readonly (readonly [Route, string])[])(
-    "chooses a machine the hub does not know in the switch, after All machines and before the ones it knows, on %o",
-    (route, text) => {
-      const html = crumb(route);
+  test("names a machine the hub does not know as the address writes it", () => {
+    const html = crumb({ kind: "machine", name: "ghost", tab: "overview" });
 
-      expect(shown(html)).toBe(text);
-      expect(offered(html)).toEqual([
-        "All machines",
-        "* ghost",
-        "edge-7",
-        "build-2",
-      ]);
-    }
+    expect(steps(html)).toEqual(["devbox", "Machines", "ghost"]);
+    expect(here(html)).toEqual(["ghost"]);
+  });
+
+  test("on agents of one machine names the machine, and Agents leads back to every machine's", () => {
+    const [edge] = FLEET;
+    const html = crumb({ kind: "agents", machine: "EDGE-7" }, edge);
+
+    expect(steps(html)).toEqual(["devbox", "Agents", "edge-7"]);
+    expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual(["Agents"]);
+    expect(links(html)).toEqual(["#/", "#/agents"]);
+    expect(here(html)).toEqual(["edge-7"]);
+  });
+});
+
+const sideNav = (route: Route, machines: readonly Machine[]) =>
+  renderToStaticMarkup(<Nav machines={machines} route={route} size="side" />);
+
+const nested = (html: string) =>
+  elementsOf(html, 'nav[aria-label="Pages"] ul a').map(
+    ({ attributes, text }) => [
+      text,
+      attributes.get("href"),
+      attributes.get("aria-current") ?? null,
+    ]
   );
 
-  test("offers All machines, then every machine the hub knows", () => {
-    expect(offered(crumb({ kind: "overview" }))).toEqual([
-      "* All machines",
-      "edge-7",
-      "build-2",
+describe("the machines under Machines in the sidebar", () => {
+  test("open each machine's Overview from a page that is not a machine's", () => {
+    expect(nested(sideNav({ kind: "overview" }, FLEET))).toEqual([
+      ["edge-7", "#/machines/edge-7", null],
+      ["build-2", "#/machines/build-2", null],
     ]);
   });
 
-  test("names its switch Machine", () => {
-    const html = crumb({ kind: "overview" });
-    const [trigger] = elementsOf(html, "[role=combobox]");
-    const label = trigger?.attributes.get("aria-labelledby") ?? "";
-
-    expect(elementsOf(html, `[id="${label}"]`).map(({ text }) => text)).toEqual(
-      ["Machine"]
+  test("on a machine, mark it as the page and open the same tab for another, as a switch would", () => {
+    const html = sideNav(
+      { kind: "machine", name: "edge-7", tab: "workspace" },
+      FLEET
     );
+
+    expect(nested(html)).toEqual([
+      ["edge-7", "#/machines/edge-7/workspace", "page"],
+      ["build-2", "#/machines/build-2/workspace", null],
+    ]);
   });
 
-  test("with no machines, says Machines in words, as there is nothing to switch between", () => {
-    for (const [route, text] of [
-      [{ kind: "machines", state: null }, "Machines"],
-      [{ kind: "overview" }, "Machines / Overview"],
-      [{ kind: "machine", name: "ghost", tab: "overview" }, "Machines / ghost"],
-    ] as const) {
-      const html = crumb(route, { machines: [] });
+  test("stop at eight, keep the machine that shows among them, and link to all of them", () => {
+    const many = Array.from({ length: 11 }, (_, index) =>
+      machine(`node-${index + 1}`)
+    );
 
-      expect(shown(html)).toBe(text);
-      expect(html).not.toContain('role="combobox"');
-      expect(links(html)).toEqual([]);
-    }
+    const html = sideNav(
+      { kind: "machine", name: "node-10", tab: "overview" },
+      many
+    );
+
+    expect(nested(html).map(([text]) => text)).toEqual([
+      "node-1",
+      "node-2",
+      "node-3",
+      "node-4",
+      "node-5",
+      "node-6",
+      "node-7",
+      "node-10",
+      "All 11 machines",
+    ]);
+    expect(nested(html).at(-1)?.[1]).toBe("#/machines");
+  });
+
+  test("list none and link to none when the hub knows no machine", () => {
+    expect(nested(sideNav({ kind: "overview" }, []))).toEqual([]);
   });
 });

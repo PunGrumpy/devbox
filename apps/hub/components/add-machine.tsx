@@ -839,6 +839,11 @@ interface AddMachineProps {
   machines: readonly Machine[];
 }
 
+interface AddMachineTriggerProps extends AddMachineProps {
+  /** Whether the page shows the button that opens the sheet. The sheet stays either way. */
+  trigger?: boolean;
+}
+
 export const AddMachineSheet = ({
   enroll,
   hubKey,
@@ -857,7 +862,10 @@ export const AddMachineSheet = ({
   );
 };
 
-export const AddMachine = (props: AddMachineProps) => {
+export const AddMachine = ({
+  trigger = true,
+  ...props
+}: AddMachineTriggerProps) => {
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -879,16 +887,18 @@ export const AddMachine = (props: AddMachineProps) => {
 
   return (
     <>
-      <button
-        className={`${PILL} press ml-auto cursor-pointer`}
-        onClick={() => {
-          openDialog(ADD_MACHINE);
-        }}
-        type="button"
-      >
-        <PlusIcon />
-        Add<span className="max-side:sr-only"> a machine</span>
-      </button>
+      {trigger ? (
+        <button
+          className={`${PILL} press ml-auto cursor-pointer`}
+          onClick={() => {
+            openDialog(ADD_MACHINE);
+          }}
+          type="button"
+        >
+          <PlusIcon />
+          Add<span className="max-side:sr-only"> a machine</span>
+        </button>
+      ) : null}
       <dialog
         aria-labelledby={titleId}
         className="sheet bg-surface text-ink rounded-panel font-sans"
