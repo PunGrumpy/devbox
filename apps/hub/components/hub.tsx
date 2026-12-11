@@ -451,16 +451,14 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
     return (
       <Overview
-        {...panel}
         bands={fleet.bands}
         charts={fleet.charts}
-        counts={fleet.counts}
         items={items}
         machines={machines}
+        now={now}
         online={fleet.online}
         outages={snapshot.outages}
         p50={fleet.p50}
-        rows={fleet.rows}
         stats={fleet.stats}
         tailscale={snapshot.tailscale}
         uptime={fleet.uptime}

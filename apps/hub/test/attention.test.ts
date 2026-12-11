@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { attention, byMachine, keyOf, saidOf, worstOf } from "@/lib/attention";
+import { attention, keyOf, saidOf, worstOf } from "@/lib/attention";
 import type { Machine, Run, Snapshot } from "@/lib/machines";
 
 const GB = 1024 ** 3;
@@ -642,19 +642,6 @@ describe("the order of what needs attention", () => {
       "edge-7 usage",
       "edge-9 missing",
       "edge-21 untrusted",
-    ]);
-  });
-
-  test("groups by machine, the machine with the most urgent item first", () => {
-    expect(
-      byMachine(of(fleet)).map(({ items, machine: name }) => [
-        name,
-        items.map(({ kind }) => kind),
-      ])
-    ).toEqual([
-      ["edge-9", ["run", "missing"]],
-      ["edge-7", ["run", "usage"]],
-      ["edge-21", ["untrusted"]],
     ]);
   });
 

@@ -355,20 +355,6 @@ export const attention = (snapshot: Snapshot, now: number) =>
     .toSorted(order);
 
 /**
- * The items `attention` gives, by machine: the machine with the most urgent item first, and each
- * machine's items in the order they came.
- */
-export const byMachine = (items: readonly Item[]) => {
-  const groups = new Map<string, Item[]>();
-
-  for (const item of items) {
-    groups.set(item.machine, [...(groups.get(item.machine) ?? []), item]);
-  }
-
-  return [...groups].map(([machine, own]) => ({ items: own, machine }));
-};
-
-/**
  * The most urgent item each machine has, by machine name: the first it raises at that severity,
  * which in the order `attention` gives is the newest.
  */
