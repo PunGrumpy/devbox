@@ -1,4 +1,4 @@
-import { Dot, Panel } from "@/components/frame";
+import { Card, Dot, EmptyCard, Panel } from "@/components/frame";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import type { Outage } from "@/lib/machines";
@@ -110,5 +110,42 @@ export const Outages = ({ machine, now, outages }: OutagesProps) => {
         <p className="text-nav text-muted py-1.5 leading-normal">{more}</p>
       )}
     </Panel>
+  );
+};
+
+interface OutageCardProps {
+  /** The machine whose outages show, without its name on each. */
+  machine: string;
+  now: number;
+  /** What the hub keeps, or undefined from a hub too old to keep any. */
+  outages: readonly Outage[] | undefined;
+}
+
+/**
+ * One machine's outages over the last 30 days as a card in its Uptime frame, newest first, the
+ * one still going at the top. A hub that keeps no outages draws nothing.
+ */
+export const OutageCard = ({ machine, now, outages }: OutageCardProps) => {
+  if (outages === undefined) {
+    return null;
+  }
+
+  const { lines, more } = outagePanel(outages, now, machine);
+
+  if (lines.length === 0) {
+    return <EmptyCard>No outages recorded in the last 30 days.</EmptyCard>;
+  }
+
+  return (
+    <Card className="px-4 py-2" flush>
+      <ol>
+        {lines.map((line) => (
+          <Row key={line.key} line={line} named={false} />
+        ))}
+      </ol>
+      {more === null ? null : (
+        <p className="text-nav text-muted py-1.5 leading-normal">{more}</p>
+      )}
+    </Card>
   );
 };

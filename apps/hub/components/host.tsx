@@ -1,6 +1,5 @@
 "use client";
 
-import { Meter, MeterIndicator, MeterTrack } from "@ui-sdk/react/meter";
 import { useState } from "react";
 
 import {
@@ -10,7 +9,7 @@ import {
 } from "@/components/actions";
 import { BrandMark } from "@/components/brand";
 import { Command } from "@/components/command";
-import { CARD, EmptyCard, PANEL, Section } from "@/components/frame";
+import { CARD, EmptyCard, Panel, Section } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
 import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
@@ -18,13 +17,12 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Stats } from "@/components/stats";
 import { serviceBrand } from "@/lib/brands";
-import { cpuGauge, cpuText } from "@/lib/gauge";
+import { cpuGauge } from "@/lib/gauge";
 import {
   allowedOps,
   BUSIEST,
   countWords,
   DAEMON_README,
-  disksOf,
   ENROLL_CAVEAT,
   enrollAgain,
   enrollCommand,
@@ -36,30 +34,17 @@ import {
   sortPorts,
   sortProcesses,
   staleNote,
-  swapOf,
   updatesOf,
   updatesQuestion,
   UPDATES_UNIT,
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
-import type {
-  DaemonHub,
-  DiskRow,
-  ProcessSort,
-  RootOp,
-  UpdatesView,
-} from "@/lib/host";
-import type { Host, Level, Machine } from "@/lib/machines";
+import type { DaemonHub, ProcessSort, RootOp, UpdatesView } from "@/lib/host";
+import type { Host, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { listedSockets } from "@/lib/services";
 import type { Stat } from "@/lib/uptime";
-
-const FILL = {
-  high: "bg-destructive",
-  ok: "bg-soft",
-  warning: "bg-accent",
-} satisfies Record<Level, string>;
 
 const README_LINK =
   "text-ink decoration-rule underline underline-offset-4 hover:decoration-current";
@@ -175,200 +160,58 @@ export const OpsNote = ({
   );
 };
 
-const Bar = ({
-  fill,
-  label,
-  level,
-}: {
-  fill: number;
-  label: string;
-  level: Level;
-}) => (
-  <Meter aria-label={label} getValueLabel={() => label} value={fill}>
-    <MeterTrack className="ticks bg-rule relative h-4">
-      <MeterIndicator className={`absolute inset-y-0 ${FILL[level]}`} />
-    </MeterTrack>
-  </Meter>
-);
-
-const DiskLine = ({ detail, meter, mount }: DiskRow) => (
-  <li className="border-rule-half grid gap-2 border-t py-3 first:border-t-0 first:pt-1">
-    <div className="text-nav flex min-w-0 items-baseline gap-3">
-      <span className="min-w-0 font-mono text-[0.8125rem]">
-        <Clipped>{mount}</Clipped>
-      </span>
-      <span className="text-muted max-side:hidden min-w-0 truncate text-[0.8125rem]">
-        {detail}
-      </span>
-      <span className="text-soft ml-auto shrink-0 tabular-nums">
-        {meter.value}
-      </span>
-      <span
-        className={`w-10 shrink-0 text-right tabular-nums ${meter.level === "high" ? "text-destructive" : ""}`}
-      >
-        {meter.percent}
-      </span>
-    </div>
-    <Bar
-      fill={meter.fill}
-      label={`${mount}, ${meter.value}, ${meter.percent}`}
-      level={meter.level}
-    />
-  </li>
-);
-
-/** Every disk a host has, each with how full it is, and its swap below them. */
-export const Disks = ({ host }: { host: Host }) => {
-  const disks = disksOf(host);
-  const swap = swapOf(host);
-
-  return (
-    <Section note={countWords(disks.length, "disk")} title="Disks">
-      <div className={`${PANEL} px-4 pt-3 pb-1`}>
-        {disks.length === 0 ? (
-          <p className="text-nav text-soft pb-3">devboxd reported no disks.</p>
-        ) : (
-          <ul>
-            {disks.map((disk) => (
-              <DiskLine key={disk.mount} {...disk} />
-            ))}
-          </ul>
-        )}
-        <div className="border-rule-half text-nav flex items-baseline gap-3 border-t py-3">
-          <span>Swap</span>
-          {swap === null ? (
-            <span className="text-soft ml-auto">None</span>
-          ) : (
-            <>
-              <span className="text-soft ml-auto tabular-nums">
-                {swap.value}
-              </span>
-              <span className="w-10 shrink-0 text-right tabular-nums">
-                {swap.percent}
-              </span>
-            </>
-          )}
-        </div>
-      </div>
-    </Section>
-  );
-};
-
 const tabHref = (name: string, tab: "services" | "updates" | "network") =>
   hrefOf({ kind: "machine", name, tab });
 
-/**
- * What a host says at a glance on a machine's Overview: its services, its updates, its listening
- * ports and its processes, each leading to its tab.
- */
-export const HostStats = ({
-  host,
-  machine,
-  now,
-}: {
-  host: Host;
-  machine: Machine;
-  now: number;
-}) => {
-  const glance = glanceOf(host);
-  const updates = updatesOf(host, now);
-  const listed = listedSockets(host);
-
-  const stats = [
-    {
-      href: tabHref(machine.name, "services"),
-      key: "services",
-      label: "Services",
-      note:
-        glance.failed.length === 0
-          ? "None failed"
-          : `${glance.failed.length} failed`,
-      of: `of ${glance.services} active`,
-      value: String(glance.running),
-    },
-    {
-      href: tabHref(machine.name, "updates"),
-      key: "updates",
-      label: "Updates",
-      note:
-        updates === null
-          ? "devboxd could not tell"
-          : updates.sentence || updates.checked,
-      of: updates === null ? null : "waiting",
-      value: updates === null ? null : String(host.updates?.pending ?? 0),
-    },
-    {
-      href: tabHref(machine.name, "network"),
-      key: "ports",
-      label: "Listening",
-      note: listed ? "ports" : "devboxd could not tell",
-      of: null,
-      value: listed ? String(host.ports.length) : null,
-    },
-    {
-      href: hrefOf({ kind: "machine", name: machine.name, tab: "processes" }),
-      key: "processes",
-      label: "Busiest",
-      note: host.processes[0]?.name ?? "No process reported",
-      of: null,
-      value:
-        host.processes.length === 0
-          ? null
-          : cpuText(Math.max(...host.processes.map(({ cpu }) => cpu))),
-    },
-  ] satisfies Stat[];
-
-  return (
-    <Stats label={`What ${machine.name}'s devboxd reports`} stats={stats} />
-  );
-};
+const ALERT_ROW =
+  "hover:bg-hover text-nav flex items-center gap-3 px-4 py-3 transition-[background-color] duration-(--speed-quick) focus-visible:-outline-offset-2";
 
 /**
- * What needs the person first on a host: each service that failed and a reboot the machine waits
- * for, each linked to the tab that deals with it. Nothing when neither is so.
+ * What needs the person first on a host, in a framed panel titled Needs a look: each service that
+ * failed and a reboot the machine waits for, each linked to the tab that deals with it. Nothing
+ * when neither is so.
  */
 export const HostAlerts = ({ host, name }: { host: Host; name: string }) => {
   const { failed, reboot } = glanceOf(host);
+  const count = (failed.length === 0 ? 0 : 1) + (reboot ? 1 : 0);
 
-  if (failed.length === 0 && !reboot) {
+  if (count === 0) {
     return null;
   }
 
   return (
-    <section
-      aria-label={`What needs you on ${name}`}
-      className={`${CARD} divide-rule-half divide-y`}
+    <Panel
+      flush
+      icon="warning"
+      meta={<span className="tabular-nums">{count}</span>}
+      title="Needs a look"
     >
-      {failed.length === 0 ? null : (
-        <PageLink
-          className="hover:bg-hover text-nav flex items-center gap-3 px-4 py-3 transition-[background-color] duration-(--speed-quick) focus-visible:-outline-offset-2"
-          href={tabHref(name, "services")}
-        >
-          <SeverityMark severity="urgent" />
-          <span className="min-w-0 flex-1">
-            <span className="sr-only">Urgent: </span>
-            {`${countWords(failed.length, "service")} failed: `}
-            <span className="font-mono text-[0.8125rem]">
-              {failed.join(", ")}
+      <div className="divide-rule-half divide-y">
+        {failed.length === 0 ? null : (
+          <PageLink className={ALERT_ROW} href={tabHref(name, "services")}>
+            <SeverityMark severity="urgent" />
+            <span className="min-w-0 flex-1">
+              <span className="sr-only">Urgent: </span>
+              {`${countWords(failed.length, "service")} failed: `}
+              <span className="font-mono text-[0.8125rem]">
+                {failed.join(", ")}
+              </span>
             </span>
-          </span>
-          <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
-        </PageLink>
-      )}
-      {reboot ? (
-        <PageLink
-          className="hover:bg-hover text-nav flex items-center gap-3 px-4 py-3 transition-[background-color] duration-(--speed-quick) focus-visible:-outline-offset-2"
-          href={tabHref(name, "updates")}
-        >
-          <SeverityMark severity="warning" />
-          <span className="min-w-0 flex-1">
-            <span className="sr-only">Warning: </span>
-            {`${name} waits for a reboot to finish its updates.`}
-          </span>
-          <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
-        </PageLink>
-      ) : null}
-    </section>
+            <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
+          </PageLink>
+        )}
+        {reboot ? (
+          <PageLink className={ALERT_ROW} href={tabHref(name, "updates")}>
+            <SeverityMark severity="warning" />
+            <span className="min-w-0 flex-1">
+              <span className="sr-only">Warning: </span>
+              {`${name} waits for a reboot to finish its updates.`}
+            </span>
+            <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
+          </PageLink>
+        ) : null}
+      </div>
+    </Panel>
   );
 };
 

@@ -206,6 +206,7 @@ const page = () => {
       items={[]}
       latency={latencyOf(first.name)}
       latencyNote={latencyNote(snapshot.history, [first.name])}
+      layout={(_, content) => <main>{content}</main>}
       machine={first}
       month={MONTH}
       now={NOW}
@@ -228,14 +229,14 @@ describe("a machine's page", () => {
 
     expect(charts).toEqual([
       [
-        "State of edge-7 over the last 30 days",
-        newest(MONTH === null ? [] : dayReadouts(MONTH)),
-        "29",
-      ],
-      [
         "Load on edge-7 over the last 24 hours",
         `${newest(stateReadouts(snapshot, "edge-7")).split(",")[0]}, Average 30%, Peak 30%`,
         "47",
+      ],
+      [
+        "State of edge-7 over the last 30 days",
+        newest(MONTH === null ? [] : dayReadouts(MONTH)),
+        "29",
       ],
       [
         "State of edge-7 over the last 24 hours",
@@ -250,9 +251,12 @@ describe("a machine's page", () => {
     ]);
   });
 
-  test("takes no keyboard stop for a fact or a reading, which says all it has", () => {
-    expect(elementsOf(page(), "dd button, dd a, [role=meter] button")).toEqual(
-      []
-    );
+  test("takes no keyboard stop for a fact or a reading, which says all it has, but its copy", () => {
+    expect(
+      elementsOf(page(), "dd button, dd a, [role=meter] button").filter(
+        ({ attributes }) =>
+          attributes.get("aria-label")?.startsWith("Copy ") !== true
+      )
+    ).toEqual([]);
   });
 });

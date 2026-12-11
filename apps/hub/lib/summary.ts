@@ -1,13 +1,20 @@
+import { systemBrand } from "@/lib/brands";
+import type { Brand } from "@/lib/brands";
+import { cpuText } from "@/lib/gauge";
+import { disksOf, swapOf } from "@/lib/host";
 import {
   formatGb,
   formatRate,
-  hubLatency,
+  meter,
   osLabel,
+  shareOf,
+  sizeOf,
   t3Status,
   upSpan,
   vitalsMeters,
 } from "@/lib/machines";
 import type {
+  Cloudflare,
   Level,
   Machine,
   MachineKind,
@@ -15,15 +22,14 @@ import type {
   Vitals,
 } from "@/lib/machines";
 
-/** What the page writes for anything it does not know. */
-export const UNKNOWN = "–";
-
 /** One fact in a machine's Summary. */
 export interface SummaryRow {
-  /** Whether the value is one long word, such as an address, cut to its cell rather than wrapped. */
-  clip: boolean;
+  /** The mark drawn before the value, such as the system's logo, or null. */
+  brand: Brand | null;
   /** Said after the value in the mono font, such as a commit. */
   code: string | null;
+  /** Whether the value is an address, set in mono and offered to copy. */
+  copy: boolean;
   label: string;
   /** Said after the value in soft text. */
   note: string | null;
@@ -44,21 +50,26 @@ const COMMIT_LENGTH = 7;
 const row = (
   label: string,
   value: string | null,
-  extra: Partial<Pick<SummaryRow, "clip" | "code" | "note">> = {}
+  extra: Partial<Pick<SummaryRow, "brand" | "code" | "copy" | "note">> = {}
 ) =>
-  ({
-    clip: false,
-    code: null,
-    label,
-    note: null,
-    value: value ?? UNKNOWN,
-    ...extra,
-  }) satisfies SummaryRow;
+  value === null
+    ? []
+    : [
+        {
+          brand: null,
+          code: null,
+          copy: false,
+          label,
+          note: null,
+          value,
+          ...extra,
+        } satisfies SummaryRow,
+      ];
 
 const plural = (count: number, one: string) =>
   `${count} ${one}${count === 1 ? "" : "s"}`;
 
-const sizeOf = (vitals: Vitals | null) => {
+const machineSize = (vitals: Vitals | null) => {
   if (vitals === null) {
     return null;
   }
@@ -88,54 +99,56 @@ const t3Short = (status: T3Status) => {
   return status.version === null ? ms : `${status.version} · ${ms}`;
 };
 
-const UNTRUSTED = "does not trust this hub";
+const systemRow = (machine: Machine) => {
+  const brand = systemBrand(machine);
+  const kind = KIND_LABEL[machine.kind];
 
-const daemonRow = ({ devbox, spoke }: Machine) => {
-  const untrusted = spoke === "untrusted";
+  const named =
+    brand?.name ?? (machine.tailscale === null ? null : osLabel(machine));
 
-  if (devbox === null) {
-    return row("Daemon", untrusted ? `Runs, and ${UNTRUSTED}` : null);
-  }
+  return row(
+    "System",
+    [...new Set(named === null ? [kind] : [named, kind])].join(" · "),
+    { brand }
+  );
+};
 
-  return row("Daemon", `devbox ${devbox.version}`, {
-    code: devbox.commit?.slice(0, COMMIT_LENGTH) ?? null,
-    note: untrusted ? UNTRUSTED : null,
+const devboxRow = ({ devbox }: Machine) =>
+  row("devbox", devbox?.version ?? null, {
+    code: devbox?.commit?.slice(0, COMMIT_LENGTH) ?? null,
   });
+
+const addressRow = ({ t3, tailscale }: Machine) => {
+  const [url = null] = t3?.link?.urls ?? [];
+
+  return row("Address", tailscale?.ip ?? url, { copy: true });
 };
 
 /**
  * The facts at the top of a machine's Overview, in the order the page shows them: what it is, how
- * big, where it is, what its daemon runs, how long it has been up, and how T3 Code and the hub
- * reach it. `p50` is its latency to the hub over the last day, when the hub has enough samples.
+ * big, where it answers, what devbox and devboxd it runs, how long it has been up, and how T3 Code
+ * answers. A fact the machine did not send is left out, never written as a dash. `cloudflare`
+ * says whether this hub publishes machines, so a machine's public address is one it still serves.
  */
 export const summaryOf = (
   machine: Machine,
   now: number,
-  p50: number | null
+  cloudflare: Cloudflare | null
 ) => {
-  const { kind, tailscale, vitals } = machine;
-  const latency = hubLatency(machine, p50);
+  const { daemon, tailscale, tunnel, vitals } = machine;
 
   return [
-    row(
-      "System",
-      [
-        ...new Set(
-          tailscale === null
-            ? [KIND_LABEL[kind]]
-            : [osLabel(machine), KIND_LABEL[kind]]
-        ),
-      ].join(" · ")
-    ),
-    row("Size", sizeOf(vitals)),
-    row("Address", tailscale?.dns ?? null, { clip: true }),
-    row("Tailscale IP", tailscale?.ip ?? null),
-    daemonRow(machine),
-    row("Up for", upSpan(machine, now)),
-    row("T3 Code", t3Short(t3Status(machine))),
-    row("Hub latency", latency === null ? null : `${latency.ms} ms`, {
-      note: latency?.which ?? null,
+    ...systemRow(machine),
+    ...row("Size", machineSize(vitals)),
+    ...addressRow(machine),
+    ...row("Tailnet name", tailscale?.dns ?? null, { copy: true }),
+    ...row("Public at", cloudflare === null ? null : (tunnel?.url ?? null), {
+      copy: true,
     }),
+    ...devboxRow(machine),
+    ...row("devboxd", daemon?.version ?? null),
+    ...row("Up for", upSpan(machine, now)),
+    ...row("T3 Code", t3Short(t3Status(machine))),
   ] satisfies SummaryRow[];
 };
 
@@ -198,20 +211,16 @@ export const servicesOf = ({
   } as const;
 };
 
-/**
- * A reading the Live panel draws as a ring, filled to `percent`, or a bare ring when unknown.
- * `text` is what the ring shows and `said` what a screen reader hears, which for memory adds the
- * total and the share that the arc draws.
- */
+/** A reading the Live panel draws as a 124 px ring with `text` inside, and `said` for a screen reader. */
 export interface Gauge {
   label: string;
   level: Level;
-  percent: number | null;
+  percent: number;
   said: string;
   text: string;
 }
 
-/** A reading the Live panel writes as a number, with its unit apart so it can be set smaller. */
+/** A reading the Live panel writes as a number, with its unit or its subject apart, set smaller. */
 export interface Reading {
   label: string;
   level: Level;
@@ -219,23 +228,87 @@ export interface Reading {
   value: string;
 }
 
-const rateOf = (label: string, bytesPerSecond: number | undefined) => {
-  if (bytesPerSecond === undefined) {
-    return { label, level: "ok", unit: null, value: UNKNOWN } satisfies Reading;
+const gaugesOf = (vitals: Vitals) => {
+  const meters = new Map(vitalsMeters(vitals).map((each) => [each.key, each]));
+  const cpu = meters.get("cpu");
+  const memory = meters.get("memory");
+  const gauges: Gauge[] = [];
+
+  if (cpu !== undefined) {
+    gauges.push({
+      label: cpu.label,
+      level: cpu.level,
+      percent: cpu.fill,
+      said: cpu.percent,
+      text: cpu.percent,
+    });
   }
 
-  const [value = UNKNOWN, unit = null] = formatRate(bytesPerSecond).split(" ");
+  if (memory !== undefined) {
+    gauges.push({
+      label: "Memory",
+      level: memory.level,
+      percent: memory.fill,
+      said: `${memory.value}, ${memory.percent}`,
+      text: `${formatGb(vitals.memory.used)} GiB`,
+    });
+  }
+
+  return { gauges, load: meters.get("load") ?? null };
+};
+
+const rateOf = (label: string, bytesPerSecond: number) => {
+  const [value = "", unit = null] = formatRate(bytesPerSecond).split(" ");
 
   return { level: "ok", label, unit, value } satisfies Reading;
 };
 
+const busiestOf = (host: Machine["host"]) => {
+  const [busiest] =
+    host?.processes.toSorted((left, right) => right.cpu - left.cpu) ?? [];
+
+  return busiest === undefined
+    ? []
+    : [
+        {
+          label: "Busiest",
+          level: "ok",
+          unit: busiest.name,
+          value: cpuText(busiest.cpu),
+        } satisfies Reading,
+      ];
+};
+
 /**
- * What a machine's daemon said in its last report, as the Live panel shows it: CPU and memory as
- * rings, then network each way, load and disk. A machine with no report has one sentence instead,
- * which says why.
+ * What a machine said in its last reports, as the Live panel shows it: CPU and memory as rings,
+ * then its load, its network each way and its busiest process as numbers. A reading it did not
+ * send is left out. A machine that sent none has one sentence instead, which says why.
  */
-export const liveOf = ({ state, vitals }: Machine) => {
-  if (vitals === null) {
+export const liveOf = ({ host, state, vitals }: Machine) => {
+  const { gauges, load } =
+    vitals === null ? { gauges: [], load: null } : gaugesOf(vitals);
+
+  const readings = [
+    ...(load === null
+      ? []
+      : [
+          {
+            label: "Load",
+            level: load.level,
+            unit: null,
+            value: load.percent,
+          } satisfies Reading,
+        ]),
+    ...(vitals?.network === null || vitals?.network === undefined
+      ? []
+      : [
+          rateOf("Network in", vitals.network.received),
+          rateOf("Network out", vitals.network.sent),
+        ]),
+    ...busiestOf(host),
+  ] satisfies Reading[];
+
+  if (gauges.length === 0 && readings.length === 0) {
     return {
       kind: "note",
       note:
@@ -245,71 +318,59 @@ export const liveOf = ({ state, vitals }: Machine) => {
     } as const;
   }
 
-  const meters = new Map(vitalsMeters(vitals).map((each) => [each.key, each]));
-  const cpu = meters.get("cpu");
-  const memory = meters.get("memory");
-
-  const used = `${formatGb(vitals.memory.used)} GiB`;
-
-  const gauges = [
-    cpu === undefined
-      ? {
-          label: "CPU",
-          level: "ok",
-          percent: null,
-          said: UNKNOWN,
-          text: UNKNOWN,
-        }
-      : {
-          label: cpu.label,
-          level: cpu.level,
-          percent: cpu.fill,
-          said: cpu.percent,
-          text: cpu.percent,
-        },
-    {
-      label: "Memory",
-      level: memory?.level ?? "ok",
-      percent: memory?.fill ?? null,
-      said: memory === undefined ? used : `${memory.value}, ${memory.percent}`,
-      text: used,
-    },
-  ] satisfies Gauge[];
-
-  const percentOf = (key: "disk" | "load", label: string) => {
-    const meter = meters.get(key);
-
-    return {
-      label,
-      level: meter?.level ?? "ok",
-      unit: null,
-      value: meter?.percent ?? UNKNOWN,
-    } satisfies Reading;
-  };
-
-  const readings = [
-    rateOf("Network in", vitals.network?.received),
-    rateOf("Network out", vitals.network?.sent),
-    percentOf("load", "Load"),
-    percentOf("disk", "Disk"),
-  ] satisfies Reading[];
-
   return { kind: "readings", gauges, readings } as const;
 };
 
-/** The disk that holds the home directory, as the Storage panel shows it, or null with no report. */
-export const storageOf = (vitals: Vitals | null) => {
-  const disk =
-    vitals === null
-      ? undefined
-      : vitalsMeters(vitals).find(({ key }) => key === "disk");
+/** One disk as the Storage panel draws it, filled to how much of it is used. */
+export interface StorageDisk {
+  /** What the disk is, such as `/dev/vda1 · ext4`, or null where only its use is known. */
+  readonly detail: string | null;
+  readonly meter: ReturnType<typeof meter>;
+  /** Where it is mounted, or what it holds where devboxd did not say. */
+  readonly mount: string;
+  /** Whether `mount` is a path, set in the mono font. */
+  readonly path: boolean;
+}
 
-  return disk === undefined
-    ? null
-    : {
-        fill: disk.fill,
-        level: disk.level,
-        percent: disk.percent,
-        size: disk.value,
-      };
+const sumOf = (disks: readonly { total: number; used: number }[]) => ({
+  total: disks.reduce((sum, { total }) => sum + total, 0),
+  used: disks.reduce((sum, { used }) => sum + used, 0),
+});
+
+/**
+ * Every disk a machine has, as the Storage panel shows them: what devboxd read, the root first,
+ * or else the disk that holds the home directory from the spoke's report. With them, how much is
+ * used of all of them together, and the swap devboxd read. Null for a machine that sent neither.
+ */
+export const storageOf = ({ host, vitals }: Machine) => {
+  let disks: StorageDisk[] = [];
+  let sizes: { total: number; used: number }[] = [];
+
+  if (host !== undefined && host.disks.length > 0) {
+    disks = disksOf(host).map((disk) => ({ ...disk, path: true }));
+    sizes = host.disks;
+  } else if (vitals !== null) {
+    disks = [
+      {
+        detail: null,
+        meter: meter("disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
+        mount: "Home directory",
+        path: false,
+      },
+    ];
+    sizes = [vitals.disk];
+  }
+
+  if (disks.length === 0) {
+    return null;
+  }
+
+  const all = sumOf(sizes);
+
+  return {
+    disks,
+    swap: host === undefined ? undefined : swapOf(host),
+    total: meter("disk", shareOf(all)),
+    used: `${formatGb(all.used)} / ${formatGb(all.total)} GiB`,
+  };
 };
