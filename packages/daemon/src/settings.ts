@@ -1,0 +1,74 @@
+import path from "node:path";
+
+import {
+  DaemonConfig,
+  daemonConfigFile,
+  daemonJoinFile,
+} from "@devbox/machine/daemon-config.ts";
+import type { Workspace } from "@devbox/machine/daemon-config.ts";
+import { Effect, FileSystem, Schema } from "effect";
+
+import { settleFile, ServiceError } from "./unit.ts";
+
+/**
+ * Where devboxd names the workspace user it carries, under its settings directory. With the
+ * default `/etc/devbox`, it is the file `devbox up` reads, `carriedUserFile("/etc")`.
+ */
+export const workspaceFileIn = (etc: string) => path.join(etc, "workspace");
+
+/** `daemon.json`'s text for `config`, as `enroll` writes it and `leave` writes it again. */
+export const settingsText = (config: DaemonConfig) =>
+  `${JSON.stringify(Schema.encodeSync(DaemonConfig)(config), null, 2)}\n`;
+
+/**
+ * Leaves `<etc>/workspace` holding the user `workspace` names and a newline, `0644`, or removes it
+ * when `workspace` is null. Gives whether it changed the file.
+ */
+export const settleWorkspaceFile = (etc: string, workspace: Workspace | null) =>
+  Effect.gen(function* () {
+    const file = workspaceFileIn(etc);
+
+    if (workspace !== null) {
+      return yield* settleFile(file, `${workspace.user}\n`, 0o644);
+    }
+
+    const fs = yield* FileSystem.FileSystem;
+    const there = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => true));
+
+    yield* fs.remove(file, { force: true }).pipe(
+      Effect.mapError(
+        (error) =>
+          new ServiceError({
+            message: `cannot remove ${file}: ${error.reason._tag}`,
+          })
+      )
+    );
+
+    return there;
+  });
+
+const SettingsJson = Schema.fromJsonString(DaemonConfig);
+
+/**
+ * Keeps `left` as the keys `daemon.json` trusts, and when it is empty, deletes the join token, so
+ * devboxd dials no hub again. Gives whether it could. Every other setting stays as the file had it.
+ */
+export const keepTrust = (
+  { etc, state }: { readonly etc: string; readonly state: string },
+  left: DaemonConfig["trust"]
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = daemonConfigFile(etc);
+    const text = yield* fs.readFileString(file);
+    const config = yield* Schema.decodeUnknownEffect(SettingsJson)(text);
+
+    yield* settleFile(file, settingsText({ ...config, trust: left }), 0o600);
+
+    if (left.length === 0) {
+      yield* fs.remove(daemonJoinFile(state), { force: true });
+    }
+  }).pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false)
+  );

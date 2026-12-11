@@ -64,7 +64,10 @@ export interface Link {
   ) => Effect.Effect<Forwarded>;
   /** The workspace as the report carries it, now. */
   readonly status: Effect.Effect<WorkspaceStatus>;
-  /** The next frame for the hub, or the next reason to report, waiting until there is one. */
+  /**
+   * The next frame for the hub, or the next reason to report, waiting until there is one. It holds
+   * the last two while no one takes them, so a socket to the hub that opens late gets the latest half.
+   */
   readonly pushed: Effect.Effect<Pushed>;
 }
 
@@ -204,7 +207,7 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     const out = yield* Output;
     const clock = yield* Clock.Clock;
     const chores = yield* Queue.unbounded<Effect.Effect<void>>();
-    const pushed = yield* Queue.sliding<Pushed>(8);
+    const pushed = yield* Queue.sliding<Pushed>(2);
 
     yield* Effect.forkScoped(
       Effect.forever(Effect.flatten(Queue.take(chores)))

@@ -28,6 +28,7 @@
     "./ops.ts": "./src/ops.ts",
     "./report.ts": "./src/report.ts",
     "./runs.ts": "./src/runs.ts",
+    "./settings.ts": "./src/settings.ts",
     "./spoke.ts": "./src/spoke.ts",
     "./uninstall.ts": "./src/uninstall.ts",
     "./unit.ts": "./src/unit.ts",

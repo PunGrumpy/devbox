@@ -22,7 +22,15 @@ import {
 import type { Challenges, Fields, RootOp } from "@devbox/machine/signed.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";
-import { Clock, DateTime, Effect, Option, Result, Schema } from "effect";
+import {
+  Clock,
+  DateTime,
+  Effect,
+  Option,
+  Result,
+  Schema,
+  Semaphore,
+} from "effect";
 import type { FileSystem } from "effect";
 
 import { appendToActionLog } from "./action-log.ts";
@@ -231,6 +239,7 @@ export const answerer = ({
 }: Allowing) => {
   let challenges: Challenges = new Map();
   let { trust } = allowing;
+  const leaving = Semaphore.makeUnsafe(1);
 
   const forRoot = (asked: Verified, op: RootOp) =>
     Effect.gen(function* () {
@@ -291,40 +300,43 @@ export const answerer = ({
 
   const leave = (asked: Verified) =>
     Effect.uninterruptible(
-      Effect.gen(function* () {
-        const who = { op: asked.op, key: fingerprint(asked.key) };
+      Semaphore.withPermit(
+        leaving,
+        Effect.gen(function* () {
+          const who = { op: asked.op, key: fingerprint(asked.key) };
 
-        const written = yield* record(log, who, {
-          event: "asked",
-          params: {},
-        }).pipe(Effect.option);
+          const written = yield* record(log, who, {
+            event: "asked",
+            params: {},
+          }).pipe(Effect.option);
 
-        if (Option.isNone(written)) {
-          return said(500, LOG_UNWRITTEN);
-        }
+          if (Option.isNone(written)) {
+            return said(500, LOG_UNWRITTEN);
+          }
 
-        const left = trust.filter((key) => key !== asked.key);
-        const kept = untrust === undefined ? false : yield* untrust(left);
+          const left = trust.filter((key) => key !== asked.key);
+          const kept = untrust === undefined ? false : yield* untrust(left);
 
-        if (kept) {
-          trust = left;
-        }
+          if (kept) {
+            trust = left;
+          }
 
-        yield* record(log, who, {
-          event: "answered",
-          status: kept ? 200 : 500,
-          said: kept
-            ? `dropped the key from trust, and ${left.length} ${left.length === 1 ? "key is" : "keys are"} left`
-            : LEAVE_UNWRITTEN,
-        }).pipe(Effect.ignore);
+          yield* record(log, who, {
+            event: "answered",
+            status: kept ? 200 : 500,
+            said: kept
+              ? `dropped the key from trust, and ${left.length} ${left.length === 1 ? "key is" : "keys are"} left`
+              : LEAVE_UNWRITTEN,
+          }).pipe(Effect.ignore);
 
-        return kept
-          ? ({
-              status: 200,
-              text: JSON.stringify({ left: true }),
-            } satisfies Said)
-          : said(500, LEAVE_UNWRITTEN);
-      })
+          return kept
+            ? ({
+                status: 200,
+                text: JSON.stringify({ left: true }),
+              } satisfies Said)
+            : said(500, LEAVE_UNWRITTEN);
+        })
+      )
     );
 
   const forWorkspace = (asked: Verified) =>
