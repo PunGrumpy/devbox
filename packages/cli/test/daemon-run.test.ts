@@ -46,20 +46,24 @@ const SETTINGS = {
 interface Dirs {
   readonly etc: string;
   readonly state: string;
+  readonly runtime: string;
 }
 
 const dirsOf = (m: FakeMachine) =>
   ({
     etc: path.join(m.base, "etc", "devbox"),
     state: path.join(m.base, "var", "lib", "devbox"),
+    runtime: path.join(m.base, "run", "devboxd"),
   }) satisfies Dirs;
 
-const argsOf = ({ etc, state }: Dirs) => [
+const argsOf = ({ etc, state, runtime }: Dirs) => [
   "run",
   "--etc",
   etc,
   "--state",
   state,
+  "--runtime",
+  runtime,
 ];
 
 const settle = (

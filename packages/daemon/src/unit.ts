@@ -4,6 +4,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { systemdQuote } from "@devbox/machine/settings.ts";
 import { newNonce } from "@devbox/machine/signed.ts";
 import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
+import { WORKSPACE_SOCKET } from "@devbox/machine/workspace.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Flag } from "effect/cli";
 
@@ -41,6 +42,15 @@ export const stateFlag = Flag.String("state").pipe(
   ),
   Flag.withSchema(Dir),
   Flag.withDefault("/var/lib/devbox")
+);
+
+/** `--runtime`, the directory systemd makes for `devboxd`, where it binds the workspace's socket. */
+export const runtimeFlag = Flag.String("runtime").pipe(
+  Flag.withDescription(
+    "the directory devboxd binds the workspace agent's socket in, which systemd makes for it (default /run/devboxd)"
+  ),
+  Flag.withSchema(Dir),
+  Flag.withDefault(path.dirname(WORKSPACE_SOCKET))
 );
 
 /** Where `devboxd` keeps its settings and its state. */

@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-import path from "node:path";
 
 import {
   DaemonConfig,
@@ -44,7 +43,7 @@ import { rosterOf } from "./report.ts";
 import { keepTrust, settleWorkspaceFile } from "./settings.ts";
 import { kindHere } from "./spoke.ts";
 import { disconnect, uninstall } from "./uninstall.ts";
-import { etcFlag, stateFlag } from "./unit.ts";
+import { etcFlag, runtimeFlag, stateFlag } from "./unit.ts";
 
 /** Settings `devboxd` cannot run without, missing or not as it reads them. */
 export class SettingsError extends Schema.TaggedError<SettingsError>()(
@@ -171,9 +170,10 @@ export const daemonReport = (reporting: Reporting, hubMs: number | null) =>
     });
   });
 
-const runtimeIn = (rootDir: string) => path.join(rootDir, "run", "devboxd");
-
-const settleWorkspace = (etc: string, settings: Settings) =>
+const settleWorkspace = (
+  { etc, runtime }: { readonly etc: string; readonly runtime: string },
+  settings: Settings
+) =>
   Effect.gen(function* () {
     const out = yield* Output;
 
@@ -185,13 +185,12 @@ const settleWorkspace = (etc: string, settings: Settings) =>
       return null;
     }
 
-    const host = yield* Host;
     const { user } = settings.workspace;
 
     const carried: Carried = {
       user,
       allowed: settings.workspaceAllowed,
-      link: yield* carryWorkspace({ user, runtime: runtimeIn(host.rootDir) }),
+      link: yield* carryWorkspace({ user, runtime }),
       hubUrl: settings.hubUrl,
     };
 
@@ -203,8 +202,9 @@ const run = Command.make(
   {
     etc: etcFlag,
     state: stateFlag,
+    runtime: runtimeFlag,
   },
-  ({ etc, state }) =>
+  ({ etc, state, runtime }) =>
     Effect.gen(function* () {
       const settings = yield* readSettings(etc);
       const joinFile = daemonJoinFile(state);
@@ -217,7 +217,7 @@ const run = Command.make(
         );
       }
 
-      const carried = yield* settleWorkspace(etc, settings);
+      const carried = yield* settleWorkspace({ etc, runtime }, settings);
       const kind = yield* kindHere;
       const inventory = inventoryReader();
       let { trust } = settings;
