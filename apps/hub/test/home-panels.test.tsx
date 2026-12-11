@@ -195,3 +195,149 @@ describe("Top 5 by CPU on the Overview", () => {
     expect(document.querySelectorAll("a")).toHaveLength(0);
   });
 });
+
+const withAgents = (
+  name: string,
+  statuses: readonly ("blocked" | "working" | "idle")[]
+) =>
+  machine(name, {
+    rex: {
+      dnsName: null,
+      sessions: [
+        {
+          id: "s1",
+          label: "api",
+          programs: statuses.map((status) => ({
+            app: "codex",
+            name: "codex",
+            status,
+          })),
+        },
+      ],
+      startedAt: "2026-12-02T08:00:00Z",
+      version: "0.1.0",
+    },
+  });
+
+const updating = (
+  name: string,
+  updates: { pending: number; security: number } | null
+) =>
+  machine(name, {
+    host: {
+      disks: [],
+      ports: [],
+      processes: [],
+      receivedAt: "2026-12-02T10:00:00Z",
+      root: true,
+      services: [],
+      swap: null,
+      updates:
+        updates === null
+          ? null
+          : {
+              checkedAt: "2026-12-02T09:00:00Z",
+              pending: updates.pending,
+              rebootRequired: false,
+              security: updates.security,
+            },
+    },
+  });
+
+const link = (name: string) =>
+  [...document.querySelectorAll("a")].find(
+    ({ textContent }) => textContent === name
+  );
+
+describe("Agents on the Overview", () => {
+  test("names who waits for you first, then who works, and opens the Agents page from its foot", async () => {
+    const { AgentsPanel } = await import("@/components/home");
+
+    await mount(
+      <AgentsPanel
+        machines={[
+          withAgents("build-2", ["working"]),
+          withAgents("edge-7", ["idle", "blocked"]),
+        ]}
+      />
+    );
+
+    expect(document.querySelector("header")?.textContent).toContain(
+      "1 waiting, 1 working"
+    );
+    expect(rows()).toEqual([
+      "Codex in apiedge-7 · Waiting for you",
+      "Codex in apibuild-2 · Working",
+    ]);
+    expect(link("View agents")?.getAttribute("href")).toBe(
+      hrefOf({ kind: "agents", machine: null })
+    );
+  });
+
+  test("says in one line when no agent waits or works", async () => {
+    const { AgentsPanel } = await import("@/components/home");
+
+    await mount(<AgentsPanel machines={[withAgents("edge-7", ["idle"])]} />);
+
+    expect(document.body.textContent).toContain(
+      "No agent is waiting for you or working."
+    );
+  });
+});
+
+describe("Updates on the Overview", () => {
+  test("lists the machines with updates waiting, the most for security first, and opens the worst one's Updates tab", async () => {
+    const { UpdatesPanel } = await import("@/components/home");
+
+    await mount(
+      <UpdatesPanel
+        machines={[
+          updating("edge-7", { pending: 14, security: 0 }),
+          updating("build-2", { pending: 6, security: 4 }),
+          updating("node-8", { pending: 0, security: 0 }),
+          updating("win-1", null),
+        ]}
+      />
+    );
+
+    expect(document.querySelector("header")?.textContent).toContain(
+      "20 waiting, 4 for security"
+    );
+    expect(rows()).toEqual([
+      "build-26 updates, 4 for security",
+      "edge-714 updates",
+    ]);
+    expect(link("Open build-2's updates")?.getAttribute("href")).toBe(
+      hrefOf({ kind: "machine", name: "build-2", tab: "updates" })
+    );
+  });
+
+  test("says every machine that reports is up to date, and leaves out one that sends no count", async () => {
+    const { UpdatesPanel } = await import("@/components/home");
+
+    await mount(
+      <UpdatesPanel
+        machines={[
+          updating("node-8", { pending: 0, security: 0 }),
+          updating("win-1", null),
+        ]}
+      />
+    );
+
+    expect(document.body.textContent).toContain(
+      "Every machine that reports its updates is up to date."
+    );
+    expect(link("win-1")).toBeUndefined();
+  });
+
+  test("says so when no machine reports its updates", async () => {
+    const { UpdatesPanel } = await import("@/components/home");
+
+    await mount(<UpdatesPanel machines={[updating("win-1", null)]} />);
+
+    expect(document.body.textContent).toContain(
+      "No machine reports its system updates."
+    );
+    expect(document.querySelectorAll("a")).toHaveLength(0);
+  });
+});

@@ -1,4 +1,5 @@
 import { fleetAgents } from "@/lib/agents";
+import type { FleetAgent } from "@/lib/agents";
 import type { Item } from "@/lib/attention";
 import { levelOf } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
@@ -48,6 +49,16 @@ const othersPart = (others: number, after: boolean) => {
   return `${things} a look.`;
 };
 
+/** The agents the Overview's Agents panel names: those waiting for the person, then those working. */
+export const agentsAtWork = (machines: readonly Machine[]) => {
+  const agents = fleetAgents({ machines });
+
+  const of = (status: FleetAgent["status"]) =>
+    agents.filter((agent) => agent.status === status);
+
+  return { waiting: of("blocked"), working: of("working") };
+};
+
 /**
  * The Overview's one sentence under its greeting: how many machines there are and how many are
  * offline, then how many agents wait for the person, then how many other things in `items` need
@@ -64,9 +75,7 @@ export const homeSentence = (
 
   const offline = machines.filter(({ state }) => state === "offline").length;
 
-  const waiting = fleetAgents({ machines }).filter(
-    ({ status }) => status === "blocked"
-  ).length;
+  const waiting = agentsAtWork(machines).waiting.length;
 
   const others = items.filter(
     ({ kind }) => kind !== "agent" && kind !== "offline"
@@ -125,3 +134,47 @@ export const topByCpu = (machines: readonly Machine[]) =>
           text: `${Math.round(cpu)}%`,
         }) satisfies CpuBar
     );
+
+/** One machine with updates waiting, as the Overview's Updates panel lists it. */
+export interface Waiting {
+  readonly name: string;
+  readonly pending: number;
+  readonly reboot: boolean;
+  readonly security: number;
+}
+
+/**
+ * The machines with system updates waiting, the most for security first, then the most in all,
+ * then by name, with how many there are across them. A machine whose devboxd sends no count of
+ * its updates is left out, never counted as up to date. `reporting` is how many machines send one.
+ */
+export const updatesWaiting = (machines: readonly Machine[]) => {
+  const counted = machines.flatMap(({ host, name }) =>
+    host?.updates === null || host?.updates === undefined
+      ? []
+      : [
+          {
+            name,
+            pending: host.updates.pending,
+            reboot: host.updates.rebootRequired,
+            security: host.updates.security,
+          } satisfies Waiting,
+        ]
+  );
+
+  const waiting = counted
+    .filter(({ pending }) => pending > 0)
+    .toSorted(
+      (a, b) =>
+        b.security - a.security ||
+        b.pending - a.pending ||
+        collator.compare(a.name, b.name)
+    );
+
+  return {
+    machines: waiting,
+    pending: waiting.reduce((sum, each) => sum + each.pending, 0),
+    reporting: counted.length,
+    security: waiting.reduce((sum, each) => sum + each.security, 0),
+  };
+};

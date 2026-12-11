@@ -8,7 +8,7 @@ import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
 import { Panel, PANEL, PILL, Section } from "@/components/frame";
-import { TopByCpu } from "@/components/home";
+import { AgentsPanel, TopByCpu, UpdatesPanel } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { TabRow } from "@/components/list";
@@ -306,6 +306,10 @@ export const Overview = ({
           <div className="grid gap-3 @3xl:grid-cols-[minmax(0,71fr)_minmax(0,43fr)]">
             <NeedsAttention items={items} machines={machines} now={panel.now} />
             <TopByCpu machines={machines} />
+          </div>
+          <div className="grid gap-3 @3xl:grid-cols-2">
+            <AgentsPanel machines={machines} />
+            <UpdatesPanel machines={machines} />
           </div>
         </div>
       )}

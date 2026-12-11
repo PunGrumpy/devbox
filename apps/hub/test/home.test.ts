@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Item } from "@/lib/attention";
-import { greeting, homeSentence, PERCENT_AXIS, topByCpu } from "@/lib/home";
+import {
+  agentsAtWork,
+  greeting,
+  homeSentence,
+  PERCENT_AXIS,
+  topByCpu,
+  updatesWaiting,
+} from "@/lib/home";
 import type { Machine } from "@/lib/machines";
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
@@ -217,5 +224,83 @@ describe("the Top 5 by CPU chart", () => {
 
   test("draws nothing when no machine reports its CPU", () => {
     expect(topByCpu([machine("edge-7"), busy("old-1", null)])).toEqual([]);
+  });
+});
+
+describe("the Agents panel", () => {
+  test("names the agents waiting for you and those working, and none at rest", () => {
+    const { waiting, working } = agentsAtWork([
+      withAgents("edge-7", ["blocked", "working", "idle"]),
+      withAgents("build-2", ["working"]),
+      { ...withAgents("lab-3", ["blocked"]), state: "offline" },
+    ]);
+
+    expect(waiting.map(({ machine: name }) => name)).toEqual(["edge-7"]);
+    expect(working.map(({ machine: name }) => name)).toEqual([
+      "build-2",
+      "edge-7",
+    ]);
+  });
+});
+
+const updating = (
+  name: string,
+  updates: { pending: number; reboot?: boolean; security: number } | null
+) =>
+  machine(name, {
+    host: {
+      disks: [],
+      ports: [],
+      processes: [],
+      receivedAt: "2026-12-02T10:00:00Z",
+      root: true,
+      services: [],
+      swap: null,
+      updates:
+        updates === null
+          ? null
+          : {
+              checkedAt: "2026-12-02T09:00:00Z",
+              pending: updates.pending,
+              rebootRequired: updates.reboot ?? false,
+              security: updates.security,
+            },
+    },
+  });
+
+describe("the Updates panel", () => {
+  test("lists the machines with updates waiting, the most for security first, and adds them up", () => {
+    const view = updatesWaiting([
+      updating("edge-7", { pending: 14, security: 0 }),
+      updating("build-2", { pending: 6, reboot: true, security: 4 }),
+      updating("node-8", { pending: 0, security: 0 }),
+      updating("core-4", { pending: 20, security: 4 }),
+    ]);
+
+    expect(view.machines.map(({ name }) => name)).toEqual([
+      "core-4",
+      "build-2",
+      "edge-7",
+    ]);
+    expect(view.machines[1]).toEqual({
+      name: "build-2",
+      pending: 6,
+      reboot: true,
+      security: 4,
+    });
+    expect(view.pending).toBe(40);
+    expect(view.security).toBe(8);
+    expect(view.reporting).toBe(4);
+  });
+
+  test("leaves out a machine that sends no count of its updates", () => {
+    const view = updatesWaiting([
+      updating("edge-7", null),
+      machine("win-1"),
+      updating("node-8", { pending: 2, security: 1 }),
+    ]);
+
+    expect(view.machines.map(({ name }) => name)).toEqual(["node-8"]);
+    expect(view.reporting).toBe(1);
   });
 });
