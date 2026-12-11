@@ -4,16 +4,21 @@ import { useEffect, useState } from "react";
 
 import { MenuIcon } from "@/components/icons";
 import { MenuSearch } from "@/components/search";
-import { Brand, Nav } from "@/components/sidebar";
+import { Brand, HubFoot, Nav } from "@/components/sidebar";
 import type { FootProps, NavProps } from "@/components/sidebar";
 import type { Route } from "@/lib/route";
 
-interface MenuProps extends NavProps, Omit<FootProps, "failing"> {
+interface MenuProps extends NavProps, FootProps {
   now: number;
   onJump: (to: Route) => void;
 }
 
+/**
+ * The phone's shell: a 32 px menu button at the left of the top bar that opens the sidebar over
+ * the page, with the same brand row, search, pages, nested machines and hub foot.
+ */
 export const Menu = ({
+  failing,
   now,
   onJump,
   onRefresh,
@@ -26,7 +31,7 @@ export const Menu = ({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented) {
         setOpen(false);
       }
     };
@@ -38,13 +43,17 @@ export const Menu = ({
     };
   }, []);
 
+  const close = () => {
+    setOpen(false);
+  };
+
   return (
     <>
       <button
         aria-controls="menu"
         aria-expanded={open}
         aria-label={open ? "Close menu" : "Open menu"}
-        className="menu-toggle bg-paper side:hidden fixed top-3.5 right-3 z-50 flex size-10 cursor-pointer items-center justify-center rounded-full"
+        className="menu-toggle side:hidden hover:bg-wash fixed top-3 left-2 z-50 flex size-8 cursor-pointer items-center justify-center rounded-full"
         onClick={() => {
           setOpen(!open);
         }}
@@ -53,53 +62,36 @@ export const Menu = ({
         <MenuIcon />
       </button>
       <div
-        className="menu side:hidden bg-paper fixed inset-0 z-40"
+        className="menu side:hidden bg-paper fixed inset-0 z-40 flex flex-col"
         data-open={open ? "" : undefined}
         id="menu"
         inert={!open}
       >
-        <div className="absolute top-4 left-4">
+        <div className="flex h-14 shrink-0 items-center pr-4 pl-12">
           <Brand />
         </div>
-        <div className="menu-scroll absolute inset-0 overflow-y-auto overscroll-contain">
-          <div className="mx-auto max-w-[38rem] px-6 pt-[6.75rem] pb-16">
-            <MenuSearch
-              machines={nav.machines}
-              now={now}
-              onJump={(to) => {
-                setOpen(false);
-                onJump(to);
-              }}
-            >
-              <Nav
-                {...nav}
-                onNavigate={() => {
-                  setOpen(false);
-                }}
-                size="menu"
-              />
-              <div className="flex flex-col items-start gap-3 pt-8">
-                <button
-                  className="text-menu text-soft hover:text-ink cursor-pointer text-left tabular-nums transition-[color] duration-(--speed-quick)"
-                  onClick={onRefresh}
-                  type="button"
-                >
-                  {status}
-                </button>
-                <button
-                  className="text-menu text-muted hover:text-ink cursor-pointer text-left transition-[color] duration-(--speed-quick)"
-                  onClick={() => {
-                    setOpen(false);
-                    onSignOut();
-                  }}
-                  type="button"
-                >
-                  {signedInAs === null ? "Sign out" : `Sign out ${signedInAs}`}
-                </button>
-              </div>
-            </MenuSearch>
-          </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-0.5 pb-4">
+          <MenuSearch
+            machines={nav.machines}
+            now={now}
+            onJump={(to) => {
+              close();
+              onJump(to);
+            }}
+          >
+            <Nav {...nav} onNavigate={close} />
+          </MenuSearch>
         </div>
+        <HubFoot
+          failing={failing}
+          onRefresh={onRefresh}
+          onSignOut={() => {
+            close();
+            onSignOut();
+          }}
+          signedInAs={signedInAs}
+          status={status}
+        />
       </div>
     </>
   );

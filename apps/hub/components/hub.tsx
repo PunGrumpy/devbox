@@ -267,7 +267,7 @@ interface CrumbProps {
 export const Crumb = ({ route, viewing }: CrumbProps) => (
   <nav aria-label="Breadcrumb" className="min-w-0">
     <ol className="text-nav flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-      <li className="max-side:hidden flex shrink-0">
+      <li className="flex shrink-0">
         <PageLink
           className={`${STEP_LINK} flex items-center gap-2`}
           href={hrefOf({ kind: "overview" })}
@@ -275,17 +275,15 @@ export const Crumb = ({ route, viewing }: CrumbProps) => (
           <span className="edge grid size-5 place-items-center rounded-md [--fill:var(--surface)]">
             <HubLogo className="size-3.5 shadow-none!" />
           </span>
-          devbox
+          <span className="max-side:sr-only">devbox</span>
         </PageLink>
       </li>
-      {stepsOf(route, viewing).map((step, index) => (
+      {stepsOf(route, viewing).map((step) => (
         <li
           className={`flex min-w-0 items-center gap-1.5 ${step.href === null ? "" : "shrink-0"}`}
           key={step.label}
         >
-          <ChevronIcon
-            className={`text-muted size-3 shrink-0 rotate-90 ${index === 0 ? "max-side:hidden" : ""}`}
-          />
+          <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
           <StepText step={step} />
         </li>
       ))}
@@ -483,16 +481,14 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         onJump={jump}
         shortcut={shortcut}
       />
-      <Menu {...nav} now={now} onJump={jump} />
-      <main className="edge rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
-        <div className="border-rule-half side:pr-4 side:pl-5 flex h-14 items-center gap-2 border-b pr-14 pl-4">
-          <a
-            aria-label="Overview"
-            className="side:hidden -ml-2.5 grid size-11 shrink-0 place-items-center"
-            href={hrefOf({ kind: "overview" })}
-          >
-            <HubLogo className="size-6" />
-          </a>
+      <Menu
+        {...nav}
+        failing={status === "not-answering"}
+        now={now}
+        onJump={jump}
+      />
+      <main className="edge side:rounded-panel side:m-2 side:ml-0 max-side:min-h-dvh max-side:border-0 min-w-0">
+        <div className="border-rule-half side:pr-4 side:pl-5 flex h-14 items-center gap-2 border-b pr-4 pl-12">
           <Crumb route={route} viewing={scoped} />
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <TopRefresh onRefresh={onRefresh} status={nav.status} />
@@ -504,7 +500,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
             />
           </div>
         </div>
-        <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-(--page-x) pt-(--page-y) pb-5 [--page-x:1rem] [--page-y:1.25rem]">
+        <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-(--page-x) pt-(--page-y) pb-5 [--page-x:1.25rem] [--page-y:1.25rem]">
           {status === "not-answering" ? (
             <Stale checked={ago(snapshot.generatedAt, now)} />
           ) : null}

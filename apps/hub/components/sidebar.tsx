@@ -100,53 +100,37 @@ const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
   return [...first.slice(0, NESTED_MACHINES - 1), shown];
 };
 
-const SIZES = {
-  menu: {
-    count: "text-nav text-muted ml-auto tabular-nums",
-    group: "flex flex-col gap-1",
-    link: "[&>svg]:size-5 [&>svg]:shrink-0 text-menu text-soft aria-[current]:text-ink hover:text-ink flex items-center gap-3 py-1 transition-[color] duration-(--speed-quick)",
-    list: "flex flex-col gap-8",
-    nest: "border-rule ml-2.5 flex flex-col border-l py-1 pl-5",
-    row: "text-nav text-soft aria-[current=page]:text-ink hover:text-ink flex min-w-0 items-center gap-2.5 py-1.5 transition-[color] duration-(--speed-quick)",
-    title: "text-nav text-muted pb-1",
-    waiting:
-      "bg-destructive text-paper text-nav ml-auto min-w-6 rounded-full px-2 text-center leading-6 tabular-nums",
-  },
-  side: {
-    count: "text-muted ml-auto text-xs tabular-nums",
-    group: "flex flex-col gap-1",
-    link: "[&>svg]:size-4.5 [&>svg]:shrink-0 text-nav text-soft aria-[current]:bg-wash aria-[current]:text-ink hover:text-ink flex h-8 items-center gap-2.5 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
-    list: "flex flex-col gap-4",
-    nest: "border-rule ml-[1.1875rem] flex flex-col border-l pl-2.5",
-    row: "text-nav text-soft aria-[current=page]:bg-wash aria-[current=page]:text-ink hover:text-ink flex h-7.5 min-w-0 items-center gap-2 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
-    title:
-      "text-muted px-2.5 pb-1 text-[0.6875rem] leading-normal tracking-[0.08em] uppercase",
-    waiting:
-      "bg-destructive text-paper ml-auto min-w-[1.125rem] rounded-full px-1.5 text-center text-xs/[1.125rem] tabular-nums",
-  },
+const CLASSES = {
+  count: "text-muted ml-auto text-xs tabular-nums",
+  group: "flex flex-col gap-1",
+  link: "[&>svg]:size-4.5 [&>svg]:shrink-0 text-nav text-soft aria-[current]:bg-wash aria-[current]:text-ink hover:text-ink flex h-8 items-center gap-2.5 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
+  list: "flex flex-col gap-4",
+  nest: "border-rule ml-[1.1875rem] flex flex-col border-l pl-2.5",
+  row: "text-nav text-soft aria-[current=page]:bg-wash aria-[current=page]:text-ink hover:text-ink flex h-7.5 min-w-0 items-center gap-2 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
+  title:
+    "text-muted px-2.5 pb-1 text-[0.6875rem] leading-normal tracking-[0.08em] uppercase",
+  waiting:
+    "bg-destructive text-paper ml-auto min-w-[1.125rem] rounded-full px-1.5 text-center text-xs/[1.125rem] tabular-nums",
 };
 
-type Classes = (typeof SIZES)[keyof typeof SIZES];
-
 interface NestedProps {
-  classes: Classes;
   machines: readonly Machine[];
   onNavigate?: () => void;
   route: Route;
 }
 
-const Nested = ({ classes, machines, onNavigate, route }: NestedProps) => {
+const Nested = ({ machines, onNavigate, route }: NestedProps) => {
   const viewing = route.kind === "machine" ? route.name : null;
   const shown = nestedOf(machines, viewing);
   const current = viewing === null ? null : machineNamed(machines, viewing);
 
   return shown.length === 0 ? null : (
-    <ul className={classes.nest}>
+    <ul className={CLASSES.nest}>
       {shown.map((machine) => (
         <li className="min-w-0" key={machine.name}>
           <PageLink
             aria-current={machine === current ? "page" : undefined}
-            className={classes.row}
+            className={CLASSES.row}
             href={hrefOf(
               route.kind === "machine"
                 ? scopedTo(route, machine.name)
@@ -162,7 +146,7 @@ const Nested = ({ classes, machines, onNavigate, route }: NestedProps) => {
       {machines.length > shown.length ? (
         <li>
           <PageLink
-            className={`${classes.row} text-muted`}
+            className={`${CLASSES.row} text-muted`}
             href={hrefOf({ kind: "machines", state: null })}
             onClick={onNavigate}
           >
@@ -196,58 +180,48 @@ export interface NavProps {
  * open the same tab for another, so the list does what a switch of machine would. The page that
  * shows is the current one; on a machine, Machines is marked as the section it is in.
  */
-export const Nav = ({
-  machines,
-  onNavigate,
-  route,
-  size,
-}: NavProps & { size: keyof typeof SIZES }) => {
-  const classes = SIZES[size];
-
-  return (
-    <div className={classes.list}>
-      {groupsOf(machines).map(({ items, title }) => (
-        <nav
-          aria-label={title ?? "Pages"}
-          className={classes.group}
-          key={title ?? "pages"}
-        >
-          {title === null ? null : <h2 className={classes.title}>{title}</h2>}
-          {items.map(({ count, icon, label, to, waiting = 0 }) => (
-            <div className="contents" key={label}>
-              <PageLink
-                aria-current={currentOf(route, to)}
-                className={classes.link}
-                href={hrefOf(to)}
-                onClick={onNavigate}
-              >
-                <Solid name={icon} />
-                {label}
-                {count === undefined ? null : (
-                  <span className={classes.count}>{count}</span>
-                )}
-                {waiting === 0 ? null : (
-                  <span className={classes.waiting}>
-                    {waiting}
-                    <span className="sr-only"> waiting</span>
-                  </span>
-                )}
-              </PageLink>
-              {to.kind === "machines" ? (
-                <Nested
-                  classes={classes}
-                  machines={machines}
-                  onNavigate={onNavigate}
-                  route={route}
-                />
-              ) : null}
-            </div>
-          ))}
-        </nav>
-      ))}
-    </div>
-  );
-};
+export const Nav = ({ machines, onNavigate, route }: NavProps) => (
+  <div className={CLASSES.list}>
+    {groupsOf(machines).map(({ items, title }) => (
+      <nav
+        aria-label={title ?? "Pages"}
+        className={CLASSES.group}
+        key={title ?? "pages"}
+      >
+        {title === null ? null : <h2 className={CLASSES.title}>{title}</h2>}
+        {items.map(({ count, icon, label, to, waiting = 0 }) => (
+          <div className="contents" key={label}>
+            <PageLink
+              aria-current={currentOf(route, to)}
+              className={CLASSES.link}
+              href={hrefOf(to)}
+              onClick={onNavigate}
+            >
+              <Solid name={icon} />
+              {label}
+              {count === undefined ? null : (
+                <span className={CLASSES.count}>{count}</span>
+              )}
+              {waiting === 0 ? null : (
+                <span className={CLASSES.waiting}>
+                  {waiting}
+                  <span className="sr-only"> waiting</span>
+                </span>
+              )}
+            </PageLink>
+            {to.kind === "machines" ? (
+              <Nested
+                machines={machines}
+                onNavigate={onNavigate}
+                route={route}
+              />
+            ) : null}
+          </div>
+        ))}
+      </nav>
+    ))}
+  </div>
+);
 
 export interface FootProps {
   failing: boolean;
@@ -338,7 +312,7 @@ export const Sidebar = ({
       />
     </div>
     <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto px-3 pt-2.5 pb-4">
-      <Nav {...nav} size="side" />
+      <Nav {...nav} />
     </div>
     <HubFoot
       failing={failing}

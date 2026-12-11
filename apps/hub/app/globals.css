@@ -636,14 +636,6 @@
     }
   }
 
-  .menu-scroll {
-    mask-image: linear-gradient(
-      to bottom,
-      transparent calc(2rem + 32px),
-      black calc(2rem + 76px)
-    );
-  }
-
   .menu-toggle {
     color: color-mix(in srgb, var(--ink) 62%, var(--paper));
     transition: color var(--speed-quick);

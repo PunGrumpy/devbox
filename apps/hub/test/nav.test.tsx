@@ -3,8 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Crumb } from "@/components/hub";
+import { Menu } from "@/components/menu";
 import { MachineList, NoSuchMachine } from "@/components/pages";
-import { Nav } from "@/components/sidebar";
+import { Nav, Sidebar } from "@/components/sidebar";
 import { countStates } from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
 import type { Route } from "@/lib/route";
@@ -60,8 +61,20 @@ const elementsOf = (html: string, selector: string) => {
   return found;
 };
 
-const nav = (route: Route, size: "menu" | "side" = "side") =>
-  renderToStaticMarkup(<Nav machines={[]} route={route} size={size} />);
+const nav = (route: Route) =>
+  renderToStaticMarkup(<Nav machines={[]} route={route} />);
+
+const shell = {
+  failing: false,
+  machines: [],
+  now: 0,
+  onJump: () => null,
+  onRefresh: () => null,
+  onSignOut: () => null,
+  route: { kind: "overview" },
+  signedInAs: null,
+  status: "Checked 2s ago",
+} as const;
 
 const current = (html: string) =>
   elementsOf(html, "a")
@@ -91,9 +104,15 @@ describe("the sidebar", () => {
   });
 
   test("the phone menu shows the same entries in the same order", () => {
-    expect(links(nav({ kind: "overview" }, "menu"))).toEqual(
-      links(nav({ kind: "overview" }))
+    const menu = renderToStaticMarkup(<Menu {...shell} />);
+
+    const sidebar = renderToStaticMarkup(
+      <Sidebar {...shell} shortcut="Ctrl K" />
     );
+
+    expect(links(menu)).toEqual(links(sidebar));
+    expect(links(menu)).toEqual(links(nav({ kind: "overview" })));
+    expect(menu).toContain("Checked 2s ago");
   });
 
   test("Machines is the current page on every machine list, and the section a machine's page is in", () => {
@@ -322,7 +341,7 @@ describe("the crumb in the top bar", () => {
 });
 
 const sideNav = (route: Route, machines: readonly Machine[]) =>
-  renderToStaticMarkup(<Nav machines={machines} route={route} size="side" />);
+  renderToStaticMarkup(<Nav machines={machines} route={route} />);
 
 const nested = (html: string) =>
   elementsOf(html, 'nav[aria-label="Pages"] ul a').map(
