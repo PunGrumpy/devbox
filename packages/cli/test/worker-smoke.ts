@@ -19,16 +19,25 @@ import {
 import { Http } from "@devbox/machine/http.ts";
 import { Inventory } from "@devbox/machine/inventory.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
-import { Run } from "@devbox/machine/vitals.ts";
+import {
+  Daemon,
+  Devbox,
+  Run,
+  WorkspaceStatus,
+} from "@devbox/machine/vitals.ts";
 import {
   HEARD,
   HostFrame,
   MAX_ATTACHMENT_BYTES,
   MAX_HOST_FRAME_BYTES,
+  WorkspaceFrame,
 } from "@devbox/machine/wire.ts";
+import type { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Option, Schema } from "effect";
 
+import daemonPackage from "../../daemon/package.json" with { type: "json" };
+import { HALF_TOO_LONG } from "../src/hub/api.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
@@ -141,6 +150,15 @@ const Snapshot = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       host: Schema.optional(ServedHost),
+      daemon: Schema.optional(Daemon),
+      workspace: Schema.optional(WorkspaceStatus),
+      half: Schema.optional(
+        Schema.Struct({
+          receivedAt: Schema.NullOr(Schema.String),
+          passedOver: Schema.NullOr(Schema.String),
+        })
+      ),
+      devbox: Schema.optional(Schema.NullOr(Devbox)),
       state: Schema.String,
       lastHeard: Schema.NullOr(Schema.String),
       latencyMs: Schema.NullOr(Schema.Number),
@@ -722,6 +740,11 @@ const driveSpoke = async (cookie: string, home: string) => {
     JSON.stringify(reported?.vitals)
   );
   check(
+    reported !== undefined && reported.daemon === undefined,
+    "GET /api/machines serves no daemon for a machine a spoke reports",
+    JSON.stringify(reported?.daemon)
+  );
+  check(
     said.includes(`spoke: reporting to ${BASE}`),
     "the spoke says it reports"
   );
@@ -843,6 +866,16 @@ const checkServiceUsage = (host: typeof ServedHost.Type | undefined) => {
   );
 };
 
+const checkDaemonVersion = (
+  machine: (typeof Snapshot.Type)["machines"][number] | undefined
+) => {
+  check(
+    machine?.daemon?.version === daemonPackage.version,
+    `GET /api/machines serves smoke-daemon's daemon.version, ${daemonPackage.version}, as devboxd sends it`,
+    JSON.stringify(machine?.daemon)
+  );
+};
+
 const driveDaemon = async (cookie: string, dir: string) => {
   const etc = path.join(dir, "etc");
   const state = path.join(dir, "state");
@@ -893,6 +926,7 @@ const driveDaemon = async (cookie: string, dir: string) => {
     "the compiled devboxd dials the Worker, and GET /api/machines shows smoke-daemon online with its vitals",
     `${JSON.stringify(machine)?.slice(0, 300)}\n${said}`
   );
+  checkDaemonVersion(machine);
   check(
     (host?.disks.length ?? 0) >= 1 && (host?.processes.length ?? 0) >= 1,
     "devboxd sends its machine's inventory, and GET /api/machines serves smoke-daemon's host with at least one disk and one process",
@@ -919,6 +953,144 @@ const driveDaemon = async (cookie: string, dir: string) => {
   check(!said.includes(token.trim()), "devboxd never says its join token");
 };
 
+const WORKSPACE_HALF = {
+  devbox: { version: "0.3.0", commit: "a1b2c3d" },
+  t3: null,
+  platform: "linux",
+  links: [],
+  rex: null,
+  apps: [],
+  chosen: {
+    agents: ["claude"],
+    apps: [],
+    tools: [],
+    skills: null,
+    skillRefs: [],
+  },
+  installed: { agents: ["claude"], tools: ["go"] },
+  runs: [],
+  settingUp: false,
+  units: [],
+} satisfies WorkspaceHalf;
+
+const halfFrameOf = (half: WorkspaceHalf) =>
+  Schema.encodeSync(WorkspaceFrame)({ kind: "workspace", workspace: half });
+
+const fakeDevboxdReport = () =>
+  JSON.stringify({
+    name: "ws-7",
+    kind: "vm",
+    vitals: VITALS,
+    hubMs: null,
+    trusts: [],
+    t3: null,
+    platform: null,
+    links: [],
+    tailnet: null,
+    devbox: { version: daemonPackage.version, commit: null },
+    daemon: { version: daemonPackage.version },
+    workspace: {
+      user: "dev",
+      heardAt: new Date().toISOString(),
+      missing: null,
+    },
+  });
+
+type ServedMachine = (typeof Snapshot.Type)["machines"][number];
+
+const untilMachine: (
+  cookie: string,
+  ready: (machine: ServedMachine) => boolean,
+  rounds: number
+) => Promise<ServedMachine | undefined> = async (cookie, ready, rounds) => {
+  const { machines } = await machinesWith(cookie);
+  const found = machines.find((m) => m.name === "ws-7");
+
+  if ((found !== undefined && ready(found)) || rounds <= 1) {
+    return found;
+  }
+
+  await Bun.sleep(250);
+
+  return await untilMachine(cookie, ready, rounds - 1);
+};
+
+const servesBothHalves = (machine: ServedMachine | undefined) =>
+  [
+    machine?.daemon?.version === daemonPackage.version,
+    machine?.workspace?.user === "dev",
+    JSON.stringify(machine?.vitals) === JSON.stringify(VITALS),
+    machine?.devbox?.version === WORKSPACE_HALF.devbox.version,
+    JSON.stringify(machine?.chosen?.agents) === JSON.stringify(["claude"]),
+  ].every(Boolean);
+
+const driveFakeDevboxd = async (cookie: string) => {
+  const enroll = await post("/api/enroll", { name: "ws-7" }, cookie);
+
+  const { code } = readJson(
+    Schema.Struct({ code: Schema.String }),
+    await enroll.text()
+  );
+
+  const take = await post("/api/enroll/take", { code });
+
+  const { token } = readJson(
+    Schema.Struct({ token: Schema.String }),
+    await take.text()
+  );
+
+  const socket = await open(token);
+  const answered = firstFrameOn(socket);
+  socket.send(fakeDevboxdReport());
+  check(
+    (await answered) === HEARD,
+    "the Worker keeps a report from a devboxd that keeps a workspace"
+  );
+
+  socket.send(halfFrameOf(WORKSPACE_HALF));
+  const merged = await untilMachine(cookie, (m) => m.half !== undefined, 40);
+  const { machines } = await machinesWith(cookie);
+
+  check(
+    machines.filter((m) => m.name === "ws-7").length === 1 &&
+      servesBothHalves(merged) &&
+      merged?.half?.passedOver === null &&
+      merged.half.receivedAt !== null,
+    "GET /api/machines shows ws-7 once, with devboxd's report and its workspace's half, which the Worker received over the same socket",
+    JSON.stringify(merged)
+  );
+
+  const tooLong = halfFrameOf({
+    ...WORKSPACE_HALF,
+    units: Array.from({ length: 2000 }, (_, i) => ({
+      unit: `made-up-${i}.service`,
+      active: "active",
+      restarts: 0,
+    })),
+  });
+
+  const replied = firstFrameOn(socket);
+  socket.send(tooLong);
+  socket.send(fakeDevboxdReport());
+  check(
+    (await replied) === HEARD,
+    "a half longer than the Worker reads leaves the socket open"
+  );
+
+  const passed = await untilMachine(
+    cookie,
+    (m) => m.half?.passedOver !== null && m.half?.passedOver !== undefined,
+    40
+  );
+
+  check(
+    passed?.half?.passedOver === HALF_TOO_LONG && servesBothHalves(passed),
+    "GET /api/machines says the Worker passed over that half, and serves the one before",
+    JSON.stringify(passed?.half)
+  );
+  socket.close();
+};
+
 exitUnlessBuilt();
 
 const home = await mkdtemp(path.join(tmpdir(), "devbox-spoke-"));
@@ -937,6 +1109,7 @@ try {
   await drive();
   await driveSpoke(await loggedInCookie(BASE), home);
   await driveDaemon(await loggedInCookie(BASE), daemonDir);
+  await driveFakeDevboxd(await loggedInCookie(BASE));
   const [stored] = storedHostBytes(worker.state);
   check(
     stored !== undefined && stored.bytes <= MAX_HOST_FRAME_BYTES,

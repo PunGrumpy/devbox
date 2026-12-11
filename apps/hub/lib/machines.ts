@@ -165,6 +165,21 @@ const devboxSchema = z.object({
   version: z.string(),
 });
 
+const daemonSchema = z.object({
+  version: z.string(),
+});
+
+const halfSchema = z.object({
+  passedOver: z.string().nullable(),
+  receivedAt: z.string().nullable(),
+});
+
+const workspaceSchema = z.object({
+  heardAt: z.string().nullable(),
+  missing: z.string().nullable(),
+  user: z.string(),
+});
+
 const hostSchema = z.object({
   disks: z.array(
     z.object({
@@ -244,7 +259,9 @@ const machineSchema = z.object({
     .catch([])
     .transform((apps) => apps.filter((app) => app !== null)),
   chosen: chosenSchema.nullable().catch(null),
+  daemon: daemonSchema.optional().catch(undefined),
   devbox: devboxSchema.nullable().catch(null),
+  half: halfSchema.optional().catch(undefined),
   here: z.boolean(),
   host: hostSchema.optional().catch(undefined),
   installed: installedSchema.nullable().catch(null),
@@ -274,6 +291,7 @@ const machineSchema = z.object({
     .catch(null)
     .transform((units) => units?.filter((unit) => unit !== null) ?? null),
   vitals: vitalsSchema.nullable().default(null),
+  workspace: workspaceSchema.optional().catch(undefined),
 });
 
 const onlineOnly = (line: string) => line.replaceAll("2", "1");

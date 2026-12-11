@@ -143,6 +143,7 @@ export const daemonReport = (reporting: Reporting, hubMs: number | null) =>
       hubMs,
       vitals,
       devbox: { version: packageJson.version, commit: null },
+      daemon: { version: packageJson.version },
       t3: null,
       links: [],
       platform: null,

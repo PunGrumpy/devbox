@@ -73,6 +73,8 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run build
+      # Drives the built Worker in local workerd end to end, which no unit test does.
+      - run: bun run smoke:worker
       # Installs devboxd as a root service with real sudo and systemd, checks it, and uninstalls it.
       # --require fails the job where it cannot, so a skip never passes here.
       - run: bun run smoke:daemon --require

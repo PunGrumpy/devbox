@@ -15,8 +15,14 @@ import type { HubRequest, Reply } from "../src/hub/login.ts";
 import { nextOutages, nextWatched } from "../src/hub/outages.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
-import { forget, nextSampleAt, served, tick } from "../src/hub/sample.ts";
-import type { Attachment, Served } from "../src/hub/sample.ts";
+import {
+  Attachment,
+  forget,
+  nextSampleAt,
+  served,
+  tick,
+} from "../src/hub/sample.ts";
+import type { Served } from "../src/hub/sample.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
@@ -77,6 +83,15 @@ const reported = (
 ) => ({ name, latest: { report, receivedAt } }) satisfies Attachment;
 
 const minuteAt = (minute: number) => NOW + minute * MINUTE;
+
+const DEVBOXD_SAYS = {
+  daemon: { version: "0.2.0" },
+  workspace: {
+    user: "dev",
+    heardAt: "2026-11-30T12:00:00.000Z",
+    missing: null,
+  },
+};
 
 const claudeIs = (status: "working" | "blocked", receivedAt: number) =>
   ({
@@ -402,6 +417,24 @@ describe("a spoke's socket", () => {
     });
   });
 
+  test("a report from devboxd keeps what it says of itself and its workspace, as the socket's attachment", () => {
+    const meant = heard(
+      { name: "edge-7", latest: null },
+      JSON.stringify({ ...reportOf("edge-7"), ...DEVBOXD_SAYS }),
+      NOW
+    );
+
+    if (meant.kind !== "report") {
+      throw new Error(`the report was not kept: ${meant.kind}`);
+    }
+
+    const stored = Schema.decodeUnknownSync(Attachment)(
+      structuredClone(meant.attachment)
+    );
+
+    expect(stored.latest?.report).toMatchObject(DEVBOXD_SAYS);
+  });
+
   test("a frame that is not a report or an answer closes the socket", () => {
     expect(heard({ name: "edge-7", latest: null }, "{}", NOW)).toMatchObject({
       kind: "refused",
@@ -493,6 +526,35 @@ describe("the machines the page reads", () => {
       cloudflare: null,
       enroll: true,
     });
+  });
+
+  test("show the devboxd a machine reports from and the workspace it keeps, and neither key for a spoke", () => {
+    const kv = memoryKv();
+    const cookie = loggedIn(kv);
+
+    const r = replyOf(
+      route(
+        request("GET", "/api/machines", { cookie }),
+        hubWith(kv, [
+          reported("edge-7", NOW, { ...reportOf("edge-7"), ...DEVBOXD_SAYS }),
+          reported("edge-8"),
+        ])
+      )
+    );
+
+    const { machines } = bodyOf(
+      Schema.Struct({
+        machines: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+      }),
+      r
+    );
+
+    const [devboxd, spoke] = machines;
+
+    expect(machines.map(({ name }) => name)).toEqual(["edge-7", "edge-8"]);
+    expect(devboxd).toMatchObject(DEVBOXD_SAYS);
+    expect(spoke).not.toHaveProperty("daemon");
+    expect(spoke).not.toHaveProperty("workspace");
   });
 
   test("show what a machine has chosen when its report says, and null from an older spoke", () => {

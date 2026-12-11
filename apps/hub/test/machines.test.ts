@@ -457,7 +457,9 @@ const GB = 1024 ** 3;
 const withApps = (fields: {
   apps?: readonly unknown[];
   chosen?: unknown;
+  daemon?: unknown;
   devbox?: unknown;
+  half?: unknown;
   installed?: unknown;
   lastHeard?: unknown;
   latencyMs?: unknown;
@@ -466,6 +468,7 @@ const withApps = (fields: {
   settingUp?: unknown;
   units?: unknown;
   vitals?: unknown;
+  workspace?: unknown;
 }) =>
   snapshotSchema.parse({
     generatedAt: "2026-12-02T02:49:48Z",
@@ -1224,5 +1227,93 @@ describe("CPU and network", () => {
       value: "1.3 MB/s",
     });
     expect(networkOf(reporting(10))).toBeNull();
+  });
+});
+
+describe("what devboxd says of a machine, as a snapshot holds it", () => {
+  const DAEMON = { version: "0.2.0" };
+
+  const WORKSPACE = {
+    heardAt: "2026-12-02T02:49:00Z",
+    missing: null,
+    user: "dev",
+  };
+
+  test("is read as the hub sends it, beside the rest of the machine", () => {
+    const read = withApps({
+      daemon: DAEMON,
+      devbox: { commit: null, version: "0.2.0" },
+      workspace: WORKSPACE,
+    });
+
+    expect(read?.daemon).toEqual(DAEMON);
+    expect(read?.workspace).toEqual(WORKSPACE);
+    expect(read?.devbox).toEqual({ commit: null, version: "0.2.0" });
+  });
+
+  test("is absent from a machine a spoke reports, which reads as it did before", () => {
+    const devbox = { commit: "a1b2c3d", version: "0.1.0" };
+    const read = withApps({ devbox });
+
+    expect(read?.daemon).toBeUndefined();
+    expect(read?.workspace).toBeUndefined();
+    expect(read).toMatchObject({ devbox, name: "edge-7", state: "online" });
+  });
+
+  test("drops only the field whose shape this page does not know", () => {
+    const badDaemon = withApps({
+      daemon: { version: 7 },
+      workspace: WORKSPACE,
+    });
+
+    const badWorkspace = withApps({
+      daemon: DAEMON,
+      workspace: { user: "dev" },
+    });
+
+    expect([badDaemon?.daemon, badDaemon?.workspace]).toEqual([
+      undefined,
+      WORKSPACE,
+    ]);
+    expect([badWorkspace?.daemon, badWorkspace?.workspace]).toEqual([
+      DAEMON,
+      undefined,
+    ]);
+    expect([badDaemon?.name, badWorkspace?.name]).toEqual(["edge-7", "edge-7"]);
+  });
+});
+
+describe("what the hub says of a workspace's half, as a snapshot holds it", () => {
+  const HALF = {
+    passedOver: null,
+    receivedAt: "2026-12-02T02:49:30Z",
+  };
+
+  test("is read as the hub sends it, and a half passed over says why", () => {
+    const passedOver = {
+      passedOver:
+        "the hub passed over the latest half from the workspace, which it cannot read",
+      receivedAt: null,
+    };
+
+    expect(withApps({ half: HALF })?.half).toEqual(HALF);
+    expect(withApps({ half: passedOver })?.half).toEqual(passedOver);
+  });
+
+  test("is absent from a machine a spoke reports", () => {
+    expect(withApps({})?.half).toBeUndefined();
+  });
+
+  test("is dropped alone when its shape is one this page does not know", () => {
+    const read = withApps({
+      daemon: { version: "0.2.0" },
+      half: { receivedAt: 7 },
+    });
+
+    expect([read?.half, read?.daemon, read?.name]).toEqual([
+      undefined,
+      { version: "0.2.0" },
+      "edge-7",
+    ]);
   });
 });

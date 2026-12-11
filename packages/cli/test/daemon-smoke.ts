@@ -5,8 +5,10 @@ import path from "node:path";
 
 import { Inventory } from "@devbox/machine/inventory.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
+import { Daemon } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
+import daemonPackage from "../../daemon/package.json" with { type: "json" };
 import { freePort } from "../src/machine/proxy.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
@@ -64,6 +66,7 @@ const Machines = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       state: Schema.String,
+      daemon: Schema.optional(Daemon),
       host: Schema.optional(
         Schema.Struct({
           root: Schema.Boolean,
@@ -686,6 +689,11 @@ const drive = async (base: string) => {
   );
   console.log(
     `    ${NAME} showed online ${seconds.toFixed(1)} s after sudo sh daemon.sh started`
+  );
+  check(
+    machine?.daemon?.version === daemonPackage.version,
+    `GET /api/machines serves ${NAME}'s daemon.version, ${daemonPackage.version}, as the devboxd daemon.sh installed sends it`,
+    JSON.stringify(machine?.daemon)
   );
 
   checkServiceUsage(machine);

@@ -123,6 +123,38 @@ export const NO_UNATTENDED =
 export const NO_PACKAGE_MANAGER =
   "this machine has neither apt nor dnf, so devboxd installs no security updates here";
 
+/**
+ * The entry in daemon.json's `ops` that lets a hub ask a machine's workspace for any request that is
+ * not one of `WORKSPACE_READS`. On a machine whose workspace user has passwordless sudo, such a
+ * request is root, so `enroll` writes it only when asked.
+ */
+export const WORKSPACE_ENTRY = "workspace";
+
+/** The workspace requests devboxd forwards without `WORKSPACE_ENTRY` in `ops`: they read and change nothing. */
+export const WORKSPACE_READS = ["log", "board"] as const;
+
+/** What devboxd answers, with 409, to a workspace request on a machine whose daemon.json names no workspace. */
+export const NO_WORKSPACE = "this machine names no workspace user";
+
+/** What devboxd answers, with 403, to a workspace request that is not a read, while `ops` lacks `WORKSPACE_ENTRY`. */
+export const WORKSPACE_NOT_ALLOWED =
+  "this machine allows a hub only the workspace's log and board reads";
+
+/** What devboxd answers, with 409, to a workspace request while the workspace user's agent is not connected. */
+export const AGENT_NOT_CONNECTED = "the workspace agent is not connected";
+
+/** What devboxd answers, with 504, when the agent did not answer a request it forwarded in time. */
+export const AGENT_TIMED_OUT =
+  "the workspace agent did not answer in time, and it may have acted on the request";
+
+/** What devboxd answers, with 502, to a request it forwarded when the agent disconnects before answering. */
+export const AGENT_DROPPED =
+  "the workspace agent disconnected before it answered, and it may have acted on the request";
+
+/** What devboxd answers, with 502, in place of an answer from the agent too long for a frame to the hub. */
+export const AGENT_ANSWER_TOO_LONG =
+  "the workspace agent's answer is longer than a frame to the hub";
+
 /** What a hub may ask a spoke to do. A spoke does only the ones it has an entry for. */
 export type Do =
   | "update"
@@ -136,6 +168,25 @@ export type Do =
   | "leave"
   | RootOp;
 
+const SignedFields = Schema.Struct({
+  token: Schema.optionalKey(Schema.String),
+  url: Schema.optionalKey(Schema.String),
+  agents: Schema.optionalKey(Schema.String),
+  apps: Schema.optionalKey(Schema.String),
+  tools: Schema.optionalKey(Schema.String),
+  skills: Schema.optionalKey(Schema.String),
+  name: Schema.optionalKey(Schema.String),
+  user: Schema.optionalKey(Schema.String),
+  host: Schema.optionalKey(Schema.String),
+  port: Schema.optionalKey(Schema.String),
+  jump: Schema.optionalKey(Schema.String),
+  join: Schema.optionalKey(Schema.String),
+  run: Schema.optionalKey(Schema.String),
+  from: Schema.optionalKey(Schema.String),
+  unit: Schema.optionalKey(Schema.String),
+  lines: Schema.optionalKey(Schema.String),
+});
+
 /**
  * What an action needs besides its name. A tunnel sends its run token and the address it serves. An
  * apply sends the agents, apps and tools the machine should have, each `none` or a comma list of ids,
@@ -144,24 +195,7 @@ export type Do =
  * code it joins with. A log read names a run and the byte it reads from.
  * A Board read needs nothing. A restart names a unit, and a journal read a unit and how many lines.
  */
-export interface Fields {
-  readonly token?: string;
-  readonly url?: string;
-  readonly agents?: string;
-  readonly apps?: string;
-  readonly tools?: string;
-  readonly skills?: string;
-  readonly name?: string;
-  readonly user?: string;
-  readonly host?: string;
-  readonly port?: string;
-  readonly jump?: string;
-  readonly join?: string;
-  readonly run?: string;
-  readonly from?: string;
-  readonly unit?: string;
-  readonly lines?: string;
-}
+export type Fields = typeof SignedFields.Type;
 
 /**
  * The request a hub sends a spoke, signed over the exact bytes of its body. What it asks for is in
@@ -201,22 +235,7 @@ const Body = Schema.fromJsonString(
     at: Schema.String,
     nonce: Nonce,
     do: Schema.String,
-    token: Schema.optionalKey(Schema.String),
-    url: Schema.optionalKey(Schema.String),
-    agents: Schema.optionalKey(Schema.String),
-    apps: Schema.optionalKey(Schema.String),
-    tools: Schema.optionalKey(Schema.String),
-    skills: Schema.optionalKey(Schema.String),
-    name: Schema.optionalKey(Schema.String),
-    user: Schema.optionalKey(Schema.String),
-    host: Schema.optionalKey(Schema.String),
-    port: Schema.optionalKey(Schema.String),
-    jump: Schema.optionalKey(Schema.String),
-    join: Schema.optionalKey(Schema.String),
-    run: Schema.optionalKey(Schema.String),
-    from: Schema.optionalKey(Schema.String),
-    unit: Schema.optionalKey(Schema.String),
-    lines: Schema.optionalKey(Schema.String),
+    ...SignedFields.fields,
   })
 );
 

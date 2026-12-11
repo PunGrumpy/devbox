@@ -4,6 +4,7 @@ import {
   ReportFields,
 } from "@devbox/machine/fleet.ts";
 import { Inventory } from "@devbox/machine/inventory.ts";
+import { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { DateTime, Option, Schema } from "effect";
 
 import { revoke, stillJoined } from "./enroll.ts";
@@ -36,13 +37,27 @@ export type Attachment = typeof Attachment.Type;
 export type ServedHost = Inventory & { readonly receivedAt: string };
 
 /**
+ * What the hub says of the half it merged into a machine: when it received that half, as an ISO
+ * time, or null before it has read one, and why it passed over the latest half it was sent, or null
+ * when it read it. Once the machine's devboxd says the half is missing, the hub takes no `t3` from
+ * the half it kept, so a workspace that stopped answering never reads as running T3 Code.
+ */
+export interface ServedHalf {
+  readonly receivedAt: string | null;
+  readonly passedOver: string | null;
+}
+
+/**
  * The snapshot the page reads. This hub hands out join codes, which `enroll` tells the page, so
  * the page offers one where the hub on a machine shows a command per machine on the tailnet. A
  * machine whose spoke has sent an inventory has its latest as `host`, and one that has not has no
- * `host`.
+ * `host`. A machine whose devboxd keeps a workspace has what the hub says of its half as `half`.
  */
 export type Served = Omit<HubSnapshot, "key" | "machines"> & {
-  readonly machines: readonly (HubMachine & { readonly host?: ServedHost })[];
+  readonly machines: readonly (HubMachine & {
+    readonly host?: ServedHost;
+    readonly half?: ServedHalf;
+  })[];
   readonly key: string | null;
   readonly enroll: true;
 };
@@ -59,9 +74,18 @@ const SAMPLE_MS = SAMPLE_SECONDS * 1000;
 const SAMPLED = "sampled";
 const SAVED = "saved";
 const HOST = "host:";
+const HALF = "half:";
 
 const KeptHost = Schema.fromJsonString(
   Schema.Struct({ host: Inventory, receivedAt: Schema.Number })
+);
+
+const KeptHalf = Schema.fromJsonString(
+  Schema.Struct({
+    half: WorkspaceHalf,
+    receivedAt: Schema.NullOr(Schema.Number),
+    passedOver: Schema.NullOr(Schema.String),
+  })
 );
 
 /** When the sample after the one due at `now` is due: the start of the next minute. */
@@ -119,7 +143,7 @@ export const tick = (
 
   const kept = readAt(kv, (minute - 1) * SAMPLE_MS);
   const resumed = kept?.resumed;
-  const received = receivedOf(attachments);
+  const received = receivedOf(withHalves(kv, attachments));
   const at = DateTime.makeUnsafe(now);
   const roster = nextRoster(kept?.roster, received, at);
   const snapshot = fleetSnapshot(received, at, undefined, roster);
@@ -199,15 +223,110 @@ const hostOf = (kv: Kv, name: string) =>
       }) satisfies ServedHost
   );
 
+const halfKey = (name: string) => `${HALF}${name.toLowerCase()}`;
+
+const halfOf = (kv: Kv, name: string) =>
+  Option.flatMap(
+    Option.fromNullishOr(kv.get(halfKey(name))),
+    Schema.decodeUnknownOption(KeptHalf)
+  );
+
+const keptHalf = (kv: Kv, name: string, kept: typeof KeptHalf.Type) => {
+  if (stillJoined(kv, [{ name }]).length > 0) {
+    kv.put(halfKey(name), Schema.encodeSync(KeptHalf)(kept));
+  }
+};
+
+/**
+ * Keeps `half` as the latest half of the workspace on the machine `name`, in place of the one
+ * before, with when the hub received it. A machine that holds no join token has nothing kept.
+ */
+export const keepHalf = (
+  kv: Kv,
+  name: string,
+  half: WorkspaceHalf,
+  receivedAt: number
+) => {
+  keptHalf(kv, name, { half, receivedAt, passedOver: null });
+};
+
+/**
+ * Keeps the half the machine `name` sent before, and says why the hub passed over the latest, until
+ * it reads one again.
+ */
+export const passOverHalf = (kv: Kv, name: string, why: string) => {
+  const kept = Option.getOrElse(halfOf(kv, name), () => ({
+    half: {},
+    receivedAt: null,
+    passedOver: null,
+  }));
+
+  if (kept.passedOver !== why) {
+    keptHalf(kv, name, { ...kept, passedOver: why });
+  }
+};
+
+const withHalves = (kv: Kv, attachments: readonly Attachment[]) =>
+  attachments.map((attachment) => {
+    const { latest } = attachment;
+
+    if (latest === null || latest.report.workspace === undefined) {
+      return attachment;
+    }
+
+    const { report } = latest;
+    const heardOfT3 = report.workspace?.missing === null;
+
+    return Option.match(halfOf(kv, attachment.name), {
+      onNone: () => attachment,
+      onSome: ({ half }) =>
+        ({
+          ...attachment,
+          latest: {
+            ...latest,
+            report: {
+              ...report,
+              ...half,
+              t3: heardOfT3 && half.t3 !== undefined ? half.t3 : report.t3,
+            },
+          },
+        }) satisfies Attachment,
+    });
+  });
+
+const NO_HALF = { receivedAt: null, passedOver: null } satisfies ServedHalf;
+
+const servedHalfOf = (
+  kv: Kv,
+  machine: Pick<HubMachine, "name" | "workspace">
+) => {
+  if (machine.workspace === undefined) {
+    return {};
+  }
+
+  return {
+    half: Option.match(halfOf(kv, machine.name), {
+      onNone: () => NO_HALF,
+      onSome: ({ receivedAt, passedOver }) =>
+        ({
+          receivedAt:
+            receivedAt === null ? null : new Date(receivedAt).toISOString(),
+          passedOver,
+        }) satisfies ServedHalf,
+    }),
+  };
+};
+
 /**
  * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its
  * samples, its month, its outages and since when it was watched, so its bars, charts, notices and
- * outages go with it, its inventory, and what the hub remembers of it, so it leaves the page.
- * Forgetting a machine the hub never knew changes nothing.
+ * outages go with it, its inventory, its workspace's half, and what the hub remembers of it, so it
+ * leaves the page. Forgetting a machine the hub never knew changes nothing.
  */
 export const forget = (kv: Kv, name: string) => {
   revoke(kv, name);
   kv.delete(hostKey(name));
+  kv.delete(halfKey(name));
 
   const forgotten = Option.flatMap(
     Option.fromNullishOr(kv.get(SAVED)),
@@ -258,7 +377,7 @@ export const served = (
   const resumed = Option.isSome(sampled) ? kept?.resumed : undefined;
 
   const snapshot = fleetSnapshot(
-    receivedOf(attachments),
+    receivedOf(withHalves(kv, attachments)),
     DateTime.makeUnsafe(now),
     signer?.fingerprint,
     kept?.roster
@@ -273,6 +392,7 @@ export const served = (
         onNone: () => ({}),
         onSome: (host) => ({ host }),
       }),
+      ...servedHalfOf(kv, m),
     })),
     history: resumed?.history ?? noHistory(snapshot.generatedAt),
     looping: loopingOf(resumed?.units),
