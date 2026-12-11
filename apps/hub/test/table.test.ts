@@ -2,14 +2,18 @@ import { describe, expect, test } from "bun:test";
 
 import { attention, worstOf } from "@/lib/attention";
 import type { Machine, Snapshot, Vitals } from "@/lib/machines";
+import type { MachineFilter } from "@/lib/route";
 import {
   DEFAULT_SORT,
-  linesOf,
+  filterCounts,
   machineLabel,
   nextSort,
   rowAfter,
+  rowsIn,
   sortRows,
   tableRows,
+  tailnetName,
+  usageOf,
 } from "@/lib/table";
 import type { Sort, SortKey } from "@/lib/table";
 import { percentText } from "@/lib/uptime";
@@ -181,12 +185,7 @@ describe("sortRows", () => {
       "attic",
       "studio",
     ]);
-    expect(by("load", "descending")).toEqual([
-      "edge-9",
-      "studio",
-      "edge-10",
-      "attic",
-    ]);
+    expect(by("cpu")).toEqual(["edge-9", "studio", "edge-10", "attic"]);
   });
 
   test("breaks a tie by name, whichever way the column runs", () => {
@@ -214,20 +213,13 @@ describe("sortRows", () => {
     ]);
   });
 
-  test("sorts CPU by its percent and network by both ways together, with a machine that reports neither last", () => {
+  test("sorts CPU by its percent, with a machine that reports none last", () => {
     expect(by("cpu", "descending")).toEqual([
       "edge-10",
       "studio",
       "edge-9",
       "attic",
     ]);
-    expect(by("network", "descending")).toEqual([
-      "edge-9",
-      "edge-10",
-      "attic",
-      "studio",
-    ]);
-    expect(by("network")).toEqual(["edge-10", "edge-9", "attic", "studio"]);
   });
 
   test("counts T3 Code among a machine's apps", () => {
@@ -239,7 +231,7 @@ describe("sortRows", () => {
     ]);
   });
 
-  test("groups the System column by OS, then by kind", () => {
+  test("groups the Platform column by OS, then by kind", () => {
     expect(by("system")).toEqual(["edge-9", "edge-10", "attic", "studio"]);
   });
 
@@ -261,9 +253,9 @@ describe("nextSort", () => {
   });
 
   test("a new column opens with what needs attention first", () => {
-    expect(nextSort(DEFAULT_SORT, "load")).toEqual({
+    expect(nextSort(DEFAULT_SORT, "cpu")).toEqual({
       direction: "descending",
-      key: "load",
+      key: "cpu",
     });
     expect(nextSort(DEFAULT_SORT, "uptime")).toEqual({
       direction: "ascending",
@@ -282,6 +274,90 @@ describe("nextSort", () => {
       direction: "descending",
       key: "name",
     });
+  });
+});
+
+const names = (shown: readonly { machine: Machine }[]) =>
+  shown.map(({ machine: { name } }) => name);
+
+describe("the Machines page's tabs and search", () => {
+  const marks = worstOf(
+    attention(
+      {
+        cloudflare: null,
+        enroll: false,
+        generatedAt: "2026-12-02T10:00:00Z",
+        history: history({}, {}),
+        key: null,
+        latest: { t3: null },
+        looping: {},
+        machines: fleet,
+        tailscale: true,
+      },
+      AT
+    )
+  );
+
+  const listed = (filter: MachineFilter | null, query = "") =>
+    names(rowsIn(rows, { filter, marks, query }));
+
+  test("count every machine, each state, and the machines that need a look", () => {
+    expect([...marks.keys()].toSorted()).toEqual(["attic", "edge-9"]);
+    expect(filterCounts(rows, marks)).toEqual({
+      all: 4,
+      look: 2,
+      offline: 1,
+      online: 3,
+    });
+  });
+
+  test("list the machines in a state, or those that need a look", () => {
+    expect(listed(null)).toEqual(names(rows));
+    expect(listed("offline")).toEqual(["attic"]);
+    expect(listed("look").toSorted()).toEqual(["attic", "edge-9"]);
+  });
+
+  test("find a machine by any part of its name, whatever its case, within the tab", () => {
+    expect(listed(null, " EDGE ")).toEqual(["edge-10", "edge-9"]);
+    expect(listed("look", "edge")).toEqual(["edge-9"]);
+    expect(listed(null, "lab")).toEqual([]);
+  });
+});
+
+describe("a machine's row", () => {
+  test("says memory and disk as used over total in GiB, and CPU as its percent", () => {
+    const reported = vitals(0.2, 4.6, 29, 86);
+
+    expect(usageOf(reported, "memory")).toMatchObject({
+      total: "/ 16 GiB",
+      used: "4.6",
+    });
+    expect(usageOf(reported, "disk")).toMatchObject({
+      total: "/ 100 GiB",
+      used: "29",
+    });
+    expect(usageOf(reported, "cpu")).toMatchObject({
+      total: null,
+      used: "86%",
+    });
+    expect(usageOf(vitals(0.2, 4, 29), "cpu")).toBeNull();
+  });
+
+  test("colours its bar by the page's level rule", () => {
+    const levels = [10, 85, 97].map(
+      (disk) => usageOf(vitals(0.2, 4, disk), "disk")?.meter.level
+    );
+
+    expect(levels).toEqual(["ok", "warning", "high"]);
+  });
+
+  test("names where the machine answers on the tailnet, or nothing", () => {
+    const [edge] = fleet;
+
+    expect(edge === undefined ? null : tailnetName(edge)).toBe(
+      "edge-10.tail1234.ts.net"
+    );
+    expect(tailnetName(machine("lab", { tailscale: null }))).toBeNull();
   });
 });
 
@@ -310,9 +386,6 @@ describe("rowAfter", () => {
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 
-const texts = (lines: ReturnType<typeof linesOf>) =>
-  lines.facts.map(({ text }) => text);
-
 const worst = (one: Machine) =>
   worstOf(
     attention(
@@ -331,136 +404,10 @@ const worst = (one: Machine) =>
     )
   ).get(one.name) ?? null;
 
-const lined = (one: Machine) => linesOf(one, worst(one), NOW);
+const labelled = (one: Machine) => machineLabel(one, worst(one));
 
-const shown = (load: number, memory: number, disk: number) => {
-  const lines = lined(
-    machine("edge-1", { vitals: vitals(load, memory, disk) })
-  );
-
-  return [lines.mark, ...texts(lines)];
-};
-
-describe("linesOf", () => {
-  test("a machine with T3 Code says it is ready, and leaves its version to its apps", () => {
-    const lines = lined(
-      machine("edge-7", { state: "online", t3: t3("0.9.4") })
-    );
-
-    expect(lines).toMatchObject({
-      here: false,
-      mark: null,
-      missing: 0,
-      name: "edge-7",
-      state: "online",
-    });
-    expect(texts(lines)).toEqual(["Online"]);
-  });
-
-  test("a machine with no spoke says only its state", () => {
-    expect(texts(lined(machine("mac-3")))).toEqual(["Online"]);
-  });
-
-  test("says Setting up… while a machine sets itself up", () => {
-    const lines = lined(
-      machine("edge-12", { settingUp: true, state: "online", t3: t3("0.9.4") })
-    );
-
-    expect(texts(lines)).toEqual(["Setting up…"]);
-  });
-
-  test("says first why a machine needs you, as its most urgent item says it, then its state", () => {
-    const lines = lined(
-      machine("edge-9", {
-        state: "online",
-        t3: t3("0.9.2"),
-        vitals: vitals(0.5, 4, 97),
-      })
-    );
-
-    expect(lines.mark).toBe("urgent");
-    expect(lines.facts[0]).toEqual({
-      heard: "Disk is 97% full",
-      severity: "urgent",
-      text: "Disk is 97% full",
-    });
-    expect(texts(lines).slice(1)).toEqual(["Online"]);
-    expect(texts(lined(machine("edge-21", { spoke: "untrusted" })))).toEqual([
-      "Does not trust this hub, so changes from here are off",
-      "Online",
-    ]);
-  });
-
-  test("warns of a reading only when Needs attention raises it, and then with its mark", () => {
-    expect(shown(0.5, 4, 70)).toEqual([null, "Online"]);
-    expect(shown(0.85, 4, 70)).toEqual([
-      "warning",
-      "Load is 85%, close to all of its cores",
-      "Online",
-    ]);
-    expect(shown(0.5, 4, 86)).toEqual([
-      "warning",
-      "Disk is 86% full",
-      "Online",
-    ]);
-    expect(shown(0.9, 15.5, 86)).toEqual([
-      "urgent",
-      "Memory is 97% used",
-      "Online",
-    ]);
-    expect(shown(1.5, 4, 70)).toEqual([
-      "urgent",
-      "Load is 150%, more than its cores keep up with",
-      "Online",
-    ]);
-  });
-
-  test("an offline machine says once that it is offline, for how long, and nothing it said before", () => {
-    const lines = lined(
-      machine("edge-15", {
-        state: "offline",
-        t3: t3("0.9.1"),
-        tailscale: {
-          dns: "edge-15.tail1234.ts.net",
-          ip: "tailscale-ip-21",
-          lastSeen: "2026-12-02T08:00:00Z",
-          online: false,
-          os: "linux",
-        },
-        vitals: vitals(4, 16, 99),
-      })
-    );
-
-    expect(texts(lines)).toEqual(["Offline for 2h"]);
-    expect(lines.mark).toBe("warning");
-    expect(
-      texts(
-        linesOf(
-          machine("edge-16", { state: "offline", tailscale: null }),
-          null,
-          NOW
-        )
-      )
-    ).toEqual(["Offline"]);
-  });
-
-  test("counts what a machine chose and lacks, but not while it sets itself up", () => {
-    const drifting = {
-      chosen: {
-        agents: ["claude", "codex"],
-        apps: [],
-        tools: ["node"],
-        skills: [],
-      },
-      installed: { agents: ["claude"], tools: [] },
-    } satisfies Partial<Machine>;
-
-    expect(lined(machine("edge-9", drifting)).missing).toBe(2);
-    expect(
-      lined(machine("edge-9", { ...drifting, settingUp: true })).missing
-    ).toBe(0);
-  });
-});
+const heard = (load: number, memory: number, disk: number) =>
+  labelled(machine("edge-1", { vitals: vitals(load, memory, disk) }));
 
 describe("machineLabel", () => {
   const drifting = {
@@ -472,38 +419,69 @@ describe("machineLabel", () => {
     expect(machineLabel(machine("edge-7"), null)).toBe("edge-7");
   });
 
-  test("says each part apart: how much it needs you and why, what it lacks, that it is this machine, then its facts", () => {
+  test("says each part apart: how much it needs you and why, what it lacks, then that it is this machine", () => {
     const edge7 = machine("edge-7", {
       ...drifting,
       here: true,
       vitals: vitals(0.5, 4, 97),
     });
 
-    expect(machineLabel(edge7, worst(edge7), ["Online", "Setting up…"])).toBe(
-      "edge-7, needs you now, Disk is 97% full, missing one thing it chose, this machine, Online, Setting up…"
+    expect(labelled(edge7)).toBe(
+      "edge-7, needs you now, Disk is 97% full, missing one thing it chose, this machine"
     );
   });
 
   test("says what a machine lacks once, when that is why it needs you", () => {
     const edge7 = machine("edge-7", drifting);
 
-    expect(machineLabel(edge7, worst(edge7))).toBe(
+    expect(labelled(edge7)).toBe(
       "edge-7, warning, One thing it chose is missing"
     );
   });
 
-  test("a phone row is named by its facts as heard, with no T3 Code version", () => {
+  test("names a reading only when Needs attention raises it", () => {
+    expect(heard(0.5, 4, 70)).toBe("edge-1");
+    expect(heard(0.85, 4, 70)).toBe(
+      "edge-1, warning, Load is 85%, close to all of its cores"
+    );
+    expect(heard(0.5, 4, 86)).toBe("edge-1, warning, Disk is 86% full");
+    expect(heard(0.9, 15.5, 86)).toBe(
+      "edge-1, needs you now, Memory is 97% used"
+    );
+    expect(heard(1.5, 4, 70)).toBe(
+      "edge-1, needs you now, Load is 150%, more than its cores keep up with"
+    );
+  });
+
+  test("names an offline machine's outage as its reason", () => {
+    const edge15 = machine("edge-15", {
+      state: "offline",
+      t3: t3("0.9.1"),
+      tailscale: {
+        dns: "edge-15.tail1234.ts.net",
+        ip: "tailscale-ip-21",
+        lastSeen: "2026-12-02T08:00:00Z",
+        online: false,
+        os: "linux",
+      },
+      vitals: vitals(4, 16, 99),
+    });
+
+    expect(labelled(edge15)).toBe("edge-15, warning, Offline for 2h");
+  });
+
+  test("a row is named with no T3 Code version", () => {
     expect(
-      lined(
+      labelled(
         machine("edge-7", {
           here: true,
           spoke: "untrusted",
           state: "online",
           t3: t3("0.9.4"),
         })
-      ).label
+      )
     ).toBe(
-      "edge-7, for your information, Does not trust this hub, so changes from here are off, this machine, Online"
+      "edge-7, for your information, Does not trust this hub, so changes from here are off, this machine"
     );
   });
 });

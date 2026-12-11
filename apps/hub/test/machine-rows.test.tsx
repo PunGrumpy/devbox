@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MachineRows } from "@/components/rows";
+import { MachineTable } from "@/components/table";
 import { attention, worstOf } from "@/lib/attention";
 import type { Machine } from "@/lib/machines";
-import { tableRows } from "@/lib/table";
+import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const GB = 1024 ** 3;
@@ -110,23 +110,31 @@ const fleet = [
 
 const rows = (machines: readonly Machine[]) =>
   renderToStaticMarkup(
-    <MachineRows
+    <MachineTable
       marks={marksOf(machines)}
       now={NOW}
+      onSort={() => {
+        throw new Error("nothing sorts in this test");
+      }}
       rows={tableRows({ machines }, NOW)}
+      sort={DEFAULT_SORT}
     />
   );
 
 const labelsOf = (html: string) =>
-  elementsOf(html, "a").map(({ attributes }) => attributes.get("aria-label"));
+  elementsOf(html, "a[data-row]").map(({ attributes }) =>
+    attributes.get("aria-label")
+  );
 
-describe("the machine list on a phone", () => {
-  test("is a list with one link for each machine, which opens it", () => {
+describe("a machine's row in the table", () => {
+  test("is one link for each machine, which opens it", () => {
     const html = rows(fleet);
 
-    expect(elementsOf(html, "ul > li")).toHaveLength(4);
+    expect(elementsOf(html, "tbody tr")).toHaveLength(4);
     expect(
-      elementsOf(html, "li a").map(({ attributes }) => attributes.get("href"))
+      elementsOf(html, "a[data-row]").map(({ attributes }) =>
+        attributes.get("href")
+      )
     ).toEqual([
       "#/machines/edge-7",
       "#/machines/edge-9",
@@ -135,7 +143,7 @@ describe("the machine list on a phone", () => {
     ]);
   });
 
-  test("leads each name with the mark of the system it runs, where the hub can tell", () => {
+  test("names the system it runs with its mark, where the hub can tell", () => {
     const html = rows([
       machine("edge-7", {
         tailscale: {
@@ -149,12 +157,18 @@ describe("the machine list on a phone", () => {
       machine("edge-9"),
     ]);
 
-    expect(elementsOf(html, "li")).toHaveLength(2);
-    expect(elementsOf(html, "li:nth-child(1) svg path")).toHaveLength(1);
-    expect(elementsOf(html, "li:nth-child(2) svg path")).toHaveLength(0);
+    const platform = elementsOf(html, "tbody td:nth-child(3)");
+
+    expect(platform.map(({ text }) => text)).toEqual(["Linux", "–Unknown"]);
+    expect(
+      elementsOf(html, "tbody tr:nth-child(1) td:nth-child(3) svg path")
+    ).toHaveLength(1);
+    expect(
+      elementsOf(html, "tbody tr:nth-child(2) td:nth-child(3) svg path")
+    ).toHaveLength(0);
   });
 
-  test("names each link by the machine, how much it needs you and why, what it lacks and its state", () => {
+  test("names each link by the machine, how much it needs you and why, what it lacks and whether it is this machine", () => {
     const drifting = machine("edge-9", {
       chosen: { agents: ["claude", "grok"], apps: [], tools: [], skills: [] },
       installed: { agents: ["claude"], tools: [] },
@@ -166,12 +180,12 @@ describe("the machine list on a phone", () => {
     expect(
       labelsOf(rows([drifting, machine("edge-7", { here: true })]))
     ).toEqual([
-      "edge-9, needs you now, Disk is 98% full, missing one thing it chose, Online",
-      "edge-7, this machine, Online",
+      "edge-7, this machine",
+      "edge-9, needs you now, Disk is 98% full, missing one thing it chose",
     ]);
   });
 
-  test("a marked row says why on its second line, first, and in its name, whatever needs you", () => {
+  test("a marked row wears its mark and says why in its name, first, whatever needs you", () => {
     const failed = {
       endedAt: "2026-12-02T09:50:00Z",
       id: "20261202T094800000Z-aaa",
@@ -247,19 +261,20 @@ describe("the machine list on a phone", () => {
       "untrusted",
     ]);
     expect(
-      elementsOf(html, "a > span.col-start-2").map(
-        ({ text }) => text.split(" · ")[0]
+      labelsOf(html).map((label) =>
+        reasons.find((reason) => label?.includes(reason) === true)
       )
     ).toEqual(reasons);
+    expect(elementsOf(html, "tbody th span[aria-hidden]")).toHaveLength(8);
     expect(labelsOf(html)).toEqual([
-      "edge-1, needs you now, Could not update T3 Code, Online",
-      "edge-2, needs you now, Codex in api is waiting for you, Online",
-      "edge-3, needs you now, Disk is 97% full, Online",
-      "edge-4, needs you now, Load is 150%, more than its cores keep up with, Online",
-      "edge-5, warning, One thing it chose is missing, Online",
+      "edge-1, needs you now, Could not update T3 Code",
+      "edge-2, needs you now, Codex in api is waiting for you",
+      "edge-3, needs you now, Disk is 97% full",
+      "edge-4, needs you now, Load is 150%, more than its cores keep up with",
+      "edge-5, warning, One thing it chose is missing",
       "edge-6, warning, Offline for 2h",
-      "edge-7, for your information, T3 Code 0.9.4 is out, Online",
-      "edge-8, for your information, Does not trust this hub, so changes from here are off, Online",
+      "edge-7, for your information, T3 Code 0.9.4 is out",
+      "edge-8, for your information, Does not trust this hub, so changes from here are off",
     ]);
   });
 
@@ -277,9 +292,6 @@ describe("the machine list on a phone", () => {
       }),
     ]);
 
-    expect(elementsOf(html, "a > span.col-start-2")[0]?.text).toBe(
-      "Offline for 2h"
-    );
     expect(labelsOf(html)).toEqual(["edge-15, warning, Offline for 2h"]);
   });
 

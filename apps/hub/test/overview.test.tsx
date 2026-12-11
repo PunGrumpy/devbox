@@ -99,12 +99,8 @@ const overview = (
         ),
         online: [],
       }}
-      cloudflare={null}
       counts={countStates(machines)}
-      days={new Map()}
-      hubKey={null}
       items={items}
-      latest={shot.latest.t3}
       machines={machines}
       marks={worstOf(items)}
       now={NOW}

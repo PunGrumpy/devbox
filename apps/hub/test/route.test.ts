@@ -217,12 +217,38 @@ describe("route", () => {
     for (const hash of [
       "#/agents?machine=",
       "#/agents?machine",
-      "#/agents?status=failed",
+      "#/agents?status=",
+      "#/agents?status=asleep",
     ]) {
       expect(parseRoute(hash)).toEqual({ kind: "agents", machine: null });
     }
 
     expect(parseRoute("#/agents?machine=%E0%A4%A").kind).toBe("agents");
+  });
+
+  test("the Agents page keeps the status it lists in the address, beside its machine", () => {
+    for (const route of [
+      { kind: "agents", machine: null, status: "blocked" },
+      { kind: "agents", machine: "edge-7", status: "working" },
+    ] as const) {
+      expect(parseRoute(hrefOf(route))).toEqual(route);
+    }
+
+    expect(
+      hrefOf({ kind: "agents", machine: "edge-7", status: "blocked" })
+    ).toBe("#/agents?machine=edge-7&status=blocked");
+    expect(parseRoute("#/agents?status=failed")).toEqual({
+      kind: "agents",
+      machine: null,
+      status: "failed",
+    });
+  });
+
+  test("the Machines page keeps Needs a look in the address", () => {
+    const route = { kind: "machines", state: "look" } as const;
+
+    expect(hrefOf(route)).toBe("#/machines?state=look");
+    expect(parseRoute(hrefOf(route))).toEqual(route);
   });
 
   test("an address saved when T3 Code had a state of its own lists the online machines", () => {
@@ -375,6 +401,10 @@ describe("the same page for another machine", () => {
       { kind: "agents", machine: "build-2" },
       { kind: "agents", machine: "edge-7" },
     ],
+    [
+      { kind: "agents", machine: null, status: "blocked" },
+      { kind: "agents", machine: "edge-7", status: "blocked" },
+    ],
     [{ kind: "api" }, { kind: "api" }],
     [{ kind: "settings" }, { kind: "settings" }],
   ] as const satisfies readonly (readonly [Route, Route])[])(
@@ -404,6 +434,10 @@ describe("the same page for another machine", () => {
     [
       { kind: "agents", machine: null },
       { kind: "agents", machine: null },
+    ],
+    [
+      { kind: "agents", machine: "build-2", status: "working" },
+      { kind: "agents", machine: null, status: "working" },
     ],
     [{ kind: "overview" }, { kind: "overview" }],
     [

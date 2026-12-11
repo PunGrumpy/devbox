@@ -108,6 +108,45 @@ export const fleetAgents = ({ machines }: Fleet) =>
 export const waitingCount = (fleet: Fleet) =>
   fleetAgents(fleet).filter(({ status }) => status === "blocked").length;
 
+const STEADY_TABS: ReadonlySet<AgentStatus> = new Set([
+  "blocked",
+  "working",
+  "idle",
+]);
+
+/**
+ * The tabs the Agents page offers, each with how many agents it holds: every agent first, then
+ * Waiting, Working and Idle always, and Failed, Done and Status unknown only while they hold an
+ * agent or are the tab the address names, in the order of `AGENT_STATUSES`.
+ */
+export const agentTabs = (
+  agents: readonly FleetAgent[],
+  current: AgentStatus | null
+) => [
+  { count: agents.length, key: "all" as const },
+  ...AGENT_STATUSES.flatMap((status) => {
+    const count = agents.filter((agent) => agent.status === status).length;
+
+    return STEADY_TABS.has(status) || count > 0 || status === current
+      ? [{ count, key: status }]
+      : [];
+  }),
+];
+
+/**
+ * The agents whose name, session or machine holds `query`, whatever its case and the spaces
+ * around it. An empty query finds every agent.
+ */
+export const agentsFound = (agents: readonly FleetAgent[], query: string) => {
+  const wanted = query.trim().toLocaleLowerCase("en");
+
+  return agents.filter(({ machine, name, session }) =>
+    [name, session.label ?? "", machine].some((text) =>
+      text.toLocaleLowerCase("en").includes(wanted)
+    )
+  );
+};
+
 /**
  * The most terminals a spoke reads Rex's programs from, as `MOST_BLOCKS` in the CLI's
  * `packages/machine/src/rex-client.ts` sets it. An agent in a terminal past it does not show.

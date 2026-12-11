@@ -6,10 +6,11 @@ import { Crumb } from "@/components/hub";
 import { Menu } from "@/components/menu";
 import { MachineList, NoSuchMachine } from "@/components/pages";
 import { Nav, Sidebar } from "@/components/sidebar";
-import { countStates } from "@/lib/machines";
-import type { Machine, MachineState } from "@/lib/machines";
-import type { Route } from "@/lib/route";
+import type { Item } from "@/lib/attention";
+import type { Machine } from "@/lib/machines";
+import type { MachineFilter, Route } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
+import type { Row } from "@/lib/table";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 
@@ -146,27 +147,34 @@ const fleet = [
   machine("edge-15", { state: "offline" }),
 ];
 
-const list = (state: MachineState | null) => {
-  const shown = fleet.filter((each) => state === null || each.state === state);
+const ROWS = tableRows({ machines: fleet }, NOW);
 
-  return renderToStaticMarkup(
+const UNTRUSTED = {
+  at: null,
+  kind: "untrusted",
+  machine: "edge-9",
+  severity: "info",
+} satisfies Item;
+
+const MARKS = new Map<string, Item>([["edge-9", UNTRUSTED]]);
+
+const list = (
+  state: MachineFilter | null,
+  rows: readonly Row[] = ROWS,
+  marks: ReadonlyMap<string, Item> = MARKS
+) =>
+  renderToStaticMarkup(
     <MachineList
-      cloudflare={null}
-      counts={countStates(fleet)}
-      days={new Map()}
-      hubKey={null}
-      latest={null}
-      marks={new Map()}
+      marks={marks}
       now={NOW}
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
-      rows={tableRows({ machines: shown }, NOW)}
+      rows={rows}
       sort={DEFAULT_SORT}
       state={state}
     />
   );
-};
 
 const filters = (html: string) =>
   elementsOf(html, 'nav[aria-label="State"] a').map(({ attributes, text }) => [
@@ -185,45 +193,54 @@ const named = (html: string) => {
     .map(({ attributes, text }) => [text, attributes.get("class")]);
 };
 
+const rowNames = (html: string) =>
+  elementsOf(html, "a[data-row]").map(({ attributes }) =>
+    attributes.get("href")?.replace("#/machines/", "")
+  );
+
 describe("the Machines page", () => {
-  test("filters by state with links that count each, every machine first", () => {
+  test("filters by state, and to the machines that need a look, with links that count each, every machine first", () => {
     expect(filters(list(null))).toEqual([
       ["All 4", "#/machines", "true"],
       ["Online 3", "#/machines?state=online", null],
       ["Offline 1", "#/machines?state=offline", null],
+      ["Needs a look 1", "#/machines?state=look", null],
     ]);
   });
 
-  test("a filtered address opens with its state chosen and only its machines", () => {
+  test("a filtered address opens with its tab chosen and only its machines", () => {
     const html = list("offline");
 
     expect(filters(html).filter((filter) => filter[2] === "true")).toEqual([
       ["Offline 1", "#/machines?state=offline", "true"],
     ]);
-    expect(textOf(html)).toContain("edge-15");
-    expect(textOf(html)).not.toContain("edge-7");
+    expect(rowNames(html)).toEqual(["edge-15"]);
+    expect(rowNames(list("look"))).toEqual(["edge-9"]);
   });
 
-  test("a filter with no machine in it says so in the filter's own words", () => {
-    const html = renderToStaticMarkup(
-      <MachineList
-        cloudflare={null}
-        counts={countStates([])}
-        days={new Map()}
-        hubKey={null}
-        latest={null}
-        marks={new Map()}
-        now={NOW}
-        onSort={() => {
-          throw new Error("nothing sorts in this test");
-        }}
-        rows={[]}
-        sort={DEFAULT_SORT}
-        state="online"
-      />
-    );
+  test("offers a search by name and a sort that names the sort it has", () => {
+    const html = list(null);
 
-    expect(textOf(html)).toContain("No machine is online right now.");
+    expect(
+      elementsOf(html, "input[type=search]").map(({ attributes }) =>
+        attributes.get("placeholder")
+      )
+    ).toEqual(["Search machines"]);
+    expect(
+      elementsOf(html, "button[aria-haspopup]").map(({ text }) => text)
+    ).toEqual(["Sort machines by Name"]);
+  });
+
+  test("a filter with no machine in it says so in the filter's own words, and links back to every machine", () => {
+    const html = list("look", ROWS, new Map());
+
+    expect(textOf(html)).toContain("No machine needs a look right now.");
+    expect(elementsOf(html, "table")).toEqual([]);
+    expect(
+      elementsOf(html, "a")
+        .filter(({ text }) => text === "See all machines")
+        .map(({ attributes }) => attributes.get("href"))
+    ).toEqual(["#/machines"]);
   });
 
   test("has no title of its own whatever it filters, since the top bar names it", () => {
@@ -234,28 +251,17 @@ describe("the Machines page", () => {
   test("names its list for assistive tech by what it shows, without showing a second title", () => {
     expect(named(list(null))).toEqual([["All machines", "sr-only"]]);
     expect(named(list("offline"))).toEqual([["Offline machines", "sr-only"]]);
+    expect(named(list("look"))).toEqual([
+      ["Machines that need a look", "sr-only"],
+    ]);
   });
 
-  test("shows no title of its own with no machines at all, only that there are none", () => {
-    const html = renderToStaticMarkup(
-      <MachineList
-        cloudflare={null}
-        counts={countStates([])}
-        days={new Map()}
-        hubKey={null}
-        latest={null}
-        marks={new Map()}
-        now={NOW}
-        onSort={() => {
-          throw new Error("nothing sorts in this test");
-        }}
-        rows={[]}
-        sort={DEFAULT_SORT}
-        state={null}
-      />
-    );
+  test("with no machines at all shows no tabs, search or title, only that there are none", () => {
+    const html = list(null, []);
 
     expect(named(html)).toEqual([["All machines", "sr-only"]]);
+    expect(filters(html)).toEqual([]);
+    expect(elementsOf(html, "input")).toEqual([]);
     expect(textOf(html)).toBe("All machinesNo machines yet.");
   });
 });

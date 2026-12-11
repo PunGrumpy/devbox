@@ -147,7 +147,7 @@ describe("Activity", () => {
     ]);
 
     expect(html).toMatch(
-      /<h2[^>]*><button[^>]*aria-expanded="false"[^>]*>.*?Updated T3 Code<\/span><\/button><\/h2>/u
+      /<h2[^>]*>(?:<span[^>]*>)?<button[^>]*aria-expanded="false"[^>]*>.*?Updated T3 Code<\/span><\/button>(?:<\/span>)?<\/h2>/u
     );
     expect(html).not.toContain('role="log"');
     expect(html).not.toContain("checking herdr");
