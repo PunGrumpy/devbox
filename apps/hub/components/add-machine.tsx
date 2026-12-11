@@ -982,7 +982,7 @@ export const AddMachine = ({
               Esc
             </kbd>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <AddMachineSheet {...props} />
           </div>
           <footer className="border-rule-half flex min-h-14.5 shrink-0 items-center justify-end border-t px-5">

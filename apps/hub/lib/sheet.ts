@@ -737,9 +737,11 @@ const namesPhrase = (names: readonly string[]) => {
 
 const skillsPhrase = (refs: readonly SkillRef[]) => {
   const single = refs.filter((ref) => skillOf(ref) !== null).length;
+
   const repos = refs.flatMap((ref) =>
     skillOf(ref) === null ? [repoOf(ref)] : []
   );
+
   const parts: string[] = [];
 
   if (single > 0) {
