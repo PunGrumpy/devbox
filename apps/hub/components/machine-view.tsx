@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode, Ref, RefObject, SVGProps } from "react";
+import type { KeyboardEvent, ReactNode, Ref, RefObject } from "react";
 
 import { ActionMenu, UntrustedNote } from "@/components/actions";
 import { Activity } from "@/components/activity";
@@ -31,18 +31,8 @@ import {
   StaleNote,
   Updates,
 } from "@/components/host";
-import {
-  ActivityIcon,
-  DownIcon,
-  LiveIcon,
-  LogsIcon,
-  NetworkIcon,
-  OverviewIcon,
-  ProcessesIcon,
-  ServicesIcon,
-  UpdatesIcon,
-  WorkspaceIcon,
-} from "@/components/icons";
+import { DownIcon, LiveIcon, Solid } from "@/components/icons";
+import type { SolidName } from "@/components/icons";
 import { Journal } from "@/components/journal";
 import {
   Address,
@@ -83,15 +73,15 @@ import { needsUpdate } from "@/lib/version";
 const COMPACT_PX = 48;
 
 const TAB_ICON = {
-  activity: ActivityIcon,
-  logs: LogsIcon,
-  network: NetworkIcon,
-  overview: OverviewIcon,
-  processes: ProcessesIcon,
-  services: ServicesIcon,
-  updates: UpdatesIcon,
-  workspace: WorkspaceIcon,
-} satisfies Record<MachineTab, (props: SVGProps<SVGSVGElement>) => ReactNode>;
+  activity: "activity",
+  logs: "logs",
+  network: "network",
+  overview: "gauge",
+  processes: "processes",
+  services: "services",
+  updates: "updates",
+  workspace: "workspace",
+} satisfies Record<MachineTab, SolidName>;
 
 const TAB_LABEL = {
   activity: "Activity",
@@ -518,30 +508,26 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
       ref={list}
       role="tablist"
     >
-      {MACHINE_TABS.map((key) => {
-        const Icon = TAB_ICON[key];
-
-        return (
-          <PageLink
-            aria-controls={ids[key].panel}
-            aria-selected={key === tab}
-            className="group text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 rounded-none pt-2 pb-2.5 text-sm whitespace-nowrap transition-[color] duration-(--speed-quick)"
-            data-tab={key}
-            href={hrefOf({ kind: "machine", name: machine.name, tab: key })}
-            id={ids[key].tab}
-            key={key}
-            onKeyDown={move}
-            role="tab"
-            tabIndex={key === tab ? 0 : -1}
-          >
-            <span className="group-aria-selected:bg-wash inline-flex items-center gap-1.75 rounded-lg px-2.5 py-1.5 transition-[background-color] duration-(--speed-quick)">
-              <Icon className="size-4 shrink-0" />
-              {TAB_LABEL[key]}
-              <TabMark machine={machine} setup={setup} tab={key} />
-            </span>
-          </PageLink>
-        );
-      })}
+      {MACHINE_TABS.map((key) => (
+        <PageLink
+          aria-controls={ids[key].panel}
+          aria-selected={key === tab}
+          className="group text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 rounded-none pt-2 pb-2.5 text-sm whitespace-nowrap transition-[color] duration-(--speed-quick)"
+          data-tab={key}
+          href={hrefOf({ kind: "machine", name: machine.name, tab: key })}
+          id={ids[key].tab}
+          key={key}
+          onKeyDown={move}
+          role="tab"
+          tabIndex={key === tab ? 0 : -1}
+        >
+          <span className="group-aria-selected:bg-wash inline-flex items-center gap-1.75 rounded-lg px-2.5 py-1.5 transition-[background-color] duration-(--speed-quick)">
+            <Solid className="size-4 shrink-0" name={TAB_ICON[key]} />
+            {TAB_LABEL[key]}
+            <TabMark machine={machine} setup={setup} tab={key} />
+          </span>
+        </PageLink>
+      ))}
       <span
         aria-hidden="true"
         className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left scale-x-0 data-moves:duration-(--speed-enter) data-moves:ease-out motion-safe:data-moves:transition-[translate,scale]"

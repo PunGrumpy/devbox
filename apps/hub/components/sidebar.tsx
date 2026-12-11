@@ -1,14 +1,6 @@
 import type { ReactNode } from "react";
 
-import {
-  ActivityIcon,
-  AgentsIcon,
-  ApiIcon,
-  HubLogo,
-  MachinesIcon,
-  OverviewIcon,
-  SettingsIcon,
-} from "@/components/icons";
+import { HubLogo, Solid } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 import { Search } from "@/components/search";
 import { waitingCount } from "@/lib/agents";
@@ -59,21 +51,25 @@ const groupsOf = (machines: readonly Machine[]) => {
   const groups: Group[] = [
     {
       items: [
-        { icon: <OverviewIcon />, label: "Overview", to: { kind: "overview" } },
+        {
+          icon: <Solid name="home" />,
+          label: "Overview",
+          to: { kind: "overview" },
+        },
         {
           count: machines.length,
-          icon: <MachinesIcon />,
+          icon: <Solid name="machines" />,
           label: "Machines",
           to: { kind: "machines", state: null },
         },
         {
-          icon: <AgentsIcon />,
+          icon: <Solid name="agents" />,
           label: "Agents",
           to: { kind: "agents", machine: null },
           waiting: waitingCount({ machines }),
         },
         {
-          icon: <ActivityIcon />,
+          icon: <Solid name="activity" />,
           label: "Activity",
           to: { kind: "activity", status: "all" },
         },
@@ -82,8 +78,12 @@ const groupsOf = (machines: readonly Machine[]) => {
     },
     {
       items: [
-        { icon: <ApiIcon />, label: "API", to: { kind: "api" } },
-        { icon: <SettingsIcon />, label: "Settings", to: { kind: "settings" } },
+        { icon: <Solid name="api" />, label: "API", to: { kind: "api" } },
+        {
+          icon: <Solid name="settings" />,
+          label: "Settings",
+          to: { kind: "settings" },
+        },
       ],
       title: "Hub",
     },
