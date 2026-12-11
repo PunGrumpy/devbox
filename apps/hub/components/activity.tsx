@@ -8,7 +8,7 @@ import {
 import { useId, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
-import { PANEL, Segments } from "@/components/frame";
+import { Card, EmptyCard, Frame, PANEL, Segments } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -171,30 +171,40 @@ const RunDetail = ({ run }: { run: Run }) => {
   );
 };
 
-/** The runs of devbox up a hub asked the machine for, newest first, each opening onto its log. */
+/**
+ * The runs of devbox up a hub asked the machine for, newest first, in a framed panel under a Runs
+ * head, each a row that opens onto its log.
+ */
 export const Activity = ({ name, now, runs }: ActivityProps) => (
-  <section className={`${PANEL} p-4`} id="activity">
+  <Frame
+    icon="activity"
+    meta={runs.length === 0 ? undefined : String(runs.length)}
+    title="Runs"
+  >
     {runs.length === 0 ? (
-      <p className="text-nav text-soft max-w-(--measure)">
+      <EmptyCard>
         {`Nothing yet. When this hub updates, publishes or changes ${name}, each run shows here.`}
-      </p>
+      </EmptyCard>
     ) : (
-      <RunList keys={runs.map((run) => runKey(name, run))}>
-        {runs.map((run) => (
-          <RunRow
-            className="border-rule-half border-t py-3 first:border-t-0 first:pt-0 last:pb-0"
-            key={run.id}
-            level={2}
-            machine={name}
-            run={run}
-          >
-            <p className="text-nav text-muted mt-0.5">{runWhen(run, now)}</p>
-            <RunDetail run={run} />
-          </RunRow>
-        ))}
-      </RunList>
+      <Card flush>
+        <RunList keys={runs.map((run) => runKey(name, run))}>
+          {runs.map((run) => (
+            <RunRow
+              className="border-rule-half border-t px-4 py-3.5 first:border-t-0"
+              key={run.id}
+              length={run.status === "running" ? null : runLength(run, now)}
+              level={3}
+              machine={name}
+              run={run}
+            >
+              <p className="text-nav text-muted mt-0.5">{runWhen(run, now)}</p>
+              <RunDetail run={run} />
+            </RunRow>
+          ))}
+        </RunList>
+      </Card>
     )}
-  </section>
+  </Frame>
 );
 
 const FILTER_LABEL = {

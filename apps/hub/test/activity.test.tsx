@@ -147,7 +147,7 @@ describe("Activity", () => {
     ]);
 
     expect(html).toMatch(
-      /<h2[^>]*><button[^>]*aria-expanded="false"[^>]*>.*?Updated T3 Code<\/span><\/button><\/h2>/u
+      /<h3[^>]*><button[^>]*aria-expanded="false"[^>]*>.*?Updated T3 Code<\/span><\/button><\/h3>/u
     );
     expect(html).not.toContain('role="log"');
     expect(html).not.toContain("checking herdr");
@@ -156,7 +156,7 @@ describe("Activity", () => {
   test("a run that printed nothing has nothing to press", () => {
     const html = render([run()]);
 
-    expect(html).toMatch(/<h2[^>]*>Updated T3 Code<\/h2>/u);
+    expect(html).toMatch(/<h3[^>]*>Updated T3 Code<\/h3>/u);
     expect(html).not.toContain("<button");
   });
 
