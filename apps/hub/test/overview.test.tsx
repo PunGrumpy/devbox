@@ -388,11 +388,18 @@ const outagesPanel = (html: string) =>
     html.indexOf("</section>", html.indexOf("Outages</h2>"))
   );
 
-const statsCard = (html: string) => {
-  const from = html.indexOf('<section aria-label="The fleet at a glance"');
+const framed = (html: string, title: string) => {
+  const heading = html.indexOf(`>${title}</h2>`);
 
-  return from === -1 ? "" : html.slice(from, html.indexOf("</section>", from));
+  return heading === -1
+    ? ""
+    : html.slice(
+        html.lastIndexOf("<section", heading),
+        html.indexOf("</section>", heading)
+      );
 };
+
+const statsCard = (html: string) => framed(html, "Overview");
 
 describe("The headline numbers on the Overview", () => {
   const watched = {
@@ -400,14 +407,15 @@ describe("The headline numbers on the Overview", () => {
     "edge-9": "2026-10-01T10:00:00Z",
   };
 
-  test("come first, above Needs attention, each a label, a value and a line under it", () => {
+  test("come first in a live Overview panel, above Needs attention, each a label, a value and a line under it", () => {
     const html = overview(fleet, [], [outage("edge-9", 30)], watched);
     const card = statsCard(html);
 
-    expect(html.indexOf("The fleet at a glance")).toBeLessThan(
+    expect(html.indexOf(">Overview</h2>")).toBeLessThan(
       html.indexOf("Needs attention")
     );
-    expect(textOf(card)).toContain("Machines");
+    expect(textOf(card)).toContain("Overviewlive");
+    expect(textOf(card)).toContain("Machines2of 31 offline");
     expect(textOf(card)).toContain("Uptime, 30 days99.93%1 outage");
     expect(textOf(card)).toContain("Average CPU");
   });

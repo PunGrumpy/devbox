@@ -14,7 +14,7 @@ import { TabRow } from "@/components/list";
 import { MachinesPanel } from "@/components/machines";
 import { Outages } from "@/components/outages";
 import { MetricPeek } from "@/components/popover";
-import { Stats } from "@/components/stats";
+import { StatCells } from "@/components/stats";
 import type { Item } from "@/lib/attention";
 import { niceMax } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
@@ -246,6 +246,13 @@ interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
   uptime: number | null;
 }
 
+const STAT_ICONS = {
+  cpu: "cpu",
+  latency: "gauge",
+  machines: "machines",
+  uptime: "live",
+} satisfies Record<string, SolidName>;
+
 const onlineNote = (total: number, online: Series) => {
   if (total === 0) {
     return "The hub knows no machines.";
@@ -285,7 +292,9 @@ export const Overview = ({
         <p className="text-body text-soft">{homeSentence(machines, items)}</p>
       </div>
       {total === 0 ? null : (
-        <Stats label="The fleet at a glance" stats={stats} />
+        <Panel flush icon="home" meta="live" title="Overview">
+          <StatCells icons={STAT_ICONS} stats={stats} />
+        </Panel>
       )}
       {tailscale ? null : (
         <Note>
