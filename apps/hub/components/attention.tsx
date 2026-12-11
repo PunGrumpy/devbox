@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import type { ReactNode } from "react";
 
 import {
   ActionButton,
@@ -9,13 +8,19 @@ import {
   useMachineAction,
 } from "@/components/actions";
 import type { MachineActionControl } from "@/components/actions";
-import { ACTION, BusyLabel, Choice, PANEL, Section } from "@/components/frame";
-import { CheckIcon, ChevronIcon } from "@/components/icons";
+import {
+  ACTION,
+  BusyLabel,
+  Card,
+  EmptyCard,
+  Frame,
+  Panel,
+} from "@/components/frame";
+import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
-import { Clipped } from "@/components/popover";
 import { useApply } from "@/components/setup";
 import { HUB_ACTIONS } from "@/lib/actions";
-import { byMachine, keyOf, saidOf, SEVERITY_LABEL } from "@/lib/attention";
+import { keyOf, saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -24,48 +29,20 @@ import { hrefOf } from "@/lib/route";
 import { canApply, chosenSpec, setupStatus } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 
-const GROUPINGS = [
-  { key: "machine", label: "By machine" },
-  { key: "urgency", label: "By urgency" },
-] as const;
+const ACT_CELL = "col-start-3 row-start-1 flex justify-self-end";
 
-type Grouping = (typeof GROUPINGS)[number]["key"];
+const NOTE_CELL = "col-span-2 col-start-2 empty:hidden [&>*]:mt-2";
 
-const PLACE = {
-  machine: {
-    act: "side:col-start-4",
-    row: "side:grid-cols-[0.5rem_minmax(0,1fr)_4.5rem_7.5rem]",
-    text: "side:col-start-2",
-    time: "side:col-start-3",
-  },
-  urgency: {
-    act: "side:col-start-5",
-    row: "side:grid-cols-[0.5rem_7rem_minmax(0,1fr)_4.5rem_7.5rem]",
-    text: "side:col-start-3",
-    time: "side:col-start-4",
-  },
-} satisfies Record<Grouping, Record<string, string>>;
-
-const ACT_CELL =
-  "col-start-3 row-span-2 row-start-1 flex justify-self-end side:row-span-1";
-
-const NOTE_CELL = "col-span-full empty:hidden [&>*]:mt-2";
-
-const GO =
-  "text-nav text-soft hover:text-ink press inline-flex items-center gap-1 whitespace-nowrap transition-[color] duration-(--speed-quick) ease-out pointer-coarse:min-h-11";
+const QUIET =
+  "hover:text-ink transition-[color] duration-(--speed-quick) ease-out";
 
 const overviewOf = (name: string) =>
   hrefOf({ kind: "machine", tab: "overview", name });
 
-interface UpdateViewProps {
-  control: MachineActionControl;
-  place: string;
-}
-
 /** Update in a row: the button, which asks first, until the hub takes the update, and the answer under the row. */
-export const UpdateView = ({ control, place }: UpdateViewProps) => (
+export const UpdateView = ({ control }: { control: MachineActionControl }) => (
   <>
-    <span className={`${ACT_CELL} ${place}`}>
+    <span className={ACT_CELL}>
       {control.state?.phase === "done" && control.state.ok ? null : (
         <ActionButton action="update" control={control} />
       )}
@@ -76,26 +53,20 @@ export const UpdateView = ({ control, place }: UpdateViewProps) => (
   </>
 );
 
-const UpdateAction = ({ name, place }: { name: string; place: string }) => {
+const UpdateAction = ({ name }: { name: string }) => {
   const control = useMachineAction(name);
 
-  return <UpdateView control={control} place={place} />;
+  return <UpdateView control={control} />;
 };
 
 interface RetryViewProps {
   machine: Machine;
   onRetry: (spec: Spec) => void;
-  place: string;
   state: SetupState;
 }
 
 /** Try again in a row: sends what the machine chose once more, as the Setup section would, and says how it went. */
-export const RetryView = ({
-  machine,
-  onRetry,
-  place,
-  state,
-}: RetryViewProps) => {
+export const RetryView = ({ machine, onRetry, state }: RetryViewProps) => {
   const { name } = machine;
   const chosen = chosenSpec(machine);
   const { phase } = state.request;
@@ -106,7 +77,7 @@ export const RetryView = ({
 
   return (
     <>
-      <span className={`${ACT_CELL} ${place}`}>
+      <span className={ACT_CELL}>
         <button
           aria-busy={phase === "sending"}
           className={ACTION}
@@ -135,13 +106,7 @@ export const RetryView = ({
   );
 };
 
-const RetryAction = ({
-  machine,
-  place,
-}: {
-  machine: Machine;
-  place: string;
-}) => {
+const RetryAction = ({ machine }: { machine: Machine }) => {
   const { apply, state } = useApply(machine);
 
   return (
@@ -150,132 +115,80 @@ const RetryAction = ({
       onRetry={(spec) => {
         void apply(spec);
       }}
-      place={place}
       state={state}
     />
   );
 };
 
-interface RowProps {
-  grouping: Grouping;
+const Doing = ({
+  item,
+  machine,
+}: {
   item: Item;
   machine: Machine | undefined;
+}) => {
+  const { action } = saidOf(item);
+
+  if (action.kind === "link") {
+    return action.href === overviewOf(item.machine) ? null : (
+      <span className={ACT_CELL}>
+        <a className={ACTION} href={action.href}>
+          {action.label}
+        </a>
+      </span>
+    );
+  }
+
+  if (action.kind === "update") {
+    return <UpdateAction name={item.machine} />;
+  }
+
+  return machine === undefined ? null : <RetryAction machine={machine} />;
+};
+
+interface RowProps {
+  item: Item;
+  machine: Machine | undefined;
+  named: boolean;
   now: number;
 }
 
-const Row = ({ grouping, item, machine, now }: RowProps) => {
-  const { action, detail, sentence } = saidOf(item);
-  const place = PLACE[grouping];
-  const act = `${ACT_CELL} ${place.act}`;
-
-  const doing = () => {
-    if (action.kind === "link" && action.href === overviewOf(item.machine)) {
-      return null;
-    }
-
-    if (action.kind === "link") {
-      return (
-        <span className={act}>
-          <a className={GO} href={action.href}>
-            {action.label}
-            <ChevronIcon className="size-3 rotate-90" />
-          </a>
-        </span>
-      );
-    }
-
-    if (action.kind === "update") {
-      return <UpdateAction name={item.machine} place={place.act} />;
-    }
-
-    return machine === undefined ? null : (
-      <RetryAction machine={machine} place={place.act} />
-    );
-  };
-
-  const acting = doing();
+const Row = ({ item, machine, named, now }: RowProps) => {
+  const { detail, sentence } = saidOf(item);
+  const when = item.at === null ? null : ago(item.at, now);
 
   return (
-    <li
-      className={`grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg px-3 py-1.5 ${place.row}`}
-    >
-      <span className="side:mt-0 side:self-center col-start-1 row-start-1 mt-1.5 self-start">
+    <li className="border-rule-half grid min-h-14.25 grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-3 border-t px-4 py-2 first:border-t-0">
+      <span className="col-start-1 row-start-1 flex justify-center">
         <SeverityMark severity={item.severity} />
         <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
       </span>
-      <p
-        className={`text-nav col-start-2 row-start-1 leading-normal wrap-anywhere ${place.text}`}
-      >
-        {sentence}
-        {detail === null ? null : (
-          <span className="text-soft">{` ${detail}`}</span>
-        )}
-      </p>
-      <span className="text-muted side:contents col-start-2 row-start-2 flex min-w-0 gap-2 text-xs">
-        {grouping === "urgency" ? (
-          <a
-            className="side:col-start-2 side:row-start-1 side:text-nav text-soft hover:text-ink min-w-0 transition-[color] duration-(--speed-quick)"
-            href={overviewOf(item.machine)}
-          >
-            <Clipped>{item.machine}</Clipped>
-          </a>
-        ) : null}
-        {item.at === null ? null : (
-          <time
-            className={`side:row-start-1 side:text-right side:text-[0.8125rem] tabular-nums ${place.time} ${acting === null ? "side:col-span-2" : ""}`}
-            dateTime={item.at}
-          >
-            {ago(item.at, now)}
-          </time>
-        )}
-      </span>
-      {acting}
+      <div className="col-start-2 row-start-1 min-w-0">
+        <p className="text-nav leading-normal wrap-anywhere">{sentence}</p>
+        <p className="text-soft text-xs leading-normal wrap-anywhere">
+          {named ? (
+            <a className={QUIET} href={overviewOf(item.machine)}>
+              {item.machine}
+            </a>
+          ) : null}
+          {named && detail !== null ? " · " : null}
+          {detail}
+          {when === null ? null : (
+            <>
+              {named || detail !== null ? " · " : null}
+              <time className="tabular-nums" dateTime={item.at ?? undefined}>
+                {when}
+              </time>
+            </>
+          )}
+        </p>
+      </div>
+      <Doing item={item} machine={machine} />
     </li>
   );
 };
 
-interface GroupProps {
-  count: number;
-  machine: string;
-  rows: ReactNode;
-}
-
-const Group = ({ count, machine, rows }: GroupProps) => {
-  const heading = useId();
-
-  return (
-    <section
-      aria-labelledby={heading}
-      className="border-rule-half mt-1 border-t pt-2.5 first:mt-0 first:border-t-0 first:pt-2"
-    >
-      <h3
-        className="text-label flex items-center gap-2 px-3 pb-0.5 text-[0.8125rem]"
-        id={heading}
-      >
-        <a
-          className="hover:text-ink min-w-0 transition-[color] duration-(--speed-quick)"
-          href={overviewOf(machine)}
-        >
-          <Clipped>{machine}</Clipped>
-        </a>
-        <span className="text-muted tabular-nums">{count}</span>
-      </h3>
-      <ol>{rows}</ol>
-    </section>
-  );
-};
-
-const AllClear = () => (
-  <div className={`${PANEL} text-nav flex items-center gap-3 px-4 py-3.5`}>
-    <span className="bg-mark text-code-function grid size-6 shrink-0 place-items-center rounded-full">
-      <CheckIcon className="size-3.5" />
-    </span>
-    <p>
-      Nothing needs you.{" "}
-      <span className="text-soft">When something does, it shows here.</span>
-    </p>
-  </div>
-);
+const SHOWN = 4;
 
 const countOf = (items: readonly Item[]) => {
   const urgent = items.filter(({ severity }) => severity === "urgent").length;
@@ -287,6 +200,25 @@ const Count = ({ items }: { items: readonly Item[] }) => (
   <span className="tabular-nums">{countOf(items)}</span>
 );
 
+interface ViewAllProps {
+  controls: string;
+  onToggle: () => void;
+  open: boolean;
+}
+
+const ViewAll = ({ controls, onToggle, open }: ViewAllProps) => (
+  <button
+    aria-controls={controls}
+    aria-expanded={open}
+    className="text-nav text-soft hover:text-ink press inline-flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick)"
+    onClick={onToggle}
+    type="button"
+  >
+    {open ? "Show fewer" : "View all"}
+    <ChevronIcon className={`size-3 ${open ? "" : "rotate-90"}`} />
+  </button>
+);
+
 interface NeedsAttentionProps {
   items: readonly Item[];
   machines: readonly Machine[];
@@ -294,63 +226,69 @@ interface NeedsAttentionProps {
 }
 
 /**
- * What needs the person across the fleet, each with one sentence and one thing to do. By machine,
- * each machine is a section named by its heading, with its own list; by urgency, one list. A row
- * whose one thing to do is to open its machine's page shows no link of its own: the machine's
- * name already is one.
+ * What needs the person across the fleet, most urgent first, as ServerOS's Needs a look: a framed
+ * panel with the count in its head, the first four rows, and View all at the right of the head when
+ * there are more. Each row is a dot in the colour of its severity, the sentence, a quieter line with
+ * the machine, the detail and when, and the one thing to do at the right; a row whose one thing to
+ * do is to open its machine has no button, since the machine's name is that link. Once every row
+ * shows, the list says nothing else needs a look.
  */
 export const NeedsAttention = ({
   items,
   machines,
   now,
 }: NeedsAttentionProps) => {
-  const [grouping, setGrouping] = useState<Grouping>("machine");
+  const [open, setOpen] = useState(false);
+  const list = useId();
   const named = new Map(machines.map((machine) => [machine.name, machine]));
-
-  const row = (item: Item) => (
-    <Row
-      grouping={grouping}
-      item={item}
-      key={keyOf(item)}
-      machine={named.get(item.machine)}
-      now={now}
-    />
-  );
-
-  const list =
-    grouping === "urgency" ? (
-      <ol className={`${PANEL} p-1`}>{items.map(row)}</ol>
-    ) : (
-      <div className={`${PANEL} p-1`}>
-        {byMachine(items).map(({ items: own, machine }) => (
-          <Group
-            count={own.length}
-            key={machine}
-            machine={machine}
-            rows={own.map(row)}
-          />
-        ))}
-      </div>
-    );
+  const more = items.length > SHOWN;
+  const shown = open || !more ? items : items.slice(0, SHOWN);
 
   return (
-    <Section
-      controls={
-        items.length === 0 ? undefined : (
-          <Choice
-            className="text-[0.8125rem]"
-            label="Group"
-            onChoose={setGrouping}
-            options={GROUPINGS}
-            value={grouping}
+    <Frame
+      action={
+        more ? (
+          <ViewAll
+            controls={list}
+            onToggle={() => {
+              setOpen((was) => !was);
+            }}
+            open={open}
           />
-        )
+        ) : undefined
       }
-      note={items.length === 0 ? undefined : <Count items={items} />}
-      title="Needs attention"
+      icon="info"
+      meta={items.length === 0 ? undefined : <Count items={items} />}
+      title="Needs a look"
     >
-      {items.length === 0 ? <AllClear /> : list}
-    </Section>
+      {items.length === 0 ? (
+        <EmptyCard>
+          Nothing needs you.{" "}
+          <span className="text-muted">
+            When something does, it shows here.
+          </span>
+        </EmptyCard>
+      ) : (
+        <Card className="flex-1" flush>
+          <ol id={list}>
+            {shown.map((item) => (
+              <Row
+                item={item}
+                key={keyOf(item)}
+                machine={named.get(item.machine)}
+                named
+                now={now}
+              />
+            ))}
+          </ol>
+          {shown.length === items.length ? (
+            <p className="border-rule-half text-nav text-soft border-t py-3 pr-4 pl-9">
+              Nothing else needs a look.
+            </p>
+          ) : null}
+        </Card>
+      )}
+    </Frame>
   );
 };
 
@@ -361,8 +299,9 @@ interface MachineAttentionProps {
 }
 
 /**
- * What needs the person on one machine, for that machine's page: the same rows as the fleet's
- * list, with nothing when nothing needs them, and no link back to the page they are on.
+ * What needs the person on one machine, for that machine's page, as a framed panel with the count
+ * in its head: the same rows as the fleet's list without the machine's name, every one of them,
+ * and nothing at all when nothing needs them.
  */
 export const MachineAttention = ({
   items,
@@ -370,17 +309,22 @@ export const MachineAttention = ({
   now,
 }: MachineAttentionProps) =>
   items.length === 0 ? null : (
-    <Section note={<Count items={items} />} title="Needs attention">
-      <ol className={`${PANEL} p-1`}>
+    <Panel
+      flush
+      icon="info"
+      meta={<Count items={items} />}
+      title="Needs attention"
+    >
+      <ol>
         {items.map((item) => (
           <Row
-            grouping="machine"
             item={item}
             key={keyOf(item)}
             machine={machine}
+            named={false}
             now={now}
           />
         ))}
       </ol>
-    </Section>
+    </Panel>
   );

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Item } from "@/lib/attention";
-import { greeting, homeSentence } from "@/lib/home";
+import { greeting, homeSentence, PERCENT_AXIS, topByCpu } from "@/lib/home";
 import type { Machine } from "@/lib/machines";
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
@@ -151,5 +151,71 @@ describe("the Overview's one sentence", () => {
 
   test("says the hub knows no machines before any reports", () => {
     expect(homeSentence([], [])).toBe("The hub knows no machines yet.");
+  });
+});
+
+const GB = 1024 ** 3;
+
+const busy = (name: string, cpu: number | null, over: Partial<Machine> = {}) =>
+  machine(name, {
+    vitals: {
+      cpu,
+      disk: { total: 100 * GB, used: 10 * GB },
+      load: 0.2,
+      memory: { total: 8 * GB, used: 2 * GB },
+      network: null,
+    },
+    ...over,
+  });
+
+describe("the Top 5 by CPU chart", () => {
+  test("stands the five busiest machines on a 0 to 100% axis, busiest first", () => {
+    const fleet = [
+      busy("a-1", 12),
+      busy("b-2", 64),
+      busy("c-3", 3.4),
+      busy("d-4", 88),
+      busy("e-5", 97),
+      busy("f-6", 41),
+    ];
+
+    expect(PERCENT_AXIS).toEqual([100, 75, 50, 25, 0]);
+    expect(topByCpu(fleet)).toEqual([
+      { height: 97, level: "high", name: "e-5", text: "97%" },
+      { height: 88, level: "warning", name: "d-4", text: "88%" },
+      { height: 64, level: "ok", name: "b-2", text: "64%" },
+      { height: 41, level: "ok", name: "f-6", text: "41%" },
+      { height: 12, level: "ok", name: "a-1", text: "12%" },
+    ]);
+  });
+
+  test("leaves out a machine that is offline or reports no CPU, and orders a tie by name", () => {
+    const fleet = [
+      busy("node-10", 30),
+      busy("node-9", 30),
+      busy("lab-3", 99, { state: "offline" }),
+      busy("old-1", null),
+      machine("bare-2"),
+    ];
+
+    expect(topByCpu(fleet).map(({ name }) => name)).toEqual([
+      "node-9",
+      "node-10",
+    ]);
+  });
+
+  test("keeps a bar on its axis past either end", () => {
+    expect(
+      topByCpu([busy("hot-1", 104), busy("cold-2", -2)]).map(
+        ({ height, text }) => [height, text]
+      )
+    ).toEqual([
+      [100, "104%"],
+      [0, "0%"],
+    ]);
+  });
+
+  test("draws nothing when no machine reports its CPU", () => {
+    expect(topByCpu([machine("edge-7"), busy("old-1", null)])).toEqual([]);
   });
 });

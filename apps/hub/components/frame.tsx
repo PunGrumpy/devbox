@@ -334,7 +334,7 @@ export const Frame = ({
           <div className="flex shrink-0 items-center gap-2">{action}</div>
         )}
       </header>
-      <div className="flex min-w-0 flex-col gap-1.25">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.25">{children}</div>
     </section>
   );
 };

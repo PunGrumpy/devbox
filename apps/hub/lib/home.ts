@@ -1,6 +1,7 @@
 import { fleetAgents } from "@/lib/agents";
 import type { Item } from "@/lib/attention";
-import type { Machine } from "@/lib/machines";
+import { levelOf } from "@/lib/machines";
+import type { Level, Machine } from "@/lib/machines";
 
 const MORNING = 5;
 const AFTERNOON = 12;
@@ -80,3 +81,47 @@ export const homeSentence = (
 
   return parts.filter((part) => part !== null).join(" ");
 };
+
+/** How many machines the Top by CPU chart shows at most. */
+export const TOP_COUNT = 5;
+
+/** The marks on a percent chart's axis, from the top. */
+export const PERCENT_AXIS = [100, 75, 50, 25, 0] as const;
+
+const PERCENT = 100;
+
+/** One bar of the Top by CPU chart. */
+export interface CpuBar {
+  /** How tall the bar stands, as a percent of the axis, from 0 to 100. */
+  readonly height: number;
+  readonly level: Level;
+  readonly name: string;
+  /** The machine's CPU as the page writes it, such as `42%`. */
+  readonly text: string;
+}
+
+const collator = new Intl.Collator("en", { numeric: true });
+
+/**
+ * The machines whose CPU is highest, at most `TOP_COUNT`, highest first and by name where two
+ * tie. Only an online machine that reports its CPU counts, since what an offline one last said is
+ * old. Each bar stands on a 0 to 100% axis and takes the page's level for CPU, `levelOf`.
+ */
+export const topByCpu = (machines: readonly Machine[]) =>
+  machines
+    .flatMap(({ name, state, vitals }) =>
+      state === "offline" || vitals === null || vitals.cpu === null
+        ? []
+        : [{ cpu: Math.max(0, vitals.cpu), name }]
+    )
+    .toSorted((a, b) => b.cpu - a.cpu || collator.compare(a.name, b.name))
+    .slice(0, TOP_COUNT)
+    .map(
+      ({ cpu, name }) =>
+        ({
+          name,
+          height: Math.min(PERCENT, cpu),
+          level: levelOf("cpu", Math.round(cpu)),
+          text: `${Math.round(cpu)}%`,
+        }) satisfies CpuBar
+    );

@@ -8,6 +8,7 @@ import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
 import { Panel, PANEL, PILL, Section } from "@/components/frame";
+import { TopByCpu } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { TabRow } from "@/components/list";
@@ -291,11 +292,6 @@ export const Overview = ({
         </p>
         <p className="text-body text-soft">{homeSentence(machines, items)}</p>
       </div>
-      {total === 0 ? null : (
-        <Panel flush icon="home" meta="live" title="Overview">
-          <StatCells icons={STAT_ICONS} stats={stats} />
-        </Panel>
-      )}
       {tailscale ? null : (
         <Note>
           Tailscale did not answer on the hub machine, so this list holds only
@@ -303,7 +299,15 @@ export const Overview = ({
         </Note>
       )}
       {total === 0 ? null : (
-        <NeedsAttention items={items} machines={machines} now={panel.now} />
+        <div className="@container flex flex-col gap-3">
+          <Panel flush icon="home" meta="live" title="Overview">
+            <StatCells icons={STAT_ICONS} stats={stats} />
+          </Panel>
+          <div className="grid gap-3 @3xl:grid-cols-[minmax(0,71fr)_minmax(0,43fr)]">
+            <NeedsAttention items={items} machines={machines} now={panel.now} />
+            <TopByCpu machines={machines} />
+          </div>
+        </div>
       )}
       <MachinesPanel
         {...panel}
