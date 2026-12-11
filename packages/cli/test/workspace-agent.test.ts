@@ -1279,4 +1279,23 @@ describe("devbox workspace release", () => {
     });
     expect(m.units.get("system:devbox.service")?.active).toBe(true);
   });
+
+  test("leaves a system unit that runs another user's agent, and says who can remove it", async () => {
+    const m = await spokeMachine(undefined, { systemd: true, sudo: true });
+    await adopted(m);
+    const file = systemUnit(m, AGENT);
+
+    writeFileSync(
+      file,
+      readFileSync(file, "utf-8").replace(/^User=.*$/mu, "User=someone-else")
+    );
+
+    const before = readFileSync(file, "utf-8");
+    const r = await workspaceAs(m, "release");
+
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("runs the agent of another user");
+    expect(readFileSync(file, "utf-8")).toBe(before);
+    expect(m.units.get(`system:${AGENT}`)?.active).toBe(true);
+  });
 });

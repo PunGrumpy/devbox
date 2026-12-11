@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import { hubJoinFile, joinHub } from "@devbox/daemon/dial.ts";
+import { anotherRunning, runsDir } from "@devbox/daemon/runs.ts";
 import {
   AgentInstallFailed,
   agentBin,
@@ -32,6 +33,8 @@ import {
   serveArgs,
   serveConfig,
   upFlags,
+  lastSetUp,
+  withoutSpoke,
 } from "@devbox/machine/config.ts";
 import type { MachineConfig } from "@devbox/machine/config.ts";
 import { checkoutOf, Host } from "@devbox/machine/host.ts";
@@ -73,6 +76,7 @@ import {
   SPOKE_UNIT,
   T3_UNIT,
   UNIT,
+  WORKSPACE_UNIT,
 } from "@devbox/machine/unit-names.ts";
 import {
   DEVBOX_UNITS,
@@ -81,6 +85,11 @@ import {
   STOPPED,
 } from "@devbox/machine/unit-scope.ts";
 import type { Installed, Scope } from "@devbox/machine/unit-scope.ts";
+import {
+  codeRevision,
+  workspaceStartedFile,
+} from "@devbox/machine/workspace-unit.ts";
+import { carriesThisUser } from "@devbox/machine/workspace.ts";
 import type { Duration } from "effect";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
@@ -286,11 +295,42 @@ const backupOff = (envPath: string) =>
     why: `off. Run \`devbox backup sources\` to create ${envPath}, set RESTIC_REPOSITORY in it, then run \`devbox up\` again`,
   });
 
+const textIn = (files: Facts["files"], file: string) =>
+  Option.flatten(Option.fromUndefinedOr(files.get(file)));
+
+const agentRunning = (
+  supervisor: Supervisor,
+  ctx: Context,
+  files: Facts["files"]
+) =>
+  Supervisor.$match(supervisor, {
+    Detached: () => Effect.succeed(false),
+    Systemd: ({ scope }) =>
+      Effect.gen(function* () {
+        const host = yield* Host;
+        const unit = textIn(files, unitPath(scope, ctx, WORKSPACE_UNIT));
+        const started = textIn(files, workspaceStartedFile(ctx.home));
+
+        const [active, enabled] = yield* Effect.all([
+          host.run(systemctl(scope, ["is-active", WORKSPACE_UNIT])),
+          host.run(systemctl(scope, ["is-enabled", WORKSPACE_UNIT])),
+        ]);
+
+        return (
+          active.stdout.trim() === "active" &&
+          enabled.stdout.trim() === "enabled" &&
+          Option.isSome(unit) &&
+          Option.contains(started, unit.value)
+        );
+      }),
+  });
+
 const gather = (
   config: MachineConfig,
   ctx: Context,
   npm: string,
-  saved: Facts["agents"]["saved"]
+  saved: Facts["agents"]["saved"],
+  carried: boolean
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -313,6 +353,7 @@ const gather = (
       ),
       unitPath("user", ctx, T3_UNIT),
       dropInPath(ctx),
+      ...(carried ? [workspaceStartedFile(ctx.home)] : []),
     ];
 
     const files = new Map(
@@ -495,15 +536,7 @@ const gather = (
     );
 
     const checkout = checkoutOf(ctx.self);
-
-    const revision = yield* Option.match(checkout, {
-      onNone: () => Effect.succeed(Option.none<string>()),
-      onSome: (dir) =>
-        Effect.map(
-          sourceTree(dir, CODE_DIR),
-          Option.flatMap(Schema.decodeUnknownOption(GitTree))
-        ),
-    });
+    const revision = yield* codeRevision;
 
     const running = (unit: string) =>
       Supervisor.$match(supervisor, {
@@ -538,6 +571,10 @@ const gather = (
       running: config.spoke ? yield* running(SPOKE_UNIT) : false,
     };
 
+    const workspace = carried
+      ? Option.some({ running: yield* agentRunning(supervisor, ctx, files) })
+      : Option.none<{ running: boolean }>();
+
     const tunnel = config.tunnel
       ? {
           running: yield* running(TUNNEL_UNIT),
@@ -570,6 +607,7 @@ const gather = (
       backup,
       hub,
       spoke,
+      workspace,
       tunnel,
       agents,
       t3: { installed, latest },
@@ -578,11 +616,6 @@ const gather = (
   });
 
 const HUB_DIR = "apps/hub";
-const CODE_DIR = "packages";
-
-const GitTree = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^[0-9a-f]{40,64}$/u))
-);
 
 const hubStamp = (checkout: string) =>
   path.join(checkout, HUB_DIR, "out", ".built");
@@ -624,6 +657,8 @@ const describe = (change: Change) =>
     EnableHub: ({ address }) => `enabled ${HUB_UNIT} on ${address}`,
     RemoveHub: () => `removed ${HUB_UNIT}, because --hub is off`,
     EnableSpoke: ({ address }) => `enabled ${SPOKE_UNIT} on ${address}`,
+    EnableWorkspace: () =>
+      `enabled ${WORKSPACE_UNIT}, the workspace agent devboxd relays to`,
     RemoveSpoke: () => `removed ${SPOKE_UNIT}, because --spoke is off`,
     Restart: ({ unit, why }) => `restarted ${unit}, because ${why}`,
     InstallCloudflared: ({ path: file }) =>
@@ -959,6 +994,7 @@ const apply = (
       RemoveHub: ({ path: file, privileged }) =>
         remove(HUB_UNIT, file, privileged),
       EnableSpoke: () => enable(SPOKE_UNIT),
+      EnableWorkspace: () => enable(WORKSPACE_UNIT),
       RemoveSpoke: ({ path: file, privileged }) =>
         remove(SPOKE_UNIT, file, privileged),
       Restart: ({ unit }) => enable(unit),
@@ -1105,12 +1141,63 @@ const noteKeptSkills = (skills: SkillChoice) =>
       : Effect.void
   );
 
+const noJoinWhen = (carried: boolean, join: Option.Option<string>) =>
+  carried && Option.isSome(join)
+    ? Effect.fail(
+        new UpFailed({
+          message:
+            "devboxd carries this machine, so there is no spoke here to spend --join",
+          hint: "run devbox up again without --join and without DEVBOX_JOIN",
+        })
+      )
+    : Effect.void;
+
+const keptFor = (carried: boolean, asked: MachineConfig) =>
+  carried ? withoutSpoke(asked) : asked;
+
+const keepTheAgent = (carried: boolean, asked: MachineConfig) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (!carried) {
+      return;
+    }
+
+    const { home } = yield* Locations;
+
+    const dataDirs = new Set([
+      asked.data,
+      ...Option.toArray(yield* lastSetUp(home)).map(({ data }) => data),
+    ]);
+
+    const going = yield* Effect.forEach([...dataDirs], (data) =>
+      anotherRunning(runsDir(data))
+    );
+
+    if (going.includes(true)) {
+      return yield* new UpFailed({
+        message:
+          "devboxd carries this machine, and a run the spoke or the workspace agent started is still going",
+        hint: "run devbox up again when the run ends",
+      });
+    }
+
+    if (asked.spoke) {
+      yield* out.note(
+        "devboxd carries this machine, so devbox up leaves out --spoke, --trust and --hub-url, and records its flags without them"
+      );
+    }
+  });
+
 export const up = Command.make("up", upFlags, (flags) =>
   Effect.gen(function* () {
     const { home } = yield* Locations;
     const host = yield* Host;
     const out = yield* Output;
     const fs = yield* FileSystem.FileSystem;
+    const carried = yield* carriesThisUser;
+    yield* noJoinWhen(carried, flags.join);
+
     const served = yield* serveConfig(flags, home);
     const saved = yield* readSavedAgents(served.data);
     const agents = yield* chooseAgents(flags.agents, saved);
@@ -1130,7 +1217,7 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     const skills = yield* chooseSkills(flags.skills, savedSkills, hadAllSkills);
 
-    const config = yield* machineConfig(
+    const asked = yield* machineConfig(
       flags,
       home,
       host.hostname,
@@ -1139,6 +1226,8 @@ export const up = Command.make("up", upFlags, (flags) =>
       tools,
       skills
     );
+
+    const config = keptFor(carried, asked);
 
     const setUpBefore = yield* fs
       .exists(machineFile(home))
@@ -1191,6 +1280,8 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     yield* noteKeptSkills(skills);
 
+    yield* keepTheAgent(carried, asked);
+
     const token = tunnelTokenFile(home);
 
     if (
@@ -1228,7 +1319,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     });
 
     const npm = yield* resolveNpm(config, home);
-    const facts = yield* gather(config, ctx, npm, saved);
+    const facts = yield* gather(config, ctx, npm, saved, carried);
 
     if (
       !T3Runner.$is("Off")(facts.runner) &&

@@ -10,6 +10,7 @@ import {
   ALL_INTERFACES,
   machineFile,
   pathsOf,
+  probeHost,
   serveArgs,
   upArgs,
 } from "@devbox/machine/config.ts";
@@ -35,10 +36,17 @@ import {
   SPOKE_UNIT,
   T3_UNIT,
   UNIT,
+  WORKSPACE_UNIT,
 } from "@devbox/machine/unit-names.ts";
 import { DEVBOX_UNITS, unitFilePath } from "@devbox/machine/unit-scope.ts";
 import type { Scope } from "@devbox/machine/unit-scope.ts";
 import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
+import {
+  CLEAN_STOP,
+  REVISION_LINE,
+  workspaceStartedFile,
+  workspaceUnitFile,
+} from "@devbox/machine/workspace-unit.ts";
 import { Data, Option, Schema } from "effect";
 
 export const HUB_PORT = 3780;
@@ -134,6 +142,12 @@ export interface Facts {
   };
   /** The spoke's unit is enabled and active. */
   readonly spoke: { readonly running: boolean };
+  /**
+   * On a machine devboxd carries for this user, the workspace agent's unit: whether it is enabled
+   * and active, and runs the unit file on disk, as `workspace-started` records it. None on every
+   * other machine.
+   */
+  readonly workspace: Option.Option<{ readonly running: boolean }>;
   readonly tunnel: {
     /** Its unit is enabled and active. */
     readonly running: boolean;
@@ -171,6 +185,8 @@ export type Change = Data.TaggedEnum<{
   /** A running unit of devbox's own whose file changed only in the code it runs. */
   Restart: { readonly unit: string; readonly why: string };
   RemoveSpoke: { readonly path: string; readonly privileged: boolean };
+  /** The workspace agent's unit, on a machine devboxd carries for this user. */
+  EnableWorkspace: {};
   InstallCloudflared: { readonly path: string };
   EnableTunnel: {};
   RemoveTunnel: {
@@ -287,8 +303,6 @@ const pathLine = (config: MachineConfig) => {
   return `Environment=${systemdQuote(assignment)}`;
 };
 
-const REVISION_LINE = "Environment=DEVBOX_REVISION=";
-
 const revisionLines = (revision: Option.Option<string>) =>
   Option.match(revision, {
     onNone: () => [],
@@ -302,9 +316,6 @@ const revisionIn = (unit: string) =>
       .find((line) => line.startsWith(REVISION_LINE))
       ?.slice(REVISION_LINE.length)
   );
-
-const EFFECT_INTERRUPT_EXIT = 130;
-const CLEAN_STOP = `SuccessExitStatus=${EFFECT_INTERRUPT_EXIT}`;
 
 export const unitFile = (
   scope: "system" | "user",
@@ -576,7 +587,11 @@ const leftBehind = (ctx: Context, facts: Facts) => {
 
   const away = otherScope(facts.supervisor.scope);
 
-  return DEVBOX_UNITS.flatMap((unit) => {
+  const units = Option.isSome(facts.workspace)
+    ? DEVBOX_UNITS
+    : DEVBOX_UNITS.filter((unit) => unit !== WORKSPACE_UNIT);
+
+  return units.flatMap((unit) => {
     const file = unitPath(away, ctx, unit);
 
     return presentIn(facts, file)
@@ -707,6 +722,20 @@ const withoutT3 = (config: MachineConfig) => [
     : []),
 ];
 
+const agentLeft = (ctx: Context, facts: Facts) =>
+  SCOPES.flatMap((scope) => {
+    const file = unitPath(scope, ctx, WORKSPACE_UNIT);
+
+    return presentIn(facts, file)
+      ? [
+          {
+            what: file,
+            why: `devboxd does not carry this user here, so devbox up leaves ${WORKSPACE_UNIT} as it is. \`devbox workspace release\`, run as the user it runs as, removes it`,
+          },
+        ]
+      : [];
+  });
+
 export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   const changes: Change[] = [];
   const skips: Skip[] = [];
@@ -735,6 +764,11 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     return true;
   };
 
+  const revisionFor = (file: string) =>
+    Option.orElse(facts.revision, () =>
+      Option.flatMap(current(file), revisionIn)
+    );
+
   const writeDevboxUnit = (
     file: string,
     render: (revision: Option.Option<string>) => string,
@@ -742,11 +776,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   ) => {
     const before = current(file);
 
-    const revision = Option.orElse(facts.revision, () =>
-      Option.flatMap(before, revisionIn)
-    );
-
-    if (!write(file, render(revision), privileged)) {
+    if (!write(file, render(revisionFor(file)), privileged)) {
       return Option.none<string>();
     }
 
@@ -997,6 +1027,52 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
           onSome: (checkout) => changes.push(Change.BuildHub({ checkout })),
         });
       }
+    },
+  });
+
+  Option.match(facts.workspace, {
+    onNone: () => {
+      skips.push(...agentLeft(ctx, facts));
+    },
+    onSome: ({ running }) => {
+      Supervisor.$match(facts.supervisor, {
+        Detached: () => {
+          skips.push({
+            what: WORKSPACE_UNIT,
+            why: "devboxd carries this machine, and no systemd manager answers here to run its workspace agent",
+          });
+        },
+        Systemd: ({ scope }) => {
+          const unitAt = unitPath(scope, ctx, WORKSPACE_UNIT);
+
+          const render = (revision: Option.Option<string>) =>
+            workspaceUnitFile(scope, {
+              user: ctx.user,
+              self: ctx.self,
+              data: config.data,
+              t3: pathsOf(config.data).t3,
+              t3Host: probeHost(config.host),
+              t3Port: config.port,
+              revision,
+            });
+
+          const rewrote = writeDevboxUnit(unitAt, render, scope === "system");
+
+          if (running && Option.contains(rewrote, UPDATED)) {
+            changes.push(
+              Change.Restart({ unit: WORKSPACE_UNIT, why: UPDATED })
+            );
+          } else if (Option.isSome(rewrote) || !running) {
+            changes.push(Change.EnableWorkspace());
+          }
+
+          write(
+            workspaceStartedFile(ctx.home),
+            render(revisionFor(unitAt)),
+            false
+          );
+        },
+      });
     },
   });
 

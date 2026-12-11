@@ -10,6 +10,7 @@ import {
   SPOKE_UNIT,
   T3_UNIT,
   UNIT,
+  WORKSPACE_UNIT,
 } from "@devbox/machine/unit-names.ts";
 import type { UnitStatus } from "@devbox/machine/vitals.ts";
 import { Effect } from "effect";
@@ -17,7 +18,14 @@ import { Effect } from "effect";
 import { PROBE_MS } from "./apps.ts";
 import { propertiesOf } from "./host/services.ts";
 
-const DEVBOX_SERVICES = [UNIT, HUB_UNIT, SPOKE_UNIT, TUNNEL_UNIT, BOARD_UNIT];
+const DEVBOX_SERVICES = [
+  UNIT,
+  HUB_UNIT,
+  SPOKE_UNIT,
+  TUNNEL_UNIT,
+  BOARD_UNIT,
+  WORKSPACE_UNIT,
+];
 
 const USER_SERVICES = [T3_UNIT, ORCA_UNIT, REX_SERVICE, CAPY_UNIT];
 
