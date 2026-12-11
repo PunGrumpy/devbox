@@ -20,6 +20,7 @@ import {
 import { WorkspaceFrame } from "@devbox/machine/wire.ts";
 import {
   AGENT_PROTOCOL,
+  AdoptCheck,
   agentLine,
   MAX_AGENT_LINE_BYTES,
   ToAgent,
@@ -829,6 +830,23 @@ describe("devbox workspace adopt --check", () => {
       protocol: AGENT_PROTOCOL,
       spokeTookHub: false,
     });
+  });
+
+  test("says whether its record names a spoke, for enroll to refuse one", async () => {
+    const spoke = await spokeMachine(["--spoke", "--hub-url", HUB]);
+    const none = await spokeMachine([]);
+
+    const said = await Promise.all(
+      [spoke, none].map(async (m) => {
+        const r = await workspaceAs(m, "adopt", "--check", ...adopting);
+
+        return Schema.decodeUnknownSync(Schema.fromJsonString(AdoptCheck))(
+          r.out.trim()
+        ).spoke;
+      })
+    );
+
+    expect(said).toEqual([true, false]);
   });
 
   test("passes a spoke that reports to the hub and trusts no key, and says it took no requests", async () => {

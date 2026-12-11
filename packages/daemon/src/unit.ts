@@ -49,13 +49,20 @@ export interface Places {
   readonly state: string;
 }
 
+const RUNTIME_DIRECTORY = [
+  "RuntimeDirectory=devboxd",
+  "RuntimeDirectoryMode=0755",
+];
+
 /**
  * The unit that keeps `devboxd run` running as root, started as `self` is. It names no `User=`, so
- * systemd runs it as root.
+ * systemd runs it as root. With a workspace, systemd makes `/run/devboxd` for it, `root:root 0755`,
+ * where devboxd binds the agent's socket, and removes it each time devboxd stops.
  */
 export const daemonUnitFile = (
   self: readonly string[],
-  { etc, state }: Places
+  { etc, state }: Places,
+  workspace = false
 ) =>
   [
     "[Unit]",
@@ -68,6 +75,7 @@ export const daemonUnitFile = (
     `ExecStart=${[...self, "run", "--etc", etc, "--state", state].map(systemdQuote).join(" ")}`,
     "Restart=always",
     "RestartSec=5",
+    ...(workspace ? RUNTIME_DIRECTORY : []),
     "",
     "[Install]",
     "WantedBy=multi-user.target",

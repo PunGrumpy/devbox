@@ -6,7 +6,7 @@ import {
   daemonJoinFile,
 } from "@devbox/machine/daemon-config.ts";
 import type { Workspace } from "@devbox/machine/daemon-config.ts";
-import { Effect, FileSystem, Schema } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
 
 import { settleFile, ServiceError } from "./unit.ts";
 
@@ -15,6 +15,31 @@ import { settleFile, ServiceError } from "./unit.ts";
  * default `/etc/devbox`, it is the file `devbox up` reads, `carriedUserFile("/etc")`.
  */
 export const workspaceFileIn = (etc: string) => path.join(etc, "workspace");
+
+const SettingsJson = Schema.fromJsonString(DaemonConfig);
+
+/**
+ * The workspace `<etc>/daemon.json` names, or null when it names none, is not there, or does not
+ * hold devboxd's settings.
+ */
+export const workspaceNamedIn = (etc: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs
+      .readFileString(daemonConfigFile(etc))
+      .pipe(Effect.option);
+
+    const config = Option.flatMap(
+      text,
+      Schema.decodeUnknownOption(SettingsJson)
+    );
+
+    return Option.match(config, {
+      onNone: () => null,
+      onSome: ({ workspace }) => workspace,
+    });
+  });
 
 /** `daemon.json`'s text for `config`, as `enroll` writes it and `leave` writes it again. */
 export const settingsText = (config: DaemonConfig) =>
@@ -46,8 +71,6 @@ export const settleWorkspaceFile = (etc: string, workspace: Workspace | null) =>
 
     return there;
   });
-
-const SettingsJson = Schema.fromJsonString(DaemonConfig);
 
 /**
  * Keeps `left` as the keys `daemon.json` trusts, and when it is empty, deletes the join token, so

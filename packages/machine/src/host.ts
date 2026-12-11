@@ -45,7 +45,33 @@ export interface RunOptions {
   readonly stdin?: string;
   readonly inherit?: boolean;
   readonly timeoutMs?: number;
+  /**
+   * The most bytes of each of stdout and stderr to read. Once either reaches it, reading stops and
+   * the command is killed, so it never holds more.
+   */
+  readonly limitBytes?: number;
 }
+
+const readUpTo = async (
+  stream: ReadableStream<Uint8Array>,
+  limit: number,
+  overflowed: () => void
+) => {
+  const chunks: Uint8Array[] = [];
+  let left = limit;
+
+  for await (const chunk of stream) {
+    chunks.push(chunk.subarray(0, left));
+    left -= Math.min(left, chunk.length);
+
+    if (left === 0) {
+      overflowed();
+      break;
+    }
+  }
+
+  return new TextDecoder().decode(Buffer.concat(chunks));
+};
 
 export const TIMED_OUT = 124;
 
@@ -257,9 +283,17 @@ export class Host extends Context.Service<
             timeout: options.timeoutMs,
           });
 
+          const kill = () => {
+            child.kill();
+          };
+
           const [stdout, stderr, code] = await Promise.all([
-            child.stdout ? new Response(child.stdout).text() : "",
-            child.stderr ? new Response(child.stderr).text() : "",
+            child.stdout
+              ? readUpTo(child.stdout, options.limitBytes ?? Infinity, kill)
+              : "",
+            child.stderr
+              ? readUpTo(child.stderr, options.limitBytes ?? Infinity, kill)
+              : "",
             child.exited,
           ]);
 

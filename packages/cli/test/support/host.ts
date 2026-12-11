@@ -233,6 +233,9 @@ export interface FakeMachine {
   http: Http["Service"];
 }
 
+const upTo = (text: string, limit: number) =>
+  Buffer.from(text).subarray(0, limit).toString();
+
 const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
 const fail = (code = 1, stderr = "") =>
@@ -1667,7 +1670,15 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
           machine.stdin.set(argv.join(" "), options.stdin);
         }
 
-        return run(argv, options.stdin, options.env);
+        const ran = run(argv, options.stdin, options.env);
+
+        return options.limitBytes === undefined
+          ? ran
+          : {
+              code: ran.code,
+              stdout: upTo(ran.stdout, options.limitBytes),
+              stderr: upTo(ran.stderr, options.limitBytes),
+            };
       }),
     which: (name, options) =>
       Effect.sync(() =>

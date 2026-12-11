@@ -40,6 +40,7 @@ import {
   workspaceUnitFile,
 } from "@devbox/machine/workspace-unit.ts";
 import {
+  AdoptCheck,
   AGENT_PROTOCOL,
   carriedUserFile,
   carriesThisUser,
@@ -521,6 +522,7 @@ const gate = (hub: string, trust: readonly string[]) =>
     return {
       recorded,
       scope,
+      spoke: Option.isSome(spoke),
       tookHub: Option.exists(spoke, (s) => s.trust.length > 0),
     };
   });
@@ -730,7 +732,7 @@ const adopt = Command.make(
   {
     check: Flag.Boolean("check").pipe(
       Flag.withDescription(
-        "change nothing: print the protocol this devbox speaks and whether its spoke took requests from the hub, as one JSON line, or refuse"
+        "change nothing: print the protocol this devbox speaks, whether its spoke took requests from the hub, and whether it has a spoke, as one JSON line, or refuse"
       ),
       Flag.withDefault(false)
     ),
@@ -752,7 +754,11 @@ const adopt = Command.make(
 
       if (check) {
         yield* out.stdout(
-          `${JSON.stringify({ protocol: AGENT_PROTOCOL, spokeTookHub: gated.tookHub })}\n`
+          `${Schema.encodeSync(Schema.fromJsonString(AdoptCheck))({
+            protocol: AGENT_PROTOCOL,
+            spokeTookHub: gated.tookHub,
+            spoke: gated.spoke,
+          })}\n`
         );
 
         return;

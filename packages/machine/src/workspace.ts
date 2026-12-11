@@ -45,6 +45,18 @@ export const carriesThisUser = Effect.gen(function* () {
 export const AGENT_PROTOCOL = 1;
 
 /**
+ * The one JSON line `devbox workspace adopt --check` prints: the protocol the user's devbox speaks,
+ * whether its spoke took requests from the hub, and whether its record names a spoke at all.
+ */
+export const AdoptCheck = Schema.Struct({
+  protocol: Schema.Number,
+  spokeTookHub: Schema.Boolean,
+  spoke: Schema.Boolean,
+});
+
+export type AdoptCheck = typeof AdoptCheck.Type;
+
+/**
  * The longest line devboxd reads from the agent, in bytes, not counting its newline. A half's line
  * becomes a frame of the same length, so it is the frame's cap.
  */

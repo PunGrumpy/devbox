@@ -13,6 +13,7 @@
     "./apply.ts": "./src/apply.ts",
     "./board.ts": "./src/board.ts",
     "./dial.ts": "./src/dial.ts",
+    "./enroll-check.ts": "./src/enroll-check.ts",
     "./enroll.ts": "./src/enroll.ts",
     "./host/disks.ts": "./src/host/disks.ts",
     "./host/inventory.ts": "./src/host/inventory.ts",
