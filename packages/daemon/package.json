@@ -6,7 +6,9 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./account.ts": "./src/account.ts",
     "./action-log.ts": "./src/action-log.ts",
+    "./agent-socket.ts": "./src/agent-socket.ts",
     "./answer.ts": "./src/answer.ts",
     "./apply.ts": "./src/apply.ts",
     "./board.ts": "./src/board.ts",

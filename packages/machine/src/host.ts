@@ -10,7 +10,7 @@ import {
   statfsSync,
 } from "node:fs";
 import type { StatsFs } from "node:fs";
-import { statfs } from "node:fs/promises";
+import { lchown, statfs } from "node:fs/promises";
 import {
   availableParallelism,
   cpus,
@@ -204,6 +204,15 @@ export class Host extends Context.Service<
      * joins it, so a hung network mount holds one of the runtime's threads at most.
      */
     readonly diskOf: (mount: string) => Effect.Effect<Option.Option<DiskBytes>>;
+    /**
+     * Gives `file` to `uid` and `gid` without following a link at it, as `lchown` does, and says
+     * whether it could. Only root gives a file to another user.
+     */
+    readonly lchown: (
+      file: string,
+      uid: number,
+      gid: number
+    ) => Effect.Effect<boolean>;
     readonly readLine: Effect.Effect<string>;
   }
 >()("devbox/machine/Host") {
@@ -338,6 +347,16 @@ export class Host extends Context.Service<
       }),
     vitals: vitalsReader(),
     diskOf: diskReader(),
+    lchown: (file, uid, gid) =>
+      Effect.promise(async () => {
+        try {
+          await lchown(file, uid, gid);
+
+          return true;
+        } catch {
+          return false;
+        }
+      }),
     readLine: Effect.suspend(() => {
       const decoder = new TextDecoder();
       let line = "";
