@@ -7,14 +7,15 @@ import { NeedsAttention } from "@/components/attention";
 import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
-import { Panel, PANEL, PILL, Section } from "@/components/frame";
+import { EmptyCard, Panel, PANEL, PILL, Section } from "@/components/frame";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
-import { TabRow } from "@/components/list";
+import { SortMenu, TabRow, Toolbar, ToolSearch } from "@/components/list";
 import { MachinesPanel } from "@/components/machines";
 import { Outages } from "@/components/outages";
 import { MetricPeek } from "@/components/popover";
 import { Stats } from "@/components/stats";
+import { MachineTable } from "@/components/table";
 import type { Item } from "@/lib/attention";
 import { niceMax } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
@@ -24,8 +25,11 @@ import type { Machine, MachineState, Outage } from "@/lib/machines";
 import { NO_HISTORY, sampled, STATE_LABEL, STATES } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
+import type { MachineFilter } from "@/lib/route";
 import { spinLeft } from "@/lib/spin";
 import { subscribe } from "@/lib/store";
+import { filterCounts, nextSort, rowsIn, SORTS } from "@/lib/table";
+import type { Row, Sort } from "@/lib/table";
 import type { Stat } from "@/lib/uptime";
 
 type MachinesPanelProps = ComponentProps<typeof MachinesPanel>;
@@ -196,11 +200,6 @@ export const Uptime = ({ uptime }: { uptime: number | null }) =>
     <span className="text-ink ml-auto tabular-nums">{`${uptime}% uptime`}</span>
   );
 
-const NONE_IN = {
-  offline: "No machine is offline right now.",
-  online: "No machine is online right now.",
-} satisfies Record<MachineState, string>;
-
 const QUIET_LINK =
   "text-soft hover:text-ink press transition-[color] duration-(--speed-quick) ease-out";
 
@@ -341,64 +340,151 @@ export const Overview = ({
 
 const ALL_MACHINES = hrefOf({ kind: "machines", state: null });
 
-const STATE_ICON = {
-  offline: "offline",
-  online: "online",
-} satisfies Record<MachineState, SolidName>;
+const FILTER_TABS = [
+  { icon: "machines", key: "all", label: "All" },
+  { icon: "online", key: "online", label: "Online" },
+  { icon: "offline", key: "offline", label: "Offline" },
+  { icon: "warning", key: "look", label: "Needs a look" },
+] as const satisfies readonly {
+  icon: SolidName;
+  key: MachineFilter | "all";
+  label: string;
+}[];
 
-interface MachineListProps extends Omit<
-  MachinesPanelProps,
-  "empty" | "filter"
-> {
-  counts: Record<MachineState, number>;
-  state: MachineState | null;
+const FILTER_TITLE = {
+  look: "Machines that need a look",
+  offline: "Offline machines",
+  online: "Online machines",
+} satisfies Record<MachineFilter, string>;
+
+const NONE_IN = {
+  look: "No machine needs a look right now.",
+  offline: "No machine is offline right now.",
+  online: "No machine is online right now.",
+} satisfies Record<MachineFilter, string>;
+
+const TEXT_LINK =
+  "text-ink hover:text-soft press cursor-pointer underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out";
+
+const NoneShown = ({
+  onClear,
+  query,
+  state,
+}: {
+  onClear: () => void;
+  query: string;
+  state: MachineFilter | null;
+}) => {
+  if (query.trim() !== "") {
+    return (
+      <EmptyCard>
+        {`No machine’s name holds “${query.trim()}”.`}
+        <button className={TEXT_LINK} onClick={onClear} type="button">
+          Clear the search
+        </button>
+      </EmptyCard>
+    );
+  }
+
+  return (
+    <EmptyCard>
+      {state === null ? "No machines yet." : NONE_IN[state]}
+      {state === null ? null : (
+        <a className={TEXT_LINK} href={ALL_MACHINES}>
+          See all machines
+        </a>
+      )}
+    </EmptyCard>
+  );
+};
+
+interface MachineListProps {
+  /** Each machine's most urgent item, which marks its row and puts it under Needs a look. */
+  marks: ReadonlyMap<string, Item>;
+  now: number;
+  onSort: (sort: Sort) => void;
+  /** Every machine, whatever `state` the page lists. */
+  rows: readonly Row[];
+  sort: Sort;
+  state: MachineFilter | null;
 }
 
-/** Every machine, or those in one state, under links that filter by state and count each. */
-export const MachineList = ({ counts, state, ...panel }: MachineListProps) => {
-  const total = STATES.reduce((sum, each) => sum + counts[each], 0);
+/**
+ * Every machine as ServerOS lists them: tabs that filter by state, and to those that need a look,
+ * each with its count and at its own address, then a search by name and the sort, then the table
+ * flush to the page.
+ */
+export const MachineList = ({
+  marks,
+  now,
+  onSort,
+  rows,
+  sort,
+  state,
+}: MachineListProps) => {
+  const [query, setQuery] = useState("");
+  const heading = useId();
+  const counts = filterCounts(rows, marks);
+  const shown = rowsIn(rows, { filter: state, marks, query });
 
   return (
     <>
-      {total === 0 ? null : (
+      {rows.length === 0 ? null : (
         <TabRow
           current={state ?? "all"}
           label="State"
-          tabs={[
-            {
-              count: total,
-              href: ALL_MACHINES,
-              icon: "machines",
-              key: "all",
-              label: "All",
-            },
-            ...STATES.map((each) => ({
-              count: counts[each],
-              href: hrefOf({ kind: "machines", state: each }),
-              icon: STATE_ICON[each],
-              key: each,
-              label: STATE_LABEL[each],
-            })),
-          ]}
+          tabs={FILTER_TABS.map(({ icon, key, label }) => ({
+            count: counts[key],
+            href: hrefOf({
+              kind: "machines",
+              state: key === "all" ? null : key,
+            }),
+            icon,
+            key,
+            label,
+          }))}
         />
       )}
-      <MachinesPanel
-        {...panel}
-        empty={
-          <>
-            <p>{state === null ? "No machines yet." : NONE_IN[state]}</p>
-            {state === null ? null : (
-              <a className={PILL} href={ALL_MACHINES}>
-                See all machines
-              </a>
-            )}
-          </>
-        }
-        title={
-          state === null ? "All machines" : `${STATE_LABEL[state]} machines`
-        }
-        titleShown={false}
-      />
+      <section aria-labelledby={heading} className="flex flex-col gap-4">
+        <h2 className="sr-only" id={heading}>
+          {state === null ? "All machines" : FILTER_TITLE[state]}
+        </h2>
+        {rows.length === 0 ? null : (
+          <Toolbar>
+            <ToolSearch
+              label="Search machines"
+              onChange={setQuery}
+              value={query}
+            />
+            <SortMenu
+              direction={sort.direction}
+              label="Sort machines by"
+              onSort={onSort}
+              sorts={SORTS}
+              value={sort.key}
+            />
+          </Toolbar>
+        )}
+        {shown.length === 0 ? (
+          <NoneShown
+            onClear={() => {
+              setQuery("");
+            }}
+            query={query}
+            state={state}
+          />
+        ) : (
+          <MachineTable
+            marks={marks}
+            now={now}
+            onSort={(key) => {
+              onSort(nextSort(sort, key));
+            }}
+            rows={shown}
+            sort={sort}
+          />
+        )}
+      </section>
     </>
   );
 };

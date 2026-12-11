@@ -2,12 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MachinesLayout } from "@/components/machines";
+import { MachinesPanel } from "@/components/machines";
 import { attention, worstOf } from "@/lib/attention";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { tableRows } from "@/lib/table";
 import type { Sort } from "@/lib/table";
-import type { View } from "@/lib/view";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const GB = 1024 ** 3;
@@ -71,28 +70,12 @@ const fleet = [
 
 const BY_NAME_DOWN = { direction: "descending", key: "name" } satisfies Sort;
 
-const layout = (view: View, wide: boolean, sort: Sort = BY_NAME_DOWN) => {
+const layout = (sort: Sort = BY_NAME_DOWN) => {
   const shot = snapshot(fleet);
 
   return renderToStaticMarkup(
-    <MachinesLayout
-      cloudflare={null}
-      days={
-        new Map(
-          fleet.map(({ name }) => [
-            name,
-            {
-              barReadouts: [],
-              bars: [],
-              day: "",
-              latency: { buckets: [], percentiles: null, readouts: [] },
-            },
-          ])
-        )
-      }
+    <MachinesPanel
       empty={null}
-      hubKey={null}
-      latest={null}
       marks={worstOf(attention(shot, NOW))}
       now={NOW}
       onSort={() => {
@@ -100,8 +83,6 @@ const layout = (view: View, wide: boolean, sort: Sort = BY_NAME_DOWN) => {
       }}
       rows={tableRows({ machines: fleet }, NOW)}
       sort={sort}
-      view={view}
-      wide={wide}
     />
   );
 };
@@ -134,42 +115,18 @@ const machineLinks = (html: string, selector: string) => {
   return names.map((href) => href.replace("#/machines/", ""));
 };
 
-describe("the machine list by screen", () => {
-  test("on a narrow screen is rows of two lines, whatever view was chosen", () => {
-    for (const view of ["table", "cards"] as const) {
-      const html = layout(view, false);
+describe("the machine list", () => {
+  test("is one table with a link for each machine, and no other view to choose", () => {
+    const html = layout();
 
-      expect(count(html, "table")).toBe(0);
-      expect(count(html, "ul > li > a > span.col-start-2")).toBe(fleet.length);
-      expect(count(html, "fieldset")).toBe(0);
-    }
+    expect(count(html, "table")).toBe(1);
+    expect(count(html, "a[data-row]")).toBe(fleet.length);
+    expect(count(html, "ul > li")).toBe(0);
+    expect(count(html, '[role="radiogroup"], fieldset')).toBe(0);
   });
 
-  test("on a wide screen is the table or the cards, as the view chosen says", () => {
-    const table = layout("table", true);
-    const cards = layout("cards", true);
-
-    expect(count(table, "table")).toBe(1);
-    expect(count(table, "a[data-row]")).toBe(fleet.length);
-    expect(count(table, "span.col-start-2")).toBe(0);
-    expect(count(cards, "table")).toBe(0);
-    expect(count(cards, "span.col-start-2")).toBe(0);
-    expect(count(cards, "ul > li")).toBe(fleet.length);
-  });
-
-  test("on a narrow screen puts the machines that need you first, then by name, whatever the sort", () => {
-    expect(machineLinks(layout("table", false), "li > a")).toEqual([
-      "edge-3",
-      "edge-9",
-      "edge-2",
-      "edge-10",
-      "edge-1",
-      "edge-11",
-    ]);
-  });
-
-  test("on a wide screen keeps the sort chosen", () => {
-    expect(machineLinks(layout("table", true), "a[data-row]")).toEqual([
+  test("keeps the sort chosen, whatever needs you", () => {
+    expect(machineLinks(layout(), "a[data-row]")).toEqual([
       "edge-11",
       "edge-10",
       "edge-9",
@@ -177,5 +134,12 @@ describe("the machine list by screen", () => {
       "edge-2",
       "edge-1",
     ]);
+  });
+
+  test("pins each machine's name, so a phone scrolls the rest of the row past it", () => {
+    const html = layout();
+
+    expect(count(html, "tbody th.sticky.left-0")).toBe(fleet.length);
+    expect(count(html, "thead th.sticky.left-0")).toBe(1);
   });
 });

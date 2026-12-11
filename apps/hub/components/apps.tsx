@@ -33,21 +33,28 @@ const lineOf = (app: AppView) => {
 /**
  * One round mark per app on the machine, T3 Code first, for the table and the machine cards,
  * each lapping over the next by 6 of its 20 pixels. Apps drawn with the same mark share a circle,
- * at most three circles are drawn, and the apps past them are counted after the stack. A mark is
+ * at most `limit` circles are drawn, and the apps past them are counted after the stack. A mark is
  * drawn to fit inside its circle, which clips it. A circle under another is cut 1 pixel clear of
  * it, so the gap shows whatever is behind, a hovered row included. A circle is outlined when every
  * app in it is stopped, and carries a dot, outside its clip and over its edge, when an agent in
  * one of them needs you. The names are in the readout that hover and touch bring up, and in the
  * text a screen reader hears, every app included.
  */
-export const AppMarks = ({ machine }: { machine: Machine }) => {
+export const AppMarks = ({
+  limit,
+  machine,
+}: {
+  /** How many circles to draw before the rest are counted, three unless given. */
+  limit?: number;
+  machine: Machine;
+}) => {
   const apps = appsWithT3Of(machine);
 
   if (apps.length === 0) {
     return null;
   }
 
-  const { circles, more } = circlesOf(apps);
+  const { circles, more } = circlesOf(apps, limit);
 
   return (
     <MetricPeek

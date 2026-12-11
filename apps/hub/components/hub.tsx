@@ -391,17 +391,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   const page = () => {
     if (route.kind === "machines") {
-      return (
-        <MachineList
-          {...panel}
-          counts={fleet.counts}
-          rows={fleet.rows.filter(
-            ({ machine }) =>
-              route.state === null || machine.state === route.state
-          )}
-          state={route.state}
-        />
-      );
+      return <MachineList {...panel} rows={fleet.rows} state={route.state} />;
     }
 
     if (route.kind === "activity") {

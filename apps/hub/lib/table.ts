@@ -1,13 +1,12 @@
 import { appsWithT3Of } from "@/lib/apps";
-import { saidOf, SEVERITY_LABEL, SEVERITY_RANK } from "@/lib/attention";
-import type { Item, Severity } from "@/lib/attention";
-import { isSettingUp, missingCount, missingWords } from "@/lib/drift";
-import { lastSeen, osLabel, STATE_LABEL } from "@/lib/machines";
+import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
+import type { Item } from "@/lib/attention";
+import { missingCount, missingWords } from "@/lib/drift";
+import { formatGb, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, MachineState, Snapshot, Vitals } from "@/lib/machines";
+import type { MachineFilter } from "@/lib/route";
 import { heldFor, uptimeOf } from "@/lib/uptime";
 import type { Uptime } from "@/lib/uptime";
-
-type SortDirection = "ascending" | "descending";
 
 export interface Row {
   /** How long the machine has been in its state, such as `12d`, or null when the hub cannot say. */
@@ -19,11 +18,10 @@ export interface Row {
 
 type Order = (left: Row, right: Row, sign: number) => number;
 
-interface Column {
-  first: SortDirection;
+interface Sortable {
+  first: "ascending" | "descending";
   key: string;
   label: string;
-  end: boolean;
   order: Order;
 }
 
@@ -56,26 +54,30 @@ const STATE_RANK = {
 const share = (usage: Vitals["disk"] | undefined) =>
   usage === undefined || usage.total <= 0 ? null : usage.used / usage.total;
 
-export const COLUMNS = [
+/** Every way the machine table sorts, in the order the Sort menu offers them. */
+export const SORTS = [
   {
     first: "ascending",
     key: "name",
     label: "Name",
-    end: false,
     order: byText(({ machine }) => machine.name),
   },
   {
     first: "ascending",
     key: "state",
     label: "State",
-    end: false,
     order: byNumber(({ machine }) => STATE_RANK[machine.state]),
+  },
+  {
+    first: "ascending",
+    key: "system",
+    label: "Platform",
+    order: byText(({ machine }) => `${osLabel(machine)} ${machine.kind}`),
   },
   {
     first: "descending",
     key: "days",
     label: "Last 30 days",
-    end: false,
     order: byNumber(
       ({ month }) =>
         month?.days.filter(({ state }) => state === "down").length ?? null
@@ -85,65 +87,37 @@ export const COLUMNS = [
     first: "ascending",
     key: "uptime",
     label: "Uptime",
-    end: true,
     order: byNumber(({ month }) => month?.percent ?? null),
-  },
-  {
-    first: "descending",
-    key: "apps",
-    label: "Apps",
-    end: false,
-    order: byNumber(({ machine }) => appsWithT3Of(machine).length),
-  },
-  {
-    first: "ascending",
-    key: "system",
-    label: "System",
-    end: false,
-    order: byText(({ machine }) => `${osLabel(machine)} ${machine.kind}`),
-  },
-  {
-    first: "descending",
-    key: "load",
-    label: "Load",
-    end: true,
-    order: byNumber(({ machine }) => machine.vitals?.load ?? null),
   },
   {
     first: "descending",
     key: "cpu",
     label: "CPU",
-    end: true,
     order: byNumber(({ machine }) => machine.vitals?.cpu ?? null),
   },
   {
     first: "descending",
     key: "memory",
     label: "Memory",
-    end: true,
     order: byNumber(({ machine }) => share(machine.vitals?.memory)),
   },
   {
     first: "descending",
     key: "disk",
     label: "Disk",
-    end: true,
     order: byNumber(({ machine }) => share(machine.vitals?.disk)),
   },
   {
     first: "descending",
-    key: "network",
-    label: "Network",
-    end: true,
-    order: byNumber(({ machine }) => {
-      const network = machine.vitals?.network ?? null;
-
-      return network === null ? null : network.received + network.sent;
-    }),
+    key: "apps",
+    label: "Apps",
+    order: byNumber(({ machine }) => appsWithT3Of(machine).length),
   },
-] as const satisfies readonly Column[];
+] as const satisfies readonly Sortable[];
 
-export type SortKey = (typeof COLUMNS)[number]["key"];
+export type SortKey = (typeof SORTS)[number]["key"];
+
+export type SortDirection = "ascending" | "descending";
 
 export interface Sort {
   direction: SortDirection;
@@ -152,11 +126,20 @@ export interface Sort {
 
 export const DEFAULT_SORT: Sort = { direction: "ascending", key: "name" };
 
-const columnOf = (key: SortKey) =>
-  COLUMNS.find((column) => column.key === key) ?? COLUMNS[0];
+/**
+ * The machine table's columns, left to right, each named by the sort its head chooses: every sort
+ * but Uptime, whose share the Last 30 days column shows after its ticks.
+ */
+export const COLUMNS = SORTS.filter(
+  (sort): sort is Exclude<(typeof SORTS)[number], { key: "uptime" }> =>
+    sort.key !== "uptime"
+);
+
+const sortOf = (key: SortKey) =>
+  SORTS.find((sort) => sort.key === key) ?? SORTS[0];
 
 export const sortRows = (rows: readonly Row[], { direction, key }: Sort) => {
-  const { order } = columnOf(key);
+  const { order } = sortOf(key);
   const sign = direction === "ascending" ? 1 : -1;
 
   return rows.toSorted(
@@ -166,38 +149,99 @@ export const sortRows = (rows: readonly Row[], { direction, key }: Sort) => {
   );
 };
 
-const UNMARKED = Object.keys(SEVERITY_RANK).length;
-
-const needOf = (marks: ReadonlyMap<string, Item>, row: Row) => {
-  const item = marks.get(row.machine.name);
-
-  return item === undefined ? UNMARKED : SEVERITY_RANK[item.severity];
-};
-
-/**
- * The phone list's order, which has no sort to choose: the machines that need the person first,
- * urgent, then warning, then news, then the rest, each by its most urgent item in `marks`, and by
- * name within each as the table orders names.
- */
-export const byNeed = (
-  rows: readonly Row[],
-  marks: ReadonlyMap<string, Item>
-) =>
-  rows.toSorted(
-    (left, right) =>
-      needOf(marks, left) - needOf(marks, right) ||
-      collator.compare(left.machine.name, right.machine.name)
-  );
-
+/** What choosing `key` sorts by: the same key again flips its direction, a new one opens on its first. */
 export const nextSort = (sort: Sort, key: SortKey) => {
   if (sort.key !== key) {
-    return { direction: columnOf(key).first, key } satisfies Sort;
+    return { direction: sortOf(key).first, key } satisfies Sort;
   }
 
   return {
     direction: sort.direction === "ascending" ? "descending" : "ascending",
     key,
   } satisfies Sort;
+};
+
+/** What the sort is called, as the Sort menu and the table's caption say it. */
+export const sortLabel = (key: SortKey) => sortOf(key).label;
+
+const isIn = (
+  row: Row,
+  filter: MachineFilter | null,
+  marks: ReadonlyMap<string, Item>
+) => {
+  if (filter === null) {
+    return true;
+  }
+
+  return filter === "look"
+    ? marks.has(row.machine.name)
+    : row.machine.state === filter;
+};
+
+/** How many machines each of the Machines page's tabs holds, every machine first. */
+export const filterCounts = (
+  rows: readonly Row[],
+  marks: ReadonlyMap<string, Item>
+) => {
+  const count = (filter: MachineFilter | null) =>
+    rows.filter((row) => isIn(row, filter, marks)).length;
+
+  return {
+    all: count(null),
+    look: count("look"),
+    offline: count("offline"),
+    online: count("online"),
+  } satisfies Record<MachineFilter | "all", number>;
+};
+
+/**
+ * The machines the Machines page lists: those in `filter`, then those whose name holds `query`,
+ * whatever its case and the spaces around it.
+ */
+export const rowsIn = (
+  rows: readonly Row[],
+  {
+    filter,
+    marks,
+    query,
+  }: {
+    filter: MachineFilter | null;
+    marks: ReadonlyMap<string, Item>;
+    query: string;
+  }
+) => {
+  const wanted = query.trim().toLocaleLowerCase("en");
+
+  return rows.filter(
+    (row) =>
+      isIn(row, filter, marks) &&
+      row.machine.name.toLocaleLowerCase("en").includes(wanted)
+  );
+};
+
+/** Where a machine answers on the tailnet, as its page's hostname line says it, or null. */
+export const tailnetName = ({ t3, tailscale }: Machine) =>
+  tailscale?.dns ?? t3?.link?.urls[0] ?? null;
+
+/**
+ * One reading in a machine's row: its meter, and what it says beside its bar. Memory and disk say
+ * how much is used over how much there is, in GiB, the total apart so it can be muted. CPU has no
+ * total and says its percent.
+ */
+export const usageOf = (vitals: Vitals, key: "cpu" | "disk" | "memory") => {
+  const found = vitalsMeters(vitals).find((each) => each.key === key);
+
+  if (found === undefined) {
+    return null;
+  }
+
+  const usage = key === "cpu" ? null : vitals[key];
+
+  return {
+    meter: found,
+    total: usage === null ? null : `/ ${formatGb(usage.total)} GiB`,
+    used: usage === null ? found.percent : formatGb(usage.used),
+  };
 };
 
 /** Each machine as the table shows it, with its last 30 days and how long its state has held at `now`. */
@@ -224,14 +268,10 @@ const reasonOf = (item: Item) => saidOf(item).sentence.replace(/\.$/u, "");
 
 /**
  * What a link to a machine is called for assistive tech: its name, how much it needs the person
- * and why, as its most urgent item says it, what it chose and lacks unless that is the why,
- * whether it is this machine, then each of `facts`, every part apart.
+ * and why, as its most urgent item says it, what it chose and lacks unless that is the why, and
+ * whether it is this machine, every part apart.
  */
-export const machineLabel = (
-  machine: Machine,
-  item: Item | null,
-  facts: readonly string[] = []
-) => {
+export const machineLabel = (machine: Machine, item: Item | null) => {
   const missing = item?.kind === "missing" ? 0 : missingCount(machine);
 
   return [
@@ -241,80 +281,7 @@ export const machineLabel = (
       : [SEVERITY_LABEL[item.severity].toLowerCase(), reasonOf(item)]),
     ...(missing === 0 ? [] : [missingWords(missing)]),
     ...(machine.here ? ["this machine"] : []),
-    ...facts,
   ].join(", ");
-};
-
-/**
- * One fact on the second line of a machine in the phone list, how much it needs the person, or
- * null for a plain fact, and what it says when heard, which can say more than the line has room
- * for.
- */
-export interface Fact {
-  readonly heard: string;
-  readonly severity: Severity | null;
-  readonly text: string;
-}
-
-interface Lines {
-  readonly facts: readonly Fact[];
-  readonly here: boolean;
-  readonly label: string;
-  readonly mark: Severity | null;
-  readonly missing: number;
-  readonly name: string;
-  readonly state: MachineState;
-}
-
-const plain = (text: string, heard = text) =>
-  ({ severity: null, heard, text }) satisfies Fact;
-
-const stateFact = (machine: Machine, now: number) => {
-  if (machine.state === "offline") {
-    const seen = lastSeen(machine, now);
-
-    return plain(seen === null ? "Offline" : `Offline, last seen ${seen}`);
-  }
-
-  return plain(
-    isSettingUp(machine) ? "Setting up…" : STATE_LABEL[machine.state]
-  );
-};
-
-/**
- * A machine's two lines in the phone list. The first holds its state, its name, how much it needs
- * the person and how many things it chose and lacks. The second says first why it needs the
- * person, as `item`, its most urgent item, says it, so a mark never stands without its reason
- * and the reason is the last thing a narrow screen cuts. Then come its state in words,
- * `Setting up…` while it sets itself up and when an offline machine was last seen, unless its
- * reason already says it is offline. A reading shows only as that reason, so the row warns of what
- * Needs attention raises and nothing else. An offline machine says only that it is offline, since
- * what else the hub knows of it is old. `label` is what its link is called, as `machineLabel` says
- * it.
- */
-export const linesOf = (machine: Machine, item: Item | null, now: number) => {
-  const rest = item?.kind === "offline" ? [] : [stateFact(machine, now)];
-
-  const label = machineLabel(
-    machine,
-    item,
-    rest.map(({ heard }) => heard)
-  );
-
-  return {
-    facts: [
-      ...(item === null
-        ? []
-        : [{ ...plain(reasonOf(item)), severity: item.severity }]),
-      ...rest,
-    ],
-    here: machine.here,
-    mark: item?.severity ?? null,
-    missing: missingCount(machine),
-    name: machine.name,
-    state: machine.state,
-    label,
-  } satisfies Lines;
 };
 
 const PAGE_ROWS = 10;

@@ -1,5 +1,15 @@
 "use client";
 
+import {
+  Menu,
+  MenuContent,
+  MenuGroupLabel,
+  MenuItemIndicator,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@ui-sdk/react/menu";
 import { useId, useLayoutEffect, useRef } from "react";
 import type {
   ButtonHTMLAttributes,
@@ -8,7 +18,8 @@ import type {
   ReactNode,
 } from "react";
 
-import { SearchIcon, Solid } from "@/components/icons";
+import { POPUP, POPUP_ITEM } from "@/components/frame";
+import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 
@@ -230,6 +241,9 @@ interface ToolButtonProps extends Omit<
   icon: SolidName;
 }
 
+const TOOL_BUTTON =
+  "edge text-nav text-ink press inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 whitespace-nowrap hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]";
+
 /** A toolbar's button, 32 px tall with a 16 px solid glyph, such as Sort or Filter. */
 export const ToolButton = ({
   children,
@@ -237,15 +251,111 @@ export const ToolButton = ({
   icon,
   ...props
 }: ToolButtonProps) => (
-  <button
-    className={`edge text-nav text-ink press inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 whitespace-nowrap hover:[--fill:var(--hover)] ${className}`}
-    type="button"
-    {...props}
-  >
+  <button className={`${TOOL_BUTTON} ${className}`} type="button" {...props}>
     <Solid className="text-soft size-4 shrink-0" name={icon} />
     {children}
   </button>
 );
+
+type Direction = "ascending" | "descending";
+
+const DIRECTIONS = [
+  { key: "ascending", label: "Ascending" },
+  { key: "descending", label: "Descending" },
+] as const satisfies readonly { key: Direction; label: string }[];
+
+interface SortMenuProps<Key extends string> {
+  direction: Direction;
+  /** What the list sorts, said before the sort on the button, such as `Sort machines by`. */
+  label: string;
+  onSort: (sort: { direction: Direction; key: Key }) => void;
+  /** Each way the list sorts, and the direction it opens on. */
+  sorts: readonly { first: Direction; key: Key; label: string }[];
+  value: Key;
+}
+
+const RADIO =
+  "grid-cols-[minmax(0,1fr)_0.875rem] data-checked:text-ink text-soft";
+
+/**
+ * A toolbar's Sort button, which names the sort the list has, as ServerOS's does, and opens a menu
+ * of every sort, then the direction. A new sort opens on its own first direction.
+ */
+export const SortMenu = <Key extends string>({
+  direction,
+  label,
+  onSort,
+  sorts,
+  value,
+}: SortMenuProps<Key>) => {
+  const chosen = sorts.find(({ key }) => key === value);
+
+  return (
+    <Menu>
+      <MenuTrigger className={TOOL_BUTTON}>
+        <Solid className="text-soft size-4 shrink-0" name="sort" />
+        <span className="sr-only">{`${label} `}</span>
+        {chosen?.label}
+      </MenuTrigger>
+      <MenuContent
+        align="start"
+        className={`${POPUP} outline-none`}
+        sideOffset={4}
+      >
+        <MenuRadioGroup
+          onValueChange={(next) => {
+            const sort = sorts.find(({ key }) => key === next);
+
+            if (sort !== undefined) {
+              onSort({ direction: sort.first, key: sort.key });
+            }
+          }}
+          value={value}
+        >
+          <MenuGroupLabel className="text-muted px-2.5 pt-1.5 pb-1 text-xs">
+            Sort by
+          </MenuGroupLabel>
+          {sorts.map((sort) => (
+            <MenuRadioItem
+              className={`${POPUP_ITEM} ${RADIO}`}
+              key={sort.key}
+              value={sort.key}
+            >
+              {sort.label}
+              <MenuItemIndicator className="flex">
+                <CheckIcon className="size-3.5" />
+              </MenuItemIndicator>
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+        <MenuSeparator className="bg-rule-half mx-1 my-1 h-px" />
+        <MenuRadioGroup
+          onValueChange={(next) => {
+            const chosenWay = DIRECTIONS.find(({ key }) => key === next);
+
+            if (chosenWay !== undefined) {
+              onSort({ direction: chosenWay.key, key: value });
+            }
+          }}
+          value={direction}
+        >
+          {DIRECTIONS.map((way) => (
+            <MenuRadioItem
+              className={`${POPUP_ITEM} ${RADIO}`}
+              key={way.key}
+              value={way.key}
+            >
+              {way.label}
+              <MenuItemIndicator className="flex">
+                <CheckIcon className="size-3.5" />
+              </MenuItemIndicator>
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>
+  );
+};
 
 interface FlushTableProps extends PropsWithChildren {
   /** What the table lists, for assistive tech. */
@@ -255,10 +365,11 @@ interface FlushTableProps extends PropsWithChildren {
 /**
  * A list page's table, flush to the main panel's edges with no frame of its own, under a rule:
  * 41 px heads that each carry a `ColumnHead` glyph, 52 px rows, rules between them. Give it a
- * `thead` and a `tbody`. On a phone it keeps every column and scrolls sideways.
+ * `thead` and a `tbody`. On a phone it keeps every column and scrolls sideways. It is a size
+ * container, so a row's link can reach across the whole row with `after:w-[100cqw]`.
  */
 export const FlushTable = ({ children, label }: FlushTableProps) => (
-  <div className="border-rule-half -mx-(--page-x) overflow-x-auto overscroll-x-contain border-t">
+  <div className="border-rule-half @container relative -mx-(--page-x) overflow-x-auto overscroll-x-contain border-t">
     <table aria-label={label} className="flush-table w-full border-collapse">
       {children}
     </table>

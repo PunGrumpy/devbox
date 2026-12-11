@@ -130,21 +130,23 @@ const mount = async (page: ReactNode) => {
 };
 
 const card = async (m: Machine) => {
-  const { MachineDetail } = await import("@/components/machine-card");
-  const { bars } = await import("@/lib/machines");
+  const { ActionMenu } = await import("@/components/actions");
 
-  await mount(
-    <MachineDetail
-      barReadouts={[]}
-      bars={bars("", 60)}
-      cloudflare={CLOUDFLARE}
-      day=""
-      latency={{ buckets: [], percentiles: null, readouts: [] }}
-      latest={LATEST}
-      machine={m}
-      now={NOW}
-    />
-  );
+  const { MachineNotice, useMachineControls } =
+    await import("@/components/machine-card");
+
+  const Controls = () => {
+    const controls = useMachineControls(m, LATEST, CLOUDFLARE);
+
+    return (
+      <>
+        <ActionMenu actions={controls.actions} control={controls.action} />
+        <MachineNotice controls={controls} />
+      </>
+    );
+  };
+
+  await mount(<Controls />);
 };
 
 const UPDATE_ITEM = {

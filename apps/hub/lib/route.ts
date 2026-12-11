@@ -1,7 +1,13 @@
 import { RUN_FILTERS } from "@/lib/activity";
 import type { ActivityFilter } from "@/lib/activity";
+import { AGENT_STATUSES } from "@/lib/agents";
+import type { AgentStatus } from "@/lib/agents";
 import { STATES } from "@/lib/machines";
-import type { MachineState } from "@/lib/machines";
+
+/** What the Machines page lists besides every machine: those in one state, or those that need a look. */
+export const MACHINE_FILTERS = [...STATES, "look"] as const;
+
+export type MachineFilter = (typeof MACHINE_FILTERS)[number];
 
 /** The tabs of a machine's page, in the order they show. */
 export const MACHINE_TABS = [
@@ -21,7 +27,12 @@ const FORMER_TABS = new Map<string, MachineTab>([["setup", "workspace"]]);
 
 export type Route =
   | ({ kind: "activity" } & ActivityFilter)
-  | { kind: "agents"; machine: string | null }
+  | {
+      kind: "agents";
+      machine: string | null;
+      /** The one status the page lists, or every status when it is left out. */
+      status?: AgentStatus;
+    }
   | { kind: "api" }
   | {
       kind: "machine";
@@ -30,7 +41,7 @@ export type Route =
       /** The unit whose journal Logs reads, which only the Logs tab carries. */
       unit?: string;
     }
-  | { kind: "machines"; state: MachineState | null }
+  | { kind: "machines"; state: MachineFilter | null }
   | { kind: "overview" }
   | { kind: "settings" };
 
@@ -52,7 +63,7 @@ const decoded = (text: string) => {
 const stateOf = (text: string) => {
   const named = text === "t3" ? "online" : text;
 
-  return STATES.find((state) => state === named) ?? null;
+  return MACHINE_FILTERS.find((state) => state === named) ?? null;
 };
 
 const tabOf = (text: string) => {
@@ -110,12 +121,20 @@ const activityOf = (query: string) => {
 };
 
 const agentsOf = (query: string) => {
-  const machine = new URLSearchParams(query).get("machine") ?? "";
+  const params = new URLSearchParams(query);
+  const machine = params.get("machine") ?? "";
+  const status = AGENT_STATUSES.find((each) => each === params.get("status"));
 
-  return {
+  const route: Extract<Route, { kind: "agents" }> = {
     kind: "agents",
     machine: machine === "" ? null : machine,
-  } satisfies Route;
+  };
+
+  if (status !== undefined) {
+    route.status = status;
+  }
+
+  return route;
 };
 
 const parsePath = (path: string) => {
@@ -159,11 +178,19 @@ const pathOf = (route: Route) => {
     }
 
     case "agents": {
-      if (route.machine === null) {
-        return AGENTS;
+      const params = new URLSearchParams();
+
+      if (route.machine !== null) {
+        params.set("machine", route.machine);
       }
 
-      return `${AGENTS}?${new URLSearchParams({ machine: route.machine }).toString()}`;
+      if (route.status !== undefined) {
+        params.set("status", route.status);
+      }
+
+      const query = params.toString();
+
+      return query === "" ? AGENTS : `${AGENTS}?${query}`;
     }
 
     case "machine": {
@@ -227,7 +254,7 @@ const toMachine = (route: Route, name: string) => {
     }
 
     case "agents": {
-      return { kind: "agents", machine: name } satisfies Route;
+      return { ...route, machine: name } satisfies Route;
     }
 
     case "machine": {
@@ -252,7 +279,7 @@ const toMachine = (route: Route, name: string) => {
 
 const toFleet = (route: Route) => {
   if (route.kind === "agents") {
-    return { kind: "agents", machine: null } satisfies Route;
+    return { ...route, machine: null } satisfies Route;
   }
 
   if (route.kind !== "machine") {
