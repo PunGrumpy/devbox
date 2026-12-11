@@ -150,19 +150,23 @@ describe("a machine whose devboxd could not list its sockets", () => {
   });
 
   test("has no count of listening ports on its Overview", async () => {
-    const { HostStats } = await import("@/components/host");
+    const { MachineAside } = await import("@/components/machine-aside");
 
     await mount(
-      <HostStats host={UNLISTED.host} machine={UNLISTED} now={NOW} />
+      <MachineAside
+        hubKey={null}
+        latest={null}
+        machine={UNLISTED}
+        now={NOW}
+        p50={null}
+      />
     );
 
-    const listening = [...document.querySelectorAll("dt")].find(
-      (each) => each.textContent?.trim() === "Listening"
+    const jump = [...document.querySelectorAll("a")].find((each) =>
+      each.textContent?.startsWith("Network")
     );
 
-    expect(listening?.parentElement?.textContent).toContain(
-      "devboxd could not tell"
-    );
+    expect(jump?.textContent).toBe("Network");
   });
 });
 

@@ -2,6 +2,7 @@ import { newestRun } from "@/lib/activity";
 import { machineAgents } from "@/lib/agents";
 import { missingCount } from "@/lib/drift";
 import { disksOf, glanceOf, updatesOf } from "@/lib/host";
+import type { UpdatesView } from "@/lib/host";
 import {
   ago,
   formatGb,
@@ -144,6 +145,19 @@ const networkRow = ({ host, name }: Machine) =>
 const waitingWords = (pending: number) =>
   pending === 0 ? "Up to date" : `${pending} waiting`;
 
+const updatesNote = (updates: UpdatesView | null) => {
+  const parts = [
+    ...(updates === null || updates.security === 0
+      ? []
+      : [`${updates.security} security`]),
+    ...(updates?.reboot === true ? ["reboot"] : []),
+  ];
+
+  return parts.length === 0
+    ? null
+    : ({ text: parts.join(", "), tone: "warning" } as const);
+};
+
 const updatesRow = ({ host, name }: Machine, now: number) => {
   const updates = host === undefined ? null : updatesOf(host, now);
 
@@ -151,7 +165,7 @@ const updatesRow = ({ host, name }: Machine, now: number) => {
     href: tabHref(name, "updates"),
     key: "updates",
     label: "Updates",
-    note: updates?.reboot === true ? { text: "reboot", tone: "warning" } : null,
+    note: updatesNote(updates),
     state: updates === null ? null : waitingWords(host?.updates?.pending ?? 0),
   } satisfies JumpRow;
 };

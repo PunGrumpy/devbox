@@ -664,33 +664,38 @@ describe("a machine's header", () => {
 });
 
 describe("a machine's Overview", () => {
-  test("starts with what needs you on this machine, then its numbers, charts and apps", () => {
-    const text = textOf(
-      view(
-        machine({
-          installed: { agents: ["claude"], tools: [] },
-          runs: [run({ status: "failed", tail: ["error: no space left"] })],
-        })
-      )
+  test("starts with what needs you on this machine, then what it is, its readings, its charts and its apps", () => {
+    const html = view(
+      machine({
+        apps: [{ id: "board", running: true, version: "0.2.0" }],
+        installed: { agents: ["claude"], tools: [] },
+        runs: [run({ status: "failed", tail: ["error: no space left"] })],
+        vitals: READINGS,
+      })
     );
 
-    const panel = text.slice(text.indexOf("Needs attention"));
-    const at = (part: string) => panel.indexOf(part);
+    const order = [
+      ">Needs attention<",
+      ">Summary</h2>",
+      ">Live</h2>",
+      ">Units</h2>",
+      ">Storage</h2>",
+      ">Usage</h2>",
+      ">Uptime</h2>",
+      ">Latency to the hub</h2>",
+      ">Apps</h2>",
+      "<aside",
+    ].map((heading) => html.indexOf(heading));
 
-    expect(text).toContain("Needs attention");
-    expect(at("Needs attention")).toBeLessThan(at("Summary"));
-    expect(at("Summary")).toBeLessThan(at("Live"));
-    expect(at("Live")).toBeLessThan(at("Services"));
-    expect(at("Services")).toBeLessThan(at("Usage"));
-    expect(at("Usage")).toBeLessThan(at("Latency to the hub"));
-    expect(at("Latency to the hub")).toBeLessThan(at("Apps"));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
   });
 
   test("before the hub has a sample, says so in both charts, which agree with T3 Code's answer in the Summary", () => {
     const html = view(machine());
     const text = textOf(html);
 
-    expect(text).toContain("StateNo history yet.");
+    expect(sectionOf(html, ">Uptime</h2>")).toContain("No history yet.");
     expect(text).toContain("Latency to the hubNo history yet.");
     expect(text).not.toContain("p99p95p50");
     expect(text).not.toContain("Offline for the last 24 hours");
@@ -826,7 +831,7 @@ describe("a machine's Overview", () => {
     expect(textOf(html)).not.toContain("View machine");
   });
 
-  test("keeps its latency legend at the right and says no p50 there, since the Summary says it", () => {
+  test("puts its latency legend after the title, and no p50 when the hub has none for the day", () => {
     const text = textOf(
       page(snapshot(machine(), { latency: [40, 44, 52, 46] }))
     );
@@ -857,12 +862,6 @@ describe("a machine's Overview", () => {
   });
 });
 
-const outagesPanel = (html: string) =>
-  html.slice(
-    html.indexOf("Outages</h2>"),
-    html.indexOf("</section>", html.indexOf("Outages</h2>"))
-  );
-
 const WATCHED = { "edge-7": "2026-10-20T10:00:00Z" };
 
 const ENDED = {
@@ -877,22 +876,25 @@ const sectionOf = (html: string, start: string) => {
   return textOf(html.slice(from, html.indexOf("</section>", from)));
 };
 
-describe("a machine's tiles", () => {
-  test("say its uptime and outages over 30 days, how long it has been online and its latency, above its Summary", () => {
-    const html = view(machine(), "overview", null, "", [ENDED], WATCHED);
-    const tiles = sectionOf(html, "edge-7 at a glance");
+const outagesOf = (html: string) => {
+  const uptime = html.slice(html.indexOf(">Uptime</h2>"));
 
-    expect(html.indexOf("edge-7 at a glance")).toBeLessThan(
-      html.indexOf(">Summary</h2>")
+  return uptime.slice(uptime.indexOf("<ol"), uptime.indexOf("</ol>") + 5);
+};
+
+describe("a machine's Uptime", () => {
+  test("says how long it has been online in its head, and its share up and outages over 30 days", () => {
+    const uptime = sectionOf(
+      view(machine(), "overview", null, "", [ENDED], WATCHED),
+      ">Uptime</h2>"
     );
-    expect(tiles).toContain("Uptime, 30 days99.86%");
-    expect(tiles).toContain("Outages, 30 days1");
-    expect(tiles).toContain("Online for27h");
-    expect(tiles).toContain("Hub latency, 24 hours–Unknown");
+
+    expect(uptime).toStartWith("UptimeOnline for 27h");
+    expect(uptime).toContain("Last 30 days99.86% up, 1 outage");
   });
 
-  test("say None for a machine with no outage, and how long an offline one has been offline", () => {
-    const tiles = sectionOf(
+  test("says how long an offline one has been offline, and no outages in words", () => {
+    const offline = sectionOf(
       view(
         machine({ state: "offline" }),
         "overview",
@@ -901,60 +903,45 @@ describe("a machine's tiles", () => {
         [{ machine: "edge-7", since: "2026-12-02T05:00:00Z", until: null }],
         WATCHED
       ),
-      "edge-7 at a glance"
+      ">Uptime</h2>"
     );
 
-    expect(tiles).toContain("Offline for5h");
+    expect(offline).toStartWith("UptimeOffline for 5h");
     expect(
       sectionOf(
         view(machine(), "overview", null, "", [], WATCHED),
-        "edge-7 at a glance"
+        ">Uptime</h2>"
       )
-    ).toContain("Outages, 30 daysNone");
+    ).toContain("Last 30 days100% up, no outages");
   });
 
-  test("say uptime is unknown from a hub too old to say since when it watched", () => {
-    const tiles = sectionOf(
+  test("leaves out the 30 days a hub too old to say since when it watched cannot give, never writing them as unknown", () => {
+    const uptime = sectionOf(
       view(machine(), "overview", null, "", [ENDED]),
-      "edge-7 at a glance"
+      ">Uptime</h2>"
     );
 
-    expect(tiles).toContain("Uptime, 30 days–Unknown");
-    expect(tiles).toContain("Outages, 30 days–Unknown");
+    expect(uptime).not.toContain("Last 30 days");
+    expect(uptime).not.toContain("Unknown");
+    expect(uptime).not.toContain("–");
+  });
+
+  test("draws its last 30 days a bar a day, then its last 24 hours, then its outages", () => {
+    const html = view(machine(), "overview", null, "1", [ENDED], WATCHED);
+    const uptime = sectionOf(html, ">Uptime</h2>");
+    const at = (part: string) => uptime.indexOf(part);
+
+    expect(at("Last 30 days")).toBeLessThan(at("30 days ago"));
+    expect(at("30 days ago")).toBeLessThan(at("Today"));
+    expect(at("Today")).toBeLessThan(at("Last 24 hours"));
+    expect(at("Last 24 hours")).toBeLessThan(at("24 hours ago"));
+    expect(at("24 hours ago")).toBeLessThan(at("Now"));
+    expect(at("Now")).toBeLessThan(at("1h"));
   });
 });
 
-describe("a machine's last 30 days", () => {
-  test("sit right above its Outages, a bar a day from 30 days ago to today, with the share up", () => {
-    const html = view(machine(), "overview", null, "", [ENDED], WATCHED);
-    const panel = sectionOf(html, ">Last 30 days</h2>");
-
-    expect(html.indexOf(">Last 30 days</h2>")).toBeLessThan(
-      html.indexOf(">Outages</h2>")
-    );
-    const outages = html.lastIndexOf("<section", html.indexOf(">Outages</h2>"));
-
-    expect(
-      html.slice(html.indexOf(">Last 30 days</h2>"), outages)
-    ).not.toContain("<h2");
-    expect(panel).toContain("99.86% up");
-    expect(panel).toContain("30 days ago");
-    expect(panel).toContain("Today");
-  });
-
-  test("are unknown from a hub too old to say since when it watched", () => {
-    const panel = sectionOf(
-      view(machine(), "overview", null, "", [ENDED]),
-      ">Last 30 days</h2>"
-    );
-
-    expect(panel).toContain("Unknown");
-    expect(panel).not.toContain("30 days ago");
-  });
-});
-
-describe("a machine's Outages", () => {
-  test("follow its last 30 days, ahead of its last 24 hours, and list only its own, without its name", () => {
+describe("a machine's outages", () => {
+  test("sit in its Uptime, ahead of its latency, and list only its own, without its name", () => {
     const html = view(machine(), "overview", null, "", [
       {
         machine: "EDGE-7",
@@ -973,31 +960,32 @@ describe("a machine's Outages", () => {
       },
     ]);
 
-    const order = [
-      ">Last 30 days</h2>",
-      ">Outages</h2>",
-      "Latency to the hub",
-    ].map((heading) => html.indexOf(heading));
+    const list = outagesOf(html);
 
-    expect(order).not.toContain(-1);
-    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(html.indexOf(list)).toBeGreaterThan(html.indexOf(">Uptime</h2>"));
+    expect(html.indexOf(list)).toBeLessThan(
+      html.indexOf(">Latency to the hub</h2>")
+    );
 
-    const panel = textOf(outagesPanel(html));
-    expect(panel).toContain("3h so far");
-    expect(panel).toContain("1h");
-    expect(panel).not.toContain("30m");
-    expect(panel).not.toContain("edge-");
-    expect(panel).not.toContain("EDGE-");
+    const lines = textOf(list);
+    expect(lines).toContain("3h so far");
+    expect(lines).toContain("1h");
+    expect(lines).not.toContain("30m");
+    expect(lines).not.toContain("edge-");
+    expect(lines).not.toContain("EDGE-");
   });
 
   test("say in one line that there were none", () => {
     expect(
-      textOf(outagesPanel(view(machine(), "overview", null, "", [])))
+      sectionOf(view(machine(), "overview", null, "", []), ">Uptime</h2>")
     ).toContain("No outages recorded in the last 30 days.");
   });
 
   test("are not drawn for a hub that keeps no outages", () => {
-    expect(view(machine())).not.toContain(">Outages</h2>");
+    const uptime = sectionOf(view(machine()), ">Uptime</h2>");
+
+    expect(uptime).not.toContain("No outages recorded");
+    expect(outagesOf(view(machine()))).toBe("");
   });
 });
 
@@ -1107,12 +1095,12 @@ describe("a machine's Summary", () => {
   });
 });
 
-const servicesOf = (units: Machine["units"]) =>
-  elementsOf(panelOf(view(machine({ units })), "Services"), "li").map(
+const unitsOf = (units: Machine["units"]) =>
+  elementsOf(panelOf(view(machine({ units })), "Units"), "li").map(
     ({ text }) => text
   );
 
-describe("a machine's Services", () => {
+describe("a machine's Units", () => {
   test("lists each unit devbox keeps running with how it stands, and its restarts when it has any", () => {
     const html = view(
       machine({
@@ -1124,9 +1112,9 @@ describe("a machine's Services", () => {
       })
     );
 
-    expect(textOf(panelOf(html, "Services"))).toStartWith("Services3");
+    expect(textOf(panelOf(html, "Units"))).toStartWith("Units3");
     expect(
-      elementsOf(panelOf(html, "Services"), "li").map(({ text }) => text)
+      elementsOf(panelOf(html, "Units"), "li").map(({ text }) => text)
     ).toEqual([
       "t3code.serviceactive",
       "rex.servicefailed3 restarts",
@@ -1135,26 +1123,26 @@ describe("a machine's Services", () => {
   });
 
   test("says so in one line when the daemon does not say, or the machine has no units", () => {
-    expect(servicesOf(null)).toEqual([]);
-    expect(servicesOf([])).toEqual([]);
-    expect(said(panelOf(view(machine({ units: null })), "Services"))).toBe(
-      "ServicesThis machine's daemon does not say which units it runs."
+    expect(unitsOf(null)).toEqual([]);
+    expect(unitsOf([])).toEqual([]);
+    expect(said(panelOf(view(machine({ units: null })), "Units"))).toBe(
+      "UnitsThis machine's daemon does not say which units it runs."
     );
-    expect(said(panelOf(view(machine({ units: [] })), "Services"))).toBe(
-      "ServicesThis machine has no systemd units."
+    expect(said(panelOf(view(machine({ units: [] })), "Units"))).toBe(
+      "UnitsThis machine has no systemd units."
     );
   });
 });
 
 describe("a machine's Live readings", () => {
-  test("draws CPU and memory as meters that read as they look, then network, load and disk", () => {
+  test("draws CPU and memory as rings that read as they look, then load and network, and the disk in Storage", () => {
     const html = view(machine({ vitals: READINGS }));
     const live = textOf(panelOf(html, "Live"));
 
     expect(metersOf(html)).toEqual([
       ["CPU", "43%"],
       ["Memory", "17 of 32 GiB, 53%"],
-      ["Storage", "196 of 466 GiB, 42%"],
+      ["Home directory", "196 of 466 GiB, 42%"],
     ]);
     expect(metersOf(html, "aside")).toEqual([
       ["CPU", "43%"],
@@ -1164,10 +1152,13 @@ describe("a machine's Live readings", () => {
     expect(live).toContain("Network in12 MB/s");
     expect(live).toContain("Network out3.1 MB/s");
     expect(live).toContain("Load30%");
-    expect(live).toContain("Disk42%");
+    expect(live).not.toContain("Disk");
+    expect(textOf(panelOf(html, "Storage"))).toStartWith(
+      "Storage196 / 466 GiB"
+    );
   });
 
-  test("says a worrying reading's level in words, and a dash for what an older daemon does not report", () => {
+  test("says a worrying reading's level in words, and leaves out what an older daemon does not report", () => {
     const html = view(
       machine({
         vitals: {
@@ -1184,11 +1175,11 @@ describe("a machine's Live readings", () => {
 
     expect(metersOf(html)).toEqual([
       ["Memory, warning", "27 of 32 GiB, 84%"],
-      ["Storage", "97 of 100 GiB, 97%"],
+      ["Home directory", "97 of 100 GiB, 97%, high"],
     ]);
-    expect(live).toContain("CPU");
-    expect(live).toContain("Network in–");
-    expect(live).toContain("Disk97%, high");
+    expect(live).not.toContain("CPU");
+    expect(live).not.toContain("Network");
+    expect(live).not.toContain("–");
   });
 
   test("says in one line why there is nothing to draw, and draws no meter", () => {

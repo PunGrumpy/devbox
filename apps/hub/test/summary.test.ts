@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Machine } from "@/lib/machines";
+import type { Host, Machine } from "@/lib/machines";
 import { liveOf, servicesOf, storageOf, summaryOf } from "@/lib/summary";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -119,9 +119,38 @@ describe("servicesOf", () => {
   });
 });
 
+const HOST: Host = {
+  disks: [
+    {
+      device: "/dev/vdb1",
+      fs: "xfs",
+      mount: "/data",
+      total: 340 * GB,
+      used: 0,
+    },
+    {
+      device: "/dev/vda1",
+      fs: "ext4",
+      mount: "/",
+      total: 160 * GB,
+      used: 29 * GB,
+    },
+  ],
+  ports: [],
+  processes: [
+    { cpu: 0.4, memory: 0, name: "sshd", pid: 1, user: "root" },
+    { cpu: 42, memory: 0, name: "node", pid: 2, user: "dev" },
+  ],
+  receivedAt: "2026-12-02T09:59:30Z",
+  root: true,
+  services: [],
+  swap: { total: 2 * GB, used: GB },
+  updates: null,
+};
+
 describe("liveOf", () => {
-  test("gives each reading with its level, and network each way with its unit apart", () => {
-    const live = liveOf(machine({ vitals: VITALS }));
+  test("gives CPU and memory as rings, then load, network each way with its unit apart, and the busiest process", () => {
+    const live = liveOf(machine({ host: HOST, vitals: VITALS }));
 
     expect(live).toEqual({
       gauges: [
@@ -136,12 +165,25 @@ describe("liveOf", () => {
       ],
       kind: "readings",
       readings: [
+        { label: "Load", level: "ok", unit: null, value: "40%" },
         { label: "Network in", level: "ok", unit: "B/s", value: "900" },
         { label: "Network out", level: "ok", unit: "kB/s", value: "57" },
-        { label: "Load", level: "ok", unit: null, value: "40%" },
-        { label: "Disk", level: "warning", unit: null, value: "82%" },
+        { label: "Busiest", level: "ok", unit: "node", value: "42%" },
       ],
     });
+  });
+
+  test("leaves out a reading the machine did not send, never drawing it as a dash", () => {
+    const live = liveOf(
+      machine({ vitals: { ...VITALS, cpu: null, network: null } })
+    );
+
+    expect(
+      live.kind === "readings" && live.gauges.map(({ label }) => label)
+    ).toEqual(["Memory"]);
+    expect(
+      live.kind === "readings" && live.readings.map(({ label }) => label)
+    ).toEqual(["Load"]);
   });
 
   test("says why there is nothing to show for a machine with no report", () => {
@@ -153,13 +195,32 @@ describe("liveOf", () => {
 });
 
 describe("storageOf", () => {
-  test("is the disk's size, percent and level, or nothing with no report", () => {
-    expect(storageOf(VITALS)).toEqual({
-      fill: 82,
-      level: "warning",
-      percent: "82%",
-      size: "410 of 500 GiB",
-    });
-    expect(storageOf(null)).toBeNull();
+  test("draws every disk devboxd read, the root first, with the share of all of them and the swap", () => {
+    const storage = storageOf(machine({ host: HOST, vitals: VITALS }));
+
+    expect(
+      storage?.disks.map(({ detail, meter, mount }) => [
+        mount,
+        detail,
+        meter.value,
+        meter.percent,
+      ])
+    ).toEqual([
+      ["/", "/dev/vda1 · ext4", "29 of 160 GiB", "18%"],
+      ["/data", "/dev/vdb1 · xfs", "0.0 of 340 GiB", "0%"],
+    ]);
+    expect(storage?.used).toBe("29 / 500 GiB");
+    expect(storage?.total.percent).toBe("6%");
+    expect(storage?.swap?.percent).toBe("50%");
+  });
+
+  test("falls back to the spoke's home disk without devboxd, with no swap line, and is null with neither", () => {
+    const storage = storageOf(machine({ vitals: VITALS }));
+
+    expect(
+      storage?.disks.map(({ meter, mount }) => [mount, meter.value])
+    ).toEqual([["Home directory", "410 of 500 GiB"]]);
+    expect(storage?.swap).toBeUndefined();
+    expect(storageOf(machine())).toBeNull();
   });
 });

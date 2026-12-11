@@ -86,12 +86,12 @@ const Jump = ({ row: { href, key, label, note, state } }: { row: JumpRow }) => (
       <span className="text-ink">{label}</span>
       <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
       {state === null ? null : (
-        <span className="text-soft min-w-0 truncate tabular-nums">{state}</span>
+        <span className="text-soft shrink-0 tabular-nums">{state}</span>
       )}
       {note === null ? null : (
-        <span className="text-soft ml-auto flex shrink-0 items-center gap-1.5 text-xs">
+        <span className="text-soft ml-auto flex min-w-0 items-center gap-1.5 text-xs">
           <SeverityMark severity={note.tone} />
-          {note.text}
+          <span className="truncate">{note.text}</span>
         </span>
       )}
     </PageLink>

@@ -140,7 +140,10 @@ describe("jumpRows", () => {
     });
     expect(rows.get("network")?.state).toBe("1 listening");
     expect(rows.get("updates")?.state).toBe("14 waiting");
-    expect(rows.get("updates")?.note?.tone).toBe("warning");
+    expect(rows.get("updates")?.note).toEqual({
+      text: "4 security, reboot",
+      tone: "warning",
+    });
     expect(rows.get("activity")?.state).toBe("20m ago");
     expect(rows.get("activity")?.note?.tone).toBe("urgent");
     expect(rows.get("logs")?.href).toBe("#/machines/edge-7/logs");

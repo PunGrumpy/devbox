@@ -15,22 +15,18 @@ import { AppRows } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
 import { BoardSection } from "@/components/board";
 import { Chip } from "@/components/brand";
-import { StripChart } from "@/components/chart";
-import { Live, Services, Storage, Summary } from "@/components/daemon";
-import { DaysPanel } from "@/components/days";
+import { Live, Storage, Summary, Units } from "@/components/daemon";
+import { UptimeFrame } from "@/components/days";
 import {
   Badge,
   Dot,
   PANEL,
   Panel,
   PRIMARY,
-  Section,
   StateText,
 } from "@/components/frame";
 import {
-  Disks,
   HostAlerts,
-  HostStats,
   NoDaemon,
   Ports,
   Processes,
@@ -40,18 +36,16 @@ import {
 import { DownIcon, LiveIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { Journal } from "@/components/journal";
+import { HubLatency } from "@/components/latency";
 import { TabRow } from "@/components/list";
 import { MachineAside } from "@/components/machine-aside";
 import { MachineNotice, useMachineControls } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
-import { Outages } from "@/components/outages";
-import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { RemoveMachine } from "@/components/remove";
 import { Services as SystemServices } from "@/components/services";
 import { SetupSection, useApply } from "@/components/setup";
-import { Stats } from "@/components/stats";
 import { UsagePanel } from "@/components/usage";
 import { newestRun, whyNoRuns } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
@@ -60,14 +54,13 @@ import { providerBrand, systemBrand } from "@/lib/brands";
 import { missingCount } from "@/lib/drift";
 import { daemonHubOf, glanceOf } from "@/lib/host";
 import type { latencyBands } from "@/lib/latency";
-import { NO_HISTORY, sampled, upFor } from "@/lib/machines";
+import { sampled, upFor } from "@/lib/machines";
 import type { Host, Machine, Outage } from "@/lib/machines";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 import type { SkillRef } from "@/lib/skills";
-import { machineStats } from "@/lib/uptime";
 import type { MachineUsage } from "@/lib/usage";
 
 const COMPACT_PX = 48;
@@ -602,25 +595,22 @@ const HostTab = ({ children, machine, now }: HostTabProps) =>
     </>
   );
 
-const HostFirst = ({ machine, now }: { machine: Machine; now: number }) =>
-  machine.host === undefined ? null : (
-    <>
-      <StaleNote machine={machine} now={now} />
-      <HostAlerts host={machine.host} name={machine.name} />
-    </>
-  );
+const MachineApps = ({ machine }: { machine: Machine }) => {
+  const count = appsOf(machine).length;
 
-const HostGlance = ({ machine, now }: { machine: Machine; now: number }) =>
-  machine.host === undefined ? null : (
-    <HostStats host={machine.host} machine={machine} now={now} />
+  return count === 0 ? null : (
+    <Panel
+      flush
+      icon="apps"
+      meta={<span className="tabular-nums">{count}</span>}
+      title="Apps"
+    >
+      <ul>
+        <AppRows machine={machine} />
+      </ul>
+    </Panel>
   );
-
-const DiskPanel = ({ machine }: { machine: Machine }) =>
-  machine.host === undefined ? (
-    <Storage machine={machine} />
-  ) : (
-    <Disks host={machine.host} />
-  );
+};
 
 /**
  * One machine's page: a header that stays at the top with its state, address and actions, and
@@ -634,7 +624,6 @@ export const MachineView = ({
   barReadouts,
   bars,
   cloudflare = null,
-  day,
   enroll = false,
   fleet = NO_SKILLS,
   held = null,
@@ -678,62 +667,40 @@ export const MachineView = ({
         <div className="-mx-(--page-x) -mt-4 grid min-[68.75rem]:grid-cols-[minmax(0,1fr)_19.75rem]">
           <div className="flex min-w-0 flex-col gap-2.5 px-(--page-x) pt-4 pb-5">
             <MachineAttention items={items} machine={machine} now={now} />
-            <HostFirst machine={machine} now={now} />
-            {day === "" ? null : (
-              <p className="text-soft text-nav max-w-(--measure) leading-normal">
-                {day}
-              </p>
+            {machine.host === undefined ? null : (
+              <HostAlerts host={machine.host} name={machine.name} />
             )}
-            <Stats
-              label={`${machine.name} at a glance`}
-              stats={machineStats(
-                { held, machine, month },
-                latency.percentiles?.p50 ?? null
-              )}
-            />
-            <HostGlance machine={machine} now={now} />
-            <DaysPanel month={month} name={machine.name} />
-            <Outages machine={machine.name} now={now} outages={outages} />
             <Summary cloudflare={cloudflare} machine={machine} now={now} />
-            <div className="side:grid-cols-3 grid gap-4">
-              <div className="side:col-span-2 grid min-w-0">
-                <Live machine={machine} />
-              </div>
-              <Services machine={machine} />
+            <div className="side:grid-cols-[minmax(0,1fr)_17rem] grid gap-2.5">
+              <Live machine={machine} />
+              <Units machine={machine} />
             </div>
-            <DiskPanel machine={machine} />
+            <Storage machine={machine} />
             <UsagePanel
               name={machine.name}
               now={now}
               sampled={sampled(bars)}
               usage={usage}
             />
-            <div className="side:grid-cols-2 grid gap-4">
-              <Panel meta={<Uptime uptime={uptime} />} title="State">
-                {sampled(bars) ? (
-                  <StripChart
-                    bars={bars}
-                    label={`State of ${machine.name} over the last 24 hours`}
-                    readouts={barReadouts}
-                  />
-                ) : (
-                  <ChartNote>{NO_HISTORY}</ChartNote>
-                )}
-              </Panel>
-              <LatencyPanel
-                bands={bands}
-                label={`Latency between ${machine.name} and the hub, p50, p95 and p99, over the last 24 hours`}
-                note={latencyNote}
-                readouts={latency.readouts}
-              />
-            </div>
-            {appsOf(machine).length === 0 ? null : (
-              <Section title="Apps">
-                <ul className={PANEL}>
-                  <AppRows machine={machine} />
-                </ul>
-              </Section>
-            )}
+            <UptimeFrame
+              barReadouts={barReadouts}
+              bars={bars}
+              held={held}
+              month={month}
+              name={machine.name}
+              now={now}
+              outages={outages}
+              state={machine.state}
+              uptime={uptime}
+            />
+            <HubLatency
+              bands={bands}
+              label={`Latency between ${machine.name} and the hub, p50, p95 and p99, over the last 24 hours`}
+              note={latencyNote}
+              p50={latency.percentiles?.p50 ?? null}
+              readouts={latency.readouts}
+            />
+            <MachineApps machine={machine} />
           </div>
           <MachineAside
             hubKey={hubKey}
