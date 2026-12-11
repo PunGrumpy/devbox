@@ -16,6 +16,7 @@ import { Select } from "@/components/select";
 import {
   FilterRow,
   FrameTable,
+  Notice,
   SEGMENT,
   TabSection,
   TOOL_SELECT,
@@ -652,11 +653,13 @@ export const Services = ({
           onClose={cancel}
           restart={restart}
         />
-        <OpsNote
-          hub={hub}
-          machine={machine}
-          ops={["restart-unit", "journal"]}
-        />
+        <Notice>
+          <OpsNote
+            hub={hub}
+            machine={machine}
+            ops={["restart-unit", "journal"]}
+          />
+        </Notice>
         {rows.length === 0 ? (
           <EmptyCard>
             {host.services.length === 0

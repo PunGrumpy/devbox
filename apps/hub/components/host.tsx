@@ -17,7 +17,7 @@ import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Stats } from "@/components/stats";
-import { FrameTable, TabSection } from "@/components/tab-parts";
+import { FrameTable, Notice, TabSection } from "@/components/tab-parts";
 import { serviceBrand } from "@/lib/brands";
 import { cpuGauge, cpuText } from "@/lib/gauge";
 import {
@@ -671,7 +671,9 @@ export const Updates = ({
           {`Read the journal of ${UPDATES_UNIT}`}
         </PageLink>
       ) : null}
-      <OpsNote hub={hub} machine={machine} ops={["updates"]} />
+      <Notice>
+        <OpsNote hub={hub} machine={machine} ops={["updates"]} />
+      </Notice>
       {updates === null ? null : <UpdateFacts host={host} updates={updates} />}
     </section>
   );

@@ -129,3 +129,14 @@ export const Terminal = ({
     {children}
   </div>
 );
+
+/**
+ * A note in place of what a tab cannot show or do, as ServerOS's Firewall says its daemon does not
+ * report: a washed block with the frame's corner. It takes no room when what it holds renders
+ * nothing.
+ */
+export const Notice = ({ children }: PropsWithChildren) => (
+  <div className="bg-wash border-rule-half rounded-frame [&_p]:text-soft border-[0.5px] px-4 py-3.5 empty:hidden">
+    {children}
+  </div>
+);

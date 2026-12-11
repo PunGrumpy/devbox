@@ -28,6 +28,7 @@ import {
   noRunsFrom,
   SHOWN_RUNS,
   silentSentences,
+  whyNoRuns,
 } from "@/lib/activity";
 import type { ActivityFilter, FleetRun, RunFilter } from "@/lib/activity";
 import { ago } from "@/lib/machines";
@@ -204,6 +205,16 @@ export const Activity = ({ name, now, runs }: ActivityProps) => (
         </RunList>
       </Card>
     )}
+  </Frame>
+);
+
+/**
+ * The Runs panel of a machine whose spoke reports no runs, saying why in one line, for the
+ * Activity tab to show in place of `Activity`.
+ */
+export const NoRuns = ({ machine }: { machine: Machine }) => (
+  <Frame icon="activity" title="Runs">
+    <EmptyCard>{whyNoRuns(machine)}</EmptyCard>
   </Frame>
 );
 

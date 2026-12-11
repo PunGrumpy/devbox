@@ -7,7 +7,7 @@ import { OpsNote } from "@/components/host";
 import { LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
 import { Select } from "@/components/select";
-import { TabSection, TOOL_SELECT } from "@/components/tab-parts";
+import { Notice, TabSection, TOOL_SELECT } from "@/components/tab-parts";
 import { allowedOps, canReadJournal, JOURNAL_LINES } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { EMPTY_LOG } from "@/lib/install";
@@ -147,7 +147,9 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
   if (!allowed) {
     return (
       <TabSection title="Logs">
-        <OpsNote hub={hub} machine={machine} ops={["journal"]} />
+        <Notice>
+          <OpsNote hub={hub} machine={machine} ops={["journal"]} />
+        </Notice>
       </TabSection>
     );
   }
