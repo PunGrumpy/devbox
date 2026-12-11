@@ -1,7 +1,7 @@
 "use client";
 
 import { Meter, MeterIndicator, MeterTrack } from "@ui-sdk/react/meter";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import {
   ActionButton,
@@ -10,7 +10,7 @@ import {
 } from "@/components/actions";
 import { BrandTile } from "@/components/brand";
 import { Command } from "@/components/command";
-import { CARD, EmptyCard, PANEL, Section } from "@/components/frame";
+import { CARD, EmptyCard, PANEL, Panel, Section } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
 import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
@@ -572,46 +572,43 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
   );
 };
 
-const updateStats = (updates: UpdatesView, host: Host) =>
-  [
-    {
-      href: null,
-      key: "pending",
-      label: "Waiting",
-      note: updates.headline,
-      of: null,
-      value: String(host.updates?.pending ?? 0),
-    },
-    {
-      href: null,
-      key: "security",
-      label: "Security",
-      note: updates.security === 0 ? "None" : "Fix known flaws",
-      of: null,
-      value: String(updates.security),
-    },
-    {
-      href: null,
-      key: "reboot",
-      label: "Reboot",
-      note: updates.reboot ? "To finish installed updates" : "Not needed",
-      of: null,
-      value: updates.reboot ? "Required" : "No",
-    },
-    {
-      href: null,
-      key: "checked",
-      label: "Last checked",
-      note: updates.checkedOn,
-      of: null,
-      value: updates.checked.replace(/^Checked /u, ""),
-    },
-  ] satisfies Stat[];
+const updateFacts = (updates: UpdatesView, host: Host) => [
+  { term: "Waiting", value: String(host.updates?.pending ?? 0) },
+  {
+    term: "For security",
+    value: updates.security === 0 ? "None" : String(updates.security),
+  },
+  {
+    term: "Reboot",
+    value: updates.reboot ? "Required to finish" : "Not needed",
+  },
+  { term: "Last checked", value: updates.checkedOn },
+];
+
+const UpdateFacts = ({
+  host,
+  updates,
+}: {
+  host: Host;
+  updates: UpdatesView;
+}) => (
+  <Panel icon="updates" title="What waits">
+    <dl className="side:grid-cols-4 grid grid-cols-2 gap-x-6 gap-y-4">
+      {updateFacts(updates, host).map(({ term, value }) => (
+        <div className="flex min-w-0 flex-col gap-1" key={term}>
+          <dt className="text-muted text-xs">{term}</dt>
+          <dd className="text-nav text-ink tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  </Panel>
+);
 
 /**
- * What waits to be installed on a host: how many updates, how many of them fix security, whether
- * a reboot is required, and when devboxd last looked. Install security updates is offered where the
- * machine allows it, behind a question.
+ * What waits to be installed on a host, as ServerOS's Updates tab says it: a status card with how
+ * many updates wait, how many fix security and whether a reboot is required, and Install security
+ * updates at its right where the machine allows it, behind a question. Under it, a panel with each
+ * of those and when devboxd last looked.
  */
 export const Updates = ({
   host,
@@ -627,6 +624,7 @@ export const Updates = ({
   const control = useMachineAction(machine.name);
   const updates = updatesOf(host, now);
   const allowed = allowedOps(machine).has("updates");
+  const heading = useId();
 
   const started =
     control.state?.phase === "done" &&
@@ -634,35 +632,31 @@ export const Updates = ({
     control.state.ok;
 
   return (
-    <Section
-      controls={
-        allowed ? (
+    <section aria-labelledby={heading} className="flex min-w-0 flex-col gap-4">
+      <div
+        className={`${PANEL} flex min-h-16.5 flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3`}
+      >
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h2 className="text-nav text-ink" id={heading}>
+            <span className="sr-only">Updates: </span>
+            {updates === null ? "Not known" : updates.headline}
+          </h2>
+          <p className="text-nav text-soft leading-normal">
+            {updates === null
+              ? `devboxd on ${machine.name} could not tell what its package manager has to install.`
+              : [updates.sentence, updates.checked]
+                  .filter((part) => part !== "")
+                  .join(" · ")}
+          </p>
+        </div>
+        {allowed ? (
           <ActionButton
             action="updates"
             control={control}
             question={updatesQuestion(machine.name, host.updates)}
           />
-        ) : undefined
-      }
-      note={
-        updates === null
-          ? undefined
-          : [updates.headline, updates.sentence]
-              .filter((part) => part !== "")
-              .join(", ")
-      }
-      title="Updates"
-    >
-      {updates === null ? (
-        <EmptyCard>
-          {`devboxd on ${machine.name} could not tell what its package manager has to install.`}
-        </EmptyCard>
-      ) : (
-        <Stats
-          label={`Updates on ${machine.name}`}
-          stats={updateStats(updates, host)}
-        />
-      )}
+        ) : null}
+      </div>
       <ActionNotice control={control} eligible={["updates"]} showLog={false} />
       {started && allowedOps(machine).has("journal") ? (
         <PageLink
@@ -678,6 +672,7 @@ export const Updates = ({
         </PageLink>
       ) : null}
       <OpsNote hub={hub} machine={machine} ops={["updates"]} />
-    </Section>
+      {updates === null ? null : <UpdateFacts host={host} updates={updates} />}
+    </section>
   );
 };
