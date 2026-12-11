@@ -6,15 +6,14 @@ import { ActionNotice, ActionResult } from "@/components/actions";
 import { RetryView, UpdateView } from "@/components/attention";
 import { Overview } from "@/components/pages";
 import type { MachineActionState } from "@/lib/actions";
-import { attention, worstOf } from "@/lib/attention";
+import { attention } from "@/lib/attention";
 import { latencyBands } from "@/lib/latency";
-import { countStates, latencyNote } from "@/lib/machines";
+import { latencyNote } from "@/lib/machines";
 import type { Machine, Outage, Snapshot } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { hrefOf } from "@/lib/route";
 import { reportOf, setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
-import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import { fleetStats } from "@/lib/uptime";
 
 const GB = 1024 ** 3;
@@ -73,12 +72,6 @@ const linkTexts = (html: string) =>
     textOf(groups?.text ?? "")
   );
 
-const machinesHead = (html: string) => {
-  const from = html.indexOf(">Machines</h2>");
-
-  return html.slice(from, html.indexOf("</div>", from));
-};
-
 const overview = (
   machines: readonly Machine[],
   latency: readonly (readonly number[])[] = [],
@@ -99,23 +92,12 @@ const overview = (
         ),
         online: [],
       }}
-      cloudflare={null}
-      counts={countStates(machines)}
-      days={new Map()}
-      hubKey={null}
       items={items}
-      latest={shot.latest.t3}
       machines={machines}
-      marks={worstOf(items)}
       now={NOW}
       online={[]}
-      onSort={() => {
-        throw new Error("nothing sorts in this test");
-      }}
       outages={outages}
       p50={46}
-      rows={tableRows({ machines }, NOW)}
-      sort={DEFAULT_SORT}
       stats={fleetStats(
         {
           ...shot,
@@ -235,44 +217,37 @@ describe("the Overview", () => {
     expect(row).toContain('href="#/agents?machine=edge-7"');
   });
 
-  test("has no Needs attention for a hub with no machines yet", () => {
+  test("has no Needs a look for a hub with no machines yet, only the way to add one", () => {
     const text = textOf(overview([]));
 
     expect(text).not.toContain("Needs a look");
     expect(text).toContain("No machines yet.");
   });
 
-  test("opens with what needs you, then the machines under their counts, then the fleet's health", () => {
-    const text = textOf(overview(fleet));
+  test("opens with the headline numbers, then what needs a look, then agents and updates, then the fleet's health, and holds no table of machines", () => {
+    const html = overview(fleet);
+    const text = textOf(html);
     const at = (part: string) => text.indexOf(part);
 
-    expect(at("Needs a look")).toBeGreaterThan(-1);
-    expect(at("Needs a look")).toBeLessThan(at("Machines2 online1 offline"));
-    expect(at("Machines2 online1 offline")).toBeLessThan(at("Fleet health"));
+    expect(at("Overviewlive")).toBeGreaterThan(-1);
+    expect(at("Overviewlive")).toBeLessThan(at("Needs a look"));
+    expect(at("Needs a look")).toBeLessThan(at("Top 5 by CPU"));
+    expect(at("Top 5 by CPU")).toBeLessThan(at("Agents"));
+    expect(at("Agents")).toBeLessThan(at("Updates"));
+    expect(at("Updates")).toBeLessThan(at("Machines online"));
     expect(text).toContain("97.8% uptime");
     expect(text).not.toContain("Refresh");
+    expect(html).not.toContain("<table");
   });
 
-  test("links each state's count in the Machines head to the list filtered to it", () => {
-    const html = overview(fleet);
-    const head = machinesHead(html);
+  test("says how many machines are in each state in its Machines cell, which opens the Machines page", () => {
+    const some = statsCard(overview(fleet));
+    const all = statsCard(overview([machine("edge-7"), machine("edge-9")]));
 
-    expect(head).toContain(
-      `href="${hrefOf({ kind: "machines", state: "online" })}"`
-    );
-    expect(head).toContain(
-      `href="${hrefOf({ kind: "machines", state: "offline" })}"`
-    );
-    expect(linkTexts(head)).toEqual(["2 online", "1 offline"]);
-  });
-
-  test("leaves a state no machine is in out of the Machines head", () => {
-    const html = overview([machine("edge-7"), machine("edge-9")]);
-    const head = machinesHead(html);
-
-    expect(linkTexts(head)).toEqual(["2 online"]);
-    expect(head).not.toContain(
-      `href="${hrefOf({ kind: "machines", state: "offline" })}"`
+    expect(textOf(some)).toContain("Machines2of 31 offline");
+    expect(textOf(all)).toContain("Machines2of 2All online");
+    expect(some).toContain(
+      `href="${hrefOf({ kind: "machines", state: null })}"`
     );
   });
 
@@ -344,22 +319,14 @@ describe("the Overview", () => {
     expect(text).not.toContain("View all");
   });
 
-  test("marks the rows of machines that need you", () => {
-    const names: (string | undefined)[] = [];
+  test("names each machine that needs you in Needs a look, as a link to it, in place of a table's marks", () => {
+    const html = overview(fleet);
+    const panel = framed(html, "Needs a look");
 
-    new HTMLRewriter()
-      .on("a[data-row]", {
-        element: (element) => {
-          names.push(element.getAttribute("aria-label") ?? undefined);
-        },
-      })
-      .transform(overview(fleet));
-
-    expect(names).toEqual([
-      "edge-7",
-      "edge-9, needs you now, Could not change its agents, apps, tools and skills, missing one thing it chose",
-      "edge-15, warning, Offline for 2h",
-    ]);
+    expect(html).not.toContain("data-row");
+    expect(new Set(linkTexts(panel))).toEqual(
+      new Set(["edge-9", "edge-15", "View log"])
+    );
   });
 });
 

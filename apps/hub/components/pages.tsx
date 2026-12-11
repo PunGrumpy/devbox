@@ -7,7 +7,7 @@ import { NeedsAttention } from "@/components/attention";
 import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
-import { Panel, PANEL, PILL, Section } from "@/components/frame";
+import { Panel, PANEL, PILL } from "@/components/frame";
 import { AgentsPanel, TopByCpu, UpdatesPanel } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
@@ -149,12 +149,15 @@ export const ChartNote = ({ children }: { children: string }) => (
 
 export const LatencyPanel = ({
   bands,
+  icon,
   label,
   note,
   p50 = null,
   readouts,
 }: {
   bands: ReturnType<typeof latencyBands>;
+  /** The glyph before the panel's title, where the page draws one. */
+  icon?: SolidName;
   /** What the panel says when it has no line, from `latencyNote`. */
   note: string;
   /** What a screen reader calls the chart, naming whose latency it is. */
@@ -172,6 +175,7 @@ export const LatencyPanel = ({
 
   return (
     <Panel
+      icon={icon}
       meta={
         <>
           {max === 0 ? null : (
@@ -203,29 +207,7 @@ const NONE_IN = {
   online: "No machine is online right now.",
 } satisfies Record<MachineState, string>;
 
-const QUIET_LINK =
-  "text-soft hover:text-ink press transition-[color] duration-(--speed-quick) ease-out";
-
-const StateCounts = ({ counts }: { counts: Record<MachineState, number> }) => {
-  const shown = STATES.filter((state) => counts[state] > 0);
-
-  return shown.length === 0 ? null : (
-    <span className="flex flex-wrap gap-x-3">
-      {shown.map((state) => (
-        <a
-          className={QUIET_LINK}
-          href={hrefOf({ kind: "machines", state })}
-          key={state}
-        >
-          <span className="tabular-nums">{counts[state]}</span>{" "}
-          {STATE_LABEL[state].toLowerCase()}
-        </a>
-      ))}
-    </span>
-  );
-};
-
-interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
+interface OverviewProps {
   bands: ReturnType<typeof latencyBands>;
   /** What each half hour's popover says on the latency chart, then on the Machines online one. */
   charts: {
@@ -234,9 +216,9 @@ interface OverviewProps extends Omit<MachinesPanelProps, "empty"> {
     latencyNote: string;
     online: readonly Readout[];
   };
-  counts: Record<MachineState, number>;
   items: readonly Item[];
   machines: readonly Machine[];
+  now: number;
   online: Series;
   /** The outages the hub keeps, or undefined from a hub too old to keep any. */
   outages?: readonly Outage[];
@@ -254,111 +236,104 @@ const STAT_ICONS = {
   uptime: "live",
 } satisfies Record<string, SolidName>;
 
-const onlineNote = (total: number, online: Series) => {
-  if (total === 0) {
-    return "The hub knows no machines.";
-  }
-
-  return sampled(online) ? null : NO_HISTORY;
-};
+const NoMachines = () => (
+  <Panel icon="machines" title="Machines">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <p className="text-nav text-soft min-w-0 flex-[1_1_16rem]">
+        No machines yet. Run one command on a machine and it shows up here.
+      </p>
+      <button
+        className={`${PILL} press cursor-pointer`}
+        onClick={() => {
+          openDialog(ADD_MACHINE);
+        }}
+        type="button"
+      >
+        <PlusIcon />
+        Add a machine
+      </button>
+    </div>
+  </Panel>
+);
 
 /**
- * The fleet at a glance: its headline numbers, then what needs the person, then every machine
- * under how many are in each state, how the fleet did over the last day, and its outages over the
- * last 30.
+ * Home, as ServerOS's: a greeting and one sentence on how the fleet is, then framed panels in a
+ * 12 px grid. The headline numbers, then what needs a look beside the busiest machines, then the
+ * agents at work beside the updates waiting, then how the fleet did over the last day and its
+ * outages over the last 30. Every machine is on the Machines page, not here.
  */
 export const Overview = ({
   bands,
   charts,
-  counts,
   items,
   machines,
+  now,
   online,
   outages,
   p50,
   stats,
   tailscale,
   uptime,
-  ...panel
 }: OverviewProps) => {
-  const total = panel.rows.length;
-  const note = onlineNote(total, online);
+  const total = machines.length;
+  const note = sampled(online) ? null : NO_HISTORY;
 
   return (
     <>
       <div className="mb-2 flex flex-col gap-1">
-        <p className="text-heading">
-          {greeting(new Date(panel.now).getHours())}
-        </p>
+        <p className="text-heading">{greeting(new Date(now).getHours())}</p>
         <p className="text-body text-soft">{homeSentence(machines, items)}</p>
       </div>
       {tailscale ? null : (
         <Note>
-          Tailscale did not answer on the hub machine, so this list holds only
+          Tailscale did not answer on the hub machine, so the hub knows only
           that machine and its links.
         </Note>
       )}
-      {total === 0 ? null : (
+      {total === 0 ? (
+        <NoMachines />
+      ) : (
         <div className="@container flex flex-col gap-3">
           <Panel flush icon="home" meta="live" title="Overview">
             <StatCells icons={STAT_ICONS} stats={stats} />
           </Panel>
           <div className="grid gap-3 @3xl:grid-cols-[minmax(0,71fr)_minmax(0,43fr)]">
-            <NeedsAttention items={items} machines={machines} now={panel.now} />
+            <NeedsAttention items={items} machines={machines} now={now} />
             <TopByCpu machines={machines} />
           </div>
           <div className="grid gap-3 @3xl:grid-cols-2">
             <AgentsPanel machines={machines} />
             <UpdatesPanel machines={machines} />
           </div>
+          <div className="grid gap-3 @3xl:grid-cols-2">
+            <Panel
+              icon="online"
+              meta={<Uptime uptime={uptime} />}
+              title="Machines online"
+            >
+              {note === null ? (
+                <StepChart
+                  label="Machines online over the last 24 hours"
+                  max={total}
+                  readouts={charts.online}
+                  values={online}
+                />
+              ) : (
+                <ChartNote>{note}</ChartNote>
+              )}
+            </Panel>
+            <LatencyPanel
+              bands={bands}
+              icon="gauge"
+              label="Latency to the hub across the fleet, p50, p95 and p99, over the last 24 hours"
+              note={charts.latencyNote}
+              p50={p50}
+              readouts={charts.latency}
+            />
+          </div>
+          <Outages now={now} outages={outages} />
         </div>
       )}
-      <MachinesPanel
-        {...panel}
-        empty={
-          <>
-            <p>
-              No machines yet. Run one command on a machine and it shows up
-              here.
-            </p>
-            <button
-              className={`${PILL} press cursor-pointer`}
-              onClick={() => {
-                openDialog(ADD_MACHINE);
-              }}
-              type="button"
-            >
-              <PlusIcon />
-              Add a machine
-            </button>
-          </>
-        }
-        note={total === 0 ? undefined : <StateCounts counts={counts} />}
-      />
-      <Section note="last 24 hours" title="Fleet health">
-        <div className="side:grid-cols-2 grid gap-4">
-          <Panel meta={<Uptime uptime={uptime} />} title="Machines online">
-            {note === null ? (
-              <StepChart
-                label="Machines online over the last 24 hours"
-                max={total}
-                readouts={charts.online}
-                values={online}
-              />
-            ) : (
-              <ChartNote>{note}</ChartNote>
-            )}
-          </Panel>
-          <LatencyPanel
-            bands={bands}
-            label="Latency to the hub across the fleet, p50, p95 and p99, over the last 24 hours"
-            note={charts.latencyNote}
-            p50={p50}
-            readouts={charts.latency}
-          />
-        </div>
-        <Outages now={panel.now} outages={outages} />
-      </Section>
     </>
   );
 };
