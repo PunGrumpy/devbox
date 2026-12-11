@@ -399,7 +399,13 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     }
 
     if (route.kind === "agents") {
-      return <FleetAgents machine={route.machine} machines={machines} />;
+      return (
+        <FleetAgents
+          machine={route.machine}
+          machines={machines}
+          status={route.status ?? null}
+        />
+      );
     }
 
     if (route.kind === "api") {
