@@ -4,25 +4,22 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { Ask, useFocusBack } from "@/components/actions";
 import { BrandTile } from "@/components/brand";
-import {
-  BusyLabel,
-  CARD,
-  Choice,
-  EmptyCard,
-  Section,
-} from "@/components/frame";
+import { BusyLabel, Choice, EmptyCard } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
 import { OpsNote } from "@/components/host";
-import {
-  ChevronIcon,
-  CloseIcon,
-  SearchIcon,
-  UpDownIcon,
-} from "@/components/icons";
+import { ChevronIcon, CloseIcon, UpDownIcon } from "@/components/icons";
+import { ToolSearch } from "@/components/list";
 import { SeverityMark, StatusDot } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Select } from "@/components/select";
+import {
+  FilterRow,
+  FrameTable,
+  SEGMENT,
+  TabSection,
+  TOOL_SELECT,
+} from "@/components/tab-parts";
 import {
   allowedOps,
   canReadJournal,
@@ -30,6 +27,7 @@ import {
   restartQuestion,
 } from "@/lib/host";
 import type { DaemonHub, Service } from "@/lib/host";
+import { ago } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 import { requestRestart } from "@/lib/ops";
 import { hrefOf } from "@/lib/route";
@@ -148,7 +146,16 @@ const PortList = ({ ports }: { ports: readonly string[] | null }) =>
   ports === null || ports.length === 0 ? (
     <Blank said={ports === null ? "No reading" : "None"} />
   ) : (
-    <span className="text-soft font-mono text-xs">{ports.join(" ")}</span>
+    <span className="flex flex-wrap gap-1">
+      {ports.map((port) => (
+        <span
+          className="edge text-soft inline-flex h-5 items-center rounded-full px-1.5 font-mono text-xs [--fill:var(--surface)]"
+          key={port}
+        >
+          {port}
+        </span>
+      ))}
+    </span>
   );
 
 const Restarts = ({ count }: { count: number }) => (
@@ -287,7 +294,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
   return (
     <>
       <tr
-        className="hover:bg-hover/60 cursor-pointer"
+        className="hover:bg-wash cursor-pointer transition-[background-color] duration-(--speed-quick)"
         onClick={(event) => {
           if (
             event.target instanceof Element &&
@@ -363,7 +370,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
       {open ? (
         <tr id={id}>
           <td
-            className="bg-paper/50"
+            className="bg-surface py-3"
             colSpan={4 + (usage ? 2 : 0) + (ports ? 1 : 0)}
           >
             <Detail {...detail} />
@@ -374,20 +381,167 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
   );
 };
 
-const SEARCH =
-  "edge text-ink placeholder:text-muted caret-accent text-nav h-7.5 w-56 max-w-full min-w-0 rounded-full pr-3 pl-8 [--fill:var(--surface)]";
+const HEAD = "text-left";
 
-const SORT =
-  "edge text-soft hover:text-ink press text-nav inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-full pr-2.5 pl-3 whitespace-nowrap [--fill:var(--surface)]";
+interface TableProps {
+  machine: Machine;
+  onRestart: (row: ServiceRow) => ((button: HTMLButtonElement) => void) | null;
+  journal: (row: ServiceRow) => boolean;
+  ports: boolean;
+  restart: Restart | null;
+  rows: readonly ServiceRow[];
+  usage: boolean;
+}
 
-const HEAD = "text-left text-xs font-medium";
+const ServiceTable = ({
+  journal,
+  machine,
+  onRestart,
+  ports,
+  restart,
+  rows,
+  usage,
+}: TableProps) => {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+
+  return (
+    <FrameTable>
+      <caption className="sr-only">
+        {`System services on ${machine.name}. Open a row for its unit, its journal and a restart.`}
+      </caption>
+      <thead>
+        <tr>
+          <th className={HEAD} scope="col">
+            Service
+          </th>
+          <th className={HEAD} scope="col">
+            Status
+          </th>
+          {usage ? (
+            <>
+              <th className={`${HEAD} ${WIDE}`} scope="col">
+                CPU
+              </th>
+              <th className={`${HEAD} ${WIDE}`} scope="col">
+                Memory
+              </th>
+            </>
+          ) : null}
+          <th className={`${HEAD} ${WIDE}`} scope="col">
+            Uptime
+          </th>
+          {ports ? (
+            <th className={`${HEAD} ${WIDE}`} scope="col">
+              Ports
+            </th>
+          ) : null}
+          <th className="w-10" scope="col">
+            <span className="sr-only">Details</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <Row
+            journal={journal(row)}
+            key={row.unit}
+            machine={machine.name}
+            onRestart={onRestart(row)}
+            onToggle={() => {
+              setOpen((was) => {
+                const next = new Set(was);
+
+                if (!next.delete(row.unit)) {
+                  next.add(row.unit);
+                }
+
+                return next;
+              });
+            }}
+            open={open.has(row.unit)}
+            ports={ports}
+            restart={restart}
+            row={row}
+            usage={usage}
+          />
+        ))}
+      </tbody>
+    </FrameTable>
+  );
+};
+
+const RestartNotice = ({
+  machine,
+  onClose,
+  restart,
+}: {
+  machine: string;
+  onClose: () => void;
+  restart: Restart | null;
+}) => {
+  if (restart?.phase === "sending") {
+    return (
+      <p aria-live="polite" className="text-nav text-muted">
+        {`Asking ${machine} to restart ${restart.unit}…`}
+      </p>
+    );
+  }
+
+  return restart?.phase === "done" ? (
+    <div
+      aria-live="polite"
+      className="enter text-nav flex items-start gap-3 leading-normal"
+    >
+      {restart.ok ? null : <SeverityMark severity="urgent" />}
+      <p className={`min-w-0 flex-1 ${restart.ok ? "text-soft" : "text-ink"}`}>
+        {restart.message}
+      </p>
+      <button
+        aria-label="Close"
+        className="text-muted hover:text-ink press grid size-7 shrink-0 cursor-pointer place-items-center rounded-full"
+        onClick={onClose}
+        type="button"
+      >
+        <CloseIcon className="size-3.5" />
+      </button>
+    </div>
+  ) : null;
+};
+
+const T3_UNIT = "t3code.service";
+
+const LINK =
+  "text-ink decoration-rule underline underline-offset-4 hover:decoration-current";
+
+const NoT3 = ({ host, machine }: { host: Host; machine: Machine }) =>
+  machine.t3 !== null ||
+  host.services.some(({ unit }) => unit === T3_UNIT) ? null : (
+    <TabSection title="T3 Code">
+      <EmptyCard>
+        {`T3 Code is not on ${machine.name}.`}
+        <PageLink
+          className={LINK}
+          href={hrefOf({
+            kind: "machine",
+            name: machine.name,
+            tab: "workspace",
+          })}
+        >
+          Tick it under Workspace
+        </PageLink>
+        to run it there.
+      </EmptyCard>
+    </TabSection>
+  );
 
 /**
- * Every system service a host reports, as ServerOS lists them: a filter by how each stands with
- * its counts, a search and a sort above one card that holds the table. A row shows the service's
- * logo, name and kind, its state, its CPU on a gauge and its memory against the machine's, how
- * long it has run and the ports it listens on. Its chevron opens what systemd says of it, with its
- * journal and a restart behind a question that names the unit, where the machine allows them.
+ * Every system service a host reports, as ServerOS lists them: a title line with how many there
+ * are and when devboxd last reported, a filter by how each stands with its counts, then a search
+ * and a sort, over a framed table. A row shows the service's logo, name and kind, its state, its
+ * CPU on a gauge and its memory against the machine's, how long it has run and the ports it
+ * listens on. Its chevron opens what systemd says of it, with its journal and a restart behind a
+ * question that names the unit, where the machine allows them. Under the table, a machine without
+ * T3 Code says so.
  */
 export const Services = ({
   host,
@@ -403,8 +557,6 @@ export const Services = ({
   const [filter, setFilter] = useState<ServiceFilter>("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<ServiceSort>("need");
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const searchId = useId();
   const ops = allowedOps(machine);
   const { ask, cancel, confirm, element, restart } = useRestart(machine.name);
   const usage = reportsUsage(host);
@@ -427,192 +579,114 @@ export const Services = ({
     host.services.map((service) => [service.unit, service])
   );
 
+  const restartOf = (row: ServiceRow) => {
+    const service = byUnit.get(row.unit);
+
+    if (
+      service === undefined ||
+      !ops.has("restart-unit") ||
+      !canRestart(service)
+    ) {
+      return null;
+    }
+
+    return (button: HTMLButtonElement) => {
+      if (restart?.phase === "asking" && restart.unit === row.unit) {
+        cancel();
+      } else {
+        ask(row.unit, button);
+      }
+    };
+  };
+
   return (
-    <Section note={servicesNote(counts.all, usage, ports)} title="Services">
-      <div className="flex flex-wrap items-center gap-2">
-        <Choice
-          className="text-nav max-w-full overflow-x-auto"
-          label="Show"
-          onChoose={setFilter}
-          options={SERVICE_FILTERS.map(({ key, label }) => ({
-            count: counts[key],
-            key,
-            label,
-          }))}
-          value={filter}
-        />
-        <div className="ml-auto flex min-w-0 items-center gap-2">
-          <div className="relative min-w-0">
-            <label className="sr-only" htmlFor={searchId}>
-              Find a service
-            </label>
-            <SearchIcon className="text-muted pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
-            <input
-              autoCapitalize="none"
-              autoComplete="off"
-              autoCorrect="off"
-              className={SEARCH}
-              id={searchId}
-              onChange={(event) => {
-                setQuery(event.target.value);
-              }}
-              placeholder="Find a service"
-              spellCheck={false}
-              type="search"
-              value={query}
-            />
-          </div>
-          <Select
-            className={SORT}
-            icon={<UpDownIcon className="text-label size-3.5 shrink-0" />}
-            label="Sort by"
-            labelShown={false}
-            onChoose={(next) => {
-              const chosen = sorts.find(({ key }) => key === next);
+    <>
+      <TabSection
+        action={`Last report ${ago(host.receivedAt, now)}`}
+        meta={servicesNote(counts.all, usage, ports)}
+        title="Services"
+      >
+        <FilterRow
+          end={
+            <>
+              <ToolSearch
+                label="Find a service"
+                onChange={setQuery}
+                value={query}
+              />
+              <Select
+                className={TOOL_SELECT}
+                icon={<UpDownIcon className="text-label size-3.5 shrink-0" />}
+                label="Sort by"
+                labelShown={false}
+                onChoose={(next) => {
+                  const chosen = sorts.find(({ key }) => key === next);
 
-              if (chosen !== undefined) {
-                setSort(chosen.key);
-              }
-            }}
-            options={sorts.map(({ key, label }) => ({ label, value: key }))}
-            value={sort}
+                  if (chosen !== undefined) {
+                    setSort(chosen.key);
+                  }
+                }}
+                options={sorts.map(({ key, label }) => ({
+                  label,
+                  value: key,
+                }))}
+                value={sort}
+              />
+            </>
+          }
+        >
+          <Choice
+            className={SEGMENT}
+            label="Show"
+            onChoose={setFilter}
+            options={SERVICE_FILTERS.map(({ key, label }) => ({
+              count: counts[key],
+              key,
+              label,
+            }))}
+            value={filter}
           />
-        </div>
-      </div>
-      {restart?.phase === "done" ? (
-        <div
-          aria-live="polite"
-          className="enter text-nav flex items-start gap-3 leading-normal"
-        >
-          {restart.ok ? null : <SeverityMark severity="urgent" />}
-          <p
-            className={`min-w-0 flex-1 ${restart.ok ? "text-soft" : "text-ink"}`}
-          >
-            {restart.message}
-          </p>
-          <button
-            aria-label="Close"
-            className="text-muted hover:text-ink press grid size-7 shrink-0 cursor-pointer place-items-center rounded-full"
-            onClick={cancel}
-            type="button"
-          >
-            <CloseIcon className="size-3.5" />
-          </button>
-        </div>
-      ) : null}
-      {restart?.phase === "sending" ? (
-        <p aria-live="polite" className="text-nav text-muted">
-          {`Asking ${machine.name} to restart ${restart.unit}…`}
-        </p>
-      ) : null}
-      <OpsNote hub={hub} machine={machine} ops={["restart-unit", "journal"]} />
-      {rows.length === 0 ? (
-        <EmptyCard>
-          {host.services.length === 0
-            ? "devboxd reported no system services."
-            : "No service matches."}
-        </EmptyCard>
-      ) : (
-        <div
-          className={`${CARD} scroll-edge relative overflow-x-auto overscroll-x-contain`}
-        >
-          <table className="machine-table w-full border-collapse [&_tbody_:where(th,td)]:py-2.5">
-            <caption className="sr-only">
-              {`System services on ${machine.name}. Open a row for its unit, its journal and a restart.`}
-            </caption>
-            <thead>
-              <tr>
-                <th className={HEAD} scope="col">
-                  Service
-                </th>
-                <th className={HEAD} scope="col">
-                  Status
-                </th>
-                {usage ? (
-                  <>
-                    <th className={`${HEAD} ${WIDE}`} scope="col">
-                      CPU
-                    </th>
-                    <th className={`${HEAD} ${WIDE}`} scope="col">
-                      Memory
-                    </th>
-                  </>
-                ) : null}
-                <th className={`${HEAD} ${WIDE}`} scope="col">
-                  Uptime
-                </th>
-                {ports ? (
-                  <th className={`${HEAD} ${WIDE}`} scope="col">
-                    Ports
-                  </th>
-                ) : null}
-                <th className="w-10" scope="col">
-                  <span className="sr-only">Details</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const service = byUnit.get(row.unit);
-
-                const restartable =
-                  service !== undefined &&
-                  ops.has("restart-unit") &&
-                  canRestart(service);
-
-                return (
-                  <Row
-                    journal={ops.has("journal") && canReadJournal(row.unit)}
-                    key={row.unit}
-                    machine={machine.name}
-                    onRestart={
-                      restartable
-                        ? (button) => {
-                            if (
-                              restart?.phase === "asking" &&
-                              restart.unit === row.unit
-                            ) {
-                              cancel();
-                            } else {
-                              ask(row.unit, button);
-                            }
-                          }
-                        : null
-                    }
-                    onToggle={() => {
-                      setOpen((was) => {
-                        const next = new Set(was);
-
-                        if (!next.delete(row.unit)) {
-                          next.add(row.unit);
-                        }
-
-                        return next;
-                      });
-                    }}
-                    open={open.has(row.unit)}
-                    ports={ports}
-                    restart={restart}
-                    row={row}
-                    usage={usage}
-                  />
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <Ask
-        anchor={element}
-        confirmLabel="Restart"
-        message={
-          restart === null ? "" : restartQuestion(machine.name, restart.unit)
-        }
-        onCancel={cancel}
-        onConfirm={confirm}
-        open={restart?.phase === "asking"}
-        sending={restart?.phase === "sending"}
-      />
-    </Section>
+        </FilterRow>
+        <RestartNotice
+          machine={machine.name}
+          onClose={cancel}
+          restart={restart}
+        />
+        <OpsNote
+          hub={hub}
+          machine={machine}
+          ops={["restart-unit", "journal"]}
+        />
+        {rows.length === 0 ? (
+          <EmptyCard>
+            {host.services.length === 0
+              ? "devboxd reported no system services."
+              : "No service matches."}
+          </EmptyCard>
+        ) : (
+          <ServiceTable
+            journal={(row) => ops.has("journal") && canReadJournal(row.unit)}
+            machine={machine}
+            onRestart={restartOf}
+            ports={ports}
+            restart={restart}
+            rows={rows}
+            usage={usage}
+          />
+        )}
+        <Ask
+          anchor={element}
+          confirmLabel="Restart"
+          message={
+            restart === null ? "" : restartQuestion(machine.name, restart.unit)
+          }
+          onCancel={cancel}
+          onConfirm={confirm}
+          open={restart?.phase === "asking"}
+          sending={restart?.phase === "sending"}
+        />
+      </TabSection>
+      <NoT3 host={host} machine={machine} />
+    </>
   );
 };
