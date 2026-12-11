@@ -19,6 +19,7 @@ import type { Item } from "@/lib/attention";
 import { niceMax } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
+import { greeting, homeSentence } from "@/lib/home";
 import type { latencyBands } from "@/lib/latency";
 import type { Machine, MachineState, Outage } from "@/lib/machines";
 import { NO_HISTORY, sampled, STATE_LABEL, STATES } from "@/lib/machines";
@@ -277,6 +278,12 @@ export const Overview = ({
 
   return (
     <>
+      <div className="mb-2 flex flex-col gap-1">
+        <p className="text-heading">
+          {greeting(new Date(panel.now).getHours())}
+        </p>
+        <p className="text-body text-soft">{homeSentence(machines, items)}</p>
+      </div>
       {total === 0 ? null : (
         <Stats label="The fleet at a glance" stats={stats} />
       )}

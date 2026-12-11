@@ -176,6 +176,15 @@ const fleet = [
 ];
 
 describe("the Overview", () => {
+  test("greets the person, then says in one sentence how the fleet is, above everything else", () => {
+    const text = textOf(overview(fleet));
+    const sentence = "3 machines, 1 offline. 4 other things need a look.";
+
+    expect(text).toMatch(/^Good (?:morning|afternoon|evening)/u);
+    expect(text).toContain(sentence);
+    expect(text.indexOf(sentence)).toBeLessThan(text.indexOf("Machines"));
+  });
+
   test("before the hub has a sample of any machine, both fleet charts say there is no history yet", () => {
     const text = textOf(overview(fleet));
 
@@ -241,7 +250,6 @@ describe("the Overview", () => {
     expect(at("Needs attention")).toBeLessThan(at("Machines2 online1 offline"));
     expect(at("Machines2 online1 offline")).toBeLessThan(at("Fleet health"));
     expect(text).toContain("97.8% uptime");
-    expect(text).not.toContain("3 machines");
     expect(text).not.toContain("Refresh");
   });
 
