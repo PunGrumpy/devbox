@@ -550,27 +550,36 @@
     }
   }
 
-  .sheet {
-    inset-block: 0;
-    inset-inline: auto 0;
-    width: min(34rem, calc(100vw - 1rem));
+  /*
+   * A centred modal, ServerOS's Connect a machine in Rex's corner, that fills a phone's screen. Its
+   * top stays put, so a step that grows pushes only its foot down.
+   */
+  .modal {
+    --modal-top: clamp(1rem, 9dvh, 5.25rem);
+
+    width: min(37.5rem, calc(100vw - 2rem));
     max-width: none;
-    height: calc(100dvh - 1rem);
-    max-height: none;
-    margin: 0.5rem;
+    max-height: calc(100dvh - 2 * var(--modal-top));
+    margin: var(--modal-top) auto auto;
     overflow: hidden;
+    border-radius: var(--radius-panel);
+    corner-shape: squircle;
     box-shadow: var(--shadow-search);
-    translate: calc(100% + 1rem);
+    opacity: 0;
+    scale: 0.97;
     transition:
-      translate var(--speed-move) var(--ease-drawer),
-      overlay var(--speed-move) allow-discrete,
-      display var(--speed-move) allow-discrete;
+      opacity var(--speed-enter) var(--ease-out),
+      scale var(--speed-enter) var(--ease-out),
+      overlay var(--speed-enter) allow-discrete,
+      display var(--speed-enter) allow-discrete;
 
     &[open] {
-      translate: none;
+      opacity: 1;
+      scale: 1;
 
       @starting-style {
-        translate: calc(100% + 1rem);
+        opacity: 0;
+        scale: 0.97;
       }
     }
 
@@ -578,9 +587,9 @@
       background: var(--backdrop);
       opacity: 0;
       transition:
-        opacity var(--speed-move) var(--ease-drawer),
-        overlay var(--speed-move) allow-discrete,
-        display var(--speed-move) allow-discrete;
+        opacity var(--speed-enter) var(--ease-out),
+        overlay var(--speed-enter) allow-discrete,
+        display var(--speed-enter) allow-discrete;
     }
 
     &[open]::backdrop {
@@ -591,21 +600,20 @@
       }
     }
 
+    @media (width < 46rem) {
+      width: 100vw;
+      height: 100dvh;
+      max-height: none;
+      margin: 0;
+      border-radius: 0;
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      opacity: 0;
-      translate: none;
-      transition:
-        opacity var(--speed-enter) var(--ease-out),
-        overlay var(--speed-enter) allow-discrete,
-        display var(--speed-enter) allow-discrete;
+      scale: 1;
 
       &[open] {
-        opacity: 1;
-        translate: none;
-
         @starting-style {
-          opacity: 0;
-          translate: none;
+          scale: 1;
         }
       }
     }

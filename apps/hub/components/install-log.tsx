@@ -108,14 +108,9 @@ const headline = (phase: Progress) => {
       return `${installer} is installing devbox on ${target} as ${name}.`;
     }
 
-    case "waiting": {
-      return phase.report === "old"
-        ? `devbox is on ${name}. A machine named ${name} reported to this hub all through the install, so this page cannot tell its next report from the last.`
-        : `devbox is on ${name}. Waiting for its spoke to report to this hub…`;
-    }
-
+    case "waiting":
     case "joined": {
-      return `${name} reports to this hub.`;
+      return `devbox is on ${name}.`;
     }
 
     case "failed": {
@@ -133,14 +128,12 @@ interface ProgressProps {
   phase: Progress;
 }
 
-/** An install as it goes: what it does, its log as the hub reads it, and how it ended. */
+/**
+ * An install as it goes: what it does, its log as the hub reads it, and why it failed, with a way
+ * back to the fields. Whether the machine then reports is the next step's to say.
+ */
 export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
-  const { name } = phase.job;
   const failed = phase.kind === "failed";
-
-  const leads =
-    phase.kind === "joined" ||
-    (phase.kind === "waiting" && phase.report === "old");
 
   return (
     <InView className="flex flex-col gap-3">
@@ -152,7 +145,7 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
         {headline(phase)}
       </p>
       <LogView
-        className="h-64"
+        className="h-56"
         empty="Waiting for the first line…"
         label="Install log"
         log={phase.log}
@@ -160,13 +153,9 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
       {phase.kind === "installing" ? (
         <LogReader dispatch={dispatch} job={phase.job} log={phase.log} />
       ) : null}
-      {phase.kind === "installing" ? null : (
-        <NextSteps
-          again={failed ? "Change and try again" : "Add another machine"}
-          dispatch={dispatch}
-          to={leads ? name : null}
-        />
-      )}
+      {failed ? (
+        <NextSteps again="Change and try again" dispatch={dispatch} to={null} />
+      ) : null}
     </InView>
   );
 };
