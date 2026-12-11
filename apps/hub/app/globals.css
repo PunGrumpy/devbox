@@ -181,6 +181,12 @@
   corner-shape: squircle;
 }
 
+/* A frame around cards: the panel's corner, five pixels further out, as the cards sit five pixels in. */
+@utility rounded-frame {
+  border-radius: calc(var(--radius-panel) + 5px);
+  corner-shape: squircle;
+}
+
 /* Cuts a bar and its fill into thin upright ticks, so two elements draw every segment. */
 @utility ticks {
   mask: repeating-linear-gradient(to right, black 0 3px, transparent 3px 6px);

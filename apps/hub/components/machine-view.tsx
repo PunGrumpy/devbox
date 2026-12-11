@@ -787,7 +787,7 @@ export const MachineView = ({
           usage={usage}
         />
         <div className="side:grid-cols-2 grid gap-4">
-          <Panel aside={<Uptime uptime={uptime} />} title="State">
+          <Panel meta={<Uptime uptime={uptime} />} title="State">
             {sampled(bars) ? (
               <StripChart
                 bars={bars}

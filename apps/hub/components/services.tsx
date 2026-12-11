@@ -4,9 +4,15 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { Ask, useFocusBack } from "@/components/actions";
 import { BrandTile } from "@/components/brand";
-import { BusyLabel, CARD, Choice, Section } from "@/components/frame";
+import {
+  BusyLabel,
+  CARD,
+  Choice,
+  EmptyCard,
+  Section,
+} from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
-import { OpsNote, PanelNote } from "@/components/host";
+import { OpsNote } from "@/components/host";
 import {
   ChevronIcon,
   CloseIcon,
@@ -501,11 +507,11 @@ export const Services = ({
       ) : null}
       <OpsNote hub={hub} machine={machine} ops={["restart-unit", "journal"]} />
       {rows.length === 0 ? (
-        <PanelNote>
+        <EmptyCard>
           {host.services.length === 0
             ? "devboxd reported no system services."
             : "No service matches."}
-        </PanelNote>
+        </EmptyCard>
       ) : (
         <div
           className={`${CARD} scroll-edge relative overflow-x-auto overscroll-x-contain`}

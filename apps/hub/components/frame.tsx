@@ -5,6 +5,8 @@ import {
 import { useId } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
+import { ChevronIcon, Solid } from "@/components/icons";
+import type { SolidName } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 import { isSettingUp } from "@/lib/drift";
 import { lastSeen, STATE_LABEL } from "@/lib/machines";
@@ -26,12 +28,12 @@ interface CardFootProps extends PropsWithChildren {
 }
 
 /**
- * The foot of a card: a bar across it, with a note on the left and the card's actions on the
- * right. A foot with only a note gives the note the whole bar.
+ * The foot of a card, 53 px: a bar across it, with a note on the left and the card's actions on
+ * the right. A foot with only a note gives the note the whole bar. In a `Panel`, pass it as `foot`.
  */
 export const CardFoot = ({ children, note, sheet = false }: CardFootProps) => (
   <div
-    className={`border-rule-half bg-paper/50 flex flex-wrap items-center gap-x-4 gap-y-2 border-t py-3 ${sheet ? "px-5" : "px-4"}`}
+    className={`border-rule-half bg-paper/50 flex min-h-13.25 flex-wrap items-center gap-x-4 gap-y-2 border-t py-2.5 ${sheet ? "px-5" : "px-4"}`}
   >
     {note === undefined ? null : (
       <div className="text-nav text-muted min-w-0 flex-[1_1_14rem]">{note}</div>
@@ -284,17 +286,132 @@ export const Section = ({
   );
 };
 
-interface PanelProps extends PropsWithChildren {
-  aside?: ReactNode;
+interface FrameProps extends PropsWithChildren {
+  /** What sits at the right end of the head: a `FrameLink` such as View all, a button or a choice. */
+  action?: ReactNode;
+  /** The glyph before the title, at 15 px. */
+  icon?: SolidName;
+  /** The heading's id, when something else links to the panel. */
+  id?: string;
+  /** What follows the title in muted words, such as `live` or a count. It fills the head, so `ml-auto` in it reaches the right. */
+  meta?: ReactNode;
   title: ReactNode;
 }
 
-export const Panel = ({ aside, children, title }: PanelProps) => (
-  <section className={`${PANEL} px-4 pt-3.5 pb-3`}>
-    <header className="text-label mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.8125rem]">
-      <h2>{title}</h2>
-      {aside}
-    </header>
+/**
+ * ServerOS's framed panel, the part every page is built from: a washed frame with a 43 px head (a
+ * glyph, the title, muted meta, an action at the right) over the cards it holds, 5 px in from its
+ * sides and foot. Give it one `Card`, a `Card` and a `CardFoot`, two cards in `Cards`, or an
+ * `EmptyCard`. `Panel` is the frame around one card, for the usual case.
+ */
+export const Frame = ({
+  action,
+  children,
+  icon,
+  id,
+  meta,
+  title,
+}: FrameProps) => {
+  const own = useId();
+  const heading = id ?? own;
+
+  return (
+    <section
+      aria-labelledby={heading}
+      className="bg-wash border-rule-half rounded-frame flex min-w-0 flex-col border-[0.5px] px-1.25 pb-1.25"
+    >
+      <header className="flex min-h-10.75 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 pr-2 pl-3.25">
+        {icon === undefined ? null : (
+          <Solid className="text-soft size-3.75 shrink-0" name={icon} />
+        )}
+        <h2 className="text-nav text-ink min-w-0" id={heading}>
+          {title}
+        </h2>
+        <div className="text-nav text-muted flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          {meta}
+        </div>
+        {action === undefined ? null : (
+          <div className="flex shrink-0 items-center gap-2">{action}</div>
+        )}
+      </header>
+      <div className="flex min-w-0 flex-col gap-1.25">{children}</div>
+    </section>
+  );
+};
+
+interface CardProps extends PropsWithChildren {
+  className?: string;
+  /** A card with no padding of its own, for a table or a list whose rows run edge to edge. */
+  flush?: boolean;
+}
+
+/** The white card inside a `Frame`, with Rex's edge and radius. It pads itself unless `flush`. */
+export const Card = ({
+  children,
+  className = "",
+  flush = false,
+}: CardProps) => (
+  <div
+    className={`${PANEL} flex flex-col overflow-hidden ${flush ? "" : "p-4"} ${className}`}
+  >
     {children}
-  </section>
+  </div>
+);
+
+/** Two cards side by side in one `Frame`, stacked on a phone. */
+export const Cards = ({ children }: PropsWithChildren) => (
+  <div className="side:grid-cols-2 grid gap-1.25">{children}</div>
+);
+
+/**
+ * A card one line tall, 45 px, that says a frame has nothing to show, with a link to where
+ * something can be done about it, such as "No deployments yet. Deploy a service to start one."
+ */
+export const EmptyCard = ({ children }: PropsWithChildren) => (
+  <div
+    className={`${PANEL} text-nav text-soft flex min-h-11.25 flex-wrap items-center gap-x-1 px-4 py-3 leading-normal`}
+  >
+    {children}
+  </div>
+);
+
+/** A head's action that opens the whole of what a panel shows a part of, such as View all ›. */
+export const FrameLink = ({
+  children,
+  href,
+}: PropsWithChildren<{ href: string }>) => (
+  <PageLink
+    className="text-nav text-soft hover:text-ink press inline-flex items-center gap-1 transition-[color] duration-(--speed-quick)"
+    href={href}
+  >
+    {children}
+    <ChevronIcon className="size-3 rotate-90" />
+  </PageLink>
+);
+
+interface PanelProps extends Omit<FrameProps, "children"> {
+  children: ReactNode;
+  /** The card's foot, a `CardFoot`, under its body. */
+  foot?: ReactNode;
+  /** A card with no padding of its own, for a table or a list. */
+  flush?: boolean;
+}
+
+/** A `Frame` around one `Card`: the panel most of the page is made of. */
+export const Panel = ({
+  children,
+  flush = false,
+  foot,
+  ...frame
+}: PanelProps) => (
+  <Frame {...frame}>
+    <Card flush={flush || foot !== undefined}>
+      {foot === undefined || flush ? (
+        children
+      ) : (
+        <div className="p-4">{children}</div>
+      )}
+      {foot}
+    </Card>
+  </Frame>
 );

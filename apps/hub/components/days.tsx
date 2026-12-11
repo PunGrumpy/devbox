@@ -74,7 +74,7 @@ export const DaysPanel = ({
   name: string;
 }) => (
   <Panel
-    aside={
+    meta={
       <span className="text-ink ml-auto tabular-nums">
         <Percent month={month} />
         {month?.percent === null || month?.percent === undefined ? null : " up"}

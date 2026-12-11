@@ -168,7 +168,7 @@ export const LatencyPanel = ({
 
   return (
     <Panel
-      aside={
+      meta={
         <>
           {max === 0 ? null : (
             <Legend bands={lines.toReversed()} trailing={middle === null} />
@@ -311,7 +311,7 @@ export const Overview = ({
       />
       <Section note="last 24 hours" title="Fleet health">
         <div className="side:grid-cols-2 grid gap-4">
-          <Panel aside={<Uptime uptime={uptime} />} title="Machines online">
+          <Panel meta={<Uptime uptime={uptime} />} title="Machines online">
             {note === null ? (
               <StepChart
                 label="Machines online over the last 24 hours"

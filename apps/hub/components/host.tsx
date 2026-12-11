@@ -2,7 +2,6 @@
 
 import { Meter, MeterIndicator, MeterTrack } from "@ui-sdk/react/meter";
 import { useState } from "react";
-import type { ReactNode } from "react";
 
 import {
   ActionButton,
@@ -11,7 +10,7 @@ import {
 } from "@/components/actions";
 import { BrandMark } from "@/components/brand";
 import { Command } from "@/components/command";
-import { CARD, PANEL, Section } from "@/components/frame";
+import { CARD, EmptyCard, PANEL, Section } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
 import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
@@ -62,13 +61,6 @@ const FILL = {
   warning: "bg-accent",
 } satisfies Record<Level, string>;
 
-/** A line of quiet words in a panel, where a list or a table has nothing to show. */
-export const PanelNote = ({ children }: { children: ReactNode }) => (
-  <div className={`${PANEL} text-nav text-soft px-4 py-5 leading-normal`}>
-    {children}
-  </div>
-);
-
 const README_LINK =
   "text-ink decoration-rule underline underline-offset-4 hover:decoration-current";
 
@@ -77,7 +69,7 @@ const README_LINK =
  * yet, and where the README says how to install it.
  */
 export const NoDaemon = ({ name }: { name: string }) => (
-  <PanelNote>
+  <EmptyCard>
     {`${name} does not run devboxd yet, so the hub has no services, processes, ports or updates for it. `}
     <a
       className={README_LINK}
@@ -88,7 +80,7 @@ export const NoDaemon = ({ name }: { name: string }) => (
       Install devboxd as root
     </a>
     {" to see them here."}
-  </PanelNote>
+  </EmptyCard>
 );
 
 /** Over a host on an offline machine or one devboxd has stopped sending: when the hub received it, since every number in it is that old. */
@@ -430,7 +422,7 @@ export const Processes = ({
       title="Processes"
     >
       {host.processes.length === 0 ? (
-        <PanelNote>devboxd reported no processes.</PanelNote>
+        <EmptyCard>devboxd reported no processes.</EmptyCard>
       ) : (
         <div
           className={`${CARD} scroll-edge relative overflow-x-auto overscroll-x-contain`}
@@ -513,11 +505,11 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
       title="Listening ports"
     >
       {ports.length === 0 ? (
-        <PanelNote>
+        <EmptyCard>
           {listed
             ? `Nothing listens on ${name}.`
             : `devboxd on ${name} could not list its sockets, so the hub does not know which ports it listens on.`}
-        </PanelNote>
+        </EmptyCard>
       ) : (
         <div
           className={`${CARD} scroll-edge relative overflow-x-auto overscroll-x-contain`}
@@ -652,9 +644,9 @@ export const Updates = ({
       title="Updates"
     >
       {updates === null ? (
-        <PanelNote>
+        <EmptyCard>
           {`devboxd on ${machine.name} could not tell what its package manager has to install.`}
-        </PanelNote>
+        </EmptyCard>
       ) : (
         <Stats
           label={`Updates on ${machine.name}`}

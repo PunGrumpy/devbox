@@ -174,8 +174,8 @@ const elementsOf = (html: string, selector: string) => {
 
 const summaryOf = (html: string) => {
   const panel = html.slice(
-    html.indexOf("<h2>Summary</h2>"),
-    html.indexOf("<h2>Live</h2>")
+    html.indexOf(">Summary</h2>"),
+    html.indexOf(">Live</h2>")
   );
 
   const terms = elementsOf(panel, "dt").map(({ text }) => text);
@@ -999,7 +999,7 @@ const READINGS = {
 };
 
 const panelOf = (html: string, title: string) => {
-  const start = html.indexOf(`<h2>${title}</h2>`);
+  const start = html.indexOf(`>${title}</h2>`) + 1;
   const end = html.indexOf("<section", start);
 
   return html.slice(start, end === -1 ? undefined : end);

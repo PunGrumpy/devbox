@@ -92,7 +92,7 @@ export const Outages = ({ machine, now, outages }: OutagesProps) => {
 
   return (
     <Panel
-      aside={<span className="text-muted">last 30 days</span>}
+      meta={<span className="text-muted">last 30 days</span>}
       title="Outages"
     >
       {lines.length === 0 ? (

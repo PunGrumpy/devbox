@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-import { ACTION, Section } from "@/components/frame";
-import { OpsNote, PanelNote } from "@/components/host";
+import { ACTION, EmptyCard, Section } from "@/components/frame";
+import { OpsNote } from "@/components/host";
 import { LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
 import { Select } from "@/components/select";
@@ -108,7 +108,7 @@ const Answer = ({
   read: Extract<Read, { phase: "read" }>;
 }) =>
   read.journal.lines.length === 0 ? (
-    <PanelNote>{`${machine} has no journal for ${read.journal.unit}.`}</PanelNote>
+    <EmptyCard>{`${machine} has no journal for ${read.journal.unit}.`}</EmptyCard>
   ) : (
     <>
       <p aria-live="polite" className="text-nav text-soft">
@@ -208,11 +208,11 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
       title="Logs"
     >
       {chosen === null ? (
-        <PanelNote>
+        <EmptyCard>
           {unit === undefined
             ? "Pick one of its services above, or press Logs on a row of the Services tab."
             : `The hub reads the journal of a unit whose name ends in .service, of letters, digits and @ _ . : -, and ${unit} is not one.`}
-        </PanelNote>
+        </EmptyCard>
       ) : null}
       {read?.phase === "refused" ? (
         <p

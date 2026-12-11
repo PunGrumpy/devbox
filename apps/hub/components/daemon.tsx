@@ -169,7 +169,7 @@ export const Live = ({ machine }: { machine: Machine }) => {
 
   return (
     <Panel
-      aside={
+      meta={
         live.kind === "note" ? null : (
           <span className="text-muted">every minute</span>
         )
@@ -208,7 +208,7 @@ export const Services = ({ machine }: { machine: Machine }) => {
 
   return (
     <Panel
-      aside={
+      meta={
         services.kind === "rows" ? (
           <span className="text-muted tabular-nums">
             {services.rows.length}

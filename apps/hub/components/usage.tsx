@@ -137,7 +137,7 @@ export const UsageView = (props: UsageViewProps) => {
 
   return (
     <Panel
-      aside={
+      meta={
         sampled ? (
           <>
             {reported ? (
