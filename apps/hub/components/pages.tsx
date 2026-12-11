@@ -7,8 +7,10 @@ import { NeedsAttention } from "@/components/attention";
 import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
-import { Panel, PANEL, PILL, Section, Segments } from "@/components/frame";
+import { Panel, PANEL, PILL, Section } from "@/components/frame";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
+import type { SolidName } from "@/components/icons";
+import { TabRow } from "@/components/list";
 import { MachinesPanel } from "@/components/machines";
 import { Outages } from "@/components/outages";
 import { MetricPeek } from "@/components/popover";
@@ -339,6 +341,11 @@ export const Overview = ({
 
 const ALL_MACHINES = hrefOf({ kind: "machines", state: null });
 
+const STATE_ICON = {
+  offline: "offline",
+  online: "online",
+} satisfies Record<MachineState, SolidName>;
+
 interface MachineListProps extends Omit<
   MachinesPanelProps,
   "empty" | "filter"
@@ -352,44 +359,47 @@ export const MachineList = ({ counts, state, ...panel }: MachineListProps) => {
   const total = STATES.reduce((sum, each) => sum + counts[each], 0);
 
   return (
-    <MachinesPanel
-      {...panel}
-      empty={
-        <>
-          <p>{state === null ? "No machines yet." : NONE_IN[state]}</p>
-          {state === null ? null : (
-            <a className={PILL} href={ALL_MACHINES}>
-              See all machines
-            </a>
-          )}
-        </>
-      }
-      filter={
-        total === 0 ? undefined : (
-          <Segments
-            label="State"
-            segments={[
-              {
-                count: total,
-                current: state === null,
-                href: ALL_MACHINES,
-                key: "all",
-                label: "All",
-              },
-              ...STATES.map((each) => ({
-                count: counts[each],
-                current: each === state,
-                href: hrefOf({ kind: "machines", state: each }),
-                key: each,
-                label: STATE_LABEL[each],
-              })),
-            ]}
-          />
-        )
-      }
-      title={state === null ? "All machines" : `${STATE_LABEL[state]} machines`}
-      titleShown={false}
-    />
+    <>
+      {total === 0 ? null : (
+        <TabRow
+          current={state ?? "all"}
+          label="State"
+          tabs={[
+            {
+              count: total,
+              href: ALL_MACHINES,
+              icon: "machines",
+              key: "all",
+              label: "All",
+            },
+            ...STATES.map((each) => ({
+              count: counts[each],
+              href: hrefOf({ kind: "machines", state: each }),
+              icon: STATE_ICON[each],
+              key: each,
+              label: STATE_LABEL[each],
+            })),
+          ]}
+        />
+      )}
+      <MachinesPanel
+        {...panel}
+        empty={
+          <>
+            <p>{state === null ? "No machines yet." : NONE_IN[state]}</p>
+            {state === null ? null : (
+              <a className={PILL} href={ALL_MACHINES}>
+                See all machines
+              </a>
+            )}
+          </>
+        }
+        title={
+          state === null ? "All machines" : `${STATE_LABEL[state]} machines`
+        }
+        titleShown={false}
+      />
+    </>
   );
 };
 

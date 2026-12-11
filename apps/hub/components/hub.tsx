@@ -444,7 +444,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
             />
           </div>
         </div>
-        <div className="side:px-6 side:pt-6 side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-4 py-5">
+        <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-(--page-x) pt-(--page-y) pb-5 [--page-x:1rem] [--page-y:1.25rem]">
           {status === "not-answering" ? (
             <Stale checked={ago(snapshot.generatedAt, now)} />
           ) : null}

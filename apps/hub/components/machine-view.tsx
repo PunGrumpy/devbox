@@ -31,9 +31,10 @@ import {
   StaleNote,
   Updates,
 } from "@/components/host";
-import { DownIcon, LiveIcon, Solid } from "@/components/icons";
+import { DownIcon, LiveIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { Journal } from "@/components/journal";
+import { TabRow } from "@/components/list";
 import {
   Address,
   MachineNotice,
@@ -43,7 +44,6 @@ import {
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
 import { Outages } from "@/components/outages";
-import { PageLink } from "@/components/page-link";
 import { ChartNote, LatencyPanel, Uptime } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { RemoveMachine } from "@/components/remove";
@@ -326,61 +326,6 @@ const useStuck = () => {
   return { compact, head, stuck };
 };
 
-const inView = (box: HTMLElement, chosen: HTMLElement) => {
-  const left = chosen.offsetLeft;
-  const right = left + chosen.offsetWidth;
-
-  if (left < box.scrollLeft) {
-    return left;
-  }
-
-  return right > box.scrollLeft + box.clientWidth
-    ? right - box.clientWidth
-    : box.scrollLeft;
-};
-
-const useUnderline = (tab: MachineTab) => {
-  const list = useRef<HTMLDivElement>(null);
-  const line = useRef<HTMLSpanElement>(null);
-
-  useLayoutEffect(() => {
-    const place = () => {
-      const chosen = list.current?.querySelector<HTMLElement>(
-        `[data-tab="${tab}"]`
-      );
-
-      if (chosen && line.current) {
-        line.current.style.scale = `${chosen.offsetWidth} 1`;
-        line.current.style.translate = `${chosen.offsetLeft}px`;
-      }
-
-      if (chosen && list.current) {
-        list.current.scrollLeft = inView(list.current, chosen);
-      }
-    };
-
-    place();
-    const observer = new ResizeObserver(place);
-
-    for (const child of list.current?.children ?? []) {
-      observer.observe(child);
-    }
-
-    const frame = requestAnimationFrame(() => {
-      if (line.current) {
-        line.current.dataset.moves = "";
-      }
-    });
-
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  }, [tab]);
-
-  return { line, list };
-};
-
 const gapUnder = (bar: HTMLElement | null, panel: string) => {
   const below = bar?.getBoundingClientRect().bottom;
 
@@ -478,8 +423,6 @@ interface TabsProps {
 }
 
 const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
-  const { line, list } = useUnderline(tab);
-
   const move = (event: KeyboardEvent<HTMLAnchorElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
       return;
@@ -492,7 +435,8 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
     }
 
     event.preventDefault();
-    list.current
+    event.currentTarget
+      .closest("[role=tablist]")
       ?.querySelector<HTMLAnchorElement>(`[data-tab="${next}"]`)
       ?.focus();
     router.navigate(
@@ -502,38 +446,20 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
   };
 
   return (
-    <div
-      aria-label={machine.name}
-      className="relative -mx-2.5 flex [scrollbar-width:none] gap-1 overflow-x-auto overscroll-x-contain"
-      ref={list}
-      role="tablist"
-    >
-      {MACHINE_TABS.map((key) => (
-        <PageLink
-          aria-controls={ids[key].panel}
-          aria-selected={key === tab}
-          className="group text-soft hover:text-ink aria-selected:text-ink inline-flex shrink-0 rounded-none pt-2 pb-2.5 text-sm whitespace-nowrap transition-[color] duration-(--speed-quick)"
-          data-tab={key}
-          href={hrefOf({ kind: "machine", name: machine.name, tab: key })}
-          id={ids[key].tab}
-          key={key}
-          onKeyDown={move}
-          role="tab"
-          tabIndex={key === tab ? 0 : -1}
-        >
-          <span className="group-aria-selected:bg-wash inline-flex items-center gap-1.75 rounded-lg px-2.5 py-1.5 transition-[background-color] duration-(--speed-quick)">
-            <Solid className="size-4 shrink-0" name={TAB_ICON[key]} />
-            {TAB_LABEL[key]}
-            <TabMark machine={machine} setup={setup} tab={key} />
-          </span>
-        </PageLink>
-      ))}
-      <span
-        aria-hidden="true"
-        className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left scale-x-0 data-moves:duration-(--speed-enter) data-moves:ease-out motion-safe:data-moves:transition-[translate,scale]"
-        ref={line}
-      />
-    </div>
+    <TabRow
+      current={tab}
+      label={machine.name}
+      onKeyDown={move}
+      tabs={MACHINE_TABS.map((key) => ({
+        key,
+        controls: ids[key].panel,
+        href: hrefOf({ kind: "machine", name: machine.name, tab: key }),
+        icon: TAB_ICON[key],
+        id: ids[key].tab,
+        label: TAB_LABEL[key],
+        mark: <TabMark machine={machine} setup={setup} tab={key} />,
+      }))}
+    />
   );
 };
 
@@ -620,7 +546,7 @@ export const MachineTop = ({
   return (
     <div
       ref={top}
-      className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-surface side:border-b side:border-rule-half max-side:contents flex flex-col gap-3"
+      className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-surface max-side:contents flex flex-col gap-3"
     >
       <Header
         cloudflare={cloudflare}
@@ -631,7 +557,7 @@ export const MachineTop = ({
         stuck={stuck}
       />
       <div
-        className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-surface max-side:border-b max-side:border-rule-half relative"
+        className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-surface relative"
         ref={bar}
       >
         <Compact machine={machine} now={now} ref={compactRef} stuck={stuck} />

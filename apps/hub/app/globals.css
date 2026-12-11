@@ -413,6 +413,42 @@
     }
   }
 
+  /* A list page's table: flush to the panel's edges, its first and last cells in by the page's inset. */
+  .flush-table {
+    font-size: var(--text-nav);
+    line-height: 1.45;
+
+    & :where(th, td) {
+      padding: 0 0.75rem;
+      vertical-align: middle;
+      white-space: nowrap;
+      text-align: left;
+    }
+
+    & :where(th, td):first-child {
+      padding-inline-start: var(--page-x);
+    }
+
+    & :where(th, td):last-child {
+      padding-inline-end: var(--page-x);
+    }
+
+    & thead th {
+      height: 41px;
+      border-bottom: 1px solid var(--rule-half);
+      color: var(--soft);
+      font-weight: 400;
+    }
+
+    & tbody :where(th, td) {
+      height: 52px;
+    }
+
+    & tbody tr + tr > * {
+      border-top: 1px solid var(--rule-half);
+    }
+  }
+
   .command-stack {
     transition: height var(--speed-move) var(--ease-out);
 
