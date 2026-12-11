@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ReactNode } from "react";
 
 import { FleetActivity } from "@/components/activity";
 import { AddMachine } from "@/components/add-machine";
@@ -330,6 +331,8 @@ const Stale = ({ checked }: { checked: string }) => (
   </output>
 );
 
+type MachineRoute = Extract<Route, { kind: "machine" }>;
+
 interface HubContentProps {
   snapshot: Snapshot;
   status: HubStatus;
@@ -420,39 +423,6 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       return <Settings cloudflare={snapshot.cloudflare} />;
     }
 
-    const day = viewing === null ? undefined : fleet.days.get(viewing.name);
-
-    if (route.kind === "machine") {
-      if (viewing === null || day === undefined) {
-        return <NoSuchMachine name={route.name} />;
-      }
-
-      return (
-        <MachineView
-          {...day}
-          bands={latencyBands(
-            [fleet.samplesOf(viewing.name)],
-            snapshot.history.sampleSeconds
-          )}
-          cloudflare={snapshot.cloudflare}
-          enroll={snapshot.enroll}
-          fleet={fleetSkills(machines)}
-          hubKey={snapshot.key}
-          items={items.filter(({ machine }) => machine === viewing.name)}
-          key={viewing.name}
-          latencyNote={latencyNote(snapshot.history, [viewing.name])}
-          latest={snapshot.latest.t3}
-          machine={viewing}
-          now={now}
-          outages={snapshot.outages}
-          tab={route.tab}
-          unit={route.unit}
-          uptime={uptime(snapshot.history.states[viewing.name] ?? "")}
-          usage={machineUsage(snapshot, viewing.name)}
-        />
-      );
-    }
-
     return (
       <Overview
         {...panel}
@@ -472,6 +442,64 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     );
   };
 
+  const layout = (actions: ReactNode, content: ReactNode) => (
+    <main className="edge side:rounded-panel side:m-2 side:ml-0 max-side:min-h-dvh max-side:border-0 min-w-0">
+      <div className="border-rule-half side:pr-4 side:pl-5 flex h-14 items-center gap-2 border-b pr-4 pl-12">
+        <Crumb route={route} viewing={scoped} />
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <TopRefresh onRefresh={onRefresh} status={nav.status} />
+          {actions}
+          <AddMachine
+            enroll={snapshot.enroll}
+            hubKey={snapshot.key}
+            machines={machines}
+            trigger={route.kind === "overview" || route.kind === "machines"}
+          />
+        </div>
+      </div>
+      <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-(--page-x) pt-(--page-y) pb-5 [--page-x:1.25rem] [--page-y:1.25rem]">
+        {status === "not-answering" ? (
+          <Stale checked={ago(snapshot.generatedAt, now)} />
+        ) : null}
+        {content}
+      </div>
+    </main>
+  );
+
+  const machinePage = ({ name, tab, unit }: MachineRoute) => {
+    const day = viewing === null ? undefined : fleet.days.get(viewing.name);
+
+    if (viewing === null || day === undefined) {
+      return layout(null, <NoSuchMachine name={name} />);
+    }
+
+    return (
+      <MachineView
+        {...day}
+        bands={latencyBands(
+          [fleet.samplesOf(viewing.name)],
+          snapshot.history.sampleSeconds
+        )}
+        cloudflare={snapshot.cloudflare}
+        enroll={snapshot.enroll}
+        fleet={fleetSkills(machines)}
+        hubKey={snapshot.key}
+        items={items.filter(({ machine }) => machine === viewing.name)}
+        key={viewing.name}
+        latencyNote={latencyNote(snapshot.history, [viewing.name])}
+        latest={snapshot.latest.t3}
+        layout={layout}
+        machine={viewing}
+        now={now}
+        outages={snapshot.outages}
+        tab={tab}
+        unit={unit}
+        uptime={uptime(snapshot.history.states[viewing.name] ?? "")}
+        usage={machineUsage(snapshot, viewing.name)}
+      />
+    );
+  };
+
   return (
     <div className="side:grid side:grid-cols-[14rem_minmax(0,1fr)] min-h-dvh">
       <Sidebar
@@ -487,26 +515,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         now={now}
         onJump={jump}
       />
-      <main className="edge side:rounded-panel side:m-2 side:ml-0 max-side:min-h-dvh max-side:border-0 min-w-0">
-        <div className="border-rule-half side:pr-4 side:pl-5 flex h-14 items-center gap-2 border-b pr-4 pl-12">
-          <Crumb route={route} viewing={scoped} />
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            <TopRefresh onRefresh={onRefresh} status={nav.status} />
-            <AddMachine
-              enroll={snapshot.enroll}
-              hubKey={snapshot.key}
-              machines={machines}
-              trigger={route.kind === "overview" || route.kind === "machines"}
-            />
-          </div>
-        </div>
-        <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-(--page-x) pt-(--page-y) pb-5 [--page-x:1.25rem] [--page-y:1.25rem]">
-          {status === "not-answering" ? (
-            <Stale checked={ago(snapshot.generatedAt, now)} />
-          ) : null}
-          {page()}
-        </div>
-      </main>
+      {route.kind === "machine" ? machinePage(route) : layout(null, page())}
     </div>
   );
 };

@@ -1,3 +1,5 @@
+import { systemBrand } from "@/lib/brands";
+import type { Brand } from "@/lib/brands";
 import {
   formatGb,
   formatRate,
@@ -8,6 +10,7 @@ import {
   vitalsMeters,
 } from "@/lib/machines";
 import type {
+  Cloudflare,
   Level,
   Machine,
   MachineKind,
@@ -20,10 +23,12 @@ export const UNKNOWN = "–";
 
 /** One fact in a machine's Summary. */
 export interface SummaryRow {
-  /** Whether the value is one long word, such as an address, cut to its cell rather than wrapped. */
-  clip: boolean;
+  /** The mark drawn before the value, such as the system's logo, or null. */
+  brand: Brand | null;
   /** Said after the value in the mono font, such as a commit. */
   code: string | null;
+  /** Whether the value is an address, set in mono and offered to copy. */
+  copy: boolean;
   label: string;
   /** Said after the value in soft text. */
   note: string | null;
@@ -44,16 +49,21 @@ const COMMIT_LENGTH = 7;
 const row = (
   label: string,
   value: string | null,
-  extra: Partial<Pick<SummaryRow, "clip" | "code" | "note">> = {}
+  extra: Partial<Pick<SummaryRow, "brand" | "code" | "copy" | "note">> = {}
 ) =>
-  ({
-    clip: false,
-    code: null,
-    label,
-    note: null,
-    value: value ?? UNKNOWN,
-    ...extra,
-  }) satisfies SummaryRow;
+  value === null
+    ? []
+    : [
+        {
+          brand: null,
+          code: null,
+          copy: false,
+          label,
+          note: null,
+          value,
+          ...extra,
+        } satisfies SummaryRow,
+      ];
 
 const plural = (count: number, one: string) =>
   `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -88,52 +98,69 @@ const t3Short = (status: T3Status) => {
   return status.version === null ? ms : `${status.version} · ${ms}`;
 };
 
+const systemRow = (machine: Machine) => {
+  const brand = systemBrand(machine);
+  const kind = KIND_LABEL[machine.kind];
+
+  const named =
+    brand?.name ?? (machine.tailscale === null ? null : osLabel(machine));
+
+  return row(
+    "System",
+    [...new Set(named === null ? [kind] : [named, kind])].join(" · "),
+    { brand }
+  );
+};
+
 const UNTRUSTED = "does not trust this hub";
 
-const daemonRow = ({ devbox, spoke }: Machine) => {
+const devboxRow = ({ devbox, spoke }: Machine) => {
   const untrusted = spoke === "untrusted";
 
   if (devbox === null) {
-    return row("Daemon", untrusted ? `Runs, and ${UNTRUSTED}` : null);
+    return row("devbox", untrusted ? `Runs, and ${UNTRUSTED}` : null);
   }
 
-  return row("Daemon", `devbox ${devbox.version}`, {
+  return row("devbox", devbox.version, {
     code: devbox.commit?.slice(0, COMMIT_LENGTH) ?? null,
     note: untrusted ? UNTRUSTED : null,
   });
 };
 
+const addressRow = ({ t3, tailscale }: Machine) => {
+  const [url = null] = t3?.link?.urls ?? [];
+
+  return row("Address", tailscale?.ip ?? url, { copy: true });
+};
+
 /**
  * The facts at the top of a machine's Overview, in the order the page shows them: what it is, how
- * big, where it is, what its daemon runs, how long it has been up, and how T3 Code and the hub
- * reach it. `p50` is its latency to the hub over the last day, when the hub has enough samples.
+ * big, where it answers, what devbox and devboxd it runs, how long it has been up, and how T3 Code
+ * answers. A fact the machine did not send is left out, never written as a dash. `cloudflare`
+ * says whether this hub publishes machines, so a machine's public address is one it still serves.
  */
 export const summaryOf = (
   machine: Machine,
   now: number,
+  cloudflare: Cloudflare | null,
   p50: number | null
 ) => {
-  const { kind, tailscale, vitals } = machine;
+  const { daemon, tailscale, tunnel, vitals } = machine;
   const latency = hubLatency(machine, p50);
 
   return [
-    row(
-      "System",
-      [
-        ...new Set(
-          tailscale === null
-            ? [KIND_LABEL[kind]]
-            : [osLabel(machine), KIND_LABEL[kind]]
-        ),
-      ].join(" · ")
-    ),
-    row("Size", sizeOf(vitals)),
-    row("Address", tailscale?.dns ?? null, { clip: true }),
-    row("Tailscale IP", tailscale?.ip ?? null),
-    daemonRow(machine),
-    row("Up for", upSpan(machine, now)),
-    row("T3 Code", t3Short(t3Status(machine))),
-    row("Hub latency", latency === null ? null : `${latency.ms} ms`, {
+    ...systemRow(machine),
+    ...row("Size", sizeOf(vitals)),
+    ...addressRow(machine),
+    ...row("Tailnet name", tailscale?.dns ?? null, { copy: true }),
+    ...row("Public at", cloudflare === null ? null : (tunnel?.url ?? null), {
+      copy: true,
+    }),
+    ...devboxRow(machine),
+    ...row("devboxd", daemon?.version ?? null),
+    ...row("Up for", upSpan(machine, now)),
+    ...row("T3 Code", t3Short(t3Status(machine))),
+    ...row("Hub latency", latency === null ? null : `${latency.ms} ms`, {
       note: latency?.which ?? null,
     }),
   ] satisfies SummaryRow[];

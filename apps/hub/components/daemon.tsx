@@ -8,14 +8,18 @@ import {
   MeterValue,
 } from "@ui-sdk/react/meter";
 
+import { BrandMark } from "@/components/brand";
+import { useCopied } from "@/components/copy";
 import { PANEL, Panel } from "@/components/frame";
 import { RingGauge } from "@/components/gauge";
+import { CopyIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
 import { LEVEL_SEVERITY } from "@/lib/attention";
+import { staleNote } from "@/lib/host";
 import { LEVEL_WORD } from "@/lib/machines";
-import type { Level, Machine } from "@/lib/machines";
-import { liveOf, servicesOf, storageOf } from "@/lib/summary";
+import type { Cloudflare, Level, Machine } from "@/lib/machines";
+import { liveOf, servicesOf, storageOf, summaryOf } from "@/lib/summary";
 import type { Reading, SummaryRow, UnitLevel } from "@/lib/summary";
 
 const LABEL = "text-muted text-[0.8125rem]";
@@ -35,38 +39,86 @@ const LevelWord = ({ level }: { level: Level }) =>
     <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
   );
 
-/** Every fact a machine's Summary holds, four to a row from the `side` breakpoint and two below it. */
-export const Summary = ({ rows }: { rows: readonly SummaryRow[] }) => (
-  <Panel title="Summary">
-    <dl className="side:grid-cols-4 grid grid-cols-2 gap-x-4 gap-y-3 pb-1">
-      {rows.map(({ clip, code, label, note, value }) => {
-        const said = (
-          <>
-            {value}
-            {code === null ? null : (
-              <>
-                {" · "}
-                <span className="font-mono text-[0.8125rem]">{code}</span>
-              </>
-            )}
-          </>
-        );
+const CopyValue = ({ text }: { text: string }) => {
+  const { copied, copy } = useCopied(text);
 
-        return (
-          <div className="min-w-0" key={label}>
-            <dt className={LABEL}>{label}</dt>
-            <dd className="mt-0.5 tabular-nums">
-              {clip ? <Clipped>{said}</Clipped> : said}
-              {note === null ? null : (
-                <span className="text-soft">{` ${note}`}</span>
-              )}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
-  </Panel>
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <Clipped className="font-mono text-[0.8125rem]">{text}</Clipped>
+      <button
+        aria-label={copied ? "Copied" : `Copy ${text}`}
+        className="text-muted hover:text-ink press grid size-5 shrink-0 cursor-copy place-items-center rounded-full transition-[color] duration-(--speed-quick)"
+        onClick={() => {
+          void copy();
+        }}
+        type="button"
+      >
+        <CopyIcon className="size-3.5" copied={copied} />
+      </button>
+    </span>
+  );
+};
+
+const Fact = ({ brand, code, copy, label, note, value }: SummaryRow) => (
+  <div className="min-w-0">
+    <dt className="text-muted text-xs">{label}</dt>
+    <dd className="mt-1 flex min-w-0 items-center gap-1.5 tabular-nums">
+      {brand === null ? null : <BrandMark brand={brand} className="size-3.5" />}
+      {copy ? (
+        <CopyValue text={value} />
+      ) : (
+        <Clipped>
+          {value}
+          {code === null ? null : (
+            <>
+              {" · "}
+              <span className="font-mono text-[0.8125rem]">{code}</span>
+            </>
+          )}
+          {note === null ? null : (
+            <span className="text-soft">{` ${note}`}</span>
+          )}
+        </Clipped>
+      )}
+    </dd>
+  </div>
 );
+
+interface SummaryProps {
+  cloudflare: Cloudflare | null;
+  machine: Machine;
+  now: number;
+  /** The machine's middle latency to the hub over the last day, when the hub has enough samples. */
+  p50: number | null;
+}
+
+/**
+ * What a machine is, four facts to a row from the `side` breakpoint and two below it: its system
+ * with its logo, its size, the addresses it answers at to copy, what devbox and devboxd it runs,
+ * how long it has been up and how T3 Code answers. A fact it did not send is left out. Over a
+ * report the hub received long ago, it says once how old what the page shows is.
+ */
+export const Summary = ({ cloudflare, machine, now, p50 }: SummaryProps) => {
+  const stale = staleNote(machine, now);
+
+  return (
+    <Panel icon="summary" title="Summary">
+      {stale === null ? null : (
+        <p className="text-nav text-soft border-rule-half mb-4 flex items-start gap-2 border-b pb-3 leading-normal">
+          <span className="mt-1.5 flex">
+            <SeverityMark severity="warning" />
+          </span>
+          {stale}
+        </p>
+      )}
+      <dl className="side:grid-cols-4 grid grid-cols-2 gap-x-5 gap-y-4">
+        {summaryOf(machine, now, cloudflare, p50).map((row) => (
+          <Fact key={row.label} {...row} />
+        ))}
+      </dl>
+    </Panel>
+  );
+};
 
 const ReadingCell = ({ label, level, unit, value }: Reading) => (
   <div className="min-w-0">

@@ -39,10 +39,9 @@ const machine = (over: Partial<Machine> = {}) =>
 
 const summary = (over: Partial<Machine>, p50: number | null = null) =>
   Object.fromEntries(
-    summaryOf(machine(over), NOW, p50).map(({ code, label, note, value }) => [
-      label,
-      [value, code, note],
-    ])
+    summaryOf(machine(over), NOW, null, p50).map(
+      ({ code, label, note, value }) => [label, [value, code, note]]
+    )
   );
 
 describe("summaryOf", () => {
@@ -53,21 +52,21 @@ describe("summaryOf", () => {
     });
 
     expect(facts.Size).toEqual(["1 core · 8.0 GiB", null, null]);
-    expect(facts.Daemon).toEqual(["devbox 0.2.0", "0123456", null]);
+    expect(facts.devbox).toEqual(["0.2.0", "0123456", null]);
     expect(facts["Up for"]).toEqual(["25h", null, null]);
   });
 
-  test("names the kind alone off the tailnet, and the p50 once the hub has a day of samples", () => {
+  test("names the system its kind implies off the tailnet, and the p50 once the hub has a day of samples", () => {
     const facts = summary({}, 9);
 
-    expect(facts.System).toEqual(["WSL", null, null]);
-    expect(facts.Address).toEqual(["–", null, null]);
+    expect(facts.System).toEqual(["Linux · WSL", null, null]);
+    expect(facts.Address).toBeUndefined();
     expect(facts["Hub latency"]).toEqual(["9 ms", null, "p50"]);
   });
 
-  test("says T3 Code in a few words, and a dash for an offline machine", () => {
+  test("says T3 Code in a few words, and leaves it out for an offline machine", () => {
     expect(summary({ chosen: null })["T3 Code"]?.[0]).toBe("None found");
-    expect(summary({ state: "offline" })["T3 Code"]?.[0]).toBe("–");
+    expect(summary({ state: "offline" })["T3 Code"]).toBeUndefined();
   });
 });
 

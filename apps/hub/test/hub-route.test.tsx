@@ -154,6 +154,41 @@ describe("every page", () => {
     }
   );
 
+  test("at a machine puts Open T3 Code in the top bar, after Refresh", () => {
+    const html = renderToStaticMarkup(
+      <HubPage
+        route={parseRoute("#/machines/edge-7")}
+        snapshot={{
+          ...SNAPSHOT,
+          machines: [
+            {
+              ...machine("edge-7"),
+              t3: {
+                environmentId: "env-1",
+                label: "T3 Code",
+                latencyMs: 40,
+                link: null,
+                url: "https://edge-7.tail1234.ts.net:3773",
+                version: null,
+              },
+            },
+          ],
+        }}
+        status="signed-in"
+      />
+    );
+
+    const bar = html.slice(
+      html.indexOf('aria-label="Breadcrumb"'),
+      html.indexOf("<h1")
+    );
+
+    expect(bar.indexOf('aria-label="Refresh"')).toBeGreaterThan(-1);
+    expect(bar.indexOf("Open<span")).toBeGreaterThan(
+      bar.indexOf('aria-label="Refresh"')
+    );
+  });
+
   test.each([
     ["#/", true],
     ["#/machines", true],

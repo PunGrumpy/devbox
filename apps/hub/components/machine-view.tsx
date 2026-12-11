@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode, Ref, RefObject } from "react";
+import type {
+  KeyboardEvent,
+  ReactElement,
+  ReactNode,
+  Ref,
+  RefObject,
+} from "react";
 
 import { ActionMenu, UntrustedNote } from "@/components/actions";
 import { Activity } from "@/components/activity";
@@ -35,12 +41,7 @@ import { DownIcon, LiveIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { Journal } from "@/components/journal";
 import { TabRow } from "@/components/list";
-import {
-  Address,
-  MachineNotice,
-  PublicAt,
-  useMachineControls,
-} from "@/components/machine-card";
+import { MachineNotice, useMachineControls } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark } from "@/components/mark";
 import { Outages } from "@/components/outages";
@@ -65,7 +66,6 @@ import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 import type { SkillRef } from "@/lib/skills";
-import { summaryOf } from "@/lib/summary";
 import { machineStats } from "@/lib/uptime";
 import type { MachineUsage } from "@/lib/usage";
 import { needsUpdate } from "@/lib/version";
@@ -112,7 +112,7 @@ const OpenT3 = ({ away = false, short = false, url }: OpenT3Props) =>
       target="_blank"
     >
       Open
-      <span className={short ? "sr-only" : ""}> T3 Code</span>
+      <span className={short ? "sr-only" : "max-side:sr-only"}> T3 Code</span>
     </a>
   );
 
@@ -143,6 +143,9 @@ const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
   );
 };
 
+const CHIP =
+  "edge text-soft inline-flex h-6.5 shrink-0 items-center rounded-full px-2.5 text-xs font-medium whitespace-nowrap [--fill:var(--paper)]";
+
 const HostChips = ({ machine }: { machine: Machine }) => {
   const provider = providerBrand(machine.host?.hardware);
   const system = systemBrand(machine);
@@ -151,6 +154,7 @@ const HostChips = ({ machine }: { machine: Machine }) => {
     <>
       {provider === null ? null : <Chip brand={provider} said="Runs on" />}
       {system === null ? null : <Chip brand={system} said="Runs" />}
+      {machine.here ? <span className={CHIP}>this machine</span> : null}
     </>
   );
 };
@@ -169,47 +173,49 @@ const SqueezedState = ({ machine, now }: { machine: Machine; now: number }) => (
 );
 
 interface HeaderProps {
-  cloudflare: MachineDetailProps["cloudflare"];
   controls: Controls;
   machine: Machine;
   now: number;
   ref: Ref<HTMLElement> | undefined;
+}
+
+const Header = ({ controls, machine, now, ref }: HeaderProps) => (
+  <header className="flex flex-col gap-3" ref={ref}>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+      <h1 className="min-w-0 text-xl leading-[1.15] tracking-[-0.02em] wrap-anywhere">
+        {machine.name}
+      </h1>
+      <StateBadge machine={machine} now={now} />
+      <div className="side:ml-auto side:justify-end flex flex-wrap items-center gap-2 empty:hidden">
+        <HostChips machine={machine} />
+      </div>
+    </div>
+    <MachineNotice controls={controls} />
+  </header>
+);
+
+interface MachineActionsProps {
+  controls: Controls;
+  machine: Machine;
+  /** Whether the header has scrolled away and the phone's bar stands in for it with its own Open. */
   stuck: boolean;
 }
 
-const Header = ({
-  cloudflare = null,
-  controls,
+/**
+ * What can be done to a machine, in the top bar's action slot as ServerOS puts Deploy service: the
+ * menu of actions that can run, then Open T3 Code. While the phone's bar stands in for the header,
+ * its own Open T3 Code is the one in reach.
+ */
+export const MachineActions = ({
+  controls: { action, actions },
   machine,
-  now,
-  ref,
   stuck,
-}: HeaderProps) => {
-  const { action, actions } = controls;
-  const url = machine.t3?.url ?? null;
-
-  return (
-    <header className="flex flex-col gap-1.5" ref={ref}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="side:text-2xl min-w-0 text-xl leading-[1.15] tracking-[-0.02em] wrap-anywhere">
-          {machine.name}
-        </h1>
-        <StateBadge machine={machine} now={now} />
-        <HostChips machine={machine} />
-        {machine.here ? <Badge>this machine</Badge> : null}
-        <div className="ml-auto flex shrink-0 items-center gap-2 empty:hidden">
-          <ActionMenu actions={actions} control={action} />
-          <OpenT3 away={stuck} url={url} />
-        </div>
-      </div>
-      <p className="text-nav text-soft leading-normal">
-        <Address machine={machine} />
-        <PublicAt cloudflare={cloudflare} machine={machine} />
-      </p>
-      <MachineNotice controls={controls} />
-    </header>
-  );
-};
+}: MachineActionsProps) => (
+  <>
+    <ActionMenu actions={actions} control={action} />
+    <OpenT3 away={stuck} url={machine.t3?.url ?? null} />
+  </>
+);
 
 const Failed = ({ said }: { said: string }) => (
   <>
@@ -474,7 +480,7 @@ const Compact = ({ machine, now, ref, stuck }: CompactProps) => (
   <div
     inert={!stuck}
     ref={ref}
-    className={`side:hidden bg-surface absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-14 pl-4 transition-[opacity,visibility] duration-(--speed-quick) ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
+    className={`side:hidden bg-surface absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-4 pl-12 transition-[opacity,visibility] duration-(--speed-quick) ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
   >
     <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-2">
       <Clipped>{machine.name}</Clipped>
@@ -504,11 +510,10 @@ const TabPanel = ({ children, ids, shown }: PanelProps) => (
 );
 
 interface MachineTopProps {
-  cloudflare: MachineDetailProps["cloudflare"];
   compactRef?: Ref<HTMLDivElement>;
+  controls: Controls;
   headRef?: Ref<HTMLElement>;
   idBase: string;
-  latest: string | null;
   machine: Machine;
   now: number;
   setup: SetupState;
@@ -518,25 +523,23 @@ interface MachineTopProps {
 
 /**
  * The top of a machine's page: its header and tab list, and on a phone the one-line bar that
- * stands in for the header once it has scrolled away (`stuck`). Only the copy of Open T3 Code
- * a person can see is in the Tab order and the accessibility tree. While it shows, the page keeps
- * a scroll-padding-top as tall as what stays stuck, so focus never lands under it. The Workspace tab marks how
- * the last Apply in `setup` goes, so a change that fails while another tab shows is not missed, and the
- * Services and Updates tabs mark a failed service and a reboot the machine waits for.
+ * stands in for the header once it has scrolled away (`stuck`), with its own Open T3 Code. While it
+ * shows, the page keeps a scroll-padding-top as tall as what stays stuck, so focus never lands
+ * under it. The Workspace tab marks how the last Apply in `setup` goes, so a change that fails
+ * while another tab shows is not missed, and the Services and Updates tabs mark a failed service
+ * and a reboot the machine waits for.
  */
 export const MachineTop = ({
-  cloudflare = null,
   compactRef,
+  controls,
   headRef,
   idBase,
-  latest,
   machine,
   now,
   setup,
   stuck,
   tab,
 }: MachineTopProps) => {
-  const controls = useMachineControls(machine, latest, cloudflare);
   const ids = idsOf(idBase);
   const bar = useKeepPlace(ids[tab].panel);
   const top = useRef<HTMLDivElement>(null);
@@ -548,14 +551,7 @@ export const MachineTop = ({
       ref={top}
       className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-surface max-side:contents flex flex-col gap-3"
     >
-      <Header
-        cloudflare={cloudflare}
-        controls={controls}
-        machine={machine}
-        now={now}
-        ref={headRef}
-        stuck={stuck}
-      />
+      <Header controls={controls} machine={machine} now={now} ref={headRef} />
       <div
         className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-surface relative"
         ref={bar}
@@ -576,6 +572,8 @@ interface MachineViewProps extends MachineDetailProps {
   /** The skills the fleet's machines report, which Workspace offers. */
   fleet?: readonly SkillRef[];
   items: readonly Item[];
+  /** The page around the machine's: its top bar, given the machine's actions for its action slot. */
+  layout: (actions: ReactNode, content: ReactNode) => ReactElement;
   /** What the latency chart says when it has no line. */
   latencyNote: string;
   /** The outages the hub keeps, or undefined from a hub too old to keep any. */
@@ -645,6 +643,7 @@ export const MachineView = ({
   latency,
   latencyNote,
   latest = null,
+  layout,
   machine,
   month = null,
   now,
@@ -655,19 +654,20 @@ export const MachineView = ({
   usage,
 }: MachineViewProps) => {
   const { compact, head, stuck } = useStuck();
+  const controls = useMachineControls(machine, latest, cloudflare);
   const idBase = useId();
   const setup = useApply(machine);
   const ids = idsOf(idBase);
   const hub = daemonHubOf(enroll, hubKey);
 
-  return (
+  return layout(
+    <MachineActions controls={controls} machine={machine} stuck={stuck} />,
     <>
       <MachineTop
-        cloudflare={cloudflare}
         compactRef={compact}
+        controls={controls}
         headRef={head}
         idBase={idBase}
-        latest={latest}
         machine={machine}
         now={now}
         setup={setup.state}
@@ -697,7 +697,10 @@ export const MachineView = ({
         <DaysPanel month={month} name={machine.name} />
         <Outages machine={machine.name} now={now} outages={outages} />
         <Summary
-          rows={summaryOf(machine, now, latency.percentiles?.p50 ?? null)}
+          cloudflare={cloudflare}
+          machine={machine}
+          now={now}
+          p50={latency.percentiles?.p50 ?? null}
         />
         <div className="side:grid-cols-3 grid gap-4">
           <div className="side:col-span-2 grid min-w-0">
