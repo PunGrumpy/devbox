@@ -15,13 +15,20 @@ import {
 import { okBody } from "@devbox/machine/http.ts";
 import type { Answer } from "@devbox/machine/http.ts";
 import {
+  AGENT_ANSWER_TOO_LONG,
+  AGENT_BAD_STATUS,
+  AGENT_DROPPED,
+  AGENT_NOT_CONNECTED,
+  AGENT_TIMED_OUT,
   ALREADY_RUNNING,
   isNotRunning,
   isOneshotRefused,
   isRootOp,
+  LEAVE_UNWRITTEN,
   LOG_UNWRITTEN,
   NO_PACKAGE_MANAGER,
   NO_UNATTENDED,
+  NO_WORKSPACE,
   NOT_RECORDED,
   NOT_TRUSTED,
   notAllowed,
@@ -29,6 +36,7 @@ import {
   PAIR_MS,
   RESTART_UNFINISHED,
   UPDATES_RUNNING,
+  WORKSPACE_NOT_ALLOWED,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
 import { refsOfWord } from "@devbox/machine/skill-refs.ts";
@@ -671,6 +679,62 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     is: saying(LOG_UNWRITTEN),
     reply: SERVER_ERROR,
     say: (name) => `${name} could not write its action log, so it ran nothing.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NO_WORKSPACE),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} names no workspace user, so it has none to ask. Root on ${name} names one with devboxd enroll --workspace.`,
+  },
+  {
+    status: FORBIDDEN,
+    is: saying(WORKSPACE_NOT_ALLOWED),
+    reply: FORBIDDEN,
+    say: (name) =>
+      `${name} lets this hub read its workspace's log and board, and ask nothing else of it. Root on ${name} allows the rest with devboxd enroll --ops workspace.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(AGENT_NOT_CONNECTED),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name}'s workspace agent is not connected. devbox up as the workspace user on ${name} starts it.`,
+  },
+  {
+    status: GATEWAY_TIMEOUT,
+    is: saying(AGENT_TIMED_OUT),
+    reply: GATEWAY_TIMEOUT,
+    say: (name) =>
+      `${name}'s workspace agent did not answer in time, and it may have acted on the request. Activity on its page shows whether a run started.`,
+  },
+  {
+    status: BAD_GATEWAY,
+    is: saying(AGENT_DROPPED),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name}'s workspace agent disconnected before it answered, and it may have acted on the request. Activity on its page shows whether a run started.`,
+  },
+  {
+    status: BAD_GATEWAY,
+    is: saying(AGENT_ANSWER_TOO_LONG),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name}'s workspace agent answered with more than this hub reads in one frame.`,
+  },
+  {
+    status: BAD_GATEWAY,
+    is: saying(AGENT_BAD_STATUS),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name}'s workspace agent answered with a status outside 100 to 599, so devboxd passed none of its answer on.`,
+  },
+  {
+    status: SERVER_ERROR,
+    is: saying(LEAVE_UNWRITTEN),
+    reply: SERVER_ERROR,
+    say: (name) =>
+      `${name} could not drop this hub's key from devboxd's settings, so it still trusts this hub and stays on the page.`,
   },
   {
     status: CONFLICT,
