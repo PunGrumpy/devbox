@@ -12,11 +12,8 @@ const LIT = {
 } satisfies Record<Level, string>;
 
 interface GaugeBarProps {
-  /** Segments that share the width they are given, where the gauge fills a row; else four pixels each. */
-  stretch?: boolean;
   level: Level;
   lit: number;
-  segments?: number;
 }
 
 /**
@@ -24,14 +21,9 @@ interface GaugeBarProps {
  * level, the last few at full strength and the ones before them dimmer, the rest the colour of a
  * rule. The figure beside it says the share, so the segments are hidden from screen readers.
  */
-export const GaugeBar = ({
-  level,
-  lit,
-  segments = SEGMENTS,
-  stretch = false,
-}: GaugeBarProps) => (
+export const GaugeBar = ({ level, lit }: GaugeBarProps) => (
   <span aria-hidden="true" className="flex min-w-0 items-center gap-[1.5px]">
-    {Array.from({ length: segments }, (_, index) => {
+    {Array.from({ length: SEGMENTS }, (_, index) => {
       const tone =
         index >= lit
           ? "bg-rule"
@@ -39,7 +31,7 @@ export const GaugeBar = ({
 
       return (
         <span
-          className={`h-3 shrink-0 rounded-[1px] ${stretch ? "min-w-0.5 flex-1" : "w-1"} ${tone}`}
+          className={`h-3 w-1 shrink-0 rounded-[1px] ${tone}`}
           // oxlint-disable-next-line react/no-array-index-key -- a segment is its place in the row, and the row never reorders
           key={index}
         />

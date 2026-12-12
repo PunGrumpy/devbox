@@ -4,11 +4,9 @@ import {
   SelectItem,
   SelectItemIndicator,
   SelectLabel,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select";
-import { Fragment } from "react";
 import type { ReactNode } from "react";
 
 import { POPUP, POPUP_ITEM } from "@/components/frame";
@@ -33,8 +31,6 @@ interface SelectProps {
   labelShown: boolean;
   onChoose: (value: string) => void;
   options: readonly Option[];
-  /** Draws a hairline after the first option, which stands apart from the rest. */
-  setApart?: boolean;
   value: string;
 }
 
@@ -52,7 +48,6 @@ export const Select = ({
   labelShown,
   onChoose,
   options,
-  setApart = false,
   value,
 }: SelectProps) => {
   const marked = options.some(({ mark }) => mark !== undefined);
@@ -81,26 +76,22 @@ export const Select = ({
         {icon}
       </SelectTrigger>
       <SelectContent align="start" className={POPUP} keepMounted sideOffset={4}>
-        {options.map((option, index) => (
-          <Fragment key={option.value}>
-            {setApart && index === 1 ? (
-              <SelectSeparator className="bg-rule-half mx-1 my-1 h-px" />
-            ) : null}
-            <SelectItem
-              className={`${POPUP_ITEM} ${marked ? "grid-cols-[7px_minmax(0,1fr)_0.875rem]" : "grid-cols-[minmax(0,1fr)_0.875rem]"}`}
-              value={option.value}
+        {options.map((option) => (
+          <SelectItem
+            key={option.value}
+            className={`${POPUP_ITEM} ${marked ? "grid-cols-[7px_minmax(0,1fr)_0.875rem]" : "grid-cols-[minmax(0,1fr)_0.875rem]"}`}
+            value={option.value}
+          >
+            {option.mark}
+            <span className={`truncate ${marked ? "col-start-2" : ""}`}>
+              {option.label}
+            </span>
+            <SelectItemIndicator
+              className={`flex ${marked ? "col-start-3" : "col-start-2"}`}
             >
-              {option.mark}
-              <span className={`truncate ${marked ? "col-start-2" : ""}`}>
-                {option.label}
-              </span>
-              <SelectItemIndicator
-                className={`flex ${marked ? "col-start-3" : "col-start-2"}`}
-              >
-                <CheckIcon className="text-soft size-3.5" />
-              </SelectItemIndicator>
-            </SelectItem>
-          </Fragment>
+              <CheckIcon className="text-soft size-3.5" />
+            </SelectItemIndicator>
+          </SelectItem>
         ))}
       </SelectContent>
     </Root>
