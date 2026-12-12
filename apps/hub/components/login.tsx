@@ -1,16 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { HubLogo } from "@/components/icons";
 import {
   describeGitHubError,
   requestGitHubSignIn,
-  requestLogin,
   requestSignInWay,
 } from "@/lib/auth";
 import type { SignInWay } from "@/lib/auth";
-import { refresh } from "@/lib/store";
 
 type FormState =
   | { readonly phase: "idle" }
@@ -80,117 +78,35 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
   );
 };
 
-const TokenForm = () => {
-  const inputId = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const [value, setValue] = useState("");
-  const [form, setForm] = useState<FormState>({ phase: "idle" });
-
-  useEffect(() => {
-    input.current?.focus();
-  }, []);
-
-  const handleSubmit = async () => {
-    const trimmed = value.trim();
-
-    if (trimmed === "") {
-      input.current?.focus();
-
-      return;
-    }
-
-    setForm({ phase: "submitting" });
-    setValue("");
-
-    const outcome = await requestLogin(trimmed);
-
-    if (!outcome.ok) {
-      setForm({ message: outcome.message, phase: "error" });
-      input.current?.focus();
-
-      return;
-    }
-
-    const next = await refresh();
-
-    if (next.status === "signed-out") {
-      setForm({
-        message:
-          "The hub did not keep the session. Check that cookies are enabled.",
-        phase: "error",
-      });
-      input.current?.focus();
-    }
-  };
-
-  const submitting = form.phase === "submitting";
-
-  return (
-    <form
-      className="mt-6 flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void handleSubmit();
-      }}
-    >
-      <p className="text-nav text-soft">
-        Print the token on the hub machine with{" "}
-        <code className="text-ink font-mono text-[0.875em] whitespace-nowrap">
-          devbox hub token
-        </code>
-        .
-      </p>
-      {form.phase === "error" ? <Alert message={form.message} /> : null}
-      <label className="sr-only" htmlFor={inputId}>
-        Hub token
-      </label>
-      <input
-        autoComplete="off"
-        className="edge text-nav text-ink placeholder:text-muted caret-accent rounded-panel w-full px-3 py-2 font-mono [--fill:var(--surface)]"
-        id={inputId}
-        onChange={(event) => {
-          setValue(event.target.value);
-        }}
-        placeholder="Paste token"
-        readOnly={submitting}
-        ref={input}
-        spellCheck={false}
-        type="password"
-        value={value}
-      />
-      <div className="flex justify-end">
-        <button
-          className={BUTTON}
-          disabled={submitting || value.trim() === ""}
-          type="submit"
-        >
-          {submitting ? "Signing in…" : "Sign in"}
-        </button>
-      </div>
-    </form>
-  );
-};
+const NotSetUp = () => (
+  <div className="mt-6 flex flex-col gap-4">
+    <h1 className="text-heading">GitHub sign-in is not set up</h1>
+    <p className="text-nav text-soft">
+      This hub signs in with GitHub only, and nobody can sign in until it is set
+      up.
+    </p>
+  </div>
+);
 
 interface Asked {
   readonly refused: string | null;
   readonly way: SignInWay;
 }
 
-/** How this hub signs the page in, asked once; null until it answers. */
+const ASKING: Asked = { refused: null, way: { signIn: "loading" } };
+
+/** How this hub signs the page in, asked once, and why GitHub sent the browser back, if it did. */
 export const useSignInWay = () => {
-  const [asked, setAsked] = useState<Asked | null>(null);
+  const [asked, setAsked] = useState<Asked>(ASKING);
 
   useEffect(() => {
     let current = true;
 
     const ask = async () => {
-      const answered = await requestSignInWay();
+      const way = await requestSignInWay();
 
       if (current) {
-        setAsked({
-          refused: takeGitHubError(),
-          way: answered ?? { github: false, user: null },
-        });
+        setAsked({ refused: takeGitHubError(), way });
       }
     };
 
@@ -204,25 +120,34 @@ export const useSignInWay = () => {
   return asked;
 };
 
-const formFor = (asked: Asked | null) => {
-  if (asked === null) {
-    return null;
-  }
+/** What the gate shows under the hub's logo for each way the hub signs in. */
+export const SignIn = ({ refused, way }: Asked) => {
+  switch (way.signIn) {
+    case "loading": {
+      return null;
+    }
 
-  return asked.way.github ? (
-    <GitHubForm refused={asked.refused} />
-  ) : (
-    <TokenForm />
-  );
+    case "ready": {
+      return <GitHubForm refused={refused} />;
+    }
+
+    case "not-set-up": {
+      return <NotSetUp />;
+    }
+
+    default: {
+      return null;
+    }
+  }
 };
 
 export const LoginGate = () => {
-  const asked = useSignInWay();
+  const { refused, way } = useSignInWay();
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-[26rem] flex-col justify-center px-6 py-16">
       <HubLogo className="size-12" />
-      {formFor(asked)}
+      <SignIn refused={refused} way={way} />
     </main>
   );
 };
