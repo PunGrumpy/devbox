@@ -245,20 +245,24 @@ const trustLine = ({ devbox, spoke }: Machine) => {
     return [];
   }
 
-  const version = devbox === null ? "" : `devbox ${devbox.version} `;
+  const subject = devbox === null ? "devbox" : `devbox ${devbox.version}`;
 
   return [
     spoke === "trusted"
-      ? { key: "trust", off: false, text: `${version}trusts this hub` }
-      : { key: "trust", off: true, text: `${version}does not trust this hub` },
+      ? { key: "trust", off: false, text: `${subject} trusts this hub` }
+      : { key: "trust", off: true, text: `${subject} does not trust this hub` },
   ] satisfies HubLinkLine[];
 };
 
+const onLinux = ({ kind, tailscale }: Machine) =>
+  kind === "wsl" || tailscale?.os.toLowerCase() === "linux";
+
 /**
  * Whether a machine's devbox trusts this hub, whether T3 Code is linked for agents, its latency to
- * the hub, the p50 over the last day once the hub has `p50`, and that it runs no devboxd when it
- * sends none. A line the machine gave the hub nothing for is left out, but an offline machine
- * still says whether it is linked, as an online one would.
+ * the hub, the p50 over the last day once the hub has `p50`, and that a Linux machine runs no
+ * devboxd when it sends none, since devboxd is released for Linux alone. A line the machine gave
+ * the hub nothing for is left out, but an offline machine still says whether it is linked, as an
+ * online one would.
  */
 export const hubLinkLines = (
   machine: Machine,
@@ -288,7 +292,7 @@ export const hubLinkLines = (
             text: `${latency.ms} ms to the hub, ${latency.which}`,
           } satisfies HubLinkLine,
         ]),
-    ...(machine.host === undefined
+    ...(machine.host === undefined && onLinux(machine)
       ? [
           {
             key: "daemon",

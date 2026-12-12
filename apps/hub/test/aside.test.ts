@@ -64,6 +64,14 @@ const machine = (over: Partial<Machine> = {}) =>
     ...over,
   }) satisfies Machine;
 
+const tailnet = (os: string) => ({
+  os,
+  dns: "edge-7.tail1234.ts.net",
+  ip: "tailscale-ip-21",
+  lastSeen: null,
+  online: true,
+});
+
 const VITALS = {
   cores: 4,
   cpu: 42,
@@ -219,9 +227,40 @@ describe("hubLinkLines", () => {
 
   test("says an offline machine is not linked for agents, as for an online one, and that it runs no devboxd", () => {
     expect(
-      hubLinkLines(machine({ state: "offline" }), NOW, null).map(
-        ({ text }) => text
-      )
+      hubLinkLines(
+        machine({ state: "offline", tailscale: tailnet("linux") }),
+        NOW,
+        null
+      ).map(({ text }) => text)
     ).toEqual(["Not linked for agents", "Runs no devboxd"]);
+  });
+
+  test("names devbox as the one that trusts this hub, or not, when the machine sends no version", () => {
+    expect(
+      hubLinkLines(machine({ spoke: "untrusted" }), NOW, null).find(
+        ({ key }) => key === "trust"
+      )?.text
+    ).toBe("devbox does not trust this hub");
+    expect(
+      hubLinkLines(machine({ spoke: "trusted" }), NOW, null).find(
+        ({ key }) => key === "trust"
+      )?.text
+    ).toBe("devbox trusts this hub");
+  });
+
+  test("says nothing of devboxd on Windows or macOS, where it is not released, and leaves out what nothing told the hub", () => {
+    const daemon = (over: Partial<Machine>) =>
+      hubLinkLines(machine(over), NOW, null).some(
+        ({ key }) => key === "daemon"
+      );
+
+    expect(daemon({ kind: "windows", tailscale: tailnet("windows") })).toBe(
+      false
+    );
+    expect(daemon({ kind: "mac", tailscale: tailnet("macOS") })).toBe(false);
+    expect(daemon({ kind: "wsl" })).toBe(true);
+    expect(daemon({ tailscale: tailnet("linux") })).toBe(true);
+    expect(daemon({ host: HOST, tailscale: tailnet("linux") })).toBe(false);
+    expect(hubLinkLines(machine(), NOW, null)).toEqual([]);
   });
 });
