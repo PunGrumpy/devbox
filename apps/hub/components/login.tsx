@@ -199,7 +199,7 @@ export const SignIn = ({ origin, refused, way }: SignInProps) => {
     }
 
     default: {
-      return null;
+      return way satisfies never;
     }
   }
 };
