@@ -9,7 +9,7 @@ import { useId, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 import { SystemMark } from "@/components/brand";
-import { EmptyCard, PANEL, Unknown } from "@/components/frame";
+import { Card, EmptyCard, Frame, Unknown } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import {
@@ -42,6 +42,7 @@ import {
   runWhen,
   SHOWN_RUNS,
   silentSentences,
+  whyNoRuns,
 } from "@/lib/activity";
 import type { ActivityFilter, RunDay, RunFilter } from "@/lib/activity";
 import type { Machine, Run } from "@/lib/machines";
@@ -89,6 +90,8 @@ interface RunRowProps {
   /** The lines under the title: when it ran, what it put there, how it failed. */
   children: ReactNode;
   className: string;
+  /** How long the run took, said beside how it went. */
+  length: string | null;
   machine: string;
   run: Run;
 }
@@ -96,18 +99,33 @@ interface RunRowProps {
 const TOP =
   "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pl-5";
 
+const RunHow = ({ length, run }: Pick<RunRowProps, "length" | "run">) => (
+  <span className="flex shrink-0 items-baseline gap-x-3">
+    {length === null ? null : (
+      <span className="text-nav text-muted tabular-nums">{length}</span>
+    )}
+    <Status run={run} />
+  </span>
+);
+
 /**
  * One run on a machine's Activity tab: what it was, how it went, and the lines about it. A run
  * with a log is a row to press, anywhere on it, and the log opens under it. A run that printed
  * nothing is the same row with nothing to open, its title in line with the others.
  */
-export const RunRow = ({ children, className, machine, run }: RunRowProps) => {
+export const RunRow = ({
+  children,
+  className,
+  length,
+  machine,
+  run,
+}: RunRowProps) => {
   if (!hasLog(run)) {
     return (
       <li className={className}>
         <div className={TOP}>
-          <h2 className="inline min-w-0 wrap-anywhere">{runTitle(run)}</h2>
-          <Status run={run} />
+          <h3 className="inline min-w-0 wrap-anywhere">{runTitle(run)}</h3>
+          <RunHow length={length} run={run} />
         </div>
         <div className="pl-5">{children}</div>
       </li>
@@ -122,15 +140,15 @@ export const RunRow = ({ children, className, machine, run }: RunRowProps) => {
     >
       <div className="relative">
         <div className={TOP}>
-          <h2 className="inline min-w-0">
+          <h3 className="inline min-w-0">
             <AccordionHeader className="inline" render={<span />}>
               <AccordionTrigger className="group text-ink hover:after:bg-wash cursor-pointer text-left outline-none after:absolute after:-inset-x-2 after:-inset-y-1.5 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-(--focus)">
                 <ChevronIcon className="text-muted group-hover:text-ink mr-2 -ml-5 inline size-3 rotate-90 align-[-0.0625em] transition-[rotate] duration-(--speed-press) ease-out group-data-open:rotate-180 motion-reduce:transition-none" />
                 <span className="wrap-anywhere">{runTitle(run)}</span>
               </AccordionTrigger>
             </AccordionHeader>
-          </h2>
-          <Status run={run} />
+          </h3>
+          <RunHow length={length} run={run} />
         </div>
         <div className="pl-5">{children}</div>
       </div>
@@ -155,29 +173,49 @@ const RunDetail = ({ run }: { run: Run }) => {
   );
 };
 
-/** The runs of devbox up a hub asked the machine for, newest first, each opening onto its log. */
+/**
+ * The runs of devbox up a hub asked the machine for, newest first, in a framed panel under a Runs
+ * head, each a row that opens onto its log.
+ */
 export const Activity = ({ name, now, runs }: ActivityProps) => (
-  <section className={`${PANEL} p-4`} id="activity">
+  <Frame
+    icon="activity"
+    meta={runs.length === 0 ? undefined : String(runs.length)}
+    title="Runs"
+  >
     {runs.length === 0 ? (
-      <p className="text-nav text-soft max-w-(--measure)">
+      <EmptyCard>
         {`Nothing yet. When this hub updates, publishes or changes ${name}, each run shows here.`}
-      </p>
+      </EmptyCard>
     ) : (
-      <RunList keys={runs.map((run) => runKey(name, run))}>
-        {runs.map((run) => (
-          <RunRow
-            className="border-rule-half border-t py-3 first:border-t-0 first:pt-0 last:pb-0"
-            key={run.id}
-            machine={name}
-            run={run}
-          >
-            <p className="text-nav text-muted mt-0.5">{runWhen(run, now)}</p>
-            <RunDetail run={run} />
-          </RunRow>
-        ))}
-      </RunList>
+      <Card flush>
+        <RunList keys={runs.map((run) => runKey(name, run))}>
+          {runs.map((run) => (
+            <RunRow
+              className="border-rule-half border-t px-4 py-3.5 first:border-t-0"
+              key={run.id}
+              length={run.status === "running" ? null : runLength(run, now)}
+              machine={name}
+              run={run}
+            >
+              <p className="text-nav text-muted mt-0.5">{runWhen(run, now)}</p>
+              <RunDetail run={run} />
+            </RunRow>
+          ))}
+        </RunList>
+      </Card>
     )}
-  </section>
+  </Frame>
+);
+
+/**
+ * The Runs panel of a machine whose spoke reports no runs, saying why in one line, for the
+ * Activity tab to show in place of `Activity`.
+ */
+export const NoRuns = ({ machine }: { machine: Machine }) => (
+  <Frame icon="activity" title="Runs">
+    <EmptyCard>{whyNoRuns(machine)}</EmptyCard>
+  </Frame>
 );
 
 const FILTER_TABS = {

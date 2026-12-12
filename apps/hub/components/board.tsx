@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { PANEL, Section } from "@/components/frame";
+import { EmptyCard, Frame, Panel } from "@/components/frame";
 import {
   BOARD_POLL_MS,
   boardSentence,
@@ -116,8 +116,8 @@ interface BoardSectionProps {
 }
 
 /**
- * What the agents on a machine post to its Board: the latest threads by channel and the open
- * tasks with who holds them. The page reads it through the hub while the section shows, and
+ * What the agents on a machine post to its Board, in a framed panel: the latest threads by channel
+ * and the open tasks with who holds them, or one line on why there are none. The page reads it through the hub while the section shows, and
  * changes nothing on the Board.
  */
 export const BoardSection = ({ machine, now, shown }: BoardSectionProps) => {
@@ -161,15 +161,13 @@ export const BoardSection = ({ machine, now, shown }: BoardSectionProps) => {
     };
   }, [answer, name, shown, silence]);
 
-  return (
-    <Section title="Board">
-      <div className={`${PANEL} p-4`}>
-        {silence === null ? (
-          <BoardView answer={answer} name={name} now={now} />
-        ) : (
-          <Note>{silence}</Note>
-        )}
-      </div>
-    </Section>
+  return silence === null ? (
+    <Panel icon="summary" title="Board">
+      <BoardView answer={answer} name={name} now={now} />
+    </Panel>
+  ) : (
+    <Frame icon="summary" title="Board">
+      <EmptyCard>{silence}</EmptyCard>
+    </Frame>
   );
 };
