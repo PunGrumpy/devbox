@@ -555,16 +555,18 @@ describe("leave", () => {
   test("drops the key that signed it and keeps the others, answers that it left, and that key is trusted no more", async () => {
     const m = rootMachine();
     const kept: (readonly string[])[] = [];
+    let file: readonly string[] = [OTHER, TRUSTED];
 
     await onMachine(
       m,
       {
-        trust: [OTHER, TRUSTED],
-        untrust: (left) =>
+        trust: file,
+        untrust: (key) =>
           Effect.sync(() => {
-            kept.push(left);
+            file = file.filter((trusted) => trusted !== key);
+            kept.push(file);
 
-            return true;
+            return Option.some(file);
           }),
       },
       ({ answer }) =>
@@ -598,7 +600,7 @@ describe("leave", () => {
   test("that cannot write its settings answers 500, and still trusts the key", async () => {
     const m = rootMachine();
 
-    await onMachine(m, { untrust: () => Effect.succeed(false) }, ({ answer }) =>
+    await onMachine(m, { untrust: () => Effect.succeedNone }, ({ answer }) =>
       Effect.gen(function* () {
         const answered = yield* asking(answer, "leave");
         expect(answered.status).toBe(500);
@@ -618,7 +620,7 @@ describe("leave", () => {
       m,
       {
         workspace: "none",
-        untrust: () => Effect.succeed(true),
+        untrust: () => Effect.succeedSome([]),
       },
       ({ answer }) =>
         Effect.gen(function* () {

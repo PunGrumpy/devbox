@@ -527,6 +527,49 @@ describe("devboxd run carrying a workspace", () => {
   });
 });
 
+describe("a leave that lands after enroll rewrote daemon.json and before it restarted devboxd", () => {
+  test("drops its key from the keys the file holds, keeping the one enroll added", async () => {
+    const m = dialedMachine({ uid: 0 });
+    const mine = generateKeyPairSync("ed25519").privateKey;
+    const other = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
+    const added = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
+
+    const dirs = settle(
+      m,
+      JSON.stringify({ ...SETTINGS, trust: [publicKeyOf(mine), other] })
+    );
+
+    const { daemon, socket } = await running(m, dirs);
+    const config = path.join(dirs.etc, "daemon.json");
+
+    writeFileSync(
+      config,
+      JSON.stringify({
+        ...SETTINGS,
+        trust: [publicKeyOf(mine), other, added],
+        name: "edge-7",
+      })
+    );
+
+    try {
+      const left = await signedDown(socket, mine, "d-1");
+
+      expect(left?.status).toBe(200);
+      expect(
+        readJson(
+          Schema.Struct({
+            trust: Schema.Array(Schema.String),
+            name: Schema.String,
+          }),
+          readFileSync(config, "utf-8")
+        )
+      ).toEqual({ trust: [other, added], name: "edge-7" });
+    } finally {
+      await daemon.stop();
+    }
+  });
+});
+
 describe("devboxd run whose token the hub refuses", () => {
   test("says to enroll again with a new code, and never says the token", async () => {
     const m = dialedMachine();

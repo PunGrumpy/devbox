@@ -96,12 +96,17 @@ export interface Allowing {
   /** The workspace devboxd carries. Absent on a machine that names none. */
   readonly workspace?: Carried;
   /**
-   * Keeps `trust` as `left`, the keys a leave leaves, in devboxd's settings, and gives whether it
-   * could. Absent, a leave changes nothing and answers that devboxd still trusts the key.
+   * Drops `key` from the keys devboxd's settings trust, as the settings hold them now, and gives
+   * the keys left, or none when it could not. Absent, a leave changes nothing and answers that
+   * devboxd still trusts the key.
    */
   readonly untrust?: (
-    left: readonly string[]
-  ) => Effect.Effect<boolean, never, FileSystem.FileSystem | Host>;
+    key: string
+  ) => Effect.Effect<
+    Option.Option<readonly string[]>,
+    never,
+    FileSystem.FileSystem | Host
+  >;
 }
 
 const said = (status: number, error: string) =>
@@ -314,22 +319,29 @@ export const answerer = ({
             return said(500, LOG_UNWRITTEN);
           }
 
-          const left = trust.filter((key) => key !== asked.key);
-          const kept = untrust === undefined ? false : yield* untrust(left);
+          const left =
+            untrust === undefined
+              ? Option.none<readonly string[]>()
+              : yield* untrust(asked.key);
 
-          if (kept) {
-            trust = left;
+          if (Option.isSome(left)) {
+            trust = left.value;
           }
+
+          const count = Option.getOrElse(
+            Option.map(left, (keys) => keys.length),
+            () => 0
+          );
 
           yield* record(log, who, {
             event: "answered",
-            status: kept ? 200 : 500,
-            said: kept
-              ? `dropped the key from trust, and ${left.length} ${left.length === 1 ? "key is" : "keys are"} left`
+            status: Option.isSome(left) ? 200 : 500,
+            said: Option.isSome(left)
+              ? `dropped the key from trust, and ${count} ${count === 1 ? "key is" : "keys are"} left`
               : LEAVE_UNWRITTEN,
           }).pipe(Effect.ignore);
 
-          return kept
+          return Option.isSome(left)
             ? ({
                 status: 200,
                 text: JSON.stringify({ left: true }),

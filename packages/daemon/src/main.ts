@@ -40,7 +40,7 @@ import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";
 import { rosterOf } from "./report.ts";
-import { keepTrust, settleWorkspaceFile } from "./settings.ts";
+import { dropTrust, settleWorkspaceFile } from "./settings.ts";
 import { kindHere } from "./spoke.ts";
 import { disconnect, uninstall } from "./uninstall.ts";
 import { etcFlag, runtimeFlag, stateFlag } from "./unit.ts";
@@ -241,11 +241,11 @@ const run = Command.make(
         trust,
         ops: settings.ops,
         log: actionLogFile(host.rootDir),
-        untrust: (left) =>
-          Effect.tap(keepTrust({ etc, state }, left), (kept) =>
+        untrust: (key) =>
+          Effect.tap(dropTrust({ etc, state }, key), (left) =>
             Effect.sync(() => {
-              if (kept) {
-                trust = left;
+              if (Option.isSome(left)) {
+                trust = left.value;
               }
             })
           ),
