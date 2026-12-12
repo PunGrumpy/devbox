@@ -80,7 +80,7 @@ const JUMP_ICON = {
 const Jump = ({ row: { href, key, label, note, state } }: { row: JumpRow }) => (
   <li>
     <PageLink
-      className="hover:bg-wash text-nav press flex h-8.5 items-center gap-2.5 rounded-full px-2.5 transition-[background-color] duration-(--speed-quick)"
+      className="hover:bg-wash text-nav press flex min-h-8.5 flex-wrap items-center gap-x-2.5 rounded-full px-2.5 py-1 transition-[background-color] duration-(--speed-quick)"
       href={href}
     >
       <Solid className="text-soft size-4 shrink-0" name={JUMP_ICON[key]} />
@@ -90,9 +90,9 @@ const Jump = ({ row: { href, key, label, note, state } }: { row: JumpRow }) => (
         <span className="text-soft shrink-0 tabular-nums">{state}</span>
       )}
       {note === null ? null : (
-        <span className="text-soft ml-auto flex min-w-0 items-center gap-1.5 text-xs">
+        <span className="text-soft ml-auto flex items-center gap-1.5 text-xs whitespace-nowrap">
           <SeverityMark severity={note.tone} />
-          <span className="truncate">{note.text}</span>
+          {note.text}
         </span>
       )}
     </PageLink>

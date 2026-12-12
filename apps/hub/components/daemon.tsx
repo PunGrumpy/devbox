@@ -44,7 +44,9 @@ const CopyValue = ({ text }: { text: string }) => {
 
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <Clipped className="font-mono text-[0.8125rem]">{text}</Clipped>
+      <span className="min-w-0 font-mono text-[0.8125rem] wrap-anywhere">
+        {text}
+      </span>
       <button
         aria-label={copied ? "Copied" : `Copy ${text}`}
         className="text-muted hover:text-ink press grid size-5 shrink-0 cursor-copy place-items-center rounded-full transition-[color] duration-(--speed-quick)"
