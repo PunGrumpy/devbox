@@ -1,14 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 
+import { Command } from "@/components/command";
 import { HubLogo } from "@/components/icons";
 import {
   describeGitHubError,
+  githubCallbackUrl,
+  githubSettings,
+  githubSettingsText,
   requestGitHubSignIn,
   requestSignInWay,
 } from "@/lib/auth";
 import type { SignInWay } from "@/lib/auth";
+import { subscribe } from "@/lib/store";
 
 type FormState =
   | { readonly phase: "idle" }
@@ -78,13 +84,65 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
   );
 };
 
-const NotSetUp = () => (
+const Code = ({ children }: { readonly children: string }) => (
+  <code className="text-ink font-mono text-[0.875em] whitespace-nowrap">
+    {children}
+  </code>
+);
+
+const SetUpStep = ({
+  children,
+  title,
+}: {
+  readonly children?: ReactNode;
+  readonly title: ReactNode;
+}) => (
+  <li className="marker:text-soft pl-1">
+    <p className="text-nav text-ink leading-normal">{title}</p>
+    {children}
+  </li>
+);
+
+const NotSetUp = ({ origin }: { readonly origin: string }) => (
   <div className="mt-6 flex flex-col gap-4">
     <h1 className="text-heading">GitHub sign-in is not set up</h1>
-    <p className="text-nav text-soft">
-      This hub signs in with GitHub only, and nobody can sign in until it is set
-      up.
+    <p className="text-nav text-soft leading-normal">
+      This hub signs in with GitHub only, and nobody can sign in until whoever
+      runs it sets that up.
     </p>
+    <ol className="text-nav flex list-decimal flex-col gap-5 pl-5">
+      <SetUpStep title="Make a GitHub OAuth app with this callback URL.">
+        <div className="-mx-1.25 -mt-2">
+          <Command selected={0} texts={[githubCallbackUrl(origin)]} />
+        </div>
+      </SetUpStep>
+      <SetUpStep title="Give the hub these four settings.">
+        <div className="-mx-1.25 -mt-2">
+          <Command selected={0} texts={[githubSettingsText(origin)]} />
+        </div>
+        <dl className="mt-3 flex flex-col gap-2 leading-normal">
+          {githubSettings(origin).map(({ about, name }) => (
+            <div key={name}>
+              <dt className="text-ink font-mono text-[0.8125rem]">{name}</dt>
+              <dd className="text-soft">{about}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-soft mt-2 leading-normal">
+          <Code>gh api user --jq .id</Code> prints the id of the account gh is
+          signed in as.
+        </p>
+      </SetUpStep>
+      <SetUpStep
+        title={
+          <>
+            On a hub machine, add them to <Code>~/.config/devbox/hub/env</Code>{" "}
+            and restart <Code>devbox-hub.service</Code>. On Cloudflare, set each
+            one as a secret of the Worker.
+          </>
+        }
+      />
+    </ol>
   </div>
 );
 
@@ -120,8 +178,13 @@ export const useSignInWay = () => {
   return asked;
 };
 
+interface SignInProps extends Asked {
+  /** The page's own address, which the setup steps build the callback URL and HUB_URL from. */
+  readonly origin: string;
+}
+
 /** What the gate shows under the hub's logo for each way the hub signs in. */
-export const SignIn = ({ refused, way }: Asked) => {
+export const SignIn = ({ origin, refused, way }: SignInProps) => {
   switch (way.signIn) {
     case "loading": {
       return null;
@@ -132,7 +195,7 @@ export const SignIn = ({ refused, way }: Asked) => {
     }
 
     case "not-set-up": {
-      return <NotSetUp />;
+      return <NotSetUp origin={origin} />;
     }
 
     default: {
@@ -141,13 +204,19 @@ export const SignIn = ({ refused, way }: Asked) => {
   }
 };
 
+const getOrigin = () => window.location.origin;
+const getServerOrigin = () => "";
+
 export const LoginGate = () => {
   const { refused, way } = useSignInWay();
+  const origin = useSyncExternalStore(subscribe, getOrigin, getServerOrigin);
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[26rem] flex-col justify-center px-6 py-16">
+    <main
+      className={`mx-auto flex min-h-dvh flex-col justify-center px-6 py-16 ${way.signIn === "not-set-up" ? "max-w-[34rem]" : "max-w-[26rem]"}`}
+    >
       <HubLogo className="size-12" />
-      <SignIn refused={refused} way={way} />
+      <SignIn origin={origin} refused={refused} way={way} />
     </main>
   );
 };
