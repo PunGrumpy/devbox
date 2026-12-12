@@ -171,6 +171,7 @@ export const startDevboxd = (machine: FakeMachine, args: readonly string[]) => {
   return {
     out: () => out.join(""),
     err: () => err.join(""),
+    running: () => fiber.pollUnsafe() === undefined,
     stop: async () => {
       await Effect.runPromise(Fiber.interrupt(fiber));
     },

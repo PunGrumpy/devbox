@@ -127,17 +127,6 @@ export const readSettings = (etc: string) =>
     } satisfies Settings;
   });
 
-const hasJoinToken = (file: string) =>
-  Effect.gen(function* () {
-    const text = yield* readText(file, "join token");
-
-    if (text.trim() === "") {
-      return yield* new SettingsError({
-        message: `${file} holds no join token`,
-      });
-    }
-  });
-
 interface Reporting {
   readonly name: string;
   readonly kind: SelfKind;
@@ -208,7 +197,6 @@ const run = Command.make(
     Effect.gen(function* () {
       const settings = yield* readSettings(etc);
       const joinFile = daemonJoinFile(state);
-      yield* hasJoinToken(joinFile);
       const host = yield* Host;
 
       if (settings.ignored.length > 0) {

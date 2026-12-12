@@ -570,6 +570,49 @@ describe("a leave that lands after enroll rewrote daemon.json and before it rest
   });
 });
 
+describe("devboxd run with no join token, as the last key's leave leaves it", () => {
+  for (const [what, token] of [
+    ["no file", null],
+    ["an empty file", ""],
+  ] as const) {
+    test(`and ${what}: runs on, carries the workspace, says once that it dials no hub, and dials none`, async () => {
+      const m = dialedMachine({ uid: 0 });
+      const runtime = runtimeOf(m);
+
+      const dirs = settle(
+        m,
+        JSON.stringify({ ...SETTINGS, trust: [], workspace: { user: USER } }),
+        token
+      );
+
+      const daemon = startDevboxd(m, argsOf(dirs));
+
+      try {
+        const said = await poll(
+          () =>
+            daemon.err().includes("no join token") ? daemon.err() : undefined,
+          100,
+          20
+        );
+
+        expect(said?.split("no join token")).toHaveLength(2);
+        expect(said).toContain(
+          `devboxd: no join token in ${dirs.state}/hub-join, so this machine cannot report to ${HUB}`
+        );
+        expect(said).not.toContain("Error");
+        expect(daemon.running()).toBe(true);
+        expect(m.sockets).toEqual([]);
+        expect(readFileSync(path.join(dirs.etc, "workspace"), "utf-8")).toBe(
+          `${USER}\n`
+        );
+        expect(existsSync(path.join(runtime, "workspace.sock"))).toBe(true);
+      } finally {
+        await daemon.stop();
+      }
+    });
+  }
+});
+
 describe("devboxd run whose token the hub refuses", () => {
   test("says to enroll again with a new code, and never says the token", async () => {
     const m = dialedMachine();
@@ -672,18 +715,6 @@ describe("devboxd run without its settings", () => {
       settings: JSON.stringify({ ...SETTINGS, workspace: "dev" }),
       token: JOIN_TOKEN,
       says: (d: Dirs) => `${d.etc}/daemon.json has no valid "workspace"`,
-    },
-    {
-      name: "no join token",
-      settings: JSON.stringify(SETTINGS),
-      token: null,
-      says: (d: Dirs) => `there is no join token in ${d.state}/hub-join`,
-    },
-    {
-      name: "an empty join token",
-      settings: JSON.stringify(SETTINGS),
-      token: "",
-      says: (d: Dirs) => `${d.state}/hub-join holds no join token`,
     },
   ] as const;
 
