@@ -503,7 +503,7 @@ The page signs in with GitHub alone, through [Better Auth](https://www.better-au
 1. On GitHub, open **Settings** > **Developer settings** > **OAuth Apps** > **New OAuth App**. Set **Homepage URL** to the address you open the hub at, and **Authorization callback URL** to that address followed by `/api/auth/callback/github`: `https://hub.example.com/api/auth/callback/github` for the Worker, or `http://edge-7.tail1234.ts.net:3780/api/auth/callback/github` for a hub machine. An OAuth app takes one callback URL, so each hub needs its own app.
 2. Select **Generate a new client secret**.
 3. Find the id of each account to let in, with `gh api user --jq .id` while signed in as it, or `gh api users/<login> --jq .id`.
-4. Give the hub four settings. On a hub machine, add them to `~/.config/devbox/hub/env` and restart `devbox-hub.service`. On the Worker, set each one as a secret, as in [Run the hub on Cloudflare Workers](#run-the-hub-on-cloudflare-workers).
+4. Give the hub four settings. On a hub machine, add them to `~/.config/devbox/hub/env`, run `chmod 600` on that file so only you can read it, and restart `devbox-hub.service`. On the Worker, set each one as a secret, as in [Run the hub on Cloudflare Workers](#run-the-hub-on-cloudflare-workers).
 
 ```sh
 HUB_URL=https://hub.example.com
@@ -512,15 +512,17 @@ GITHUB_CLIENT_SECRET=<client secret>
 HUB_GITHUB_USERS=1234567,7654321
 ```
 
-`HUB_URL` is the address the browser opens the hub at, the start of the callback URL. `HUB_GITHUB_USERS` lists the ids, separated by commas. `HUB_GITHUB_URL` and `HUB_GITHUB_API_URL` point the hub at a GitHub that is not github.com, such as GitHub Enterprise Server, by its web address and its API's: set both or neither, each `https`, or `http` only to `localhost` or `127.0.0.1`.
+`HUB_URL` is the address the browser opens the hub at, the start of the callback URL. `HUB_GITHUB_USERS` lists the ids, separated by commas. `HUB_GITHUB_URL` and `HUB_GITHUB_API_URL` point the hub at a GitHub that is not github.com, such as GitHub Enterprise Server, by its web address and its API's: set both or neither, each `https`, or `http` only to `localhost` or `127.0.0.1`. Whoever answers at `HUB_GITHUB_API_URL` says which account signed in, so name only a GitHub you trust as you trust github.com.
 
-When a setting is missing or wrong, the hub still starts, and says once why nobody can sign in to the page until it is fixed, on the Worker in its logs. The reason never holds the client secret. Until then the page says GitHub sign-in is not set up, the sign-in answers 503, and every request under `/api/` that needs a login answers 401. Machines still join and report, on the Worker too.
+When a setting is missing or wrong, the hub still starts, and says why nobody can sign in to the page until it is fixed: once on a hub machine, and in the Worker's logs each time its Durable Object starts. The reason never holds the client secret. Until then the page says GitHub sign-in is not set up, the sign-in answers 503, and every request under `/api/` that needs a login answers 401. Machines still join and report, on the Worker too.
 
 The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account not on the list comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET`, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
 
+Treat `GITHUB_CLIENT_SECRET` as the key to the hub. Anyone who holds it can make a session for an account on the list without GitHub, and so do everything the page can. Keep it where only the hub reads it.
+
 To sign everyone out, select **Generate a new client secret** on the OAuth app, give the hub the new `GITHUB_CLIENT_SECRET`, and restart it. Every session made with the old secret ends. To take one account out, remove its id from `HUB_GITHUB_USERS` and restart the hub. The hub checks the list on every request, so that account is out as soon as the hub restarts.
 
-`GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` ends the GitHub session.
+`GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account leaves the list.
 
 ### Check that a notice came from the hub
 
