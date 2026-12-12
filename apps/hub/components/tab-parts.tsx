@@ -42,7 +42,7 @@ export const TabSection = ({
           <div className="text-nav text-muted min-w-0">{meta}</div>
         )}
         {action === undefined ? null : (
-          <div className="text-nav text-soft ml-auto flex shrink-0 flex-wrap items-center gap-2">
+          <div className="text-nav text-soft ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2">
             {action}
           </div>
         )}
@@ -90,7 +90,7 @@ const TABLE = [
  * than its columns.
  */
 export const FrameTable = ({ children }: PropsWithChildren) => (
-  <div className="bg-wash border-rule-half rounded-frame min-w-0 overflow-x-auto overscroll-x-contain border-[0.5px]">
+  <div className="bg-wash border-rule-half rounded-frame relative min-w-0 overflow-x-auto overscroll-x-contain border-[0.5px]">
     <table className={TABLE}>{children}</table>
   </div>
 );
