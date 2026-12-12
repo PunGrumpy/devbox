@@ -195,7 +195,7 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
     }
 
     case "overview": {
-      return [{ href: null, label: "Overview", title: true }] satisfies Step[];
+      return [{ href: null, label: "Home", title: true }] satisfies Step[];
     }
 
     case "settings": {

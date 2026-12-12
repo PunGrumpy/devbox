@@ -95,7 +95,7 @@ describe("the sidebar", () => {
       )
     ).toEqual(["Pages", "Hub"]);
     expect(elementsOf(html, "a").map(({ text }) => text)).toEqual([
-      "Overview",
+      "Home",
       "Machines0",
       "Agents",
       "Activity",
@@ -321,7 +321,7 @@ const here = (html: string) =>
 
 describe("the crumb in the top bar", () => {
   test.each([
-    [{ kind: "overview" }, ["devbox", "Overview"]],
+    [{ kind: "overview" }, ["devbox", "Home"]],
     [{ kind: "machines", state: null }, ["devbox", "Machines"]],
     [{ kind: "machines", state: "offline" }, ["devbox", "Machines"]],
     [{ kind: "activity", status: "failed" }, ["devbox", "Activity"]],

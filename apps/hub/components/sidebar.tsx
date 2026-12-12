@@ -56,7 +56,7 @@ const groupsOf = (machines: readonly Machine[]) => {
   const groups: Group[] = [
     {
       items: [
-        { icon: "home", label: "Overview", to: { kind: "overview" } },
+        { icon: "home", label: "Home", to: { kind: "overview" } },
         {
           count: machines.length,
           icon: "machines",

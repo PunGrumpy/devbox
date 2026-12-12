@@ -114,7 +114,7 @@ describe("an old Activity address that names a machine", () => {
 
 describe("every page", () => {
   test.each([
-    ["#/", "Overview"],
+    ["#/", "Home"],
     ["#/machines", "Machines"],
     ["#/machines?state=offline", "Machines"],
     ["#/activity", "Activity"],
