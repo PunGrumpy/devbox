@@ -95,27 +95,19 @@ const until: <T>(
 
 const within = (ms: number) => performance.now() + ms;
 
-const asUser = async (
-  uid: string,
-  argv: readonly string[],
-  env: Readonly<Record<string, string | undefined>> = process.env
-) =>
-  await ran(
-    [
-      "sudo",
-      "-n",
-      "systemd-run",
-      `--uid=${uid}`,
-      "--wait",
-      "--pipe",
-      "--quiet",
-      "--collect",
-      `--setenv=XDG_RUNTIME_DIR=/run/user/${uid}`,
-      "--",
-      ...argv,
-    ],
-    env
-  );
+const unitAs = (uid: string) => [
+  "systemd-run",
+  `--uid=${uid}`,
+  "--wait",
+  "--pipe",
+  "--quiet",
+  "--collect",
+  `--setenv=XDG_RUNTIME_DIR=/run/user/${uid}`,
+  "--",
+];
+
+const asUser = async (uid: string, argv: readonly string[]) =>
+  await ran(["sudo", "-n", ...unitAs(uid), ...argv]);
 
 const Machines = Schema.Struct({
   machines: Schema.Array(
@@ -451,21 +443,34 @@ const checkApply = async (smoke: Smoke, scratch: string) => {
   return run;
 };
 
+const ADOPT_LINE = "workspace adopt";
+
 const checkNoSecrets = async (
   { uid }: Smoke,
   agentPid: string,
-  secrets: readonly string[]
+  secrets: readonly string[],
+  since: number
 ) => {
   const environ = await sudoSays("cat", `/proc/${agentPid}/environ`);
 
-  const printed = await asUser(uid, ["/usr/bin/env"], {
-    ...process.env,
-    DEVBOX_JOIN: "made-up-code-the-smoke-sets",
-  });
+  const printed = await ran(
+    [
+      "sudo",
+      "-n",
+      "--preserve-env=DEVBOX_JOIN",
+      ...unitAs(uid),
+      "/usr/bin/env",
+    ],
+    { ...process.env, DEVBOX_JOIN: "made-up-code-the-smoke-sets" }
+  );
 
   check(
-    !environ.includes("DEVBOX_JOIN") && !printed.stdout.includes("DEVBOX_JOIN"),
-    "7. neither the agent's environment nor that of a unit run the way enroll runs adopt holds DEVBOX_JOIN"
+    printed.code === 0 &&
+      printed.stdout.includes(`USER=${SMOKE_USER}`) &&
+      !environ.includes("DEVBOX_JOIN") &&
+      !printed.stdout.includes("DEVBOX_JOIN"),
+    "7. neither the agent's environment nor that of a unit run as daemon.sh runs enroll, with DEVBOX_JOIN kept through sudo, holds DEVBOX_JOIN",
+    `${printed.code} ${printed.stderr.slice(0, 300)}`
   );
 
   const log = await sudoSays("cat", ACTION_LOG);
@@ -482,24 +487,24 @@ const checkNoSecrets = async (
     applied.join("\n")
   );
 
-  const listed = await linesOf([
-    "systemctl",
-    "list-units",
-    "--all",
-    "--no-legend",
-    "--plain",
+  const journal = await sudoSays(
+    "journalctl",
+    "--no-pager",
+    "-o",
+    "cat",
+    "-u",
     "run-*",
-  ]);
-
-  const units = listed.map((line) => line.split(" ")[0] ?? "");
-
-  const shown = await Promise.all(
-    units.map(async (unit) => await stdoutOf(["systemctl", "show", unit]))
+    `--since=@${since}`
   );
 
+  const adopts = journal
+    .split("\n")
+    .filter((line) => line.includes(ADOPT_LINE));
+
   check(
-    shown.every((text) => secrets.every((secret) => !text.includes(secret))),
-    `7. systemctl show of each of the ${units.length} run-* units left holds no secret`
+    adopts.length > 0 && secrets.every((secret) => !journal.includes(secret)),
+    `7. the journal of the run-* units since enroll, ${adopts.length} of its lines naming the ${ADOPT_LINE} they ran, holds no secret`,
+    `expected a line naming ${ADOPT_LINE}, got ${journal.split("\n").length} lines`
   );
 };
 
@@ -559,16 +564,21 @@ const checkGateClosed = async (smoke: Smoke, key: string, run: string) => {
   );
 };
 
+const NO_MANAGER = "this user's systemd manager does not answer";
+
 const checkManagerGone = async (smoke: Smoke, key: string) => {
   const code = await joinCode(smoke.base, smoke.cookie, NAME);
   await sudo("loginctl", "disable-linger", SMOKE_USER);
   await sudo("systemctl", "stop", `user@${smoke.uid}.service`);
 
   const refused = await enroll(smoke, key, code, ["workspace"]);
+  const refusal = `${refused.stdout}${refused.stderr}`;
 
   check(
-    refused.code !== 0 && !`${refused.stdout}${refused.stderr}`.includes(code),
-    `6. with lingering off and ${SMOKE_USER}'s manager stopped, enroll --workspace refuses, never saying the code`,
+    refused.code !== 0 &&
+      refusal.includes(NO_MANAGER) &&
+      !refusal.includes(code),
+    `6. with lingering off and ${SMOKE_USER}'s manager stopped, enroll --workspace refuses since ${NO_MANAGER}, never saying the code`,
     `${refused.code} ${refused.stderr.replaceAll(code, "<code>").slice(0, 600)}`
   );
 
@@ -607,6 +617,7 @@ export const driveWorkspace = async (
     await installForUser(scratch);
 
     const code = await joinCode(base, cookie, NAME);
+    const since = Math.floor(Date.now() / 1000);
     const startedAt = performance.now();
     const enrolled = await enroll(smoke, key, code, ["workspace"]);
     const said = `${enrolled.stdout}${enrolled.stderr}`;
@@ -631,7 +642,7 @@ export const driveWorkspace = async (
     const agentPid = await checkAgentIsUser(uid);
     const run = await checkApply(smoke, scratch);
     const token = await sudoSays("cat", JOIN_FILE);
-    await checkNoSecrets(smoke, agentPid, [code, token]);
+    await checkNoSecrets(smoke, agentPid, [code, token], since);
     await checkBackAfterRestart(smoke);
     await checkGateClosed(smoke, key, run);
     await checkManagerGone(smoke, key);
