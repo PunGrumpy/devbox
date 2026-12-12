@@ -257,7 +257,8 @@ const trustLine = ({ devbox, spoke }: Machine) => {
 /**
  * Whether a machine's devbox trusts this hub, whether T3 Code is linked for agents, its latency to
  * the hub, the p50 over the last day once the hub has `p50`, and that it runs no devboxd when it
- * sends none. A line the machine gave the hub nothing for is left out.
+ * sends none. A line the machine gave the hub nothing for is left out, but an offline machine
+ * still says whether it is linked, as an online one would.
  */
 export const hubLinkLines = (
   machine: Machine,
@@ -269,7 +270,7 @@ export const hubLinkLines = (
 
   return [
     ...trustLine(machine),
-    ...(machine.t3 === null
+    ...(machine.t3 === null && machine.state !== "offline"
       ? []
       : [
           {

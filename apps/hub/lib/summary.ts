@@ -120,14 +120,18 @@ const devboxRow = ({ devbox }: Machine) =>
 
 const addressRow = ({ t3, tailscale }: Machine) => {
   const [url = null] = t3?.link?.urls ?? [];
+  const address = tailscale?.ip ?? url;
 
-  return row("Address", tailscale?.ip ?? url, { copy: true });
+  return address === null && tailscale === null
+    ? row("Address", "Not on the tailnet.")
+    : row("Address", address, { copy: true });
 };
 
 /**
  * The facts at the top of a machine's Overview, in the order the page shows them: what it is, how
  * big, where it answers, what devbox and devboxd it runs, how long it has been up, and how T3 Code
- * answers. A fact the machine did not send is left out, never written as a dash. `cloudflare`
+ * answers. A fact the machine did not send is left out, never written as a dash, but a machine
+ * the tailnet does not know says so where its address would be. `cloudflare`
  * says whether this hub publishes machines, so a machine's public address is one it still serves.
  */
 export const summaryOf = (

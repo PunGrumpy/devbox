@@ -57,12 +57,36 @@ describe("summaryOf", () => {
     expect(facts["Up for"]).toEqual(["25h", null, null]);
   });
 
-  test("names the system its kind implies off the tailnet, and leaves out the addresses it has none of", () => {
+  test("names the system its kind implies off the tailnet, and says it is not on the tailnet where its address would be", () => {
     const facts = summary({});
 
+    const address = summaryOf(machine(), NOW, null).find(
+      ({ label }) => label === "Address"
+    );
+
     expect(facts.System).toEqual(["Linux · WSL", null, null]);
-    expect(facts.Address).toBeUndefined();
+    expect(facts.Address).toEqual(["Not on the tailnet.", null, null]);
+    expect(address?.copy).toBe(false);
     expect(facts["Tailnet name"]).toBeUndefined();
+  });
+
+  test("gives the address it answers at to copy, on the tailnet or through its link", () => {
+    const tailnet = summaryOf(
+      machine({
+        tailscale: {
+          dns: "edge-7.tail1234.ts.net",
+          ip: "tailscale-ip-21",
+          lastSeen: null,
+          online: true,
+          os: "linux",
+        },
+      }),
+      NOW,
+      null
+    ).find(({ label }) => label === "Address");
+
+    expect(tailnet?.value).toBe("tailscale-ip-21");
+    expect(tailnet?.copy).toBe(true);
   });
 
   test("says T3 Code in a few words, and leaves it out for an offline machine", () => {

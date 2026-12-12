@@ -114,9 +114,9 @@ const Days = ({ row: { month } }: { row: Row }) => {
       >
         {(shown) => <MiniDays days={month.days} shown={shown} />}
       </ChartPeek>
-      {month.percent === null ? null : (
-        <span className="text-soft">{percentText(month.percent)}</span>
-      )}
+      <span className="text-soft">
+        {month.percent === null ? "Unknown" : percentText(month.percent)}
+      </span>
     </span>
   );
 };

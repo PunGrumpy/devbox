@@ -201,6 +201,7 @@ describe("the Activity page", () => {
     expect(published).toContain(`dateTime="${local(2026, 11, 1, 23, 59)}"`);
     expect(published).toContain('<span aria-hidden="true">23:59</span>');
     expect(published).toContain(">41s</td>");
+    expect(published).toContain(">11m ago</span>");
     expect(published).toMatch(/title="Dec 1, 2026, 11:59\s?PM"/u);
     expect(published).toMatch(
       /<span class="sr-only">Dec 1, 2026, 11:59\s?PM<\/span>/u
@@ -209,7 +210,7 @@ describe("the Activity page", () => {
 
     expect(applying).toContain('<span aria-hidden="true">00:08</span>');
     expect(applying).toContain(">running for 2m</td>");
-    expect(applying).not.toContain("ago");
+    expect(applying).toContain(">2m ago</span>");
     expect(applying).toContain("Running</span>");
     expect(logOf(html, "running for 2m")).not.toContain(LOG);
   });

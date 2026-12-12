@@ -180,6 +180,14 @@ describe("the machine list's last 30 days", () => {
     expect(cellsIn(html, "days").map(textOf)).toEqual(["99.86%", "99.30%"]);
   });
 
+  test("say Unknown in place of the share for a machine the hub has no history of", () => {
+    const unwatched = tableHtml([machine("edge-7"), machine("node-8")], {
+      watched: { "edge-7": "2026-10-01T10:00:00Z" },
+    });
+
+    expect(cellsIn(unwatched, "days").map(textOf)).toEqual(["100%", "Unknown"]);
+  });
+
   test("are unknown from a hub too old to say since when it watched", () => {
     const old = tableHtml([machine("edge-7")]);
 

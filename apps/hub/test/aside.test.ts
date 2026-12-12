@@ -217,11 +217,11 @@ describe("hubLinkLines", () => {
     ]);
   });
 
-  test("says a machine runs no devboxd, and leaves out what nothing told the hub", () => {
+  test("says an offline machine is not linked for agents, as for an online one, and that it runs no devboxd", () => {
     expect(
       hubLinkLines(machine({ state: "offline" }), NOW, null).map(
         ({ text }) => text
       )
-    ).toEqual(["Runs no devboxd"]);
+    ).toEqual(["Not linked for agents", "Runs no devboxd"]);
   });
 });

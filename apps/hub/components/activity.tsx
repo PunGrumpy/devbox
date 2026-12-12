@@ -45,6 +45,7 @@ import {
   whyNoRuns,
 } from "@/lib/activity";
 import type { ActivityFilter, RunDay, RunFilter } from "@/lib/activity";
+import { ago } from "@/lib/machines";
 import type { Machine, Run } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 
@@ -239,14 +240,20 @@ const When = ({ now, run }: { now: number; run: Run }) => {
   const exact = exactTime(run.startedAt);
 
   return (
-    <time
-      className="text-soft font-mono text-[0.75rem]"
-      dateTime={run.startedAt}
-      title={exact}
-    >
-      <span aria-hidden="true">{clock}</span>
-      <span className="sr-only">{exact}</span>
-    </time>
+    <span className="text-soft inline-flex items-baseline gap-1.5 whitespace-nowrap">
+      <time
+        className="font-mono text-[0.75rem]"
+        dateTime={run.startedAt}
+        title={exact}
+      >
+        <span aria-hidden="true">{clock}</span>
+        <span className="sr-only">{exact}</span>
+      </time>
+      <span aria-hidden="true" className="text-muted">
+        ·
+      </span>
+      <span className="text-xs tabular-nums">{ago(run.startedAt, now)}</span>
+    </span>
   );
 };
 

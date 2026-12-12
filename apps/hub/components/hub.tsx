@@ -434,7 +434,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
             enroll={snapshot.enroll}
             hubKey={snapshot.key}
             machines={machines}
-            trigger={route.kind === "overview" || route.kind === "machines"}
+            trigger={route.kind !== "machine"}
           />
         </div>
       </div>

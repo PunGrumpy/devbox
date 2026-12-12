@@ -193,11 +193,12 @@ describe("every page", () => {
     ["#/", true],
     ["#/machines", true],
     ["#/machines?state=offline", true],
-    ["#/agents", false],
-    ["#/activity", false],
-    ["#/api", false],
-    ["#/settings", false],
+    ["#/agents", true],
+    ["#/activity", true],
+    ["#/api", true],
+    ["#/settings", true],
     ["#/machines/edge-7", false],
+    ["#/machines/edge-7/services", false],
   ])("at %s offers Add a machine in the top bar: %p", (address, offered) => {
     expect(at(address).includes("Add<span")).toBe(offered);
   });
