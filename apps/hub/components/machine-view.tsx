@@ -10,21 +10,14 @@ import type {
 } from "react";
 
 import { ActionMenu } from "@/components/actions";
-import { Activity } from "@/components/activity";
+import { Activity, NoRuns } from "@/components/activity";
 import { AppRows } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
 import { BoardSection } from "@/components/board";
 import { Chip } from "@/components/brand";
 import { Live, Storage, Summary, Units } from "@/components/daemon";
 import { UptimeFrame } from "@/components/days";
-import {
-  Badge,
-  Dot,
-  PANEL,
-  Panel,
-  PRIMARY,
-  StateText,
-} from "@/components/frame";
+import { Badge, Dot, Panel, PRIMARY, StateText } from "@/components/frame";
 import {
   HostAlerts,
   NoDaemon,
@@ -47,7 +40,7 @@ import { RemoveMachine } from "@/components/remove";
 import { Services as SystemServices } from "@/components/services";
 import { SetupSection, useApply } from "@/components/setup";
 import { UsagePanel } from "@/components/usage";
-import { newestRun, whyNoRuns } from "@/lib/activity";
+import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { providerBrand, systemBrand } from "@/lib/brands";
@@ -759,11 +752,7 @@ export const MachineView = ({
       </TabPanel>
       <TabPanel ids={ids.activity} shown={tab === "activity"}>
         {machine.runs === null ? (
-          <section className={`${PANEL} p-4`}>
-            <p className="text-nav text-soft max-w-(--measure)">
-              {whyNoRuns(machine)}
-            </p>
-          </section>
+          <NoRuns machine={machine} />
         ) : (
           <Activity name={machine.name} now={now} runs={machine.runs} />
         )}
