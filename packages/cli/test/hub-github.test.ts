@@ -299,10 +299,12 @@ describe("what sign-in never shows", () => {
     );
 
     const said: string[] = [];
+    const logged: unknown[] = [];
 
     try {
-      const allowed = await signInAs(READY, OWNER_ID);
-      const refused = await signInAs(READY, STRANGER_ID);
+      const gate = gateWith(SETTINGS);
+      const allowed = await signInAs(gate, OWNER_ID);
+      const refused = await signInAs(gate, STRANGER_ID);
       const { cookie } = allowed;
 
       said.push(
@@ -310,24 +312,24 @@ describe("what sign-in never shows", () => {
         await saidIn(allowed.returned),
         await saidIn(refused.started),
         await saidIn(refused.returned),
-        await saidIn(await machines(READY, { cookie })),
+        await saidIn(await machines(gate, { cookie })),
         await saidIn(
-          await hubAnswer(READY, request("GET", "/api/login", { cookie }))
+          await hubAnswer(gate, request("GET", "/api/login", { cookie }))
         ),
         await saidIn(
           await hubAnswer(
-            READY,
+            gate,
             request("POST", "/api/logout", { cookie, origin: ORIGIN })
           )
         )
       );
     } finally {
       for (const spy of spies) {
+        logged.push(...spy.mock.calls);
         spy.mockRestore();
       }
     }
 
-    const logged = spies.flatMap((spy) => spy.mock.calls);
     const all = `${said.join("\n")}\n${JSON.stringify(logged)}`;
 
     expect(all).toContain(CLIENT_ID);
