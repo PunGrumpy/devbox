@@ -511,16 +511,6 @@ export const glanceOf = ({ services, updates }: Host) => {
   } satisfies Glance;
 };
 
-/**
- * How many rows a host's glance adds to its machine's Needs attention, and how many of those are
- * urgent: its failed services make one urgent row, and a reboot it waits for makes another.
- */
-export const alertCount = ({ failed, reboot }: Glance) => {
-  const urgent = failed.length === 0 ? 0 : 1;
-
-  return { count: urgent + (reboot ? 1 : 0), urgent };
-};
-
 /** How many of something, in words: `1 service`, `3 services`. */
 export const countWords = counted;
 

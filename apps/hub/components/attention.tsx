@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import type { ReactNode } from "react";
 
 import {
   ActionButton,
@@ -296,42 +295,28 @@ export const NeedsAttention = ({
   );
 };
 
-interface MoreRows {
-  count: number;
-  /** List items, drawn after the machine's own. */
-  rows: ReactNode;
-  urgent: number;
-}
-
 interface MachineAttentionProps {
   items: readonly Item[];
   machine: Machine;
-  /** What devboxd's inventory raises on this machine, after what the hub raises. */
-  more?: MoreRows | null;
   now: number;
 }
 
 /**
  * What needs the person on one machine, for that machine's page, as a framed panel with the count
  * in its head: the same rows as the fleet's list without the machine's name, every one of them,
- * then the rows its inventory raises, and nothing at all when nothing needs them.
+ * and nothing at all when nothing needs them.
  */
 export const MachineAttention = ({
   items,
   machine,
-  more = null,
   now,
-}: MachineAttentionProps) => {
-  const total = items.length + (more?.count ?? 0);
-
-  return total === 0 ? null : (
+}: MachineAttentionProps) =>
+  items.length === 0 ? null : (
     <Panel
       flush
       icon="info"
-      meta={
-        <Count total={total} urgent={urgentIn(items) + (more?.urgent ?? 0)} />
-      }
-      title="Needs attention"
+      meta={<Count total={items.length} urgent={urgentIn(items)} />}
+      title="Needs a look"
     >
       <ol>
         {items.map((item) => (
@@ -343,8 +328,6 @@ export const MachineAttention = ({
             now={now}
           />
         ))}
-        {more?.rows}
       </ol>
     </Panel>
   );
-};

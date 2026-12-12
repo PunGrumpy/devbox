@@ -39,13 +39,7 @@ import {
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
-import type {
-  DaemonHub,
-  Glance,
-  ProcessSort,
-  RootOp,
-  UpdatesView,
-} from "@/lib/host";
+import type { DaemonHub, ProcessSort, RootOp, UpdatesView } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { listedSockets } from "@/lib/services";
@@ -160,58 +154,6 @@ export const OpsNote = ({
     </p>
   );
 };
-
-const tabHref = (name: string, tab: "services" | "updates" | "network") =>
-  hrefOf({ kind: "machine", name, tab });
-
-const ALERT_ITEM = "border-rule-half border-t first:border-t-0";
-
-const ALERT_ROW =
-  "hover:bg-hover text-nav flex min-h-14.25 items-center gap-3 px-4 py-2 transition-[background-color] duration-(--speed-quick) focus-visible:-outline-offset-2";
-
-interface HostAlertRowsProps {
-  glance: Glance;
-  name: string;
-}
-
-/**
- * The rows a host adds to its machine's Needs attention, as list items: the services that failed
- * and a reboot the machine waits for, each linked to the tab that deals with it.
- */
-export const HostAlertRows = ({
-  glance: { failed, reboot },
-  name,
-}: HostAlertRowsProps) => (
-  <>
-    {failed.length === 0 ? null : (
-      <li className={ALERT_ITEM}>
-        <PageLink className={ALERT_ROW} href={tabHref(name, "services")}>
-          <SeverityMark severity="urgent" />
-          <span className="min-w-0 flex-1">
-            <span className="sr-only">Urgent: </span>
-            {`${countWords(failed.length, "service")} failed: `}
-            <span className="font-mono text-[0.8125rem]">
-              {failed.join(", ")}
-            </span>
-          </span>
-          <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
-        </PageLink>
-      </li>
-    )}
-    {reboot ? (
-      <li className={ALERT_ITEM}>
-        <PageLink className={ALERT_ROW} href={tabHref(name, "updates")}>
-          <SeverityMark severity="warning" />
-          <span className="min-w-0 flex-1">
-            <span className="sr-only">Warning: </span>
-            {`${name} waits for a reboot to finish its updates.`}
-          </span>
-          <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
-        </PageLink>
-      </li>
-    ) : null}
-  </>
-);
 
 const SortArrow = ({ direction }: { direction: ProcessSort["direction"] }) => (
   <ChevronIcon

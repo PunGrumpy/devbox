@@ -319,6 +319,41 @@ describe("the Overview", () => {
     expect(text).not.toContain("View all");
   });
 
+  test("holds the services a machine's devboxd says failed, as that machine's own page does", () => {
+    const text = textOf(
+      overview([
+        machine("node-8", {
+          host: {
+            disks: [],
+            ops: [],
+            ports: [],
+            processes: [],
+            receivedAt: "2026-12-02T09:59:30Z",
+            root: true,
+            services: [
+              {
+                active: "failed",
+                description: "",
+                restarts: 0,
+                since: null,
+                sub: "failed",
+                unit: "nginx.service",
+              },
+            ],
+            swap: null,
+            updates: null,
+          },
+        }),
+      ])
+    );
+
+    expect(text).toContain("Needs a look1, 1 urgent");
+    expect(text).toContain(
+      "Needs you now: 1 service failed.node-8 · nginx.service"
+    );
+    expect(text).toContain("1 thing needs a look.");
+  });
+
   test("names each machine that needs you in Needs a look, as a link to it, in place of a table's marks", () => {
     const html = overview(fleet);
     const panel = framed(html, "Needs a look");
@@ -459,7 +494,7 @@ const updateHtml = (state: MachineActionState | null) =>
 const updateView = (state: MachineActionState | null) =>
   textOf(updateHtml(state));
 
-describe("Update in Needs attention", () => {
+describe("Update in Needs a look", () => {
   const updateDone = {
     action: "update",
     message: "Asked edge-9 to update.",
@@ -619,7 +654,7 @@ const retry = (events: readonly SetupEvent[]) => {
 
 const SENDING: SetupEvent = { runs: null, type: "sending" };
 
-describe("Try again in Needs attention", () => {
+describe("Try again in Needs a look", () => {
   test("sends what the machine chose", () => {
     const html = retry([]);
 

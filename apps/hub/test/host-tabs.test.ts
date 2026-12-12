@@ -8,7 +8,6 @@ import {
   disksOf,
   enrollAgain,
   enrollCommand,
-  alertCount,
   glanceOf,
   isStale,
   nextProcessSort,
@@ -280,17 +279,6 @@ describe("what a host shows of its disks, ports and updates", () => {
       running: 2,
       services: 5,
     });
-  });
-
-  test("counts the failed services as one urgent row of Needs attention, and a reboot as one more", () => {
-    const quiet = { failed: [], reboot: false, running: 2, services: 2 };
-
-    expect(alertCount(glanceOf(HOST))).toEqual({ count: 2, urgent: 1 });
-    expect(alertCount({ ...quiet, reboot: true })).toEqual({
-      count: 1,
-      urgent: 0,
-    });
-    expect(alertCount(quiet)).toEqual({ count: 0, urgent: 0 });
   });
 });
 

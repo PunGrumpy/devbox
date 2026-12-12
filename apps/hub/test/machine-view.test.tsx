@@ -661,6 +661,15 @@ describe("a machine's header", () => {
   });
 });
 
+const failing = (unit: string) => ({
+  unit,
+  active: "failed",
+  description: "",
+  restarts: 0,
+  since: null,
+  sub: "failed",
+});
+
 describe("a machine's Overview", () => {
   test("starts with what needs you on this machine, then what it is, its readings, its charts and its apps", () => {
     const html = view(
@@ -673,7 +682,7 @@ describe("a machine's Overview", () => {
     );
 
     const order = [
-      ">Needs attention<",
+      ">Needs a look<",
       ">Summary</h2>",
       ">Live</h2>",
       ">Units</h2>",
@@ -808,8 +817,8 @@ describe("a machine's Overview", () => {
     ).not.toContain("https://edge-7-rex.tail1234.ts.net");
   });
 
-  test("has no Needs attention when nothing needs you", () => {
-    expect(textOf(view(machine()))).not.toContain("Needs attention");
+  test("has no Needs a look when nothing needs you", () => {
+    expect(textOf(view(machine()))).not.toContain("Needs a look");
   });
 
   test("sends a failed run to Activity, and a machine that does not trust this hub to Workspace", () => {
@@ -838,12 +847,60 @@ describe("a machine's Overview", () => {
     expect(text).not.toContain("ms p50");
   });
 
+  test("holds what its devboxd raises in the same Needs a look, most urgent first, each leading to its tab", () => {
+    const html = view(
+      machine({
+        host: {
+          disks: [],
+          ops: [],
+          ports: [],
+          processes: [],
+          receivedAt: "2026-12-02T09:59:30Z",
+          root: true,
+          services: [failing("nginx.service"), failing("backup.service")],
+          swap: null,
+          updates: {
+            checkedAt: "2026-12-02T09:00:00Z",
+            pending: 2,
+            rebootRequired: true,
+            security: 0,
+          },
+        },
+        spoke: "untrusted",
+      })
+    );
+
+    const text = textOf(html);
+    const at = (part: string) => text.indexOf(part);
+
+    expect(text).toContain("Needs a look3, 1 urgent");
+    expect(text).toContain(
+      "Needs you now: 2 services failed.backup.service, nginx.service"
+    );
+    expect(at("2 services failed.")).toBeLessThan(
+      at("Waits for a reboot to finish its updates.")
+    );
+    expect(at("Waits for a reboot to finish its updates.")).toBeLessThan(
+      at("Does not trust this hub")
+    );
+    expect(
+      elementsOf(html, 'a[href="#/machines/edge-7/services"]').map(
+        ({ text: label }) => label
+      )
+    ).toContain("View services");
+    expect(
+      elementsOf(html, 'a[href="#/machines/edge-7/updates"]').map(
+        ({ text: label }) => label
+      )
+    ).toContain("View updates");
+  });
+
   test("says which unit keeps restarting when the hub says one does", () => {
     const html = page(
       snapshot(machine(), { looping: { "edge-7": ["t3code.service"] } })
     );
 
-    expect(textOf(html)).toContain("Needs attention");
+    expect(textOf(html)).toContain("Needs a look");
     expect(textOf(html)).toContain("t3code.service keeps restarting.");
   });
 

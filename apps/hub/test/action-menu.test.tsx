@@ -483,7 +483,7 @@ describe("a machine's menu", () => {
 });
 
 describe("an action that asks from its own button", () => {
-  test("Update in Needs attention asks in a popover, and shows its label once on the page", async () => {
+  test("Update in Needs a look asks in a popover, and shows its label once on the page", async () => {
     await needsAttention();
     await press(buttonNamed("Update"));
 
@@ -506,7 +506,7 @@ describe("an action that asks from its own button", () => {
     expect(buttonNamed("Updating…").disabled).toBe(true);
   });
 
-  test("Update in Needs attention takes the question back on Cancel, Escape, a press outside and a press on itself", async () => {
+  test("Update in Needs a look takes the question back on Cancel, Escape, a press outside and a press on itself", async () => {
     await needsAttention();
 
     const update = buttonNamed("Update");

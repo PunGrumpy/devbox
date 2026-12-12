@@ -317,6 +317,52 @@ describe("the Machines page's tabs and search", () => {
     expect(listed("look").toSorted()).toEqual(["attic", "edge-9"]);
   });
 
+  test("count a machine whose devboxd says a service failed among those that need a look", () => {
+    const failing = machine("node-8", {
+      host: {
+        disks: [],
+        ops: [],
+        ports: [],
+        processes: [],
+        receivedAt: "2026-12-02T09:59:30Z",
+        root: true,
+        services: [
+          {
+            active: "failed",
+            description: "",
+            restarts: 0,
+            since: null,
+            sub: "failed",
+            unit: "nginx.service",
+          },
+        ],
+        swap: null,
+        updates: null,
+      },
+      state: "online",
+    });
+
+    const shot = {
+      cloudflare: null,
+      enroll: false,
+      generatedAt: "2026-12-02T10:00:00Z",
+      history: history({}, {}),
+      key: null,
+      latest: { t3: null },
+      looping: {},
+      machines: [failing],
+      tailscale: true,
+    } satisfies Snapshot;
+
+    const found = worstOf(attention(shot, AT));
+    const one = tableRows({ machines: [failing] }, AT);
+
+    expect(filterCounts(one, found).look).toBe(1);
+    expect(
+      names(rowsIn(one, { filter: "look", marks: found, query: "" }))
+    ).toEqual(["node-8"]);
+  });
+
   test("find a machine by any part of its name, whatever its case, within the tab", () => {
     expect(listed(null, " EDGE ")).toEqual(["edge-10", "edge-9"]);
     expect(listed("look", "edge")).toEqual(["edge-9"]);
@@ -439,7 +485,7 @@ describe("machineLabel", () => {
     );
   });
 
-  test("names a reading only when Needs attention raises it", () => {
+  test("names a reading only when Needs a look raises it", () => {
     expect(heard(0.5, 4, 70)).toBe("edge-1");
     expect(heard(0.85, 4, 70)).toBe(
       "edge-1, warning, Load is 85%, close to all of its cores"
