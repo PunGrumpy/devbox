@@ -20,6 +20,7 @@ import {
   updatesWaiting,
 } from "@/lib/home";
 import type { Waiting } from "@/lib/home";
+import { countWords } from "@/lib/host";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 
@@ -35,6 +36,7 @@ const QUIET =
 /**
  * ServerOS's Top 5 by CPU: the busiest machines as bars on a 0 to 100% axis, each under its
  * figure and over its name, which opens the machine. A bar takes the page's colour for its level.
+ * A screen reader hears one list, the names, each with its figure.
  */
 export const TopByCpu = ({ machines }: { machines: readonly Machine[] }) => {
   const bars = topByCpu(machines);
@@ -58,7 +60,10 @@ export const TopByCpu = ({ machines }: { machines: readonly Machine[] }) => {
                 <li key={mark}>{mark === 0 ? "0" : `${mark}%`}</li>
               ))}
             </ol>
-            <ol className="border-rule-half grid h-52 auto-cols-fr grid-flow-col border-b">
+            <ol
+              aria-hidden="true"
+              className="border-rule-half grid h-52 auto-cols-fr grid-flow-col border-b"
+            >
               {bars.map(({ height, level, name, text }) => (
                 <li
                   className="flex h-full min-w-0 items-end justify-center px-1.5"
@@ -69,25 +74,22 @@ export const TopByCpu = ({ machines }: { machines: readonly Machine[] }) => {
                     style={{ height: `${height}%` }}
                   >
                     <span className="text-soft absolute bottom-full mb-1 text-xs tabular-nums">
-                      <span className="sr-only">{`${name}: `}</span>
                       {text}
                     </span>
-                    <span
-                      aria-hidden="true"
-                      className={`w-full rounded-t-xs ${BAR[level]}`}
-                    />
+                    <span className={`w-full rounded-t-xs ${BAR[level]}`} />
                   </span>
                 </li>
               ))}
             </ol>
             <ol className="col-start-2 grid auto-cols-fr grid-flow-col pt-2 text-xs">
-              {bars.map(({ name }) => (
+              {bars.map(({ name, text }) => (
                 <li className="min-w-0 truncate text-center" key={name}>
                   <a
                     className={QUIET}
                     href={hrefOf({ name, kind: "machine", tab: "overview" })}
                   >
                     {name}
+                    <span className="sr-only">{`, ${text} CPU`}</span>
                   </a>
                 </li>
               ))}
@@ -106,9 +108,6 @@ const ROW =
 
 const overviewOf = (name: string) =>
   hrefOf({ name, kind: "machine", tab: "overview" });
-
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
 
 interface FootedProps {
   empty: string;
@@ -202,7 +201,7 @@ export const AgentsPanel = ({ machines }: { machines: readonly Machine[] }) => {
 
 const updatesWords = ({ pending, reboot, security }: Waiting) =>
   [
-    plural(pending, "update", "updates"),
+    countWords(pending, "update", "updates"),
     security === 0 ? null : `${security} for security`,
     reboot ? "needs a restart" : null,
   ]
@@ -255,7 +254,7 @@ export const UpdatesPanel = ({
           <CardFoot
             note={
               more > 0
-                ? plural(more, "more machine", "more machines")
+                ? countWords(more, "more machine", "more machines")
                 : undefined
             }
           >

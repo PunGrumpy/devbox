@@ -1,6 +1,7 @@
 import { fleetAgents } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
 import type { Item } from "@/lib/attention";
+import { countWords } from "@/lib/host";
 import { levelOf } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 
@@ -18,9 +19,6 @@ export const greeting = (hour: number) => {
     ? "Good afternoon"
     : "Good evening";
 };
-
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
 
 const machinesPart = (total: number, offline: number) => {
   if (total === 1) {
@@ -43,8 +41,8 @@ const waitingPart = (waiting: number) =>
 
 const othersPart = (others: number, after: boolean) => {
   const things = after
-    ? plural(others, "other thing needs", "other things need")
-    : plural(others, "thing needs", "things need");
+    ? countWords(others, "other thing needs", "other things need")
+    : countWords(others, "thing needs", "things need");
 
   return `${things} a look.`;
 };

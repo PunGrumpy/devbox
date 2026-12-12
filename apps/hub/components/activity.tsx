@@ -16,6 +16,7 @@ import {
   FlushHead,
   FlushTable,
   TabRow,
+  NoneShown,
   TEXT_LINK,
   Toolbar,
   ToolSearch,
@@ -391,37 +392,6 @@ const DayRows = ({
   </tbody>
 );
 
-const NoneShown = ({
-  onClear,
-  query,
-  status,
-}: ActivityFilter & { onClear: () => void; query: string }) => {
-  if (query.trim() !== "") {
-    return (
-      <EmptyCard>
-        {`No run’s name or machine holds “${query.trim()}”.`}
-        <button className={TEXT_LINK} onClick={onClear} type="button">
-          Clear the search
-        </button>
-      </EmptyCard>
-    );
-  }
-
-  return status === "all" ? (
-    <EmptyCard>
-      No runs yet. Each time this hub updates, publishes or changes a machine,
-      the run shows here.
-    </EmptyCard>
-  ) : (
-    <EmptyCard>
-      {`${NONE[status]}.`}
-      <a className={TEXT_LINK} href={EVERY_RUN}>
-        Show every run
-      </a>
-    </EmptyCard>
-  );
-};
-
 interface FleetActivityProps {
   filter: ActivityFilter;
   machines: readonly Machine[];
@@ -477,8 +447,19 @@ export const FleetActivity = ({
             setQuery("");
           }}
           query={query}
-          status={filter.status}
-        />
+          searched="run’s name or machine"
+        >
+          {filter.status === "all" ? (
+            "No runs yet. Each time this hub updates, publishes or changes a machine, the run shows here."
+          ) : (
+            <>
+              {`${NONE[filter.status]}.`}
+              <a className={TEXT_LINK} href={EVERY_RUN}>
+                Show every run
+              </a>
+            </>
+          )}
+        </NoneShown>
       ) : (
         <FlushTable label="Runs">
           <FlushHead heads={HEADS} />

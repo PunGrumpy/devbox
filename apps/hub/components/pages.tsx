@@ -6,13 +6,14 @@ import { NeedsAttention } from "@/components/attention";
 import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
 import { CommandTabs } from "@/components/command";
-import { EmptyCard, Panel, PANEL, PILL } from "@/components/frame";
+import { Panel, PANEL, PILL } from "@/components/frame";
 import { AgentsPanel, TopByCpu, UpdatesPanel } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import {
   SortMenu,
   TabRow,
+  NoneShown,
   TEXT_LINK,
   Toolbar,
   ToolSearch,
@@ -357,38 +358,6 @@ const NONE_IN = {
   online: "No machine is online right now.",
 } satisfies Record<MachineFilter, string>;
 
-const NoneShown = ({
-  onClear,
-  query,
-  state,
-}: {
-  onClear: () => void;
-  query: string;
-  state: MachineFilter | null;
-}) => {
-  if (query.trim() !== "") {
-    return (
-      <EmptyCard>
-        {`No machine’s name holds “${query.trim()}”.`}
-        <button className={TEXT_LINK} onClick={onClear} type="button">
-          Clear the search
-        </button>
-      </EmptyCard>
-    );
-  }
-
-  return (
-    <EmptyCard>
-      {state === null ? "No machines yet." : NONE_IN[state]}
-      {state === null ? null : (
-        <a className={TEXT_LINK} href={ALL_MACHINES}>
-          See all machines
-        </a>
-      )}
-    </EmptyCard>
-  );
-};
-
 interface MachineListProps {
   /** Each machine's most urgent item, which marks its row and puts it under Needs a look. */
   marks: ReadonlyMap<string, Item>;
@@ -462,8 +431,15 @@ export const MachineList = ({
               setQuery("");
             }}
             query={query}
-            state={state}
-          />
+            searched="machine’s name"
+          >
+            {state === null ? "No machines yet." : NONE_IN[state]}
+            {state === null ? null : (
+              <a className={TEXT_LINK} href={ALL_MACHINES}>
+                See all machines
+              </a>
+            )}
+          </NoneShown>
         ) : (
           <MachineTable
             marks={marks}

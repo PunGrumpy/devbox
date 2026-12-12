@@ -7,6 +7,7 @@ import {
   FlushHead,
   FlushTable,
   TabRow,
+  NoneShown,
   TEXT_LINK,
   Toolbar,
   ToolSearch,
@@ -63,7 +64,7 @@ const HEADS = [
   { icon: "live", label: "Status" },
 ] as const satisfies readonly { icon: SolidName; label: string }[];
 
-const tabHref = (machine: string | null, key: AgentStatus | "all") =>
+const statusHref = (machine: string | null, key: AgentStatus | "all") =>
   key === "all"
     ? hrefOf({ kind: "agents", machine })
     : hrefOf({ kind: "agents", status: key, machine });
@@ -123,35 +124,6 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
   );
 };
 
-interface NoneShownProps {
-  machine: string | null;
-  onClear: () => void;
-  query: string;
-  status: AgentStatus | null;
-}
-
-const NoneShown = ({ machine, onClear, query, status }: NoneShownProps) => {
-  if (query.trim() !== "") {
-    return (
-      <EmptyCard>
-        {`No agent’s name, session or machine holds “${query.trim()}”.`}
-        <button className={TEXT_LINK} onClick={onClear} type="button">
-          Clear the search
-        </button>
-      </EmptyCard>
-    );
-  }
-
-  return (
-    <EmptyCard>
-      {status === null ? "No agents." : NONE[status]}
-      <a className={TEXT_LINK} href={hrefOf({ kind: "agents", machine })}>
-        See every agent
-      </a>
-    </EmptyCard>
-  );
-};
-
 interface FleetAgentsProps {
   machine: string | null;
   machines: readonly Machine[];
@@ -189,7 +161,7 @@ export const FleetAgents = ({
           label="Status"
           tabs={agentTabs(all, status).map(({ count, key }) => ({
             ...TABS[key],
-            href: tabHref(view.machine, key),
+            href: statusHref(view.machine, key),
             count,
             key,
           }))}
@@ -209,13 +181,20 @@ export const FleetAgents = ({
           </Toolbar>
           {shown.length === 0 ? (
             <NoneShown
-              machine={view.machine}
               onClear={() => {
                 setQuery("");
               }}
               query={query}
-              status={status}
-            />
+              searched="agent’s name, session or machine"
+            >
+              {status === null ? "No agents." : NONE[status]}
+              <a
+                className={TEXT_LINK}
+                href={hrefOf({ kind: "agents", machine: view.machine })}
+              >
+                See every agent
+              </a>
+            </NoneShown>
           ) : (
             <FlushTable label="Agents">
               <FlushHead heads={HEADS} />

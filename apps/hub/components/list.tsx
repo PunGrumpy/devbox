@@ -13,7 +13,7 @@ import {
 import { useId, useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent, PropsWithChildren, ReactNode } from "react";
 
-import { POPUP, POPUP_ITEM } from "@/components/frame";
+import { EmptyCard, POPUP, POPUP_ITEM } from "@/components/frame";
 import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
@@ -21,6 +21,37 @@ import { PageLink } from "@/components/page-link";
 /** A link or button in a line of text, such as an `EmptyCard`'s way out of a filter that matches nothing. */
 export const TEXT_LINK =
   "text-ink hover:text-soft press cursor-pointer underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out";
+
+interface NoneShownProps extends PropsWithChildren {
+  onClear: () => void;
+  query: string;
+  /** What the search looks in, as its sentence names it, such as `run’s name or machine`. */
+  searched: string;
+}
+
+/**
+ * What a list says when it shows nothing: that nothing it searched holds the words, with a way to
+ * clear the search, or, with no search, what the list says of itself, its `children`.
+ */
+export const NoneShown = ({
+  children,
+  onClear,
+  query,
+  searched,
+}: NoneShownProps) => (
+  <EmptyCard>
+    {query.trim() === "" ? (
+      children
+    ) : (
+      <>
+        {`No ${searched} holds “${query.trim()}”.`}
+        <button className={TEXT_LINK} onClick={onClear} type="button">
+          Clear the search
+        </button>
+      </>
+    )}
+  </EmptyCard>
+);
 
 /** One tab of a `TabRow`. */
 export interface Tab {

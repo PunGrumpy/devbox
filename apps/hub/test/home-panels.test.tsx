@@ -172,16 +172,30 @@ describe("Top 5 by CPU on the Overview", () => {
 
     expect(document.querySelector("h2")?.textContent).toBe("Top 5 by CPU");
     expect(links.map(({ textContent }) => textContent)).toEqual([
-      "e-5",
-      "d-4",
-      "b-2",
-      "f-6",
-      "a-1",
+      "e-5, 97% CPU",
+      "d-4, 88% CPU",
+      "b-2, 64% CPU",
+      "f-6, 41% CPU",
+      "a-1, 12% CPU",
     ]);
     expect(links[0]?.getAttribute("href")).toBe(
       hrefOf({ kind: "machine", name: "e-5", tab: "overview" })
     );
-    expect(document.body.textContent).toContain("e-5: 97%");
+  });
+
+  test("names each machine once to a screen reader", async () => {
+    const { TopByCpu } = await import("@/components/home");
+
+    await mount(<TopByCpu machines={[busy("a-1", 12), busy("d-4", 88)]} />);
+
+    for (const hidden of document.querySelectorAll('[aria-hidden="true"]')) {
+      hidden.remove();
+    }
+
+    const heard = document.body.textContent ?? "";
+
+    expect(heard.split("d-4")).toHaveLength(2);
+    expect(heard.split("a-1")).toHaveLength(2);
   });
 
   test("says so in one line when no machine that is online reports its CPU", async () => {
