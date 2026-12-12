@@ -479,6 +479,22 @@ describe("the link's rules", () => {
     );
   });
 
+  test("a second hello on one connection closes it", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.send(HELLO);
+        yield* closedAgent(agent);
+
+        expect(yield* missingOf(link)).toMatch(
+          /, since it said hello a second time$/u
+        );
+      })
+    );
+  });
+
   test("an answer for an id devboxd never forwarded closes the connection", async () => {
     const m = rootMachine();
 

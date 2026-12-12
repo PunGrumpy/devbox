@@ -14,7 +14,8 @@ import { answerer } from "@devbox/daemon/answer.ts";
 import type { Allowing, Carried } from "@devbox/daemon/answer.ts";
 import { agent } from "@devbox/daemon/workspace.ts";
 import type { Output } from "@devbox/machine/output.ts";
-import { fingerprint, publicKeyOf } from "@devbox/machine/signed.ts";
+import { fingerprint, publicKeyOf, ROOT_OPS } from "@devbox/machine/signed.ts";
+import type { RootOp } from "@devbox/machine/signed.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { ToAgent } from "@devbox/machine/workspace.ts";
@@ -136,11 +137,12 @@ interface Machine {
   readonly trust?: readonly string[];
   readonly untrust?: Allowing["untrust"];
   readonly workspace?: "allowed" | "reads" | "none";
+  readonly ops?: readonly RootOp[];
 }
 
 const onMachine = async (
   m: FakeMachine,
-  { trust = [TRUSTED], untrust, workspace = "allowed" }: Machine,
+  { trust = [TRUSTED], untrust, workspace = "allowed", ops = [] }: Machine,
   play: (
     playing: Playing
   ) => Effect.Effect<void, never, FileSystem.FileSystem | Provided | Output>
@@ -164,7 +166,7 @@ const onMachine = async (
         const allowing: Allowing = {
           trust,
           untrust,
-          ops: [],
+          ops,
           log: actionLogFile(m.base),
         };
 
@@ -497,6 +499,118 @@ describe("a workspace request devboxd forwards", () => {
         );
       })
     );
+  });
+});
+
+describe("root's own op on a machine whose workspace agent is connected", () => {
+  test("runs as root, and never reaches the agent", async () => {
+    const m = rootMachine();
+    const printed = "2026-12-10T09:00:01+0000 edge-7 nginx[812]: started\n";
+
+    m.respond = (argv) =>
+      argv[0] === "journalctl"
+        ? { code: 0, stdout: printed, stderr: "" }
+        : undefined;
+
+    await onMachine(m, { ops: ["journal"] }, ({ answer }) =>
+      Effect.gen(function* () {
+        const fake = yield* agentAnswering(m, started);
+        const before = m.calls.length;
+
+        const answered = yield* asking(answer, "journal", {
+          unit: "nginx.service",
+          lines: "50",
+        });
+
+        expect(answered).toEqual({
+          status: 200,
+          body: JSON.stringify({
+            unit: "nginx.service",
+            lines: [printed.trimEnd()],
+            cut: false,
+          }),
+        });
+        expect(m.calls.slice(before).map((argv) => argv[0])).toEqual([
+          "journalctl",
+        ]);
+
+        yield* settle;
+        expect(fake.lines).toEqual([]);
+      })
+    );
+
+    expect(logOf(m)).toMatchObject([
+      { op: "journal", event: "asked" },
+      { op: "journal", event: "answered", status: 200 },
+    ]);
+    expect(logOf(m).some((line) => line.as !== undefined)).toBe(false);
+  });
+});
+
+const AS_ANOTHER_USER = new Set(["sudo", "runuser", "setpriv", "su", "pkexec"]);
+
+const USER_OPTION = /^(?:--uid=|--gid=|--machine|-M$|--user$|User=)/u;
+
+const namesAUser = (argv: readonly string[]) =>
+  AS_ANOTHER_USER.has(path.basename(argv[0] ?? "")) ||
+  argv.some((word) => USER_OPTION.test(word));
+
+describe("every request a hub may make, with the workspace agent connected", () => {
+  test("has root run nothing as another user, and reaches the agent only for the workspace's", async () => {
+    const m = rootMachine();
+
+    const workspaceOps = [
+      "update",
+      "pair",
+      "tunnel",
+      "untunnel",
+      "apply",
+      "install",
+      "log",
+      "board",
+      "made-up-op",
+    ];
+
+    const rootFields: Record<RootOp, { readonly [name: string]: Json }> = {
+      "restart-unit": { unit: "nginx.service" },
+      reboot: {},
+      updates: {},
+      journal: { unit: "nginx.service", lines: "50" },
+    };
+
+    await onMachine(
+      m,
+      {
+        ops: ROOT_OPS,
+        untrust: () => Effect.succeedSome([]),
+      },
+      ({ answer }) =>
+        Effect.gen(function* () {
+          const fake = yield* agentAnswering(m, started);
+
+          for (const op of workspaceOps) {
+            yield* asking(answer, op, { agents: "none" });
+          }
+
+          for (const op of ROOT_OPS) {
+            yield* asking(answer, op, rootFields[op]);
+          }
+
+          yield* asking(answer, "leave");
+          yield* settle;
+
+          expect(
+            fake.lines.map((line) => {
+              const { body } = forwardedOf(line);
+
+              return readJson(Schema.Struct({ do: Schema.String }), body).do;
+            })
+          ).toEqual(workspaceOps);
+        })
+    );
+
+    expect(m.calls.length).toBeGreaterThan(0);
+    expect(m.calls.filter((argv) => namesAUser(argv))).toEqual([]);
   });
 });
 
