@@ -4,11 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { MachineView } from "@/components/machine-view";
 import { MachineTable } from "@/components/table";
-import {
-  latencyBands,
-  latencyBuckets,
-  latencyPercentiles,
-} from "@/lib/latency";
+import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import { bars, latencyNote } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { latencyReadouts, readoutText, stateReadouts } from "@/lib/readout";
@@ -188,7 +184,6 @@ const latencyOf = (name: string) => {
   const samples = LATENCY[name] ?? [];
 
   return {
-    buckets: latencyBuckets(samples, 60),
     percentiles: latencyPercentiles(samples),
     readouts: latencyReadouts(snapshot, [name]),
   };
@@ -202,7 +197,6 @@ const page = () => {
       bands={latencyBands([LATENCY[first.name] ?? []], 60)}
       barReadouts={stateReadouts(snapshot, first.name)}
       bars={bars(STATES[first.name] ?? "", 60)}
-      day=""
       items={[]}
       latency={latencyOf(first.name)}
       latencyNote={latencyNote(snapshot.history, [first.name])}

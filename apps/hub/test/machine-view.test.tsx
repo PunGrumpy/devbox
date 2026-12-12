@@ -132,12 +132,10 @@ const page = (shot: Snapshot, tab: MachineTab = "overview") => {
       barReadouts={[]}
       bars={bars(shot.history.states[m.name] ?? "", 60)}
       cloudflare={shot.cloudflare}
-      day=""
       held={row?.held}
       hubKey="hub-key-1"
       items={attention(shot, NOW)}
       latency={{
-        buckets: [],
         percentiles: null,
         readouts: [],
       }}

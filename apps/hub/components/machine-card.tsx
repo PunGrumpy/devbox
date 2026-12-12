@@ -12,7 +12,6 @@ export interface MachineDetailProps {
   barReadouts: readonly Readout[];
   bars: readonly BarState[];
   cloudflare?: Cloudflare | null;
-  day: string;
   /** How long the machine has been in its state, such as `12d`, or null when the hub cannot say. */
   held?: string | null;
   hubKey?: string | null;

@@ -36,16 +36,11 @@ import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { providerBrand, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
-import {
-  latencyBands,
-  latencyBuckets,
-  latencyPercentiles,
-} from "@/lib/latency";
+import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import {
   ago,
   bars,
   countStates,
-  daySentences,
   fleetOnline,
   fleetUptime,
   latencyNote,
@@ -88,7 +83,7 @@ const statusText = (snapshot: Snapshot, status: HubStatus, now: number) => {
 };
 
 const fleetOf = (snapshot: Snapshot) => {
-  const { history, latest, machines } = snapshot;
+  const { history, machines } = snapshot;
   const at = Date.parse(snapshot.generatedAt);
   const rows = tableRows(snapshot, at);
   const samplesOf = (name: string) => history.latency[name] ?? [];
@@ -104,9 +99,7 @@ const fleetOf = (snapshot: Snapshot) => {
         {
           barReadouts: stateReadouts(snapshot, machine.name),
           bars: bars(states, history.sampleSeconds),
-          day: daySentences(machine, states, latest.t3),
           latency: {
-            buckets: latencyBuckets(samples, history.sampleSeconds),
             percentiles: latencyPercentiles(samples),
             readouts: latencyReadouts(snapshot, [machine.name]),
           },

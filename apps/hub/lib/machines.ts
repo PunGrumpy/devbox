@@ -3,7 +3,6 @@ import { z } from "zod";
 import { bucketRanges } from "@/lib/buckets";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import { refsOf } from "@/lib/skills";
-import { needsUpdate } from "@/lib/version";
 
 const tailnetSchema = z.object({
   dns: z.string(),
@@ -798,21 +797,6 @@ export const latencyGap = (
 
 export const fleetOnline = (fleet: Fleet) =>
   fleetBuckets(fleet).map(({ known, up }) => (known === 0 ? null : up));
-
-export const daySentences = (
-  machine: Machine,
-  states: string,
-  latest: string | null
-) => {
-  const share = uptime(states);
-
-  return [
-    share === null ? null : `Online ${share}% of the last 24 hours.`,
-    needsUpdate(machine, latest) ? `T3 Code ${latest} is out.` : null,
-  ]
-    .filter((sentence) => sentence !== null)
-    .join(" ");
-};
 
 const GIBIBYTE = 1024 ** 3;
 const TENTHS = 10;
