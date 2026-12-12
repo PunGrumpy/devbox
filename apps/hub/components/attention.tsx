@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import type { ReactNode } from "react";
 
 import {
   ActionButton,
@@ -190,14 +191,13 @@ const Row = ({ item, machine, named, now }: RowProps) => {
 
 const SHOWN = 4;
 
-const countOf = (items: readonly Item[]) => {
-  const urgent = items.filter(({ severity }) => severity === "urgent").length;
+const urgentIn = (items: readonly Item[]) =>
+  items.filter(({ severity }) => severity === "urgent").length;
 
-  return urgent === 0 ? `${items.length}` : `${items.length}, ${urgent} urgent`;
-};
-
-const Count = ({ items }: { items: readonly Item[] }) => (
-  <span className="tabular-nums">{countOf(items)}</span>
+const Count = ({ total, urgent }: { total: number; urgent: number }) => (
+  <span className="tabular-nums">
+    {urgent === 0 ? `${total}` : `${total}, ${urgent} urgent`}
+  </span>
 );
 
 interface ViewAllProps {
@@ -258,7 +258,11 @@ export const NeedsAttention = ({
         ) : undefined
       }
       icon="info"
-      meta={items.length === 0 ? undefined : <Count items={items} />}
+      meta={
+        items.length === 0 ? undefined : (
+          <Count total={items.length} urgent={urgentIn(items)} />
+        )
+      }
       title="Needs a look"
     >
       {items.length === 0 ? (
@@ -292,27 +296,42 @@ export const NeedsAttention = ({
   );
 };
 
+/** The rows a machine's Needs attention takes from elsewhere: how many, how many urgent, and the rows. */
+export interface MoreRows {
+  count: number;
+  /** List items, drawn after the machine's own. */
+  rows: ReactNode;
+  urgent: number;
+}
+
 interface MachineAttentionProps {
   items: readonly Item[];
   machine: Machine;
+  /** What devboxd's inventory raises on this machine, after what the hub raises. */
+  more?: MoreRows | null;
   now: number;
 }
 
 /**
  * What needs the person on one machine, for that machine's page, as a framed panel with the count
  * in its head: the same rows as the fleet's list without the machine's name, every one of them,
- * and nothing at all when nothing needs them.
+ * then the rows its inventory raises, and nothing at all when nothing needs them.
  */
 export const MachineAttention = ({
   items,
   machine,
+  more = null,
   now,
-}: MachineAttentionProps) =>
-  items.length === 0 ? null : (
+}: MachineAttentionProps) => {
+  const total = items.length + (more?.count ?? 0);
+
+  return total === 0 ? null : (
     <Panel
       flush
       icon="info"
-      meta={<Count items={items} />}
+      meta={
+        <Count total={total} urgent={urgentIn(items) + (more?.urgent ?? 0)} />
+      }
       title="Needs attention"
     >
       <ol>
@@ -325,6 +344,8 @@ export const MachineAttention = ({
             now={now}
           />
         ))}
+        {more?.rows}
       </ol>
     </Panel>
   );
+};

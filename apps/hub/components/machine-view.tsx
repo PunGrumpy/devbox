@@ -19,7 +19,7 @@ import { Live, Storage, Summary, Units } from "@/components/daemon";
 import { UptimeFrame } from "@/components/days";
 import { Badge, Dot, Panel, PRIMARY, StateText } from "@/components/frame";
 import {
-  HostAlerts,
+  HostAlertRows,
   NoDaemon,
   Ports,
   Processes,
@@ -45,7 +45,7 @@ import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { providerBrand, systemBrand } from "@/lib/brands";
 import { missingCount } from "@/lib/drift";
-import { daemonHubOf, glanceOf } from "@/lib/host";
+import { alertCount, daemonHubOf, glanceOf } from "@/lib/host";
 import type { latencyBands } from "@/lib/latency";
 import { sampled, upFor } from "@/lib/machines";
 import type { Host, Machine, Outage } from "@/lib/machines";
@@ -605,6 +605,32 @@ const MachineApps = ({ machine }: { machine: Machine }) => {
   );
 };
 
+interface NeedsProps {
+  items: readonly Item[];
+  machine: Machine;
+  now: number;
+}
+
+const Needs = ({ items, machine, now }: NeedsProps) => {
+  const glance = machine.host === undefined ? null : glanceOf(machine.host);
+
+  return (
+    <MachineAttention
+      items={items}
+      machine={machine}
+      more={
+        glance === null
+          ? null
+          : {
+              ...alertCount(glance),
+              rows: <HostAlertRows glance={glance} name={machine.name} />,
+            }
+      }
+      now={now}
+    />
+  );
+};
+
 /**
  * One machine's page: a header that stays at the top with its state, address and actions, and
  * eight tabs under it. Overview, Workspace and Activity hold what the spoke reports; Services,
@@ -659,10 +685,7 @@ export const MachineView = ({
       <TabPanel ids={ids.overview} shown={tab === "overview"}>
         <div className="-mx-(--page-x) -mt-4 grid min-[68.75rem]:grid-cols-[minmax(0,1fr)_19.75rem]">
           <div className="flex min-w-0 flex-col gap-2.5 px-(--page-x) pt-4 pb-5">
-            <MachineAttention items={items} machine={machine} now={now} />
-            {machine.host === undefined ? null : (
-              <HostAlerts host={machine.host} name={machine.name} />
-            )}
+            <Needs items={items} machine={machine} now={now} />
             <Summary cloudflare={cloudflare} machine={machine} now={now} />
             <div className="side:grid-cols-[minmax(0,1fr)_17rem] grid gap-2.5">
               <Live machine={machine} />
