@@ -1,0 +1,16 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "dev": {
+      "passThroughEnv": [
+        "$TURBO_EXTENDS$",
+        "HUB_URL",
+        "GITHUB_CLIENT_ID",
+        "GITHUB_CLIENT_SECRET",
+        "HUB_GITHUB_USERS",
+        "HUB_GITHUB_URL",
+        "HUB_GITHUB_API_URL"
+      ]
+    }
+  }
+}
