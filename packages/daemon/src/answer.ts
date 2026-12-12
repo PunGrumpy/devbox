@@ -324,29 +324,29 @@ export const answerer = ({
               ? Option.none<readonly string[]>()
               : yield* untrust(asked.key);
 
-          if (Option.isSome(left)) {
-            trust = left.value;
+          if (Option.isNone(left)) {
+            yield* record(log, who, {
+              event: "answered",
+              status: 500,
+              said: LEAVE_UNWRITTEN,
+            }).pipe(Effect.ignore);
+
+            return said(500, LEAVE_UNWRITTEN);
           }
 
-          const count = Option.getOrElse(
-            Option.map(left, (keys) => keys.length),
-            () => 0
-          );
+          trust = left.value;
+          const count = left.value.length;
 
           yield* record(log, who, {
             event: "answered",
-            status: Option.isSome(left) ? 200 : 500,
-            said: Option.isSome(left)
-              ? `dropped the key from trust, and ${count} ${count === 1 ? "key is" : "keys are"} left`
-              : LEAVE_UNWRITTEN,
+            status: 200,
+            said: `dropped the key from trust, and ${count} ${count === 1 ? "key is" : "keys are"} left`,
           }).pipe(Effect.ignore);
 
-          return Option.isSome(left)
-            ? ({
-                status: 200,
-                text: JSON.stringify({ left: true }),
-              } satisfies Said)
-            : said(500, LEAVE_UNWRITTEN);
+          return {
+            status: 200,
+            text: JSON.stringify({ left: true }),
+          } satisfies Said;
         })
       )
     );
