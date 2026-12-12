@@ -8,16 +8,16 @@ import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 
 import { answerRequest } from "../src/hub/api.ts";
 import type { Edge } from "../src/hub/api.ts";
-import type { Reply } from "../src/hub/login.ts";
+import type { Caller, Reply } from "../src/hub/login.ts";
 import { Calls, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
 import { tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
+import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 
-const TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
 const NONCE = "made-up-nonce-0123456789";
 const RUN = "20261130T120030000Z-a1b2c3";
@@ -136,7 +136,6 @@ const hubWithEdge7 = async () => {
   const edge: Edge = {
     kv,
     calls,
-    token: TOKEN,
     signer: SIGNER,
     sealer: Option.none(),
     attachments: () => open,
@@ -153,7 +152,8 @@ const hubWithEdge7 = async () => {
     method: string,
     url: string,
     body: string,
-    authorization: string
+    authorization: string,
+    caller: Caller = SIGNED_OUT
   ) =>
     await Effect.runPromise(
       answerRequest(
@@ -161,6 +161,7 @@ const hubWithEdge7 = async () => {
           method,
           url,
           body,
+          caller,
           headers: { authorization, upgrade: "websocket" },
         },
         edge
@@ -168,7 +169,7 @@ const hubWithEdge7 = async () => {
     );
 
   const reply = async (method: string, url: string, body = "") => {
-    const answered = await ask(method, url, body, `Bearer ${TOKEN}`);
+    const answered = await ask(method, url, body, "", SIGNED_IN);
 
     if ("accept" in answered) {
       throw new Error("a page's request opened a socket");

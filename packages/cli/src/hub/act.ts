@@ -37,7 +37,7 @@ import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
 import { Option, Result, Schema } from "effect";
 
-import { json, LOGGED_OUT, loggedIn, refuse } from "./login.ts";
+import { json, refuse, signedIn, signedOut } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 
 export type Action = Do;
@@ -101,7 +101,7 @@ export const NO_LOGIN = refuse(
 export const TUNNELS: ReadonlySet<Action> = new Set(["tunnel", "untunnel"]);
 
 /**
- * The one step every request for a machine passes: the caller is logged in, the machine exists,
+ * The one step every request for a machine passes: the caller is signed in, the machine exists,
  * and its spoke trusts this hub. A tunnel also needs a Cloudflare login. A machine leaves the hub
  * only once it is off the internet, so its public address never outlives the hub's say over it.
  * The reply when it does not, or the machine.
@@ -114,12 +114,10 @@ export const admit = (
       readonly tunnel: { readonly url: string } | null;
     })[];
     readonly cloudflare: { readonly zone: string } | null;
-  },
-  token: string,
-  now: number
+  }
 ) => {
-  if (!loggedIn(request, token, now)) {
-    return LOGGED_OUT;
+  if (!signedIn(request)) {
+    return signedOut(request);
   }
 
   const named = snapshot.machines.filter((m) => m.name === wanted.name);

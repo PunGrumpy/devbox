@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -15,8 +15,13 @@ import { constUndefined } from "effect/Function";
 
 import { MAX_SKILLS_CHARS } from "../src/hub/act.ts";
 import { MAX_BODY_BYTES as WORKER_BODY_BYTES } from "../src/hub/api.ts";
-import { keyFile, tokenFile } from "../src/hub/secrets.ts";
+import { keyFile } from "../src/hub/secrets.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import {
+  githubSettings,
+  SIGN_IN_SECRETS,
+  signedInCookie,
+} from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import {
@@ -117,32 +122,28 @@ const tailnet = async () => {
   return { m, key };
 };
 
+const OLD_TOKEN = "made-up-old-login-token-0123456789abcdefghij";
+
 const startHub = async () => {
   const { m, key } = await tailnet();
   const port = await Effect.runPromise(freePort);
   const empty = mkdtempSync(path.join(tmpdir(), "devbox-hub-ui-"));
+  const base = `http://127.0.0.1:${port}`;
 
   const hub = start(
-    { HOME: m.home },
+    { HOME: m.home, ...githubSettings(base) },
     ["hub", "--port", String(port), "--spoke-port", SPOKE_PORT, "--ui", empty],
     { machine: m }
   );
 
   await untilListening(hub);
-  const base = `http://127.0.0.1:${port}`;
-
-  const issued = await devbox({ HOME: m.home }, ["hub", "token"], {
-    machine: m,
-  });
-
-  const token = issued.out.trim();
-  const owner = { authorization: `Bearer ${token}` };
+  const owner = { cookie: await signedInCookie(base) };
 
   const listed = await textOf(
     fetch(`${base}/api/machines`, { headers: owner })
   );
 
-  return { m, key, hub, base, token, owner, listed };
+  return { m, key, hub, base, owner, listed };
 };
 
 const running = await startHub();
@@ -153,7 +154,7 @@ const refusing = (error: string) => () => ({
 });
 
 describe("devbox hub with spokes", () => {
-  const { m, key, hub, base, token, owner, listed } = running;
+  const { m, key, hub, base, owner, listed } = running;
 
   const snapshot = readJson(
     Schema.Struct({ key: Schema.String, ...Listed.fields }),
@@ -177,23 +178,29 @@ describe("devbox hub with spokes", () => {
       headers: { ...owner, ...headers },
     });
 
-  test("the key and the token are made once, for this user alone", () => {
+  test("the key is made once, for this user alone, and no login token is made beside it", () => {
     expect(statSync(keyFile(m.home)).mode & 0o777).toBe(0o600);
-    expect(statSync(tokenFile(m.home)).mode & 0o777).toBe(0o600);
-    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/u);
-    expect(Buffer.from(token, "base64url")).toHaveLength(32);
+    expect(
+      readdirSync(path.dirname(keyFile(m.home))).filter((name) =>
+        name.includes("token")
+      )
+    ).toEqual([]);
     expect(readFileSync(keyFile(m.home), "utf-8")).toContain("PRIVATE KEY");
   });
 
-  test("the snapshot carries the public key, and never the token or the private key", async () => {
+  test("the snapshot carries the public key, and never a sign-in secret or the private key", async () => {
     const text = await textOf(
       fetch(`${base}/api/machines`, { headers: owner })
     );
 
     expect(snapshot.key).toBe(key);
-    expect(text).not.toContain(token);
     expect(text).not.toContain("PRIVATE KEY");
-    expect(hub.err()).not.toContain(token);
+
+    for (const secret of SIGN_IN_SECRETS) {
+      expect(text).not.toContain(secret);
+      expect(hub.err()).not.toContain(secret);
+    }
+
     expect(hub.err()).not.toContain(key);
   });
 
@@ -220,33 +227,41 @@ describe("devbox hub with spokes", () => {
     expect(m.fetches).toContain(spokeUrl("127.0.0.1"));
   });
 
-  test("without an authorization header: 401", async () => {
+  test("without a session: 401, asking for no bearer", async () => {
     const response = await fetch(`${base}/api/machines/edge-8/update`, {
       method: "POST",
     });
 
     expect(response.status).toBe(401);
-    expect(response.headers.get("www-authenticate")).toBe("Bearer");
+    expect(response.headers.get("www-authenticate")).toBeNull();
     expect(m.posts).toEqual([]);
   });
 
-  test("with a wrong token, which is no login: 401", async () => {
-    expect(
-      await statusOf(
-        ask("edge-8", { authorization: `Bearer ${token.slice(1)}x` })
+  test("with a bearer, whatever it holds, which is no login: 401", async () => {
+    const statuses = await Promise.all(
+      (
+        [
+          [`Bearer ${OLD_TOKEN}`, "update"],
+          ["Bearer x", "update"],
+          [OLD_TOKEN, "update"],
+          [`Bearer ${OLD_TOKEN}`, "pair"],
+        ] as const
+      ).map(
+        async ([authorization, action]) =>
+          await statusOf(
+            fetch(`${base}/api/machines/edge-8/${action}`, {
+              method: "POST",
+              headers: { authorization },
+            })
+          )
       )
-    ).toBe(401);
-    expect(await statusOf(ask("edge-8", { authorization: "Bearer x" }))).toBe(
-      401
     );
-    expect(await statusOf(ask("edge-8", { authorization: token }))).toBe(401);
-    expect(
-      await statusOf(ask("edge-8", { authorization: "Bearer x" }, "pair"))
-    ).toBe(401);
+
+    expect(statuses).toEqual([401, 401, 401, 401]);
     expect(m.posts).toEqual([]);
   });
 
-  test("from a page on another site, even with the token: 403", async () => {
+  test("from a page on another site, even signed in: 403", async () => {
     const response = await ask("edge-8", { origin: "https://example.com" });
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({
@@ -262,20 +277,20 @@ describe("devbox hub with spokes", () => {
   test("through a proxy, the page is the one the browser asked, which X-Forwarded-Host names", async () => {
     const forwarded = { "x-forwarded-host": "localhost:3790" };
 
-    const logout = async (headers: Record<string, string>) =>
-      await fetch(`${base}/api/logout`, {
+    const posted = async (headers: Record<string, string>) =>
+      await fetch(`${base}/api/nope`, {
         method: "POST",
         headers: { ...owner, ...headers },
       });
 
     expect(
-      await statusOf(logout({ origin: "http://localhost:3790", ...forwarded }))
-    ).toBe(204);
+      await statusOf(posted({ origin: "http://localhost:3790", ...forwarded }))
+    ).toBe(404);
     expect(
-      await statusOf(logout({ origin: "https://example.com", ...forwarded }))
+      await statusOf(posted({ origin: "https://example.com", ...forwarded }))
     ).toBe(403);
-    expect(await statusOf(logout({ origin: base, ...forwarded }))).toBe(403);
-    expect(await statusOf(logout({ origin: "http://localhost:3790" }))).toBe(
+    expect(await statusOf(posted({ origin: base, ...forwarded }))).toBe(403);
+    expect(await statusOf(posted({ origin: "http://localhost:3790" }))).toBe(
       403
     );
   });
@@ -288,7 +303,7 @@ describe("devbox hub with spokes", () => {
 
     const broken = await fetch(`${base}/api/machines/%E0%A4%A/update`, {
       method: "POST",
-      headers: { authorization: `Bearer ${token}` },
+      headers: owner,
     });
 
     expect(broken.status).toBe(404);
@@ -379,7 +394,7 @@ describe("devbox hub with spokes", () => {
     );
 
     expect(verdict.ok).toBe(true);
-    expect(sent?.body).not.toContain(token);
+    expect(JSON.stringify(sent)).not.toContain(owner.cookie);
   });
 
   test("each request answers the challenge the spoke handed out for it", async () => {

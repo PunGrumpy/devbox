@@ -29,11 +29,10 @@ import {
   bearerOf,
   crossSite,
   json,
-  LOGGED_OUT,
-  loggedIn,
   loginRoute,
-  logout,
   refuse,
+  signedIn,
+  signedOut,
 } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
@@ -50,8 +49,6 @@ import type { TunnelJob } from "./tunnel.ts";
 
 /** What the hub on Cloudflare knows when it answers a request. */
 export interface EdgeHub {
-  /** The `HUB_TOKEN` secret, null when it is not set. */
-  readonly token: string | null;
   /** The `HUB_KEY` secret, null when it is not set or holds no Ed25519 key. */
   readonly signer: Signer | null;
   /** Whether the `HUB_STORE_KEY` secret is set, which the Cloudflare login is sealed with. */
@@ -169,7 +166,7 @@ const joining = (action: Action, fields: Fields, hub: EdgeHub) =>
 
 const acting = (
   request: HubRequest,
-  hub: EdgeHub & { readonly token: string },
+  hub: EdgeHub,
   wanted: NonNullable<ReturnType<typeof machineAction>>
 ) => {
   const { name, action, allow } = wanted;
@@ -190,13 +187,7 @@ const acting = (
     hub.saved
   );
 
-  const admitted = admit(
-    request,
-    { name, action },
-    snapshot,
-    hub.token,
-    hub.now
-  );
+  const admitted = admit(request, { name, action }, snapshot);
 
   if ("status" in admitted) {
     return admitted;
@@ -264,15 +255,11 @@ const cloudflareRoute = (request: HubRequest, hub: EdgeHub) => {
   return { cloudflare: asked } satisfies Routed;
 };
 
-const loggedInRoute = (
-  request: HubRequest,
-  hub: EdgeHub & { readonly token: string },
-  pathname: string
-) => {
+const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
   const { method } = request;
 
   if (pathname === "/api/logout") {
-    return method === "POST" ? logout(request) : onlyPost;
+    return onlyPost;
   }
 
   if (pathname === "/api/machines") {
@@ -326,19 +313,14 @@ const loggedInRoute = (
 };
 
 const routeOf = (request: HubRequest, hub: EdgeHub) => {
-  const { token } = hub;
   const { pathname } = new URL(request.url, "http://hub");
-
-  if (token === null || token === "") {
-    return refuse(503, "Set the HUB_TOKEN secret on the Worker.");
-  }
 
   if (crossSite(request)) {
     return refuse(403, "This request came from a page on another site.");
   }
 
   if (pathname === "/api/login") {
-    return loginRoute(request, token, hub.now);
+    return loginRoute(request);
   }
 
   if (pathname === "/api/enroll/take") {
@@ -349,17 +331,18 @@ const routeOf = (request: HubRequest, hub: EdgeHub) => {
     return request.method === "GET" ? spoke(request, hub) : onlyGet;
   }
 
-  if (!loggedIn(request, token, hub.now)) {
-    return LOGGED_OUT;
+  if (!signedIn(request)) {
+    return signedOut(request);
   }
 
-  return loggedInRoute(request, { ...hub, token }, pathname);
+  return signedInRoute(request, hub, pathname);
 };
 
 /**
- * The reply to a request to the hub on Cloudflare. A login, a one-time code and a spoke's
- * socket need no login. Everything else does, and nothing that changes something is taken from a
- * page on another site.
+ * The reply to a request to the hub on Cloudflare. How the page signs in, a one-time code and a
+ * spoke's socket need no login, so machines join and report whether or not GitHub sign-in is set
+ * up. Everything else needs a signed-in GitHub user, and nothing that changes something is taken
+ * from a page on another site.
  */
 export const route = (request: HubRequest, hub: EdgeHub) => {
   const routed: Routed = routeOf(request, hub);
@@ -369,7 +352,6 @@ export const route = (request: HubRequest, hub: EdgeHub) => {
 
 /** What the hub on Cloudflare holds between requests. */
 export interface Edge {
-  readonly token: string | null;
   readonly signer: Signer | null;
   readonly sealer: Option.Option<Sealer>;
   readonly kv: Kv;
@@ -438,7 +420,6 @@ const forgetHere = (edge: Edge, name: string) => {
 export const answerRequest = (request: HubRequest, edge: Edge) =>
   Effect.gen(function* () {
     const routed = route(request, {
-      token: edge.token,
       signer: edge.signer,
       sealed: Option.isSome(edge.sealer),
       saved: yield* savedNow,

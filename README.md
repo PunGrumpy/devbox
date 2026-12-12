@@ -460,13 +460,9 @@ Each machine has a `kind`: `mac`, `windows`, `wsl`, `vm`, `computer` or `remote`
 devbox hub --host "$(tailscale ip -4)"
 ```
 
-Everything under `/api/` needs a login, and the page's static files, which hold no data, do not. `devbox hub token` prints the hub token, which is made on first start. The page posts it once to `POST /api/login`, which answers with a cookie good for 30 days: `HttpOnly`, `SameSite=Strict`, and signed with the token, so the hub keeps no list of sessions and a restart logs nobody out. `POST /api/logout` clears it. A script sends the token as a bearer instead:
+Everything under `/api/` needs a login, and the page's static files, which hold no data, do not. The only login is [GitHub](#sign-in-with-github), for the accounts you name. No token, cookie or bearer gets around it. A hub without its GitHub settings still starts and serves the page, but nobody can sign in until they are set.
 
-```sh
-curl -s -H "authorization: Bearer $(devbox hub token)" http://127.0.0.1:3780/api/machines
-```
-
-The hub refuses any request but a GET that comes from a page on another site. To log every browser out, move `~/.local/state/devbox/hub-token` aside and start the hub again, which makes a new token. Keep the hub on `127.0.0.1` or a Tailscale address all the same. To keep the token out of browsers, [sign in with GitHub](#sign-in-with-github) instead.
+The hub refuses any request but a GET that comes from a page on another site. Keep the hub on `127.0.0.1` or a Tailscale address all the same.
 
 To keep the hub running without a terminal, pass `--hub` to `devbox up`:
 
@@ -496,18 +492,18 @@ bun install --frozen-lockfile --filter hub && bun run --cwd apps/hub build
 
 `devbox hub` then serves `apps/hub/out` from this checkout. `--ui <dir>` serves another build, which a compiled `devbox` binary needs. Without a build, `/` answers 404 with this command and the JSON still works.
 
-To work on the page, run `bun run dev` at the root of this checkout and open `http://localhost:3790`. It starts two things: the hub from source on port 3780, restarted whenever the CLI's code changes, and Next, which serves the page on port 3790 and forwards everything under `/api/` to the hub at `DEVBOX_HUB_URL` (default `http://127.0.0.1:3780`). Sign in with the token that `bun packages/cli/src/cli.ts hub token` prints. When a hub already listens on port 3780, the page talks to that one. The whole repo is linted and formatted with [Ultracite](https://www.ultracite.dev) from one config at the root, and typechecked with [tsrs](https://github.com/oxc-project/tsrs). See [Develop](#develop).
+To work on the page, run `bun run dev` at the root of this checkout and open `http://localhost:3790`. It starts two things: the hub from source on port 3780, restarted whenever the CLI's code changes, and Next, which serves the page on port 3790 and forwards everything under `/api/` to the hub at `DEVBOX_HUB_URL` (default `http://127.0.0.1:3780`). To sign in, export `HUB_URL=http://localhost:3790`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_GITHUB_USERS` first, from an OAuth app whose callback URL is `http://localhost:3790/api/auth/callback/github`. Without them the page says GitHub sign-in is not set up. When a hub already listens on port 3780, the page talks to that one. The whole repo is linted and formatted with [Ultracite](https://www.ultracite.dev) from one config at the root, and typechecked with [tsrs](https://github.com/oxc-project/tsrs). See [Develop](#develop).
 
 The page's line icons come from [Hugeicons](https://hugeicons.com) (MIT) and its Linux mark from [Unicons](https://github.com/Iconscout/unicons) (Apache 2.0).
 
 ### Sign in with GitHub
 
-The hub token reaches every machine the hub can update or install on, and the token form puts it in every browser you sign in from. The page can sign in with GitHub instead, through [Better Auth](https://www.better-auth.com). Only the accounts you name get in, and you name them by numeric user id, which stays with the account when its login changes. With no account named, GitHub sign-in is off. It is never open to any GitHub account.
+The page signs in with GitHub alone, through [Better Auth](https://www.better-auth.com). Only the accounts you name get in, and you name them by numeric user id, which stays with the account when its login changes. It is never open to any GitHub account.
 
 1. On GitHub, open **Settings** > **Developer settings** > **OAuth Apps** > **New OAuth App**. Set **Homepage URL** to the address you open the hub at, and **Authorization callback URL** to that address followed by `/api/auth/callback/github`: `https://hub.example.com/api/auth/callback/github` for the Worker, or `http://edge-7.tail1234.ts.net:3780/api/auth/callback/github` for a hub machine. An OAuth app takes one callback URL, so each hub needs its own app.
 2. Select **Generate a new client secret**.
 3. Find the id of each account to let in, with `gh api user --jq .id` while signed in as it, or `gh api users/<login> --jq .id`.
-4. Give the hub four settings. On a hub machine, add them to `~/.config/devbox/hub/env` and restart `devbox-hub.service`. On the Worker, set each one as a secret, as in [Run the hub on Cloudflare Workers](#run-the-hub-on-cloudflare-workers).
+4. Give the hub four settings. On a hub machine, add them to `~/.config/devbox/hub/env`, run `chmod 600` on that file so only you can read it, and restart `devbox-hub.service`. On the Worker, set each one as a secret, as in [Run the hub on Cloudflare Workers](#run-the-hub-on-cloudflare-workers).
 
 ```sh
 HUB_URL=https://hub.example.com
@@ -516,11 +512,17 @@ GITHUB_CLIENT_SECRET=<client secret>
 HUB_GITHUB_USERS=1234567,7654321
 ```
 
-`HUB_URL` is the address the browser opens the hub at, the start of the callback URL. `HUB_GITHUB_USERS` lists the ids, separated by commas. When a setting is missing or the list holds anything but ids, the hub prints why when it starts, on the Worker in its logs, and keeps the token form.
+`HUB_URL` is the address the browser opens the hub at, the start of the callback URL. `HUB_GITHUB_USERS` lists the ids, separated by commas. `HUB_GITHUB_URL` and `HUB_GITHUB_API_URL` point the hub at a GitHub that is not github.com, such as GitHub Enterprise Server, by its web address and its API's: set both or neither, each `https`, or `http` only to `localhost` or `127.0.0.1`. Whoever answers at `HUB_GITHUB_API_URL` says which account signed in, so name only a GitHub you trust as you trust github.com.
 
-The page then shows **Sign in with GitHub** in place of the token form, and the account's login beside **Sign out**. An account not on the list comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from the hub token, so the hub keeps no list of sessions, a restart signs nobody out, and a new hub token signs everyone out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site. The hub checks the list on every request, so an id you take off the list is out as soon as the hub restarts with the new list.
+When a setting is missing or wrong, the hub still starts, and says why nobody can sign in to the page until it is fixed: once on a hub machine, and in the Worker's logs each time its Durable Object starts. The reason never holds the client secret. Until then the page says GitHub sign-in is not set up, the sign-in answers 503, and every request under `/api/` that needs a login answers 401. Machines still join and report, on the Worker too.
 
-While GitHub sign-in is on, the token no longer signs a browser in. `POST /api/login` answers 409, a cookie made from the token is refused, and `POST /api/logout` ends the GitHub session. A script still sends the token as a bearer. `GET /api/login` needs no login and says which way the page signs in, as in `{"github": true, "user": {"id": "1234567", "login": "octocat", ...}}`, with `user` null until you sign in.
+The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account not on the list comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET`, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
+
+Treat `GITHUB_CLIENT_SECRET` as the key to the hub. Anyone who holds it can make a session for an account on the list without GitHub, and so do everything the page can. Keep it where only the hub reads it.
+
+To sign everyone out, select **Generate a new client secret** on the OAuth app, give the hub the new `GITHUB_CLIENT_SECRET`, and restart it. Every session made with the old secret ends. To take one account out, remove its id from `HUB_GITHUB_USERS` and restart the hub. The hub checks the list on every request, so that account is out as soon as the hub restarts.
+
+`GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account leaves the list.
 
 ### Check that a notice came from the hub
 
@@ -568,7 +570,7 @@ CPU and network are measured between one reading and the next, so a spoke's firs
 
 To keep it running, pass `--spoke` to `devbox up`. It listens where the hub does: on `--host` when that names one address, and on `127.0.0.1` otherwise. A later `devbox up` without `--spoke` removes the unit.
 
-The hub can update devbox and T3 Code on a machine whose spoke trusts it, and [change its agents, apps, tools and skills](#change-what-a-machine-has). On first start the hub makes an Ed25519 key in `~/.local/state/devbox/hub-key` and a login token in `~/.local/state/devbox/hub-token`, both readable by you alone. Neither is ever logged. On each machine, trust the hub's key:
+The hub can update devbox and T3 Code on a machine whose spoke trusts it, and [change its agents, apps, tools and skills](#change-what-a-machine-has). On first start the hub makes an Ed25519 key in `~/.local/state/devbox/hub-key`, readable by you alone and never logged. An older hub also made a login token in `~/.local/state/devbox/hub-token`. The hub no longer reads it, so you can delete it. On each machine, trust the hub's key:
 
 ```sh
 devbox up --spoke --trust="$(ssh hub-machine devbox hub key)"
@@ -704,13 +706,12 @@ Workers Builds deploys it on every merge to `main`. Set the project up once in t
 
 Then set the Worker's secrets, under **Settings** > **Variables and Secrets** or with `npx wrangler secret put`:
 
-- `HUB_TOKEN` is the login the page asks for. `devbox hub token` prints the one a hub machine has, so browsers that are signed in to it stay signed in. Until it is set, every request under `/api/` answers 503.
 - `HUB_KEY` is the Ed25519 private key the hub signs Update and Pair with, in PEM. To keep every spoke that trusts a hub machine's key, give it that machine's key file: `npx wrangler secret put HUB_KEY < ~/.local/state/devbox/hub-key`. For a new key, run `openssl genpkey -algorithm ed25519 | npx wrangler secret put HUB_KEY`. The Worker never logs the key and never answers with it. `/api/machines` serves the public half in `key`. Without `HUB_KEY`, `key` is `null` and Update and Pair answer 503.
 - `HUB_STORE_KEY` seals the hub's Cloudflare login where the Worker keeps it, with AES-256-GCM under a key derived from this secret. Give it 32 or more random characters: `openssl rand -base64 32 | npx wrangler secret put HUB_STORE_KEY`. Without it, saving a Cloudflare login answers 503. A new value cannot open the login sealed with the old one, so paste the API token again after you change it. It is not `HUB_KEY`, so a new signing key keeps the login and a new store key keeps every spoke's trust.
-- `HUB_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_GITHUB_USERS` are optional and turn on [GitHub sign-in](#sign-in-with-github). The callback URL is `https://hub.example.com/api/auth/callback/github` with the Worker's own address. A Preview needs its own OAuth app, since its address differs.
+- `HUB_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_GITHUB_USERS` are how the page [signs in with GitHub](#sign-in-with-github). Without them the Worker still takes machines, but nobody can sign in to its page. The callback URL is `https://hub.example.com/api/auth/callback/github` with the Worker's own address. A Preview needs its own OAuth app, since its address differs.
 - `DEVBOX_HUB_NOTIFY` is optional, the same webhook as above, and so is `DEVBOX_HUB_NOTIFY_SECRET`, which signs what it is sent. `DEVBOX_HUB_NOTIFY_REX=0` turns off the notices about programs in Rex terminals. The Worker keeps what it knows about them in its Durable Object between samples, as it does for machines.
 
-Workers Builds also builds every other branch as a Preview, with `npx wrangler preview`. A Preview gets its own Durable Object, so it never reads or writes production's machines, history or Cloudflare login. It gets none of production's secrets either. Until you give Previews their own, every request under `/api/` on a Preview answers 503. Set them once for all new Previews with `npx wrangler preview base-config secret put <NAME>`, or for one branch with `npx wrangler preview secret put <NAME> --name <branch>`. Use values that differ from production's, above all a different `HUB_KEY`. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret the Preview holds. With production's `HUB_KEY` it could sign Update and Pair that every production spoke accepts.
+Workers Builds also builds every other branch as a Preview, with `npx wrangler preview`. A Preview gets its own Durable Object, so it never reads or writes production's machines, history or Cloudflare login. It gets none of production's secrets either. Until you give Previews their own, nobody can sign in to a Preview's page. Set them once for all new Previews with `npx wrangler preview base-config secret put <NAME>`, or for one branch with `npx wrangler preview secret put <NAME> --name <branch>`. Use values that differ from production's, above all a different `HUB_KEY`. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret the Preview holds. With production's `HUB_KEY` it could sign Update and Pair that every production spoke accepts.
 
 To join a machine, open **Settings**, **Add a machine** on the Worker's page, type the machine's name, choose what it gets, and select **Make a command**. The page asks `POST /api/enroll {"name": "edge-7"}` for a one-time code and shows the command:
 

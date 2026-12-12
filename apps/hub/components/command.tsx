@@ -1,7 +1,6 @@
 "use client";
 
-import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 
 import { useCopied } from "@/components/copy";
@@ -103,115 +102,6 @@ export const Command = ({ copyRef, selected, texts }: CommandProps) => {
           <span className="sheen-band" />
           <span className="sheen-edge" />
         </span>
-      </div>
-    </div>
-  );
-};
-
-interface Pill {
-  instant: boolean;
-  left: number;
-  width: number;
-}
-
-interface CommandTab {
-  label: string;
-  lead?: string;
-  text: string;
-}
-
-export const CommandTabs = ({ items }: { items: readonly CommandTab[] }) => {
-  const id = useId();
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const [selected, setSelected] = useState(0);
-  const [pill, setPill] = useState<Pill | null>(null);
-  const byKey = useRef(false);
-
-  useEffect(() => {
-    let settled = byKey.current;
-
-    const observer = new ResizeObserver(() => {
-      const tab = tabs.current[selected];
-
-      if (tab) {
-        setPill({
-          instant: settled,
-          left: tab.offsetLeft,
-          width: tab.offsetWidth,
-        });
-        settled = true;
-      }
-    });
-
-    for (const tab of tabs.current) {
-      if (tab) {
-        observer.observe(tab);
-      }
-    }
-
-    return () => {
-      observer.disconnect();
-    };
-  }, [selected]);
-
-  const lead = items[selected]?.lead;
-
-  return (
-    <div className="mt-4">
-      {lead === undefined ? null : (
-        <p aria-live="polite" className="text-soft mb-4">
-          {lead}
-        </p>
-      )}
-      <Tabs
-        onValueChange={(next, { reason }) => {
-          const index = items.findIndex(({ label }) => label === next);
-
-          if (index !== -1) {
-            byKey.current = reason === "list-navigation";
-            setSelected(index);
-          }
-        }}
-        value={items[selected]?.label ?? null}
-      >
-        <TabsList className="text-nav relative -mx-1 flex [scrollbar-width:none] gap-1 overflow-x-auto px-1">
-          {pill ? (
-            <span
-              aria-hidden="true"
-              className={`bg-wash absolute inset-y-0 left-0 rounded-full ${pill.instant ? "" : "ease-spring transition-transform duration-250 motion-reduce:transition-none"}`}
-              style={{
-                transform: `translateX(${pill.left}px)`,
-                width: pill.width,
-              }}
-            />
-          ) : null}
-          {items.map(({ label }, index) => {
-            const active = index === selected;
-
-            return (
-              <TabsTab
-                aria-controls={`${id}-panel`}
-                className={`hover:text-ink relative shrink-0 cursor-pointer rounded-full px-3 py-1.5 whitespace-nowrap transition-[color,background-color] duration-(--speed-quick) ${active ? "text-ink" : "text-soft"} ${active && !pill ? "bg-wash" : ""}`}
-                id={`${id}-tab-${index}`}
-                key={label}
-                ref={(tab: HTMLButtonElement | null) => {
-                  tabs.current[index] = tab;
-                }}
-                value={label}
-              >
-                {label}
-              </TabsTab>
-            );
-          })}
-        </TabsList>
-      </Tabs>
-      <div
-        aria-labelledby={`${id}-tab-${selected}`}
-        className="-mt-2"
-        id={`${id}-panel`}
-        role="tabpanel"
-      >
-        <Command selected={selected} texts={items.map(({ text }) => text)} />
       </div>
     </div>
   );

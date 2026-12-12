@@ -49,19 +49,15 @@ import {
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareLogin } from "./cloudflare-auth.ts";
 import { cloudflareCommand } from "./cloudflare-command.ts";
-import { gateOf, githubSignInOf, SIGN_IN_PATH } from "./github.ts";
-import type { GitHubSignIn } from "./github.ts";
+import {
+  gateOf,
+  githubSignInOf,
+  MAX_SIGN_IN_BYTES,
+  SIGN_IN_PATH,
+} from "./github.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
-import {
-  crossSite,
-  LOGGED_OUT,
-  loggedIn,
-  loginRoute,
-  logout,
-  MAX_LOGIN_BYTES,
-  refuse,
-} from "./login.ts";
+import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { emptyMonth, MONTH_PATH, monthReply, nextMonth } from "./month.ts";
 import type { Month } from "./month.ts";
@@ -72,7 +68,7 @@ import type { Ended, Outage, Watched } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Programs } from "./programs.ts";
 import { monthIn, outagesIn, restore, serialize, watchedIn } from "./saved.ts";
-import { hubSecrets, keyCommand, tokenCommand } from "./secrets.ts";
+import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, tunnelOf } from "./tunnel.ts";
@@ -167,8 +163,7 @@ const NOT_BUILT =
 const LOGIN_PATH = "/api/login";
 
 const MAX_BODY_BYTES_READ: ReadonlyMap<string, number> = new Map([
-  [`POST ${LOGIN_PATH}`, MAX_LOGIN_BYTES],
-  [`POST ${SIGN_IN_PATH}`, MAX_LOGIN_BYTES],
+  [`POST ${SIGN_IN_PATH}`, MAX_SIGN_IN_BYTES],
   [`PUT ${CLOUDFLARE_PATH}`, MAX_CLOUDFLARE_BYTES],
 ]);
 
@@ -217,7 +212,6 @@ const page = (
 /** What the hub knows when it answers a request. */
 export interface HubState {
   readonly snapshot: HubSnapshot;
-  readonly token: string;
   /** Milliseconds since the epoch. */
   readonly now: number;
   /** Each machine's usage hour by hour, which the page asks for apart from the snapshot. */
@@ -259,7 +253,7 @@ const replyOrAsk = (
   }
 
   if (pathname === LOGIN_PATH) {
-    return loginRoute(request, hub.token, hub.now);
+    return loginRoute(request);
   }
 
   const wanted = machineAction(pathname, method);
@@ -268,9 +262,7 @@ const replyOrAsk = (
     const admitted = admit(
       request,
       { name: wanted.name, action: wanted.action },
-      hub.snapshot,
-      hub.token,
-      hub.now
+      hub.snapshot
     );
 
     if ("status" in admitted) {
@@ -289,8 +281,8 @@ const replyOrAsk = (
     });
   }
 
-  if (!loggedIn(request, hub.token, hub.now)) {
-    return LOGGED_OUT;
+  if (!signedIn(request)) {
+    return signedOut(request);
   }
 
   if (wanted !== undefined) {
@@ -298,7 +290,7 @@ const replyOrAsk = (
   }
 
   if (pathname === "/api/logout") {
-    return method === "POST" ? logout(request) : onlyPost;
+    return onlyPost;
   }
 
   if (pathname === CLOUDFLARE_PATH) {
@@ -330,8 +322,8 @@ const replyOrAsk = (
 
 /**
  * The reply to a request, or what to ask a machine's spoke when only it can answer. Every path
- * under /api/ but the login needs a login, and nothing that changes something is taken from a page
- * on another site.
+ * under /api/ but `GET /api/login` needs a signed-in GitHub user, and nothing that changes
+ * something is taken from a page on another site.
  */
 export const route = (
   request: HubRequest,
@@ -413,15 +405,15 @@ const githubSignIn = Effect.gen(function* () {
     GITHUB_CLIENT_ID: yield* setting("GITHUB_CLIENT_ID"),
     GITHUB_CLIENT_SECRET: yield* setting("GITHUB_CLIENT_SECRET"),
     HUB_URL: yield* setting("HUB_URL"),
+    HUB_GITHUB_URL: yield* setting("HUB_GITHUB_URL"),
+    HUB_GITHUB_API_URL: yield* setting("HUB_GITHUB_API_URL"),
   });
 
-  if (Result.isSuccess(signIn)) {
-    return signIn.success;
+  if (Result.isFailure(signIn)) {
+    yield* out.warn(signIn.failure);
   }
 
-  yield* out.warn(signIn.failure);
-
-  return Option.none<GitHubSignIn>();
+  return Result.getSuccess(signIn);
 }).pipe(Effect.orDie);
 
 export const hub = Command.make(
@@ -429,7 +421,7 @@ export const hub = Command.make(
   {
     host: Flag.String("host").pipe(
       Flag.withDescription(
-        "address to listen on, for example a Tailscale IP; everything under /api/ needs a login (default 127.0.0.1)"
+        "address to listen on, for example a Tailscale IP; everything under /api/ needs a GitHub sign-in (default 127.0.0.1)"
       ),
       Flag.withSchema(BindHost),
       Flag.withDefault("127.0.0.1")
@@ -455,7 +447,7 @@ export const hub = Command.make(
       const context = yield* Effect.context<Http | HubStore>();
       const tunnels = yield* Semaphore.make(1);
       const hook = yield* webhook;
-      const gate = gateOf(yield* githubSignIn, secrets.token);
+      const gate = gateOf(yield* githubSignIn);
 
       const savedText = yield* store.get("hub");
 
@@ -646,7 +638,6 @@ export const hub = Command.make(
             {
               now,
               snapshot,
-              token: secrets.token,
               month: month ?? emptyMonth(now),
             },
             asset
@@ -698,5 +689,5 @@ export const hub = Command.make(
   Command.withDescription(
     "Serve the hub page and your machines as JSON at /api/machines, refreshed every minute"
   ),
-  Command.withSubcommands([keyCommand, tokenCommand, cloudflareCommand])
+  Command.withSubcommands([keyCommand, cloudflareCommand])
 );

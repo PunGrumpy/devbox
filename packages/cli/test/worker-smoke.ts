@@ -39,15 +39,14 @@ import { Effect, Layer, Option, Schema } from "effect";
 import daemonPackage from "../../daemon/package.json" with { type: "json" };
 import { HALF_TOO_LONG } from "../src/hub/api.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { SIGN_IN_SECRETS, signedInCookie } from "./support/github.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import {
   check,
   DEVBOXD,
   exitUnlessBuilt,
-  HUB_TOKEN,
   joinCode,
-  loggedInCookie,
   postJson,
   ROOT,
   startWorker,
@@ -348,8 +347,27 @@ const drive = async () => {
   const anonymous = await fetch(`${BASE}/api/machines`);
   check(anonymous.status === 401, "GET /api/machines needs a login");
 
-  const cookie = await loggedInCookie(BASE);
-  check(cookie !== "", "POST /api/login sets a cookie");
+  const way = await textOf(fetch(`${BASE}/api/login`));
+  check(
+    way.includes('"signIn":"ready"'),
+    "GET /api/login says GitHub sign-in is ready",
+    way
+  );
+
+  const bearer = await fetch(`${BASE}/api/machines`, {
+    headers: { authorization: "Bearer made-up-login-token" },
+  });
+
+  check(bearer.status === 401, "a bearer is no way in");
+
+  const login = await post("/api/login", { token: "made-up-login-token" });
+  check(login.status === 405, "POST /api/login is not there: 405");
+
+  const cookie = await signedInCookie(BASE);
+  check(
+    cookie.includes("session_token="),
+    "signing in through the fake GitHub gives a session"
+  );
 
   const enroll = await post("/api/enroll", { name: "edge-7" }, cookie);
   check(enroll.status === 201, "POST /api/enroll gives a one-time code");
@@ -1102,14 +1120,14 @@ await pastRuns(home);
 
 await somethingInstalled(home);
 
-const worker = await startWorker(PORT, { HUB_TOKEN, HUB_KEY: PEM });
+const worker = await startWorker(PORT, { HUB_KEY: PEM });
 
 try {
   check(worker.ready, "wrangler dev starts the Worker");
   await drive();
-  await driveSpoke(await loggedInCookie(BASE), home);
-  await driveDaemon(await loggedInCookie(BASE), daemonDir);
-  await driveFakeDevboxd(await loggedInCookie(BASE));
+  await driveSpoke(await signedInCookie(BASE), home);
+  await driveDaemon(await signedInCookie(BASE), daemonDir);
+  await driveFakeDevboxd(await signedInCookie(BASE));
   const [stored] = storedHostBytes(worker.state);
   check(
     stored !== undefined && stored.bytes <= MAX_HOST_FRAME_BYTES,
@@ -1122,6 +1140,10 @@ try {
   check(
     !worker.said().includes(PEM_BODY),
     "wrangler dev never says the hub's private key"
+  );
+  check(
+    SIGN_IN_SECRETS.every((secret) => !worker.said().includes(secret)),
+    "wrangler dev never says the client secret, the session key or an access token"
   );
   console.log("smoke passed");
 } finally {

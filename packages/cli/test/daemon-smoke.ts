@@ -10,15 +10,14 @@ import { Effect, Schema } from "effect";
 
 import daemonPackage from "../../daemon/package.json" with { type: "json" };
 import { freePort } from "../src/machine/proxy.ts";
+import { SIGN_IN_SECRETS, signedInCookie } from "./support/github.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import {
   check,
   DEVBOXD,
   exitUnlessBuilt,
-  HUB_TOKEN,
   joinCode,
-  loggedInCookie,
   postJson,
   ROOT,
   startWorker,
@@ -663,7 +662,7 @@ const checkUninstall = async () => {
 };
 
 const drive = async (base: string) => {
-  const cookie = await loggedInCookie(base);
+  const cookie = await signedInCookie(base);
   const code = await joinCode(base, cookie, NAME);
   await checkRefusesJoinFlag(base);
   await installTarget();
@@ -698,7 +697,7 @@ const drive = async (base: string) => {
 
   checkServiceUsage(machine);
   await checkNoSecrets(base, [code, token]);
-  await checkOps(base, cookie, [code, token, HUB_TOKEN, PEM]);
+  await checkOps(base, cookie, [code, token, ...SIGN_IN_SECRETS, PEM]);
   await checkEnrollAgain(base);
   await checkUninstall();
 };
@@ -750,7 +749,7 @@ if (already.length > 0) {
 exitUnlessBuilt();
 
 const port = await Effect.runPromise(freePort);
-const worker = await startWorker(port, { HUB_TOKEN, HUB_KEY: PEM });
+const worker = await startWorker(port, { HUB_KEY: PEM });
 
 try {
   check(worker.ready, "wrangler dev starts the Worker");
