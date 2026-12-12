@@ -11,7 +11,6 @@
 
 @theme static {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -33,7 +32,6 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   --breakpoint-side: 46rem;
-  --breakpoint-docs: 74rem;
 
   --color-ink: var(--ink);
   --color-paper: var(--paper);
@@ -63,8 +61,6 @@
   --text-nav: 0.875rem;
   --text-nav--line-height: 1.2;
   --text-nav--letter-spacing: -0.01em;
-  --text-menu: 1.375rem;
-  --text-menu--line-height: 1.375;
 
   --radius-icon: 22.5%;
   --radius-search: 1.5rem;
@@ -119,10 +115,6 @@
   --severity-warning: light-dark(#d9621e, #ff8b5d);
   --severity-info: light-dark(#868686, #737b6f);
   --focus: light-dark(#873ac2, #c989fe);
-  --focus-wash: light-dark(
-    color-mix(in srgb, #873ac2 9%, transparent),
-    color-mix(in srgb, #c989fe 12%, transparent)
-  );
   --selection: light-dark(
     color-mix(in srgb, var(--accent) 55%, var(--paper)),
     color-mix(in srgb, var(--accent) 45%, var(--paper))
@@ -136,7 +128,6 @@
     color-mix(in srgb, var(--accent) 22%, transparent)
   );
   --backdrop: light-dark(#181d1629, #00000073);
-  --scroll-shade: light-dark(#181d161f, #0000008c);
   --code-function: light-dark(#ca4c04, #ff8b5d);
   --code-property: light-dark(#5a60fe, #8f9fff);
   --code-operator: light-dark(#a6667a, #c0909c);
@@ -382,35 +373,6 @@
     border-radius: 0.1875rem;
     background: var(--mark);
     box-decoration-break: clone;
-  }
-
-  /* The cover scrolls with the table and hides the shade once its last column is in view. */
-  .scroll-edge {
-    background:
-      linear-gradient(to left, var(--surface) 40%, transparent) right / 3rem
-        100% no-repeat local,
-      linear-gradient(to left, var(--scroll-shade), transparent) right / 1rem
-        100% no-repeat scroll;
-  }
-
-  .machine-table {
-    font-size: var(--text-nav);
-    line-height: 1.45;
-
-    & :where(th, td) {
-      padding: 0.5rem 0.75rem;
-      vertical-align: middle;
-      white-space: nowrap;
-    }
-
-    & thead th {
-      border-bottom: 1px solid var(--rule);
-      color: var(--label);
-    }
-
-    & tbody tr + tr > * {
-      border-top: 1px solid var(--rule-half);
-    }
   }
 
   /* A list page's table: flush to the panel's edges, its first and last cells in by the page's inset. */
