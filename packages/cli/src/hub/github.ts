@@ -243,6 +243,7 @@ const authFor = (signIn: GitHubSignIn) =>
     basePath: "/api/auth",
     secret: sessionKey(signIn.clientSecret),
     telemetry: { enabled: false },
+    rateLimit: { enabled: false },
     plugins: [
       genericOAuth({
         config: [
@@ -298,6 +299,7 @@ const authFor = (signIn: GitHubSignIn) =>
     account: { storeAccountCookie: false },
     onAPIError: { errorURL: "/" },
     advanced: {
+      disableOriginCheck: false,
       defaultCookieAttributes: { sameSite: "strict" },
       cookies: { oauth_state: { attributes: { sameSite: "lax" } } },
     },

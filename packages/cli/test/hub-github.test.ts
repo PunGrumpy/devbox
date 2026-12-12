@@ -1,5 +1,6 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { createHmac } from "node:crypto";
+import path from "node:path";
 
 import { Option, Result, Schema } from "effect";
 
@@ -280,6 +281,73 @@ describe("signing in with GitHub", () => {
     );
 
     expect(answer.status).toBe(403);
+  });
+
+  test("a sign-in that asks to land on another site is refused", async () => {
+    const answer = await hubAnswer(
+      READY,
+      request(
+        "POST",
+        SIGN_IN_PATH,
+        { origin: ORIGIN, "content-type": "application/json" },
+        JSON.stringify({
+          provider: "github",
+          callbackURL: "https://evil.example.com/",
+        })
+      )
+    );
+
+    expect(answer.status).toBe(403);
+  });
+
+  test("a sign-out from a page on another site is refused, and the session stays", async () => {
+    const { cookie } = await signInAs(READY, OWNER_ID);
+
+    const out = await hubAnswer(
+      READY,
+      request("POST", "/api/logout", {
+        cookie,
+        origin: "https://evil.example.com",
+      })
+    );
+
+    expect(out.status).toBe(403);
+    expect(await statusOf(READY, { cookie })).toBe(200);
+  });
+
+  test("a session lasts 7 days and no longer", async () => {
+    const { cookie } = await signInAs(READY, OWNER_ID);
+    const signedInAt = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+
+    try {
+      setSystemTime(new Date(signedInAt + 7 * day - 60_000));
+      expect(await statusOf(READY, { cookie })).toBe(200);
+
+      setSystemTime(new Date(signedInAt + 7 * day + 60_000));
+      expect(await statusOf(READY, { cookie })).toBe(401);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("a hub run with NODE_ENV=production keeps no shared count of sign-ins that locks people out", async () => {
+    const run = Bun.spawn(
+      [
+        process.execPath,
+        path.join(import.meta.dir, "support/many-sign-ins.ts"),
+      ],
+      { env: { ...process.env, NODE_ENV: "production" }, stderr: "pipe" }
+    );
+
+    const statuses = readJson(
+      Schema.Array(Schema.Number),
+      await new Response(run.stdout).text()
+    );
+
+    expect(await run.exited).toBe(0);
+    expect(statuses).toHaveLength(8);
+    expect(new Set(statuses)).toEqual(new Set([200]));
   });
 
   test("Better Auth answers only the sign-in and its callback", async () => {
