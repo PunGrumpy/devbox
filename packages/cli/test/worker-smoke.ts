@@ -355,12 +355,12 @@ const drive = async () => {
   );
 
   const bearer = await fetch(`${BASE}/api/machines`, {
-    headers: { authorization: "Bearer made-up-hub-token" },
+    headers: { authorization: "Bearer made-up-login-token" },
   });
 
   check(bearer.status === 401, "a bearer is no way in");
 
-  const login = await post("/api/login", { token: "made-up-hub-token" });
+  const login = await post("/api/login", { token: "made-up-login-token" });
   check(login.status === 405, "POST /api/login is not there: 405");
 
   const cookie = await signedInCookie(BASE);

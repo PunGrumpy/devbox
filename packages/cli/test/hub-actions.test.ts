@@ -1,11 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -128,18 +122,13 @@ const tailnet = async () => {
   return { m, key };
 };
 
-const OLD_TOKEN = "made-up-old-hub-token-0123456789abcdefghijk";
-
-const oldTokenFile = (home: string) =>
-  path.join(home, ".local", "state", "devbox", "hub-token");
+const OLD_TOKEN = "made-up-old-login-token-0123456789abcdefghij";
 
 const startHub = async () => {
   const { m, key } = await tailnet();
   const port = await Effect.runPromise(freePort);
   const empty = mkdtempSync(path.join(tmpdir(), "devbox-hub-ui-"));
   const base = `http://127.0.0.1:${port}`;
-  mkdirSync(path.dirname(oldTokenFile(m.home)), { recursive: true });
-  writeFileSync(oldTokenFile(m.home), `${OLD_TOKEN}\n`, { mode: 0o600 });
 
   const hub = start(
     { HOME: m.home, ...githubSettings(base) },
@@ -189,9 +178,13 @@ describe("devbox hub with spokes", () => {
       headers: { ...owner, ...headers },
     });
 
-  test("the key is made once, for this user alone, and an old hub token file is left as it was", () => {
+  test("the key is made once, for this user alone, and no login token is made beside it", () => {
     expect(statSync(keyFile(m.home)).mode & 0o777).toBe(0o600);
-    expect(readFileSync(oldTokenFile(m.home), "utf-8")).toBe(`${OLD_TOKEN}\n`);
+    expect(
+      readdirSync(path.dirname(keyFile(m.home))).filter((name) =>
+        name.includes("token")
+      )
+    ).toEqual([]);
     expect(readFileSync(keyFile(m.home), "utf-8")).toContain("PRIVATE KEY");
   });
 
@@ -244,7 +237,7 @@ describe("devbox hub with spokes", () => {
     expect(m.posts).toEqual([]);
   });
 
-  test("with a bearer, whatever it holds, the old hub token included, which is no login: 401", async () => {
+  test("with a bearer, whatever it holds, which is no login: 401", async () => {
     const statuses = await Promise.all(
       (
         [

@@ -341,7 +341,7 @@ describe("what sign-in never shows", () => {
 });
 
 describe("no way in but a GitHub session", () => {
-  const OLD_TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
+  const OLD_TOKEN = "made-up-login-token-0123456789abcdefghijklm";
 
   const oldCookie = `devbox_hub=${Math.floor(NOW / 1000) + 3600}.${createHmac(
     "sha256",
@@ -628,7 +628,7 @@ describe("the hub on Cloudflare", () => {
       await edgeAnswer(
         READY,
         request("GET", url, {
-          authorization: "Bearer made-up-hub-token-0123456789abcdefghijklmnop",
+          authorization: "Bearer made-up-login-token-0123456789abcdefghijklm",
         })
       )
     ).toBe(401);

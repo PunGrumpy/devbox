@@ -143,7 +143,7 @@ describe("a request with no signed-in caller: 401", () => {
     for (const caller of [SIGNED_OUT, NOT_SET_UP]) {
       expect(
         status(caller, {
-          authorization: "Bearer made-up-hub-token-0123456789abcdefghijklmnop",
+          authorization: "Bearer made-up-login-token-0123456789abcdefghijklm",
         })
       ).toBe(401);
       expect(status(caller, { cookie: "devbox_hub=1.made-up" })).toBe(401);
@@ -208,7 +208,7 @@ describe("/api/login, which needs no login", () => {
             "/api/login",
             {},
             caller,
-            JSON.stringify({ token: "made-up-hub-token" })
+            JSON.stringify({ token: "made-up-login-token" })
           )
         );
 
@@ -422,7 +422,7 @@ describe("devbox hub, signed in through GitHub", () => {
 
   test("no bearer and no POST to /api/login lets anyone in", async () => {
     const statuses = await Promise.all(
-      ["made-up-hub-token-0123456789abcdefghijklmnop", "x"].map(
+      ["made-up-login-token-0123456789abcdefghijklm", "x"].map(
         async (bearer) =>
           await statusOf(
             fetch(`${base}/api/machines`, {
@@ -436,7 +436,7 @@ describe("devbox hub, signed in through GitHub", () => {
 
     const login = await post(
       "/api/login",
-      JSON.stringify({ token: "made-up-hub-token" })
+      JSON.stringify({ token: "made-up-login-token" })
     );
 
     expect(login.status).toBe(405);
