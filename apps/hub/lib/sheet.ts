@@ -9,13 +9,18 @@ import {
 import type { InstallRequest, Job, Log, LogChunk } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import {
+  AGENTS,
+  APPS,
   commandFor,
   DEFAULTS,
   SSH_PORT,
   targetProblems,
   toggled,
+  TOOLS,
 } from "@/lib/recipe";
 import type { Problems, Recipe, Spec, Target, Tick } from "@/lib/recipe";
+import { repoOf, skillOf } from "@/lib/skills";
+import type { SkillRef } from "@/lib/skills";
 
 /**
  * How the new machine gets devbox: you paste a command on the machine itself, which works for any
@@ -646,4 +651,126 @@ export const runOf = (
     expiresAt: minted?.expiresAt ?? null,
     kind: "ready",
   } satisfies Run;
+};
+
+/**
+ * What the dialog's second step says of the new machine, whichever way it got devbox: nothing yet
+ * (`idle`), that the page waits for its first report (`waiting`), that a machine by its name
+ * already reports so the page cannot tell (`unsure`), or that it reported (`arrived`).
+ */
+export type Arrival =
+  | { readonly kind: "idle" }
+  | { readonly kind: "waiting"; readonly name: string }
+  | { readonly kind: "unsure"; readonly name: string }
+  | { readonly kind: "arrived"; readonly name: string };
+
+const IDLE: Arrival = { kind: "idle" };
+
+const byWatch = (watch: Watch | null) => {
+  if (watch === null) {
+    return IDLE;
+  }
+
+  return {
+    kind: watch.report === "old" ? "unsure" : "waiting",
+    name: watch.name,
+  } satisfies Arrival;
+};
+
+/** Where the new machine is in reporting to this hub, for the step that waits for it. */
+export const arrivalOf = ({ phase }: Sheet) => {
+  switch (phase.kind) {
+    case "watching":
+    case "expired": {
+      return byWatch(phase.watch);
+    }
+
+    case "arrived": {
+      return { kind: "arrived", name: phase.name } satisfies Arrival;
+    }
+
+    case "installing": {
+      return { kind: "waiting", name: phase.job.name } satisfies Arrival;
+    }
+
+    case "waiting": {
+      return byWatch({ name: phase.job.name, report: phase.report });
+    }
+
+    case "joined": {
+      return { kind: "arrived", name: phase.job.name } satisfies Arrival;
+    }
+
+    case "editing":
+    case "minting":
+    case "minted":
+    case "starting":
+    case "failed": {
+      return IDLE;
+    }
+
+    default: {
+      return phase satisfies never;
+    }
+  }
+};
+
+const FEW_NAMES = 3;
+
+const namesPhrase = (names: readonly string[]) => {
+  const [first, second] = names;
+
+  if (first === undefined) {
+    return null;
+  }
+
+  if (second === undefined) {
+    return first;
+  }
+
+  if (names.length <= FEW_NAMES) {
+    return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+  }
+
+  return `${first}, ${second} and ${names.length - 2} more`;
+};
+
+const skillsPhrase = (refs: readonly SkillRef[]) => {
+  const single = refs.filter((ref) => skillOf(ref) !== null).length;
+
+  const repos = refs.flatMap((ref) =>
+    skillOf(ref) === null ? [repoOf(ref)] : []
+  );
+
+  const parts: string[] = [];
+
+  if (single > 0) {
+    parts.push(`${single} ${single === 1 ? "skill" : "skills"}`);
+  }
+
+  if (repos.length === 1) {
+    parts.push(`every skill in ${repos[0] ?? ""}`);
+  } else if (repos.length > 1) {
+    parts.push(`every skill in ${repos.length} repos`);
+  }
+
+  return parts.length === 0 ? null : parts.join(", ");
+};
+
+/**
+ * What a machine gets, in one line: its apps, agents and tools by name, the first two and a count
+ * of the rest, then its skills. `T3 Code, Claude Code and 3 more, 2 skills`.
+ */
+export const getsOf = (spec: Spec) => {
+  const ticked = new Set<string>([...spec.apps, ...spec.agents, ...spec.tools]);
+
+  const names = [...APPS, ...AGENTS, ...TOOLS].flatMap(({ id, name }) =>
+    ticked.has(id) ? [name] : []
+  );
+
+  const parts = [namesPhrase(names), skillsPhrase(spec.skills)].filter(
+    (part) => part !== null
+  );
+
+  return parts.length === 0 ? "devbox alone" : parts.join(", ");
 };

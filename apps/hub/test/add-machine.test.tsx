@@ -1,14 +1,23 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
+import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   AddMachine,
   AddMachineSheet,
-  InstallFoot,
-  PasteFoot,
-  PasteStep,
+  ArrivalStep,
+  CommandStep,
+  InstallStep,
 } from "@/components/add-machine";
 import { InstallProgress } from "@/components/install-log";
 import { appendChunk, EMPTY_LOG } from "@/lib/install";
@@ -97,64 +106,19 @@ describe("Add a machine", () => {
 
     expect(html).not.toContain("--join");
     expect(html).toContain("Copy command");
-    expect(html).toContain("Copy it, and this page watches for edge-7.");
+    expect(html).toContain(
+      "Copy the command, and this page watches for edge-7."
+    );
   });
 
-  test("is one form: no tabs, no templates, every agent, app and tool with devbox's defaults pressed", () => {
+  test("says in one line what the machine gets, devbox's defaults, with the picker closed", () => {
     const html = sheet(false);
 
-    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(5);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(19);
-    expect(html).toContain("No machine has chosen a skill yet.");
-    expect(html).toContain("devbox&#x27;s defaults are ticked");
+    expect(html).toContain("T3 Code, Claude Code and 3 more");
+    expect(html).toContain("devbox&#x27;s defaults");
+    expect(html).toMatch(/aria-expanded="false"[^>]*>Change</u);
+    expect(html).not.toContain("aria-pressed");
     expect(html).not.toContain("Reset to defaults");
-
-    for (const name of ["Node.js", "uv", "Go", "Rust"]) {
-      expect(html).toContain(name);
-    }
-
-    for (const gone of [
-      "Over SSH",
-      "On the machine<",
-      "Agents server",
-      "Web work",
-      "Custom",
-      'type="radio"',
-    ]) {
-      expect(html).not.toContain(gone);
-    }
-  });
-
-  test("offers the skills the fleet chose, with none ticked", () => {
-    const html = sheet(false, KEY, [
-      waiting,
-      {
-        ...installer,
-        chosen: {
-          agents: [],
-          apps: [],
-          tools: [],
-          skills: refsOf(["vercel/turborepo@turborepo", "acme/skills"]),
-        },
-      },
-    ]);
-
-    const skills = html.slice(html.indexOf(">Skills<"));
-
-    const rows = skills
-      .split("<li")
-      .slice(1)
-      .map((row) =>
-        `<li${row}`
-          .split(/[<>]/u)
-          .filter((_, i) => i % 2 === 0)
-          .join("")
-      );
-
-    expect(rows.some((row) => row.startsWith("vercel/turborepo"))).toBe(true);
-    expect(rows.some((row) => row.startsWith("acme/skills"))).toBe(true);
-    expect(skills.match(/aria-pressed="false"/gu)?.length).toBe(2);
-    expect(skills).not.toContain('aria-pressed="true"');
   });
 
   test("never asks for a password", () => {
@@ -196,16 +160,26 @@ const progress = (phase: Progress) =>
     <InstallProgress dispatch={nothingDispatched} phase={phase} />
   );
 
+const installed = (phase: Sheet["phase"]) =>
+  ({
+    ...startSheet("edge-7", "edge-1"),
+    phase,
+    way: "install",
+  }) satisfies Sheet;
+
+const arrived = (at: Sheet) =>
+  renderToStaticMarkup(<ArrivalStep dispatch={nothingDispatched} sheet={at} />);
+
 describe("Add a machine from one of yours", () => {
   test("when a machine can install, the way is a choice that starts on the command, with ssh one click away", () => {
     const html = sheet(false, KEY, [waiting, installer]);
 
     expect(html).toContain('role="radiogroup"');
     expect(html).toMatch(
-      /role="radio"[^>]*aria-checked="true"[^>]*>Run a command</u
+      /role="radio"[^>]*aria-checked="true"[^>]*>(?:<svg.*?<\/svg>)?One command</u
     );
     expect(html).toMatch(
-      /role="radio"[^>]*aria-checked="false"[^>]*>Install over ssh</u
+      /role="radio"[^>]*aria-checked="false"[^>]*>(?:<svg.*?<\/svg>)?Over SSH</u
     );
     expect(html).toContain(INSTALL_URL);
     expect(html).toContain("Copy command");
@@ -252,32 +226,32 @@ describe("Add a machine from one of yours", () => {
     );
   });
 
-  test("waits for the new machine to report, and leads nowhere until it does", () => {
-    const html = progress({
+  test("once devbox is on it, the log says so and the next step waits for the machine, leading nowhere", () => {
+    const at: Progress = {
       job: JOB,
       kind: "waiting",
       log: LOG,
       report: "none",
-    });
+    };
 
-    expect(html).toContain(
-      "devbox is on edge-7. Waiting for its spoke to report to this hub…"
-    );
-    expect(html).not.toContain("Open edge-7");
+    expect(progress(at)).toContain("devbox is on edge-7.");
+    expect(progress(at)).not.toContain("Open edge-7");
+
+    const step = arrived(installed(at));
+
+    expect(step).toContain("Waiting for edge-7 to report…");
+    expect(step).not.toContain("Open edge-7");
   });
 
   test("a machine of that name that reported all through the install still leads to it, saying the page cannot tell", () => {
-    const html = progress({
-      job: JOB,
-      kind: "waiting",
-      log: LOG,
-      report: "old",
-    });
-
-    expect(html).toContain(
-      "devbox is on edge-7. A machine named edge-7 reported to this hub all through the install, so this page cannot tell its next report from the last."
+    const step = arrived(
+      installed({ job: JOB, kind: "waiting", log: LOG, report: "old" })
     );
-    expect(html).toContain("Open edge-7");
+
+    expect(step).toContain(
+      "A machine named edge-7 already reports to this hub, so this page cannot tell its next report from the last."
+    );
+    expect(step).toContain("Open edge-7");
   });
 
   test("a failed install says why, as an alert, and offers to change and try again", () => {
@@ -296,11 +270,11 @@ describe("Add a machine from one of yours", () => {
   });
 
   test("once the new machine reports, the dialog leads to it", () => {
-    const html = progress({ job: JOB, kind: "joined", log: LOG });
+    const step = arrived(installed({ job: JOB, kind: "joined", log: LOG }));
 
-    expect(html).toContain("edge-7 reports to this hub.");
-    expect(html).toContain('href="#/machines/edge-7"');
-    expect(html).toContain("Open edge-7");
+    expect(step).toContain("edge-7 reported");
+    expect(step).toContain('href="#/machines/edge-7"');
+    expect(step).toContain("Open edge-7");
   });
 });
 
@@ -332,38 +306,44 @@ const pasted = (at: Sheet, enroll = true) => {
   const run = runOf(at, KEY, enroll, ["edge-1"]);
 
   return renderToStaticMarkup(
-    <>
-      <PasteStep
+    <ol>
+      <CommandStep
         choosable
         copyRef={null}
-        dispatch={nothingDispatched}
+        enroll={enroll}
+        fields={null}
         run={run}
         sheet={at}
       />
-      <PasteFoot enroll={enroll} run={run} sheet={at} />
-    </>
+      <ArrivalStep dispatch={nothingDispatched} sheet={at} />
+    </ol>
   );
 };
 
 const statusOf = (html: string) => {
-  const inside = html.slice(
-    html.indexOf("<output"),
-    html.indexOf("</span></output>")
-  );
+  const inside = html.slice(html.indexOf("<output"), html.indexOf("</output>"));
 
-  return inside.slice(inside.lastIndexOf(">") + 1);
+  return inside
+    .split(/[<>]/u)
+    .filter((_, i) => i % 2 === 0)
+    .join(" ")
+    .split(" ")
+    .filter((word) => word !== "")
+    .join(" ");
 };
 
 describe("Add a machine by its command", () => {
   test("a command with a code says how long the code still works, in steady digits", () => {
     const html = pasted(play(...MINT));
 
-    expect(html).toContain("Run this on edge-7.");
+    expect(html).toContain("Run this on edge-7<");
     expect(html).toContain(`--join=${MINTED.code}`);
     expect(html).toMatch(
-      /Its code works for <span class="tabular-nums">9:41<\/span> more./u
+      /One use · works for <span class="tabular-nums">9:41<\/span> more/u
     );
-    expect(statusOf(html)).toBe("Copy it, and this page watches for edge-7.");
+    expect(statusOf(html)).toBe(
+      "Copy the command, and this page watches for edge-7."
+    );
   });
 
   test("once copied, waits for the machine under the command, which stays there to copy", () => {
@@ -371,7 +351,9 @@ describe("Add a machine by its command", () => {
       play(...MINT, { machines: [installer], type: "copied" })
     );
 
-    expect(statusOf(html)).toBe("Waiting for edge-7 to report to this hub…");
+    expect(statusOf(html)).toBe(
+      "Waiting for edge-7 to report… Keep this open. It shows up in your list as soon as it reports."
+    );
     expect(html).toContain("motion-safe:animate-pulse");
     expect(html).toContain(`--join=${MINTED.code}`);
     expect(html).toContain('aria-label="Copy command"');
@@ -382,8 +364,8 @@ describe("Add a machine by its command", () => {
   test("a hub on a machine waits the same way, with no code and no clock", () => {
     const html = pasted(play({ machines: [], type: "copied" }), false);
 
-    expect(statusOf(html)).toBe("Waiting for edge-7 to report to this hub…");
-    expect(html).not.toContain("Its code works");
+    expect(statusOf(html)).toContain("Waiting for edge-7 to report…");
+    expect(html).not.toContain("works for");
   });
 
   test("once the machine reports, says so and leads to it", () => {
@@ -398,13 +380,13 @@ describe("Add a machine by its command", () => {
       )
     );
 
-    expect(statusOf(html)).toBe("edge-7 reports to this hub.");
+    expect(statusOf(html)).toBe("edge-7 reported");
     expect(html).toContain('href="#/machines/edge-7"');
     expect(html).toContain("Open edge-7");
     expect(html).toContain("Add another machine");
     expect(html).not.toContain('type="submit"');
     expect(html).not.toContain(INSTALL_URL);
-    expect(html).not.toContain("Its code works");
+    expect(html).not.toContain("works for");
     expect(html).not.toContain("animate-pulse");
   });
 
@@ -447,22 +429,28 @@ describe("Add a machine by its command", () => {
 
 const installing = (phase: Sheet["phase"]) =>
   renderToStaticMarkup(
-    <InstallFoot
+    <InstallStep
       dispatch={nothingDispatched}
+      fields={null}
       installers={["edge-1"]}
-      sheet={{ ...startSheet("edge-7", "edge-1"), phase, way: "install" }}
+      run={{ kind: "fix", problems: {} }}
+      sheet={installed(phase)}
     />
   );
 
-describe("the sheet's foot", () => {
-  test("offers to install until the install starts, and draws nothing while it runs", () => {
+describe("the install step", () => {
+  test("offers to install until the install starts, then shows its log in the button's place", () => {
     expect(installing({ failure: null, kind: "editing" })).toMatch(
       /type="submit">Install</u
     );
-    expect(
-      installing({ job: JOB, kind: "installing", log: LOG, report: "none" })
-    ).toBe("");
-    expect(installing({ job: JOB, kind: "joined", log: LOG })).toBe("");
+
+    for (const html of [
+      installing({ job: JOB, kind: "installing", log: LOG, report: "none" }),
+      installing({ job: JOB, kind: "joined", log: LOG }),
+    ]) {
+      expect(html).not.toContain('type="submit"');
+      expect(html).toContain('role="log"');
+    }
   });
 });
 
@@ -474,27 +462,25 @@ const openSheet = (machines: readonly Machine[]) => {
     "text/html"
   );
 
-  const steps = [...page.querySelectorAll("h3")];
+  const form = page.querySelector("form");
 
-  const holdsSteps = (element: Element) =>
-    steps.every((heading) => element.contains(heading));
-
-  let holder = steps[0]?.parentElement ?? null;
-
-  while (holder !== null && !holdsSteps(holder)) {
-    holder = holder.parentElement;
-  }
+  const close = [...page.querySelectorAll("button")].find(
+    ({ textContent }) => textContent === "Close"
+  );
 
   return {
-    form: page.querySelector("form"),
-    scrolled: holder,
-    steps: steps.map(({ textContent }) => textContent),
+    close,
+    form,
+    dialog: page.querySelector("dialog"),
+    steps: [...page.querySelectorAll("h3")].map(
+      ({ textContent }) => textContent
+    ),
     submit: page.querySelector<HTMLButtonElement>('button[type="submit"]'),
     title: page.querySelector("h2"),
   };
 };
 
-describe("the open sheet", () => {
+describe("the open dialog", () => {
   beforeAll(() => {
     GlobalRegistrator.register({ url: "https://hub.example.com/" });
   });
@@ -503,19 +489,134 @@ describe("the open sheet", () => {
     await GlobalRegistrator.unregister();
   });
 
-  test("keeps its title and its button out of the steps that scroll, and the button submits the form", () => {
-    const { form, scrolled, steps, submit, title } = openSheet([
+  test("is named by its title, with two numbered steps, a button that submits the form, and Close outside it", () => {
+    const { close, dialog, form, steps, submit, title } = openSheet([
       waiting,
       installer,
     ]);
 
-    expect(steps).toEqual(["01Machine", "02What it gets", "03Run it there"]);
+    expect(title?.textContent).toBe("Add a machine");
+    expect(dialog?.getAttribute("aria-labelledby")).toBe(title?.id ?? "");
+    expect(steps).toEqual(["Run this on edge-7", "It reports to this hub"]);
     expect(submit?.textContent).toBe("Make a command");
     expect(submit?.form).toBe(form);
-    expect(submit?.closest("fieldset")).toBeNull();
-    expect(scrolled).not.toBeNull();
-    expect(scrolled?.contains(submit ?? null)).toBe(false);
-    expect(scrolled?.contains(title ?? null)).toBe(false);
-    expect(title?.textContent).toBe("Add a machine");
+    expect(form?.contains(title ?? null)).toBe(false);
+    expect(close?.type).toBe("button");
+    expect(form?.contains(close ?? null)).toBe(false);
+  });
+});
+
+let root: Root | null = null;
+
+const step = async (run: () => void) => {
+  await act(async () => {
+    run();
+    await Promise.resolve();
+  });
+};
+
+const press = async (name: string) => {
+  const button = [...document.querySelectorAll("button")].find(
+    ({ textContent }) => textContent?.startsWith(name)
+  );
+
+  await step(() => {
+    button?.click();
+  });
+};
+
+const mount = async (machines: readonly Machine[]) => {
+  const { createRoot } = await import("react-dom/client");
+  const host = document.createElement("div");
+
+  document.body.append(host);
+  root = createRoot(host);
+
+  await step(() => {
+    root?.render(
+      <AddMachineSheet enroll={false} hubKey={KEY} machines={machines} />
+    );
+  });
+};
+
+const line = () =>
+  document.querySelector('p[aria-live="polite"]')?.textContent ?? "";
+
+const command = () => document.querySelector("code")?.textContent ?? "";
+
+describe("what the machine gets", () => {
+  beforeAll(() => {
+    GlobalRegistrator.register({ url: "https://hub.example.com/" });
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  });
+
+  afterEach(async () => {
+    await step(() => {
+      root?.unmount();
+    });
+    root = null;
+    document.body.replaceChildren();
+  });
+
+  afterAll(async () => {
+    await GlobalRegistrator.unregister();
+  });
+
+  test("Change opens every agent, app and tool in place, devbox's defaults pressed, and a tick changes the line and the command", async () => {
+    await mount([waiting]);
+    await press("Change");
+
+    expect(document.querySelectorAll('[aria-pressed="true"]')).toHaveLength(5);
+    expect(document.querySelectorAll('[aria-pressed="false"]')).toHaveLength(
+      19
+    );
+    expect(document.body.textContent).toContain(
+      "No machine has chosen a skill yet."
+    );
+    expect(document.body.textContent).not.toContain("Reset to defaults");
+
+    await press("Node.js");
+
+    expect(line()).toBe("T3 Code, Claude Code and 4 more");
+    expect(command()).toContain("--tools node,go,rust");
+    expect(document.body.textContent).toContain("Reset to defaults");
+
+    await press("Reset to defaults");
+
+    expect(line()).toBe("T3 Code, Claude Code and 3 more · devbox's defaults");
+    expect(command()).toContain("--tools go,rust");
+
+    await press("Done");
+
+    expect(document.querySelector('[aria-pressed="true"]')).toBeNull();
+  });
+
+  test("offers the skills the fleet chose, with none ticked", async () => {
+    await mount([
+      waiting,
+      {
+        ...installer,
+        chosen: {
+          agents: [],
+          apps: [],
+          tools: [],
+          skills: refsOf(["vercel/turborepo@turborepo", "acme/skills"]),
+        },
+      },
+    ]);
+    await press("Change");
+
+    const skills = [...document.querySelectorAll("fieldset")].find(
+      (group) => group.querySelector("legend")?.textContent === "Skills"
+    );
+
+    const rows = [...(skills?.querySelectorAll("li") ?? [])].map(
+      ({ textContent }) => textContent ?? ""
+    );
+
+    expect(rows.some((row) => row.startsWith("vercel/turborepo"))).toBe(true);
+    expect(rows.some((row) => row.startsWith("acme/skills"))).toBe(true);
+    expect(skills?.querySelectorAll('[aria-pressed="false"]')).toHaveLength(2);
+    expect(skills?.querySelector('[aria-pressed="true"]')).toBeNull();
   });
 });

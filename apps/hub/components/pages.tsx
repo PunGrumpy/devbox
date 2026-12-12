@@ -515,26 +515,30 @@ export const Api = () => {
   const origin = useSyncExternalStore(subscribe, getOrigin, getServerOrigin);
 
   return (
-    <div className="max-w-(--measure)">
-      <p className="text-soft">
-        The same list is available as JSON. An agent reads it before it picks a
-        machine, then reaches a linked one by its environment id.
-      </p>
-      <CommandTabs
-        items={[
-          { label: "devbox", text: "devbox machines --json" },
-          {
-            label: "curl",
-            text: `curl -s -H "authorization: Bearer $(devbox hub token)" ${origin}/api/machines`,
-          },
-        ]}
-      />
-      <p className="text-soft mt-4">
-        An agent built into the browser can read this page through WebMCP too:
-        the machines, their agents and runs, and the view, filter and tab you
-        have open. It can change those and open another page. It can&apos;t
-        update, pair, install or change a setting. Those stay with you.
-      </p>
+    <div className="flex max-w-(--measure) flex-col gap-3">
+      <Panel icon="api" meta="JSON" title="The machine list">
+        <p className="text-nav text-soft">
+          The same list is available as JSON. An agent reads it before it picks
+          a machine, then reaches a linked one by its environment id.
+        </p>
+        <CommandTabs
+          items={[
+            { label: "devbox", text: "devbox machines --json" },
+            {
+              label: "curl",
+              text: `curl -s -H "authorization: Bearer $(devbox hub token)" ${origin}/api/machines`,
+            },
+          ]}
+        />
+      </Panel>
+      <Panel icon="agents" meta="in the browser" title="WebMCP">
+        <p className="text-nav text-soft">
+          An agent built into the browser can read this page through WebMCP: the
+          machines, their agents and runs, and the view, filter and tab you have
+          open. It can change those and open another page. It can&apos;t update,
+          pair, install or change a setting. Those stay with you.
+        </p>
+      </Panel>
     </div>
   );
 };
