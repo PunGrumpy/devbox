@@ -146,13 +146,17 @@ const closedAgent = (agent: FakeAgent) =>
   waitFor(() => (agent.closed() ? true : undefined));
 
 describe("devboxd's socket for the workspace", () => {
-  test("binds in the directory systemd made, gives it to the user's uid and gid, and sets it 0600", async () => {
+  test("binds in the directory systemd made, sets it 0600, and only then gives it to the user's uid and gid", async () => {
     const m = rootMachine();
     const socket = workspaceSocketIn(runtimeOf(m));
 
     await linked(m, () =>
       Effect.sync(() => {
-        expect(m.owners.get(socket)).toEqual({ uid: 1000, gid: 1000 });
+        expect(m.owners.get(socket)).toEqual({
+          uid: 1000,
+          gid: 1000,
+          mode: 0o600,
+        });
         expect(statSync(socket).isSocket()).toBe(true);
         expect(statSync(socket).mode & 0o777).toBe(0o600);
         expect(statSync(runtimeOf(m)).mode & 0o777).toBe(0o755);

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -161,8 +162,14 @@ export interface FakeMachine {
   hungDisks: Set<string>;
   /** The uid of the process under test, 0 for root. */
   uid: number;
-  /** Each file given to another user with `lchown`, and to whom. A file that is not there is not given. */
-  owners: Map<string, { readonly uid: number; readonly gid: number }>;
+  /**
+   * Each file given to another user with `lchown`, to whom, and the permission bits it had when it
+   * was given. A file that is not there is not given.
+   */
+  owners: Map<
+    string,
+    { readonly uid: number; readonly gid: number; readonly mode: number }
+  >;
   /** The directories vitals were asked for. */
   vitalsAsked: string[];
   runs: {
@@ -1757,7 +1764,11 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
           return false;
         }
 
-        machine.owners.set(file, { uid, gid });
+        machine.owners.set(file, {
+          uid,
+          gid,
+          mode: lstatSync(file).mode & 0o777,
+        });
 
         return true;
       }),

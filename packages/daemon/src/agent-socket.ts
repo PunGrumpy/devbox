@@ -661,8 +661,8 @@ const bind = (socket: string, to: Account, handlers: Handlers) =>
 
     const handed =
       server !== null &&
-      (yield* host.lchown(socket, to.uid, to.gid)) &&
-      (yield* modeOwnerOnly(socket));
+      (yield* modeOwnerOnly(socket)) &&
+      (yield* host.lchown(socket, to.uid, to.gid));
 
     if (!handed) {
       server?.stop(true);
