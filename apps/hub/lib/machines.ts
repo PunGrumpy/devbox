@@ -342,11 +342,7 @@ export const snapshotSchema = z.object({
 
 export type Cloudflare = z.infer<typeof cloudflareSchema>;
 
-export type Tunnel = z.infer<typeof tunnelSchema>;
-
 export type Vitals = z.infer<typeof vitalsSchema>;
-
-export type Rate = z.infer<typeof rateSchema>;
 
 export type Machine = z.infer<typeof machineSchema>;
 
@@ -913,18 +909,6 @@ export const formatRate = (bytesPerSecond: number) => {
 
   return `${unit > 0 && rounded < WHOLE_RATE ? rounded.toFixed(1) : String(Math.round(value))} ${RATE_UNITS[unit]}`;
 };
-
-/** A machine's network as one rate, received and sent together, with each way apart. */
-export const networkOf = ({ network }: Vitals) =>
-  network === null
-    ? null
-    : {
-        label: LABELS.network,
-        received: formatRate(network.received),
-        sent: formatRate(network.sent),
-        total: network.received + network.sent,
-        value: formatRate(network.received + network.sent),
-      };
 
 /**
  * One sample of a usage series as the page says it: a whole percent, or for network a rate, which

@@ -16,8 +16,8 @@ import { FleetAgents } from "@/components/agents";
 import { BrandMark } from "@/components/brand";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { LoginGate, useSignInWay } from "@/components/login";
+import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
-import type { Day } from "@/components/machines";
 import { Menu } from "@/components/menu";
 import { PageLink } from "@/components/page-link";
 import {

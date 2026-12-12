@@ -306,10 +306,6 @@ export const sinceText = ({ since }: Pick<Service, "since">, now: number) =>
     ? null
     : uptimeText(now - Date.parse(since));
 
-/** What systemd says of a service beside its state, such as `running` or `exited`, or null when it says nothing more. */
-export const subOf = ({ active, sub }: Pick<Service, "active" | "sub">) =>
-  sub === "" || sub === active ? null : sub;
-
 /** A column of the processes table, and the way it sorts first. */
 export type ProcessKey = "name" | "pid" | "user" | "cpu" | "memory";
 

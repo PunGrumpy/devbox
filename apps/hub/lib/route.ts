@@ -225,28 +225,6 @@ const pathOf = (route: Route) => {
 
 export const hrefOf = (route: Route) => `#/${pathOf(route)}`;
 
-/** What a page is about: one machine, all of them, or the hub itself. */
-export type Scope =
-  | { of: "fleet" }
-  | { of: "hub" }
-  | { of: "machine"; name: string };
-
-export const scopeOf = (route: Route) => {
-  if (route.kind === "machine") {
-    return { name: route.name, of: "machine" } satisfies Scope;
-  }
-
-  if (route.kind === "agents" && route.machine !== null) {
-    return { name: route.machine, of: "machine" } satisfies Scope;
-  }
-
-  return (
-    route.kind === "api" || route.kind === "settings"
-      ? { of: "hub" }
-      : { of: "fleet" }
-  ) satisfies Scope;
-};
-
 const toMachine = (route: Route, name: string) => {
   switch (route.kind) {
     case "activity": {

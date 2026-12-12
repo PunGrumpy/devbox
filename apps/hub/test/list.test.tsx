@@ -6,7 +6,6 @@ import {
   ColumnHead,
   FlushTable,
   TabRow,
-  ToolButton,
   Toolbar,
   ToolSearch,
 } from "@/components/list";
@@ -99,7 +98,7 @@ describe("a tab row", () => {
 });
 
 describe("a list page's toolbar and table", () => {
-  test("names its search, its buttons and its table by their words", () => {
+  test("names its search and its table by their words", () => {
     const html = renderToStaticMarkup(
       <>
         <Toolbar end="Live">
@@ -110,7 +109,6 @@ describe("a list page's toolbar and table", () => {
             }}
             value=""
           />
-          <ToolButton icon="sort">Sort</ToolButton>
         </Toolbar>
         <FlushTable label="Machines">
           <thead>
@@ -126,9 +124,6 @@ describe("a list page's toolbar and table", () => {
 
     expect(elementsOf(html, "label").map(({ text }) => text)).toEqual([
       "Search machines",
-    ]);
-    expect(elementsOf(html, "button").map(({ text }) => text)).toEqual([
-      "Sort",
     ]);
     expect(
       elementsOf(html, "table").map(({ attributes }) =>

@@ -5,9 +5,8 @@ import {
 import { useId } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
-import { ChevronIcon, Solid } from "@/components/icons";
+import { Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
-import { PageLink } from "@/components/page-link";
 import { isSettingUp } from "@/lib/drift";
 import { lastSeen, STATE_LABEL } from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
@@ -23,18 +22,14 @@ export const CARD = `${PANEL} overflow-hidden`;
 interface CardFootProps extends PropsWithChildren {
   /** What the action needs, or what it is doing, on the left. */
   note?: ReactNode;
-  /** Lines the foot up with the steps of a sheet, which sit further in than a card's body. */
-  sheet?: boolean;
 }
 
 /**
  * The foot of a card, 53 px: a bar across it, with a note on the left and the card's actions on
  * the right. A foot with only a note gives the note the whole bar. In a `Panel`, pass it as `foot`.
  */
-export const CardFoot = ({ children, note, sheet = false }: CardFootProps) => (
-  <div
-    className={`border-rule-half bg-paper/50 flex min-h-13.25 flex-wrap items-center gap-x-4 gap-y-2 border-t py-2.5 ${sheet ? "px-5" : "px-4"}`}
-  >
+export const CardFoot = ({ children, note }: CardFootProps) => (
+  <div className="border-rule-half bg-paper/50 flex min-h-13.25 flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-2.5">
     {note === undefined ? null : (
       <div className="text-nav text-muted min-w-0 flex-[1_1_14rem]">{note}</div>
     )}
@@ -188,106 +183,8 @@ export const Badge = ({ children }: PropsWithChildren) => (
   </span>
 );
 
-/** One link of a filter, with how many items it shows. */
-export interface Segment {
-  count: number;
-  current: boolean;
-  href: string;
-  key: string;
-  label: ReactNode;
-}
-
-/**
- * The links that filter a list, each with its count, the current one raised. The filter lives in
- * the address, so each is a link and a bookmark opens the list filtered.
- */
-export const Segments = ({
-  label,
-  segments,
-}: {
-  label: string;
-  segments: readonly Segment[];
-}) => (
-  <nav
-    aria-label={label}
-    className="bg-wash text-nav flex w-fit max-w-full flex-wrap gap-0.5 rounded-[0.9375rem] p-0.5"
-  >
-    {segments.map(({ count, current, href, key, label: text }) => (
-      <PageLink
-        aria-current={current ? "true" : undefined}
-        className="text-soft hover:text-ink aria-[current=true]:bg-surface aria-[current=true]:text-ink press inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 whitespace-nowrap transition-[color] duration-(--speed-quick) ease-out aria-[current=true]:shadow-(--shadow-search) pointer-coarse:min-h-11"
-        href={href}
-        key={key}
-      >
-        {text} <span className="text-muted tabular-nums">{count}</span>
-      </PageLink>
-    ))}
-  </nav>
-);
-
-interface SectionProps extends PropsWithChildren {
-  /** The section's controls, such as a choice of view, at the right end of its head. */
-  controls?: ReactNode;
-  /** The heading's id, when something else links to the section. */
-  id?: string;
-  /** What follows the title in muted words, such as a count, or a toolbar when the title is hidden. */
-  note?: ReactNode;
-  title: ReactNode;
-  /** Whether the title shows. A hidden one still names the section for assistive tech. */
-  titleShown?: boolean;
-}
-
-/**
- * A part of a page under its own head: the title, a muted note after it and the section's
- * controls on the right, all above the panel the section holds, so a panel holds only its data. A
- * section after another thing on the page keeps 32 pixels clear of it.
- */
-export const Section = ({
-  children,
-  controls,
-  id,
-  note,
-  title,
-  titleShown = true,
-}: SectionProps) => {
-  const own = useId();
-  const heading = id ?? own;
-  const head = titleShown || note !== undefined || controls !== undefined;
-
-  return (
-    <section
-      aria-labelledby={heading}
-      className="flex min-w-0 flex-col gap-3 not-first:mt-4"
-    >
-      {titleShown ? null : (
-        <h2 className="sr-only" id={heading}>
-          {title}
-        </h2>
-      )}
-      {head ? (
-        <div className="flex min-h-7.5 flex-wrap items-center gap-x-3 gap-y-2">
-          {titleShown ? (
-            <h2 className="text-heading min-w-0" id={heading}>
-              {title}
-            </h2>
-          ) : null}
-          {note === undefined ? null : (
-            <div className="text-nav text-muted min-w-0">{note}</div>
-          )}
-          {controls === undefined ? null : (
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              {controls}
-            </div>
-          )}
-        </div>
-      ) : null}
-      {children}
-    </section>
-  );
-};
-
 interface FrameProps extends PropsWithChildren {
-  /** What sits at the right end of the head: a `FrameLink` such as View all, a button or a choice. */
+  /** What sits at the right end of the head, such as a button or a choice. */
   action?: ReactNode;
   /** The glyph before the title, at 15 px. */
   icon?: SolidName;
@@ -301,8 +198,8 @@ interface FrameProps extends PropsWithChildren {
 /**
  * ServerOS's framed panel, the part every page is built from: a washed frame with a 43 px head (a
  * glyph, the title, muted meta, an action at the right) over the cards it holds, 5 px in from its
- * sides and foot. Give it one `Card`, a `Card` and a `CardFoot`, two cards in `Cards`, or an
- * `EmptyCard`. `Panel` is the frame around one card, for the usual case.
+ * sides and foot. Give it one `Card`, a `Card` and a `CardFoot`, or an `EmptyCard`. `Panel` is
+ * the frame around one card, for the usual case.
  */
 export const Frame = ({
   action,
@@ -358,11 +255,6 @@ export const Card = ({
   </div>
 );
 
-/** Two cards side by side in one `Frame`, stacked on a phone. */
-export const Cards = ({ children }: PropsWithChildren) => (
-  <div className="side:grid-cols-2 grid gap-1.25">{children}</div>
-);
-
 /**
  * A card one line tall, 45 px, that says a frame has nothing to show, with a link to where
  * something can be done about it, such as "No deployments yet. Deploy a service to start one."
@@ -373,20 +265,6 @@ export const EmptyCard = ({ children }: PropsWithChildren) => (
   >
     {children}
   </div>
-);
-
-/** A head's action that opens the whole of what a panel shows a part of, such as View all ›. */
-export const FrameLink = ({
-  children,
-  href,
-}: PropsWithChildren<{ href: string }>) => (
-  <PageLink
-    className="text-nav text-soft hover:text-ink press inline-flex items-center gap-1 transition-[color] duration-(--speed-quick)"
-    href={href}
-  >
-    {children}
-    <ChevronIcon className="size-3 rotate-90" />
-  </PageLink>
 );
 
 interface PanelProps extends Omit<FrameProps, "children"> {

@@ -1,4 +1,4 @@
-import { PANEL, Unknown } from "@/components/frame";
+import { Unknown } from "@/components/frame";
 import { Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
@@ -58,18 +58,4 @@ export const StatCells = ({ icons = NO_ICONS, stats }: StatCellsProps) => (
       );
     })}
   </dl>
-);
-
-/** `StatCells` in a card of their own, named `label` for assistive tech. */
-export const Stats = ({
-  label,
-  stats,
-}: {
-  /** What the card is called for assistive tech. */
-  label: string;
-  stats: readonly Stat[];
-}) => (
-  <section aria-label={label} className={`${PANEL} overflow-hidden`}>
-    <StatCells stats={stats} />
-  </section>
 );

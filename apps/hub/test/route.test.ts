@@ -6,10 +6,9 @@ import {
   MACHINE_TABS,
   parseRoute,
   scopedTo,
-  scopeOf,
   tabAfter,
 } from "@/lib/route";
-import type { MachineTab, Route, Scope } from "@/lib/route";
+import type { MachineTab, Route } from "@/lib/route";
 
 const fakeWindow = (hash = "") => {
   const listeners = new Map<string, Set<() => void>>();
@@ -340,31 +339,6 @@ describe("the Activity page's address", () => {
       expect(parseRoute(hash)).toEqual({ kind: "overview" });
     }
   });
-});
-
-describe("what a page is about", () => {
-  test.each([
-    [{ kind: "overview" }, { of: "fleet" }],
-    [{ kind: "machines", state: null }, { of: "fleet" }],
-    [{ kind: "machines", state: "offline" }, { of: "fleet" }],
-    [{ kind: "activity", status: "failed" }, { of: "fleet" }],
-    [{ kind: "agents", machine: null }, { of: "fleet" }],
-    [
-      { kind: "agents", machine: "edge-7" },
-      { name: "edge-7", of: "machine" },
-    ],
-    [
-      { kind: "machine", name: "build-2", tab: "workspace" },
-      { name: "build-2", of: "machine" },
-    ],
-    [{ kind: "api" }, { of: "hub" }],
-    [{ kind: "settings" }, { of: "hub" }],
-  ] as const satisfies readonly (readonly [Route, Scope])[])(
-    "%o is about %o",
-    (route, scope) => {
-      expect(scopeOf(route)).toEqual(scope);
-    }
-  );
 });
 
 describe("the same page for another machine", () => {

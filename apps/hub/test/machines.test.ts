@@ -10,7 +10,6 @@ import {
   formatRate,
   groupByOs,
   linkSentence,
-  networkOf,
   snapshotSchema,
   STATE_LABEL,
   span,
@@ -1214,19 +1213,6 @@ describe("CPU and network", () => {
       "13 MB/s",
       "3.0 GB/s",
     ]);
-  });
-
-  test("network is one rate, received and sent together, with each way apart", () => {
-    expect(
-      networkOf(reporting(10, { received: 1_200_000, sent: 57_000 }))
-    ).toEqual({
-      label: "Network",
-      received: "1.2 MB/s",
-      sent: "57 kB/s",
-      total: 1_257_000,
-      value: "1.3 MB/s",
-    });
-    expect(networkOf(reporting(10))).toBeNull();
   });
 });
 

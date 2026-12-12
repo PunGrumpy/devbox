@@ -53,8 +53,6 @@ export const LONG_SPANS = {
 export const noUsageIn = (words: string) =>
   `The machine reported no usage in the last ${words}.`;
 
-export const NO_USAGE = noUsageIn("24 hours");
-
 /** One bucket of a usage chart: the mean of its samples and the highest of them. */
 export interface UsageBucket {
   readonly average: number;

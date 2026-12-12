@@ -87,25 +87,3 @@ export const SystemMark = ({
     </span>
   );
 };
-
-/**
- * The mark of the system a machine runs, in a small tile pinned to the corner of the tile that
- * shows what kind of machine it is, as ServerOS badges a server with its OS. Nothing where the
- * page has no mark for it.
- */
-export const SystemBadge = ({
-  machine,
-}: {
-  machine: Pick<Machine, "host" | "kind" | "tailscale">;
-}) => {
-  const system = systemBrand(machine);
-
-  return system === null || system.mark === null ? null : (
-    <span
-      aria-hidden="true"
-      className="edge squircle absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-(--radius-icon) [--fill:var(--surface)]"
-    >
-      <BrandMark brand={system} className="size-3.5" />
-    </span>
-  );
-};

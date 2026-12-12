@@ -10,7 +10,7 @@ import type { Item } from "@/lib/attention";
 import type { Machine } from "@/lib/machines";
 import type { MachineFilter, Route } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
-import type { Row } from "@/lib/table";
+import type { Row, Sort } from "@/lib/table";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 
@@ -161,7 +161,8 @@ const MARKS = new Map<string, Item>([["edge-9", UNTRUSTED]]);
 const list = (
   state: MachineFilter | null,
   rows: readonly Row[] = ROWS,
-  marks: ReadonlyMap<string, Item> = MARKS
+  marks: ReadonlyMap<string, Item> = MARKS,
+  sort: Sort = DEFAULT_SORT
 ) =>
   renderToStaticMarkup(
     <MachineList
@@ -171,7 +172,7 @@ const list = (
         throw new Error("nothing sorts in this test");
       }}
       rows={rows}
-      sort={DEFAULT_SORT}
+      sort={sort}
       state={state}
     />
   );
@@ -206,6 +207,33 @@ describe("the Machines page", () => {
       ["Offline 1", "#/machines?state=offline", null],
       ["Needs a look 1", "#/machines?state=look", null],
     ]);
+  });
+
+  test("is one table with a link for each machine, and no other view to choose", () => {
+    const html = list(null);
+
+    expect(elementsOf(html, "table")).toHaveLength(1);
+    expect(rowNames(html)).toEqual(["edge-7", "edge-9", "edge-12", "edge-15"]);
+    expect(elementsOf(html, "ul > li")).toEqual([]);
+    expect(elementsOf(html, '[role="radiogroup"], fieldset')).toEqual([]);
+  });
+
+  test("keeps the sort chosen, whatever needs you", () => {
+    const html = list(null, ROWS, MARKS, {
+      direction: "descending",
+      key: "name",
+    });
+
+    expect(rowNames(html)).toEqual(["edge-15", "edge-12", "edge-9", "edge-7"]);
+  });
+
+  test("pins each machine's name, so a phone scrolls the rest of the row past it", () => {
+    const html = list(null);
+
+    expect(elementsOf(html, "tbody th.sticky.left-0")).toHaveLength(
+      fleet.length
+    );
+    expect(elementsOf(html, "thead th.sticky.left-0")).toHaveLength(1);
   });
 
   test("a filtered address opens with its tab chosen and only its machines", () => {

@@ -1,49 +1,11 @@
 "use client";
 
 import { ActionNotice, useMachineAction } from "@/components/actions";
-import { CopyLink } from "@/components/copy";
 import type { LatencyProps } from "@/components/latency";
 import { eligibleActions } from "@/lib/actions";
 import type { BarState, Cloudflare, Machine } from "@/lib/machines";
 import type { Readout } from "@/lib/readout";
 import type { Uptime } from "@/lib/uptime";
-
-/** Where the machine answers on the tailnet, with its name to copy. */
-export const Address = ({ machine }: { machine: Machine }) => {
-  if (machine.tailscale) {
-    return (
-      <>
-        <CopyLink text={machine.tailscale.dns} /> at {machine.tailscale.ip}.
-      </>
-    );
-  }
-
-  const [url] = machine.t3?.link?.urls ?? [];
-
-  return url === undefined ? "Not on the tailnet." : `Reached at ${url}.`;
-};
-
-/** Where the machine answers on the internet, to copy, once this hub published it. */
-export const PublicAt = ({
-  cloudflare,
-  machine,
-}: {
-  cloudflare: Cloudflare | null;
-  machine: Machine;
-}) => {
-  const url = cloudflare === null ? null : (machine.tunnel?.url ?? null);
-
-  return url === null ? null : (
-    <>
-      {" "}
-      Public at{" "}
-      <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
-        <CopyLink text={url} />
-      </span>
-      .
-    </>
-  );
-};
 
 export interface MachineDetailProps {
   /** What each bar's popover says, in the order of `bars`. */
@@ -61,6 +23,8 @@ export interface MachineDetailProps {
   month?: Uptime | null;
   now: number;
 }
+
+export type Day = Omit<MachineDetailProps, "machine" | "now">;
 
 type MachineControls = ReturnType<typeof useMachineControls>;
 

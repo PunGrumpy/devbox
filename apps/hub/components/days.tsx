@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "react";
 
-import { Card, EmptyCard, Frame, Unknown } from "@/components/frame";
+import { Card, EmptyCard, Frame } from "@/components/frame";
 import { OutageCard } from "@/components/outages";
 import { ChartPeek } from "@/components/popover";
 import { DayStrip, TallStrip } from "@/components/strip";
@@ -10,62 +10,16 @@ import type { Readout } from "@/lib/readout";
 import { dayReadouts, percentText } from "@/lib/uptime";
 import type { Uptime } from "@/lib/uptime";
 
-const Percent = ({ month }: { month: Uptime | null }) =>
-  month === null || month.percent === null ? (
-    <Unknown />
-  ) : (
-    percentText(month.percent)
-  );
-
 interface DaysPeekProps {
-  className?: string;
-  focusable?: boolean;
   height: string;
   label: string;
   month: Uptime;
 }
 
-const DaysPeek = ({
-  className = "",
-  focusable = true,
-  height,
-  label,
-  month,
-}: DaysPeekProps) => (
-  <ChartPeek
-    className={`rounded-sm ${className}`}
-    focusable={focusable}
-    label={label}
-    readouts={dayReadouts(month)}
-  >
+const DaysPeek = ({ height, label, month }: DaysPeekProps) => (
+  <ChartPeek className="rounded-sm" label={label} readouts={dayReadouts(month)}>
     {(shown) => <DayStrip className={height} days={month.days} shown={shown} />}
   </ChartPeek>
-);
-
-/** A machine card's last 30 days, with the share of them it was up at the right. */
-export const CardDays = ({
-  month,
-  name,
-}: {
-  month: Uptime | null;
-  name: string;
-}) => (
-  <div className="mt-4 flex items-start gap-3">
-    {month === null ? (
-      <span className="text-muted min-w-0 flex-1 text-xs">Last 30 days</span>
-    ) : (
-      <DaysPeek
-        className="min-w-0 flex-1"
-        focusable={false}
-        height="h-3"
-        label={`State of ${name} over the last 30 days`}
-        month={month}
-      />
-    )}
-    <span className="text-nav -mt-0.5 shrink-0 tabular-nums">
-      <Percent month={month} />
-    </span>
-  </div>
 );
 
 interface SpanProps extends PropsWithChildren {

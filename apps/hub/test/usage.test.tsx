@@ -6,7 +6,7 @@ import { UsagePanel } from "@/components/usage";
 import { NO_HISTORY } from "@/lib/machines";
 import type { Snapshot } from "@/lib/machines";
 import { usageMark } from "@/lib/readout";
-import { machineUsage, NO_USAGE, usageBuckets } from "@/lib/usage";
+import { machineUsage, usageBuckets } from "@/lib/usage";
 
 const DAY = 1440;
 const GENERATED_AT = new Date(2026, 11, 2, 14, 32).toISOString();
@@ -226,7 +226,9 @@ describe("the Usage panel", () => {
       })
     );
 
-    expect(textOf(html)).toBe(`Usage 24h 7d 30d ${NO_USAGE}`);
+    expect(textOf(html)).toBe(
+      "Usage 24h 7d 30d The machine reported no usage in the last 24 hours."
+    );
     expect(html).not.toContain("Reading");
   });
 

@@ -11,12 +11,7 @@ import {
   MenuTrigger,
 } from "@ui-sdk/react/menu";
 import { useId, useLayoutEffect, useRef } from "react";
-import type {
-  ButtonHTMLAttributes,
-  KeyboardEvent,
-  PropsWithChildren,
-  ReactNode,
-} from "react";
+import type { KeyboardEvent, PropsWithChildren, ReactNode } from "react";
 
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
@@ -190,7 +185,7 @@ interface ToolbarProps extends PropsWithChildren {
 
 /**
  * The 56 px row under a `TabRow`, its 32 px controls 12 px clear of the rows on either side: a
- * `ToolSearch`, then `ToolButton`s, and `end` at the right.
+ * `ToolSearch`, then a `SortMenu`, and `end` at the right.
  */
 export const Toolbar = ({ children, end }: ToolbarProps) => (
   <div className="-my-1 flex min-h-8 flex-wrap items-center gap-2">
@@ -238,28 +233,8 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
   );
 };
 
-interface ToolButtonProps extends Omit<
-  ButtonHTMLAttributes<HTMLButtonElement>,
-  "type"
-> {
-  icon: SolidName;
-}
-
 const TOOL_BUTTON =
   "edge text-nav text-ink press inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 whitespace-nowrap hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]";
-
-/** A toolbar's button, 32 px tall with a 16 px solid glyph, such as Sort or Filter. */
-export const ToolButton = ({
-  children,
-  className = "",
-  icon,
-  ...props
-}: ToolButtonProps) => (
-  <button className={`${TOOL_BUTTON} ${className}`} type="button" {...props}>
-    <Solid className="text-soft size-4 shrink-0" name={icon} />
-    {children}
-  </button>
-);
 
 type Direction = "ascending" | "descending";
 
