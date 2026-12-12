@@ -1,22 +1,41 @@
+import { RUN_ID } from "@devbox/machine/fields.ts";
 import type { Host } from "@devbox/machine/host.ts";
 import {
+  AGENT_ANSWER_TOO_LONG,
+  AGENT_BAD_STATUS,
+  AGENT_DROPPED,
+  AGENT_NOT_CONNECTED,
+  AGENT_TIMED_OUT,
   fingerprint,
   handOut,
   isRootOp,
+  LEAVE_UNWRITTEN,
   LOG_UNWRITTEN,
   newNonce,
+  NO_WORKSPACE,
   NOT_TRUSTED,
   notAllowed,
-  notDone,
   verifyRequest,
+  WORKSPACE_NOT_ALLOWED,
+  WORKSPACE_READS,
 } from "@devbox/machine/signed.ts";
-import type { Challenges, RootOp } from "@devbox/machine/signed.ts";
+import type { Challenges, Fields, RootOp } from "@devbox/machine/signed.ts";
+import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";
-import { Clock, DateTime, Effect, Option, Result } from "effect";
+import {
+  Clock,
+  DateTime,
+  Effect,
+  Option,
+  Result,
+  Schema,
+  Semaphore,
+} from "effect";
+import type { FileSystem } from "effect";
 
 import { appendToActionLog } from "./action-log.ts";
+import type { Forwarded, Link } from "./agent-socket.ts";
 import { opOf } from "./ops.ts";
-import type { Body } from "./ops.ts";
 import { MAX_BODY_BYTES } from "./spoke.ts";
 
 /** What devboxd answers, with 401, to a request that carries no signature. */
@@ -26,18 +45,21 @@ const TOO_LONG = "a signed request is not that long";
 
 interface Said {
   readonly status: number;
-  readonly body: Body;
+  readonly text: string;
 }
 
 type Entry =
   | {
       readonly event: "asked";
       readonly params: unknown;
+      readonly as?: string;
     }
   | {
       readonly event: "answered";
       readonly status: number;
       readonly said: string;
+      readonly as?: string;
+      readonly run?: string;
     }
   | { readonly event: "refused"; readonly status: number; readonly why: string }
   | { readonly event: "after"; readonly said: string };
@@ -56,30 +78,332 @@ const record = (
     );
   });
 
+/** The workspace a machine names, as devboxd carries it. */
+export interface Carried {
+  readonly user: string;
+  /** Whether `ops` holds `WORKSPACE_ENTRY`, which a workspace request that is not a read needs. */
+  readonly allowed: boolean;
+  readonly link: Link;
+  /** The hub devboxd reports to, which the agent gives an install. */
+  readonly hubUrl: string;
+}
+
 /** What this machine lets a hub ask of it, and where it records what was asked. */
 export interface Allowing {
   readonly trust: readonly string[];
   readonly ops: readonly RootOp[];
   readonly log: string;
+  /** The workspace devboxd carries. Absent on a machine that names none. */
+  readonly workspace?: Carried;
+  /**
+   * Drops `key` from the keys devboxd's settings trust, as the settings hold them now, and gives
+   * the keys left, or none when it could not. Absent, a leave changes nothing and answers that
+   * devboxd still trusts the key.
+   */
+  readonly untrust?: (
+    key: string
+  ) => Effect.Effect<
+    Option.Option<readonly string[]>,
+    never,
+    FileSystem.FileSystem | Host
+  >;
 }
 
 const said = (status: number, error: string) =>
-  ({ status, body: { error } }) satisfies Said;
+  ({ status, text: JSON.stringify({ error }) }) satisfies Said;
+
+const AGENT_WAIT_MS = new Map([
+  ["pair", 28_000],
+  ["board", 7000],
+]);
+
+const AGENT_WAIT_DEFAULT_MS = 4000;
+
+/**
+ * How long devboxd waits for the agent's answer to `op`: less than the hub waits for it, so the hub
+ * hears devboxd's reason rather than its own timeout.
+ */
+export const agentWaitMs = (op: string) =>
+  AGENT_WAIT_MS.get(op) ?? AGENT_WAIT_DEFAULT_MS;
+
+const isRead = (op: string) => WORKSPACE_READS.some((read) => read === op);
+
+const SECRET_FIELDS = new Set(["token", "join"]);
+
+const loggedParams = (fields: Fields) =>
+  Object.fromEntries(
+    Object.entries(fields).filter(([name]) => !SECRET_FIELDS.has(name))
+  );
+
+const Started = Schema.fromJsonString(
+  Schema.Struct({
+    run: Schema.String.pipe(Schema.check(Schema.isPattern(RUN_ID))),
+  })
+);
+
+const runOf = (text: string) =>
+  Option.getOrUndefined(
+    Option.map(Schema.decodeUnknownOption(Started)(text), ({ run }) => run)
+  );
+
+const frameBytes = (id: string, status: number, text: string) =>
+  new TextEncoder().encode(JSON.stringify({ id, status, body: text })).length;
+
+interface Outcome extends Said {
+  readonly said: string;
+  readonly run?: string;
+}
+
+const failedWith = (status: number, error: string, saying: string) => {
+  const outcome: Outcome = { ...said(status, error), said: saying };
+
+  return outcome;
+};
+
+const NO_ANSWER: Readonly<
+  Record<Exclude<Forwarded["kind"], "answered">, Outcome>
+> = {
+  "not-connected": failedWith(409, AGENT_NOT_CONNECTED, AGENT_NOT_CONNECTED),
+  "timed-out": failedWith(
+    504,
+    AGENT_TIMED_OUT,
+    "no answer came in time, and the workspace agent may have acted on the request"
+  ),
+  dropped: failedWith(
+    502,
+    AGENT_DROPPED,
+    "no answer came, since the workspace agent disconnected, and it may have acted on the request"
+  ),
+  "bad-status": failedWith(502, AGENT_BAD_STATUS, AGENT_BAD_STATUS),
+};
+
+const TOO_LONG_ANSWER = failedWith(
+  502,
+  AGENT_ANSWER_TOO_LONG,
+  "the workspace agent answered longer than a frame to the hub"
+);
+
+const outcomeOf = (forwarded: Forwarded, id: string) => {
+  if (forwarded.kind !== "answered") {
+    return NO_ANSWER[forwarded.kind];
+  }
+
+  if (frameBytes(id, forwarded.status, forwarded.body) > MAX_FRAME_BYTES) {
+    return TOO_LONG_ANSWER;
+  }
+
+  const outcome: Outcome = {
+    status: forwarded.status,
+    text: forwarded.body,
+    said: "the workspace agent answered",
+    run: runOf(forwarded.body),
+  };
+
+  return outcome;
+};
+
+const forward = (asked: Verified, carried: Carried) =>
+  Effect.map(
+    carried.link.forward(
+      { body: asked.body, key: asked.key, hubUrl: carried.hubUrl },
+      agentWaitMs(asked.op)
+    ),
+    (forwarded) => outcomeOf(forwarded, asked.id)
+  );
+
+interface Verified {
+  readonly id: string;
+  readonly body: string;
+  readonly op: string;
+  readonly key: string;
+  readonly fields: Fields;
+}
 
 /**
  * devboxd's answer to each frame the hub sends. A challenge gets a nonce. A request gets 401
  * unless a signature that matches answers a nonce handed out in the last minute, and 403 unless
- * that signature is by a key in `trust`. A trusted request for an op the table does not hold gets
- * 404, and one this machine does not allow 403. Its parameters are parsed next, and a request
- * that gets this far is in the action log, as is its refusal. An op runs only once the line that
- * asks for it is written, and its outcome is written after it, even when the socket that asked
- * drops while it runs, so a request the log says was asked always has its outcome. Each line of
- * the log, readable by root alone in a directory only root opens, both checked before every write
- * as `appendToActionLog` says, says when, the op, the fingerprint of the key that signed for it,
- * and what happened.
+ * that signature is by a key in `trust`. A verified request is sorted by its name alone: root's ops
+ * go to the table in `ops.ts`, `leave` devboxd takes itself, and every other name is the
+ * workspace's, which devboxd forwards to the agent with its signed body byte for byte. A root op
+ * this machine does not allow gets 403, and its parameters are parsed next. A workspace request
+ * gets 409 on a machine that names no workspace, and 403 when it is not a read and `ops` lacks the
+ * workspace's entry. A request that gets this far is in the action log, as is its refusal, but for
+ * the workspace's reads, which change nothing and are logged not at all. An op runs, and a request
+ * is forwarded, only once the line that asks for it is written, and its outcome is written after,
+ * even when the socket that asked drops meanwhile. Each line of the log, readable by root alone in
+ * a directory only root opens, both checked before every write as `appendToActionLog` says, says
+ * when, the op, the fingerprint of the key that signed for it, and what happened, and for the
+ * workspace as whom, its parameters without a token or a join code, and the run's id.
  */
-export const answerer = ({ trust, ops, log }: Allowing) => {
+export const answerer = ({
+  ops,
+  log,
+  workspace,
+  untrust,
+  ...allowing
+}: Allowing) => {
   let challenges: Challenges = new Map();
+  let { trust } = allowing;
+  const leaving = Semaphore.makeUnsafe(1);
+
+  const forRoot = (asked: Verified, op: RootOp) =>
+    Effect.gen(function* () {
+      const who = { op: asked.op, key: fingerprint(asked.key) };
+
+      const refused = (status: number, why: string) =>
+        record(log, who, { event: "refused", status, why }).pipe(
+          Effect.ignore,
+          Effect.as(said(status, why))
+        );
+
+      if (!ops.includes(op)) {
+        return yield* refused(403, notAllowed(op));
+      }
+
+      const parsed = opOf(op, asked.fields);
+
+      if (Result.isFailure(parsed)) {
+        return yield* refused(400, parsed.failure);
+      }
+
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const written = yield* record(log, who, {
+            event: "asked",
+            params: parsed.success.params,
+          }).pipe(Effect.option);
+
+          if (Option.isNone(written)) {
+            return said(500, LOG_UNWRITTEN);
+          }
+
+          const done = yield* parsed.success.run;
+
+          yield* record(log, who, {
+            event: "answered",
+            status: done.status,
+            said: done.said,
+          }).pipe(Effect.ignore);
+
+          if (done.after !== undefined) {
+            yield* Effect.forkDetach(
+              Effect.flatMap(done.after, (after) =>
+                record(log, who, { event: "after", said: after }).pipe(
+                  Effect.ignore
+                )
+              )
+            );
+          }
+
+          return {
+            status: done.status,
+            text: JSON.stringify(done.body),
+          } satisfies Said;
+        })
+      );
+    });
+
+  const leave = (asked: Verified) =>
+    Effect.uninterruptible(
+      Semaphore.withPermit(
+        leaving,
+        Effect.gen(function* () {
+          const who = { op: asked.op, key: fingerprint(asked.key) };
+
+          const written = yield* record(log, who, {
+            event: "asked",
+            params: {},
+          }).pipe(Effect.option);
+
+          if (Option.isNone(written)) {
+            return said(500, LOG_UNWRITTEN);
+          }
+
+          const left =
+            untrust === undefined
+              ? Option.none<readonly string[]>()
+              : yield* untrust(asked.key);
+
+          if (Option.isNone(left)) {
+            yield* record(log, who, {
+              event: "answered",
+              status: 500,
+              said: LEAVE_UNWRITTEN,
+            }).pipe(Effect.ignore);
+
+            return said(500, LEAVE_UNWRITTEN);
+          }
+
+          trust = left.value;
+          const count = left.value.length;
+
+          yield* record(log, who, {
+            event: "answered",
+            status: 200,
+            said: `dropped the key from trust, and ${count} ${count === 1 ? "key is" : "keys are"} left`,
+          }).pipe(Effect.ignore);
+
+          return {
+            status: 200,
+            text: JSON.stringify({ left: true }),
+          } satisfies Said;
+        })
+      )
+    );
+
+  const forWorkspace = (asked: Verified) =>
+    Effect.gen(function* () {
+      const read = isRead(asked.op);
+      const who = { op: asked.op, key: fingerprint(asked.key) };
+
+      const refused = (status: number, why: string) =>
+        read
+          ? Effect.succeed(said(status, why))
+          : record(log, who, { event: "refused", status, why }).pipe(
+              Effect.ignore,
+              Effect.as(said(status, why))
+            );
+
+      if (workspace === undefined) {
+        return yield* refused(409, NO_WORKSPACE);
+      }
+
+      if (!read && !workspace.allowed) {
+        return yield* refused(403, WORKSPACE_NOT_ALLOWED);
+      }
+
+      if (read) {
+        return yield* forward(asked, workspace);
+      }
+
+      const as = workspace.user;
+
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const written = yield* record(log, who, {
+            as,
+            event: "asked",
+            params: loggedParams(asked.fields),
+          }).pipe(Effect.option);
+
+          if (Option.isNone(written)) {
+            return said(500, LOG_UNWRITTEN);
+          }
+
+          const outcome = yield* forward(asked, workspace);
+
+          yield* record(log, who, {
+            as,
+            event: "answered",
+            status: outcome.status,
+            said: outcome.said,
+            run: outcome.run,
+          }).pipe(Effect.ignore);
+
+          return outcome;
+        })
+      );
+    });
 
   const take = (down: Extract<Down, { readonly ask: "do" }>) =>
     Effect.gen(function* () {
@@ -99,63 +423,27 @@ export const answerer = ({ trust, ops, log }: Allowing) => {
       }
 
       ({ challenges } = verdict);
-      const asked = { op: verdict.do, key: fingerprint(verdict.key) };
 
-      const refused = (status: number, why: string) =>
-        record(log, asked, { event: "refused", status, why }).pipe(
-          Effect.ignore,
-          Effect.as(said(status, why))
-        );
+      const asked = {
+        id: down.id,
+        body: down.body,
+        op: verdict.do,
+        key: verdict.key,
+        fields: verdict.fields,
+      } satisfies Verified;
 
-      if (!isRootOp(verdict.do)) {
-        return yield* refused(404, notDone(verdict.do));
+      if (isRootOp(asked.op)) {
+        return yield* forRoot(asked, asked.op);
       }
 
-      if (!ops.includes(verdict.do)) {
-        return yield* refused(403, notAllowed(verdict.do));
-      }
-
-      const op = opOf(verdict.do, verdict.fields);
-
-      if (Result.isFailure(op)) {
-        return yield* refused(400, op.failure);
-      }
-
-      return yield* Effect.uninterruptible(
-        Effect.gen(function* () {
-          const written = yield* record(log, asked, {
-            event: "asked",
-            params: op.success.params,
-          }).pipe(Effect.option);
-
-          if (Option.isNone(written)) {
-            return said(500, LOG_UNWRITTEN);
-          }
-
-          const done = yield* op.success.run;
-
-          yield* record(log, asked, {
-            event: "answered",
-            status: done.status,
-            said: done.said,
-          }).pipe(Effect.ignore);
-
-          if (done.after !== undefined) {
-            yield* Effect.forkDetach(
-              Effect.flatMap(done.after, (after) =>
-                record(log, asked, { event: "after", said: after }).pipe(
-                  Effect.ignore
-                )
-              )
-            );
-          }
-
-          return { status: done.status, body: done.body } satisfies Said;
-        })
-      );
+      return asked.op === "leave"
+        ? yield* leave(asked)
+        : yield* forWorkspace(asked);
     });
 
-  const answerTo: (down: Down) => Effect.Effect<Up, never, Host> = (down) =>
+  const answerTo: (
+    down: Down
+  ) => Effect.Effect<Up, never, FileSystem.FileSystem | Host> = (down) =>
     down.ask === "challenge"
       ? Effect.map(Clock.currentTimeMillis, (now) => {
           const nonce = newNonce();
@@ -165,8 +453,8 @@ export const answerer = ({ trust, ops, log }: Allowing) => {
         })
       : Effect.map(
           take(down),
-          ({ status, body }) =>
-            ({ status, id: down.id, body: JSON.stringify(body) }) satisfies Up
+          ({ status, text }) =>
+            ({ status, id: down.id, body: text }) satisfies Up
         );
 
   return answerTo;

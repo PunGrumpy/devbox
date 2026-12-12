@@ -16,6 +16,8 @@ import {
   Schema,
 } from "effect";
 
+import type { Pushed } from "./agent-socket.ts";
+
 /** Where a spoke keeps the join token the hub gave it, readable by its owner alone. */
 export const hubJoinFile = (home: string) =>
   path.join(home, ".config", "devbox", "hub-join");
@@ -151,6 +153,11 @@ export interface Dialing<RReport, RAnswer> {
   /** A frame to send right after each report, such as the machine's inventory. */
   readonly afterReport?: Effect.Effect<string, never, RReport>;
   readonly answer: (down: Down) => Effect.Effect<Up, never, RAnswer>;
+  /**
+   * What else to send while a socket is open, taken one at a time after its first report: a frame
+   * as it is, or a reason to send the report again now.
+   */
+  readonly pushed?: Effect.Effect<Pushed>;
 }
 
 const session = <RReport, RAnswer>(
@@ -204,6 +211,16 @@ const session = <RReport, RAnswer>(
       }
     });
 
+    const reporting = Effect.forever(
+      Effect.sleep(REPORT_MS).pipe(Effect.andThen(report))
+    );
+
+    const pushing = Effect.forever(
+      Effect.flatMap(options.pushed ?? Effect.never, (pushed) =>
+        pushed.kind === "frame" ? send(pushed.text) : report
+      )
+    );
+
     for (;;) {
       const event = yield* Queue.take(events);
 
@@ -221,7 +238,14 @@ const session = <RReport, RAnswer>(
         openedAt = yield* Clock.currentTimeMillis;
         yield* say(`${options.who}: reporting to ${options.hub}`);
         yield* Effect.forkScoped(
-          Effect.forever(report.pipe(Effect.andThen(Effect.sleep(REPORT_MS))))
+          report.pipe(
+            Effect.andThen(
+              Effect.all([reporting, pushing], {
+                concurrency: 2,
+                discard: true,
+              })
+            )
+          )
         );
       } else if (Option.isSome(Schema.decodeUnknownOption(Heard)(event.text))) {
         const now = yield* Clock.currentTimeMillis;
@@ -301,7 +325,8 @@ const afterDial = (
 /**
  * Holds one socket to the hub for as long as it runs: a report when it opens and each minute
  * after, and an answer to each frame the hub sends. Each report carries how long the hub took to
- * answer the last one it answered on that socket, timed from when it was sent. A dropped socket is
+ * answer the last one it answered on that socket, timed from when it was sent. After the first
+ * report, what `pushed` gives goes out as it comes, until the socket drops. A dropped socket is
  * dialed again, sooner at first and later each time it fails. A line is said only when it differs
  * from the last.
  */

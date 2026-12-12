@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -161,6 +162,14 @@ export interface FakeMachine {
   hungDisks: Set<string>;
   /** The uid of the process under test, 0 for root. */
   uid: number;
+  /**
+   * Each file given to another user with `lchown`, to whom, and the permission bits it had when it
+   * was given. A file that is not there is not given.
+   */
+  owners: Map<
+    string,
+    { readonly uid: number; readonly gid: number; readonly mode: number }
+  >;
   /** The directories vitals were asked for. */
   vitalsAsked: string[];
   runs: {
@@ -230,6 +239,9 @@ export interface FakeMachine {
   host: Host["Service"];
   http: Http["Service"];
 }
+
+const upTo = (text: string, limit: number) =>
+  Buffer.from(text).subarray(0, limit).toString();
 
 const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
@@ -1418,7 +1430,24 @@ const node: Tool = (m, args) => {
   return m.node === null ? fail(127, "fake host: no node") : ok(`${m.node}\n`);
 };
 
+const getent: Tool = (m, args) => {
+  const [database, name] = args;
+
+  if (database !== "passwd" || name === undefined) {
+    return;
+  }
+
+  const passwd = existsSync(path.join(m.etc, "passwd"))
+    ? readFileSync(path.join(m.etc, "passwd"), "utf-8")
+    : "";
+
+  const entry = passwd.split("\n").find((line) => line.split(":")[0] === name);
+
+  return entry === undefined ? fail(2) : ok(`${entry}\n`);
+};
+
 const TOOLS = new Map<string, Tool>([
+  ["getent", getent],
   ["node", node],
   ["herdr", herdrTool],
   ["capy", capyTool],
@@ -1549,6 +1578,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     disks: new Map(),
     hungDisks: new Set(),
     uid: 1000,
+    owners: new Map(),
     vitalsAsked: [],
     runs: [],
     stdin: new Map(),
@@ -1647,7 +1677,15 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
           machine.stdin.set(argv.join(" "), options.stdin);
         }
 
-        return run(argv, options.stdin, options.env);
+        const ran = run(argv, options.stdin, options.env);
+
+        return options.limitBytes === undefined
+          ? ran
+          : {
+              code: ran.code,
+              stdout: upTo(ran.stdout, options.limitBytes),
+              stderr: upTo(ran.stderr, options.limitBytes),
+            };
       }),
     which: (name, options) =>
       Effect.sync(() =>
@@ -1718,6 +1756,22 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
       machine.hungDisks.has(mount)
         ? Effect.never
         : Effect.sync(() => Option.fromUndefinedOr(machine.disks.get(mount))),
+    lchown: (file, uid, gid) =>
+      Effect.sync(() => {
+        machine.calls.push(["<lchown>", file, String(uid), String(gid)]);
+
+        if (!existsSync(file)) {
+          return false;
+        }
+
+        machine.owners.set(file, {
+          uid,
+          gid,
+          mode: lstatSync(file).mode & 0o777,
+        });
+
+        return true;
+      }),
     readLine: Effect.sync(() => {
       machine.calls.push(["<enter>"]);
 

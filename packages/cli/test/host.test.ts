@@ -59,6 +59,44 @@ const whichOn = async (
   }
 };
 
+const ranOnHost = async (
+  argv: readonly string[],
+  options: { readonly limitBytes?: number; readonly timeoutMs?: number }
+) => {
+  const started = performance.now();
+
+  const ran = await Effect.runPromise(
+    Effect.gen(function* () {
+      const host = yield* Host;
+
+      return yield* host.run(argv, options);
+    }).pipe(Effect.provide(Host.layer))
+  );
+
+  return { ...ran, tookMs: performance.now() - started };
+};
+
+describe("Host.run", () => {
+  test("stops reading at limitBytes a command that prints without end, kills it, and returns", async () => {
+    const limit = 64 * 1024;
+    const ran = await ranOnHost(["yes"], { limitBytes: limit });
+
+    expect(ran.stdout).toHaveLength(limit);
+    expect(ran.stdout).toBe("y\n".repeat(limit / 2));
+    expect(ran.code).not.toBe(0);
+  });
+
+  test("returns soon after the command exits, though a process it left behind holds its output open", async () => {
+    const ran = await ranOnHost(["/bin/sh", "-c", "sleep 4 & echo started"], {
+      timeoutMs: 10_000,
+    });
+
+    expect(ran.stdout).toBe("started\n");
+    expect(ran.code).toBe(0);
+    expect(ran.tookMs).toBeLessThan(3000);
+  });
+});
+
 describe("Host.which", () => {
   test("with outside, a program only under that directory is not found, even through a link", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "devbox-which-"));

@@ -772,7 +772,7 @@ describe("devboxd refuses", () => {
     ]);
   });
 
-  test("an op its table does not hold: 404 naming it, and runs nothing", async () => {
+  test("an op its table does not hold is the workspace's, and on a machine that names no workspace: 409, logged as refused, and runs nothing", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
 
     const answered = await ask(m, daemonOn(m, [...ROOT_OPS]), {
@@ -780,8 +780,11 @@ describe("devboxd refuses", () => {
     });
 
     expect({ status: answered.status, body: answered.body }).toEqual({
-      status: 404,
-      body: { error: "devboxd does not do update" },
+      status: 409,
+      body: {
+        error:
+          "this machine names no workspace user, and devboxd does not do that itself",
+      },
     });
     expect(m.calls).toEqual([]);
     expect(m.detached).toEqual([]);
@@ -790,8 +793,8 @@ describe("devboxd refuses", () => {
         event: "refused",
         op: "update",
         key: KEY_PRINT,
-        status: 404,
-        why: "devboxd does not do update",
+        status: 409,
+        why: "this machine names no workspace user, and devboxd does not do that itself",
       },
     ]);
   });
@@ -1467,6 +1470,71 @@ describe("a hub asking a machine for an op", () => {
       { status: 405 }
     );
   });
+
+  const WORKSPACE_REFUSALS = [
+    {
+      action: "apply",
+      status: 409,
+      error:
+        "this machine names no workspace user, and devboxd does not do that itself",
+      page: "edge-7 names no workspace user, and its devboxd does not do that itself. For a workspace action, root on edge-7 names a workspace user with devboxd enroll --workspace; for one of root's own, root updates devboxd there with daemon.sh.",
+    },
+    {
+      action: "update",
+      status: 403,
+      error:
+        "this machine allows a hub only the workspace's log and board reads",
+      page: "edge-7 lets this hub read its workspace's log and board, and ask nothing else of it. Root on edge-7 allows the rest with devboxd enroll --ops workspace.",
+    },
+    {
+      action: "board",
+      status: 409,
+      error: "the workspace agent is not connected",
+      page: "edge-7's workspace agent is not connected. devbox up as the workspace user on edge-7 starts it.",
+    },
+    {
+      action: "install",
+      status: 504,
+      error:
+        "the workspace agent did not answer in time, and it may have acted on the request",
+      page: "edge-7's workspace agent did not answer in time, and it may have acted on the request. Activity on its page shows whether a run started.",
+    },
+    {
+      action: "apply",
+      status: 502,
+      error:
+        "the workspace agent disconnected before it answered, and it may have acted on the request",
+      page: "edge-7's workspace agent disconnected before it answered, and it may have acted on the request. Activity on its page shows whether a run started.",
+    },
+    {
+      action: "log",
+      status: 502,
+      error: "the workspace agent's answer is longer than a frame to the hub",
+      page: "edge-7's workspace agent answered with more than this hub reads in one frame.",
+    },
+    {
+      action: "pair",
+      status: 502,
+      error: "the workspace agent answered with a status outside 100 to 599",
+      page: "edge-7's workspace agent answered with a status outside 100 to 599, so devboxd passed none of its answer on.",
+    },
+    {
+      action: "leave",
+      status: 500,
+      error:
+        "devboxd could not drop that key from its settings, so it still trusts it",
+      page: "edge-7 could not drop this hub's key from devboxd's settings, so it still trusts this hub and stays on the page.",
+    },
+  ] as const;
+
+  for (const r of WORKSPACE_REFUSALS) {
+    test(`tells the page devboxd's ${r.status} for ${r.action} in the hub's own words: ${r.error}`, () => {
+      expect(pageGets(r.action, r.status, r.error)).toEqual({
+        status: r.status,
+        error: r.page,
+      });
+    });
+  }
 
   test("tells the page each refusal devboxd gives, in its own words and with its status", () => {
     expect(
