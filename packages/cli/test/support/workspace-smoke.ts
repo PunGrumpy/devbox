@@ -312,7 +312,7 @@ const checkFiles = async () => {
   );
 };
 
-const CONNECT = `await Bun.connect({ unix: ${JSON.stringify(SOCKET)}, socket: {} })`;
+const CONNECT = `const s = await Bun.connect({ unix: ${JSON.stringify(SOCKET)}, socket: { data() {} } }); s.end();`;
 
 const checkNoOneElse = async (scratch: string) => {
   const bun = path.join(scratch, "bun");
