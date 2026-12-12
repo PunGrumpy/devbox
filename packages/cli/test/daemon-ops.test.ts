@@ -781,7 +781,10 @@ describe("devboxd refuses", () => {
 
     expect({ status: answered.status, body: answered.body }).toEqual({
       status: 409,
-      body: { error: "this machine names no workspace user" },
+      body: {
+        error:
+          "this machine names no workspace user, and devboxd does not do that itself",
+      },
     });
     expect(m.calls).toEqual([]);
     expect(m.detached).toEqual([]);
@@ -791,7 +794,7 @@ describe("devboxd refuses", () => {
         op: "update",
         key: KEY_PRINT,
         status: 409,
-        why: "this machine names no workspace user",
+        why: "this machine names no workspace user, and devboxd does not do that itself",
       },
     ]);
   });
@@ -1472,8 +1475,9 @@ describe("a hub asking a machine for an op", () => {
     {
       action: "apply",
       status: 409,
-      error: "this machine names no workspace user",
-      page: "edge-7 names no workspace user, so it has none to ask. Root on edge-7 names one with devboxd enroll --workspace.",
+      error:
+        "this machine names no workspace user, and devboxd does not do that itself",
+      page: "edge-7 names no workspace user, and its devboxd does not do that itself. For a workspace action, root on edge-7 names a workspace user with devboxd enroll --workspace; for one of root's own, root updates devboxd there with daemon.sh.",
     },
     {
       action: "update",

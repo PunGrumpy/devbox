@@ -685,7 +685,7 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     is: saying(NO_WORKSPACE),
     reply: CONFLICT,
     say: (name) =>
-      `${name} names no workspace user, so it has none to ask. Root on ${name} names one with devboxd enroll --workspace.`,
+      `${name} names no workspace user, and its devboxd does not do that itself. For a workspace action, root on ${name} names a workspace user with devboxd enroll --workspace; for one of root's own, root updates devboxd there with daemon.sh.`,
   },
   {
     status: FORBIDDEN,

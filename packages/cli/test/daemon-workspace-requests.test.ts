@@ -241,7 +241,7 @@ describe("a workspace request on a machine that names no workspace", () => {
           const answered = yield* asking(answer, op);
           expect(answered.status).toBe(409);
           expect(errorOf(answered.body)).toBe(
-            "this machine names no workspace user"
+            "this machine names no workspace user, and devboxd does not do that itself"
           );
         }
       })

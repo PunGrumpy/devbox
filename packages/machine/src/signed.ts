@@ -133,8 +133,12 @@ export const WORKSPACE_ENTRY = "workspace";
 /** The workspace requests devboxd forwards without `WORKSPACE_ENTRY` in `ops`: they read and change nothing. */
 export const WORKSPACE_READS = ["log", "board"] as const;
 
-/** What devboxd answers, with 409, to a workspace request on a machine whose daemon.json names no workspace. */
-export const NO_WORKSPACE = "this machine names no workspace user";
+/**
+ * What devboxd answers, with 409, on a machine whose daemon.json names no workspace, to a request
+ * it does not take itself: a workspace request, or a root op newer than this devboxd.
+ */
+export const NO_WORKSPACE =
+  "this machine names no workspace user, and devboxd does not do that itself";
 
 /** What devboxd answers, with 403, to a workspace request that is not a read, while `ops` lacks `WORKSPACE_ENTRY`. */
 export const WORKSPACE_NOT_ALLOWED =
