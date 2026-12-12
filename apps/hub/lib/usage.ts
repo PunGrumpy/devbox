@@ -53,8 +53,6 @@ export const LONG_SPANS = {
 export const noUsageIn = (words: string) =>
   `The machine reported no usage in the last ${words}.`;
 
-export const NO_USAGE = noUsageIn("24 hours");
-
 /** One bucket of a usage chart: the mean of its samples and the highest of them. */
 export interface UsageBucket {
   readonly average: number;
@@ -93,12 +91,8 @@ const daySlots = (sampleSeconds: number, count: number) =>
     spanSeconds: DAY_SECONDS,
   }) satisfies Slots;
 
-/** A machine's samples of one reading, or none when the hub has no usage of it. */
-export const usageOf = (
-  history: Snapshot["history"],
-  name: string,
-  key: VitalKey
-) => history.vitals[name]?.[key] ?? [];
+const usageOf = (history: Snapshot["history"], name: string, key: VitalKey) =>
+  history.vitals[name]?.[key] ?? [];
 
 const bucketsOf = (
   { average, peak }: Readings,

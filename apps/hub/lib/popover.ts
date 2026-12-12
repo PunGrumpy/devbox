@@ -29,8 +29,7 @@ export const centerOf = (sample: number, count: number, layout: Layout) => {
   return count > 1 ? sample / (count - 1) : 1 / 2;
 };
 
-/** Where a popover points: a spot across the top and bottom of what it describes. */
-export interface Anchor {
+interface Anchor {
   bottom: number;
   top: number;
   x: number;

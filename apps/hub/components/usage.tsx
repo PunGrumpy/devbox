@@ -137,18 +137,21 @@ export const UsageView = (props: UsageViewProps) => {
 
   return (
     <Panel
-      aside={
+      icon="chart"
+      meta={
         sampled ? (
           <>
             {reported ? (
-              <Choice
-                label="Reading"
-                onChoose={(chosen) => {
-                  usagePreference.choose(chosen);
-                }}
-                options={USAGES}
-                value={key}
-              />
+              <div className="max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
+                <Choice
+                  label="Reading"
+                  onChoose={(chosen) => {
+                    usagePreference.choose(chosen);
+                  }}
+                  options={USAGES}
+                  value={key}
+                />
+              </div>
             ) : null}
             <Choice
               label="Span"

@@ -2,6 +2,7 @@ import { eligibleActions } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
+import { countWords, glanceOf } from "@/lib/host";
 import { lastSeenAt, span, vitalsMeters } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -56,6 +57,8 @@ type Fact =
       readonly version: string;
     }
   | { readonly kind: "unit"; readonly unit: string }
+  | { readonly kind: "failed"; readonly units: readonly string[] }
+  | { readonly kind: "reboot" }
   | { readonly kind: "untrusted" };
 
 /**
@@ -68,12 +71,14 @@ export type Item = {
   readonly severity: Severity;
 } & Fact;
 
-export type ItemKind = Item["kind"];
+type ItemKind = Item["kind"];
 
 const SEVERITY = {
   agent: "urgent",
+  failed: "urgent",
   missing: "warning",
   offline: "warning",
+  reboot: "warning",
   run: "urgent",
   unit: "warning",
   untrusted: "info",
@@ -174,6 +179,29 @@ const restarting = (machine: Machine, looping: Snapshot["looping"]) =>
   (looping[machine.name] ?? []).map(
     (unit) => ({ ...about(machine, "unit"), kind: "unit", unit }) satisfies Item
   );
+
+const hosted = (machine: Machine) => {
+  if (machine.host === undefined) {
+    return [];
+  }
+
+  const { failed, reboot } = glanceOf(machine.host);
+
+  return [
+    ...(failed.length === 0
+      ? []
+      : [
+          {
+            ...about(machine, "failed"),
+            kind: "failed",
+            units: failed,
+          } satisfies Item,
+        ]),
+    ...(reboot
+      ? [{ ...about(machine, "reboot"), kind: "reboot" } satisfies Item]
+      : []),
+  ];
+};
 
 const vitals = (machine: Machine) => {
   if (machine.vitals === null) {
@@ -307,6 +335,7 @@ const itemsOf = (
     ...failedRun(machine, latest, now),
     ...agents(machine),
     ...restarting(machine, looping),
+    ...hosted(machine),
     ...readings,
     ...forecast,
     ...missing(machine),
@@ -317,8 +346,7 @@ const itemsOf = (
   ];
 };
 
-/** How soon each severity needs the person, the most urgent first, to order by. */
-export const SEVERITY_RANK = {
+const SEVERITY_RANK = {
   info: 2,
   urgent: 0,
   warning: 1,
@@ -345,7 +373,8 @@ const order = (a: Item, b: Item) =>
  * there when the snapshot says it is true, so a field an older spoke does not send raises nothing.
  * An offline machine raises only that it is offline, since the rest of what the hub knows of it is
  * old. A machine that is setting itself up raises nothing about what it chose and lacks, since that
- * may be on its way. A failed run is shown for 24 hours after it ended, and not once what it was
+ * may be on its way. What its devboxd reports raises the services that failed and a reboot its
+ * updates wait for. A failed run is shown for 24 hours after it ended, and not once what it was
  * for is evidently done: an update when no update is out, an apply when nothing chosen is missing.
  * After that, what is still wrong raises its own item.
  */
@@ -353,20 +382,6 @@ export const attention = (snapshot: Snapshot, now: number) =>
   snapshot.machines
     .flatMap<Item>((machine) => itemsOf(machine, snapshot, now))
     .toSorted(order);
-
-/**
- * The items `attention` gives, by machine: the machine with the most urgent item first, and each
- * machine's items in the order they came.
- */
-export const byMachine = (items: readonly Item[]) => {
-  const groups = new Map<string, Item[]>();
-
-  for (const item of items) {
-    groups.set(item.machine, [...(groups.get(item.machine) ?? []), item]);
-  }
-
-  return [...groups].map(([machine, own]) => ({ items: own, machine }));
-};
 
 /**
  * The most urgent item each machine has, by machine name: the first it raises at that severity,
@@ -420,7 +435,7 @@ const FAILED = new Map([
   ["update", "Could not update T3 Code."],
 ]);
 
-export type ItemAction =
+type ItemAction =
   | { readonly href: string; readonly kind: "link"; readonly label: string }
   | { readonly kind: "retry" }
   | { readonly kind: "update" };
@@ -462,116 +477,97 @@ const thingsChosen = (count: number) =>
     ? "One thing it chose is missing."
     : `${count} things it chose are missing.`;
 
+type Of<K extends ItemKind> = Extract<Item, { readonly kind: K }>;
+
+type Sayings = { readonly [K in ItemKind]: (item: Of<K>) => Said };
+
+const SAID: Sayings = {
+  agent: (item) => ({
+    action: {
+      href: hrefOf({ kind: "agents", machine: item.machine }),
+      kind: "link",
+      label: "View agents",
+    },
+    detail: "In a Rex session.",
+    sentence: `${item.sentence}.`,
+  }),
+  failed: (item) => ({
+    action: link(item.machine, "View services", "services"),
+    detail: item.units.join(", "),
+    sentence: `${countWords(item.units.length, "service")} failed.`,
+  }),
+  filling: (item) => {
+    const { days } = item;
+    const points = Math.round(item.perDay);
+
+    return {
+      action: link(item.machine),
+      detail: `Now ${item.now}%, rising about ${points} ${points === 1 ? "point" : "points"} a day.`,
+      sentence: `Disk will be full in about ${days} ${days === 1 ? "day" : "days"}.`,
+    };
+  },
+  load: (item) => ({
+    action: link(item.machine),
+    detail: "The one-minute load average for each core.",
+    sentence:
+      item.severity === "urgent"
+        ? `Load is ${item.percent}, more than its cores keep up with.`
+        : `Load is ${item.percent}, close to all of its cores.`,
+  }),
+  missing: (item) => ({
+    action: item.retry
+      ? { kind: "retry" }
+      : link(item.machine, "View workspace", "workspace"),
+    detail: item.detail,
+    sentence: thingsChosen(item.count),
+  }),
+  offline: (item) => ({
+    action: link(item.machine),
+    detail:
+      item.for === null
+        ? "The tailnet does not say when it was last seen."
+        : null,
+    sentence: item.for === null ? "Offline." : `Offline for ${item.for}.`,
+  }),
+  reboot: (item) => ({
+    action: link(item.machine, "View updates", "updates"),
+    detail: null,
+    sentence: "Waits for a reboot to finish its updates.",
+  }),
+  run: (item) => ({
+    action: link(item.machine, "View log", "activity"),
+    detail: item.lastLine,
+    sentence: FAILED.get(item.what) ?? "A run of devbox up failed.",
+  }),
+  unit: (item) => ({
+    action: link(item.machine),
+    detail: "systemd restarted it 3 times or more in 15 minutes.",
+    sentence: `${item.unit} keeps restarting.`,
+  }),
+  untrusted: (item) => ({
+    action: link(item.machine, "Show how", "workspace"),
+    detail: `One command on ${item.machine} fixes it.`,
+    sentence: "Does not trust this hub, so changes from here are off.",
+  }),
+  update: (item) => ({
+    action: updateAction(item.machine, item.offer),
+    detail: UPDATE_DETAIL[item.offer](`${item.machine} runs ${item.version}.`),
+    sentence: `T3 Code ${item.latest} is out.`,
+  }),
+  usage: (item) => ({
+    action: link(item.machine),
+    detail: `${item.size}.`,
+    sentence:
+      item.usage === "disk"
+        ? `Disk is ${item.percent} full.`
+        : `Memory is ${item.percent} used.`,
+  }),
+};
+
+const say = <K extends ItemKind>(item: Of<K>, kind: K) => SAID[kind](item);
+
 /**
  * What an item says, as a sentence that ends with its full stop, a quieter detail that reads as
  * its own sentence after it, and the one thing to do about it.
  */
-export const saidOf = (item: Item) => {
-  const view = link(item.machine);
-
-  switch (item.kind) {
-    case "run": {
-      return {
-        action: link(item.machine, "View log", "activity"),
-        detail: item.lastLine,
-        sentence: FAILED.get(item.what) ?? "A run of devbox up failed.",
-      } satisfies Said;
-    }
-
-    case "agent": {
-      return {
-        action: {
-          href: hrefOf({ kind: "agents", machine: item.machine }),
-          kind: "link",
-          label: "View agents",
-        },
-        detail: "In a Rex session.",
-        sentence: `${item.sentence}.`,
-      } satisfies Said;
-    }
-
-    case "usage": {
-      return {
-        action: view,
-        detail: `${item.size}.`,
-        sentence:
-          item.usage === "disk"
-            ? `Disk is ${item.percent} full.`
-            : `Memory is ${item.percent} used.`,
-      } satisfies Said;
-    }
-
-    case "load": {
-      return {
-        action: view,
-        detail: "The one-minute load average for each core.",
-        sentence:
-          item.severity === "urgent"
-            ? `Load is ${item.percent}, more than its cores keep up with.`
-            : `Load is ${item.percent}, close to all of its cores.`,
-      } satisfies Said;
-    }
-
-    case "filling": {
-      const { days } = item;
-      const points = Math.round(item.perDay);
-
-      return {
-        action: view,
-        detail: `Now ${item.now}%, rising about ${points} ${points === 1 ? "point" : "points"} a day.`,
-        sentence: `Disk will be full in about ${days} ${days === 1 ? "day" : "days"}.`,
-      } satisfies Said;
-    }
-
-    case "missing": {
-      return {
-        action: item.retry
-          ? { kind: "retry" }
-          : link(item.machine, "View workspace", "workspace"),
-        detail: item.detail,
-        sentence: thingsChosen(item.count),
-      } satisfies Said;
-    }
-
-    case "offline": {
-      return {
-        action: view,
-        detail:
-          item.for === null
-            ? "The tailnet does not say when it was last seen."
-            : null,
-        sentence: item.for === null ? "Offline." : `Offline for ${item.for}.`,
-      } satisfies Said;
-    }
-
-    case "update": {
-      const runs = `${item.machine} runs ${item.version}.`;
-
-      return {
-        action: updateAction(item.machine, item.offer),
-        detail: UPDATE_DETAIL[item.offer](runs),
-        sentence: `T3 Code ${item.latest} is out.`,
-      } satisfies Said;
-    }
-
-    case "unit": {
-      return {
-        action: view,
-        detail: "systemd restarted it 3 times or more in 15 minutes.",
-        sentence: `${item.unit} keeps restarting.`,
-      } satisfies Said;
-    }
-
-    case "untrusted": {
-      return {
-        action: link(item.machine, "Show how", "workspace"),
-        detail: `One command on ${item.machine} fixes it.`,
-        sentence: "Does not trust this hub, so changes from here are off.",
-      } satisfies Said;
-    }
-
-    default: {
-      return item satisfies never;
-    }
-  }
-};
+export const saidOf = (item: Item) => say(item, item.kind);

@@ -106,13 +106,15 @@ describe("an old Activity address that names a machine", () => {
     expect(textsOf(html, '[role=tab][aria-selected="true"]')).toEqual([
       "Activity",
     ]);
-    expect(textsOf(html, "[role=combobox]")).toEqual(["edge-7"]);
+    expect(
+      textsOf(html, 'nav[aria-label="Breadcrumb"] [aria-current="page"]')
+    ).toEqual(["edge-7"]);
   });
 });
 
 describe("every page", () => {
   test.each([
-    ["#/", "Overview"],
+    ["#/", "Home"],
     ["#/machines", "Machines"],
     ["#/machines?state=offline", "Machines"],
     ["#/activity", "Activity"],
@@ -146,11 +148,60 @@ describe("every page", () => {
       expect(textsOf(html, `[id="${described}"]`).join("")).toMatch(
         /^Checked \d+s ago$/u
       );
-      expect(html.indexOf(found[0] ?? "")).toBeLessThan(
-        html.indexOf("Add<span")
+      expect(html.indexOf(found[0] ?? "")).toBeGreaterThan(
+        html.indexOf('aria-label="Breadcrumb"')
       );
     }
   );
+
+  test("at a machine puts Open T3 Code in the top bar, after Refresh", () => {
+    const html = renderToStaticMarkup(
+      <HubPage
+        route={parseRoute("#/machines/edge-7")}
+        snapshot={{
+          ...SNAPSHOT,
+          machines: [
+            {
+              ...machine("edge-7"),
+              t3: {
+                environmentId: "env-1",
+                label: "T3 Code",
+                latencyMs: 40,
+                link: null,
+                url: "https://edge-7.tail1234.ts.net:3773",
+                version: null,
+              },
+            },
+          ],
+        }}
+        status="signed-in"
+      />
+    );
+
+    const bar = html.slice(
+      html.indexOf('aria-label="Breadcrumb"'),
+      html.indexOf("<h1")
+    );
+
+    expect(bar.indexOf('aria-label="Refresh"')).toBeGreaterThan(-1);
+    expect(bar.indexOf("Open<span")).toBeGreaterThan(
+      bar.indexOf('aria-label="Refresh"')
+    );
+  });
+
+  test.each([
+    ["#/", true],
+    ["#/machines", true],
+    ["#/machines?state=offline", true],
+    ["#/agents", true],
+    ["#/activity", true],
+    ["#/api", true],
+    ["#/settings", true],
+    ["#/machines/edge-7", false],
+    ["#/machines/edge-7/services", false],
+  ])("at %s offers Add a machine in the top bar: %p", (address, offered) => {
+    expect(at(address).includes("Add<span")).toBe(offered);
+  });
 });
 
 type Pressable = ReactElement<{ children?: ReactNode; onClick?: () => void }>;

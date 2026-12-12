@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { BAR_COUNT, networkOf, vitalsMeters } from "@/lib/machines";
+import { BAR_COUNT, vitalsMeters } from "@/lib/machines";
 import type { Machine, Snapshot, Vitals } from "@/lib/machines";
 import {
   latencyReadouts,
-  networkReadout,
   onlineReadouts,
   readoutText,
   stateReadouts,
@@ -282,20 +281,6 @@ describe("vitalReadout", () => {
         "Time not idle across all cores",
         "Warning from 80%, high from 95%",
       ],
-    });
-  });
-});
-
-describe("networkReadout", () => {
-  test("gives the rate with each way apart, and no level", () => {
-    const network = networkOf({
-      ...VITALS,
-      network: { received: 1_200_000, sent: 57_000 },
-    });
-
-    expect(network && networkReadout(network)).toEqual({
-      head: "Network, 1.3 MB/s",
-      lines: ["Received 1.2 MB/s", "Sent 57 kB/s"],
     });
   });
 });

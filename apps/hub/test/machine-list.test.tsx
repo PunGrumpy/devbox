@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MachineCard } from "@/components/machine-card";
 import { MachineTable } from "@/components/table";
 import { attention, worstOf } from "@/lib/attention";
 import type { Machine, Run, Snapshot } from "@/lib/machines";
@@ -122,38 +121,6 @@ const namesOf = (html: string, selector: string) =>
     attributes.get("aria-label")
   );
 
-const card = (m: Machine) =>
-  textOf(
-    renderToStaticMarkup(
-      <MachineCard
-        barReadouts={[]}
-        bars={[]}
-        day=""
-        latency={{
-          buckets: [],
-          percentiles: null,
-          readouts: [],
-        }}
-        machine={m}
-        now={Date.parse("2026-12-02T10:00:00Z")}
-      />
-    )
-  );
-
-const cardHtml = (m: Machine) =>
-  renderToStaticMarkup(
-    <MachineCard
-      barReadouts={[]}
-      bars={[]}
-      cloudflare={{ kind: "token", zone: "example.com" }}
-      day=""
-      latency={{ buckets: [], percentiles: null, readouts: [] }}
-      latest="0.9.4"
-      machine={m}
-      now={NOW}
-    />
-  );
-
 const running = {
   endedAt: null,
   id: "20261202T102000000Z-new000",
@@ -205,19 +172,26 @@ describe("the machine list's last 30 days", () => {
     ]);
   });
 
-  test("show a bar a day, a day with an outage in the warning tone, and the share up", () => {
+  test("show a bar a day, a day with an outage in the warning tone, and the share up after them", () => {
     const [days = ""] = cellsIn(html, "days");
 
     expect(days.match(/<span class="h-4 w-1 /gu)).toHaveLength(30);
     expect(days.match(/bg-accent/gu)).toHaveLength(1);
-    expect(cellsIn(html, "uptime").map(textOf)).toEqual(["99.86%", "99.30%"]);
+    expect(cellsIn(html, "days").map(textOf)).toEqual(["99.86%", "99.30%"]);
+  });
+
+  test("say Unknown in place of the share for a machine the hub has no history of", () => {
+    const unwatched = tableHtml([machine("edge-7"), machine("node-8")], {
+      watched: { "edge-7": "2026-10-01T10:00:00Z" },
+    });
+
+    expect(cellsIn(unwatched, "days").map(textOf)).toEqual(["100%", "Unknown"]);
   });
 
   test("are unknown from a hub too old to say since when it watched", () => {
     const old = tableHtml([machine("edge-7")]);
 
     expect(cellsIn(old, "days").map(textOf)).toEqual(["–Unknown"]);
-    expect(cellsIn(old, "uptime").map(textOf)).toEqual(["–Unknown"]);
   });
 });
 
@@ -261,12 +235,6 @@ describe("the machine list", () => {
       ["3 missing, open Workspace", "#/machines/edge-8/workspace", "-1"],
     ]);
     expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<a /u);
-  });
-
-  test("the card says the same beside the machine's name", () => {
-    expect(
-      card(machine("edge-7", { installed: { agents: [], tools: [] } }))
-    ).toContain("edge-73 missing, open Workspace");
   });
 
   test("shows nothing for what is left over, for an older spoke, while a run goes, or while the machine still sets itself up", () => {
@@ -323,93 +291,55 @@ describe("the machine table", () => {
     expect(table([machine("edge-9")])).not.toContain("Latency");
   });
 
-  test("has no T3 Code column, since T3 Code is one of a machine's apps", () => {
+  test("has ServerOS's columns, with no T3 Code column, since T3 Code is one of a machine's apps", () => {
     const html = tableHtml([machine("edge-9")]);
 
-    expect(elementsOf(html, "thead th").map(({ text }) => text)).toEqual([
-      "Name",
-      "State",
-      "Last 30 days",
-      "Uptime",
-      "Apps",
-      "System",
-      "Load",
-      "CPU",
-      "Memory",
-      "Disk",
-      "Network",
-    ]);
+    expect(
+      elementsOf(html, "thead th").map(({ attributes, text }) => [
+        text,
+        attributes.get("scope"),
+      ])
+    ).toEqual(
+      [
+        "Machine",
+        "State",
+        "Platform",
+        "Last 30 days",
+        "CPU",
+        "Memory",
+        "Disk",
+        "Apps",
+      ].map((name) => [name, "col"])
+    );
+    expect(elementsOf(html, 'thead th[aria-sort="ascending"]')).toHaveLength(1);
   });
 
-  test("shows CPU as a percent and network as a rate, and a dash for either a machine does not report", () => {
-    const reporting = {
-      ...fullDisk,
-      cpu: 42.5,
-      network: { received: 1_200_000, sent: 57_000 },
-    };
+  test("shows CPU as a percent, memory and disk as used over total, and a dash for what a machine does not report", () => {
+    const reporting = { ...fullDisk, cpu: 42.5 };
 
-    expect(cellOf(reporting, "cpu")).toStartWith("43%");
-    expect(cellOf(reporting, "network")).toStartWith("1.3 MB/s");
+    expect(cellOf(reporting, "cpu")).toBe("43%");
+    expect(cellOf(reporting, "memory")).toBe("4.0 / 16 GiB");
+    expect(cellOf(reporting, "disk")).toBe("194 / 200 GiB, high");
     expect(cellOf(fullDisk, "cpu")).toContain("Unknown");
-    expect(cellOf(fullDisk, "network")).toContain("Unknown");
+    expect(cellOf(null, "memory")).toContain("Unknown");
   });
 
-  test("the card shows CPU and network beside load, memory and disk", () => {
-    const text = card(
+  test("names under each machine where it answers on the tailnet, in mono", () => {
+    const html = tableHtml([
       machine("edge-7", {
-        vitals: {
-          ...fullDisk,
-          cpu: 42.5,
-          network: { received: 1_200_000, sent: 57_000 },
+        tailscale: {
+          dns: "edge-7.tail1234.ts.net",
+          ip: "tailscale-ip-21",
+          lastSeen: null,
+          online: true,
+          os: "linux",
         },
-      })
-    );
+      }),
+      machine("edge-8"),
+    ]);
 
-    expect(text).toContain("CPU43%");
-    expect(text).toContain("Network1.3 MB/s");
-    expect(card(machine("edge-8", { vitals: fullDisk }))).not.toContain("CPU");
-  });
-});
-
-describe("a machine's card", () => {
-  const t3 = {
-    environmentId: "env-1",
-    label: "T3 Code",
-    latencyMs: 40,
-    link: null,
-    url: "https://edge-7.tail1234.ts.net:3773",
-    version: "0.9.2",
-  };
-
-  test("keeps the machine's actions in one menu, before Open T3 Code", () => {
-    const html = cardHtml(machine("edge-7", { t3 }));
-    const items = elementsOf(html, '[role="menuitem"]').map(({ text }) => text);
-
-    const named = elementsOf(html, "button[aria-label], a").map(
-      ({ attributes, text }) => attributes.get("aria-label") ?? text
-    );
-
-    expect(items).toEqual(["Update", "Pair this device", "Publish"]);
-    const menu = named.indexOf("More actions for edge-7");
-
-    expect(menu).toBeGreaterThan(-1);
-    expect(named[menu + 1]).toBe("Open T3 Code");
-  });
-
-  test("keeps its state where Open T3 Code would be, after the menu, when it has no T3 Code", () => {
-    const html = cardHtml(machine("edge-7"));
-    const items = elementsOf(html, '[role="menuitem"]').map(({ text }) => text);
-    const text = textOf(html);
-
-    expect(items).toEqual(["Publish"]);
-    expect(text).not.toContain("Open T3 Code");
-    expect(text.indexOf("Publish")).toBeLessThan(text.indexOf("Online"));
-  });
-
-  test("shows no menu when there is nothing to do", () => {
-    const html = cardHtml(machine("edge-7", { spoke: "untrusted" }));
-
-    expect(html).not.toContain("More actions for edge-7");
-    expect(textOf(html)).toContain("Online");
+    expect(
+      elementsOf(html, "tbody th .font-mono").map(({ text }) => text)
+    ).toEqual(["edge-7.tail1234.ts.net"]);
   });
 });

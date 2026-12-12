@@ -203,7 +203,7 @@ export type Field = "name" | "user" | "host" | "port" | "jump" | "hub";
 
 export type Problems = Partial<Record<Field, string>>;
 
-export type Built =
+type Built =
   | { readonly ok: true; readonly command: string }
   | { readonly ok: false; readonly problems: Problems };
 

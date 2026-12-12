@@ -9,8 +9,8 @@ import {
   BusyLabel,
   CARD,
   CardFoot,
+  Frame,
   PRIMARY,
-  Section,
 } from "@/components/frame";
 import { Select } from "@/components/select";
 import {
@@ -325,7 +325,12 @@ const CloudflareSettings = ({
     );
 
   return (
-    <Section id="cloudflare" title="Cloudflare">
+    <Frame
+      icon="network"
+      id="cloudflare"
+      meta={cloudflare === null ? "not connected" : cloudflare.zone}
+      title="Cloudflare"
+    >
       <div className={CARD} ref={card} tabIndex={-1}>
         {cloudflare === null ? (
           <ConnectForm notice={said} onNotice={setNotice} />
@@ -337,7 +342,7 @@ const CloudflareSettings = ({
           />
         )}
       </div>
-    </Section>
+    </Frame>
   );
 };
 

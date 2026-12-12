@@ -52,7 +52,40 @@ const page = (machines: readonly Machine[], filter = EVERY, now = NOW) =>
   );
 
 const rowOf = (html: string, text: string) =>
-  html.split("<li").find((row) => row.includes(text)) ?? "";
+  html.split("<tr").find((row) => row.includes(text)) ?? "";
+
+const logOf = (html: string, text: string) => {
+  const id = /aria-controls="(?<id>[^"]+)"/u.exec(rowOf(html, text))?.groups
+    ?.id;
+
+  return id === undefined
+    ? ""
+    : (html.split(`id="${id}"`)[1]?.split("</tr>")[0] ?? "");
+};
+
+const textsOf = (html: string, selector: string) => {
+  const texts: string[][] = [];
+
+  new HTMLRewriter()
+    .on(selector, {
+      element: (element) => {
+        const current = element.getAttribute("aria-current") === "true";
+
+        texts.push([
+          element.getAttribute("href") ?? "",
+          current ? " (current) " : " ",
+        ]);
+      },
+      text: ({ text }) => {
+        texts.at(-1)?.push(text);
+      },
+    })
+    .transform(html);
+
+  return texts.map((parts) => parts.join("").trim());
+};
+
+const tabsOf = (html: string) => textsOf(html, 'nav a[href^="#/activity"]');
 
 const OPEN = /<button[^>]*aria-expanded="true"/u;
 
@@ -96,12 +129,19 @@ afterEach(() => {
 });
 
 describe("the Activity page", () => {
-  test("starts with its filter, and says below the list that it holds each machine's newest runs", () => {
+  test("starts with its tabs, then its search, then the table, and says below it that it holds each machine's newest runs", () => {
     const html = page(fleet);
     const foot = "The newest runs each machine reports, up to 5 from each.";
 
+    const order = [
+      '<nav aria-label="Status"',
+      'placeholder="Search runs"',
+      '<table aria-label="Runs"',
+    ].map((text) => html.indexOf(text));
+
     expect(html).not.toContain("<h1");
-    expect(html.startsWith('<nav aria-label="Status"')).toBe(true);
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
     expect(html.indexOf(foot)).toBeGreaterThan(html.lastIndexOf("</details>"));
     expect(html.endsWith(`>${foot}</p>`)).toBe(true);
   });
@@ -110,7 +150,7 @@ describe("the Activity page", () => {
     const html = page(fleet);
     const line = html.lastIndexOf("<details");
 
-    expect(line).toBeGreaterThan(html.lastIndexOf("</ol>"));
+    expect(line).toBeGreaterThan(html.lastIndexOf("</table>"));
     expect(html.slice(line)).toMatch(
       /^<details[^>]*><summary[^>]*>No runs from edge-3 and mac-3<\/summary>/u
     );
@@ -123,19 +163,33 @@ describe("the Activity page", () => {
     expect(html.slice(line)).not.toMatch(UNFOLDED);
   });
 
-  test("groups runs by the day they started in local time, newest first, across midnight", () => {
+  test("groups runs under a row for the day they started in local time, newest first, across midnight", () => {
     const html = page(fleet);
 
     const order = [
-      ">Today</h2>",
+      'scope="rowgroup">Today',
       "Changed agents, apps, tools and skills",
       "no space left on device",
-      ">Yesterday</h2>",
+      'scope="rowgroup">Yesterday',
       "Published",
     ].map((text) => html.indexOf(text));
 
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(html).toMatch(/scope="rowgroup">Today<span[^>]*> · 2 runs<\/span>/u);
+    expect(html).toMatch(
+      /scope="rowgroup">Yesterday<span[^>]*> · 1 run<\/span>/u
+    );
+  });
+
+  test("heads its columns When, What, Machine, Took and State", () => {
+    expect(textsOf(page(fleet), 'th[scope="col"]')).toEqual([
+      "When",
+      "What",
+      "Machine",
+      "Took",
+      "State",
+    ]);
   });
 
   test("each row says what ran, where, how it went, when and for how long", () => {
@@ -144,23 +198,21 @@ describe("the Activity page", () => {
 
     expect(published).toContain('href="#/machines/edge-7/activity">edge-7</a>');
     expect(published).toContain("Done</span>");
-    expect(published).toContain(
-      `<time dateTime="${local(2026, 11, 1, 23, 59)}"`
-    );
-    expect(published).toContain("11m ago");
-    expect(published).toContain("took 41s");
+    expect(published).toContain(`dateTime="${local(2026, 11, 1, 23, 59)}"`);
+    expect(published).toContain('<span aria-hidden="true">23:59</span>');
+    expect(published).toContain(">41s</td>");
+    expect(published).toContain(">11m ago</span>");
     expect(published).toMatch(/title="Dec 1, 2026, 11:59\s?PM"/u);
     expect(published).toMatch(
-      /<span class="sr-only">, Dec 1, 2026, 11:59\s?PM<\/span>/u
+      /<span class="sr-only">Dec 1, 2026, 11:59\s?PM<\/span>/u
     );
     const applying = rowOf(html, "Changed agents, apps, tools and skills");
 
-    expect(applying).toMatch(
-      /<time dateTime="[^"]+" title="Started Dec 2, 2026, 12:08\s?AM">running for 2m<span class="sr-only">, started Dec 2, 2026, 12:08\s?AM<\/span><\/time><\/p>/u
-    );
-    expect(applying).not.toContain("ago");
+    expect(applying).toContain('<span aria-hidden="true">00:08</span>');
+    expect(applying).toContain(">running for 2m</td>");
+    expect(applying).toContain(">2m ago</span>");
     expect(applying).toContain("Running</span>");
-    expect(applying).not.toContain(LOG);
+    expect(logOf(html, "running for 2m")).not.toContain(LOG);
   });
 
   test("a run stamped after now, by a clock that runs ahead, sits under Today and claims no length", () => {
@@ -184,22 +236,22 @@ describe("the Activity page", () => {
     const ahead = rowOf(html, "Changed agents, apps, tools and skills");
     const backwards = rowOf(html, "Published");
 
-    expect(html.match(/<h2/gu)).toHaveLength(1);
-    expect(html).toContain(">Today</h2>");
-    expect(ahead).toContain(">0s ago<");
+    expect(html.match(/scope="rowgroup"/gu)).toHaveLength(1);
+    expect(html).toContain('scope="rowgroup">Today');
+    expect(ahead).toContain('<span aria-hidden="true">00:10</span>');
     expect(ahead).not.toContain("running for");
-    expect(backwards).toContain(">6m ago<");
-    expect(backwards).not.toMatch(/took|· /u);
+    expect(backwards).toContain('<span aria-hidden="true">00:04</span>');
+    expect(backwards).toMatch(/<span class="sr-only">Unknown<\/span><\/td>/u);
   });
 
   test("a failed run shows its last line without opening anything", () => {
     const row = rowOf(page(fleet), "no space left on device");
 
     expect(row).toContain("Failed</span>");
-    expect(row).toContain("took 1m 48s");
+    expect(row).toContain(">1m 48s</td>");
     expect(row).toContain("error: no space left on device");
     expect(row).toContain('aria-expanded="false"');
-    expect(row).not.toContain(LOG);
+    expect(logOf(page(fleet), "no space left on device")).toBe("");
   });
 
   test("with no runs anywhere, says how runs get here", () => {
@@ -208,7 +260,9 @@ describe("the Activity page", () => {
     expect(html).toContain(
       "No runs yet. Each time this hub updates, publishes or changes a machine, the run shows here."
     );
-    expect(html).not.toContain("<ol");
+    expect(html).not.toContain("<table");
+    expect(html).not.toContain("Search runs");
+    expect(html).not.toContain('aria-label="Status"');
     expect(html).not.toContain("Show every run");
   });
 
@@ -219,7 +273,7 @@ describe("the Activity page", () => {
 
     expect(html).toContain("Nothing is running.");
     expect(html).toContain('href="#/activity">Show every run</a>');
-    expect(html).not.toContain("<ol");
+    expect(html).not.toContain("<table");
   });
 
   test("a status filter that matches nothing says so plainly", () => {
@@ -241,24 +295,28 @@ describe("the Activity page", () => {
     expect(html).toContain("no space left on device");
     expect(html).not.toContain("Published");
     expect(html).not.toContain('role="combobox"');
-    expect(html.match(/aria-current="true"/gu)).toHaveLength(1);
-    expect(html).toMatch(
-      /aria-current="true"[^>]*href="#\/activity\?status=failed">Failed <span[^>]*>1<\/span>/u
-    );
-    expect(html).toMatch(/href="#\/activity">All <span[^>]*>3<\/span>/u);
-    expect(html).toMatch(
-      /href="#\/activity\?status=running">Running <span[^>]*>1<\/span>/u
-    );
+    expect(tabsOf(html)).toEqual([
+      "#/activity All 3",
+      "#/activity?status=running Running 1",
+      "#/activity?status=failed (current) Failed 1",
+      "#/activity?status=ok Done 1",
+    ]);
   });
 
   test("a run's log opened on one page is open on both, and closed on one is closed on both", () => {
     const going = fleet[0]?.runs?.[0] ?? run("r3");
     const key = runKey("edge-7", going);
 
-    const shown = () => [
-      rowOf(page(fleet), "running for 2m"),
-      renderToStaticMarkup(<Activity name="edge-7" now={NOW} runs={[going]} />),
-    ];
+    const shown = () => {
+      const html = page(fleet);
+
+      return [
+        rowOf(html, "running for 2m") + logOf(html, "running for 2m"),
+        renderToStaticMarkup(
+          <Activity name="edge-7" now={NOW} runs={[going]} />
+        ),
+      ];
+    };
 
     expect(shown().map((html) => OPEN.test(html))).toEqual([false, false]);
     expect(shown().every((html) => !html.includes(LOG))).toBe(true);
@@ -285,7 +343,7 @@ describe("the Activity page", () => {
     const finishedRow = rowOf(html, "Done</span>");
 
     expect(runningRow).toContain('aria-expanded="false"');
-    expect(runningRow).not.toContain(LOG);
+    expect(html).not.toContain(LOG);
     expect(finishedRow).toContain("Updated T3 Code");
     expect(finishedRow).not.toContain("<button");
   });
@@ -314,9 +372,9 @@ describe("the Activity page", () => {
     );
 
     expect(before).toMatch(OPEN);
-    expect(rowOf(after, "installing rust")).toMatch(OPEN);
-    const closed = rowOf(after, "Updated T3 Code");
-    expect(closed).toContain('aria-expanded="false"');
-    expect(closed).not.toContain(LOG);
+    expect(rowOf(after, "running for 2m")).toMatch(OPEN);
+    expect(logOf(after, "running for 2m")).toContain("installing rust");
+    expect(rowOf(after, "Updated T3 Code")).toContain('aria-expanded="false"');
+    expect(after.match(/role="log"/gu)).toHaveLength(1);
   });
 });

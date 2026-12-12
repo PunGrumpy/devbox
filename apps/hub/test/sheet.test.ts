@@ -5,7 +5,9 @@ import type { Job, LogChunk } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import { DEFAULTS, INSTALL_URL, sameSpec } from "@/lib/recipe";
 import {
+  arrivalOf,
   failureOf,
+  getsOf,
   mintedOf,
   runOf,
   sheetReducer,
@@ -798,5 +800,76 @@ describe("watching for a pasted machine", () => {
     expect(timeLeft(MINTED.expiresAt, at - 581_400)).toBe("9:41");
     expect(timeLeft(MINTED.expiresAt, at - 5000)).toBe("0:05");
     expect(timeLeft(MINTED.expiresAt, at + 5000)).toBe("0:00");
+  });
+});
+
+describe("what the machine gets, in one line", () => {
+  test("names devbox's defaults by their first two, then counts the rest", () => {
+    expect(getsOf(DEFAULTS)).toBe("T3 Code, Claude Code and 3 more");
+  });
+
+  test("names up to three in full, and says when nothing is ticked", () => {
+    const none = { agents: [], apps: [], skills: [], tools: [] } as const;
+
+    expect(getsOf(none)).toBe("devbox alone");
+    expect(getsOf({ ...none, tools: ["go"] })).toBe("Go");
+    expect(getsOf({ ...none, agents: ["codex"], tools: ["go"] })).toBe(
+      "Codex and Go"
+    );
+    expect(
+      getsOf({ ...none, apps: ["rex"], agents: ["codex"], tools: ["go"] })
+    ).toBe("Rex, Codex and Go");
+  });
+
+  test("counts single skills, and names a whole repo", () => {
+    const spec = {
+      ...DEFAULTS,
+      skills: [
+        refOf("vercel/turborepo@turborepo"),
+        refOf("acme-tools/agent-skills@grill-me"),
+      ],
+    };
+
+    expect(getsOf(spec)).toBe("T3 Code, Claude Code and 3 more, 2 skills");
+    expect(getsOf({ ...DEFAULTS, skills: [refOf("acme/skills")] })).toBe(
+      "T3 Code, Claude Code and 3 more, every skill in acme/skills"
+    );
+  });
+});
+
+describe("whether the new machine reported", () => {
+  test("says nothing until the command is copied or the install starts", () => {
+    expect(arrivalOf(after()).kind).toBe("idle");
+    expect(arrivalOf(after(...MINT)).kind).toBe("idle");
+  });
+
+  test("waits once copied, and once the install starts, by the machine's name", () => {
+    expect(arrivalOf(after(...MINT, { machines: [], type: "copied" }))).toEqual(
+      {
+        kind: "waiting",
+        name: "edge-7",
+      }
+    );
+    expect(
+      arrivalOf({
+        ...startSheet("edge-8"),
+        phase: { job: JOB, kind: "installing", log: EMPTY_LOG, report: "none" },
+      })
+    ).toEqual({ kind: "waiting", name: "edge-8" });
+  });
+
+  test("cannot tell when a machine by that name already reports, and arrives on a new report", () => {
+    expect(
+      arrivalOf({
+        ...startSheet("edge-8"),
+        phase: { job: JOB, kind: "waiting", log: EMPTY_LOG, report: "old" },
+      })
+    ).toEqual({ kind: "unsure", name: "edge-8" });
+    expect(
+      arrivalOf({
+        ...startSheet("edge-8"),
+        phase: { job: JOB, kind: "joined", log: EMPTY_LOG },
+      })
+    ).toEqual({ kind: "arrived", name: "edge-8" });
   });
 });

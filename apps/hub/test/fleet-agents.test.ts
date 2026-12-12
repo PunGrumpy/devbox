@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  agentsFound,
+  agentTabs,
   fleetAgents,
   fleetAgentsView,
   silentSentences,
@@ -482,5 +484,68 @@ describe("what the Agents page shows", () => {
     expect(
       fleetAgentsView({ machines: [machine("edge-5")] }, "edge-5").empty
     ).toBe("edge-5 reports no Rex, so the hub sees no agents there.");
+  });
+});
+
+const TEAM = fleetAgents({
+  machines: [
+    machine("edge-7", {
+      rex: rex([
+        {
+          id: "s1",
+          label: "api refactor",
+          programs: [program("codex", "blocked"), program("claude", "done")],
+        },
+      ]),
+    }),
+    machine("mac-3", {
+      rex: rex([
+        { id: "s1", label: null, programs: [program("claude", "working")] },
+      ]),
+    }),
+  ],
+});
+
+const tabsOf = (current: Parameters<typeof agentTabs>[1]) =>
+  agentTabs(TEAM, current).map(({ count, key }) => `${key} ${count}`);
+
+describe("the Agents page's tabs", () => {
+  test("offer every agent, then Waiting, Working and Idle always, and another status only while it holds one", () => {
+    expect(tabsOf(null)).toEqual([
+      "all 3",
+      "blocked 1",
+      "working 1",
+      "done 1",
+      "idle 0",
+    ]);
+  });
+
+  test("keep the tab the address names, though it holds none", () => {
+    expect(tabsOf("failed")).toEqual([
+      "all 3",
+      "blocked 1",
+      "failed 0",
+      "working 1",
+      "done 1",
+      "idle 0",
+    ]);
+  });
+});
+
+const found = (query: string) =>
+  agentsFound(TEAM, query).map(({ machine: name, name: agent }) =>
+    [name, agent].join(" ")
+  );
+
+describe("a search of the agents", () => {
+  test("finds agents by their name, their session or their machine, whatever the case", () => {
+    expect(found(" CLAUDE ")).toEqual([
+      "edge-7 Claude Code",
+      "mac-3 Claude Code",
+    ]);
+    expect(found("refactor")).toEqual(["edge-7 Codex", "edge-7 Claude Code"]);
+    expect(found("mac")).toEqual(["mac-3 Claude Code"]);
+    expect(found("")).toHaveLength(3);
+    expect(found("grok")).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { FleetAgents } from "@/components/agents";
 import { Nav } from "@/components/sidebar";
+import type { AgentStatus } from "@/lib/agents";
 import type { Machine, Rex } from "@/lib/machines";
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
@@ -72,8 +73,14 @@ const fleet = [
   machine("edge-3", { state: "offline" }),
 ];
 
-const page = (machines: readonly Machine[], chosen: string | null = null) =>
-  renderToStaticMarkup(<FleetAgents machine={chosen} machines={machines} />);
+const page = (
+  machines: readonly Machine[],
+  chosen: string | null = null,
+  status: AgentStatus | null = null
+) =>
+  renderToStaticMarkup(
+    <FleetAgents machine={chosen} machines={machines} status={status} />
+  );
 
 const textOf = (html: string) =>
   html
@@ -81,36 +88,93 @@ const textOf = (html: string) =>
     .filter((_, index) => index % 2 === 0)
     .join("");
 
-const headings = (html: string) =>
-  html
-    .split("<h2")
-    .slice(1)
-    .map((part) =>
-      textOf(part.slice(part.indexOf(">") + 1, part.indexOf("</h2>")))
-    );
+const textsOf = (html: string, selector: string) => {
+  const texts: string[][] = [];
+
+  new HTMLRewriter()
+    .on(selector, {
+      element: (element) => {
+        const current = element.getAttribute("aria-current") === "true";
+
+        texts.push([current ? "* " : ""]);
+      },
+      text: ({ text }) => {
+        texts.at(-1)?.push(text);
+      },
+    })
+    .transform(html);
+
+  return texts.map((parts) => parts.join("").trim());
+};
+
+const tabsOf = (html: string) => textsOf(html, "nav a");
+
+const statusesOf = (html: string) => textsOf(html, "tbody td:nth-child(5)");
 
 const rowOf = (html: string, text: string) =>
-  `<li${html.split("<li").find((row) => row.includes(text)) ?? ""}`;
+  `<tr${html.split("<tr").find((row) => row.includes(text)) ?? ""}`;
+
+const cellsOf = (row: string) =>
+  row
+    .split("<td")
+    .slice(1)
+    .map((cell) => textOf(`<td${cell}`).trim());
 
 describe("the Agents page", () => {
-  test("groups agents waiting, failed, working, done, idle, then status unknown, each with its count apart from its name", () => {
-    expect(headings(page(fleet))).toEqual([
-      "Waiting for you, 1",
-      "Failed, 1",
-      "Working, 1",
-      "Done, 1",
-      "Idle, 1",
-      "Status unknown, 1",
+  test("offers every agent and each status as a tab with its count, and lists waiting for you first", () => {
+    const html = page(fleet);
+
+    expect(tabsOf(html)).toEqual([
+      "* All 6",
+      "Waiting 1",
+      "Failed 1",
+      "Working 1",
+      "Done 1",
+      "Idle 1",
+      "Status unknown 1",
+    ]);
+    expect(statusesOf(html)).toEqual([
+      "Waiting for you",
+      "Failed",
+      "Working",
+      "Done",
+      "Idle",
+      "Status unknown",
     ]);
   });
 
-  test("each row says the agent's name, its session and the machine, which it links to, and leaves its status to the group", () => {
+  test("heads its columns Agent, Project, Machine, Where and Status", () => {
+    expect(textsOf(page(fleet), 'th[scope="col"]')).toEqual([
+      "Agent",
+      "Project",
+      "Machine",
+      "Where",
+      "Status",
+    ]);
+  });
+
+  test("each row says the agent's name, its session, the machine, which it links to, where it runs and how it is doing", () => {
     const row = rowOf(page(fleet), "Codex");
 
-    const text = textOf(row.slice(0, row.indexOf("</li>")));
-
-    expect(text).toBe("Codex api refactor in Rex on edge-7");
+    expect(cellsOf(row.slice(0, row.indexOf("</tr>")))).toEqual([
+      "Codex",
+      "api refactor",
+      "edge-7",
+      "Rex",
+      "Waiting for you",
+    ]);
     expect(row).toContain('href="#/machines/edge-7"');
+  });
+
+  test("a status's tab lists only its agents, at its own address, and keeps the machine the address names", () => {
+    const html = page(fleet, null, "working");
+
+    expect(statusesOf(html)).toEqual(["Working"]);
+    expect(tabsOf(html)).toContain("* Working 1");
+    expect(html).toContain('href="#/agents?status=working"');
+    expect(page(fleet, "edge-9")).toContain(
+      'href="#/agents?machine=edge-9&amp;status=failed"'
+    );
   });
 
   test("leaves out a shell or an editor in a terminal, and does not count it", () => {
@@ -130,7 +194,12 @@ describe("the Agents page", () => {
       }),
     ]);
 
-    expect(headings(html)).toEqual(["Waiting for you, 0", "Working, 1"]);
+    expect(tabsOf(html)).toEqual([
+      "* All 1",
+      "Waiting 0",
+      "Working 1",
+      "Idle 0",
+    ]);
     expect(textOf(html)).not.toContain("zsh");
     expect(textOf(html)).not.toContain("vim");
   });
@@ -141,7 +210,10 @@ describe("the Agents page", () => {
     const markOf = (session: string) => {
       const row = rowOf(html, session);
 
-      return row.slice(row.indexOf("<span"), row.indexOf("</span>"));
+      return row.slice(
+        row.lastIndexOf("<td"),
+        row.indexOf("</td>", row.lastIndexOf("<td"))
+      );
     };
 
     expect(markOf("api refactor")).toContain("bg-destructive");
@@ -155,13 +227,21 @@ describe("the Agents page", () => {
     );
   });
 
-  test("starts with the list, and says below it what it shows, after the line about machines with none", () => {
+  test("starts with its tabs, then its search, then the table, and says below it what it shows, after the line about machines with none", () => {
     const html = page(fleet);
 
     const foot =
       "The coding agents Rex reports, from up to 20 terminals on each machine. An agent started outside Rex does not show.";
 
-    expect(textOf(html.slice(0, html.indexOf("<h2")))).toBe("");
+    const order = [
+      '<nav aria-label="Status"',
+      'placeholder="Search agents"',
+      '<table aria-label="Agents"',
+      "<details",
+    ].map((text) => html.indexOf(text));
+
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
     expect(html.indexOf(foot)).toBeGreaterThan(html.indexOf("</details>"));
     expect(textOf(html).endsWith(foot)).toBe(true);
   });
@@ -170,7 +250,7 @@ describe("the Agents page", () => {
     const html = page(fleet);
     const below = html.slice(html.indexOf("<details"));
 
-    expect(html.indexOf("<details")).toBeGreaterThan(html.indexOf("</ul>"));
+    expect(html.indexOf("<details")).toBeGreaterThan(html.indexOf("</table>"));
     expect(textOf(below.slice(0, below.indexOf("</summary>")))).toBe(
       "No agents from edge-6 and edge-3"
     );
@@ -186,17 +266,21 @@ describe("the Agents page", () => {
     expect(page(fleet.slice(0, 2))).not.toContain("<details");
   });
 
-  test("keeps the waiting group when nothing waits, and leaves out the other empty ones", () => {
-    const html = page([
+  test("keeps the Waiting tab when nothing waits, and says so in one line under it", () => {
+    const working = [
       machine("edge-7", {
         rex: rex([
           { id: "s1", label: "api", programs: [program("claude", "working")] },
         ]),
       }),
-    ]);
+    ];
 
-    expect(headings(html)).toEqual(["Waiting for you, 0", "Working, 1"]);
+    const html = page(working, null, "blocked");
+
+    expect(tabsOf(html)).toContain("* Waiting 0");
+    expect(html).not.toContain("<table");
     expect(textOf(html)).toContain("No agent is waiting for you.");
+    expect(html).toContain('href="#/agents">See every agent</a>');
   });
 
   test("lists the agents of a machine whose spoke does not trust this hub", () => {
@@ -209,24 +293,33 @@ describe("the Agents page", () => {
       }),
     ]);
 
-    expect(headings(html)).toEqual(["Waiting for you, 1"]);
-    expect(textOf(rowOf(html, "Claude Code"))).toContain("in Rex on edge-7");
+    expect(statusesOf(html)).toEqual(["Waiting for you"]);
+    expect(cellsOf(rowOf(html, "Claude Code"))).toContain("edge-7");
   });
 
   test("shows one machine's agents, and offers no machine filter of its own", () => {
     const html = page(fleet, "edge-9");
 
-    expect(headings(html)).toEqual(["Waiting for you, 0", "Failed, 1"]);
+    expect(tabsOf(html)).toEqual([
+      "* All 1",
+      "Waiting 0",
+      "Failed 1",
+      "Working 0",
+      "Idle 0",
+    ]);
     expect(html).not.toContain('role="combobox"');
   });
 
-  test("with no machine running Rex, says so", () => {
-    const text = textOf(page([machine("edge-5")]));
+  test("with no machine running Rex, says so, and offers no tabs or search", () => {
+    const html = page([machine("edge-5")]);
+    const text = textOf(html);
 
     expect(text).toContain(
       "No machine reports Rex, so the hub sees no agents."
     );
     expect(text).not.toContain("Show every machine’s agents");
+    expect(html).not.toContain('aria-label="Status"');
+    expect(html).not.toContain("Search agents");
   });
 
   test("with Rex running and no session, says so", () => {
@@ -247,24 +340,21 @@ describe("the Agents page", () => {
     expect(textOf(html)).toContain("Show every machine’s agents");
   });
 
-  test("a machine the hub does not know shows every machine, and says so", () => {
+  test("a machine the hub does not know shows every machine, and says so above the list", () => {
     const html = page(fleet, "edge-99");
 
-    expect(textOf(html)).toContain(
-      "The hub knows no machine called “edge-99”, so this shows every machine."
-    );
-    expect(
-      textOf(html.slice(0, html.indexOf("<h2"))).startsWith(
-        "The hub knows no machine called “edge-99”"
-      )
-    ).toBe(true);
-    expect(headings(html)).toHaveLength(6);
+    const note =
+      "The hub knows no machine called “edge-99”, so this shows every machine.";
+
+    expect(textOf(html)).toContain(note);
+    expect(html.indexOf(note)).toBeLessThan(html.indexOf("<table"));
+    expect(tabsOf(html)[0]).toBe("* All 6");
   });
 });
 
 const nav = (machines: readonly Machine[]) =>
   renderToStaticMarkup(
-    <Nav machines={machines} route={{ kind: "overview" }} size="side" />
+    <Nav machines={machines} route={{ kind: "overview" }} />
   );
 
 const agentsLink = (html: string) => {
@@ -306,16 +396,12 @@ describe("the sidebar's Agents link", () => {
     ];
 
     expect(agentsLink(nav(machines))).toBe("Agents2 waiting");
-    expect(headings(page(machines))[0]).toBe("Waiting for you, 2");
+    expect(tabsOf(page(machines))[1]).toBe("Waiting 2");
   });
 
   test("is the current page on the Agents page, whatever machine it shows", () => {
     const html = renderToStaticMarkup(
-      <Nav
-        machines={[]}
-        route={{ kind: "agents", machine: "edge-7" }}
-        size="side"
-      />
+      <Nav machines={[]} route={{ kind: "agents", machine: "edge-7" }} />
     );
 
     expect(html).toMatch(/aria-current="page"[^>]*href="#\/agents"/u);

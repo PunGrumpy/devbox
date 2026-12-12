@@ -11,7 +11,6 @@
 
 @theme static {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -33,7 +32,6 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   --breakpoint-side: 46rem;
-  --breakpoint-docs: 74rem;
 
   --color-ink: var(--ink);
   --color-paper: var(--paper);
@@ -63,8 +61,6 @@
   --text-nav: 0.875rem;
   --text-nav--line-height: 1.2;
   --text-nav--letter-spacing: -0.01em;
-  --text-menu: 1.375rem;
-  --text-menu--line-height: 1.375;
 
   --radius-icon: 22.5%;
   --radius-search: 1.5rem;
@@ -119,10 +115,6 @@
   --severity-warning: light-dark(#d9621e, #ff8b5d);
   --severity-info: light-dark(#868686, #737b6f);
   --focus: light-dark(#873ac2, #c989fe);
-  --focus-wash: light-dark(
-    color-mix(in srgb, #873ac2 9%, transparent),
-    color-mix(in srgb, #c989fe 12%, transparent)
-  );
   --selection: light-dark(
     color-mix(in srgb, var(--accent) 55%, var(--paper)),
     color-mix(in srgb, var(--accent) 45%, var(--paper))
@@ -136,7 +128,6 @@
     color-mix(in srgb, var(--accent) 22%, transparent)
   );
   --backdrop: light-dark(#181d1629, #00000073);
-  --scroll-shade: light-dark(#181d161f, #0000008c);
   --code-function: light-dark(#ca4c04, #ff8b5d);
   --code-property: light-dark(#5a60fe, #8f9fff);
   --code-operator: light-dark(#a6667a, #c0909c);
@@ -178,6 +169,12 @@
  */
 @utility rounded-panel {
   border-radius: var(--radius-panel);
+  corner-shape: squircle;
+}
+
+/* A frame around cards: the panel's corner, five pixels further out, as the cards sit five pixels in. */
+@utility rounded-frame {
+  border-radius: calc(var(--radius-panel) + 5px);
   corner-shape: squircle;
 }
 
@@ -378,28 +375,35 @@
     box-decoration-break: clone;
   }
 
-  /* The cover scrolls with the table and hides the shade once its last column is in view. */
-  .scroll-edge {
-    background:
-      linear-gradient(to left, var(--surface) 40%, transparent) right / 3rem
-        100% no-repeat local,
-      linear-gradient(to left, var(--scroll-shade), transparent) right / 1rem
-        100% no-repeat scroll;
-  }
-
-  .machine-table {
+  /* A list page's table: flush to the panel's edges, its first and last cells in by the page's inset. */
+  .flush-table {
     font-size: var(--text-nav);
     line-height: 1.45;
 
     & :where(th, td) {
-      padding: 0.5rem 0.75rem;
+      padding: 0 0.75rem;
       vertical-align: middle;
       white-space: nowrap;
+      text-align: left;
+    }
+
+    & :where(th, td):first-child {
+      padding-inline-start: var(--page-x);
+    }
+
+    & :where(th, td):last-child {
+      padding-inline-end: var(--page-x);
     }
 
     & thead th {
-      border-bottom: 1px solid var(--rule);
-      color: var(--label);
+      height: 41px;
+      border-bottom: 1px solid var(--rule-half);
+      color: var(--soft);
+      font-weight: 400;
+    }
+
+    & tbody :where(th, td) {
+      height: 52px;
     }
 
     & tbody tr + tr > * {
@@ -508,27 +512,36 @@
     }
   }
 
-  .sheet {
-    inset-block: 0;
-    inset-inline: auto 0;
-    width: min(34rem, calc(100vw - 1rem));
+  /*
+   * A centred modal, ServerOS's Connect a machine in Rex's corner, that fills a phone's screen. Its
+   * top stays put, so a step that grows pushes only its foot down.
+   */
+  .modal {
+    --modal-top: clamp(1rem, 9dvh, 5.25rem);
+
+    width: min(37.5rem, calc(100vw - 2rem));
     max-width: none;
-    height: calc(100dvh - 1rem);
-    max-height: none;
-    margin: 0.5rem;
+    max-height: calc(100dvh - 2 * var(--modal-top));
+    margin: var(--modal-top) auto auto;
     overflow: hidden;
+    border-radius: var(--radius-panel);
+    corner-shape: squircle;
     box-shadow: var(--shadow-search);
-    translate: calc(100% + 1rem);
+    opacity: 0;
+    scale: 0.97;
     transition:
-      translate var(--speed-move) var(--ease-drawer),
-      overlay var(--speed-move) allow-discrete,
-      display var(--speed-move) allow-discrete;
+      opacity var(--speed-enter) var(--ease-out),
+      scale var(--speed-enter) var(--ease-out),
+      overlay var(--speed-enter) allow-discrete,
+      display var(--speed-enter) allow-discrete;
 
     &[open] {
-      translate: none;
+      opacity: 1;
+      scale: 1;
 
       @starting-style {
-        translate: calc(100% + 1rem);
+        opacity: 0;
+        scale: 0.97;
       }
     }
 
@@ -536,9 +549,9 @@
       background: var(--backdrop);
       opacity: 0;
       transition:
-        opacity var(--speed-move) var(--ease-drawer),
-        overlay var(--speed-move) allow-discrete,
-        display var(--speed-move) allow-discrete;
+        opacity var(--speed-enter) var(--ease-out),
+        overlay var(--speed-enter) allow-discrete,
+        display var(--speed-enter) allow-discrete;
     }
 
     &[open]::backdrop {
@@ -549,21 +562,20 @@
       }
     }
 
+    @media (width < 46rem) {
+      width: 100vw;
+      height: 100dvh;
+      max-height: none;
+      margin: 0;
+      border-radius: 0;
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      opacity: 0;
-      translate: none;
-      transition:
-        opacity var(--speed-enter) var(--ease-out),
-        overlay var(--speed-enter) allow-discrete,
-        display var(--speed-enter) allow-discrete;
+      scale: 1;
 
       &[open] {
-        opacity: 1;
-        translate: none;
-
         @starting-style {
-          opacity: 0;
-          translate: none;
+          scale: 1;
         }
       }
     }
@@ -592,14 +604,6 @@
         opacity: 1;
       }
     }
-  }
-
-  .menu-scroll {
-    mask-image: linear-gradient(
-      to bottom,
-      transparent calc(2rem + 32px),
-      black calc(2rem + 76px)
-    );
   }
 
   .menu-toggle {
