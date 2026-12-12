@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { PropsWithChildren } from "react";
 
 import { UntrustedNote } from "@/components/actions";
+import { UNDERLINED_LINK } from "@/components/frame";
 import { RingGauge } from "@/components/gauge";
 import { ChevronIcon, Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
@@ -137,7 +138,7 @@ const HubLink = ({ hubKey, latest, machine, now, p50 }: HubLinkProps) => (
               <>
                 {". "}
                 <a
-                  className="text-ink decoration-rule underline underline-offset-4 hover:decoration-current"
+                  className={UNDERLINED_LINK}
                   href={DAEMON_README}
                   rel="noreferrer"
                   target="_blank"

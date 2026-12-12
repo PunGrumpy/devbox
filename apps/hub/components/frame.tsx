@@ -93,6 +93,14 @@ export const Choice = <Key extends string>({
 export const ACTION =
   "edge text-nav text-soft hover:text-ink press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100";
 
+/** A link in running words: ink, over an underline in the rule's colour that darkens on hover. */
+export const UNDERLINED_LINK =
+  "text-ink decoration-rule underline underline-offset-4 hover:decoration-current";
+
+/** A link that reads as plain words until hovered, when it softens. */
+export const PLAIN_LINK =
+  "hover:text-soft transition-[color] duration-(--speed-quick) ease-out";
+
 export const PRIMARY =
   "press bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100";
 

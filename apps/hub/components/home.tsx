@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
 
-import { ACTION, Card, CardFoot, EmptyCard, Frame } from "@/components/frame";
+import {
+  ACTION,
+  Card,
+  CardFoot,
+  EmptyCard,
+  Frame,
+  PLAIN_LINK,
+} from "@/components/frame";
 import { Logo } from "@/components/logo";
 import { AgentMark, SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -210,7 +217,7 @@ const UpdateRow = ({ waiting }: { waiting: Waiting }) => (
     <div className="min-w-0">
       <p className="text-nav truncate">
         <a
-          className="hover:text-soft transition-[color] duration-(--speed-quick) ease-out"
+          className={PLAIN_LINK}
           href={hrefOf({ kind: "machine", name: waiting.name, tab: "updates" })}
         >
           {waiting.name}

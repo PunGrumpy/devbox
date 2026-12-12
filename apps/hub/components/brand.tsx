@@ -1,3 +1,5 @@
+import type { PropsWithChildren } from "react";
+
 import { HubLogo, UnitIcon } from "@/components/icons";
 import { systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
@@ -33,22 +35,28 @@ export const BrandMark = ({ brand, className }: MarkProps) => {
   );
 };
 
-/**
- * A service's tile: its mark in a 36-pixel square with the page's icon corner, as ServerOS draws a
- * service, or a plain cube where the page has no mark for it, so a unit it does not know still
- * reads as a service and not as a broken image.
- */
-export const BrandTile = ({ brand }: { brand: Brand }) => (
+/** A 36-pixel square with the page's icon corner, as ServerOS draws a service, around a mark. */
+export const IconTile = ({ children }: PropsWithChildren) => (
   <span
     aria-hidden="true"
     className="edge squircle grid size-9 shrink-0 place-items-center rounded-(--radius-icon) [--fill:var(--surface)]"
   >
+    {children}
+  </span>
+);
+
+/**
+ * A service's tile: its mark in an `IconTile`, or a plain cube where the page has no mark for it,
+ * so a unit it does not know still reads as a service and not as a broken image.
+ */
+export const BrandTile = ({ brand }: { brand: Brand }) => (
+  <IconTile>
     {brand.mark === null && brand.logo === undefined ? (
       <UnitIcon className="text-muted size-4.5" />
     ) : (
       <BrandMark brand={brand} className="size-5" />
     )}
-  </span>
+  </IconTile>
 );
 
 /**

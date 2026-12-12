@@ -4,7 +4,7 @@ import { SystemMark } from "@/components/brand";
 import { EmptyCard } from "@/components/frame";
 import type { SolidName } from "@/components/icons";
 import {
-  ColumnHead,
+  FlushHead,
   FlushTable,
   TabRow,
   TEXT_LINK,
@@ -218,15 +218,7 @@ export const FleetAgents = ({
             />
           ) : (
             <FlushTable label="Agents">
-              <thead>
-                <tr>
-                  {HEADS.map(({ icon, label }) => (
-                    <th key={label} scope="col">
-                      <ColumnHead icon={icon}>{label}</ColumnHead>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
+              <FlushHead heads={HEADS} />
               <tbody>
                 {shown.map((agent) => (
                   <AgentRow

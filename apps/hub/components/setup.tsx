@@ -3,6 +3,7 @@
 import { useReducer } from "react";
 
 import { UntrustedNote } from "@/components/actions";
+import { IconTile } from "@/components/brand";
 import {
   BusyLabel,
   CardFoot,
@@ -111,12 +112,9 @@ const Tile = ({ id, locked, name, note, on, onToggle, why }: TileProps) => (
     onClick={onToggle}
     type="button"
   >
-    <span
-      aria-hidden="true"
-      className="edge squircle grid size-9 shrink-0 place-items-center rounded-(--radius-icon) [--fill:var(--surface)]"
-    >
+    <IconTile>
       <Logo id={id} name={name} size={20} />
-    </span>
+    </IconTile>
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span className="text-nav flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
         {name}

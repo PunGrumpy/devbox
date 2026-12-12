@@ -343,8 +343,8 @@ interface FlushTableProps extends PropsWithChildren {
 
 /**
  * A list page's table, flush to the main panel's edges with no frame of its own, under a rule:
- * 41 px heads that each carry a `ColumnHead` glyph, 52 px rows, rules between them. Give it a
- * `thead` and a `tbody`. On a phone it keeps every column and scrolls sideways. It is a size
+ * 41 px heads that each carry a glyph, 52 px rows, rules between them. Give it a `FlushHead`
+ * and a `tbody`. On a phone it keeps every column and scrolls sideways. It is a size
  * container, so a row's link can reach across the whole row with `after:w-[100cqw]`.
  */
 export const FlushTable = ({ children, label }: FlushTableProps) => (
@@ -359,10 +359,26 @@ interface ColumnHeadProps extends PropsWithChildren {
   icon: SolidName;
 }
 
-/** What a `FlushTable` column's `th` holds: its 16 px solid glyph and its name. */
-export const ColumnHead = ({ children, icon }: ColumnHeadProps) => (
+const ColumnHead = ({ children, icon }: ColumnHeadProps) => (
   <span className="inline-flex items-center gap-1.75">
     <Solid className="text-muted size-4 shrink-0" name={icon} />
     {children}
   </span>
+);
+
+/** A `FlushTable`'s `thead`: each column's 16 px solid glyph and its name. */
+export const FlushHead = ({
+  heads,
+}: {
+  heads: readonly { icon: SolidName; label: string }[];
+}) => (
+  <thead>
+    <tr>
+      {heads.map(({ icon, label }) => (
+        <th key={label} scope="col">
+          <ColumnHead icon={icon}>{label}</ColumnHead>
+        </th>
+      ))}
+    </tr>
+  </thead>
 );

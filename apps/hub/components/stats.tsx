@@ -1,4 +1,4 @@
-import { Unknown } from "@/components/frame";
+import { PLAIN_LINK, Unknown } from "@/components/frame";
 import { Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
@@ -6,9 +6,6 @@ import type { Stat } from "@/lib/uptime";
 
 const CELL =
   "border-rule-half flex min-w-0 flex-col px-4 pt-4 pb-4 even:border-l nth-[n+3]:border-t side:nth-[n+3]:border-t-0 side:not-first:border-l";
-
-const LINK =
-  "hover:text-soft transition-[color] duration-(--speed-quick) ease-out";
 
 const NO_ICONS = {};
 
@@ -38,7 +35,7 @@ export const StatCells = ({ icons = NO_ICONS, stats }: StatCellsProps) => (
             {href === null ? (
               name
             ) : (
-              <PageLink className={LINK} href={href}>
+              <PageLink className={PLAIN_LINK} href={href}>
                 {name}
               </PageLink>
             )}

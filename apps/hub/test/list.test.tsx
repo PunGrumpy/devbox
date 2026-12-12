@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
-  ColumnHead,
+  FlushHead,
   FlushTable,
   TabRow,
   Toolbar,
@@ -111,13 +111,7 @@ describe("a list page's toolbar and table", () => {
           />
         </Toolbar>
         <FlushTable label="Machines">
-          <thead>
-            <tr>
-              <th>
-                <ColumnHead icon="cpu">CPU</ColumnHead>
-              </th>
-            </tr>
-          </thead>
+          <FlushHead heads={[{ icon: "cpu", label: "CPU" }]} />
         </FlushTable>
       </>
     );

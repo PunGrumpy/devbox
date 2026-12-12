@@ -4,9 +4,14 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { Ask, useFocusBack } from "@/components/actions";
 import { BrandTile } from "@/components/brand";
-import { BusyLabel, Choice, EmptyCard } from "@/components/frame";
+import {
+  BusyLabel,
+  Choice,
+  EmptyCard,
+  UNDERLINED_LINK,
+} from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
-import { OpsNote } from "@/components/host";
+import { OpsNote, PortChip } from "@/components/host";
 import { ChevronIcon, CloseIcon, UpDownIcon } from "@/components/icons";
 import { ToolSearch } from "@/components/list";
 import { SeverityMark, StatusDot } from "@/components/mark";
@@ -149,12 +154,7 @@ const PortList = ({ ports }: { ports: readonly string[] | null }) =>
   ) : (
     <span className="flex flex-wrap gap-1">
       {ports.map((port) => (
-        <span
-          className="edge text-soft inline-flex h-5 items-center rounded-full px-1.5 font-mono text-xs [--fill:var(--surface)]"
-          key={port}
-        >
-          {port}
-        </span>
+        <PortChip key={port}>{port}</PortChip>
       ))}
     </span>
   );
@@ -511,9 +511,6 @@ const RestartNotice = ({
 
 const T3_UNIT = "t3code.service";
 
-const LINK =
-  "text-ink decoration-rule underline underline-offset-4 hover:decoration-current";
-
 const NoT3 = ({ host, machine }: { host: Host; machine: Machine }) =>
   machine.t3 !== null ||
   host.services.some(({ unit }) => unit === T3_UNIT) ? null : (
@@ -521,7 +518,7 @@ const NoT3 = ({ host, machine }: { host: Host; machine: Machine }) =>
       <EmptyCard>
         {`T3 Code is not on ${machine.name}.`}
         <PageLink
-          className={LINK}
+          className={UNDERLINED_LINK}
           href={hrefOf({
             kind: "machine",
             name: machine.name,

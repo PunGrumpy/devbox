@@ -13,7 +13,7 @@ import { Card, EmptyCard, Frame, Unknown } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import {
-  ColumnHead,
+  FlushHead,
   FlushTable,
   TabRow,
   TEXT_LINK,
@@ -474,15 +474,7 @@ export const FleetActivity = ({
         />
       ) : (
         <FlushTable label="Runs">
-          <thead>
-            <tr>
-              {HEADS.map(({ icon, label }) => (
-                <th key={label} scope="col">
-                  <ColumnHead icon={icon}>{label}</ColumnHead>
-                </th>
-              ))}
-            </tr>
-          </thead>
+          <FlushHead heads={HEADS} />
           {days.map((day) => (
             <DayRows
               day={day}

@@ -9,7 +9,7 @@ import {
 } from "@/components/actions";
 import { BrandTile } from "@/components/brand";
 import { Command } from "@/components/command";
-import { EmptyCard, PANEL, Panel } from "@/components/frame";
+import { EmptyCard, PANEL, Panel, UNDERLINED_LINK } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
 import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
@@ -50,9 +50,6 @@ import type { Host, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { listedSockets } from "@/lib/services";
 
-const README_LINK =
-  "text-ink decoration-rule underline underline-offset-4 hover:decoration-current";
-
 /**
  * What a host tab says for a machine whose devboxd has sent nothing: that it does not run devboxd
  * yet, and where the README says how to install it.
@@ -61,7 +58,7 @@ export const NoDaemon = ({ name }: { name: string }) => (
   <EmptyCard>
     {`${name} does not run devboxd yet, so the hub has no services, processes, ports or updates for it. `}
     <a
-      className={README_LINK}
+      className={UNDERLINED_LINK}
       href={DAEMON_README}
       rel="noreferrer"
       target="_blank"
@@ -151,7 +148,7 @@ export const OpsNote = ({
           {" "}
           <Flagged text={again} />{" "}
           <a
-            className={README_LINK}
+            className={UNDERLINED_LINK}
             href={DAEMON_README}
             rel="noreferrer"
             target="_blank"
@@ -342,9 +339,10 @@ export const Processes = ({
   );
 };
 
-const PortChip = ({ port }: { port: number }) => (
+/** A port a socket listens on, such as `:8080`, in a small mono pill. */
+export const PortChip = ({ children }: { children: string }) => (
   <span className="edge text-soft inline-flex h-5 items-center rounded-full px-1.5 font-mono text-xs [--fill:var(--surface)]">
-    {`:${port}`}
+    {children}
   </span>
 );
 
@@ -390,7 +388,7 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
                 key={port.key}
               >
                 <th className="w-24 text-left font-normal" scope="row">
-                  <PortChip port={port.port} />
+                  <PortChip>{`:${port.port}`}</PortChip>
                 </th>
                 <td className="text-soft uppercase">{port.protocol}</td>
                 <td className="font-mono text-[0.8125rem]">{port.address}</td>
@@ -503,7 +501,7 @@ export const Updates = ({
       <ActionNotice control={control} eligible={["updates"]} showLog={false} />
       {started && allowedOps(machine).has("journal") ? (
         <PageLink
-          className={`${README_LINK} text-nav self-start`}
+          className={`${UNDERLINED_LINK} text-nav self-start`}
           href={hrefOf({
             kind: "machine",
             name: machine.name,
