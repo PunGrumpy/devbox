@@ -441,19 +441,6 @@ export const STATES = [
   "offline",
 ] as const satisfies readonly MachineState[];
 
-export const countStates = (machines: readonly Machine[]) => {
-  const counts = { offline: 0, online: 0 } satisfies Record<
-    MachineState,
-    number
-  >;
-
-  for (const { state } of machines) {
-    counts[state] += 1;
-  }
-
-  return counts;
-};
-
 /** What the page calls each state. Whether T3 Code answers is in the machine's app marks. */
 export const STATE_LABEL = {
   offline: "Offline",

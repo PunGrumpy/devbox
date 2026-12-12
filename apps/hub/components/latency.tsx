@@ -7,7 +7,7 @@ import type { Readout } from "@/lib/readout";
 
 export interface LatencyProps {
   percentiles: ReturnType<typeof latencyPercentiles>;
-  /** What each bucket's popover says, in the order of `buckets`. */
+  /** What each bucket's popover says. */
   readouts: readonly Readout[];
 }
 

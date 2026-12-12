@@ -40,7 +40,6 @@ import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import {
   ago,
   bars,
-  countStates,
   fleetOnline,
   fleetUptime,
   latencyNote,
@@ -120,7 +119,6 @@ const fleetOf = (snapshot: Snapshot) => {
       latencyNote: latencyNote(history, names),
       online: onlineReadouts(snapshot),
     },
-    counts: countStates(machines),
     online: fleetOnline(snapshot),
     p50: fleetP50(snapshot),
     stats: fleetStats(snapshot, at),
@@ -375,10 +373,6 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   const panel = {
-    cloudflare: snapshot.cloudflare,
-    days: fleet.days,
-    hubKey: snapshot.key,
-    latest: snapshot.latest.t3,
     marks: worstOf(items),
     onSort: setSort,
     now,

@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   BAR_COUNT,
   bars,
-  countStates,
   fleetOnline,
   fleetUptime,
   formatRate,
@@ -148,7 +147,6 @@ describe("fleetOnline", () => {
       machine({ name: "ready", state: "online" }),
     ];
 
-    expect(countStates(machines).online).toBe(2);
     expect(fleetOnline({ ...fleet, machines }).at(-1)).toBe(1);
   });
 
@@ -377,19 +375,6 @@ describe("groupByOs", () => {
       ["Linux", ["box", "nas"]],
       ["Elsewhere", ["cloud"]],
     ]);
-  });
-});
-
-describe("countStates", () => {
-  test("counts each machine once, under its own state", () => {
-    expect(
-      countStates([
-        machine({ name: "a", state: "online" }),
-        machine({ name: "b", state: "online" }),
-        machine({ name: "c", state: "online" }),
-        machine({ name: "d", state: "offline" }),
-      ])
-    ).toEqual({ offline: 1, online: 3 });
   });
 });
 
