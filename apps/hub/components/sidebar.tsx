@@ -101,7 +101,7 @@ const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
 };
 
 const CLASSES = {
-  count: "text-muted ml-auto text-xs tabular-nums",
+  count: "text-soft ml-auto text-xs tabular-nums",
   group: "flex flex-col gap-1",
   link: "[&>svg]:size-4.5 [&>svg]:shrink-0 text-nav text-soft aria-[current]:bg-wash aria-[current]:text-ink hover:text-ink flex h-8 items-center gap-2.5 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
   list: "flex flex-col gap-4",

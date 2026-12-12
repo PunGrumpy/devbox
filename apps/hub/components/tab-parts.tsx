@@ -39,7 +39,7 @@ export const TabSection = ({
           {title}
         </h2>
         {meta === undefined ? null : (
-          <div className="text-nav text-muted min-w-0">{meta}</div>
+          <div className="text-nav text-soft min-w-0">{meta}</div>
         )}
         {action === undefined ? null : (
           <div className="text-nav text-soft ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2">

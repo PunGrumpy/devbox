@@ -80,9 +80,7 @@ export const Choice = <Key extends string>({
       >
         {option.label}
         {option.count === undefined ? null : (
-          <span className="text-muted text-xs tabular-nums">
-            {option.count}
-          </span>
+          <span className="text-soft text-xs tabular-nums">{option.count}</span>
         )}
       </SegmentedControlItem>
     ))}
@@ -232,7 +230,7 @@ export const Frame = ({
         <h2 className="text-nav text-ink min-w-0" id={heading}>
           {title}
         </h2>
-        <div className="text-nav text-muted flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="text-nav text-soft flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           {meta}
         </div>
         {action === undefined ? null : (

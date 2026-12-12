@@ -155,7 +155,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
               {tab.count === undefined ? null : (
                 <>
                   {" "}
-                  <span className="text-muted tabular-nums">{tab.count}</span>
+                  <span className="text-soft tabular-nums">{tab.count}</span>
                 </>
               )}
               {tab.mark}
