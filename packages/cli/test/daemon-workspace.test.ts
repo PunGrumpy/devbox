@@ -111,6 +111,37 @@ const pushedSoFar = (link: Link) =>
 const missingOf = (link: Link) =>
   Effect.map(link.status, (status) => status.missing);
 
+const halfOf = (round: number) =>
+  halfLine({ devbox: { version: `0.2.${round}`, commit: "1a2b3c4" } });
+
+const collecting = (link: Link) =>
+  Effect.gen(function* () {
+    const seen: Pushed[] = [];
+    yield* Effect.forkChild(
+      Effect.forever(
+        Effect.map(link.pushed, (pushed) => {
+          seen.push(pushed);
+        })
+      )
+    );
+
+    return seen;
+  });
+
+const framesIn = (seen: readonly Pushed[]) =>
+  seen.flatMap((pushed) => (pushed.kind === "frame" ? [pushed.text] : []));
+
+const reportsIn = (seen: readonly Pushed[]) =>
+  seen.filter((pushed) => pushed.kind === "report").length;
+
+const goneAt = (link: Link, at: number) =>
+  waitFor(() =>
+    Effect.runSync(missingOf(link)) ===
+    `the workspace agent disconnected at ${new Date(at).toISOString()}`
+      ? true
+      : undefined
+  );
+
 const closedAgent = (agent: FakeAgent) =>
   waitFor(() => (agent.closed() ? true : undefined));
 
@@ -295,11 +326,13 @@ describe("the half", () => {
     );
   });
 
-  test("one sooner than 30 s after the last on that connection closes it, and a new connection may send one at once", async () => {
+  test("one sooner than 30 s after the last on that connection closes it, and a new connection's goes to the hub once 30 s have passed since the last sent", async () => {
     const m = rootMachine();
+    const later = halfLine({ devbox: { version: "0.2.1", commit: "5e6f7a8" } });
 
     await linked(m, (link) =>
       Effect.gen(function* () {
+        const hub = yield* collecting(link);
         const first = yield* greeted(m);
         first.send(HALF);
         yield* settle;
@@ -312,16 +345,53 @@ describe("the half", () => {
         );
 
         const second = yield* greeted(m);
-        second.send(HALF);
-        yield* settle;
-        yield* TestClock.adjust(30_000);
-        second.send(HALF);
+        second.send(later);
         yield* settle;
 
         expect(second.closed()).toBe(false);
         expect(yield* missingOf(link)).toBeNull();
+        expect(framesIn(hub)).toEqual([HALF]);
+
+        yield* TestClock.adjust(1);
+        yield* settle;
+
+        expect(framesIn(hub)).toEqual([HALF, later]);
       })
     );
+  });
+
+  test("an agent that connects, sends a half and goes, fifty times in a row, sends the hub one half and few nudges, logs few lines, and its newest half goes out after 30 s", async () => {
+    const m = rootMachine();
+
+    const { err } = await linked(m, (link) =>
+      Effect.gen(function* () {
+        const hub = yield* collecting(link);
+
+        for (let round = 0; round < 50; round += 1) {
+          yield* TestClock.adjust(1);
+          const agent = yield* agentOn(m);
+          agent.send(HELLO);
+          agent.send(halfOf(round));
+          agent.close();
+          yield* goneAt(link, round + 1);
+        }
+
+        expect(framesIn(hub)).toEqual([halfOf(0)]);
+        expect(reportsIn(hub)).toBe(1);
+
+        yield* TestClock.adjust(30_000);
+        yield* settle;
+
+        expect(framesIn(hub)).toEqual([halfOf(0), halfOf(49)]);
+        expect(reportsIn(hub)).toBe(2);
+      })
+    );
+
+    const linkLines = err
+      .split("\n")
+      .filter((line) => line.includes("the workspace agent"));
+
+    expect(linkLines).toHaveLength(2);
   });
 
   test("older than three minutes, missing says since when the agent sent none", async () => {
