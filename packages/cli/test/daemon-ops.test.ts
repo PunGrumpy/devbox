@@ -35,10 +35,11 @@ import { TestClock } from "effect/testing";
 import { spokeReply } from "../src/hub/act.ts";
 import { route } from "../src/hub/api.ts";
 import type { EdgeHub, Routed } from "../src/hub/api.ts";
-import type { HubRequest } from "../src/hub/login.ts";
+import type { Caller, HubRequest } from "../src/hub/login.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
 import type { Attachment } from "../src/hub/sample.ts";
+import { NOT_SET_UP, SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -1267,7 +1268,6 @@ describe("devboxd asked to reboot", () => {
 });
 
 const NOW = Date.now();
-const TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
 
 const SIGNER: Signer = Option.getOrThrow(
   signerOf(HUB_KEY.export({ format: "pem", type: "pkcs8" }))
@@ -1276,9 +1276,9 @@ const SIGNER: Signer = Option.getOrThrow(
 const request = (
   method: string,
   url: string,
-  headers: HubRequest["headers"] = {},
+  caller: Caller,
   body: string | null = ""
-) => ({ method, url, headers, body }) satisfies HubRequest;
+) => ({ method, url, caller, body, headers: {} }) satisfies HubRequest;
 
 const daemonMachine = {
   name: "edge-7",
@@ -1305,7 +1305,6 @@ const daemonMachine = {
 
 const hubWith = () =>
   ({
-    token: TOKEN,
     attachments: () => [daemonMachine],
     sealed: false,
     saved: { tunnels: {}, cloudflare: null },
@@ -1314,22 +1313,8 @@ const hubWith = () =>
     signer: SIGNER,
   }) satisfies EdgeHub;
 
-const cookieFor = (hub: EdgeHub) => {
-  const login = route(
-    request("POST", "/api/login", {}, JSON.stringify({ token: TOKEN })),
-    hub
-  );
-
-  return "headers" in login
-    ? (login.headers["set-cookie"]?.split(";")[0] ?? "")
-    : "";
-};
-
-const routed = (method: string, url: string, body: string | null = "") => {
-  const hub = hubWith();
-
-  return route(request(method, url, { cookie: cookieFor(hub) }, body), hub);
-};
+const routed = (method: string, url: string, body: string | null = "") =>
+  route(request(method, url, SIGNED_IN, body), hubWith());
 
 const replied = (r: Routed) =>
   "status" in r
@@ -1379,7 +1364,7 @@ describe("a hub asking a machine for an op", () => {
     });
   });
 
-  test("refuses each of the four ops, with 401 and nothing signed, to a caller who is not logged in", () => {
+  test("refuses each of the four ops, with 401 and nothing signed, to a caller who is not signed in", () => {
     const asks = [
       ["POST", "/api/machines/edge-7/restart-unit", '{"unit":"nginx.service"}'],
       ["POST", "/api/machines/edge-7/reboot", ""],
@@ -1387,18 +1372,14 @@ describe("a hub asking a machine for an op", () => {
       ["GET", "/api/machines/edge-7/journal?unit=nginx.service&lines=10", ""],
     ] as const;
 
-    for (const cookie of [undefined, "devbox_session=made-up-session"]) {
+    for (const [caller, error] of [
+      [SIGNED_OUT, "Sign in with GitHub."],
+      [NOT_SET_UP, "GitHub sign-in is not set up on this hub."],
+    ] as const) {
       for (const [method, url, body] of asks) {
-        const headers = cookie === undefined ? {} : { cookie };
-
         expect(
-          replied(route(request(method, url, headers, body), hubWith()))
-        ).toEqual({
-          status: 401,
-          body: {
-            error: "Sign in with the token that devbox hub token prints.",
-          },
-        });
+          replied(route(request(method, url, caller, body), hubWith()))
+        ).toEqual({ status: 401, body: { error } });
       }
     }
   });

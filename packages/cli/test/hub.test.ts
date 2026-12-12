@@ -21,15 +21,10 @@ import {
   watchedIn,
 } from "../src/hub/saved.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { githubSettings, signedInCookie } from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import {
-  asOwner,
-  devbox,
-  start,
-  statusOf,
-  untilListening,
-} from "./support/run.ts";
+import { devbox, start, statusOf, untilListening } from "./support/run.ts";
 
 const SNEAKY = `</script><script>alert(1)</script>$&$'`;
 
@@ -127,8 +122,10 @@ const startHub = async () => {
   const m = sneakyComputer();
   const port = await Effect.runPromise(freePort);
 
+  const base = `http://127.0.0.1:${port}`;
+
   const running = start(
-    { HOME: m.home },
+    { HOME: m.home, ...githubSettings(base) },
     ["hub", "--port", String(port), "--ui", builtPageBesideSecret()],
     {
       machine: m,
@@ -137,7 +134,7 @@ const startHub = async () => {
 
   await untilListening(running);
 
-  return { m, port, running };
+  return { m, port, running, owner: { cookie: await signedInCookie(base) } };
 };
 
 const started = await startHub();
@@ -157,7 +154,7 @@ const unused = (length: number) => ({
 });
 
 describe("devbox hub", () => {
-  const { m, port, running } = started;
+  const { m, port, running, owner } = started;
   const base = `http://127.0.0.1:${port}`;
 
   afterAll(async () => {
@@ -170,7 +167,7 @@ describe("devbox hub", () => {
 
   test("/api/machines serves the snapshot with one sample of history", async () => {
     const response = await fetch(`${base}/api/machines`, {
-      headers: asOwner(m.home),
+      headers: owner,
     });
 
     expect(response.status).toBe(200);
@@ -227,7 +224,7 @@ describe("devbox hub", () => {
 
   test("any other path is 404 and any other method is 405", async () => {
     expect(await statusOf(fetch(`${base}/nope`))).toBe(404);
-    const headers = asOwner(m.home);
+    const headers = owner;
     expect(await statusOf(fetch(`${base}/api/machines/x`, { headers }))).toBe(
       404
     );
@@ -241,7 +238,7 @@ describe("devbox hub", () => {
 
   test("requests read the last snapshot and never probe", async () => {
     const before = m.fetches.length;
-    await fetch(`${base}/api/machines`, { headers: asOwner(m.home) });
+    await fetch(`${base}/api/machines`, { headers: owner });
     await fetch(`${base}/`);
     expect(m.fetches).toHaveLength(before);
   });
@@ -252,7 +249,9 @@ test("without a built page, / says how to build it and the JSON still answers", 
   const empty = mkdtempSync(path.join(tmpdir(), "devbox-hub-empty-"));
   const home = historyHome();
 
-  const running = start({ HOME: home }, [
+  const base = `http://127.0.0.1:${port}`;
+
+  const running = start({ HOME: home, ...githubSettings(base) }, [
     "hub",
     "--port",
     String(port),
@@ -266,7 +265,7 @@ test("without a built page, / says how to build it and the JSON still answers", 
     const page = await fetch(`http://127.0.0.1:${port}/`);
     expect(page.status).toBe(404);
     expect(await page.text()).toContain("bun run build");
-    const headers = asOwner(home);
+    const headers = { cookie: await signedInCookie(base) };
     expect(
       await statusOf(
         fetch(`http://127.0.0.1:${port}/api/machines`, { headers })
@@ -280,10 +279,16 @@ test("without a built page, / says how to build it and the JSON still answers", 
 test("the hub closes its port when stopped", async () => {
   const port = await Effect.runPromise(freePort);
   const home = historyHome();
-  const running = start({ HOME: home }, ["hub", "--port", String(port)]);
+  const base = `http://127.0.0.1:${port}`;
+
+  const running = start({ HOME: home, ...githubSettings(base) }, [
+    "hub",
+    "--port",
+    String(port),
+  ]);
 
   await untilListening(running);
-  const headers = asOwner(home);
+  const headers = { cookie: await signedInCookie(base) };
   expect(
     await statusOf(fetch(`http://127.0.0.1:${port}/api/machines`, { headers }))
   ).toBe(200);

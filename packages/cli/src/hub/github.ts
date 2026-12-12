@@ -4,8 +4,22 @@ import { betterAuth } from "better-auth";
 import { genericOAuth } from "better-auth/plugins";
 import { Option, Result, Schema } from "effect";
 
-import { crossSite, refuse } from "./login.ts";
-import type { GitHubUser, HubRequest, Reply } from "./login.ts";
+import { crossSite, NOT_SET_UP, refuse } from "./login.ts";
+import type {
+  Caller,
+  GitHubUser,
+  HubRequest,
+  Received,
+  Reply,
+} from "./login.ts";
+
+/** Where GitHub signs people in and where its API answers. */
+export interface GitHubHosts {
+  /** The web origin, which the authorize and token addresses start with. */
+  readonly web: string;
+  /** The API's base address, with no slash at the end. */
+  readonly api: string;
+}
 
 /** What the hub needs to sign the page in with GitHub. */
 export interface GitHubSignIn {
@@ -15,27 +29,29 @@ export interface GitHubSignIn {
   readonly users: ReadonlySet<string>;
   /** The origin the browser opens the hub at, which the OAuth app's callback URL starts with. */
   readonly origin: string;
+  readonly hosts: GitHubHosts;
 }
 
+/** The settings both hub forms read GitHub sign-in from. */
 export interface GitHubSettings {
   readonly HUB_GITHUB_USERS?: string;
   readonly GITHUB_CLIENT_ID?: string;
   readonly GITHUB_CLIENT_SECRET?: string;
   readonly HUB_URL?: string;
+  /** The web origin of a GitHub that is not github.com. Set with `HUB_GITHUB_API_URL` or not at all. */
+  readonly HUB_GITHUB_URL?: string;
+  /** The API base of a GitHub that is not github.com. Set with `HUB_GITHUB_URL` or not at all. */
+  readonly HUB_GITHUB_API_URL?: string;
 }
 
-/** Where GitHub signs people in and where its API answers. */
-export interface GitHubHosts {
-  readonly web: string;
-  readonly api: string;
-}
-
-export const GITHUB: GitHubHosts = {
+const GITHUB: GitHubHosts = {
   web: "https://github.com",
   api: "https://api.github.com",
 };
 
 const USER_ID = /^[1-9]\d{0,19}$/u;
+
+const LOOPBACK: ReadonlySet<string> = new Set(["localhost", "127.0.0.1"]);
 
 const originOf = (url: string) => {
   if (!URL.canParse(url)) {
@@ -49,15 +65,75 @@ const originOf = (url: string) => {
     : undefined;
 };
 
-const off = (why: string) =>
-  Result.fail(`GitHub sign-in is off: ${why}`) satisfies Result.Result<
-    never,
-    string
-  >;
+const githubUrlOf = (url: string) => {
+  if (!URL.canParse(url)) {
+    return;
+  }
+
+  const parsed = new URL(url);
+
+  return parsed.protocol === "https:" ||
+    (parsed.protocol === "http:" && LOOPBACK.has(parsed.hostname))
+    ? parsed
+    : undefined;
+};
+
+const notSetUp = (why: string) =>
+  Result.fail(
+    `Nobody can sign in to the hub page until GitHub sign-in is set up: ${why}`
+  ) satisfies Result.Result<never, string>;
+
+const hostsOf = (settings: GitHubSettings) => {
+  const web = settings.HUB_GITHUB_URL?.trim() ?? "";
+  const api = settings.HUB_GITHUB_API_URL?.trim() ?? "";
+
+  if (web === "" && api === "") {
+    return Result.succeed(GITHUB);
+  }
+
+  if (web === "" || api === "") {
+    return notSetUp(
+      "set both HUB_GITHUB_URL and HUB_GITHUB_API_URL, or neither"
+    );
+  }
+
+  const webUrl = githubUrlOf(web);
+  const apiUrl = githubUrlOf(api);
+
+  if (webUrl === undefined || apiUrl === undefined) {
+    return notSetUp(
+      "HUB_GITHUB_URL and HUB_GITHUB_API_URL take https, or http to localhost or 127.0.0.1"
+    );
+  }
+
+  return Result.succeed<GitHubHosts>({
+    web: webUrl.origin,
+    api: `${apiUrl.origin}${apiUrl.pathname.replace(/\/$/u, "")}`,
+  });
+};
+
+const appOf = (settings: GitHubSettings) => {
+  const clientId = settings.GITHUB_CLIENT_ID?.trim() ?? "";
+  const clientSecret = settings.GITHUB_CLIENT_SECRET?.trim() ?? "";
+
+  if (clientId === "" || clientSecret === "") {
+    return notSetUp("set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET");
+  }
+
+  const origin = originOf(settings.HUB_URL?.trim() ?? "");
+
+  if (origin === undefined) {
+    return notSetUp("set HUB_URL to the address the page is opened at");
+  }
+
+  return Result.succeed({ clientId, clientSecret, origin });
+};
 
 /**
- * GitHub sign-in as the settings describe it, none without `HUB_GITHUB_USERS`, or why the
- * settings do not add up. Sign-in is never open to any GitHub account.
+ * GitHub sign-in as the settings describe it, or why nobody can sign in. It is set up only when
+ * `HUB_GITHUB_USERS`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_URL` are all valid, and
+ * `HUB_GITHUB_URL` and `HUB_GITHUB_API_URL` are both valid or both unset. Sign-in is never open to
+ * any GitHub account. The reason never holds the client secret.
  */
 export const githubSignInOf = (settings: GitHubSettings) => {
   const listed = (settings.HUB_GITHUB_USERS ?? "")
@@ -66,37 +142,28 @@ export const githubSignInOf = (settings: GitHubSettings) => {
     .filter((id) => id !== "");
 
   if (listed.length === 0) {
-    return Result.succeed(Option.none<GitHubSignIn>());
+    return notSetUp(
+      "set HUB_GITHUB_USERS to the numeric GitHub user ids that may sign in"
+    );
   }
 
   if (!listed.every((id) => USER_ID.test(id))) {
-    return off(
+    return notSetUp(
       "HUB_GITHUB_USERS takes numeric GitHub user ids, separated by commas"
     );
   }
 
-  const clientId = settings.GITHUB_CLIENT_ID?.trim() ?? "";
-  const clientSecret = settings.GITHUB_CLIENT_SECRET?.trim() ?? "";
-
-  if (clientId === "" || clientSecret === "") {
-    return off("set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET");
-  }
-
-  const origin = originOf(settings.HUB_URL?.trim() ?? "");
-
-  if (origin === undefined) {
-    return off("set HUB_URL to the address the page is opened at");
-  }
-
-  return Result.succeed(
-    Option.some<GitHubSignIn>({
-      clientId,
-      clientSecret,
-      origin,
-      users: new Set(listed),
-    })
+  return Result.flatMap(appOf(settings), (app) =>
+    Result.map(
+      hostsOf(settings),
+      (hosts) =>
+        ({ ...app, hosts, users: new Set(listed) }) satisfies GitHubSignIn
+    )
   );
 };
+
+/** The most of a sign-in body the hub reads. */
+export const MAX_SIGN_IN_BYTES = 1024;
 
 /** Where the page asks Better Auth for GitHub's sign-in address. */
 export const SIGN_IN_PATH = "/api/auth/sign-in/social";
@@ -105,12 +172,6 @@ export const SIGN_IN_PATH = "/api/auth/sign-in/social";
 export const CALLBACK_PATH = "/api/auth/callback/github";
 
 const LOGOUT_PATH = "/api/logout";
-
-const ANSWERED: ReadonlySet<string> = new Set([
-  `POST ${SIGN_IN_PATH}`,
-  `GET ${CALLBACK_PATH}`,
-  `POST ${LOGOUT_PATH}`,
-]);
 
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 
@@ -170,17 +231,17 @@ const userInfoOf = async (hosts: GitHubHosts, accessToken: string) => {
   };
 };
 
-const sessionSecret = (token: string) =>
-  createHmac("sha256", token)
+const sessionKey = (clientSecret: string) =>
+  createHmac("sha256", clientSecret)
     .update("devbox hub github session")
     .digest("base64url");
 
-const authFor = (signIn: GitHubSignIn, token: string, hosts: GitHubHosts) =>
+const authFor = (signIn: GitHubSignIn) =>
   betterAuth({
     appName: "devbox hub",
     baseURL: signIn.origin,
     basePath: "/api/auth",
-    secret: sessionSecret(token),
+    secret: sessionKey(signIn.clientSecret),
     telemetry: { enabled: false },
     plugins: [
       genericOAuth({
@@ -189,14 +250,14 @@ const authFor = (signIn: GitHubSignIn, token: string, hosts: GitHubHosts) =>
             providerId: "github",
             clientId: signIn.clientId,
             clientSecret: signIn.clientSecret,
-            authorizationUrl: `${hosts.web}/login/oauth/authorize`,
-            tokenUrl: `${hosts.web}/login/oauth/access_token`,
+            authorizationUrl: `${signIn.hosts.web}/login/oauth/authorize`,
+            tokenUrl: `${signIn.hosts.web}/login/oauth/access_token`,
             scopes: ["read:user", "user:email"],
             pkce: true,
             getUserInfo: async ({ accessToken }) =>
               accessToken === undefined
                 ? null
-                : await userInfoOf(hosts, accessToken),
+                : await userInfoOf(signIn.hosts, accessToken),
             mapProfileToUser: ({ id, login }) => ({
               githubId: String(id),
               githubLogin: String(login),
@@ -248,7 +309,7 @@ const responseOf = (reply: Reply) =>
     headers: reply.headers,
   });
 
-const webRequest = (request: HubRequest, origin: string, pathname: string) => {
+const webRequest = (request: Received, origin: string, pathname: string) => {
   const headers = new Headers();
 
   for (const name of ["cookie", "origin", "content-type"] as const) {
@@ -268,91 +329,124 @@ const webRequest = (request: HubRequest, origin: string, pathname: string) => {
   });
 };
 
-const isApi = (pathname: string) =>
-  pathname === "/api" || pathname.startsWith("/api/");
-
 /**
- * What the hub does before it routes a request: Better Auth answers GitHub's sign-in, its
- * callback and, while GitHub sign-in is on, `POST /api/logout`. Every other request under /api/
- * goes on with the GitHub user its session cookie names, or with none.
+ * What the hub does before it routes a request: it says who the request is from, and nothing else
+ * does. While sign-in is set up, Better Auth answers GitHub's sign-in, its callback and
+ * `POST /api/logout`, and every other request goes on as signed out or as the allowlisted user its
+ * session names. While it is not, the sign-in and its callback answer 503 and every other request
+ * goes on as from nobody who can sign in. Any other path under /api/auth/ is not there.
  */
-export type Gate = (request: HubRequest) => Promise<Response | HubRequest>;
+export type Gate = (request: Received) => Promise<Response | HubRequest>;
 
-const passThrough = (async (request) =>
-  await Promise.resolve(request)) satisfies Gate;
+const askedOf = (request: Received) => {
+  const { pathname } = new URL(request.url, "http://hub");
+  const asked = `${request.method} ${pathname}`;
 
-/**
- * The gate for GitHub sign-in. Its session is a cookie sealed with a key made from the hub token,
- * so the hub keeps no sessions and a new token ends them all. The session cookies are
- * `SameSite=Strict`. Only the OAuth state cookie is `Lax`, because it has to come back on the
- * navigation from GitHub's site.
- */
-export const gateOf = (
-  signIn: Option.Option<GitHubSignIn>,
-  token: string | null,
-  hosts: GitHubHosts = GITHUB
+  if (asked === `POST ${SIGN_IN_PATH}` || asked === `GET ${CALLBACK_PATH}`) {
+    return { asked: "auth", pathname } as const;
+  }
+
+  if (asked === `POST ${LOGOUT_PATH}`) {
+    return { asked: "logout", pathname } as const;
+  }
+
+  return {
+    asked: pathname.startsWith("/api/auth/") ? "nothing" : "route",
+    pathname,
+  } as const;
+};
+
+const NOTHING = refuse(404, "Nothing is here.");
+
+const CROSS_SITE = refuse(
+  403,
+  "This request came from a page on another site."
+);
+
+const notSetUpAnswer = (request: Received) => {
+  const { asked } = askedOf(request);
+
+  if (asked === "nothing") {
+    return responseOf(NOTHING);
+  }
+
+  if (asked !== "auth") {
+    return { ...request, caller: { kind: "not-set-up" } } satisfies HubRequest;
+  }
+
+  return responseOf(crossSite(request) ? CROSS_SITE : refuse(503, NOT_SET_UP));
+};
+
+const notSetUpGate = (async (request) =>
+  await Promise.resolve(notSetUpAnswer(request))) satisfies Gate;
+
+const callerOf = async (
+  auth: ReturnType<typeof authFor>,
+  users: ReadonlySet<string>,
+  cookie: string | undefined
 ) => {
-  if (Option.isNone(signIn) || token === null || token === "") {
-    return passThrough;
+  const signedOut: Caller = { kind: "signed-out" };
+
+  if (cookie === undefined) {
+    return signedOut;
+  }
+
+  const session = await auth.api
+    .getSession({ headers: new Headers({ cookie }) })
+    .catch(() => null);
+
+  const githubId = session?.user.githubId;
+
+  if (session === null || githubId === undefined || githubId === null) {
+    return signedOut;
+  }
+
+  if (!users.has(githubId)) {
+    return signedOut;
+  }
+
+  const { githubLogin, name, image } = session.user;
+
+  const user: GitHubUser = {
+    id: githubId,
+    login: githubLogin ?? "",
+    image: image ?? null,
+    name,
+  };
+
+  return { kind: "signed-in", user } satisfies Caller;
+};
+
+/**
+ * The gate for the hub, set up for GitHub sign-in or not. A session is a cookie sealed with a key
+ * made from the OAuth app's client secret, so the hub keeps no sessions and a new client secret
+ * ends them all. The session cookies are `SameSite=Strict`. Only the OAuth state cookie is `Lax`,
+ * because it has to come back on the navigation from GitHub's site.
+ */
+export const gateOf = (signIn: Option.Option<GitHubSignIn>) => {
+  if (Option.isNone(signIn)) {
+    return notSetUpGate;
   }
 
   const { users, origin } = signIn.value;
-  const auth = authFor(signIn.value, token, hosts);
-
-  const userOf = async (cookie: string | undefined) => {
-    if (cookie === undefined) {
-      return null;
-    }
-
-    const session = await auth.api
-      .getSession({ headers: new Headers({ cookie }) })
-      .catch(() => null);
-
-    if (session === null) {
-      return null;
-    }
-
-    const { githubId, githubLogin, name, image } = session.user;
-
-    if (githubId === undefined || githubId === null || !users.has(githubId)) {
-      return null;
-    }
-
-    const user: GitHubUser = {
-      id: githubId,
-      login: githubLogin ?? "",
-      image: image ?? null,
-      name,
-    };
-
-    return user;
-  };
+  const auth = authFor(signIn.value);
 
   return (async (request) => {
-    const { method } = request;
-    const { pathname } = new URL(request.url, "http://hub");
+    const { asked, pathname } = askedOf(request);
 
-    if (!isApi(pathname)) {
-      return request;
+    if (asked === "nothing") {
+      return responseOf(NOTHING);
     }
 
-    const answered = ANSWERED.has(`${method} ${pathname}`);
-
-    if (pathname.startsWith("/api/auth/") && !answered) {
-      return responseOf(refuse(404, "Nothing is here."));
-    }
-
-    if (!answered) {
+    if (asked === "route") {
       return {
         ...request,
-        github: { user: await userOf(request.headers.cookie) },
+        caller: await callerOf(auth, users, request.headers.cookie),
       };
     }
 
     if (crossSite(request)) {
-      return responseOf(
-        refuse(403, "This request came from a page on another site.")
-      );
+      return responseOf(CROSS_SITE);
     }
 
     if (request.body === null) {
@@ -365,7 +459,7 @@ export const gateOf = (
       webRequest(
         request,
         origin,
-        pathname === LOGOUT_PATH ? "/api/auth/sign-out" : pathname
+        asked === "logout" ? "/api/auth/sign-out" : pathname
       )
     );
   }) satisfies Gate;

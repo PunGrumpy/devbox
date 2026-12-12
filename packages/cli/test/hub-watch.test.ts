@@ -11,9 +11,10 @@ import { restore, serialize } from "../src/hub/saved.ts";
 import { nextWatch, sentence, webhookBody } from "../src/hub/watch.ts";
 import type { Watch } from "../src/hub/watch.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { githubSettings, signedInCookie } from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { asOwner, poll, start, untilListening } from "./support/run.ts";
+import { poll, start, untilListening } from "./support/run.ts";
 
 const stateFile = (home: string) =>
   path.join(home, ".local", "state", "devbox", "hub.json");
@@ -269,9 +270,10 @@ const running = async (
 ) => {
   const port = await Effect.runPromise(freePort);
   const empty = mkdtempSync(path.join(tmpdir(), "devbox-hub-ui-"));
+  const base = `http://127.0.0.1:${port}`;
 
   const hub = start(
-    { HOME: m.home, ...env },
+    { HOME: m.home, ...githubSettings(base), ...env },
     ["hub", "--port", String(port), "--ui", empty],
     {
       machine: m,
@@ -280,8 +282,8 @@ const running = async (
 
   await untilListening(hub);
 
-  const answered = await fetch(`http://127.0.0.1:${port}/api/machines`, {
-    headers: asOwner(m.home),
+  const answered = await fetch(`${base}/api/machines`, {
+    headers: { cookie: await signedInCookie(base) },
   });
 
   const text = await answered.text();

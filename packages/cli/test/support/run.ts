@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { runDaemon } from "@devbox/daemon/main.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
@@ -11,7 +9,6 @@ import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, Fiber, Layer, Option } from "effect";
 
 import { runCli } from "../../src/cli.ts";
-import { tokenFile } from "../../src/hub/secrets.ts";
 import { HubStore } from "../../src/hub/store.ts";
 import { makeMachine } from "./host.ts";
 import type { FakeMachine } from "./host.ts";
@@ -207,11 +204,6 @@ export const runWith = async <A, E>(
 
   return { value, err: err.join("") };
 };
-
-/** The header that logs a request in to the hub that runs with this HOME, once it has started. */
-export const asOwner = (home: string) => ({
-  authorization: `Bearer ${readFileSync(tokenFile(home), "utf-8").trim()}`,
-});
 
 /**
  * Asks `look` up to `rounds` times, `everyMs` apart, and gives the first thing it finds, or
