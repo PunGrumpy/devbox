@@ -21,6 +21,7 @@ import {
   userInfo,
 } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { Context, Effect, Layer, Option, Result } from "effect";
 
@@ -52,25 +53,51 @@ export interface RunOptions {
   readonly limitBytes?: number;
 }
 
+/**
+ * How long `run` goes on reading a command's output after the command exits. What it wrote before
+ * it exited is in the pipe by then, so only a process it left behind that holds the pipe open is cut
+ * off, and `run` returns rather than waiting on that process.
+ */
+export const READ_AFTER_EXIT_MS = 1000;
+
 const readUpTo = async (
   stream: ReadableStream<Uint8Array>,
   limit: number,
-  overflowed: () => void
+  overflowed: () => void,
+  stop: Promise<void>
 ) => {
+  const reader = stream.getReader();
+  const stopped = stop.then(() => null);
   const chunks: Uint8Array[] = [];
-  let left = limit;
 
-  for await (const chunk of stream) {
-    chunks.push(chunk.subarray(0, left));
-    left -= Math.min(left, chunk.length);
+  const readFrom = async (left: number) => {
+    const read = await Promise.race([reader.read(), stopped]);
 
-    if (left === 0) {
-      overflowed();
-      break;
+    if (read === null || read.done) {
+      return;
     }
-  }
+
+    chunks.push(read.value.subarray(0, left));
+    const rest = left - Math.min(left, read.value.length);
+
+    if (rest === 0) {
+      overflowed();
+
+      return;
+    }
+
+    await readFrom(rest);
+  };
+
+  await readFrom(limit);
+  await reader.cancel().catch(() => null);
 
   return new TextDecoder().decode(Buffer.concat(chunks));
+};
+
+const exitedAWhile = async (exited: Promise<number>) => {
+  await exited;
+  await delay(READ_AFTER_EXIT_MS, undefined, { ref: false });
 };
 
 export const TIMED_OUT = 124;
@@ -190,6 +217,10 @@ export class Host extends Context.Service<
     readonly platform: string;
     /** `process.arch`, such as x64 or arm64. */
     readonly arch: string;
+    /**
+     * Runs `argv` and gives how it exited and what it printed: what it printed by
+     * `READ_AFTER_EXIT_MS` after it exited, and at most `limitBytes` of each stream.
+     */
     readonly run: (
       argv: readonly string[],
       options?: RunOptions
@@ -287,13 +318,13 @@ export class Host extends Context.Service<
             child.kill();
           };
 
+          const stop = exitedAWhile(child.exited);
+
+          const limit = options.limitBytes ?? Infinity;
+
           const [stdout, stderr, code] = await Promise.all([
-            child.stdout
-              ? readUpTo(child.stdout, options.limitBytes ?? Infinity, kill)
-              : "",
-            child.stderr
-              ? readUpTo(child.stderr, options.limitBytes ?? Infinity, kill)
-              : "",
+            child.stdout ? readUpTo(child.stdout, limit, kill, stop) : "",
+            child.stderr ? readUpTo(child.stderr, limit, kill, stop) : "",
             child.exited,
           ]);
 
