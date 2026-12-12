@@ -1,38 +1,24 @@
 import { ago, formatGb, meter, shareOf, sizeOf, span } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 
-/** What a hub may ask root on a machine to do, in the order the page offers them. */
-export const ROOT_OPS = [
-  "restart-unit",
-  "journal",
-  "updates",
-  "reboot",
-] as const;
+const ROOT_OPS = ["restart-unit", "journal", "updates", "reboot"] as const;
 
 export type RootOp = (typeof ROOT_OPS)[number];
 
 /** A system service as its machine's devboxd reports it. */
 export type Service = Host["services"][number];
 
-/** A running process as its machine's devboxd reports it. */
-export type Process = Host["processes"][number];
+type Process = Host["processes"][number];
 
-/** A listening socket as its machine's devboxd reports it. */
-export type Port = Host["ports"][number];
+type Port = Host["ports"][number];
 
 const isRootOp = (op: string): op is RootOp =>
   ROOT_OPS.some((known) => known === op);
 
-/** The ops a machine's `daemon.json` allows that this page knows, whether or not the hub may ask. */
-export const opsOf = ({ host }: Pick<Machine, "host">) =>
+const opsOf = ({ host }: Pick<Machine, "host">) =>
   (host?.ops ?? []).filter(isRootOp);
 
-/**
- * Why the hub would refuse every one of some ops on a machine, the first that holds: it has no
- * devboxd, it is offline, it has not said it trusts this hub's key, it trusts another, or its
- * `daemon.json` allows none of them.
- */
-export type Withheld =
+type Withheld =
   | { readonly why: "no-daemon" }
   | { readonly why: "offline" }
   | { readonly why: "silent" }
@@ -216,8 +202,7 @@ export const staleNote = ({ host, name, state }: Machine, now: number) => {
     : null;
 };
 
-export const isFailed = ({ active }: Pick<Service, "active">) =>
-  active === "failed";
+const isFailed = ({ active }: Pick<Service, "active">) => active === "failed";
 
 const collator = new Intl.Collator("en", { numeric: true });
 
@@ -306,8 +291,7 @@ export const sinceText = ({ since }: Pick<Service, "since">, now: number) =>
     ? null
     : uptimeText(now - Date.parse(since));
 
-/** A column of the processes table, and the way it sorts first. */
-export type ProcessKey = "name" | "pid" | "user" | "cpu" | "memory";
+type ProcessKey = "name" | "pid" | "user" | "cpu" | "memory";
 
 export interface ProcessSort {
   readonly direction: "ascending" | "descending";
@@ -411,8 +395,7 @@ export const sortPorts = (ports: readonly Port[]) => {
   return [...rows].map(([key, port]) => ({ ...port, key }));
 };
 
-/** One disk as the page draws it: where it is mounted, what it is, and how full. */
-export interface DiskRow {
+interface DiskRow {
   readonly detail: string;
   readonly meter: ReturnType<typeof meter>;
   readonly mount: string;

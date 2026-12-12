@@ -28,8 +28,7 @@ export interface FleetAgent {
   readonly status: AgentStatus;
 }
 
-/** The part of a snapshot that holds the fleet's agents. */
-export interface Fleet {
+interface Fleet {
   readonly machines: readonly Machine[];
 }
 
@@ -39,12 +38,7 @@ const AGENT_NAMES = new Map<string, string>(
   AGENTS.map(({ id, name }) => [id, name])
 );
 
-/**
- * What to call a program in a Rex terminal: the agent's own name when Rex says it is one devbox
- * sets up, such as Claude Code for `claude`, else the app Rex names as it came, else the program's
- * file name, and never an empty name.
- */
-export const programName = (app: string | null, name: string) => {
+const programName = (app: string | null, name: string) => {
   if (app !== null && app.trim() !== "") {
     return AGENT_NAMES.get(app) ?? app;
   }
@@ -213,12 +207,7 @@ const SILENCE = {
   rexStopped: (list: string) => `Rex is installed on ${list} but not running.`,
 } satisfies Record<Reason, (list: string, one: boolean) => string>;
 
-/**
- * Why a machine shows no agents, in one sentence, or null when nothing on it says why. Rex can be
- * installed and not running, installed with no sessions reaching the hub, or missing beside agents
- * that are installed. A spoke that reports no apps does not say whether Rex is there.
- */
-export const whyNoAgents = (machine: Machine) => {
+const whyNoAgents = (machine: Machine) => {
   const reason = reasonOf(machine);
 
   return reason === null ? null : SILENCE[reason](machine.name, true);

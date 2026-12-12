@@ -4,18 +4,7 @@ import type { Machine, Run } from "@/lib/machines";
 import { sameSpec, toggled } from "@/lib/recipe";
 import type { AppId, Spec, Tick } from "@/lib/recipe";
 
-/**
- * One Apply, from the click until the machine's run of it ends. `after` is the newest run id the
- * machine had reported at the click, or null when it had reported none. Ids sort by when a run
- * started, so this Apply's run is the oldest apply run with a greater id, or with no `after` the
- * oldest apply run reported. A run seen before the click never has a greater id, even when a
- * report leaves it out and the next one shows it again.
- *
- * The run decides how a request ends: an ok, or a status this page does not know, ends it, and
- * ticks changed after sending stay. A machine reports its new agents, apps, tools and skills at the
- * start of the run, so they end a request only from a machine too old to report runs.
- */
-export type Request =
+type Request =
   | { readonly phase: "idle" }
   | { readonly phase: "sending"; readonly after: string | null }
   | {

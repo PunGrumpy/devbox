@@ -296,8 +296,7 @@ export const NeedsAttention = ({
   );
 };
 
-/** The rows a machine's Needs attention takes from elsewhere: how many, how many urgent, and the rows. */
-export interface MoreRows {
+interface MoreRows {
   count: number;
   /** List items, drawn after the machine's own. */
   rows: ReactNode;

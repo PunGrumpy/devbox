@@ -330,7 +330,7 @@ const pasteNote = (enroll: boolean, run: Run, phase: Phase) => {
     : null;
 };
 
-export interface CommandStepProps {
+interface CommandStepProps {
   /** Whether one of your machines could install it over ssh instead. */
   choosable: boolean;
   copyRef: Ref<HTMLButtonElement>;
@@ -392,7 +392,7 @@ export const CommandStep = ({
   );
 };
 
-export interface InstallStepProps {
+interface InstallStepProps {
   dispatch: Dispatch<SheetEvent>;
   /** The fields, which the form draws so it can find one that needs fixing. */
   fields: ReactNode;
@@ -477,7 +477,7 @@ const Waiting = ({ name }: { name: string }) => (
   </div>
 );
 
-export interface ArrivalStepProps {
+interface ArrivalStepProps {
   dispatch: Dispatch<SheetEvent>;
   sheet: Sheet;
 }
@@ -527,17 +527,13 @@ export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
   );
 };
 
-export interface GetsProps {
+interface GetsProps {
   dispatch: Dispatch<SheetEvent>;
   fleet: readonly SkillRef[];
   sheet: Sheet;
 }
 
-/**
- * What the machine gets, in one line, with a button that opens the picker of agents, apps, tools
- * and skills in place. It starts closed, on devbox's defaults.
- */
-export const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
+const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
   const [open, setOpen] = useState(false);
   const pickerId = useId();
   const usual = sameSpec(sheet, DEFAULTS);

@@ -12,8 +12,7 @@ import type { ReactNode } from "react";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { CheckIcon, ChevronIcon } from "@/components/icons";
 
-/** One choice of a select. */
-export interface Option {
+interface Option {
   label: string;
   /** What shows before the label, in the list and in the trigger, such as a machine's state dot. */
   mark?: ReactNode;

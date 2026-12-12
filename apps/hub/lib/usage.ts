@@ -91,12 +91,8 @@ const daySlots = (sampleSeconds: number, count: number) =>
     spanSeconds: DAY_SECONDS,
   }) satisfies Slots;
 
-/** A machine's samples of one reading, or none when the hub has no usage of it. */
-export const usageOf = (
-  history: Snapshot["history"],
-  name: string,
-  key: VitalKey
-) => history.vitals[name]?.[key] ?? [];
+const usageOf = (history: Snapshot["history"], name: string, key: VitalKey) =>
+  history.vitals[name]?.[key] ?? [];
 
 const bucketsOf = (
   { average, peak }: Readings,

@@ -103,8 +103,7 @@ export const GROUNDS = {
  */
 export const LEAST_CONTRAST = 3;
 
-/** One drawn mark: an SVG path, and the colour to fill it with in CSS. */
-export interface BrandMark {
+interface BrandMark {
   readonly color: string;
   readonly fillRule?: "evenodd";
   readonly path: string;

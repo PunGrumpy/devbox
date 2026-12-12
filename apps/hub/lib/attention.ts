@@ -68,7 +68,7 @@ export type Item = {
   readonly severity: Severity;
 } & Fact;
 
-export type ItemKind = Item["kind"];
+type ItemKind = Item["kind"];
 
 const SEVERITY = {
   agent: "urgent",
@@ -317,8 +317,7 @@ const itemsOf = (
   ];
 };
 
-/** How soon each severity needs the person, the most urgent first, to order by. */
-export const SEVERITY_RANK = {
+const SEVERITY_RANK = {
   info: 2,
   urgent: 0,
   warning: 1,
@@ -406,7 +405,7 @@ const FAILED = new Map([
   ["update", "Could not update T3 Code."],
 ]);
 
-export type ItemAction =
+type ItemAction =
   | { readonly href: string; readonly kind: "link"; readonly label: string }
   | { readonly kind: "retry" }
   | { readonly kind: "update" };

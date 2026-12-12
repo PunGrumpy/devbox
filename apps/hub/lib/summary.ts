@@ -155,9 +155,8 @@ export const summaryOf = (
 /** How a unit stands: running, failed, or anything else systemd says, such as activating. */
 export type UnitLevel = "active" | "failed" | "other";
 
-export interface ServiceRow {
+interface ServiceRow {
   level: UnitLevel;
-  /** How many times systemd restarted it, in words, or null when it has not. */
   restarts: string | null;
   state: string;
   unit: string;
@@ -211,8 +210,7 @@ export const servicesOf = ({
   } as const;
 };
 
-/** A reading the Live panel draws as a 124 px ring with `text` inside, and `said` for a screen reader. */
-export interface Gauge {
+interface Gauge {
   label: string;
   level: Level;
   percent: number;

@@ -360,7 +360,7 @@ export type MachineState = Machine["state"];
 
 export type MachineKind = Machine["kind"];
 
-export type Link = z.infer<typeof linkSchema>;
+type Link = z.infer<typeof linkSchema>;
 
 /** A time a machine was offline, from when the hub said it was until it said it was back, or null while it still is. */
 export type Outage = z.infer<typeof outageSchema>;
@@ -461,11 +461,7 @@ export const STATE_LABEL = {
   online: "Online",
 } satisfies Record<MachineState, string>;
 
-/**
- * Whether a machine chose to run no T3 Code and the hub finds none on it. Such a machine is set
- * up as asked, not broken.
- */
-export const isWithoutT3 = ({ chosen, t3 }: Machine) =>
+const isWithoutT3 = ({ chosen, t3 }: Machine) =>
   chosen !== null && !chosen.apps.includes("t3") && t3 === null;
 
 /**
@@ -477,11 +473,7 @@ export const t3Answers = ({ state, t3 }: Machine) =>
   t3 !== null &&
   (t3.latencyMs !== null || t3.link?.status === "reachable");
 
-/**
- * The page's one meaning of online: the hub reaches the machine, whatever runs on it. Only an
- * offline machine, or a moment the hub has no sample of, is not online.
- */
-export const isOnline = (state: BarState) => state === "online";
+const isOnline = (state: BarState) => state === "online";
 
 const wholeMs = (ms: number | null) => (ms === null ? null : Math.round(ms));
 
@@ -840,8 +832,7 @@ const HIGH_PERCENT = 95;
 /** The readings among a machine's vitals. When it booted and how many cores it has are not. */
 export type VitalKey = Exclude<keyof Vitals, "bootedAt" | "cores">;
 
-/** The readings the page shows as a percent, each with a level. Network is a rate and has none. */
-export type MeterKey = Exclude<VitalKey, "network">;
+type MeterKey = Exclude<VitalKey, "network">;
 
 /** How worrying a reading is, beside the plain `ok`. */
 export type Level = "ok" | "warning" | "high";

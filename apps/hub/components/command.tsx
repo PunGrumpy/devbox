@@ -114,7 +114,7 @@ interface Pill {
   width: number;
 }
 
-export interface CommandTab {
+interface CommandTab {
   label: string;
   lead?: string;
   text: string;

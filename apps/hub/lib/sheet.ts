@@ -36,24 +36,16 @@ export interface TargetFields {
   readonly jump: string;
 }
 
-/** A one-time code the hub made for the machine `name`, and the hub's address. */
-export interface Minted {
+interface Minted {
   readonly code: string;
   readonly expiresAt: string;
   readonly name: string;
   readonly url: string;
 }
 
-/**
- * What the dialog has seen of a machine by the new machine's name reporting to this hub since the
- * install began: one that already reported then and has not stopped (`old`), none (`none`), or one
- * that started to report after a list showed none (`new`). Only a `new` report shows that this
- * install's machine reports.
- */
-export type Report = "old" | "none" | "new";
+type Report = "old" | "none" | "new";
 
-/** The machine a copied command adds, by the name it will report as, and what the page has seen of it. */
-export interface Watch {
+interface Watch {
   readonly name: string;
   readonly report: Report;
 }
@@ -653,12 +645,7 @@ export const runOf = (
   } satisfies Run;
 };
 
-/**
- * What the dialog's second step says of the new machine, whichever way it got devbox: nothing yet
- * (`idle`), that the page waits for its first report (`waiting`), that a machine by its name
- * already reports so the page cannot tell (`unsure`), or that it reported (`arrived`).
- */
-export type Arrival =
+type Arrival =
   | { readonly kind: "idle" }
   | { readonly kind: "waiting"; readonly name: string }
   | { readonly kind: "unsure"; readonly name: string }

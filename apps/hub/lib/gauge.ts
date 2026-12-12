@@ -60,12 +60,9 @@ export const RING_SIZES = {
 
 export type RingSize = keyof typeof RING_SIZES;
 
-/** A share as a ring draws it, in the units of a square box as wide as its size. */
-export interface Ring {
-  /** The length of the value's arc along the circle, 0 for none. */
+interface Ring {
   readonly arc: number;
   readonly center: number;
-  /** The whole circle's length, the period of the arc's dash. */
   readonly circumference: number;
   readonly radius: number;
   readonly stroke: number;

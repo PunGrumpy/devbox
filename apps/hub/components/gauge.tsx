@@ -16,12 +16,7 @@ interface GaugeBarProps {
   lit: number;
 }
 
-/**
- * A share as a row of upright segments, as ServerOS draws CPU: the lit ones in the colour of their
- * level, the last few at full strength and the ones before them dimmer, the rest the colour of a
- * rule. The figure beside it says the share, so the segments are hidden from screen readers.
- */
-export const GaugeBar = ({ level, lit }: GaugeBarProps) => (
+const GaugeBar = ({ level, lit }: GaugeBarProps) => (
   <span aria-hidden="true" className="flex min-w-0 items-center gap-[1.5px]">
     {Array.from({ length: SEGMENTS }, (_, index) => {
       const tone =

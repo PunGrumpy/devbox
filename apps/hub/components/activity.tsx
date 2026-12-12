@@ -87,10 +87,8 @@ const RunList = ({ children, keys }: RunListProps) => {
 };
 
 interface RunRowProps {
-  /** The lines under the title: when it ran, what it put there, how it failed. */
   children: ReactNode;
   className: string;
-  /** How long the run took, said beside how it went. */
   length: string | null;
   machine: string;
   run: Run;
@@ -108,18 +106,7 @@ const RunHow = ({ length, run }: Pick<RunRowProps, "length" | "run">) => (
   </span>
 );
 
-/**
- * One run on a machine's Activity tab: what it was, how it went, and the lines about it. A run
- * with a log is a row to press, anywhere on it, and the log opens under it. A run that printed
- * nothing is the same row with nothing to open, its title in line with the others.
- */
-export const RunRow = ({
-  children,
-  className,
-  length,
-  machine,
-  run,
-}: RunRowProps) => {
+const RunRow = ({ children, className, length, machine, run }: RunRowProps) => {
   if (!hasLog(run)) {
     return (
       <li className={className}>

@@ -4,8 +4,7 @@ import { AGENT_STATUSES } from "@/lib/agents";
 import type { AgentStatus } from "@/lib/agents";
 import { STATES } from "@/lib/machines";
 
-/** What the Machines page lists besides every machine: those in one state, or those that need a look. */
-export const MACHINE_FILTERS = [...STATES, "look"] as const;
+const MACHINE_FILTERS = [...STATES, "look"] as const;
 
 export type MachineFilter = (typeof MACHINE_FILTERS)[number];
 

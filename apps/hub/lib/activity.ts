@@ -14,12 +14,7 @@ const WHAT = new Map([
   ["update", "Updated T3 Code"],
 ]);
 
-/** Where an install went, as `user@host`, with its port when not ssh's own. */
-export const installTarget = ({
-  host,
-  port,
-  user,
-}: NonNullable<Run["install"]>) =>
+const installTarget = ({ host, port, user }: NonNullable<Run["install"]>) =>
   port === SSH_PORT ? `${user}@${host}` : `${user}@${host}:${port}`;
 
 /** What a run did, in words. A kind this page does not know is still a run of devbox up. */
@@ -97,8 +92,7 @@ const startOf = ({ run }: FleetRun) => {
 
 const collator = new Intl.Collator("en", { numeric: true });
 
-/** The part of a snapshot that holds the fleet's runs. */
-export interface Fleet {
+interface Fleet {
   readonly machines: readonly Machine[];
 }
 

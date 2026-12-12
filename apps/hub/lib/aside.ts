@@ -15,13 +15,11 @@ import { hrefOf } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { listedSockets } from "@/lib/services";
 
-/** One reading in a machine's Usage list: an 18 px ring filled to `percent`, and its words. */
-export interface UsageRow {
+interface UsageRow {
   readonly key: "cpu" | "disk" | "memory";
   readonly label: string;
   readonly level: Level;
   readonly percent: number;
-  /** The words under the label, such as `42% of 8 cores` or `17 of 30 GiB`. */
   readonly text: string;
 }
 
@@ -98,8 +96,7 @@ export const usageRows = (machine: Machine) => {
   return rows;
 };
 
-/** How much a jump row's note asks of the person, which colours its dot. */
-export type JumpTone = "urgent" | "warning";
+type JumpTone = "urgent" | "warning";
 
 /** One row of the aside's jump list: a tab or page, its one-line state, and what needs a look. */
 export interface JumpRow {
@@ -233,8 +230,7 @@ export const jumpRows = (machine: Machine, now: number) =>
     workspaceRow(machine),
   ] satisfies readonly JumpRow[];
 
-/** The facts the aside's Hub link says, a line each. */
-export const HUB_LINES = ["trust", "agents", "latency", "daemon"] as const;
+const HUB_LINES = ["trust", "agents", "latency", "daemon"] as const;
 
 /** How a machine and this hub stand with each other, a line each, as the aside's Hub link says. */
 export interface HubLinkLine {

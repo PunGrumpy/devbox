@@ -97,8 +97,7 @@ export const AppMarks = ({
   );
 };
 
-/** A row in the one panel that lists a machine's apps. */
-export const APP_ROW = "border-rule-half border-t p-4 first:border-t-0";
+const APP_ROW = "border-rule-half border-t p-4 first:border-t-0";
 
 const LOGO_TILE = {
   installed: "bg-wash text-soft",

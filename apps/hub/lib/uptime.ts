@@ -15,8 +15,7 @@ const HUNDREDTHS = 100;
 const BELOW_ALL = 99.99;
 const EPSILON = 1e-9;
 
-/** Since when the hub has watched each machine for outages, by the machine's name. */
-export type Watched = NonNullable<Snapshot["watched"]>;
+type Watched = NonNullable<Snapshot["watched"]>;
 
 /** How a day went: up with no outage, down for a while, or none when the hub did not watch it yet. */
 export type DayState = "up" | "down" | "none";

@@ -99,13 +99,10 @@ export const PERCENT_AXIS = [100, 75, 50, 25, 0] as const;
 
 const PERCENT = 100;
 
-/** One bar of the Top by CPU chart. */
-export interface CpuBar {
-  /** How tall the bar stands, as a percent of the axis, from 0 to 100. */
+interface CpuBar {
   readonly height: number;
   readonly level: Level;
   readonly name: string;
-  /** The machine's CPU as the page writes it, such as `42%`. */
   readonly text: string;
 }
 

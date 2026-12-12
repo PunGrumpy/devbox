@@ -130,7 +130,7 @@ export const TopRefresh = ({
   );
 };
 
-export const Note = ({ children }: { children: string }) => (
+const Note = ({ children }: { children: string }) => (
   <p className="border-rule rounded-panel text-nav text-soft border p-4">
     {children}
   </p>
@@ -153,7 +153,7 @@ export const ChartNote = ({ children }: { children: string }) => (
   </p>
 );
 
-export const LatencyPanel = ({
+const LatencyPanel = ({
   bands,
   icon,
   label,
@@ -162,16 +162,9 @@ export const LatencyPanel = ({
   readouts,
 }: {
   bands: ReturnType<typeof latencyBands>;
-  /** The glyph before the panel's title, where the page draws one. */
   icon?: SolidName;
-  /** What the panel says when it has no line, from `latencyNote`. */
   note: string;
-  /** What a screen reader calls the chart, naming whose latency it is. */
   label: string;
-  /**
-   * The middle latency over the whole day, in milliseconds, said at the right of the head while
-   * the chart shows. The legend then follows the title. A page with its own p50 tile leaves it out.
-   */
   p50?: number | null;
   readouts: readonly Readout[];
 }) => {
@@ -203,7 +196,7 @@ export const LatencyPanel = ({
   );
 };
 
-export const Uptime = ({ uptime }: { uptime: number | null }) =>
+const Uptime = ({ uptime }: { uptime: number | null }) =>
   uptime === null ? null : (
     <span className="text-ink ml-auto tabular-nums">{`${uptime}% uptime`}</span>
   );

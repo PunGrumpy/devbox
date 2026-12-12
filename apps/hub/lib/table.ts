@@ -117,7 +117,7 @@ export const SORTS = [
 
 export type SortKey = (typeof SORTS)[number]["key"];
 
-export type SortDirection = "ascending" | "descending";
+type SortDirection = "ascending" | "descending";
 
 export interface Sort {
   direction: SortDirection;
