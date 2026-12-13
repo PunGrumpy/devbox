@@ -366,8 +366,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   const nav = {
     status: statusText(snapshot, status, now),
-    signedInAs:
-      asked.way.signIn === "ready" ? (asked.way.user?.login ?? null) : null,
+    signedInAs: asked.way.signIn === "ready" ? asked.way.user : null,
     machines,
     onRefresh,
     onSignOut,

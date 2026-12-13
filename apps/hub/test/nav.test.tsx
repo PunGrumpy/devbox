@@ -116,6 +116,45 @@ describe("the sidebar", () => {
     expect(menu).toContain("Checked 2s ago");
   });
 
+  test("the foot shows who is signed in by their GitHub name, and the hub when the hub does not say", () => {
+    const signedIn = renderToStaticMarkup(
+      <Sidebar
+        {...shell}
+        shortcut="Ctrl K"
+        signedInAs={{
+          id: "4242",
+          image: null,
+          login: "made-up-user",
+          name: "Made Up",
+        }}
+      />
+    );
+
+    const unsaid = renderToStaticMarkup(
+      <Sidebar {...shell} shortcut="Ctrl K" />
+    );
+
+    expect(textOf(signedIn)).toContain("Made UpChecked 2s ago");
+    expect(textOf(unsaid)).toContain("devbox hubChecked 2s ago");
+  });
+
+  test("the foot falls back to the login when GitHub has no name", () => {
+    const html = renderToStaticMarkup(
+      <Sidebar
+        {...shell}
+        shortcut="Ctrl K"
+        signedInAs={{
+          id: "4242",
+          image: null,
+          login: "made-up-user",
+          name: "",
+        }}
+      />
+    );
+
+    expect(textOf(html)).toContain("made-up-userChecked 2s ago");
+  });
+
   test("Machines is the current page on every machine list, and the section a machine's page is in", () => {
     expect(current(nav({ kind: "machines", state: null }))).toEqual([
       "#/machines",

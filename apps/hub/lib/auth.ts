@@ -28,6 +28,11 @@ const signInSchema = z.discriminatedUnion("signIn", [
  */
 export type SignInWay = z.infer<typeof signInSchema> | { signIn: "loading" };
 
+/** The GitHub user the page is signed in as. */
+export type SignedIn = NonNullable<
+  Extract<SignInWay, { signIn: "ready" }>["user"]
+>;
+
 const UNSAID = { signIn: "ready", user: null } as const satisfies SignInWay;
 
 /**
