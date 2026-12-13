@@ -1,72 +1,254 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import type { PropsWithChildren } from "react";
+
 import { PANEL } from "@/components/frame";
-import { HubLogo } from "@/components/icons";
+import { MenuIcon } from "@/components/icons";
 import { Brand } from "@/components/sidebar";
 import { waiting } from "@/lib/machines";
+import { MACHINE_TABS, router } from "@/lib/route";
+import type { Route } from "@/lib/route";
 
 const Skeleton = ({ className = "" }: { className?: string }) => (
   <span aria-hidden="true" className={`skeleton ${className}`} />
 );
 
-const NAV = ["w-18", "w-20", "w-14", "w-16"];
+const PAGES = [
+  ["home", "w-12"],
+  ["machines", "w-18"],
+  ["agents", "w-14"],
+  ["activity", "w-14"],
+] as const;
 
-const ROWS = ["w-24", "w-20", "w-28", "w-16"];
+const HUB = ["w-8", "w-16"];
 
-const COLUMNS = ["w-28", "w-10", "w-14", "w-12", "w-16", "w-24"];
+const NavRow = ({ width }: { width: string }) => (
+  <span className="flex h-8 items-center gap-2.5 px-2.5">
+    <Skeleton className="size-4.5 rounded-md" />
+    <Skeleton className={`h-3.5 ${width}`} />
+  </span>
+);
 
-/**
- * The page while the hub has not answered once: the sidebar, the bar over the page, and a machine
- * list under its head, each a grey block the size of what comes. A screen reader hears one
- * sentence instead.
- */
-export const HubSkeleton = () => (
-  <div
-    aria-busy="true"
-    className="side:grid side:grid-cols-[15rem_minmax(0,1fr)] min-h-dvh"
-  >
-    <output className="sr-only">{waiting(false)}</output>
-    <aside className="max-side:hidden flex h-dvh flex-col gap-5 pt-5 pr-3 pb-4 pl-5">
+const Side = () => (
+  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col pt-2">
+    <div className="flex h-14 shrink-0 items-center px-4">
       <Brand />
-      <Skeleton className="h-8 rounded-full" />
-      <div className="flex flex-col">
-        {NAV.map((width) => (
-          <span className="flex h-8 items-center gap-2.5 px-2" key={width}>
-            <Skeleton className="size-3.5" />
-            <Skeleton className={`h-3.5 ${width}`} />
+    </div>
+    <div className="px-3 pt-0.5">
+      <Skeleton className="rounded-search h-8" />
+    </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-4 px-3 pt-2.5 pb-4">
+      <div className="flex flex-col gap-1">
+        {PAGES.map(([page, width]) => (
+          <NavRow key={page} width={width} />
+        ))}
+      </div>
+      <div className="flex flex-col gap-1">
+        <Skeleton className="mx-2.5 mb-1 h-3 w-8" />
+        {HUB.map((width) => (
+          <NavRow key={width} width={width} />
+        ))}
+      </div>
+    </div>
+    <div className="border-rule-half flex h-14 shrink-0 items-center border-t px-2">
+      <span className="flex w-full items-center gap-2.5 py-1.5 pr-2.5 pl-1.5">
+        <Skeleton className="size-7 shrink-0 rounded-full" />
+        <span className="flex flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-24" />
+          <Skeleton className="h-3 w-20" />
+        </span>
+      </span>
+    </div>
+  </aside>
+);
+
+interface BlockProps extends PropsWithChildren {
+  className?: string;
+  title: string;
+}
+
+const Block = ({ children, className = "", title }: BlockProps) => (
+  <div className="bg-wash border-rule-half rounded-frame flex min-w-0 flex-col border-[0.5px] px-1.25 pb-1.25">
+    <span className="flex min-h-10.75 items-center gap-2 py-1.5 pr-2 pl-3.25">
+      <Skeleton className="size-3.75 rounded-sm" />
+      <Skeleton className={`h-3.5 ${title}`} />
+    </span>
+    <div className={`${PANEL} ${className}`}>{children}</div>
+  </div>
+);
+
+const STATS = ["w-16", "w-24", "w-28", "w-20"];
+
+const Home = () => (
+  <>
+    <div className="mb-2 flex flex-col gap-2">
+      <Skeleton className="h-5 w-32" />
+      <Skeleton className="h-4 w-full max-w-96" />
+      <Skeleton className="side:hidden h-4 w-40" />
+    </div>
+    <Block className="side:grid-cols-4 grid grid-cols-2" title="w-16">
+      {STATS.map((width) => (
+        <span
+          className="border-rule-half flex h-31 flex-col gap-3 border-l p-4 first:border-l-0"
+          key={width}
+        >
+          <Skeleton className={`h-3.5 ${width}`} />
+          <Skeleton className="h-6 w-14" />
+          <Skeleton className="mt-auto h-3 w-20" />
+        </span>
+      ))}
+    </Block>
+    <div className="@container">
+      <div className="grid gap-3 @3xl:grid-cols-[minmax(0,71fr)_minmax(0,43fr)]">
+        <Block className="h-75" title="w-24" />
+        <Block className="h-75" title="w-20" />
+      </div>
+    </div>
+  </>
+);
+
+const ROWS = ["w-28", "w-20", "w-32", "w-16", "w-24"];
+
+const COLUMNS = ["w-16", "w-12", "w-36", "w-12", "w-16"];
+
+const LIST_TABS = ["all", "online", "offline", "look"];
+
+const Tabs = ({ tabs }: { tabs: readonly string[] }) => (
+  <div className="border-rule-half -mx-(--page-x) flex h-11 items-center gap-1 border-b px-[calc(var(--page-x)-0.625rem)] first:-mt-(--page-y)">
+    {tabs.map((tab) => (
+      <span className="flex h-7.5 items-center gap-1.75 px-2.5" key={tab}>
+        <Skeleton className="size-4 rounded-md" />
+        <Skeleton className="h-3.5 w-14" />
+      </span>
+    ))}
+  </div>
+);
+
+const List = () => (
+  <>
+    <Tabs tabs={LIST_TABS} />
+    <div className="flex items-center gap-2">
+      <Skeleton className="h-8 w-65 max-w-full rounded-full" />
+      <Skeleton className="h-8 w-21 rounded-full" />
+    </div>
+    <div className="bg-wash border-rule-half rounded-frame border-[0.5px]">
+      <div className="h-9.5" />
+      {ROWS.map((name) => (
+        <span
+          className="border-rule-half flex h-14 items-center gap-6 border-t px-4"
+          key={name}
+        >
+          <Skeleton className={`h-3.5 ${name}`} />
+          {COLUMNS.map((width) => (
+            <Skeleton
+              className={`max-side:hidden h-3.5 ${width}`}
+              key={width}
+            />
+          ))}
+        </span>
+      ))}
+    </div>
+  </>
+);
+
+const CHIPS = [
+  ["cloud", "w-28"],
+  ["system", "w-30"],
+  ["here", "w-24"],
+] as const;
+
+const Machine = () => (
+  <>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-6 w-28 rounded-full" />
+        <span className="side:ml-auto flex flex-wrap gap-2">
+          {CHIPS.map(([chip, width]) => (
+            <Skeleton className={`h-6.5 rounded-full ${width}`} key={chip} />
+          ))}
+        </span>
+      </div>
+      <Tabs tabs={MACHINE_TABS} />
+    </div>
+    <div className="-mx-(--page-x) -mt-4 grid min-[68.75rem]:grid-cols-[minmax(0,1fr)_19.75rem]">
+      <div className="flex min-w-0 flex-col gap-2.5 px-(--page-x) pt-4 pb-5">
+        <Block className="h-38" title="w-24" />
+        <Block className="h-34" title="w-18" />
+      </div>
+      <div className="border-rule-half flex flex-col gap-3 max-[68.75rem]:mx-(--page-x) max-[68.75rem]:border-t max-[68.75rem]:pt-5 min-[68.75rem]:border-l min-[68.75rem]:px-5 min-[68.75rem]:pt-5">
+        <Skeleton className="h-3.5 w-14" />
+        {STATS.map((width) => (
+          <span className="flex items-center gap-3" key={width}>
+            <Skeleton className="size-4 rounded-full" />
+            <span className="flex flex-col gap-1.5">
+              <Skeleton className="h-3.5 w-14" />
+              <Skeleton className={`h-3 ${width}`} />
+            </span>
           </span>
         ))}
       </div>
-      <Skeleton className="mt-auto ml-2 h-3 w-28" />
-    </aside>
-    <main className="edge rounded-panel side:m-2 side:ml-0 m-2 min-w-0">
-      <div className="border-rule-half side:px-6 side:h-16 flex h-13 items-center gap-3 border-b px-4">
-        <HubLogo className="side:hidden size-6" />
-        <Skeleton className="h-3.5 w-40" />
-        <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />
-        <Skeleton className="max-side:ml-auto h-7.5 w-36 rounded-full" />
-      </div>
-      <div className="side:px-6 side:pt-6 side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-3 px-4 py-5">
-        <div className="flex min-h-7.5 items-center gap-3">
-          <Skeleton className="h-4.5 w-21" />
-          <Skeleton className="h-3.5 w-28" />
-          <Skeleton className="max-side:hidden ml-auto h-7 w-28 rounded-full" />
-        </div>
-        <div className={`${PANEL} overflow-hidden`}>
-          {ROWS.map((name) => (
-            <div
-              className="border-rule-half flex h-10 items-center justify-between gap-6 border-t px-3.5 first:border-t-0"
-              key={name}
-            >
-              <Skeleton className={`h-3.5 ${name}`} />
-              {COLUMNS.map((width) => (
-                <Skeleton
-                  className={`max-side:hidden h-3.5 ${width}`}
-                  key={width}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-    </main>
-  </div>
+    </div>
+  </>
 );
+
+const Content = ({ route }: { route: Route }) => {
+  if (route.kind === "overview") {
+    return <Home />;
+  }
+
+  if (route.kind === "machine") {
+    return <Machine />;
+  }
+
+  if (
+    route.kind === "machines" ||
+    route.kind === "agents" ||
+    route.kind === "activity"
+  ) {
+    return <List />;
+  }
+
+  return <Block className="h-40" title="w-20" />;
+};
+
+/**
+ * The page while the hub has not answered once, laid out as the page that comes: the sidebar with
+ * its brand, search, pages and the foot, the bar over the page, and grey blocks the size of what
+ * the address shows, Home's panels, a list under its tabs, or a machine under its name and tabs.
+ * A screen reader hears one sentence instead.
+ */
+export const HubSkeleton = () => {
+  const route = useSyncExternalStore(
+    router.subscribe,
+    router.getRoute,
+    router.getServerRoute
+  );
+
+  return (
+    <div
+      aria-busy="true"
+      className="side:grid side:grid-cols-[14rem_minmax(0,1fr)] min-h-dvh"
+    >
+      <output className="sr-only">{waiting(false)}</output>
+      <Side />
+      <span
+        aria-hidden="true"
+        className="side:hidden text-muted fixed top-3 left-2 z-50 flex size-8 items-center justify-center"
+      >
+        <MenuIcon />
+      </span>
+      <main className="edge side:rounded-panel side:m-2 side:ml-0 max-side:min-h-dvh max-side:border-0 min-w-0">
+        <div className="border-rule-half side:pr-4 side:pl-5 flex h-14 items-center gap-2 border-b pr-4 pl-12">
+          <Skeleton className="h-3.5 w-36" />
+          <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />
+          <Skeleton className="max-side:ml-auto side:w-36 h-8 w-20 rounded-full" />
+        </div>
+        <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-(--page-x) pt-(--page-y) pb-5 [--page-x:1.25rem] [--page-y:1.25rem]">
+          <Content route={route} />
+        </div>
+      </main>
+    </div>
+  );
+};
