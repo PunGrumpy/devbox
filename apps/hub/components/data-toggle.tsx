@@ -23,13 +23,20 @@ const serverData = () => null;
 
 const subscribe = () => () => null;
 
-const choose = (dataset: Dataset) => {
-  // oxlint-disable-next-line unicorn/no-document-cookie -- the fake hub reads the dataset from this cookie through Next's rewrite
-  document.cookie = `devbox-data=${dataset}; path=/; samesite=lax`;
+const reloadWith = (dataset: Dataset) => {
   const url = new URL(location.href);
 
   url.searchParams.set("data", dataset);
   location.replace(url);
+
+  return url;
+};
+
+const choose = (dataset: Dataset) => {
+  cookieStore
+    .set({ name: "devbox-data", path: "/", sameSite: "lax", value: dataset })
+    .then(() => reloadWith(dataset))
+    .catch(() => null);
 };
 
 /**
