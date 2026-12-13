@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+
 import {
   DaemonConfig,
   daemonConfigFile,
@@ -10,9 +11,13 @@ import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { tailnet } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { fingerprint, isRootOp } from "@devbox/machine/signed.ts";
+import {
+  fingerprint,
+  isRootOp,
+  WORKSPACE_ENTRY,
+} from "@devbox/machine/signed.ts";
 import type { RootOp } from "@devbox/machine/signed.ts";
-import type { SelfKind } from "@devbox/machine/vitals.ts";
+import type { SelfKind, WorkspaceStatus } from "@devbox/machine/vitals.ts";
 import { HostFrame } from "@devbox/machine/wire.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import {
@@ -28,14 +33,17 @@ import { CliConfig, CliError, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
 import { actionLogFile } from "./action-log.ts";
+import { carryWorkspace } from "./agent-socket.ts";
 import { answerer } from "./answer.ts";
+import type { Allowing, Carried } from "./answer.ts";
 import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";
 import { rosterOf } from "./report.ts";
+import { dropTrust, settleWorkspaceFile } from "./settings.ts";
 import { kindHere } from "./spoke.ts";
 import { disconnect, uninstall } from "./uninstall.ts";
-import { etcFlag, stateFlag } from "./unit.ts";
+import { etcFlag, runtimeFlag, stateFlag } from "./unit.ts";
 
 /** Settings `devboxd` cannot run without, missing or not as it reads them. */
 export class SettingsError extends Schema.TaggedError<SettingsError>()(
@@ -69,9 +77,13 @@ const firstWrongKey = (settings: typeof JsonObject.Type) =>
     Option.isNone(Schema.decodeUnknownOption(field)(settings[key]))
   )?.[0];
 
-/** devboxd's settings, with the ops it allows apart from the names in `ops` it does not do. */
+/**
+ * devboxd's settings: root's ops it allows, whether `ops` holds the workspace's entry, and apart
+ * from both, the names in `ops` it does not do.
+ */
 export interface Settings extends Omit<DaemonConfig, "ops"> {
   readonly ops: readonly RootOp[];
+  readonly workspaceAllowed: boolean;
   readonly ignored: readonly string[];
 }
 
@@ -108,28 +120,24 @@ export const readSettings = (etc: string) =>
       ...settings.value,
       hubUrl: settings.value.hubUrl.replace(/\/$/u, ""),
       ops: settings.value.ops.filter(isRootOp),
-      ignored: settings.value.ops.filter((op) => !isRootOp(op)),
+      workspaceAllowed: settings.value.ops.includes(WORKSPACE_ENTRY),
+      ignored: settings.value.ops.filter(
+        (op) => !isRootOp(op) && op !== WORKSPACE_ENTRY
+      ),
     } satisfies Settings;
-  });
-
-const hasJoinToken = (file: string) =>
-  Effect.gen(function* () {
-    const text = yield* readText(file, "join token");
-
-    if (text.trim() === "") {
-      return yield* new SettingsError({
-        message: `${file} holds no join token`,
-      });
-    }
   });
 
 interface Reporting {
   readonly name: string;
   readonly kind: SelfKind;
   readonly trusts: readonly string[];
+  readonly workspace?: WorkspaceStatus;
 }
 
-/** What the daemon tells the hub each minute, as the frame it sends. Its disk is the one at `/`. */
+/**
+ * What the daemon tells the hub each minute, as the frame it sends. Its disk is the one at `/`, and
+ * the workspace it carries, if any, is as its link says now.
+ */
 export const daemonReport = (reporting: Reporting, hubMs: number | null) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -151,17 +159,44 @@ export const daemonReport = (reporting: Reporting, hubMs: number | null) =>
     });
   });
 
+const settleWorkspace = (
+  { etc, runtime }: { readonly etc: string; readonly runtime: string },
+  settings: Settings
+) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    yield* settleWorkspaceFile(etc, settings.workspace).pipe(
+      Effect.catch(({ message }) => out.log(`devboxd: ${message}`))
+    );
+
+    if (settings.workspace === null) {
+      return null;
+    }
+
+    const { user } = settings.workspace;
+
+    const carried: Carried = {
+      user,
+      allowed: settings.workspaceAllowed,
+      link: yield* carryWorkspace({ user, runtime }),
+      hubUrl: settings.hubUrl,
+    };
+
+    return carried;
+  });
+
 const run = Command.make(
   "run",
   {
     etc: etcFlag,
     state: stateFlag,
+    runtime: runtimeFlag,
   },
-  ({ etc, state }) =>
+  ({ etc, state, runtime }) =>
     Effect.gen(function* () {
       const settings = yield* readSettings(etc);
       const joinFile = daemonJoinFile(state);
-      yield* hasJoinToken(joinFile);
       const host = yield* Host;
 
       if (settings.ignored.length > 0) {
@@ -170,37 +205,67 @@ const run = Command.make(
         );
       }
 
+      const carried = yield* settleWorkspace({ etc, runtime }, settings);
       const kind = yield* kindHere;
       const inventory = inventoryReader();
+      let { trust } = settings;
 
-      const reporting = {
-        kind,
-        name: settings.name ?? host.hostname,
-        trusts: settings.trust.map(fingerprint),
-      } satisfies Reporting;
+      const reporting = Effect.gen(function* () {
+        const now: Reporting = {
+          kind,
+          name: settings.name ?? host.hostname,
+          trusts: trust.map(fingerprint),
+        };
+
+        return carried === null
+          ? now
+          : ({
+              ...now,
+              workspace: yield* carried.link.status,
+            } satisfies Reporting);
+      });
+
+      const allowing: Allowing = {
+        trust,
+        ops: settings.ops,
+        log: actionLogFile(host.rootDir),
+        untrust: (key) =>
+          Effect.tap(dropTrust({ etc, state }, key), (left) =>
+            Effect.sync(() => {
+              if (Option.isSome(left)) {
+                trust = left.value;
+              }
+            })
+          ),
+      };
 
       return yield* dial({
         joinFile,
         hub: settings.hubUrl,
         who: "devboxd",
         rejoin: `make a new code on the hub's page and run enroll again with this machine's other flags: ${enrollWithCode(settings.hubUrl)}`,
-        report: (hubMs) => daemonReport(reporting, hubMs),
+        report: (hubMs) =>
+          Effect.flatMap(reporting, (now) => daemonReport(now, hubMs)),
         afterReport: Effect.map(inventory, (inv) =>
           Schema.encodeSync(HostFrame)({
             kind: "host",
-            host: { ...inv, ops: settings.ops },
+            host: {
+              ...inv,
+              ops: settings.workspaceAllowed
+                ? [...settings.ops, WORKSPACE_ENTRY]
+                : settings.ops,
+            },
           })
         ),
-        answer: answerer({
-          trust: settings.trust,
-          ops: settings.ops,
-          log: actionLogFile(host.rootDir),
-        }),
+        answer: answerer(
+          carried === null ? allowing : { ...allowing, workspace: carried }
+        ),
+        pushed: carried === null ? Effect.never : carried.link.pushed,
       });
-    })
+    }).pipe(Effect.scoped)
 ).pipe(
   Command.withDescription(
-    "Report this machine to the hub in daemon.json each minute, with its disks, processes, services, listening ports and pending updates, and do the ops daemon.json allows when a hub it trusts asks"
+    "Report this machine to the hub in daemon.json each minute, with its disks, processes, services, listening ports and pending updates, do the ops daemon.json allows when a hub it trusts asks, and carry the workspace it names: the socket its agent connects to, and the requests a hub makes of it"
   )
 );
 

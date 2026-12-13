@@ -14,14 +14,17 @@ import {
 import path from "node:path";
 
 import { DaemonConfig } from "@devbox/machine/daemon-config.ts";
+import type { Ran } from "@devbox/machine/host.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
+import { AGENT_PROTOCOL } from "@devbox/machine/workspace.ts";
 import { Schema } from "effect";
 
+import type { Json } from "./support/agent.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { writeRoot } from "./support/proc.ts";
+import { PASSWD, writeRoot } from "./support/proc.ts";
 import { devboxd } from "./support/run.ts";
 
 const HUB = "https://hub.example.com";
@@ -226,7 +229,7 @@ describe("devboxd enroll", () => {
 
     expect(code).toBe(1);
     expect(err).toBe(
-      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, with a comma between\n'
+      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, workspace, with a comma between\n'
     );
     expect(m.requests).toEqual([]);
     expect(existsSync(places.state)).toBe(false);
@@ -555,5 +558,307 @@ describe("devboxd uninstall", () => {
       "Error: devboxd uninstall must run as root, since devboxd is a system service\n> run it with sudo: sudo devboxd uninstall\n"
     );
     expect(leftOf(places)).toHaveLength(5);
+  });
+});
+
+const USER = "edge";
+
+const checkLine = (fields: { readonly [key: string]: Json } = {}) =>
+  `${JSON.stringify({
+    protocol: AGENT_PROTOCOL,
+    spokeTookHub: false,
+    spoke: false,
+    ...fields,
+  })}\n`;
+
+const isCheck = (argv: readonly string[]) => argv[0] === "systemd-run";
+
+const workspaceMachine = (check: Ran = ranOk(checkLine())) => {
+  const machine = rootMachine();
+  writeRoot(machine.m, "etc/passwd", PASSWD);
+  machine.m.respond = (argv) => (isCheck(argv) ? check : undefined);
+
+  return machine;
+};
+
+const ranOk = (stdout: string) => ({ stdout, code: 0, stderr: "" });
+
+const workspaceFileOf = (places: Places) => path.join(places.etc, "workspace");
+
+const allWritten = (places: Places) => [
+  ...written(places),
+  readFileSync(workspaceFileOf(places), "utf-8"),
+];
+
+const enrollAs = async (
+  { m, places }: { readonly m: FakeMachine; readonly places: Places },
+  ...more: readonly string[]
+) =>
+  await devboxd(m, enrollArgs(places, `--trust=${KEY}`, ...more), {
+    DEVBOX_JOIN: CODE,
+  });
+
+describe("devboxd enroll --workspace", () => {
+  test("looks the user up, checks their devbox as them, and writes the user for devbox up beside settings only root reads", async () => {
+    const machine = workspaceMachine();
+    const { places } = machine;
+    const ran = await enrollAs(machine, "--workspace", USER);
+
+    expect({ code: ran.code, err: ran.err }).toMatchObject({ code: 0 });
+    expect(
+      readJson(DaemonConfig, readFileSync(places.settings, "utf-8"))
+    ).toEqual({
+      hubUrl: HUB,
+      trust: [KEY],
+      workspace: { user: USER },
+      ops: [],
+    });
+    expect(modeOf(places.settings)).toBe(0o600);
+    expect(readFileSync(workspaceFileOf(places), "utf-8")).toBe(`${USER}\n`);
+    expect(modeOf(workspaceFileOf(places))).toBe(0o644);
+    expect(readFileSync(places.unit, "utf-8")).toContain(
+      "RestartSec=5\nRuntimeDirectory=devboxd\nRuntimeDirectoryMode=0755\n"
+    );
+    expect(ran.err).toContain(
+      `reporting this machine to ${HUB} as root, and carrying the workspace of ${USER}`
+    );
+  });
+
+  test("runs the check as the user's uid in a unit of its own, with no ${ in any word, a pipe for stdin, and no join code anywhere", async () => {
+    const machine = workspaceMachine();
+    const { m } = machine;
+    await enrollAs(machine, "--workspace", USER);
+
+    const checks = m.runs.filter(({ argv }) => isCheck(argv));
+
+    expect(checks.map(({ argv }) => argv)).toEqual([
+      [
+        "systemd-run",
+        "--uid=1000",
+        "--wait",
+        "--pipe",
+        "--quiet",
+        "--collect",
+        "-p",
+        "RuntimeMaxSec=120",
+        "--setenv=XDG_RUNTIME_DIR=/run/user/1000",
+        "--",
+        "/bin/sh",
+        "-c",
+        'exec "$HOME/.local/bin/devbox" workspace adopt "$@"',
+        "devbox",
+        "--check",
+        "--hub",
+        HUB,
+        `--trust=${KEY}`,
+      ],
+    ]);
+    expect(
+      checks.flatMap(({ argv }) => argv).filter((word) => word.includes("${"))
+    ).toEqual([]);
+    expect(checks.map(({ env }) => env)).toEqual([undefined]);
+    expect(m.stdin.get(checks[0]?.argv.join(" ") ?? "")).toBe("");
+    expect(m.calls.flat().filter((word) => word.includes(CODE))).toEqual([]);
+  });
+
+  test("writes workspace into ops only when --ops names it", async () => {
+    const without = workspaceMachine();
+    await enrollAs(without, "--workspace", USER, "--ops", "journal");
+    const named = workspaceMachine();
+    await enrollAs(named, "--workspace", USER, "--ops", "workspace,journal");
+
+    expect(
+      [without, named].map(
+        ({ places }) =>
+          readJson(DaemonConfig, readFileSync(places.settings, "utf-8")).ops
+      )
+    ).toEqual([["journal"], ["workspace", "journal"]]);
+  });
+
+  test("run again with the same workspace, changes and restarts nothing", async () => {
+    const machine = workspaceMachine();
+    await enrollAs(machine, "--workspace", USER);
+    const before = allWritten(machine.places);
+
+    machine.m.calls.length = 0;
+
+    const again = await enrollAs(machine, "--workspace", USER);
+
+    expect(again.code).toBe(0);
+    expect(allWritten(machine.places)).toEqual(before);
+    expect(systemctlCalls(machine.m)).toEqual([
+      "is-enabled devboxd.service",
+      "is-active devboxd.service",
+    ]);
+    expect(again.err).toContain(
+      "devboxd.service already runs with these settings"
+    );
+  });
+
+  test("a run without --workspace, when daemon.json names one, refuses saying how to keep or give it up, and changes nothing", async () => {
+    const machine = workspaceMachine();
+    await enrollAs(machine, "--workspace", USER);
+    const before = allWritten(machine.places);
+
+    machine.m.requests.length = 0;
+
+    const again = await enrollAs(machine, "--ops", "journal");
+
+    expect(again.code).toBe(1);
+    expect(again.err).toBe(
+      [
+        `Error: ${machine.places.settings} names the workspace of ${USER}, and this run names none`,
+        `> run this again with --workspace ${USER} to keep it, or --workspace none to give it up`,
+        "",
+      ].join("\n")
+    );
+    expect(allWritten(machine.places)).toEqual(before);
+    expect(machine.m.requests).toEqual([]);
+  });
+
+  test("--workspace none gives it up: daemon.json names none, the file is gone, and the unit makes no /run/devboxd", async () => {
+    const machine = workspaceMachine();
+    await enrollAs(machine, "--workspace", USER);
+    const again = await enrollAs(machine, "--workspace", "none");
+
+    expect(again.code).toBe(0);
+    expect(
+      readJson(DaemonConfig, readFileSync(machine.places.settings, "utf-8"))
+        .workspace
+    ).toBeNull();
+    expect(existsSync(workspaceFileOf(machine.places))).toBe(false);
+    expect(readFileSync(machine.places.unit, "utf-8")).not.toContain(
+      "RuntimeDirectory"
+    );
+    expect(again.err).toContain(`removed ${workspaceFileOf(machine.places)}`);
+  });
+
+  test("with another --etc, says devbox up will not see the workspace", async () => {
+    const machine = workspaceMachine();
+    const etc = path.join(machine.m.base, "opt", "devbox");
+
+    const places = {
+      ...machine.places,
+      etc,
+      settings: path.join(etc, "daemon.json"),
+    };
+
+    const ran = await enrollAs({ m: machine.m, places }, "--workspace", USER);
+
+    expect(ran.code).toBe(0);
+    expect(ran.err).toContain(
+      `devbox up reads ${path.join(machine.m.etc, "devbox", "workspace")} alone, so as ${USER} it will not see that devboxd carries that user: --etc names ${etc}`
+    );
+  });
+
+  test("uninstall after it removes the workspace file with devboxd's other files", async () => {
+    const machine = workspaceMachine();
+    await enrollAs(machine, "--workspace", USER);
+    const ran = await devboxd(machine.m, uninstallArgs(machine.places));
+
+    expect(ran.code).toBe(0);
+    expect(existsSync(workspaceFileOf(machine.places))).toBe(false);
+    expect(leftOf(machine.places)).toEqual([]);
+  });
+
+  const refusals: readonly {
+    readonly name: string;
+    readonly args: readonly string[];
+    readonly check?: Ran;
+    readonly says: string;
+  }[] = [
+    {
+      name: "root",
+      args: ["--workspace", "root"],
+      says: "Error: root is uid 0, and devboxd carries no workspace as root\n> name the local user T3 Code and the agents run as\n",
+    },
+    {
+      name: "a user passwd does not list",
+      args: ["--workspace", "ghost"],
+      says: "Error: there is no user ghost here\n> name the local user T3 Code and the agents run as\n",
+    },
+    {
+      name: "a user whose devbox runs a spoke",
+      args: ["--workspace", USER],
+      check: ranOk(checkLine({ spoke: true, spokeTookHub: true })),
+      says: `Error: ${USER}'s devbox runs a spoke, and this devboxd cannot take a spoke over yet\n> run devbox up as ${USER} without --spoke, then run this again\n`,
+    },
+    {
+      name: "a user whose devbox speaks an older protocol",
+      args: ["--workspace", USER],
+      check: ranOk(checkLine({ protocol: AGENT_PROTOCOL - 1 })),
+      says: `Error: ${USER}'s devbox speaks protocol ${AGENT_PROTOCOL - 1}, and devboxd speaks ${AGENT_PROTOCOL}\n> update devbox as ${USER}, then run this again\n`,
+    },
+    {
+      name: "a user whose devbox speaks a newer protocol",
+      args: ["--workspace", USER],
+      check: ranOk(checkLine({ protocol: AGENT_PROTOCOL + 1 })),
+      says: `Error: ${USER}'s devbox speaks protocol ${AGENT_PROTOCOL + 1}, and devboxd speaks ${AGENT_PROTOCOL}\n> update devboxd with daemon.sh, then run this again\n`,
+    },
+    {
+      name: "a user whose devbox does not say whether it runs a spoke",
+      args: ["--workspace", USER],
+      check: ranOk(
+        `${JSON.stringify({ protocol: AGENT_PROTOCOL, spokeTookHub: false })}\n`
+      ),
+      says: `Error: ${USER}'s devbox did not say whether it runs a spoke\n> update devbox as ${USER}, then run this again\n`,
+    },
+    {
+      name: "a user whose devbox refuses, with control characters in what it says",
+      args: ["--workspace", USER],
+      check: {
+        code: 1,
+        stdout: "",
+        stderr:
+          "\u001B]0;made-up title\u0007Error: a run the spoke started is still going\r\n> run this again when it ends\n",
+      },
+      says: `Error: ${USER}'s devbox refused to hand this machine to devboxd: ]0;made-up titleError: a run the spoke started is still going > run this again when it ends\n> nothing has changed; fix what it names, then run this again\n`,
+    },
+    {
+      name: "a run with no --trust",
+      args: ["--workspace", USER, "--trust-none"],
+      says: "Error: --workspace needs a --trust, the key of the hub that may ask for the workspace\n> give the key devbox hub key prints as --trust=<key>\n",
+    },
+  ];
+
+  for (const r of refusals) {
+    test(`for ${r.name}, refuses, spends no code, and writes nothing`, async () => {
+      const machine = workspaceMachine(r.check);
+      const { m, places } = machine;
+      const noTrust = r.args.includes("--trust-none");
+
+      const ran = await devboxd(
+        m,
+        enrollArgs(
+          places,
+          ...(noTrust ? [] : [`--trust=${KEY}`]),
+          ...r.args.filter((arg) => arg !== "--trust-none")
+        ),
+        { DEVBOX_JOIN: CODE }
+      );
+
+      expect(ran.code).toBe(1);
+      expect(ran.err).toBe(r.says);
+      expect(m.requests).toEqual([]);
+      expect(existsSync(places.etc)).toBe(false);
+      expect(existsSync(places.state)).toBe(false);
+      expect(existsSync(places.unit)).toBe(false);
+      expect(systemctlCalls(m)).toEqual([]);
+    });
+  }
+
+  test("reads no more than 16 KB of what the check says", async () => {
+    const machine = workspaceMachine({
+      code: 1,
+      stdout: "",
+      stderr: `${"a".repeat(20_000)}made-up tail`,
+    });
+
+    const ran = await enrollAs(machine, "--workspace", USER);
+
+    expect(ran.code).toBe(1);
+    expect(ran.err).not.toContain("made-up tail");
+    expect(ran.err).toContain("a".repeat(16 * 1024));
+    expect(ran.err).not.toContain("a".repeat(16 * 1024 + 1));
   });
 });

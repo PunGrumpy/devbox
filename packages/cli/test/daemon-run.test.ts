@@ -1,19 +1,33 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
+import type { KeyObject } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { Report } from "@devbox/machine/fleet.ts";
 import {
   fingerprint,
+  KEY_HEADER,
   publicKeyOf,
+  SIGNATURE_HEADER,
+  signRequest,
   WORKSPACE_ENTRY,
 } from "@devbox/machine/signed.ts";
 import { HostFrame, Up } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
 import packageJson from "../../daemon/package.json" with { type: "json" };
+import { connectAgent, halfLine, HELLO } from "./support/agent.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine, FakeSocket } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { PASSWD, writeProcesses, writeRoot } from "./support/proc.ts";
 import { devboxd, poll, startDevboxd } from "./support/run.ts";
@@ -32,20 +46,24 @@ const SETTINGS = {
 interface Dirs {
   readonly etc: string;
   readonly state: string;
+  readonly runtime: string;
 }
 
 const dirsOf = (m: FakeMachine) =>
   ({
     etc: path.join(m.base, "etc", "devbox"),
     state: path.join(m.base, "var", "lib", "devbox"),
+    runtime: path.join(m.base, "run", "devboxd"),
   }) satisfies Dirs;
 
-const argsOf = ({ etc, state }: Dirs) => [
+const argsOf = ({ etc, state, runtime }: Dirs) => [
   "run",
   "--etc",
   etc,
   "--state",
   state,
+  "--runtime",
+  runtime,
 ];
 
 const settle = (
@@ -287,7 +305,7 @@ describe("devboxd run with a workspace in daemon.json", () => {
     });
   }
 
-  test("with workspace requests allowed in ops runs, and says it does not do them yet", async () => {
+  test("with workspace requests allowed in ops runs, and lists them among the ops it reports", async () => {
     const m = dialedMachine({ uid: 0 });
 
     const dirs = settle(
@@ -303,15 +321,296 @@ describe("devboxd run with a workspace in daemon.json", () => {
 
     try {
       expect(decoded(Report, socket)).toHaveLength(1);
-      expect(decoded(HostFrame, socket)[0]?.host.ops).toEqual(["journal"]);
+      expect(decoded(HostFrame, socket)[0]?.host.ops).toEqual([
+        "journal",
+        WORKSPACE_ENTRY,
+      ]);
     } finally {
       await daemon.stop();
     }
 
-    expect(`${daemon.out()}${daemon.err()}`).toContain(
-      `devboxd: allows none of "${WORKSPACE_ENTRY}" from ${dirs.etc}/daemon.json's ops, since it does not do them`
-    );
+    expect(`${daemon.out()}${daemon.err()}`).not.toContain("allows none of");
   });
+});
+
+const USER = "edge";
+
+const runtimeOf = (m: FakeMachine) => {
+  const runtime = path.join(m.base, "run", "devboxd");
+  mkdirSync(runtime, { recursive: true });
+
+  return runtime;
+};
+
+const signedDown = async (socket: FakeSocket, key: KeyObject, id: string) => {
+  const challenge = `c-${id}`;
+  socket.frame(JSON.stringify({ id: challenge, ask: "challenge" }));
+
+  const nonce = await poll(
+    () =>
+      decoded(Schema.fromJsonString(Up), socket).flatMap((up) =>
+        up.id === challenge && "nonce" in up ? [up.nonce] : []
+      )[0],
+    100,
+    20
+  );
+
+  const signed = signRequest(key, new Date(), nonce ?? "", "leave");
+
+  socket.frame(
+    JSON.stringify({
+      id,
+      ask: "do",
+      body: signed.body,
+      key: signed.headers[KEY_HEADER],
+      signature: signed.headers[SIGNATURE_HEADER],
+    })
+  );
+
+  return await poll(
+    () =>
+      decoded(Schema.fromJsonString(Up), socket).flatMap((up) =>
+        up.id === id && "status" in up ? [up] : []
+      )[0],
+    100,
+    20
+  );
+};
+
+describe("devboxd run carrying a workspace", () => {
+  test("writes the file devbox up reads, root's and 0644, and reports the workspace before its agent connects", async () => {
+    const m = dialedMachine({ uid: 0 });
+    const runtime = runtimeOf(m);
+
+    const dirs = settle(
+      m,
+      JSON.stringify({ ...SETTINGS, workspace: { user: USER } })
+    );
+
+    const { daemon, socket } = await running(m, dirs);
+    const file = path.join(dirs.etc, "workspace");
+
+    try {
+      expect(readFileSync(file, "utf-8")).toBe(`${USER}\n`);
+      expect(statSync(file).mode % 0o1000).toBe(0o644);
+      expect(decoded(Report, socket)[0]?.workspace).toEqual({
+        user: USER,
+        heardAt: null,
+        missing: "the workspace agent has not connected since devboxd started",
+      });
+      expect(decoded(HostFrame, socket)[0]?.host.ops).toEqual([]);
+      expect(existsSync(path.join(runtime, "workspace.sock"))).toBe(true);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("without a workspace, removes the file an earlier start wrote, reports none, and binds no socket", async () => {
+    const m = dialedMachine({ uid: 0 });
+    const runtime = runtimeOf(m);
+    const dirs = settle(m, JSON.stringify(SETTINGS));
+    const file = path.join(dirs.etc, "workspace");
+    writeFileSync(file, `${USER}\n`);
+
+    const { daemon, socket } = await running(m, dirs);
+
+    try {
+      expect(existsSync(file)).toBe(false);
+      expect(decoded(Report, socket)[0]).not.toHaveProperty("workspace");
+      expect(readdirSync(runtime)).toEqual([]);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("sends the agent's half to the hub whole, in its own frame after the report, and reports again once the agent is heard", async () => {
+    const m = dialedMachine({ uid: 0 });
+    const runtime = runtimeOf(m);
+
+    const dirs = settle(
+      m,
+      JSON.stringify({ ...SETTINGS, workspace: { user: USER } })
+    );
+
+    const { daemon, socket } = await running(m, dirs);
+
+    const half = halfLine({
+      devbox: { version: "0.2.0", commit: "1a2b3c4" },
+      fieldFromTheFuture: [1, "two", null],
+    });
+
+    const agent = await connectAgent(path.join(runtime, "workspace.sock"));
+
+    try {
+      agent.send(HELLO);
+      agent.send(half);
+
+      const reported = await poll(
+        () => {
+          const reports = decoded(Report, socket);
+
+          return reports.at(-1)?.workspace?.missing === null &&
+            socket.sent.includes(half)
+            ? reports.at(-1)
+            : undefined;
+        },
+        100,
+        20
+      );
+
+      const halfAt = socket.sent.indexOf(half);
+
+      const firstReport = socket.sent.findIndex((frame) =>
+        Option.isSome(Schema.decodeUnknownOption(Report)(frame))
+      );
+
+      expect(halfAt).toBeGreaterThan(firstReport);
+      expect(reported?.workspace?.user).toBe(USER);
+      expect(reported?.workspace?.heardAt).not.toBeNull();
+    } finally {
+      agent.close();
+      await daemon.stop();
+    }
+  });
+
+  test("a leave drops the key that signed it from daemon.json, and the last key's leave deletes the join token", async () => {
+    const m = dialedMachine({ uid: 0 });
+    const mine = generateKeyPairSync("ed25519").privateKey;
+    const other = generateKeyPairSync("ed25519").privateKey;
+
+    const dirs = settle(
+      m,
+      JSON.stringify({
+        ...SETTINGS,
+        trust: [publicKeyOf(mine), publicKeyOf(other)],
+      })
+    );
+
+    const { daemon, socket } = await running(m, dirs);
+    const config = path.join(dirs.etc, "daemon.json");
+    const token = path.join(dirs.state, "hub-join");
+
+    const TrustOf = Schema.Struct({
+      trust: Schema.Array(Schema.String),
+      hubUrl: Schema.String,
+    });
+
+    try {
+      const first = await signedDown(socket, mine, "d-1");
+
+      expect(first).toEqual({
+        id: "d-1",
+        status: 200,
+        body: JSON.stringify({ left: true }),
+      });
+      expect(readJson(TrustOf, readFileSync(config, "utf-8"))).toEqual({
+        hubUrl: SETTINGS.hubUrl,
+        trust: [publicKeyOf(other)],
+      });
+      expect(statSync(config).mode % 0o1000).toBe(0o600);
+      expect(existsSync(token)).toBe(true);
+
+      const again = await signedDown(socket, mine, "d-2");
+
+      expect(again?.status).toBe(403);
+
+      const last = await signedDown(socket, other, "d-3");
+
+      expect(last?.status).toBe(200);
+      expect(readJson(TrustOf, readFileSync(config, "utf-8")).trust).toEqual(
+        []
+      );
+      expect(existsSync(token)).toBe(false);
+    } finally {
+      await daemon.stop();
+    }
+  });
+});
+
+describe("a leave that lands after enroll rewrote daemon.json and before it restarted devboxd", () => {
+  test("drops its key from the keys the file holds, keeping the one enroll added", async () => {
+    const m = dialedMachine({ uid: 0 });
+    const mine = generateKeyPairSync("ed25519").privateKey;
+    const other = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
+    const added = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
+
+    const dirs = settle(
+      m,
+      JSON.stringify({ ...SETTINGS, trust: [publicKeyOf(mine), other] })
+    );
+
+    const { daemon, socket } = await running(m, dirs);
+    const config = path.join(dirs.etc, "daemon.json");
+
+    writeFileSync(
+      config,
+      JSON.stringify({
+        ...SETTINGS,
+        trust: [publicKeyOf(mine), other, added],
+        name: "edge-7",
+      })
+    );
+
+    try {
+      const left = await signedDown(socket, mine, "d-1");
+
+      expect(left?.status).toBe(200);
+      expect(
+        readJson(
+          Schema.Struct({
+            trust: Schema.Array(Schema.String),
+            name: Schema.String,
+          }),
+          readFileSync(config, "utf-8")
+        )
+      ).toEqual({ trust: [other, added], name: "edge-7" });
+    } finally {
+      await daemon.stop();
+    }
+  });
+});
+
+describe("devboxd run with no join token, as the last key's leave leaves it", () => {
+  for (const [what, token] of [
+    ["no file", null],
+    ["an empty file", ""],
+  ] as const) {
+    test(`and ${what}: runs on, carries the workspace, says once that it dials no hub, and dials none`, async () => {
+      const m = dialedMachine({ uid: 0 });
+      const runtime = runtimeOf(m);
+
+      const dirs = settle(
+        m,
+        JSON.stringify({ ...SETTINGS, trust: [], workspace: { user: USER } }),
+        token
+      );
+
+      const daemon = startDevboxd(m, argsOf(dirs));
+
+      try {
+        const said = await poll(
+          () =>
+            daemon.err().includes("no join token") ? daemon.err() : undefined,
+          100,
+          20
+        );
+
+        expect(said?.split("no join token")).toHaveLength(2);
+        expect(said).toContain(
+          `devboxd: no join token in ${dirs.state}/hub-join, so this machine cannot report to ${HUB}`
+        );
+        expect(said).not.toContain("Error");
+        expect(daemon.running()).toBe(true);
+        expect(m.sockets).toEqual([]);
+        expect(readFileSync(path.join(dirs.etc, "workspace"), "utf-8")).toBe(
+          `${USER}\n`
+        );
+        expect(existsSync(path.join(runtime, "workspace.sock"))).toBe(true);
+      } finally {
+        await daemon.stop();
+      }
+    });
+  }
 });
 
 describe("devboxd run whose token the hub refuses", () => {
@@ -416,18 +715,6 @@ describe("devboxd run without its settings", () => {
       settings: JSON.stringify({ ...SETTINGS, workspace: "dev" }),
       token: JOIN_TOKEN,
       says: (d: Dirs) => `${d.etc}/daemon.json has no valid "workspace"`,
-    },
-    {
-      name: "no join token",
-      settings: JSON.stringify(SETTINGS),
-      token: null,
-      says: (d: Dirs) => `there is no join token in ${d.state}/hub-join`,
-    },
-    {
-      name: "an empty join token",
-      settings: JSON.stringify(SETTINGS),
-      token: "",
-      says: (d: Dirs) => `${d.state}/hub-join holds no join token`,
     },
   ] as const;
 
