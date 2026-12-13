@@ -20,6 +20,7 @@ import {
 import { WorkspaceFrame } from "@devbox/machine/wire.ts";
 import {
   AGENT_PROTOCOL,
+  AdoptCheck,
   agentLine,
   MAX_AGENT_LINE_BYTES,
   ToAgent,
@@ -429,7 +430,7 @@ describe("the requests devboxd forwards", () => {
     );
   });
 
-  test("an op the agent does not know, and a leave, which devboxd takes itself, answer 400 and change nothing", async () => {
+  test("an op the agent does not know and a leave, which devboxd takes itself, answer 400, a root op, which reaches it only past a devboxd too old to know it, answers that devboxd does not do it, and none changes anything", async () => {
     const m = setUpMachine(["--spoke", `--trust=${KEY}`, "--name", "edge-7"]);
 
     const record = readFileSync(
@@ -444,17 +445,15 @@ describe("the requests devboxd forwards", () => {
       Effect.gen(function* () {
         const connection = yield* waitFor(() => devboxd.connections[0]);
 
-        for (const [id, action] of [
-          ["u1", "frobnicate"],
-          ["u2", "leave"],
-          ["u3", "restart-unit"],
+        for (const [id, action, status, error] of [
+          ["u1", "frobnicate", 400, "this spoke does not do that"],
+          ["u2", "leave", 400, "this spoke does not do that"],
+          ["u3", "restart-unit", 404, "devboxd does not do restart-unit"],
         ] as const) {
           yield* forward(connection, id, bodyOf(action));
           const answer = yield* answerTo(connection, id);
-          expect(answer.status).toBe(400);
-          expect(JSON.parse(answer.body)).toEqual({
-            error: "this spoke does not do that",
-          });
+          expect(answer.status).toBe(status);
+          expect(JSON.parse(answer.body)).toEqual({ error });
         }
 
         expect(m.detached).toEqual([]);
@@ -831,6 +830,23 @@ describe("devbox workspace adopt --check", () => {
       protocol: AGENT_PROTOCOL,
       spokeTookHub: false,
     });
+  });
+
+  test("says whether its record names a spoke, for enroll to refuse one", async () => {
+    const spoke = await spokeMachine(["--spoke", "--hub-url", HUB]);
+    const none = await spokeMachine([]);
+
+    const said = await Promise.all(
+      [spoke, none].map(async (m) => {
+        const r = await workspaceAs(m, "adopt", "--check", ...adopting);
+
+        return Schema.decodeUnknownSync(Schema.fromJsonString(AdoptCheck))(
+          r.out.trim()
+        ).spoke;
+      })
+    );
+
+    expect(said).toEqual([true, false]);
   });
 
   test("passes a spoke that reports to the hub and trusts no key, and says it took no requests", async () => {

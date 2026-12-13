@@ -133,8 +133,12 @@ export const WORKSPACE_ENTRY = "workspace";
 /** The workspace requests devboxd forwards without `WORKSPACE_ENTRY` in `ops`: they read and change nothing. */
 export const WORKSPACE_READS = ["log", "board"] as const;
 
-/** What devboxd answers, with 409, to a workspace request on a machine whose daemon.json names no workspace. */
-export const NO_WORKSPACE = "this machine names no workspace user";
+/**
+ * What devboxd answers, with 409, on a machine whose daemon.json names no workspace, to a request
+ * it does not take itself: a workspace request, or a root op newer than this devboxd.
+ */
+export const NO_WORKSPACE =
+  "this machine names no workspace user, and devboxd does not do that itself";
 
 /** What devboxd answers, with 403, to a workspace request that is not a read, while `ops` lacks `WORKSPACE_ENTRY`. */
 export const WORKSPACE_NOT_ALLOWED =
@@ -154,6 +158,14 @@ export const AGENT_DROPPED =
 /** What devboxd answers, with 502, in place of an answer from the agent too long for a frame to the hub. */
 export const AGENT_ANSWER_TOO_LONG =
   "the workspace agent's answer is longer than a frame to the hub";
+
+/** What devboxd answers, with 502, in place of an answer from the agent whose status is outside 100 to 599. */
+export const AGENT_BAD_STATUS =
+  "the workspace agent answered with a status outside 100 to 599";
+
+/** What devboxd answers, with 500, to a leave it could not write to its settings, so it still trusts the key. */
+export const LEAVE_UNWRITTEN =
+  "devboxd could not drop that key from its settings, so it still trusts it";
 
 /** What a hub may ask a spoke to do. A spoke does only the ones it has an entry for. */
 export type Do =

@@ -11,6 +11,7 @@ import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 
+import { workspaceFileIn } from "./settings.ts";
 import {
   asRootWithSystemd,
   daemonLogDir,
@@ -170,6 +171,7 @@ export const uninstall = Command.make(
 
       const own = yield* ownFiles([
         daemonConfigFile(etc),
+        workspaceFileIn(etc),
         daemonJoinFile(state),
       ]);
 

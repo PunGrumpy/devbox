@@ -10,7 +10,7 @@ import {
   statfsSync,
 } from "node:fs";
 import type { StatsFs } from "node:fs";
-import { statfs } from "node:fs/promises";
+import { lchown, statfs } from "node:fs/promises";
 import {
   availableParallelism,
   cpus,
@@ -21,6 +21,7 @@ import {
   userInfo,
 } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { Context, Effect, Layer, Option, Result } from "effect";
 
@@ -45,7 +46,59 @@ export interface RunOptions {
   readonly stdin?: string;
   readonly inherit?: boolean;
   readonly timeoutMs?: number;
+  /**
+   * The most bytes of each of stdout and stderr to read. Once either reaches it, reading stops and
+   * the command is killed, so it never holds more.
+   */
+  readonly limitBytes?: number;
 }
+
+/**
+ * How long `run` goes on reading a command's output after the command exits. What it wrote before
+ * it exited is in the pipe by then, so only a process it left behind that holds the pipe open is cut
+ * off, and `run` returns rather than waiting on that process.
+ */
+export const READ_AFTER_EXIT_MS = 1000;
+
+const readUpTo = async (
+  stream: ReadableStream<Uint8Array>,
+  limit: number,
+  overflowed: () => void,
+  stop: Promise<void>
+) => {
+  const reader = stream.getReader();
+  const stopped = stop.then(() => null);
+  const chunks: Uint8Array[] = [];
+
+  const readFrom = async (left: number) => {
+    const read = await Promise.race([reader.read(), stopped]);
+
+    if (read === null || read.done) {
+      return;
+    }
+
+    chunks.push(read.value.subarray(0, left));
+    const rest = left - Math.min(left, read.value.length);
+
+    if (rest === 0) {
+      overflowed();
+
+      return;
+    }
+
+    await readFrom(rest);
+  };
+
+  await readFrom(limit);
+  await reader.cancel().catch(() => null);
+
+  return new TextDecoder().decode(Buffer.concat(chunks));
+};
+
+const exitedAWhile = async (exited: Promise<number>) => {
+  await exited;
+  await delay(READ_AFTER_EXIT_MS, undefined, { ref: false });
+};
 
 export const TIMED_OUT = 124;
 
@@ -164,6 +217,10 @@ export class Host extends Context.Service<
     readonly platform: string;
     /** `process.arch`, such as x64 or arm64. */
     readonly arch: string;
+    /**
+     * Runs `argv` and gives how it exited and what it printed: what it printed by
+     * `READ_AFTER_EXIT_MS` after it exited, and at most `limitBytes` of each stream.
+     */
     readonly run: (
       argv: readonly string[],
       options?: RunOptions
@@ -204,6 +261,15 @@ export class Host extends Context.Service<
      * joins it, so a hung network mount holds one of the runtime's threads at most.
      */
     readonly diskOf: (mount: string) => Effect.Effect<Option.Option<DiskBytes>>;
+    /**
+     * Gives `file` to `uid` and `gid` without following a link at it, as `lchown` does, and says
+     * whether it could. Only root gives a file to another user.
+     */
+    readonly lchown: (
+      file: string,
+      uid: number,
+      gid: number
+    ) => Effect.Effect<boolean>;
     readonly readLine: Effect.Effect<string>;
   }
 >()("devbox/machine/Host") {
@@ -248,9 +314,17 @@ export class Host extends Context.Service<
             timeout: options.timeoutMs,
           });
 
+          const kill = () => {
+            child.kill();
+          };
+
+          const stop = exitedAWhile(child.exited);
+
+          const limit = options.limitBytes ?? Infinity;
+
           const [stdout, stderr, code] = await Promise.all([
-            child.stdout ? new Response(child.stdout).text() : "",
-            child.stderr ? new Response(child.stderr).text() : "",
+            child.stdout ? readUpTo(child.stdout, limit, kill, stop) : "",
+            child.stderr ? readUpTo(child.stderr, limit, kill, stop) : "",
             child.exited,
           ]);
 
@@ -338,6 +412,16 @@ export class Host extends Context.Service<
       }),
     vitals: vitalsReader(),
     diskOf: diskReader(),
+    lchown: (file, uid, gid) =>
+      Effect.promise(async () => {
+        try {
+          await lchown(file, uid, gid);
+
+          return true;
+        } catch {
+          return false;
+        }
+      }),
     readLine: Effect.suspend(() => {
       const decoder = new TextDecoder();
       let line = "";

@@ -23,6 +23,12 @@ import {
   startWorker,
 } from "./support/local-worker.ts";
 import { textOf } from "./support/run.ts";
+import {
+  cleanUpWorkspace,
+  driveWorkspace,
+  SMOKE_USER,
+  smokeUserThere,
+} from "./support/workspace-smoke.ts";
 
 const UNIT = "devboxd.service";
 const BINARY = "/usr/local/bin/devboxd";
@@ -700,10 +706,13 @@ const drive = async (base: string) => {
   await checkOps(base, cookie, [code, token, ...SIGN_IN_SECRETS, PEM]);
   await checkEnrollAgain(base);
   await checkUninstall();
+  await driveWorkspace(base, cookie, HUB_KEY);
+  await checkUninstall();
 };
 
 const cleanUp = async () => {
   await removeTarget();
+  await cleanUpWorkspace();
 
   if (existsSync(BINARY)) {
     await sudo(BINARY, "uninstall");
@@ -742,6 +751,13 @@ const already = PATHS.filter((p) => existsSync(p));
 if (already.length > 0) {
   console.error(
     `devboxd is already installed here (${already.join(", ")}), and the daemon smoke would replace and then remove it. Run it on a machine without devboxd, such as CI's Daemon job`
+  );
+  process.exit(1);
+}
+
+if (await smokeUserThere()) {
+  console.error(
+    `${SMOKE_USER} is a user here already, and the daemon smoke would remove it. Run it on a machine without that user, such as CI's Daemon job`
   );
   process.exit(1);
 }

@@ -1,19 +1,33 @@
 import { HubUrl, Name } from "@devbox/machine/config.ts";
 import {
-  DaemonConfig,
   daemonConfigFile,
   daemonJoinFile,
+  LocalUser,
 } from "@devbox/machine/daemon-config.ts";
+import type { DaemonConfig, Workspace } from "@devbox/machine/daemon-config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { isRootOp, PublicKey, ROOT_OPS } from "@devbox/machine/signed.ts";
-import type { RootOp } from "@devbox/machine/signed.ts";
+import {
+  isRootOp,
+  PublicKey,
+  ROOT_OPS,
+  WORKSPACE_ENTRY,
+} from "@devbox/machine/signed.ts";
 import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
-import { Config, Effect, FileSystem, Option, Redacted, Schema } from "effect";
+import { carriedUserFile } from "@devbox/machine/workspace.ts";
+import { Config, Effect, FileSystem, Option, Redacted } from "effect";
 import { Command, Flag } from "effect/cli";
 
+import { accountOf } from "./account.ts";
 import { settleActionLogDir } from "./action-log.ts";
 import { joinHub } from "./dial.ts";
+import { adoptCheck } from "./enroll-check.ts";
+import {
+  settingsText,
+  settleWorkspaceFile,
+  workspaceFileIn,
+  workspaceNamedIn,
+} from "./settings.ts";
 import {
   asRootWithSystemd,
   daemonUnitFile,
@@ -52,9 +66,11 @@ const codeFromEnv = Effect.gen(function* () {
   return Option.filter(code, (c) => Redacted.value(c) !== "");
 });
 
+const OPS = [...ROOT_OPS, WORKSPACE_ENTRY];
+
 /**
- * The ops a comma list names, each once, or why it is refused: a name `ROOT_OPS` does not hold,
- * said with the names it does.
+ * The ops a comma list names, each once, or why it is refused: a name that is neither in `ROOT_OPS`
+ * nor the workspace's entry, said with the names it takes.
  */
 export const opsOf = (list: string) => {
   const names = [
@@ -66,17 +82,79 @@ export const opsOf = (list: string) => {
     ),
   ];
 
-  const unknown = names.find((name) => !isRootOp(name));
+  const unknown = names.find(
+    (name) => !isRootOp(name) && name !== WORKSPACE_ENTRY
+  );
 
   return unknown === undefined
-    ? Effect.succeed<readonly RootOp[]>(names.filter(isRootOp))
+    ? Effect.succeed<readonly string[]>(names)
     : Effect.fail(
         new ServiceError({
           message: `--ops names ${JSON.stringify(unknown)}, which is not an op devboxd does`,
-          hint: `name any of ${ROOT_OPS.join(", ")}, with a comma between`,
+          hint: `name any of ${OPS.join(", ")}, with a comma between`,
         })
       );
 };
+
+/** What `--workspace` takes to give up the workspace `daemon.json` names. */
+export const NO_WORKSPACE_USER = "none";
+
+interface Naming {
+  readonly etc: string;
+  readonly named: Option.Option<string>;
+  readonly hub: string;
+  readonly trust: readonly string[];
+}
+
+const workspaceOf = ({ etc, named, hub, trust }: Naming) =>
+  Effect.gen(function* () {
+    if (Option.isNone(named)) {
+      const before = yield* workspaceNamedIn(etc);
+
+      if (before === null) {
+        return null;
+      }
+
+      return yield* new ServiceError({
+        message: `${daemonConfigFile(etc)} names the workspace of ${before.user}, and this run names none`,
+        hint: `run this again with --workspace ${before.user} to keep it, or --workspace ${NO_WORKSPACE_USER} to give it up`,
+      });
+    }
+
+    if (named.value === NO_WORKSPACE_USER) {
+      return null;
+    }
+
+    if (trust.length === 0) {
+      return yield* new ServiceError({
+        message:
+          "--workspace needs a --trust, the key of the hub that may ask for the workspace",
+        hint: "give the key devbox hub key prints as --trust=<key>",
+      });
+    }
+
+    const account = yield* accountOf(named.value);
+
+    if (Option.isNone(account)) {
+      return yield* new ServiceError({
+        message: `there is no user ${named.value} here`,
+        hint: "name the local user T3 Code and the agents run as",
+      });
+    }
+
+    if (account.value.uid === 0) {
+      return yield* new ServiceError({
+        message: `${named.value} is uid 0, and devboxd carries no workspace as root`,
+        hint: "name the local user T3 Code and the agents run as",
+      });
+    }
+
+    yield* adoptCheck(account.value, hub, trust);
+
+    const workspace: Workspace = { user: account.value.name };
+
+    return workspace;
+  });
 
 interface Joining {
   readonly hub: string;
@@ -170,6 +248,13 @@ export const enroll = Command.make(
       ),
       Flag.withDefault("")
     ),
+    workspace: Flag.String("workspace").pipe(
+      Flag.withDescription(
+        `the local user whose side of this machine devboxd carries, or ${NO_WORKSPACE_USER} to give up the one daemon.json names. Without it, a daemon.json that names one is refused`
+      ),
+      Flag.withSchema(LocalUser),
+      Flag.optional
+    ),
     name: Flag.String("name").pipe(
       Flag.withDescription("the name to report, the hostname when not given"),
       Flag.withSchema(Name),
@@ -178,12 +263,13 @@ export const enroll = Command.make(
     etc: etcFlag,
     state: stateFlag,
   },
-  ({ hub, trust, ops, name, etc, state }) =>
+  ({ hub, trust, ops, workspace: named, name, etc, state }) =>
     Effect.gen(function* () {
       const allowed = yield* opsOf(ops);
       yield* asRootWithSystemd("enroll");
       const host = yield* Host;
       const out = yield* Output;
+      const workspace = yield* workspaceOf({ etc, named, hub, trust });
 
       yield* settleActionLogDir(host.rootDir).pipe(
         Effect.mapError(
@@ -203,7 +289,7 @@ export const enroll = Command.make(
       const settings = {
         hubUrl: hub,
         trust,
-        workspace: null,
+        workspace,
         ops: allowed,
         ...Option.match(name, {
           onNone: () => ({}),
@@ -213,20 +299,22 @@ export const enroll = Command.make(
 
       const settingsChanged = yield* settleFile(
         daemonConfigFile(etc),
-        `${JSON.stringify(Schema.encodeSync(DaemonConfig)(settings), null, 2)}\n`,
+        settingsText(settings),
         0o600
       );
 
+      const workspaceChanged = yield* settleWorkspaceFile(etc, workspace);
       const unitFile = daemonUnitPath(host.etc);
 
       const unitChanged = yield* settleFile(
         unitFile,
-        daemonUnitFile(host.self, { etc, state }),
+        daemonUnitFile(host.self, { etc, state }, workspace !== null),
         0o644
       );
 
       for (const [changed, file] of [
         [settingsChanged, daemonConfigFile(etc)],
+        [workspaceChanged && workspace !== null, workspaceFileIn(etc)],
         [unitChanged, unitFile],
       ] as const) {
         if (changed) {
@@ -234,12 +322,29 @@ export const enroll = Command.make(
         }
       }
 
+      if (workspaceChanged && workspace === null) {
+        yield* out.log(`removed ${workspaceFileIn(etc)}`);
+      }
+
+      if (
+        workspace !== null &&
+        workspaceFileIn(etc) !== carriedUserFile(host.etc)
+      ) {
+        yield* out.warn(
+          `devbox up reads ${carriedUserFile(host.etc)} alone, so as ${workspace.user} it will not see that devboxd carries that user: --etc names ${etc}`
+        );
+      }
+
       const did = yield* runUnit(
-        tokenChanged || settingsChanged || unitChanged,
+        tokenChanged || settingsChanged || workspaceChanged || unitChanged,
         unitChanged
       );
 
-      yield* out.success(`${did}, reporting this machine to ${hub} as root`);
+      yield* out.success(
+        workspace === null
+          ? `${did}, reporting this machine to ${hub} as root`
+          : `${did}, reporting this machine to ${hub} as root, and carrying the workspace of ${workspace.user}`
+      );
     })
 ).pipe(
   Command.withDescription(
