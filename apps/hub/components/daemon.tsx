@@ -121,11 +121,8 @@ export const Summary = ({ cloudflare, machine, now }: SummaryProps) => {
   );
 };
 
-const CELL =
-  "border-rule-half min-w-0 px-4 py-3 even:border-l nth-[n+3]:border-t";
-
 const ReadingCell = ({ label, level, unit, value }: Reading) => (
-  <div className={CELL}>
+  <div className="min-w-0">
     <dt className="text-muted flex items-center gap-1.5 text-xs">
       {LEVEL_SEVERITY[level] === null ? null : (
         <SeverityMark severity={LEVEL_SEVERITY[level]} />
@@ -149,7 +146,7 @@ const ReadingCell = ({ label, level, unit, value }: Reading) => (
 
 /**
  * What a machine said in its last reports, which it sends once a minute: CPU and memory as 124 px
- * rings, then its load, network and busiest process in a grid with rules between. A reading it did
+ * rings, then its load, network and busiest process in a two-column grid. A reading it did
  * not send is left out; with none, one line says why.
  */
 export const Live = ({ machine }: { machine: Machine }) => {
@@ -178,7 +175,7 @@ export const Live = ({ machine }: { machine: Machine }) => {
           </div>
         )}
         {live.readings.length === 0 ? null : (
-          <dl className="-my-1 grid min-w-56 flex-1 grid-cols-2">
+          <dl className="grid min-w-56 flex-1 grid-cols-2 gap-x-6 gap-y-5">
             {live.readings.map((reading) => (
               <ReadingCell key={reading.label} {...reading} />
             ))}

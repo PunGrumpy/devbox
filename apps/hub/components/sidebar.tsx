@@ -1,3 +1,4 @@
+import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 
 import { POPUP, POPUP_ITEM } from "@/components/frame";
@@ -8,6 +9,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
 import { waitingCount } from "@/lib/agents";
+import type { SignedIn } from "@/lib/auth";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf, scopedTo } from "@/lib/route";
@@ -232,14 +234,35 @@ export interface FootProps {
   failing: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
-  /** The GitHub login the page is signed in as, or null when the hub does not say. */
-  signedInAs: string | null;
+  /** The GitHub user the page is signed in as, or null when the hub does not say. */
+  signedInAs: SignedIn | null;
   status: string;
 }
 
+const FootMark = ({ user }: { user: SignedIn | null }) =>
+  user === null ? (
+    <span className="edge grid size-7 shrink-0 place-items-center rounded-full [--fill:var(--surface)]">
+      <HubLogo className="size-4.5 shadow-none!" />
+    </span>
+  ) : (
+    <Avatar className="bg-wash grid size-7 shrink-0 place-items-center overflow-hidden rounded-full outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
+      {user.image === null ? null : (
+        <AvatarImage
+          alt=""
+          className="size-full object-cover"
+          src={user.image}
+        />
+      )}
+      <AvatarFallback className="text-soft text-xs uppercase">
+        {user.login.slice(0, 1)}
+      </AvatarFallback>
+    </Avatar>
+  );
+
 /**
- * The foot of the sidebar, 56 px: the hub's round tile, its name over when it last answered, and
- * a chevron that opens a menu to ask the hub again or sign out.
+ * The foot of the sidebar, 56 px: who the page is signed in as, by their GitHub picture and
+ * name, over when the hub last answered, and a chevron that opens a menu to ask the hub again or
+ * sign out. When the hub does not say who is signed in, it shows the hub instead.
  */
 export const HubFoot = ({
   failing,
@@ -250,12 +273,14 @@ export const HubFoot = ({
 }: FootProps) => (
   <div className="border-rule-half flex h-14 shrink-0 items-center border-t px-2">
     <Menu>
-      <MenuTrigger className="hover:bg-wash data-open:bg-wash flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2.5 pl-1 text-left transition-[background-color] duration-(--speed-quick)">
-        <span className="edge grid size-7 shrink-0 place-items-center rounded-full [--fill:var(--surface)]">
-          <HubLogo className="size-4.5 shadow-none!" />
-        </span>
+      <MenuTrigger className="hover:bg-wash data-open:bg-wash rounded-panel flex w-full min-w-0 cursor-pointer items-center gap-2.5 py-1.5 pr-2.5 pl-1.5 text-left transition-[background-color] duration-(--speed-quick)">
+        <FootMark user={signedInAs} />
         <span className="min-w-0 flex-1">
-          <span className="text-nav block">devbox hub</span>
+          <span className="text-nav block truncate">
+            {signedInAs === null
+              ? "devbox hub"
+              : signedInAs.name || signedInAs.login}
+          </span>
           <span className="text-soft flex items-center gap-1.5 text-xs/normal tabular-nums">
             {failing ? <SeverityMark severity="warning" /> : null}
             <span className="truncate">{status}</span>
@@ -273,7 +298,7 @@ export const HubFoot = ({
           Check again
         </MenuItem>
         <MenuItem className={POPUP_ITEM} onSelect={onSignOut} value="sign-out">
-          {signedInAs === null ? "Sign out" : `Sign out ${signedInAs}`}
+          {signedInAs === null ? "Sign out" : `Sign out ${signedInAs.login}`}
         </MenuItem>
       </MenuContent>
     </Menu>
