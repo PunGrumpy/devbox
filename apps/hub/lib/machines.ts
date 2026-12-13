@@ -3,7 +3,6 @@ import { z } from "zod";
 import { bucketRanges } from "@/lib/buckets";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import { refsOf } from "@/lib/skills";
-import { needsUpdate } from "@/lib/version";
 
 const tailnetSchema = z.object({
   dns: z.string(),
@@ -342,11 +341,7 @@ export const snapshotSchema = z.object({
 
 export type Cloudflare = z.infer<typeof cloudflareSchema>;
 
-export type Tunnel = z.infer<typeof tunnelSchema>;
-
 export type Vitals = z.infer<typeof vitalsSchema>;
-
-export type Rate = z.infer<typeof rateSchema>;
 
 export type Machine = z.infer<typeof machineSchema>;
 
@@ -364,7 +359,7 @@ export type MachineState = Machine["state"];
 
 export type MachineKind = Machine["kind"];
 
-export type Link = z.infer<typeof linkSchema>;
+type Link = z.infer<typeof linkSchema>;
 
 /** A time a machine was offline, from when the hub said it was until it said it was back, or null while it still is. */
 export type Outage = z.infer<typeof outageSchema>;
@@ -446,30 +441,13 @@ export const STATES = [
   "offline",
 ] as const satisfies readonly MachineState[];
 
-export const countStates = (machines: readonly Machine[]) => {
-  const counts = { offline: 0, online: 0 } satisfies Record<
-    MachineState,
-    number
-  >;
-
-  for (const { state } of machines) {
-    counts[state] += 1;
-  }
-
-  return counts;
-};
-
 /** What the page calls each state. Whether T3 Code answers is in the machine's app marks. */
 export const STATE_LABEL = {
   offline: "Offline",
   online: "Online",
 } satisfies Record<MachineState, string>;
 
-/**
- * Whether a machine chose to run no T3 Code and the hub finds none on it. Such a machine is set
- * up as asked, not broken.
- */
-export const isWithoutT3 = ({ chosen, t3 }: Machine) =>
+const isWithoutT3 = ({ chosen, t3 }: Machine) =>
   chosen !== null && !chosen.apps.includes("t3") && t3 === null;
 
 /**
@@ -481,11 +459,7 @@ export const t3Answers = ({ state, t3 }: Machine) =>
   t3 !== null &&
   (t3.latencyMs !== null || t3.link?.status === "reachable");
 
-/**
- * The page's one meaning of online: the hub reaches the machine, whatever runs on it. Only an
- * offline machine, or a moment the hub has no sample of, is not online.
- */
-export const isOnline = (state: BarState) => state === "online";
+const isOnline = (state: BarState) => state === "online";
 
 const wholeMs = (ms: number | null) => (ms === null ? null : Math.round(ms));
 
@@ -811,21 +785,6 @@ export const latencyGap = (
 export const fleetOnline = (fleet: Fleet) =>
   fleetBuckets(fleet).map(({ known, up }) => (known === 0 ? null : up));
 
-export const daySentences = (
-  machine: Machine,
-  states: string,
-  latest: string | null
-) => {
-  const share = uptime(states);
-
-  return [
-    share === null ? null : `Online ${share}% of the last 24 hours.`,
-    needsUpdate(machine, latest) ? `T3 Code ${latest} is out.` : null,
-  ]
-    .filter((sentence) => sentence !== null)
-    .join(" ");
-};
-
 const GIBIBYTE = 1024 ** 3;
 const TENTHS = 10;
 const WHOLE_GB = 10;
@@ -844,8 +803,7 @@ const HIGH_PERCENT = 95;
 /** The readings among a machine's vitals. When it booted and how many cores it has are not. */
 export type VitalKey = Exclude<keyof Vitals, "bootedAt" | "cores">;
 
-/** The readings the page shows as a percent, each with a level. Network is a rate and has none. */
-export type MeterKey = Exclude<VitalKey, "network">;
+type MeterKey = Exclude<VitalKey, "network">;
 
 /** How worrying a reading is, beside the plain `ok`. */
 export type Level = "ok" | "warning" | "high";
@@ -913,18 +871,6 @@ export const formatRate = (bytesPerSecond: number) => {
 
   return `${unit > 0 && rounded < WHOLE_RATE ? rounded.toFixed(1) : String(Math.round(value))} ${RATE_UNITS[unit]}`;
 };
-
-/** A machine's network as one rate, received and sent together, with each way apart. */
-export const networkOf = ({ network }: Vitals) =>
-  network === null
-    ? null
-    : {
-        label: LABELS.network,
-        received: formatRate(network.received),
-        sent: formatRate(network.sent),
-        total: network.received + network.sent,
-        value: formatRate(network.received + network.sent),
-      };
 
 /**
  * One sample of a usage series as the page says it: a whole percent, or for network a rate, which

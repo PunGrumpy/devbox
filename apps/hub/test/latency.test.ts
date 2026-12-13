@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  latencyBands,
-  latencyBuckets,
-  latencyChart,
-  latencyPercentiles,
-} from "@/lib/latency";
+import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import { BAR_COUNT, snapshotSchema } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 
@@ -43,39 +38,6 @@ const sampleMachine: Machine = {
 
 const repeat = <T>(count: number, value: T) =>
   Array.from({ length: count }, () => value);
-
-describe("latencyBuckets", () => {
-  test("puts the newest sample in the last bucket and leaves earlier ones null", () => {
-    const result = latencyBuckets([24], 60);
-    expect(result).toHaveLength(BAR_COUNT);
-    expect(result.at(-1)).toBe(24);
-    expect(result.slice(0, -1).every((bucket) => bucket === null)).toBe(true);
-  });
-
-  test("buckets 1440 samples into 48 half-hour medians", () => {
-    const samples = Array.from({ length: 1440 }, (_, index) => {
-      const bucket = Math.floor(index / 30);
-      const offset = index % 30;
-
-      return offset === 29 ? 999 : bucket + 10;
-    });
-
-    const result = latencyBuckets(samples, 60);
-    expect(result).toHaveLength(BAR_COUNT);
-    expect(result[0]).toBe(10);
-    expect(result[23]).toBe(33);
-    expect(result[47]).toBe(57);
-  });
-
-  test("ignores null samples inside a bucket and returns null when a bucket is empty", () => {
-    const first = [...repeat(27, null), 10, 40, 20];
-    const second = repeat(30, null);
-    const third = [...repeat(28, null), 10, 20];
-
-    const result = latencyBuckets([...first, ...second, ...third], 60);
-    expect(result.slice(-3)).toEqual([20, null, 15]);
-  });
-});
 
 describe("latencyBands", () => {
   test("pools every machine's answers in a half hour before it takes the percentiles", () => {
@@ -131,29 +93,6 @@ describe("latencyPercentiles", () => {
       p95: 38,
       p99: 38,
     });
-  });
-});
-
-describe("latencyChart", () => {
-  test("draws nothing when every bucket is null", () => {
-    expect(latencyChart(repeat(BAR_COUNT, null), 480, 36)).toBeNull();
-    expect(latencyChart([], 480, 36)).toBeNull();
-  });
-
-  test("breaks the line and the fill under it across null gaps", () => {
-    const chart = latencyChart([10, 20, null, 30, null, 10, 30], 70, 30);
-
-    expect(chart?.line).toBe("M 5 20 L 15 10 M 35 0 L 35 0 M 55 20 L 65 0");
-    expect(chart?.area).toBe(
-      "M 5 30 L 5 20 L 15 10 L 15 30 Z M 35 30 L 35 0 L 35 30 Z M 55 30 L 55 20 L 65 0 L 65 30 Z"
-    );
-  });
-
-  test("measures from zero up to the slowest half hour, which tops the scale", () => {
-    expect(latencyChart([12, 12, 12], 30, 30)?.line).toBe(
-      "M 5 0 L 15 0 L 25 0"
-    );
-    expect(latencyChart([40.4, null, 85.6], 30, 30)?.max).toBe(86);
   });
 });
 

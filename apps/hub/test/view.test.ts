@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { createViewPreference } from "@/lib/view";
+import { SPANS } from "@/lib/usage";
+import { createPreference } from "@/lib/view";
+
+const KEY = "devbox.span";
+
+const spanPreference = (storage: () => Pick<Storage, "getItem" | "setItem">) =>
+  createPreference(storage, KEY, SPANS);
 
 const memoryStorage = () => {
   const items = new Map<string, string>();
@@ -22,59 +28,59 @@ const blockedStorage = () => ({
   },
 });
 
-describe("view preference", () => {
-  test("shows the table until the browser picks another view", () => {
-    const preference = createViewPreference(memoryStorage);
+describe("a remembered choice, as the Usage chart keeps its span", () => {
+  test("holds the first option until the browser picks another", () => {
+    const preference = spanPreference(memoryStorage);
 
-    expect(preference.get()).toBe("table");
-    expect(preference.getServer()).toBe("table");
+    expect(preference.get()).toBe("day");
+    expect(preference.getServer()).toBe("day");
   });
 
   test("a choice outlives the page that made it", () => {
     const storage = memoryStorage();
 
-    createViewPreference(() => storage).choose("cards");
+    spanPreference(() => storage).choose("week");
 
-    expect(createViewPreference(() => storage).get()).toBe("cards");
+    expect(spanPreference(() => storage).get()).toBe("week");
   });
 
-  test("a browser that chose cards before the table became the default keeps cards", () => {
+  test("a choice stored before this page loaded holds", () => {
     const storage = memoryStorage();
-    storage.setItem("devbox.view", "cards");
+    storage.setItem(KEY, "week");
 
-    expect(createViewPreference(() => storage).get()).toBe("cards");
+    expect(spanPreference(() => storage).get()).toBe("week");
   });
 
-  test("tells its listeners when the view changes, and stops when asked", () => {
+  test("tells its listeners when the choice changes, and stops when asked", () => {
     const storage = memoryStorage();
-    const preference = createViewPreference(() => storage);
+    const preference = spanPreference(() => storage);
     const heard: string[] = [];
 
     const stop = preference.subscribe(() => {
       heard.push(preference.get());
     });
 
-    preference.choose("cards");
+    preference.choose("week");
     stop();
-    preference.choose("table");
+    preference.choose("day");
 
-    expect(heard).toEqual(["cards"]);
+    expect(heard).toEqual(["week"]);
   });
 
   test("with storage blocked, the choice still holds on this page", () => {
-    const preference = createViewPreference(blockedStorage);
+    const preference = spanPreference(blockedStorage);
 
-    expect(preference.get()).toBe("table");
+    expect(preference.get()).toBe("day");
 
-    preference.choose("cards");
+    preference.choose("week");
 
-    expect(preference.get()).toBe("cards");
+    expect(preference.get()).toBe("week");
   });
 
-  test("ignores a stored value that is not a view", () => {
+  test("ignores a stored value that is not one of its options", () => {
     const storage = memoryStorage();
-    storage.setItem("devbox.view", "grid");
+    storage.setItem(KEY, "year");
 
-    expect(createViewPreference(() => storage).get()).toBe("table");
+    expect(spanPreference(() => storage).get()).toBe("day");
   });
 });

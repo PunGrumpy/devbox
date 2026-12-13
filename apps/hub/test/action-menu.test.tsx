@@ -130,21 +130,23 @@ const mount = async (page: ReactNode) => {
 };
 
 const card = async (m: Machine) => {
-  const { MachineDetail } = await import("@/components/machine-card");
-  const { bars } = await import("@/lib/machines");
+  const { ActionMenu } = await import("@/components/actions");
 
-  await mount(
-    <MachineDetail
-      barReadouts={[]}
-      bars={bars("", 60)}
-      cloudflare={CLOUDFLARE}
-      day=""
-      latency={{ buckets: [], percentiles: null, readouts: [] }}
-      latest={LATEST}
-      machine={m}
-      now={NOW}
-    />
-  );
+  const { MachineNotice, useMachineControls } =
+    await import("@/components/machine-card");
+
+  const Controls = () => {
+    const controls = useMachineControls(m, LATEST, CLOUDFLARE);
+
+    return (
+      <>
+        <ActionMenu actions={controls.actions} control={controls.action} />
+        <MachineNotice controls={controls} />
+      </>
+    );
+  };
+
+  await mount(<Controls />);
 };
 
 const UPDATE_ITEM = {
@@ -481,7 +483,7 @@ describe("a machine's menu", () => {
 });
 
 describe("an action that asks from its own button", () => {
-  test("Update in Needs attention asks in a popover, and shows its label once on the page", async () => {
+  test("Update in Needs a look asks in a popover, and shows its label once on the page", async () => {
     await needsAttention();
     await press(buttonNamed("Update"));
 
@@ -504,7 +506,7 @@ describe("an action that asks from its own button", () => {
     expect(buttonNamed("Updating…").disabled).toBe(true);
   });
 
-  test("Update in Needs attention takes the question back on Cancel, Escape, a press outside and a press on itself", async () => {
+  test("Update in Needs a look takes the question back on Cancel, Escape, a press outside and a press on itself", async () => {
     await needsAttention();
 
     const update = buttonNamed("Update");

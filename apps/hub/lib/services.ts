@@ -5,8 +5,7 @@ import type { Gauge } from "@/lib/gauge";
 import { formatMemory, sinceText } from "@/lib/host";
 import type { Service } from "@/lib/host";
 
-/** Where a service stands, as the filter sorts it: running, stopped, or needing the person. */
-export type ServiceGroup = "running" | "stopped" | "problem";
+type ServiceGroup = "running" | "stopped" | "problem";
 
 /** Which services the list shows: all of them, or one group. */
 export type ServiceFilter = "all" | ServiceGroup;
@@ -37,8 +36,7 @@ export const SERVICE_SORTS = [
 /** How a status dot looks: ink for one that runs, faint for one at rest, a ring or red for one that needs the person. */
 export type Tone = "ok" | "idle" | "warning" | "urgent";
 
-/** A service's state in one word, the group it counts in, and how its dot looks. */
-export interface ServiceState {
+interface ServiceState {
   readonly group: ServiceGroup;
   readonly tone: Tone;
   readonly word: string;
@@ -99,14 +97,12 @@ export const stateOf = ({ active, sub }: Pick<Service, "active" | "sub">) => {
   } satisfies ServiceState;
 };
 
-/** A service's memory as a cell says it: `380 MiB`, and `of 16 GiB` under it where the machine's total is known. */
-export interface MemoryText {
+interface MemoryText {
   readonly of: string | null;
   readonly value: string;
 }
 
-/** How long a service has run, or for a stopped or failed one how long it has been so. */
-export interface SinceText {
+interface SinceText {
   readonly running: boolean;
   readonly text: string;
 }
@@ -161,8 +157,7 @@ const portsOf = (ports: Service["ports"]) => {
   };
 };
 
-/** What a service's usage is measured against: its machine's cores and memory, null where not known. */
-export interface MachineSize {
+interface MachineSize {
   readonly cores: number | null;
   readonly memory: number | null;
 }

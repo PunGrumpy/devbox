@@ -390,14 +390,14 @@ export const MenuSearch = ({
 
   return (
     <div className="[--hover:color-mix(in_srgb,var(--accent)_8%,var(--paper))]">
-      <label className="edge -ml-3 flex h-11 w-[calc(100%+0.75rem)] cursor-text items-center gap-2.5 rounded-full pr-1 pl-2.5 [--fill:var(--paper)] focus-within:[--fill:var(--surface)]">
-        <SearchIcon className="text-muted size-4 shrink-0" />
+      <label className="rounded-search flex h-8 w-full cursor-text items-center gap-2 bg-(--fill,var(--surface)) pr-0.5 pl-3 shadow-(--shadow-search) focus-within:[--fill:color-mix(in_srgb,var(--focus)_9%,var(--paper))]">
+        <SearchIcon className="text-muted size-3.5 shrink-0" />
         <input
           aria-label="Search machines and pages"
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"
-          className="text-ink placeholder:text-muted caret-accent min-w-0 flex-1 self-stretch bg-transparent text-[1.0625rem] tracking-[-0.01em] outline-none"
+          className="text-ink placeholder:text-muted caret-accent min-w-0 flex-1 self-stretch bg-transparent text-base outline-none"
           enterKeyHint="go"
           onChange={(event) => {
             palette.onQuery(event.target.value);
@@ -412,22 +412,22 @@ export const MenuSearch = ({
         {searching ? (
           <button
             aria-label="Clear search"
-            className="text-muted grid size-9 shrink-0 cursor-pointer place-items-center rounded-full"
+            className="text-muted grid size-7 shrink-0 cursor-pointer place-items-center rounded-full"
             onClick={() => {
               palette.onQuery("");
             }}
             type="button"
           >
-            <CloseIcon className="size-4" />
+            <CloseIcon className="size-3.5" />
           </button>
         ) : null}
       </label>
       {searching ? (
-        <div className="-mx-3 pt-3">
+        <div className="pt-3">
           <Results {...palette} place="menu" />
         </div>
       ) : null}
-      <div className="pt-9" hidden={searching}>
+      <div className="pt-2.5" hidden={searching}>
         {children}
       </div>
     </div>

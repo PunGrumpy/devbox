@@ -8,7 +8,7 @@ const css = readFileSync(
 
 const themes = (token: string) => {
   const found = new RegExp(
-    `--${token}: light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\);`,
+    `--${token}: light-dark\\((#[0-9a-f]{6}(?:[0-9a-f]{2})?), (#[0-9a-f]{6}(?:[0-9a-f]{2})?)\\);`,
     "u"
   ).exec(css);
 
@@ -19,22 +19,47 @@ const themes = (token: string) => {
   return { dark: found[2], light: found[1] };
 };
 
-const channel = (hex: string, at: number) => {
-  const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+const byte = (hex: string, at: number) =>
+  Number.parseInt(hex.slice(at, at + 2), 16) / 255;
 
-  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+const rgbOf = (hex: string) => [byte(hex, 1), byte(hex, 3), byte(hex, 5)];
+
+const alphaOf = (hex: string) => (hex.length === 9 ? byte(hex, 7) : 1);
+
+const over = (top: string, ground: readonly number[]) => {
+  const alpha = alphaOf(top);
+
+  return rgbOf(top).map(
+    (value, index) => value * alpha + (ground[index] ?? 0) * (1 - alpha)
+  );
 };
 
-const luminance = (hex: string) =>
-  0.2126 * channel(hex, 1) +
-  0.7152 * channel(hex, 3) +
-  0.0722 * channel(hex, 5);
+const linear = (value: number) =>
+  value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 
-const ratio = (a: string, b: string) => {
+const luminance = ([red = 0, green = 0, blue = 0]: readonly number[]) =>
+  0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
+
+const contrast = (a: readonly number[], b: readonly number[]) => {
   const [low, high] = [luminance(a), luminance(b)].toSorted((x, y) => x - y);
 
   return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
 };
+
+const ratio = (a: string, b: string) => contrast(rgbOf(a), rgbOf(b));
+
+const THEMES = ["light", "dark"] as const;
+
+type Theme = (typeof THEMES)[number];
+
+const GROUNDS = {
+  paper: (theme: Theme) => rgbOf(themes("paper")[theme]),
+  surface: (theme: Theme) => rgbOf(themes("surface")[theme]),
+  "wash over surface": (theme: Theme) =>
+    over(themes("wash")[theme], rgbOf(themes("surface")[theme])),
+};
+
+const TEXT = 4.5;
 
 const NON_TEXT = 3;
 
@@ -42,11 +67,28 @@ describe("the severity marks", () => {
   test.each(["destructive", "severity-warning", "severity-info"])(
     "%s stands out 3:1 from the surface and the paper in both themes",
     (mark) => {
-      for (const theme of ["light", "dark"] as const) {
+      for (const theme of THEMES) {
         for (const ground of ["surface", "paper"]) {
           expect(
             ratio(themes(mark)[theme], themes(ground)[theme])
           ).toBeGreaterThanOrEqual(NON_TEXT);
+        }
+      }
+    }
+  );
+});
+
+describe("the text the page says facts in", () => {
+  test.each(["ink", "soft"])(
+    "%s reads 4.5:1 on the surface, the paper and a washed frame, in both themes",
+    (token) => {
+      for (const theme of THEMES) {
+        for (const ground of Object.values(GROUNDS)) {
+          const behind = ground(theme);
+
+          expect(
+            contrast(over(themes(token)[theme], behind), behind)
+          ).toBeGreaterThanOrEqual(TEXT);
         }
       }
     }

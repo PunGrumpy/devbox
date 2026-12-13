@@ -51,3 +51,39 @@ export const cpuGauge = (cpu: number, cores: number | null) => {
     text: cpuText(cpu),
   } satisfies Gauge;
 };
+
+/** The two sizes of ring ServerOS draws: 18 px beside a row's words, 124 px with its figure inside. */
+export const RING_SIZES = {
+  large: { size: 124, stroke: 10 },
+  small: { size: 18, stroke: 3 },
+} as const;
+
+export type RingSize = keyof typeof RING_SIZES;
+
+interface Ring {
+  readonly arc: number;
+  readonly center: number;
+  readonly circumference: number;
+  readonly radius: number;
+  readonly stroke: number;
+}
+
+/**
+ * The circle a ring draws a share on and how much of it the share covers: the stroke sits inside
+ * the box, and the share is clamped to 0 to 100. The ring takes its colour from the reading's
+ * level, `levelOf`, so it warns where that reading warns everywhere else on the page.
+ */
+export const ringOf = (percent: number, size: RingSize) => {
+  const { size: box, stroke } = RING_SIZES[size];
+  const radius = (box - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const share = Math.min(PERCENT, Math.max(0, percent)) / PERCENT;
+
+  return {
+    arc: circumference * share,
+    center: box / 2,
+    circumference,
+    radius,
+    stroke,
+  } satisfies Ring;
+};

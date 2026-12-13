@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
 
 import { ChartPeek } from "@/components/popover";
-import { TallStrip } from "@/components/strip";
 import { bandPath, linePath, stepPaths } from "@/lib/chart";
 import type { Scale, Series } from "@/lib/chart";
-import type { BarState, Level } from "@/lib/machines";
+import type { Level } from "@/lib/machines";
 import { centerOf } from "@/lib/popover";
 import type { Layout } from "@/lib/popover";
 import type { Readout } from "@/lib/readout";
@@ -148,26 +147,6 @@ const Frame = ({
       }}
     </ChartPeek>
     <Times gutter={GUTTER} times={times} />
-  </figure>
-);
-
-interface StripChartProps {
-  bars: readonly BarState[];
-  label: string;
-  readouts: readonly Readout[];
-}
-
-export const StripChart = ({ bars, label, readouts }: StripChartProps) => (
-  <figure className={BOX}>
-    <ChartPeek
-      className="absolute inset-x-0 rounded-sm"
-      label={label}
-      readouts={readouts}
-      style={{ height: HEIGHT, top: TOP }}
-    >
-      {(shown) => <TallStrip bars={bars} shown={shown} />}
-    </ChartPeek>
-    <Times gutter="0px" />
   </figure>
 );
 

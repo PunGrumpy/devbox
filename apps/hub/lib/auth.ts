@@ -14,7 +14,7 @@ export type FetchLike = (
   init?: RequestInit
 ) => Promise<Response> | Response;
 
-export interface LoginOutcome {
+interface LoginOutcome {
   readonly message: string;
   readonly ok: boolean;
 }

@@ -13,7 +13,6 @@ import {
 } from "@/lib/machines";
 import type {
   MachineState,
-  networkOf,
   Snapshot,
   VitalKey,
   Vitals,
@@ -258,18 +257,6 @@ export const vitalReadout = (
     lines: [MEANING[key](value, vitals), levelRule(key)],
   } satisfies Readout;
 };
-
-/** What a machine's network rate is made of: each way apart. It has no level. */
-export const networkReadout = ({
-  label,
-  received,
-  sent,
-  value,
-}: NonNullable<ReturnType<typeof networkOf>>) =>
-  ({
-    head: `${label}, ${value}`,
-    lines: [`Received ${received}`, `Sent ${sent}`],
-  }) satisfies Readout;
 
 /** For each bar of a usage chart, the time it covers, named in `heads`, and the mean and peak in it. */
 export const usageReadouts = (

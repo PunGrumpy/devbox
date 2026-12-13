@@ -39,24 +39,23 @@ export type MachineAction =
   | "update"
   | "updates";
 
-export type CloudflareAction = "connect" | "disconnect";
+type CloudflareAction = "connect" | "disconnect";
 
-/** Changes what a machine has, from its Setup section. */
-export type SetupAction = "apply";
+type SetupAction = "apply";
 
-export type HubAction = CloudflareAction | MachineAction | SetupAction;
+type HubAction = CloudflareAction | MachineAction | SetupAction;
 
 export interface Named {
   readonly id: string;
   readonly name: string;
 }
 
-export interface Choices {
+interface Choices {
   readonly options: readonly Named[];
   readonly what: "account" | "zone";
 }
 
-export interface ActionReply {
+interface ActionReply {
   readonly accounts?: readonly Named[] | null;
   readonly error?: string | null;
   readonly kind?: Cloudflare["kind"] | null;
@@ -226,8 +225,7 @@ export const removalOf = (machine: Machine, enroll: boolean) => {
   return machine.spoke === null ? ("command" satisfies Removal) : null;
 };
 
-/** How a machine comes off the hub, as `removalOf` finds it. */
-export type Removal = "command" | "forget" | "remove" | "unpublish";
+type Removal = "command" | "forget" | "remove" | "unpublish";
 
 /** What the page says about removing `name`, before anyone asks. */
 export const removalSentence = (removal: Removal, name: string) =>
@@ -324,12 +322,7 @@ const SHARED_REPLIES = new Map<number, ReplyHandler>([
   ],
 ]);
 
-/**
- * The replies to a root op that a machine refused, or that the hub refused for it: each comes with
- * the hub's own sentence, which the person reads as it is, and `fallback` stands in for a reply
- * without one.
- */
-export const refusedReplies = (fallback: (name: string) => string) =>
+const refusedReplies = (fallback: (name: string) => string) =>
   [
     HTTP_BAD_REQUEST,
     HTTP_FORBIDDEN,
@@ -714,8 +707,7 @@ export const describeActionReply = (
   return fail(`The hub answered with status ${status}.`);
 };
 
-/** What Apply sends. Without skills, the machine keeps the ones it has. */
-export interface ApplyRequest {
+interface ApplyRequest {
   readonly agents: readonly string[];
   readonly apps: readonly string[];
   readonly tools: readonly string[];
@@ -777,7 +769,7 @@ export const requestApply = async (
   request: FetchLike = fetch
 ) => await send("apply", name, request, body);
 
-export type EnrollOutcome =
+type EnrollOutcome =
   | {
       readonly code: string;
       readonly expiresAt: string;

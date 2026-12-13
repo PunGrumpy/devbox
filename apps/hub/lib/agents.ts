@@ -28,8 +28,7 @@ export interface FleetAgent {
   readonly status: AgentStatus;
 }
 
-/** The part of a snapshot that holds the fleet's agents. */
-export interface Fleet {
+interface Fleet {
   readonly machines: readonly Machine[];
 }
 
@@ -39,12 +38,7 @@ const AGENT_NAMES = new Map<string, string>(
   AGENTS.map(({ id, name }) => [id, name])
 );
 
-/**
- * What to call a program in a Rex terminal: the agent's own name when Rex says it is one devbox
- * sets up, such as Claude Code for `claude`, else the app Rex names as it came, else the program's
- * file name, and never an empty name.
- */
-export const programName = (app: string | null, name: string) => {
+const programName = (app: string | null, name: string) => {
   if (app !== null && app.trim() !== "") {
     return AGENT_NAMES.get(app) ?? app;
   }
@@ -107,6 +101,45 @@ export const fleetAgents = ({ machines }: Fleet) =>
 /** How many agents across the fleet wait for you. */
 export const waitingCount = (fleet: Fleet) =>
   fleetAgents(fleet).filter(({ status }) => status === "blocked").length;
+
+const STEADY_TABS: ReadonlySet<AgentStatus> = new Set([
+  "blocked",
+  "working",
+  "idle",
+]);
+
+/**
+ * The tabs the Agents page offers, each with how many agents it holds: every agent first, then
+ * Waiting, Working and Idle always, and Failed, Done and Status unknown only while they hold an
+ * agent or are the tab the address names, in the order of `AGENT_STATUSES`.
+ */
+export const agentTabs = (
+  agents: readonly FleetAgent[],
+  current: AgentStatus | null
+) => [
+  { count: agents.length, key: "all" as const },
+  ...AGENT_STATUSES.flatMap((status) => {
+    const count = agents.filter((agent) => agent.status === status).length;
+
+    return STEADY_TABS.has(status) || count > 0 || status === current
+      ? [{ count, key: status }]
+      : [];
+  }),
+];
+
+/**
+ * The agents whose name, session or machine holds `query`, whatever its case and the spaces
+ * around it. An empty query finds every agent.
+ */
+export const agentsFound = (agents: readonly FleetAgent[], query: string) => {
+  const wanted = query.trim().toLocaleLowerCase("en");
+
+  return agents.filter(({ machine, name, session }) =>
+    [name, session.label ?? "", machine].some((text) =>
+      text.toLocaleLowerCase("en").includes(wanted)
+    )
+  );
+};
 
 /**
  * The most terminals a spoke reads Rex's programs from, as `MOST_BLOCKS` in the CLI's
@@ -174,12 +207,7 @@ const SILENCE = {
   rexStopped: (list: string) => `Rex is installed on ${list} but not running.`,
 } satisfies Record<Reason, (list: string, one: boolean) => string>;
 
-/**
- * Why a machine shows no agents, in one sentence, or null when nothing on it says why. Rex can be
- * installed and not running, installed with no sessions reaching the hub, or missing beside agents
- * that are installed. A spoke that reports no apps does not say whether Rex is there.
- */
-export const whyNoAgents = (machine: Machine) => {
+const whyNoAgents = (machine: Machine) => {
   const reason = reasonOf(machine);
 
   return reason === null ? null : SILENCE[reason](machine.name, true);

@@ -5,8 +5,7 @@ import type { App, Machine, Rex } from "@/lib/machines";
 import { markOf } from "@/lib/marks";
 import { APPS } from "@/lib/recipe";
 
-/** An agent in a Rex terminal that waits for you or has failed. */
-export interface Attention {
+interface Attention {
   readonly key: string;
   readonly sentence: string;
   readonly status: "blocked" | "failed";
@@ -167,14 +166,11 @@ export const appsWithT3Of = (machine: Machine) => [
   ...appsOf(machine),
 ];
 
-/** One round mark in a machine's row: the apps drawn with that mark, the first of them naming it. */
-export interface AppCircle {
+interface AppCircle {
   readonly apps: readonly AppView[];
-  /** True when an agent in any of its apps needs you. */
   readonly attention: boolean;
   readonly id: string;
   readonly name: string;
-  /** True only when every app in it is stopped. */
   readonly stopped: boolean;
 }
 

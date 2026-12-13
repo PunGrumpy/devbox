@@ -3,14 +3,11 @@ import { describe, expect, test } from "bun:test";
 import {
   BAR_COUNT,
   bars,
-  countStates,
-  daySentences,
   fleetOnline,
   fleetUptime,
   formatRate,
   groupByOs,
   linkSentence,
-  networkOf,
   snapshotSchema,
   STATE_LABEL,
   span,
@@ -150,7 +147,6 @@ describe("fleetOnline", () => {
       machine({ name: "ready", state: "online" }),
     ];
 
-    expect(countStates(machines).online).toBe(2);
     expect(fleetOnline({ ...fleet, machines }).at(-1)).toBe(1);
   });
 
@@ -382,19 +378,6 @@ describe("groupByOs", () => {
   });
 });
 
-describe("countStates", () => {
-  test("counts each machine once, under its own state", () => {
-    expect(
-      countStates([
-        machine({ name: "a", state: "online" }),
-        machine({ name: "b", state: "online" }),
-        machine({ name: "c", state: "online" }),
-        machine({ name: "d", state: "offline" }),
-      ])
-    ).toEqual({ offline: 1, online: 3 });
-  });
-});
-
 describe("uptime", () => {
   test("says nothing until thirty samples are known", () => {
     expect(uptime("1".repeat(29))).toBeNull();
@@ -414,41 +397,6 @@ describe("uptime", () => {
 
     expect(uptime(day)).toBe(99);
     expect(fleetUptime(fleetOf({ a: day }))).toBeCloseTo(99.9);
-  });
-});
-
-const running = (version: string | null) =>
-  machine({
-    state: "online",
-    t3: {
-      environmentId: "id",
-      label: "edge-7",
-      latencyMs: 12,
-      link: null,
-      url: "https://edge-7.example.com",
-      version,
-    },
-  });
-
-describe("daySentences", () => {
-  test("names a newer T3 Code only when both versions are known and differ", () => {
-    expect(daySentences(running("0.1.13"), "", "0.1.14")).toBe(
-      "T3 Code 0.1.14 is out."
-    );
-    expect(daySentences(running("0.1.14"), "", "0.1.14")).toBe("");
-    expect(daySentences(running(null), "", "0.1.14")).toBe("");
-    expect(daySentences(running("0.1.13"), "", null)).toBe("");
-  });
-
-  test("names no T3 Code that is older than the machine's or the same one spelt with a v", () => {
-    expect(daySentences(running("0.10.0"), "", "0.9.4")).toBe("");
-    expect(daySentences(running("v0.9.4"), "", "0.9.4")).toBe("");
-  });
-
-  test("puts the day before the update", () => {
-    expect(daySentences(running("0.1.13"), "1".repeat(60), "0.1.14")).toBe(
-      "Online 100% of the last 24 hours. T3 Code 0.1.14 is out."
-    );
   });
 });
 
@@ -1214,19 +1162,6 @@ describe("CPU and network", () => {
       "13 MB/s",
       "3.0 GB/s",
     ]);
-  });
-
-  test("network is one rate, received and sent together, with each way apart", () => {
-    expect(
-      networkOf(reporting(10, { received: 1_200_000, sent: 57_000 }))
-    ).toEqual({
-      label: "Network",
-      received: "1.2 MB/s",
-      sent: "57 kB/s",
-      total: 1_257_000,
-      value: "1.3 MB/s",
-    });
-    expect(networkOf(reporting(10))).toBeNull();
   });
 });
 

@@ -9,7 +9,7 @@ export type HubStatus =
   | "signed-in"
   | "signed-out";
 
-export interface HubState {
+interface HubState {
   readonly snapshot: Snapshot | null;
   readonly status: HubStatus;
 }

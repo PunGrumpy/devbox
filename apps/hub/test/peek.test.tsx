@@ -2,14 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MachineCard } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
 import { MachineTable } from "@/components/table";
-import {
-  latencyBands,
-  latencyBuckets,
-  latencyPercentiles,
-} from "@/lib/latency";
+import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import { bars, latencyNote } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { latencyReadouts, readoutText, stateReadouts } from "@/lib/readout";
@@ -173,7 +168,7 @@ describe("a reading or uptime strip in the machine table", () => {
 
       const cells = cellsOf(row);
 
-      expect(cells.filter((cell) => cell.includes("%"))).toHaveLength(4);
+      expect(cells.filter((cell) => /%|GiB/u.test(cell))).toHaveLength(3);
 
       const lifted = cells
         .flatMap((cell) => elementsOf(cell, "[class]"))
@@ -189,66 +184,10 @@ const latencyOf = (name: string) => {
   const samples = LATENCY[name] ?? [];
 
   return {
-    buckets: latencyBuckets(samples, 60),
     percentiles: latencyPercentiles(samples),
     readouts: latencyReadouts(snapshot, [name]),
   };
 };
-
-const cardHtml = (full: boolean) => {
-  const [first = machine("edge-7")] = FLEET;
-
-  return renderToStaticMarkup(
-    full ? (
-      <MachineCard
-        barReadouts={stateReadouts(snapshot, first.name)}
-        bars={bars(STATES[first.name] ?? "", 60)}
-        day=""
-        latency={latencyOf(first.name)}
-        machine={first}
-        now={NOW}
-      />
-    ) : (
-      <MachineCard
-        barReadouts={[]}
-        bars={[]}
-        day=""
-        latency={{ buckets: [], percentiles: null, readouts: [] }}
-        machine={{ ...first, vitals: null }}
-        now={NOW}
-      />
-    )
-  );
-};
-
-describe("a machine's card", () => {
-  test("takes no keyboard stop for its strip, latency or readings", () => {
-    expect(tabStopsOf(cardHtml(true))).toEqual(tabStopsOf(cardHtml(false)));
-    expect(elementsOf(cardHtml(true), "input")).toEqual([]);
-  });
-
-  test("names each reading's meter with its percent and level, and gives the rest as its value", () => {
-    const meters = elementsOf(cardHtml(true), "meter").map(({ attributes }) => [
-      attributes.get("aria-label"),
-      attributes.get("aria-valuetext"),
-    ]);
-
-    expect(meters).toEqual([
-      [
-        "Load, 30%",
-        "One-minute load average, 0.30 per core, Warning from 80%, high past 100%",
-      ],
-      [
-        "Memory, 83%, warning",
-        "26 of 32 GiB used, Warning from 80%, high from 95%",
-      ],
-      [
-        "Disk, 97%, high",
-        "194 of 200 GiB used, Warning from 80%, high from 95%",
-      ],
-    ]);
-  });
-});
 
 const page = () => {
   const [first = machine("edge-7")] = FLEET;
@@ -258,10 +197,10 @@ const page = () => {
       bands={latencyBands([LATENCY[first.name] ?? []], 60)}
       barReadouts={stateReadouts(snapshot, first.name)}
       bars={bars(STATES[first.name] ?? "", 60)}
-      day=""
       items={[]}
       latency={latencyOf(first.name)}
       latencyNote={latencyNote(snapshot.history, [first.name])}
+      layout={(_, content) => <main>{content}</main>}
       machine={first}
       month={MONTH}
       now={NOW}
@@ -284,14 +223,14 @@ describe("a machine's page", () => {
 
     expect(charts).toEqual([
       [
-        "State of edge-7 over the last 30 days",
-        newest(MONTH === null ? [] : dayReadouts(MONTH)),
-        "29",
-      ],
-      [
         "Load on edge-7 over the last 24 hours",
         `${newest(stateReadouts(snapshot, "edge-7")).split(",")[0]}, Average 30%, Peak 30%`,
         "47",
+      ],
+      [
+        "State of edge-7 over the last 30 days",
+        newest(MONTH === null ? [] : dayReadouts(MONTH)),
+        "29",
       ],
       [
         "State of edge-7 over the last 24 hours",
@@ -306,9 +245,12 @@ describe("a machine's page", () => {
     ]);
   });
 
-  test("takes no keyboard stop for a fact or a reading, which says all it has", () => {
-    expect(elementsOf(page(), "dd button, dd a, [role=meter] button")).toEqual(
-      []
-    );
+  test("takes no keyboard stop for a fact or a reading, which says all it has, but its copy", () => {
+    expect(
+      elementsOf(page(), "dd button, dd a, [role=meter] button").filter(
+        ({ attributes }) =>
+          attributes.get("aria-label")?.startsWith("Copy ") !== true
+      )
+    ).toEqual([]);
   });
 });

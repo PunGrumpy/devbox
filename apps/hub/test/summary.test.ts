@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Machine } from "@/lib/machines";
+import type { Host, Machine } from "@/lib/machines";
 import { liveOf, servicesOf, storageOf, summaryOf } from "@/lib/summary";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -37,9 +37,9 @@ const machine = (over: Partial<Machine> = {}) =>
     ...over,
   }) satisfies Machine;
 
-const summary = (over: Partial<Machine>, p50: number | null = null) =>
+const summary = (over: Partial<Machine>) =>
   Object.fromEntries(
-    summaryOf(machine(over), NOW, p50).map(({ code, label, note, value }) => [
+    summaryOf(machine(over), NOW, null).map(({ code, label, note, value }) => [
       label,
       [value, code, note],
     ])
@@ -53,21 +53,45 @@ describe("summaryOf", () => {
     });
 
     expect(facts.Size).toEqual(["1 core · 8.0 GiB", null, null]);
-    expect(facts.Daemon).toEqual(["devbox 0.2.0", "0123456", null]);
+    expect(facts.devbox).toEqual(["0.2.0", "0123456", null]);
     expect(facts["Up for"]).toEqual(["25h", null, null]);
   });
 
-  test("names the kind alone off the tailnet, and the p50 once the hub has a day of samples", () => {
-    const facts = summary({}, 9);
+  test("names the system its kind implies off the tailnet, and says it is not on the tailnet where its address would be", () => {
+    const facts = summary({});
 
-    expect(facts.System).toEqual(["WSL", null, null]);
-    expect(facts.Address).toEqual(["–", null, null]);
-    expect(facts["Hub latency"]).toEqual(["9 ms", null, "p50"]);
+    const address = summaryOf(machine(), NOW, null).find(
+      ({ label }) => label === "Address"
+    );
+
+    expect(facts.System).toEqual(["Linux · WSL", null, null]);
+    expect(facts.Address).toEqual(["Not on the tailnet.", null, null]);
+    expect(address?.copy).toBe(false);
+    expect(facts["Tailnet name"]).toBeUndefined();
   });
 
-  test("says T3 Code in a few words, and a dash for an offline machine", () => {
+  test("gives the address it answers at to copy, on the tailnet or through its link", () => {
+    const tailnet = summaryOf(
+      machine({
+        tailscale: {
+          dns: "edge-7.tail1234.ts.net",
+          ip: "tailscale-ip-21",
+          lastSeen: null,
+          online: true,
+          os: "linux",
+        },
+      }),
+      NOW,
+      null
+    ).find(({ label }) => label === "Address");
+
+    expect(tailnet?.value).toBe("tailscale-ip-21");
+    expect(tailnet?.copy).toBe(true);
+  });
+
+  test("says T3 Code in a few words, and leaves it out for an offline machine", () => {
     expect(summary({ chosen: null })["T3 Code"]?.[0]).toBe("None found");
-    expect(summary({ state: "offline" })["T3 Code"]?.[0]).toBe("–");
+    expect(summary({ state: "offline" })["T3 Code"]).toBeUndefined();
   });
 });
 
@@ -119,9 +143,38 @@ describe("servicesOf", () => {
   });
 });
 
+const HOST: Host = {
+  disks: [
+    {
+      device: "/dev/vdb1",
+      fs: "xfs",
+      mount: "/data",
+      total: 340 * GB,
+      used: 0,
+    },
+    {
+      device: "/dev/vda1",
+      fs: "ext4",
+      mount: "/",
+      total: 160 * GB,
+      used: 29 * GB,
+    },
+  ],
+  ports: [],
+  processes: [
+    { cpu: 0.4, memory: 0, name: "sshd", pid: 1, user: "root" },
+    { cpu: 42, memory: 0, name: "node", pid: 2, user: "dev" },
+  ],
+  receivedAt: "2026-12-02T09:59:30Z",
+  root: true,
+  services: [],
+  swap: { total: 2 * GB, used: GB },
+  updates: null,
+};
+
 describe("liveOf", () => {
-  test("gives each reading with its level, and network each way with its unit apart", () => {
-    const live = liveOf(machine({ vitals: VITALS }));
+  test("gives CPU and memory as rings, then load, network each way with its unit apart, and the busiest process", () => {
+    const live = liveOf(machine({ host: HOST, vitals: VITALS }));
 
     expect(live).toEqual({
       gauges: [
@@ -136,12 +189,25 @@ describe("liveOf", () => {
       ],
       kind: "readings",
       readings: [
+        { label: "Load", level: "ok", unit: null, value: "40%" },
         { label: "Network in", level: "ok", unit: "B/s", value: "900" },
         { label: "Network out", level: "ok", unit: "kB/s", value: "57" },
-        { label: "Load", level: "ok", unit: null, value: "40%" },
-        { label: "Disk", level: "warning", unit: null, value: "82%" },
+        { label: "Busiest", level: "ok", unit: "node", value: "42%" },
       ],
     });
+  });
+
+  test("leaves out a reading the machine did not send, never drawing it as a dash", () => {
+    const live = liveOf(
+      machine({ vitals: { ...VITALS, cpu: null, network: null } })
+    );
+
+    expect(
+      live.kind === "readings" && live.gauges.map(({ label }) => label)
+    ).toEqual(["Memory"]);
+    expect(
+      live.kind === "readings" && live.readings.map(({ label }) => label)
+    ).toEqual(["Load"]);
   });
 
   test("says why there is nothing to show for a machine with no report", () => {
@@ -153,13 +219,32 @@ describe("liveOf", () => {
 });
 
 describe("storageOf", () => {
-  test("is the disk's size, percent and level, or nothing with no report", () => {
-    expect(storageOf(VITALS)).toEqual({
-      fill: 82,
-      level: "warning",
-      percent: "82%",
-      size: "410 of 500 GiB",
-    });
-    expect(storageOf(null)).toBeNull();
+  test("draws every disk devboxd read, the root first, with the share of all of them and the swap", () => {
+    const storage = storageOf(machine({ host: HOST, vitals: VITALS }));
+
+    expect(
+      storage?.disks.map(({ detail, meter, mount }) => [
+        mount,
+        detail,
+        meter.value,
+        meter.percent,
+      ])
+    ).toEqual([
+      ["/", "/dev/vda1 · ext4", "29 of 160 GiB", "18%"],
+      ["/data", "/dev/vdb1 · xfs", "0.0 of 340 GiB", "0%"],
+    ]);
+    expect(storage?.used).toBe("29 / 500 GiB");
+    expect(storage?.total.percent).toBe("6%");
+    expect(storage?.swap?.percent).toBe("50%");
+  });
+
+  test("falls back to the spoke's home disk without devboxd, with no swap line, and is null with neither", () => {
+    const storage = storageOf(machine({ vitals: VITALS }));
+
+    expect(
+      storage?.disks.map(({ meter, mount }) => [mount, meter.value])
+    ).toEqual([["Home directory", "410 of 500 GiB"]]);
+    expect(storage?.swap).toBeUndefined();
+    expect(storageOf(machine())).toBeNull();
   });
 });

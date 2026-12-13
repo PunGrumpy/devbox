@@ -1,13 +1,11 @@
 import type { Log } from "@/lib/install";
 
-/** A stretch of a line, and whether it is what the person is finding. */
-export interface LogPiece {
+interface LogPiece {
   readonly found: boolean;
   readonly text: string;
 }
 
-/** One line to show, under the number it has in the whole log. */
-export interface LogRow {
+interface LogRow {
   readonly number: number;
   readonly pieces: readonly LogPiece[];
 }
@@ -65,8 +63,7 @@ export const logRows = (log: Log, find: string) => {
   });
 };
 
-/** Where a scroller stands: how far it has moved, and how tall its content and its window are. */
-export interface Scrolled {
+interface Scrolled {
   readonly clientHeight: number;
   readonly scrollHeight: number;
   readonly scrollTop: number;

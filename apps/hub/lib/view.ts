@@ -1,12 +1,5 @@
 import { SPANS, USAGES } from "@/lib/usage";
 
-export const VIEWS = [
-  { key: "table", label: "Table" },
-  { key: "cards", label: "Cards" },
-] as const;
-
-export type View = (typeof VIEWS)[number]["key"];
-
 /**
  * One choice among `options` that this browser remembers under `key`, as a store React can follow.
  * The first option holds until the person picks another, and a browser that keeps nothing still
@@ -56,12 +49,6 @@ export const createPreference = <Key extends string>(
   };
 };
 
-export const createViewPreference = (
-  storage: () => Pick<Storage, "getItem" | "setItem">
-) => createPreference(storage, "devbox.view", VIEWS);
-
-export const viewPreference = createViewPreference(() => localStorage);
-
 /** Which reading the Usage chart on a machine's page shows. */
 export const usagePreference = createPreference(
   () => localStorage,
@@ -75,22 +62,3 @@ export const spanPreference = createPreference(
   "devbox.span",
   SPANS
 );
-
-const WIDE = "(min-width: 46rem)";
-
-/**
- * Whether the page is wide enough for its sidebar, as a store React can follow. Narrower, the
- * machine list is one row of two lines for each machine, whatever view was chosen.
- */
-export const wideScreen = {
-  getServerWide: () => true,
-  getWide: () => matchMedia(WIDE).matches,
-  subscribe: (listener: () => void) => {
-    const query = matchMedia(WIDE);
-    query.addEventListener("change", listener);
-
-    return () => {
-      query.removeEventListener("change", listener);
-    };
-  },
-};

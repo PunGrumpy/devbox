@@ -23,8 +23,7 @@ const replySchema = z
 /** A journal as the hub passed it on from a machine's devboxd. */
 export type Journal = z.infer<typeof journalSchema>;
 
-/** What the page reads of a reply to an op: the hub's sentence when it refused, and a journal when one came. */
-export type Reply = z.infer<typeof replySchema>;
+type Reply = z.infer<typeof replySchema>;
 
 /** Reads a reply's body as JSON into what {@link refusalOf} and the ops read, or nothing when it is not. */
 export const replyOf = (body: string) => {
@@ -39,11 +38,7 @@ export const replyOf = (body: string) => {
   }
 };
 
-/**
- * How a root op on one unit went, as the person reads it: done, with what it brought back, or
- * refused, with why. `signedOut` says the page's own session ended, which no sentence here fixes.
- */
-export type OpOutcome<Value> =
+type OpOutcome<Value> =
   | { readonly ok: true; readonly value: Value }
   | {
       readonly message: string;

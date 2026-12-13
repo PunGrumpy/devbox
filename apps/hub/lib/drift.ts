@@ -5,8 +5,7 @@ import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import type { AppId, Spec, Tick } from "@/lib/recipe";
 import { covers } from "@/lib/skills";
 
-/** The part of a spec a machine can tell it has. Nothing on a machine says which skills it has. */
-export type Judged = Omit<Spec, "skills">;
+type Judged = Omit<Spec, "skills">;
 
 /** What a machine chose and does not have, and what it still has though it no longer chose it. */
 export interface Drift {

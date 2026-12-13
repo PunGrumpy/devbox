@@ -170,7 +170,7 @@ export const atEnd = (view: {
   readonly scrollTop: number;
 }) => view.scrollHeight - view.scrollTop - view.clientHeight < 24;
 
-export type Started =
+type Started =
   | { readonly ok: true; readonly run: string }
   | {
       readonly message: string;
@@ -178,7 +178,7 @@ export type Started =
       readonly signedOut: boolean;
     };
 
-export type Read =
+type Read =
   | { readonly chunk: LogChunk; readonly ok: true }
   | {
       readonly message: string;

@@ -135,6 +135,8 @@ const RepoRow = ({ group, on, onToggle }: RepoRowProps) => {
 interface SkillsProps {
   /** The refs the fleet's machines report, which the section offers. */
   fleet: readonly SkillRef[];
+  /** Whether a framed panel already names the section, so its legend is heard and not shown. */
+  framed?: boolean;
   on: readonly SkillRef[];
   onToggle: (ref: SkillRef) => void;
   /** The refs the form started with, whose rows come first and stay while they are unticked. */
@@ -148,13 +150,21 @@ interface SkillsProps {
  * row has the owner's GitHub picture, in colour only while one of the repo's skills is ticked, how
  * many of the repo's skills are ticked when it has several, and a toggle per ref.
  */
-export const Skills = ({ fleet, on, onToggle, started }: SkillsProps) => {
+export const Skills = ({
+  fleet,
+  framed = false,
+  on,
+  onToggle,
+  started,
+}: SkillsProps) => {
   const [found, setFound] = useState<readonly SkillRef[]>([]);
   const groups = skillGroups(started, fleet, [...found, ...on]);
 
   return (
     <fieldset className="@container">
-      <legend className="text-nav text-soft mb-2">Skills</legend>
+      <legend className={framed ? "sr-only" : "text-nav text-soft mb-2"}>
+        Skills
+      </legend>
       <div className={`${PANEL} divide-rule-half divide-y`}>
         <SkillSearch
           on={on}

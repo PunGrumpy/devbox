@@ -1,4 +1,4 @@
-export interface Block {
+interface Block {
   height: number;
   lightFill: boolean;
   lineHeight: number;

@@ -8,26 +8,25 @@ import {
   MeterValue,
 } from "@ui-sdk/react/meter";
 
-import { PANEL, Panel } from "@/components/frame";
+import { BrandMark } from "@/components/brand";
+import { useCopied } from "@/components/copy";
+import { EmptyCard, Frame, Panel } from "@/components/frame";
+import { RingGauge } from "@/components/gauge";
+import { CopyIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
+import { Fill } from "@/components/vitals";
 import { LEVEL_SEVERITY } from "@/lib/attention";
+import { staleNote } from "@/lib/host";
 import { LEVEL_WORD } from "@/lib/machines";
-import type { Level, Machine } from "@/lib/machines";
-import { liveOf, servicesOf, storageOf } from "@/lib/summary";
-import type { Gauge, Reading, SummaryRow, UnitLevel } from "@/lib/summary";
-
-const LABEL = "text-muted text-[0.8125rem]";
-
-const Note = ({ children }: { children: string }) => (
-  <p className="text-nav text-muted px-4 py-6 text-center">{children}</p>
-);
-
-const STROKE = {
-  high: "stroke-destructive",
-  ok: "stroke-soft",
-  warning: "stroke-accent",
-} satisfies Record<Level, string>;
+import type { Cloudflare, Level, Machine } from "@/lib/machines";
+import { liveOf, servicesOf, storageOf, summaryOf } from "@/lib/summary";
+import type {
+  Reading,
+  StorageDisk,
+  SummaryRow,
+  UnitLevel,
+} from "@/lib/summary";
 
 const FILL = {
   high: "bg-destructive",
@@ -40,118 +39,107 @@ const LevelWord = ({ level }: { level: Level }) =>
     <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
   );
 
-/** Every fact a machine's Summary holds, four to a row from the `side` breakpoint and two below it. */
-export const Summary = ({ rows }: { rows: readonly SummaryRow[] }) => (
-  <Panel title="Summary">
-    <dl className="side:grid-cols-4 grid grid-cols-2 gap-x-4 gap-y-3 pb-1">
-      {rows.map(({ clip, code, label, note, value }) => {
-        const said = (
-          <>
-            {value}
-            {code === null ? null : (
-              <>
-                {" · "}
-                <span className="font-mono text-[0.8125rem]">{code}</span>
-              </>
-            )}
-          </>
-        );
-
-        return (
-          <div className="min-w-0" key={label}>
-            <dt className={LABEL}>{label}</dt>
-            <dd className="mt-0.5 tabular-nums">
-              {clip ? <Clipped>{said}</Clipped> : said}
-              {note === null ? null : (
-                <span className="text-soft">{` ${note}`}</span>
-              )}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
-  </Panel>
-);
-
-const ARC = "M 20.3 79.7 A 42 42 0 1 1 79.7 79.7";
-
-const RING = "relative grid size-36 shrink-0 place-items-center";
-
-const Arc = ({ className }: { className: string }) => (
-  <path
-    className={className}
-    d={ARC}
-    fill="none"
-    pathLength={100}
-    strokeLinecap="round"
-    strokeWidth={7}
-  />
-);
-
-const Face = ({ label, text }: { label: string; text: string }) => (
-  <span className="flex flex-col items-center">
-    <span className="text-2xl leading-[1.1] tracking-[-0.02em] tabular-nums">
-      {text}
-    </span>
-    <span className="text-muted text-xs">{label}</span>
-  </span>
-);
-
-const Ring = ({ label, level, percent, said, text }: Gauge) => {
-  if (percent === null) {
-    return (
-      <div className={RING}>
-        <svg
-          aria-hidden="true"
-          className="absolute inset-0"
-          viewBox="0 0 100 100"
-        >
-          <Arc className="stroke-rule" />
-        </svg>
-        <Face label={label} text={text} />
-      </div>
-    );
-  }
+const CopyValue = ({ text }: { text: string }) => {
+  const { copied, copy } = useCopied(text);
 
   return (
-    <Meter className={RING} getValueLabel={() => said} value={percent}>
-      <svg
-        aria-hidden="true"
-        className="absolute inset-0"
-        viewBox="0 0 100 100"
-      >
-        <Arc className="stroke-rule" />
-        <Arc
-          className={`${STROKE[level]} [stroke-dasharray:var(--meter-value)_100%]`}
-        />
-      </svg>
-      <span className="flex flex-col items-center">
-        <MeterValue className="text-2xl leading-[1.1] tracking-[-0.02em] tabular-nums">
-          {() => text}
-        </MeterValue>
-        <MeterLabel className="text-muted text-xs">
-          {label}
-          <LevelWord level={level} />
-        </MeterLabel>
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 font-mono text-[0.8125rem] wrap-anywhere">
+        {text}
       </span>
-    </Meter>
+      <button
+        aria-label={copied ? "Copied" : `Copy ${text}`}
+        className="text-muted hover:text-ink press grid size-5 shrink-0 cursor-copy place-items-center rounded-full transition-[color] duration-(--speed-quick)"
+        onClick={() => {
+          void copy();
+        }}
+        type="button"
+      >
+        <CopyIcon className="size-3.5" copied={copied} />
+      </button>
+    </span>
   );
 };
 
-const ReadingCell = ({ label, level, unit, value }: Reading) => (
+const Fact = ({ brand, code, copy, label, note, value }: SummaryRow) => (
   <div className="min-w-0">
-    <dt className={`${LABEL} flex items-center gap-1.5`}>
+    <dt className="text-muted text-xs">{label}</dt>
+    <dd className="mt-1 flex min-w-0 items-center gap-1.5 tabular-nums">
+      {brand === null ? null : <BrandMark brand={brand} className="size-3.5" />}
+      {copy ? (
+        <CopyValue text={value} />
+      ) : (
+        <Clipped>
+          {value}
+          {code === null ? null : (
+            <>
+              {" · "}
+              <span className="font-mono text-[0.8125rem]">{code}</span>
+            </>
+          )}
+          {note === null ? null : (
+            <span className="text-soft">{` ${note}`}</span>
+          )}
+        </Clipped>
+      )}
+    </dd>
+  </div>
+);
+
+interface SummaryProps {
+  cloudflare: Cloudflare | null;
+  machine: Machine;
+  now: number;
+}
+
+/**
+ * What a machine is, four facts to a row from the `side` breakpoint and two below it: its system
+ * with its logo, its size, the addresses it answers at to copy, what devbox and devboxd it runs,
+ * how long it has been up and how T3 Code answers. A fact it did not send is left out. Over a
+ * report the hub received long ago, it says once how old what the page shows is.
+ */
+export const Summary = ({ cloudflare, machine, now }: SummaryProps) => {
+  const stale = staleNote(machine, now);
+
+  return (
+    <Panel icon="summary" title="Summary">
+      {stale === null ? null : (
+        <p className="text-nav text-soft border-rule-half mb-4 flex items-start gap-2 border-b pb-3 leading-normal">
+          <span className="mt-1.5 flex">
+            <SeverityMark severity="warning" />
+          </span>
+          {stale}
+        </p>
+      )}
+      <dl className="side:grid-cols-4 grid grid-cols-2 gap-x-5 gap-y-4">
+        {summaryOf(machine, now, cloudflare).map((row) => (
+          <Fact key={row.label} {...row} />
+        ))}
+      </dl>
+    </Panel>
+  );
+};
+
+const CELL =
+  "border-rule-half min-w-0 px-4 py-3 even:border-l nth-[n+3]:border-t";
+
+const ReadingCell = ({ label, level, unit, value }: Reading) => (
+  <div className={CELL}>
+    <dt className="text-muted flex items-center gap-1.5 text-xs">
       {LEVEL_SEVERITY[level] === null ? null : (
         <SeverityMark severity={LEVEL_SEVERITY[level]} />
       )}
       {label}
     </dt>
     <dd
-      className={`mt-0.5 text-2xl leading-[1.15] tracking-[-0.02em] tabular-nums ${level === "high" ? "text-destructive" : ""}`}
+      className={`text-heading mt-1 flex min-w-0 items-baseline gap-1.5 tabular-nums ${level === "high" ? "text-destructive" : ""}`}
     >
       {value}
       {unit === null ? null : (
-        <small className="text-soft text-sm tracking-normal">{` ${unit}`}</small>
+        <>
+          {" "}
+          <span className="text-soft text-nav min-w-0 truncate">{unit}</span>
+        </>
       )}
       <LevelWord level={level} />
     </dd>
@@ -159,39 +147,43 @@ const ReadingCell = ({ label, level, unit, value }: Reading) => (
 );
 
 /**
- * What a machine's daemon said in its last report, which it sends once a minute: CPU and memory
- * as rings, then network, load and disk as numbers. Nothing in it moves when a reading changes.
- * A ring's arc follows the meter's `--meter-value`: a dash in percent is that many units of the
- * ring's 100 unit box, and the arc's `pathLength` of 100 makes those units its share of the arc.
+ * What a machine said in its last reports, which it sends once a minute: CPU and memory as 124 px
+ * rings, then its load, network and busiest process in a grid with rules between. A reading it did
+ * not send is left out; with none, one line says why.
  */
 export const Live = ({ machine }: { machine: Machine }) => {
   const live = liveOf(machine);
 
+  if (live.kind === "note") {
+    return (
+      <Frame icon="live" title="Live">
+        <EmptyCard>{live.note}</EmptyCard>
+      </Frame>
+    );
+  }
+
   return (
     <Panel
-      aside={
-        live.kind === "note" ? null : (
-          <span className="text-muted">every minute</span>
-        )
-      }
+      icon="live"
+      meta={machine.state === "offline" ? null : "every minute"}
       title="Live"
     >
-      {live.kind === "note" ? (
-        <Note>{live.note}</Note>
-      ) : (
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-5 py-2">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-5">
+        {live.gauges.length === 0 ? null : (
           <div className="max-side:w-full flex justify-center gap-4">
             {live.gauges.map((gauge) => (
-              <Ring key={gauge.label} {...gauge} />
+              <RingGauge key={gauge.label} {...gauge} size="large" />
             ))}
           </div>
-          <dl className="grid min-w-56 flex-1 grid-cols-2 gap-x-6 gap-y-4">
+        )}
+        {live.readings.length === 0 ? null : (
+          <dl className="-my-1 grid min-w-56 flex-1 grid-cols-2">
             {live.readings.map((reading) => (
               <ReadingCell key={reading.label} {...reading} />
             ))}
           </dl>
-        </div>
-      )}
+        )}
+      </div>
     </Panel>
   );
 };
@@ -203,88 +195,145 @@ const DOT = {
 } satisfies Record<UnitLevel, string>;
 
 /** The systemd units devbox keeps running on a machine, each with how it stands and its restarts. */
-export const Services = ({ machine }: { machine: Machine }) => {
+export const Units = ({ machine }: { machine: Machine }) => {
   const services = servicesOf(machine);
+
+  if (services.kind === "note") {
+    return (
+      <Frame icon="services" title="Units">
+        <EmptyCard>{services.note}</EmptyCard>
+      </Frame>
+    );
+  }
 
   return (
     <Panel
-      aside={
-        services.kind === "rows" ? (
-          <span className="text-muted tabular-nums">
-            {services.rows.length}
-          </span>
-        ) : null
-      }
-      title="Services"
+      flush
+      icon="services"
+      meta={<span className="tabular-nums">{services.rows.length}</span>}
+      title="Units"
     >
-      {services.kind === "note" ? (
-        <Note>{services.note}</Note>
-      ) : (
-        <ul className="text-nav -mb-1">
-          {services.rows.map(({ level, restarts, state, unit }) => (
-            <li
-              className="border-rule-half flex items-center gap-2.5 border-t py-2.5 first:border-t-0"
-              key={unit}
+      <ul className="text-nav divide-rule-half divide-y">
+        {services.rows.map(({ level, restarts, state, unit }) => (
+          <li className="flex items-center gap-2.5 px-4 py-2.5" key={unit}>
+            <span
+              aria-hidden="true"
+              className={`size-[7px] shrink-0 rounded-full ${DOT[level]}`}
+            />
+            <span className="min-w-0 font-mono text-[0.8125rem]">
+              <Clipped>{unit}</Clipped>
+            </span>
+            <span
+              className={`shrink-0 ${level === "failed" ? "text-destructive" : "text-soft"}`}
             >
-              <span
-                aria-hidden="true"
-                className={`size-[7px] shrink-0 rounded-full ${DOT[level]}`}
-              />
-              <span className="min-w-0 font-mono text-[0.8125rem]">
-                <Clipped>{unit}</Clipped>
+              {state}
+            </span>
+            {restarts === null ? null : (
+              <span className="text-soft ml-auto shrink-0 tabular-nums">
+                {restarts}
               </span>
-              <span
-                className={`shrink-0 ${level === "failed" ? "text-destructive" : "text-soft"}`}
-              >
-                {state}
-              </span>
-              {restarts === null ? null : (
-                <span className="text-soft ml-auto shrink-0 tabular-nums">
-                  {restarts}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+            )}
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 };
 
+const DiskBar = ({ detail, meter, mount, path }: StorageDisk) => (
+  <li className="min-w-0">
+    <Meter
+      getValueLabel={() =>
+        [meter.value, meter.percent, LEVEL_WORD[meter.level]]
+          .filter((part) => part !== null)
+          .join(", ")
+      }
+      value={meter.fill}
+    >
+      <div className="flex min-w-0 items-baseline gap-2">
+        <MeterLabel
+          className={`text-ink ${path ? "font-mono text-[0.8125rem]" : "text-nav"}`}
+        >
+          {mount}
+        </MeterLabel>
+        {detail === null ? null : (
+          <span className="text-muted min-w-0 truncate font-mono text-xs">
+            {detail}
+          </span>
+        )}
+      </div>
+      <div className="mt-1.5 flex items-baseline gap-3">
+        <span className="text-heading min-w-0 truncate tabular-nums">
+          {meter.value}
+        </span>
+        <MeterValue
+          className={`text-nav ml-auto tabular-nums ${meter.level === "high" ? "text-destructive" : "text-soft"}`}
+        >
+          {() => meter.percent}
+        </MeterValue>
+      </div>
+      <MeterTrack className="ticks bg-rule relative mt-2.5 h-5.5 w-full">
+        <MeterIndicator className={`absolute inset-y-0 ${FILL[meter.level]}`} />
+      </MeterTrack>
+    </Meter>
+  </li>
+);
+
 /**
- * The disk that holds the home directory, as one bar of thin ticks filled to how much of it is
- * used. A machine with no report has no Storage.
+ * Every disk a machine has, each a segmented bar filled to how much of it is used, with how much
+ * of all of them is used in the head, and the swap devboxd read under them. A machine that sent
+ * no disk has no Storage.
  */
 export const Storage = ({ machine }: { machine: Machine }) => {
-  const storage = storageOf(machine.vitals);
+  const storage = storageOf(machine);
 
   if (storage === null) {
     return null;
   }
 
-  const { fill, level, percent, size } = storage;
+  const { disks, swap, total, used } = storage;
 
   return (
-    <section className={`${PANEL} px-4 pt-3.5 pb-3.5`}>
-      <Meter getValueLabel={() => `${size}, ${percent}`} value={fill}>
-        <header className="text-label flex items-baseline gap-3 text-[0.8125rem]">
-          <h2>
-            <MeterLabel>Storage</MeterLabel>
-          </h2>
-          <span className="text-soft tabular-nums">{size}</span>
-          <MeterValue
-            className={`ml-auto tabular-nums ${level === "high" ? "text-destructive" : "text-ink"}`}
+    <Panel
+      icon="storage"
+      meta={
+        <>
+          <span className="tabular-nums">{used}</span>
+          <span
+            aria-hidden="true"
+            className="text-ink ml-auto flex items-center gap-2 tabular-nums"
           >
-            {() => percent}
-          </MeterValue>
-        </header>
-        <MeterTrack className="ticks bg-rule relative mt-3 h-6">
-          <MeterIndicator className={`absolute inset-y-0 ${FILL[level]}`} />
-        </MeterTrack>
-      </Meter>
-      <p className="text-muted mt-2 text-xs">
-        The disk that holds the home directory.
-      </p>
-    </section>
+            {total.percent}
+            <span className="bg-wash block h-1 w-10 overflow-hidden rounded-full">
+              <Fill
+                className="rounded-full"
+                fill={total.fill}
+                level={total.level}
+              />
+            </span>
+          </span>
+        </>
+      }
+      title="Storage"
+    >
+      <ul
+        className={`grid gap-x-8 gap-y-5 ${disks.length > 1 ? "side:grid-cols-2" : ""}`}
+      >
+        {disks.map((disk) => (
+          <DiskBar key={disk.mount} {...disk} />
+        ))}
+      </ul>
+      {swap === undefined ? null : (
+        <p className="border-rule-half text-nav mt-4 flex items-baseline gap-3 border-t pt-3">
+          <span>Swap</span>
+          <span className="text-soft ml-auto tabular-nums">
+            {swap === null ? "None" : swap.value}
+          </span>
+          {swap === null ? null : (
+            <span className="w-10 text-right tabular-nums">{swap.percent}</span>
+          )}
+        </p>
+      )}
+    </Panel>
   );
 };

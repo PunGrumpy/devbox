@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import { useCopied } from "@/components/copy";
 import { CopyIcon } from "@/components/icons";
+import { Terminal } from "@/components/tab-parts";
 import { atEnd } from "@/lib/install";
 import type { Log } from "@/lib/install";
 import { fadesOf, lineCount, linesOf, logRows } from "@/lib/log";
@@ -20,13 +22,22 @@ interface LogViewProps {
   empty: string;
   label: string;
   log: Log;
+  /** What the panel's head says the lines are, such as the machine and the unit. The label by default. */
+  title?: ReactNode;
 }
 
 /**
- * A log as the hub reads it: a bar to copy every line, count them and find some, over the lines
- * under their numbers. It follows the newest line until the person scrolls up or finds something.
+ * A log as the hub reads it, in a terminal panel of its own: a 48 px head that names it, counts
+ * its lines, copies every one and finds some, over the lines under their numbers. It follows the
+ * newest line until the person scrolls up or finds something.
  */
-export const LogView = ({ className, empty, label, log }: LogViewProps) => {
+export const LogView = ({
+  className,
+  empty,
+  label,
+  log,
+  title = label,
+}: LogViewProps) => {
   const view = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const findId = useId();
@@ -60,44 +71,48 @@ export const LogView = ({ className, empty, label, log }: LogViewProps) => {
           {`The first ${log.dropped} lines are not shown.`}
         </p>
       ) : null}
-      <div className="bg-wash rounded-panel text-soft overflow-hidden">
-        <div className="border-rule-half text-nav flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1.5 border-b p-2">
-          <button
-            aria-label={copied ? "Copied" : "Copy every line"}
-            className="press text-muted hover:text-ink grid size-7 shrink-0 cursor-pointer place-items-center rounded-full disabled:pointer-events-none disabled:opacity-50"
-            disabled={all.length === 0}
-            onClick={() => {
-              void copy();
-            }}
-            type="button"
-          >
-            <CopyIcon className="size-4" copied={copied} />
-          </button>
-          <span className="tabular-nums">
-            {lineCount(rows.length, all.length, finding)}
-          </span>
-          <label className="sr-only" htmlFor={findId}>
-            Find in the log
-          </label>
-          <input
-            autoCapitalize="none"
-            autoComplete="off"
-            autoCorrect="off"
-            className="edge text-ink placeholder:text-muted caret-accent ml-auto h-7.5 w-44 max-w-full min-w-0 rounded-full px-3 [--fill:var(--surface)]"
-            id={findId}
-            onChange={(event) => {
-              setFind(event.target.value);
-            }}
-            placeholder="Find in the log"
-            spellCheck={false}
-            type="search"
-            value={find}
-          />
-        </div>
+      <Terminal
+        action={
+          <>
+            <span className="text-muted tabular-nums">
+              {lineCount(rows.length, all.length, finding)}
+            </span>
+            <label className="sr-only" htmlFor={findId}>
+              Find in the log
+            </label>
+            <input
+              autoCapitalize="none"
+              autoComplete="off"
+              autoCorrect="off"
+              className="edge text-ink placeholder:text-muted caret-accent h-8 w-44 max-w-full min-w-0 rounded-full px-3 [--fill:var(--surface)]"
+              id={findId}
+              onChange={(event) => {
+                setFind(event.target.value);
+              }}
+              placeholder="Find in the log"
+              spellCheck={false}
+              type="search"
+              value={find}
+            />
+            <button
+              aria-label={copied ? "Copied" : "Copy every line"}
+              className="press text-muted hover:text-ink grid size-8 shrink-0 cursor-pointer place-items-center rounded-full disabled:pointer-events-none disabled:opacity-50"
+              disabled={all.length === 0}
+              onClick={() => {
+                void copy();
+              }}
+              type="button"
+            >
+              <CopyIcon className="size-4" copied={copied} />
+            </button>
+          </>
+        }
+        title={<span className="min-w-0 truncate">{title}</span>}
+      >
         <div
           aria-label={label}
           aria-live={finding ? "off" : undefined}
-          className={`scroll-fade-y ${className} overflow-auto py-2 font-mono text-[0.8125em] leading-normal`}
+          className={`scroll-fade-y ${className} overflow-auto py-3 font-mono text-[0.8125rem] leading-normal`}
           onScroll={(event) => {
             following.current = atEnd(event.currentTarget);
             setFades(event.currentTarget);
@@ -106,10 +121,10 @@ export const LogView = ({ className, empty, label, log }: LogViewProps) => {
           role="log"
         >
           {rows.length === 0 ? (
-            <p className="px-3">{finding ? "No line holds that." : empty}</p>
+            <p className="px-4">{finding ? "No line holds that." : empty}</p>
           ) : (
             rows.map(({ number, pieces }) => (
-              <div className="hover:bg-wash flex gap-3 px-3" key={number}>
+              <div className="hover:bg-wash flex gap-4 px-4" key={number}>
                 <span
                   aria-hidden="true"
                   className="text-muted shrink-0 text-right tabular-nums select-none"
@@ -133,7 +148,7 @@ export const LogView = ({ className, empty, label, log }: LogViewProps) => {
             ))
           )}
         </div>
-      </div>
+      </Terminal>
       {log.trouble === null ? null : (
         <p className="text-muted text-xs">
           {`The last read failed: ${log.trouble} Trying again.`}

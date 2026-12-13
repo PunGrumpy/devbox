@@ -158,7 +158,8 @@ describe("search", () => {
     expect(names("waiting")).toEqual(["Agents"]);
     expect(names("rex")).toEqual(["Agents"]);
     expect(names("cloudflare")).toEqual(["Settings"]);
-    expect(names("home")).toEqual(["Overview"]);
+    expect(names("home")).toEqual(["Home"]);
+    expect(names("overview")).toEqual(["Home"]);
   });
 
   test("a machine's hit goes to the machine", () => {

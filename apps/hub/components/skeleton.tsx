@@ -3,12 +3,7 @@ import { HubLogo } from "@/components/icons";
 import { Brand } from "@/components/sidebar";
 import { waiting } from "@/lib/machines";
 
-/**
- * A grey block where something is loading, with a sheen that crosses it every 1.5 seconds and
- * stands still when motion is reduced. Give it the size and the corners of what it stands for, so
- * nothing moves when that arrives.
- */
-export const Skeleton = ({ className = "" }: { className?: string }) => (
+const Skeleton = ({ className = "" }: { className?: string }) => (
   <span aria-hidden="true" className={`skeleton ${className}`} />
 );
 

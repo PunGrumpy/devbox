@@ -94,8 +94,8 @@ const STATE_EXCERPT = {
 const PAGES = [
   {
     excerpt: "What needs you, and the fleet over the last day.",
-    keywords: ["home", "attention", "dashboard"],
-    title: "Overview",
+    keywords: ["overview", "attention", "dashboard"],
+    title: "Home",
     to: { kind: "overview" },
   },
   {

@@ -1,6 +1,6 @@
 export type TokenKind = "function" | "operator" | "plain" | "property";
 
-export interface Token {
+interface Token {
   at: number;
   kind: TokenKind;
   text: string;

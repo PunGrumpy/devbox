@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { attention, byMachine, keyOf, saidOf, worstOf } from "@/lib/attention";
-import type { Machine, Run, Snapshot } from "@/lib/machines";
+import { attention, keyOf, saidOf, worstOf } from "@/lib/attention";
+import type { Host, Machine, Run, Snapshot } from "@/lib/machines";
 
 const GB = 1024 ** 3;
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -108,6 +108,33 @@ const rex = {
   startedAt: "2026-12-02T08:00:00Z",
   version: "1.4.0",
 } satisfies Machine["rex"];
+
+const service = (unit: string, active = "active") => ({
+  active,
+  unit,
+  description: "",
+  restarts: 0,
+  since: null,
+  sub: active === "failed" ? "failed" : "running",
+});
+
+const host = (services: Host["services"], rebootRequired = false) =>
+  ({
+    services,
+    disks: [],
+    ops: [],
+    ports: [],
+    processes: [],
+    receivedAt: "2026-12-02T09:59:00Z",
+    root: true,
+    swap: null,
+    updates: {
+      rebootRequired,
+      checkedAt: "2026-12-02T09:00:00Z",
+      pending: 3,
+      security: 1,
+    },
+  }) satisfies Host;
 
 const failed = (endedAt: string) =>
   machine("edge-9", {
@@ -599,6 +626,61 @@ describe("what needs attention", () => {
     ]);
   });
 
+  test("services that failed on a machine are one urgent item, named, that leads to its Services", () => {
+    expect(
+      sentences([
+        machine("node-8", {
+          host: host([
+            service("ssh.service"),
+            service("nginx.service", "failed"),
+            service("backup.service", "failed"),
+          ]),
+        }),
+      ])
+    ).toEqual([
+      {
+        action: "View services",
+        detail: "backup.service, nginx.service",
+        machine: "node-8",
+        sentence: "2 services failed.",
+        severity: "urgent",
+      },
+    ]);
+  });
+
+  test("a machine whose updates wait for a reboot is a warning that leads to its Updates", () => {
+    expect(
+      sentences([
+        machine("node-8", { host: host([service("ssh.service")], true) }),
+      ])
+    ).toEqual([
+      {
+        action: "View updates",
+        detail: null,
+        machine: "node-8",
+        sentence: "Waits for a reboot to finish its updates.",
+        severity: "warning",
+      },
+    ]);
+  });
+
+  test("a host with nothing failed and no reboot waiting raises nothing", () => {
+    expect(
+      of([machine("node-8", { host: host([service("ssh.service")]) })])
+    ).toEqual([]);
+  });
+
+  test("an offline machine raises nothing from the host its devboxd last sent", () => {
+    expect(
+      of([
+        machine("lab-3", {
+          host: host([service("nginx.service", "failed")], true),
+          state: "offline",
+        }),
+      ]).map(({ kind }) => kind)
+    ).toEqual(["offline"]);
+  });
+
   test("a spoke too old to say anything raises nothing", () => {
     expect(
       of(
@@ -645,16 +727,20 @@ describe("the order of what needs attention", () => {
     ]);
   });
 
-  test("groups by machine, the machine with the most urgent item first", () => {
+  test("puts a machine's failed services above its news, and its reboot among the warnings", () => {
     expect(
-      byMachine(of(fleet)).map(({ items, machine: name }) => [
-        name,
-        items.map(({ kind }) => kind),
-      ])
+      of([
+        machine("core-4", {
+          host: host([service("nginx.service", "failed")], true),
+          spoke: "untrusted",
+          vitals: vitals(0.1, 10, 90),
+        }),
+      ]).map(({ kind, severity }) => `${severity} ${kind}`)
     ).toEqual([
-      ["edge-9", ["run", "missing"]],
-      ["edge-7", ["run", "usage"]],
-      ["edge-21", ["untrusted"]],
+      "urgent failed",
+      "warning reboot",
+      "warning usage",
+      "info untrusted",
     ]);
   });
 
