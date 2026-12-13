@@ -1,3 +1,4 @@
+import { countText } from "@/lib/count";
 import { latencyPercentiles } from "@/lib/latency";
 import { span } from "@/lib/machines";
 import type { Machine, Outage, Snapshot } from "@/lib/machines";
@@ -229,7 +230,7 @@ export interface Stat {
 }
 
 const counted = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
+  `${countText(count)} ${word}${count === 1 ? "" : "s"}`;
 
 const outagesWords = (count: number) =>
   count === 0 ? "No outages" : counted(count, "outage");

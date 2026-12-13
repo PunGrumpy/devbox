@@ -17,6 +17,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { FrameTable, Notice, TabSection } from "@/components/tab-parts";
 import { serviceBrand } from "@/lib/brands";
+import { countText } from "@/lib/count";
 import { cpuGauge } from "@/lib/gauge";
 import {
   allowedOps,
@@ -356,10 +357,10 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
 };
 
 const updateFacts = (updates: UpdatesView, host: Host) => [
-  { term: "Waiting", value: String(host.updates?.pending ?? 0) },
+  { term: "Waiting", value: countText(host.updates?.pending ?? 0) },
   {
     term: "For security",
-    value: updates.security === 0 ? "None" : String(updates.security),
+    value: updates.security === 0 ? "None" : countText(updates.security),
   },
   {
     term: "Reboot",

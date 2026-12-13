@@ -1,4 +1,5 @@
 import { bucketRanges, bucketSize } from "@/lib/buckets";
+import { countText } from "@/lib/count";
 import { latencyBands } from "@/lib/latency";
 import {
   BAR_COUNT,
@@ -94,7 +95,7 @@ export const hourHeads = (
   });
 
 const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
+  `${countText(count)} ${word}${count === 1 ? "" : "s"}`;
 
 const countOf = (samples: string, state: MachineState) =>
   samples.split(SAMPLE[state]).length - 1;

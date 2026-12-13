@@ -272,6 +272,18 @@ describe("what a host shows of its disks, ports and updates", () => {
     expect(updatesOf({ updates: null }, NOW)).toBeNull();
   });
 
+  test("writes a thousand updates and more with a comma", () => {
+    const updates =
+      HOST.updates === null
+        ? null
+        : { ...HOST.updates, pending: 1284, security: 1284 };
+
+    expect(updatesOf({ updates }, NOW)).toMatchObject({
+      headline: "1,284 updates waiting",
+      sentence: "1,284 for security, a reboot is required",
+    });
+  });
+
   test("puts the failed services and a required reboot first on the Overview", () => {
     expect(glanceOf(HOST)).toEqual({
       failed: ["backup.service", "nginx.service"],
