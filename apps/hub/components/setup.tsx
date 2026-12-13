@@ -14,6 +14,7 @@ import {
 } from "@/components/frame";
 import type { SolidName } from "@/components/icons";
 import { Logo } from "@/components/logo";
+import { ChosenMark } from "@/components/mark";
 import { RunLog } from "@/components/run-log";
 import { Skills } from "@/components/skills";
 import { HUB_ACTIONS, requestApply } from "@/lib/actions";
@@ -127,10 +128,7 @@ const Tile = ({ id, locked, name, note, on, onToggle, why }: TileProps) => (
       </span>
       <span className="text-muted truncate text-xs">{why}</span>
     </span>
-    <span
-      aria-hidden="true"
-      className={`mr-1 size-[7px] shrink-0 rounded-full transition-[background-color,scale] duration-(--speed-quick) ease-(--ease-out) motion-reduce:transition-none ${on ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
-    />
+    <ChosenMark on={on} />
   </button>
 );
 

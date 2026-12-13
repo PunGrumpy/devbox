@@ -20,6 +20,18 @@ export const SeverityMark = ({ severity }: { severity: Severity }) => (
   />
 );
 
+/**
+ * Whether a choice is taken, by its look alone, as Rex's pickers mark the chosen item: a check
+ * when it is, and an empty space of the same size when it is not, so nothing beside it moves.
+ * The control says it in words, through `aria-pressed` or its name.
+ */
+export const ChosenMark = ({ on }: { on: boolean }) =>
+  on ? (
+    <TickMark className="size-3 shrink-0" />
+  ) : (
+    <span aria-hidden="true" className="size-3 shrink-0" />
+  );
+
 const STATUS = {
   idle: "bg-rule",
   ok: "bg-ink",

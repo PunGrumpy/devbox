@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 
 import { PANEL } from "@/components/frame";
+import { ChosenMark } from "@/components/mark";
 import { SkillSearch } from "@/components/skill-search";
 import { monogramOf } from "@/lib/marks";
 import { covers, sameRef, skillGroups, skillOf } from "@/lib/skills";
@@ -68,10 +69,7 @@ const Toggle = ({ covered, on, onToggle, refOf, repo }: ToggleProps) => {
       onClick={onToggle}
       type="button"
     >
-      <span
-        aria-hidden="true"
-        className={`size-1.5 shrink-0 rounded-full transition-[background-color,scale] duration-(--speed-quick) ease-(--ease-out) motion-reduce:transition-none ${pressed ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
-      />
+      <ChosenMark on={pressed} />
       <span className="relative truncate">
         {skill ?? "Every skill"}
         <span className="sr-only">
