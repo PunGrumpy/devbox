@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import {
   describeGitHubError,
-  describeLoginReply,
+  githubCallbackUrl,
+  githubSettings,
+  githubSettingsText,
   requestGitHubSignIn,
-  requestLogin,
   requestLogout,
   requestSignInWay,
 } from "@/lib/auth";
@@ -47,78 +48,6 @@ const failingFetch: FetchLike = () => {
   throw new Error("offline");
 };
 
-describe("describeLoginReply", () => {
-  test("200 succeeds", () => {
-    expect(describeLoginReply(200)).toEqual({
-      message: "Signed in.",
-      ok: true,
-    });
-  });
-
-  test("204 succeeds", () => {
-    expect(describeLoginReply(204)).toEqual({
-      message: "Signed in.",
-      ok: true,
-    });
-  });
-
-  test("400 asks for the token", () => {
-    expect(describeLoginReply(400)).toEqual({
-      message: "Enter the hub token.",
-      ok: false,
-    });
-  });
-
-  test("401 says the token was not accepted", () => {
-    expect(describeLoginReply(401)).toEqual({
-      message: "The hub did not accept that token.",
-      ok: false,
-    });
-  });
-
-  test("403 says the token was not accepted", () => {
-    expect(describeLoginReply(403)).toEqual({
-      message: "The hub did not accept that token.",
-      ok: false,
-    });
-  });
-
-  test("404 says the hub does not support signing in", () => {
-    expect(describeLoginReply(404)).toEqual({
-      message: "This hub does not support signing in.",
-      ok: false,
-    });
-  });
-
-  test("409 says the hub cannot sign in right now", () => {
-    expect(describeLoginReply(409)).toEqual({
-      message: "The hub cannot sign you in right now.",
-      ok: false,
-    });
-  });
-
-  test("502 says the hub could not complete sign-in", () => {
-    expect(describeLoginReply(502)).toEqual({
-      message: "The hub could not complete sign-in.",
-      ok: false,
-    });
-  });
-
-  test("a network failure says the hub is not answering", () => {
-    expect(describeLoginReply(null)).toEqual({
-      message: "The hub is not answering.",
-      ok: false,
-    });
-  });
-
-  test("an unexpected status names the status code", () => {
-    expect(describeLoginReply(500)).toEqual({
-      message: "The hub answered with status 500.",
-      ok: false,
-    });
-  });
-});
-
 const createRecorder = (status: number) => {
   const seen: { init: RequestInit | undefined; url: string }[] = [];
 
@@ -130,31 +59,6 @@ const createRecorder = (status: number) => {
 
   return { post, seen };
 };
-
-describe("requestLogin", () => {
-  test("posts the token in a JSON body to /api/login", async () => {
-    const recorder = createRecorder(204);
-    const result = await requestLogin("fake-hub-token", recorder.post);
-    const [call] = recorder.seen;
-
-    expect(call?.url).toBe("/api/login");
-    expect(call?.url.includes("fake-hub-token")).toBe(false);
-    expect(call?.init?.method).toBe("POST");
-    expect(call?.init?.cache).toBe("no-store");
-    expect(call?.init?.body).toBe(JSON.stringify({ token: "fake-hub-token" }));
-    expect(new Headers(call?.init?.headers).get("content-type")).toBe(
-      "application/json"
-    );
-    expect(new Headers(call?.init?.headers).get("authorization")).toBeNull();
-    expect(result.ok).toBe(true);
-  });
-
-  test("turns a rejected fetch into a network failure outcome", async () => {
-    expect(await requestLogin("fake-hub-token", failingFetch)).toEqual(
-      describeLoginReply(null)
-    );
-  });
-});
 
 describe("requestLogout", () => {
   test("posts to /api/logout", async () => {
@@ -169,26 +73,51 @@ describe("requestLogout", () => {
   });
 });
 
-describe("requestSignInWay", () => {
-  test("reads whether the hub signs in with GitHub, and as whom", async () => {
-    const way = {
-      github: true,
-      user: {
-        id: "4242",
-        image: null,
-        login: "made-up-user",
-        name: "Made Up",
-      },
-    };
+const USER = {
+  id: "4242",
+  image: null,
+  login: "made-up-user",
+  name: "Made Up",
+};
 
-    expect(await requestSignInWay(() => Response.json(way))).toEqual(way);
+describe("requestSignInWay", () => {
+  test("a hub that is ready says so, with the GitHub user it is signed in as", async () => {
+    expect(
+      await requestSignInWay(() =>
+        Response.json({ signIn: "ready", user: USER })
+      )
+    ).toEqual({ signIn: "ready", user: USER });
   });
 
-  test("is null when the hub does not say", async () => {
-    expect(await requestSignInWay(failingFetch)).toBeNull();
+  test("a hub that is ready with nobody signed in has no user", async () => {
+    expect(
+      await requestSignInWay(() =>
+        Response.json({ signIn: "ready", user: null })
+      )
+    ).toEqual({ signIn: "ready", user: null });
+  });
+
+  test("a hub without GitHub sign-in set up says so", async () => {
+    expect(
+      await requestSignInWay(() =>
+        Response.json({ signIn: "not-set-up", user: null })
+      )
+    ).toEqual({ signIn: "not-set-up" });
+  });
+
+  test("a reply it cannot read, or none, offers the GitHub button, which says what goes wrong", async () => {
+    const ready = { signIn: "ready", user: null } as const;
+
+    expect(
+      await requestSignInWay(() => Response.json({ github: false, user: null }))
+    ).toEqual(ready);
+    expect(
+      await requestSignInWay(() => Response.json({ signIn: "token" }))
+    ).toEqual(ready);
+    expect(await requestSignInWay(failingFetch)).toEqual(ready);
     expect(
       await requestSignInWay(() => new Response(null, { status: 405 }))
-    ).toBeNull();
+    ).toEqual(ready);
   });
 });
 
@@ -214,6 +143,18 @@ describe("requestGitHubSignIn", () => {
     expect(seen[0]?.init?.body).toBe(
       JSON.stringify({ callbackURL: "/", provider: "github" })
     );
+  });
+
+  test("says GitHub sign-in is not set up when the hub answers 503", async () => {
+    expect(
+      await requestGitHubSignIn(() =>
+        Response.json({ error: "not set up" }, { status: 503 })
+      )
+    ).toEqual({
+      message:
+        "GitHub sign-in is not set up on this hub, so nobody can sign in.",
+      ok: false,
+    });
   });
 
   test("says so when the hub gives no address", async () => {
@@ -373,5 +314,45 @@ describe("createHubStore", () => {
       snapshot: null,
       status: "signed-out",
     });
+  });
+});
+
+describe("setting up GitHub sign-in", () => {
+  test("the callback URL is the page's own address and GitHub's callback path", () => {
+    expect(githubCallbackUrl("https://hub.example.com")).toBe(
+      "https://hub.example.com/api/auth/callback/github"
+    );
+    expect(githubCallbackUrl("https://edge-7.tail1234.ts.net:3780")).toBe(
+      "https://edge-7.tail1234.ts.net:3780/api/auth/callback/github"
+    );
+  });
+
+  test("the settings to copy fill in HUB_URL with the page's address and leave the rest to fill", () => {
+    expect(githubSettingsText("https://hub.example.com")).toBe(
+      [
+        "HUB_URL=https://hub.example.com",
+        "GITHUB_CLIENT_ID=",
+        "GITHUB_CLIENT_SECRET=",
+        "HUB_GITHUB_USERS=",
+      ].join("\n")
+    );
+  });
+
+  test("each setting says in one sentence what it is, and none holds a secret", () => {
+    const settings = githubSettings("https://hub.example.com");
+
+    expect(settings.map(({ name }) => name)).toEqual([
+      "HUB_URL",
+      "GITHUB_CLIENT_ID",
+      "GITHUB_CLIENT_SECRET",
+      "HUB_GITHUB_USERS",
+    ]);
+
+    for (const { about } of settings) {
+      expect(about.split(". ")).toHaveLength(1);
+      expect(about.endsWith(".")).toBe(true);
+    }
+
+    expect(settings.filter(({ value }) => value !== "")).toHaveLength(1);
   });
 });

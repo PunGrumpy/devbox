@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import type { Machine } from "@/lib/machines";
 
-const loginSchema = z.object({ token: z.string() });
 const enrollSchema = z.object({ name: z.string().min(1) });
 
 const connectSchema = z.object({
@@ -29,8 +28,20 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_CONFLICT = 409;
 const HTTP_NO_CONTENT = 204;
 const HTTP_FORBIDDEN = 403;
+const HTTP_FOUND = 302;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+const HTTP_METHOD_NOT_ALLOWED = 405;
 
-let signedIn = process.env.FAKE_HUB_SIGNED_OUT !== "1";
+const SET_UP = process.env.FAKE_HUB_NOT_SET_UP !== "1";
+
+let signedIn = SET_UP && process.env.FAKE_HUB_SIGNED_OUT !== "1";
+
+const USER = {
+  id: "4242",
+  image: null,
+  login: "made-up-user",
+  name: "Made Up",
+};
 
 let cloudflare: { kind: "token"; zone: string } | null = null;
 
@@ -1636,25 +1647,60 @@ const skillsRoute = async (url: URL) => {
   });
 };
 
+const CALLBACK = "/api/auth/callback/github";
+
+const authRoute = async (request: Request, path: readonly string[]) => {
+  const at = path.join("/");
+
+  if (at === "sign-in/social" && request.method === "POST") {
+    if (!SET_UP) {
+      return refuse(
+        HTTP_SERVICE_UNAVAILABLE,
+        "GitHub sign-in is not set up on this hub."
+      );
+    }
+
+    await later();
+
+    const origin = request.headers.get("origin") ?? new URL(request.url).origin;
+
+    return Response.json({
+      redirect: true,
+      url: `${origin}${CALLBACK}?code=fake-code&state=fake-state`,
+    });
+  }
+
+  if (at === "callback/github" && SET_UP) {
+    signedIn = true;
+
+    return new Response(null, {
+      headers: { location: "/" },
+      status: HTTP_FOUND,
+    });
+  }
+
+  return refuse(HTTP_NOT_FOUND, "Not here");
+};
+
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
   const [head = "", ...rest] = parts;
 
   if (head === "login") {
-    if (request.method === "POST") {
-      await later();
-
-      const body = loginSchema.safeParse(
-        await request.json().catch(() => null)
-      );
-
-      signedIn = body.success && body.data.token === "devbox";
-
-      return new Response(null, { status: signedIn ? 204 : HTTP_UNAUTHORIZED });
+    if (request.method !== "GET") {
+      return refuse(HTTP_METHOD_NOT_ALLOWED, "Sign in with GitHub.");
     }
 
-    return Response.json({ github: false, user: null });
+    return Response.json(
+      SET_UP
+        ? { signIn: "ready", user: signedIn ? USER : null }
+        : { signIn: "not-set-up", user: null }
+    );
+  }
+
+  if (head === "auth") {
+    return await authRoute(request, rest);
   }
 
   if (head === "logout") {
@@ -1664,7 +1710,7 @@ const route = async (request: Request) => {
   }
 
   if (!signedIn) {
-    return Response.json({}, { status: HTTP_UNAUTHORIZED });
+    return refuse(HTTP_UNAUTHORIZED, "Sign in with GitHub first.");
   }
 
   if (head === "enroll" && request.method === "POST") {

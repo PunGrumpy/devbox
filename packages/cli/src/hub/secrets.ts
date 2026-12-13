@@ -1,8 +1,4 @@
-import {
-  createPrivateKey,
-  generateKeyPairSync,
-  randomBytes,
-} from "node:crypto";
+import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 import path from "node:path";
 
@@ -22,9 +18,6 @@ export class SecretFailed extends Schema.TaggedError<SecretFailed>()(
 
 const stateDir = (home: string) => path.join(home, ".local", "state", "devbox");
 export const keyFile = (home: string) => path.join(stateDir(home), "hub-key");
-
-export const tokenFile = (home: string) =>
-  path.join(stateDir(home), "hub-token");
 
 const OWNER_ONLY = 0o600;
 
@@ -65,10 +58,7 @@ export interface HubSecrets {
   /** Public, base64url. */
   readonly key: string;
   readonly fingerprint: string;
-  readonly token: string;
 }
-
-const TOKEN = /^[A-Za-z0-9_-]{43}$/u;
 
 export const hubKey = (home: string) =>
   Effect.gen(function* () {
@@ -100,25 +90,6 @@ export const hubKey = (home: string) =>
     return privateKey;
   });
 
-export const hubToken = (home: string) =>
-  Effect.gen(function* () {
-    const file = tokenFile(home);
-
-    const token = (yield* ownFile(
-      file,
-      () => `${randomBytes(32).toString("base64url")}\n`
-    )).trim();
-
-    if (!TOKEN.test(token)) {
-      return yield* new SecretFailed({
-        message: `${file} does not hold a hub token`,
-        hint: remakeHint(file),
-      });
-    }
-
-    return token;
-  });
-
 export const hubSecrets = (home: string) =>
   Effect.gen(function* () {
     const privateKey = yield* hubKey(home);
@@ -128,7 +99,6 @@ export const hubSecrets = (home: string) =>
       privateKey,
       key,
       fingerprint: fingerprint(key),
-      token: yield* hubToken(home),
     };
 
     return secrets;
@@ -143,16 +113,5 @@ export const keyCommand = Command.make("key", {}, () =>
 ).pipe(
   Command.withDescription(
     "Print the hub's public key, which `devbox up --spoke --trust=<key>` on a machine trusts"
-  )
-);
-
-export const tokenCommand = Command.make("token", {}, () =>
-  Effect.gen(function* () {
-    const out = yield* Output;
-    yield* out.stdout(`${yield* hubToken((yield* Locations).home)}\n`);
-  })
-).pipe(
-  Command.withDescription(
-    "Print the token the hub page asks for before it updates a machine"
   )
 );

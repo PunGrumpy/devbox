@@ -13,9 +13,10 @@ import path from "node:path";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
+import { githubSettings, signedInCookie } from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { asOwner, start, untilListening } from "./support/run.ts";
+import { start, untilListening } from "./support/run.ts";
 
 const SEARCH = "https://skills.sh/api/search";
 
@@ -30,12 +31,13 @@ const Refused = Schema.Struct({ error: Schema.String });
 const m = makeMachine();
 let base = "";
 let hub: ReturnType<typeof start> | undefined;
+let owner = {};
 
 beforeAll(async () => {
   const port = await Effect.runPromise(freePort);
   base = `http://127.0.0.1:${port}`;
   hub = start(
-    { HOME: m.home },
+    { HOME: m.home, ...githubSettings(base) },
     [
       "hub",
       "--port",
@@ -46,6 +48,7 @@ beforeAll(async () => {
     { machine: m }
   );
   await untilListening(hub);
+  owner = { cookie: await signedInCookie(base) };
 });
 
 afterAll(async () => {
@@ -67,7 +70,7 @@ const upstream = (q: string, body: string) => {
 const ask = async (query: string, method = "GET") =>
   await fetch(`${base}/api/skills${query}`, {
     method,
-    headers: asOwner(m.home),
+    headers: owner,
   });
 
 const answerOf = async (query: string) => {

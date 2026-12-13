@@ -1,0 +1,209 @@
+import { createHmac } from "node:crypto";
+
+import { Schema } from "effect";
+
+import { CALLBACK_PATH, SIGN_IN_PATH } from "../../src/hub/github.ts";
+import { readJson } from "./json.ts";
+
+/** The made-up GitHub user id every hub in the tests allows, unless a test says otherwise. */
+export const OWNER_ID = 4242;
+
+/** A made-up GitHub user id that no hub in the tests allows. */
+export const STRANGER_ID = 9999;
+
+export const CLIENT_ID = "made-up-client-id";
+export const CLIENT_SECRET = "made-up-client-secret-0123456789";
+
+const ACCESS_TOKEN = "made-up-access-token-";
+const CODE = "made-up-code-";
+
+/** The access token the fake GitHub gives the user `id`. */
+export const accessTokenOf = (id: number) => `${ACCESS_TOKEN}${id}`;
+
+const SESSION_KEY = createHmac("sha256", CLIENT_SECRET)
+  .update("devbox hub github session")
+  .digest();
+
+/**
+ * What no reply, log or error may hold: the client secret, the session key made from it in any
+ * common spelling, and the access tokens the fake GitHub gives.
+ */
+export const SIGN_IN_SECRETS: readonly string[] = [
+  CLIENT_SECRET,
+  SESSION_KEY.toString("base64url"),
+  SESSION_KEY.toString("base64"),
+  SESSION_KEY.toString("hex"),
+  accessTokenOf(OWNER_ID),
+  accessTokenOf(STRANGER_ID),
+];
+
+const idOf = (text: string | null, prefix: string) =>
+  text?.startsWith(prefix) === true
+    ? Number(text.slice(prefix.length))
+    : Number.NaN;
+
+const authorize = (asked: URL) => {
+  const back = asked.searchParams.get("redirect_uri");
+  const id = Number(asked.searchParams.get("as"));
+
+  if (
+    asked.searchParams.get("client_id") !== CLIENT_ID ||
+    back === null ||
+    !Number.isInteger(id)
+  ) {
+    return new Response("unknown client", { status: 400 });
+  }
+
+  const to = new URL(back);
+  to.searchParams.set("code", `${CODE}${id}`);
+  to.searchParams.set("state", asked.searchParams.get("state") ?? "");
+
+  return new Response(null, { status: 302, headers: { location: to.href } });
+};
+
+const exchange = async (asked: Request) => {
+  const form = new URLSearchParams(await asked.text());
+  const id = idOf(form.get("code"), CODE);
+
+  return form.get("client_id") === CLIENT_ID && Number.isInteger(id)
+    ? Response.json({
+        access_token: accessTokenOf(id),
+        token_type: "bearer",
+        scope: "read:user,user:email",
+      })
+    : Response.json({ error: "bad_verification_code" });
+};
+
+const api = (asked: Request, pathname: string) => {
+  const id = idOf(asked.headers.get("authorization"), `Bearer ${ACCESS_TOKEN}`);
+
+  if (!Number.isInteger(id)) {
+    return new Response(null, { status: 401 });
+  }
+
+  if (pathname === "/user") {
+    return Response.json({
+      id,
+      login: `user-${id}`,
+      name: "Made Up",
+      email: null,
+      avatar_url: "https://example.com/avatar.png",
+    });
+  }
+
+  return pathname === "/user/emails"
+    ? Response.json([
+        { email: `user-${id}@example.com`, primary: true, verified: true },
+      ])
+    : new Response(null, { status: 404 });
+};
+
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch: async (asked) => {
+    const url = new URL(asked.url);
+
+    if (url.pathname === "/login/oauth/authorize") {
+      return authorize(url);
+    }
+
+    if (url.pathname === "/login/oauth/access_token") {
+      return await exchange(asked);
+    }
+
+    return api(asked, url.pathname);
+  },
+});
+
+server.unref();
+
+/**
+ * The fake GitHub every test and smoke signs in with, on loopback. It answers GitHub's authorize
+ * page, its token exchange and the two API calls the hub makes. Its authorize page signs in the user
+ * whose id the address names in `as`, which the real one never reads.
+ */
+export const FAKE_GITHUB = server.url.origin;
+
+/** The settings that point a hub opened at `hubUrl` at the fake GitHub, allowing `users`. */
+export const githubSettings = (
+  hubUrl: string,
+  users: readonly number[] = [OWNER_ID]
+) => ({
+  HUB_GITHUB_USERS: users.join(","),
+  GITHUB_CLIENT_ID: CLIENT_ID,
+  GITHUB_CLIENT_SECRET: CLIENT_SECRET,
+  HUB_URL: hubUrl,
+  HUB_GITHUB_URL: FAKE_GITHUB,
+  HUB_GITHUB_API_URL: FAKE_GITHUB,
+});
+
+/** Sends a request to a hub, by path, and gives its response without following a redirect. */
+export type Send = (
+  method: "GET" | "POST",
+  pathname: string,
+  headers: Readonly<Record<string, string>>,
+  body: string
+) => Promise<Response>;
+
+/** Sends to the hub at `base` over HTTP. */
+export const hubAt = (base: string) => {
+  const send: Send = async (method, pathname, headers, body) =>
+    await fetch(`${base}${pathname}`, {
+      method,
+      headers,
+      body: method === "GET" ? undefined : body,
+      redirect: "manual",
+    });
+
+  return send;
+};
+
+/** The cookies a response sets, as a browser would send them back. */
+export const cookiesOf = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .filter((line) => !line.includes("Max-Age=0"))
+    .map((line) => line.split(";")[0] ?? "")
+    .join("; ");
+
+const Started = Schema.Struct({ url: Schema.String, redirect: Schema.Boolean });
+
+/**
+ * Walks GitHub sign-in as a browser does, against a hub opened at `origin`: the page asks for
+ * GitHub's address, GitHub signs in the user `id` and sends the browser back to the callback. Gives
+ * each response and the session cookies the browser then holds.
+ */
+export const walkSignIn = async (send: Send, origin: string, id = OWNER_ID) => {
+  const started = await send(
+    "POST",
+    SIGN_IN_PATH,
+    { origin, "content-type": "application/json" },
+    JSON.stringify({ callbackURL: "/", provider: "github" })
+  );
+
+  const asked = new URL(readJson(Started, await started.clone().text()).url);
+  asked.searchParams.set("as", String(id));
+  const approved = await fetch(asked, { redirect: "manual" });
+  const back = new URL(approved.headers.get("location") ?? "", origin);
+
+  if (back.pathname !== CALLBACK_PATH) {
+    throw new Error(`GitHub sent the browser to ${back.pathname}`);
+  }
+
+  const returned = await send(
+    "GET",
+    `${back.pathname}${back.search}`,
+    { cookie: cookiesOf(started) },
+    ""
+  );
+
+  return { started, returned, cookie: cookiesOf(returned) };
+};
+
+/** Signs in to the hub at `base` as the user `id`, and gives the session cookies. */
+export const signedInCookie = async (base: string, id = OWNER_ID) => {
+  const { cookie } = await walkSignIn(hubAt(base), base, id);
+
+  return cookie;
+};

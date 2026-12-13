@@ -36,3 +36,22 @@ test("the pieces join back into the line", () => {
   ).toBe(line);
   expect(shellTokens(line).map(({ at }) => at)).toEqual([0, 4, 6, 8, 9]);
 });
+
+test("a setting on each line is a name to set and its value", () => {
+  expect(kinds("HUB_URL=https://hub.example.com\nGITHUB_CLIENT_ID=")).toEqual([
+    "HUB_URL==property",
+    "https://hub.example.com=plain",
+    "GITHUB_CLIENT_ID==property",
+  ]);
+});
+
+test("a setting's pieces join back into the text", () => {
+  const text = "HUB_URL=https://hub.example.com\nGITHUB_CLIENT_ID=";
+
+  expect(
+    shellTokens(text)
+      .map(({ text: piece }) => piece)
+      .join("")
+  ).toBe(text);
+  expect(shellTokens(text).map(({ at }) => at)).toEqual([0, 8, 31, 32]);
+});

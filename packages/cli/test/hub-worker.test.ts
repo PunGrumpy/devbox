@@ -9,7 +9,7 @@ import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 
 import { answerRequest, heard, route } from "../src/hub/api.ts";
 import type { Edge, EdgeHub, Routed } from "../src/hub/api.ts";
-import { stillJoined } from "../src/hub/enroll.ts";
+import { enroll, stillJoined } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
 import { nextOutages, nextWatched } from "../src/hub/outages.ts";
@@ -23,12 +23,12 @@ import {
   tick,
 } from "../src/hub/sample.ts";
 import type { Served } from "../src/hub/sample.ts";
+import { NOT_SET_UP, SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 
-const TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
 const MINUTE = 60_000;
 const RUN_FOR_ACTIONS = "20261130T120030000Z-a1b2c3";
@@ -117,12 +117,21 @@ const rexWith = (status: "working" | "blocked") =>
     dnsName: null,
   }) satisfies Rex;
 
+const SESSION = "devbox.session_token=made-up-session";
+
 const request = (
   method: string,
   url: string,
   headers: HubRequest["headers"] = {},
   body: string | null = ""
-) => ({ method, url, headers, body }) satisfies HubRequest;
+) =>
+  ({
+    method,
+    url,
+    headers,
+    body,
+    caller: headers.cookie === SESSION ? SIGNED_IN : SIGNED_OUT,
+  }) satisfies HubRequest;
 
 const replyOf = (routed: Routed) => {
   if (!("status" in routed)) {
@@ -149,7 +158,6 @@ const hubWith = (
   signer: Signer | null = null
 ) =>
   ({
-    token: TOKEN,
     attachments: () => attachments,
     sealed: false,
     saved: { tunnels: {}, cloudflare: null },
@@ -158,19 +166,8 @@ const hubWith = (
     signer,
   }) satisfies EdgeHub;
 
-const loggedIn = (kv: Kv) => {
-  const login = replyOf(
-    route(
-      request("POST", "/api/login", {}, JSON.stringify({ token: TOKEN })),
-      hubWith(kv)
-    )
-  );
-
-  return login.headers["set-cookie"]?.split(";")[0] ?? "";
-};
-
 const enrollAs = (kv: Kv, name: string, now = NOW) => {
-  const cookie = loggedIn(kv);
+  const cookie = SESSION;
 
   const enrolled = replyOf(
     route(
@@ -219,7 +216,7 @@ describe("enrolling a machine", () => {
 
   test("a name that is not a machine name is refused", () => {
     const kv = memoryKv();
-    const cookie = loggedIn(kv);
+    const cookie = SESSION;
 
     const r = replyOf(
       route(
@@ -474,7 +471,7 @@ describe("the frames on the wire", () => {
 describe("the machines the page reads", () => {
   test("show each open socket's machine with its vitals, in the shape the page reads", () => {
     const kv = memoryKv();
-    const cookie = loggedIn(kv);
+    const cookie = SESSION;
 
     const r = replyOf(
       route(
@@ -530,7 +527,7 @@ describe("the machines the page reads", () => {
 
   test("show the devboxd a machine reports from and the workspace it keeps, and neither key for a spoke", () => {
     const kv = memoryKv();
-    const cookie = loggedIn(kv);
+    const cookie = SESSION;
 
     const r = replyOf(
       route(
@@ -1137,16 +1134,46 @@ describe("since when the hub has watched a machine", () => {
   });
 });
 
-describe("the hub with no HUB_TOKEN", () => {
-  test("answers 503 and lets no one in", () => {
-    const r = replyOf(
-      route(request("POST", "/api/login", {}, JSON.stringify({ token: "" })), {
-        ...hubWith(memoryKv()),
-        token: null,
-      })
+const unconfigured = (method: string, url: string, body = "") =>
+  ({
+    ...request(method, url, {}, body),
+    caller: NOT_SET_UP,
+  }) satisfies HubRequest;
+
+describe("the hub with no GitHub sign-in settings", () => {
+  test("still takes a join code and a spoke's socket, and lets no human in", () => {
+    const kv = memoryKv();
+    const { code } = enroll(kv, "edge-7", NOW);
+
+    const taken = replyOf(
+      route(
+        unconfigured("POST", "/api/enroll/take", JSON.stringify({ code })),
+        hubWith(kv)
+      )
     );
 
-    expect(r.status).toBe(503);
+    expect(taken.status).toBe(200);
+
+    const { token } = bodyOf(Joined, taken);
+
+    expect(
+      route(
+        {
+          ...unconfigured("GET", "/api/spoke"),
+          headers: { upgrade: "websocket", authorization: `Bearer ${token}` },
+        },
+        hubWith(kv)
+      )
+    ).toEqual({ accept: "edge-7" });
+
+    const machines = replyOf(
+      route(unconfigured("GET", "/api/machines"), hubWith(kv))
+    );
+
+    expect(machines.status).toBe(401);
+    expect(bodyOf(Schema.Struct({ error: Schema.String }), machines)).toEqual({
+      error: "GitHub sign-in is not set up on this hub.",
+    });
   });
 });
 
@@ -1208,7 +1235,7 @@ const askUpdate = (
   signer: Signer | null = SIGNER
 ) =>
   route(
-    request("POST", `/api/machines/${name}/update`, { cookie: loggedIn(kv) }),
+    request("POST", `/api/machines/${name}/update`, { cookie: SESSION }),
     hubWith(kv, attachments, NOW, signer)
   );
 
@@ -1223,7 +1250,7 @@ const askApply = (
     request(
       "POST",
       `/api/machines/${name}/apply`,
-      headers ?? { cookie: loggedIn(kv) },
+      headers ?? { cookie: SESSION },
       body
     ),
     hubWith(kv, attachments, NOW, SIGNER)
@@ -1304,7 +1331,7 @@ describe("a signed action over a machine's socket", () => {
       relayedFrom(
         route(
           request("POST", "/api/machines/edge-7/pair", {
-            cookie: loggedIn(kv),
+            cookie: SESSION,
           }),
           hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
         )
@@ -1525,7 +1552,7 @@ describe("a signed action over a machine's socket", () => {
     expect(
       replyOf(
         askApply(kv, "edge-7", trusted, CHOICE, {
-          cookie: loggedIn(kv),
+          cookie: SESSION,
           origin: "https://example.com",
           host: "hub.example.net",
         })
@@ -1599,7 +1626,7 @@ describe("a signed action over a machine's socket", () => {
 
     const r = replyOf(
       route(
-        request("GET", "/api/machines/edge-7/update", { cookie: loggedIn(kv) }),
+        request("GET", "/api/machines/edge-7/update", { cookie: SESSION }),
         hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
       )
     );
@@ -1625,7 +1652,7 @@ describe("the hub's key", () => {
       }),
       replyOf(
         route(
-          request("GET", "/api/machines", { cookie: loggedIn(kv) }),
+          request("GET", "/api/machines", { cookie: SESSION }),
           hubWith(kv, [trusting("edge-7"), reported("edge-8")], NOW, SIGNER)
         )
       )
@@ -1672,7 +1699,7 @@ describe("the hub's private key", () => {
     const calls = new Calls();
     const edge7 = spokeLine(calls);
     const attachments = [trusting("edge-7")];
-    const cookie = loggedIn(kv);
+    const cookie = SESSION;
 
     const replies = await Promise.all(
       (
@@ -1721,12 +1748,7 @@ describe("the hub's private key", () => {
 
 const askInstall = (kv: Kv, body: string, on = "edge-7") =>
   route(
-    request(
-      "POST",
-      `/api/machines/${on}/install`,
-      { cookie: loggedIn(kv) },
-      body
-    ),
+    request("POST", `/api/machines/${on}/install`, { cookie: SESSION }, body),
     hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
   );
 
@@ -1882,7 +1904,7 @@ describe("an install from the hub on Cloudflare", () => {
 
     const asked = route(
       request("GET", `/api/machines/edge-7/log?run=${RUN}&from=120`, {
-        cookie: loggedIn(kv),
+        cookie: SESSION,
       }),
       hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
     );
@@ -1916,7 +1938,7 @@ describe("an install from the hub on Cloudflare", () => {
       relayedFrom(
         route(
           request("GET", "/api/machines/edge-7/board", {
-            cookie: loggedIn(kv),
+            cookie: SESSION,
           }),
           hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
         )
@@ -1937,7 +1959,7 @@ describe("an install from the hub on Cloudflare", () => {
         replyOf(
           route(
             request("GET", `/api/machines/edge-7/log${query}`, {
-              cookie: loggedIn(kv),
+              cookie: SESSION,
             }),
             hubWith(kv, [trusting("edge-7")], NOW, SIGNER)
           )
@@ -1968,7 +1990,6 @@ describe("a search of skills.sh through the hub on Cloudflare", () => {
     const edge: Edge = {
       kv: memoryKv(),
       calls: new Calls(),
-      token: TOKEN,
       signer: null,
       sealer: Option.none(),
       attachments: () => [],
@@ -1993,9 +2014,7 @@ describe("a search of skills.sh through the hub on Cloudflare", () => {
   };
 
   test("answers what skills.sh found as refs", async () => {
-    const { answered, fetches } = await searchOn({
-      authorization: `Bearer ${TOKEN}`,
-    });
+    const { answered, fetches } = await searchOn({ cookie: SESSION });
 
     const headers: Readonly<Record<string, string>> = answered.headers;
 

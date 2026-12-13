@@ -1,135 +1,65 @@
 import { z } from "zod";
 
-const HTTP_OK = 200;
-const HTTP_NO_CONTENT = 204;
-const HTTP_BAD_REQUEST = 400;
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
-const HTTP_NOT_FOUND = 404;
-const HTTP_CONFLICT = 409;
-const HTTP_BAD_GATEWAY = 502;
+const HTTP_SERVICE_UNAVAILABLE = 503;
 
 export type FetchLike = (
   url: string,
   init?: RequestInit
 ) => Promise<Response> | Response;
 
-interface LoginOutcome {
-  readonly message: string;
-  readonly ok: boolean;
-}
+const signInSchema = z.discriminatedUnion("signIn", [
+  z.object({
+    signIn: z.literal("ready"),
+    user: z
+      .object({
+        id: z.string(),
+        image: z.string().nullable(),
+        login: z.string(),
+        name: z.string(),
+      })
+      .nullable(),
+  }),
+  z.object({ signIn: z.literal("not-set-up") }),
+]);
 
-export const describeLoginReply = (status: number | null) => {
-  if (status === null) {
-    return {
-      message: "The hub is not answering.",
-      ok: false,
-    } satisfies LoginOutcome;
-  }
+/**
+ * How the page signs in: still asking the hub, ready to sign in with GitHub (and the GitHub user
+ * it is signed in as, if any), or not set up, so nobody can sign in.
+ */
+export type SignInWay = z.infer<typeof signInSchema> | { signIn: "loading" };
 
-  switch (status) {
-    case HTTP_OK:
-    case HTTP_NO_CONTENT: {
-      return {
-        message: "Signed in.",
-        ok: true,
-      } satisfies LoginOutcome;
-    }
+const UNSAID = { signIn: "ready", user: null } as const satisfies SignInWay;
 
-    case HTTP_BAD_REQUEST: {
-      return {
-        message: "Enter the hub token.",
-        ok: false,
-      } satisfies LoginOutcome;
-    }
-
-    case HTTP_UNAUTHORIZED:
-    case HTTP_FORBIDDEN: {
-      return {
-        message: "The hub did not accept that token.",
-        ok: false,
-      } satisfies LoginOutcome;
-    }
-
-    case HTTP_NOT_FOUND: {
-      return {
-        message: "This hub does not support signing in.",
-        ok: false,
-      } satisfies LoginOutcome;
-    }
-
-    case HTTP_CONFLICT: {
-      return {
-        message: "The hub cannot sign you in right now.",
-        ok: false,
-      } satisfies LoginOutcome;
-    }
-
-    case HTTP_BAD_GATEWAY: {
-      return {
-        message: "The hub could not complete sign-in.",
-        ok: false,
-      } satisfies LoginOutcome;
-    }
-
-    default: {
-      return {
-        message: `The hub answered with status ${status}.`,
-        ok: false,
-      } satisfies LoginOutcome;
-    }
-  }
-};
-
-export const requestLogin = async (token: string, post: FetchLike = fetch) => {
-  try {
-    const response = await post("/api/login", {
-      body: JSON.stringify({ token }),
-      cache: "no-store",
-      headers: {
-        "content-type": "application/json",
-      },
-      method: "POST",
-    });
-
-    return describeLoginReply(response.status);
-  } catch {
-    return describeLoginReply(null);
-  }
-};
-
-const signInWaySchema = z.object({
-  github: z.boolean(),
-  user: z
-    .object({
-      id: z.string(),
-      image: z.string().nullable(),
-      login: z.string(),
-      name: z.string(),
-    })
-    .nullable(),
-});
-
-export type SignInWay = z.infer<typeof signInWaySchema>;
-
-/** How the hub signs the page in, and the GitHub user it is signed in as. Null when it does not say. */
+/**
+ * How the hub signs the page in. A hub that does not say gets the GitHub button, since a press on
+ * it says what goes wrong.
+ */
 export const requestSignInWay = async (get: FetchLike = fetch) => {
   try {
     const response = await get("/api/login", { cache: "no-store" });
 
     if (!response.ok) {
-      return null;
+      return UNSAID;
     }
 
-    const parsed = signInWaySchema.safeParse(await response.json());
+    const parsed = signInSchema.safeParse(await response.json());
 
-    return parsed.success ? parsed.data : null;
+    return parsed.success ? parsed.data : UNSAID;
   } catch {
-    return null;
+    return UNSAID;
   }
 };
 
 const startedSchema = z.object({ url: z.url() });
+
+const notStarted = (status: number) =>
+  ({
+    message:
+      status === HTTP_SERVICE_UNAVAILABLE
+        ? "GitHub sign-in is not set up on this hub, so nobody can sign in."
+        : "The hub could not start a GitHub sign-in.",
+    ok: false,
+  }) as const;
 
 /** The GitHub address that signs the page in, or why the hub would not give one. */
 export const requestGitHubSignIn = async (post: FetchLike = fetch) => {
@@ -147,10 +77,7 @@ export const requestGitHubSignIn = async (post: FetchLike = fetch) => {
 
     return parsed?.success === true
       ? ({ ok: true, url: parsed.data.url } as const)
-      : ({
-          message: "The hub could not start a GitHub sign-in.",
-          ok: false,
-        } as const);
+      : notStarted(response.status);
   } catch {
     return { message: "The hub is not answering.", ok: false } as const;
   }
@@ -179,3 +106,39 @@ export const requestLogout = async (post: FetchLike = fetch) => {
     return false;
   }
 };
+
+/** The address a GitHub OAuth app sends the browser back to, for a hub opened at `origin`. */
+export const githubCallbackUrl = (origin: string) =>
+  `${origin}/api/auth/callback/github`;
+
+/** The four settings that turn on GitHub sign-in, each with what it is and, for HUB_URL, its value. */
+export const githubSettings = (origin: string) =>
+  [
+    {
+      about: "The address you open the hub at, which is this page’s.",
+      name: "HUB_URL",
+      value: origin,
+    },
+    {
+      about: "The Client ID on the OAuth app’s page.",
+      name: "GITHUB_CLIENT_ID",
+      value: "",
+    },
+    {
+      about: "A client secret you generate on the OAuth app’s page.",
+      name: "GITHUB_CLIENT_SECRET",
+      value: "",
+    },
+    {
+      about:
+        "The numeric ids of the GitHub accounts to let in, separated by commas.",
+      name: "HUB_GITHUB_USERS",
+      value: "",
+    },
+  ] as const;
+
+/** The settings as lines to copy into the hub's env file. */
+export const githubSettingsText = (origin: string) =>
+  githubSettings(origin)
+    .map(({ name, value }) => `${name}=${value}`)
+    .join("\n");

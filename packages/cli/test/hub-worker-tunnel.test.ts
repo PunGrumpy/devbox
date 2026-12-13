@@ -17,6 +17,7 @@ import type { Line } from "../src/hub/relay.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { NO_STORE_KEY, sealerOf } from "../src/hub/sealed.ts";
 import { expressionFor, RECORD_COMMENT } from "../src/hub/tunnel.ts";
+import { SIGNED_IN } from "./support/callers.ts";
 import {
   CLOUDFLARE_TOKEN,
   makeCloudflare,
@@ -28,7 +29,6 @@ import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 
-const TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
 const STORE_KEY = "made-up-store-key-0123456789abcdefghijklmnop";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
 const NONCE = "made-up-nonce-0123456789";
@@ -138,7 +138,6 @@ const hubOf = ({
   const edge: Edge = {
     kv,
     calls,
-    token: TOKEN,
     signer: signed ? SIGNER : null,
     sealer: sealerOf(storeKey),
     attachments: () => [reporting("edge-7"), reporting("edge-8", false)],
@@ -155,7 +154,8 @@ const hubOf = ({
           method,
           url,
           body,
-          headers: { authorization: `Bearer ${TOKEN}` },
+          caller: SIGNED_IN,
+          headers: {},
         },
         edge
       ).pipe(Effect.provide(httpOf(cf)))

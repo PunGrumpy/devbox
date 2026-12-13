@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
+import { githubSettings } from "./github.ts";
 import { readJson } from "./json.ts";
 
 /** The root of this checkout. */
@@ -12,9 +13,6 @@ export const ROOT = path.resolve(import.meta.dir, "../../../..");
 
 /** The compiled `devboxd`, which `bun run build` writes. */
 export const DEVBOXD = path.join(ROOT, "packages/daemon/dist/devboxd");
-
-/** The made-up login every local Worker of the smokes takes. */
-export const HUB_TOKEN = "made-up-hub-token";
 
 /** Prints `step` as an `ok` line when `ok`, and throws naming it otherwise. */
 export const check = (ok: boolean, step: string, detail = "") => {
@@ -52,8 +50,9 @@ const quoted = (secrets: Readonly<Record<string, string>>) =>
     .join("");
 
 /**
- * Starts the Worker on `127.0.0.1:<port>` with `secrets`, keeping its Durable Object in a new
- * directory, and waits until it says it is ready or exits. `stop` ends it and removes the directory.
+ * Starts the Worker on `127.0.0.1:<port>` with `secrets` and GitHub sign-in through the fake
+ * GitHub, keeping its Durable Object in a new directory, and waits until it says it is ready or
+ * exits. `stop` ends it and removes the directory.
  */
 export const startWorker = async (
   port: number,
@@ -61,7 +60,12 @@ export const startWorker = async (
 ) => {
   const state = await mkdtemp(path.join(tmpdir(), "devbox-worker-"));
   const env = path.join(state, "secrets.env");
-  await writeFile(env, quoted(secrets), { mode: 0o600 });
+
+  await writeFile(
+    env,
+    quoted({ ...githubSettings(`http://127.0.0.1:${port}`), ...secrets }),
+    { mode: 0o600 }
+  );
 
   const wrangler = Bun.spawn(
     [
@@ -125,13 +129,6 @@ export const postJson = async (
     headers: { "content-type": "application/json", cookie },
     body: JSON.stringify(body),
   });
-
-/** Logs in to the hub at `base` with `HUB_TOKEN`, and gives the cookie the page would keep. */
-export const loggedInCookie = async (base: string) => {
-  const login = await postJson(base, "/api/login", { token: HUB_TOKEN });
-
-  return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-};
 
 /** A one-time join code for `name`, made through the page's enroll call. */
 export const joinCode = async (base: string, cookie: string, name: string) => {

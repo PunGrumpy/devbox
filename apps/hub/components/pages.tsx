@@ -1,11 +1,11 @@
 "use client";
 
-import { useId, useState, useSyncExternalStore } from "react";
+import { useId, useState } from "react";
 
 import { NeedsAttention } from "@/components/attention";
 import { LineChart, Legend, StepChart } from "@/components/chart";
 import type { Band } from "@/components/chart";
-import { CommandTabs } from "@/components/command";
+import { Command } from "@/components/command";
 import { Panel, PANEL, PILL } from "@/components/frame";
 import { AgentsPanel, TopByCpu, UpdatesPanel } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
@@ -34,7 +34,6 @@ import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import type { MachineFilter } from "@/lib/route";
 import { spinLeft } from "@/lib/spin";
-import { subscribe } from "@/lib/store";
 import { filterCounts, nextSort, rowsIn, SORTS } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
 import type { Stat } from "@/lib/uptime";
@@ -476,38 +475,22 @@ export const NoSuchMachine = ({ name }: { name: string }) => (
   </section>
 );
 
-const FALLBACK_ORIGIN = "http://127.0.0.1:3780";
-const getOrigin = () => window.location.origin;
-const getServerOrigin = () => FALLBACK_ORIGIN;
-
-export const Api = () => {
-  const origin = useSyncExternalStore(subscribe, getOrigin, getServerOrigin);
-
-  return (
-    <div className="flex max-w-(--measure) flex-col gap-3">
-      <Panel icon="api" meta="JSON" title="The machine list">
-        <p className="text-nav text-soft">
-          The same list is available as JSON. An agent reads it before it picks
-          a machine, then reaches a linked one by its environment id.
-        </p>
-        <CommandTabs
-          items={[
-            { label: "devbox", text: "devbox machines --json" },
-            {
-              label: "curl",
-              text: `curl -s -H "authorization: Bearer $(devbox hub token)" ${origin}/api/machines`,
-            },
-          ]}
-        />
-      </Panel>
-      <Panel icon="agents" meta="in the browser" title="WebMCP">
-        <p className="text-nav text-soft">
-          An agent built into the browser can read this page through WebMCP: the
-          machines, their agents and runs, and the view, filter and tab you have
-          open. It can change those and open another page. It can&apos;t update,
-          pair, install or change a setting. Those stay with you.
-        </p>
-      </Panel>
-    </div>
-  );
-};
+export const Api = () => (
+  <div className="flex max-w-(--measure) flex-col gap-3">
+    <Panel icon="api" meta="JSON" title="The machine list">
+      <p className="text-nav text-soft">
+        The same list is available as JSON. An agent reads it before it picks a
+        machine, then reaches a linked one by its environment id.
+      </p>
+      <Command selected={0} texts={["devbox machines --json"]} />
+    </Panel>
+    <Panel icon="agents" meta="in the browser" title="WebMCP">
+      <p className="text-nav text-soft">
+        An agent built into the browser can read this page through WebMCP: the
+        machines, their agents and runs, and the view, filter and tab you have
+        open. It can change those and open another page. It can&apos;t update,
+        pair, install or change a setting. Those stay with you.
+      </p>
+    </Panel>
+  </div>
+);

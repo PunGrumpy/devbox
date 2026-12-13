@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 
+import { Command } from "@/components/command";
 import { HubLogo } from "@/components/icons";
 import {
   describeGitHubError,
+  githubCallbackUrl,
+  githubSettings,
+  githubSettingsText,
   requestGitHubSignIn,
-  requestLogin,
   requestSignInWay,
 } from "@/lib/auth";
 import type { SignInWay } from "@/lib/auth";
-import { refresh } from "@/lib/store";
+import { subscribe } from "@/lib/store";
 
 type FormState =
   | { readonly phase: "idle" }
@@ -80,117 +84,87 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
   );
 };
 
-const TokenForm = () => {
-  const inputId = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const [value, setValue] = useState("");
-  const [form, setForm] = useState<FormState>({ phase: "idle" });
+const Code = ({ children }: { readonly children: string }) => (
+  <code className="text-ink font-mono text-[0.875em] whitespace-nowrap">
+    {children}
+  </code>
+);
 
-  useEffect(() => {
-    input.current?.focus();
-  }, []);
+const SetUpStep = ({
+  children,
+  title,
+}: {
+  readonly children?: ReactNode;
+  readonly title: ReactNode;
+}) => (
+  <li className="marker:text-soft pl-1">
+    <p className="text-nav text-ink leading-normal">{title}</p>
+    {children}
+  </li>
+);
 
-  const handleSubmit = async () => {
-    const trimmed = value.trim();
-
-    if (trimmed === "") {
-      input.current?.focus();
-
-      return;
-    }
-
-    setForm({ phase: "submitting" });
-    setValue("");
-
-    const outcome = await requestLogin(trimmed);
-
-    if (!outcome.ok) {
-      setForm({ message: outcome.message, phase: "error" });
-      input.current?.focus();
-
-      return;
-    }
-
-    const next = await refresh();
-
-    if (next.status === "signed-out") {
-      setForm({
-        message:
-          "The hub did not keep the session. Check that cookies are enabled.",
-        phase: "error",
-      });
-      input.current?.focus();
-    }
-  };
-
-  const submitting = form.phase === "submitting";
-
-  return (
-    <form
-      className="mt-6 flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void handleSubmit();
-      }}
-    >
-      <p className="text-nav text-soft">
-        Print the token on the hub machine with{" "}
-        <code className="text-ink font-mono text-[0.875em] whitespace-nowrap">
-          devbox hub token
-        </code>
-        .
-      </p>
-      {form.phase === "error" ? <Alert message={form.message} /> : null}
-      <label className="sr-only" htmlFor={inputId}>
-        Hub token
-      </label>
-      <input
-        autoComplete="off"
-        className="edge text-nav text-ink placeholder:text-muted caret-accent rounded-panel w-full px-3 py-2 font-mono [--fill:var(--surface)]"
-        id={inputId}
-        onChange={(event) => {
-          setValue(event.target.value);
-        }}
-        placeholder="Paste token"
-        readOnly={submitting}
-        ref={input}
-        spellCheck={false}
-        type="password"
-        value={value}
+const NotSetUp = ({ origin }: { readonly origin: string }) => (
+  <div className="mt-6 flex flex-col gap-4">
+    <h1 className="text-heading">GitHub sign-in is not set up</h1>
+    <p className="text-nav text-soft leading-normal">
+      This hub signs in with GitHub only, and nobody can sign in until whoever
+      runs it sets that up.
+    </p>
+    <ol className="text-nav flex list-decimal flex-col gap-5 pl-5">
+      <SetUpStep title="Make a GitHub OAuth app with this callback URL.">
+        <div className="-mx-1.25 -mt-2">
+          <Command selected={0} texts={[githubCallbackUrl(origin)]} />
+        </div>
+      </SetUpStep>
+      <SetUpStep title="Give the hub these four settings.">
+        <div className="-mx-1.25 -mt-2">
+          <Command selected={0} texts={[githubSettingsText(origin)]} />
+        </div>
+        <dl className="mt-3 flex flex-col gap-2 leading-normal">
+          {githubSettings(origin).map(({ about, name }) => (
+            <div key={name}>
+              <dt className="text-ink font-mono text-[0.8125rem]">{name}</dt>
+              <dd className="text-soft">{about}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-soft mt-2 leading-normal">
+          <Code>gh api user --jq .id</Code> prints the id of the account gh is
+          signed in as.
+        </p>
+      </SetUpStep>
+      <SetUpStep
+        title={
+          <>
+            On a hub machine, add them to <Code>~/.config/devbox/hub/env</Code>{" "}
+            and restart <Code>devbox-hub.service</Code>. On Cloudflare, set each
+            one as a secret of the Worker.
+          </>
+        }
       />
-      <div className="flex justify-end">
-        <button
-          className={BUTTON}
-          disabled={submitting || value.trim() === ""}
-          type="submit"
-        >
-          {submitting ? "Signing in…" : "Sign in"}
-        </button>
-      </div>
-    </form>
-  );
-};
+    </ol>
+  </div>
+);
 
 interface Asked {
   readonly refused: string | null;
   readonly way: SignInWay;
 }
 
-/** How this hub signs the page in, asked once; null until it answers. */
+const ASKING: Asked = { refused: null, way: { signIn: "loading" } };
+
+/** How this hub signs the page in, asked once, and why GitHub sent the browser back, if it did. */
 export const useSignInWay = () => {
-  const [asked, setAsked] = useState<Asked | null>(null);
+  const [asked, setAsked] = useState<Asked>(ASKING);
 
   useEffect(() => {
     let current = true;
 
     const ask = async () => {
-      const answered = await requestSignInWay();
+      const way = await requestSignInWay();
 
       if (current) {
-        setAsked({
-          refused: takeGitHubError(),
-          way: answered ?? { github: false, user: null },
-        });
+        setAsked({ refused: takeGitHubError(), way });
       }
     };
 
@@ -204,25 +178,45 @@ export const useSignInWay = () => {
   return asked;
 };
 
-const formFor = (asked: Asked | null) => {
-  if (asked === null) {
-    return null;
-  }
+interface SignInProps extends Asked {
+  /** The page's own address, which the setup steps build the callback URL and HUB_URL from. */
+  readonly origin: string;
+}
 
-  return asked.way.github ? (
-    <GitHubForm refused={asked.refused} />
-  ) : (
-    <TokenForm />
-  );
+/** What the gate shows under the hub's logo for each way the hub signs in. */
+export const SignIn = ({ origin, refused, way }: SignInProps) => {
+  switch (way.signIn) {
+    case "loading": {
+      return null;
+    }
+
+    case "ready": {
+      return <GitHubForm refused={refused} />;
+    }
+
+    case "not-set-up": {
+      return <NotSetUp origin={origin} />;
+    }
+
+    default: {
+      return way satisfies never;
+    }
+  }
 };
 
+const getOrigin = () => window.location.origin;
+const getServerOrigin = () => "";
+
 export const LoginGate = () => {
-  const asked = useSignInWay();
+  const { refused, way } = useSignInWay();
+  const origin = useSyncExternalStore(subscribe, getOrigin, getServerOrigin);
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[26rem] flex-col justify-center px-6 py-16">
+    <main
+      className={`mx-auto flex min-h-dvh flex-col justify-center px-6 py-16 ${way.signIn === "not-set-up" ? "max-w-[34rem]" : "max-w-[26rem]"}`}
+    >
       <HubLogo className="size-12" />
-      {formFor(asked)}
+      <SignIn origin={origin} refused={refused} way={way} />
     </main>
   );
 };

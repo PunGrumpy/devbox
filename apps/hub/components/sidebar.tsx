@@ -227,7 +227,7 @@ export interface FootProps {
   failing: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
-  /** The GitHub login the page is signed in as, or null with the hub token. */
+  /** The GitHub login the page is signed in as, or null when the hub does not say. */
   signedInAs: string | null;
   status: string;
 }

@@ -15,7 +15,7 @@ import { stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { gateOf, githubSignInOf } from "./github.ts";
 import type { Gate } from "./github.ts";
-import type { HubRequest, Reply } from "./login.ts";
+import type { Received, Reply } from "./login.ts";
 import { hookOf, notify } from "./notify.ts";
 import { Calls, signerOf } from "./relay.ts";
 import {
@@ -31,7 +31,6 @@ import type { Notice } from "./watch.ts";
 
 interface Env {
   readonly HUB: DurableObjectNamespace;
-  readonly HUB_TOKEN?: string;
   readonly HUB_KEY?: string;
   readonly HUB_STORE_KEY?: string;
   readonly DEVBOX_HUB_NOTIFY?: string;
@@ -41,6 +40,8 @@ interface Env {
   readonly GITHUB_CLIENT_ID?: string;
   readonly GITHUB_CLIENT_SECRET?: string;
   readonly HUB_URL?: string;
+  readonly HUB_GITHUB_URL?: string;
+  readonly HUB_GITHUB_API_URL?: string;
 }
 
 const gateFor = (env: Env) => {
@@ -50,10 +51,7 @@ const gateFor = (env: Env) => {
     console.warn(signIn.failure);
   }
 
-  return gateOf(
-    Result.getOrElse(signIn, () => Option.none()),
-    env.HUB_TOKEN ?? null
-  );
+  return gateOf(Result.getSuccess(signIn));
 };
 
 declare global {
@@ -100,7 +98,7 @@ const read = async (request: WorkerRequest) => {
       "content-type": header("content-type"),
     },
     body: await bodyOf(request),
-  } satisfies HubRequest;
+  } satisfies Received;
 };
 
 const responseOf = (reply: Reply) =>
@@ -178,7 +176,6 @@ export class Hub {
     this.#gate = gateFor(env);
     this.#kv = kvOf(state);
     this.#edge = {
-      token: env.HUB_TOKEN ?? null,
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       sealer: sealerOf(env.HUB_STORE_KEY),
       kv: this.#kv,

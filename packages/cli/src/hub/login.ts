@@ -1,7 +1,3 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-
-import { Option, Schema } from "effect";
-
 /** An allowlisted GitHub account the page is signed in as. */
 export interface GitHubUser {
   /** The numeric GitHub user id. */
@@ -11,18 +7,27 @@ export interface GitHubUser {
   readonly image: string | null;
 }
 
-/** A request as the hub reads it, with header names in lower case. */
-export interface HubRequest {
+/**
+ * Who a request is from, which only the gate says: nobody can sign in while the hub has no valid
+ * GitHub sign-in settings, and otherwise a request is signed out or names an allowlisted user.
+ */
+export type Caller =
+  | { readonly kind: "not-set-up" }
+  | { readonly kind: "signed-out" }
+  | { readonly kind: "signed-in"; readonly user: GitHubUser };
+
+/** A request as it reaches the hub, with header names in lower case. */
+export interface Received {
   readonly method: string;
   readonly url: string;
   readonly headers: Readonly<Record<string, string | undefined>>;
   /** The body, empty when the hub did not read it, or null when it was longer than the hub reads. */
   readonly body: string | null;
-  /**
-   * Present only while GitHub sign-in is on: the allowlisted user the request's session names, or
-   * null. The hub sets it after it reads the session, never from a header.
-   */
-  readonly github?: { readonly user: GitHubUser | null };
+}
+
+/** A request once the gate has said who it is from. */
+export interface HubRequest extends Received {
+  readonly caller: Caller;
 }
 
 export interface Reply {
@@ -30,10 +35,6 @@ export interface Reply {
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string | Uint8Array;
 }
-
-export const COOKIE = "devbox_hub";
-export const SESSION_SECONDS = 30 * 24 * 60 * 60;
-export const MAX_LOGIN_BYTES = 1024;
 
 type Json =
   | string
@@ -64,75 +65,25 @@ export const refuse = (
   headers?: Record<string, string>
 ) => json(status, { error }, headers);
 
-const digest = (text: string) => createHash("sha256").update(text).digest();
-
-const hashedConstantTimeEqual = (sent: string, secret: string) =>
-  timingSafeEqual(digest(sent), digest(secret));
-
-const macOf = (expiry: string, token: string) =>
-  createHmac("sha256", token).update(expiry).digest("base64url");
-
-/** The cookie value for a session that ends at `expiry`, in Unix seconds. */
-export const sessionValue = (expiry: number, token: string) =>
-  `${expiry}.${macOf(String(expiry), token)}`;
-
-const SESSION = /^(?<expiry>[1-9]\d{0,11})\.(?<mac>[A-Za-z0-9_-]{43})$/u;
-
-const sessions = (cookie: string | undefined) =>
-  (cookie ?? "").split(";").flatMap((pair) => {
-    const at = pair.indexOf("=");
-
-    return at !== -1 && pair.slice(0, at).trim() === COOKIE
-      ? [pair.slice(at + 1).trim()]
-      : [];
-  });
-
-const validSession = (value: string, token: string, now: number) => {
-  const parts = SESSION.exec(value)?.groups;
-
-  if (parts?.expiry === undefined || parts.mac === undefined) {
-    return false;
-  }
-
-  return (
-    Number(parts.expiry) * 1000 > now &&
-    hashedConstantTimeEqual(parts.mac, macOf(parts.expiry, token))
-  );
-};
-
 const BEARER = /^Bearer (?<token>\S+)$/u;
 
 /** The token a request carries as `Authorization: Bearer <token>`, or undefined. */
-export const bearerOf = (request: HubRequest) =>
+export const bearerOf = (request: Received) =>
   BEARER.exec(request.headers.authorization ?? "")?.groups?.token;
 
-/**
- * Whether the request carries the hub token as a bearer, or a session the hub made: a GitHub one
- * while GitHub sign-in is on, and one for the hub token otherwise.
- */
-export const loggedIn = (request: HubRequest, token: string, now: number) => {
-  const sent = bearerOf(request);
+/** Whether a human may use the hub: only a signed-in, allowlisted GitHub user may. */
+export const signedIn = (request: HubRequest) =>
+  request.caller.kind === "signed-in";
 
-  if (sent !== undefined && hashedConstantTimeEqual(sent, token)) {
-    return true;
-  }
+/** What a human is told while the hub has no valid GitHub sign-in settings. */
+export const NOT_SET_UP = "GitHub sign-in is not set up on this hub.";
 
-  if (request.github !== undefined) {
-    return request.github.user !== null;
-  }
-
-  return sessions(request.headers.cookie).some((value) =>
-    validSession(value, token, now)
+/** The reply to a human route for a caller who is not signed in. */
+export const signedOut = (request: HubRequest) =>
+  refuse(
+    401,
+    request.caller.kind === "not-set-up" ? NOT_SET_UP : "Sign in with GitHub."
   );
-};
-
-export const LOGGED_OUT = refuse(
-  401,
-  "Sign in with the token that devbox hub token prints.",
-  {
-    "www-authenticate": "Bearer",
-  }
-);
 
 /**
  * A browser names the page that sent a request in `Origin`. A request that changes something is
@@ -142,7 +93,7 @@ export const LOGGED_OUT = refuse(
  * and puts the name the browser asked in `X-Forwarded-Host`. A page on another site cannot set that
  * header, because the browser would first ask the hub's leave, which this check refuses.
  */
-export const crossSite = (request: HubRequest) => {
+export const crossSite = (request: Received) => {
   const { origin } = request.headers;
   const forwarded = request.headers["x-forwarded-host"]?.split(",")[0]?.trim();
 
@@ -162,90 +113,17 @@ export const crossSite = (request: HubRequest) => {
   return new URL(origin).host.toLowerCase() !== host.toLowerCase();
 };
 
-const overHttps = (request: HubRequest) =>
-  new URL(request.url, "http://hub").protocol === "https:";
-
-const cookie = (request: HubRequest, value: string, maxAge: number) =>
-  [
-    `${COOKIE}=${value}`,
-    "HttpOnly",
-    ...(overHttps(request) ? ["Secure"] : []),
-    "SameSite=Strict",
-    "Path=/",
-    `Max-Age=${maxAge}`,
-  ].join("; ");
-
-const Login = Schema.fromJsonString(Schema.Struct({ token: Schema.String }));
-
-/** `GET /api/login`: how the page signs in, and the GitHub user it is signed in as. */
-export const signInWay = (request: HubRequest) => {
-  const user = request.github?.user ?? null;
-
-  return json(200, {
-    github: request.github !== undefined,
-    user: user === null ? null : { ...user },
+const signInWay = ({ caller }: HubRequest) =>
+  json(200, {
+    signIn: caller.kind === "not-set-up" ? "not-set-up" : "ready",
+    user: caller.kind === "signed-in" ? { ...caller.user } : null,
   });
-};
 
 /**
- * `POST /api/login`: a session cookie for the hub token, which the hub does not keep. While GitHub
- * sign-in is on, the page signs in only with GitHub.
+ * `/api/login`, which takes GET only and needs no login: whether this hub can sign anyone in, and
+ * the GitHub user the request is signed in as. The page signs in with GitHub alone.
  */
-export const login = (request: HubRequest, token: string, now: number) => {
-  if (request.github !== undefined) {
-    return refuse(409, "This hub signs in with GitHub.");
-  }
-
-  if (request.body === null) {
-    return refuse(413, "A login is not that long.", { connection: "close" });
-  }
-
-  const sent = Schema.decodeUnknownOption(Login)(request.body, {
-    onExcessProperty: "error",
-  });
-
-  if (Option.isNone(sent)) {
-    return refuse(400, 'Send {"token": "<hub token>"}.');
-  }
-
-  if (!hashedConstantTimeEqual(sent.value.token, token)) {
-    return refuse(403, "That is not the hub token.");
-  }
-
-  const expiry = Math.floor(now / 1000) + SESSION_SECONDS;
-
-  return {
-    status: 204,
-    headers: {
-      "cache-control": "no-store",
-      "set-cookie": cookie(
-        request,
-        sessionValue(expiry, token),
-        SESSION_SECONDS
-      ),
-    },
-    body: "",
-  } satisfies Reply;
-};
-
-/** `POST /api/logout`: the browser forgets its cookie. */
-export const logout = (request: HubRequest) =>
-  ({
-    status: 204,
-    headers: {
-      "cache-control": "no-store",
-      "set-cookie": cookie(request, "", 0),
-    },
-    body: "",
-  }) satisfies Reply;
-
-/** `/api/login`, which takes GET and POST. */
-export const loginRoute = (request: HubRequest, token: string, now: number) => {
-  if (request.method === "GET") {
-    return signInWay(request);
-  }
-
-  return request.method === "POST"
-    ? login(request, token, now)
-    : refuse(405, "Use GET or POST.", { allow: "GET, POST" });
-};
+export const loginRoute = (request: HubRequest) =>
+  request.method === "GET"
+    ? signInWay(request)
+    : refuse(405, "Use GET.", { allow: "GET" });

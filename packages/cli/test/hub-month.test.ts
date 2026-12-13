@@ -8,21 +8,22 @@ import { Effect, Schema } from "effect";
 import { route } from "../src/hub/api.ts";
 import type { EdgeHub, Routed } from "../src/hub/api.ts";
 import type { Kv } from "../src/hub/enroll.ts";
-import type { HubRequest } from "../src/hub/login.ts";
+import type { Caller, HubRequest } from "../src/hub/login.ts";
 import { MONTH_LIMIT, nextMonth } from "../src/hub/month.ts";
 import { forget, servedMonth, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { serialize } from "../src/hub/saved.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
+import { githubSettings, signedInCookie } from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
-import { asOwner, start, statusOf, untilListening } from "./support/run.ts";
+import { start, statusOf, untilListening } from "./support/run.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const T0 = Date.parse("2026-11-30T12:00:10.000Z");
-const TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
 
 const at = (hours: number, minutes = 0) => T0 + hours * HOUR + minutes * MINUTE;
 
@@ -232,22 +233,22 @@ const hubOn = (kv: Kv, now: number) =>
   ({
     kv,
     now,
-    token: TOKEN,
     attachments: () => [],
     sealed: false,
     saved: { tunnels: {}, cloudflare: null },
     signer: null,
   }) satisfies EdgeHub;
 
-const asked = (method: string, headers: HubRequest["headers"] = {}) =>
+const asked = (method: string, caller: Caller = SIGNED_OUT) =>
   ({
     method,
+    caller,
     url: "/api/month",
-    headers: { host: "hub.example.com", ...headers },
+    headers: { host: "hub.example.com" },
     body: "",
   }) satisfies HubRequest;
 
-const OWNER = { authorization: `Bearer ${TOKEN}` };
+const OWNER = SIGNED_IN;
 
 const replyOf = (routed: Routed) => {
   if (!("status" in routed)) {
@@ -361,8 +362,10 @@ test("the hub on a machine carries its month over a restart, the hours it was aw
     )
   );
 
+  const origin = `http://127.0.0.1:${port}`;
+
   const hub = start(
-    { HOME: m.home },
+    { HOME: m.home, ...githubSettings(origin) },
     [
       "hub",
       "--port",
@@ -375,8 +378,9 @@ test("the hub on a machine carries its month over a restart, the hours it was aw
 
   try {
     await untilListening(hub);
-    const base = `http://127.0.0.1:${port}/api/month`;
-    const answered = await fetch(base, { headers: asOwner(m.home) });
+    const base = `${origin}/api/month`;
+    const cookie = await signedInCookie(origin);
+    const answered = await fetch(base, { headers: { cookie } });
     const month = readJson(Answered, await answered.text());
     const away = (Date.parse(month.hourAt) - hourAt) / HOUR;
 

@@ -42,6 +42,7 @@ import type { HubMachine, HubRequest, HubSnapshot } from "../src/hub/hub.ts";
 import { emptyMonth } from "../src/hub/month.ts";
 import { HubStore } from "../src/hub/store.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import {
   ACCOUNT,
   CLOUDFLARE_TOKEN,
@@ -53,6 +54,11 @@ import {
   ZONE,
 } from "./support/cloudflare.ts";
 import type { FakeCloudflare } from "./support/cloudflare.ts";
+import {
+  githubSettings,
+  SIGN_IN_SECRETS,
+  signedInCookie,
+} from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -621,7 +627,7 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
   });
 });
 
-const TOKEN = "made-up-hub-token-0123456789abcdefghijklmnop";
+const SESSION = "devbox.session_token=made-up-session";
 const NOW = Date.parse("2026-11-27T12:00:00.000Z");
 
 const tailnetAt = (ip: string) => ({
@@ -685,7 +691,10 @@ const snapshot = (cloudflare: HubSnapshot["cloudflare"]) =>
     cloudflare,
   }) satisfies HubSnapshot;
 
-const OWNER: HubRequest["headers"] = { authorization: `Bearer ${TOKEN}` };
+const OWNER: HubRequest["headers"] = { cookie: SESSION };
+
+const callerOf = (headers: HubRequest["headers"]) =>
+  headers.cookie === SESSION ? SIGNED_IN : SIGNED_OUT;
 
 const TOKEN_LOGIN: HubSnapshot["cloudflare"] = {
   zone: "example.com",
@@ -704,10 +713,10 @@ const ask = (
       url: `/api/machines/${encodeURIComponent(name)}/tunnel`,
       headers: { host: "hub.tail1234.ts.net:3780", ...headers },
       body: "",
+      caller: callerOf(headers),
     },
     {
       snapshot: snapshot(cloudflare),
-      token: TOKEN,
       now: NOW,
       month: emptyMonth(NOW),
     },
@@ -739,7 +748,7 @@ describe("the tunnel routes pass the same admission step as update and pair", ()
 
     test(`${method} from a page on another site: 403`, () => {
       const routed = ask(method, "edge-7", {
-        authorization: `Bearer ${TOKEN}`,
+        ...OWNER,
         origin: "https://example.com",
       });
 
@@ -876,19 +885,17 @@ const tunnelHub = async (kind: "token" | "oauth") => {
   const port = await Effect.runPromise(freePort);
   const empty = mkdtempSync(path.join(tmpdir(), "devbox-hub-ui-"));
 
+  const base = `http://127.0.0.1:${port}`;
+
   const hub = start(
-    { HOME: m.home },
+    { HOME: m.home, ...githubSettings(base) },
     ["hub", "--port", String(port), "--spoke-port", SPOKE_PORT, "--ui", empty],
     { machine: m }
   );
 
   await untilListening(hub);
 
-  const issued = await devbox({ HOME: m.home }, ["hub", "token"], {
-    machine: m,
-  });
-
-  return { kind, cf, m, key, hub, port, token: issued.out.trim() };
+  return { kind, cf, m, key, hub, base, cookie: await signedInCookie(base) };
 };
 
 const byToken = await tunnelHub("token");
@@ -896,14 +903,13 @@ const byOAuth = await tunnelHub("oauth");
 
 for (const running of [byToken, byOAuth]) {
   describe(`devbox hub with a Cloudflare ${running.kind} login`, () => {
-    const { kind, cf, m, key, hub, port, token } = running;
+    const { kind, cf, m, key, hub, base, cookie } = running;
 
     afterAll(async () => {
       await hub.stop();
     });
 
-    const base = `http://127.0.0.1:${port}`;
-    const owner = { authorization: `Bearer ${token}` };
+    const owner = { cookie };
 
     const machines = async () => {
       const text = await textOf(
@@ -977,7 +983,7 @@ for (const running of [byToken, byOAuth]) {
         OAUTH_ACCESS,
         OAUTH_REFRESH,
         TUNNEL_TOKEN,
-        token,
+        ...SIGN_IN_SECRETS,
       ]) {
         expect(text).not.toContain(secret);
         expect(hub.err()).not.toContain(secret);
@@ -1118,10 +1124,10 @@ const settings = (
       body,
       url: "/api/cloudflare",
       headers: { host: "hub.tail1234.ts.net:3780", ...headers },
+      caller: callerOf(headers),
     },
     {
       snapshot: snapshot(null),
-      token: TOKEN,
       now: NOW,
       month: emptyMonth(NOW),
     },
@@ -1135,13 +1141,13 @@ describe("the Cloudflare login over the hub's API", () => {
     }
   });
 
-  test("is refused to a page on another site, even with the token: 403", () => {
+  test("is refused to a page on another site, even signed in: 403", () => {
     for (const method of ["PUT", "DELETE"]) {
       const routed = settings(
         method,
         JSON.stringify({ token: CLOUDFLARE_TOKEN }),
         {
-          authorization: `Bearer ${TOKEN}`,
+          ...OWNER,
           origin: "https://example.com",
         }
       );
@@ -1231,8 +1237,10 @@ const pageHub = async () => {
   const port = await Effect.runPromise(freePort);
   const empty = mkdtempSync(path.join(tmpdir(), "devbox-hub-ui-"));
 
+  const base = `http://127.0.0.1:${port}`;
+
   const hub = start(
-    { HOME: m.home },
+    { HOME: m.home, ...githubSettings(base) },
     ["hub", "--port", String(port), "--ui", empty],
     {
       machine: m,
@@ -1241,24 +1249,19 @@ const pageHub = async () => {
 
   await untilListening(hub);
 
-  const issued = await devbox({ HOME: m.home }, ["hub", "token"], {
-    machine: m,
-  });
-
-  return { cf, m, hub, port, token: issued.out.trim() };
+  return { cf, m, hub, base, cookie: await signedInCookie(base) };
 };
 
 const fromPage = await pageHub();
 
 describe("devbox hub, connected to Cloudflare from its page", () => {
-  const { cf, m, hub, port, token } = fromPage;
+  const { cf, m, hub, base, cookie } = fromPage;
 
   afterAll(async () => {
     await hub.stop();
   });
 
-  const base = `http://127.0.0.1:${port}`;
-  const page = { authorization: `Bearer ${token}`, origin: base };
+  const page = { cookie, origin: base };
   const replies: string[] = [];
 
   const send = async (method: string, body?: string) => {
@@ -1378,7 +1381,10 @@ describe("devbox hub, connected to Cloudflare from its page", () => {
 
     for (const text of [...replies, hub.err(), hub.out()]) {
       expect(text).not.toContain(CLOUDFLARE_TOKEN);
-      expect(text).not.toContain(token);
+
+      for (const secret of SIGN_IN_SECRETS) {
+        expect(text).not.toContain(secret);
+      }
     }
   });
 });
