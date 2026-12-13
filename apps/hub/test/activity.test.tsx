@@ -139,6 +139,11 @@ describe("Activity", () => {
     expect(
       marks[1]?.mark.match(/motion-safe:animate-\[working/gu)
     ).toHaveLength(3);
+    expect(marks[1]?.mark.match(/animation-delay:\d+ms/gu)).toEqual([
+      "animation-delay:0ms",
+      "animation-delay:200ms",
+      "animation-delay:400ms",
+    ]);
     expect(marks[2]?.mark).not.toContain("rounded-full");
   });
 
