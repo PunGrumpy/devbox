@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Activity } from "@/components/activity";
-import { SeverityMark } from "@/components/mark";
+import { AgentMark, RunMark } from "@/components/mark";
 import { runDetail, runTitle, runWhen } from "@/lib/activity";
 import type { Run } from "@/lib/machines";
 
@@ -114,10 +114,11 @@ describe("Activity", () => {
     expect(html).toContain("Reported “paused”</span>");
     expect(html).not.toContain("Done</span>");
     expect(html).not.toContain("Failed</span>");
-    expect(html).toContain("bg-rule");
+    expect(html).toContain(renderToStaticMarkup(<RunMark status="paused" />));
+    expect(html).toContain('d="M3 6h6"');
   });
 
-  test("a failed run wears the urgent mark, and running and done each wear a mark of their own, hidden from assistive tech beside the word", () => {
+  test("a failed run wears the cross a failed agent wears, and running and done each wear a mark of their own, hidden from assistive tech beside the word", () => {
     const marks = ["failed", "running", "ok"].map((status) => {
       const { mark = "", word = "" } =
         STATUS_MARK.exec(render([run({ status })]))?.groups ?? {};
@@ -131,11 +132,11 @@ describe("Activity", () => {
       "Done",
     ]);
     expect(marks[0]?.mark).toBe(
-      renderToStaticMarkup(<SeverityMark severity="urgent" />)
+      renderToStaticMarkup(<AgentMark status="failed" />)
     );
     expect(new Set(marks.map(({ mark }) => mark)).size).toBe(3);
     expect(marks[2]?.mark).toStartWith("<svg");
-    expect(marks[1]?.mark).toContain("border-t-transparent");
+    expect(marks[1]?.mark).toContain("motion-safe:animate-[spin");
   });
 
   test("a run with a log is a row to press, with the log away until it is pressed", () => {

@@ -7,9 +7,10 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
+import { StateMark } from "@/components/mark";
 import { isSettingUp } from "@/lib/drift";
 import { lastSeen, STATE_LABEL } from "@/lib/machines";
-import type { Machine, MachineState } from "@/lib/machines";
+import type { Machine } from "@/lib/machines";
 
 export const PILL =
   "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap hover:[--fill:var(--hover)] [&_svg]:size-3.5";
@@ -132,18 +133,6 @@ export const BusyLabel = ({ busy, idle, working }: BusyLabelProps) => (
   </span>
 );
 
-const DOT_CLASS = {
-  offline: "bg-rule",
-  online: "bg-ink",
-} satisfies Record<MachineState, string>;
-
-export const Dot = ({ state }: { state: MachineState }) => (
-  <span
-    aria-hidden="true"
-    className={`inline-block size-[7px] shrink-0 rounded-full ${DOT_CLASS[state]}`}
-  />
-);
-
 /**
  * What state a machine is really in, in the words the machine list uses: Setting up… while it
  * sets itself up, then how long it has been in that state when `held` says, such as `12d`, else
@@ -166,7 +155,7 @@ export const StateText = ({
 
   return (
     <>
-      {lead ?? <Dot state={machine.state} />}
+      {lead ?? <StateMark state={machine.state} />}
       {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
       {after === null ? null : <span className="text-soft">{after}</span>}
     </>

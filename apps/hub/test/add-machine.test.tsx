@@ -354,7 +354,7 @@ describe("Add a machine by its command", () => {
     expect(statusOf(html)).toBe(
       "Waiting for edge-7 to report… Keep this open. It shows up in your list as soon as it reports."
     );
-    expect(html).toContain("motion-safe:animate-pulse");
+    expect(html).toContain("motion-safe:animate-[spin");
     expect(html).toContain(`--join=${MINTED.code}`);
     expect(html).toContain('aria-label="Copy command"');
     expect(html).toContain("9:41");
@@ -387,7 +387,7 @@ describe("Add a machine by its command", () => {
     expect(html).not.toContain('type="submit"');
     expect(html).not.toContain(INSTALL_URL);
     expect(html).not.toContain("works for");
-    expect(html).not.toContain("animate-pulse");
+    expect(html).not.toContain("motion-safe:animate-");
   });
 
   test("a machine of that name that already reports says the page cannot tell, and still leads to it", () => {
@@ -403,7 +403,7 @@ describe("Add a machine by its command", () => {
     );
     expect(html).toContain("Open edge-7");
     expect(html).not.toContain('type="submit"');
-    expect(html).not.toContain("animate-pulse");
+    expect(html).not.toContain("motion-safe:animate-");
   });
 
   test("a code that ran out says the command expired, and makes a new one in one click", () => {

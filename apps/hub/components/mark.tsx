@@ -1,23 +1,62 @@
-import { CrossMark, TickMark } from "@/components/icons";
+import type { ComponentType } from "react";
+
+import {
+  AlertMark,
+  CrossMark,
+  DashMark,
+  DownIcon,
+  LiveIcon,
+  TickMark,
+  WarnMark,
+} from "@/components/icons";
 import type { AgentStatus } from "@/lib/agents";
 import type { Severity } from "@/lib/attention";
+import type { MachineState } from "@/lib/machines";
 import type { Tone } from "@/lib/services";
 
-const MARK = {
-  info: "m-px size-1.5 bg-severity-info",
-  urgent: "size-2 bg-destructive",
-  warning: "size-2 shadow-[inset_0_0_0_1.75px_var(--severity-warning)]",
-} satisfies Record<Severity, string>;
+const GLYPH = "size-2.5 shrink-0";
 
-/**
- * How much something needs the person, by its look alone: solid red when it needs them now, an
- * orange ring for a warning, and a small grey dot for news. Say the severity in words beside it.
- */
-export const SeverityMark = ({ severity }: { severity: Severity }) => (
+type Glyph = ComponentType<{ className?: string }>;
+
+const Empty = ({ className = "" }: { className?: string }) => (
+  <span aria-hidden="true" className={className} />
+);
+
+const Spinner = ({ className = "" }: { className?: string }) => (
   <span
     aria-hidden="true"
-    className={`inline-block shrink-0 rounded-full ${MARK[severity]}`}
+    className={`border-ink/15 border-t-ink/65 inline-block rounded-full border-[1.5px] motion-safe:animate-[spin_0.8s_linear_infinite] ${className}`}
   />
+);
+
+const SEVERITY = {
+  info: [DashMark, "text-severity-info"],
+  urgent: [AlertMark, "text-destructive"],
+  warning: [WarnMark, "text-severity-warning"],
+} satisfies Record<Severity, [Glyph, string]>;
+
+const FAILED: [Glyph, string] = [CrossMark, "text-destructive"];
+
+const DONE: [Glyph, string] = [TickMark, "text-soft"];
+
+const DASH: [Glyph, string] = [DashMark, "text-muted"];
+
+const NONE: [Glyph, string] = [Empty, ""];
+
+const WORKING: [Glyph, string] = [Spinner, ""];
+
+const GlyphMark = ({ mark: [Drawn, tone] }: { mark: [Glyph, string] }) => (
+  <Drawn className={`${tone} ${GLYPH}`} />
+);
+
+/**
+ * How much something needs the person, by its look alone, in the way Rex marks a state: a small
+ * glyph in the state's colour on Rex's 12 grid, never a coloured dot. A red exclamation when it
+ * needs them now, an orange triangle for a warning, a grey dash for news; the shapes differ, so
+ * the colours need not be told apart. Say the severity in words beside it.
+ */
+export const SeverityMark = ({ severity }: { severity: Severity }) => (
+  <GlyphMark mark={SEVERITY[severity]} />
 );
 
 /**
@@ -29,77 +68,67 @@ export const ChosenMark = ({ on }: { on: boolean }) =>
   on ? (
     <TickMark className="size-3 shrink-0" />
   ) : (
-    <span aria-hidden="true" className="size-3 shrink-0" />
+    <Empty className="size-3 shrink-0" />
   );
 
 const STATUS = {
-  idle: "bg-rule",
-  ok: "bg-ink",
-  urgent: "bg-destructive",
-  warning: "shadow-[inset_0_0_0_1.5px_var(--severity-warning)]",
-} satisfies Record<Tone, string>;
+  idle: DASH,
+  ok: NONE,
+  urgent: FAILED,
+  warning: SEVERITY.warning,
+} satisfies Record<Tone, [Glyph, string]>;
 
 /**
- * How a thing that runs stands, by its look alone, as ServerOS dots a service: ink while it runs,
- * the colour of a rule at rest, an orange ring when it keeps failing and red when it has failed.
- * The page has no green, so running is ink, as a machine that is online is. Say the state in
- * words beside it.
+ * How a thing that runs stands, by its look alone. Rex marks only what needs a look, so running
+ * has no mark, rest is a grey dash, a thing that keeps failing an orange triangle and one that
+ * has failed a red cross. Say the state in words beside it.
  */
-export const StatusDot = ({ tone }: { tone: Tone }) => (
-  <span
-    aria-hidden="true"
-    className={`inline-block size-1.5 shrink-0 rounded-full ${STATUS[tone]}`}
-  />
+export const StatusMark = ({ tone }: { tone: Tone }) => (
+  <GlyphMark mark={STATUS[tone]} />
+);
+
+const RUN = new Map<string, [Glyph, string]>([
+  ["failed", FAILED],
+  ["ok", DONE],
+  ["running", WORKING],
+]);
+
+/**
+ * How a run goes, by its look alone: a red cross when it failed, Rex's spinner, a ring of faint
+ * ink with a darker head that turns once in 0.8 s and holds still when motion is reduced, while
+ * it runs, a check when it is done, and a dash for a status the page does not know. Say the
+ * status in words beside it.
+ */
+export const RunMark = ({ status }: { status: string }) => (
+  <GlyphMark mark={RUN.get(status) ?? DASH} />
+);
+
+const AGENT = {
+  blocked: SEVERITY.urgent,
+  done: DONE,
+  failed: FAILED,
+  idle: NONE,
+  unknown: DASH,
+  working: WORKING,
+} satisfies Record<AgentStatus, [Glyph, string]>;
+
+/**
+ * How an agent is doing, by its look alone, in the marks Rex gives a program's status: waiting
+ * for you is the red exclamation of a severity that needs the person now, as the sidebar counts
+ * it; failed is a red cross, working Rex's spinner, done a check, idle nothing, and a status the
+ * page cannot read a dash. Say the status in words beside it.
+ */
+export const AgentMark = ({ status }: { status: AgentStatus }) => (
+  <GlyphMark mark={AGENT[status]} />
 );
 
 /**
- * How a run goes, by its look alone: the urgent mark when it failed, an open ring that turns
- * while it runs and stays open when motion is reduced, a check when it is done, and a small grey
- * dot for a status the page does not know. Say the status in words beside it.
+ * Whether a machine is online, by its look alone: a circle with a check, or a faint circle struck
+ * through, the glyphs the machine's own header uses. Say the state in words beside it.
  */
-export const RunMark = ({ status }: { status: string }) => {
-  if (status === "failed") {
-    return <SeverityMark severity="urgent" />;
-  }
-
-  if (status === "ok") {
-    return <TickMark className="text-soft size-2.5 shrink-0" />;
-  }
-
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-block shrink-0 rounded-full ${status === "running" ? "border-accent size-2 border-[1.5px] border-t-transparent motion-safe:animate-spin" : "bg-rule size-1.5"}`}
-    />
+export const StateMark = ({ state }: { state: MachineState }) =>
+  state === "online" ? (
+    <LiveIcon className="size-3.5 shrink-0" />
+  ) : (
+    <DownIcon className="text-muted size-3.5 shrink-0" />
   );
-};
-
-const AGENT_MARK = {
-  done: "m-px size-1.5 rounded-full bg-severity-info",
-  idle: "size-2 rounded-full shadow-[inset_0_0_0_1.5px_var(--severity-info)]",
-  unknown: "my-[3px] h-0.5 w-2 rounded-full bg-severity-info",
-  working: "size-2 rounded-[2px] bg-severity-info",
-} satisfies Record<Exclude<AgentStatus, "blocked" | "failed">, string>;
-
-/**
- * How an agent is doing, by its look alone. Waiting for you is the solid red dot of a severity
- * that needs the person now, as the sidebar counts it; failed is a red cross; working is a grey
- * square, done a small grey dot, idle a grey ring, and a status the page cannot read a dash. Say
- * the status in words beside it.
- */
-export const AgentMark = ({ status }: { status: AgentStatus }) => {
-  if (status === "blocked") {
-    return <SeverityMark severity="urgent" />;
-  }
-
-  if (status === "failed") {
-    return <CrossMark className="text-destructive size-2.5 shrink-0" />;
-  }
-
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-block shrink-0 ${AGENT_MARK[status]}`}
-    />
-  );
-};

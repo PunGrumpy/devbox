@@ -216,9 +216,14 @@ describe("the Agents page", () => {
       );
     };
 
-    expect(markOf("api refactor")).toContain("bg-destructive");
-    expect(markOf("migrations")).toContain("<svg");
-    expect(markOf("migrations")).not.toContain("bg-destructive");
+    const drawn = (session: string) =>
+      /<path d="(?<path>[^"]+)"/u.exec(markOf(session))?.groups?.path;
+
+    expect(markOf("api refactor")).toContain("text-destructive");
+    expect(markOf("migrations")).toContain("text-destructive");
+    expect(drawn("api refactor")).toBeString();
+    expect(drawn("migrations")).toBeString();
+    expect(drawn("api refactor")).not.toBe(drawn("migrations"));
   });
 
   test("a session with no name says so", () => {

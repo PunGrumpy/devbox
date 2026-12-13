@@ -19,6 +19,7 @@ import { ACTION, PILL, PRIMARY } from "@/components/frame";
 import { PlusIcon, Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
+import { RunMark } from "@/components/mark";
 import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
@@ -465,10 +466,7 @@ export const InstallStep = ({
 const Waiting = ({ name }: { name: string }) => (
   <div className={`flex flex-col gap-1 ${ARRIVE}`}>
     <p className="text-nav text-ink flex items-center gap-2">
-      <span
-        aria-hidden="true"
-        className="bg-accent size-1.5 shrink-0 rounded-full motion-safe:animate-pulse"
-      />
+      <RunMark status="running" />
       {`Waiting for ${name} to report…`}
     </p>
     <p className="text-nav text-muted">

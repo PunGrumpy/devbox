@@ -14,7 +14,7 @@ import { GaugeCell } from "@/components/gauge";
 import { OpsNote, PortChip } from "@/components/host";
 import { ChevronIcon, CloseIcon, UpDownIcon } from "@/components/icons";
 import { ToolSearch } from "@/components/list";
-import { SeverityMark, StatusDot } from "@/components/mark";
+import { SeverityMark, StatusMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Select } from "@/components/select";
@@ -327,7 +327,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
           <span
             className={`inline-flex items-center gap-[7px] ${row.state.tone === "urgent" ? "text-destructive" : "text-soft"}`}
           >
-            <StatusDot tone={row.state.tone} />
+            <StatusMark tone={row.state.tone} />
             {row.state.word}
           </span>
         </td>

@@ -1,6 +1,6 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 
-import { Dot, POPUP, POPUP_ITEM } from "@/components/frame";
+import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { HubLogo, Solid, UpDownIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
@@ -106,7 +106,7 @@ const CLASSES = {
   link: "[&>svg]:size-4.5 [&>svg]:shrink-0 text-nav text-soft aria-[current]:bg-wash aria-[current]:text-ink hover:text-ink flex h-8 items-center gap-2.5 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
   list: "flex flex-col gap-4",
   nest: "border-rule ml-[1.1875rem] flex flex-col border-l pl-2.5",
-  row: "text-nav text-soft aria-[current=page]:bg-wash aria-[current=page]:text-ink hover:text-ink flex h-7.5 min-w-0 items-center gap-2 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
+  row: "text-nav aria-[current=page]:bg-wash aria-[current=page]:text-ink hover:text-ink flex h-7.5 min-w-0 items-center gap-2 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
   title:
     "text-muted px-2.5 pb-1 text-[0.6875rem] leading-normal tracking-[0.08em] uppercase",
   waiting:
@@ -130,7 +130,7 @@ const Nested = ({ machines, onNavigate, route }: NestedProps) => {
         <li className="min-w-0" key={machine.name}>
           <PageLink
             aria-current={machine === current ? "page" : undefined}
-            className={CLASSES.row}
+            className={`${CLASSES.row} ${machine.state === "offline" ? "text-muted" : "text-soft"}`}
             href={hrefOf(
               route.kind === "machine"
                 ? scopedTo(route, machine.name)
@@ -138,8 +138,10 @@ const Nested = ({ machines, onNavigate, route }: NestedProps) => {
             )}
             onClick={onNavigate}
           >
-            <Dot state={machine.state} />
             <Clipped>{machine.name}</Clipped>
+            {machine.state === "offline" ? (
+              <span className="sr-only">, offline</span>
+            ) : null}
           </PageLink>
         </li>
       ))}

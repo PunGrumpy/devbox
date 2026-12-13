@@ -390,7 +390,7 @@ describe("the machines under Machines in the sidebar", () => {
   test("open each machine's Overview from a page that is not a machine's", () => {
     expect(nested(sideNav({ kind: "overview" }, FLEET))).toEqual([
       ["edge-7", "#/machines/edge-7", null],
-      ["build-2", "#/machines/build-2", null],
+      ["build-2, offline", "#/machines/build-2", null],
     ]);
   });
 
@@ -402,7 +402,7 @@ describe("the machines under Machines in the sidebar", () => {
 
     expect(nested(html)).toEqual([
       ["edge-7", "#/machines/edge-7/workspace", "page"],
-      ["build-2", "#/machines/build-2/workspace", null],
+      ["build-2, offline", "#/machines/build-2/workspace", null],
     ]);
   });
 

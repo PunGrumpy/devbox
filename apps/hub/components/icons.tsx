@@ -266,6 +266,27 @@ export const CrossMark = (props: IconProps) => (
   </Mark>
 );
 
+/** A status's exclamation, for something that needs the person now, drawn like `TickMark`. */
+export const AlertMark = (props: IconProps) => (
+  <Mark {...props}>
+    <path d="M6 1.75v5.5m0 3v.01" />
+  </Mark>
+);
+
+/** A status's open triangle, for a warning, drawn like `TickMark`. */
+export const WarnMark = (props: IconProps) => (
+  <Mark {...props}>
+    <path d="M6 2.2 10.4 9.8H1.6Z" />
+  </Mark>
+);
+
+/** A status's dash, for news or a state with nothing to say, drawn like `TickMark`. */
+export const DashMark = (props: IconProps) => (
+  <Mark {...props}>
+    <path d="M3 6h6" />
+  </Mark>
+);
+
 export const HubLogo = ({ className = "" }: { className?: string }) => (
   <Image
     alt=""
