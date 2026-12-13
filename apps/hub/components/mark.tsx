@@ -13,19 +13,18 @@ const DOT = {
   look: "bg-info",
 } satisfies Record<Exclude<Look, "working" | "none">, string>;
 
+const BEATS = ["0ms", "200ms", "400ms"];
+
 const Working = () => (
   <span
     aria-hidden="true"
     className="inline-flex w-2.5 shrink-0 items-center gap-[1.25px]"
   >
-    {[
-      "[animation-delay:0ms]",
-      "[animation-delay:200ms]",
-      "[animation-delay:400ms]",
-    ].map((delay) => (
+    {BEATS.map((delay) => (
       <span
-        className={`bg-soft size-[2.5px] rounded-full opacity-60 motion-safe:animate-[working_1.2s_ease-in-out_infinite] ${delay}`}
+        className="bg-soft size-[2.5px] rounded-full opacity-60 motion-safe:animate-[working_1.2s_ease-in-out_infinite]"
         key={delay}
+        style={{ animationDelay: delay }}
       />
     ))}
   </span>
