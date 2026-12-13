@@ -104,11 +104,11 @@ export const PRIMARY =
   "bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-82 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 /**
- * What pops from a trigger stands on: a raised panel that fades in, as Rex's do, and does not
- * grow, and fades out faster.
+ * What pops from a trigger stands on: a raised panel that fades in over 120 ms, as Rex's session
+ * picker does, and out over 100, and never grows.
  */
 export const POPUP_SURFACE =
-  "edge rounded-panel text-ink shadow-(--shadow-search) transition-opacity duration-(--speed-enter) ease-out [--fill:var(--surface)] data-ending-style:opacity-0 data-ending-style:duration-(--speed-quick) data-starting-style:opacity-0";
+  "edge rounded-panel text-ink shadow-(--shadow-search) transition-opacity duration-(--speed-pop) ease-(--ease-open) [--fill:var(--surface)] data-ending-style:opacity-0 data-ending-style:duration-(--speed-quick) data-starting-style:opacity-0";
 
 /** A list that pops from a trigger, as the house select and a machine's menu draw it. */
 export const POPUP = `${POPUP_SURFACE} max-h-[min(20rem,var(--available-height))] min-w-[max(13rem,var(--anchor-width))] overflow-y-auto overscroll-contain p-1`;

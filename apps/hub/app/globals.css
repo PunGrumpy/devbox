@@ -17,12 +17,13 @@
 
 /*
  * How long the page takes to answer, as Rex does. Hover and colour answer at once, and a press
- * looks like the hover under it: nothing shrinks. A chevron turns a beat slower, something new
- * fades in over a fifth of a second without growing, search opens in 280 ms, and the phone's
- * menu slides in 320 ms.
+ * looks like the hover under it: nothing shrinks. A menu fades in over 120 ms and out over 100, a
+ * chevron turns a beat slower, something new fades in over a fifth of a second without growing,
+ * search opens in 280 ms, and the phone's menu slides in 320 ms.
  */
 :root {
   --speed-quick: 100ms;
+  --speed-pop: 120ms;
   --speed-turn: 150ms;
   --speed-enter: 200ms;
   --speed-move: 280ms;
