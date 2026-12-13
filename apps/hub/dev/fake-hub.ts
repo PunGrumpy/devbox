@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import type { Machine } from "@/lib/machines";
 
+import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
+
 const enrollSchema = z.object({ name: z.string().min(1) });
 
 const connectSchema = z.object({
@@ -551,7 +553,7 @@ type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
   readonly skillRefs?: readonly string[];
 };
 
-type FakeMachine = Omit<Machine, "chosen"> & { chosen: Chosen | null };
+export type FakeMachine = Omit<Machine, "chosen"> & { chosen: Chosen | null };
 
 const machines = new Map<string, FakeMachine>([
   [
@@ -1196,13 +1198,16 @@ const snapshot = () => {
     },
     key: FAKE_KEY,
     latest: { t3: "0.0.30" },
-    looping: { "build-2": ["t3code.service"] },
+    looping: Object.fromEntries([["build-2", ["t3code.service"]]]),
     machines: list,
     outages: outagesAt(now),
     tailscale: true,
     watched: watchedAt(now),
   };
 };
+
+/** What `/api/machines` answers with, before a dataset reshapes it. */
+export type Snapshot = ReturnType<typeof snapshot>;
 
 const later = async (ms = SLOW_MS) => {
   await Bun.sleep(ms);
@@ -1685,7 +1690,12 @@ const authRoute = async (request: Request, path: readonly string[]) => {
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
-  const [head = "", ...rest] = parts;
+  const dataset = datasetOf(request);
+  const [head = "", ...asked] = parts;
+
+  const rest = asked.map((part, index) =>
+    index === 0 ? demoNameOf(dataset, decodeURIComponent(part)) : part
+  );
 
   if (head === "login") {
     if (request.method !== "GET") {
@@ -1694,7 +1704,10 @@ const route = async (request: Request) => {
 
     return Response.json(
       SET_UP
-        ? { signIn: "ready", user: signedIn ? USER : null }
+        ? {
+            signIn: "ready",
+            user: signedIn ? userOf(dataset, USER) : null,
+          }
         : { signIn: "not-set-up", user: null }
     );
   }
@@ -1731,7 +1744,7 @@ const route = async (request: Request) => {
 
   if (head === "machines") {
     return rest.length === 0
-      ? Response.json(snapshot())
+      ? Response.json(snapshotIn(dataset, snapshot()))
       : await machineRoute(request, url, rest);
   }
 
