@@ -156,7 +156,7 @@ const openRow = async (unit: string) => {
   const name = unit.replace(/\.service$/u, "");
 
   const row = [...document.querySelectorAll("th button[aria-expanded]")].find(
-    (each) => each.querySelector(".font-medium")?.textContent === name
+    (each) => each.querySelector(".text-ink")?.textContent === name
   );
 
   expect(row).toBeInstanceOf(HTMLButtonElement);

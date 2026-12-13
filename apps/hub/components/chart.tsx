@@ -230,7 +230,7 @@ export const Legend = ({
 const TONE = {
   high: "text-destructive",
   ok: "text-soft",
-  warning: "text-accent",
+  warning: "text-severity-warning",
 } satisfies Record<Level, string>;
 
 interface UsageChartProps {

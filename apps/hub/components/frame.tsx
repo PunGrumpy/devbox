@@ -7,9 +7,10 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
+import { StateMark } from "@/components/mark";
 import { isSettingUp } from "@/lib/drift";
 import { lastSeen, STATE_LABEL } from "@/lib/machines";
-import type { Machine, MachineState } from "@/lib/machines";
+import type { Machine } from "@/lib/machines";
 
 export const PILL =
   "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap hover:[--fill:var(--hover)] [&_svg]:size-3.5";
@@ -74,7 +75,7 @@ export const Choice = <Key extends string>({
   >
     {options.map((option) => (
       <SegmentedControlItem
-        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink press inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 whitespace-nowrap data-checked:shadow-(--shadow-search)"
+        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 whitespace-nowrap transition-[color,background-color,opacity] duration-(--speed-quick) data-checked:shadow-(--shadow-search)"
         key={option.key}
         value={option.key}
       >
@@ -89,7 +90,7 @@ export const Choice = <Key extends string>({
 
 /** A quiet button or link that does one thing to a machine. */
 export const ACTION =
-  "edge text-nav text-soft hover:text-ink press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100";
+  "edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 /** A link in running words: ink, over an underline in the rule's colour that darkens on hover. */
 export const UNDERLINED_LINK =
@@ -100,21 +101,21 @@ export const PLAIN_LINK =
   "hover:text-soft transition-[color] duration-(--speed-quick) ease-out";
 
 export const PRIMARY =
-  "press bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100";
+  "bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-82 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 /**
- * What pops from a trigger stands on: a raised panel that grows from the trigger, and only fades
- * for someone who asks for less motion.
+ * What pops from a trigger stands on: a raised panel that fades in over 120 ms, as Rex's session
+ * picker does, and out over 100, and never grows.
  */
 export const POPUP_SURFACE =
-  "edge rounded-panel text-ink origin-(--transform-origin) shadow-(--shadow-search) transition-[opacity,scale] duration-(--speed-enter) ease-out [--fill:var(--surface)] data-ending-style:scale-97 data-ending-style:opacity-0 data-ending-style:duration-(--speed-quick) data-starting-style:scale-97 data-starting-style:opacity-0 motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100";
+  "edge rounded-panel text-ink shadow-(--shadow-search) transition-opacity duration-(--speed-pop) ease-(--ease-open) [--fill:var(--surface)] data-ending-style:opacity-0 data-ending-style:duration-(--speed-quick) data-starting-style:opacity-0";
 
 /** A list that pops from a trigger, as the house select and a machine's menu draw it. */
 export const POPUP = `${POPUP_SURFACE} max-h-[min(20rem,var(--available-height))] min-w-[max(13rem,var(--anchor-width))] overflow-y-auto overscroll-contain p-1`;
 
 /** One row of a `POPUP` list. */
 export const POPUP_ITEM =
-  "text-nav data-highlighted:bg-hover grid h-7.5 cursor-pointer items-center gap-2 rounded-lg pr-2 pl-2.5 outline-none select-none";
+  "text-nav data-highlighted:bg-highlight grid h-7.5 cursor-pointer items-center gap-2 rounded-lg pr-2 pl-2.5 outline-none select-none";
 
 interface BusyLabelProps {
   busy: boolean;
@@ -130,18 +131,6 @@ export const BusyLabel = ({ busy, idle, working }: BusyLabelProps) => (
   <span className="busy-label" data-other={busy ? idle : working}>
     <span>{busy ? working : idle}</span>
   </span>
-);
-
-const DOT_CLASS = {
-  offline: "bg-rule",
-  online: "bg-ink",
-} satisfies Record<MachineState, string>;
-
-export const Dot = ({ state }: { state: MachineState }) => (
-  <span
-    aria-hidden="true"
-    className={`inline-block size-[7px] shrink-0 rounded-full ${DOT_CLASS[state]}`}
-  />
 );
 
 /**
@@ -166,7 +155,7 @@ export const StateText = ({
 
   return (
     <>
-      {lead ?? <Dot state={machine.state} />}
+      {lead ?? <StateMark state={machine.state} />}
       {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
       {after === null ? null : <span className="text-soft">{after}</span>}
     </>

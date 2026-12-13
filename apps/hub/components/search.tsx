@@ -170,7 +170,7 @@ const Results = ({
               <li key={hit}>
                 <a
                   aria-current={index === active ? "true" : undefined}
-                  className="group aria-[current=true]:bg-hover flex items-start gap-3 rounded-xl px-3 py-2.5"
+                  className="group aria-[current=true]:bg-highlight flex items-start gap-3 rounded-xl px-3 py-2.5"
                   href={hit}
                   onClick={(event) => {
                     event.preventDefault();

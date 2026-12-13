@@ -170,6 +170,8 @@ describe("canApply", () => {
   });
 });
 
+const TICK_PATH = "M2 6.4l2.6 2.6L10 3.4";
+
 const NO_SKILLS: readonly SkillRef[] = [];
 
 const Section = ({ fleet, m }: { fleet: readonly SkillRef[]; m: Machine }) => (
@@ -192,6 +194,17 @@ describe("SetupSection", () => {
     expect(html.match(/aria-pressed="false"/gu)?.length).toBe(21);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*type="submit"/u);
     expect(html).toContain("Unticking something removes it from the machine.");
+  });
+
+  test("draws a check on each chosen chip and nothing on the others, as Rex's pickers do", () => {
+    const chips = [
+      ...render(machine()).matchAll(
+        /<button aria-pressed="(?<pressed>true|false)"(?:(?!<\/button>)[^])*<\/button>/gu
+      ),
+    ].map((chip) => `${chip.groups?.pressed} ${chip[0].includes(TICK_PATH)}`);
+
+    expect(chips.filter((chip) => chip === "true true")).toHaveLength(3);
+    expect(chips.filter((chip) => chip === "false false")).toHaveLength(21);
   });
 
   test("T3 Code is the first app, ticked where the machine chose it, and can be unticked", () => {

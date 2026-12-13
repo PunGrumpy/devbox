@@ -88,7 +88,7 @@ export const NextSteps = ({ again, dispatch, to }: NextStepsProps) => (
     </button>
     {to === null ? null : (
       <a
-        className="press bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 hover:opacity-80"
+        className="bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 transition-[color,background-color,opacity] duration-(--speed-quick) hover:opacity-82"
         href={hrefOf({ kind: "machine", tab: "overview", name: to })}
         onClick={(event) => {
           event.currentTarget.closest("dialog")?.close();

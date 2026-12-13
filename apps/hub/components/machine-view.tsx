@@ -17,7 +17,7 @@ import { BoardSection } from "@/components/board";
 import { Chip } from "@/components/brand";
 import { Live, Storage, Summary, Units } from "@/components/daemon";
 import { UptimeFrame } from "@/components/days";
-import { Badge, Dot, Panel, PRIMARY, StateText } from "@/components/frame";
+import { Badge, Panel, PRIMARY, StateText } from "@/components/frame";
 import {
   NoDaemon,
   Ports,
@@ -33,7 +33,7 @@ import { TabRow } from "@/components/list";
 import { MachineAside } from "@/components/machine-aside";
 import { MachineNotice, useMachineControls } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
-import { RunMark, SeverityMark } from "@/components/mark";
+import { RunMark, SeverityMark, StateMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
 import { RemoveMachine } from "@/components/remove";
 import { Services as SystemServices } from "@/components/services";
@@ -109,9 +109,7 @@ const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
   const online = machine.state === "online";
 
   return (
-    <span
-      className={`${STATE_PILL} bg-wash h-6 font-medium ${online ? "text-ink" : ""}`}
-    >
+    <span className={`${STATE_PILL} bg-wash h-6 ${online ? "text-ink" : ""}`}>
       <StateText
         lead={
           online ? (
@@ -129,7 +127,7 @@ const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
 };
 
 const CHIP =
-  "edge text-soft inline-flex h-6.5 shrink-0 items-center rounded-full px-2.5 text-xs font-medium whitespace-nowrap [--fill:var(--paper)]";
+  "edge text-soft inline-flex h-6.5 shrink-0 items-center rounded-full px-2.5 text-xs whitespace-nowrap [--fill:var(--paper)]";
 
 const HostChips = ({ machine }: { machine: Machine }) => {
   const provider = providerBrand(machine.host?.hardware);
@@ -146,8 +144,8 @@ const HostChips = ({ machine }: { machine: Machine }) => {
 
 const SqueezedState = ({ machine, now }: { machine: Machine; now: number }) => (
   <span className="flex h-6 min-w-6.75 flex-[1_1_0] flex-wrap content-start overflow-hidden">
-    <span className={`${STATE_PILL} bg-wash h-6`}>
-      <Dot state={machine.state} />
+    <span className={`${STATE_PILL} bg-wash h-6 px-[6.5px]`}>
+      <StateMark state={machine.state} />
     </span>
     <span
       className={`${STATE_PILL} bg-surface -ml-6.75 h-6 shadow-[inset_0_0_0_1rem_var(--wash)]`}
@@ -204,7 +202,7 @@ export const MachineActions = ({
 
 const Failed = ({ said }: { said: string }) => (
   <>
-    <SeverityMark severity="urgent" />
+    <RunMark status="failed" />
     <span className="sr-only">{`, ${said}`}</span>
   </>
 );

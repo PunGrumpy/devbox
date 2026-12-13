@@ -10,19 +10,24 @@
 }
 
 @theme static {
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-open: cubic-bezier(0.2, 0.9, 0.3, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /*
- * How long the page takes to answer. Hover and colour answer at once, a press a beat slower so
- * the scale reads, something new arrives in a fifth of a second, and a sheet or drawer travels.
+ * How long the page takes to answer, as Rex does. Hover and colour answer at once, and a press
+ * looks like the hover under it: nothing shrinks. A menu fades in over 120 ms and out over 100, a
+ * chevron turns a beat slower, something new fades in over a fifth of a second without growing,
+ * search opens in 280 ms, and the phone's menu slides in 320 ms.
  */
 :root {
   --speed-quick: 100ms;
-  --speed-press: 160ms;
+  --speed-pop: 120ms;
+  --speed-turn: 150ms;
   --speed-enter: 200ms;
-  --speed-move: 300ms;
+  --speed-move: 280ms;
+  --speed-drawer: 320ms;
 }
 
 @theme inline {
@@ -45,8 +50,9 @@
   --color-accent: var(--accent);
   --color-destructive: var(--destructive);
   --color-severity-warning: var(--severity-warning);
-  --color-severity-info: var(--severity-info);
+  --color-info: var(--info);
   --color-hover: var(--hover);
+  --color-highlight: var(--highlight);
   --color-mark: var(--mark);
   --color-code-function: var(--code-function);
   --color-code-property: var(--code-property);
@@ -65,28 +71,22 @@
   --radius-icon: 22.5%;
   --radius-search: 1.5rem;
 
-  --ease-spring: linear(
-    0,
-    0.2,
-    0.42,
-    0.602,
-    0.736,
-    0.829,
-    0.891,
-    0.932,
-    0.957,
-    0.974,
-    0.984,
-    0.99,
-    0.994,
-    0.996,
-    0.998,
-    1
-  );
-
   @keyframes fade {
     from {
       opacity: 0;
+    }
+  }
+
+  /* Rex's working dot: it brightens in the first quarter of its turn, dims in the second, and rests. */
+  @keyframes working {
+    0%,
+    50%,
+    100% {
+      opacity: 0.3;
+    }
+
+    25% {
+      opacity: 0.85;
     }
   }
 }
@@ -112,16 +112,24 @@
   --edge-bottom: light-dark(#181d1621, #ececea0f);
   --accent: #ff8b5d;
   --destructive: light-dark(#cf222e, #ff6b62);
-  --severity-warning: light-dark(#d9621e, #ff8b5d);
-  --severity-info: light-dark(#868686, #737b6f);
+  --severity-warning: light-dark(#9d5c00, #d29922);
+  --info: light-dark(#0969da, #58a6ff);
   --focus: light-dark(#873ac2, #c989fe);
   --selection: light-dark(
     color-mix(in srgb, var(--accent) 55%, var(--paper)),
     color-mix(in srgb, var(--accent) 45%, var(--paper))
   );
   --hover: light-dark(
+    color-mix(in srgb, var(--ink) 5%, var(--surface)),
+    color-mix(in srgb, var(--ink) 7%, var(--surface))
+  );
+  --highlight: light-dark(
     color-mix(in srgb, var(--accent) 9%, var(--surface)),
     color-mix(in srgb, var(--accent) 8%, var(--surface))
+  );
+  --focus-wash: light-dark(
+    color-mix(in srgb, var(--focus) 9%, transparent),
+    color-mix(in srgb, var(--focus) 12%, transparent)
   );
   --mark: light-dark(
     color-mix(in srgb, var(--accent) 20%, transparent),
@@ -295,7 +303,7 @@
     background-color: currentColor;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 5l7 7-7 7' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
       center / contain no-repeat;
-    transition: rotate var(--speed-press) var(--ease-out);
+    transition: rotate var(--speed-turn);
   }
 
   details[open] > summary::before {
@@ -309,11 +317,25 @@
   }
 }
 
+/*
+ * Rex's nav links, tabs and options take focus inside their edge, over a wash of the focus colour.
+ * A breadcrumb's link is bare words with no box to draw inside, so it keeps the ring around it.
+ */
+:is(
+  nav:not([aria-label="Breadcrumb"]) a,
+  [role="tab"],
+  [role="option"]
+):focus-visible {
+  outline-offset: -2px;
+  background-color: var(--focus-wash);
+  color: var(--ink);
+}
+
 ::view-transition-group(search) {
   overflow: clip;
   border-radius: 1.5rem;
   animation-duration: var(--speed-move);
-  animation-timing-function: var(--ease-out);
+  animation-timing-function: var(--ease-open);
 }
 
 ::view-transition-old(search),
@@ -412,7 +434,7 @@
   }
 
   .command-stack {
-    transition: height var(--speed-move) var(--ease-out);
+    transition: height 350ms cubic-bezier(0.22, 1, 0.36, 1);
 
     @media (prefers-reduced-motion: reduce) {
       transition: none;
@@ -458,22 +480,6 @@
       inset 0 0 5px color-mix(in srgb, var(--sheen) 22%, transparent),
       inset 0 3px 4px -2px color-mix(in srgb, var(--sheen) 20%, transparent);
     mask-repeat: no-repeat;
-  }
-
-  .press {
-    transition:
-      transform var(--speed-press) var(--ease-out),
-      color var(--speed-quick),
-      background-color var(--speed-quick),
-      opacity var(--speed-quick);
-
-    &:active:not(:disabled) {
-      transform: scale(0.97);
-
-      @media (prefers-reduced-motion: reduce) {
-        transform: none;
-      }
-    }
   }
 
   /* Something the page just put in front of the person: a confirm, a reply, a log. */
@@ -528,20 +534,16 @@
     corner-shape: squircle;
     box-shadow: var(--shadow-search);
     opacity: 0;
-    scale: 0.97;
     transition:
       opacity var(--speed-enter) var(--ease-out),
-      scale var(--speed-enter) var(--ease-out),
       overlay var(--speed-enter) allow-discrete,
       display var(--speed-enter) allow-discrete;
 
     &[open] {
       opacity: 1;
-      scale: 1;
 
       @starting-style {
         opacity: 0;
-        scale: 0.97;
       }
     }
 
@@ -569,24 +571,14 @@
       margin: 0;
       border-radius: 0;
     }
-
-    @media (prefers-reduced-motion: reduce) {
-      scale: 1;
-
-      &[open] {
-        @starting-style {
-          scale: 1;
-        }
-      }
-    }
   }
 
   .menu {
     visibility: hidden;
     translate: 100%;
     transition:
-      translate var(--speed-move) var(--ease-drawer),
-      visibility var(--speed-move);
+      translate var(--speed-drawer) var(--ease-drawer),
+      visibility var(--speed-drawer);
 
     &[data-open] {
       visibility: visible;
@@ -619,7 +611,7 @@
     & path {
       transform-box: view-box;
       transform-origin: 10px 10px;
-      transition: transform var(--speed-move) var(--ease-drawer);
+      transition: transform var(--speed-drawer) var(--ease-drawer);
 
       @media (prefers-reduced-motion: reduce) {
         transition: none;

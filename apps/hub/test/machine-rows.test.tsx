@@ -265,7 +265,8 @@ describe("a machine's row in the table", () => {
         reasons.find((reason) => label?.includes(reason) === true)
       )
     ).toEqual(reasons);
-    expect(elementsOf(html, "tbody th span[aria-hidden]")).toHaveLength(8);
+    expect(elementsOf(html, "tbody th .bg-destructive")).toHaveLength(4);
+    expect(elementsOf(html, "tbody th .bg-info")).toHaveLength(2);
     expect(labelsOf(html)).toEqual([
       "edge-1, needs you now, Could not update T3 Code",
       "edge-2, needs you now, Codex in api is waiting for you",

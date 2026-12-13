@@ -2,6 +2,7 @@ import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar";
 import type { PropsWithChildren } from "react";
 
 import { Logo } from "@/components/logo";
+import { SeverityMark } from "@/components/mark";
 import { Clipped, MetricPeek } from "@/components/popover";
 import { appsOf, appsWithT3Of, attentionShown, circlesOf } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
@@ -78,7 +79,7 @@ export const AppMarks = ({
           {circle.attention ? (
             <span
               aria-hidden="true"
-              className="bg-accent absolute top-0 right-0 size-1.5 rounded-full"
+              className="bg-info absolute top-0 right-0 size-1.5 rounded-full shadow-[0_0_0_1px_var(--surface)]"
             />
           ) : null}
         </span>
@@ -138,15 +139,12 @@ const Attention = ({ app }: { app: AppView }) => {
     <ul className="border-rule-half text-nav mt-3 ml-18 flex flex-col gap-1 border-t pt-3">
       {shown.map(({ key, sentence }) => (
         <li className="flex items-center gap-2" key={key}>
-          <span
-            aria-hidden="true"
-            className="bg-accent size-[7px] shrink-0 rounded-full"
-          />
+          <SeverityMark severity="warning" />
           <span className="text-ink">{sentence}</span>
         </li>
       ))}
       {more === 0 ? null : (
-        <li className="text-soft pl-[15px]">{`And ${more} more in ${app.name}.`}</li>
+        <li className="text-soft pl-4.5">{`And ${more} more in ${app.name}.`}</li>
       )}
     </ul>
   );

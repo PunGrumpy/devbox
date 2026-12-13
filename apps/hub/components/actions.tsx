@@ -169,10 +169,10 @@ export const useAnchor = () => {
 };
 
 const CANCEL =
-  "edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)]";
+  "edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)] transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const CONFIRM =
-  "bg-ink text-nav text-paper press cursor-pointer rounded-full px-3.5 py-1 hover:opacity-80";
+  "bg-ink text-nav text-paper cursor-pointer rounded-full px-3.5 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const askingOf = (
   state: MachineActionState | null,
@@ -387,7 +387,7 @@ export const ActionMenu = ({ actions, control }: ActionMenuProps) => {
         <MenuTrigger
           aria-busy={sending}
           aria-label={`More actions for ${name}`}
-          className="edge text-soft hover:text-ink data-open:text-ink press grid size-[1.8rem] shrink-0 cursor-pointer place-items-center rounded-full [--fill:var(--paper)] aria-busy:cursor-progress"
+          className="edge text-soft hover:text-ink data-open:text-ink grid size-[1.8rem] shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--paper)] aria-busy:cursor-progress"
           ref={attach}
         >
           <MoreIcon className="size-4" />
@@ -435,7 +435,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
       <p className="text-nav text-soft min-w-0 flex-[1_1_12rem]">{message}</p>
       <div className="flex shrink-0 items-center gap-2">
         <a
-          className="bg-ink text-nav text-paper press rounded-full px-3.5 py-1 hover:opacity-80"
+          className="bg-ink text-nav text-paper rounded-full px-3.5 py-1 transition-[color,background-color,opacity] duration-(--speed-quick) hover:opacity-82"
           href={url}
           rel="noreferrer"
           target="_blank"
@@ -444,7 +444,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
         </a>
         <button
           aria-label={copied ? "Copied" : "Copy pairing link"}
-          className="edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)]"
+          className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--paper)]"
           onClick={() => {
             void copy();
           }}
@@ -454,7 +454,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
         </button>
         <button
           aria-label="Close pairing link"
-          className="text-muted hover:text-ink press grid size-7 cursor-pointer place-items-center rounded-full"
+          className="text-muted hover:text-ink grid size-7 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
           onClick={onDismiss}
           type="button"
         >
@@ -515,7 +515,7 @@ export const ActionResult = ({
           </p>
           <button
             aria-label="Close log"
-            className="text-muted hover:text-ink press grid size-7 cursor-pointer place-items-center rounded-full"
+            className="text-muted hover:text-ink grid size-7 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
             onClick={onDismiss}
             type="button"
           >

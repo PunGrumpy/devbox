@@ -176,7 +176,7 @@ describe("the machine list's last 30 days", () => {
     const [days = ""] = cellsIn(html, "days");
 
     expect(days.match(/<span class="h-4 w-1 /gu)).toHaveLength(30);
-    expect(days.match(/bg-accent/gu)).toHaveLength(1);
+    expect(days.match(/bg-severity-warning/gu)).toHaveLength(1);
     expect(cellsIn(html, "days").map(textOf)).toEqual(["99.86%", "99.30%"]);
   });
 

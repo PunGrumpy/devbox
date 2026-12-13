@@ -1,4 +1,5 @@
-import { Card, Dot, EmptyCard, Panel } from "@/components/frame";
+import { Card, EmptyCard, Panel } from "@/components/frame";
+import { StateMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import type { Outage } from "@/lib/machines";
@@ -9,22 +10,15 @@ import { hrefOf } from "@/lib/route";
 const PLACE = {
   fleet: {
     lasted: "side:col-start-4",
-    row: "side:grid-cols-[0.5rem_7rem_minmax(0,1fr)_auto]",
+    row: "side:grid-cols-[0.875rem_7rem_minmax(0,1fr)_auto]",
     text: "side:col-start-3",
   },
   machine: {
     lasted: "side:col-start-3",
-    row: "side:grid-cols-[0.5rem_minmax(0,1fr)_auto]",
+    row: "side:grid-cols-[0.875rem_minmax(0,1fr)_auto]",
     text: "",
   },
 };
-
-const Ended = () => (
-  <span
-    aria-hidden="true"
-    className="inline-block size-[7px] shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_var(--rule)]"
-  />
-);
 
 interface RowProps {
   line: OutageLine;
@@ -36,10 +30,10 @@ const Row = ({ line, named }: RowProps) => {
 
   return (
     <li
-      className={`grid grid-cols-[0.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 py-1.5 ${place.row}`}
+      className={`grid grid-cols-[0.875rem_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 py-1.5 ${place.row}`}
     >
-      <span className="side:mt-0 side:self-center col-start-1 row-start-1 mt-1.5 flex self-start">
-        {line.open ? <Dot state="offline" /> : <Ended />}
+      <span className="side:mt-0 side:self-center col-start-1 row-start-1 mt-[3.5px] flex self-start">
+        {line.open ? <StateMark state="offline" /> : null}
       </span>
       <p
         className={`text-nav col-start-2 row-start-1 leading-normal wrap-anywhere ${place.text}`}

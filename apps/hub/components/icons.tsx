@@ -259,13 +259,6 @@ export const TickMark = (props: IconProps) => (
   </Mark>
 );
 
-/** A status's cross at ten pixels, drawn like `TickMark`. */
-export const CrossMark = (props: IconProps) => (
-  <Mark {...props}>
-    <path d="m3 3 6 6m0-6-6 6" />
-  </Mark>
-);
-
 export const HubLogo = ({ className = "" }: { className?: string }) => (
   <Image
     alt=""

@@ -3,7 +3,7 @@ import type { Level } from "@/lib/machines";
 const FILL = {
   high: "bg-destructive",
   ok: "bg-soft",
-  warning: "bg-accent",
+  warning: "bg-severity-warning",
 } satisfies Record<Level, string>;
 
 interface FillProps {

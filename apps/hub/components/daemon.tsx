@@ -13,13 +13,14 @@ import { useCopied } from "@/components/copy";
 import { EmptyCard, Frame, Panel } from "@/components/frame";
 import { RingGauge } from "@/components/gauge";
 import { CopyIcon } from "@/components/icons";
-import { SeverityMark } from "@/components/mark";
+import { SeverityMark, StatusMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
 import { Fill } from "@/components/vitals";
 import { LEVEL_SEVERITY } from "@/lib/attention";
 import { staleNote } from "@/lib/host";
 import { LEVEL_WORD } from "@/lib/machines";
 import type { Cloudflare, Level, Machine } from "@/lib/machines";
+import type { Tone } from "@/lib/services";
 import { liveOf, servicesOf, storageOf, summaryOf } from "@/lib/summary";
 import type {
   Reading,
@@ -31,7 +32,7 @@ import type {
 const FILL = {
   high: "bg-destructive",
   ok: "bg-soft",
-  warning: "bg-accent",
+  warning: "bg-severity-warning",
 } satisfies Record<Level, string>;
 
 const LevelWord = ({ level }: { level: Level }) =>
@@ -49,7 +50,7 @@ const CopyValue = ({ text }: { text: string }) => {
       </span>
       <button
         aria-label={copied ? "Copied" : `Copy ${text}`}
-        className="text-muted hover:text-ink press grid size-5 shrink-0 cursor-copy place-items-center rounded-full transition-[color] duration-(--speed-quick)"
+        className="text-muted hover:text-ink grid size-5 shrink-0 cursor-copy place-items-center rounded-full transition-[color] duration-(--speed-quick)"
         onClick={() => {
           void copy();
         }}
@@ -188,11 +189,11 @@ export const Live = ({ machine }: { machine: Machine }) => {
   );
 };
 
-const DOT = {
-  active: "bg-ink",
-  failed: "bg-destructive",
-  other: "bg-rule",
-} satisfies Record<UnitLevel, string>;
+const TONE = {
+  active: "ok",
+  failed: "urgent",
+  other: "idle",
+} satisfies Record<UnitLevel, Tone>;
 
 /** The systemd units devbox keeps running on a machine, each with how it stands and its restarts. */
 export const Units = ({ machine }: { machine: Machine }) => {
@@ -216,10 +217,7 @@ export const Units = ({ machine }: { machine: Machine }) => {
       <ul className="text-nav divide-rule-half divide-y">
         {services.rows.map(({ level, restarts, state, unit }) => (
           <li className="flex items-center gap-2.5 px-4 py-2.5" key={unit}>
-            <span
-              aria-hidden="true"
-              className={`size-[7px] shrink-0 rounded-full ${DOT[level]}`}
-            />
+            <StatusMark tone={TONE[level]} />
             <span className="min-w-0 font-mono text-[0.8125rem]">
               <Clipped>{unit}</Clipped>
             </span>

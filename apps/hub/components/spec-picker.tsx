@@ -1,6 +1,7 @@
 "use client";
 
 import { Logo } from "@/components/logo";
+import { ChosenMark } from "@/components/mark";
 import { Skills } from "@/components/skills";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import type { Spec, Tick } from "@/lib/recipe";
@@ -17,7 +18,7 @@ interface ChipProps {
 const Chip = ({ id, name, on, onToggle, why }: ChipProps) => (
   <button
     aria-pressed={on}
-    className="press edge rounded-panel hover:text-ink aria-pressed:text-ink text-soft flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left [--fill:var(--surface)] aria-pressed:[--edge-bottom:var(--accent)] aria-pressed:[--edge-top:var(--accent)] aria-pressed:[--fill:var(--hover)]"
+    className="edge rounded-panel hover:text-ink aria-pressed:text-ink text-soft flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)] aria-pressed:[--fill:var(--hover)]"
     onClick={onToggle}
     type="button"
   >
@@ -27,9 +28,7 @@ const Chip = ({ id, name, on, onToggle, why }: ChipProps) => (
         {name}
       </span>
       <span aria-hidden="true" className="grid h-[1lh] place-items-center">
-        <span
-          className={`size-[7px] rounded-full transition-[background-color,scale] duration-(--speed-press) ease-(--ease-out) motion-reduce:transition-none ${on ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
-        />
+        <ChosenMark on={on} />
       </span>
     </span>
     <span className="text-muted text-xs">{why}</span>
