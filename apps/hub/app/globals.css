@@ -317,8 +317,15 @@
   }
 }
 
-/* Rex's nav links, tabs and options take focus inside their edge, over a wash of the focus colour. */
-:is(nav a, [role="tab"], [role="option"]):focus-visible {
+/*
+ * Rex's nav links, tabs and options take focus inside their edge, over a wash of the focus colour.
+ * A breadcrumb's link is bare words with no box to draw inside, so it keeps the ring around it.
+ */
+:is(
+  nav:not([aria-label="Breadcrumb"]) a,
+  [role="tab"],
+  [role="option"]
+):focus-visible {
   outline-offset: -2px;
   background-color: var(--focus-wash);
   color: var(--ink);

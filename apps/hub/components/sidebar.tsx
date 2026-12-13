@@ -130,7 +130,7 @@ const Nested = ({ machines, onNavigate, route }: NestedProps) => {
         <li className="min-w-0" key={machine.name}>
           <PageLink
             aria-current={machine === current ? "page" : undefined}
-            className={`${CLASSES.row} ${machine.state === "offline" ? "text-muted" : "text-soft"}`}
+            className={`${CLASSES.row} text-soft`}
             href={hrefOf(
               route.kind === "machine"
                 ? scopedTo(route, machine.name)
@@ -140,7 +140,10 @@ const Nested = ({ machines, onNavigate, route }: NestedProps) => {
           >
             <Clipped>{machine.name}</Clipped>
             {machine.state === "offline" ? (
-              <span className="sr-only">, offline</span>
+              <>
+                <span className="sr-only">, </span>
+                <span className="ml-auto shrink-0 text-xs">offline</span>
+              </>
             ) : null}
           </PageLink>
         </li>
