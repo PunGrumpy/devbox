@@ -27,7 +27,7 @@ const OwnerPicture = ({ lit, owner }: OwnerPictureProps) => {
     >
       {failed ? (
         <span
-          className="text-soft text-[0.6875rem] leading-none font-medium before:content-[attr(data-monogram)]"
+          className="text-soft text-[0.6875rem] leading-none before:content-[attr(data-monogram)]"
           data-monogram={monogramOf(owner)}
         />
       ) : (

@@ -109,9 +109,7 @@ const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
   const online = machine.state === "online";
 
   return (
-    <span
-      className={`${STATE_PILL} bg-wash h-6 font-medium ${online ? "text-ink" : ""}`}
-    >
+    <span className={`${STATE_PILL} bg-wash h-6 ${online ? "text-ink" : ""}`}>
       <StateText
         lead={
           online ? (
@@ -129,7 +127,7 @@ const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
 };
 
 const CHIP =
-  "edge text-soft inline-flex h-6.5 shrink-0 items-center rounded-full px-2.5 text-xs font-medium whitespace-nowrap [--fill:var(--paper)]";
+  "edge text-soft inline-flex h-6.5 shrink-0 items-center rounded-full px-2.5 text-xs whitespace-nowrap [--fill:var(--paper)]";
 
 const HostChips = ({ machine }: { machine: Machine }) => {
   const provider = providerBrand(machine.host?.hardware);

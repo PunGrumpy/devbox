@@ -371,7 +371,7 @@ const DayRows = ({
   <tbody>
     <tr>
       <th
-        className="bg-wash text-ink h-8 text-[0.8125rem] font-medium [tbody+tbody_&]:border-t [tbody+tbody_&]:border-(--rule-half)"
+        className="bg-wash text-ink h-8 text-[0.8125rem] [tbody+tbody_&]:border-t [tbody+tbody_&]:border-(--rule-half)"
         colSpan={HEADS.length}
         scope="rowgroup"
       >

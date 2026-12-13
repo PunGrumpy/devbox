@@ -65,7 +65,7 @@ export const BrandTile = ({ brand }: { brand: Brand }) => (
  * reader, such as `Runs on`, since the mark alone does not say what the fact is.
  */
 export const Chip = ({ brand, said }: { brand: Brand; said: string }) => (
-  <span className="edge text-soft inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap [--fill:var(--paper)]">
+  <span className="edge text-soft inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs whitespace-nowrap [--fill:var(--paper)]">
     <BrandMark brand={brand} className="size-3" />
     <span className="sr-only">{`${said} `}</span>
     {brand.name}

@@ -108,8 +108,7 @@ const CLASSES = {
   list: "flex flex-col gap-4",
   nest: "border-rule ml-[1.1875rem] flex flex-col border-l pl-2.5",
   row: "text-nav aria-[current=page]:bg-wash aria-[current=page]:text-ink hover:text-ink flex h-7.5 min-w-0 items-center gap-2 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
-  title:
-    "text-muted px-2.5 pb-1 text-[0.6875rem] leading-normal tracking-[0.08em] uppercase",
+  title: "text-muted text-nav px-2.5 pb-1",
   waiting:
     "bg-destructive/12 text-destructive ml-auto min-w-[1.125rem] rounded-full px-1.5 text-center text-xs/[1.125rem] tabular-nums",
 };

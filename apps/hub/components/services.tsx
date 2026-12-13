@@ -160,7 +160,7 @@ const PortList = ({ ports }: { ports: readonly string[] | null }) =>
   );
 
 const Restarts = ({ count }: { count: number }) => (
-  <span className="bg-severity-warning/12 text-severity-warning inline-flex h-4.5 items-center rounded-full px-1.5 text-xs font-medium tabular-nums">
+  <span className="bg-severity-warning/12 text-severity-warning inline-flex h-4.5 items-center rounded-full px-1.5 text-xs tabular-nums">
     <span aria-hidden="true">{`↻ ${count}`}</span>
     <span className="sr-only">{`, restarted ${count} ${count === 1 ? "time" : "times"}`}</span>
   </span>
@@ -318,7 +318,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
           >
             <BrandTile brand={row.brand} />
             <span className="flex min-w-0 flex-col gap-0.5">
-              <Clipped className="text-ink font-medium">{row.name}</Clipped>
+              <Clipped className="text-ink">{row.name}</Clipped>
               <Clipped className="text-muted text-xs">{row.line}</Clipped>
             </span>
           </button>
