@@ -18,6 +18,7 @@ import { ChevronIcon, HubLogo } from "@/components/icons";
 import { LoginGate, useSignInWay } from "@/components/login";
 import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
+import { SeverityMark } from "@/components/mark";
 import { Menu } from "@/components/menu";
 import { PageLink } from "@/components/page-link";
 import {
@@ -313,7 +314,7 @@ const useScrollOnRoute = (route: Route) => {
 
 const Stale = ({ checked }: { checked: string }) => (
   <output className="edge rounded-panel text-nav flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 [--fill:var(--hover)]">
-    <span aria-hidden="true" className="bg-accent size-[7px] rounded-full" />
+    <SeverityMark severity="warning" />
     <p className="min-w-0 flex-[1_1_16rem]">
       The hub stopped answering.{" "}
       <span className="text-soft">{`What you see is from ${checked}.`}</span>

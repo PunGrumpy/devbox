@@ -3,6 +3,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { HubLogo, Solid, UpDownIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
+import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
@@ -110,7 +111,7 @@ const CLASSES = {
   title:
     "text-muted px-2.5 pb-1 text-[0.6875rem] leading-normal tracking-[0.08em] uppercase",
   waiting:
-    "bg-destructive text-paper ml-auto min-w-[1.125rem] rounded-full px-1.5 text-center text-xs/[1.125rem] tabular-nums",
+    "bg-destructive/12 text-destructive ml-auto min-w-[1.125rem] rounded-full px-1.5 text-center text-xs/[1.125rem] tabular-nums",
 };
 
 interface NestedProps {
@@ -254,10 +255,7 @@ export const HubFoot = ({
         <span className="min-w-0 flex-1">
           <span className="text-nav block">devbox hub</span>
           <span className="text-soft flex items-center gap-1.5 text-xs/normal tabular-nums">
-            <span
-              aria-hidden="true"
-              className={`size-1.5 shrink-0 rounded-full ${failing ? "bg-accent" : "bg-soft"}`}
-            />
+            {failing ? <SeverityMark severity="warning" /> : null}
             <span className="truncate">{status}</span>
           </span>
         </span>
