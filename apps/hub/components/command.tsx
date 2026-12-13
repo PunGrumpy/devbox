@@ -62,7 +62,7 @@ export const Command = ({ copyRef, selected, texts }: CommandProps) => {
   return (
     <div className="bg-paper rounded-frame mt-4 p-1.25">
       <div className="relative">
-        <pre className="edge rounded-panel text-ink overflow-x-hidden px-[calc(0.9375rem-1px)] py-[calc(0.625rem-1px)]">
+        <pre className="edge rounded-panel text-ink overflow-x-hidden px-[calc(1rem-1px)] py-[calc(0.625rem-1px)]">
           <span
             className="command-stack grid overflow-y-clip"
             style={{ height: height ?? undefined }}
