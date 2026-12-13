@@ -3,6 +3,8 @@ import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import type { PropsWithChildren } from "react";
 
+import { DataToggle } from "@/components/data-toggle";
+
 const sans = Geist({
   display: "swap",
   subsets: ["latin"],
@@ -28,7 +30,10 @@ export const metadata: Metadata = {
 
 const RootLayout = ({ children }: PropsWithChildren) => (
   <html className={sans.variable} lang="en">
-    <body>{children}</body>
+    <body>
+      {children}
+      {process.env.NODE_ENV === "development" ? <DataToggle /> : null}
+    </body>
   </html>
 );
 

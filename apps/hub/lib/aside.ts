@@ -1,5 +1,6 @@
 import { newestRun } from "@/lib/activity";
 import { machineAgents } from "@/lib/agents";
+import { countText } from "@/lib/count";
 import { missingCount } from "@/lib/drift";
 import { disksOf, glanceOf, updatesOf } from "@/lib/host";
 import type { UpdatesView } from "@/lib/host";
@@ -140,13 +141,13 @@ const networkRow = ({ host, name }: Machine) =>
   }) satisfies JumpRow;
 
 const waitingWords = (pending: number) =>
-  pending === 0 ? "Up to date" : `${pending} waiting`;
+  pending === 0 ? "Up to date" : `${countText(pending)} waiting`;
 
 const updatesNote = (updates: UpdatesView | null) => {
   const parts = [
     ...(updates === null || updates.security === 0
       ? []
-      : [`${updates.security} security`]),
+      : [`${countText(updates.security)} security`]),
     ...(updates?.reboot === true ? ["reboot"] : []),
   ];
 

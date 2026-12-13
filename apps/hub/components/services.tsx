@@ -12,7 +12,12 @@ import {
 } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
 import { OpsNote, PortChip } from "@/components/host";
-import { ChevronIcon, CloseIcon, UpDownIcon } from "@/components/icons";
+import {
+  ChevronIcon,
+  CloseIcon,
+  RefreshIcon,
+  UpDownIcon,
+} from "@/components/icons";
 import { ToolSearch } from "@/components/list";
 import { SeverityMark, StatusMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -26,6 +31,7 @@ import {
   TabSection,
   TOOL_SELECT,
 } from "@/components/tab-parts";
+import { countText } from "@/lib/count";
 import {
   allowedOps,
   canReadJournal,
@@ -160,9 +166,10 @@ const PortList = ({ ports }: { ports: readonly string[] | null }) =>
   );
 
 const Restarts = ({ count }: { count: number }) => (
-  <span className="bg-severity-warning/12 text-severity-warning inline-flex h-4.5 items-center rounded-full px-1.5 text-xs tabular-nums">
-    <span aria-hidden="true">{`↻ ${count}`}</span>
-    <span className="sr-only">{`, restarted ${count} ${count === 1 ? "time" : "times"}`}</span>
+  <span className="bg-severity-warning/12 text-severity-warning inline-flex h-4.5 items-center gap-1 rounded-full px-1.5 text-xs tabular-nums">
+    <RefreshIcon className="size-3 shrink-0" />
+    <span aria-hidden="true">{countText(count)}</span>
+    <span className="sr-only">{`, restarted ${countText(count)} ${count === 1 ? "time" : "times"}`}</span>
   </span>
 );
 
@@ -218,7 +225,7 @@ const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
           },
         ]),
     ...(row.pid === null ? [] : [{ term: "PID", value: String(row.pid) }]),
-    { term: "Restarts", value: String(row.restarts) },
+    { term: "Restarts", value: countText(row.restarts) },
     ...(row.ports === null
       ? []
       : [

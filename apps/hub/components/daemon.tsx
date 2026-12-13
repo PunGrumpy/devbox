@@ -45,9 +45,7 @@ const CopyValue = ({ text }: { text: string }) => {
 
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span className="min-w-0 font-mono text-[0.8125rem] wrap-anywhere">
-        {text}
-      </span>
+      <Clipped className="font-mono text-[0.8125rem]">{text}</Clipped>
       <button
         aria-label={copied ? "Copied" : `Copy ${text}`}
         className="text-muted hover:text-ink grid size-5 shrink-0 cursor-copy place-items-center rounded-full transition-[color] duration-(--speed-quick)"
@@ -70,7 +68,7 @@ const Fact = ({ brand, code, copy, label, note, value }: SummaryRow) => (
       {copy ? (
         <CopyValue text={value} />
       ) : (
-        <Clipped>
+        <span className="min-w-0 wrap-break-word">
           {value}
           {code === null ? null : (
             <>
@@ -81,7 +79,7 @@ const Fact = ({ brand, code, copy, label, note, value }: SummaryRow) => (
           {note === null ? null : (
             <span className="text-soft">{` ${note}`}</span>
           )}
-        </Clipped>
+        </span>
       )}
     </dd>
   </div>

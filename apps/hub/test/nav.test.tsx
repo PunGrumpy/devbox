@@ -323,13 +323,17 @@ describe("the Machines page", () => {
     ]);
   });
 
-  test("with no machines at all shows no tabs, search or title, only that there are none", () => {
+  test("with no machines at all shows no tabs or search, only that there are none and how to add one", () => {
     const html = list(null, []);
 
-    expect(named(html)).toEqual([["All machines", "sr-only"]]);
     expect(filters(html)).toEqual([]);
     expect(elementsOf(html, "input")).toEqual([]);
-    expect(textOf(html)).toBe("All machinesNo machines yet.");
+    expect(textOf(html)).toContain(
+      "No machines yet. Run one command on a machine and it shows up here."
+    );
+    expect(elementsOf(html, "button").map(({ text }) => text)).toContain(
+      "Add a machine"
+    );
   });
 });
 

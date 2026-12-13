@@ -385,45 +385,53 @@ export const MachineList = ({
   const heading = useId();
   const counts = filterCounts(rows, marks);
   const shown = rowsIn(rows, { filter: state, marks, query });
+  const title = state === null ? "All machines" : FILTER_TITLE[state];
+
+  if (rows.length === 0) {
+    return (
+      <section aria-labelledby={heading} className="flex flex-col gap-4">
+        <h2 className="sr-only" id={heading}>
+          {title}
+        </h2>
+        <NoMachines />
+      </section>
+    );
+  }
 
   return (
     <>
-      {rows.length === 0 ? null : (
-        <TabRow
-          current={state ?? "all"}
-          label="State"
-          tabs={FILTER_TABS.map(({ icon, key, label }) => ({
-            count: counts[key],
-            href: hrefOf({
-              kind: "machines",
-              state: key === "all" ? null : key,
-            }),
-            icon,
-            key,
-            label,
-          }))}
-        />
-      )}
+      <TabRow
+        current={state ?? "all"}
+        label="State"
+        tabs={FILTER_TABS.map(({ icon, key, label }) => ({
+          count: counts[key],
+          href: hrefOf({
+            kind: "machines",
+            state: key === "all" ? null : key,
+          }),
+          icon,
+          key,
+          label,
+        }))}
+      />
       <section aria-labelledby={heading} className="flex flex-col gap-4">
         <h2 className="sr-only" id={heading}>
-          {state === null ? "All machines" : FILTER_TITLE[state]}
+          {title}
         </h2>
-        {rows.length === 0 ? null : (
-          <Toolbar>
-            <ToolSearch
-              label="Search machines"
-              onChange={setQuery}
-              value={query}
-            />
-            <SortMenu
-              direction={sort.direction}
-              label="Sort machines by"
-              onSort={onSort}
-              sorts={SORTS}
-              value={sort.key}
-            />
-          </Toolbar>
-        )}
+        <Toolbar>
+          <ToolSearch
+            label="Search machines"
+            onChange={setQuery}
+            value={query}
+          />
+          <SortMenu
+            direction={sort.direction}
+            label="Sort machines by"
+            onSort={onSort}
+            sorts={SORTS}
+            value={sort.key}
+          />
+        </Toolbar>
         {shown.length === 0 ? (
           <NoneShown
             onClear={() => {

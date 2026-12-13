@@ -1,3 +1,4 @@
+import { countText } from "@/lib/count";
 import { ago, formatGb, meter, shareOf, sizeOf, span } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 
@@ -425,7 +426,7 @@ export const swapOf = ({ swap }: Pick<Host, "swap">) =>
     : meter("memory", shareOf(swap), sizeOf(swap));
 
 const counted = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`;
+  `${countText(count)} ${count === 1 ? one : many}`;
 
 /** What waits to be installed, in words, and how much it needs the person. */
 export interface UpdatesView {
@@ -456,7 +457,7 @@ export const updatesOf = ({ updates }: Pick<Host, "updates">, now: number) => {
     reboot: rebootRequired,
     security: fixes,
     sentence: [
-      fixes === 0 ? null : `${fixes} for security`,
+      fixes === 0 ? null : `${countText(fixes)} for security`,
       rebootRequired ? "a reboot is required" : null,
     ]
       .filter((part) => part !== null)

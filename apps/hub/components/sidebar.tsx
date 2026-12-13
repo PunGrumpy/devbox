@@ -290,7 +290,7 @@ export const HubFoot = ({
       </MenuTrigger>
       <MenuContent
         align="start"
-        className={`${POPUP} outline-none`}
+        className={`${POPUP} max-w-52 outline-none`}
         side="top"
         sideOffset={6}
       >
@@ -298,7 +298,9 @@ export const HubFoot = ({
           Check again
         </MenuItem>
         <MenuItem className={POPUP_ITEM} onSelect={onSignOut} value="sign-out">
-          {signedInAs === null ? "Sign out" : `Sign out ${signedInAs.login}`}
+          <span className="min-w-0 truncate">
+            {signedInAs === null ? "Sign out" : `Sign out ${signedInAs.login}`}
+          </span>
         </MenuItem>
       </MenuContent>
     </Menu>

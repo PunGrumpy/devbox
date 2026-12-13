@@ -1,5 +1,6 @@
 import { systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
+import { countText } from "@/lib/count";
 import { cpuText } from "@/lib/gauge";
 import { disksOf, swapOf } from "@/lib/host";
 import {
@@ -67,7 +68,7 @@ const row = (
       ];
 
 const plural = (count: number, one: string) =>
-  `${count} ${one}${count === 1 ? "" : "s"}`;
+  `${countText(count)} ${one}${count === 1 ? "" : "s"}`;
 
 const machineSize = (vitals: Vitals | null) => {
   if (vitals === null) {

@@ -1,0 +1,338 @@
+import type { FakeMachine, Snapshot } from "./fake-hub";
+
+/**
+ * The fake hub's other datasets, which the page's dev-only switch picks with the `devbox-data`
+ * cookie: the demo as it is, the worst a real fleet sends, no machine at all, one machine with
+ * every count at one, and a fleet of 240. Each is made from the demo's snapshot at the same
+ * boundary the page reads, so nothing in the page knows which it got.
+ */
+export const DATASETS = ["demo", "worst", "empty", "one", "many"] as const;
+
+export type Dataset = (typeof DATASETS)[number];
+
+const COOKIE = /(?:^|;\s*)devbox-data=(?<data>[a-z]+)/u;
+
+export const datasetOf = (request: Request) => {
+  const asked = COOKIE.exec(request.headers.get("cookie") ?? "")?.groups?.data;
+
+  return DATASETS.find((each) => each === asked) ?? "demo";
+};
+
+interface User {
+  id: string;
+  image: string | null;
+  login: string;
+  name: string;
+}
+
+const WORST_USER: User = {
+  id: "4242",
+  image: "https://avatars.example.test/u/4242?v=4",
+  login: "aleksandra-wisniewska-kowalczyk-dev-ops",
+  name: "Aleksandra Wiśniewska-Kowalczyk",
+};
+
+const ONE_USER: User = { id: "7", image: null, login: "jo", name: "" };
+
+export const userOf = (dataset: Dataset, user: User) => {
+  if (dataset === "worst") {
+    return WORST_USER;
+  }
+
+  return dataset === "one" ? ONE_USER : user;
+};
+
+const LONG_NAME =
+  "ci-runner-prod-eu-west-1-arm64-graviton4-ultra-large-0001.corp";
+
+const WORST_NAMES = new Map([
+  ["edge-7", LONG_NAME],
+  ["build-2", "j"],
+  ["lab-3", "staging-db-replica-ap-southeast-1c"],
+]);
+
+/** The name the demo knows a machine by, for an address the worst case wrote. */
+export const demoNameOf = (dataset: Dataset, name: string) => {
+  if (dataset !== "worst") {
+    return name;
+  }
+
+  for (const [demo, worst] of WORST_NAMES) {
+    if (worst === name) {
+      return demo;
+    }
+  }
+
+  return name;
+};
+
+type History = Snapshot["history"];
+
+const rekeyed = <Value>(
+  record: Readonly<Record<string, Value>>,
+  nameOf: (name: string) => readonly string[]
+) =>
+  Object.fromEntries(
+    Object.entries(record).flatMap(([name, value]) =>
+      nameOf(name).map((to) => [to, value] as const)
+    )
+  );
+
+const renamed = (
+  snapshot: Snapshot,
+  nameOf: (name: string) => readonly string[],
+  machines: readonly FakeMachine[]
+) => {
+  const history: History = {
+    ...snapshot.history,
+    latency: rekeyed(snapshot.history.latency, nameOf),
+    states: rekeyed(snapshot.history.states, nameOf),
+    vitals: rekeyed(snapshot.history.vitals, nameOf),
+  };
+
+  return {
+    ...snapshot,
+    history,
+    looping: rekeyed(snapshot.looping, nameOf),
+    machines: machines.flatMap((machine) =>
+      nameOf(machine.name).map((name) => ({ ...machine, name }))
+    ),
+    outages: snapshot.outages.flatMap((outage) =>
+      nameOf(outage.machine).map((machine) => ({ ...outage, machine }))
+    ),
+    watched: rekeyed(snapshot.watched, nameOf),
+  } satisfies Snapshot;
+};
+
+const LONG_UNIT =
+  "systemd-networkd-wait-online@enp0s31f6-uplink-bond0.vlan1284.service";
+
+const LONG_BLOCK =
+  "Wants to run bunx prisma migrate deploy --schema ./packages/database/prisma/schema.prisma && bun run seed:production";
+
+const LONG_SKILL =
+  "vercel-labs/agent-skills-for-enterprise-monorepos@react-native-performance-optimization";
+
+const worstHost = (host: NonNullable<FakeMachine["host"]>) => ({
+  ...host,
+  disks: [
+    ...(host.disks ?? []),
+    {
+      device: "/dev/mapper/ubuntu--vg-ubuntu--lv--containers--overlay",
+      fs: "btrfs",
+      mount: "/var/lib/containers/storage/overlay-images/registry.example.com",
+      total: 8e12,
+      used: 7.99e12,
+    },
+  ],
+  services: [
+    {
+      active: "failed",
+      description:
+        "Wait for Network to be Configured on the uplink bond and its tagged VLAN",
+      restarts: 1284,
+      since: null,
+      sub: "failed",
+      unit: LONG_UNIT,
+    },
+    ...(host.services ?? []),
+  ],
+  updates:
+    host.updates === null || host.updates === undefined
+      ? host.updates
+      : { ...host.updates, pending: 1284, security: 1 },
+});
+
+const worstEdge = (machine: FakeMachine) =>
+  ({
+    ...machine,
+    chosen:
+      machine.chosen === null
+        ? null
+        : {
+            ...machine.chosen,
+            skillRefs: [...(machine.chosen.skillRefs ?? []), LONG_SKILL],
+          },
+    devbox: { commit: "ac202d2", version: "0.1.0-nightly.20261214" },
+    host: machine.host === undefined ? machine.host : worstHost(machine.host),
+    latencyMs: 1284,
+    rex:
+      machine.rex === null
+        ? null
+        : {
+            ...machine.rex,
+            sessions: [
+              {
+                id: "s1",
+                label:
+                  "Q3 Board Deck — FINAL (revised) v12 [approved by legal]",
+                programs: [
+                  { app: "claude", name: "claude", status: "working" },
+                  {
+                    app: "codex",
+                    block: LONG_BLOCK,
+                    name: "codex",
+                    status: "blocked",
+                  },
+                ],
+              },
+            ],
+          },
+    t3:
+      machine.t3 === null
+        ? null
+        : {
+            ...machine.t3,
+            label: LONG_NAME,
+            version: "0.0.30-nightly.20261214",
+          },
+    tailscale:
+      machine.tailscale === null
+        ? null
+        : { ...machine.tailscale, dns: `${LONG_NAME}.tail1234.ts.net` },
+    units: [
+      { active: "failed", restarts: 1284, unit: LONG_UNIT },
+      ...(machine.units ?? []),
+    ],
+    vitals:
+      machine.vitals === null
+        ? null
+        : {
+            ...machine.vitals,
+            cores: 1,
+            cpu: 100,
+            disk: { total: 500e9, used: 499.6e9 },
+            load: 5.85,
+            memory: { total: 32e9, used: 31.9e9 },
+            network: { received: 1.284e9, sent: 0 },
+          },
+  }) satisfies FakeMachine;
+
+const bare = ({ host: _sent, ...machine }: FakeMachine) =>
+  ({
+    ...machine,
+    apps: [],
+    chosen: null,
+    devbox: null,
+    installed: null,
+    rex: null,
+    runs: null,
+    t3: null,
+    tailscale: null,
+    units: null,
+    vitals: null,
+  }) satisfies FakeMachine;
+
+const worst = (snapshot: Snapshot) => {
+  const machines = snapshot.machines.map((machine) => {
+    if (machine.name === "edge-7") {
+      return worstEdge(machine);
+    }
+
+    return machine.name === "build-2" ? bare(machine) : machine;
+  });
+
+  return renamed(snapshot, (name) => [WORST_NAMES.get(name) ?? name], machines);
+};
+
+const kept = (snapshot: Snapshot, names: ReadonlySet<string>) =>
+  renamed(
+    snapshot,
+    (name) => (names.has(name) ? [name] : []),
+    snapshot.machines
+  );
+
+const oneHost = (host: NonNullable<FakeMachine["host"]>) => ({
+  ...host,
+  services: (host.services ?? []).slice(0, 1),
+  updates:
+    host.updates === null || host.updates === undefined
+      ? host.updates
+      : { ...host.updates, pending: 1, security: 1 },
+});
+
+const one = (snapshot: Snapshot) => {
+  const single = kept(snapshot, new Set(["edge-7"]));
+
+  return {
+    ...single,
+    machines: single.machines.map(
+      (machine) =>
+        ({
+          ...machine,
+          host:
+            machine.host === undefined ? machine.host : oneHost(machine.host),
+          rex:
+            machine.rex === null
+              ? null
+              : {
+                  ...machine.rex,
+                  sessions: machine.rex.sessions.slice(0, 1).map((each) => ({
+                    ...each,
+                    programs: each.programs.filter(
+                      ({ status }) => status === "blocked"
+                    ),
+                  })),
+                },
+          units: (machine.units ?? []).slice(0, 1),
+          vitals:
+            machine.vitals === null ? null : { ...machine.vitals, cores: 1 },
+        }) satisfies FakeMachine
+    ),
+  } satisfies Snapshot;
+};
+
+const FLEET = 240;
+
+const many = (snapshot: Snapshot) => {
+  const demo = snapshot.machines.map(({ name }) => name);
+  const copies = new Map<string, string[]>();
+
+  for (let index = 0; index < FLEET; index += 1) {
+    const from = demo[index % demo.length];
+
+    if (from !== undefined) {
+      copies.set(from, [
+        ...(copies.get(from) ?? []),
+        `node-${String(index + 1).padStart(3, "0")}`,
+      ]);
+    }
+  }
+
+  const fleet = renamed(
+    snapshot,
+    (name) => copies.get(name) ?? [],
+    snapshot.machines.map((machine) => ({ ...machine, here: false }))
+  );
+
+  return { ...fleet, outages: [], watched: {} } satisfies Snapshot;
+};
+
+/** The snapshot `dataset` shows, made from the demo's. */
+export const snapshotIn = (dataset: Dataset, snapshot: Snapshot) => {
+  switch (dataset) {
+    case "worst": {
+      return worst(snapshot);
+    }
+
+    case "empty": {
+      return kept(snapshot, new Set());
+    }
+
+    case "one": {
+      return one(snapshot);
+    }
+
+    case "many": {
+      return many(snapshot);
+    }
+
+    case "demo": {
+      return snapshot;
+    }
+
+    default: {
+      return snapshot;
+    }
+  }
+};

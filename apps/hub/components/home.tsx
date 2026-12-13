@@ -12,6 +12,7 @@ import { Logo } from "@/components/logo";
 import { AgentMark, SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import type { FleetAgent } from "@/lib/agents";
+import { countText } from "@/lib/count";
 import {
   agentsAtWork,
   PERCENT_AXIS,
@@ -34,7 +35,7 @@ const QUIET =
   "text-soft hover:text-ink transition-[color] duration-(--speed-quick) ease-out";
 
 /**
- * ServerOS's Top 5 by CPU: the busiest machines as bars on a 0 to 100% axis, each under its
+ * ServerOS's Top 5 by CPU, or By CPU when fewer machines report it: the busiest machines as bars on a 0 to 100% axis, each under its
  * figure and over its name, which opens the machine. A bar takes the page's colour for its level.
  * A screen reader hears one list, the names, each with its figure.
  */
@@ -45,7 +46,11 @@ export const TopByCpu = ({ machines }: { machines: readonly Machine[] }) => {
     <Frame
       icon="machines"
       meta="now"
-      title={`Top ${bars.length === 0 ? TOP_COUNT : bars.length} by CPU`}
+      title={
+        bars.length > 0 && bars.length < TOP_COUNT
+          ? "By CPU"
+          : `Top ${TOP_COUNT} by CPU`
+      }
     >
       {bars.length === 0 ? (
         <EmptyCard>No machine that is online reports its CPU.</EmptyCard>
@@ -202,7 +207,7 @@ export const AgentsPanel = ({ machines }: { machines: readonly Machine[] }) => {
 const updatesWords = ({ pending, reboot, security }: Waiting) =>
   [
     countWords(pending, "update", "updates"),
-    security === 0 ? null : `${security} for security`,
+    security === 0 ? null : `${countText(security)} for security`,
     reboot ? "needs a restart" : null,
   ]
     .filter((part) => part !== null)
@@ -275,9 +280,9 @@ export const UpdatesPanel = ({
       meta={
         worst === undefined ? undefined : (
           <span className="tabular-nums">
-            {`${view.pending} waiting`}
+            {`${countText(view.pending)} waiting`}
             {view.security === 0 ? null : (
-              <span className="text-severity-warning">{`, ${view.security} for security`}</span>
+              <span className="text-severity-warning">{`, ${countText(view.security)} for security`}</span>
             )}
           </span>
         )

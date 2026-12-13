@@ -183,6 +183,14 @@ describe("Top 5 by CPU on the Overview", () => {
     );
   });
 
+  test("is titled By CPU when fewer than five machines report it", async () => {
+    const { TopByCpu } = await import("@/components/home");
+
+    await mount(<TopByCpu machines={[busy("a-1", 12)]} />);
+
+    expect(document.querySelector("h2")?.textContent).toBe("By CPU");
+  });
+
   test("names each machine once to a screen reader", async () => {
     const { TopByCpu } = await import("@/components/home");
 
