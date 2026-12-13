@@ -10,20 +10,23 @@
 }
 
 @theme static {
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-open: cubic-bezier(0.2, 0.9, 0.3, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /*
  * How long the page takes to answer, as Rex does. Hover and colour answer at once, and a press
  * looks like the hover under it: nothing shrinks. A chevron turns a beat slower, something new
- * arrives in a fifth of a second, and a sheet or drawer travels.
+ * fades in over a fifth of a second without growing, search opens in 280 ms, and the phone's
+ * menu slides in 320 ms.
  */
 :root {
   --speed-quick: 100ms;
   --speed-turn: 150ms;
   --speed-enter: 200ms;
-  --speed-move: 300ms;
+  --speed-move: 280ms;
+  --speed-drawer: 320ms;
 }
 
 @theme inline {
@@ -66,25 +69,6 @@
 
   --radius-icon: 22.5%;
   --radius-search: 1.5rem;
-
-  --ease-spring: linear(
-    0,
-    0.2,
-    0.42,
-    0.602,
-    0.736,
-    0.829,
-    0.891,
-    0.932,
-    0.957,
-    0.974,
-    0.984,
-    0.99,
-    0.994,
-    0.996,
-    0.998,
-    1
-  );
 
   @keyframes fade {
     from {
@@ -330,7 +314,7 @@
   overflow: clip;
   border-radius: 1.5rem;
   animation-duration: var(--speed-move);
-  animation-timing-function: var(--ease-out);
+  animation-timing-function: var(--ease-open);
 }
 
 ::view-transition-old(search),
@@ -429,7 +413,7 @@
   }
 
   .command-stack {
-    transition: height var(--speed-move) var(--ease-out);
+    transition: height 350ms cubic-bezier(0.22, 1, 0.36, 1);
 
     @media (prefers-reduced-motion: reduce) {
       transition: none;
@@ -529,20 +513,16 @@
     corner-shape: squircle;
     box-shadow: var(--shadow-search);
     opacity: 0;
-    scale: 0.97;
     transition:
       opacity var(--speed-enter) var(--ease-out),
-      scale var(--speed-enter) var(--ease-out),
       overlay var(--speed-enter) allow-discrete,
       display var(--speed-enter) allow-discrete;
 
     &[open] {
       opacity: 1;
-      scale: 1;
 
       @starting-style {
         opacity: 0;
-        scale: 0.97;
       }
     }
 
@@ -570,24 +550,14 @@
       margin: 0;
       border-radius: 0;
     }
-
-    @media (prefers-reduced-motion: reduce) {
-      scale: 1;
-
-      &[open] {
-        @starting-style {
-          scale: 1;
-        }
-      }
-    }
   }
 
   .menu {
     visibility: hidden;
     translate: 100%;
     transition:
-      translate var(--speed-move) var(--ease-drawer),
-      visibility var(--speed-move);
+      translate var(--speed-drawer) var(--ease-drawer),
+      visibility var(--speed-drawer);
 
     &[data-open] {
       visibility: visible;
@@ -620,7 +590,7 @@
     & path {
       transform-box: view-box;
       transform-origin: 10px 10px;
-      transition: transform var(--speed-move) var(--ease-drawer);
+      transition: transform var(--speed-drawer) var(--ease-drawer);
 
       @media (prefers-reduced-motion: reduce) {
         transition: none;
