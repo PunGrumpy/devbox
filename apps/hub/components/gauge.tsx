@@ -54,6 +54,11 @@ const RING_STROKE = {
   warning: "stroke-severity-warning",
 } satisfies Record<Level, string>;
 
+const RING_TRACK = {
+  large: "stroke-wash",
+  small: "stroke-rule",
+} satisfies Record<RingSize, string>;
+
 const RING_BOX = {
   large: "size-31",
   small: "size-4.5",
@@ -80,7 +85,7 @@ const RingCircle = ({ level, percent, size }: RingCircleProps) => {
       viewBox={`0 0 ${box} ${box}`}
     >
       <circle
-        className="stroke-wash"
+        className={RING_TRACK[size]}
         cx={center}
         cy={center}
         fill="none"

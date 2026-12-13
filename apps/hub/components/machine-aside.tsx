@@ -80,17 +80,15 @@ const JUMP_ICON = {
 const Jump = ({ row: { href, key, label, note, state } }: { row: JumpRow }) => (
   <li>
     <PageLink
-      className="hover:bg-wash text-nav flex min-h-8.5 flex-wrap items-center gap-x-2.5 rounded-full px-2.5 py-1 transition-[background-color] duration-(--speed-quick)"
+      className="hover:bg-wash text-nav rounded-panel grid min-h-8.5 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 px-2.5 py-1.5 transition-[background-color] duration-(--speed-quick)"
       href={href}
     >
       <Solid className="text-soft size-4 shrink-0" name={JUMP_ICON[key]} />
-      <span className="text-ink">{label}</span>
+      <span className="text-ink truncate">{label}</span>
+      <span className="text-soft whitespace-nowrap tabular-nums">{state}</span>
       <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
-      {state === null ? null : (
-        <span className="text-soft shrink-0 tabular-nums">{state}</span>
-      )}
       {note === null ? null : (
-        <span className="text-soft ml-auto flex items-center gap-1.5 text-xs whitespace-nowrap">
+        <span className="text-soft col-span-2 col-start-2 mt-0.5 flex items-center gap-1.5 text-xs">
           <SeverityMark severity={note.tone} />
           {note.text}
         </span>
@@ -169,7 +167,7 @@ export const MachineAside = (props: HubLinkProps) => {
     >
       <Usage machine={machine} />
       <AsideSection title={`More of ${machine.name}`} titleShown={false}>
-        <ul className="-my-0.5 flex flex-col gap-0.5">
+        <ul className="-mx-2.5 -my-1.5 flex flex-col gap-0.5">
           {jumpRows(machine, now).map((row) => (
             <Jump key={row.key} row={row} />
           ))}
