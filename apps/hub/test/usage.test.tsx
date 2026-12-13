@@ -156,7 +156,7 @@ describe("the Usage panel", () => {
     const over = panel(snapshotOf([...load.slice(1), 130]));
 
     expect(calm).toContain('<g class="text-soft">');
-    expect(busy).toContain('<g class="text-accent">');
+    expect(busy).toContain('<g class="text-severity-warning">');
     expect(over).toContain('<g class="text-destructive">');
   });
 

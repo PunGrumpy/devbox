@@ -8,7 +8,7 @@ import type { Level } from "@/lib/machines";
 const LIT = {
   high: "bg-destructive",
   ok: "bg-soft",
-  warning: "bg-accent",
+  warning: "bg-severity-warning",
 } satisfies Record<Level, string>;
 
 interface GaugeBarProps {

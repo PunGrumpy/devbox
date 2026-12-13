@@ -37,7 +37,7 @@ export const TallStrip = ({ bars, shown = null }: StripProps) => (
 const DAY_IDS = Array.from({ length: DAYS }, (_, day) => `day-${day}`);
 
 const DAY_CLASS = {
-  down: "bg-accent",
+  down: "bg-severity-warning",
   none: BAR_CLASS.unknown,
   up: BAR_CLASS.online,
 } satisfies Record<DayState, string>;

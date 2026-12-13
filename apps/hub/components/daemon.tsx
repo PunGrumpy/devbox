@@ -32,7 +32,7 @@ import type {
 const FILL = {
   high: "bg-destructive",
   ok: "bg-soft",
-  warning: "bg-accent",
+  warning: "bg-severity-warning",
 } satisfies Record<Level, string>;
 
 const LevelWord = ({ level }: { level: Level }) =>
