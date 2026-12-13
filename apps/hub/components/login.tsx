@@ -22,7 +22,7 @@ type FormState =
   | { readonly message: string; readonly phase: "error" };
 
 const BUTTON =
-  "bg-ink text-nav text-paper cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40 transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "bg-ink text-nav text-paper cursor-pointer rounded-full px-4 py-1.5 hover:opacity-82 disabled:cursor-default disabled:opacity-40 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const Alert = ({ message }: { readonly message: string }) => (
   <p aria-live="polite" className="text-nav text-ink" role="alert">

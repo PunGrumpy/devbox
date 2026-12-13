@@ -101,7 +101,7 @@ export const PLAIN_LINK =
   "hover:text-soft transition-[color] duration-(--speed-quick) ease-out";
 
 export const PRIMARY =
-  "bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-82 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 /**
  * What pops from a trigger stands on: a raised panel that grows from the trigger, and only fades
@@ -115,7 +115,7 @@ export const POPUP = `${POPUP_SURFACE} max-h-[min(20rem,var(--available-height))
 
 /** One row of a `POPUP` list. */
 export const POPUP_ITEM =
-  "text-nav data-highlighted:bg-hover grid h-7.5 cursor-pointer items-center gap-2 rounded-lg pr-2 pl-2.5 outline-none select-none";
+  "text-nav data-highlighted:bg-highlight grid h-7.5 cursor-pointer items-center gap-2 rounded-lg pr-2 pl-2.5 outline-none select-none";
 
 interface BusyLabelProps {
   busy: boolean;

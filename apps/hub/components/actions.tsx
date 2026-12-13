@@ -172,7 +172,7 @@ const CANCEL =
   "edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)] transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const CONFIRM =
-  "bg-ink text-nav text-paper cursor-pointer rounded-full px-3.5 py-1 hover:opacity-80 transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "bg-ink text-nav text-paper cursor-pointer rounded-full px-3.5 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const askingOf = (
   state: MachineActionState | null,
@@ -435,7 +435,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
       <p className="text-nav text-soft min-w-0 flex-[1_1_12rem]">{message}</p>
       <div className="flex shrink-0 items-center gap-2">
         <a
-          className="bg-ink text-nav text-paper rounded-full px-3.5 py-1 transition-[color,background-color,opacity] duration-(--speed-quick) hover:opacity-80"
+          className="bg-ink text-nav text-paper rounded-full px-3.5 py-1 transition-[color,background-color,opacity] duration-(--speed-quick) hover:opacity-82"
           href={url}
           rel="noreferrer"
           target="_blank"

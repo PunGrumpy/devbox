@@ -48,6 +48,7 @@
   --color-severity-warning: var(--severity-warning);
   --color-severity-info: var(--severity-info);
   --color-hover: var(--hover);
+  --color-highlight: var(--highlight);
   --color-mark: var(--mark);
   --color-code-function: var(--code-function);
   --color-code-property: var(--code-property);
@@ -121,8 +122,16 @@
     color-mix(in srgb, var(--accent) 45%, var(--paper))
   );
   --hover: light-dark(
+    color-mix(in srgb, var(--ink) 5%, var(--surface)),
+    color-mix(in srgb, var(--ink) 7%, var(--surface))
+  );
+  --highlight: light-dark(
     color-mix(in srgb, var(--accent) 9%, var(--surface)),
     color-mix(in srgb, var(--accent) 8%, var(--surface))
+  );
+  --focus-wash: light-dark(
+    color-mix(in srgb, var(--focus) 9%, transparent),
+    color-mix(in srgb, var(--focus) 12%, transparent)
   );
   --mark: light-dark(
     color-mix(in srgb, var(--accent) 20%, transparent),
@@ -308,6 +317,13 @@
       transition: none;
     }
   }
+}
+
+/* Rex's nav links, tabs and options take focus inside their edge, over a wash of the focus colour. */
+:is(nav a, [role="tab"], [role="option"]):focus-visible {
+  outline-offset: -2px;
+  background-color: var(--focus-wash);
+  color: var(--ink);
 }
 
 ::view-transition-group(search) {
