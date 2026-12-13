@@ -49,7 +49,7 @@
   --color-accent: var(--accent);
   --color-destructive: var(--destructive);
   --color-severity-warning: var(--severity-warning);
-  --color-severity-info: var(--severity-info);
+  --color-info: var(--info);
   --color-hover: var(--hover);
   --color-highlight: var(--highlight);
   --color-mark: var(--mark);
@@ -73,6 +73,19 @@
   @keyframes fade {
     from {
       opacity: 0;
+    }
+  }
+
+  /* Rex's working dot: it brightens in the first quarter of its turn, dims in the second, and rests. */
+  @keyframes working {
+    0%,
+    50%,
+    100% {
+      opacity: 0.3;
+    }
+
+    25% {
+      opacity: 0.85;
     }
   }
 }
@@ -99,7 +112,7 @@
   --accent: #ff8b5d;
   --destructive: light-dark(#cf222e, #ff6b62);
   --severity-warning: light-dark(#d9621e, #ff8b5d);
-  --severity-info: light-dark(#868686, #737b6f);
+  --info: light-dark(#0969da, #58a6ff);
   --focus: light-dark(#873ac2, #c989fe);
   --selection: light-dark(
     color-mix(in srgb, var(--accent) 55%, var(--paper)),

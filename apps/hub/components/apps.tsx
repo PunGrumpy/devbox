@@ -79,7 +79,7 @@ export const AppMarks = ({
           {circle.attention ? (
             <span
               aria-hidden="true"
-              className="bg-accent absolute top-0 right-0 size-1.5 rounded-full"
+              className="bg-info absolute top-0 right-0 size-1.5 rounded-full shadow-[0_0_0_1px_var(--surface)]"
             />
           ) : null}
         </span>

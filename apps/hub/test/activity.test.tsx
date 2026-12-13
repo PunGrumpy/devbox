@@ -24,7 +24,7 @@ const render = (runs: readonly Run[]) =>
   renderToStaticMarkup(<Activity name="edge-7" now={NOW} runs={runs} />);
 
 const STATUS_MARK =
-  /(?<mark><(?:span|svg)[^>]*aria-hidden="true"[^>]*>(?:<path[^>]*><\/path>)?<\/(?:span|svg)>)(?<word>[^<]*)<\/span>/u;
+  /(?<mark><span aria-hidden="true"[^>]*>(?:<span[^>]*><\/span>)*<\/span>)(?<word>[^<]*)<\/span>/u;
 
 describe("a run in words", () => {
   test("says what the hub asked for", () => {
@@ -115,10 +115,12 @@ describe("Activity", () => {
     expect(html).not.toContain("Done</span>");
     expect(html).not.toContain("Failed</span>");
     expect(html).toContain(renderToStaticMarkup(<RunMark status="paused" />));
-    expect(html).toContain('d="M3 6h6"');
+    expect(renderToStaticMarkup(<RunMark status="paused" />)).not.toContain(
+      "rounded-full"
+    );
   });
 
-  test("a failed run wears the cross a failed agent wears, and running and done each wear a mark of their own, hidden from assistive tech beside the word", () => {
+  test("a failed run wears the dot a failed agent wears, a running one Rex's three dots, and a done one nothing, all hidden from assistive tech beside the word", () => {
     const marks = ["failed", "running", "ok"].map((status) => {
       const { mark = "", word = "" } =
         STATUS_MARK.exec(render([run({ status })]))?.groups ?? {};
@@ -134,9 +136,10 @@ describe("Activity", () => {
     expect(marks[0]?.mark).toBe(
       renderToStaticMarkup(<AgentMark status="failed" />)
     );
-    expect(new Set(marks.map(({ mark }) => mark)).size).toBe(3);
-    expect(marks[2]?.mark).toStartWith("<svg");
-    expect(marks[1]?.mark).toContain("motion-safe:animate-[spin");
+    expect(
+      marks[1]?.mark.match(/motion-safe:animate-\[working/gu)
+    ).toHaveLength(3);
+    expect(marks[2]?.mark).not.toContain("rounded-full");
   });
 
   test("a run with a log is a row to press, with the log away until it is pressed", () => {

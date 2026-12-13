@@ -64,7 +64,7 @@ const TEXT = 4.5;
 const NON_TEXT = 3;
 
 describe("the severity marks", () => {
-  test.each(["destructive", "severity-warning", "severity-info"])(
+  test.each(["destructive", "severity-warning", "info"])(
     "%s stands out 3:1 from the surface and the paper in both themes",
     (mark) => {
       for (const theme of THEMES) {

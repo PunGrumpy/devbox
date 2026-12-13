@@ -1,62 +1,63 @@
-import type { ComponentType } from "react";
-
-import {
-  AlertMark,
-  CrossMark,
-  DashMark,
-  DownIcon,
-  LiveIcon,
-  TickMark,
-  WarnMark,
-} from "@/components/icons";
+import { DownIcon, LiveIcon, TickMark } from "@/components/icons";
 import type { AgentStatus } from "@/lib/agents";
 import type { Severity } from "@/lib/attention";
 import type { MachineState } from "@/lib/machines";
 import type { Tone } from "@/lib/services";
 
-const GLYPH = "size-2.5 shrink-0";
+type Look = "look" | "failed" | "working" | "none";
 
-type Glyph = ComponentType<{ className?: string }>;
+const SLOT = "inline-flex size-2.5 shrink-0 items-center justify-center";
 
-const Empty = ({ className = "" }: { className?: string }) => (
-  <span aria-hidden="true" className={className} />
-);
+const DOT = {
+  failed: "bg-destructive",
+  look: "bg-info",
+} satisfies Record<Exclude<Look, "working" | "none">, string>;
 
-const Spinner = ({ className = "" }: { className?: string }) => (
+const Working = () => (
   <span
     aria-hidden="true"
-    className={`border-ink/15 border-t-ink/65 inline-block rounded-full border-[1.5px] motion-safe:animate-[spin_0.8s_linear_infinite] ${className}`}
-  />
+    className="inline-flex w-2.5 shrink-0 items-center gap-[1.25px]"
+  >
+    {[
+      "[animation-delay:0ms]",
+      "[animation-delay:200ms]",
+      "[animation-delay:400ms]",
+    ].map((delay) => (
+      <span
+        className={`bg-soft size-[2.5px] rounded-full opacity-60 motion-safe:animate-[working_1.2s_ease-in-out_infinite] ${delay}`}
+        key={delay}
+      />
+    ))}
+  </span>
 );
+
+const Drawn = ({ look }: { look: Look }) => {
+  if (look === "working") {
+    return <Working />;
+  }
+
+  return (
+    <span aria-hidden="true" className={SLOT}>
+      {look === "none" ? null : (
+        <span className={`size-1.5 rounded-full ${DOT[look]}`} />
+      )}
+    </span>
+  );
+};
 
 const SEVERITY = {
-  info: [DashMark, "text-severity-info"],
-  urgent: [AlertMark, "text-destructive"],
-  warning: [WarnMark, "text-severity-warning"],
-} satisfies Record<Severity, [Glyph, string]>;
-
-const FAILED: [Glyph, string] = [CrossMark, "text-destructive"];
-
-const DONE: [Glyph, string] = [TickMark, "text-soft"];
-
-const DASH: [Glyph, string] = [DashMark, "text-muted"];
-
-const NONE: [Glyph, string] = [Empty, ""];
-
-const WORKING: [Glyph, string] = [Spinner, ""];
-
-const GlyphMark = ({ mark: [Drawn, tone] }: { mark: [Glyph, string] }) => (
-  <Drawn className={`${tone} ${GLYPH}`} />
-);
+  info: "none",
+  urgent: "failed",
+  warning: "look",
+} satisfies Record<Severity, Look>;
 
 /**
- * How much something needs the person, by its look alone, in the way Rex marks a state: a small
- * glyph in the state's colour on Rex's 12 grid, never a coloured dot. A red exclamation when it
- * needs them now, an orange triangle for a warning, a grey dash for news; the shapes differ, so
- * the colours need not be told apart. Say the severity in words beside it.
+ * How much something needs the person, by its look alone: Rex's danger dot when it needs them
+ * now, its info dot when it wants a look, and nothing for news. Say the severity in words beside
+ * it, so the two colours need not be told apart.
  */
 export const SeverityMark = ({ severity }: { severity: Severity }) => (
-  <GlyphMark mark={SEVERITY[severity]} />
+  <Drawn look={SEVERITY[severity]} />
 );
 
 /**
@@ -68,58 +69,55 @@ export const ChosenMark = ({ on }: { on: boolean }) =>
   on ? (
     <TickMark className="size-3 shrink-0" />
   ) : (
-    <Empty className="size-3 shrink-0" />
+    <span aria-hidden="true" className="size-3 shrink-0" />
   );
 
 const STATUS = {
-  idle: DASH,
-  ok: NONE,
-  urgent: FAILED,
-  warning: SEVERITY.warning,
-} satisfies Record<Tone, [Glyph, string]>;
+  idle: "none",
+  ok: "none",
+  urgent: "failed",
+  warning: "look",
+} satisfies Record<Tone, Look>;
 
 /**
- * How a thing that runs stands, by its look alone. Rex marks only what needs a look, so running
- * has no mark, rest is a grey dash, a thing that keeps failing an orange triangle and one that
- * has failed a red cross. Say the state in words beside it.
+ * How a thing that runs stands, by its look alone: nothing while it runs or rests, the info dot
+ * when it keeps failing and the danger dot when it has failed. Say the state in words beside it.
  */
 export const StatusMark = ({ tone }: { tone: Tone }) => (
-  <GlyphMark mark={STATUS[tone]} />
+  <Drawn look={STATUS[tone]} />
 );
 
-const RUN = new Map<string, [Glyph, string]>([
-  ["failed", FAILED],
-  ["ok", DONE],
-  ["running", WORKING],
+const RUN = new Map<string, Look>([
+  ["failed", "failed"],
+  ["running", "working"],
 ]);
 
 /**
- * How a run goes, by its look alone: a red cross when it failed, Rex's spinner, a ring of faint
- * ink with a darker head that turns once in 0.8 s and holds still when motion is reduced, while
- * it runs, a check when it is done, and a dash for a status the page does not know. Say the
- * status in words beside it.
+ * How a run goes, by its look alone: the danger dot when it failed, Rex's three dots while it
+ * runs, and nothing once it is done or for a status the page does not know. Say the status in
+ * words beside it.
  */
 export const RunMark = ({ status }: { status: string }) => (
-  <GlyphMark mark={RUN.get(status) ?? DASH} />
+  <Drawn look={RUN.get(status) ?? "none"} />
 );
 
 const AGENT = {
   blocked: SEVERITY.urgent,
-  done: DONE,
-  failed: FAILED,
-  idle: NONE,
-  unknown: DASH,
-  working: WORKING,
-} satisfies Record<AgentStatus, [Glyph, string]>;
+  done: "look",
+  failed: "failed",
+  idle: "none",
+  unknown: "none",
+  working: "working",
+} satisfies Record<AgentStatus, Look>;
 
 /**
- * How an agent is doing, by its look alone, in the marks Rex gives a program's status: waiting
- * for you is the red exclamation of a severity that needs the person now, as the sidebar counts
- * it; failed is a red cross, working Rex's spinner, done a check, idle nothing, and a status the
- * page cannot read a dash. Say the status in words beside it.
+ * How an agent is doing, by its look alone, in the marks Rex gives a program: the info dot when it
+ * has finished, the danger dot when it failed, three dots while it works, and nothing when it is
+ * idle. Waiting for you wears the mark of a severity that needs the person now, as the sidebar
+ * and the list of what needs a look count it. Say the status in words beside it.
  */
 export const AgentMark = ({ status }: { status: AgentStatus }) => (
-  <GlyphMark mark={AGENT[status]} />
+  <Drawn look={AGENT[status]} />
 );
 
 /**

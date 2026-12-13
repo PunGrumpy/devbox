@@ -204,7 +204,7 @@ describe("the Agents page", () => {
     expect(textOf(html)).not.toContain("vim");
   });
 
-  test("marks an agent waiting for you and one that failed with marks of different shapes", () => {
+  test("marks an agent waiting for you and one that failed with Rex's danger dot, and tells them apart in words", () => {
     const html = page(fleet);
 
     const markOf = (session: string) => {
@@ -216,14 +216,10 @@ describe("the Agents page", () => {
       );
     };
 
-    const drawn = (session: string) =>
-      /<path d="(?<path>[^"]+)"/u.exec(markOf(session))?.groups?.path;
-
-    expect(markOf("api refactor")).toContain("text-destructive");
-    expect(markOf("migrations")).toContain("text-destructive");
-    expect(drawn("api refactor")).toBeString();
-    expect(drawn("migrations")).toBeString();
-    expect(drawn("api refactor")).not.toBe(drawn("migrations"));
+    expect(markOf("api refactor")).toContain("bg-destructive");
+    expect(markOf("migrations")).toContain("bg-destructive");
+    expect(textOf(markOf("api refactor"))).toBe("Waiting for you");
+    expect(textOf(markOf("migrations"))).toBe("Failed");
   });
 
   test("a session with no name says so", () => {

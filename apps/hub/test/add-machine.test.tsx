@@ -354,7 +354,7 @@ describe("Add a machine by its command", () => {
     expect(statusOf(html)).toBe(
       "Waiting for edge-7 to report… Keep this open. It shows up in your list as soon as it reports."
     );
-    expect(html).toContain("motion-safe:animate-[spin");
+    expect(html).toContain("motion-safe:animate-[working");
     expect(html).toContain(`--join=${MINTED.code}`);
     expect(html).toContain('aria-label="Copy command"');
     expect(html).toContain("9:41");
