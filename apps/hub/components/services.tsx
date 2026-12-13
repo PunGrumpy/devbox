@@ -137,7 +137,7 @@ const useRestart = (name: string) => {
 };
 
 const ROW_ACTION =
-  "edge text-nav text-soft hover:text-ink press cursor-pointer rounded-full px-3 py-0.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100";
+  "edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3 py-0.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const Blank = ({ said }: { said: string }) => (
   <>
@@ -499,7 +499,7 @@ const RestartNotice = ({
       </p>
       <button
         aria-label="Close"
-        className="text-muted hover:text-ink press grid size-7 shrink-0 cursor-pointer place-items-center rounded-full"
+        className="text-muted hover:text-ink grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
         onClick={onClose}
         type="button"
       >

@@ -209,7 +209,7 @@ const ViewAll = ({ controls, onToggle, open }: ViewAllProps) => (
   <button
     aria-controls={controls}
     aria-expanded={open}
-    className="text-nav text-soft hover:text-ink press inline-flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick)"
+    className="text-nav text-soft hover:text-ink inline-flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick)"
     onClick={onToggle}
     type="button"
   >

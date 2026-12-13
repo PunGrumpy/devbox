@@ -132,7 +132,7 @@ const RunRow = ({ children, className, length, machine, run }: RunRowProps) => {
           <h3 className="inline min-w-0">
             <AccordionHeader className="inline" render={<span />}>
               <AccordionTrigger className="group text-ink hover:after:bg-wash cursor-pointer text-left outline-none after:absolute after:-inset-x-2 after:-inset-y-1.5 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-(--focus)">
-                <ChevronIcon className="text-muted group-hover:text-ink mr-2 -ml-5 inline size-3 rotate-90 align-[-0.0625em] transition-[rotate] duration-(--speed-press) ease-out group-data-open:rotate-180 motion-reduce:transition-none" />
+                <ChevronIcon className="text-muted group-hover:text-ink mr-2 -ml-5 inline size-3 rotate-90 align-[-0.0625em] transition-[rotate] duration-(--speed-turn) group-data-open:rotate-180 motion-reduce:transition-none" />
                 <span className="wrap-anywhere">{runTitle(run)}</span>
               </AccordionTrigger>
             </AccordionHeader>
@@ -283,7 +283,7 @@ const What = ({ log, onToggle, open, run }: WhatProps) => {
             onClick={onToggle}
             type="button"
           >
-            <ChevronIcon className="text-muted group-hover:text-ink size-3 shrink-0 rotate-90 transition-[rotate] duration-(--speed-press) ease-out group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+            <ChevronIcon className="text-muted group-hover:text-ink size-3 shrink-0 rotate-90 transition-[rotate] duration-(--speed-turn) group-aria-expanded:rotate-180 motion-reduce:transition-none" />
             {runTitle(run)}
           </button>
         ) : (

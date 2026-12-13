@@ -74,7 +74,7 @@ export const Choice = <Key extends string>({
   >
     {options.map((option) => (
       <SegmentedControlItem
-        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink press inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 whitespace-nowrap data-checked:shadow-(--shadow-search)"
+        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 whitespace-nowrap transition-[color,background-color,opacity] duration-(--speed-quick) data-checked:shadow-(--shadow-search)"
         key={option.key}
         value={option.key}
       >
@@ -89,7 +89,7 @@ export const Choice = <Key extends string>({
 
 /** A quiet button or link that does one thing to a machine. */
 export const ACTION =
-  "edge text-nav text-soft hover:text-ink press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100";
+  "edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 /** A link in running words: ink, over an underline in the rule's colour that darkens on hover. */
 export const UNDERLINED_LINK =
@@ -100,7 +100,7 @@ export const PLAIN_LINK =
   "hover:text-soft transition-[color] duration-(--speed-quick) ease-out";
 
 export const PRIMARY =
-  "press bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100";
+  "bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-80 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 /**
  * What pops from a trigger stands on: a raised panel that grows from the trigger, and only fades

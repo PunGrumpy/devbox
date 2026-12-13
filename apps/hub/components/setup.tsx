@@ -107,7 +107,7 @@ interface TileProps {
 const Tile = ({ id, locked, name, note, on, onToggle, why }: TileProps) => (
   <button
     aria-pressed={on}
-    className="press hover:bg-wash aria-pressed:bg-wash rounded-panel text-soft hover:text-ink aria-pressed:text-ink flex min-h-14 w-full cursor-pointer items-center gap-3 px-2.5 py-2 text-left transition-[background-color,color] duration-(--speed-quick) disabled:cursor-default"
+    className="hover:bg-wash aria-pressed:bg-wash rounded-panel text-soft hover:text-ink aria-pressed:text-ink flex min-h-14 w-full cursor-pointer items-center gap-3 px-2.5 py-2 text-left transition-[background-color,color] duration-(--speed-quick) disabled:cursor-default"
     disabled={locked}
     onClick={onToggle}
     type="button"
@@ -129,7 +129,7 @@ const Tile = ({ id, locked, name, note, on, onToggle, why }: TileProps) => (
     </span>
     <span
       aria-hidden="true"
-      className={`mr-1 size-[7px] shrink-0 rounded-full transition-[background-color,scale] duration-(--speed-press) ease-(--ease-out) motion-reduce:transition-none ${on ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
+      className={`mr-1 size-[7px] shrink-0 rounded-full transition-[background-color,scale] duration-(--speed-quick) ease-(--ease-out) motion-reduce:transition-none ${on ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
     />
   </button>
 );

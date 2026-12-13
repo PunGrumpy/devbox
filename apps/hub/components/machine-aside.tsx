@@ -80,7 +80,7 @@ const JUMP_ICON = {
 const Jump = ({ row: { href, key, label, note, state } }: { row: JumpRow }) => (
   <li>
     <PageLink
-      className="hover:bg-wash text-nav press flex min-h-8.5 flex-wrap items-center gap-x-2.5 rounded-full px-2.5 py-1 transition-[background-color] duration-(--speed-quick)"
+      className="hover:bg-wash text-nav flex min-h-8.5 flex-wrap items-center gap-x-2.5 rounded-full px-2.5 py-1 transition-[background-color] duration-(--speed-quick)"
       href={href}
     >
       <Solid className="text-soft size-4 shrink-0" name={JUMP_ICON[key]} />

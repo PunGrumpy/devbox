@@ -245,7 +245,7 @@ export const HubFoot = ({
 }: FootProps) => (
   <div className="border-rule-half flex h-14 shrink-0 items-center border-t px-2">
     <Menu>
-      <MenuTrigger className="hover:bg-wash data-open:bg-wash press flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2.5 pl-1 text-left transition-[background-color] duration-(--speed-quick)">
+      <MenuTrigger className="hover:bg-wash data-open:bg-wash flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2.5 pl-1 text-left transition-[background-color] duration-(--speed-quick)">
         <span className="edge grid size-7 shrink-0 place-items-center rounded-full [--fill:var(--surface)]">
           <HubLogo className="size-4.5 shadow-none!" />
         </span>

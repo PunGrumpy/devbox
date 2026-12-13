@@ -20,7 +20,7 @@ import { PageLink } from "@/components/page-link";
 
 /** A link or button in a line of text, such as an `EmptyCard`'s way out of a filter that matches nothing. */
 export const TEXT_LINK =
-  "text-ink hover:text-soft press cursor-pointer underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out";
+  "text-ink hover:text-soft cursor-pointer underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out";
 
 interface NoneShownProps extends PropsWithChildren {
   onClear: () => void;
@@ -265,7 +265,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
 };
 
 const TOOL_BUTTON =
-  "edge text-nav text-ink press inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 whitespace-nowrap hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]";
+  "edge text-nav text-ink inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 whitespace-nowrap hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)] transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 type Direction = "ascending" | "descending";
 

@@ -61,7 +61,7 @@ const FIELD =
   "edge text-nav text-ink rounded-panel placeholder:text-muted caret-accent w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-bottom:var(--accent)] aria-invalid:[--edge-top:var(--accent)]";
 
 const QUIET_BUTTON =
-  "press text-nav text-soft hover:text-ink decoration-rule hover:decoration-soft cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] disabled:cursor-default disabled:opacity-40";
+  "text-nav text-soft hover:text-ink decoration-rule hover:decoration-soft cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] disabled:cursor-default disabled:opacity-40";
 
 const ARRIVE =
   "transition-[opacity,translate] duration-(--speed-enter) ease-(--ease-out) starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none";
@@ -407,7 +407,7 @@ const From = ({
   sheet,
 }: Pick<InstallStepProps, "dispatch" | "installers" | "sheet">) => (
   <Select
-    className="edge text-ink press inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-3 [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]"
+    className="edge text-ink inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-3 transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]"
     disabled={installers.length < 2 || !editable(sheet)}
     label="From"
     labelShown
@@ -635,7 +635,7 @@ const Methods = ({
   >
     {WAYS.map(({ icon, key, label }) => (
       <SegmentedControlItem
-        className="text-nav text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink press inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full whitespace-nowrap data-checked:shadow-(--shadow-search)"
+        className="text-nav text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full whitespace-nowrap transition-[color,background-color,opacity] duration-(--speed-quick) data-checked:shadow-(--shadow-search)"
         key={key}
         value={key}
       >
@@ -944,7 +944,7 @@ export const AddMachine = ({
     <>
       {trigger ? (
         <button
-          className={`${PILL} press ml-auto cursor-pointer`}
+          className={`${PILL} ml-auto cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick)`}
           onClick={() => {
             openDialog(ADD_MACHINE);
           }}
@@ -983,7 +983,7 @@ export const AddMachine = ({
           </div>
           <footer className="border-rule-half flex min-h-14.5 shrink-0 items-center justify-end border-t px-5">
             <button
-              className={`${PILL} press cursor-pointer [--fill:var(--surface)]`}
+              className={`${PILL} cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)]`}
               onClick={() => {
                 dialog.current?.close();
               }}

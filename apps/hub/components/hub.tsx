@@ -209,7 +209,7 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
 };
 
 const STEP_LINK =
-  "text-soft hover:text-ink press transition-[color] duration-(--speed-quick)";
+  "text-soft hover:text-ink transition-[color] duration-(--speed-quick)";
 
 const StepText = ({ step }: { step: Step }) => {
   const text = (

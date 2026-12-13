@@ -82,7 +82,7 @@ export const Refresh = ({
   return (
     <button
       aria-busy={pending}
-      className={`${PILL} press cursor-pointer`}
+      className={`${PILL} cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick)`}
       onClick={start}
       type="button"
     >
@@ -117,7 +117,7 @@ export const TopRefresh = ({
         aria-busy={pending}
         aria-describedby={described}
         aria-label="Refresh"
-        className="press text-soft hover:bg-wash hover:text-ink grid size-7.5 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ease-out [&_svg]:size-3.5"
+        className="text-soft hover:bg-wash hover:text-ink grid size-7.5 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ease-out [&_svg]:size-3.5"
         onClick={start}
         type="button"
       >
@@ -237,7 +237,7 @@ const NoMachines = () => (
         No machines yet. Run one command on a machine and it shows up here.
       </p>
       <button
-        className={`${PILL} press cursor-pointer`}
+        className={`${PILL} cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick)`}
         onClick={() => {
           openDialog(ADD_MACHINE);
         }}

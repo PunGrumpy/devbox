@@ -96,7 +96,7 @@ export const LogView = ({
             />
             <button
               aria-label={copied ? "Copied" : "Copy every line"}
-              className="press text-muted hover:text-ink grid size-8 shrink-0 cursor-pointer place-items-center rounded-full disabled:pointer-events-none disabled:opacity-50"
+              className="text-muted hover:text-ink grid size-8 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) disabled:pointer-events-none disabled:opacity-50"
               disabled={all.length === 0}
               onClick={() => {
                 void copy();

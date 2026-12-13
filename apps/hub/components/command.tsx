@@ -89,7 +89,7 @@ export const Command = ({ copyRef, selected, texts }: CommandProps) => {
         </pre>
         <button
           aria-label={copied ? "Copied" : "Copy command"}
-          className="press text-muted hover:text-ink bg-surface absolute top-1.5 right-1.5 grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color] duration-(--speed-quick)"
+          className="text-muted hover:text-ink bg-surface absolute top-1.5 right-1.5 grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color] duration-(--speed-quick)"
           onClick={() => {
             void handleCopy();
           }}

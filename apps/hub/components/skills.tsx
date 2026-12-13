@@ -22,7 +22,7 @@ const OwnerPicture = ({ lit, owner }: OwnerPictureProps) => {
   return (
     <span
       aria-hidden="true"
-      className={`bg-wash grid size-5 shrink-0 place-items-center overflow-hidden rounded-full transition-[filter,opacity] duration-(--speed-press) ease-(--ease-out) motion-reduce:transition-none ${lit ? "opacity-100 grayscale-0" : "opacity-55 grayscale"}`}
+      className={`bg-wash grid size-5 shrink-0 place-items-center overflow-hidden rounded-full transition-[filter,opacity] duration-(--speed-quick) ease-(--ease-out) motion-reduce:transition-none ${lit ? "opacity-100 grayscale-0" : "opacity-55 grayscale"}`}
     >
       {failed ? (
         <span
@@ -63,14 +63,14 @@ const Toggle = ({ covered, on, onToggle, refOf, repo }: ToggleProps) => {
   return (
     <button
       aria-pressed={pressed}
-      className="press border-rule-half text-nav text-soft hover:bg-wash hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink inline-flex h-6.5 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border pr-2.5 pl-2 disabled:cursor-default aria-pressed:border-transparent"
+      className="border-rule-half text-nav text-soft hover:bg-wash hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink inline-flex h-6.5 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border pr-2.5 pl-2 transition-[color,background-color,opacity] duration-(--speed-quick) disabled:cursor-default aria-pressed:border-transparent"
       disabled={covered}
       onClick={onToggle}
       type="button"
     >
       <span
         aria-hidden="true"
-        className={`size-1.5 shrink-0 rounded-full transition-[background-color,scale] duration-(--speed-press) ease-(--ease-out) motion-reduce:transition-none ${pressed ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
+        className={`size-1.5 shrink-0 rounded-full transition-[background-color,scale] duration-(--speed-quick) ease-(--ease-out) motion-reduce:transition-none ${pressed ? "bg-accent scale-100" : "bg-rule scale-[0.72]"}`}
       />
       <span className="relative truncate">
         {skill ?? "Every skill"}

@@ -73,7 +73,7 @@ export const SEGMENT =
 
 /** A 32 px trigger for a sort or a pick beside a toolbar's search, with Rex's full radius. */
 export const TOOL_SELECT =
-  "edge text-nav text-ink press inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-3 whitespace-nowrap [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]";
+  "edge text-nav text-ink inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-3 whitespace-nowrap [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)] transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const TABLE = [
   "text-nav w-full border-collapse leading-[1.45]",

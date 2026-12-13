@@ -15,12 +15,13 @@
 }
 
 /*
- * How long the page takes to answer. Hover and colour answer at once, a press a beat slower so
- * the scale reads, something new arrives in a fifth of a second, and a sheet or drawer travels.
+ * How long the page takes to answer, as Rex does. Hover and colour answer at once, and a press
+ * looks like the hover under it: nothing shrinks. A chevron turns a beat slower, something new
+ * arrives in a fifth of a second, and a sheet or drawer travels.
  */
 :root {
   --speed-quick: 100ms;
-  --speed-press: 160ms;
+  --speed-turn: 150ms;
   --speed-enter: 200ms;
   --speed-move: 300ms;
 }
@@ -295,7 +296,7 @@
     background-color: currentColor;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 5l7 7-7 7' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
       center / contain no-repeat;
-    transition: rotate var(--speed-press) var(--ease-out);
+    transition: rotate var(--speed-turn);
   }
 
   details[open] > summary::before {
@@ -458,22 +459,6 @@
       inset 0 0 5px color-mix(in srgb, var(--sheen) 22%, transparent),
       inset 0 3px 4px -2px color-mix(in srgb, var(--sheen) 20%, transparent);
     mask-repeat: no-repeat;
-  }
-
-  .press {
-    transition:
-      transform var(--speed-press) var(--ease-out),
-      color var(--speed-quick),
-      background-color var(--speed-quick),
-      opacity var(--speed-quick);
-
-    &:active:not(:disabled) {
-      transform: scale(0.97);
-
-      @media (prefers-reduced-motion: reduce) {
-        transform: none;
-      }
-    }
   }
 
   /* Something the page just put in front of the person: a confirm, a reply, a log. */

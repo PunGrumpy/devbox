@@ -49,7 +49,7 @@ const CopyValue = ({ text }: { text: string }) => {
       </span>
       <button
         aria-label={copied ? "Copied" : `Copy ${text}`}
-        className="text-muted hover:text-ink press grid size-5 shrink-0 cursor-copy place-items-center rounded-full transition-[color] duration-(--speed-quick)"
+        className="text-muted hover:text-ink grid size-5 shrink-0 cursor-copy place-items-center rounded-full transition-[color] duration-(--speed-quick)"
         onClick={() => {
           void copy();
         }}
