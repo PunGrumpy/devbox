@@ -263,7 +263,7 @@ export const Crumb = ({ route, viewing }: CrumbProps) => (
     <ol className="text-nav flex min-w-0 items-center gap-1.5 whitespace-nowrap">
       <li className="flex shrink-0">
         <PageLink
-          className={`${STEP_LINK} flex items-center gap-2`}
+          className={`${STEP_LINK} relative flex items-center gap-2 after:absolute after:-inset-1`}
           href={hrefOf({ kind: "overview" })}
         >
           <span className="edge grid size-5 place-items-center rounded-md [--fill:var(--surface)]">

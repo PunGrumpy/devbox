@@ -48,7 +48,7 @@ const CopyValue = ({ text }: { text: string }) => {
       <Clipped className="font-mono text-[0.8125rem]">{text}</Clipped>
       <button
         aria-label={copied ? "Copied" : `Copy ${text}`}
-        className="text-muted hover:text-ink grid size-5 shrink-0 cursor-copy place-items-center rounded-full transition-[color] duration-(--speed-quick)"
+        className="text-muted hover:text-ink relative grid size-5 shrink-0 cursor-copy place-items-center rounded-full transition-[color] duration-(--speed-quick) after:absolute after:-inset-1.5"
         onClick={() => {
           void copy();
         }}
