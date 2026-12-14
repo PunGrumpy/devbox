@@ -229,8 +229,7 @@ interface NeedsAttentionProps {
  * panel with the count in its head, the first four rows, and View all at the right of the head when
  * there are more. Each row is a dot in the colour of its severity, the sentence, a quieter line with
  * the machine, the detail and when, and the one thing to do at the right; a row whose one thing to
- * do is to open its machine has no button, since the machine's name is that link. Once every row
- * shows, the list says nothing else needs a look.
+ * do is to open its machine has no button, since the machine's name is that link.
  */
 export const NeedsAttention = ({
   items,

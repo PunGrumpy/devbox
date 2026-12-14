@@ -5,9 +5,13 @@ let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 const load = async () => {
-  const { ICONS } = await import("@/lib/brand-icons");
+  try {
+    ({ ICONS: icons } = await import("@/lib/brand-icons"));
+  } catch {
+    loading = null;
 
-  icons = ICONS;
+    return;
+  }
 
   for (const listener of listeners) {
     listener();
