@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { MenuIcon } from "@/components/icons";
 import { MenuSearch } from "@/components/search";
@@ -28,6 +28,8 @@ export const Menu = ({
   ...nav
 }: MenuProps) => {
   const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -36,12 +38,42 @@ export const Menu = ({
       }
     };
 
+    const onMove = () => {
+      setOpen(false);
+    };
+
     document.addEventListener("keydown", onKey);
+    window.addEventListener("hashchange", onMove);
 
     return () => {
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("hashchange", onMove);
     };
   }, []);
+
+  useEffect(() => {
+    const menu = panel.current;
+    const button = toggle.current;
+
+    const behind = [...(menu?.parentElement?.children ?? [])].filter(
+      (element): element is HTMLElement =>
+        element instanceof HTMLElement && element !== menu && element !== button
+    );
+
+    for (const element of behind) {
+      element.inert = open;
+    }
+
+    return () => {
+      for (const element of behind) {
+        element.inert = false;
+      }
+
+      if (open && menu?.contains(document.activeElement) === true) {
+        button?.focus();
+      }
+    };
+  }, [open]);
 
   const close = () => {
     setOpen(false);
@@ -57,6 +89,7 @@ export const Menu = ({
         onClick={() => {
           setOpen(!open);
         }}
+        ref={toggle}
         type="button"
       >
         <MenuIcon />
@@ -66,6 +99,7 @@ export const Menu = ({
         data-open={open ? "" : undefined}
         id="menu"
         inert={!open}
+        ref={panel}
       >
         <div className="flex h-14 shrink-0 items-center pr-4 pl-12">
           <Brand />

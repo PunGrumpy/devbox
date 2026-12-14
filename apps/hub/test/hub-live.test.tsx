@@ -64,7 +64,20 @@ const step = async (run: () => void) => {
 };
 
 beforeAll(() => {
-  GlobalRegistrator.register({ url: "https://hub.example.com/" });
+  GlobalRegistrator.register({
+    settings: {
+      fetch: {
+        interceptor: {
+          beforeAsyncRequest: async ({ window }) => {
+            await Promise.resolve();
+
+            return new window.Response(null, { status: 503 });
+          },
+        },
+      },
+    },
+    url: "https://hub.example.com/",
+  });
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 });
 
@@ -159,5 +172,73 @@ describe("Add a machine", () => {
       document.querySelector<HTMLDialogElement>(`#${ADD_MACHINE}`)?.open
     ).toBe(true);
     expect(search?.open).toBe(false);
+  });
+});
+
+const toggle = () => {
+  const found = document.querySelector<HTMLButtonElement>(
+    'button[aria-controls="menu"]'
+  );
+
+  if (found === null) {
+    throw new Error("no menu button");
+  }
+
+  return found;
+};
+
+const press = async (key: string) => {
+  await step(() => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key })
+    );
+  });
+};
+
+describe("the phone menu", () => {
+  test("holds the page behind it while open, and gives focus back to its button when Esc closes it", async () => {
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+
+    document.body.append(host);
+    root = createRoot(host);
+
+    await step(() => {
+      root?.render(at("#/machines"));
+    });
+    await step(() => {
+      toggle().click();
+    });
+
+    expect(document.querySelector("main")?.inert).toBe(true);
+
+    await step(() => {
+      document.querySelector<HTMLAnchorElement>("#menu a[href]")?.focus();
+    });
+    await press("Escape");
+
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle());
+    expect(document.querySelector("main")?.inert).toBe(false);
+  });
+
+  test("closes when the address changes under it, as Back does", async () => {
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+
+    document.body.append(host);
+    root = createRoot(host);
+
+    await step(() => {
+      root?.render(at("#/machines"));
+    });
+    await step(() => {
+      toggle().click();
+    });
+    await step(() => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
   });
 });
