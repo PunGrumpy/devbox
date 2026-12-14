@@ -30,7 +30,11 @@ const Counted = Schema.Struct({
   away: Schema.optional(Schema.Number),
 });
 
-const Series = Schema.Array(Schema.NullOr(Schema.Number));
+const Series = Schema.declare(
+  (u: unknown): u is readonly (number | null)[] =>
+    Array.isArray(u) &&
+    u.every((sample) => sample === null || Number.isFinite(sample))
+);
 
 const Hours = Schema.Struct({ average: Series, peak: Series });
 
