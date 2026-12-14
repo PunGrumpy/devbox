@@ -4,9 +4,11 @@ import { readFileSync } from "node:fs";
 import * as simpleIcons from "simple-icons";
 import type { SimpleIcon } from "simple-icons";
 
+import { ICONS } from "@/lib/brand-icons";
 import {
   colorOf,
   contrast,
+  drawnMark,
   GROUNDS,
   LEAST_CONTRAST,
   osBrand,
@@ -14,6 +16,7 @@ import {
   serviceBrand,
   systemBrand,
 } from "@/lib/brands";
+import type { Brand } from "@/lib/brands";
 import type { Host } from "@/lib/machines";
 
 const isIcon = (value: unknown): value is SimpleIcon =>
@@ -42,10 +45,17 @@ const HOST: Host = {
   updates: null,
 };
 
-const named = (unit: string) => {
-  const { kind, mark, name } = serviceBrand(unit);
+const drawnOf = (brand: Brand | null) =>
+  brand === null ? null : drawnMark(brand, ICONS);
 
-  return { drawn: mark !== null, kind, name };
+const named = (unit: string) => {
+  const found = serviceBrand(unit);
+
+  return {
+    drawn: drawnOf(found) !== null,
+    kind: found.kind,
+    name: found.name,
+  };
 };
 
 describe("a service's brand", () => {
@@ -124,7 +134,7 @@ describe("a machine's operating system", () => {
       osBrand({ id: "ubuntu", name: "Ubuntu", version: "24.04" })
     ).toMatchObject({ name: "Ubuntu 24.04" });
     expect(
-      osBrand({ id: "ubuntu", name: "Ubuntu", version: "24.04" })?.mark
+      drawnOf(osBrand({ id: "ubuntu", name: "Ubuntu", version: "24.04" }))
     ).not.toBeNull();
   });
 
@@ -134,8 +144,8 @@ describe("a machine's operating system", () => {
 
     expect(arch?.name).toBe("Arch Linux");
     expect(odd?.name).toBe("Acme OS 1");
-    expect(odd?.mark?.path).toBe(
-      osBrand({ id: "linux", name: "Linux", version: null })?.mark?.path
+    expect(drawnOf(odd)?.path).toBe(
+      drawnOf(osBrand({ id: "linux", name: "Linux", version: null }))?.path
     );
   });
 
@@ -228,7 +238,7 @@ describe("where a machine runs", () => {
 
   test("draws HP's mark only for HP and the Hewlett-Packard it came from", () => {
     expect(
-      providerBrand({ product: "HP EliteDesk 800 G4", vendor: "HP" })?.mark
+      drawnOf(providerBrand({ product: "HP EliteDesk 800 G4", vendor: "HP" }))
     ).not.toBeNull();
     expect(
       providerBrand({ product: "HP Compaq 8200", vendor: "Hewlett-Packard" })

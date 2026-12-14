@@ -1,89 +1,4 @@
-import {
-  siAlmalinux,
-  siAlpinelinux,
-  siApache,
-  siApachekafka,
-  siApple,
-  siArchlinux,
-  siAsus,
-  siCaddy,
-  siCentos,
-  siClickhouse,
-  siCloudflare,
-  siCockpit,
-  siConsul,
-  siContainerd,
-  siDebian,
-  siDell,
-  siDigitalocean,
-  siDocker,
-  siDovecot,
-  siElasticsearch,
-  siEtcd,
-  siFramework,
-  siFreebsd,
-  siGentoo,
-  siGitea,
-  siGithubactions,
-  siGitlab,
-  siGooglecloud,
-  siGrafana,
-  siGunicorn,
-  siHaproxy,
-  siHetzner,
-  siHp,
-  siInfluxdb,
-  siIntel,
-  siK3s,
-  siKalilinux,
-  siKubernetes,
-  siLenovo,
-  siLinux,
-  siLinuxmint,
-  siManjaro,
-  siMariadb,
-  siMinio,
-  siMongodb,
-  siMysql,
-  siNetdata,
-  siNginx,
-  siNixos,
-  siNomad,
-  siOllama,
-  siOpenstack,
-  siOpensuse,
-  siOpenvpn,
-  siOvh,
-  siPhp,
-  siPihole,
-  siPopos,
-  siPortainer,
-  siPostgresql,
-  siPrometheus,
-  siProxmox,
-  siQemu,
-  siRabbitmq,
-  siRaspberrypi,
-  siRedhat,
-  siRedis,
-  siRockylinux,
-  siScaleway,
-  siSnapcraft,
-  siSyncthing,
-  siTailscale,
-  siTraefikproxy,
-  siUbuntu,
-  siUpcloud,
-  siUptimekuma,
-  siVault,
-  siVirtualbox,
-  siVmware,
-  siVoidlinux,
-  siVultr,
-  siWireguard,
-} from "simple-icons";
-import type { SimpleIcon } from "simple-icons";
-
+import type { IconName, Icons } from "@/lib/brand-icons";
 import type { Host, Machine } from "@/lib/machines";
 import { markOf } from "@/lib/marks";
 
@@ -119,7 +34,10 @@ export interface Brand {
   readonly kind: string | null;
   /** The page's own mark for devbox, drawn from its logo rather than a path. */
   readonly logo?: "devbox";
+  /** The page's own mark for it, which it always has to hand. */
   readonly mark: BrandMark | null;
+  /** Its simple-icons mark, drawn once that chunk has loaded. */
+  readonly icon?: IconName;
   readonly name: string;
 }
 
@@ -162,12 +80,15 @@ export const colorOf = (hex: string) => {
   return light === dark ? light : `light-dark(${light}, ${dark})`;
 };
 
-const fromIcon = ({ hex, path: drawn }: SimpleIcon) =>
-  ({
+const fromIcon = ({ hex, path: drawn }: Icons[IconName]) => {
+  const mark: BrandMark = {
     color: colorOf(hex),
     path: drawn,
     viewBox: "0 0 24 24",
-  }) satisfies BrandMark;
+  };
+
+  return mark;
+};
 
 const fromCatalog = (id: string) => {
   const mark = markOf(id);
@@ -175,12 +96,26 @@ const fromCatalog = (id: string) => {
   return mark === null ? null : ({ ...mark, color: INK } satisfies BrandMark);
 };
 
-const brand = (name: string, kind: string | null, icon: SimpleIcon | null) =>
-  ({
-    kind,
-    name,
-    mark: icon === null ? null : fromIcon(icon),
-  }) satisfies Brand;
+const brand = (name: string, kind: string | null, icon: IconName | null) => {
+  const named = { kind, name, mark: null } satisfies Brand;
+
+  return icon === null ? named : ({ ...named, icon } satisfies Brand);
+};
+
+/** Whether the page has a mark to draw for a brand, loaded or not. */
+export const hasMark = (found: Brand) =>
+  found.mark !== null || found.icon !== undefined;
+
+/** The mark to draw for a brand, with the simple-icons marks once they have loaded. */
+export const drawnMark = (found: Brand, icons: Icons | null) => {
+  if (found.mark !== null) {
+    return found.mark;
+  }
+
+  return found.icon === undefined || icons === null
+    ? null
+    : fromIcon(icons[found.icon]);
+};
 
 interface Rule {
   readonly brand: Brand;
@@ -191,7 +126,7 @@ const rule = (
   match: RegExp,
   name: string,
   kind: string | null,
-  icon: SimpleIcon | null = null
+  icon: IconName | null = null
 ) => ({ brand: brand(name, kind, icon), match }) satisfies Rule;
 
 const DEVBOX: Brand = {
@@ -211,71 +146,71 @@ const SERVICES: readonly Rule[] = [
     brand: { kind: "agent sessions", mark: fromCatalog("rex"), name: "Rex" },
     match: /^rex$/u,
   },
-  rule(/^nginx$/u, "NGINX", "web server", siNginx),
-  rule(/^caddy(?:-api)?$/u, "Caddy", "web server", siCaddy),
-  rule(/^(?:apache2|httpd)$/u, "Apache", "web server", siApache),
+  rule(/^nginx$/u, "NGINX", "web server", "nginx"),
+  rule(/^caddy(?:-api)?$/u, "Caddy", "web server", "caddy"),
+  rule(/^(?:apache2|httpd)$/u, "Apache", "web server", "apache"),
   rule(/^openresty$/u, "OpenResty", "web server"),
-  rule(/^haproxy$/u, "HAProxy", "load balancer", siHaproxy),
-  rule(/^traefik$/u, "Traefik", "proxy", siTraefikproxy),
-  rule(/^postgres(?:ql)?$/u, "PostgreSQL", "database", siPostgresql),
-  rule(/^(?:mysql|mysqld)$/u, "MySQL", "database", siMysql),
-  rule(/^mariadb$/u, "MariaDB", "database", siMariadb),
-  rule(/^mongod$/u, "MongoDB", "database", siMongodb),
-  rule(/^clickhouse-server$/u, "ClickHouse", "database", siClickhouse),
-  rule(/^influxdb$/u, "InfluxDB", "database", siInfluxdb),
-  rule(/^redis(?:-server|-sentinel)?$/u, "Redis", "cache", siRedis),
+  rule(/^haproxy$/u, "HAProxy", "load balancer", "haproxy"),
+  rule(/^traefik$/u, "Traefik", "proxy", "traefikproxy"),
+  rule(/^postgres(?:ql)?$/u, "PostgreSQL", "database", "postgresql"),
+  rule(/^(?:mysql|mysqld)$/u, "MySQL", "database", "mysql"),
+  rule(/^mariadb$/u, "MariaDB", "database", "mariadb"),
+  rule(/^mongod$/u, "MongoDB", "database", "mongodb"),
+  rule(/^clickhouse-server$/u, "ClickHouse", "database", "clickhouse"),
+  rule(/^influxdb$/u, "InfluxDB", "database", "influxdb"),
+  rule(/^redis(?:-server|-sentinel)?$/u, "Redis", "cache", "redis"),
   rule(/^valkey(?:-server)?$/u, "Valkey", "cache"),
   rule(/^memcached$/u, "Memcached", "cache"),
-  rule(/^etcd$/u, "etcd", "key-value store", siEtcd),
-  rule(/^rabbitmq-server$/u, "RabbitMQ", "message broker", siRabbitmq),
-  rule(/^kafka$/u, "Kafka", "message broker", siApachekafka),
-  rule(/^elasticsearch$/u, "Elasticsearch", "search", siElasticsearch),
-  rule(/^dockerd?$/u, "Docker", "container runtime", siDocker),
-  rule(/^containerd$/u, "containerd", "container runtime", siContainerd),
+  rule(/^etcd$/u, "etcd", "key-value store", "etcd"),
+  rule(/^rabbitmq-server$/u, "RabbitMQ", "message broker", "rabbitmq"),
+  rule(/^kafka$/u, "Kafka", "message broker", "apachekafka"),
+  rule(/^elasticsearch$/u, "Elasticsearch", "search", "elasticsearch"),
+  rule(/^dockerd?$/u, "Docker", "container runtime", "docker"),
+  rule(/^containerd$/u, "containerd", "container runtime", "containerd"),
   rule(/^podman$/u, "Podman", "container runtime"),
-  rule(/^k3s(?:-agent)?$/u, "K3s", "Kubernetes", siK3s),
-  rule(/^kubelet$/u, "Kubernetes", "node agent", siKubernetes),
-  rule(/^portainer$/u, "Portainer", "containers", siPortainer),
+  rule(/^k3s(?:-agent)?$/u, "K3s", "Kubernetes", "k3s"),
+  rule(/^kubelet$/u, "Kubernetes", "node agent", "kubernetes"),
+  rule(/^portainer$/u, "Portainer", "containers", "portainer"),
   rule(/^sshd?$/u, "OpenSSH", "ssh"),
   rule(/^(?:cron|crond|cronie)$/u, "cron", "scheduler"),
   rule(/^atd$/u, "at", "scheduler"),
-  rule(/^tailscaled$/u, "Tailscale", "VPN", siTailscale),
-  rule(/^wg-quick$/u, "WireGuard", "VPN", siWireguard),
-  rule(/^openvpn(?:-server|-client)?$/u, "OpenVPN", "VPN", siOpenvpn),
-  rule(/^cloudflared$/u, "Cloudflare Tunnel", "tunnel", siCloudflare),
-  rule(/^prometheus$/u, "Prometheus", "monitoring", siPrometheus),
+  rule(/^tailscaled$/u, "Tailscale", "VPN", "tailscale"),
+  rule(/^wg-quick$/u, "WireGuard", "VPN", "wireguard"),
+  rule(/^openvpn(?:-server|-client)?$/u, "OpenVPN", "VPN", "openvpn"),
+  rule(/^cloudflared$/u, "Cloudflare Tunnel", "tunnel", "cloudflare"),
+  rule(/^prometheus$/u, "Prometheus", "monitoring", "prometheus"),
   rule(
     /^(?:prometheus-node-exporter|node[_-]exporter)$/u,
     "Node exporter",
     "monitoring",
-    siPrometheus
+    "prometheus"
   ),
-  rule(/^grafana(?:-server)?$/u, "Grafana", "dashboards", siGrafana),
-  rule(/^netdata$/u, "Netdata", "monitoring", siNetdata),
-  rule(/^uptime-kuma$/u, "Uptime Kuma", "monitoring", siUptimekuma),
-  rule(/^minio$/u, "MinIO", "object storage", siMinio),
-  rule(/^syncthing$/u, "Syncthing", "file sync", siSyncthing),
-  rule(/^php[0-9.]*-fpm$/u, "PHP-FPM", "app server", siPhp),
-  rule(/^gunicorn$/u, "Gunicorn", "app server", siGunicorn),
+  rule(/^grafana(?:-server)?$/u, "Grafana", "dashboards", "grafana"),
+  rule(/^netdata$/u, "Netdata", "monitoring", "netdata"),
+  rule(/^uptime-kuma$/u, "Uptime Kuma", "monitoring", "uptimekuma"),
+  rule(/^minio$/u, "MinIO", "object storage", "minio"),
+  rule(/^syncthing$/u, "Syncthing", "file sync", "syncthing"),
+  rule(/^php[0-9.]*-fpm$/u, "PHP-FPM", "app server", "php"),
+  rule(/^gunicorn$/u, "Gunicorn", "app server", "gunicorn"),
   rule(/^pm2-.+$/u, "PM2", "process manager"),
-  rule(/^ollama$/u, "Ollama", "models", siOllama),
-  rule(/^gitea$/u, "Gitea", "git server", siGitea),
-  rule(/^gitlab-runner$/u, "GitLab Runner", "CI runner", siGitlab),
+  rule(/^ollama$/u, "Ollama", "models", "ollama"),
+  rule(/^gitea$/u, "Gitea", "git server", "gitea"),
+  rule(/^gitlab-runner$/u, "GitLab Runner", "CI runner", "gitlab"),
   rule(
     /^actions\.runner\..+$/u,
     "GitHub Actions",
     "CI runner",
-    siGithubactions
+    "githubactions"
   ),
   rule(/^jenkins$/u, "Jenkins", "CI server"),
-  rule(/^vault$/u, "Vault", "secrets", siVault),
-  rule(/^consul$/u, "Consul", "service mesh", siConsul),
-  rule(/^nomad$/u, "Nomad", "scheduler", siNomad),
-  rule(/^pihole-FTL$/u, "Pi-hole", "DNS", siPihole),
-  rule(/^dovecot$/u, "Dovecot", "mail", siDovecot),
+  rule(/^vault$/u, "Vault", "secrets", "vault"),
+  rule(/^consul$/u, "Consul", "service mesh", "consul"),
+  rule(/^nomad$/u, "Nomad", "scheduler", "nomad"),
+  rule(/^pihole-FTL$/u, "Pi-hole", "DNS", "pihole"),
+  rule(/^dovecot$/u, "Dovecot", "mail", "dovecot"),
   rule(/^postfix$/u, "Postfix", "mail"),
-  rule(/^cockpit$/u, "Cockpit", "admin", siCockpit),
-  rule(/^snapd$/u, "snapd", "packages", siSnapcraft),
+  rule(/^cockpit$/u, "Cockpit", "admin", "cockpit"),
+  rule(/^snapd$/u, "snapd", "packages", "snapcraft"),
   rule(/^certbot(?:-renew)?$/u, "Certbot", "certificates"),
   rule(/^fail2ban$/u, "Fail2Ban", "intrusion prevention"),
   rule(/^ufw$/u, "ufw", "firewall"),
@@ -310,31 +245,31 @@ export const serviceBrand = (unit: string) => {
   );
 };
 
-const SYSTEMS = new Map<string, SimpleIcon | null>([
-  ["almalinux", siAlmalinux],
-  ["alpine", siAlpinelinux],
-  ["arch", siArchlinux],
-  ["centos", siCentos],
-  ["debian", siDebian],
+const SYSTEMS = new Map<string, IconName | null>([
+  ["almalinux", "almalinux"],
+  ["alpine", "alpinelinux"],
+  ["arch", "archlinux"],
+  ["centos", "centos"],
+  ["debian", "debian"],
   ["dragonfly", null],
   ["fedora", null],
-  ["freebsd", siFreebsd],
-  ["gentoo", siGentoo],
-  ["kali", siKalilinux],
-  ["linuxmint", siLinuxmint],
-  ["manjaro", siManjaro],
+  ["freebsd", "freebsd"],
+  ["gentoo", "gentoo"],
+  ["kali", "kalilinux"],
+  ["linuxmint", "linuxmint"],
+  ["manjaro", "manjaro"],
   ["netbsd", null],
-  ["nixos", siNixos],
+  ["nixos", "nixos"],
   ["openbsd", null],
-  ["opensuse", siOpensuse],
-  ["opensuse-leap", siOpensuse],
-  ["opensuse-tumbleweed", siOpensuse],
-  ["pop", siPopos],
-  ["raspbian", siRaspberrypi],
-  ["rhel", siRedhat],
-  ["rocky", siRockylinux],
-  ["ubuntu", siUbuntu],
-  ["void", siVoidlinux],
+  ["opensuse", "opensuse"],
+  ["opensuse-leap", "opensuse"],
+  ["opensuse-tumbleweed", "opensuse"],
+  ["pop", "popos"],
+  ["raspbian", "raspberrypi"],
+  ["rhel", "redhat"],
+  ["rocky", "rockylinux"],
+  ["ubuntu", "ubuntu"],
+  ["void", "voidlinux"],
 ]);
 
 /**
@@ -348,7 +283,7 @@ export const osBrand = (os: Host["os"]) => {
     return null;
   }
 
-  const icon = SYSTEMS.has(os.id) ? (SYSTEMS.get(os.id) ?? null) : siLinux;
+  const icon = SYSTEMS.has(os.id) ? (SYSTEMS.get(os.id) ?? null) : "linux";
 
   const version = os.version?.trim() ?? "";
 
@@ -360,9 +295,9 @@ export const osBrand = (os: Host["os"]) => {
 };
 
 const PLATFORMS = new Map<string, Brand>([
-  ["freebsd", brand("FreeBSD", "operating system", siFreebsd)],
-  ["linux", brand("Linux", "operating system", siLinux)],
-  ["macos", brand("macOS", "operating system", siApple)],
+  ["freebsd", brand("FreeBSD", "operating system", "freebsd")],
+  ["linux", brand("Linux", "operating system", "linux")],
+  ["macos", brand("macOS", "operating system", "apple")],
   ["windows", brand("Windows", "operating system", null)],
 ]);
 
@@ -396,52 +331,52 @@ export const systemBrand = (
 };
 
 interface Maker {
-  readonly icon: SimpleIcon | null;
+  readonly icon: IconName | null;
   readonly match: RegExp;
   readonly name: string;
 }
 
-const maker = (match: RegExp, name: string, icon: SimpleIcon | null = null) =>
+const maker = (match: RegExp, name: string, icon: IconName | null = null) =>
   ({ icon, match, name }) satisfies Maker;
 
 const VENDORS: readonly Maker[] = [
-  maker(/^digitalocean(?![a-z])/iu, "DigitalOcean", siDigitalocean),
-  maker(/^hetzner(?![a-z])/iu, "Hetzner", siHetzner),
-  maker(/^vultr(?![a-z])/iu, "Vultr", siVultr),
+  maker(/^digitalocean(?![a-z])/iu, "DigitalOcean", "digitalocean"),
+  maker(/^hetzner(?![a-z])/iu, "Hetzner", "hetzner"),
+  maker(/^vultr(?![a-z])/iu, "Vultr", "vultr"),
   maker(/^(?:linode|akamai)(?![a-z])/iu, "Linode"),
-  maker(/^ovh(?:cloud)?(?![a-z])/iu, "OVHcloud", siOvh),
-  maker(/^scaleway(?![a-z])/iu, "Scaleway", siScaleway),
-  maker(/^upcloud(?![a-z])/iu, "UpCloud", siUpcloud),
+  maker(/^ovh(?:cloud)?(?![a-z])/iu, "OVHcloud", "ovh"),
+  maker(/^scaleway(?![a-z])/iu, "Scaleway", "scaleway"),
+  maker(/^upcloud(?![a-z])/iu, "UpCloud", "upcloud"),
   maker(/^amazon ec2(?![a-z])/iu, "Amazon EC2"),
-  maker(/^openstack(?![a-z])/iu, "OpenStack", siOpenstack),
-  maker(/^dell(?![a-z])/iu, "Dell", siDell),
-  maker(/^lenovo(?![a-z])/iu, "Lenovo", siLenovo),
+  maker(/^openstack(?![a-z])/iu, "OpenStack", "openstack"),
+  maker(/^dell(?![a-z])/iu, "Dell", "dell"),
+  maker(/^lenovo(?![a-z])/iu, "Lenovo", "lenovo"),
   maker(/^(?:hpe|hewlett[- ]packard enterprise)(?![a-z])/iu, "HPE"),
-  maker(/^(?:hp|hewlett-packard)(?![a-z])/iu, "HP", siHp),
-  maker(/^apple(?![a-z])/iu, "Apple", siApple),
-  maker(/^intel(?![a-z])/iu, "Intel", siIntel),
-  maker(/^framework(?![a-z])/iu, "Framework", siFramework),
-  maker(/^asus(?:tek)?(?![a-z])/iu, "ASUS", siAsus),
+  maker(/^(?:hp|hewlett-packard)(?![a-z])/iu, "HP", "hp"),
+  maker(/^apple(?![a-z])/iu, "Apple", "apple"),
+  maker(/^intel(?![a-z])/iu, "Intel", "intel"),
+  maker(/^framework(?![a-z])/iu, "Framework", "framework"),
+  maker(/^asus(?:tek)?(?![a-z])/iu, "ASUS", "asus"),
   maker(/^micro-star(?![a-z])/iu, "MSI"),
   maker(/^supermicro(?![a-z])/iu, "Supermicro"),
-  maker(/^raspberry pi(?![a-z])/iu, "Raspberry Pi", siRaspberrypi),
-  maker(/^qemu(?![a-z])/iu, "QEMU", siQemu),
-  maker(/^innotek(?![a-z])/iu, "VirtualBox", siVirtualbox),
-  maker(/^vmware(?![a-z])/iu, "VMware", siVmware),
-  maker(/^proxmox(?![a-z])/iu, "Proxmox", siProxmox),
+  maker(/^raspberry pi(?![a-z])/iu, "Raspberry Pi", "raspberrypi"),
+  maker(/^qemu(?![a-z])/iu, "QEMU", "qemu"),
+  maker(/^innotek(?![a-z])/iu, "VirtualBox", "virtualbox"),
+  maker(/^vmware(?![a-z])/iu, "VMware", "vmware"),
+  maker(/^proxmox(?![a-z])/iu, "Proxmox", "proxmox"),
 ];
 
 const PRODUCTS: readonly Maker[] = [
-  maker(/^droplet$/iu, "DigitalOcean", siDigitalocean),
-  maker(/^google compute engine$/iu, "Google Cloud", siGooglecloud),
-  maker(/^openstack(?![a-z])/iu, "OpenStack", siOpenstack),
-  maker(/^virtualbox$/iu, "VirtualBox", siVirtualbox),
-  maker(/^vmware(?![a-z])/iu, "VMware", siVmware),
-  maker(/^proxmox(?![a-z])/iu, "Proxmox", siProxmox),
+  maker(/^droplet$/iu, "DigitalOcean", "digitalocean"),
+  maker(/^google compute engine$/iu, "Google Cloud", "googlecloud"),
+  maker(/^openstack(?![a-z])/iu, "OpenStack", "openstack"),
+  maker(/^virtualbox$/iu, "VirtualBox", "virtualbox"),
+  maker(/^vmware(?![a-z])/iu, "VMware", "vmware"),
+  maker(/^proxmox(?![a-z])/iu, "Proxmox", "proxmox"),
   maker(/^hvm domu$/iu, "Xen"),
   maker(/^kvm$/iu, "KVM"),
   maker(/^virtual machine$/iu, "Hyper-V"),
-  maker(/^standard pc(?![a-z])/iu, "QEMU", siQemu),
+  maker(/^standard pc(?![a-z])/iu, "QEMU", "qemu"),
 ];
 
 const GENERIC =

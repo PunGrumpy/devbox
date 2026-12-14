@@ -1,4 +1,4 @@
-import { baseOf, serviceBrand } from "@/lib/brands";
+import { baseOf, hasMark, serviceBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
 import { cpuGauge } from "@/lib/gauge";
 import type { Gauge } from "@/lib/gauge";
@@ -137,7 +137,7 @@ const lineOf = (brand: Brand, base: string, description: string) => {
     return description === "" ? "systemd service" : description;
   }
 
-  return brand.mark === null || brand.name.toLowerCase() === base.toLowerCase()
+  return !hasMark(brand) || brand.name.toLowerCase() === base.toLowerCase()
     ? brand.kind
     : `${brand.name} · ${brand.kind}`;
 };

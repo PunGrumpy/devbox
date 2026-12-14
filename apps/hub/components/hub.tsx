@@ -37,6 +37,7 @@ import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { providerBrand, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
+import { loadIcons } from "@/lib/icon-store";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import {
   ago,
@@ -528,6 +529,10 @@ export const Hub = () => {
     getHubState,
     getServerHubState
   );
+
+  useEffect(() => {
+    void loadIcons();
+  }, []);
 
   useEffect(() => {
     const offered = new AbortController();
