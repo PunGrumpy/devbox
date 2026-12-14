@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { inventoryReader } from "@devbox/daemon/host/inventory.ts";
 import { MOST_PORTS } from "@devbox/daemon/host/ports.ts";
+import { TOP } from "@devbox/daemon/host/processes.ts";
 import { MOST_SERVICES } from "@devbox/daemon/host/services.ts";
 import { HostFrame, MAX_HOST_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Effect, Schema } from "effect";
@@ -40,8 +41,10 @@ const LISTENING = Array.from({ length: UNITS * PORTS_EACH }, (_, n) => {
   return `tcp   LISTEN 0      511      0.0.0.0:${10_000 + n}       0.0.0.0:*    users:(("worker-${i}",pid=${20_000 + i},fd=${n}))`;
 }).join("\n");
 
+const MANY = TOP * 4;
+
 const PROCESSES = Array.from(
-  { length: 4000 },
+  { length: MANY },
   (_, i) =>
     ({
       pid: 1000 + i,
@@ -50,7 +53,7 @@ const PROCESSES = Array.from(
       utime: 0,
       stime: 0,
       start: 5000 + i,
-      rssKib: 4000 - i,
+      rssKib: MANY - i,
     }) satisfies FakeProcess
 );
 
