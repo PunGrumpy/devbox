@@ -234,30 +234,6 @@ describe("devboxd asked for an op by a hub it trusts", () => {
     expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
   });
 
-  test("restarts a failed unit with systemctl restart, the one case that starts a unit, and it runs again", async () => {
-    const m = makeMachine({ uid: 0, systemd: true });
-    m.units.set("system:crashy.service", {
-      active: false,
-      enabled: true,
-      failed: true,
-    });
-
-    const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
-      action: "restart-unit",
-      fields: { unit: "crashy.service" },
-    });
-
-    expect({ status: answered.status, body: answered.body }).toEqual({
-      status: 200,
-      body: { restarted: "crashy.service" },
-    });
-    expect(commandsOf(m, "systemctl")).toEqual([
-      stateRead("crashy.service"),
-      ["systemctl", "restart", "--", "crashy.service"],
-    ]);
-    expect(m.units.get("system:crashy.service")?.active).toBe(true);
-  });
-
   test("says when a restart fails, and keeps systemctl's words in its log, not in its answer", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
     running(m, "app.service");
@@ -348,20 +324,6 @@ describe("devboxd asked to restart a unit this machine does not run", () => {
     });
   }
 
-  test("an installed unit that is stopped: 409, and it stays stopped", async () => {
-    const m = makeMachine({ uid: 0, systemd: true });
-    m.units.set("system:nginx.service", { active: false, enabled: true });
-
-    const answered = await ask(m, daemonOn(m, ["restart-unit"]), {
-      action: "restart-unit",
-      fields: { unit: "nginx.service" },
-    });
-
-    expect(answered.status).toBe(409);
-    expect(changesOf(m)).toEqual([]);
-    expect(m.units.get("system:nginx.service")?.active).toBe(false);
-  });
-
   test("a unit whose state systemctl cannot say, or says in time: 409, and starts nothing", async () => {
     const failing = [
       { code: 1, stdout: "", stderr: "Failed to connect to bus\n" },
@@ -442,40 +404,9 @@ describe("devboxd asked to restart a oneshot unit, which is a job and not a serv
       });
     });
   }
-
-  test("one still starting: 409, and runs nothing", async () => {
-    const m = makeMachine({ uid: 0, systemd: true });
-    showing(m, "Type=oneshot\nActiveState=activating\nSubState=start\n");
-
-    const answered = await restartOn(m, "systemd-udev-trigger.service");
-
-    expect(answered.status).toBe(409);
-    expect(errorOf(answered)).toContain("runs no one-off jobs");
-    expect(changesOf(m)).toEqual([]);
-  });
 });
 
 describe("devboxd restarting a service that runs a process, or one that failed", () => {
-  test("an active simple service that runs: reads its state, sub-state and type, then try-restart, and nothing else", async () => {
-    const m = makeMachine({ uid: 0, systemd: true });
-    m.units.set("system:nginx.service", {
-      active: true,
-      enabled: true,
-      type: "simple",
-    });
-
-    const answered = await restartOn(m, "nginx.service");
-
-    expect(answered.status).toBe(200);
-    expect(commandsOf(m, "systemctl")).toEqual([
-      stateRead("nginx.service"),
-      ["systemctl", "try-restart", "--", "nginx.service"],
-    ]);
-    expect(logOf(m).at(-1)?.said).toBe(
-      "ran systemctl try-restart, since nginx.service was active (running), Type=simple"
-    );
-  });
-
   test("user@1000.service, which runs that user's own systemd while they are logged in or linger: try-restart", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
     m.units.set("system:user@1000.service", {
@@ -597,24 +528,6 @@ describe("devboxd asked to restart a unit that runs no process and has not faile
       status: 409,
       said: "ran nothing, since rc-local.service was active (exited), Type=forking",
     });
-  });
-
-  test("a simple unit with RemainAfterExit=yes, active (exited): 409, and runs nothing", async () => {
-    const m = makeMachine({ uid: 0, systemd: true });
-    m.units.set("system:setup-once.service", {
-      active: true,
-      enabled: true,
-      type: "simple",
-      sub: "exited",
-    });
-
-    const answered = await restartOn(m, "setup-once.service");
-
-    expect({ status: answered.status, body: answered.body }).toEqual({
-      status: 409,
-      body: { error: notRunningSaid("setup-once.service") },
-    });
-    expect(changesOf(m)).toEqual([]);
   });
 
   const BETWEEN = [

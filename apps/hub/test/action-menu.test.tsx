@@ -72,7 +72,13 @@ let root: Root | null = null;
 const step = async (run: () => void) => {
   await act(async () => {
     run();
-    await Promise.resolve();
+    const settled = Promise.withResolvers<undefined>();
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        settled.resolve(undefined);
+      }, 0);
+    });
+    await settled.promise;
   });
 };
 

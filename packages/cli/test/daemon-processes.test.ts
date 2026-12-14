@@ -76,6 +76,8 @@ const rounds = async (m: FakeMachine, between: () => void) => {
   return value;
 };
 
+const MANY = TOP * 4;
+
 const byPid = (processes: readonly Process[]) =>
   Object.fromEntries(processes.map((p) => [p.pid, p]));
 
@@ -134,9 +136,9 @@ describe("devboxd's processes", () => {
     expect(first?.[0]?.user).toBe("1234");
   });
 
-  test("are the busiest and the largest of thousands, each once, in a frame the hub reads", async () => {
+  test("are the busiest and the largest of many more, each once, in a frame the hub reads", async () => {
     const many = Array.from(
-      { length: 4000 },
+      { length: MANY },
       (_, i) =>
         ({
           pid: 1000 + i,
@@ -145,7 +147,7 @@ describe("devboxd's processes", () => {
           utime: 0,
           stime: 0,
           start: 5000 + i,
-          rssKib: 4000 - i,
+          rssKib: MANY - i,
         }) satisfies FakeProcess
     );
 

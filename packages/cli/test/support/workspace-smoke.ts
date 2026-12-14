@@ -1,4 +1,11 @@
-import { chmod, copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -179,8 +186,20 @@ const managerAnswers = async (uid: string) => {
   return stdout.trim();
 };
 
-const makeUser = async () => {
-  const made = await sudo("useradd", "-m", "-s", "/bin/sh", SMOKE_USER);
+const makeUser = async (scratch: string) => {
+  const emptySkel = path.join(scratch, "skel");
+  await mkdir(emptySkel);
+
+  const made = await sudo(
+    "useradd",
+    "-m",
+    "--skel",
+    emptySkel,
+    "-s",
+    "/bin/sh",
+    SMOKE_USER
+  );
+
   check(made.code === 0, `useradd -m makes ${SMOKE_USER}`, made.stderr);
 
   const uid = await stdoutOf(["id", "-u", SMOKE_USER]);
@@ -612,7 +631,7 @@ export const driveWorkspace = async (
   const scratch = await mkdtemp(path.join(tmpdir(), "devbox-smoke-ws-"));
 
   try {
-    const uid = await makeUser();
+    const uid = await makeUser(scratch);
     const smoke = { base, cookie, uid } satisfies Smoke;
     await installForUser(scratch);
 
