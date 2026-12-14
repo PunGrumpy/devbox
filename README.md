@@ -428,7 +428,7 @@ Create a machine with T3 Code turned on, then run this on it, and again to updat
 git -C ~/devbox pull -q --ff-only 2>/dev/null || git clone -q https://github.com/PunGrumpy/devbox ~/devbox; sh ~/devbox/scripts/instabox-setup.sh
 ```
 
-[`scripts/instabox-setup.sh`](scripts/instabox-setup.sh) turns off instabox's own `t3-instabox` unit and runs `devbox up --port 3774 --public-url https://3774-<id>.instabox.tech` with instabox's T3 data directory and `/data/workspace`, so threads carry over. The [`pungrumpy` skills](#skills) come from the private `PunGrumpy/agents` repo and need your gh login: run `gh auth login --web --git-protocol https`, then the setup again.
+[`scripts/instabox-setup.sh`](scripts/instabox-setup.sh) turns off instabox's own `t3-instabox` unit and runs `devbox up --port 3774 --public-url https://3774-<id>.instabox.tech` with instabox's T3 data directory and `/data/workspace`, so threads carry over. Run it as the machine's own user: as root it stops, because root's home would hold devbox and T3 Code's data. Flags after it go to `devbox up`, such as `--name` or the hub's `--spoke --trust=<key> --hub-url <url>`. The [`pungrumpy` skills](#skills) come from the private `PunGrumpy/agents` repo and need your gh login: run `gh auth login --web --git-protocol https`, then the setup again.
 
 `ssh.instabox.sh` cannot take your own SSH key. Log in with an `ibssh_` token as the user name, and keep it out of this repo. A new token revokes the old one: `npx instabox@latest ssh-token <machine> --ttl never`.
 
