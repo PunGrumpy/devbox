@@ -11,7 +11,7 @@ import {
 import type { ReactNode } from "react";
 
 import { FleetActivity } from "@/components/activity";
-import { AddMachine } from "@/components/add-machine";
+import { AddMachine, AddMachineButton } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { BrandMark } from "@/components/brand";
 import { ChevronIcon, HubLogo } from "@/components/icons";
@@ -431,12 +431,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
           {actions}
-          <AddMachine
-            enroll={snapshot.enroll}
-            hubKey={snapshot.key}
-            machines={machines}
-            trigger={route.kind !== "machine"}
-          />
+          {route.kind === "machine" ? null : <AddMachineButton />}
         </div>
       </div>
       <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-(--page-x) pt-(--page-y) pb-5 [--page-x:1.25rem] [--page-y:1.25rem]">
@@ -498,6 +493,11 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         onJump={jump}
       />
       {route.kind === "machine" ? machinePage(route) : layout(null, page())}
+      <AddMachine
+        enroll={snapshot.enroll}
+        hubKey={snapshot.key}
+        machines={machines}
+      />
     </div>
   );
 };

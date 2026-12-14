@@ -866,11 +866,6 @@ interface AddMachineProps {
   machines: readonly Machine[];
 }
 
-interface AddMachineTriggerProps extends AddMachineProps {
-  /** Whether the page shows the button that opens the dialog. The dialog stays either way. */
-  trigger?: boolean;
-}
-
 /** What the dialog holds under its head: the steps that add a machine, or why this hub cannot. */
 export const AddMachineSheet = ({
   enroll,
@@ -891,14 +886,11 @@ export const AddMachineSheet = ({
 };
 
 /**
- * The button that opens Add a machine, and the dialog itself: a centred modal, as ServerOS draws
+ * Add a machine: a centred modal, as ServerOS draws
  * Connect a machine, that fills a phone's screen. The page behind is inert while it is open, Esc
  * closes it, and focus goes back to what opened it.
  */
-export const AddMachine = ({
-  trigger = true,
-  ...props
-}: AddMachineTriggerProps) => {
+export const AddMachine = (props: AddMachineProps) => {
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -919,55 +911,55 @@ export const AddMachine = ({
   }, []);
 
   return (
-    <>
-      {trigger ? (
-        <button
-          className={`${PILL} ml-auto cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick)`}
-          onClick={() => {
-            openDialog(ADD_MACHINE);
-          }}
-          type="button"
-        >
-          <PlusIcon />
-          Add<span className="max-side:sr-only"> a machine</span>
-        </button>
-      ) : null}
-      <dialog
-        aria-labelledby={titleId}
-        className="modal bg-surface text-ink font-sans"
-        id={ADD_MACHINE}
-        ref={dialog}
-      >
-        <div className="flex h-full max-h-[inherit] flex-col">
-          <header className="border-rule-half flex min-h-19.75 shrink-0 items-center gap-3 border-b px-5 py-3">
-            <span className="bg-surface text-ink grid size-9.5 shrink-0 place-items-center rounded-(--radius-icon) shadow-(--shadow-icon)">
-              <Solid className="size-4.5" name="machines" />
-            </span>
-            <div className="flex min-w-0 flex-1 flex-col">
-              <h2 className="text-body" id={titleId}>
-                Add a machine
-              </h2>
-            </div>
-            <kbd className="edge text-soft rounded-full px-2 font-mono text-[0.6875rem] leading-5 pointer-coarse:hidden">
-              Esc
-            </kbd>
-          </header>
-          <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <AddMachineSheet {...props} />
+    <dialog
+      aria-labelledby={titleId}
+      className="modal bg-surface text-ink font-sans"
+      id={ADD_MACHINE}
+      ref={dialog}
+    >
+      <div className="flex h-full max-h-[inherit] flex-col">
+        <header className="border-rule-half flex min-h-19.75 shrink-0 items-center gap-3 border-b px-5 py-3">
+          <span className="bg-surface text-ink grid size-9.5 shrink-0 place-items-center rounded-(--radius-icon) shadow-(--shadow-icon)">
+            <Solid className="size-4.5" name="machines" />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <h2 className="text-body" id={titleId}>
+              Add a machine
+            </h2>
           </div>
-          <footer className="border-rule-half flex min-h-14.5 shrink-0 items-center justify-end border-t px-5">
-            <button
-              className={`${PILL} cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)]`}
-              onClick={() => {
-                dialog.current?.close();
-              }}
-              type="button"
-            >
-              Close
-            </button>
-          </footer>
+          <kbd className="edge text-soft rounded-full px-2 font-mono text-[0.6875rem] leading-5 pointer-coarse:hidden">
+            Esc
+          </kbd>
+        </header>
+        <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <AddMachineSheet {...props} />
         </div>
-      </dialog>
-    </>
+        <footer className="border-rule-half flex min-h-14.5 shrink-0 items-center justify-end border-t px-5">
+          <button
+            className={`${PILL} cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)]`}
+            onClick={() => {
+              dialog.current?.close();
+            }}
+            type="button"
+          >
+            Close
+          </button>
+        </footer>
+      </div>
+    </dialog>
   );
 };
+
+/** The top bar's button that opens Add a machine. */
+export const AddMachineButton = () => (
+  <button
+    className={`${PILL} ml-auto cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick)`}
+    onClick={() => {
+      openDialog(ADD_MACHINE);
+    }}
+    type="button"
+  >
+    <PlusIcon />
+    Add<span className="max-side:sr-only"> a machine</span>
+  </button>
+);
