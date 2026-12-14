@@ -51,7 +51,7 @@ import { listedSockets } from "@/lib/services";
  */
 export const NoDaemon = ({ name }: { name: string }) => (
   <EmptyCard>
-    {`${name} does not run devboxd yet, so the hub has no services, processes, ports or updates for it. `}
+    {`${name} does not run devboxd yet. `}
     <a
       className={UNDERLINED_LINK}
       href={DAEMON_README}
@@ -60,7 +60,7 @@ export const NoDaemon = ({ name }: { name: string }) => (
     >
       Install devboxd as root
     </a>
-    {" to see them here."}
+    .
   </EmptyCard>
 );
 

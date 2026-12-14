@@ -1,0 +1,23 @@
+import { describe, expect, test } from "bun:test";
+
+import { livePage, step } from "./support/live-page";
+
+const { show } = livePage(1200);
+
+describe("the phone menu, in a window wide enough for the sidebar", () => {
+  test("holds nothing, so a menu left open on a phone turned sideways lets the page go", async () => {
+    await show("#/machines");
+    await step(() => {
+      document
+        .querySelector<HTMLButtonElement>('button[aria-controls="menu"]')
+        ?.click();
+    });
+
+    expect(document.querySelector("main")?.inert).toBe(false);
+    expect(
+      document
+        .querySelector('button[aria-controls="menu"]')
+        ?.getAttribute("aria-expanded")
+    ).toBe("false");
+  });
+});

@@ -80,12 +80,10 @@ describe("Add a machine", () => {
     expect(html).not.toContain(INSTALL_URL);
   });
 
-  test("with no machine of yours that can install, there is no choice: the command, which works on any machine", () => {
+  test("with no machine of yours that can install, there is no choice: the command", () => {
     const html = sheet(false);
 
-    expect(html).toContain(
-      "This works on any machine, and needs nothing there but a shell."
-    );
+    expect(html).toContain("Run as you, not root.");
     expect(html).not.toContain('role="radiogroup"');
     expect(html).not.toContain("Install over ssh");
     expect(html).not.toContain(">Install<");
@@ -308,7 +306,6 @@ const pasted = (at: Sheet, enroll = true) => {
   return renderToStaticMarkup(
     <ol>
       <CommandStep
-        choosable
         copyRef={null}
         enroll={enroll}
         fields={null}
@@ -352,7 +349,7 @@ describe("Add a machine by its command", () => {
     );
 
     expect(statusOf(html)).toBe(
-      "Waiting for edge-7 to report… Keep this open. It shows up in your list as soon as it reports."
+      "Waiting for edge-7 to report… Keep this open."
     );
     expect(html).toContain("motion-safe:animate-[working");
     expect(html).toContain(`--join=${MINTED.code}`);

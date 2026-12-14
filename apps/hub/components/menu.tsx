@@ -1,12 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { MenuIcon } from "@/components/icons";
 import { MenuSearch } from "@/components/search";
 import { Brand, HubFoot, Nav } from "@/components/sidebar";
 import type { FootProps, NavProps } from "@/components/sidebar";
 import type { Route } from "@/lib/route";
+
+const SIDEBAR_SHOWS = "(min-width: 46rem)";
+
+const subscribeWide = (onChange: () => void) => {
+  const wide = matchMedia(SIDEBAR_SHOWS);
+
+  wide.addEventListener("change", onChange);
+
+  return () => {
+    wide.removeEventListener("change", onChange);
+  };
+};
+
+const isWide = () => matchMedia(SIDEBAR_SHOWS).matches;
 
 interface MenuProps extends NavProps, FootProps {
   now: number;
@@ -28,6 +42,14 @@ export const Menu = ({
   ...nav
 }: MenuProps) => {
   const [open, setOpen] = useState(false);
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
+  const toggle = useRef<HTMLButtonElement>(null);
+
+  if (open && wide) {
+    setOpen(false);
+  }
+
+  const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -36,12 +58,42 @@ export const Menu = ({
       }
     };
 
+    const onMove = () => {
+      setOpen(false);
+    };
+
     document.addEventListener("keydown", onKey);
+    window.addEventListener("hashchange", onMove);
 
     return () => {
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("hashchange", onMove);
     };
   }, []);
+
+  useEffect(() => {
+    const menu = panel.current;
+    const button = toggle.current;
+
+    const behind = [...(menu?.parentElement?.children ?? [])].filter(
+      (element): element is HTMLElement =>
+        element instanceof HTMLElement && element !== menu && element !== button
+    );
+
+    for (const element of behind) {
+      element.inert = open;
+    }
+
+    return () => {
+      for (const element of behind) {
+        element.inert = false;
+      }
+
+      if (open && menu?.contains(document.activeElement) === true) {
+        button?.focus();
+      }
+    };
+  }, [open]);
 
   const close = () => {
     setOpen(false);
@@ -57,6 +109,7 @@ export const Menu = ({
         onClick={() => {
           setOpen(!open);
         }}
+        ref={toggle}
         type="button"
       >
         <MenuIcon />
@@ -66,6 +119,7 @@ export const Menu = ({
         data-open={open ? "" : undefined}
         id="menu"
         inert={!open}
+        ref={panel}
       >
         <div className="flex h-14 shrink-0 items-center pr-4 pl-12">
           <Brand />

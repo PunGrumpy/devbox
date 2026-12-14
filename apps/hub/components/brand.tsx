@@ -1,9 +1,13 @@
+import { useSyncExternalStore } from "react";
 import type { PropsWithChildren } from "react";
 
 import { HubLogo, UnitIcon } from "@/components/icons";
-import { systemBrand } from "@/lib/brands";
+import { drawnMark, hasMark, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
+import { iconsNow, subscribeIcons } from "@/lib/icon-store";
 import type { Machine } from "@/lib/machines";
+
+const useIcons = () => useSyncExternalStore(subscribeIcons, iconsNow, iconsNow);
 
 interface MarkProps {
   brand: Brand;
@@ -16,11 +20,13 @@ interface MarkProps {
  * name beside it says what it is.
  */
 export const BrandMark = ({ brand, className }: MarkProps) => {
+  const loaded = useIcons();
+
   if (brand.logo === "devbox") {
     return <HubLogo className={`${className} shadow-none!`} />;
   }
 
-  const { mark } = brand;
+  const mark = drawnMark(brand, loaded);
 
   return mark === null ? null : (
     <svg
@@ -51,7 +57,7 @@ export const IconTile = ({ children }: PropsWithChildren) => (
  */
 export const BrandTile = ({ brand }: { brand: Brand }) => (
   <IconTile>
-    {brand.mark === null && brand.logo === undefined ? (
+    {!hasMark(brand) && brand.logo === undefined ? (
       <UnitIcon className="text-muted size-4.5" />
     ) : (
       <BrandMark brand={brand} className="size-5" />

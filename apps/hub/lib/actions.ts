@@ -232,7 +232,7 @@ export const removalSentence = (removal: Removal, name: string) =>
   ({
     command: `This hub lists every machine on your tailnet. If ${name} trusts this hub, it keeps doing so until you run this on it:`,
     forget: `${name} does not take requests from this hub, so the hub can only forget it. ${name} keeps its join token and trust until you run this on it:`,
-    remove: `Remove ${name} when you no longer want to see or change it from this hub. Adding it again takes a new install.`,
+    remove: `Adding ${name} again takes a new install.`,
     unpublish: `${name} is public. Unpublish it first, then remove it.`,
   })[removal];
 

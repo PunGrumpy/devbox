@@ -102,7 +102,7 @@ export const boardSentence = (name: string, read: BoardRead) => {
 
     case "read": {
       return read.threads.length === 0 && read.tasks.length === 0
-        ? `Nothing on ${name}'s Board yet. When its agents post or make tasks, they show here.`
+        ? `Nothing on ${name}'s Board yet.`
         : null;
     }
 

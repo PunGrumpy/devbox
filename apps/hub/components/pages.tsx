@@ -234,7 +234,7 @@ const NoMachines = () => (
   <Panel icon="machines" title="Machines">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <p className="text-nav text-soft min-w-0 flex-[1_1_16rem]">
-        No machines yet. Run one command on a machine and it shows up here.
+        No machines yet.
       </p>
       <button
         className={`${PILL} cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick)`}
@@ -485,19 +485,14 @@ export const NoSuchMachine = ({ name }: { name: string }) => (
 
 export const Api = () => (
   <div className="flex max-w-(--measure) flex-col gap-3">
-    <Panel icon="api" meta="JSON" title="The machine list">
-      <p className="text-nav text-soft">
-        The same list is available as JSON. An agent reads it before it picks a
-        machine, then reaches a linked one by its environment id.
-      </p>
+    <Panel icon="api" meta="JSON" title="Machine list">
+      <p className="text-nav text-soft">For agents and scripts.</p>
       <Command selected={0} texts={["devbox machines --json"]} />
     </Panel>
     <Panel icon="agents" meta="in the browser" title="WebMCP">
       <p className="text-nav text-soft">
-        An agent built into the browser can read this page through WebMCP: the
-        machines, their agents and runs, and the view, filter and tab you have
-        open. It can change those and open another page. It can&apos;t update,
-        pair, install or change a setting. Those stay with you.
+        Browser agents can read this page and move around it. They can&apos;t
+        update, pair, install or change a setting.
       </p>
     </Panel>
   </div>

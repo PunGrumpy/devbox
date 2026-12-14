@@ -173,9 +173,7 @@ export const Activity = ({ name, now, runs }: ActivityProps) => (
     title="Runs"
   >
     {runs.length === 0 ? (
-      <EmptyCard>
-        {`Nothing yet. When this hub updates, publishes or changes ${name}, each run shows here.`}
-      </EmptyCard>
+      <EmptyCard>No runs yet.</EmptyCard>
     ) : (
       <Card flush>
         <RunList keys={runs.map((run) => runKey(name, run))}>
@@ -450,7 +448,7 @@ export const FleetActivity = ({
           searched="run’s name or machine"
         >
           {filter.status === "all" ? (
-            "No runs yet. Each time this hub updates, publishes or changes a machine, the run shows here."
+            "No runs yet."
           ) : (
             <>
               {`${NONE[filter.status]}.`}

@@ -296,7 +296,6 @@ describe("the Overview", () => {
     expect(panel).toContain("Warning: Offline for 2h.edge-15 · 2h ago");
     expect(at("Needs you now")).toBeLessThan(at("Warning"));
     expect(panel).not.toContain("T3 Code 0.9.4 is out.");
-    expect(panel).not.toContain("Nothing else needs a look.");
   });
 
   test("offers View all in its head when there are more than four, which opens the list it holds", () => {
@@ -309,13 +308,12 @@ describe("the Overview", () => {
     expect(html).toContain(`<ol id="${list}"`);
   });
 
-  test("shows every row and says nothing else needs a look when there are four or fewer", () => {
+  test("shows every row and no View all when there are four or fewer", () => {
     const text = textOf(
       overview(fleet.filter(({ name }) => name !== "edge-9"))
     );
 
     expect(text).toContain("Warning: Offline for 2h.");
-    expect(text).toContain("Nothing else needs a look.");
     expect(text).not.toContain("View all");
   });
 

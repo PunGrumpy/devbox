@@ -1,0 +1,117 @@
+import { afterAll, afterEach, beforeAll } from "bun:test";
+
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
+import type { Root } from "react-dom/client";
+
+import { HubPage } from "@/components/hub";
+import type { Machine, Snapshot } from "@/lib/machines";
+import { parseRoute } from "@/lib/route";
+
+const machine = (name: string) =>
+  ({
+    apps: [],
+    chosen: null,
+    devbox: null,
+    here: false,
+    installed: null,
+    kind: "vm",
+    rex: null,
+    runs: null,
+    spoke: "trusted",
+    state: "online",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    units: null,
+    vitals: null,
+    name,
+  }) satisfies Machine;
+
+const SNAPSHOT = {
+  cloudflare: null,
+  enroll: false,
+  generatedAt: "2026-12-02T10:00:00Z",
+  history: {
+    latency: {},
+    vitals: {},
+    sampleSeconds: 60,
+    startedAt: "2026-12-02T10:00:00Z",
+    states: {},
+  },
+  key: "pub-key-123",
+  latest: { t3: null },
+  looping: {},
+  machines: [machine("edge-7")],
+  tailscale: true,
+} satisfies Snapshot;
+
+export const step = async (run: () => void) => {
+  await act(async () => {
+    run();
+    await Promise.resolve();
+  });
+};
+
+/**
+ * The whole page in a window `width` pixels wide, signed in to a hub with one machine, edge-7.
+ * Every request it makes is answered 503 inside the window, so nothing leaves the test.
+ */
+export const livePage = (width: number) => {
+  let root: Root | null = null;
+
+  beforeAll(() => {
+    GlobalRegistrator.register({
+      settings: {
+        fetch: {
+          interceptor: {
+            beforeAsyncRequest: async ({ window }) => {
+              await Promise.resolve();
+
+              return new window.Response(null, { status: 503 });
+            },
+          },
+        },
+      },
+      url: "https://hub.example.com/",
+      width,
+    });
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  });
+
+  afterEach(async () => {
+    await step(() => {
+      root?.unmount();
+    });
+    root = null;
+    document.body.replaceChildren();
+  });
+
+  afterAll(async () => {
+    await GlobalRegistrator.unregister();
+  });
+
+  const show = async (address: string) => {
+    if (root === null) {
+      const { createRoot } = await import("react-dom/client");
+      const host = document.createElement("div");
+
+      document.body.append(host);
+      root = createRoot(host);
+    }
+
+    const shown = root;
+
+    await step(() => {
+      shown.render(
+        <HubPage
+          route={parseRoute(address)}
+          snapshot={SNAPSHOT}
+          status="signed-in"
+        />
+      );
+    });
+  };
+
+  return { show };
+};

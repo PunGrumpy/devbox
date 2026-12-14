@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { MachineTable } from "@/components/table";
 import { attention, worstOf } from "@/lib/attention";
+import { loadIcons } from "@/lib/icon-store";
 import type { Machine } from "@/lib/machines";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
@@ -125,6 +126,10 @@ const labelsOf = (html: string) =>
   elementsOf(html, "a[data-row]").map(({ attributes }) =>
     attributes.get("aria-label")
   );
+
+beforeAll(async () => {
+  await loadIcons();
+});
 
 describe("a machine's row in the table", () => {
   test("is one link for each machine, which opens it", () => {

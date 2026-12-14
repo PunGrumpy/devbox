@@ -64,9 +64,6 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
 
   return (
     <div className="mt-6 flex flex-col gap-4">
-      <p className="text-nav text-soft">
-        This hub lets in the GitHub accounts its owner named.
-      </p>
       {form.phase === "error" ? <Alert message={form.message} /> : null}
       <div className="flex justify-end">
         <button
@@ -106,10 +103,6 @@ const SetUpStep = ({
 const NotSetUp = ({ origin }: { readonly origin: string }) => (
   <div className="mt-6 flex flex-col gap-4">
     <h1 className="text-heading">GitHub sign-in is not set up</h1>
-    <p className="text-nav text-soft leading-normal">
-      This hub signs in with GitHub only, and nobody can sign in until whoever
-      runs it sets that up.
-    </p>
     <ol className="text-nav flex list-decimal flex-col gap-5 pl-5">
       <SetUpStep title="Make a GitHub OAuth app with this callback URL.">
         <div className="-mx-1.25 -mt-2">

@@ -229,8 +229,7 @@ interface NeedsAttentionProps {
  * panel with the count in its head, the first four rows, and View all at the right of the head when
  * there are more. Each row is a dot in the colour of its severity, the sentence, a quieter line with
  * the machine, the detail and when, and the one thing to do at the right; a row whose one thing to
- * do is to open its machine has no button, since the machine's name is that link. Once every row
- * shows, the list says nothing else needs a look.
+ * do is to open its machine has no button, since the machine's name is that link.
  */
 export const NeedsAttention = ({
   items,
@@ -265,12 +264,7 @@ export const NeedsAttention = ({
       title="Needs a look"
     >
       {items.length === 0 ? (
-        <EmptyCard>
-          Nothing needs you.{" "}
-          <span className="text-muted">
-            When something does, it shows here.
-          </span>
-        </EmptyCard>
+        <EmptyCard>Nothing needs you.</EmptyCard>
       ) : (
         <Card className="flex-1" flush>
           <ol id={list}>
@@ -284,11 +278,6 @@ export const NeedsAttention = ({
               />
             ))}
           </ol>
-          {shown.length === items.length ? (
-            <p className="border-rule-half text-nav text-soft border-t py-3 pr-4 pl-9">
-              Nothing else needs a look.
-            </p>
-          ) : null}
         </Card>
       )}
     </Frame>

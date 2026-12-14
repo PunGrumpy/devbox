@@ -63,7 +63,6 @@ describe("the sign-in gate", () => {
     );
 
     expect(text).toContain("GitHub sign-in is not set up");
-    expect(text).toContain("nobody can sign in");
     expect(text).not.toContain("Sign in with GitHub");
     expect(text.toLowerCase()).not.toContain("token");
   });
