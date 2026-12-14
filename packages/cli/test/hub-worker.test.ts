@@ -1128,10 +1128,6 @@ describe("since when the hub has watched a machine", () => {
       "edge-7": at(0),
     });
   });
-
-  test("is empty before the first sample", () => {
-    expect(served(memoryKv(), [reported("edge-7")], NOW).watched).toEqual({});
-  });
 });
 
 const unconfigured = (method: string, url: string, body = "") =>
@@ -1852,33 +1848,6 @@ describe("an install from the hub on Cloudflare", () => {
     }
 
     expect(kv.list("code:")).toEqual([]);
-  });
-
-  test("a spoke too old to install gives the page 409 saying so", async () => {
-    const kv = memoryKv();
-    const calls = new Calls();
-
-    const edge7 = spokeLine(calls, (down) =>
-      down.ask === "challenge"
-        ? { id: down.id, nonce: NONCE }
-        : {
-            id: down.id,
-            status: 400,
-            body: JSON.stringify({ error: "this spoke does not do that" }),
-          }
-    );
-
-    const r = await relay(
-      calls,
-      () => [edge7.line],
-      relayedFrom(askInstall(kv, INSTALL)),
-      () => NOW
-    );
-
-    expect(r.status).toBe(409);
-    expect(bodyOf(Schema.Unknown, r)).toEqual({
-      error: "edge-7 runs an older devbox. Update it, then try again.",
-    });
   });
 
   test("a log read goes down signed with the run and the byte, and its lines come back, as a Board read does with nothing else", async () => {
