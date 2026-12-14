@@ -12,6 +12,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 
 import { HubPage } from "@/components/hub";
+import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { parseRoute } from "@/lib/route";
 
@@ -129,5 +130,34 @@ describe("Add a machine", () => {
     });
 
     expect(nameField().value).toBe("lab-9");
+  });
+
+  test("takes the search shortcuts as its own while it is open, so Search does not open over it", async () => {
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+
+    document.body.append(host);
+    root = createRoot(host);
+
+    await step(() => {
+      root?.render(at("#/machines"));
+    });
+    await step(() => {
+      openDialog(ADD_MACHINE);
+    });
+    await step(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "k", metaKey: true })
+      );
+    });
+
+    const search = document.querySelector<HTMLDialogElement>(
+      'dialog[aria-label="Search machines and pages"]'
+    );
+
+    expect(
+      document.querySelector<HTMLDialogElement>(`#${ADD_MACHINE}`)?.open
+    ).toBe(true);
+    expect(search?.open).toBe(false);
   });
 });

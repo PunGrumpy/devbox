@@ -40,6 +40,9 @@ const isField = (target: EventTarget | null) =>
 const isShown = (element: HTMLElement | null) =>
   element?.checkVisibility({ visibilityProperty: true }) === true;
 
+const behindDialog = () =>
+  document.querySelector("dialog[open]:not(.search)") !== null;
+
 const useSearchKey = (onAsk: (event: globalThis.KeyboardEvent) => void) => {
   const ask = useEffectEvent(onAsk);
 
@@ -47,6 +50,10 @@ const useSearchKey = (onAsk: (event: globalThis.KeyboardEvent) => void) => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       const chord =
         (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
+
+      if (behindDialog()) {
+        return;
+      }
 
       if (chord || (event.key === "/" && !isField(event.target))) {
         ask(event);
