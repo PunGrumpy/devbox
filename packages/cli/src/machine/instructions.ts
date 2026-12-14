@@ -34,16 +34,19 @@ const expandHome = (dir: string, home: string) => {
   return dir.startsWith("~/") ? path.join(home, dir.slice(2)) : dir;
 };
 
+/** The home of a Claude instance with no homePath of its own, which is $CLAUDE_CONFIG_DIR. */
+export const defaultClaudeHome = (data: string) => path.join(data, ".claude");
+
 /**
  * Every Claude provider instance in T3's settings has its own config home, and each home reads its
- * own CLAUDE.md. An instance without a homePath uses $CLAUDE_CONFIG_DIR.
+ * own CLAUDE.md. An instance without a homePath uses $CLAUDE_CONFIG_DIR, which comes first.
  */
 export const claudeHomes = (
   settings: Option.Option<string>,
   home: string,
   data: string
 ) => {
-  const fallback = path.join(data, ".claude");
+  const fallback = defaultClaudeHome(data);
 
   const instances = Option.flatMap(
     settings,

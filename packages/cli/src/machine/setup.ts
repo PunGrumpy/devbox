@@ -51,12 +51,19 @@ import { Effect, FileSystem, Option } from "effect";
 
 import {
   claudeHomes,
+  defaultClaudeHome,
   INSTRUCTIONS_FILE,
   InstructionsLink,
   instructionsLink,
 } from "./instructions.ts";
 import { t3SettingsPath } from "./plan.ts";
 import { setupShell } from "./shell.ts";
+import {
+  addedSkillNames,
+  SkillLink,
+  skillLink,
+  skillsDir,
+} from "./skill-links.ts";
 
 export const ensureMise = (data: string, env: Record<string, string>) =>
   Effect.gen(function* () {
@@ -602,6 +609,139 @@ export const linkInstructions = (
     );
   });
 
+const heldSkills = (dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const entries = yield* fs
+      .readDirectoryEntries(dir)
+      .pipe(Effect.orElseSucceed(() => []));
+
+    return entries.flatMap((entry) =>
+      entry.type === "Directory" && !entry.name.startsWith(".")
+        ? [entry.name]
+        : []
+    );
+  });
+
+const linksInto = (home: string, dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const entries = yield* fs
+      .readDirectoryEntries(home)
+      .pipe(Effect.orElseSucceed(() => []));
+
+    return yield* Effect.filter(
+      entries.flatMap((entry) =>
+        entry.type === "SymbolicLink" ? [entry.name] : []
+      ),
+      (name) =>
+        fs.readLink(path.join(home, name)).pipe(
+          Effect.map((target) => path.dirname(target) === dir),
+          Effect.orElseSucceed(() => false)
+        )
+    );
+  });
+
+/**
+ * Links each skill devbox added into the `skills` of every other Claude home, pointing at the copy
+ * `npx skills` wrote in the default home, so one copy serves every provider instance and updating it
+ * updates them all. A skill directory that is not a link devbox made is the user's own: it stays,
+ * with one line that says so. A link to a skill no longer added goes, so a dropped skill leaves
+ * every home. Returns how many homes changed.
+ */
+export const linkSkills = (
+  config: Pick<ServeConfig, "data" | "baseDir">,
+  home: string
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+
+    const settings = yield* fs
+      .readFileString(t3SettingsPath(config.baseDir))
+      .pipe(Effect.option);
+
+    const dir = skillsDir(defaultClaudeHome(config.data));
+    const added = yield* readAddedSkills(config.data);
+    const wanted = addedSkillNames(added.refs, yield* heldSkills(dir));
+
+    const others = claudeHomes(settings, home, config.data).filter(
+      (candidate) => candidate !== defaultClaudeHome(config.data)
+    );
+
+    const changed = yield* Effect.filter(others, (other) =>
+      Effect.gen(function* () {
+        const into = skillsDir(other);
+        const names = new Set([...wanted, ...(yield* linksInto(into, dir))]);
+
+        const changes = yield* Effect.filter([...names], (name) =>
+          Effect.gen(function* () {
+            const linkPath = path.join(into, name);
+            const source = { path: path.join(dir, name), dir };
+
+            const now = {
+              target: yield* fs.readLink(linkPath).pipe(Effect.option),
+              there: yield* fs
+                .exists(linkPath)
+                .pipe(Effect.orElseSucceed(() => false)),
+            };
+
+            return yield* SkillLink.$match(
+              skillLink(now, source, wanted.includes(name)),
+              {
+                Linked: () => Effect.succeed(false),
+                NotOurs: () =>
+                  out
+                    .warn(
+                      `skills: left ${linkPath} alone, it is not a link devbox made`
+                    )
+                    .pipe(Effect.as(false)),
+                Link: () =>
+                  fs.makeDirectory(into, { recursive: true }).pipe(
+                    Effect.andThen(fs.remove(linkPath, { force: true })),
+                    Effect.andThen(fs.symlink(source.path, linkPath)),
+                    Effect.as(true),
+                    Effect.orElseSucceed(() => false)
+                  ),
+                Unlink: () =>
+                  fs.remove(linkPath, { force: true }).pipe(
+                    Effect.as(true),
+                    Effect.orElseSucceed(() => false)
+                  ),
+              }
+            );
+          })
+        );
+
+        return changes.length > 0;
+      })
+    );
+
+    yield* out.log(
+      changed.length === 0
+        ? "skill links: up to date"
+        : `skill links: ${wanted.length} skill${wanted.length === 1 ? "" : "s"} in ${changed.map(skillsDir).join(", ")}`
+    );
+
+    return changed.length;
+  });
+
+/**
+ * Links the skills when T3 did not start. A T3 that starts runs the setup, which links them; one
+ * that keeps running would wait for its next start. Returns how many homes changed.
+ */
+export const linkAddedSkills = (
+  config: Pick<ServeConfig, "data" | "baseDir" | "setup">,
+  home: string,
+  claude: boolean,
+  started: boolean
+) =>
+  !(config.setup && claude) || started
+    ? Effect.succeed(0)
+    : linkSkills(config, home);
+
 export const postStart = (config: ServeConfig, home: string) =>
   Effect.gen(function* () {
     const out = yield* Output;
@@ -632,6 +772,7 @@ export const postStart = (config: ServeConfig, home: string) =>
 
     if (ids.includes("claude")) {
       yield* linkInstructions(config, home, INSTRUCTIONS_FILE);
+      yield* linkSkills(config, home);
     }
 
     yield* out.log("setup: done");
