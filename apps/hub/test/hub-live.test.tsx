@@ -1,101 +1,10 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  test,
-} from "bun:test";
+import { describe, expect, test } from "bun:test";
 
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
-import type { Root } from "react-dom/client";
-
-import { HubPage } from "@/components/hub";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
-import type { Machine, Snapshot } from "@/lib/machines";
-import { parseRoute } from "@/lib/route";
 
-const machine = (name: string) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    name,
-  }) satisfies Machine;
+import { livePage, step } from "./support/live-page";
 
-const SNAPSHOT = {
-  cloudflare: null,
-  enroll: false,
-  generatedAt: "2026-12-02T10:00:00Z",
-  history: {
-    latency: {},
-    vitals: {},
-    sampleSeconds: 60,
-    startedAt: "2026-12-02T10:00:00Z",
-    states: {},
-  },
-  key: "pub-key-123",
-  latest: { t3: null },
-  looping: {},
-  machines: [machine("edge-7")],
-  tailscale: true,
-} satisfies Snapshot;
-
-let root: Root | null = null;
-
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await Promise.resolve();
-  });
-};
-
-beforeAll(() => {
-  GlobalRegistrator.register({
-    settings: {
-      fetch: {
-        interceptor: {
-          beforeAsyncRequest: async ({ window }) => {
-            await Promise.resolve();
-
-            return new window.Response(null, { status: 503 });
-          },
-        },
-      },
-    },
-    url: "https://hub.example.com/",
-  });
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-});
-
-afterEach(async () => {
-  await step(() => {
-    root?.unmount();
-  });
-  root = null;
-  document.body.replaceChildren();
-});
-
-afterAll(async () => {
-  await GlobalRegistrator.unregister();
-});
-
-const at = (address: string) => (
-  <HubPage route={parseRoute(address)} snapshot={SNAPSHOT} status="signed-in" />
-);
+const { show } = livePage(390);
 
 const nameField = () => {
   const field = document.querySelector<HTMLInputElement>(
@@ -119,42 +28,22 @@ const type = (field: HTMLInputElement, text: string) => {
 
 describe("Add a machine", () => {
   test("keeps what was typed in it while the page moves to a machine and back", async () => {
-    const { createRoot } = await import("react-dom/client");
-    const host = document.createElement("div");
-
-    document.body.append(host);
-    root = createRoot(host);
-
-    await step(() => {
-      root?.render(at("#/machines"));
-    });
+    await show("#/machines");
     await step(() => {
       type(nameField(), "lab-9");
     });
 
-    await step(() => {
-      root?.render(at("#/machines/edge-7"));
-    });
+    await show("#/machines/edge-7");
 
     expect(nameField().value).toBe("lab-9");
 
-    await step(() => {
-      root?.render(at("#/activity"));
-    });
+    await show("#/activity");
 
     expect(nameField().value).toBe("lab-9");
   });
 
   test("takes the search shortcuts as its own while it is open, so Search does not open over it", async () => {
-    const { createRoot } = await import("react-dom/client");
-    const host = document.createElement("div");
-
-    document.body.append(host);
-    root = createRoot(host);
-
-    await step(() => {
-      root?.render(at("#/machines"));
-    });
+    await show("#/machines");
     await step(() => {
       openDialog(ADD_MACHINE);
     });
@@ -197,15 +86,7 @@ const press = async (key: string) => {
 
 describe("the phone menu", () => {
   test("holds the page behind it while open, and gives focus back to its button when Esc closes it", async () => {
-    const { createRoot } = await import("react-dom/client");
-    const host = document.createElement("div");
-
-    document.body.append(host);
-    root = createRoot(host);
-
-    await step(() => {
-      root?.render(at("#/machines"));
-    });
+    await show("#/machines");
     await step(() => {
       toggle().click();
     });
@@ -223,15 +104,7 @@ describe("the phone menu", () => {
   });
 
   test("closes when the address changes under it, as Back does", async () => {
-    const { createRoot } = await import("react-dom/client");
-    const host = document.createElement("div");
-
-    document.body.append(host);
-    root = createRoot(host);
-
-    await step(() => {
-      root?.render(at("#/machines"));
-    });
+    await show("#/machines");
     await step(() => {
       toggle().click();
     });
@@ -245,18 +118,8 @@ describe("the phone menu", () => {
 
 describe("a machine's Logs tab", () => {
   test("keeps the service it was reading while another tab shows", async () => {
-    const { createRoot } = await import("react-dom/client");
-    const host = document.createElement("div");
-
-    document.body.append(host);
-    root = createRoot(host);
-
-    await step(() => {
-      root?.render(at("#/machines/edge-7/logs?unit=ssh.service"));
-    });
-    await step(() => {
-      root?.render(at("#/machines/edge-7"));
-    });
+    await show("#/machines/edge-7/logs?unit=ssh.service");
+    await show("#/machines/edge-7");
 
     expect(
       document.querySelector('[data-tab="logs"]')?.getAttribute("href")

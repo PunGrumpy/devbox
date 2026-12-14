@@ -1,12 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { MenuIcon } from "@/components/icons";
 import { MenuSearch } from "@/components/search";
 import { Brand, HubFoot, Nav } from "@/components/sidebar";
 import type { FootProps, NavProps } from "@/components/sidebar";
 import type { Route } from "@/lib/route";
+
+const SIDEBAR_SHOWS = "(min-width: 46rem)";
+
+const subscribeWide = (onChange: () => void) => {
+  const wide = matchMedia(SIDEBAR_SHOWS);
+
+  wide.addEventListener("change", onChange);
+
+  return () => {
+    wide.removeEventListener("change", onChange);
+  };
+};
+
+const isWide = () => matchMedia(SIDEBAR_SHOWS).matches;
 
 interface MenuProps extends NavProps, FootProps {
   now: number;
@@ -28,7 +42,13 @@ export const Menu = ({
   ...nav
 }: MenuProps) => {
   const [open, setOpen] = useState(false);
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
   const toggle = useRef<HTMLButtonElement>(null);
+
+  if (open && wide) {
+    setOpen(false);
+  }
+
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
