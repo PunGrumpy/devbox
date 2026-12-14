@@ -508,7 +508,7 @@ const SAID: Sayings = {
   },
   load: (item) => ({
     action: link(item.machine),
-    detail: "The one-minute load average for each core.",
+    detail: null,
     sentence:
       item.severity === "urgent"
         ? `Load is ${item.percent}, more than its cores keep up with.`

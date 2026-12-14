@@ -398,7 +398,7 @@ describe("what needs attention", () => {
     ).toEqual([
       {
         action: "View machine",
-        detail: "The one-minute load average for each core.",
+        detail: null,
         machine: "edge-9",
         sentence: "Load is 85%, close to all of its cores.",
         severity: "warning",
@@ -418,7 +418,7 @@ describe("what needs attention", () => {
     ).toEqual([
       {
         action: "View machine",
-        detail: "The one-minute load average for each core.",
+        detail: null,
         machine: "edge-9",
         sentence: "Load is 360%, more than its cores keep up with.",
         severity: "urgent",

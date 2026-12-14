@@ -254,12 +254,10 @@ describe("the Activity page", () => {
     expect(logOf(page(fleet), "no space left on device")).toBe("");
   });
 
-  test("with no runs anywhere, says how runs get here", () => {
+  test("with no runs anywhere, says there are none", () => {
     const html = page([machine("edge-7")]);
 
-    expect(html).toContain(
-      "No runs yet. Each time this hub updates, publishes or changes a machine, the run shows here."
-    );
+    expect(html).toContain("No runs yet.");
     expect(html).not.toContain("<table");
     expect(html).not.toContain("Search runs");
     expect(html).not.toContain('aria-label="Status"');

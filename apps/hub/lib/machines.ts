@@ -756,7 +756,7 @@ const LATENCY_NOTE = {
   offline: "Offline for the last 24 hours, so nothing was timed.",
   unsampled: NO_HISTORY,
   untimed:
-    "Online in the last 24 hours, but nothing timed how long it takes to reach the hub. A machine on a devbox too old to time its hub, or reached only through a T3 Code link, has no latency.",
+    "Not timed in the last 24 hours. Its devbox is too old to time the hub, or it is reached only through a T3 Code link.",
 } satisfies Record<Silence, string>;
 
 const LATENCY_GAP = {

@@ -192,7 +192,7 @@ const NameField = ({
     <div>
       <Input
         first
-        hint="Letters, digits, dots and dashes. The hub shows it."
+        hint="Letters, digits, dots and dashes."
         id={ids.name}
         label="Name"
         list={waiting.length === 0 ? undefined : listId}
@@ -332,8 +332,6 @@ const pasteNote = (enroll: boolean, run: Run, phase: Phase) => {
 };
 
 interface CommandStepProps {
-  /** Whether one of your machines could install it over ssh instead. */
-  choosable: boolean;
   copyRef: Ref<HTMLButtonElement>;
   enroll: boolean;
   /** The name field, which the form draws so it can find a field that needs fixing. */
@@ -347,7 +345,6 @@ interface CommandStepProps {
  * code works, and the button that makes the command, or copies it once there is one.
  */
 export const CommandStep = ({
-  choosable,
   copyRef,
   enroll,
   fields,
@@ -364,11 +361,7 @@ export const CommandStep = ({
       number={1}
       title={`Run this on ${sheet.name.trim() === "" ? "the machine" : sheet.name.trim()}`}
     >
-      <p className="text-nav text-soft -mt-2">
-        {choosable
-          ? "As you, not root. It installs devbox and what the machine gets."
-          : "As you, not root. This works on any machine, and needs nothing there but a shell."}
-      </p>
+      <p className="text-nav text-soft -mt-2">Run as you, not root.</p>
       {fields}
       {shows ? (
         <div className={`-mx-1.25 -mt-4 ${ARRIVE}`}>
@@ -437,7 +430,7 @@ export const InstallStep = ({
   return (
     <Step number={1} title="Install it from one of yours">
       <p className="text-nav text-soft -mt-2">
-        {`${installer} connects over ssh with its own keys and ssh agent, then runs devbox's installer there. No password is asked for, so the new machine must already let it in with a key.`}
+        {`${installer} connects over ssh with its own key, so the new machine must already accept it.`}
       </p>
       {fields}
       <HubProblem run={run} />
@@ -469,9 +462,7 @@ const Waiting = ({ name }: { name: string }) => (
       <RunMark status="running" />
       {`Waiting for ${name} to report…`}
     </p>
-    <p className="text-nav text-muted">
-      Keep this open. It shows up in your list as soon as it reports.
-    </p>
+    <p className="text-nav text-muted">Keep this open.</p>
   </div>
 );
 
@@ -491,10 +482,6 @@ export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
 
   return (
     <Step number={2} title="It reports to this hub">
-      <p className="text-nav text-soft -mt-2">
-        Once devbox is on it, its spoke tells this hub what it runs, how busy it
-        is and what its agents are doing.
-      </p>
       <output aria-live="polite" className="block">
         {arrival.kind === "idle" ? (
           <span className="text-nav text-muted">{`${how}, and this page watches for ${name}.`}</span>
@@ -559,15 +546,10 @@ const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
         </button>
       </div>
       <div className="flex flex-col gap-4" hidden={!open} id={pickerId}>
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-nav text-soft">
-            {usual
-              ? "devbox's defaults are ticked. Tick what else it should have."
-              : "Your own choice. The machine gets exactly what is ticked."}
-          </p>
-          {usual ? null : (
+        {usual ? null : (
+          <div className="flex justify-end">
             <button
-              className={`${QUIET_BUTTON} shrink-0`}
+              className={QUIET_BUTTON}
               onClick={() => {
                 dispatch({ type: "defaults" });
               }}
@@ -575,8 +557,8 @@ const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
             >
               Reset to defaults
             </button>
-          )}
-        </div>
+          </div>
+        )}
         {open ? (
           <SpecPicker
             fleet={fleet}
@@ -849,7 +831,6 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
             />
           ) : (
             <CommandStep
-              choosable={installers.length > 0}
               copyRef={watchCopy}
               enroll={enroll}
               fields={
@@ -919,7 +900,6 @@ export const AddMachine = ({
   ...props
 }: AddMachineTriggerProps) => {
   const titleId = useId();
-  const subtitleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -953,7 +933,6 @@ export const AddMachine = ({
         </button>
       ) : null}
       <dialog
-        aria-describedby={subtitleId}
         aria-labelledby={titleId}
         className="modal bg-surface text-ink font-sans"
         id={ADD_MACHINE}
@@ -968,9 +947,6 @@ export const AddMachine = ({
               <h2 className="text-body" id={titleId}>
                 Add a machine
               </h2>
-              <p className="text-nav text-soft" id={subtitleId}>
-                Any Linux or macOS machine you can open a shell on.
-              </p>
             </div>
             <kbd className="edge text-soft rounded-full px-2 font-mono text-[0.6875rem] leading-5 pointer-coarse:hidden">
               Esc

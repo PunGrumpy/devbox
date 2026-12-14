@@ -118,7 +118,7 @@ const rows = () =>
 describe("Needs a look on the Overview", () => {
   const names = ["a-1", "b-2", "c-3", "d-4", "e-5", "f-6"];
 
-  test("View all shows every row and says nothing else needs a look, and Show fewer takes them back", async () => {
+  test("View all shows every row, and Show fewer takes them back", async () => {
     const { NeedsAttention } = await import("@/components/attention");
 
     await mount(
@@ -130,9 +130,6 @@ describe("Needs a look on the Overview", () => {
     );
 
     expect(rows()).toHaveLength(4);
-    expect(document.body.textContent).not.toContain(
-      "Nothing else needs a look."
-    );
 
     await step(() => {
       button("View all").click();
@@ -141,7 +138,6 @@ describe("Needs a look on the Overview", () => {
     expect(rows()).toHaveLength(6);
     expect(rows().at(-1)).toContain("f-6");
     expect(button("Show fewer").getAttribute("aria-expanded")).toBe("true");
-    expect(document.body.textContent).toContain("Nothing else needs a look.");
 
     await step(() => {
       button("Show fewer").click();

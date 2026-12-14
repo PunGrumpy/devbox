@@ -762,9 +762,7 @@ describe("a machine's Overview", () => {
       view(machine({ state: "online", t3: null }), "overview", null, "1")
     );
 
-    expect(text).toContain(
-      "Online in the last 24 hours, but nothing timed how long it takes to reach the hub."
-    );
+    expect(text).toContain("Not timed in the last 24 hours.");
   });
 
   test("with T3 Code answering only through its link and nothing timing the machine, says why it has no latency, as the Summary says T3 Code answers", () => {
@@ -789,7 +787,7 @@ describe("a machine's Overview", () => {
 
     expect(summaryOf(html).get("T3 Code")).toBe("Answers through its link");
     expect(text).toContain(
-      "A machine on a devbox too old to time its hub, or reached only through a T3 Code link, has no latency."
+      "Its devbox is too old to time the hub, or it is reached only through a T3 Code link."
     );
     expect(text).not.toContain("Offline for the last 24 hours");
   });

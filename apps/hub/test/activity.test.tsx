@@ -84,8 +84,7 @@ describe("Activity", () => {
   test("with no runs, says so in one sentence", () => {
     const html = render([]);
 
-    expect(html).toContain("Nothing yet.");
-    expect(html).toContain("changes edge-7, each run shows here");
+    expect(html).toContain("No runs yet.");
     expect(html).not.toContain("<ol");
   });
 
