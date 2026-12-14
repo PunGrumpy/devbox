@@ -242,3 +242,24 @@ describe("the phone menu", () => {
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
   });
 });
+
+describe("a machine's Logs tab", () => {
+  test("keeps the service it was reading while another tab shows", async () => {
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+
+    document.body.append(host);
+    root = createRoot(host);
+
+    await step(() => {
+      root?.render(at("#/machines/edge-7/logs?unit=ssh.service"));
+    });
+    await step(() => {
+      root?.render(at("#/machines/edge-7"));
+    });
+
+    expect(
+      document.querySelector('[data-tab="logs"]')?.getAttribute("href")
+    ).toBe("#/machines/edge-7/logs?unit=ssh.service");
+  });
+});

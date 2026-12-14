@@ -49,7 +49,7 @@ import type { latencyBands } from "@/lib/latency";
 import { sampled, upFor } from "@/lib/machines";
 import type { Host, Machine, Outage } from "@/lib/machines";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
-import type { MachineTab } from "@/lib/route";
+import type { MachineTab, Route } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 import type { SkillRef } from "@/lib/skills";
@@ -409,9 +409,22 @@ interface TabsProps {
   machine: Machine;
   setup: SetupState;
   tab: MachineTab;
+  unit: string | undefined;
 }
 
-const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
+const Tabs = ({ ids, machine, setup, tab, unit }: TabsProps) => {
+  const routeOf = (key: MachineTab) => {
+    const route = {
+      kind: "machine",
+      name: machine.name,
+      tab: key,
+    } satisfies Route;
+
+    return key === "logs" && unit !== undefined
+      ? ({ ...route, unit } satisfies Route)
+      : route;
+  };
+
   const move = (event: KeyboardEvent<HTMLAnchorElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
       return;
@@ -428,10 +441,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
       .closest("[role=tablist]")
       ?.querySelector<HTMLAnchorElement>(`[data-tab="${next}"]`)
       ?.focus();
-    router.navigate(
-      { kind: "machine", name: machine.name, tab: next },
-      { replace: true }
-    );
+    router.navigate(routeOf(next), { replace: true });
   };
 
   return (
@@ -442,7 +452,7 @@ const Tabs = ({ ids, machine, setup, tab }: TabsProps) => {
       tabs={MACHINE_TABS.map((key) => ({
         key,
         controls: ids[key].panel,
-        href: hrefOf({ kind: "machine", name: machine.name, tab: key }),
+        href: hrefOf(routeOf(key)),
         icon: TAB_ICON[key],
         id: ids[key].tab,
         label: TAB_LABEL[key],
@@ -502,6 +512,8 @@ interface MachineTopProps {
   setup: SetupState;
   stuck: boolean;
   tab: MachineTab;
+  /** The service Logs last read, which its tab goes back to. */
+  unit?: string;
 }
 
 /**
@@ -522,6 +534,7 @@ export const MachineTop = ({
   setup,
   stuck,
   tab,
+  unit,
 }: MachineTopProps) => {
   const ids = idsOf(idBase);
   const bar = useKeepPlace(ids[tab].panel);
@@ -540,7 +553,7 @@ export const MachineTop = ({
         ref={bar}
       >
         <Compact machine={machine} now={now} ref={compactRef} stuck={stuck} />
-        <Tabs ids={ids} machine={machine} setup={setup} tab={tab} />
+        <Tabs ids={ids} machine={machine} setup={setup} tab={tab} unit={unit} />
       </div>
     </div>
   );
@@ -638,6 +651,11 @@ export const MachineView = ({
   const setup = useApply(machine);
   const ids = idsOf(idBase);
   const hub = daemonHubOf(enroll, hubKey);
+  const [logsUnit, setLogsUnit] = useState(unit);
+
+  if (tab === "logs" && unit !== logsUnit) {
+    setLogsUnit(unit);
+  }
 
   return layout(
     <MachineActions controls={controls} machine={machine} stuck={stuck} />,
@@ -652,6 +670,7 @@ export const MachineView = ({
         setup={setup.state}
         stuck={stuck}
         tab={tab}
+        unit={logsUnit}
       />
       <TabPanel ids={ids.overview} shown={tab === "overview"}>
         <div className="-mx-(--page-x) -mt-4 grid min-[68.75rem]:grid-cols-[minmax(0,1fr)_19.75rem]">
@@ -731,7 +750,7 @@ export const MachineView = ({
       <TabPanel ids={ids.logs} shown={tab === "logs"}>
         <HostTab machine={machine} now={now}>
           {(host) => (
-            <Journal host={host} hub={hub} machine={machine} unit={unit} />
+            <Journal host={host} hub={hub} machine={machine} unit={logsUnit} />
           )}
         </HostTab>
       </TabPanel>
