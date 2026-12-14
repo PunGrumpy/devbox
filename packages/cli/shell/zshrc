@@ -1,4 +1,4 @@
-# Linked by devbox. Settings for one machine go in ~/.zshrc.local.
+# ~/.zshrc sources this file. Settings for one machine go in ~/.zshrc after that line, or in ~/.zshrc.local.
 HISTFILE=$HOME/.zsh_history
 HISTSIZE=50000
 SAVEHIST=50000
