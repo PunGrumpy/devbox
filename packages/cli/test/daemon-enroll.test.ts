@@ -131,6 +131,7 @@ describe("devboxd enroll", () => {
         "[Service]",
         "Type=simple",
         `ExecStart=${places.binary} run --etc ${places.etc} --state ${places.state}`,
+        "SuccessExitStatus=130",
         "Restart=always",
         "RestartSec=5",
         "",
@@ -306,6 +307,28 @@ describe("devboxd enroll", () => {
     expect(
       readJson(DaemonConfig, readFileSync(places.settings, "utf-8")).trust
     ).toEqual([KEY]);
+  });
+
+  test("run again over a unit an older devboxd wrote, which counted a clean stop as failed, writes the new one and restarts", async () => {
+    const { m, places } = await enrolled();
+    writeFileSync(
+      places.unit,
+      readFileSync(places.unit, "utf-8").replace("SuccessExitStatus=130\n", "")
+    );
+    m.calls.length = 0;
+
+    const again = await devboxd(m, enrollArgs(places));
+
+    expect(again.code).toBe(0);
+    expect(readFileSync(places.unit, "utf-8")).toContain(
+      "SuccessExitStatus=130\n"
+    );
+    expect(systemctlCalls(m)).toEqual([
+      "daemon-reload",
+      "is-enabled devboxd.service",
+      "is-active devboxd.service",
+      "restart devboxd.service",
+    ]);
   });
 
   test("with a log directory it cannot keep, fails with daemon.json as it was, and once that is fixed, writes it and restarts", async () => {

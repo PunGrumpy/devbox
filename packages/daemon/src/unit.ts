@@ -4,6 +4,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { systemdQuote } from "@devbox/machine/settings.ts";
 import { newNonce } from "@devbox/machine/signed.ts";
 import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
+import { CLEAN_STOP } from "@devbox/machine/workspace-unit.ts";
 import { WORKSPACE_SOCKET } from "@devbox/machine/workspace.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Flag } from "effect/cli";
@@ -83,6 +84,7 @@ export const daemonUnitFile = (
     "[Service]",
     "Type=simple",
     `ExecStart=${[...self, "run", "--etc", etc, "--state", state].map(systemdQuote).join(" ")}`,
+    CLEAN_STOP,
     "Restart=always",
     "RestartSec=5",
     ...(workspace ? RUNTIME_DIRECTORY : []),
