@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+  appendFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readlinkSync,
@@ -9,7 +11,11 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { SHELL_DIR, setupShell } from "../src/machine/shell.ts";
+import {
+  SHELL_DIR,
+  SOURCED_BY_DEVBOX,
+  setupShell,
+} from "../src/machine/shell.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { runWith } from "./support/run.ts";
@@ -26,26 +32,64 @@ const passwd = (shell: string) => (argv: readonly string[]) => {
 
 const setup = async (m: FakeMachine) => await runWith(m, setupShell(m.home));
 
+const sourcing = (file: string) =>
+  `${SOURCED_BY_DEVBOX}\nsource "${path.join(SHELL_DIR, file)}"\n`;
+
+const read = (m: FakeMachine, file: string) =>
+  readFileSync(path.join(m.home, file), "utf-8");
+
 describe("setupShell", () => {
-  test("links the zsh and Starship files, then changes nothing", async () => {
+  test("writes zsh files that source the checkout's, links Starship's, then changes nothing", async () => {
     const m = makeMachine({ binaries: new Set(["zsh"]) });
     m.respond = passwd("/usr/bin/zsh");
     await setup(m);
-    expect(readlinkSync(path.join(m.home, ".zshenv"))).toBe(
-      path.join(SHELL_DIR, "zshenv")
-    );
-    expect(readlinkSync(path.join(m.home, ".zprofile"))).toBe(
-      path.join(SHELL_DIR, "zprofile")
-    );
-    expect(readlinkSync(path.join(m.home, ".zshrc"))).toBe(
-      path.join(SHELL_DIR, "zshrc")
-    );
+
+    for (const file of ["zshenv", "zprofile", "zshrc"]) {
+      expect(lstatSync(path.join(m.home, `.${file}`)).isSymbolicLink()).toBe(
+        false
+      );
+      expect(read(m, `.${file}`)).toBe(sourcing(file));
+    }
+
     expect(readlinkSync(path.join(m.home, ".config/starship.toml"))).toBe(
       path.join(SHELL_DIR, "starship.toml")
     );
     const second = await setup(m);
+    expect(second.err).not.toContain("sources");
     expect(second.err).not.toContain("linked");
     expect(m.calls.some((c) => c.includes("chsh"))).toBe(false);
+  });
+
+  test("keeps what an installer appended to .zshrc, and leaves the checkout's file alone", async () => {
+    const m = makeMachine({ binaries: new Set(["zsh"]) });
+    await setup(m);
+    const before = readFileSync(path.join(SHELL_DIR, "zshrc"), "utf-8");
+    const appended = 'export PATH="$HOME/.local/bin:$PATH"\n';
+    appendFileSync(path.join(m.home, ".zshrc"), appended);
+    const again = await setup(m);
+    expect(read(m, ".zshrc")).toBe(sourcing("zshrc") + appended);
+    expect(readFileSync(path.join(SHELL_DIR, "zshrc"), "utf-8")).toBe(before);
+    expect(again.err).not.toContain("it is not ours");
+  });
+
+  test("turns a link an older devbox made into a file that sources the checkout's", async () => {
+    const m = makeMachine({ binaries: new Set(["zsh"]) });
+    mkdirSync(m.home, { recursive: true });
+    symlinkSync(path.join(SHELL_DIR, "zshrc"), path.join(m.home, ".zshrc"));
+    await setup(m);
+    expect(lstatSync(path.join(m.home, ".zshrc")).isSymbolicLink()).toBe(false);
+    expect(read(m, ".zshrc")).toBe(sourcing("zshrc"));
+  });
+
+  test("points a .zshrc it wrote at the checkout again after the checkout moved, keeping your lines", async () => {
+    const m = makeMachine({ binaries: new Set(["zsh"]) });
+    mkdirSync(m.home, { recursive: true });
+    writeFileSync(
+      path.join(m.home, ".zshrc"),
+      `${SOURCED_BY_DEVBOX}\nsource "/old/place/zshrc"\nalias ll="ls -l"\n`
+    );
+    await setup(m);
+    expect(read(m, ".zshrc")).toBe(`${sourcing("zshrc")}alias ll="ls -l"\n`);
   });
 
   test("leaves a .zshrc of your own alone", async () => {
@@ -57,7 +101,7 @@ describe("setupShell", () => {
     expect(err).toContain("it is not ours");
   });
 
-  test("links again a .zshrc whose target is gone, as after its source moved", async () => {
+  test("writes a .zshrc in place of a link whose target is gone, as after its source moved", async () => {
     const m = makeMachine({ binaries: new Set(["zsh"]) });
     mkdirSync(m.home, { recursive: true });
     symlinkSync(
@@ -65,9 +109,7 @@ describe("setupShell", () => {
       path.join(m.home, ".zshrc")
     );
     const { err } = await setup(m);
-    expect(readlinkSync(path.join(m.home, ".zshrc"))).toBe(
-      path.join(SHELL_DIR, "zshrc")
-    );
+    expect(read(m, ".zshrc")).toBe(sourcing("zshrc"));
     expect(err).not.toContain("it is not ours");
   });
 

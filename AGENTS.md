@@ -74,7 +74,7 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | --- | --- |
 | `install.sh` | The install command in the README, and both scripts in `scripts/` |
 | `packages/cli/src/cli.ts` | The `devbox` wrapper in `~/.local/bin` and every systemd unit |
-| `packages/cli/shell/*` | Links from `~/.zshrc`, `~/.zprofile` and `~/.config/starship.toml` |
+| `packages/cli/shell/*` | The `source` line in `~/.zshenv`, `~/.zprofile` and `~/.zshrc`, and the link from `~/.config/starship.toml` |
 | `packages/cli/instructions/AGENTS.md` | Links named `CLAUDE.md` in every Claude home |
 | `apps/hub/out` | `devbox hub`, which serves the built page from there, and the Worker's static assets |
 | `wrangler.jsonc` | Workers Builds, which reads it from the repo root and deploys the Worker named in it |
@@ -83,4 +83,4 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | `daemon.sh` | The daemon's install command in the README |
 | `devboxd-linux-x64`, `devboxd-linux-arm64`, `SHA256SUMS` in the latest release | `daemon.sh`, which downloads them by these names. `.github/workflows/release.yml` makes them from a `devboxd-v*` tag |
 
-`devbox up` replaces a link whose target is gone, so a moved file under `shell/` or `instructions/` heals on the next `up`. Nothing heals the other rows.
+`devbox up` replaces a link whose target is gone and rewrites the `source` line it wrote, so a moved file under `shell/` or `instructions/` heals on the next `up`. Nothing heals the other rows.

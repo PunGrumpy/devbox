@@ -89,7 +89,7 @@ T3 rewrites its unit on every update, so devbox never edits it. It writes `~/.co
 `devbox serve` gives you zsh with a [Starship](https://starship.rs) prompt in the style of the [Geist terminal](https://vercel.com/geist/terminal). The prompt adds the host name, so a devbox never looks like your laptop. Colors and the font come from your own terminal app.
 
 - With passwordless sudo it installs zsh with apt and makes it your login shell. Without it, it prints the command for an admin to run.
-- It links `~/.zshenv`, `~/.zprofile`, `~/.zshrc` and `~/.config/starship.toml` to [`packages/cli/shell/`](packages/cli/shell) in this checkout, and leaves a file that is not its own alone with a note. Put settings for one machine in `~/.zshrc.local`.
+- It writes `~/.zshenv`, `~/.zprofile` and `~/.zshrc` as two lines that source the file of the same name in [`packages/cli/shell/`](packages/cli/shell) in this checkout, and links `~/.config/starship.toml` to the one there. An installer that adds a line to `~/.zshrc`, as many do, adds it to this machine's file, not to the checkout. devbox keeps every line after its `source` line, rewrites that line when the checkout moves, turns a link an older devbox made into the file, and leaves a file that is not its own alone with a note. Put settings for one machine after that line, or in `~/.zshrc.local`.
 - `~/.zshenv` sets `PATH` for every zsh, so `ssh <machine> <command>` finds the same tools as a login shell.
 - T3 Code and its agents keep `SHELL=/bin/bash`, so agent commands run as before.
 

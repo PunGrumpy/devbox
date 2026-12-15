@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { Effect, FileSystem, Option } from "effect";
+import { Data, Effect, FileSystem, Option } from "effect";
 
 import { instructionsLink } from "./instructions.ts";
 
@@ -11,17 +11,68 @@ const ZSH = "/usr/bin/zsh";
 export const SHELL_DIR = fileURLToPath(new URL("../../shell", import.meta.url));
 
 const FILES = [
-  { source: "zshenv", target: ".zshenv" },
-  { source: "zprofile", target: ".zprofile" },
-  { source: "zshrc", target: ".zshrc" },
-  { source: "starship.toml", target: path.join(".config", "starship.toml") },
+  { source: "zshenv", target: ".zshenv", how: "source" },
+  { source: "zprofile", target: ".zprofile", how: "source" },
+  { source: "zshrc", target: ".zshrc", how: "source" },
+  {
+    source: "starship.toml",
+    target: path.join(".config", "starship.toml"),
+    how: "link",
+  },
 ] as const;
 
-const linkFile = (home: string, dir: string, file: (typeof FILES)[number]) =>
+type ShellFile = (typeof FILES)[number];
+
+export const SOURCED_BY_DEVBOX =
+  "# Written by devbox, which keeps the next line. Lines after it are this machine's own.";
+
+type Sourcing = Data.TaggedEnum<{
+  Write: { readonly text: string };
+  Keep: {};
+  NotOurs: {};
+}>;
+
+const Sourcing = Data.taggedEnum<Sourcing>();
+
+const sourceLine = (sourcePath: string) => `source "${sourcePath}"`;
+
+const sourcingText = (
+  now: {
+    readonly target: Option.Option<string>;
+    readonly text: Option.Option<string>;
+  },
+  source: { readonly path: string; readonly text: string }
+) => {
+  const fresh = `${SOURCED_BY_DEVBOX}\n${sourceLine(source.path)}\n`;
+
+  if (Option.isSome(now.target)) {
+    return now.target.value === source.path || Option.isNone(now.text)
+      ? Sourcing.Write({ text: fresh })
+      : Sourcing.NotOurs();
+  }
+
+  if (Option.isNone(now.text) || now.text.value === source.text) {
+    return Sourcing.Write({ text: fresh });
+  }
+
+  const [first, second, ...rest] = now.text.value.split("\n");
+
+  if (first !== SOURCED_BY_DEVBOX) {
+    return Sourcing.NotOurs();
+  }
+
+  return second === sourceLine(source.path)
+    ? Sourcing.Keep()
+    : Sourcing.Write({
+        text: [first, sourceLine(source.path), ...rest].join("\n"),
+      });
+};
+
+const placeFile = (home: string, dir: string, file: ShellFile) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
-    const linkPath = path.join(home, file.target);
+    const homePath = path.join(home, file.target);
     const sourcePath = path.join(dir, file.source);
     const text = yield* fs.readFileString(sourcePath).pipe(Effect.option);
 
@@ -30,17 +81,41 @@ const linkFile = (home: string, dir: string, file: (typeof FILES)[number]) =>
     }
 
     const now = {
-      target: yield* fs.readLink(linkPath).pipe(Effect.option),
-      text: yield* fs.readFileString(linkPath).pipe(Effect.option),
+      target: yield* fs.readLink(homePath).pipe(Effect.option),
+      text: yield* fs.readFileString(homePath).pipe(Effect.option),
     };
 
-    const link = instructionsLink(now, {
-      path: sourcePath,
-      text: text.value,
-    });
+    const source = { path: sourcePath, text: text.value };
+
+    if (file.how === "source") {
+      const next = sourcingText(now, source);
+
+      if (next._tag === "NotOurs") {
+        return yield* out.warn(`shell: left ${homePath} alone, it is not ours`);
+      }
+
+      if (next._tag === "Keep") {
+        return;
+      }
+
+      const written = yield* fs
+        .makeDirectory(path.dirname(homePath), { recursive: true })
+        .pipe(
+          Effect.andThen(fs.remove(homePath, { force: true })),
+          Effect.andThen(fs.writeFileString(homePath, next.text)),
+          Effect.as(true),
+          Effect.orElseSucceed(() => false)
+        );
+
+      return yield* written
+        ? out.log(`shell: ${homePath} sources ${sourcePath}`)
+        : out.warn(`shell: cannot write ${homePath}`);
+    }
+
+    const link = instructionsLink(now, source);
 
     if (link._tag === "NotOurs") {
-      yield* out.warn(`shell: left ${linkPath} alone, it is not ours`);
+      yield* out.warn(`shell: left ${homePath} alone, it is not ours`);
     }
 
     if (link._tag !== "Link") {
@@ -48,21 +123,21 @@ const linkFile = (home: string, dir: string, file: (typeof FILES)[number]) =>
     }
 
     const linked = yield* fs
-      .makeDirectory(path.dirname(linkPath), { recursive: true })
+      .makeDirectory(path.dirname(homePath), { recursive: true })
       .pipe(
-        Effect.andThen(fs.remove(linkPath, { force: true })),
-        Effect.andThen(fs.symlink(sourcePath, linkPath)),
+        Effect.andThen(fs.remove(homePath, { force: true })),
+        Effect.andThen(fs.symlink(sourcePath, homePath)),
         Effect.as(true),
         Effect.orElseSucceed(() => false)
       );
 
     yield* linked
-      ? out.log(`shell: linked ${linkPath}`)
-      : out.warn(`shell: cannot link ${linkPath}`);
+      ? out.log(`shell: linked ${homePath}`)
+      : out.warn(`shell: cannot link ${homePath}`);
   });
 
 const linkFiles = (home: string, dir: string) =>
-  Effect.forEach(FILES, (file) => linkFile(home, dir, file), {
+  Effect.forEach(FILES, (file) => placeFile(home, dir, file), {
     discard: true,
   });
 

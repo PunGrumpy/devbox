@@ -1,4 +1,4 @@
-# Linked by devbox. Every zsh reads this file, so `ssh host command` finds the same tools as a login shell.
+# ~/.zshenv sources this file. Every zsh reads it, so `ssh host command` finds the same tools as a login shell.
 typeset -U path PATH
 path=(
   "$HOME/.local/bin"(N)

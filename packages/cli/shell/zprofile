@@ -1,4 +1,4 @@
-# Linked by devbox. zsh reads neither /etc/profile nor ~/.profile, where PATH comes from.
+# ~/.zprofile sources this file. zsh reads neither /etc/profile nor ~/.profile, where PATH comes from.
 emulate sh -c '. /etc/profile; [ ! -r "$HOME/.profile" ] || . "$HOME/.profile"'
 # /etc/profile can set PATH from nothing, and without sudo there is no /etc/profile.d/devbox.sh, so the tools go in front again.
 source "${${(%):-%x}:A:h}/zshenv"
