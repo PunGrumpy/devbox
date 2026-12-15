@@ -190,7 +190,10 @@ export interface FakeMachine {
    * uses, deletes its directory once no global file names it.
    */
   mise: Set<string>;
-  /** The skills `npx skills` put on the agents, by name. */
+  /**
+   * The skills `npx skills` put on the agents, by name. For Claude Code it copies each one into
+   * `$CLAUDE_CONFIG_DIR/skills`, as the real one does, and `remove` takes that copy away.
+   */
   skills: Set<string>;
   /** The repo each skill came from, as `npx skills` records it in its lock: `owner/name`. */
   skillLock: Map<string, string>;
@@ -1364,7 +1367,78 @@ const mise: Tool = (m, args, _, env) => {
   }
 };
 
-const npx: Tool = (m, args) => {
+const claudeSkills = (m: Machine, env: Readonly<Record<string, string>>) =>
+  path.join(env.CLAUDE_CONFIG_DIR ?? path.join(m.home, ".claude"), "skills");
+
+const skillsAdd = (
+  m: Machine,
+  rest: readonly string[],
+  env: Readonly<Record<string, string>>
+) => {
+  const source = (rest[0] ?? "")
+    .replace(/^https:\/\/github\.com\//u, "")
+    .replace(/\.git$/u, "");
+
+  const held = m.repos.get(source.toLowerCase()) ?? [
+    source.split("/").at(-1) ?? "",
+  ];
+
+  const after = rest.slice(rest.indexOf("--skill") + 1);
+  const end = after.findIndex((arg) => arg.startsWith("--"));
+
+  const named = rest.includes("--skill")
+    ? after.slice(0, end === -1 ? after.length : end)
+    : held;
+
+  const unknown = named.filter((skill) => !held.includes(skill));
+
+  if (unknown.length > 0) {
+    return fail(
+      1,
+      `fake npx skills: ${source} has no skill ${unknown.join(", ")}`
+    );
+  }
+
+  for (const skill of named) {
+    m.skills.add(skill);
+    m.skillLock.set(skill, source);
+
+    if (rest.includes("claude-code")) {
+      const dir = path.join(claudeSkills(m, env), skill);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "SKILL.md"), `# ${skill}\n`);
+    }
+  }
+
+  return ok();
+};
+
+const skillsRemove = (
+  m: Machine,
+  rest: readonly string[],
+  env: Readonly<Record<string, string>>
+) => {
+  for (const word of rest.filter((arg) => !arg.startsWith("-"))) {
+    const gone = word.includes("/")
+      ? [...m.skillLock].flatMap(([skill, from]) =>
+          from === word ? [skill] : []
+        )
+      : [word];
+
+    for (const skill of gone) {
+      m.skills.delete(skill);
+      m.skillLock.delete(skill);
+      rmSync(path.join(claudeSkills(m, env), skill), {
+        recursive: true,
+        force: true,
+      });
+    }
+  }
+
+  return ok();
+};
+
+const npx: Tool = (m, args, _stdin, env) => {
   if (args[1] !== "skills") {
     return;
   }
@@ -1372,53 +1446,11 @@ const npx: Tool = (m, args) => {
   const rest = args.slice(3);
 
   if (args[2] === "add") {
-    const source = (rest[0] ?? "")
-      .replace(/^https:\/\/github\.com\//u, "")
-      .replace(/\.git$/u, "");
-
-    const held = m.repos.get(source.toLowerCase()) ?? [
-      source.split("/").at(-1) ?? "",
-    ];
-
-    const after = rest.slice(rest.indexOf("--skill") + 1);
-    const end = after.findIndex((arg) => arg.startsWith("--"));
-
-    const named = rest.includes("--skill")
-      ? after.slice(0, end === -1 ? after.length : end)
-      : held;
-
-    const unknown = named.filter((skill) => !held.includes(skill));
-
-    if (unknown.length > 0) {
-      return fail(
-        1,
-        `fake npx skills: ${source} has no skill ${unknown.join(", ")}`
-      );
-    }
-
-    for (const skill of named) {
-      m.skills.add(skill);
-      m.skillLock.set(skill, source);
-    }
-
-    return ok();
+    return skillsAdd(m, rest, env);
   }
 
   if (args[2] === "remove") {
-    for (const word of rest.filter((arg) => !arg.startsWith("-"))) {
-      const gone = word.includes("/")
-        ? [...m.skillLock].flatMap(([skill, from]) =>
-            from === word ? [skill] : []
-          )
-        : [word];
-
-      for (const skill of gone) {
-        m.skills.delete(skill);
-        m.skillLock.delete(skill);
-      }
-    }
-
-    return ok();
+    return skillsRemove(m, rest, env);
   }
 };
 

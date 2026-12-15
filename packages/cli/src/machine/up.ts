@@ -118,6 +118,7 @@ import {
   ensureMise,
   installAddedSkills,
   installAddedTools,
+  linkAddedSkills,
   postStart,
   removeDroppedSkills,
   removeDroppedTools,
@@ -1478,6 +1479,13 @@ export const up = Command.make("up", upFlags, (flags) =>
       }
     );
 
+    const skillLinks = yield* linkAddedSkills(
+      config,
+      home,
+      agents.ids.includes("claude"),
+      setUpThisRun
+    );
+
     const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
       chosen: agents.ids,
       before: Option.getOrElse(saved, () => []),
@@ -1502,6 +1510,7 @@ export const up = Command.make("up", upFlags, (flags) =>
         toolRemovals +
         skillChanges +
         skillRemovals +
+        skillLinks +
         agentRemovals ===
       0
         ? "No changes. "
