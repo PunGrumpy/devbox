@@ -110,7 +110,13 @@ const Home = () => (
 
 const ROWS = ["w-28", "w-20", "w-32", "w-16", "w-24"];
 
-const COLUMNS = ["w-16", "w-12", "w-36", "w-12", "w-16"];
+const COLUMNS = [
+  ["state", "w-16"],
+  ["platform", "w-12"],
+  ["history", "w-36"],
+  ["cpu", "w-12"],
+  ["memory", "w-16"],
+] as const;
 
 const LIST_TABS = ["all", "online", "offline", "look"];
 
@@ -140,10 +146,10 @@ const List = () => (
           key={name}
         >
           <Skeleton className={`h-3.5 ${name}`} />
-          {COLUMNS.map((width) => (
+          {COLUMNS.map(([column, width]) => (
             <Skeleton
               className={`max-side:hidden h-3.5 ${width}`}
-              key={width}
+              key={column}
             />
           ))}
         </span>
