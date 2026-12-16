@@ -274,7 +274,7 @@ export const Crumb = ({ route, viewing }: CrumbProps) => (
       </li>
       {stepsOf(route, viewing).map((step) => (
         <li
-          className={`flex min-w-0 items-center gap-1.5 ${step.href === null ? "" : "shrink-0"}`}
+          className={`flex min-w-0 items-center gap-1.5 ${step.href === null ? "" : "shrink-0 max-[22.5rem]:hidden"}`}
           key={step.label}
         >
           <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
