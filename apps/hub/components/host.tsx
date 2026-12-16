@@ -162,12 +162,14 @@ const SortArrow = ({ direction }: { direction: ProcessSort["direction"] }) => (
   />
 );
 
+const WIDE = "@max-2xl:hidden";
+
 const NARROW = {
   cpu: "",
   memory: "",
   name: "",
-  pid: "max-side:hidden",
-  user: "max-side:hidden",
+  pid: WIDE,
+  user: WIDE,
 } satisfies Record<ProcessSort["key"], string>;
 
 const ProcessTile = ({ name }: { name: string }) => (
@@ -255,7 +257,10 @@ export const Processes = ({
                 className="hover:bg-wash transition-[background-color] duration-(--speed-quick)"
                 key={process.pid}
               >
-                <th className="max-w-64 text-left font-normal" scope="row">
+                <th
+                  className="w-full max-w-0 text-left font-normal @2xl:w-auto @2xl:max-w-64"
+                  scope="row"
+                >
                   <span className="flex min-w-0 items-center gap-3">
                     <ProcessTile name={process.name} />
                     <Clipped className="text-ink font-mono text-[0.8125rem]">
@@ -263,10 +268,10 @@ export const Processes = ({
                     </Clipped>
                   </span>
                 </th>
-                <td className="text-soft max-side:hidden text-right tabular-nums">
+                <td className={`text-soft text-right tabular-nums ${WIDE}`}>
                   {process.pid}
                 </td>
-                <td className="text-soft max-side:hidden">{process.user}</td>
+                <td className={`text-soft ${WIDE}`}>{process.user}</td>
                 <td className="text-right">
                   <GaugeCell gauge={cpuGauge(process.cpu, cores)} />
                 </td>
@@ -316,7 +321,7 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
               <th className="text-left" scope="col">
                 Protocol
               </th>
-              <th className="text-left" scope="col">
+              <th className="text-left @max-lg:hidden" scope="col">
                 Address
               </th>
               <th className="text-left" scope="col">
@@ -334,15 +339,22 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
                   <PortChip>{`:${port.port}`}</PortChip>
                 </th>
                 <td className="text-soft uppercase">{port.protocol}</td>
-                <td className="font-mono text-[0.8125rem]">{port.address}</td>
-                <td>
+                <td className="font-mono text-[0.8125rem] @max-lg:hidden">
+                  {port.address}
+                </td>
+                <td className="@max-lg:w-full @max-lg:max-w-0">
                   {port.process === null ? (
                     <span className="text-muted">Not seen</span>
                   ) : (
                     <span className="flex min-w-0 items-center gap-3">
                       <ProcessTile name={port.process} />
-                      <span className="text-ink font-mono text-[0.8125rem]">
-                        {port.process}
+                      <span className="flex min-w-0 flex-col font-mono">
+                        <Clipped className="text-ink text-[0.8125rem]">
+                          {port.process}
+                        </Clipped>
+                        <Clipped className="text-muted text-xs @lg:hidden">
+                          {port.address}
+                        </Clipped>
                       </span>
                     </span>
                   )}
@@ -377,7 +389,7 @@ const UpdateFacts = ({
   updates: UpdatesView;
 }) => (
   <Panel icon="updates" title="What waits">
-    <dl className="side:grid-cols-4 grid grid-cols-2 gap-x-6 gap-y-4">
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 @2xl:grid-cols-4">
       {updateFacts(updates, host).map(({ term, value }) => (
         <div className="flex min-w-0 flex-col gap-1" key={term}>
           <dt className="text-muted text-xs">{term}</dt>
@@ -420,7 +432,7 @@ export const Updates = ({
       <div
         className={`${PANEL} flex min-h-16.5 flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3`}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-0.5">
           <h2 className="text-nav text-ink" id={heading}>
             <span className="sr-only">Updates: </span>
             {updates === null ? "Not known" : updates.headline}

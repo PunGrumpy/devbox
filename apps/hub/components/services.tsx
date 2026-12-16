@@ -286,7 +286,12 @@ const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
   );
 };
 
-const WIDE = "max-side:hidden";
+const COLUMN_HIDES = {
+  cpu: "@max-xl:hidden",
+  memory: "@max-2xl:hidden",
+  ports: "@max-4xl:hidden",
+  uptime: "@max-2xl:hidden",
+};
 
 interface RowProps extends DetailProps {
   onToggle: () => void;
@@ -313,7 +318,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
         }}
       >
         <th
-          className="max-side:w-full max-side:min-w-0 w-[38%] max-w-0 min-w-48 text-left font-normal"
+          className="w-full max-w-0 text-left font-normal @xl:w-[38%] @xl:min-w-48"
           scope="row"
         >
           <button
@@ -340,14 +345,14 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
         </td>
         {usage ? (
           <>
-            <td className={WIDE}>
+            <td className={COLUMN_HIDES.cpu}>
               {row.cpu === null ? (
                 <Blank said="No reading" />
               ) : (
                 <GaugeCell gauge={row.cpu} />
               )}
             </td>
-            <td className={`${WIDE} tabular-nums`}>
+            <td className={`${COLUMN_HIDES.memory} tabular-nums`}>
               {row.memory === null ? (
                 <Blank said="No reading" />
               ) : (
@@ -361,11 +366,11 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
             </td>
           </>
         ) : null}
-        <td className={`${WIDE} tabular-nums`}>
+        <td className={`${COLUMN_HIDES.uptime} tabular-nums`}>
           <Uptime row={row} />
         </td>
         {ports ? (
-          <td className={WIDE}>
+          <td className={COLUMN_HIDES.ports}>
             <PortList ports={row.ports} />
           </td>
         ) : null}
@@ -427,19 +432,19 @@ const ServiceTable = ({
           </th>
           {usage ? (
             <>
-              <th className={`${HEAD} ${WIDE}`} scope="col">
+              <th className={`${HEAD} ${COLUMN_HIDES.cpu}`} scope="col">
                 CPU
               </th>
-              <th className={`${HEAD} ${WIDE}`} scope="col">
+              <th className={`${HEAD} ${COLUMN_HIDES.memory}`} scope="col">
                 Memory
               </th>
             </>
           ) : null}
-          <th className={`${HEAD} ${WIDE}`} scope="col">
+          <th className={`${HEAD} ${COLUMN_HIDES.uptime}`} scope="col">
             Uptime
           </th>
           {ports ? (
-            <th className={`${HEAD} ${WIDE}`} scope="col">
+            <th className={`${HEAD} ${COLUMN_HIDES.ports}`} scope="col">
               Ports
             </th>
           ) : null}
