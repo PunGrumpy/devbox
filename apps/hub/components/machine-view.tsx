@@ -471,6 +471,7 @@ interface CompactProps {
 
 const Compact = ({ machine, now, ref, stuck }: CompactProps) => (
   <div
+    data-stuck={stuck || undefined}
     inert={!stuck}
     ref={ref}
     className={`side:hidden bg-surface absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-4 pl-12 transition-[opacity,visibility] duration-(--speed-quick) ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
