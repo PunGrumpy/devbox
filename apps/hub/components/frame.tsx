@@ -35,7 +35,9 @@ export const CardFoot = ({ children, note }: CardFootProps) => (
       <div className="text-nav text-muted min-w-0 flex-[1_1_14rem]">{note}</div>
     )}
     {children === undefined ? null : (
-      <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>
+      <div className="ml-auto flex max-w-full shrink-0 items-center gap-2">
+        {children}
+      </div>
     )}
   </div>
 );
@@ -188,13 +190,16 @@ interface FrameProps extends PropsWithChildren {
   /** What follows the title in muted words, such as `live` or a count. It fills the head, so `ml-auto` in it reaches the right. */
   meta?: ReactNode;
   title: ReactNode;
+  /** Choices about what the panel shows. They follow the title on a wide frame, and take a row of their own under the head on a narrower one. */
+  tools?: ReactNode;
 }
 
 /**
  * ServerOS's framed panel, the part every page is built from: a washed frame with a 43 px head (a
  * glyph, the title, muted meta, an action at the right) over the cards it holds, 5 px in from its
  * sides and foot. Give it one `Card`, a `Card` and a `CardFoot`, or an `EmptyCard`. `Panel` is
- * the frame around one card, for the usual case.
+ * the frame around one card, for the usual case. It is a size container, so what it holds lays
+ * itself out by the frame's width, which the sidebar and a page's aside both take from.
  */
 export const Frame = ({
   action,
@@ -203,6 +208,7 @@ export const Frame = ({
   id,
   meta,
   title,
+  tools,
 }: FrameProps) => {
   const own = useId();
   const heading = id ?? own;
@@ -210,16 +216,21 @@ export const Frame = ({
   return (
     <section
       aria-labelledby={heading}
-      className="bg-wash border-rule-half rounded-frame flex min-w-0 flex-col border-[0.5px] px-1.25 pb-1.25"
+      className="bg-wash border-rule-half rounded-frame @container flex min-w-0 flex-col border-[0.5px] px-1.25 pb-1.25"
     >
       <header className="flex min-h-10.75 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 pr-2 pl-3.25">
         {icon === undefined ? null : (
           <Solid className="text-soft size-3.75 shrink-0" name={icon} />
         )}
-        <h2 className="text-nav text-ink min-w-0" id={heading}>
+        <h2 className="text-nav text-ink min-w-0 py-1.75" id={heading}>
           {title}
         </h2>
-        <div className="text-nav text-soft flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        {tools === undefined ? null : (
+          <div className="text-nav text-soft order-last -ml-1.25 flex w-[calc(100%+0.3125rem)] flex-col gap-1.5 pb-0.5 @lg:flex-row @lg:justify-between @3xl:order-none @3xl:ml-0 @3xl:w-auto @3xl:gap-3 @3xl:pb-0">
+            {tools}
+          </div>
+        )}
+        <div className="text-nav text-soft flex max-w-full min-w-min flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           {meta}
         </div>
         {action === undefined ? null : (
