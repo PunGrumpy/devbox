@@ -11,6 +11,7 @@ import {
 import { Logo } from "@/components/logo";
 import { AgentMark, SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import type { FleetAgent } from "@/lib/agents";
 import { countText } from "@/lib/count";
 import {
@@ -88,15 +89,12 @@ export const TopByCpu = ({ machines }: { machines: readonly Machine[] }) => {
             </ol>
             <ol className="col-start-2 grid auto-cols-fr grid-flow-col pt-2 text-xs">
               {bars.map(({ name, text }) => (
-                <li
-                  className="relative min-w-0 truncate text-center"
-                  key={name}
-                >
+                <li className="relative min-w-0 px-0.5 text-center" key={name}>
                   <a
-                    className={QUIET}
+                    className={`${QUIET} block`}
                     href={hrefOf({ name, kind: "machine", tab: "overview" })}
                   >
-                    {name}
+                    <Clipped>{name}</Clipped>
                     <span className="sr-only">{`, ${text} CPU`}</span>
                   </a>
                 </li>
