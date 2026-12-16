@@ -318,7 +318,7 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
         <td>
           <When now={now} run={run} />
         </td>
-        <td className="min-w-96">
+        <td className="@4xl:min-w-96">
           <What
             log={log}
             onToggle={() => {

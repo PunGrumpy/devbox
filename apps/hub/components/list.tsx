@@ -69,9 +69,11 @@ export interface Tab {
   mark?: ReactNode;
 }
 
+const NEXT_TAB_PEEK = 32;
+
 const inView = (box: HTMLElement, chosen: HTMLElement) => {
-  const left = chosen.offsetLeft;
-  const right = left + chosen.offsetWidth;
+  const left = chosen.offsetLeft - NEXT_TAB_PEEK;
+  const right = chosen.offsetLeft + chosen.offsetWidth + NEXT_TAB_PEEK;
 
   if (left < box.scrollLeft) {
     return left;
@@ -114,6 +116,10 @@ const useUnderline = (current: string) => {
 
     place();
     const observer = new ResizeObserver(place);
+
+    if (list.current) {
+      observer.observe(list.current);
+    }
 
     for (const child of list.current?.children ?? []) {
       observer.observe(child);
@@ -236,12 +242,12 @@ interface ToolSearchProps {
   value: string;
 }
 
-/** A toolbar's search field, 260 by 32, with Rex's search glyph. */
+/** A toolbar's search field, 260 by 32 and narrower where the row has less, with Rex's search glyph. */
 export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
   const id = useId();
 
   return (
-    <div className="relative w-65 max-w-full min-w-0">
+    <div className="relative max-w-65 min-w-0 flex-[1_1_9rem]">
       <label className="sr-only" htmlFor={id}>
         {label}
       </label>

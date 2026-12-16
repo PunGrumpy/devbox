@@ -52,24 +52,26 @@ export const TabSection = ({
   );
 };
 
-/** The row under a title line: a filter at the left, then search and sort at the right. */
+/** The row under a title line: a filter at the left, then search and sort at the right, or on a line of their own where it is narrow. */
 export const FilterRow = ({
   children,
   end,
 }: PropsWithChildren<{ end?: ReactNode }>) => (
-  <div className="flex flex-wrap items-center gap-2">
-    {children}
-    {end === undefined ? null : (
-      <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center gap-2">
-        {end}
-      </div>
-    )}
+  <div className="@container">
+    <div className="flex flex-wrap items-center gap-2">
+      {children}
+      {end === undefined ? null : (
+        <div className="flex min-w-0 flex-[1_1_24rem] items-center gap-2 @3xl:justify-end">
+          {end}
+        </div>
+      )}
+    </div>
   </div>
 );
 
 /** What a `Choice` takes to be ServerOS's filter segment: a 34 px track holding 28 px items. */
 export const SEGMENT =
-  "text-nav h-8.5 max-w-full overflow-x-auto p-[3px] [&>*]:h-7 [&>*]:px-3";
+  "text-nav h-8.5 max-w-full overflow-x-auto p-[3px] [&>*]:h-7 [&>*]:px-3 @max-sm:[&>*]:px-2";
 
 /** A 32 px trigger for a sort or a pick beside a toolbar's search, with Rex's full radius. */
 export const TOOL_SELECT =
@@ -86,11 +88,12 @@ const TABLE = [
 /**
  * ServerOS's framed table: a washed frame whose rows sit on the frame itself, with no white card,
  * a 38 px head in small soft type and 56 px rows over hairlines. Give it a `caption`, a `thead`
- * and a `tbody`; each cell says its own alignment. It scrolls sideways when the page is narrower
- * than its columns.
+ * and a `tbody`; each cell says its own alignment. It is a size
+ * container, so a column can hide where the table is narrow, and it scrolls sideways when its columns
+ * are still wider than the page.
  */
 export const FrameTable = ({ children }: PropsWithChildren) => (
-  <div className="bg-wash border-rule-half rounded-frame relative min-w-0 overflow-x-auto overscroll-x-contain border-[0.5px]">
+  <div className="bg-wash border-rule-half rounded-frame @container relative min-w-0 overflow-x-auto overscroll-x-contain border-[0.5px]">
     <table className={TABLE}>{children}</table>
   </div>
 );

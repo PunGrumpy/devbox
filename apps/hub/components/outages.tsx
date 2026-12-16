@@ -9,13 +9,13 @@ import { hrefOf } from "@/lib/route";
 
 const PLACE = {
   fleet: {
-    lasted: "side:col-start-4",
-    row: "side:grid-cols-[0.875rem_7rem_minmax(0,1fr)_auto]",
-    text: "side:col-start-3",
+    lasted: "@lg:col-start-4",
+    row: "@lg:grid-cols-[0.875rem_7rem_minmax(0,1fr)_auto]",
+    text: "@lg:col-start-3",
   },
   machine: {
-    lasted: "side:col-start-3",
-    row: "side:grid-cols-[0.875rem_minmax(0,1fr)_auto]",
+    lasted: "@lg:col-start-3",
+    row: "@lg:grid-cols-[0.875rem_minmax(0,1fr)_auto]",
     text: "",
   },
 };
@@ -32,7 +32,7 @@ const Row = ({ line, named }: RowProps) => {
     <li
       className={`grid grid-cols-[0.875rem_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 py-1.5 ${place.row}`}
     >
-      <span className="side:mt-0 side:self-center col-start-1 row-start-1 mt-[3.5px] flex self-start">
+      <span className="col-start-1 row-start-1 mt-[3.5px] flex self-start @lg:mt-0 @lg:self-center">
         {line.open ? <StateMark state="offline" /> : null}
       </span>
       <p
@@ -40,10 +40,10 @@ const Row = ({ line, named }: RowProps) => {
       >
         {line.sentence}
       </p>
-      <span className="text-muted side:contents col-start-2 row-start-2 flex min-w-0 gap-2 text-xs">
+      <span className="text-muted col-start-2 row-start-2 flex min-w-0 gap-2 text-xs @lg:contents">
         {named ? (
           <PageLink
-            className="side:col-start-2 side:row-start-1 side:text-nav text-soft hover:text-ink min-w-0 transition-[color] duration-(--speed-quick)"
+            className="@lg:text-nav text-soft hover:text-ink min-w-0 transition-[color] duration-(--speed-quick) @lg:col-start-2 @lg:row-start-1"
             href={hrefOf({
               kind: "machine",
               name: line.machine,
@@ -54,7 +54,7 @@ const Row = ({ line, named }: RowProps) => {
           </PageLink>
         ) : null}
         <span
-          className={`side:row-start-1 side:text-right side:text-[0.8125rem] whitespace-nowrap tabular-nums ${place.lasted}`}
+          className={`whitespace-nowrap tabular-nums @lg:row-start-1 @lg:text-right @lg:text-[0.8125rem] ${place.lasted}`}
         >
           {line.lasted}
         </span>

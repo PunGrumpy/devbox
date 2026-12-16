@@ -23,6 +23,9 @@ export const MONTH_FAILED = "The hub did not answer with its month of usage.";
 
 const DAY_WORDS = "24 hours";
 
+const FILLS_NARROW_FRAME =
+  "@max-lg:[&>*]:flex-auto @max-lg:[&>*]:justify-center @max-lg:[&>*]:px-1";
+
 interface StatProps {
   label: string;
   reading: VitalKey;
@@ -139,21 +142,30 @@ export const UsageView = (props: UsageViewProps) => {
     <Panel
       icon="chart"
       meta={
+        summary === null ? null : (
+          <span className="ml-auto flex gap-3 tabular-nums">
+            <Stat label="avg" reading={key} value={summary.average} />
+            <Stat label="peak" reading={key} value={summary.peak} />
+          </span>
+        )
+      }
+      title="Usage"
+      tools={
         sampled ? (
           <>
             {reported ? (
-              <div className="max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
-                <Choice
-                  label="Reading"
-                  onChoose={(chosen) => {
-                    usagePreference.choose(chosen);
-                  }}
-                  options={USAGES}
-                  value={key}
-                />
-              </div>
+              <Choice
+                className={FILLS_NARROW_FRAME}
+                label="Reading"
+                onChoose={(chosen) => {
+                  usagePreference.choose(chosen);
+                }}
+                options={USAGES}
+                value={key}
+              />
             ) : null}
             <Choice
+              className={FILLS_NARROW_FRAME}
               label="Span"
               onChoose={(chosen) => {
                 spanPreference.choose(chosen);
@@ -161,16 +173,9 @@ export const UsageView = (props: UsageViewProps) => {
               options={SPANS}
               value={span}
             />
-            {summary === null ? null : (
-              <span className="ml-auto flex gap-3 tabular-nums">
-                <Stat label="avg" reading={key} value={summary.average} />
-                <Stat label="peak" reading={key} value={summary.peak} />
-              </span>
-            )}
           </>
-        ) : null
+        ) : undefined
       }
-      title="Usage"
     >
       {shown === null || summary === null ? (
         <ChartNote>{noteOf(month, shown, sampled, words)}</ChartNote>

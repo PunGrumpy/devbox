@@ -274,7 +274,7 @@ export const Crumb = ({ route, viewing }: CrumbProps) => (
       </li>
       {stepsOf(route, viewing).map((step) => (
         <li
-          className={`flex min-w-0 items-center gap-1.5 ${step.href === null ? "" : "shrink-0"}`}
+          className={`flex min-w-0 items-center gap-1.5 ${step.href === null ? "" : "shrink-0 max-[22.5rem]:hidden"}`}
           key={step.label}
         >
           <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
@@ -426,8 +426,8 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   const layout = (actions: ReactNode, content: ReactNode) => (
-    <main className="edge side:rounded-panel side:m-2 side:ml-0 max-side:min-h-dvh max-side:border-0 min-w-0">
-      <div className="border-rule-half side:pr-4 side:pl-5 flex h-14 items-center gap-2 border-b pr-4 pl-12">
+    <main className="group/page edge side:rounded-panel side:m-2 side:ml-0 max-side:min-h-dvh max-side:border-0 min-w-0">
+      <div className="border-rule-half side:pr-4 side:pl-5 max-side:bg-surface max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
         <Crumb route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
