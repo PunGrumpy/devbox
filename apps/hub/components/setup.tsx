@@ -169,7 +169,7 @@ const TilePanel = ({
     >
       <fieldset className="edge rounded-panel min-w-0 p-1.5">
         <legend className="sr-only">{title}</legend>
-        <div className="side:grid-cols-2 grid grid-cols-1 gap-0.5">
+        <div className="grid grid-cols-1 gap-0.5 @2xl:grid-cols-2">
           {items.map(({ name, tick, why }) => (
             <Tile
               id={tick.id}

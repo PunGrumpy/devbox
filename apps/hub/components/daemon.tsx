@@ -64,7 +64,9 @@ const Fact = ({ brand, code, copy, label, note, value }: SummaryRow) => (
   <div className="min-w-0">
     <dt className="text-muted text-xs">{label}</dt>
     <dd className="mt-1 flex min-w-0 items-center gap-1.5 tabular-nums">
-      {brand === null ? null : <BrandMark brand={brand} className="size-3.5" />}
+      {brand === null ? null : (
+        <BrandMark brand={brand} className="mt-1 size-3.5 self-start" />
+      )}
       {copy ? (
         <CopyValue text={value} />
       ) : (
@@ -92,7 +94,7 @@ interface SummaryProps {
 }
 
 /**
- * What a machine is, four facts to a row from the `side` breakpoint and two below it: its system
+ * What a machine is, two to four facts to a row by the width of its panel: its system
  * with its logo, its size, the addresses it answers at to copy, what devbox and devboxd it runs,
  * how long it has been up and how T3 Code answers. A fact it did not send is left out. Over a
  * report the hub received long ago, it says once how old what the page shows is.
@@ -110,7 +112,7 @@ export const Summary = ({ cloudflare, machine, now }: SummaryProps) => {
           {stale}
         </p>
       )}
-      <dl className="side:grid-cols-4 grid grid-cols-2 gap-x-5 gap-y-4">
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-4 @lg:grid-cols-3 @3xl:grid-cols-4">
         {summaryOf(machine, now, cloudflare).map((row) => (
           <Fact key={row.label} {...row} />
         ))}
@@ -166,7 +168,7 @@ export const Live = ({ machine }: { machine: Machine }) => {
     >
       <div className="flex flex-wrap items-center gap-x-6 gap-y-5">
         {live.gauges.length === 0 ? null : (
-          <div className="max-side:w-full flex justify-center gap-4">
+          <div className="flex justify-center gap-4 @max-xl:w-full">
             {live.gauges.map((gauge) => (
               <RingGauge key={gauge.label} {...gauge} size="large" />
             ))}
@@ -245,12 +247,12 @@ const DiskBar = ({ detail, meter, mount, path }: StorageDisk) => (
     >
       <div className="flex min-w-0 items-baseline gap-2">
         <MeterLabel
-          className={`text-ink ${path ? "font-mono text-[0.8125rem]" : "text-nav"}`}
+          className={`text-ink min-w-0 wrap-anywhere ${path ? "font-mono text-[0.8125rem]" : "text-nav"}`}
         >
           {mount}
         </MeterLabel>
         {detail === null ? null : (
-          <span className="text-muted min-w-0 truncate font-mono text-xs">
+          <span className="text-muted min-w-0 shrink-[999] truncate font-mono text-xs">
             {detail}
           </span>
         )}
@@ -294,7 +296,7 @@ export const Storage = ({ machine }: { machine: Machine }) => {
           <span className="tabular-nums">{used}</span>
           <span
             aria-hidden="true"
-            className="text-ink ml-auto flex items-center gap-2 tabular-nums"
+            className="text-ink ml-auto flex items-center gap-2 tabular-nums @max-xs:hidden"
           >
             {total.percent}
             <span className="bg-wash block h-1 w-10 overflow-hidden rounded-full">
@@ -310,7 +312,7 @@ export const Storage = ({ machine }: { machine: Machine }) => {
       title="Storage"
     >
       <ul
-        className={`grid gap-x-8 gap-y-5 ${disks.length > 1 ? "side:grid-cols-2" : ""}`}
+        className={`grid gap-x-8 gap-y-5 ${disks.length > 1 ? "@lg:grid-cols-2" : ""}`}
       >
         {disks.map((disk) => (
           <DiskBar key={disk.mount} {...disk} />

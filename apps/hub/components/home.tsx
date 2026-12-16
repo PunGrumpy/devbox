@@ -55,7 +55,7 @@ export const TopByCpu = ({ machines }: { machines: readonly Machine[] }) => {
       {bars.length === 0 ? (
         <EmptyCard>No machine that is online reports its CPU.</EmptyCard>
       ) : (
-        <Card className="flex-1 justify-end">
+        <Card className="flex-1 justify-end pt-7">
           <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
             <ol
               aria-hidden="true"
@@ -88,7 +88,10 @@ export const TopByCpu = ({ machines }: { machines: readonly Machine[] }) => {
             </ol>
             <ol className="col-start-2 grid auto-cols-fr grid-flow-col pt-2 text-xs">
               {bars.map(({ name, text }) => (
-                <li className="min-w-0 truncate text-center" key={name}>
+                <li
+                  className="relative min-w-0 truncate text-center"
+                  key={name}
+                >
                   <a
                     className={QUIET}
                     href={hrefOf({ name, kind: "machine", tab: "overview" })}
@@ -264,7 +267,7 @@ export const UpdatesPanel = ({
             }
           >
             <PageLink
-              className={ACTION}
+              className={`${ACTION} block max-w-full truncate`}
               href={hrefOf({
                 kind: "machine",
                 name: worst.name,

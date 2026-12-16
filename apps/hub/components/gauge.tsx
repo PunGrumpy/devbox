@@ -17,7 +17,10 @@ interface GaugeBarProps {
 }
 
 const GaugeBar = ({ level, lit }: GaugeBarProps) => (
-  <span aria-hidden="true" className="flex min-w-0 items-center gap-[1.5px]">
+  <span
+    aria-hidden="true"
+    className="hidden min-w-0 items-center gap-[1.5px] @lg:flex"
+  >
     {Array.from({ length: SEGMENTS }, (_, index) => {
       const tone =
         index >= lit
@@ -35,7 +38,7 @@ const GaugeBar = ({ level, lit }: GaugeBarProps) => (
   </span>
 );
 
-/** A gauge and its figure, as a CPU cell shows it: the segments, then the percent at their right. */
+/** A gauge and its figure, as a CPU cell shows it: the segments, then the percent at their right. In a narrow table the percent stands alone. */
 export const GaugeCell = ({ gauge }: { gauge: Gauge }) => (
   <span className="inline-flex items-center gap-2.5">
     <GaugeBar level={gauge.level} lit={gauge.lit} />
@@ -60,8 +63,8 @@ const RING_TRACK = {
 } satisfies Record<RingSize, string>;
 
 const RING_BOX = {
-  large: "size-31",
-  small: "size-4.5",
+  large: "aspect-square w-31 min-w-0",
+  small: "size-4.5 shrink-0",
 } satisfies Record<RingSize, string>;
 
 interface RingCircleProps {
@@ -135,7 +138,7 @@ export const RingGauge = ({
   size,
   text = "",
 }: RingGaugeProps) => {
-  const box = `relative grid shrink-0 place-items-center ${RING_BOX[size]}`;
+  const box = `relative grid place-items-center ${RING_BOX[size]}`;
   const word = LEVEL_WORD[level];
 
   const face =

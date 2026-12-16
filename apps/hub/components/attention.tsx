@@ -29,7 +29,8 @@ import { hrefOf } from "@/lib/route";
 import { canApply, chosenSpec, setupStatus } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 
-const ACT_CELL = "col-start-3 row-start-1 flex justify-self-end";
+const ACT_CELL =
+  "col-start-2 row-start-2 mt-2 flex justify-self-start empty:hidden @sm:col-start-3 @sm:row-start-1 @sm:mt-0 @sm:justify-self-end";
 
 const NOTE_CELL = "col-span-2 col-start-2 empty:hidden [&>*]:mt-2";
 
@@ -163,7 +164,7 @@ const Row = ({ item, machine, named, now }: RowProps) => {
         <SeverityMark severity={item.severity} />
         <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
       </span>
-      <div className="col-start-2 row-start-1 min-w-0">
+      <div className="col-span-2 col-start-2 row-start-1 min-w-0 @sm:col-span-1">
         <p className="text-nav leading-normal wrap-anywhere">{sentence}</p>
         <p className="text-soft text-xs leading-normal wrap-anywhere">
           {named ? (
@@ -195,7 +196,10 @@ const urgentIn = (items: readonly Item[]) =>
 
 const Count = ({ total, urgent }: { total: number; urgent: number }) => (
   <span className="tabular-nums">
-    {urgent === 0 ? `${total}` : `${total}, ${urgent} urgent`}
+    {total}
+    {urgent === 0 ? null : (
+      <span className="@max-xs:sr-only">{`, ${urgent} urgent`}</span>
+    )}
   </span>
 );
 

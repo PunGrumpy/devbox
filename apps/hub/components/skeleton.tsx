@@ -69,7 +69,7 @@ interface BlockProps extends PropsWithChildren {
 }
 
 const Block = ({ children, className = "", title }: BlockProps) => (
-  <div className="bg-wash border-rule-half rounded-frame flex min-w-0 flex-col border-[0.5px] px-1.25 pb-1.25">
+  <div className="bg-wash border-rule-half rounded-frame @container flex min-w-0 flex-col border-[0.5px] px-1.25 pb-1.25">
     <span className="flex min-h-10.75 items-center gap-2 py-1.5 pr-2 pl-3.25">
       <Skeleton className="size-3.75 rounded-sm" />
       <Skeleton className={`h-3.5 ${title}`} />
@@ -87,7 +87,7 @@ const Home = () => (
       <Skeleton className="h-4 w-full max-w-96" />
       <Skeleton className="side:hidden h-4 w-40" />
     </div>
-    <Block className="side:grid-cols-4 grid grid-cols-2" title="w-16">
+    <Block className="grid grid-cols-2 @2xl:grid-cols-4" title="w-16">
       {STATS.map((width) => (
         <span
           className="border-rule-half flex h-31 flex-col gap-3 border-l p-4 first:border-l-0"
@@ -161,10 +161,10 @@ const CHIPS = [
 const Machine = () => (
   <>
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+      <div className="@container flex flex-wrap items-center gap-x-3 gap-y-2.5">
         <Skeleton className="h-6 w-40" />
         <Skeleton className="h-6 w-28 rounded-full" />
-        <span className="side:ml-auto flex flex-wrap gap-2">
+        <span className="flex flex-wrap gap-2 @2xl:ml-auto">
           {CHIPS.map(([chip, width]) => (
             <Skeleton className={`h-6.5 rounded-full ${width}`} key={chip} />
           ))}

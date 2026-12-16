@@ -163,13 +163,13 @@ interface HeaderProps {
 }
 
 const Header = ({ controls, machine, now, ref }: HeaderProps) => (
-  <header className="flex flex-col gap-3" ref={ref}>
+  <header className="@container flex flex-col gap-3" ref={ref}>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
       <h1 className="min-w-0 text-xl leading-[1.15] tracking-[-0.02em] wrap-anywhere">
         {machine.name}
       </h1>
       <StateBadge machine={machine} now={now} />
-      <div className="side:ml-auto side:justify-end flex flex-wrap items-center gap-2 empty:hidden">
+      <div className="flex flex-wrap items-center gap-2 empty:hidden @2xl:ml-auto @2xl:justify-end">
         <HostChips machine={machine} />
       </div>
     </div>
@@ -677,9 +677,11 @@ export const MachineView = ({
           <div className="flex min-w-0 flex-col gap-2.5 px-(--page-x) pt-4 pb-5">
             <MachineAttention items={items} machine={machine} now={now} />
             <Summary cloudflare={cloudflare} machine={machine} now={now} />
-            <div className="side:grid-cols-[minmax(0,1fr)_17rem] grid gap-2.5">
-              <Live machine={machine} />
-              <Units machine={machine} />
+            <div className="@container">
+              <div className="grid gap-2.5 @2xl:grid-cols-[minmax(0,1fr)_17rem]">
+                <Live machine={machine} />
+                <Units machine={machine} />
+              </div>
             </div>
             <Storage machine={machine} />
             <UsagePanel
