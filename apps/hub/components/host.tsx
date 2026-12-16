@@ -344,7 +344,12 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
                 </td>
                 <td className="@max-lg:w-full @max-lg:max-w-0">
                   {port.process === null ? (
-                    <span className="text-muted">Not seen</span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="text-muted">Not seen</span>
+                      <Clipped className="text-muted font-mono text-xs @lg:hidden">
+                        {port.address}
+                      </Clipped>
+                    </span>
                   ) : (
                     <span className="flex min-w-0 items-center gap-3">
                       <ProcessTile name={port.process} />
