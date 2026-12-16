@@ -196,7 +196,7 @@ const ProcessHead = ({
           scope="col"
         >
           <button
-            className={`hover:text-ink inline-flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) ${end ? "flex-row-reverse" : ""} ${active ? "text-ink" : ""}`}
+            className={`hover:text-ink relative inline-flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2 ${end ? "flex-row-reverse" : ""} ${active ? "text-ink" : ""}`}
             onClick={() => {
               onSort(key);
             }}
