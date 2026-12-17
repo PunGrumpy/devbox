@@ -1160,6 +1160,14 @@ describe("devboxd enroll --workspace, over a user's spoke", () => {
     expect(ran.waitedMs).toBeGreaterThanOrEqual(60_000);
     expect(userSides(machine.m).every(isCheck)).toBe(true);
   });
+
+  test("with no spoke to retire, waits for no hub", async () => {
+    const machine = workspaceMachine();
+    unlinkSync(path.join(machine.m.base, "run/devboxd/hub-connected"));
+    const ran = await enrollAs(machine, "--workspace", USER);
+
+    expect({ code: ran.code, err: ran.err }).toMatchObject({ code: 0 });
+  });
 });
 
 describe("the token devboxd holds, when it trades a code", () => {

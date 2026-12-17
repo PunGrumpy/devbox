@@ -226,16 +226,20 @@ const untilConnected = <E, R>(look: Effect.Effect<string | null, E, R>) =>
   });
 
 /**
- * Waits for the hub to take devboxd's connection, then runs `devbox workspace adopt` as the user,
+ * Waits, when there is a spoke to retire, for the hub to take devboxd's connection, then runs `devbox workspace adopt` as the user,
  * which starts the workspace agent and retires the spoke, then waits for devboxd to hear the agent.
  * By now devboxd holds the machine's name, so any of them failing names `again`, the command that
  * finishes it.
  */
-export const handOver = (adopting: Adopting, again: string) =>
+export const handOver = (
+  adopting: Adopting,
+  { spoke }: AdoptCheck,
+  again: string
+) =>
   Effect.gen(function* () {
     const out = yield* Output;
     const user = adopting.account.name;
-    const unheard = yield* untilConnected(hubMissingNow);
+    const unheard = spoke ? yield* untilConnected(hubMissingNow) : null;
 
     if (unheard !== null) {
       return yield* new ServiceError({

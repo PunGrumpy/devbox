@@ -455,7 +455,7 @@ export const enroll = Command.make(
           `${user} has not run devbox up yet. Run it as ${user}, and it starts the workspace agent`
         );
       } else {
-        yield* handOver(carrying, commandAgain(asked, user));
+        yield* handOver(carrying, carrying.side, commandAgain(asked, user));
       }
     })
 ).pipe(
