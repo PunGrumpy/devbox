@@ -1,175 +1,68 @@
-import { fleetAgents } from "@/lib/agents";
-import type { FleetAgent } from "@/lib/agents";
+import { machineAgents } from "@/lib/agents";
+import { worstOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { countWords } from "@/lib/host";
-import { levelOf } from "@/lib/machines";
-import type { Level, Machine } from "@/lib/machines";
+import type { Machine } from "@/lib/machines";
+import type { Row } from "@/lib/table";
 
-const MORNING = 5;
-const AFTERNOON = 12;
-const EVENING = 18;
-
-/** How the Overview greets the person at `hour`, 0 to 23 on their clock: morning from 5, afternoon from noon, evening from 6. */
-export const greeting = (hour: number) => {
-  if (hour >= MORNING && hour < AFTERNOON) {
-    return "Good morning";
-  }
-
-  return hour >= AFTERNOON && hour < EVENING
-    ? "Good afternoon"
-    : "Good evening";
-};
-
-const machinesPart = (total: number, offline: number) => {
-  if (total === 1) {
-    return offline === 1 ? "1 machine, offline." : "1 machine, online.";
-  }
-
-  if (offline === 0) {
-    return `${total} machines, all online.`;
-  }
-
-  return offline === total
-    ? `${total} machines, all offline.`
-    : `${total} machines, ${offline} offline.`;
-};
-
-const waitingPart = (waiting: number) =>
-  waiting === 1
-    ? "1 agent is waiting for you."
-    : `${waiting} agents are waiting for you.`;
-
-const othersPart = (others: number, after: boolean) => {
-  const things = after
-    ? countWords(others, "other thing needs", "other things need")
-    : countWords(others, "thing needs", "things need");
-
-  return `${things} a look.`;
-};
-
-/** The agents the Overview's Agents panel names: those waiting for the person, then those working. */
-export const agentsAtWork = (machines: readonly Machine[]) => {
-  const agents = fleetAgents({ machines });
-
-  const of = (status: FleetAgent["status"]) =>
-    agents.filter((agent) => agent.status === status);
-
-  return { waiting: of("blocked"), working: of("working") };
-};
-
-/**
- * The Overview's one sentence under its greeting: how many machines there are and how many are
- * offline, then how many agents wait for the person, then how many other things in `items` need
- * a look. An offline machine and a waiting agent are said once, so the items that say them are
- * not counted again. With none of those, it says that nothing needs the person.
- */
-export const homeSentence = (
-  machines: readonly Machine[],
-  items: readonly Item[]
-) => {
-  if (machines.length === 0) {
-    return "The hub knows no machines yet.";
-  }
-
-  const offline = machines.filter(({ state }) => state === "offline").length;
-
-  const waiting = agentsAtWork(machines).waiting.length;
-
-  const others = items.filter(
-    ({ kind }) => kind !== "agent" && kind !== "offline"
-  ).length;
-
-  const parts = [
-    machinesPart(machines.length, offline),
-    waiting === 0 ? null : waitingPart(waiting),
-    others === 0 ? null : othersPart(others, offline > 0 || waiting > 0),
-    offline + waiting + others === 0 ? "Nothing needs you." : null,
-  ];
-
-  return parts.filter((part) => part !== null).join(" ");
-};
-
-/** How many machines the Top by CPU chart shows at most. */
-export const TOP_COUNT = 5;
-
-/** The marks on a percent chart's axis, from the top. */
-export const PERCENT_AXIS = [100, 75, 50, 25, 0] as const;
-
-const PERCENT = 100;
-
-interface CpuBar {
-  readonly height: number;
-  readonly level: Level;
-  readonly name: string;
-  readonly text: string;
-}
-
-const collator = new Intl.Collator("en", { numeric: true });
-
-/**
- * The machines whose CPU is highest, at most `TOP_COUNT`, highest first and by name where two
- * tie. Only an online machine that reports its CPU counts, since what an offline one last said is
- * old. Each bar stands on a 0 to 100% axis and takes the page's level for CPU, `levelOf`.
- */
-export const topByCpu = (machines: readonly Machine[]) =>
-  machines
-    .flatMap(({ name, state, vitals }) =>
-      state === "offline" || vitals === null || vitals.cpu === null
-        ? []
-        : [{ cpu: Math.max(0, vitals.cpu), name }]
-    )
-    .toSorted((a, b) => b.cpu - a.cpu || collator.compare(a.name, b.name))
-    .slice(0, TOP_COUNT)
-    .map(
-      ({ cpu, name }) =>
-        ({
-          name,
-          height: Math.min(PERCENT, cpu),
-          level: levelOf("cpu", Math.round(cpu)),
-          text: `${Math.round(cpu)}%`,
-        }) satisfies CpuBar
-    );
-
-/** One machine with updates waiting, as the Overview's Updates panel lists it. */
-export interface Waiting {
-  readonly name: string;
-  readonly pending: number;
-  readonly reboot: boolean;
-  readonly security: number;
+/** A machine that needs a look, as Home's tile shows it. */
+export interface Flagged {
+  /** The most urgent thing about it. */
+  readonly item: Item;
+  /** How many other things about it need a look. */
+  readonly more: number;
+  readonly row: Row;
 }
 
 /**
- * The machines with system updates waiting, the most for security first, then the most in all,
- * then by name, with how many there are across them. A machine whose devboxd sends no count of
- * its updates is left out, never counted as up to date. `reporting` is how many machines send one.
+ * The fleet as Home shows it: the machines that need a look, in the order `items` raises them,
+ * which `attention` gives most urgent first, then the rest, in the order of `rows`.
  */
-export const updatesWaiting = (machines: readonly Machine[]) => {
-  const counted = machines.flatMap(({ host, name }) =>
-    host?.updates === null || host?.updates === undefined
+export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
+  const byName = new Map(rows.map((row) => [row.machine.name, row]));
+  const counts = new Map<string, number>();
+
+  for (const { machine } of items) {
+    counts.set(machine, (counts.get(machine) ?? 0) + 1);
+  }
+
+  const worst = worstOf(items);
+
+  const flagged = [...worst].flatMap(([name, item]) => {
+    const row = byName.get(name);
+
+    return row === undefined
       ? []
-      : [
-          {
-            name,
-            pending: host.updates.pending,
-            reboot: host.updates.rebootRequired,
-            security: host.updates.security,
-          } satisfies Waiting,
-        ]
-  );
-
-  const waiting = counted
-    .filter(({ pending }) => pending > 0)
-    .toSorted(
-      (a, b) =>
-        b.security - a.security ||
-        b.pending - a.pending ||
-        collator.compare(a.name, b.name)
-    );
+      : [{ item, row, more: (counts.get(name) ?? 1) - 1 } satisfies Flagged];
+  });
 
   return {
-    machines: waiting,
-    pending: waiting.reduce((sum, each) => sum + each.pending, 0),
-    reporting: counted.length,
-    security: waiting.reduce((sum, each) => sum + each.security, 0),
+    flagged,
+    fine: rows.filter(({ machine }) => !worst.has(machine.name)),
+    offline: flagged.filter(({ row }) => row.machine.state === "offline"),
+    online: rows.filter(({ machine }) => machine.state === "online").length,
   };
+};
+
+/** Home's one sentence under how many machines are online: how many of them need a look. */
+export const homeSentence = (flagged: number) =>
+  flagged === 0
+    ? "Nothing needs you."
+    : `${countWords(flagged, "machine needs", "machines need")} a look.`;
+
+/** What a machine's agents are at, such as `1 agent waiting, 2 working`, or null when none is. */
+export const agentsAtWork = (machine: Machine) => {
+  const agents = machineAgents(machine);
+  const waiting = agents.filter(({ status }) => status === "blocked").length;
+  const working = agents.filter(({ status }) => status === "working").length;
+
+  if (waiting === 0) {
+    return working === 0
+      ? null
+      : `${countWords(working, "agent", "agents")} working`;
+  }
+
+  const first = `${countWords(waiting, "agent", "agents")} waiting`;
+
+  return working === 0 ? first : `${first}, ${working} working`;
 };

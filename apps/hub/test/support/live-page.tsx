@@ -5,10 +5,11 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 
 import { HubPage } from "@/components/hub";
-import type { Machine, Snapshot } from "@/lib/machines";
+import type { Machine, Outage, Snapshot } from "@/lib/machines";
 import { parseRoute } from "@/lib/route";
 
-const machine = (name: string) =>
+/** A machine online with nothing to say of it, changed by `over`. */
+export const machine = (name: string, over: Partial<Machine> = {}) =>
   ({
     apps: [],
     chosen: null,
@@ -26,6 +27,7 @@ const machine = (name: string) =>
     units: null,
     vitals: null,
     name,
+    ...over,
   }) satisfies Machine;
 
 const SNAPSHOT = {
@@ -54,7 +56,8 @@ export const step = async (run: () => void) => {
 };
 
 /**
- * The whole page in a window `width` pixels wide, signed in to a hub with one machine, edge-7.
+ * The whole page in a window `width` pixels wide, signed in to a hub with one machine, edge-7, or
+ * with `machines` and their `outages`.
  * Every request it makes is answered 503 inside the window, so nothing leaves the test.
  */
 export const livePage = (width: number) => {
@@ -91,7 +94,11 @@ export const livePage = (width: number) => {
     await GlobalRegistrator.unregister();
   });
 
-  const show = async (address: string) => {
+  const show = async (
+    address: string,
+    machines: readonly Machine[] = SNAPSHOT.machines,
+    outages: readonly Outage[] = []
+  ) => {
     if (root === null) {
       const { createRoot } = await import("react-dom/client");
       const host = document.createElement("div");
@@ -106,7 +113,11 @@ export const livePage = (width: number) => {
       shown.render(
         <HubPage
           route={parseRoute(address)}
-          snapshot={SNAPSHOT}
+          snapshot={{
+            ...SNAPSHOT,
+            machines: [...machines],
+            outages: [...outages],
+          }}
           status="signed-in"
         />
       );

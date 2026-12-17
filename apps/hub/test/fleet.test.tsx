@@ -1,0 +1,138 @@
+import { describe, expect, test } from "bun:test";
+
+import { livePage, machine, step } from "./support/live-page";
+
+const { show } = livePage(1280);
+
+const offline = (count: number) =>
+  Array.from({ length: count }, (_, at) =>
+    machine(`lab-${at + 1}`, { state: "offline" })
+  );
+
+const waiting = machine("edge-7", {
+  rex: {
+    dnsName: null,
+    sessions: [
+      {
+        id: "s1",
+        label: "api",
+        programs: [{ app: "claude", name: "claude", status: "blocked" }],
+      },
+    ],
+    startedAt: "2026-12-02T08:00:00Z",
+    version: "0.1.0",
+  },
+});
+
+const hoursAgo = (hours: number) =>
+  new Date(Date.now() - hours * 3_600_000).toISOString();
+
+const home = () => document.querySelector("main");
+
+const text = () => home()?.textContent ?? "";
+
+const tiles = () =>
+  [...(home()?.querySelectorAll("li h3") ?? [])].map(
+    (name) => name.textContent
+  );
+
+const links = () =>
+  [...(home()?.querySelectorAll("a") ?? [])].map((link) => [
+    link.textContent,
+    link.getAttribute("href"),
+  ]);
+
+const press = async (name: string) => {
+  const button = [...(home()?.querySelectorAll("button") ?? [])].find(
+    ({ textContent }) => textContent?.startsWith(name)
+  );
+
+  if (button === undefined) {
+    throw new Error(`no button says ${name}`);
+  }
+
+  await step(() => {
+    button.click();
+  });
+};
+
+describe("Home", () => {
+  test("says how many machines are online and how many need a look", async () => {
+    await show("#/", [machine("build-2"), waiting, ...offline(1)]);
+
+    expect(text()).toContain("2 of 3 online");
+    expect(text()).toContain("2 machines need a look.");
+  });
+
+  test("gives a tile to each machine that needs a look, and lists the rest as fine", async () => {
+    await show("#/", [machine("build-2"), waiting]);
+
+    expect(tiles()).toEqual(["edge-7"]);
+    expect(home()?.querySelector("section")?.textContent).toContain("build-2");
+  });
+
+  test("a tile opens its machine, and its sentence where the matter is dealt with", async () => {
+    await show("#/", [waiting]);
+
+    expect(links()).toContainEqual(["edge-7", "#/machines/edge-7"]);
+    expect(links().map(([, href]) => href)).toContain(
+      "#/agents?machine=edge-7"
+    );
+  });
+
+  test("an offline machine's tile gives one length of time, though its outage and Tailscale differ", async () => {
+    await show(
+      "#/",
+      [
+        machine("lab-1", {
+          state: "offline",
+          tailscale: {
+            dns: "lab-1.tail1234.ts.net",
+            ip: "tailscale-ip-21",
+            lastSeen: hoursAgo(4),
+            online: false,
+            os: "linux",
+          },
+        }),
+      ],
+      [{ machine: "lab-1", since: hoursAgo(3), until: null }]
+    );
+
+    expect(text()).toContain("Offline for 4h.");
+    expect(text()).not.toContain("3h");
+  });
+
+  test("shows only the offline machines when asked", async () => {
+    await show("#/", [machine("build-2"), waiting, ...offline(1)]);
+    await press("Offline");
+
+    expect(tiles()).toEqual(["lab-1"]);
+    expect(text()).not.toContain("build-2");
+  });
+
+  test("says so when no machine is offline", async () => {
+    await show("#/", [machine("build-2")]);
+    await press("Offline");
+
+    expect(text()).toContain("No machine is offline.");
+    expect(tiles()).toEqual([]);
+  });
+
+  test("shows twelve tiles until asked for all of them", async () => {
+    await show("#/", offline(14));
+    expect(tiles()).toHaveLength(12);
+
+    await press("Show all 14");
+    expect(tiles()).toHaveLength(14);
+
+    await press("Show fewer");
+    expect(tiles()).toHaveLength(12);
+  });
+
+  test("offers the way to add a machine to a hub with none", async () => {
+    await show("#/", []);
+
+    expect(text()).not.toContain("online");
+    expect(tiles()).toEqual([]);
+  });
+});
