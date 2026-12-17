@@ -23,7 +23,7 @@ import {
 } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
-import { enroll, joined, MachineName, take } from "./enroll.ts";
+import { enroll, joined, MachineName, take, isFirstDial } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import {
   bearerOf,
@@ -171,7 +171,13 @@ const spoke = (request: HubRequest, hub: EdgeHub) => {
       refuse(401, "Send this machine's join token as a bearer.", {
         "www-authenticate": "Bearer",
       }),
-    onSome: (accept) => ({ accept }) satisfies Routed,
+    onSome: (accept) => {
+      if (isFirstDial(hub.kv, accept)) {
+        dropSent(hub.kv, accept);
+      }
+
+      return { accept } satisfies Routed;
+    },
   });
 };
 

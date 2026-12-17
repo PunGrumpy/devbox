@@ -63,6 +63,13 @@ export const heldJoin = ({ etc, state }: Places) =>
     return held;
   });
 
+/** Whether the token `held` came from `hub`, as far as anything says where it came from. */
+export const isFrom = (held: Held, hub: string) =>
+  Option.match(held.hub, {
+    onNone: () => true,
+    onSome: (url) => sameOrigin(url, hub),
+  });
+
 const unwritten = (file: string) =>
   new ServiceError({
     message: `the hub took the code, and devboxd cannot write ${file}`,

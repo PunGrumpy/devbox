@@ -819,7 +819,7 @@ const checkTakeover = async (smoke: Smoke, key: string, code: string) => {
   const seconds = (performance.now() - startedAt) / 1000;
 
   check(
-    isWhole(entries),
+    isWhole(entries) && seconds * 1000 <= ONE_ENTRY_WITHIN_MS,
     `9. within ${ONE_ENTRY_WITHIN_MS / 1000} s of that command, /api/machines has one ${NAME}, with root's host and ${SMOKE_USER}'s workspace`,
     JSON.stringify(entries).slice(0, 600)
   );

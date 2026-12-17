@@ -370,6 +370,26 @@ test("a machine that joins again under its name shows no inventory until its age
   expect(await hostOf("edge-8")).toBeDefined();
 });
 
+test("what the agent before it sends between the trade and the first dial goes at that dial, and a later dial drops nothing", async () => {
+  const hub = await hubWithEdge7();
+  const taken = await takes(hub, await hub.makeCode("edge-7"));
+  const { token } = readJson(Joined, String(taken.body));
+
+  const hostOf = async () => {
+    const { machines } = await hub.shown();
+
+    return machines.find((m) => m.name === "edge-7")?.host;
+  };
+
+  keepHost(hub.kv, "edge-7", INVENTORY, NOW);
+  await hub.dials(token);
+  expect(await hostOf()).toBeUndefined();
+
+  keepHost(hub.kv, "edge-7", INVENTORY, NOW);
+  await hub.dials(token);
+  expect(await hostOf()).toBeDefined();
+});
+
 describe("a machine that joins under a new name and names the token it replaces", () => {
   test("leaves its old name: that token stops, its socket closes and the hub forgets it, and no other machine is touched", async () => {
     const hub = await hubWithEdge7();

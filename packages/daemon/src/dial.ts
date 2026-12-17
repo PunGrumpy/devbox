@@ -168,6 +168,8 @@ export interface Dialing<RReport, RAnswer> {
   readonly hub: string;
   /** The file that holds this machine's join token, read again before each dial. */
   readonly joinFile: string;
+  /** Whether the token there now is for `hub`, when another hub's may be. */
+  readonly isOurs?: Effect.Effect<boolean, never, FileSystem.FileSystem>;
   /** What the lines it says begin with, such as spoke. */
   readonly who: string;
   /** How to join the hub again, said when there is no token or the hub refuses it. */
@@ -379,10 +381,12 @@ export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
     return yield* Effect.forever(
       Effect.gen(function* () {
         const token = yield* readToken(options.joinFile);
+        const ours = yield* options.isOurs ?? Effect.succeed(true);
 
-        const outcome: Outcome = Option.isNone(token)
-          ? { kind: "no token" }
-          : yield* session(options, token.value, say);
+        const outcome: Outcome =
+          Option.isNone(token) || !ours
+            ? { kind: "no token" }
+            : yield* session(options, token.value, say);
 
         const then = afterDial(options, outcome, attempt);
         yield* say(then.say);

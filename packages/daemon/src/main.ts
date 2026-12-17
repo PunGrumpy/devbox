@@ -39,6 +39,7 @@ import type { Allowing, Carried } from "./answer.ts";
 import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";
+import { heldJoin, isFrom } from "./join.ts";
 import { rosterOf } from "./report.ts";
 import { dropTrust, settleWorkspaceFile } from "./settings.ts";
 import { kindHere } from "./spoke.ts";
@@ -242,6 +243,9 @@ const run = Command.make(
       return yield* dial({
         joinFile,
         hub: settings.hubUrl,
+        isOurs: Effect.map(heldJoin({ etc, state }), (held) =>
+          isFrom(held, settings.hubUrl)
+        ),
         who: "devboxd",
         rejoin: `make a new code on the hub's page and run enroll again with this machine's other flags: ${enrollWithCode(settings.hubUrl)}`,
         report: (hubMs) =>

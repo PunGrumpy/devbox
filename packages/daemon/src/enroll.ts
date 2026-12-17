@@ -24,7 +24,7 @@ import { accountOf } from "./account.ts";
 import { settleActionLogDir } from "./action-log.ts";
 import { adoptCheck, handOver } from "./enroll-check.ts";
 import type { Adopting } from "./enroll-check.ts";
-import { heldJoin, settleJoin } from "./join.ts";
+import { heldJoin, isFrom, settleJoin } from "./join.ts";
 import type { Held } from "./join.ts";
 import {
   isUnloaded,
@@ -217,6 +217,13 @@ const refuseUnjoinable = (
       return yield* new ServiceError({
         message: `there is no join token in ${daemonJoinFile(asked.state)}, and no code to trade for one`,
         hint: `make a code on the hub's page, and give it in ${JOIN_VARIABLE}: ${enrollWithCode(asked.hub)}`,
+      });
+    }
+
+    if (!coded && !isFrom(held, asked.hub)) {
+      return yield* new ServiceError({
+        message: `the join token in ${daemonJoinFile(asked.state)} is for another hub, and there is no code to trade for one`,
+        hint: `make a code on this hub's page, and give it in ${JOIN_VARIABLE}: ${enrollWithCode(asked.hub)}`,
       });
     }
   });

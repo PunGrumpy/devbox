@@ -591,6 +591,7 @@ const checkLine = (fields: { readonly [key: string]: Json } = {}) =>
     protocol: AGENT_PROTOCOL,
     spokeTookHub: false,
     spoke: false,
+    recorded: true,
     ...fields,
   })}\n`;
 
@@ -858,6 +859,14 @@ describe("devboxd enroll --workspace", () => {
         `${JSON.stringify({ protocol: AGENT_PROTOCOL, spokeTookHub: false })}\n`
       ),
       says: `Error: ${USER}'s devbox did not say whether it runs a spoke\n> update devbox as ${USER}, then run this again\n`,
+    },
+    {
+      name: "a user whose devbox does not say whether devbox up has run",
+      args: ["--workspace", USER],
+      check: ranOk(
+        `${JSON.stringify({ protocol: AGENT_PROTOCOL, spokeTookHub: false, spoke: false })}\n`
+      ),
+      says: `Error: ${USER}'s devbox does not say whether devbox up has run, which devboxd asks before it takes over\n> update devbox as ${USER}, then run this again\n`,
     },
     {
       name: "a user whose devbox refuses, with control characters in what it says",
@@ -1179,6 +1188,32 @@ describe("the token devboxd holds, when it trades a code", () => {
       code: second,
       replaces: TOKEN,
     });
+  });
+
+  test("is named to its hub when the URL only spells out the default port", async () => {
+    const machine = await enrolled();
+    await joinAgain(machine, `${HUB}:443`);
+
+    expect(tradesOf(machine.m).at(-1)).toEqual({
+      code: second,
+      replaces: TOKEN,
+    });
+  });
+
+  test("is not kept for another hub when no code comes with it", async () => {
+    const { m, places } = await enrolled();
+    const before = readFileSync(places.settings, "utf-8");
+
+    const ran = await devboxd(
+      m,
+      enrollArgs(places).map((arg) =>
+        arg === HUB ? "https://other.example.com" : arg
+      )
+    );
+
+    expect(ran.code).toBe(1);
+    expect(ran.err).toContain("is for another hub");
+    expect(readFileSync(places.settings, "utf-8")).toBe(before);
   });
 
   test("is never sent to another hub", async () => {

@@ -161,6 +161,13 @@ export const adoptCheck = (adopting: Adopting) =>
       });
     }
 
+    if (checked.value.recorded === undefined) {
+      return yield* new ServiceError({
+        message: `${user}'s devbox does not say whether devbox up has run, which devboxd asks before it takes over`,
+        hint: `update devbox as ${user}, then run this again`,
+      });
+    }
+
     return checked.value;
   });
 
