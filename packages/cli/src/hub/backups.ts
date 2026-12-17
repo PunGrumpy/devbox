@@ -7,7 +7,7 @@ export type BackupTrouble = "failed" | "stale";
 
 /** What the hub keeps about one machine's backups between samples. */
 export interface Kept {
-  /** What was last said of them, or taken as already known. */
+  /** What was last said of them, ok when nothing was. */
   readonly said: "ok" | BackupTrouble;
   /** When the hub first saw them set up there. */
   readonly since: string;
@@ -51,12 +51,12 @@ const standing = (backup: Backup, since: string, now: string) => {
   ) satisfies Kept["said"];
 };
 
-const nextKept = (before: Kept | undefined, backup: Backup, now: string) => {
-  const since = before?.since ?? now;
+const nextKept = (before: Kept, backup: Backup, now: string) => {
+  const { since } = before;
   const said = standing(backup, since, now);
-  const stale = (before?.stale ?? 0) + 1;
+  const stale = (before.stale ?? 0) + 1;
 
-  return said === "stale" && before?.said === "ok" && stale < STALE_SAMPLES
+  return said === "stale" && before.said === "ok" && stale < STALE_SAMPLES
     ? ({ since, stale, said: "ok" } satisfies Kept)
     : ({ since, said } satisfies Kept);
 };
@@ -68,9 +68,9 @@ const answers = ({ vitals, workspace }: Machine) =>
  * A machine's backups are in trouble when the last run failed, or when none has worked for
  * `STALE_MS`, counted from when the hub first saw them set up where none ever has. That is said once
  * when it starts and once when they work again. A run that fails is said at once, and stale backups
- * after `STALE_SAMPLES`. The first sample of a machine only takes note. A machine that does not
- * report, and one whose workspace does not answer devboxd, keeps what was said about it, since the
- * hub would not hear of a backup there. One that reports and has none set up is forgotten.
+ * after `STALE_SAMPLES` in a row, the first time the hub hears of a machine too. A machine that does
+ * not report, and one whose workspace does not answer devboxd, keeps what was said about it, since
+ * the hub would not hear of a backup there. One that reports and has none set up is forgotten.
  */
 export const nextBackups = (
   previous: Backups | undefined,
@@ -80,20 +80,27 @@ export const nextBackups = (
   const backups = new Map(Object.entries(previous ?? {}));
   const notices: BackupNotice[] = [];
 
-  for (const { backup, name } of snapshot.machines.filter(answers)) {
+  for (const machine of snapshot.machines) {
+    const { backup, name } = machine;
+    const before = backups.get(name) ?? { said: "ok", since: at };
+
+    if (!answers(machine)) {
+      if (before.stale !== undefined) {
+        backups.set(name, { said: before.said, since: before.since });
+      }
+
+      continue;
+    }
+
     if (backup === null) {
       backups.delete(name);
       continue;
     }
 
-    const before = backups.get(name);
     const kept = nextKept(before, backup, at);
     backups.set(name, kept);
 
-    if (
-      before !== undefined &&
-      (before.said === "ok") !== (kept.said === "ok")
-    ) {
+    if ((before.said === "ok") !== (kept.said === "ok")) {
       notices.push({
         at,
         kind: "backup",

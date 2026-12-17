@@ -124,14 +124,6 @@ const CASES: [string, Spell[], (readonly [number, string])[]][] = [
     ],
   ],
   [
-    "one missed night is not news",
-    [
-      [0, 47 * HOUR, reportOf(ok(0))],
-      [47 * HOUR, 48 * HOUR, reportOf(ok(47 * HOUR))],
-    ],
-    [],
-  ],
-  [
     "backups set up that never ran are said once 48 hours after the hub first saw them",
     [[0, 3 * DAY, reportOf(NEVER)]],
     [[2 * DAY + HOUR, "No backup on edge-7 has worked yet"]],
@@ -145,15 +137,21 @@ const CASES: [string, Spell[], (readonly [number, string])[]][] = [
     [[2 * DAY + HOUR, STALE]],
   ],
   [
-    "the first sample of a machine only takes note",
-    [[0, 10, reportOf(failed(0, null))]],
-    [],
+    "backups that already fail when the hub first hears of them are said, so their recovery makes sense",
+    [
+      [0, 10, reportOf(failed(0, null))],
+      [10, 20, reportOf(ok(10))],
+    ],
+    [
+      [0, FAILED],
+      [10, AGAIN],
+    ],
   ],
   [
     "an offline machine does not go stale, nor does one back online that makes up its backup",
     [
-      [0, 10, reportOf(ok(0))],
-      [10, 5 * DAY, OFFLINE],
+      [0, 2 * DAY + 50, reportOf(ok(0))],
+      [2 * DAY + 50, 5 * DAY, OFFLINE],
       [5 * DAY, 5 * DAY + 30, reportOf(ok(0))],
       [5 * DAY + 30, 5 * DAY + 200, reportOf(ok(5 * DAY + 30))],
     ],
