@@ -16,7 +16,8 @@ import type { Kv } from "./enroll.ts";
 import { gateOf, githubSignInOf } from "./github.ts";
 import type { Gate } from "./github.ts";
 import type { Received, Reply } from "./login.ts";
-import { isMcp, MAX_MCP_BYTES, readTokenOf } from "./mcp.ts";
+import { isMcp, MAX_MCP_BYTES, opensMcp, readTokenOf } from "./mcp.ts";
+import type { ReadToken } from "./mcp.ts";
 import { hookOf, notify } from "./notify.ts";
 import { Calls, signerOf } from "./relay.ts";
 import {
@@ -102,8 +103,18 @@ const bodyOf = async (request: WorkerRequest) => {
   return new TextEncoder().encode(text).length > limit ? null : text;
 };
 
-const read = async (request: WorkerRequest) => {
+const read = async (
+  request: WorkerRequest,
+  readToken: Option.Option<ReadToken>
+) => {
   const header = (name: string) => request.headers.get(name) ?? undefined;
+
+  const unread =
+    isMcp(request) &&
+    !opensMcp(
+      { headers: { authorization: header("authorization") } },
+      readToken
+    );
 
   return {
     method: request.method,
@@ -117,7 +128,7 @@ const read = async (request: WorkerRequest) => {
       "content-type": header("content-type"),
       "mcp-protocol-version": header("mcp-protocol-version"),
     },
-    body: await bodyOf(request),
+    body: unread ? "" : await bodyOf(request),
   } satisfies Received;
 };
 
@@ -229,7 +240,7 @@ export class Hub {
   }
 
   async fetch(request: WorkerRequest) {
-    const gated = await this.#gate(await read(request));
+    const gated = await this.#gate(await read(request, this.#edge.readToken));
 
     if (gated instanceof Response) {
       return gated;

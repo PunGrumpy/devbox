@@ -52,6 +52,12 @@ export const readTokenOf = (setting: string | undefined) => {
 export const isMcp = ({ url }: Pick<Received, "url">) =>
   new URL(url, "http://hub").pathname === MCP_PATH;
 
+/** Whether a request carries the read token, which a hub asks before it reads a body for `/mcp`. */
+export const opensMcp = (
+  request: Pick<Received, "headers">,
+  token: Option.Option<ReadToken>
+) => Option.exists(token, ({ opens }) => opens(bearerOf(request) ?? ""));
+
 const LATEST = "2025-11-25";
 
 const VERSIONS: ReadonlySet<string> = new Set([LATEST, "2025-06-18"]);
@@ -186,7 +192,7 @@ const refusedBefore = (request: Received, token: Option.Option<ReadToken>) => {
     return refuse(403, "This request came from a page on another site.");
   }
 
-  if (!token.value.opens(bearerOf(request) ?? "")) {
+  if (!opensMcp(request, token)) {
     return refuse(401, "Send this hub's read token as a bearer.", {
       "www-authenticate": "Bearer",
     });

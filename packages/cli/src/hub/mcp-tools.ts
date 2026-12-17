@@ -52,13 +52,16 @@ const UNTRUSTED =
 
 const refusing = (text: string) => ({ text, isError: true }) satisfies Said;
 
-const clipped = <T>(_: string, value: T) =>
-  Predicate.isString(value) && value.length > MOST_CHARS
+const clippedUnlessUnitName = <T>(key: string, value: T) =>
+  key !== "unit" && Predicate.isString(value) && value.length > MOST_CHARS
     ? `${value.slice(0, MOST_CHARS)}…`
     : value;
 
 const answering = (value: Listing | Detail) =>
-  ({ text: JSON.stringify(value, clipped), isError: false }) satisfies Said;
+  ({
+    text: JSON.stringify(value, clippedUnlessUnitName),
+    isError: false,
+  }) satisfies Said;
 
 const percentOf = ({
   total,
@@ -193,10 +196,9 @@ const detailOf = (machine: ReadMachine, snapshot: ReadSnapshot) => ({
   workspace: machine.workspace ?? null,
   workspaceReportPassedOver: machine.half?.passedOver ?? null,
   devboxUnits: machine.units?.slice(0, MOST_LISTED) ?? null,
-  restartingOverAndOver: (snapshot.looping[machine.name] ?? []).slice(
-    0,
-    MOST_LISTED
-  ),
+  restartingOverAndOver: (
+    new Map(Object.entries(snapshot.looping)).get(machine.name) ?? []
+  ).slice(0, MOST_LISTED),
   programs: programsOf(machine),
   runs: machine.runs?.slice(0, MOST_RUNS).map(runOf) ?? null,
   outages: snapshot.outages

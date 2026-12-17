@@ -528,6 +528,7 @@ describe("reading machines over MCP", () => {
     expect(isError).toBe(false);
     expect(named("edge-7")).toMatchObject({
       state: "online",
+      lastSeen: null,
       kind: "vm",
       os: "Ubuntu 24.04",
       loadPerCore: 0.5,

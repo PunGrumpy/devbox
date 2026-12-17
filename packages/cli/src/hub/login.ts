@@ -68,7 +68,7 @@ export const refuse = (
 const BEARER = /^Bearer (?<token>\S+)$/u;
 
 /** The token a request carries as `Authorization: Bearer <token>`, or undefined. */
-export const bearerOf = (request: Received) =>
+export const bearerOf = (request: Pick<Received, "headers">) =>
   BEARER.exec(request.headers.authorization ?? "")?.groups?.token;
 
 /** Whether a human may use the hub: only a signed-in, allowlisted GitHub user may. */
