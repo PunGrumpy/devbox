@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -20,6 +21,7 @@ import { Calls, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
 import { keepHost } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
+import { serialize } from "../src/hub/saved.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { githubSettings, signedInCookie } from "./support/github.ts";
@@ -85,7 +87,7 @@ const Summaries = Schema.Struct({
 const Detail = Schema.Struct({
   notice: Schema.String,
   opsAllowed: Schema.Array(Schema.String),
-  restartingOverAndOver: Schema.Array(Schema.String),
+  restartingOverAndOver: Schema.Array(Schema.Struct({ unit: Schema.String })),
   runs: Schema.Array(
     Schema.Struct({
       status: Schema.String,
@@ -222,12 +224,34 @@ interface Sending {
 
 const WITH_TOKEN = { authorization: `Bearer ${TOKEN}` };
 
+const samplesOfLooping = (unit: string) => {
+  const at = new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
+  const recent = [1, 1, 1];
+
+  return serialize(
+    {
+      history: {
+        sampleSeconds: 60,
+        startedAt: at,
+        states: { "edge-7": "1" },
+        latency: {},
+        vitals: {},
+      },
+      watch: { announced: {}, pending: {}, down: {} },
+      units: { "edge-7": { [unit]: { recent, seen: 3, looping: true } } },
+    },
+    at
+  );
+};
+
 const workerHub = ({
+  looping,
   ops = ["journal"],
   services = 2,
   signer = SIGNER,
   token = TOKEN,
 }: {
+  readonly looping?: string;
   readonly ops?: readonly RootOp[];
   readonly services?: number;
   readonly signer?: Edge["signer"];
@@ -244,6 +268,11 @@ const workerHub = ({
 
   take(kv, enroll(kv, "edge-7", Date.now()).code, Date.now());
   keepHost(kv, "edge-7", inventoryWith(services, ops), Date.now());
+
+  if (looping !== undefined) {
+    kv.put("saved", samplesOfLooping(looping));
+    kv.put("sampled", String(Math.floor(Date.now() / 60_000)));
+  }
 
   const devboxdAnswers = answerer({
     ops,
@@ -570,6 +599,17 @@ describe("reading machines over MCP", () => {
     expect(text.length).toBeLessThan(32_000);
   });
 
+  test("get_machine gives a unit that restarts over and over its whole name, which read_journal takes", async () => {
+    const unit = `${"long-name-".repeat(21)}.service`;
+    const { call } = workerHub({ looping: unit });
+    const { text } = await call("get_machine", { machine: "edge-7" });
+    const { restartingOverAndOver } = readJson(Detail, text);
+    const read = await call("read_journal", { machine: "edge-7", unit });
+
+    expect(restartingOverAndOver).toEqual([{ unit }]);
+    expect(read.isError).toBe(false);
+  });
+
   test("get_machine says so when no machine has the name, or none is named", async () => {
     const { call } = workerHub();
     const unknown = await call("get_machine", { machine: "edge-99" });
@@ -773,6 +813,21 @@ describe("devbox hub on a machine", () => {
     expect(listed.status).toBe(200);
     expect(machines.map(({ name }) => name)).toEqual(["edge-7", "edge-8"]);
     expect(byCookie.status).toBe(401);
+  });
+
+  test("answers 401 to a call without the token before its body has arrived", async () => {
+    const answered = Promise.withResolvers<number | undefined>();
+
+    const req = request(`${base}/mcp`, { method: "POST" }, (res) => {
+      answered.resolve(res.statusCode);
+      res.resume();
+    });
+
+    req.on("error", answered.reject);
+    req.write('{"jsonrpc":');
+
+    expect(await answered.promise).toBe(401);
+    req.destroy();
   });
 
   test("refuses the token on /api/machines, and a GET of /mcp with 405", async () => {

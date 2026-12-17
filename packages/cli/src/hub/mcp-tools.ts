@@ -198,7 +198,9 @@ const detailOf = (machine: ReadMachine, snapshot: ReadSnapshot) => ({
   devboxUnits: machine.units?.slice(0, MOST_LISTED) ?? null,
   restartingOverAndOver: (
     new Map(Object.entries(snapshot.looping)).get(machine.name) ?? []
-  ).slice(0, MOST_LISTED),
+  )
+    .slice(0, MOST_LISTED)
+    .map((unit) => ({ unit })),
   programs: programsOf(machine),
   runs: machine.runs?.slice(0, MOST_RUNS).map(runOf) ?? null,
   outages: snapshot.outages

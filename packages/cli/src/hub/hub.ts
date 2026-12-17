@@ -66,6 +66,7 @@ import {
   isMcp,
   MAX_MCP_BYTES,
   MCP_PATH,
+  opensMcp,
   readTokenOf,
 } from "./mcp.ts";
 import type { ReadToken } from "./mcp.ts";
@@ -635,12 +636,19 @@ export const hub = Command.make(
             ? MAX_APPLY_BYTES
             : undefined);
 
-        if (method !== "GET" && limit === undefined) {
+        const unread =
+          limit === undefined ||
+          (pathname === MCP_PATH &&
+            !opensMcp(
+              { headers: { authorization: header(req, "authorization") } },
+              token
+            ));
+
+        if (method !== "GET" && unread) {
           res.setHeader("connection", "close");
         }
 
-        const body =
-          limit === undefined ? Promise.resolve("") : readBody(req, limit);
+        const body = unread ? Promise.resolve("") : readBody(req, limit);
 
         const state = current(latest);
 
