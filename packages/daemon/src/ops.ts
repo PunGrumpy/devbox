@@ -16,6 +16,7 @@ import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Effect, Result, Semaphore } from "effect";
 
 import { propertiesOf } from "./host/services.ts";
+import { redactLines } from "./redact.ts";
 
 /**
  * How long devboxd gives systemctl to restart a unit before it answers that the restart did not
@@ -289,13 +290,13 @@ const inFrame = (json: string) =>
 const shortened = (line: string) => line.slice(0, MAX_LINE_CHARS);
 
 /**
- * The newest of `printed`'s lines that fit in `MAX_JOURNAL_BYTES`, each at most `MAX_LINE_CHARS`
- * long, and whether any was left out or shortened. A line costs its bytes as the frame carries
- * them and one for the comma after it, which counts one comma more than there is.
+ * The newest of `printed`'s lines that fit in `MAX_JOURNAL_BYTES`, each without its secrets and at
+ * most `MAX_LINE_CHARS` long, and whether any was left out or shortened. A line costs its bytes as
+ * the frame carries them and one for the comma after it, which counts one comma more than there is.
  */
 export const journalOf = (unit: string, printed: string) => {
   const all = printed.split("\n");
-  const lines = all.at(-1) === "" ? all.slice(0, -1) : all;
+  const lines = redactLines(all.at(-1) === "" ? all.slice(0, -1) : all);
   const kept = lines.map(shortened);
   const costs = kept.map((line) => inFrame(JSON.stringify(line)) + 1);
   let bytes = inFrame(JSON.stringify({ unit, lines: [], cut: true }));
