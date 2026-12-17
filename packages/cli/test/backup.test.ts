@@ -774,6 +774,17 @@ describe("what a machine tells the hub about its backups", () => {
     expect(await standing(m)).toEqual(before);
   });
 
+  test("an env file this user may no longer read still shows the last run", async () => {
+    const { m } = fixture();
+    await backup(m, "run");
+    const before = await standing(m);
+    const env = path.join(m.home, ".config", "devbox", "backup", "env");
+    chmodSync(env, 0o000);
+
+    expect(await standing(m)).toEqual(before);
+    expect(before).toMatchObject({ last: "ok" });
+  });
+
   test("a record that cannot be read counts as no run", async () => {
     const { m } = fixture();
     await backup(m, "run");

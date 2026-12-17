@@ -1,6 +1,7 @@
 import { Roster } from "@devbox/machine/fleet.ts";
 import { Option, Schema } from "effect";
 
+import { uncounted } from "./backups.ts";
 import type { Backups } from "./backups.ts";
 import type { History } from "./history.ts";
 import type { Month } from "./month.ts";
@@ -238,18 +239,32 @@ export const watchedIn = (text: string) =>
     Option.fromUndefinedOr(watched)
   );
 
+const backupsFrom = (
+  { savedAt, history, backups }: typeof Saved.Type,
+  now: number
+) => {
+  const away = now - Date.parse(savedAt);
+
+  return backups === undefined ||
+    (away >= 0 && away < history.sampleSeconds * 1000)
+    ? backups
+    : uncounted(backups);
+};
+
+/**
+ * What was said of each machine's backups, however long ago the text was saved, so a recovery while
+ * the hub was away is still said. None when the text does not parse or was saved before the hub
+ * kept it.
+ */
+export const backupsIn = (text: string, now: number) =>
+  Option.flatMap(Schema.decodeUnknownOption(Saved)(text), (saved) =>
+    Option.fromUndefinedOr(backupsFrom(saved, now))
+  );
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const resumedFrom = (
-  {
-    savedAt,
-    history,
-    watch,
-    programs,
-    usage,
-    units,
-    backups,
-  }: typeof Saved.Type,
+  { savedAt, history, watch, programs, usage, units }: typeof Saved.Type,
   now: number,
   limit: number
 ) => {
@@ -325,7 +340,6 @@ const resumedFrom = (
           ),
     programs,
     usage,
-    backups,
   });
 };
 
@@ -354,4 +368,5 @@ export const readIn = (text: string, now: number, limit: number) =>
     roster: saved.roster,
     outages: saved.outages,
     watched: saved.watched,
+    backups: backupsFrom(saved, now),
   }));

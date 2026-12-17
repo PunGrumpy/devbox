@@ -64,6 +64,15 @@ const nextKept = (before: Kept, backup: Backup, now: string) => {
 const answers = ({ vitals, workspace }: Machine) =>
   vitals !== null && (workspace === undefined || workspace.missing === null);
 
+/** `backups` with the samples counted towards stale let go, since they were not in a row. */
+export const uncounted = (backups: Backups) =>
+  Object.fromEntries(
+    Object.entries(backups).map(([name, { said, since }]) => [
+      name,
+      { said, since },
+    ])
+  ) satisfies Backups;
+
 /**
  * A machine's backups are in trouble when the last run failed, or when none has worked for
  * `STALE_MS`, counted from when the hub first saw them set up where none ever has. That is said once
@@ -77,20 +86,17 @@ export const nextBackups = (
   snapshot: Snapshot
 ) => {
   const at = snapshot.generatedAt;
-  const backups = new Map(Object.entries(previous ?? {}));
+  const earlier = new Map(Object.entries(previous ?? {}));
+  const backups = new Map(Object.entries(uncounted(previous ?? {})));
   const notices: BackupNotice[] = [];
 
   for (const machine of snapshot.machines) {
     const { backup, name } = machine;
-    const before = backups.get(name) ?? { said: "ok", since: at };
+    const before = earlier.get(name) ?? { said: "ok", since: at };
 
-    if (!answers(machine)) {
-      if (before.stale !== undefined) {
-        backups.set(name, { said: before.said, since: before.since });
-      }
-    } else if (backup === null) {
+    if (answers(machine) && backup === null) {
       backups.delete(name);
-    } else {
+    } else if (answers(machine) && backup !== null) {
       const kept = nextKept(before, backup, at);
       backups.set(name, kept);
 

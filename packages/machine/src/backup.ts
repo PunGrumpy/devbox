@@ -94,7 +94,8 @@ const lastBackup = (home: string) =>
 
 /**
  * How this machine's backups stand, or undefined where none are set up. An env file with a line that
- * cannot be read still counts as set up while it names a repository, since its runs fail.
+ * cannot be read still counts as set up while it names a repository, and so does an env file this
+ * user may not read, since the runs of both fail.
  */
 export const backupHere = (home: string) =>
   Effect.gen(function* () {
@@ -102,11 +103,14 @@ export const backupHere = (home: string) =>
 
     const env = yield* fs
       .readFileString(backupPaths(home).env)
-      .pipe(Effect.option);
+      .pipe(Effect.result);
 
-    return Option.exists(env, (text) => namesRepository(parseEnv(text)))
-      ? yield* lastBackup(home)
-      : undefined;
+    const setUp = Result.match(env, {
+      onFailure: ({ reason }) => reason._tag !== "NotFound",
+      onSuccess: (text) => namesRepository(parseEnv(text)),
+    });
+
+    return setUp ? yield* lastBackup(home) : undefined;
   });
 
 /**

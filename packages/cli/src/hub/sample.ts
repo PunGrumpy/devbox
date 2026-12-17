@@ -152,7 +152,7 @@ export const tick = (
   const told = nextPrograms(resumed?.programs, snapshot);
   const strained = nextUsage(resumed?.usage, snapshot);
   const restarted = nextUnits(resumed?.units, snapshot);
-  const backedUp = nextBackups(resumed?.backups, snapshot);
+  const backedUp = nextBackups(kept?.backups, snapshot);
   const history = nextHistory(resumed?.history, snapshot);
 
   const ended = nextOutages(
@@ -401,7 +401,9 @@ export const served = (
     })),
     history: resumed?.history ?? noHistory(snapshot.generatedAt),
     looping: loopingOf(resumed?.units),
-    backupTroubles: backupTroublesOf(resumed?.backups),
+    backupTroubles: backupTroublesOf(
+      Option.isSome(sampled) ? kept?.backups : undefined
+    ),
     outages: outagesOf(kept?.outages, resumed?.watch, snapshot.machines),
     watched: watchedOf(kept?.watched, snapshot.machines),
     latest: { t3: null },

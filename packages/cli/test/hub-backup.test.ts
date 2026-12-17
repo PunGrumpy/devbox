@@ -7,10 +7,9 @@ import { DateTime, Option } from "effect";
 
 import { nextBackups } from "../src/hub/backups.ts";
 import type { Backups } from "../src/hub/backups.ts";
-import { HISTORY_LIMIT } from "../src/hub/history.ts";
 import { forget, served, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
-import { restore, serialize } from "../src/hub/saved.ts";
+import { backupsIn, serialize } from "../src/hub/saved.ts";
 import { sentence } from "../src/hub/watch.ts";
 import { memoryKv } from "./support/kv.ts";
 
@@ -91,6 +90,27 @@ const said = (spells: readonly Spell[], from?: Backups) => {
 
   return { out, backups };
 };
+
+const savedAndRead = (backups: Backups | undefined, at: number, now: number) =>
+  Option.getOrUndefined(
+    backupsIn(
+      serialize(
+        {
+          history: {
+            sampleSeconds: 60,
+            startedAt: isoAt(0),
+            states: {},
+            latency: {},
+            vitals: {},
+          },
+          watch: { announced: {}, pending: {}, down: {} },
+          backups,
+        },
+        isoAt(at)
+      ),
+      T0 + now * MINUTE
+    )
+  );
 
 const FAILED = "The last backup on edge-7 failed";
 const STALE = "No backup on edge-7 has worked for 2 days";
@@ -205,40 +225,46 @@ describe("what the hub says about a machine's backups", () => {
     ).toEqual([]);
   });
 
-  test("a hub that starts again carries on from what it said", () => {
-    const before = said([
-      [0, 5, reportOf(ok(0))],
-      [5, 10, reportOf(failed(5, 0))],
-    ]);
+  test("a machine missing from a sample starts again on the way to stale", () => {
+    const before = said([[0, 2 * DAY + 50, reportOf(ok(0))]]);
+    const gone = fleetSnapshot([], DateTime.makeUnsafe(T0));
+    const { backups } = nextBackups(before.backups, gone);
 
-    const resumed = restore(
-      serialize(
-        {
-          history: {
-            sampleSeconds: 60,
-            startedAt: isoAt(0),
-            states: { "edge-7": "1111" },
-            latency: {},
-            vitals: {},
-          },
-          watch: { announced: {}, pending: {}, down: {} },
-          backups: before.backups,
-        },
-        isoAt(10)
-      ),
-      T0 + 20 * MINUTE,
-      HISTORY_LIMIT
-    );
+    expect(
+      said([[2 * DAY + 51, 2 * DAY + 100, reportOf(ok(0))]], backups).out
+    ).toEqual([]);
+  });
+
+  test("a hub that starts again, even days later, says a recovery and not the failure again", () => {
+    const { backups } = said([[0, 10, reportOf(failed(0, null))]]);
+    const back = 3 * DAY;
+    const resumed = savedAndRead(backups, 10, back);
 
     expect(
       said(
         [
-          [20, 30, reportOf(failed(5, 0))],
-          [30, 40, reportOf(ok(30))],
+          [back, back + 5, reportOf(failed(0, null))],
+          [back + 5, back + 10, reportOf(ok(back + 5))],
         ],
-        Option.getOrUndefined(resumed)?.backups
+        resumed
       ).out
-    ).toEqual([[30, AGAIN]]);
+    ).toEqual([[back + 5, AGAIN]]);
+  });
+
+  test("a hub that was away counts the samples towards stale from none, and one that was not carries on", () => {
+    const { backups } = said([[0, 2 * DAY + 50, reportOf(ok(0))]]);
+
+    const firstSaid = (away: number) => {
+      const back = 2 * DAY + 49 + away;
+
+      return said(
+        [[back, back + 2 * HOUR, reportOf(ok(0))]],
+        savedAndRead(backups, 2 * DAY + 49, back - 0.5)
+      ).out.map(([minute]) => minute - back);
+    };
+
+    expect(firstSaid(1)).toEqual([10]);
+    expect(firstSaid(11)).toEqual([59]);
   });
 });
 

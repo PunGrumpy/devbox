@@ -69,7 +69,14 @@ import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
 import type { Ended, Outage, Watched } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Programs } from "./programs.ts";
-import { monthIn, outagesIn, restore, serialize, watchedIn } from "./saved.ts";
+import {
+  backupsIn,
+  monthIn,
+  outagesIn,
+  restore,
+  serialize,
+  watchedIn,
+} from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
@@ -483,8 +490,9 @@ export const hub = Command.make(
 
       let units: Units | undefined = Option.getOrUndefined(resumed)?.units;
 
-      let backups: Backups | undefined =
-        Option.getOrUndefined(resumed)?.backups;
+      let backups: Backups | undefined = Option.getOrUndefined(
+        Option.flatMap(savedText, (text) => backupsIn(text, Date.now()))
+      );
 
       let newest: string | null = null;
       let sendFailed = false;
