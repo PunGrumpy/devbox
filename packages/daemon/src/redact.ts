@@ -63,6 +63,8 @@ const WORDS_AFTER_A_COLON = [
 
 const ORDINARY = String.raw`(?:${WORDS_AFTER_A_COLON})(?=[,;&]|\s|$|[.:!?)\]}"']{1,3}(?:\s|$))`;
 
+const DIAGNOSIS = String.raw`(?:${WORDS_AFTER_A_COLON})(?:\s(?:${WORDS_AFTER_A_COLON}))*[.!]?$`;
+
 const ALREADY = String.raw`\[(?:redacted|link kept)`;
 
 const BARE = String.raw`(?![=>:]|\[?\\{0,7}["']|-----BEGIN|${ALREADY}|${ORDINARY})(?:[^\s&,;"']|[&,;](?!\s|$|["']?[\w.%-]{1,64}["']?[=:])|["'](?![\s,;:}\])]|$))+`;
@@ -74,10 +76,10 @@ const QUOTED = String.raw`(?!${ALREADY})(?:(?!\k<quote>)(?:\\\\(?:\\[\\"'])?|\\.
 const anyCase = (source: string) => new RegExp(source, "gisu");
 
 const USERINFO =
-  /(?<kept>:\/\/[^\s:/?#@"<>[]*:)(?!\d{1,5}[?#])[^\s/"<>]+(?=@)/gu;
+  /(?<kept>:(?:\\{0,7}\/){2}[^\s:/?#@"<>[]*:)(?!\d{1,5}[?#])[^\s/"<>]+(?=@)/gu;
 
 const CUT_USERINFO =
-  /(?<kept>:\/\/[^\s:/?#@"<>[]*:)(?!\d{1,5}(?:[?#]|[^\w@]*$))[^\s/"<>@]+$/gu;
+  /(?<kept>:(?:\\{0,7}\/){2}[^\s:/?#@"<>[]*:)(?!\d{1,5}(?:[?#]|[.,;)\]]?$))[^\s/"<>@]+$/gu;
 
 /**
  * `line` without the password in any URL, also one the line ends in before its `@`. What else hides
@@ -114,9 +116,9 @@ const SECRETS: readonly Secret[] = [
     as: AFTER_KEPT,
   },
   {
-    what: "passphrase: value, which may hold spaces",
+    what: "passphrase: value, which may hold spaces, told from a diagnosis by any word one does not use",
     pattern: anyCase(
-      String.raw`(?<kept>passphrase\s{0,8}:\s{0,8})(?!\\{0,7}["']|\s|${ALREADY}|${ORDINARY}).+`
+      String.raw`(?<kept>passphrase\s{0,8}:\s{0,8})(?!\\{0,7}["']|\s|${ALREADY}|${DIAGNOSIS}).+`
     ),
     as: AFTER_KEPT,
   },
@@ -145,6 +147,13 @@ const SECRETS: readonly Secret[] = [
   {
     what: "--flag value",
     pattern: anyCase(`(?<kept>${FLAG})(?!-)${BARE}`),
+    as: AFTER_KEPT,
+  },
+  {
+    what: "a one-time code in a link's query, such as OAuth's",
+    pattern: anyCase(
+      String.raw`(?<kept>(?:[?&#]|\\u0026|&amp;)(?:(?:auth|authorization|device|join|user)_)?code=)(?!${ALREADY})[^\s&#"'<>\\]+`
+    ),
     as: AFTER_KEPT,
   },
   {
@@ -180,7 +189,8 @@ const SECRETS: readonly Secret[] = [
   },
   {
     what: "a Slack webhook's path",
-    pattern: /(?<kept>hooks\.slack\.com\/(?:services|workflows)\/)[^\s"'<>]+/gu,
+    pattern:
+      /(?<kept>hooks\.slack\.com\\{0,7}\/(?:services|workflows)\\{0,7}\/)[^\s"'<>]+/gu,
     as: AFTER_KEPT,
   },
   {
@@ -195,7 +205,7 @@ const SECRETS: readonly Secret[] = [
   },
   {
     what: "a Tailscale sign-in link, which tailscaled prints to its journal",
-    pattern: /(?<kept>login\.tailscale\.com\/)[^\s"'<>]+/gu,
+    pattern: /(?<kept>login\.tailscale\.com\\{0,7}\/)[^\s"'<>]+/gu,
     as: AFTER_KEPT,
   },
   {

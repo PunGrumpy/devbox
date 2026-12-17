@@ -6,7 +6,7 @@ import path from "node:path";
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import { answerer } from "@devbox/daemon/answer.ts";
 import { readLog, takeLines } from "@devbox/daemon/log.ts";
-import { filesOf, runsDir, runsIn } from "@devbox/daemon/runs.ts";
+import { filesOf, runsDir, runsIn, TAIL_LINES } from "@devbox/daemon/runs.ts";
 import {
   KEY_HEADER,
   publicKeyOf,
@@ -124,6 +124,21 @@ const tailOf = async (messages: readonly string[]) => {
   return value[0]?.tail;
 };
 
+const tailsOf = async (messages: readonly string[]) => {
+  const starts = Array.from(
+    { length: Math.ceil(messages.length / TAIL_LINES) },
+    (_, i) => i * TAIL_LINES
+  );
+
+  const tails = await Promise.all(
+    starts.map(
+      async (at) => (await tailOf(messages.slice(at, at + TAIL_LINES))) ?? []
+    )
+  );
+
+  return tails.flat();
+};
+
 const MIXED = "Zq7Rk2Wm9Xt4Vb8Nc3Lp6Hd1Jf5Gs0Ya";
 
 const made = (prefix: string, length = 40) =>
@@ -169,6 +184,15 @@ const SAYS_SO = [
   ],
   [`dial postgres://bob:${SECRET}`, "dial postgres://bob:[redacted]"],
   ["PASSPHRASE=the made-up phrase", "PASSPHRASE=[redacted]"],
+  ["passphrase: the made-up phrase", "passphrase: [redacted]"],
+  [
+    String.raw`{"url":"postgres:\/\/bob:${SECRET}@db.example.com\/app"}`,
+    String.raw`{"url":"postgres:\/\/bob:[redacted]@db.example.com\/app"}`,
+  ],
+  [
+    String.raw`{"to":"https:\/\/hooks.slack.com\/services\/${SECRET}"}`,
+    String.raw`{"to":"https:\/\/hooks.slack.com\/services\/[redacted]"}`,
+  ],
 ] as const;
 
 const TOKENS = [
@@ -203,7 +227,9 @@ const ORDINARY = [
   "open http://edge-8:3773",
   "GET http://localhost:4873/@acme/app 200",
   "clone ssh://git@example.com/acme/app",
-  "passphrase: the one for edge-7 is wrong",
+  "passphrase: is missing",
+  "listening on http://localhost:3000.",
+  "exited with code=1 (code=exited, status=1)",
   "GET http://localhost:8080?email=bob@example.com http://localhost:8080?health=1",
   `ssh-ed25519 ${made("AAAA", 64)} bob@edge-7`,
 ];
@@ -221,7 +247,7 @@ const HIDDEN_KEY = [
 const READS = [
   { name: "a signed journal read", read: journalOf, cut: 1000 - STAMP.length },
   { name: "a read of a run's log", read: logOf, cut: 500 },
-  { name: "a run's last lines", read: tailOf, cut: 200 },
+  { name: "a run's last lines", read: tailsOf, cut: 200 },
 ];
 
 describe.each(READS)("what a hub receives from $name", ({ cut, read }) => {
@@ -326,6 +352,18 @@ describe("a journal read", () => {
     });
   });
 
+  test("hides the one-time code in a link an access log shows", async () => {
+    expect(
+      await journalOf([
+        `"GET /oauth/callback?code=${SECRET}&state=x HTTP/1.1" 302`,
+        String.raw`{"url":"/oauth/callback?state=x\u0026code=${SECRET}"}`,
+      ])
+    ).toEqual([
+      '"GET /oauth/callback?code=[redacted]&state=x HTTP/1.1" 302',
+      String.raw`{"url":"/oauth/callback?state=x\u0026code=[redacted]"}`,
+    ]);
+  });
+
   test("hides a Tailscale sign-in link", async () => {
     expect(
       await journalOf(["visit: https://login.tailscale.com/a/made-up"])
@@ -340,6 +378,9 @@ describe("a journal read", () => {
       "--token-",
       "://a:",
       "://a:@",
+      String.raw`:\/\/a:`,
+      "&code=",
+      "passphrase: the ",
       "eyJ",
       "sk-",
       "bearer ",
@@ -414,6 +455,9 @@ describe("a read of a run's log", () => {
     expect(await liveOf(`dial postgres://bob:${SECRET}`)).toBe(
       "dial postgres://bob:[redacted]"
     );
+    expect(await liveOf("dial postgres://bob:4829!'$-+")).toBe(
+      "dial postgres://bob:[redacted]"
+    );
     expect(await liveOf("fetching 12 of 40")).toBe("fetching 12 of 40");
   });
 
@@ -427,6 +471,11 @@ describe("a read of a run's log", () => {
       "JSON with no spaces",
       (filler: string) => `{"password":"${filler}","next":"`,
       '{"password":"[redacted]","next":',
+    ],
+    [
+      "a URL whose password starts like a port",
+      (filler: string) => `password=${filler} db://bob:4829!'`,
+      "password=[redacted]",
     ],
   ])(
     "shows no half of a token that stands where a read of a long line stops, in %s",
