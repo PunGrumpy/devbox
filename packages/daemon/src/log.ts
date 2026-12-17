@@ -3,6 +3,8 @@ import { stripVTControlCharacters } from "node:util";
 import type { LogRead } from "@devbox/machine/fields.ts";
 import { Effect, FileSystem, Option } from "effect";
 
+import { endsInKey, redact } from "./redact.ts";
+import type { Redacted } from "./redact.ts";
 import { filesOf, runState, runsDir, withoutLinks } from "./runs.ts";
 import type { RunState } from "./runs.ts";
 
@@ -27,6 +29,8 @@ export const LOG_REPLY_BYTES = 9 * 1024;
 const BLOCK_BYTES = 64 * 1024;
 
 const SHOWN_BYTES = 4 * 1024;
+
+const KEY_BYTES = 16 * 1024;
 
 /** Lines of a run's log from one byte to the next, and how the run stands. */
 export interface LogChunk extends RunState {
@@ -61,7 +65,18 @@ const indexIn = (block: Uint8Array, byte: number, from: number) => {
   return found === -1 ? block.length : found;
 };
 
-const shownOf = (bytes: Uint8Array) => {
+const withoutLastWord = (text: string) => {
+  const end = text.lastIndexOf(" ");
+
+  return end === -1 ? text : text.slice(0, end);
+};
+
+interface Redraw {
+  readonly text: string;
+  readonly cut: boolean;
+}
+
+const redrawOf = (bytes: Uint8Array) => {
   const text = stripVTControlCharacters(decoder.decode(bytes)).replaceAll(
     /[^\P{Cc}\t]/gu,
     ""
@@ -69,7 +84,19 @@ const shownOf = (bytes: Uint8Array) => {
 
   return text.trim() === ""
     ? null
-    : withoutLinks(text).slice(0, LOG_LINE_CHARS);
+    : ({ text, cut: bytes.length === SHOWN_BYTES } satisfies Redraw);
+};
+
+const shownOf = ({ cut, text }: Redraw, inKey: boolean) => {
+  const redacted = redact(withoutLinks(text), inKey);
+
+  // WARNING: a cut redraw can end in half a secret, which looks like none, so drop its last word before anything shows it.
+  const whole = cut ? withoutLastWord(redacted.text) : redacted.text;
+
+  return {
+    text: whole.slice(0, LOG_LINE_CHARS),
+    inKey: redacted.inKey,
+  } satisfies Redacted;
 };
 
 const replyBytes = (line: string) =>
@@ -78,12 +105,13 @@ const replyBytes = (line: string) =>
 const replyless = (live: string | null) =>
   live === null ? 0 : replyBytes(live);
 
-const lineReader = (from: number, size: number) => {
+const lineReader = (from: number, size: number, startsInKey: boolean) => {
   const lines: string[] = [];
   let spent = 0;
   let skipping = from > 0;
   let lineStart = from;
-  let shown: string | null = null;
+  let inKey = startsInKey;
+  let shown: Redraw | null = null;
   let redraw: Uint8Array[] = [];
   let kept = 0;
 
@@ -97,25 +125,27 @@ const lineReader = (from: number, size: number) => {
   };
 
   const endRedraw = () => {
-    const now = shownOf(Buffer.concat(redraw));
+    const now = redrawOf(Buffer.concat(redraw));
     redraw = [];
     kept = 0;
 
     return now;
   };
 
-  const give = (line: string | null) => {
-    if (line === null) {
+  const give = (last: Redraw | null) => {
+    if (last === null) {
       return true;
     }
 
-    const cost = replyBytes(line);
+    const line = shownOf(last, inKey);
+    const cost = replyBytes(line.text);
 
     if (spent + cost > LOG_REPLY_BYTES) {
       return false;
     }
 
-    lines.push(line);
+    lines.push(line.text);
+    ({ inKey } = line);
     spent += cost;
 
     return true;
@@ -201,13 +231,27 @@ const lineReader = (from: number, size: number) => {
       }
 
       const last = shown ?? endRedraw();
+      const live = last === null ? null : shownOf(last, inKey).text;
 
-      return spent + replyless(last) > LOG_REPLY_BYTES
+      return spent + replyless(live) > LOG_REPLY_BYTES
         ? stop(lineStart, true)
-        : stop(lineStart, false, last);
+        : stop(lineStart, false, live);
     },
   };
 };
+
+const insideKey = (bytesAt: BytesAt, from: number) =>
+  Effect.gen(function* () {
+    if (from === 0) {
+      return false;
+    }
+
+    const start = Math.max(0, from - KEY_BYTES);
+    const around = yield* bytesAt(start, from - start + SHOWN_BYTES);
+    const lineEnd = indexIn(around, NEWLINE, from - 1 - start);
+
+    return endsInKey(decoder.decode(around.subarray(0, lineEnd)));
+  });
 
 /**
  * Reads lines from a log of `size` bytes, from byte `from`. A read decodes a redraw only from its
@@ -217,9 +261,11 @@ const lineReader = (from: number, size: number) => {
  * of that line unread.
  *
  * Each line is given once, when its newline comes, as its last redraw that says something stood,
- * without terminal codes, control characters or one-time links, and cut to `LOG_LINE_CHARS`. The
- * line still being written comes back as `live`, and the next read starts at its start again.
- * `ended` says nothing more will be written, so the log's last line ends with it.
+ * without terminal codes, control characters, secrets or one-time links, and cut to
+ * `LOG_LINE_CHARS`. A read from inside a private key looks back 16 KiB for where the key begins,
+ * and so hides the rest of it. The line still being written comes back as `live`, and the next read
+ * starts at its start again. `ended` says nothing more will be written, so the log's last line ends
+ * with it.
  *
  * One read goes through `LOG_BYTES` of whole lines and at most `LINE_BYTES` of the line after
  * them, so about a megabyte from disk, a 64 KiB block at a time. It holds one block and 4 KiB of
@@ -233,7 +279,7 @@ export const takeLines = (
   ended: boolean
 ) =>
   Effect.gen(function* () {
-    const reader = lineReader(from, size);
+    const reader = lineReader(from, size, yield* insideKey(bytesAt, from));
     let at = from > 0 ? from - 1 : 0;
 
     while (at < size) {

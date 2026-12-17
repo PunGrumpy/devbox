@@ -1,0 +1,363 @@
+import { describe, expect, test } from "bun:test";
+import { generateKeyPairSync } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { actionLogFile } from "@devbox/daemon/action-log.ts";
+import { answerer } from "@devbox/daemon/answer.ts";
+import { readLog } from "@devbox/daemon/log.ts";
+import { filesOf, runsDir, runsIn } from "@devbox/daemon/runs.ts";
+import {
+  KEY_HEADER,
+  publicKeyOf,
+  SIGNATURE_HEADER,
+  signRequest,
+} from "@devbox/machine/signed.ts";
+import { Effect, Option, Schema } from "effect";
+
+import { makeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
+import { runWith } from "./support/run.ts";
+
+const HUB_KEY = generateKeyPairSync("ed25519").privateKey;
+const RUN = "20261217T100000000Z-abcdef";
+const STAMP = "2026-12-17T09:00:01+0000 edge-7 app[812]: ";
+const KEPT_LINK = "[link kept in the log on the machine]";
+
+const JournalSaid = Schema.Struct({
+  lines: Schema.Array(Schema.String),
+  cut: Schema.Boolean,
+});
+
+const journalText = async (printed: string) => {
+  const m = makeMachine({ uid: 0, systemd: true });
+
+  m.respond = (argv) =>
+    argv[0] === "journalctl"
+      ? { code: 0, stdout: printed, stderr: "" }
+      : undefined;
+
+  const answer = answerer({
+    trust: [publicKeyOf(HUB_KEY)],
+    ops: ["journal"],
+    log: actionLogFile(m.base),
+  });
+
+  const { value } = await runWith(
+    m,
+    Effect.gen(function* () {
+      const challenged = yield* answer({ id: "c-1", ask: "challenge" });
+
+      const { body, headers } = signRequest(
+        HUB_KEY,
+        new Date(),
+        "nonce" in challenged ? challenged.nonce : "",
+        "journal",
+        { unit: "app.service", lines: "500" }
+      );
+
+      return yield* answer({
+        id: "d-1",
+        ask: "do",
+        key: headers[KEY_HEADER],
+        signature: headers[SIGNATURE_HEADER],
+        body,
+      });
+    })
+  );
+
+  if (!("status" in value) || value.status !== 200) {
+    throw new Error(
+      `devboxd did not read the journal: ${JSON.stringify(value)}`
+    );
+  }
+
+  return value.body;
+};
+
+const journalOf = async (messages: readonly string[]) => {
+  const printed = messages.map((message) => `${STAMP}${message}\n`).join("");
+  const { lines } = readJson(JournalSaid, await journalText(printed));
+
+  return lines.map((line) => line.slice(STAMP.length));
+};
+
+const machineThatRan = (printed: string) => {
+  const m = makeMachine();
+  const data = path.join(m.base, "data");
+  const files = filesOf(runsDir(data), RUN);
+  mkdirSync(runsDir(data), { recursive: true });
+  writeFileSync(files.log, printed);
+  writeFileSync(
+    files.record,
+    JSON.stringify({ what: "apply", startedAt: "2026-12-17T10:00:00.000Z" })
+  );
+  writeFileSync(
+    files.exit,
+    JSON.stringify({ code: 0, endedAt: "2026-12-17T10:01:00.000Z" })
+  );
+
+  return { m, data };
+};
+
+const logFrom = async (printed: string, froms: readonly number[]) => {
+  const { m, data } = machineThatRan(printed);
+
+  const { value } = await runWith(
+    m,
+    Effect.forEach(froms, (from) => readLog(data, { run: RUN, from }))
+  );
+
+  return value.map(Option.getOrThrow);
+};
+
+const logOf = async (messages: readonly string[]) => {
+  const [read] = await logFrom(`${messages.join("\n")}\n`, [0]);
+
+  return read?.lines;
+};
+
+const tailOf = async (messages: readonly string[]) => {
+  const { m, data } = machineThatRan(`${messages.join("\n")}\n`);
+  const { value } = await runWith(m, runsIn(runsDir(data)));
+
+  return value[0]?.tail;
+};
+
+const MIXED = "Zq7Rk2Wm9Xt4Vb8Nc3Lp6Hd1Jf5Gs0Ya";
+
+const made = (prefix: string, length = 40) =>
+  [prefix, MIXED.repeat(8).slice(0, length)].join("");
+
+const SECRET = "hunter2-made-up";
+
+const SAYS_SO = [
+  [`Authorization: Bearer ${SECRET}`, "Authorization: Bearer [redacted]"],
+  [
+    `curl -H "authorization: basic ${SECRET}" https://example.com/`,
+    'curl -H "authorization: basic [redacted]" https://example.com/',
+  ],
+  [`DB_PASSWORD=${SECRET} user=bob`, "DB_PASSWORD=[redacted] user=bob"],
+  [`password: ${SECRET}, user: bob`, "password: [redacted], user: bob"],
+  ["password: swordfish", "password: [redacted]"],
+  [`clientSecret = '${SECRET} too'`, "clientSecret = '[redacted]'"],
+  [
+    `{"api_key":"${SECRET}\\" more","user":"bob"}`,
+    '{"api_key":"[redacted]","user":"bob"}',
+  ],
+  [
+    `{"msg":"{\\"password\\":\\"${SECRET}\\",\\"user\\":\\"bob\\"}","n":1}`,
+    '{"msg":"{\\"password\\":\\"[redacted]\\",\\"user\\":\\"bob\\"}","n":1}',
+  ],
+  [`"x-api-key":["${SECRET}"]`, '"x-api-key":["[redacted]"]'],
+  [
+    `run --auth-token ${SECRET} --port 80`,
+    "run --auth-token [redacted] --port 80",
+  ],
+  [`run --password '${SECRET} x' -v`, "run --password '[redacted]' -v"],
+  [`["run","--api-key","${SECRET}"]`, '["run","--api-key","[redacted]"]'],
+  [`private_key=${SECRET}`, "private_key=[redacted]"],
+  [`passphrase: ${SECRET} and more words`, "passphrase: [redacted]"],
+  [
+    `dial postgres://bob:${SECRET}@db.example.com:5432/app failed`,
+    "dial postgres://bob:[redacted]@db.example.com:5432/app failed",
+  ],
+  [`redis://:${SECRET}@cache`, "redis://:[redacted]@cache"],
+] as const;
+
+const TOKENS = [
+  made("eyJ", 30) + made(".", 30) + made(".", 30),
+  made(["gh", "p_"].join("")),
+  made(["github", "_pat_"].join("")),
+  made(["gl", "pat-"].join(""), 20),
+  made(["sk", "-proj-"].join("")),
+  made(["sk", "-ant-api03-"].join("")),
+  ["AK", "IA", "MADEUPMADEUP2345"].join(""),
+  made(["xo", "xb-"].join("")),
+  made(["cf", "ut_"].join(""), 48),
+  made(["ts", "key-auth-"].join("")),
+  made(["np", "m_"].join(""), 36),
+];
+
+const ORDINARY = [
+  "token expired",
+  "bearer token expired",
+  "invalid token: signature mismatch",
+  "authorization: token expired",
+  "password authentication failed for user bob",
+  "Failed password for root from edge-9 port 22 ssh2",
+  "tokens: 512, max_tokens=512",
+  '{"token":null,"user":"bob"}',
+  "run --token-file /run/app/token --password-file=/run/app/pw",
+  "bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/id",
+  "HEAD is 5e6ed0cf48f269ff84a2adf4ffd56e1f02a8a361",
+  `container ${"0af1".repeat(16)}`,
+  "request f47ac10b-58cc-4372-a567-0e02b2c3d479 done",
+  "Started devbox-updates.service - a task-runner-with-a-long-name-2.",
+  "open http://edge-8:3773",
+  "GET http://localhost:4873/@acme/app 200",
+  "clone ssh://git@example.com/acme/app",
+];
+
+const KEY_BODY = [made("MII", 61), made("q", 63), made("w", 63), "c2hvcnQ="];
+const keyMarker = (which: string) => `-----${which} PRIVATE KEY-----`;
+const KEY = [keyMarker("BEGIN"), ...KEY_BODY, keyMarker("END")];
+
+const HIDDEN_KEY = [
+  keyMarker("BEGIN"),
+  ...KEY_BODY.map(() => "[redacted]"),
+  keyMarker("END"),
+];
+
+const READS = [
+  { name: "a signed journal read", read: journalOf, cut: 1000 - STAMP.length },
+  { name: "a read of a run's log", read: logOf, cut: 500 },
+  { name: "a run's last lines", read: tailOf, cut: 200 },
+];
+
+describe.each(READS)("what a hub receives from $name", ({ cut, read }) => {
+  test("a value whose key, flag, header or URL says it is secret is hidden, and what says so stays", async () => {
+    expect(await read(SAYS_SO.map(([printed]) => printed))).toEqual(
+      SAYS_SO.map(([, shown]) => shown)
+    );
+  });
+
+  test("a token with a shape of its own is hidden wherever it stands", async () => {
+    expect(await read(TOKENS.map((token) => `got ${token}, ok`))).toEqual(
+      TOKENS.map(() => "got [redacted], ok")
+    );
+  });
+
+  test("an ordinary line stays as it was", async () => {
+    expect(await read(ORDINARY)).toEqual(ORDINARY);
+  });
+
+  test("a private key is hidden on every line, and the lines around it stay", async () => {
+    expect(await read(["loading", ...KEY, "started"])).toEqual([
+      "loading",
+      ...HIDDEN_KEY,
+      "started",
+    ]);
+  });
+
+  test("a private key on one line is hidden", async () => {
+    const oneLine = KEY.join(String.raw`\n`);
+
+    expect(await read([`key ${oneLine} loaded`])).toEqual([
+      `key ${keyMarker("BEGIN")}[redacted]${keyMarker("END")} loaded`,
+    ]);
+  });
+
+  test("a private key that never ends hides nothing that could not be part of one", async () => {
+    expect(
+      await read([keyMarker("BEGIN"), "user bob logged in", "started"])
+    ).toEqual([keyMarker("BEGIN"), "user bob logged in", "started"]);
+  });
+
+  test("a token a cut to length goes through is hidden before the cut", async () => {
+    const before = `${"x".repeat(cut - 10)} `;
+
+    expect(await read([`${before}${TOKENS[1]} after`])).toEqual([
+      `${before}[redacted`,
+    ]);
+  });
+});
+
+describe("a journal read", () => {
+  test("hides a key whose first line is older than the lines asked for", async () => {
+    expect(await journalOf([...KEY.slice(2), "started"])).toEqual([
+      ...HIDDEN_KEY.slice(2),
+      "started",
+    ]);
+  });
+
+  test("hides a key one message holds, whose later lines journalctl indents", async () => {
+    const indent = " ".repeat(STAMP.length);
+    const message = KEY.join(`\n${indent}`);
+    const text = await journalText(`${STAMP}${message}\n`);
+
+    expect(readJson(JournalSaid, text).lines).toEqual([
+      `${STAMP}${HIDDEN_KEY[0]}`,
+      ...HIDDEN_KEY.slice(1).map((line) => `${indent}${line}`),
+    ]);
+  });
+
+  test("does not say it cut a line it only hid a secret in", async () => {
+    const text = await journalText(`${STAMP}token=${"z".repeat(5000)}\n`);
+
+    expect(readJson(JournalSaid, text)).toEqual({
+      lines: [`${STAMP}token=[redacted]`],
+      cut: false,
+    });
+  });
+
+  test("hides a Tailscale sign-in link", async () => {
+    expect(
+      await journalOf(["visit: https://login.tailscale.com/a/made-up"])
+    ).toEqual(["visit: https://login.tailscale.com/[redacted]"]);
+  });
+
+  test("of hostile lines of 200,000 characters takes time in proportion to their length", async () => {
+    const hostile = [
+      "password=",
+      'password="\\',
+      "token",
+      "--token-",
+      "://a:",
+      "://a:@",
+      "eyJ",
+      "sk-",
+      "bearer ",
+      "authorization: ",
+      "-----BEGIN ",
+      keyMarker("BEGIN"),
+      "A1a",
+      ",a",
+      ": ",
+    ].map((piece) => piece.repeat(200_000 / piece.length));
+
+    const started = performance.now();
+    await journalOf(hostile);
+
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+});
+
+describe("a read of a run's log", () => {
+  test("keeps the words that say where a one-time link is, and hides the secret beside it", async () => {
+    const line = `pair at https://t3.example.com/pair#token=made-up&x=1 password=${SECRET}`;
+    const shown = `pair at https://t3.example.com/pair#token=${KEPT_LINK}&x=1 password=[redacted]`;
+
+    expect(await logOf([line])).toEqual([shown]);
+    expect(await tailOf([line])).toEqual([shown]);
+  });
+
+  test("from any byte gives no part of a private key", async () => {
+    const log = `loading\n${KEY.join("\n")}\nstarted\n`;
+
+    const reads = await logFrom(
+      log,
+      Array.from({ length: log.length }, (_, from) => from)
+    );
+
+    const shown = new Set(reads.flatMap(({ lines }) => lines));
+
+    expect(shown).toEqual(new Set(["loading", ...HIDDEN_KEY, "started"]));
+  });
+
+  test("shows no half of a token that stands where a read of a long line stops", async () => {
+    const token = TOKENS[1] ?? "";
+    const before = `password=${"z".repeat(4096 - 30)} `;
+
+    expect(await logOf([`${before}${token} after`])).toEqual([
+      "password=[redacted]",
+    ]);
+  });
+
+  test("of a hostile line takes time in proportion to its length", async () => {
+    const started = performance.now();
+    await tailOf([`${"token".repeat(12_000)}=x`]);
+
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});

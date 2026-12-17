@@ -9,6 +9,8 @@ import { Installing } from "@devbox/machine/vitals.ts";
 import type { Run, RunStatus, RunWhat } from "@devbox/machine/vitals.ts";
 import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
 
+import { redactLines } from "./redact.ts";
+
 /** How many runs stay on disk, and how many a report carries. */
 export const KEPT_RUNS = 20;
 export const SHOWN_RUNS = 5;
@@ -177,19 +179,22 @@ export const withoutLinks = (line: string) => {
 };
 
 /**
- * The last lines of `text` that say something, without terminal codes or one-time links, each
- * cut to its end. A one-time link lets whoever opens it sign a device in or pair with it: the one
- * devbox up prints for Rex Server, whatever its control server, any Tailscale sign-in link, and
+ * The last lines of `text` that say something, without terminal codes, secrets or one-time links,
+ * each cut to its end. A one-time link lets whoever opens it sign a device in or pair with it: the
+ * one devbox up prints for Rex Server, whatever its control server, any Tailscale sign-in link, and
  * any link with a token, code, key or secret in its query or fragment, such as T3's pairing link.
  * The log on the machine keeps them.
  */
 export const tailOf = (text: string) =>
-  stripVTControlCharacters(text)
-    .split("\n")
-    .map((line) => line.split("\r").findLast((part) => part !== "") ?? "")
-    .filter((line) => line.trim() !== "")
+  redactLines(
+    stripVTControlCharacters(text)
+      .split("\n")
+      .map((line) => line.split("\r").findLast((part) => part !== "") ?? "")
+      .filter((line) => line.trim() !== "")
+      .map(withoutLinks)
+  )
     .slice(-TAIL_LINES)
-    .map((line) => withoutLinks(line).slice(0, LINE_CHARS));
+    .map((line) => line.slice(0, LINE_CHARS));
 
 /** Where `devbox up` last kept this machine's data, else the home directory. */
 export const dataOf = (home: string) =>

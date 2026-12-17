@@ -1,0 +1,273 @@
+const HIDDEN = "[redacted]";
+
+const AFTER_KEPT = `$<kept>${HIDDEN}`;
+
+interface Secret {
+  readonly what: string;
+  readonly pattern: RegExp;
+  readonly as: typeof HIDDEN | typeof AFTER_KEPT;
+}
+
+// WARNING: a service writes the text these read and devboxd runs them as root, so each must take time linear in the line; change none without the hostile lines in redaction.test.ts.
+const NAME = String.raw`(?:pass(?:word|wd|phrase)|[_-]pass|pwd(?!["']?[=:]\s?["']?[\/~])|secret|token|_auth|(?:api|auth|access|private|secret|signing|encryption)[ _-]?key)(?:[_-]?(?:hash|base))?\d{0,3}`;
+
+const SAYS = String.raw`${NAME}\\{0,7}["']?\]?\s{0,8}(?:=>|:=|[=:])\s{0,8}`;
+
+const FLAG = String.raw`(?<![\w-])--?(?=[a-z])[\w-]*?${NAME}(?:\s{1,8}|\\{0,7}["'],\s{0,8})`;
+
+const WORDS_AFTER_A_COLON = [
+  "a",
+  "an",
+  "authentication",
+  "basic",
+  "bearer",
+  "cannot",
+  "could",
+  "denied",
+  "empty",
+  "error",
+  "expired",
+  "failed",
+  "false",
+  "flag",
+  "has",
+  "incorrect",
+  "invalid",
+  "is",
+  "malformed",
+  "mismatch",
+  "missing",
+  "must",
+  "nil",
+  "no",
+  "none",
+  "not",
+  "null",
+  "ok",
+  "option",
+  "rejected",
+  "required",
+  "revoked",
+  "signature",
+  "the",
+  "too",
+  "true",
+  "unauthorized",
+  "undefined",
+  "unexpected",
+  "unknown",
+  "unset",
+  "was",
+  "wrong",
+].join("|");
+
+const ORDINARY = String.raw`(?:${WORDS_AFTER_A_COLON})(?=[,;&]|\s|$|[.:!?)\]}"']{1,3}(?:\s|$))`;
+
+const ALREADY = String.raw`\[(?:redacted|link kept)`;
+
+const BARE = String.raw`(?![=>:]|\[?\\{0,7}["']|-----BEGIN|${ALREADY}|${ORDINARY})(?:[^\s&,;"']|[&,;](?!\s|$|["']?[\w.%-]{1,64}["']?[=:])|["'](?![\s,;:}\])]|$))+`;
+
+const OPENS = String.raw`(?<quote>\\{0,7}["'])`;
+
+const QUOTED = String.raw`(?!${ALREADY})(?:(?!\k<quote>)(?:\\\\(?:\\[\\"'])?|\\.|[^\\]))+`;
+
+const anyCase = (source: string) => new RegExp(source, "gisu");
+
+const SECRETS: readonly Secret[] = [
+  {
+    what: "a PEM private key, as much of it as this line holds",
+    pattern:
+      /(?<kept>-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----).+?(?=-----END |$)/gsu,
+    as: AFTER_KEPT,
+  },
+  {
+    what: "an Authorization header's credentials",
+    pattern: anyCase(
+      String.raw`(?<kept>authorization\\{0,7}["']?\s{0,8}(?:=>|[=:])\s{0,8}\[?\\{0,7}["']?(?:basic|bearer|token)\s{1,8})(?!${ALREADY}|${ORDINARY})[^\s"'\\]+`
+    ),
+    as: AFTER_KEPT,
+  },
+  {
+    what: "an Authorization header with no scheme, told from a sentence by its digit",
+    pattern: anyCase(
+      String.raw`(?<kept>authorization\\{0,7}["']?\s{0,8}(?:=>|[=:])\s{0,8}\[?\\{0,7}["']?)(?=[^\s"'\\]{0,64}\d)[^\s"'\\]{8,}`
+    ),
+    as: AFTER_KEPT,
+  },
+  {
+    what: "a bearer token with no header, told from a sentence by its digit",
+    pattern:
+      /(?<kept>\bbearer\s{1,8})(?=[\w.~+/-]{0,64}\d)[\w.~+/-]{16,}={0,2}/giu,
+    as: AFTER_KEPT,
+  },
+  {
+    what: "a passphrase, which may hold spaces",
+    pattern: anyCase(
+      String.raw`(?<kept>passphrase\s{0,8}[=:]\s{0,8})(?!\\{0,7}["']|\s|${ALREADY}|${ORDINARY}).+`
+    ),
+    as: AFTER_KEPT,
+  },
+  {
+    what: "key=value, key: value and JSON, with the value in quotes",
+    pattern: anyCase(String.raw`(?<kept>${SAYS}\[?${OPENS})${QUOTED}`),
+    as: AFTER_KEPT,
+  },
+  {
+    what: "key=value and key: value",
+    pattern: anyCase(`(?<kept>${SAYS})${BARE}`),
+    as: AFTER_KEPT,
+  },
+  {
+    what: "--flag value, with the value in quotes",
+    pattern: anyCase(`(?<kept>${FLAG}${OPENS})${QUOTED}`),
+    as: AFTER_KEPT,
+  },
+  {
+    what: "--flag value",
+    pattern: anyCase(`(?<kept>${FLAG})(?!-)${BARE}`),
+    as: AFTER_KEPT,
+  },
+  {
+    what: "the password in a URL, also in one cut before its @, but no port",
+    pattern:
+      /(?<kept>:\/\/[^\s:/?#@"<>[]*:)(?!\d{1,5}[^\w@]*$)(?:[^\s/"<>]+(?=@)|[^\s/"<>@]+$)/gu,
+    as: AFTER_KEPT,
+  },
+  {
+    what: "a JWT, or a cloudflared tunnel token, which starts the same way",
+    pattern: /eyJ[\w-]{16,}={0,2}(?:\.[\w-]*){0,4}/gu,
+    as: HIDDEN,
+  },
+  {
+    what: "a GitHub token",
+    pattern: /(?:gh[a-z]_[A-Za-z0-9]{16,}|github_pat_\w{16,})/gu,
+    as: HIDDEN,
+  },
+  {
+    what: "a GitLab token",
+    pattern:
+      /gl(?:agent|cbt|dt|ft|imt|oas|pat|ptt|rt|rtr|soat|wt)-[\w.-]{16,}/gu,
+    as: HIDDEN,
+  },
+  {
+    what: "an OpenAI or Anthropic key",
+    pattern: /(?<![A-Za-z0-9])sk-(?=[\w-]{0,64}\d)[\w-]{16,}/gu,
+    as: HIDDEN,
+  },
+  {
+    what: "an AWS access key id",
+    pattern: /(?<![A-Z0-9])A(?:KIA|SIA)[A-Z0-9]{16}/gu,
+    as: HIDDEN,
+  },
+  {
+    what: "a Slack token",
+    pattern: /(?:xox[a-z]|xapp)-[\w.-]{10,}/gu,
+    as: HIDDEN,
+  },
+  {
+    what: "a Slack webhook's path",
+    pattern: /(?<kept>hooks\.slack\.com\/(?:services|workflows)\/)[^\s"'<>]+/gu,
+    as: AFTER_KEPT,
+  },
+  {
+    what: "a Cloudflare token",
+    pattern: /(?<![A-Za-z0-9])cf(?:ast|at|k|ut)_[A-Za-z0-9]{16,}/gu,
+    as: HIDDEN,
+  },
+  {
+    what: "a Tailscale key",
+    pattern: /tskey-[\w-]{10,}/gu,
+    as: HIDDEN,
+  },
+  {
+    what: "a Tailscale sign-in link, which tailscaled prints to its journal",
+    pattern: /(?<kept>login\.tailscale\.com\/)[^\s"'<>]+/gu,
+    as: AFTER_KEPT,
+  },
+  {
+    what: "an npm token",
+    pattern: /(?<![A-Za-z0-9])npm_[A-Za-z0-9]{16,}/gu,
+    as: HIDDEN,
+  },
+  {
+    what: "a full line of a PEM key whose first line is not here",
+    pattern:
+      /(?<!\S)(?=[a-z0-9+/]*[A-Z])(?=[A-Z0-9+/]*[a-z])(?=[A-Za-z+/]*\d)[A-Za-z0-9+/]{60,}={0,2}(?!\S)/gu,
+    as: HIDDEN,
+  },
+];
+
+const KEY_BEGINS = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/gu;
+
+const KEY_ENDS = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/u;
+
+const KEY_LINE = /^(?<kept>(?:.*[:|\]])?\s*)[A-Za-z0-9+/=]+\s*$/su;
+
+const KEY_HEADER =
+  /(?:^|\s)(?:Proc-Type|DEK-Info|Version|Comment): |[:|\]]\s*$|^\s*$/u;
+
+/** A line without its secrets, and whether the line after it is inside a private key. */
+export interface Redacted {
+  readonly text: string;
+  readonly inKey: boolean;
+}
+
+const opensKey = (line: string) => {
+  const last = [...line.matchAll(KEY_BEGINS)].at(-1);
+
+  return last !== undefined && !KEY_ENDS.test(line.slice(last.index));
+};
+
+/**
+ * `line` with `[redacted]` for each secret in it: one with a known shape, or the value of a key or
+ * a flag whose name says it holds one, which keeps its name. Pass a line whole, since a secret cut
+ * short may look like none. `inKey` is the answer for the line before, so the lines of a private
+ * key are hidden too. The first line that could not be part of a key ends it, so a service cannot
+ * hide what it prints next by starting one.
+ */
+export const redact = (line: string, inKey = false) => {
+  if (inKey && KEY_LINE.test(line)) {
+    return {
+      text: line.replace(KEY_LINE, AFTER_KEPT),
+      inKey: true,
+    } satisfies Redacted;
+  }
+
+  let text = line;
+
+  for (const { as, pattern } of SECRETS) {
+    text = text.replace(pattern, as);
+  }
+
+  return {
+    text,
+    inKey: opensKey(line) || (inKey && KEY_HEADER.test(line)),
+  } satisfies Redacted;
+};
+
+/**
+ * `lines`, which follow one another, each without its secrets. The short last line of a private
+ * key whose first line came before them is told by the line that ends the key after it.
+ */
+export const redactLines = (lines: readonly string[]) => {
+  let inKey = false;
+
+  return lines.map((line, i) => {
+    const redacted = redact(line, inKey || KEY_ENDS.test(lines[i + 1] ?? ""));
+    ({ inKey } = redacted);
+
+    return redacted.text;
+  });
+};
+
+/** Whether the line after `text` is inside a private key that begins in `text`. */
+export const endsInKey = (text: string) => {
+  const begins = text.lastIndexOf("-----BEGIN ");
+  let inKey = false;
+
+  for (const line of begins === -1 ? [] : text.slice(begins).split("\n")) {
+    ({ inKey } = redact(line, inKey));
+  }
+
+  return inKey;
+};
