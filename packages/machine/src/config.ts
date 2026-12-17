@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import { Config, Effect, FileSystem, Option, Result, Schema } from "effect";
@@ -496,7 +497,7 @@ const Recorded = Schema.fromJsonString(
 
 /**
  * Records `up` as the flags of this machine's last `devbox up` and leaves the rest of machine.json
- * as it was. Fails when there is no machine.json to change.
+ * as it was, all at once or not at all. Fails when there is no machine.json to change.
  */
 export const recordUp = (home: string, up: readonly string[]) =>
   Effect.gen(function* () {
@@ -507,8 +508,18 @@ export const recordUp = (home: string, up: readonly string[]) =>
       .readFileString(file)
       .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Recorded)));
 
-    yield* fs.writeFileString(
-      file,
-      `${JSON.stringify({ ...recorded, up }, null, 2)}\n`
-    );
+    const temp = `${file}.${randomUUID()}`;
+
+    yield* fs
+      .writeFileString(
+        temp,
+        `${JSON.stringify({ ...recorded, up }, null, 2)}\n`,
+        { flag: "wx", mode: (yield* fs.stat(file)).mode % 0o1000 }
+      )
+      .pipe(
+        Effect.andThen(fs.rename(temp, file)),
+        Effect.tapError(() =>
+          fs.remove(temp, { force: true }).pipe(Effect.ignore)
+        )
+      );
   });

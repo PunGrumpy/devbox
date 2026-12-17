@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { Http } from "@devbox/machine/http.ts";
+import type { Inventory } from "@devbox/machine/inventory.ts";
 import { handOut, verifyRequest } from "@devbox/machine/signed.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
@@ -11,7 +12,7 @@ import type { Edge } from "../src/hub/api.ts";
 import type { Caller, Reply } from "../src/hub/login.ts";
 import { Calls, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
-import { tick } from "../src/hub/sample.ts";
+import { keepHost, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { readJson } from "./support/json.ts";
@@ -50,6 +51,16 @@ const reporting = (name: string) =>
     },
   }) satisfies Attachment;
 
+const INVENTORY: Inventory = {
+  root: true,
+  disks: [],
+  swap: null,
+  processes: [],
+  services: [],
+  ports: [],
+  updates: null,
+};
+
 const noHttp = Layer.succeed(Http, {
   request: () => Effect.succeed(Option.none()),
   fetchText: () => Effect.succeed(Option.none()),
@@ -58,7 +69,12 @@ const noHttp = Layer.succeed(Http, {
 });
 
 const Shown = Schema.Struct({
-  machines: Schema.Array(Schema.Struct({ name: Schema.String })),
+  machines: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      host: Schema.optional(Schema.Struct({ root: Schema.Boolean })),
+    })
+  ),
   history: Schema.Struct({
     states: Schema.Record(Schema.String, Schema.String),
   }),
@@ -66,6 +82,7 @@ const Shown = Schema.Struct({
 
 const Code = Schema.Struct({ code: Schema.String });
 const Token = Schema.Struct({ token: Schema.String });
+const Fields = Schema.Record(Schema.String, Schema.Unknown);
 
 const bodyOf = (reply: Reply) => readJson(Schema.Unknown, String(reply.body));
 
@@ -316,5 +333,143 @@ describe("removing a machine from the hub on Cloudflare", () => {
       await statusOf(hub.reply("DELETE", "/api/machines/not%20a%20name"))
     ).toBe(404);
     expect(await hub.dials(hub.token)).toEqual({ accept: "edge-7" });
+  });
+});
+
+const takes = async (
+  hub: Awaited<ReturnType<typeof hubWithEdge7>>,
+  code: string,
+  replaces?: string
+) =>
+  await hub.reply(
+    "POST",
+    "/api/enroll/take",
+    JSON.stringify(replaces === undefined ? { code } : { code, replaces })
+  );
+
+const Joined = Schema.Struct({ name: Schema.String, token: Schema.String });
+
+test("a machine that joins again under its name shows no inventory until its agent sends one, as a spoke never does", async () => {
+  const hub = await hubWithEdge7();
+
+  const hostOf = async (name: string) => {
+    const { machines } = await hub.shown();
+
+    return machines.find((m) => m.name === name)?.host;
+  };
+
+  keepHost(hub.kv, "edge-7", INVENTORY, NOW);
+  keepHost(hub.kv, "edge-8", INVENTORY, NOW);
+  expect(await hostOf("edge-7")).toBeDefined();
+
+  await takes(hub, "made-up-code");
+  expect(await hostOf("edge-7")).toBeDefined();
+
+  await takes(hub, await hub.makeCode("edge-7"));
+  expect(await hostOf("edge-7")).toBeUndefined();
+  expect(await hostOf("edge-8")).toBeDefined();
+});
+
+test("what the agent before it sends between the trade and the first dial goes at that dial, and a later dial drops nothing", async () => {
+  const hub = await hubWithEdge7();
+  const taken = await takes(hub, await hub.makeCode("edge-7"));
+  const { token } = readJson(Joined, String(taken.body));
+
+  const hostOf = async () => {
+    const { machines } = await hub.shown();
+
+    return machines.find((m) => m.name === "edge-7")?.host;
+  };
+
+  keepHost(hub.kv, "edge-7", INVENTORY, NOW);
+  await hub.dials(token);
+  expect(await hostOf()).toBeUndefined();
+
+  keepHost(hub.kv, "edge-7", INVENTORY, NOW);
+  await hub.dials(token);
+  expect(await hostOf()).toBeDefined();
+});
+
+describe("a machine that joins under a new name and names the token it replaces", () => {
+  test("leaves its old name: that token stops, its socket closes and the hub forgets it, and no other machine is touched", async () => {
+    const hub = await hubWithEdge7();
+    const taken = await takes(hub, await hub.makeCode("edge-9"), hub.other);
+
+    expect(taken.status).toBe(200);
+    const { name, token } = readJson(Joined, String(taken.body));
+    expect(name).toBe("edge-9");
+    expect(await hub.dials(token)).toEqual({ accept: "edge-9" });
+    expect(await hub.dials(hub.other)).toMatchObject({ status: 401 });
+    expect(hub.closed).toEqual(["edge-8"]);
+
+    const { machines } = await hub.shown();
+    expect(machines.map((m) => m.name)).toEqual(["edge-7"]);
+    expect(await hub.historyOf()).toEqual(["edge-7"]);
+    expect(await hub.dials(hub.token)).toEqual({ accept: "edge-7" });
+  });
+
+  test("takes the name of a machine it replaces, whose token stops while its open socket stays until the new one dials", async () => {
+    const hub = await hubWithEdge7();
+    const taken = await takes(hub, await hub.makeCode("edge-7"), hub.other);
+
+    const { token } = readJson(Joined, String(taken.body));
+    expect(await hub.dials(hub.token)).toMatchObject({ status: 401 });
+    expect(await hub.dials(hub.other)).toMatchObject({ status: 401 });
+    expect(await hub.dials(token)).toEqual({ accept: "edge-7" });
+    expect(hub.closed).toEqual(["edge-8"]);
+    expect(await hub.historyOf()).toEqual(["edge-7"]);
+  });
+
+  test("with a code that is spent or unknown changes nothing, whatever token it names", async () => {
+    const hub = await hubWithEdge7();
+    const spent = await hub.makeCode("edge-9");
+    await takes(hub, spent);
+
+    expect(await statusOf(takes(hub, spent, hub.other))).toBe(403);
+    expect(await statusOf(takes(hub, "made-up-code", hub.other))).toBe(403);
+
+    expect(hub.closed).toEqual([]);
+    expect(await hub.dials(hub.other)).toEqual({ accept: "edge-8" });
+    expect(await hub.historyOf()).toEqual(["edge-7", "edge-8"]);
+  });
+
+  test("under the name it already holds keeps that machine's history and closes nothing", async () => {
+    const hub = await hubWithEdge7();
+    const taken = await takes(hub, await hub.makeCode("Edge-8"), hub.other);
+
+    expect(taken.status).toBe(200);
+    expect(hub.closed).toEqual([]);
+    expect(await hub.dials(hub.other)).toMatchObject({ status: 401 });
+    expect(await hub.historyOf()).toEqual(["edge-7", "edge-8"]);
+  });
+
+  test("naming a token that stopped long ago never forgets the machine that holds its name now", async () => {
+    const hub = await hubWithEdge7();
+    const second = await takes(hub, await hub.makeCode("edge-8"));
+    const { token } = readJson(Joined, String(second.body));
+
+    const naming = async (replaces: string) =>
+      await statusOf(takes(hub, await hub.makeCode("edge-9"), replaces));
+
+    expect(await naming(hub.other)).toBe(200);
+    expect(await naming("made-up-token")).toBe(200);
+
+    expect(hub.closed).toEqual([]);
+    expect(await hub.dials(token)).toEqual({ accept: "edge-8" });
+    expect(await hub.historyOf()).toEqual(["edge-7", "edge-8"]);
+  });
+
+  test("a trade that names none answers the name and the token alone, and forgets no machine", async () => {
+    const hub = await hubWithEdge7();
+    const taken = await takes(hub, await hub.makeCode("edge-9"));
+
+    expect(taken.status).toBe(200);
+    expect(Object.keys(readJson(Fields, String(taken.body)))).toEqual([
+      "name",
+      "token",
+    ]);
+    expect(hub.closed).toEqual([]);
+    expect(await hub.dials(hub.token)).toEqual({ accept: "edge-7" });
+    expect(await hub.dials(hub.other)).toEqual({ accept: "edge-8" });
   });
 });

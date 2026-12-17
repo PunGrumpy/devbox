@@ -24,10 +24,9 @@ import {
 } from "./support/local-worker.ts";
 import { textOf } from "./support/run.ts";
 import {
+  alreadyHere,
   cleanUpWorkspace,
   driveWorkspace,
-  SMOKE_USER,
-  smokeUserThere,
 } from "./support/workspace-smoke.ts";
 
 const UNIT = "devboxd.service";
@@ -755,9 +754,11 @@ if (already.length > 0) {
   process.exit(1);
 }
 
-if (await smokeUserThere()) {
+const smokes = await alreadyHere();
+
+if (smokes.length > 0) {
   console.error(
-    `${SMOKE_USER} is a user here already, and the daemon smoke would remove it. Run it on a machine without that user, such as CI's Daemon job`
+    `${smokes.join(", ")} is here already, and the daemon smoke would remove it. Run it on a machine without it, such as CI's Daemon job`
   );
   process.exit(1);
 }

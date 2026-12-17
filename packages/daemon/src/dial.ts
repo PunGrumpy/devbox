@@ -51,10 +51,15 @@ const Joined = Schema.fromJsonString(
 const JOIN_MS = 15_000;
 
 /**
- * Trades a one-time code from the hub's page for this machine's join token, and saves the token to
- * `file`. Gives the name the hub knows this machine by. Neither the code nor the token is ever said.
+ * Trades a one-time code from the hub's page for a join token, and gives it with the name the hub
+ * knows this machine by. `replaces` is the token this machine holds from that hub, if any, which the
+ * hub then stops, forgetting the name it held when that is another one. None of them is ever said.
  */
-export const joinHub = (hub: string, code: string, file: string) =>
+export const tradeCode = (
+  hub: string,
+  code: string,
+  replaces: Option.Option<string> = Option.none()
+) =>
   Effect.gen(function* () {
     const http = yield* Http;
 
@@ -63,7 +68,12 @@ export const joinHub = (hub: string, code: string, file: string) =>
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify(
+          Option.match(replaces, {
+            onNone: () => ({ code }),
+            onSome: (token) => ({ code, replaces: token }),
+          })
+        ),
       },
       JOIN_MS
     );
@@ -71,7 +81,7 @@ export const joinHub = (hub: string, code: string, file: string) =>
     if (Option.isNone(answer)) {
       return yield* new JoinFailed({
         message: `the hub at ${hub} did not answer`,
-        hint: "check the URL, and that this machine can reach it",
+        hint: "check the URL, and that this machine can reach it, then run this again",
       });
     }
 
@@ -80,7 +90,14 @@ export const joinHub = (hub: string, code: string, file: string) =>
     if (answer.value.status === 403) {
       return yield* new JoinFailed({
         message: `the hub at ${hub} refused the code: it is spent, expired or unknown`,
-        hint: "make a new code on the hub's page",
+        hint: "make a new code for this machine on the hub's page, then run this again with it",
+      });
+    }
+
+    if (answer.value.status === 400 && Option.isSome(replaces)) {
+      return yield* new JoinFailed({
+        message: `the hub at ${hub} is older than this devboxd, and takes no code from a machine that already holds a join token`,
+        hint: "update the hub, then run this again",
       });
     }
 
@@ -90,14 +107,26 @@ export const joinHub = (hub: string, code: string, file: string) =>
       });
     }
 
-    yield* writeSecret(file, joined.value.token).pipe(
+    return joined.value;
+  });
+
+/**
+ * Trades a one-time code as `tradeCode` does, and saves the token to `file`. Gives the name the hub
+ * knows this machine by.
+ */
+export const joinHub = (hub: string, code: string, file: string) =>
+  Effect.gen(function* () {
+    const { name, token } = yield* tradeCode(hub, code);
+
+    yield* writeSecret(file, token).pipe(
       Effect.mapError(() => new JoinFailed({ message: `cannot write ${file}` }))
     );
 
-    return joined.value.name;
+    return name;
   });
 
-const readToken = (file: string) =>
+/** The join token `file` holds, or none when it is missing, empty or cannot be read. */
+export const readToken = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const text = yield* fs.readFileString(file).pipe(Effect.option);
@@ -139,6 +168,12 @@ export interface Dialing<RReport, RAnswer> {
   readonly hub: string;
   /** The file that holds this machine's join token, read again before each dial. */
   readonly joinFile: string;
+  /** The token to dial with, read before each dial, where `joinFile` may hold another hub's. */
+  readonly token?: Effect.Effect<
+    Option.Option<string>,
+    never,
+    FileSystem.FileSystem
+  >;
   /** What the lines it says begin with, such as spoke. */
   readonly who: string;
   /** How to join the hub again, said when there is no token or the hub refuses it. */
@@ -158,6 +193,8 @@ export interface Dialing<RReport, RAnswer> {
    * as it is, or a reason to send the report again now.
    */
   readonly pushed?: Effect.Effect<Pushed>;
+  /** Told true when the hub takes a socket, and false before the first dial and once one is gone. */
+  readonly connected?: (now: boolean) => Effect.Effect<void, never, RReport>;
 }
 
 const session = <RReport, RAnswer>(
@@ -237,6 +274,7 @@ const session = <RReport, RAnswer>(
       if (event.kind === "opened") {
         openedAt = yield* Clock.currentTimeMillis;
         yield* say(`${options.who}: reporting to ${options.hub}`);
+        yield* options.connected?.(true) ?? Effect.void;
         yield* Effect.forkScoped(
           report.pipe(
             Effect.andThen(
@@ -347,13 +385,17 @@ export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
         return out.log(line);
       });
 
+    yield* options.connected?.(false) ?? Effect.void;
+
     return yield* Effect.forever(
       Effect.gen(function* () {
-        const token = yield* readToken(options.joinFile);
+        const token = yield* options.token ?? readToken(options.joinFile);
 
         const outcome: Outcome = Option.isNone(token)
           ? { kind: "no token" }
           : yield* session(options, token.value, say);
+
+        yield* options.connected?.(false) ?? Effect.void;
 
         const then = afterDial(options, outcome, attempt);
         yield* say(then.say);

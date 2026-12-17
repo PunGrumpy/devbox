@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -15,11 +16,28 @@ import { Schema } from "effect";
 import { readJson } from "./json.ts";
 import { check, DEVBOXD, joinCode, postJson, ROOT } from "./local-worker.ts";
 
-/** The made-up user the workspace smoke makes, and removes when it ends. */
-export const SMOKE_USER = "devbox-smoke-ws";
+interface Person {
+  readonly user: string;
+  readonly home: string;
+  readonly name: string;
+}
 
-const HOME = `/home/${SMOKE_USER}`;
+const personOf = (user: string, name: string) =>
+  ({ user, name, home: `/home/${user}` }) satisfies Person;
+
+const SMOKE_USER = "devbox-smoke-ws";
 const NAME = "smoke-ws";
+const WS = personOf(SMOKE_USER, NAME);
+const HOME = WS.home;
+const SYS = personOf("devbox-smoke-sys", "smoke-sys");
+const SUDOERS = `/etc/sudoers.d/${SYS.user}`;
+const AGENT_UNIT = "devbox-workspace.service";
+const SPOKE_UNIT = "devbox-spoke.service";
+
+const SYSTEM_UNITS = [AGENT_UNIT, SPOKE_UNIT].map(
+  (unit) => `/etc/systemd/system/${unit}`
+);
+
 const RUNTIME = "/run/devboxd";
 const SOCKET = `${RUNTIME}/workspace.sock`;
 const WORKSPACE_FILE = "/etc/devbox/workspace";
@@ -102,7 +120,7 @@ const until: <T>(
 
 const within = (ms: number) => performance.now() + ms;
 
-const unitAs = (uid: string) => [
+const unitAs = (uid: string, ...more: readonly string[]) => [
   "systemd-run",
   `--uid=${uid}`,
   "--wait",
@@ -110,6 +128,7 @@ const unitAs = (uid: string) => [
   "--quiet",
   "--collect",
   `--setenv=XDG_RUNTIME_DIR=/run/user/${uid}`,
+  ...more,
   "--",
 ];
 
@@ -120,6 +139,7 @@ const Machines = Schema.Struct({
   machines: Schema.Array(
     Schema.Struct({
       name: Schema.String,
+      state: Schema.String,
       daemon: Schema.optional(Daemon),
       host: Schema.optional(Schema.Struct({ root: Schema.Boolean })),
       workspace: Schema.optional(WorkspaceStatus),
@@ -133,15 +153,15 @@ const Machines = Schema.Struct({
 
 type Machine = (typeof Machines.Type)["machines"][number];
 
-const entriesOf = async (base: string, cookie: string) => {
+const entriesOf = async (base: string, cookie: string, name = NAME) => {
   const answered = await fetch(`${base}/api/machines`, { headers: { cookie } });
 
   return readJson(Machines, await answered.text()).machines.filter(
-    (m) => m.name === NAME
+    (m) => m.name === name
   );
 };
 
-const isWhole = (entries: readonly Machine[]) => {
+const isWhole = (entries: readonly Machine[], user = SMOKE_USER) => {
   const [m] = entries;
 
   if (entries.length !== 1 || m === undefined) {
@@ -153,7 +173,7 @@ const isWhole = (entries: readonly Machine[]) => {
   return [
     m.host?.root === true,
     m.daemon !== undefined,
-    workspace.user === SMOKE_USER,
+    workspace.user === user,
     workspace.missing === null,
     (m.half?.receivedAt ?? null) !== null,
     m.chosen !== null,
@@ -166,12 +186,29 @@ interface Smoke {
   readonly uid: string;
 }
 
-const enrollFlags = (base: string, key: string, ops: readonly string[]) => [
+const isSpokes = (entries: readonly Machine[]) => {
+  const [m] = entries;
+
+  return [
+    entries.length === 1,
+    m?.state === "online",
+    m?.host === undefined,
+    m?.daemon === undefined,
+    m?.workspace === undefined,
+  ].every(Boolean);
+};
+
+const enrollFlags = (
+  base: string,
+  key: string,
+  ops: readonly string[],
+  user = SMOKE_USER
+) => [
   "--hub",
   base,
   `--trust=${key}`,
   "--workspace",
-  SMOKE_USER,
+  user,
   ...(ops.length === 0 ? [] : ["--ops", ops.join(",")]),
 ];
 
@@ -186,8 +223,8 @@ const managerAnswers = async (uid: string) => {
   return stdout.trim();
 };
 
-const makeUser = async (scratch: string) => {
-  const emptySkel = path.join(scratch, "skel");
+const addUser = async (scratch: string, { user }: Person) => {
+  const emptySkel = path.join(scratch, `skel-${user}`);
   await mkdir(emptySkel);
 
   const made = await sudo(
@@ -197,12 +234,16 @@ const makeUser = async (scratch: string) => {
     emptySkel,
     "-s",
     "/bin/sh",
-    SMOKE_USER
+    user
   );
 
-  check(made.code === 0, `useradd -m makes ${SMOKE_USER}`, made.stderr);
+  check(made.code === 0, `useradd -m makes ${user}`, made.stderr);
 
-  const uid = await stdoutOf(["id", "-u", SMOKE_USER]);
+  return await stdoutOf(["id", "-u", user]);
+};
+
+const makeUser = async (scratch: string) => {
+  const uid = await addUser(scratch, WS);
   const linger = await sudo("loginctl", "enable-linger", SMOKE_USER);
 
   const active = await until(
@@ -220,52 +261,49 @@ const makeUser = async (scratch: string) => {
   return uid;
 };
 
-const userFile = async (from: string, to: string, mode: string) =>
-  await sudo(
-    "install",
-    "-m",
-    mode,
-    "-o",
-    SMOKE_USER,
-    "-g",
-    SMOKE_USER,
-    from,
-    to
-  );
+const userFile = async (user: string, from: string, to: string, mode: string) =>
+  await sudo("install", "-m", mode, "-o", user, "-g", user, from, to);
 
-const installForUser = async (scratch: string) => {
+const installForUser = async (scratch: string, { user, home }: Person) => {
   const dirs = await sudo(
     "-u",
-    SMOKE_USER,
+    user,
     "mkdir",
     "-p",
-    `${HOME}/.local/bin`,
-    `${HOME}/.bun/bin`
+    `${home}/.local/bin`,
+    `${home}/.bun/bin`
   );
 
-  const copied = await sudo("cp", "-a", ROOT, `${HOME}/.devbox`);
+  const copied = await sudo("cp", "-a", ROOT, `${home}/.devbox`);
 
-  const owned = await sudo(
-    "chown",
-    "-R",
-    `${SMOKE_USER}:${SMOKE_USER}`,
-    `${HOME}/.devbox`
+  const owned = await sudo("chown", "-R", `${user}:${user}`, `${home}/.devbox`);
+
+  const bun = await userFile(
+    user,
+    process.execPath,
+    `${home}/.bun/bin/bun`,
+    "0755"
   );
 
-  const bun = await userFile(process.execPath, `${HOME}/.bun/bin/bun`, "0755");
-  const wrapper = path.join(scratch, "devbox");
+  const wrapper = path.join(scratch, `devbox-${user}`);
 
   await writeFile(
     wrapper,
-    `#!/bin/sh\nexec '${HOME}/.bun/bin/bun' '${HOME}/.devbox/packages/cli/src/cli.ts' "$@"\n`
+    `#!/bin/sh\nexec '${home}/.bun/bin/bun' '${home}/.devbox/packages/cli/src/cli.ts' "$@"\n`
   );
 
-  const wrote = await userFile(wrapper, `${HOME}/.local/bin/devbox`, "0755");
+  const wrote = await userFile(
+    user,
+    wrapper,
+    `${home}/.local/bin/devbox`,
+    "0755"
+  );
+
   const steps = [dirs, copied, owned, bun, wrote];
 
   check(
     steps.every(({ code }) => code === 0),
-    `this checkout, bun and devbox's wrapper are in ${SMOKE_USER}'s home, owned by that user`,
+    `this checkout, bun and devbox's wrapper are in ${user}'s home, owned by that user`,
     steps.map(({ stderr }) => stderr).join(" ")
   );
 };
@@ -274,7 +312,8 @@ const enroll = async (
   { base }: Smoke,
   key: string,
   code: string,
-  ops: readonly string[]
+  ops: readonly string[],
+  user = SMOKE_USER
 ) =>
   await ran(
     [
@@ -285,19 +324,21 @@ const enroll = async (
       path.join(ROOT, "daemon.sh"),
       "--binary",
       DEVBOXD,
-      ...enrollFlags(base, key, ops),
+      ...enrollFlags(base, key, ops, user),
     ],
     { ...process.env, DEVBOX_JOIN: code }
   );
 
+const theirDevbox = (...args: readonly string[]) => [
+  "/bin/sh",
+  "-c",
+  'exec "$HOME/.local/bin/devbox" "$@"',
+  "devbox",
+  ...args,
+];
+
 const upAsUser = async (uid: string) =>
-  await asUser(uid, [
-    "/bin/sh",
-    "-c",
-    'exec "$HOME/.local/bin/devbox" up "$@"',
-    "devbox",
-    ...UP_FLAGS,
-  ]);
+  await asUser(uid, theirDevbox("up", ...UP_FLAGS));
 
 const checkFiles = async () => {
   const said = [
@@ -349,13 +390,17 @@ const checkNoOneElse = async (scratch: string) => {
 const pidsOf = async (uid: string, pattern: string) =>
   await linesOf(["pgrep", "-u", uid, "-f", pattern]);
 
-const checkAgentIsUser = async (uid: string) => {
+const checkAgentIsUser = async (
+  uid: string,
+  user = SMOKE_USER,
+  step = "3."
+) => {
   const theirs = await pidsOf(uid, "cli.ts workspace");
   const roots = await pidsOf("0", "cli.ts workspace");
 
   check(
     theirs.length === 1 && roots.length === 0,
-    `3. one process runs cli.ts workspace as ${SMOKE_USER}, and none as root`,
+    `${step} one process runs cli.ts workspace as ${user}, and none as root`,
     `expected 1 and 0, got ${theirs.length} and ${roots.length}`
   );
 
@@ -617,11 +662,374 @@ const checkManagerGone = async (smoke: Smoke, key: string) => {
   );
 };
 
+const spokeUp = async (
+  { base, uid }: Smoke,
+  key: string,
+  code: string,
+  step: string
+) => {
+  const up = await ran(
+    [
+      "sudo",
+      "-n",
+      "--preserve-env=DEVBOX_JOIN",
+      ...unitAs(uid, "--setenv=DEVBOX_JOIN"),
+      ...theirDevbox(
+        "up",
+        ...UP_FLAGS,
+        "--spoke",
+        `--trust=${key}`,
+        "--hub-url",
+        base
+      ),
+    ],
+    { ...process.env, DEVBOX_JOIN: code }
+  );
+
+  check(
+    up.code === 0,
+    `${step} devbox up --spoke --hub-url --trust, with a code in DEVBOX_JOIN, starts a spoke`,
+    `${up.stdout}${up.stderr}`.replaceAll(code, "<join code>").slice(-1200)
+  );
+};
+
+const checkSpokeShows = async (
+  { base, cookie }: Smoke,
+  name: string,
+  step: string
+) => {
+  const entries = await until(
+    async () => await entriesOf(base, cookie, name),
+    isSpokes,
+    within(ONE_ENTRY_WITHIN_MS)
+  );
+
+  check(
+    isSpokes(entries),
+    `${step} /api/machines has one ${name}, online, from a spoke: no host, no devboxd and no workspace`,
+    JSON.stringify(entries).slice(0, 600)
+  );
+};
+
+const undo = async ({ uid }: Smoke, step: string) => {
+  const uninstalled = await sudo("devboxd", "uninstall");
+  const released = await asUser(uid, theirDevbox("workspace", "release"));
+
+  check(
+    uninstalled.code === 0 && released.code === 0,
+    `${step} sudo devboxd uninstall, then devbox workspace release as ${SMOKE_USER}`,
+    `${uninstalled.stderr} ${released.stderr}`
+  );
+};
+
+const thereOf = async (...files: readonly string[]) =>
+  await linesOf(["sudo", "-n", "find", ...files, "-maxdepth", "0"]);
+
+const USER_UNITS = `${HOME}/.config/systemd/user`;
+const SESSION_UNIT = "smoke-session.service";
+
+const startSession = async (scratch: string, uid: string) => {
+  const unit = path.join(scratch, SESSION_UNIT);
+  const sleep = Bun.which("sleep") ?? "/bin/sleep";
+
+  await writeFile(
+    unit,
+    `[Unit]\nDescription=Stands in for T3 Code in the devbox smoke\n\n[Service]\nExecStart=${sleep} infinity\n`
+  );
+
+  const wrote = await userFile(
+    SMOKE_USER,
+    unit,
+    `${USER_UNITS}/${SESSION_UNIT}`,
+    "0644"
+  );
+
+  const loaded = await asUser(uid, ["systemctl", "--user", "daemon-reload"]);
+
+  const started = await asUser(uid, [
+    "systemctl",
+    "--user",
+    "start",
+    SESSION_UNIT,
+  ]);
+
+  check(
+    [wrote, loaded, started].every(({ code }) => code === 0),
+    `9. ${SESSION_UNIT}, a user unit that stands in for T3 Code's, starts`,
+    `${wrote.stderr} ${loaded.stderr} ${started.stderr}`
+  );
+};
+
+const otherUnits = async (uid: string) => {
+  const { stdout } = await asUser(uid, [
+    "systemctl",
+    "--user",
+    "list-units",
+    "--type=service,socket,target,timer",
+    "--state=active",
+    "--plain",
+    "--no-legend",
+    "--no-pager",
+  ]);
+
+  return stdout
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/u)[0] ?? "")
+    .filter(
+      (unit) => unit !== "" && unit !== SPOKE_UNIT && unit !== AGENT_UNIT
+    );
+};
+
+const enteredAt = async (uid: string, units: readonly string[]) => {
+  const { stdout } = await asUser(uid, [
+    "systemctl",
+    "--user",
+    "show",
+    "--property=Id,ActiveEnterTimestampMonotonic",
+    ...units,
+  ]);
+
+  return stdout.trim();
+};
+
+const Recorded = Schema.Struct({ up: Schema.Array(Schema.String) });
+
+const SPOKE_FLAG = /^--(?:spoke|hub-url|trust)(?:=|$)/u;
+
+const checkTakeover = async (smoke: Smoke, key: string, code: string) => {
+  const { base, cookie, uid } = smoke;
+  const others = await otherUnits(uid);
+  const before = await enteredAt(uid, others);
+  const startedAt = performance.now();
+  const taken = await enroll(smoke, key, code, ["workspace"]);
+  const said = `${taken.stdout}${taken.stderr}`;
+
+  check(
+    taken.code === 0 && !said.includes(code),
+    `9. daemon.sh --workspace ${SMOKE_USER} --ops workspace, with a second code for ${NAME}, takes the machine over from its spoke, never saying the code`,
+    said.replaceAll(code, "<join code>").slice(-1200)
+  );
+
+  const entries = await until(
+    async () => await entriesOf(base, cookie),
+    isWhole,
+    startedAt + ONE_ENTRY_WITHIN_MS
+  );
+
+  const seconds = (performance.now() - startedAt) / 1000;
+
+  check(
+    isWhole(entries) && seconds * 1000 <= ONE_ENTRY_WITHIN_MS,
+    `9. within ${ONE_ENTRY_WITHIN_MS / 1000} s of that command, /api/machines has one ${NAME}, with root's host and ${SMOKE_USER}'s workspace`,
+    JSON.stringify(entries).slice(0, 600)
+  );
+  console.log(
+    `    ${NAME} moved from its spoke to devboxd ${seconds.toFixed(1)} s after daemon.sh started`
+  );
+
+  const { stdout: active } = await asUser(uid, [
+    "systemctl",
+    "--user",
+    "is-active",
+    SPOKE_UNIT,
+  ]);
+
+  const left = await thereOf(
+    `${USER_UNITS}/${SPOKE_UNIT}`,
+    `${HOME}/.config/devbox/hub-join`
+  );
+
+  check(
+    active.trim() === "inactive" && left.length === 0,
+    `9. ${SPOKE_UNIT} is inactive, and its unit file and join token are gone`,
+    `${active.trim()} ${left.join(" ")}`
+  );
+
+  const { up } = readJson(
+    Recorded,
+    await sudoSays("cat", `${HOME}/.config/devbox/machine.json`)
+  );
+
+  check(
+    !up.some((flag) => SPOKE_FLAG.test(flag)),
+    "9. machine.json records none of --spoke, --hub-url and --trust",
+    JSON.stringify(up)
+  );
+
+  const after = await enteredAt(uid, others);
+
+  check(
+    others.includes(SESSION_UNIT) && before !== "" && after === before,
+    `9. each of ${SMOKE_USER}'s ${others.length} other active user units, ${SESSION_UNIT} among them, keeps its ActiveEnterTimestampMonotonic`,
+    `expected ${before}, got ${after}`
+  );
+};
+
+const checkTwice = async (smoke: Smoke, key: string, code: string) => {
+  const times = async () => [
+    await stdoutOf([
+      "systemctl",
+      "show",
+      "--property=ActiveEnterTimestampMonotonic",
+      "--value",
+      UNIT,
+    ]),
+    await enteredAt(smoke.uid, [AGENT_UNIT]),
+  ];
+
+  const before = await times();
+  const again = await enroll(smoke, key, code, ["workspace"]);
+  const after = await times();
+
+  check(
+    again.code === 0 &&
+      before[0] !== "0" &&
+      JSON.stringify(after) === JSON.stringify(before),
+    `10. the same command, code and all, leaves the ActiveEnterTimestampMonotonic of ${UNIT} and of ${AGENT_UNIT} where they were`,
+    `${again.code} ${JSON.stringify([before, after])} ${again.stderr.replaceAll(code, "<join code>").slice(-600)}`
+  );
+};
+
+const checkMoves = async (smoke: Smoke, key: string, scratch: string) => {
+  const { base, cookie, uid } = smoke;
+  await undo(smoke, "9. to start from a spoke:");
+  await startSession(scratch, uid);
+  await spokeUp(smoke, key, await joinCode(base, cookie, NAME), "9.");
+  await checkSpokeShows(smoke, NAME, "9. before:");
+
+  const second = await joinCode(base, cookie, NAME);
+  await checkTakeover(smoke, key, second);
+  await checkTwice(smoke, key, second);
+
+  await undo(smoke, "11.");
+  await spokeUp(smoke, key, await joinCode(base, cookie, NAME), "11.");
+  await checkSpokeShows(smoke, NAME, "11.");
+  const left = await thereOf(`${USER_UNITS}/${AGENT_UNIT}`);
+
+  check(left.length === 0, `11. and there is no ${AGENT_UNIT}`, left.join(" "));
+};
+
+const letSudo = async (scratch: string) => {
+  const file = path.join(scratch, "sudoers");
+  await writeFile(file, `${SYS.user} ALL=(ALL) NOPASSWD:ALL\n`);
+  const valid = await sudo("visudo", "-cf", file);
+
+  const wrote =
+    valid.code === 0
+      ? await sudo(
+          "install",
+          "-m",
+          "0440",
+          "-o",
+          "root",
+          "-g",
+          "root",
+          file,
+          SUDOERS
+        )
+      : valid;
+
+  check(
+    wrote.code === 0,
+    `12. ${SYS.user} has passwordless sudo`,
+    `${wrote.stdout}${wrote.stderr}`
+  );
+};
+
+const checkSystemUnits = async (
+  { base, cookie }: Pick<Smoke, "base" | "cookie">,
+  key: string,
+  scratch: string
+) => {
+  const uid = await addUser(scratch, SYS);
+  const smoke = { base, cookie, uid } satisfies Smoke;
+  await letSudo(scratch);
+  await installForUser(scratch, SYS);
+  await spokeUp(smoke, key, await joinCode(base, cookie, SYS.name), "12.");
+  await checkSpokeShows(smoke, SYS.name, "12. before:");
+
+  const code = await joinCode(base, cookie, SYS.name);
+  const startedAt = performance.now();
+  const taken = await enroll(smoke, key, code, ["workspace"], SYS.user);
+
+  check(
+    taken.code === 0,
+    `12. daemon.sh --workspace ${SYS.user} takes a machine with system units over from its spoke`,
+    `${taken.stdout}${taken.stderr}`
+      .replaceAll(code, "<join code>")
+      .slice(-1200)
+  );
+
+  const there = await thereOf(...SYSTEM_UNITS);
+  const unit = await sudoSays("cat", `/etc/systemd/system/${AGENT_UNIT}`);
+
+  check(
+    there.join(" ") === `/etc/systemd/system/${AGENT_UNIT}` &&
+      unit.split("\n").includes(`User=${SYS.user}`),
+    `12. the agent is /etc/systemd/system/${AGENT_UNIT} with User=${SYS.user}, and ${SPOKE_UNIT} is gone`,
+    `${there.join(" ")} ${unit}`
+  );
+  await checkAgentIsUser(uid, SYS.user, "12.");
+
+  const whole = (entries: readonly Machine[]) => isWhole(entries, SYS.user);
+
+  const entries = await until(
+    async () => await entriesOf(base, cookie, SYS.name),
+    whole,
+    startedAt + ONE_ENTRY_WITHIN_MS
+  );
+
+  check(
+    whole(entries),
+    `12. /api/machines has one ${SYS.name}, with root's host and ${SYS.user}'s workspace`,
+    JSON.stringify(entries).slice(0, 600)
+  );
+};
+
+const UP_WRITES_AS_ROOT = [
+  "/etc/machine-info",
+  "/etc/profile.d/devbox.sh",
+] as const;
+
+const keepingRootFiles = async (
+  scratch: string,
+  drive: () => Promise<void>
+) => {
+  const kept = UP_WRITES_AS_ROOT.map((file) => ({
+    file,
+    copy: existsSync(file) ? path.join(scratch, path.basename(file)) : null,
+  }));
+
+  await Promise.all(
+    kept.map(async ({ file, copy }) => {
+      if (copy !== null) {
+        const saved = await sudo("cp", "-a", file, copy);
+        check(saved.code === 0, `12. keeps a copy of ${file}`, saved.stderr);
+      }
+    })
+  );
+
+  try {
+    await drive();
+  } finally {
+    await Promise.all(
+      kept.map(
+        async ({ file, copy }) =>
+          await (copy === null
+            ? sudo("rm", "-f", file)
+            : sudo("cp", "-a", copy, file))
+      )
+    );
+  }
+};
+
 /**
- * Checks 1 to 8 of D4c under "Proven only in CI": makes `SMOKE_USER`, puts this checkout in its
- * home, enrolls devboxd with `--workspace` and `--ops workspace`, runs `devbox up` as that user so
- * its agent starts, and checks the socket, the files, who runs what, the entry the hub shows, an
- * apply, the secrets, and a restart. `cleanUpWorkspace` removes the user, pass or fail.
+ * Checks 1 to 12 under "Proven only in CI". It makes a user, puts this checkout in its home, enrolls
+ * devboxd with `--workspace` and `--ops workspace`, runs `devbox up` as that user so its agent
+ * starts, and checks the socket, the files, who runs what, the entry the hub shows, an apply, the
+ * secrets, and a restart. It then moves that user's machine from a spoke to devboxd, twice, and back,
+ * and moves a second user's, whose devbox runs system units. It leaves devboxd enrolled, for that
+ * second user. `cleanUpWorkspace` removes both users, pass or fail.
  */
 export const driveWorkspace = async (
   base: string,
@@ -633,7 +1041,7 @@ export const driveWorkspace = async (
   try {
     const uid = await makeUser(scratch);
     const smoke = { base, cookie, uid } satisfies Smoke;
-    await installForUser(scratch);
+    await installForUser(scratch, WS);
 
     const code = await joinCode(base, cookie, NAME);
     const since = Math.floor(Date.now() / 1000);
@@ -665,29 +1073,67 @@ export const driveWorkspace = async (
     await checkBackAfterRestart(smoke);
     await checkGateClosed(smoke, key, run);
     await checkManagerGone(smoke, key);
+    await checkMoves(smoke, key, scratch);
+    await removeUser(WS);
+    await keepingRootFiles(scratch, async () => {
+      await checkSystemUnits(smoke, key, scratch);
+    });
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
 };
 
-/** Whether `SMOKE_USER` is a user here already, which the smoke would remove. */
-export const smokeUserThere = async () => {
-  const { code } = await ran(["id", "-u", SMOKE_USER]);
+const isUser = async ({ user }: Person) => {
+  const { code } = await ran(["id", "-u", user]);
 
   return code === 0;
 };
 
-/** Removes `SMOKE_USER`, its manager and its home, if it is there. */
-export const cleanUpWorkspace = async () => {
-  if (!(await smokeUserThere())) {
+/** What is here already that the smoke would remove: its users, or a system unit devbox owns. */
+export const alreadyHere = async () => {
+  const users = await Promise.all(
+    [WS, SYS].map(async (person) =>
+      (await isUser(person)) ? [person.user] : []
+    )
+  );
+
+  return [
+    ...users.flat(),
+    ...[...SYSTEM_UNITS, SUDOERS].filter((f) => existsSync(f)),
+  ];
+};
+
+const removeUser = async (person: Person) => {
+  if (!(await isUser(person))) {
     return;
   }
 
-  const uid = await stdoutOf(["id", "-u", SMOKE_USER]);
-  await sudo("loginctl", "disable-linger", SMOKE_USER);
+  const { user } = person;
+  const uid = await stdoutOf(["id", "-u", user]);
+  await sudo("loginctl", "disable-linger", user);
   await sudo("systemctl", "stop", `user@${uid}.service`);
-  await sudo("pkill", "-KILL", "-u", SMOKE_USER);
-  const removed = await sudo("userdel", "-r", SMOKE_USER);
+  await sudo("pkill", "-KILL", "-u", user);
+  const removed = await sudo("userdel", "-r", user);
   const why = removed.code === 0 ? "" : `: ${removed.stderr.trim()}`;
-  console.log(`    removed ${SMOKE_USER}${why}`);
+  console.log(`    removed ${user}${why}`);
+};
+
+/** Removes both smoke users, the sudo one of them was given, and its system units. */
+export const cleanUpWorkspace = async () => {
+  const units = SYSTEM_UNITS.filter((file) => existsSync(file));
+
+  await Promise.all(
+    units.map(async (file) => {
+      await sudo("systemctl", "disable", "--now", path.basename(file));
+      await sudo("rm", "-f", file);
+    })
+  );
+
+  if (units.length > 0) {
+    await sudo("systemctl", "daemon-reload");
+  }
+
+  await sudo("rm", "-f", SUDOERS);
+  await removeUser(WS);
+  await removeUser(SYS);
 };

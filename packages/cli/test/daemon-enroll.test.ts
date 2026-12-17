@@ -25,7 +25,7 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { PASSWD, writeRoot } from "./support/proc.ts";
-import { devboxd } from "./support/run.ts";
+import { devboxd, devboxdOnTestClock } from "./support/run.ts";
 
 const HUB = "https://hub.example.com";
 const CODE = "made-up-join-code-4f2a9c";
@@ -591,15 +591,36 @@ const checkLine = (fields: { readonly [key: string]: Json } = {}) =>
     protocol: AGENT_PROTOCOL,
     spokeTookHub: false,
     spoke: false,
+    recorded: true,
     ...fields,
   })}\n`;
 
-const isCheck = (argv: readonly string[]) => argv[0] === "systemd-run";
+const isUserSide = (argv: readonly string[]) => argv[0] === "systemd-run";
 
-const workspaceMachine = (check: Ran = ranOk(checkLine())) => {
+const isCheck = (argv: readonly string[]) =>
+  isUserSide(argv) && argv.includes("--check");
+
+const agentIs = (m: FakeMachine, missing: string | null, user = USER) => {
+  writeRoot(
+    m,
+    "run/devboxd/workspace.state",
+    `${JSON.stringify({ heardAt: null, user, missing })}\n`
+  );
+};
+
+const workspaceMachine = (
+  check: Ran = ranOk(checkLine()),
+  adopt: Ran = ranOk("")
+) => {
   const machine = rootMachine();
   writeRoot(machine.m, "etc/passwd", PASSWD);
-  machine.m.respond = (argv) => (isCheck(argv) ? check : undefined);
+  agentIs(machine.m, null);
+  writeRoot(machine.m, "run/devboxd/hub-connected", "");
+  machine.m.respond = (argv) => {
+    if (isUserSide(argv)) {
+      return isCheck(argv) ? check : adopt;
+    }
+  };
 
   return machine;
 };
@@ -801,10 +822,24 @@ describe("devboxd enroll --workspace", () => {
       says: "Error: there is no user ghost here\n> name the local user T3 Code and the agents run as\n",
     },
     {
-      name: "a user whose devbox runs a spoke",
+      name: "a user who has no devbox",
       args: ["--workspace", USER],
-      check: ranOk(checkLine({ spoke: true, spokeTookHub: true })),
-      says: `Error: ${USER}'s devbox runs a spoke, and this devboxd cannot take a spoke over yet\n> run devbox up as ${USER} without --spoke, then run this again\n`,
+      check: {
+        code: 127,
+        stdout: "",
+        stderr: "/bin/sh: 1: exec: /home/edge/.local/bin/devbox: not found\n",
+      },
+      says: `Error: ${USER} has no devbox at ~/.local/bin/devbox\n> install devbox as ${USER}, then run this again\n`,
+    },
+    {
+      name: "a user whose devbox knows no workspace command",
+      args: ["--workspace", USER],
+      check: {
+        code: 2,
+        stdout: "DESCRIPTION\n  made-up help\n",
+        stderr: 'Unknown subcommand "workspace"\n',
+      },
+      says: `Error: ${USER}'s devbox does not know devbox workspace adopt --check as devboxd asks it\n> update devbox as ${USER}, then run this again\n`,
     },
     {
       name: "a user whose devbox speaks an older protocol",
@@ -825,6 +860,14 @@ describe("devboxd enroll --workspace", () => {
         `${JSON.stringify({ protocol: AGENT_PROTOCOL, spokeTookHub: false })}\n`
       ),
       says: `Error: ${USER}'s devbox did not say whether it runs a spoke\n> update devbox as ${USER}, then run this again\n`,
+    },
+    {
+      name: "a user whose devbox does not say whether devbox up has run",
+      args: ["--workspace", USER],
+      check: ranOk(
+        `${JSON.stringify({ protocol: AGENT_PROTOCOL, spokeTookHub: false, spoke: false })}\n`
+      ),
+      says: `Error: ${USER}'s devbox does not say whether devbox up has run, which devboxd asks before it takes over\n> update devbox as ${USER}, then run this again\n`,
     },
     {
       name: "a user whose devbox refuses, with control characters in what it says",
@@ -883,5 +926,366 @@ describe("devboxd enroll --workspace", () => {
     expect(ran.err).not.toContain("made-up tail");
     expect(ran.err).toContain("a".repeat(16 * 1024));
     expect(ran.err).not.toContain("a".repeat(16 * 1024 + 1));
+  });
+});
+
+const userSides = (m: FakeMachine) =>
+  m.runs.filter(({ argv }) => isUserSide(argv)).map(({ argv }) => argv);
+
+const SPOKE = ranOk(
+  checkLine({ spoke: true, spokeTookHub: true, recorded: true })
+);
+
+const tradesOf = (m: FakeMachine) =>
+  m.requests.map(({ body }) =>
+    readJson(Schema.Record(Schema.String, Schema.String), String(body))
+  );
+
+const LOSES =
+  "the page loses Apply, Update and the rest of edge's workspace, which the spoke took from this hub, until --ops names workspace";
+
+describe("devboxd enroll --workspace, over a user's spoke", () => {
+  test("checks, trades the code, starts devboxd, then hands the user's side over as the user, the way it ran the check", async () => {
+    const machine = workspaceMachine(SPOKE);
+    const { m } = machine;
+    const order: string[] = [];
+    const { answer, respond } = m;
+    m.answer = (url, request) => {
+      order.push("trade");
+
+      return answer(url, request);
+    };
+
+    m.respond = (argv) => {
+      if (isUserSide(argv)) {
+        order.push(isCheck(argv) ? "check" : "adopt");
+      } else if (argv.includes("start")) {
+        order.push("start");
+      }
+
+      return respond(argv);
+    };
+
+    const ran = await enrollAs(
+      machine,
+      "--workspace",
+      USER,
+      "--ops",
+      "workspace"
+    );
+
+    expect({ code: ran.code, err: ran.err }).toMatchObject({ code: 0 });
+    expect(order).toEqual(["check", "trade", "start", "adopt"]);
+
+    const [check = [], adopt = []] = userSides(m);
+    expect(adopt).toEqual(check.filter((word) => word !== "--check"));
+    expect(adopt.filter((word) => word.includes("${"))).toEqual([]);
+    expect(m.stdin.get(adopt.join(" "))).toBe("");
+    expect(m.calls.flat().filter((word) => word.includes(CODE))).toEqual([]);
+    expect(ran.err).toContain(`the workspace agent of ${USER} is connected`);
+    expect(ran.err).not.toContain("the page loses");
+  });
+
+  test("without workspace in --ops, says the page loses what the spoke took", async () => {
+    const took = workspaceMachine(SPOKE);
+    const ran = await enrollAs(took, "--workspace", USER, "--ops", "journal");
+    expect(ran.code).toBe(0);
+    expect(ran.err).toContain(LOSES);
+
+    const readOnly = workspaceMachine(
+      ranOk(checkLine({ spoke: true, recorded: true }))
+    );
+
+    const quiet = await enrollAs(readOnly, "--workspace", USER);
+    expect(quiet.code).toBe(0);
+    expect(quiet.err).not.toContain("the page loses");
+  });
+
+  for (const [why, etc, env, says] of [
+    [
+      "with no code",
+      null,
+      {},
+      "without a code devboxd cannot tell that its join token is for that spoke's name",
+    ],
+    [
+      "with another --etc, which the user's devbox never reads",
+      "/opt/made-up",
+      { DEVBOX_JOIN: CODE },
+      "it can hand over only to a devboxd whose settings are in /etc/devbox",
+    ],
+  ] as const) {
+    test(`${why}, refuses, though it holds a token, and changes nothing`, async () => {
+      const machine = workspaceMachine(SPOKE);
+      const { m, places } = machine;
+      writeRoot(m, "var/lib/devbox/hub-join", TOKEN);
+
+      const ran = await devboxd(
+        m,
+        enrollArgs(
+          { ...places, etc: etc ?? places.etc },
+          `--trust=${KEY}`,
+          "--workspace",
+          USER
+        ),
+        env
+      );
+
+      expect(ran.code).toBe(1);
+      expect(ran.err).toContain(says);
+      expect(m.requests).toEqual([]);
+      expect(readdirSync(places.state)).toEqual(["hub-join"]);
+      expect(existsSync(places.etc)).toBe(false);
+      expect(existsSync(places.unit)).toBe(false);
+      expect(existsSync(places.log)).toBe(false);
+      expect(systemctlCalls(m)).toEqual([]);
+      expect(userSides(m)).toHaveLength(1);
+    });
+  }
+
+  test("a code the hub refuses writes no setting and starts nothing, and says in one line to make a new one", async () => {
+    const machine = workspaceMachine(SPOKE);
+    const { m, places } = machine;
+    m.answer = () => ({ status: 403, body: "{}" });
+
+    const ran = await enrollAs(machine, "--workspace", USER);
+
+    expect(ran.code).toBe(1);
+    expect(ran.err).toEndWith(
+      `Error: the hub at ${HUB} refused the code: it is spent, expired or unknown\n> make a new code for this machine on the hub's page, then run this again with it\n`
+    );
+    expect(existsSync(places.etc)).toBe(false);
+    expect(existsSync(places.state)).toBe(false);
+    expect(systemctlCalls(m)).toEqual([]);
+    expect(userSides(m)).toHaveLength(1);
+  });
+
+  test("a hand-over that fails after the trade exits 1 with the command that finishes it, which spends no code and restarts nothing", async () => {
+    const machine = workspaceMachine(SPOKE, {
+      code: 1,
+      stdout: "",
+      stderr: `\u001B[31mError: a run the spoke started is still going\r\n> run this again when the run ends\n${"a".repeat(20_000)}made-up tail`,
+    });
+
+    const { m } = machine;
+    const flags = ["--workspace", USER, "--ops", "workspace"];
+    const failed = await enrollAs(machine, ...flags);
+
+    expect(failed.code).toBe(1);
+    expect(failed.err).toContain(
+      "[31mError: a run the spoke started is still going > run this again when the run ends"
+    );
+    expect(failed.err).not.toContain("\u001B");
+    expect(failed.err).not.toContain("made-up tail");
+    expect(failed.err).toContain(
+      `finish with the same command: DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN devboxd enroll --hub ${HUB} --trust=${KEY} --workspace ${USER} --ops workspace`
+    );
+    expect(failed.err).not.toContain(CODE);
+    expect(failed.err).not.toContain(TOKEN);
+
+    m.respond = (argv) => {
+      if (isUserSide(argv)) {
+        return isCheck(argv) ? SPOKE : ranOk("");
+      }
+    };
+
+    m.calls.length = 0;
+    const again = await enrollAs(machine, ...flags);
+
+    expect({ code: again.code, err: again.err }).toMatchObject({ code: 0 });
+    expect(m.requests).toHaveLength(1);
+    expect(systemctlCalls(m)).toEqual([
+      "is-enabled devboxd.service",
+      "is-active devboxd.service",
+    ]);
+  });
+
+  test("for a user who never ran devbox up, starts devboxd and says what starts the agent, and asks for no hand-over", async () => {
+    const machine = workspaceMachine(ranOk(checkLine({ recorded: false })));
+    agentIs(machine.m, "the workspace agent has not connected");
+    const ran = await enrollAs(machine, "--workspace", USER);
+
+    expect(ran.code).toBe(0);
+    expect(ran.err).toContain(
+      `Run it as ${USER}, and it starts the workspace agent`
+    );
+    expect(userSides(machine.m)).toHaveLength(1);
+  });
+
+  for (const [why, user, missing, says] of [
+    [
+      "an agent that never connects",
+      USER,
+      "the workspace agent has not connected since devboxd started",
+      "after 60 s the workspace agent has not connected since devboxd started",
+    ],
+    [
+      "a state that is another user's",
+      "someone-else",
+      null,
+      "after 60 s devboxd has not said how the workspace is",
+    ],
+  ] as const) {
+    test(`with ${why}, waits a minute, then exits 1 saying why and how to finish`, async () => {
+      const machine = workspaceMachine(SPOKE);
+      agentIs(machine.m, missing, user);
+
+      const ran = await devboxdOnTestClock(
+        machine.m,
+        enrollArgs(machine.places, `--trust=${KEY}`, "--workspace", USER),
+        { DEVBOX_JOIN: CODE }
+      );
+
+      expect(ran.code).toBe(1);
+      expect(ran.err).toContain(says);
+      expect(ran.err).toContain("Finish with the same command: ");
+      expect(ran.waitedMs).toBeGreaterThanOrEqual(60_000);
+    });
+  }
+
+  test("with a hub that takes no connection from devboxd, waits a minute, then exits 1 with the user's side as it was", async () => {
+    const machine = workspaceMachine(SPOKE);
+    unlinkSync(path.join(machine.m.base, "run/devboxd/hub-connected"));
+
+    const ran = await devboxdOnTestClock(
+      machine.m,
+      enrollArgs(machine.places, `--trust=${KEY}`, "--workspace", USER),
+      { DEVBOX_JOIN: CODE }
+    );
+
+    expect(ran.code).toBe(1);
+    expect(ran.err).toContain(
+      `after 60 s devboxd has no connection to the hub at ${HUB}`
+    );
+    expect(ran.waitedMs).toBeGreaterThanOrEqual(60_000);
+    expect(userSides(machine.m).every(isCheck)).toBe(true);
+  });
+
+  test("with no spoke to retire, waits for no hub", async () => {
+    const machine = workspaceMachine();
+    unlinkSync(path.join(machine.m.base, "run/devboxd/hub-connected"));
+    const ran = await enrollAs(machine, "--workspace", USER);
+
+    expect({ code: ran.code, err: ran.err }).toMatchObject({ code: 0 });
+  });
+});
+
+describe("the token devboxd holds, when it trades a code", () => {
+  const second = "made-up-second-code-77";
+
+  const joinAgain = async (
+    { m, places }: { readonly m: FakeMachine; readonly places: Places },
+    hub = HUB
+  ) => {
+    m.answer = () => ({
+      status: 200,
+      body: JSON.stringify({ name: "edge-7", token: "made-up-new-token" }),
+    });
+
+    return await devboxd(
+      m,
+      enrollArgs(places).map((arg) => (arg === HUB ? hub : arg)),
+      { DEVBOX_JOIN: second }
+    );
+  };
+
+  test("is named as the one to replace to the hub that gave it, and is said nowhere", async () => {
+    const machine = await enrolled();
+    const ran = await joinAgain(machine);
+
+    expect(ran.code).toBe(0);
+    expect(tradesOf(machine.m)).toEqual([
+      { code: CODE },
+      { code: second, replaces: TOKEN },
+    ]);
+    expect(readFileSync(machine.places.token, "utf-8")).toBe(
+      "made-up-new-token"
+    );
+    expect(systemctlCalls(machine.m)).toContain("restart devboxd.service");
+    expect(ran.err).not.toContain(TOKEN);
+    expect(ran.err).not.toContain("made-up-new-token");
+  });
+
+  test("from before enroll kept a record, is named to the hub daemon.json names", async () => {
+    const machine = await enrolled();
+    unlinkSync(path.join(machine.places.state, "hub-join-traded"));
+    await joinAgain(machine);
+
+    expect(tradesOf(machine.m).at(-1)).toEqual({
+      code: second,
+      replaces: TOKEN,
+    });
+  });
+
+  test("is named to its hub when the URL only spells out the default port", async () => {
+    const machine = await enrolled();
+    await joinAgain(machine, `${HUB}:443`);
+
+    expect(tradesOf(machine.m).at(-1)).toEqual({
+      code: second,
+      replaces: TOKEN,
+    });
+  });
+
+  test("is not given to a hub nothing says it came from", async () => {
+    const { m, places } = await enrolled();
+    unlinkSync(path.join(places.state, "hub-join-traded"));
+    const etc = path.join(m.base, "opt", "made-up");
+    const ran = await devboxd(m, enrollArgs({ ...places, etc }));
+
+    expect(ran.code).toBe(1);
+    expect(ran.err).toContain("is not known to be for this hub");
+    expect(existsSync(etc)).toBe(false);
+  });
+
+  test("is not kept for another hub when no code comes with it", async () => {
+    const { m, places } = await enrolled();
+    const before = readFileSync(places.settings, "utf-8");
+
+    const ran = await devboxd(
+      m,
+      enrollArgs(places).map((arg) =>
+        arg === HUB ? "https://other.example.com" : arg
+      )
+    );
+
+    expect(ran.code).toBe(1);
+    expect(ran.err).toContain("is not known to be for this hub");
+    expect(readFileSync(places.settings, "utf-8")).toBe(before);
+  });
+
+  test("is never sent to another hub", async () => {
+    const machine = await enrolled();
+    const ran = await joinAgain(machine, "https://other.example.com");
+
+    expect(ran.code).toBe(0);
+    expect(tradesOf(machine.m).at(-1)).toEqual({ code: second });
+  });
+
+  test("keeps the hashes of the code and the token beside it, readable by root alone, and never either one", async () => {
+    const { places } = await enrolled();
+    const file = path.join(places.state, "hub-join-traded");
+    const text = readFileSync(file, "utf-8");
+
+    expect(modeOf(file)).toBe(0o600);
+    expect(text).not.toContain(CODE);
+    expect(text).not.toContain(TOKEN);
+    expect(readdirSync(places.state).toSorted()).toEqual([
+      "hub-join",
+      "hub-join-traded",
+    ]);
+  });
+
+  test("to a hub too old to take it, says to update the hub, and keeps that token", async () => {
+    const machine = await enrolled();
+    machine.m.answer = () => ({ status: 400, body: "{}" });
+
+    const ran = await devboxd(machine.m, enrollArgs(machine.places), {
+      DEVBOX_JOIN: second,
+    });
+
+    expect(ran.code).toBe(1);
+    expect(ran.err).toContain("update the hub, then run this again");
+    expect(readFileSync(machine.places.token, "utf-8")).toBe(TOKEN);
   });
 });

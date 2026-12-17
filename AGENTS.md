@@ -65,6 +65,7 @@ bun run smoke:daemon # installs devboxd as root against that Worker; skips witho
 - **The CLI follows Effect's style**: services, `Schema` at every boundary, the `Host` service for everything that touches the machine.
 - **Tests assert what a user or caller can observe**, not how the code gets there.
 - **A trusted hub can install devbox on another machine, and name any skill on GitHub.** A hub a machine trusts can make that machine ssh to a host the hub names and run devbox's installer there, and name any GitHub skill for that machine, or the one it installs, to add, and nothing else. A skill is instructions that an agent with full access follows. The patterns in `packages/machine/src/fields.ts` keep shell words and ssh options out of the install, and `SKILL_REF` keeps shell words out of `npx skills`. The hub and the spoke check every one, and the page's `lib/recipe.ts` the ones its command uses. Loosen none without a test in `spoke-install.test.ts`, and keep the join code off every command line, run record and log.
+- **devboxd runs nothing as the workspace user on a hub's say.** It checks a hub's signature itself, and reaches that user's side only over `workspace.sock`, where the agent, which already runs as that user, does the work. Only `devboxd enroll`, which a person runs as root, starts a command as that user.
 
 ## Paths that machines depend on
 

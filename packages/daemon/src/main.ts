@@ -33,12 +33,13 @@ import { CliConfig, CliError, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
 import { actionLogFile } from "./action-log.ts";
-import { carryWorkspace } from "./agent-socket.ts";
+import { carryWorkspace, hubConnectedIn } from "./agent-socket.ts";
 import { answerer } from "./answer.ts";
 import type { Allowing, Carried } from "./answer.ts";
 import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";
+import { heldJoin, isFrom } from "./join.ts";
 import { rosterOf } from "./report.ts";
 import { dropTrust, settleWorkspaceFile } from "./settings.ts";
 import { kindHere } from "./spoke.ts";
@@ -186,6 +187,16 @@ const settleWorkspace = (
     return carried;
   });
 
+const markConnected = (runtime: string) => (now: boolean) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = hubConnectedIn(runtime);
+
+    yield* now
+      ? fs.writeFileString(file, "", { mode: 0o644 })
+      : fs.remove(file, { force: true });
+  }).pipe(Effect.ignore);
+
 const run = Command.make(
   "run",
   {
@@ -242,6 +253,9 @@ const run = Command.make(
       return yield* dial({
         joinFile,
         hub: settings.hubUrl,
+        token: Effect.map(heldJoin({ etc, state }), (held) =>
+          Option.filter(held.token, () => isFrom(held, settings.hubUrl))
+        ),
         who: "devboxd",
         rejoin: `make a new code on the hub's page and run enroll again with this machine's other flags: ${enrollWithCode(settings.hubUrl)}`,
         report: (hubMs) =>
@@ -261,6 +275,8 @@ const run = Command.make(
           carried === null ? allowing : { ...allowing, workspace: carried }
         ),
         pushed: carried === null ? Effect.never : carried.link.pushed,
+        connected:
+          carried === null ? () => Effect.void : markConnected(runtime),
       });
     }).pipe(Effect.scoped)
 ).pipe(

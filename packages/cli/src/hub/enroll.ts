@@ -25,6 +25,9 @@ const Pending = Schema.fromJsonString(
 
 const CODE = "code:";
 const JOIN = "join:";
+const UNDIALED = "undialed:";
+
+const undialedKey = (name: string) => `${UNDIALED}${name.toLowerCase()}`;
 
 const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("base64url");
@@ -59,19 +62,28 @@ export const enroll = (kv: Kv, name: string, now: number) => {
   return { code, expiresAt };
 };
 
+/** What a good code gives: the machine it was made for, its join token, and the name it left. */
+export interface Taken {
+  readonly name: string;
+  readonly token: string;
+  /** The other name the replaced token still held, which the hub then forgets. */
+  readonly left: Option.Option<string>;
+}
+
 /**
  * The join token for the machine a code was made for, once. The code is spent whether or not it
  * had expired, and a token the machine held before stops working. Only a hash of the token is
- * kept.
+ * kept. `replaces` is the token the machine asking holds now, if it says, and a good code stops that
+ * one too. Only the code decides the name, so a token never takes another machine's.
  */
-export const take = (kv: Kv, code: string, now: number) => {
+export const take = (kv: Kv, code: string, now: number, replaces?: string) => {
   const key = `${CODE}${sha256(code)}`;
   const found = Option.flatMap(Option.fromNullishOr(kv.get(key)), pending);
   kv.delete(key);
 
   return Option.flatMap(found, ({ name, expiresAt }) => {
     if (expiresAt <= now) {
-      return Option.none();
+      return Option.none<Taken>();
     }
 
     for (const [joined, holder] of kv.list(JOIN)) {
@@ -80,10 +92,18 @@ export const take = (kv: Kv, code: string, now: number) => {
       }
     }
 
+    const left =
+      replaces === undefined ? Option.none<string>() : joined(kv, replaces);
+
+    if (replaces !== undefined) {
+      kv.delete(`${JOIN}${sha256(replaces)}`);
+    }
+
     const token = secret(32);
     kv.put(`${JOIN}${sha256(token)}`, name);
+    kv.put(undialedKey(name), "");
 
-    return Option.some({ name, token });
+    return Option.some({ name, token, left });
   });
 };
 
@@ -93,6 +113,7 @@ export const take = (kv: Kv, code: string, now: number) => {
  */
 export const revoke = (kv: Kv, name: string) => {
   const same = (holder: string) => holder.toLowerCase() === name.toLowerCase();
+  kv.delete(undialedKey(name));
 
   for (const [joinKey, holder] of kv.list(JOIN)) {
     if (same(holder)) {
@@ -105,6 +126,17 @@ export const revoke = (kv: Kv, name: string) => {
       kv.delete(codeKey);
     }
   }
+};
+
+/**
+ * Whether this is the first dial of `name` with the token it was given last. Until then the socket of
+ * the agent before it is open, and can send the hub that agent's inventory again.
+ */
+export const isFirstDial = (kv: Kv, name: string) => {
+  const first = kv.get(undialedKey(name)) !== undefined;
+  kv.delete(undialedKey(name));
+
+  return first;
 };
 
 /**
