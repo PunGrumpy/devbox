@@ -60,6 +60,7 @@ const snapshotOf = (minute: number, poll: Poll) =>
       chosen: null,
       installed: null,
       settingUp: false,
+      backup: null,
       units: null,
       devbox: null,
       runs: null,

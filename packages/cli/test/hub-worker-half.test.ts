@@ -97,6 +97,11 @@ const HALF = {
   runs: [RUN],
   settingUp: false,
   units: [{ unit: "t3code.service", active: "active", restarts: 0 }],
+  backup: {
+    last: "failed",
+    at: "2026-12-10T03:40:00.000Z",
+    workedAt: "2026-12-09T03:41:00.000Z",
+  },
 } satisfies WorkspaceHalf;
 
 const frameOf = (half: WorkspaceHalf) =>

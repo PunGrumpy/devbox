@@ -404,6 +404,7 @@ const GB = 1024 ** 3;
 
 const withApps = (fields: {
   apps?: readonly unknown[];
+  backup?: unknown;
   chosen?: unknown;
   daemon?: unknown;
   devbox?: unknown;
@@ -888,6 +889,18 @@ describe("snapshotSchema", () => {
     expect(withApps({ settingUp: false })?.settingUp).toBe(false);
     expect(withApps({})?.settingUp).toBeUndefined();
     expect(withApps({ settingUp: "yes" })?.settingUp).toBeUndefined();
+  });
+
+  test("reads how a machine's backups stand, and nothing from an older hub or in a shape it does not know", () => {
+    const at = "2026-12-02T03:40:00.000Z";
+
+    expect(withApps({ backup: { at, last: "ok" } })?.backup).toEqual({
+      at,
+      last: "ok",
+    });
+    expect(withApps({})?.backup ?? null).toBeNull();
+    expect(withApps({ backup: { last: "ok" } })?.backup).toBeNull();
+    expect(withApps({ backup: { at, last: "paused" } })?.backup).toBeNull();
   });
 
   test("reads an install's record from before installs named skills as one that named none", () => {

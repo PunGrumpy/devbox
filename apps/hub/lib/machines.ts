@@ -159,6 +159,16 @@ const unitSchema = z.object({
   unit: z.string(),
 });
 
+const backupSchema = z.discriminatedUnion("last", [
+  z.object({ last: z.literal("never") }),
+  z.object({ at: z.string(), last: z.literal("ok") }),
+  z.object({
+    at: z.string(),
+    last: z.literal("failed"),
+    workedAt: z.string().nullable(),
+  }),
+]);
+
 const devboxSchema = z.object({
   commit: z.string().nullable().catch(null),
   version: z.string(),
@@ -257,6 +267,7 @@ const machineSchema = z.object({
     .array(appSchema.nullable().catch(null))
     .catch([])
     .transform((apps) => apps.filter((app) => app !== null)),
+  backup: backupSchema.nullish().catch(null),
   chosen: chosenSchema.nullable().catch(null),
   daemon: daemonSchema.optional().catch(undefined),
   devbox: devboxSchema.nullable().catch(null),
@@ -312,6 +323,14 @@ const outageSchema = z.object({
 });
 
 export const snapshotSchema = z.object({
+  /**
+   * What the hub finds wrong with each machine's backups, for the machines where something is.
+   * Undefined from a hub too old to judge them.
+   */
+  backupTroubles: z
+    .record(z.string(), z.enum(["failed", "stale"]))
+    .optional()
+    .catch(undefined),
   cloudflare: cloudflareSchema.nullable().default(null),
   enroll: z.boolean().default(false),
   generatedAt: z.string(),
@@ -350,6 +369,9 @@ export type Machine = z.infer<typeof machineSchema>;
  * has sent none, from a hub too old to keep one, and in a shape this page does not know.
  */
 export type Host = z.infer<typeof hostSchema>;
+
+/** How a machine's backups stand, by the last run that ended. */
+export type Backup = z.infer<typeof backupSchema>;
 
 export type Rex = z.infer<typeof rexSchema>;
 
@@ -404,6 +426,15 @@ export const span = (milliseconds: number) => {
 
 export const ago = (iso: string, now: number) =>
   `${span(now - Date.parse(iso))} ago`;
+
+/** When the last backup that worked ended, or null when none has. */
+export const workedAt = (backup: Backup) => {
+  if (backup.last === "never") {
+    return null;
+  }
+
+  return backup.last === "ok" ? backup.at : backup.workedAt;
+};
 
 export const BAR_COUNT = 48;
 

@@ -1,5 +1,7 @@
 import type { MachineState, Snapshot } from "@devbox/machine/snapshot.ts";
 
+import { backupSentence } from "./backups.ts";
+import type { BackupNotice } from "./backups.ts";
 import { programSentence } from "./programs.ts";
 import type { ProgramNotice } from "./programs.ts";
 import { unitSentence } from "./units.ts";
@@ -24,7 +26,8 @@ export interface Watch {
 
 /**
  * A change of state that has held, a reminder that a machine is still offline, a program that
- * needs its user, a disk, memory or load that has run high, or a unit that keeps restarting.
+ * needs its user, a disk, memory or load that has run high, a unit that keeps restarting, or
+ * backups that fail or stop.
  */
 export type Notice =
   | {
@@ -42,7 +45,8 @@ export type Notice =
     }
   | ProgramNotice
   | UsageNotice
-  | UnitNotice;
+  | UnitNotice
+  | BackupNotice;
 
 const HOLD_SAMPLES = 2;
 
@@ -171,6 +175,10 @@ export const sentence = (notice: Notice) => {
 
   if (notice.kind === "unit") {
     return unitSentence(notice);
+  }
+
+  if (notice.kind === "backup") {
+    return backupSentence(notice);
   }
 
   return notice.kind === "reminder"

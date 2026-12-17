@@ -74,6 +74,7 @@ const KINDS_NAMED: ReadonlySet<Notice["kind"]> = new Set([
   "program",
   "usage",
   "unit",
+  "backup",
 ]);
 
 const TRIES_AFTER_THE_FIRST = 2;
