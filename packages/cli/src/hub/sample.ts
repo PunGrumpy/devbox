@@ -318,6 +318,15 @@ const servedHalfOf = (
 };
 
 /**
+ * Drops the inventory and the half the machine `name` sent, once another agent joins under its name,
+ * since they are what the agent before it said. A spoke sends neither, so it would show them for good.
+ */
+export const dropSent = (kv: Kv, name: string) => {
+  kv.delete(hostKey(name));
+  kv.delete(halfKey(name));
+};
+
+/**
  * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its
  * samples, its month, its outages and since when it was watched, so its bars, charts, notices and
  * outages go with it, its inventory, its workspace's half, and what the hub remembers of it, so it
@@ -325,8 +334,7 @@ const servedHalfOf = (
  */
 export const forget = (kv: Kv, name: string) => {
   revoke(kv, name);
-  kv.delete(hostKey(name));
-  kv.delete(halfKey(name));
+  dropSent(kv, name);
 
   const forgotten = Option.flatMap(
     Option.fromNullishOr(kv.get(SAVED)),

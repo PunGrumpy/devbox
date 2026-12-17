@@ -59,19 +59,28 @@ export const enroll = (kv: Kv, name: string, now: number) => {
   return { code, expiresAt };
 };
 
+/** What a good code gives: the machine it was made for, its join token, and the name it left. */
+export interface Taken {
+  readonly name: string;
+  readonly token: string;
+  /** The other name the replaced token still held, which the hub then forgets. */
+  readonly left: Option.Option<string>;
+}
+
 /**
  * The join token for the machine a code was made for, once. The code is spent whether or not it
  * had expired, and a token the machine held before stops working. Only a hash of the token is
- * kept.
+ * kept. `replaces` is the token the machine asking holds now, if it says, and a good code stops that
+ * one too. Only the code decides the name, so a token never takes another machine's.
  */
-export const take = (kv: Kv, code: string, now: number) => {
+export const take = (kv: Kv, code: string, now: number, replaces?: string) => {
   const key = `${CODE}${sha256(code)}`;
   const found = Option.flatMap(Option.fromNullishOr(kv.get(key)), pending);
   kv.delete(key);
 
   return Option.flatMap(found, ({ name, expiresAt }) => {
     if (expiresAt <= now) {
-      return Option.none();
+      return Option.none<Taken>();
     }
 
     for (const [joined, holder] of kv.list(JOIN)) {
@@ -80,10 +89,17 @@ export const take = (kv: Kv, code: string, now: number) => {
       }
     }
 
+    const left =
+      replaces === undefined ? Option.none<string>() : joined(kv, replaces);
+
+    if (replaces !== undefined) {
+      kv.delete(`${JOIN}${sha256(replaces)}`);
+    }
+
     const token = secret(32);
     kv.put(`${JOIN}${sha256(token)}`, name);
 
-    return Option.some({ name, token });
+    return Option.some({ name, token, left });
   });
 };
 
