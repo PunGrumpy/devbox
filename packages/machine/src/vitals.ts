@@ -478,6 +478,38 @@ export const UnitStatus = Schema.Struct({
 
 export type UnitStatus = typeof UnitStatus.Type;
 
+const At = Schema.String.pipe(
+  Schema.check(
+    Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u)
+  )
+);
+
+/**
+ * How the backups of a machine that has them set up stand, by the last `devbox backup run` that
+ * ended: none has yet, or when it ended and whether it worked. After one that failed, `workedAt` is
+ * when the last one that worked ended, or null when none has.
+ */
+export const Backup = Schema.Union([
+  Schema.Struct({ last: Schema.Literal("never") }),
+  Schema.Struct({ last: Schema.Literal("ok"), at: At }),
+  Schema.Struct({
+    last: Schema.Literal("failed"),
+    at: At,
+    workedAt: Schema.NullOr(At),
+  }),
+]);
+
+export type Backup = typeof Backup.Type;
+
+/** When the last backup that worked ended, or null when none has. */
+export const workedAt = (backup: Backup) => {
+  if (backup.last === "never") {
+    return null;
+  }
+
+  return backup.last === "ok" ? backup.at : backup.workedAt;
+};
+
 /**
  * The devbox a spoke runs: the version `devbox --version` prints, and the short commit of the
  * checkout it runs from, read when the spoke started. `commit` is null for a compiled devbox, which
@@ -540,6 +572,8 @@ export const SpokeFields = Schema.Struct({
   settingUp: Schema.optional(Schema.Boolean),
   /** Empty on a machine without systemd. Absent from a spoke too old to say. */
   units: Schema.optional(Schema.Array(UnitStatus)),
+  /** Absent where no backups are set up, and from a spoke too old to say. */
+  backup: Schema.optional(Backup),
   /** Absent from a spoke too old to say. */
   devbox: Schema.optional(Devbox),
 });

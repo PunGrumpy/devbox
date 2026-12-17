@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { dnsKey, rexDevice } from "./vitals.ts";
 import type {
   AppStatus,
+  Backup,
   Chosen,
   Daemon,
   Devbox,
@@ -17,6 +18,7 @@ import type {
 
 export type {
   AppStatus,
+  Backup,
   Chosen,
   Daemon,
   Devbox,
@@ -101,6 +103,8 @@ export interface Machine {
   readonly settingUp: boolean;
   /** The units devbox keeps running there, or null when its spoke did not say. */
   readonly units: readonly UnitStatus[] | null;
+  /** How the machine's backups stand, or null when none are set up or its spoke did not say. */
+  readonly backup: Backup | null;
   /** The devbox the machine's spoke runs, or null when no spoke answered or it did not say. */
   readonly devbox: Devbox | null;
   /**
@@ -308,6 +312,7 @@ export const merge = (
         | "runs"
         | "settingUp"
         | "units"
+        | "backup"
         | "devbox"
         | "lastHeard"
       >
@@ -410,6 +415,7 @@ const said = (spoke: SpokeAnswer | null) =>
     runs: spoke?.runs ?? null,
     settingUp: spoke?.settingUp ?? false,
     units: spoke?.units ?? null,
+    backup: spoke?.backup ?? null,
     devbox: spoke?.devbox ?? null,
   }) satisfies Partial<Machine>;
 

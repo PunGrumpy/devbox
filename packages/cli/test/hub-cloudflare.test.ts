@@ -658,6 +658,7 @@ const machine = (
     chosen: null,
     installed: null,
     settingUp: false,
+    backup: null,
     units: null,
     devbox: null,
     runs: null,

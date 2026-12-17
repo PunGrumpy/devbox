@@ -47,6 +47,7 @@ const machine = (machineName: string, trust: Machine["spoke"]) =>
     chosen: null,
     installed: null,
     settingUp: false,
+    backup: null,
     units: null,
     devbox: null,
     runs: null,
