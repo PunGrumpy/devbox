@@ -7,6 +7,7 @@ import { Inventory } from "@devbox/machine/inventory.ts";
 import { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { DateTime, Option, Schema } from "effect";
 
+import { backupTroublesOf, nextBackups } from "./backups.ts";
 import { revoke, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
@@ -151,6 +152,7 @@ export const tick = (
   const told = nextPrograms(resumed?.programs, snapshot);
   const strained = nextUsage(resumed?.usage, snapshot);
   const restarted = nextUnits(resumed?.units, snapshot);
+  const backedUp = nextBackups(resumed?.backups, snapshot);
   const history = nextHistory(resumed?.history, snapshot);
 
   const ended = nextOutages(
@@ -170,6 +172,7 @@ export const tick = (
         programs: told.programs,
         usage: strained.usage,
         units: restarted.units,
+        backups: backedUp.backups,
         month: nextMonth(kept?.month, history, now),
         outages: ended.kept,
         watched: nextWatched(
@@ -189,6 +192,7 @@ export const tick = (
     ...told.notices,
     ...strained.notices,
     ...restarted.notices,
+    ...backedUp.notices,
   ];
 };
 
@@ -353,9 +357,10 @@ const noHistory = (startedAt: string) =>
 
 /**
  * The machines whose sockets are open, as their reports say, and every other machine the hub
- * remembers, as offline, each with the latest inventory the hub kept of it, the history of the samples, the units the last sample found restarting
- * over and over, the outages of the last 30 days, and since when each machine has been watched. With
- * the hub's key, it says which machines trust it.
+ * remembers, as offline, each with the latest inventory the hub kept of it, the history of the
+ * samples, the units the last sample found restarting over and over, what it found wrong with their
+ * backups, the outages of the last 30 days, and since when each machine has been watched. With the
+ * hub's key, it says which machines trust it.
  */
 export const served = (
   kv: Kv,
@@ -396,6 +401,7 @@ export const served = (
     })),
     history: resumed?.history ?? noHistory(snapshot.generatedAt),
     looping: loopingOf(resumed?.units),
+    backupTroubles: backupTroublesOf(resumed?.backups),
     outages: outagesOf(kept?.outages, resumed?.watch, snapshot.machines),
     watched: watchedOf(kept?.watched, snapshot.machines),
     latest: { t3: null },

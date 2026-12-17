@@ -41,6 +41,8 @@ import {
 } from "./act.ts";
 import { answer } from "./ask.ts";
 import type { Ask } from "./ask.ts";
+import { backupTroublesOf, nextBackups } from "./backups.ts";
+import type { Backups, BackupTrouble } from "./backups.ts";
 import {
   CLOUDFLARE_PATH,
   cloudflareAsk,
@@ -93,6 +95,8 @@ export type Sample = Snapshot & {
   readonly key: string;
   /** The units said to be restarting over and over, by machine, for the machines that have one. */
   readonly looping: Readonly<Record<string, readonly string[]>>;
+  /** What is wrong with each machine's backups, for the machines where something is. */
+  readonly backupTroubles: Readonly<Record<string, BackupTrouble>>;
   /** The outages of the last 30 days: the open ones, then the ended ones, each newest first. */
   readonly outages: readonly Outage[];
   /** Since when the hub has watched each machine it lists for outages, by the machine's name. */
@@ -479,6 +483,9 @@ export const hub = Command.make(
 
       let units: Units | undefined = Option.getOrUndefined(resumed)?.units;
 
+      let backups: Backups | undefined =
+        Option.getOrUndefined(resumed)?.backups;
+
       let newest: string | null = null;
       let sendFailed = false;
 
@@ -510,12 +517,14 @@ export const hub = Command.make(
           const told = nextPrograms(programs, snapshot);
           const strained = nextUsage(usage, snapshot);
           const restarted = nextUnits(units, snapshot);
+          const backedUp = nextBackups(backups, snapshot);
 
           const notices = [
             ...watched.notices,
             ...told.notices,
             ...strained.notices,
             ...restarted.notices,
+            ...backedUp.notices,
           ];
 
           const sampled = nextHistory(history, snapshot);
@@ -533,6 +542,7 @@ export const hub = Command.make(
             programs: told.programs,
             usage: strained.usage,
             units: restarted.units,
+            backups: backedUp.backups,
             month: nextMonth(month, sampled, Date.parse(snapshot.generatedAt)),
             outages: ended.kept,
             watched: nextWatched(
@@ -549,6 +559,7 @@ export const hub = Command.make(
             programs,
             usage,
             units,
+            backups,
             month,
             outages,
             watched: watchedSince,
@@ -570,6 +581,7 @@ export const hub = Command.make(
             latest: { t3: newest },
             key: secrets.key,
             looping: loopingOf(saved.units),
+            backupTroubles: backupTroublesOf(saved.backups),
             outages: outagesOf(saved.outages, saved.watch, snapshot.machines),
             watched: watchedOf(saved.watched, snapshot.machines),
           } satisfies Sample;

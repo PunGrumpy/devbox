@@ -310,6 +310,24 @@ describe("what a receiver is sent", () => {
     ]);
   });
 
+  test("a backup notice says its kind in a header, and is sent with programs left out", async () => {
+    const m = makeMachine();
+
+    await sentAll(m, { ...hook(SECRET), programs: false }, [
+      {
+        kind: "backup",
+        machine: "edge-7",
+        to: "failed",
+        workedAt: null,
+        at: "2026-11-27T00:03:00.000Z",
+      },
+    ]);
+
+    expect(m.posts.map((p) => [p.body, p.headers?.["devbox-kind"]])).toEqual([
+      ["The last backup on edge-7 failed", "backup"],
+    ]);
+  });
+
   test("two programs that block in one poll get two ids", async () => {
     const m = makeMachine();
     await sentAll(m, hook(SECRET), [BLOCKED, { ...BLOCKED, block: "block:5" }]);
