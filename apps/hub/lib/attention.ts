@@ -3,7 +3,7 @@ import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
 import { countWords, glanceOf } from "@/lib/host";
-import { lastSeenAt, span, vitalsMeters } from "@/lib/machines";
+import { lastSeenAt, span, vitalsMeters, workedAt } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
@@ -59,6 +59,12 @@ type Fact =
   | { readonly kind: "unit"; readonly unit: string }
   | { readonly kind: "failed"; readonly units: readonly string[] }
   | { readonly kind: "reboot" }
+  | {
+      readonly kind: "backup";
+      readonly trouble: "failed" | "stale";
+      /** How long since a backup worked, or null when none has. */
+      readonly worked: string | null;
+    }
   | { readonly kind: "untrusted" };
 
 /**
@@ -75,6 +81,7 @@ type ItemKind = Item["kind"];
 
 const SEVERITY = {
   agent: "urgent",
+  backup: "warning",
   failed: "urgent",
   missing: "warning",
   offline: "warning",
@@ -179,6 +186,30 @@ const restarting = (machine: Machine, looping: Snapshot["looping"]) =>
   (looping[machine.name] ?? []).map(
     (unit) => ({ ...about(machine, "unit"), kind: "unit", unit }) satisfies Item
   );
+
+const backups = (
+  machine: Machine,
+  troubles: Snapshot["backupTroubles"],
+  now: number
+) => {
+  const { backup, name } = machine;
+  const trouble = troubles?.[name];
+
+  if (trouble === undefined || backup === null || backup === undefined) {
+    return [];
+  }
+
+  const worked = workedAt(backup);
+
+  return [
+    {
+      ...about(machine, "backup", backup.last === "failed" ? backup.at : null),
+      kind: "backup",
+      trouble,
+      worked: worked === null ? null : span(now - Date.parse(worked)),
+    } satisfies Item,
+  ];
+};
 
 const hosted = (machine: Machine) => {
   if (machine.host === undefined) {
@@ -303,7 +334,7 @@ const update = (machine: Machine, latest: string | null) => {
 
 const itemsOf = (
   machine: Machine,
-  { history, latest: { t3: latest }, looping }: Snapshot,
+  { backupTroubles, history, latest: { t3: latest }, looping }: Snapshot,
   now: number
 ) => {
   if (machine.state === "offline") {
@@ -336,6 +367,7 @@ const itemsOf = (
     ...agents(machine),
     ...restarting(machine, looping),
     ...hosted(machine),
+    ...backups(machine, backupTroubles, now),
     ...readings,
     ...forecast,
     ...missing(machine),
@@ -374,9 +406,10 @@ const order = (a: Item, b: Item) =>
  * An offline machine raises only that it is offline, since the rest of what the hub knows of it is
  * old. A machine that is setting itself up raises nothing about what it chose and lacks, since that
  * may be on its way. What its devboxd reports raises the services that failed and a reboot its
- * updates wait for. A failed run is shown for 24 hours after it ended, and not once what it was
- * for is evidently done: an update when no update is out, an apply when nothing chosen is missing.
- * After that, what is still wrong raises its own item.
+ * updates wait for. Backups are raised while the hub says they fail or have stopped. A failed run is
+ * shown for 24 hours after it ended, and not once what it was for is evidently done: an update when
+ * no update is out, an apply when nothing chosen is missing. After that, what is still wrong raises
+ * its own item.
  */
 export const attention = (snapshot: Snapshot, now: number) =>
   snapshot.machines
@@ -479,6 +512,16 @@ const thingsChosen = (count: number) =>
 
 type Of<K extends ItemKind> = Extract<Item, { readonly kind: K }>;
 
+const backupSays = ({ trouble, worked }: Of<"backup">) => {
+  if (trouble === "failed") {
+    return "Its last backup failed.";
+  }
+
+  return worked === null
+    ? "No backup has worked yet."
+    : `No backup has worked for ${worked}.`;
+};
+
 type Sayings = { readonly [K in ItemKind]: (item: Of<K>) => Said };
 
 const SAID: Sayings = {
@@ -490,6 +533,15 @@ const SAID: Sayings = {
     },
     detail: "In a Rex session.",
     sentence: `${item.sentence}.`,
+  }),
+  backup: (item) => ({
+    action: link(item.machine),
+    detail: `${
+      item.trouble === "failed" && item.worked !== null
+        ? `The last one that worked was ${item.worked} ago. `
+        : ""
+    }Run devbox backup run on ${item.machine} to see why.`,
+    sentence: backupSays(item),
   }),
   failed: (item) => ({
     action: link(item.machine, "View services", "services"),

@@ -92,6 +92,7 @@ const renamed = (
 
   return {
     ...snapshot,
+    backupTroubles: rekeyed(snapshot.backupTroubles, nameOf),
     history,
     looping: rekeyed(snapshot.looping, nameOf),
     machines: machines.flatMap((machine) =>
@@ -212,6 +213,7 @@ const bare = ({ host: _sent, ...machine }: FakeMachine) =>
   ({
     ...machine,
     apps: [],
+    backup: null,
     chosen: null,
     devbox: null,
     installed: null,

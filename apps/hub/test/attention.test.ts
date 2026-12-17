@@ -486,6 +486,77 @@ describe("what needs attention", () => {
     ]);
   });
 
+  test("backups the hub says fail or have stopped are a warning each, with how long since one worked", () => {
+    const worked = "2026-11-29T10:00:00Z";
+
+    const fleet = snapshot([
+      machine("edge-7", {
+        backup: {
+          at: "2026-12-02T04:00:00Z",
+          last: "failed",
+          workedAt: worked,
+        },
+      }),
+      machine("edge-8", { backup: { at: worked, last: "ok" } }),
+      machine("edge-9", { backup: { last: "never" } }),
+      machine("edge-10", { backup: { at: worked, last: "ok" } }),
+    ]);
+
+    const items = attention(
+      {
+        ...fleet,
+        backupTroubles: {
+          "edge-7": "failed",
+          "edge-8": "stale",
+          "edge-9": "stale",
+        },
+      },
+      NOW
+    );
+
+    expect(
+      items.map((item) => {
+        const { detail, sentence } = saidOf(item);
+
+        return [item.machine, item.severity, item.at, sentence, detail];
+      })
+    ).toEqual([
+      [
+        "edge-7",
+        "warning",
+        "2026-12-02T04:00:00Z",
+        "Its last backup failed.",
+        "The last one that worked was 3d ago. Run devbox backup run on edge-7 to see why.",
+      ],
+      [
+        "edge-8",
+        "warning",
+        null,
+        "No backup has worked for 3d.",
+        "Run devbox backup run on edge-8 to see why.",
+      ],
+      [
+        "edge-9",
+        "warning",
+        null,
+        "No backup has worked yet.",
+        "Run devbox backup run on edge-9 to see why.",
+      ],
+    ]);
+  });
+
+  test("an offline machine raises nothing about its backups, and a hub too old to judge them raises nothing", () => {
+    const backup = { last: "never" } as const;
+    const fleet = snapshot([machine("edge-7", { backup, state: "offline" })]);
+
+    expect(
+      attention({ ...fleet, backupTroubles: { "edge-7": "stale" } }, NOW).map(
+        ({ kind }) => kind
+      )
+    ).toEqual(["offline"]);
+    expect(of([machine("edge-7", { backup })])).toEqual([]);
+  });
+
   test("an offline machine raises only that it is offline, and for how long", () => {
     expect(
       sentences(

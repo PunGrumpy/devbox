@@ -564,6 +564,7 @@ const machines = new Map<string, FakeMachine>([
         { id: "agent-browser", running: false, version: "0.9.1" },
         { id: "board", running: false, version: "0.2.0" },
       ],
+      backup: { at: iso(started - 6 * 60 * MINUTE), last: "ok" },
       chosen: {
         agents: ["claude", "codex"],
         apps: ["rex"],
@@ -630,6 +631,11 @@ const machines = new Map<string, FakeMachine>([
     "build-2",
     {
       apps: [],
+      backup: {
+        at: iso(started - 6 * 60 * MINUTE),
+        last: "failed",
+        workedAt: iso(started - 54 * 60 * MINUTE),
+      },
       chosen: {
         agents: ["claude"],
         apps: [],
@@ -696,6 +702,7 @@ const machines = new Map<string, FakeMachine>([
     "node-8",
     {
       apps: [],
+      backup: { at: iso(started - 4 * 24 * 60 * MINUTE), last: "ok" },
       chosen: null,
       devbox: DAEMON,
       here: false,
@@ -810,6 +817,7 @@ const machines = new Map<string, FakeMachine>([
     "mini-5",
     {
       apps: [],
+      backup: { last: "never" },
       chosen: {
         agents: ["claude"],
         apps: ["t3"],
@@ -1174,6 +1182,10 @@ const snapshot = () => {
 
   return {
     cloudflare,
+    backupTroubles: Object.fromEntries([
+      ["build-2", "failed"],
+      ["node-8", "stale"],
+    ]),
     enroll: true,
     generatedAt: iso(now),
     history: {

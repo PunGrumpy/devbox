@@ -4,6 +4,7 @@ import { countText } from "@/lib/count";
 import { cpuText } from "@/lib/gauge";
 import { disksOf, swapOf } from "@/lib/host";
 import {
+  ago,
   formatGb,
   formatRate,
   meter,
@@ -13,6 +14,7 @@ import {
   t3Status,
   upSpan,
   vitalsMeters,
+  workedAt,
 } from "@/lib/machines";
 import type {
   Cloudflare,
@@ -128,10 +130,22 @@ const addressRow = ({ t3, tailscale }: Machine) => {
     : row("Address", address, { copy: true });
 };
 
+const backupRow = ({ backup }: Machine, now: number) => {
+  if (backup === null || backup === undefined) {
+    return [];
+  }
+
+  const worked = workedAt(backup);
+
+  return row("Backed up", worked === null ? "Not yet" : ago(worked, now), {
+    note: backup.last === "failed" ? "(last run failed)" : null,
+  });
+};
+
 /**
  * The facts at the top of a machine's Overview, in the order the page shows them: what it is, how
- * big, where it answers, what devbox and devboxd it runs, how long it has been up, and how T3 Code
- * answers. A fact the machine did not send is left out, never written as a dash, but a machine
+ * big, where it answers, what devbox and devboxd it runs, how long it has been up, when its last
+ * backup that worked ended, and how T3 Code answers. A fact the machine did not send is left out, never written as a dash, but a machine
  * the tailnet does not know says so where its address would be. `cloudflare`
  * says whether this hub publishes machines, so a machine's public address is one it still serves.
  */
@@ -153,6 +167,7 @@ export const summaryOf = (
     ...devboxRow(machine),
     ...row("devboxd", daemon?.version ?? null),
     ...row("Up for", upSpan(machine, now)),
+    ...backupRow(machine, now),
     ...row("T3 Code", t3Short(t3Status(machine))),
   ] satisfies SummaryRow[];
 };
