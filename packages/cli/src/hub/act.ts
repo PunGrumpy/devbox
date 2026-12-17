@@ -108,26 +108,29 @@ export const NO_LOGIN = refuse(
 /** Publishing a machine or taking it off the internet, which needs a Cloudflare login. */
 export const TUNNELS: ReadonlySet<Action> = new Set(["tunnel", "untunnel"]);
 
-/**
- * The one step every request for a machine passes: the caller is signed in, the machine exists,
- * and its spoke trusts this hub. A tunnel also needs a Cloudflare login. A machine leaves the hub
- * only once it is off the internet, so its public address never outlives the hub's say over it.
- * The reply when it does not, or the machine.
- */
-export const admit = (
-  request: HubRequest,
-  wanted: { readonly name: string | undefined; readonly action: Action },
-  snapshot: Omit<Snapshot, "machines"> & {
-    readonly machines: readonly (Machine & {
-      readonly tunnel: { readonly url: string } | null;
-    })[];
-    readonly cloudflare: { readonly zone: string } | null;
-  }
-) => {
-  if (!signedIn(request)) {
-    return signedOut(request);
-  }
+/** The machines an admission looks in, and the Cloudflare login a tunnel needs. */
+export type Admitting = Omit<Snapshot, "machines"> & {
+  readonly machines: readonly (Machine & {
+    readonly tunnel: { readonly url: string } | null;
+  })[];
+  readonly cloudflare: { readonly zone: string } | null;
+};
 
+interface Wanted<A extends Action> {
+  readonly name: string | undefined;
+  readonly action: A;
+}
+
+/**
+ * What every request for a machine passes once the hub knows its caller may ask: the machine
+ * exists, and its spoke trusts this hub. A tunnel also needs a Cloudflare login. A machine leaves
+ * the hub only once it is off the internet, so its public address never outlives the hub's say over
+ * it. The reply when it does not, or the machine.
+ */
+export const admitMachine = <A extends Action>(
+  wanted: Wanted<A>,
+  snapshot: Admitting
+) => {
   const named = snapshot.machines.filter((m) => m.name === wanted.name);
 
   if (named.length === 0) {
@@ -159,10 +162,17 @@ export const admit = (
   }
 
   return { ask: wanted.action, machine } satisfies {
-    readonly ask: Action;
+    readonly ask: A;
     readonly machine: Machine;
   };
 };
+
+/** `admitMachine` for a request from the page, whose caller must be signed in. */
+export const admit = (
+  request: HubRequest,
+  wanted: Wanted<Action>,
+  snapshot: Admitting
+) => (signedIn(request) ? admitMachine(wanted, snapshot) : signedOut(request));
 
 const Paired = Schema.fromJsonString(
   Schema.Struct({
