@@ -42,15 +42,13 @@ import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import {
   ago,
   bars,
-  fleetOnline,
-  fleetUptime,
   latencyNote,
   machineNamed,
   uptime,
   waiting,
 } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
-import { latencyReadouts, onlineReadouts, stateReadouts } from "@/lib/readout";
+import { latencyReadouts, stateReadouts } from "@/lib/readout";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -67,7 +65,6 @@ import {
 import type { HubStatus } from "@/lib/store";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Sort } from "@/lib/table";
-import { fleetP50, fleetStats } from "@/lib/uptime";
 import { machineUsage } from "@/lib/usage";
 
 const getShortcut = () =>
@@ -84,11 +81,10 @@ const statusText = (snapshot: Snapshot, status: HubStatus, now: number) => {
 };
 
 const fleetOf = (snapshot: Snapshot) => {
-  const { history, machines } = snapshot;
+  const { history } = snapshot;
   const at = Date.parse(snapshot.generatedAt);
   const rows = tableRows(snapshot, at);
   const samplesOf = (name: string) => history.latency[name] ?? [];
-  const names = machines.map(({ name }) => name);
 
   const days = new Map(
     rows.map(({ held, machine, month }) => {
@@ -112,19 +108,6 @@ const fleetOf = (snapshot: Snapshot) => {
   );
 
   return {
-    bands: latencyBands(
-      machines.map(({ name }) => samplesOf(name)),
-      history.sampleSeconds
-    ),
-    charts: {
-      latency: latencyReadouts(snapshot, names),
-      latencyNote: latencyNote(history, names),
-      online: onlineReadouts(snapshot),
-    },
-    online: fleetOnline(snapshot),
-    p50: fleetP50(snapshot),
-    stats: fleetStats(snapshot, at),
-    uptime: fleetUptime(snapshot),
     days,
     rows,
     samplesOf,
@@ -410,17 +393,10 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
     return (
       <Overview
-        bands={fleet.bands}
-        charts={fleet.charts}
         items={items}
-        machines={machines}
         now={now}
-        online={fleet.online}
-        outages={snapshot.outages}
-        p50={fleet.p50}
-        stats={fleet.stats}
+        rows={fleet.rows}
         tailscale={snapshot.tailscale}
-        uptime={fleet.uptime}
       />
     );
   };

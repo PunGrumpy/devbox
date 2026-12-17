@@ -685,9 +685,7 @@ export const groupByOs = (machines: readonly Machine[]) => {
 const UPTIME_MIN_SAMPLES = 30;
 const PERCENT = 100;
 
-const TENTH = 10;
-
-const upShare = (states: string, scale: number) => {
+export const uptime = (states: string) => {
   const known = states.replaceAll(SAMPLE.unknown, "");
 
   if (known.length < UPTIME_MIN_SAMPLES) {
@@ -699,47 +697,9 @@ const upShare = (states: string, scale: number) => {
     0
   );
 
-  const share = Math.round((up / known.length) * PERCENT * scale) / scale;
+  const share = Math.round((up / known.length) * PERCENT);
 
-  return up < known.length ? Math.min(share, PERCENT - 1 / scale) : share;
-};
-
-export const uptime = (states: string) => upShare(states, 1);
-
-type Fleet = Pick<Snapshot, "history" | "machines">;
-
-const statesOf = ({ history, machines }: Fleet) =>
-  machines.map(({ name }) => history.states[name] ?? "");
-
-export const fleetUptime = (fleet: Fleet) =>
-  upShare(statesOf(fleet).join(""), TENTH);
-
-/**
- * For each half hour of the last day, how many of the fleet's machines the hub has a sample of,
- * and how many of those were online in every sample of it. Each machine counts by its own bar in
- * that half hour, so a machine whose strip shows a drop is not counted online then. The last half
- * hour can count fewer machines than are online now, when one dropped out in it and came back.
- */
-export const fleetBuckets = (fleet: Fleet) => {
-  const strips = statesOf(fleet).map((line) =>
-    bars(line, fleet.history.sampleSeconds)
-  );
-
-  return Array.from({ length: BAR_COUNT }, (_, bar) => {
-    let known = 0;
-    let up = 0;
-
-    for (const states of strips) {
-      const state = states[bar] ?? "unknown";
-
-      if (state !== "unknown") {
-        known += 1;
-        up += isOnline(state) ? 1 : 0;
-      }
-    }
-
-    return { known, up };
-  });
+  return up < known.length ? Math.min(share, PERCENT - 1) : share;
 };
 
 /** Whether a chart's bars or counts hold any sample, so it has something to draw. */
@@ -812,9 +772,6 @@ export const latencyGap = (
   names: readonly string[],
   bar: number
 ) => LATENCY_GAP[silenceOf(history, names, bar)];
-
-export const fleetOnline = (fleet: Fleet) =>
-  fleetBuckets(fleet).map(({ known, up }) => (known === 0 ? null : up));
 
 const GIBIBYTE = 1024 ** 3;
 const TENTHS = 10;

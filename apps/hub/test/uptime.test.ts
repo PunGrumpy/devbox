@@ -1,14 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { snapshotSchema } from "@/lib/machines";
-import type { Machine, Outage, Snapshot } from "@/lib/machines";
-import {
-  dayReadouts,
-  fleetStats,
-  heldFor,
-  percentText,
-  uptimeOf,
-} from "@/lib/uptime";
+import type { Machine, Outage } from "@/lib/machines";
+import { dayReadouts, heldFor, percentText, uptimeOf } from "@/lib/uptime";
 import type { Uptime } from "@/lib/uptime";
 
 const HOUR = 3_600_000;
@@ -244,117 +238,6 @@ describe("how long a machine has been in its state", () => {
     expect(
       heldFor(machine("edge-7", { state: "offline" }), [], LONG_AGO, NOW)
     ).toBeNull();
-  });
-});
-
-const GIB = 1024 ** 3;
-
-const vitals = (cpu: number | null) => ({
-  cpu,
-  bootedAt: null,
-  disk: { total: 100 * GIB, used: 50 * GIB },
-  load: 0.3,
-  memory: { total: 16 * GIB, used: 8 * GIB },
-  network: null,
-});
-
-const snapshot = (over: Partial<Snapshot> = {}) =>
-  ({
-    cloudflare: null,
-    enroll: false,
-    generatedAt: iso(NOW),
-    history: {
-      latency: {
-        "edge-7": Array.from({ length: 30 }, () => 20),
-        "edge-8": Array.from({ length: 30 }, () => 40),
-      },
-      sampleSeconds: 60,
-      startedAt: ago(DAY),
-      states: {},
-      vitals: {},
-    },
-    key: null,
-    latest: { t3: null },
-    looping: {},
-    machines: [
-      machine("edge-7", { vitals: vitals(30) }),
-      machine("edge-8", { vitals: vitals(50) }),
-      machine("edge-9", { state: "offline" }),
-    ],
-    outages: [
-      outage("edge-9", 3 * HOUR, null),
-      outage("edge-7", 36 * HOUR, 35 * HOUR),
-    ],
-    tailscale: true,
-    ...over,
-  }) satisfies Snapshot;
-
-const WATCHED = {
-  "edge-7": ago(40 * DAY),
-  "edge-8": ago(40 * DAY),
-  "edge-9": ago(40 * DAY),
-};
-
-const said = (shot: Snapshot) =>
-  fleetStats(shot, NOW).map(({ label, note, of, value }) => ({
-    label,
-    note,
-    of,
-    value,
-  }));
-
-describe("the fleet's headline numbers", () => {
-  test("say how many machines are online, how long they were up, their latency and their CPU", () => {
-    expect(said(snapshot({ watched: WATCHED }))).toEqual([
-      { label: "Machines", value: "2", of: "of 3", note: "1 offline" },
-      {
-        label: "Uptime, 30 days",
-        value: "99.81%",
-        of: null,
-        note: "2 outages",
-      },
-      {
-        label: "Latency to the hub",
-        value: "30 ms",
-        of: null,
-        note: "p50, last 24 hours",
-      },
-      {
-        label: "Average CPU",
-        value: "40%",
-        of: null,
-        note: "across 2 machines",
-      },
-    ]);
-  });
-
-  test("say since when the hub watched, when that is under 30 days, and that every machine is online", () => {
-    const [machines, uptime] = said(
-      snapshot({
-        machines: [machine("edge-7")],
-        outages: [],
-        watched: { "edge-7": iso(new Date(2026, 10, 29, 12).getTime()) },
-      })
-    );
-
-    expect(machines?.note).toBe("All online");
-    expect(uptime).toMatchObject({
-      note: "No outages since Nov 29",
-      value: "100%",
-    });
-  });
-
-  test("are unknown where the hub cannot say them", () => {
-    const [, uptime, latency, cpu] = said(
-      snapshot({
-        history: { ...snapshot().history, latency: {} },
-        machines: [machine("edge-7")],
-      })
-    );
-
-    expect(uptime?.value).toBeNull();
-    expect(latency?.value).toBeNull();
-    expect(cpu).toMatchObject({ note: "No machine reports it", value: null });
   });
 });
 

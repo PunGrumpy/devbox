@@ -46,8 +46,6 @@ const runsOf = (
 
 const pair = ([x, y]: Point) => `${x} ${y}`;
 
-const stepTo = ([x, y]: Point) => `H${x}V${y}`;
-
 /**
  * A line through the values, with the first on the left edge and the last on the right one. A
  * value with a gap on both sides is a line of no length, which a round cap draws as a dot.
@@ -73,32 +71,6 @@ export const bandPath = (low: Series, high: Series, scale: Scale) => {
         `M${[...run, ...(highs[index] ?? []).toReversed()].map(pair).join("L")}Z`
     )
     .join("");
-};
-
-/**
- * Steps that give each value an equal slot of the width and hold it across the whole slot, the
- * last one included, with the area under them.
- */
-export const stepPaths = (values: Series, scale: Scale) => {
-  const slot = values.length > 0 ? scale.width / values.length : 0;
-
-  const runs = runsOf(values, scale, values.length).map(
-    ([first = [0, 0], ...rest]) => {
-      const end = rest.at(-1) ?? first;
-
-      return {
-        left: first[0],
-        line: `M${pair(first)}${rest.map(stepTo).join("")}H${round(end[0] + slot)}`,
-      };
-    }
-  );
-
-  return {
-    area: runs
-      .map(({ left, line }) => `${line}V${scale.height}H${left}Z`)
-      .join(""),
-    line: runs.map(({ line }) => line).join(""),
-  };
 };
 
 export const niceMax = (value: number) => {

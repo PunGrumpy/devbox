@@ -1,22 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
-
 import {
   ActionButton,
   ActionNotice,
   useMachineAction,
 } from "@/components/actions";
 import type { MachineActionControl } from "@/components/actions";
-import {
-  ACTION,
-  BusyLabel,
-  Card,
-  EmptyCard,
-  Frame,
-  Panel,
-} from "@/components/frame";
-import { ChevronIcon } from "@/components/icons";
+import { ACTION, BusyLabel, Panel } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { useApply } from "@/components/setup";
 import { HUB_ACTIONS } from "@/lib/actions";
@@ -33,9 +23,6 @@ const ACT_CELL =
   "col-start-2 row-start-2 mt-2 flex justify-self-start empty:hidden @sm:col-start-3 @sm:row-start-1 @sm:mt-0 @sm:justify-self-end";
 
 const NOTE_CELL = "col-span-2 col-start-2 empty:hidden [&>*]:mt-2";
-
-const QUIET =
-  "hover:text-ink transition-[color] duration-(--speed-quick) ease-out";
 
 const overviewOf = (name: string) =>
   hrefOf({ kind: "machine", tab: "overview", name });
@@ -121,13 +108,7 @@ const RetryAction = ({ machine }: { machine: Machine }) => {
   );
 };
 
-const Doing = ({
-  item,
-  machine,
-}: {
-  item: Item;
-  machine: Machine | undefined;
-}) => {
+const Doing = ({ item, machine }: { item: Item; machine: Machine }) => {
   const { action } = saidOf(item);
 
   if (action.kind === "link") {
@@ -144,17 +125,16 @@ const Doing = ({
     return <UpdateAction name={item.machine} />;
   }
 
-  return machine === undefined ? null : <RetryAction machine={machine} />;
+  return <RetryAction machine={machine} />;
 };
 
 interface RowProps {
   item: Item;
-  machine: Machine | undefined;
-  named: boolean;
+  machine: Machine;
   now: number;
 }
 
-const Row = ({ item, machine, named, now }: RowProps) => {
+const Row = ({ item, machine, now }: RowProps) => {
   const { detail, sentence } = saidOf(item);
   const when = item.at === null ? null : ago(item.at, now);
 
@@ -167,16 +147,10 @@ const Row = ({ item, machine, named, now }: RowProps) => {
       <div className="col-span-2 col-start-2 row-start-1 min-w-0 @sm:col-span-1">
         <p className="text-nav leading-normal wrap-anywhere">{sentence}</p>
         <p className="text-soft text-xs leading-normal wrap-anywhere">
-          {named ? (
-            <a className={QUIET} href={overviewOf(item.machine)}>
-              {item.machine}
-            </a>
-          ) : null}
-          {named && detail !== null ? " · " : null}
           {detail}
           {when === null ? null : (
             <>
-              {named || detail !== null ? " · " : null}
+              {detail === null ? null : " · "}
               <time className="tabular-nums" dateTime={item.at ?? undefined}>
                 {when}
               </time>
@@ -189,8 +163,6 @@ const Row = ({ item, machine, named, now }: RowProps) => {
   );
 };
 
-const SHOWN = 4;
-
 const urgentIn = (items: readonly Item[]) =>
   items.filter(({ severity }) => severity === "urgent").length;
 
@@ -202,91 +174,6 @@ const Count = ({ total, urgent }: { total: number; urgent: number }) => (
     )}
   </span>
 );
-
-interface ViewAllProps {
-  controls: string;
-  onToggle: () => void;
-  open: boolean;
-}
-
-const ViewAll = ({ controls, onToggle, open }: ViewAllProps) => (
-  <button
-    aria-controls={controls}
-    aria-expanded={open}
-    className="text-nav text-soft hover:text-ink relative inline-flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) after:absolute after:-inset-2"
-    onClick={onToggle}
-    type="button"
-  >
-    {open ? "Show fewer" : "View all"}
-    <ChevronIcon className={`size-3 ${open ? "" : "rotate-90"}`} />
-  </button>
-);
-
-interface NeedsAttentionProps {
-  items: readonly Item[];
-  machines: readonly Machine[];
-  now: number;
-}
-
-/**
- * What needs the person across the fleet, most urgent first, as ServerOS's Needs a look: a framed
- * panel with the count in its head, the first four rows, and View all at the right of the head when
- * there are more. Each row is a dot in the colour of its severity, the sentence, a quieter line with
- * the machine, the detail and when, and the one thing to do at the right; a row whose one thing to
- * do is to open its machine has no button, since the machine's name is that link.
- */
-export const NeedsAttention = ({
-  items,
-  machines,
-  now,
-}: NeedsAttentionProps) => {
-  const [open, setOpen] = useState(false);
-  const list = useId();
-  const named = new Map(machines.map((machine) => [machine.name, machine]));
-  const more = items.length > SHOWN;
-  const shown = open || !more ? items : items.slice(0, SHOWN);
-
-  return (
-    <Frame
-      action={
-        more ? (
-          <ViewAll
-            controls={list}
-            onToggle={() => {
-              setOpen((was) => !was);
-            }}
-            open={open}
-          />
-        ) : undefined
-      }
-      icon="info"
-      meta={
-        items.length === 0 ? undefined : (
-          <Count total={items.length} urgent={urgentIn(items)} />
-        )
-      }
-      title="Needs a look"
-    >
-      {items.length === 0 ? (
-        <EmptyCard>Nothing needs you.</EmptyCard>
-      ) : (
-        <Card className="flex-1" flush>
-          <ol id={list}>
-            {shown.map((item) => (
-              <Row
-                item={item}
-                key={keyOf(item)}
-                machine={named.get(item.machine)}
-                named
-                now={now}
-              />
-            ))}
-          </ol>
-        </Card>
-      )}
-    </Frame>
-  );
-};
 
 interface MachineAttentionProps {
   items: readonly Item[];
@@ -313,13 +200,7 @@ export const MachineAttention = ({
     >
       <ol>
         {items.map((item) => (
-          <Row
-            item={item}
-            key={keyOf(item)}
-            machine={machine}
-            named={false}
-            now={now}
-          />
+          <Row item={item} key={keyOf(item)} machine={machine} now={now} />
         ))}
       </ol>
     </Panel>

@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 
 import { ChartPeek } from "@/components/popover";
-import { bandPath, linePath, stepPaths } from "@/lib/chart";
+import { bandPath, linePath } from "@/lib/chart";
 import type { Scale, Series } from "@/lib/chart";
 import type { Level } from "@/lib/machines";
 import { centerOf } from "@/lib/popover";
-import type { Layout } from "@/lib/popover";
 import type { Readout } from "@/lib/readout";
 import type { UsageBucket } from "@/lib/usage";
 
@@ -47,7 +46,6 @@ const BOX = "text-muted relative h-42 text-[11px] leading-none tabular-nums";
 interface FrameProps {
   children: ReactNode;
   label: string;
-  layout: Layout;
   mark?: (shown: number | null) => ReactNode;
   max: number;
   readouts: readonly Readout[];
@@ -57,18 +55,17 @@ interface FrameProps {
 
 interface GuideProps {
   count: number;
-  layout: Layout;
   shown: number | null;
 }
 
-const Guide = ({ count, layout, shown }: GuideProps) =>
+const Guide = ({ count, shown }: GuideProps) =>
   shown === null ? null : (
     <line
       className="stroke-ink/40"
       strokeWidth={1}
       vectorEffect="non-scaling-stroke"
-      x1={centerOf(shown, count, layout) * WIDTH}
-      x2={centerOf(shown, count, layout) * WIDTH}
+      x1={centerOf(shown, count, "points") * WIDTH}
+      x2={centerOf(shown, count, "points") * WIDTH}
       y1={0}
       y2={HEIGHT}
     />
@@ -89,7 +86,6 @@ const Mark = ({ at, children }: { at: number; children: ReactNode }) => (
 const Frame = ({
   children,
   label,
-  layout,
   mark,
   max,
   readouts,
@@ -114,7 +110,7 @@ const Frame = ({
     <ChartPeek
       className="absolute rounded-sm"
       label={label}
-      layout={layout}
+      layout="points"
       readouts={readouts}
       style={{
         height: HEIGHT,
@@ -135,10 +131,10 @@ const Frame = ({
               viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             >
               {children}
-              <Guide count={readouts.length} layout={layout} shown={guided} />
+              <Guide count={readouts.length} shown={guided} />
             </svg>
             {mark === undefined || guided === null ? null : (
-              <Mark at={centerOf(guided, readouts.length, layout)}>
+              <Mark at={centerOf(guided, readouts.length, "points")}>
                 {mark(shown)}
               </Mark>
             )}
@@ -157,27 +153,6 @@ const STROKE = {
   vectorEffect: "non-scaling-stroke",
 } as const;
 
-interface StepChartProps {
-  label: string;
-  max: number;
-  readouts: readonly Readout[];
-  values: Series;
-}
-
-export const StepChart = ({ label, max, readouts, values }: StepChartProps) => {
-  const { area, line } = stepPaths(values, scaleOf(max));
-
-  return (
-    <Frame label={label} layout="bars" max={max} readouts={readouts}>
-      <path
-        className="fill-[color-mix(in_srgb,var(--ink)_6%,transparent)]"
-        d={area}
-      />
-      <path className="stroke-soft" d={line} {...STROKE} />
-    </Frame>
-  );
-};
-
 export interface Band {
   className: string;
   name: string;
@@ -192,7 +167,7 @@ interface LineChartProps {
 }
 
 export const LineChart = ({ bands, label, max, readouts }: LineChartProps) => (
-  <Frame label={label} layout="points" max={max} readouts={readouts}>
+  <Frame label={label} max={max} readouts={readouts}>
     {bands.map(({ className, name, values }) => (
       <path
         className={className}
@@ -265,7 +240,6 @@ export const UsageChart = ({
   return (
     <Frame
       label={label}
-      layout="points"
       mark={mark}
       max={max}
       readouts={readouts}

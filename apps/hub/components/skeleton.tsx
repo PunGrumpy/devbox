@@ -80,32 +80,44 @@ const Block = ({ children, className = "", title }: BlockProps) => (
 
 const STATS = ["w-16", "w-24", "w-28", "w-20"];
 
+const TILES = [
+  ["first", "w-16"],
+  ["second", "w-20"],
+  ["third", "w-14"],
+  ["fourth", "w-24"],
+  ["fifth", "w-18"],
+  ["sixth", "w-16"],
+] as const;
+
+const METERS = ["cpu", "memory", "disk"];
+
 const Home = () => (
-  <>
-    <div className="mb-2 flex flex-col gap-2">
-      <Skeleton className="h-5 w-32" />
-      <Skeleton className="h-4 w-full max-w-96" />
-      <Skeleton className="side:hidden h-4 w-40" />
+  <div className="@container flex flex-col gap-4">
+    <div className="mb-1 flex flex-col gap-2">
+      <Skeleton className="h-7 w-40" />
+      <Skeleton className="h-4 w-44" />
     </div>
-    <Block className="grid grid-cols-2 @2xl:grid-cols-4" title="w-16">
-      {STATS.map((width) => (
+    <div className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
+      {TILES.map(([tile, width]) => (
         <span
-          className="border-rule-half flex h-31 flex-col gap-3 border-l p-4 first:border-l-0"
-          key={width}
+          className="edge rounded-panel flex h-51.75 min-w-0 flex-col p-4"
+          key={tile}
         >
-          <Skeleton className={`h-3.5 ${width}`} />
-          <Skeleton className="h-6 w-14" />
-          <Skeleton className="mt-auto h-3 w-20" />
+          <span className="flex items-center justify-between">
+            <Skeleton className={`h-4 ${width}`} />
+            <Skeleton className="h-3.5 w-18" />
+          </span>
+          <Skeleton className="mt-4 h-3.5 w-44 max-w-full" />
+          <span className="mt-auto grid grid-cols-3 gap-4">
+            {METERS.map((meter) => (
+              <Skeleton className="h-9" key={meter} />
+            ))}
+          </span>
+          <Skeleton className="mt-4 h-4 w-44 max-w-full" />
         </span>
       ))}
-    </Block>
-    <div className="@container">
-      <div className="grid gap-3 @3xl:grid-cols-[minmax(0,71fr)_minmax(0,43fr)]">
-        <Block className="h-75" title="w-24" />
-        <Block className="h-75" title="w-20" />
-      </div>
     </div>
-  </>
+  </div>
 );
 
 const ROWS = ["w-28", "w-20", "w-32", "w-16", "w-24"];
@@ -222,7 +234,7 @@ const Content = ({ route }: { route: Route }) => {
 /**
  * The page while the hub has not answered once, laid out as the page that comes: the sidebar with
  * its brand, search, pages and the foot, the bar over the page, and grey blocks the size of what
- * the address shows, Home's panels, a list under its tabs, or a machine under its name and tabs.
+ * the address shows, Home's tiles, a list under its tabs, or a machine under its name and tabs.
  * A screen reader hears one sentence instead.
  */
 export const HubSkeleton = () => {

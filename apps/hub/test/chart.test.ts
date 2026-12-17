@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { linePath, niceMax, stepPaths } from "@/lib/chart";
-import { sampleAt } from "@/lib/popover";
+import { linePath, niceMax } from "@/lib/chart";
 
 const scale = { height: 100, max: 10, min: 0, width: 300 };
 
@@ -22,58 +21,6 @@ describe("linePath", () => {
     expect(
       linePath([20, 30], { height: 10, max: 30, min: 20, width: 10 })
     ).toBe("M0 10L10 0");
-  });
-});
-
-const heightAt = (line: string, x: number) => {
-  let from = 0;
-  let y = Number.NaN;
-  let found = Number.NaN;
-
-  for (const step of line.split(/(?=[MHV])/u)) {
-    const command = step.charAt(0);
-    const [first = 0, second = 0] = step.slice(1).split(" ").map(Number);
-
-    if (command === "M") {
-      [from, y] = [first, second];
-    } else if (command === "V") {
-      y = first;
-    } else {
-      if (x >= from && x < first) {
-        found = y;
-      }
-
-      from = first;
-    }
-  }
-
-  return found;
-};
-
-describe("stepPaths", () => {
-  test("holds each value across its own slot of the width, the last one included", () => {
-    expect(stepPaths([10, 10, 5], scale).line).toBe("M0 0H100V0H200V50H300");
-  });
-
-  test("closes the area along the bottom", () => {
-    expect(stepPaths([10, 5], scale).area).toBe("M0 0H150V50H300V100H0Z");
-  });
-
-  test("leaves a gap where a value is missing", () => {
-    expect(stepPaths([10, null, 5], scale).line).toBe("M0 0H100M200 50H300");
-  });
-
-  test("draws under every point of the width the value its popover reads there", () => {
-    const values = [3, 3, 5, 0, 8, 8, 2];
-    const { line } = stepPaths(values, { ...scale, max: 8 });
-
-    for (let x = 0; x < scale.width; x += 1) {
-      const value = values[sampleAt(x / scale.width, values.length, "bars")];
-
-      expect(heightAt(line, x)).toBe(
-        scale.height - ((value ?? 0) / 8) * scale.height
-      );
-    }
   });
 });
 

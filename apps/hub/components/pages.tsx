@@ -2,12 +2,9 @@
 
 import { useId, useState } from "react";
 
-import { NeedsAttention } from "@/components/attention";
-import { LineChart, Legend, StepChart } from "@/components/chart";
-import type { Band } from "@/components/chart";
 import { Command } from "@/components/command";
 import { Panel, PANEL, PILL } from "@/components/frame";
-import { AgentsPanel, TopByCpu, UpdatesPanel } from "@/components/home";
+import { Fleet } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import {
@@ -18,25 +15,15 @@ import {
   Toolbar,
   ToolSearch,
 } from "@/components/list";
-import { Outages } from "@/components/outages";
 import { MetricPeek } from "@/components/popover";
-import { StatCells } from "@/components/stats";
 import { MachineTable } from "@/components/table";
 import type { Item } from "@/lib/attention";
-import { niceMax } from "@/lib/chart";
-import type { Series } from "@/lib/chart";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
-import { greeting, homeSentence } from "@/lib/home";
-import type { latencyBands } from "@/lib/latency";
-import type { Machine, Outage } from "@/lib/machines";
-import { NO_HISTORY, sampled } from "@/lib/machines";
-import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import type { MachineFilter } from "@/lib/route";
 import { spinLeft } from "@/lib/spin";
 import { filterCounts, nextSort, rowsIn, SORTS } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
-import type { Stat } from "@/lib/uptime";
 
 const useRefresh = (onRefresh: () => Promise<void>) => {
   const [pending, setPending] = useState(false);
@@ -136,99 +123,12 @@ const Note = ({ children }: { children: string }) => (
   </p>
 );
 
-const bandsOf = (bands: ReturnType<typeof latencyBands>) =>
-  [
-    { className: "stroke-soft", name: "p50", values: bands.p50 },
-    { className: "stroke-code-property", name: "p95", values: bands.p95 },
-    { className: "stroke-accent", name: "p99", values: bands.p99 },
-  ] satisfies Band[];
-
-const highest = (values: Series) =>
-  Math.max(0, ...values.filter((value) => value !== null));
-
 /** What a chart's panel shows in place of the chart. */
 export const ChartNote = ({ children }: { children: string }) => (
   <p className="text-nav text-muted grid h-42 place-items-center px-4 text-center">
     {children}
   </p>
 );
-
-const LatencyPanel = ({
-  bands,
-  icon,
-  label,
-  note,
-  p50 = null,
-  readouts,
-}: {
-  bands: ReturnType<typeof latencyBands>;
-  icon?: SolidName;
-  note: string;
-  label: string;
-  p50?: number | null;
-  readouts: readonly Readout[];
-}) => {
-  const lines = bandsOf(bands);
-  const max = niceMax(highest(bands.p99));
-  const middle = max === 0 ? null : p50;
-
-  return (
-    <Panel
-      icon={icon}
-      meta={
-        <>
-          {max === 0 ? null : (
-            <Legend bands={lines.toReversed()} trailing={middle === null} />
-          )}
-          {middle === null ? null : (
-            <span className="text-ink ml-auto tabular-nums">{`${middle} ms p50`}</span>
-          )}
-        </>
-      }
-      title="Latency to the hub"
-    >
-      {max === 0 ? (
-        <ChartNote>{note}</ChartNote>
-      ) : (
-        <LineChart bands={lines} label={label} max={max} readouts={readouts} />
-      )}
-    </Panel>
-  );
-};
-
-const Uptime = ({ uptime }: { uptime: number | null }) =>
-  uptime === null ? null : (
-    <span className="text-ink ml-auto tabular-nums">{`${uptime}% uptime`}</span>
-  );
-
-interface OverviewProps {
-  bands: ReturnType<typeof latencyBands>;
-  /** What each half hour's popover says on the latency chart, then on the Machines online one. */
-  charts: {
-    latency: readonly Readout[];
-    /** What the latency chart says when it has no line. */
-    latencyNote: string;
-    online: readonly Readout[];
-  };
-  items: readonly Item[];
-  machines: readonly Machine[];
-  now: number;
-  online: Series;
-  /** The outages the hub keeps, or undefined from a hub too old to keep any. */
-  outages?: readonly Outage[];
-  p50: number | null;
-  /** The fleet's headline numbers, from `fleetStats`. */
-  stats: readonly Stat[];
-  tailscale: boolean;
-  uptime: number | null;
-}
-
-const STAT_ICONS = {
-  cpu: "cpu",
-  latency: "gauge",
-  machines: "machines",
-  uptime: "live",
-} satisfies Record<string, SolidName>;
 
 const NoMachines = () => (
   <Panel icon="machines" title="Machines">
@@ -250,87 +150,29 @@ const NoMachines = () => (
   </Panel>
 );
 
-/**
- * Home, as ServerOS's: a greeting and one sentence on how the fleet is, then framed panels in a
- * 12 px grid. The headline numbers, then what needs a look beside the busiest machines, then the
- * agents at work beside the updates waiting, then how the fleet did over the last day and its
- * outages over the last 30. Every machine is on the Machines page, not here.
- */
-export const Overview = ({
-  bands,
-  charts,
-  items,
-  machines,
-  now,
-  online,
-  outages,
-  p50,
-  stats,
-  tailscale,
-  uptime,
-}: OverviewProps) => {
-  const total = machines.length;
-  const note = sampled(online) ? null : NO_HISTORY;
+interface OverviewProps {
+  items: readonly Item[];
+  now: number;
+  rows: readonly Row[];
+  tailscale: boolean;
+}
 
-  return (
-    <>
-      <div className="mb-2 flex flex-col gap-1">
-        <p className="text-heading">{greeting(new Date(now).getHours())}</p>
-        <p className="text-body text-soft">{homeSentence(machines, items)}</p>
-      </div>
-      {tailscale ? null : (
-        <Note>
-          Tailscale did not answer on the hub machine, so the hub knows only
-          that machine and its links.
-        </Note>
-      )}
-      {total === 0 ? (
-        <NoMachines />
-      ) : (
-        <div className="@container flex flex-col gap-3">
-          <Panel flush icon="home" meta="live" title="Overview">
-            <StatCells icons={STAT_ICONS} stats={stats} />
-          </Panel>
-          <div className="grid gap-3 @3xl:grid-cols-[minmax(0,71fr)_minmax(0,43fr)]">
-            <NeedsAttention items={items} machines={machines} now={now} />
-            <TopByCpu machines={machines} />
-          </div>
-          <div className="grid gap-3 @3xl:grid-cols-2">
-            <AgentsPanel machines={machines} />
-            <UpdatesPanel machines={machines} />
-          </div>
-          <div className="grid gap-3 @3xl:grid-cols-2">
-            <Panel
-              icon="online"
-              meta={<Uptime uptime={uptime} />}
-              title="Machines online"
-            >
-              {note === null ? (
-                <StepChart
-                  label="Machines online over the last 24 hours"
-                  max={total}
-                  readouts={charts.online}
-                  values={online}
-                />
-              ) : (
-                <ChartNote>{note}</ChartNote>
-              )}
-            </Panel>
-            <LatencyPanel
-              bands={bands}
-              icon="gauge"
-              label="Latency to the hub across the fleet, p50, p95 and p99, over the last 24 hours"
-              note={charts.latencyNote}
-              p50={p50}
-              readouts={charts.latency}
-            />
-          </div>
-          <Outages now={now} outages={outages} />
-        </div>
-      )}
-    </>
-  );
-};
+/** Home: the fleet, or the way to add a machine to a hub that knows none. */
+export const Overview = ({ items, now, rows, tailscale }: OverviewProps) => (
+  <>
+    {tailscale ? null : (
+      <Note>
+        Tailscale did not answer on the hub machine, so the hub knows only that
+        machine and its links.
+      </Note>
+    )}
+    {rows.length === 0 ? (
+      <NoMachines />
+    ) : (
+      <Fleet items={items} now={now} rows={rows} />
+    )}
+  </>
+);
 
 const ALL_MACHINES = hrefOf({ kind: "machines", state: null });
 
