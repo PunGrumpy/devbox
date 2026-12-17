@@ -1,6 +1,7 @@
 import { closeSync, openSync, readSync } from "node:fs";
 import path from "node:path";
 
+import { backupPaths, parseEnv } from "@devbox/machine/backup.ts";
 import { MachineFile, machineFile } from "@devbox/machine/config.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
@@ -12,7 +13,7 @@ import {
 } from "@devbox/machine/paths.ts";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
 
-import { backupPaths, ensureConfig, parseEnv } from "./config.ts";
+import { ensureConfig } from "./config.ts";
 import { excludedBy } from "./exclude.ts";
 import type { Excluded } from "./exclude.ts";
 import {

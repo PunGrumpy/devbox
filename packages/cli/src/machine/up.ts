@@ -23,6 +23,7 @@ import {
   chooseApps,
   readSavedApps,
 } from "@devbox/machine/apps.ts";
+import { backupPaths } from "@devbox/machine/backup.ts";
 import { planBoard } from "@devbox/machine/board.ts";
 import { recordChosen } from "@devbox/machine/choice.ts";
 import {
@@ -95,7 +96,7 @@ import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 
 import packageJson from "../../package.json" with { type: "json" };
-import { backupPaths, resticRepositoryOf } from "../backup/config.ts";
+import { resticRepositoryOf } from "../backup/config.ts";
 import { ensureApps } from "./ensure-apps.ts";
 import {
   BackupFact,

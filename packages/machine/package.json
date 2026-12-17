@@ -11,6 +11,7 @@
     "./agents.ts": "./src/agents.ts",
     "./app-list.ts": "./src/app-list.ts",
     "./apps.ts": "./src/apps.ts",
+    "./backup.ts": "./src/backup.ts",
     "./board-read.ts": "./src/board-read.ts",
     "./board.ts": "./src/board.ts",
     "./browser-libraries.ts": "./src/browser-libraries.ts",

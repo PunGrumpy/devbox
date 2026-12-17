@@ -13,11 +13,12 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { parseEnv } from "@devbox/machine/backup.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { Effect } from "effect";
 
-import { DEFAULT_SOURCES, parseEnv } from "../src/backup/config.ts";
+import { DEFAULT_SOURCES } from "../src/backup/config.ts";
 import { excludedBy, expandVars } from "../src/backup/exclude.ts";
 import {
   excludeFile,
