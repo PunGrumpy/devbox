@@ -197,6 +197,9 @@ const ORDINARY = [
   "open http://edge-8:3773",
   "GET http://localhost:4873/@acme/app 200",
   "clone ssh://git@example.com/acme/app",
+  "GET http://localhost:8080?email=bob@example.com 200",
+  "GET http://localhost:8080?health=1",
+  `ssh-ed25519 ${made("AAAA", 64)} bob@edge-7`,
 ];
 
 const KEY_BODY = [made("MII", 61), made("q", 63), made("w", 63), "c2hvcnQ="];
@@ -238,6 +241,14 @@ describe.each(READS)("what a hub receives from $name", ({ cut, read }) => {
       ...HIDDEN_KEY,
       "started",
     ]);
+  });
+
+  test("a private key Node prints as a string on many lines is hidden", async () => {
+    const printed = KEY.map((line) => `    '${line}\\n' +`);
+    const shown = (await read(["{ key:", ...printed, "started"])) ?? [];
+
+    expect(shown.slice(2, -2)).toEqual(KEY_BODY.map(() => "    '[redacted]"));
+    expect(shown.at(-1)).toBe("started");
   });
 
   test("a private key on one line is hidden", async () => {
@@ -345,14 +356,42 @@ describe("a read of a run's log", () => {
     expect(shown).toEqual(new Set(["loading", ...HIDDEN_KEY, "started"]));
   });
 
-  test("shows no half of a token that stands where a read of a long line stops", async () => {
-    const token = TOKENS[1] ?? "";
-    const before = `password=${"z".repeat(4096 - 30)} `;
+  test("from where the last read stopped hides the rest of a coloured private key", async () => {
+    const body = Array.from({ length: 300 }, () => "c2hvcnQ=");
+    const key = [keyMarker("BEGIN"), ...body, keyMarker("END")];
+    const log = key.map((line) => `\u001B[32m${line}\u001B[0m\n`).join("");
+    const printed = `${"x ".repeat(3500)}\n${log}`;
+    const [first] = await logFrom(printed, [0]);
+    const [second] = await logFrom(printed, [first?.next ?? 0]);
+    const shown = [...(first?.lines ?? []), ...(second?.lines ?? [])];
 
-    expect(await logOf([`${before}${token} after`])).toEqual([
-      "password=[redacted]",
+    expect([first?.more, second?.more]).toEqual([true, false]);
+    expect(shown.slice(1)).toEqual([
+      keyMarker("BEGIN"),
+      ...body.map(() => "[redacted]"),
+      keyMarker("END"),
     ]);
   });
+
+  test.each([
+    [
+      "a word",
+      (filler: string) => `password=${filler} `,
+      "password=[redacted]",
+    ],
+    [
+      "JSON with no spaces",
+      (filler: string) => `{"password":"${filler}","next":"`,
+      '{"password":"[redacted]","next":',
+    ],
+  ])(
+    "shows no half of a token that stands where a read of a long line stops, in %s",
+    async (_, beforeOf, shown) => {
+      const before = beforeOf("z".repeat(4096 - 10 - beforeOf("").length));
+
+      expect(await logOf([`${before}${TOKENS[1]} after`])).toEqual([shown]);
+    }
+  );
 
   test("of a hostile line takes time in proportion to its length", async () => {
     const started = performance.now();

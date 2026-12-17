@@ -128,9 +128,8 @@ const SECRETS: readonly Secret[] = [
     as: AFTER_KEPT,
   },
   {
-    what: "the password in a URL, also in one cut before its @, but no port",
-    pattern:
-      /(?<kept>:\/\/[^\s:/?#@"<>[]*:)(?!\d{1,5}[^\w@]*$)(?:[^\s/"<>]+(?=@)|[^\s/"<>@]+$)/gu,
+    what: "the password in a URL, told from a port with a query or a fragment after it",
+    pattern: /(?<kept>:\/\/[^\s:/?#@"<>[]*:)(?!\d{1,5}[?#])[^\s/"<>]+(?=@)/gu,
     as: AFTER_KEPT,
   },
   {
@@ -189,19 +188,14 @@ const SECRETS: readonly Secret[] = [
     pattern: /(?<![A-Za-z0-9])npm_[A-Za-z0-9]{16,}/gu,
     as: HIDDEN,
   },
-  {
-    what: "a full line of a PEM key whose first line is not here",
-    pattern:
-      /(?<!\S)(?=[a-z0-9+/]*[A-Z])(?=[A-Z0-9+/]*[a-z])(?=[A-Za-z+/]*\d)[A-Za-z0-9+/]{60,}={0,2}(?!\S)/gu,
-    as: HIDDEN,
-  },
 ];
 
 const KEY_BEGINS = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/gu;
 
 const KEY_ENDS = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/u;
 
-const KEY_LINE = /^(?<kept>(?:.*[:|\]])?\s*)[A-Za-z0-9+/=]+\s*$/su;
+const KEY_LINE =
+  /^(?<kept>(?:.*[:|\]])?\s*["'`]?)[A-Za-z0-9+/=]+(?:\\r)?(?:\\n)?(?:["'`][\s+,]*|\s*)$/su;
 
 const KEY_HEADER =
   /(?:^|\s)(?:Proc-Type|DEK-Info|Version|Comment): |[:|\]]\s*$|^\s*$/u;
@@ -245,27 +239,46 @@ export const redact = (line: string, inKey = false) => {
   } satisfies Redacted;
 };
 
+const isKeyText = (line: string) =>
+  KEY_LINE.test(line) || KEY_HEADER.test(line);
+
+const beforeKeyEnd = (lines: readonly string[]) => {
+  const inside = new Set<number>();
+  let ending = false;
+
+  for (const [back, line] of lines.toReversed().entries()) {
+    ending = KEY_ENDS.test(line) || (ending && isKeyText(line));
+
+    if (ending) {
+      inside.add(lines.length - 1 - back);
+    }
+  }
+
+  return inside;
+};
+
 /**
- * `lines`, which follow one another, each without its secrets. The short last line of a private
- * key whose first line came before them is told by the line that ends the key after it.
+ * `lines`, which follow one another, each without its secrets. The lines of a private key whose
+ * first line came before them are told by the line that ends the key after them.
  */
 export const redactLines = (lines: readonly string[]) => {
+  const inside = beforeKeyEnd(lines);
   let inKey = false;
 
   return lines.map((line, i) => {
-    const redacted = redact(line, inKey || KEY_ENDS.test(lines[i + 1] ?? ""));
+    const redacted = redact(line, inKey || inside.has(i));
     ({ inKey } = redacted);
 
     return redacted.text;
   });
 };
 
-/** Whether the line after `text` is inside a private key that begins in `text`. */
-export const endsInKey = (text: string) => {
-  const begins = text.lastIndexOf("-----BEGIN ");
+/** Whether the line after `lines` is inside a private key that begins in them. */
+export const endsInKey = (lines: readonly string[]) => {
+  const begins = lines.findLastIndex((line) => line.includes("-----BEGIN "));
   let inKey = false;
 
-  for (const line of begins === -1 ? [] : text.slice(begins).split("\n")) {
+  for (const line of begins === -1 ? [] : lines.slice(begins)) {
     ({ inKey } = redact(line, inKey));
   }
 

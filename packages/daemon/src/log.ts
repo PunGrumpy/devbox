@@ -65,11 +65,11 @@ const indexIn = (block: Uint8Array, byte: number, from: number) => {
   return found === -1 ? block.length : found;
 };
 
-const withoutLastWord = (text: string) => {
-  const end = text.lastIndexOf(" ");
+const withoutLastWord = (text: string) =>
+  text.slice(0, Math.max(0, text.search(/[\s"'<>][^\s"'<>]*$/u)));
 
-  return end === -1 ? text : text.slice(0, end);
-};
+const plain = (text: string) =>
+  stripVTControlCharacters(text).replaceAll(/[^\P{Cc}\t]/gu, "");
 
 interface Redraw {
   readonly text: string;
@@ -77,10 +77,7 @@ interface Redraw {
 }
 
 const redrawOf = (bytes: Uint8Array) => {
-  const text = stripVTControlCharacters(decoder.decode(bytes)).replaceAll(
-    /[^\P{Cc}\t]/gu,
-    ""
-  );
+  const text = plain(decoder.decode(bytes));
 
   return text.trim() === ""
     ? null
@@ -240,6 +237,12 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
   };
 };
 
+const lastRedraw = (line: string) =>
+  line
+    .split("\r")
+    .map(plain)
+    .findLast((text) => text.trim() !== "") ?? "";
+
 const insideKey = (bytesAt: BytesAt, from: number) =>
   Effect.gen(function* () {
     if (from === 0) {
@@ -250,7 +253,9 @@ const insideKey = (bytesAt: BytesAt, from: number) =>
     const around = yield* bytesAt(start, from - start + SHOWN_BYTES);
     const lineEnd = indexIn(around, NEWLINE, from - 1 - start);
 
-    return endsInKey(decoder.decode(around.subarray(0, lineEnd)));
+    const before = decoder.decode(around.subarray(0, lineEnd)).split("\n");
+
+    return endsInKey(before.map(lastRedraw));
   });
 
 /**
