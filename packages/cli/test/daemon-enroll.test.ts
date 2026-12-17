@@ -615,6 +615,7 @@ const workspaceMachine = (
   const machine = rootMachine();
   writeRoot(machine.m, "etc/passwd", PASSWD);
   agentIs(machine.m, null);
+  writeRoot(machine.m, "run/devboxd/hub-connected", "");
   machine.m.respond = (argv) => {
     if (isUserSide(argv)) {
       return isCheck(argv) ? check : adopt;
@@ -1141,6 +1142,24 @@ describe("devboxd enroll --workspace, over a user's spoke", () => {
       expect(ran.waitedMs).toBeGreaterThanOrEqual(60_000);
     });
   }
+
+  test("with a hub that takes no connection from devboxd, waits a minute, then exits 1 with the user's side as it was", async () => {
+    const machine = workspaceMachine(SPOKE);
+    unlinkSync(path.join(machine.m.base, "run/devboxd/hub-connected"));
+
+    const ran = await devboxdOnTestClock(
+      machine.m,
+      enrollArgs(machine.places, `--trust=${KEY}`, "--workspace", USER),
+      { DEVBOX_JOIN: CODE }
+    );
+
+    expect(ran.code).toBe(1);
+    expect(ran.err).toContain(
+      `after 60 s devboxd has no connection to the hub at ${HUB}`
+    );
+    expect(ran.waitedMs).toBeGreaterThanOrEqual(60_000);
+    expect(userSides(machine.m).every(isCheck)).toBe(true);
+  });
 });
 
 describe("the token devboxd holds, when it trades a code", () => {

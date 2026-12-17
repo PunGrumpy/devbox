@@ -11,7 +11,7 @@ import {
 import { Effect, FileSystem, Option, Schema } from "effect";
 
 import type { Account } from "./account.ts";
-import { workspaceStateIn } from "./agent-socket.ts";
+import { hubConnectedIn, workspaceStateIn } from "./agent-socket.ts";
 import { ServiceError } from "./unit.ts";
 
 /** The most of each of the user side's stdout and stderr `enroll` reads. */
@@ -21,7 +21,7 @@ const RUNTIME_MAX_SEC = 120;
 
 const USER_SIDE_MS = (RUNTIME_MAX_SEC + 10) * 1000;
 
-/** How long `enroll` waits for the workspace agent to reach devboxd. */
+/** How long `enroll` waits for devboxd to reach the hub, and then for the workspace agent to reach devboxd. */
 export const AGENT_WITHIN_MS = 60_000;
 
 const LOOK_EVERY_MS = 1000;
@@ -175,17 +175,29 @@ const State = Schema.fromJsonString(WorkspaceStatus);
 
 const NO_STATE = "devboxd has not said how the workspace is";
 
+const runtimeOf = (rootDir: string) =>
+  path.join(rootDir, path.dirname(WORKSPACE_SOCKET));
+
+const NO_HUB = "devboxd has no connection to the hub";
+
+const hubMissingNow = Effect.gen(function* () {
+  const host = yield* Host;
+  const fs = yield* FileSystem.FileSystem;
+
+  const connected = yield* fs
+    .exists(hubConnectedIn(runtimeOf(host.rootDir)))
+    .pipe(Effect.orElseSucceed(() => false));
+
+  return connected ? null : NO_HUB;
+});
+
 const missingNow = (user: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
 
     const text = yield* fs
-      .readFileString(
-        workspaceStateIn(
-          path.join(host.rootDir, path.dirname(WORKSPACE_SOCKET))
-        )
-      )
+      .readFileString(workspaceStateIn(runtimeOf(host.rootDir)))
       .pipe(Effect.option);
 
     return Option.match(
@@ -197,9 +209,9 @@ const missingNow = (user: string) =>
     );
   });
 
-const untilConnected = (user: string) =>
+const untilConnected = <E, R>(look: Effect.Effect<string | null, E, R>) =>
   Effect.gen(function* () {
-    let missing = yield* missingNow(user);
+    let missing = yield* look;
 
     for (
       let waited = 0;
@@ -207,21 +219,31 @@ const untilConnected = (user: string) =>
       waited += LOOK_EVERY_MS
     ) {
       yield* Effect.sleep(LOOK_EVERY_MS);
-      missing = yield* missingNow(user);
+      missing = yield* look;
     }
 
     return missing;
   });
 
 /**
- * Runs `devbox workspace adopt` as the user, which starts the workspace agent and retires the spoke,
- * then waits for devboxd to hear the agent. By now devboxd holds the machine's name, so either one
- * failing names `again`, the command that finishes it.
+ * Waits for the hub to take devboxd's connection, then runs `devbox workspace adopt` as the user,
+ * which starts the workspace agent and retires the spoke, then waits for devboxd to hear the agent.
+ * By now devboxd holds the machine's name, so any of them failing names `again`, the command that
+ * finishes it.
  */
 export const handOver = (adopting: Adopting, again: string) =>
   Effect.gen(function* () {
     const out = yield* Output;
     const user = adopting.account.name;
+    const unheard = yield* untilConnected(hubMissingNow);
+
+    if (unheard !== null) {
+      return yield* new ServiceError({
+        message: `devboxd holds this machine's name, and after ${AGENT_WITHIN_MS / 1000} s ${unheard} at ${adopting.hub}`,
+        hint: `nothing of ${user}'s has changed. journalctl -u devboxd says why: when the hub refused the join token, make a new code for this machine on the hub's page, and otherwise finish with the same command: ${again}`,
+      });
+    }
+
     const ran = yield* runUserSide(adopting, false);
 
     if (ran.code !== 0) {
@@ -231,7 +253,7 @@ export const handOver = (adopting: Adopting, again: string) =>
       });
     }
 
-    const missing = yield* untilConnected(user);
+    const missing = yield* untilConnected(missingNow(user));
 
     if (missing !== null) {
       return yield* new ServiceError({

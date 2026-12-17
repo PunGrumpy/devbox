@@ -220,6 +220,7 @@ const machineWithSpoke = async () => {
 
             if (starts && argv[2] === "devboxd.service") {
               loaded = places.daemonReads.map(readOr);
+              writeRoot(m, "run/devboxd/hub-connected", "");
             }
           })
         )

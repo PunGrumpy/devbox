@@ -33,7 +33,7 @@ import { CliConfig, CliError, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
 import { actionLogFile } from "./action-log.ts";
-import { carryWorkspace } from "./agent-socket.ts";
+import { carryWorkspace, hubConnectedIn } from "./agent-socket.ts";
 import { answerer } from "./answer.ts";
 import type { Allowing, Carried } from "./answer.ts";
 import { dial } from "./dial.ts";
@@ -187,6 +187,16 @@ const settleWorkspace = (
     return carried;
   });
 
+const markConnected = (runtime: string) => (now: boolean) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = hubConnectedIn(runtime);
+
+    yield* now
+      ? fs.writeFileString(file, "", { mode: 0o644 })
+      : fs.remove(file, { force: true });
+  }).pipe(Effect.ignore);
+
 const run = Command.make(
   "run",
   {
@@ -265,6 +275,8 @@ const run = Command.make(
           carried === null ? allowing : { ...allowing, workspace: carried }
         ),
         pushed: carried === null ? Effect.never : carried.link.pushed,
+        connected:
+          carried === null ? () => Effect.void : markConnected(runtime),
       });
     }).pipe(Effect.scoped)
 ).pipe(

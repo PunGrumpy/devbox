@@ -573,6 +573,28 @@ describe("a leave that lands after enroll rewrote daemon.json and before it rest
   });
 });
 
+test("devboxd run, carrying a workspace, says in its runtime directory whether the hub holds its socket", async () => {
+  const m = dialedMachine({ uid: 0 });
+  const file = path.join(runtimeOf(m), "hub-connected");
+
+  const dirs = settle(
+    m,
+    JSON.stringify({ ...SETTINGS, workspace: { user: USER } })
+  );
+
+  const { daemon, socket } = await running(m, dirs);
+
+  try {
+    expect(await poll(() => existsSync(file) || undefined, 100, 20)).toBe(true);
+    socket.end({ kind: "closed", code: 1006, reason: "" });
+    expect(await poll(() => !existsSync(file) || undefined, 100, 20)).toBe(
+      true
+    );
+  } finally {
+    await daemon.stop();
+  }
+});
+
 test.each([
   ["enroll traded at another hub", "https://other.example.com", JOIN_TOKEN],
   ["its record does not belong to", HUB, "made-up-other-token"],

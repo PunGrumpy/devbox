@@ -193,6 +193,8 @@ export interface Dialing<RReport, RAnswer> {
    * as it is, or a reason to send the report again now.
    */
   readonly pushed?: Effect.Effect<Pushed>;
+  /** Told true when the hub takes a socket, and false before the first dial and once one is gone. */
+  readonly connected?: (now: boolean) => Effect.Effect<void, never, RReport>;
 }
 
 const session = <RReport, RAnswer>(
@@ -272,6 +274,7 @@ const session = <RReport, RAnswer>(
       if (event.kind === "opened") {
         openedAt = yield* Clock.currentTimeMillis;
         yield* say(`${options.who}: reporting to ${options.hub}`);
+        yield* options.connected?.(true) ?? Effect.void;
         yield* Effect.forkScoped(
           report.pipe(
             Effect.andThen(
@@ -382,6 +385,8 @@ export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
         return out.log(line);
       });
 
+    yield* options.connected?.(false) ?? Effect.void;
+
     return yield* Effect.forever(
       Effect.gen(function* () {
         const token = yield* options.token ?? readToken(options.joinFile);
@@ -389,6 +394,8 @@ export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
         const outcome: Outcome = Option.isNone(token)
           ? { kind: "no token" }
           : yield* session(options, token.value, say);
+
+        yield* options.connected?.(false) ?? Effect.void;
 
         const then = afterDial(options, outcome, attempt);
         yield* say(then.say);

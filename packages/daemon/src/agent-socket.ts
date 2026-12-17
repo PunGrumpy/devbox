@@ -29,6 +29,13 @@ export const workspaceSocketIn = (runtime: string) =>
 export const workspaceStateIn = (runtime: string) =>
   path.join(runtime, "workspace.state");
 
+/**
+ * The file that is in devboxd's runtime directory while the hub holds a socket devboxd dialed.
+ * Only a devboxd that carries a workspace writes it.
+ */
+export const hubConnectedIn = (runtime: string) =>
+  path.join(runtime, "hub-connected");
+
 /** How old a half may be before `missing` says the agent has sent none since. */
 export const STALE_MS = 3 * 60_000;
 
