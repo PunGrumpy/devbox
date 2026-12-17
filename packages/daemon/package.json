@@ -23,6 +23,7 @@
     "./host/swap.ts": "./src/host/swap.ts",
     "./host/updates.ts": "./src/host/updates.ts",
     "./install.ts": "./src/install.ts",
+    "./join.ts": "./src/join.ts",
     "./leave.ts": "./src/leave.ts",
     "./log.ts": "./src/log.ts",
     "./main.ts": "./src/main.ts",

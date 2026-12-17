@@ -7,6 +7,7 @@ import {
 import type { DaemonConfig, Workspace } from "@devbox/machine/daemon-config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { shellQuote } from "@devbox/machine/settings.ts";
 import {
   isRootOp,
   PublicKey,
@@ -15,14 +16,20 @@ import {
 } from "@devbox/machine/signed.ts";
 import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { carriedUserFile } from "@devbox/machine/workspace.ts";
+import type { AdoptCheck } from "@devbox/machine/workspace.ts";
 import { Config, Effect, FileSystem, Option, Redacted } from "effect";
 import { Command, Flag } from "effect/cli";
 
 import { accountOf } from "./account.ts";
 import { settleActionLogDir } from "./action-log.ts";
-import { joinHub } from "./dial.ts";
-import { adoptCheck } from "./enroll-check.ts";
+import { adoptCheck, handOver } from "./enroll-check.ts";
+import type { Adopting } from "./enroll-check.ts";
+import { heldJoin, settleJoin } from "./join.ts";
+import type { Held } from "./join.ts";
 import {
+  isUnloaded,
+  markLoaded,
+  markUnloaded,
   settingsText,
   settleWorkspaceFile,
   workspaceFileIn,
@@ -32,13 +39,17 @@ import {
   asRootWithSystemd,
   daemonUnitFile,
   daemonUnitPath,
+  DEFAULT_ETC,
+  DEFAULT_STATE,
   etcFlag,
+  holds,
   ServiceError,
   settleFile,
   stateFlag,
   systemctl,
   unitSays,
 } from "./unit.ts";
+import type { Places } from "./unit.ts";
 
 /** The variable a join code reaches `devboxd enroll` in, so no process list or sudo log shows it. */
 export const JOIN_VARIABLE = "DEVBOX_JOIN";
@@ -46,17 +57,6 @@ export const JOIN_VARIABLE = "DEVBOX_JOIN";
 /** The command that gives `devboxd enroll` a code for `hub`, with sudo passing it on. */
 export const enrollWithCode = (hub: string) =>
   `${JOIN_VARIABLE}=<code> sudo --preserve-env=${JOIN_VARIABLE} devboxd enroll --hub ${hub}`;
-
-const tokenIn = (file: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const text = yield* fs.readFileString(file).pipe(Effect.option);
-
-    return Option.filter(
-      Option.map(text, (t) => t.trim()),
-      (t) => t !== ""
-    );
-  });
 
 const codeFromEnv = Effect.gen(function* () {
   const code = yield* Config.option(Config.Redacted(JOIN_VARIABLE)).pipe(
@@ -106,7 +106,11 @@ interface Naming {
   readonly trust: readonly string[];
 }
 
-const workspaceOf = ({ etc, named, hub, trust }: Naming) =>
+interface Carrying extends Adopting {
+  readonly side: AdoptCheck;
+}
+
+const carryingOf = ({ etc, named, hub, trust }: Naming) =>
   Effect.gen(function* () {
     if (Option.isNone(named)) {
       const before = yield* workspaceNamedIn(etc);
@@ -149,53 +153,77 @@ const workspaceOf = ({ etc, named, hub, trust }: Naming) =>
       });
     }
 
-    yield* adoptCheck(account.value, hub, trust);
+    const adopting: Adopting = { account: account.value, hub, trust };
 
-    const workspace: Workspace = { user: account.value.name };
-
-    return workspace;
+    return {
+      ...adopting,
+      side: yield* adoptCheck(adopting),
+    } satisfies Carrying;
   });
 
-interface Joining {
+interface Asked {
   readonly hub: string;
+  readonly trust: readonly string[];
+  readonly allowed: readonly string[];
+  readonly name: Option.Option<string>;
   readonly code: Option.Option<Redacted.Redacted>;
+  readonly etc: string;
   readonly state: string;
 }
 
-const settleToken = ({ hub, code, state }: Joining) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const out = yield* Output;
-    const file = daemonJoinFile(state);
-    const before = yield* tokenIn(file);
+const commandAgain = (asked: Asked, user: string) =>
+  [
+    Option.isSome(asked.code)
+      ? enrollWithCode(asked.hub)
+      : `sudo devboxd enroll --hub ${asked.hub}`,
+    ...asked.trust.map((key) => `--trust=${key}`),
+    `--workspace ${user}`,
+    ...(asked.allowed.length === 0 ? [] : [`--ops ${asked.allowed.join(",")}`]),
+    ...Option.toArray(Option.map(asked.name, (name) => `--name ${name}`)),
+    ...(asked.etc === DEFAULT_ETC ? [] : [`--etc ${shellQuote(asked.etc)}`]),
+    ...(asked.state === DEFAULT_STATE
+      ? []
+      : [`--state ${shellQuote(asked.state)}`]),
+  ].join(" ");
 
-    if (Option.isSome(code)) {
-      const name = yield* joinHub(hub, Redacted.value(code.value), file);
-      yield* out.log(`joined the hub at ${hub} as ${name}`);
-    } else if (Option.isNone(before)) {
+const refuseUnjoinable = (
+  asked: Asked,
+  held: Held,
+  carrying: Carrying | null,
+  seen: boolean
+) =>
+  Effect.gen(function* () {
+    const coded = Option.isSome(asked.code);
+
+    if (carrying !== null && carrying.side.spoke && !seen) {
+      const user = carrying.account.name;
+
       return yield* new ServiceError({
-        message: `there is no join token in ${file}, and no code to trade for one`,
-        hint: `make a code on the hub's page, and give it in ${JOIN_VARIABLE}: ${enrollWithCode(hub)}`,
+        message: `${user}'s devbox runs a spoke, and it can hand over only to a devboxd whose settings are in ${DEFAULT_ETC}: --etc names ${asked.etc}`,
+        hint: "run this again without --etc",
       });
     }
 
-    yield* fs.chmod(file, 0o600).pipe(
-      Effect.mapError(
-        (error) =>
-          new ServiceError({
-            message: `cannot set the mode of ${file}: ${error.reason._tag}`,
-          })
-      )
-    );
+    if (carrying !== null && carrying.side.spoke && !coded) {
+      const user = carrying.account.name;
 
-    const after = yield* tokenIn(file);
+      return yield* new ServiceError({
+        message: `${user}'s devbox runs a spoke, and without a code devboxd cannot tell that its join token is for that spoke's name`,
+        hint: `give the code this machine joined with, or a new one the hub's page makes for its name: ${commandAgain({ ...asked, code: Option.some(Redacted.make("")) }, user)}`,
+      });
+    }
 
-    return Option.getOrUndefined(before) !== Option.getOrUndefined(after);
+    if (!coded && Option.isNone(held.token)) {
+      return yield* new ServiceError({
+        message: `there is no join token in ${daemonJoinFile(asked.state)}, and no code to trade for one`,
+        hint: `make a code on the hub's page, and give it in ${JOIN_VARIABLE}: ${enrollWithCode(asked.hub)}`,
+      });
+    }
   });
 
-const runUnit = (changed: boolean, unitChanged: boolean) =>
+const runUnit = (changed: boolean, reload: boolean) =>
   Effect.gen(function* () {
-    if (unitChanged) {
+    if (reload) {
       yield* systemctl("daemon-reload");
     }
 
@@ -218,12 +246,83 @@ const runUnit = (changed: boolean, unitChanged: boolean) =>
     return `${DAEMON_UNIT} already runs with these settings`;
   });
 
+const settleSettings = (
+  { etc, state }: Places,
+  settings: DaemonConfig,
+  leftOver: boolean
+) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const out = yield* Output;
+    const fs = yield* FileSystem.FileSystem;
+    const { workspace } = settings;
+    const text = settingsText(settings);
+    const unitFile = daemonUnitPath(host.etc);
+    const unit = daemonUnitFile(host.self, { etc, state }, workspace !== null);
+
+    const workspaceHolds =
+      workspace === null
+        ? Effect.map(
+            fs
+              .exists(workspaceFileIn(etc))
+              .pipe(Effect.orElseSucceed(() => true)),
+            (there) => !there
+          )
+        : holds(workspaceFileIn(etc), `${workspace.user}\n`);
+
+    const same = yield* Effect.all([
+      holds(daemonConfigFile(etc), text),
+      workspaceHolds,
+      holds(unitFile, unit),
+    ]);
+
+    if (same.includes(false)) {
+      yield* markUnloaded(state);
+    }
+
+    const settingsChanged = yield* settleFile(
+      daemonConfigFile(etc),
+      text,
+      0o600
+    );
+
+    const workspaceChanged = yield* settleWorkspaceFile(etc, workspace);
+    const unitChanged = yield* settleFile(unitFile, unit, 0o644);
+
+    for (const [changed, file] of [
+      [settingsChanged, daemonConfigFile(etc)],
+      [workspaceChanged && workspace !== null, workspaceFileIn(etc)],
+      [unitChanged, unitFile],
+    ] as const) {
+      if (changed) {
+        yield* out.log(`wrote ${file}`);
+      }
+    }
+
+    if (workspaceChanged && workspace === null) {
+      yield* out.log(`removed ${workspaceFileIn(etc)}`);
+    }
+
+    const did = yield* runUnit(
+      yield* isUnloaded(state),
+      unitChanged || leftOver
+    );
+
+    yield* markLoaded(state);
+
+    return did;
+  });
+
 /**
  * `devboxd enroll`: joins a hub with the code in `DEVBOX_JOIN`, writes `daemon.json`, and installs `devboxd.service`,
  * which runs `devboxd run` as root. Run again with the same settings, it changes nothing. A state
  * directory it makes, only root can open, and one that was already there keeps its mode. The action
  * log's directory it makes, or sets back, as a directory only root opens, before it trades a code or
  * writes a setting, so an enroll that cannot keep the log changes nothing devboxd reads.
+ *
+ * With `--workspace`, it takes the machine over from that user's spoke: everything that can refuse
+ * does so before the code is traded, and only then does the user's devbox start the workspace agent
+ * and retire the spoke. Run again after it stopped anywhere, it finishes what is left.
  */
 export const enroll = Command.make(
   "enroll",
@@ -267,9 +366,25 @@ export const enroll = Command.make(
     Effect.gen(function* () {
       const allowed = yield* opsOf(ops);
       yield* asRootWithSystemd("enroll");
+      const fs = yield* FileSystem.FileSystem;
       const host = yield* Host;
       const out = yield* Output;
-      const workspace = yield* workspaceOf({ etc, named, hub, trust });
+      const carrying = yield* carryingOf({ etc, named, hub, trust });
+      const code = yield* codeFromEnv;
+      const asked: Asked = { hub, trust, allowed, name, code, etc, state };
+      const held = yield* heldJoin({ etc, state });
+      const seen = workspaceFileIn(etc) === carriedUserFile(host.etc);
+      yield* refuseUnjoinable(asked, held, carrying, seen);
+
+      if (
+        carrying !== null &&
+        carrying.side.spokeTookHub &&
+        !allowed.includes(WORKSPACE_ENTRY)
+      ) {
+        yield* out.warn(
+          `the page loses Apply, Update and the rest of ${carrying.account.name}'s workspace, which the spoke took from this hub, until --ops names ${WORKSPACE_ENTRY}`
+        );
+      }
 
       yield* settleActionLogDir(host.rootDir).pipe(
         Effect.mapError(
@@ -280,71 +395,61 @@ export const enroll = Command.make(
         )
       );
 
-      const tokenChanged = yield* settleToken({
-        hub,
-        state,
-        code: yield* codeFromEnv,
-      });
+      const leftOver = yield* isUnloaded(state);
 
-      const settings = {
-        hubUrl: hub,
-        trust,
-        workspace,
-        ops: allowed,
-        ...Option.match(name, {
-          onNone: () => ({}),
-          onSome: (n) => ({ name: n }),
-        }),
-      } satisfies DaemonConfig;
-
-      const settingsChanged = yield* settleFile(
-        daemonConfigFile(etc),
-        settingsText(settings),
-        0o600
-      );
-
-      const workspaceChanged = yield* settleWorkspaceFile(etc, workspace);
-      const unitFile = daemonUnitPath(host.etc);
-
-      const unitChanged = yield* settleFile(
-        unitFile,
-        daemonUnitFile(host.self, { etc, state }, workspace !== null),
-        0o644
-      );
-
-      for (const [changed, file] of [
-        [settingsChanged, daemonConfigFile(etc)],
-        [workspaceChanged && workspace !== null, workspaceFileIn(etc)],
-        [unitChanged, unitFile],
-      ] as const) {
-        if (changed) {
-          yield* out.log(`wrote ${file}`);
-        }
+      if (Option.isSome(code)) {
+        yield* settleJoin({ hub, held, state, code: code.value });
       }
 
-      if (workspaceChanged && workspace === null) {
-        yield* out.log(`removed ${workspaceFileIn(etc)}`);
-      }
-
-      if (
-        workspace !== null &&
-        workspaceFileIn(etc) !== carriedUserFile(host.etc)
-      ) {
-        yield* out.warn(
-          `devbox up reads ${carriedUserFile(host.etc)} alone, so as ${workspace.user} it will not see that devboxd carries that user: --etc names ${etc}`
-        );
-      }
-
-      const did = yield* runUnit(
-        tokenChanged || settingsChanged || workspaceChanged || unitChanged,
-        unitChanged
+      yield* fs.chmod(daemonJoinFile(state), 0o600).pipe(
+        Effect.mapError(
+          (error) =>
+            new ServiceError({
+              message: `cannot set the mode of ${daemonJoinFile(state)}: ${error.reason._tag}`,
+            })
+        )
       );
 
+      const workspace: Workspace | null =
+        carrying === null ? null : { user: carrying.account.name };
+
+      const did = yield* settleSettings(
+        { etc, state },
+        {
+          hubUrl: hub,
+          trust,
+          workspace,
+          ops: allowed,
+          ...Option.match(name, {
+            onNone: () => ({}),
+            onSome: (n) => ({ name: n }),
+          }),
+        },
+        leftOver
+      );
+
+      if (carrying === null) {
+        yield* out.success(`${did}, reporting this machine to ${hub} as root`);
+
+        return;
+      }
+
+      const user = carrying.account.name;
       yield* out.success(
-        workspace === null
-          ? `${did}, reporting this machine to ${hub} as root`
-          : `${did}, reporting this machine to ${hub} as root, and carrying the workspace of ${workspace.user}`
+        `${did}, reporting this machine to ${hub} as root, and carrying the workspace of ${user}`
       );
+
+      if (!seen) {
+        yield* out.warn(
+          `devbox up reads ${carriedUserFile(host.etc)} alone, so as ${user} it will not see that devboxd carries that user: --etc names ${etc}`
+        );
+      } else if (carrying.side.recorded === false) {
+        yield* out.log(
+          `${user} has not run devbox up yet. Run it as ${user}, and it starts the workspace agent`
+        );
+      } else {
+        yield* handOver(carrying, commandAgain(asked, user));
+      }
     })
 ).pipe(
   Command.withDescription(

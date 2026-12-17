@@ -4,6 +4,8 @@ import path from "node:path";
 import {
   daemonConfigFile,
   daemonJoinFile,
+  daemonTradedFile,
+  daemonUnloadedFile,
 } from "@devbox/machine/daemon-config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
@@ -173,6 +175,8 @@ export const uninstall = Command.make(
         daemonConfigFile(etc),
         workspaceFileIn(etc),
         daemonJoinFile(state),
+        daemonTradedFile(state),
+        daemonUnloadedFile(state),
       ]);
 
       yield* Effect.forEach(

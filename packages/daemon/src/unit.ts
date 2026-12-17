@@ -27,13 +27,19 @@ const Dir = Schema.String.pipe(
   )
 );
 
+/** Where `devboxd` reads `daemon.json` from unless `--etc` says otherwise. */
+export const DEFAULT_ETC = "/etc/devbox";
+
+/** Where `devboxd` keeps its join token unless `--state` says otherwise. */
+export const DEFAULT_STATE = "/var/lib/devbox";
+
 /** `--etc`, the directory `devboxd` reads `daemon.json` from. */
 export const etcFlag = Flag.String("etc").pipe(
   Flag.withDescription(
     "the directory devboxd reads daemon.json from (default /etc/devbox)"
   ),
   Flag.withSchema(Dir),
-  Flag.withDefault("/etc/devbox")
+  Flag.withDefault(DEFAULT_ETC)
 );
 
 /** `--state`, the directory `devboxd` keeps its join token in. */
@@ -42,7 +48,7 @@ export const stateFlag = Flag.String("state").pipe(
     "the directory devboxd keeps its join token in (default /var/lib/devbox)"
   ),
   Flag.withSchema(Dir),
-  Flag.withDefault("/var/lib/devbox")
+  Flag.withDefault(DEFAULT_STATE)
 );
 
 /** `--runtime`, the directory systemd makes for `devboxd`, where it binds the workspace's socket. */
@@ -157,6 +163,15 @@ const cannot =
       message: `cannot ${what} ${file}: ${error.reason._tag}`,
     });
 
+/** Whether `file` holds exactly `text`. */
+export const holds = (file: string, text: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const now = yield* fs.readFileString(file).pipe(Effect.option);
+
+    return Option.contains(now, text);
+  });
+
 /**
  * Leaves `file` holding `text` with `mode`, and says whether it had to write it. A file already
  * holding `text` keeps its bytes, and gets `mode` back if it lost it. A write goes to a new file
@@ -165,9 +180,8 @@ const cannot =
 export const settleFile = (file: string, text: string, mode: number) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const now = yield* fs.readFileString(file).pipe(Effect.option);
 
-    if (Option.contains(now, text)) {
+    if (yield* holds(file, text)) {
       yield* fs
         .chmod(file, mode)
         .pipe(Effect.mapError(cannot("set the mode of", file)));

@@ -6,7 +6,15 @@ import { Output } from "@devbox/machine/output.ts";
 import { T3Process } from "@devbox/machine/t3-process.ts";
 import type { RunningServer } from "@devbox/machine/t3-process.ts";
 import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Effect, Fiber, Layer, Option } from "effect";
+import {
+  ConfigProvider,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+} from "effect";
+import { TestClock } from "effect/testing";
 
 import { runCli } from "../../src/cli.ts";
 import { HubStore } from "../../src/hub/store.ts";
@@ -155,6 +163,119 @@ export const devboxd = async (
   );
 
   return { code, out: out.join(""), err: err.join("") };
+};
+
+const onTestClock = async <E>(program: Effect.Effect<number, E>) =>
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(program);
+      let waitedMs = 0;
+
+      while (fiber.pollUnsafe() === undefined) {
+        yield* Effect.promise(async () => {
+          await Bun.sleep(5);
+        });
+        yield* TestClock.adjust(1000);
+        waitedMs += 1000;
+      }
+
+      return { waitedMs, code: yield* Fiber.join(fiber) };
+    }).pipe(Effect.provide(TestClock.layer()))
+  );
+
+/**
+ * Runs `devboxd` as `devboxd` does, on a clock that moves a second each time the command has had a
+ * moment to get on, and says how far it moved, so a command that waits a minute takes none.
+ */
+export const devboxdOnTestClock = async (
+  machine: FakeMachine,
+  args: readonly string[],
+  env: Record<string, string> = {}
+) => {
+  const { out, err, output } = capture();
+
+  const ran = await onTestClock(
+    runDaemon(args).pipe(Effect.provide(daemonLayer(machine, output, env)))
+  );
+
+  return { ...ran, out: out.join(""), err: err.join("") };
+};
+
+/** Runs `devbox` on `machine` as `devbox` does, on the clock `devboxdOnTestClock` runs on. */
+export const devboxOnTestClock = async (
+  env: Record<string, string>,
+  args: readonly string[],
+  machine: FakeMachine
+) => {
+  const { out, err, output } = capture();
+
+  const ran = await onTestClock(
+    runCli(args).pipe(Effect.provide(layerFor(env, output, { machine })))
+  );
+
+  return { ...ran, out: out.join(""), err: err.join("") };
+};
+
+/**
+ * Runs `devboxd` as `devboxd` does, and kills it as `kill -9` would, with no finalizer run, when it
+ * is about to do its `at`-th thing to the machine or the hub: run a command, ask over HTTP, or write
+ * to the disk. `code` is null when it was killed, and it ran to its end when it did fewer things.
+ */
+export const devboxdKilledAt = async (
+  machine: FakeMachine,
+  args: readonly string[],
+  env: Record<string, string>,
+  at: number
+) => {
+  const { err, output } = capture();
+  const killed = Promise.withResolvers<null>();
+  let steps = 0;
+
+  const step = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.suspend(() => {
+      steps += 1;
+
+      if (steps < at) {
+        return effect;
+      }
+
+      killed.resolve(null);
+
+      return Effect.never;
+    });
+
+  const { host, http } = machine;
+
+  const disk = Layer.effect(
+    FileSystem.FileSystem,
+    Effect.map(FileSystem.FileSystem, (fs) => ({
+      ...fs,
+      makeDirectory: (...asked) => step(fs.makeDirectory(...asked)),
+      writeFileString: (...asked) => step(fs.writeFileString(...asked)),
+      chmod: (...asked) => step(fs.chmod(...asked)),
+      rename: (...asked) => step(fs.rename(...asked)),
+      remove: (...asked) => step(fs.remove(...asked)),
+    }))
+  );
+
+  const services = Layer.mergeAll(
+    disk,
+    Layer.succeed(Host, {
+      ...host,
+      run: (...asked) => step(host.run(...asked)),
+    }),
+    Layer.succeed(Http, {
+      ...http,
+      request: (...asked) => step(http.request(...asked)),
+    })
+  ).pipe(Layer.provideMerge(daemonLayer(machine, output, env)));
+
+  const code = await Promise.race([
+    killed.promise,
+    Effect.runPromise(runDaemon(args).pipe(Effect.provide(services))),
+  ]);
+
+  return { code, err: err.join("") };
 };
 
 /** Starts `devboxd` with `args` on the fake machine, to run until stopped. */
