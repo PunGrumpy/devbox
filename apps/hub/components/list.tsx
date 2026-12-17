@@ -65,7 +65,10 @@ export interface Tab {
   id?: string;
   key: string;
   label: ReactNode;
-  /** What follows the label, such as a mark that something in the tab failed. */
+  /**
+   * A dot that follows the label, such as one that something in the tab failed. It sits in the
+   * tab's own padding, so the tabs after it hold still when it comes and goes.
+   */
   mark?: ReactNode;
 }
 
@@ -197,7 +200,11 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
                   <span className="text-soft tabular-nums">{tab.count}</span>
                 </>
               )}
-              {tab.mark}
+              {tab.mark === undefined ? null : (
+                <span className="-mr-2.75 -ml-1.5 inline-flex w-2.5 shrink-0">
+                  {tab.mark}
+                </span>
+              )}
             </span>
           </PageLink>
         );

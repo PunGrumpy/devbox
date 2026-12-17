@@ -12,7 +12,7 @@ import type {
 import { ActionMenu } from "@/components/actions";
 import { Activity, NoRuns } from "@/components/activity";
 import { BoardSection } from "@/components/board";
-import { Badge, PRIMARY, StateText } from "@/components/frame";
+import { PRIMARY, StateText } from "@/components/frame";
 import {
   NoDaemon,
   Ports,
@@ -218,23 +218,25 @@ const TabMark = ({ machine, said, setup, tab }: TabMarkProps) => {
 
   if (tab === "workspace") {
     const mark = applyMark(setup);
-    const count = missingCount(machine);
+    const count = said.has("missing") ? 0 : missingCount(machine);
 
     if (mark === "applying") {
       return <Going said="a change is being applied" />;
     }
 
-    return (
-      <>
-        {mark === "failed" ? <Failed said="the last change failed" /> : null}
-        {count === 0 || said.has("missing") ? null : (
-          <>
-            <span className="sr-only">, </span>
-            <Badge>{`${count} missing`}</Badge>
-          </>
-        )}
-      </>
-    );
+    if (mark === "failed") {
+      return (
+        <Failed
+          said={
+            count === 0
+              ? "the last change failed"
+              : `the last change failed, ${count} missing`
+          }
+        />
+      );
+    }
+
+    return count === 0 ? null : <Waiting said={`${count} missing`} />;
   }
 
   const status = tab === "activity" ? newestRun(machine)?.status : undefined;
