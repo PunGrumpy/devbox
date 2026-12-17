@@ -117,7 +117,7 @@ const latencyTrace = ({ bands, percentiles, readouts }: LatencyDay) => {
           return average === null || peak === null ? null : { average, peak };
         }),
         level: "ok",
-        max: niceMax(Math.max(1, ...peaks)),
+        max: niceMax(Math.max(2, ...peaks)),
         said:
           percentiles === null
             ? ""

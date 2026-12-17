@@ -586,17 +586,19 @@ describe("a machine's tabs", () => {
         updates: {
           checkedAt: "2026-12-02T09:00:00Z",
           pending: 5,
-          rebootRequired: false,
+          rebootRequired: true,
           security: 3,
         },
       },
     });
 
-    for (const tab of ["overview", "logs"] as const) {
-      expect(
-        elementsOf(view(m, tab), "[data-tab]").map(({ text }) => text)
-      ).toContain("Updates, 3 security updates");
-    }
+    const updatesOn = (tab: MachineTab) =>
+      elementsOf(view(m, tab), "[data-tab=updates]").map(({ text }) => text);
+
+    expect(updatesOn("overview")).toEqual(["Updates, 3 security updates"]);
+    expect(updatesOn("logs")).toEqual([
+      "Updates, a reboot is required, 3 security updates",
+    ]);
   });
 
   test("Workspace says when a change is being applied, and when the last one failed, from any tab", () => {

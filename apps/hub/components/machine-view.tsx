@@ -210,15 +210,14 @@ const HostMark = ({ host, said, tab }: HostMarkProps) => {
     return null;
   }
 
-  if (reboot && !said.has("reboot")) {
-    return <Waiting said="a reboot is required" />;
-  }
-
   const security = host.updates?.security ?? 0;
 
-  return security === 0 ? null : (
-    <Waiting said={countWords(security, "security update")} />
-  );
+  const waits = [
+    ...(reboot && !said.has("reboot") ? ["a reboot is required"] : []),
+    ...(security === 0 ? [] : [countWords(security, "security update")]),
+  ];
+
+  return waits.length === 0 ? null : <Waiting said={waits.join(", ")} />;
 };
 
 const TabMark = ({ machine, said, setup, tab }: TabMarkProps) => {
