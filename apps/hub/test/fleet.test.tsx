@@ -57,18 +57,25 @@ const press = async (name: string) => {
 };
 
 describe("Home", () => {
-  test("says how many machines are online and how many need a look", async () => {
-    await show("#/", [machine("build-2"), waiting, ...offline(1)]);
+  test("says how many machines are online and how many need a look, each counted once", async () => {
+    const twice = { ...waiting, spoke: "untrusted" } as const;
+
+    await show("#/", [machine("build-2"), twice, ...offline(1)]);
+    expect(text()).toContain("and 1 more");
 
     expect(text()).toContain("2 of 3 online");
     expect(text()).toContain("2 machines need a look.");
   });
 
-  test("gives a tile to each machine that needs a look, and lists the rest as fine", async () => {
+  test("gives a tile to each machine that needs a look, and lists the rest as fine until asked for only those that need one", async () => {
     await show("#/", [machine("build-2"), waiting]);
 
     expect(tiles()).toEqual(["edge-7"]);
     expect(home()?.querySelector("section")?.textContent).toContain("build-2");
+
+    await press("Needs a look");
+    expect(tiles()).toEqual(["edge-7"]);
+    expect(text()).not.toContain("build-2");
   });
 
   test("a tile opens its machine, and its sentence where the matter is dealt with", async () => {

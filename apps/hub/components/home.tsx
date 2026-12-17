@@ -144,7 +144,7 @@ const Tile = ({ flagged, now }: { flagged: Flagged; now: number }) => {
           <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
         </span>
         <div className="min-w-0">
-          <p className="text-nav line-clamp-2 leading-normal wrap-anywhere">
+          <p className="text-nav leading-normal wrap-anywhere">
             <Sentence item={item} />
           </p>
           {more === 0 ? null : (
