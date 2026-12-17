@@ -532,17 +532,17 @@ A coding agent on any machine can ask the hub about the others over [MCP](https:
 
 1. Make a token with `openssl rand -base64 32`. One shorter than 32 characters, or with a space in it, is not taken: the hub says so, without the token, and `/mcp` stays closed.
 2. Give it to the hub as `HUB_READ_TOKEN`. On a hub machine, add `HUB_READ_TOKEN=<token>` to `~/.config/devbox/hub/env`, run `chmod 600` on that file, and restart `devbox-hub.service`. On the Worker, set it as a secret with `npx wrangler secret put HUB_READ_TOKEN`.
-3. Add the hub to the agent. For Claude Code:
+3. Put the token in `DEVBOX_HUB_READ_TOKEN` in the environment the agent starts with, and add the hub to the agent. For Claude Code, with single quotes, so your shell leaves the variable for Claude Code to read:
 
 ```sh
-claude mcp add --transport http devbox https://hub.example.com/mcp --header "Authorization: Bearer <token>"
+claude mcp add --scope user --transport http devbox https://hub.example.com/mcp --header 'Authorization: Bearer ${DEVBOX_HUB_READ_TOKEN}'
 ```
 
-For a hub machine, use its own address, such as `http://edge-7.tail1234.ts.net:3780/mcp`. Claude Code saves the header in its settings, and the command stays in your shell's history.
+Claude Code saves the variable's name, not the token, so the token is in neither its settings nor your shell's history. For a hub machine, use its own address, such as `http://edge-7.tail1234.ts.net:3780/mcp`.
 
 | Tool | What it reads |
 | --- | --- |
-| `list_machines` | Every machine in brief: its state, when it was last seen, its system, its load, CPU, memory and disk, and its agents and apps |
+| `list_machines` | Every machine in brief: its state, when an offline one was last seen, its system, its load, CPU, memory and disk, and its agents and apps |
 | `get_machine` | One machine: its disks, updates, system services with the failed ones first, units that keep restarting, the programs in its Rex terminals, what it chose and has installed, its last 5 runs, its recent outages and the ops it allows. It shows 80 services at most, and says how many there are |
 | `read_journal` | The last lines of one system service's journal, 100 unless the agent asks for another number up to 500 |
 
