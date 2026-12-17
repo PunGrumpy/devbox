@@ -251,6 +251,13 @@ describe("what the hub says about a machine's backups", () => {
     ).toEqual([[back + 5, AGAIN]]);
   });
 
+  test("a clock set back starts the row again", () => {
+    const { backups } = said([[0, 2 * DAY + 59, reportOf(ok(0))]]);
+    const back = 2 * DAY + 49;
+
+    expect(said([[back, back + 5, reportOf(ok(0))]], backups).out).toEqual([]);
+  });
+
   test("a hub that starts again within a minute carries on the count towards stale", () => {
     const { backups } = said([[0, 2 * DAY + 50, reportOf(ok(0))]]);
     const back = 2 * DAY + 50;

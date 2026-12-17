@@ -60,8 +60,11 @@ const nextKept = (before: Kept, backup: Backup, now: string) => {
   const said = standing(backup, since, now);
   const { stale } = before;
 
+  const passed =
+    stale === undefined ? 0 : Date.parse(now) - Date.parse(stale.at);
+
   const samples =
-    stale !== undefined && Date.parse(now) - Date.parse(stale.at) < IN_A_ROW_MS
+    stale !== undefined && passed > 0 && passed < IN_A_ROW_MS
       ? stale.samples + 1
       : 1;
 
@@ -86,12 +89,13 @@ export const nextBackups = (
   snapshot: Snapshot
 ) => {
   const at = snapshot.generatedAt;
-  const backups = new Map(Object.entries(previous ?? {}));
+  const earlier = new Map(Object.entries(previous ?? {}));
+  const backups = new Map(earlier);
   const notices: BackupNotice[] = [];
 
   for (const machine of snapshot.machines) {
     const { backup, name } = machine;
-    const before = backups.get(name) ?? { said: "ok", since: at };
+    const before = earlier.get(name) ?? { said: "ok", since: at };
 
     if (answers(machine) && backup === null) {
       backups.delete(name);
