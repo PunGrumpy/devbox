@@ -63,12 +63,9 @@ export const heldJoin = ({ etc, state }: Places) =>
     return held;
   });
 
-/** Whether the token `held` came from `hub`, as far as anything says where it came from. */
+/** Whether the token `held` is known to come from `hub`. */
 export const isFrom = (held: Held, hub: string) =>
-  Option.match(held.hub, {
-    onNone: () => true,
-    onSome: (url) => sameOrigin(url, hub),
-  });
+  Option.exists(held.hub, (url) => sameOrigin(url, hub));
 
 const unwritten = (file: string) =>
   new ServiceError({
@@ -93,7 +90,7 @@ export const settleJoin = ({ hub, code, held, state }: Joining) =>
   Effect.gen(function* () {
     const out = yield* Output;
     const value = Redacted.value(code);
-    const fromThisHub = Option.exists(held.hub, (url) => sameOrigin(url, hub));
+    const fromThisHub = isFrom(held, hub);
 
     if (
       fromThisHub &&

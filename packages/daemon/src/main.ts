@@ -243,8 +243,8 @@ const run = Command.make(
       return yield* dial({
         joinFile,
         hub: settings.hubUrl,
-        isOurs: Effect.map(heldJoin({ etc, state }), (held) =>
-          isFrom(held, settings.hubUrl)
+        token: Effect.map(heldJoin({ etc, state }), (held) =>
+          Option.filter(held.token, () => isFrom(held, settings.hubUrl))
         ),
         who: "devboxd",
         rejoin: `make a new code on the hub's page and run enroll again with this machine's other flags: ${enrollWithCode(settings.hubUrl)}`,

@@ -1200,6 +1200,17 @@ describe("the token devboxd holds, when it trades a code", () => {
     });
   });
 
+  test("is not given to a hub nothing says it came from", async () => {
+    const { m, places } = await enrolled();
+    unlinkSync(path.join(places.state, "hub-join-traded"));
+    const etc = path.join(m.base, "opt", "made-up");
+    const ran = await devboxd(m, enrollArgs({ ...places, etc }));
+
+    expect(ran.code).toBe(1);
+    expect(ran.err).toContain("is not known to be for this hub");
+    expect(existsSync(etc)).toBe(false);
+  });
+
   test("is not kept for another hub when no code comes with it", async () => {
     const { m, places } = await enrolled();
     const before = readFileSync(places.settings, "utf-8");
@@ -1212,7 +1223,7 @@ describe("the token devboxd holds, when it trades a code", () => {
     );
 
     expect(ran.code).toBe(1);
-    expect(ran.err).toContain("is for another hub");
+    expect(ran.err).toContain("is not known to be for this hub");
     expect(readFileSync(places.settings, "utf-8")).toBe(before);
   });
 
