@@ -85,13 +85,13 @@ const Meters = ({ machine }: { machine: Machine }) => (
 
 const Days = ({ month }: { month: Uptime | null }) =>
   month === null ? null : (
-    <span className="flex min-w-0 justify-end overflow-hidden *:shrink-0">
+    <span className="shrink-0">
       <MiniDays days={month.days} />
-      {month.percent === null ? null : (
-        <span className="sr-only">
-          {`Up ${percentText(month.percent)} of the last 30 days`}
-        </span>
-      )}
+      <span className="sr-only">
+        {month.percent === null
+          ? "Last 30 days unknown"
+          : `Last 30 days: ${percentText(month.percent)} up while watched`}
+      </span>
     </span>
   );
 
@@ -154,7 +154,7 @@ const Tile = ({ flagged, now }: { flagged: Flagged; now: number }) => {
       </div>
       <div className="mt-auto">
         <Meters machine={machine} />
-        <div className="text-soft mt-4 flex h-5 items-center justify-between gap-3 text-xs">
+        <div className="text-soft mt-4 flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-2 text-xs">
           <Days month={month} />
           <span className="ml-auto shrink-0">
             {agentsAtWork(machine) ?? <AppMarks machine={machine} />}

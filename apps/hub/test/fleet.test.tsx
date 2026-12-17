@@ -140,6 +140,6 @@ describe("Home", () => {
     await show("#/", []);
 
     expect(text()).not.toContain("online");
-    expect(tiles()).toEqual([]);
+    expect(text()).toMatch(/No machines yet\.\s*Add a machine/u);
   });
 });
