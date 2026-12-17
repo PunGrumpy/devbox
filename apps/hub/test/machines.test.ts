@@ -3,8 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   BAR_COUNT,
   bars,
-  fleetOnline,
-  fleetUptime,
   formatRate,
   groupByOs,
   linkSentence,
@@ -19,7 +17,7 @@ import {
   vitalsMeters,
   waiting,
 } from "@/lib/machines";
-import type { Machine, Run, Snapshot, Vitals } from "@/lib/machines";
+import type { Machine, Run, Vitals } from "@/lib/machines";
 import { refsOf } from "@/lib/skills";
 
 const base: Machine = {
@@ -84,106 +82,6 @@ describe("bars", () => {
     const result = bars(`${"1".repeat(59)}0${"1".repeat(60)}`, 60, 24);
     expect(result).toHaveLength(24);
     expect(result.slice(-3)).toEqual(["unknown", "offline", "online"]);
-  });
-});
-
-const fleetOf = (states: Record<string, string>) =>
-  ({
-    history: {
-      latency: {},
-      vitals: {},
-      sampleSeconds: 60,
-      startedAt: "2026-01-01T00:00:00Z",
-      states,
-    },
-    machines: Object.keys(states).map((name) => machine({ name })),
-  }) satisfies Pick<Snapshot, "history" | "machines">;
-
-describe("fleetOnline", () => {
-  test("counts the machines online in every sample of each half hour", () => {
-    const counts = fleetOnline(
-      fleetOf({
-        a: "1".repeat(60),
-        b: `${"1".repeat(30)}0${"1".repeat(29)}`,
-        c: `${" ".repeat(30)}${"0".repeat(30)}`,
-      })
-    );
-
-    expect(counts).toHaveLength(BAR_COUNT);
-    expect(counts.slice(-2)).toEqual([2, 1]);
-  });
-
-  test("agrees with each machine's own strip when one drops out for a minute", () => {
-    const fleet = fleetOf({
-      blip: `${"1".repeat(40)}0${"1".repeat(19)}`,
-      ready: "1".repeat(60),
-    });
-
-    const strips = Object.values(fleet.history.states).map((states) =>
-      bars(states, fleet.history.sampleSeconds)
-    );
-
-    expect(strips[0]?.slice(-2)).toEqual(["online", "offline"]);
-    expect(fleetOnline(fleet)).toEqual(
-      Array.from({ length: BAR_COUNT }, (_, bar) => {
-        const shown = strips.map((strip) => strip[bar]);
-
-        return shown.every((state) => state === "unknown")
-          ? null
-          : shown.filter((state) => state === "online").length;
-      })
-    );
-    expect(fleetOnline(fleet).slice(-2)).toEqual([2, 1]);
-  });
-
-  test("the last half hour does not count a machine that dropped out in it, though it is online now", () => {
-    const fleet = fleetOf({
-      blip: `${"1".repeat(40)}00${"1".repeat(18)}`,
-      ready: "1".repeat(60),
-    });
-
-    const machines = [
-      machine({ name: "blip", state: "online" }),
-      machine({ name: "ready", state: "online" }),
-    ];
-
-    expect(fleetOnline({ ...fleet, machines }).at(-1)).toBe(1);
-  });
-
-  test("a half hour no machine was known in has no count", () => {
-    const counts = fleetOnline(fleetOf({ a: "1".repeat(30) }));
-    expect(counts.slice(-2)).toEqual([null, 1]);
-  });
-
-  test("leaves out history the hub keeps for a machine it no longer lists", () => {
-    const fleet = fleetOf({ a: "1".repeat(30) });
-
-    const counts = fleetOnline({
-      ...fleet,
-      history: {
-        ...fleet.history,
-        states: { a: "1".repeat(30), gone: "1".repeat(30) },
-      },
-    });
-
-    expect(counts.at(-1)).toBe(1);
-  });
-});
-
-describe("fleetUptime", () => {
-  test("is the share of every known sample across machines that was up, to a tenth of a percent", () => {
-    expect(
-      fleetUptime(
-        fleetOf({
-          a: "1".repeat(500),
-          b: `${"1".repeat(487)}${"0".repeat(13)}`,
-        })
-      )
-    ).toBeCloseTo(98.7);
-  });
-
-  test("says nothing until thirty samples are known", () => {
-    expect(fleetUptime(fleetOf({ a: "1".repeat(29) }))).toBeNull();
   });
 });
 
@@ -396,7 +294,6 @@ describe("uptime", () => {
     const day = `${"1".repeat(1439)}0`;
 
     expect(uptime(day)).toBe(99);
-    expect(fleetUptime(fleetOf({ a: day }))).toBeCloseTo(99.9);
   });
 });
 

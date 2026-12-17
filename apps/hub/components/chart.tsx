@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ChartPeek } from "@/components/popover";
-import { bandPath, linePath, stepPaths } from "@/lib/chart";
+import { bandPath, linePath } from "@/lib/chart";
 import type { Scale, Series } from "@/lib/chart";
 import type { Level } from "@/lib/machines";
 import { centerOf } from "@/lib/popover";
@@ -156,27 +156,6 @@ const STROKE = {
   strokeWidth: 1.5,
   vectorEffect: "non-scaling-stroke",
 } as const;
-
-interface StepChartProps {
-  label: string;
-  max: number;
-  readouts: readonly Readout[];
-  values: Series;
-}
-
-export const StepChart = ({ label, max, readouts, values }: StepChartProps) => {
-  const { area, line } = stepPaths(values, scaleOf(max));
-
-  return (
-    <Frame label={label} layout="bars" max={max} readouts={readouts}>
-      <path
-        className="fill-[color-mix(in_srgb,var(--ink)_6%,transparent)]"
-        d={area}
-      />
-      <path className="stroke-soft" d={line} {...STROKE} />
-    </Frame>
-  );
-};
 
 export interface Band {
   className: string;

@@ -1,9 +1,7 @@
 import { bucketRanges, bucketSize } from "@/lib/buckets";
-import { countText } from "@/lib/count";
 import { latencyBands } from "@/lib/latency";
 import {
   BAR_COUNT,
-  fleetBuckets,
   latencyGap,
   LEVEL_WORD,
   levelRule,
@@ -32,8 +30,6 @@ export const readoutText = ({ head, lines }: Readout) =>
   [head, ...lines].join(", ");
 
 type Sampled = Pick<Snapshot, "generatedAt" | "history">;
-
-type Fleet = Pick<Snapshot, "generatedAt" | "history" | "machines">;
 
 const TIME_DIGITS = 2;
 const MS = 1000;
@@ -93,9 +89,6 @@ export const hourHeads = (
 
     return `${dayTime(from)} to ${sameDay(from, to) ? clockTime(to) : dayTime(to)}`;
   });
-
-const plural = (count: number, word: string) =>
-  `${countText(count)} ${word}${count === 1 ? "" : "s"}`;
 
 const countOf = (samples: string, state: MachineState) =>
   samples.split(SAMPLE[state]).length - 1;
@@ -165,33 +158,6 @@ export const stateReadouts = (snapshot: Sampled, name: string) => {
       } satisfies Readout;
     }
   );
-};
-
-/**
- * For each bar of the fleet's Machines online chart, how many of the fleet's machines were online
- * throughout the half hour, counted against the whole fleet as the chart's axis is, how many were
- * offline at some point in it, and how many the hub has no sample of.
- */
-export const onlineReadouts = (fleet: Fleet) => {
-  const heads = dayHeads(fleet);
-  const total = fleet.machines.length;
-
-  return fleetBuckets(fleet).map(({ known, up }, bar) => {
-    const head = heads[bar] ?? "";
-
-    if (known === 0) {
-      return { head, lines: NO_SAMPLE } satisfies Readout;
-    }
-
-    return {
-      head,
-      lines: [
-        `${up} of ${plural(total, "machine")} online throughout`,
-        ...(known > up ? [`${known - up} offline at some point`] : []),
-        ...(total > known ? [`No sample from ${total - known}`] : []),
-      ],
-    } satisfies Readout;
-  });
 };
 
 const ms = (value: number) => `${Math.round(value)} ms`;

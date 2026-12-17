@@ -4,7 +4,6 @@ import { BAR_COUNT, vitalsMeters } from "@/lib/machines";
 import type { Machine, Snapshot, Vitals } from "@/lib/machines";
 import {
   latencyReadouts,
-  onlineReadouts,
   readoutText,
   stateReadouts,
   vitalReadout,
@@ -127,45 +126,6 @@ describe("stateReadouts", () => {
       .map((line) => Number(line.split(" ").at(-2)));
 
     expect(minutes.reduce((sum, each) => sum + each, 0)).toBe(30);
-  });
-});
-
-describe("onlineReadouts", () => {
-  test("counts the machines online throughout the half hour against the whole fleet, as the chart's axis does, then those offline at some point in it or with no sample", () => {
-    const readouts = onlineReadouts(
-      snapshotOf({
-        a: "1".repeat(30),
-        b: `${"1".repeat(29)}0`,
-        c: "",
-        d: `${"0".repeat(29)}1`,
-      })
-    );
-
-    expect(readouts).toHaveLength(BAR_COUNT);
-    expect(readouts.at(-1)).toEqual({
-      head: "14:02 to 14:32",
-      lines: [
-        "1 of 4 machines online throughout",
-        "2 offline at some point",
-        "No sample from 1",
-      ],
-    });
-    expect(readouts.at(-2)?.lines).toEqual(["No sample"]);
-  });
-
-  test("tells of a one-minute drop as the machine's own strip does", () => {
-    const snapshot = snapshotOf({
-      blip: `${"1".repeat(10)}0${"1".repeat(19)}`,
-      ready: "1".repeat(30),
-    });
-
-    expect(stateReadouts(snapshot, "blip").at(-1)?.lines).toContain(
-      "Offline 1 min"
-    );
-    expect(onlineReadouts(snapshot).at(-1)?.lines).toEqual([
-      "1 of 2 machines online throughout",
-      "1 offline at some point",
-    ]);
   });
 });
 
