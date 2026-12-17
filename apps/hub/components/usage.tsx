@@ -1,43 +1,31 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { KeyboardEvent } from "react";
 
 import { UsageChart } from "@/components/chart";
-import { Choice, Panel } from "@/components/frame";
-import { ChartNote } from "@/components/pages";
-import { NO_HISTORY, usageText } from "@/lib/machines";
-import type { VitalKey } from "@/lib/machines";
+import { Choice, QUIET_LINK, Section, Unknown } from "@/components/frame";
+import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
+import { Fill } from "@/components/vitals";
+import { LEVEL_WORD } from "@/lib/machines";
+import type { Level, Machine } from "@/lib/machines";
 import { MONTH_POLL_MS, requestMonth } from "@/lib/month";
 import type { MonthAnswer } from "@/lib/month";
-import { clockTime, dayTime, usageMark } from "@/lib/readout";
+import { behindOf, readingsOf } from "@/lib/readings";
+import type { LatencyDay, Reading, ReadingKey } from "@/lib/readings";
+import { hrefOf } from "@/lib/route";
 import { markSignedOut } from "@/lib/store";
-import { LONG_SPANS, noUsageIn, SPANS, spanUsage, USAGES } from "@/lib/usage";
-import type { LongSpan, MachineUsage, SpanKey } from "@/lib/usage";
+import { storageOf } from "@/lib/summary";
+import { SPANS } from "@/lib/usage";
+import type { MachineUsage, SpanKey } from "@/lib/usage";
 import { spanPreference, usagePreference } from "@/lib/view";
-
-/** What the Usage chart says while the hub has not answered with its month. */
-export const MONTH_ASKED = "Asking the hub for its month of usage.";
-
-/** What the Usage chart says when the hub did not answer with its month. */
-export const MONTH_FAILED = "The hub did not answer with its month of usage.";
-
-const DAY_WORDS = "24 hours";
-
-const FILLS_NARROW_FRAME =
-  "@max-lg:[&>*]:flex-auto @max-lg:[&>*]:justify-center @max-lg:[&>*]:px-1";
-
-interface StatProps {
-  label: string;
-  reading: VitalKey;
-  value: number;
-}
-
-const Stat = ({ label, reading, value }: StatProps) => (
-  <span>
-    <span className="text-muted">{label}</span>{" "}
-    <span className="text-ink">{usageText(reading, value)}</span>
-  </span>
-);
 
 const useMonth = (wanted: boolean) => {
   const [answer, setAnswer] = useState<MonthAnswer>({ kind: "asked" });
@@ -80,149 +68,278 @@ const useMonth = (wanted: boolean) => {
   return answer;
 };
 
-const shownOf = (
-  { month, name, now, usage }: Omit<UsageViewProps, "sampled" | "span">,
-  long: LongSpan | null
-) => {
-  if (long === null) {
-    return usage;
-  }
+const LevelWord = ({ level }: { level: Level }) =>
+  LEVEL_WORD[level] === null ? null : (
+    <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
+  );
 
-  return month.kind === "read" ? spanUsage(month.month, name, long, now) : null;
-};
+type Storage = NonNullable<ReturnType<typeof storageOf>>;
 
-const noteOf = (
-  month: MonthAnswer,
-  shown: MachineUsage | null,
-  sampled: boolean,
-  words: string
-) => {
-  if (shown === null) {
-    return month.kind === "failed" ? MONTH_FAILED : MONTH_ASKED;
-  }
+const Disks = ({ storage: { disks, swap } }: { storage: Storage }) => (
+  <>
+    <h3 className="text-nav mb-1 font-medium">Disks</h3>
+    <ul>
+      {[
+        ...disks,
+        ...(swap === undefined || swap === null
+          ? []
+          : [{ meter: swap, mount: "Swap" }]),
+      ].map(({ meter, mount }) => (
+        <li
+          className="text-nav grid min-h-8 grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-x-4 @md:grid-cols-[minmax(0,1fr)_auto_6rem_2.5rem] @3xl:grid-cols-[minmax(0,1fr)_auto_2.5rem]"
+          key={mount}
+        >
+          <Clipped>{mount}</Clipped>
+          <span className="text-soft tabular-nums">{meter.value}</span>
+          <span
+            aria-hidden="true"
+            className="bg-rule-half hidden h-1 overflow-hidden rounded-xs @md:block @3xl:hidden"
+          >
+            <Fill
+              className="rounded-xs"
+              fill={meter.fill}
+              level={meter.level}
+            />
+          </span>
+          <span
+            className={`text-right tabular-nums ${meter.level === "high" ? "text-destructive" : ""}`}
+          >
+            {meter.percent}
+            <LevelWord level={meter.level} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  </>
+);
 
-  return sampled ? noUsageIn(words) : NO_HISTORY;
-};
-
-interface UsageViewProps {
-  /** What the page has of the hub's month, which a span longer than the day draws from. */
-  month: MonthAnswer;
+interface BehindProps {
+  behind: NonNullable<ReturnType<typeof behindOf>>;
   name: string;
-  now: number;
-  /** Whether the hub has samples of the machine at all, so there is a span to choose. */
-  sampled: boolean;
-  span: SpanKey;
-  usage: MachineUsage;
 }
 
-/**
- * The Usage panel as it stands for the span chosen: the day from the snapshot, a week or a month
- * from the hub's hours, or a note while the hub has not answered with them.
- */
-export const UsageView = (props: UsageViewProps) => {
-  const { month, name, sampled, span } = props;
+const Behind = ({ behind, name }: BehindProps) => (
+  <>
+    <div className="mb-1 flex items-baseline justify-between gap-3">
+      <h3 className="text-nav font-medium">{behind.title}</h3>
+      <PageLink
+        className={QUIET_LINK}
+        href={hrefOf({ name, kind: "machine", tab: behind.tab })}
+      >
+        {behind.link}
+      </PageLink>
+    </div>
+    <ul>
+      {behind.lines.map(({ key, name: what, value }) => (
+        <li
+          className="text-nav flex min-h-8 items-center justify-between gap-4"
+          key={key}
+        >
+          <Clipped>{what}</Clipped>
+          <span className="text-soft shrink-0 tabular-nums">{value}</span>
+        </li>
+      ))}
+    </ul>
+  </>
+);
 
-  const key = useSyncExternalStore(
+const besideOf = (machine: Machine, key: ReadingKey) => {
+  if (key === "disk") {
+    const storage = storageOf(machine);
+
+    return storage === null ? null : <Disks storage={storage} />;
+  }
+
+  const behind = behindOf(machine, key);
+
+  return behind === null ? null : (
+    <Behind behind={behind} name={machine.name} />
+  );
+};
+
+const MOVES = new Map<string, (at: number, count: number) => number>([
+  ["ArrowLeft", (at, count) => (at - 1 + count) % count],
+  ["ArrowRight", (at, count) => (at + 1) % count],
+  ["End", (_, count) => count - 1],
+  ["Home", () => 0],
+]);
+
+interface ReadingTabsProps {
+  current: ReadingKey;
+  id: string;
+  readings: readonly Reading[];
+}
+
+const ReadingTabs = ({ current, id, readings }: ReadingTabsProps) => {
+  const tabs = useRef<HTMLDivElement>(null);
+
+  const handleMove = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+
+    const at = readings.findIndex(({ key }) => key === current);
+    const next = readings[MOVES.get(event.key)?.(at, readings.length) ?? -1];
+
+    if (next === undefined) {
+      return;
+    }
+
+    event.preventDefault();
+    usagePreference.choose(next.key);
+    tabs.current
+      ?.querySelector<HTMLElement>(`[data-reading="${next.key}"]`)
+      ?.focus();
+  };
+
+  return (
+    <div
+      aria-label="Reading"
+      className="border-rule-half grid grid-cols-3 border-b @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:grid-cols-none"
+      ref={tabs}
+      role="tablist"
+    >
+      {readings.map(({ key, label, level, now }) => (
+        <button
+          aria-controls={`${id}-panel`}
+          aria-selected={key === current}
+          className="text-soft hover:bg-hover aria-selected:text-ink cursor-pointer rounded-none px-4 py-3 text-left transition-[color,background-color] duration-(--speed-quick) focus-visible:-outline-offset-2 aria-selected:shadow-[inset_0_-2px_0_var(--ink)]"
+          data-reading={key}
+          id={`${id}-${key}`}
+          key={key}
+          onClick={() => {
+            usagePreference.choose(key);
+          }}
+          onKeyDown={handleMove}
+          role="tab"
+          tabIndex={key === current ? 0 : -1}
+          type="button"
+        >
+          <span className="text-nav block">{label}</span>{" "}
+          <span
+            className={`mt-1 block text-xl leading-tight tracking-[-0.02em] tabular-nums ${level === "high" ? "text-destructive" : "text-ink"}`}
+          >
+            {now ?? <Unknown />}
+            <LevelWord level={level} />
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+};
+
+interface InstrumentProps {
+  machine: Machine;
+  readings: readonly [Reading, ...Reading[]];
+  times: readonly string[];
+  words: string;
+}
+
+const Instrument = ({ machine, readings, times, words }: InstrumentProps) => {
+  const id = useId();
+
+  const chosen = useSyncExternalStore(
     usagePreference.subscribe,
     usagePreference.get,
     usagePreference.getServer
   );
 
-  const long = span === "day" ? null : span;
-  const words = long === null ? DAY_WORDS : LONG_SPANS[long].words;
-  const shown = shownOf(props, long);
-  const label = USAGES.find((each) => each.key === key)?.label ?? key;
-
-  const reported =
-    shown !== null && USAGES.some((each) => shown[each.key].summary !== null);
-
-  const summary = shown?.[key].summary ?? null;
+  const reading = readings.find(({ key }) => key === chosen) ?? readings[0];
+  const { key, label, note, say, trace } = reading;
+  const beside = besideOf(machine, key);
 
   return (
-    <Panel
-      icon="chart"
-      meta={
-        summary === null ? null : (
-          <span className="ml-auto flex gap-3 tabular-nums">
-            <Stat label="avg" reading={key} value={summary.average} />
-            <Stat label="peak" reading={key} value={summary.peak} />
-          </span>
-        )
-      }
-      title="Usage"
-      tools={
-        sampled ? (
-          <>
-            {reported ? (
-              <Choice
-                className={FILLS_NARROW_FRAME}
-                label="Reading"
-                onChoose={(chosen) => {
-                  usagePreference.choose(chosen);
-                }}
-                options={USAGES}
-                value={key}
+    <div className="border-rule rounded-panel overflow-hidden border">
+      <ReadingTabs current={key} id={id} readings={readings} />
+      <div
+        aria-labelledby={`${id}-${key}`}
+        className={`grid gap-x-8 gap-y-6 p-4 ${beside === null ? "" : "@3xl:grid-cols-[minmax(0,1fr)_17rem]"}`}
+        id={`${id}-panel`}
+        role="tabpanel"
+      >
+        <div className="text-nav text-soft min-h-70 min-w-0">
+          {trace === null ? (
+            <p className="leading-normal">{note}</p>
+          ) : (
+            <>
+              <p className="mb-4 min-h-5 tabular-nums">{trace.said}</p>
+              <UsageChart
+                {...trace}
+                label={`${label} on ${machine.name} over the last ${words}`}
+                say={say}
+                times={times}
               />
-            ) : null}
-            <Choice
-              className={FILLS_NARROW_FRAME}
-              label="Span"
-              onChoose={(chosen) => {
-                spanPreference.choose(chosen);
-              }}
-              options={SPANS}
-              value={span}
-            />
-          </>
-        ) : undefined
-      }
-    >
-      {shown === null || summary === null ? (
-        <ChartNote>{noteOf(month, shown, sampled, words)}</ChartNote>
-      ) : (
-        <UsageChart
-          buckets={shown[key].buckets.map(
-            (bucket) =>
-              bucket && {
-                average: bucket.average / summary.per,
-                peak: bucket.peak / summary.per,
-              }
+            </>
           )}
-          label={`${label} on ${name} over the last ${words}`}
-          level={summary.level}
-          mark={(hovered) =>
-            usageMark(
-              key,
-              summary,
-              shown[key].buckets,
-              hovered,
-              long === null ? clockTime : dayTime
-            )
-          }
-          max={summary.max}
-          peak={summary.peakBucket}
-          readouts={shown[key].readouts}
-          times={long === null ? undefined : LONG_SPANS[long].times}
-        />
-      )}
-    </Panel>
+        </div>
+        {beside === null ? null : <div className="min-w-0">{beside}</div>}
+      </div>
+    </div>
   );
 };
 
-interface UsagePanelProps {
-  name: string;
+interface UsageProps {
+  latency: LatencyDay;
+  machine: Machine;
   now: number;
-  /** Whether the hub has samples of the machine at all. */
+  /** Whether the hub has samples of the machine at all, so there is a span to choose. */
   sampled: boolean;
   usage: MachineUsage;
 }
 
+interface UsageViewProps extends UsageProps {
+  /** What the page has of the hub's month, which a span longer than the day draws from. */
+  month: MonthAnswer;
+  span: SpanKey;
+}
+
 /**
- * A machine's load, CPU, memory, disk or network over the last day, week or month, whichever the
- * person chose, with the span's mean and peak beside its title. This browser remembers both
- * choices. The page asks the hub for the month only while a longer span shows.
+ * Usage as it stands for the span chosen: every reading is a tab that says what it is now, and the
+ * chosen one fills the one chart, with what is behind it alongside. A reading with nothing to draw
+ * over the span says why in the chart's place, and a machine with no readings has one line.
  */
-export const UsagePanel = ({ name, now, sampled, usage }: UsagePanelProps) => {
+export const UsageView = (props: UsageViewProps) => {
+  const { machine, sampled, span } = props;
+  const { note, readings, times, words } = readingsOf(props);
+  const [first, ...rest] = readings;
+
+  return (
+    <Section
+      action={
+        sampled ? (
+          <Choice
+            className="text-nav"
+            label="Span"
+            onChoose={(chosen) => {
+              spanPreference.choose(chosen);
+            }}
+            options={SPANS}
+            value={span}
+          />
+        ) : undefined
+      }
+      title="Usage"
+    >
+      {first === undefined ? (
+        <p className="text-nav text-soft leading-normal">{note}</p>
+      ) : (
+        <Instrument
+          machine={machine}
+          readings={[first, ...rest]}
+          times={times}
+          words={words}
+        />
+      )}
+    </Section>
+  );
+};
+
+/**
+ * What a machine uses and how fast it answers, now and over the last day, week or month. This
+ * browser remembers the reading and the span chosen. The page asks the hub for the month only
+ * while a longer span shows.
+ */
+export const Usage = (props: UsageProps) => {
   const span = useSyncExternalStore(
     spanPreference.subscribe,
     spanPreference.get,
@@ -231,14 +348,5 @@ export const UsagePanel = ({ name, now, sampled, usage }: UsagePanelProps) => {
 
   const month = useMonth(span !== "day");
 
-  return (
-    <UsageView
-      month={month}
-      name={name}
-      now={now}
-      sampled={sampled}
-      span={span}
-      usage={usage}
-    />
-  );
+  return <UsageView {...props} month={month} span={span} />;
 };

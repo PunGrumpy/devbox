@@ -397,7 +397,6 @@ export const sortPorts = (ports: readonly Port[]) => {
 };
 
 interface DiskRow {
-  readonly detail: string;
   readonly meter: ReturnType<typeof meter>;
   readonly mount: string;
 }
@@ -413,7 +412,6 @@ export const disksOf = ({ disks }: Pick<Host, "disks">) =>
     .map(
       (disk) =>
         ({
-          detail: `${disk.device} · ${disk.fs}`,
           meter: meter("disk", shareOf(disk), sizeOf(disk)),
           mount: disk.mount,
         }) satisfies DiskRow

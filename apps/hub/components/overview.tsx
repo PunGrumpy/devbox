@@ -1,0 +1,216 @@
+"use client";
+
+import { AppLines } from "@/components/apps";
+import { MachineAttention } from "@/components/attention";
+import { useCopied } from "@/components/copy";
+import { Section } from "@/components/frame";
+import { CopyIcon } from "@/components/icons";
+import { ChartPeek, Clipped } from "@/components/popover";
+import { DayStrip } from "@/components/strip";
+import { Usage } from "@/components/usage";
+import { appsOf } from "@/lib/apps";
+import type { Item } from "@/lib/attention";
+import { staleNote } from "@/lib/host";
+import type { Cloudflare, Machine, Outage } from "@/lib/machines";
+import { outagePanel } from "@/lib/outages";
+import type { LatencyDay } from "@/lib/readings";
+import { summaryOf, troubledUnits } from "@/lib/summary";
+import type { SummaryRow } from "@/lib/summary";
+import { dayReadouts, percentText } from "@/lib/uptime";
+import type { Uptime } from "@/lib/uptime";
+import type { MachineUsage } from "@/lib/usage";
+
+const CopyValue = ({ text }: { text: string }) => {
+  const { copied, copy } = useCopied(text);
+
+  return (
+    <button
+      aria-label={copied ? "Copied" : `Copy ${text}`}
+      className="group flex max-w-full min-w-0 cursor-copy items-center gap-1.5 text-left"
+      onClick={() => {
+        void copy();
+      }}
+      type="button"
+    >
+      <Clipped>{text}</Clipped>
+      <CopyIcon
+        className={`text-soft size-3.5 shrink-0 transition-opacity duration-(--speed-quick) group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100 ${copied ? "" : "opacity-0"}`}
+        copied={copied}
+      />
+    </button>
+  );
+};
+
+const Fact = ({ code, copy, label, note, value }: SummaryRow) => (
+  <div className="min-w-0">
+    <dt className="text-soft mb-1">{label}</dt>
+    <dd className="min-w-0 leading-normal">
+      {copy ? (
+        <CopyValue text={value} />
+      ) : (
+        <span className="wrap-break-word tabular-nums">
+          {value}
+          {[code, note].map((part) =>
+            part === null ? null : (
+              <span className="text-soft" key={part}>{` ${part}`}</span>
+            )
+          )}
+        </span>
+      )}
+    </dd>
+  </div>
+);
+
+const monthSaid = ({ outages, percent }: Uptime) =>
+  [
+    ...(percent === null ? [] : [percentText(percent)]),
+    outages === 0
+      ? "no outages"
+      : `${outages} ${outages === 1 ? "outage" : "outages"}`,
+  ].join(", ");
+
+interface UptimeSectionProps {
+  month: Uptime | null;
+  name: string;
+  now: number;
+  outages: readonly Outage[] | undefined;
+}
+
+const UptimeSection = ({ month, name, now, outages }: UptimeSectionProps) => {
+  const { lines, more } = outagePanel(outages ?? [], now, name);
+
+  return month === null && lines.length === 0 ? null : (
+    <Section
+      action={
+        month === null ? undefined : (
+          <span className="text-nav text-soft tabular-nums">
+            {monthSaid(month)}
+          </span>
+        )
+      }
+      title="Uptime"
+    >
+      {month === null ? null : (
+        <ChartPeek
+          className="mb-3 rounded-sm"
+          label={`State of ${name} over the last 30 days`}
+          readouts={dayReadouts(month)}
+        >
+          {(shown) => (
+            <DayStrip className="h-6" days={month.days} shown={shown} />
+          )}
+        </ChartPeek>
+      )}
+      {lines.length === 0 ? null : (
+        <ol>
+          {lines.map(({ key, lasted, sentence }) => (
+            <li
+              className="text-nav flex min-h-8 items-center justify-between gap-4"
+              key={key}
+            >
+              <span className="min-w-0 leading-normal">{sentence}</span>
+              <span className="text-soft shrink-0 tabular-nums">{lasted}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {more === null ? null : <p className="text-nav text-soft">{more}</p>}
+    </Section>
+  );
+};
+
+interface UnitsProps {
+  items: readonly Item[];
+  machine: Machine;
+}
+
+const Units = ({ items, machine }: UnitsProps) => {
+  const units = troubledUnits(machine, items);
+
+  return units.length === 0 ? null : (
+    <Section title="Units not running">
+      <ul>
+        {units.map(({ state, unit }) => (
+          <li
+            className="text-nav flex min-h-8 items-center justify-between gap-4"
+            key={unit}
+          >
+            <Clipped>{unit}</Clipped>
+            <span className="text-soft shrink-0 tabular-nums">{state}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+};
+
+interface MachineOverviewProps {
+  cloudflare: Cloudflare | null;
+  items: readonly Item[];
+  latency: LatencyDay;
+  machine: Machine;
+  /** Its last 30 days, or null from a hub too old to say since when it watched the machine. */
+  month: Uptime | null;
+  now: number;
+  /** The outages the hub keeps, or undefined from a hub too old to keep any. */
+  outages: readonly Outage[] | undefined;
+  /** Whether the hub has samples of the machine at all. */
+  sampled: boolean;
+  usage: MachineUsage;
+}
+
+/**
+ * A machine's Overview, which says each thing once: what needs the person, what the machine uses,
+ * how it has stayed up, its apps and what it is. Only Usage has a border, since its tabs and chart
+ * are one control. What another tab lists, and what the header already says, is left to them.
+ */
+export const MachineOverview = ({
+  cloudflare,
+  items,
+  latency,
+  machine,
+  month,
+  now,
+  outages,
+  sampled,
+  usage,
+}: MachineOverviewProps) => {
+  const stale = staleNote(machine, now);
+
+  return (
+    <div className="flex flex-col gap-10 pt-2">
+      {stale === null ? null : (
+        <p className="text-nav text-soft leading-normal">{stale}</p>
+      )}
+      <MachineAttention items={items} machine={machine} now={now} />
+      <Usage
+        latency={latency}
+        machine={machine}
+        now={now}
+        sampled={sampled}
+        usage={usage}
+      />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-x-16 gap-y-10 empty:hidden">
+        <UptimeSection
+          month={month}
+          name={machine.name}
+          now={now}
+          outages={outages}
+        />
+        {appsOf(machine).length === 0 ? null : (
+          <Section title="Apps">
+            <AppLines machine={machine} />
+          </Section>
+        )}
+        <Units items={items} machine={machine} />
+      </div>
+      <Section title="Machine">
+        <dl className="text-nav grid grid-cols-2 gap-x-8 gap-y-5 @3xl:grid-cols-4">
+          {summaryOf(machine, now, cloudflare, items).map((row) => (
+            <Fact key={row.label} {...row} />
+          ))}
+        </dl>
+      </Section>
+    </div>
+  );
+};

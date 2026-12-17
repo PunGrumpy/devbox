@@ -1,4 +1,5 @@
-import { SPANS, USAGES } from "@/lib/usage";
+import { READINGS } from "@/lib/readings";
+import { SPANS } from "@/lib/usage";
 
 /**
  * One choice among `options` that this browser remembers under `key`, as a store React can follow.
@@ -49,14 +50,14 @@ export const createPreference = <Key extends string>(
   };
 };
 
-/** Which reading the Usage chart on a machine's page shows. */
+/** Which reading a machine's Overview charts. */
 export const usagePreference = createPreference(
   () => localStorage,
   "devbox.usage",
-  USAGES
+  READINGS
 );
 
-/** How far back the Usage chart on a machine's page looks. */
+/** How far back that chart looks. */
 export const spanPreference = createPreference(
   () => localStorage,
   "devbox.span",

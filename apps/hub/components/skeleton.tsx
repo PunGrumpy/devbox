@@ -78,8 +78,6 @@ const Block = ({ children, className = "", title }: BlockProps) => (
   </div>
 );
 
-const STATS = ["w-16", "w-24", "w-28", "w-20"];
-
 const TILES = [
   ["first", "w-16"],
   ["second", "w-20"],
@@ -132,11 +130,16 @@ const COLUMNS = [
 
 const LIST_TABS = ["all", "online", "offline", "look"];
 
-const Tabs = ({ tabs }: { tabs: readonly string[] }) => (
+interface TabsProps {
+  glyphs?: boolean;
+  tabs: readonly string[];
+}
+
+const Tabs = ({ glyphs = false, tabs }: TabsProps) => (
   <div className="border-rule-half -mx-(--page-x) flex h-11 items-center gap-1 border-b px-[calc(var(--page-x)-0.625rem)] first:-mt-(--page-y)">
     {tabs.map((tab) => (
       <span className="flex h-7.5 items-center gap-1.75 px-2.5" key={tab}>
-        <Skeleton className="size-4 rounded-md" />
+        {glyphs ? <Skeleton className="size-4 rounded-md" /> : null}
         <Skeleton className="h-3.5 w-14" />
       </span>
     ))}
@@ -145,7 +148,7 @@ const Tabs = ({ tabs }: { tabs: readonly string[] }) => (
 
 const List = () => (
   <>
-    <Tabs tabs={LIST_TABS} />
+    <Tabs glyphs tabs={LIST_TABS} />
     <div className="flex items-center gap-2">
       <Skeleton className="h-8 w-65 max-w-full rounded-full" />
       <Skeleton className="h-8 w-21 rounded-full" />
@@ -170,42 +173,34 @@ const List = () => (
   </>
 );
 
-const CHIPS = [
-  ["cloud", "w-28"],
-  ["system", "w-30"],
-  ["here", "w-24"],
-] as const;
+const READINGS = ["cpu", "memory", "disk", "load", "network", "latency"];
 
 const Machine = () => (
   <>
     <div className="flex flex-col gap-3">
-      <div className="@container flex flex-wrap items-center gap-x-3 gap-y-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
         <Skeleton className="h-6 w-40" />
         <Skeleton className="h-6 w-28 rounded-full" />
-        <span className="flex flex-wrap gap-2 @2xl:ml-auto">
-          {CHIPS.map(([chip, width]) => (
-            <Skeleton className={`h-6.5 rounded-full ${width}`} key={chip} />
-          ))}
-        </span>
       </div>
       <Tabs tabs={MACHINE_TABS} />
     </div>
-    <div className="-mx-(--page-x) -mt-4 grid min-[68.75rem]:grid-cols-[minmax(0,1fr)_19.75rem]">
-      <div className="flex min-w-0 flex-col gap-2.5 px-(--page-x) pt-4 pb-5">
-        <Block className="h-38" title="w-24" />
-        <Block className="h-34" title="w-18" />
-      </div>
-      <div className="border-rule-half flex flex-col gap-3 max-[68.75rem]:mx-(--page-x) max-[68.75rem]:border-t max-[68.75rem]:pt-5 min-[68.75rem]:border-l min-[68.75rem]:px-5 min-[68.75rem]:pt-5">
-        <Skeleton className="h-3.5 w-14" />
-        {STATS.map((width) => (
-          <span className="flex items-center gap-3" key={width}>
-            <Skeleton className="size-4 rounded-full" />
-            <span className="flex flex-col gap-1.5">
+    <div className="@container flex flex-col gap-2 pt-2">
+      <span className="flex h-8 items-center justify-between">
+        <Skeleton className="h-3.5 w-12" />
+        <Skeleton className="h-6 w-32 rounded-full" />
+      </span>
+      <div className="border-rule rounded-panel border">
+        <div className="border-rule-half grid grid-cols-3 border-b @3xl:grid-cols-6">
+          {READINGS.map((reading) => (
+            <span className="flex flex-col gap-2 px-4 py-3.5" key={reading}>
               <Skeleton className="h-3.5 w-14" />
-              <Skeleton className={`h-3 ${width}`} />
+              <Skeleton className="h-5 w-12" />
             </span>
-          </span>
-        ))}
+          ))}
+        </div>
+        <div className="h-78 p-4">
+          <Skeleton className="h-3.5 w-44 max-w-full" />
+        </div>
       </div>
     </div>
   </>

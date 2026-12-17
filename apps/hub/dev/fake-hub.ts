@@ -462,6 +462,7 @@ interface HostOptions {
   readonly os?: { id: string; name: string; version: string | null };
   readonly receivedAt: number;
   readonly root: boolean;
+  readonly rootUsed: number;
   readonly sockets?: boolean;
   readonly usage: boolean;
 }
@@ -472,6 +473,7 @@ const host = ({
   os,
   receivedAt,
   root,
+  rootUsed,
   sockets = true,
   usage,
 }: HostOptions) => {
@@ -483,7 +485,7 @@ const host = ({
         fs: "ext4",
         mount: "/",
         total: 500e9,
-        used: 462e9,
+        used: rootUsed * 1e9,
       },
       {
         device: "/dev/vdb",
@@ -583,6 +585,7 @@ const machines = new Map<string, FakeMachine>([
         os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
         receivedAt: started - 2 * MINUTE,
         root: true,
+        rootUsed: 210,
         usage: true,
       }),
       installed: { agents: ["claude", "codex"], tools: ["node"] },
@@ -621,7 +624,7 @@ const machines = new Map<string, FakeMachine>([
         unit("rex.service"),
       ],
       vitals: {
-        ...vitals(0.3, 18, 210, 21.4),
+        ...vitals(0.3, 18, 210, 21.4, { received: 310_000, sent: 90_000 }),
         bootedAt: iso(started - 12 * 24 * 60 * MINUTE),
         cores: 8,
       },
@@ -682,6 +685,7 @@ const machines = new Map<string, FakeMachine>([
         os: { id: "fedora", name: "Fedora Linux", version: "41" },
         receivedAt: started - 3 * 60 * MINUTE,
         root: false,
+        rootUsed: 355,
         usage: true,
       }),
       installed: null,
@@ -710,6 +714,7 @@ const machines = new Map<string, FakeMachine>([
         ops: [],
         receivedAt: started - 25 * MINUTE,
         root: true,
+        rootUsed: 180,
         usage: false,
       }),
       installed: null,
@@ -791,6 +796,7 @@ const machines = new Map<string, FakeMachine>([
         os: { id: "debian", name: "Debian GNU/Linux", version: "12" },
         receivedAt: started,
         root: true,
+        rootUsed: 300,
         sockets: false,
         usage: true,
       }),

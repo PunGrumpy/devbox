@@ -60,7 +60,7 @@ export interface Tab {
   /** For tabs that switch a page's panels, the id of the panel this one shows. */
   controls?: string;
   href: string;
-  icon: SolidName;
+  icon?: SolidName;
   /** For tabs that switch a page's panels, the tab's own id, which its panel is labelled by. */
   id?: string;
   key: string;
@@ -157,7 +157,7 @@ interface TabRowProps {
 /**
  * ServerOS's tab row, 44 px and flush to the main panel's edges over a rule, and to its top bar
  * when it comes first on the page: each tab a 30 px
- * pill with a 16 px solid glyph, its label and a muted count, washed under the pointer, and the
+ * pill with a 16 px solid glyph where it has one, its label and a muted count, washed under the pointer, and the
  * current one underlined in ink at the row's foot. Lists use it for their filters, and a machine's page for
  * its tabs. It scrolls sideways when the tabs are wider than the page.
  */
@@ -187,7 +187,9 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
             {...semanticsOf(panels, chosen, tab)}
           >
             <span className="group-hover:bg-wash inline-flex h-7.5 items-center gap-1.75 rounded-full px-2.5 transition-[background-color] duration-(--speed-quick) group-data-chosen:group-hover:bg-transparent">
-              <Solid className="size-4 shrink-0" name={tab.icon} />
+              {tab.icon === undefined ? null : (
+                <Solid className="size-4 shrink-0" name={tab.icon} />
+              )}
               {tab.label}
               {tab.count === undefined ? null : (
                 <>

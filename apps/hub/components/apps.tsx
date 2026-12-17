@@ -1,8 +1,6 @@
 import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar";
-import type { PropsWithChildren } from "react";
 
 import { Logo } from "@/components/logo";
-import { SeverityMark } from "@/components/mark";
 import { Clipped, MetricPeek } from "@/components/popover";
 import { appsOf, appsWithT3Of, attentionShown, circlesOf } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
@@ -98,68 +96,26 @@ export const AppMarks = ({
   );
 };
 
-const APP_ROW = "border-rule-half border-t p-4 first:border-t-0";
-
-const LOGO_TILE = {
-  installed: "bg-wash text-soft",
-  running: "bg-wash text-ink",
-  stopped: "border-rule text-muted border",
-} satisfies Record<AppView["state"], string>;
-
-const AppRow = ({ app, children }: PropsWithChildren<{ app: AppView }>) => (
-  <li className={APP_ROW}>
-    <div className="flex items-center gap-4">
-      <span
-        className={`squircle grid size-14 shrink-0 place-items-center rounded-(--radius-icon) ${LOGO_TILE[app.state]}`}
+/** Every app on the machine on a line of its own. What its agents wait for is in Needs a look. */
+export const AppLines = ({ machine }: { machine: Machine }) => (
+  <ul>
+    {appsOf(machine).map(({ detail, id, name, state, version }) => (
+      <li
+        className="text-nav flex min-h-8 items-center justify-between gap-4"
+        key={id}
       >
-        <Logo id={app.id} name={app.name} size={24} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <Clipped>{app.name}</Clipped>
-          {app.version === null ? null : (
-            <span className="text-muted text-nav font-mono">{app.version}</span>
+        <Clipped>
+          {name}
+          {version === null ? null : (
+            <span className="text-soft tabular-nums">{` ${version}`}</span>
           )}
-        </div>
-        <Clipped className="text-nav text-muted mt-0.5">
-          {[STATE_LABEL[app.state], app.detail]
+        </Clipped>
+        <span className="text-soft shrink-0">
+          {[STATE_LABEL[state], detail]
             .filter((part) => part !== null)
             .join(", ")}
-        </Clipped>
-      </div>
-    </div>
-    {children}
-  </li>
-);
-
-const Attention = ({ app }: { app: AppView }) => {
-  const { more, shown } = attentionShown(app.attention);
-
-  return (
-    <ul className="border-rule-half text-nav mt-3 ml-18 flex flex-col gap-1 border-t pt-3">
-      {shown.map(({ key, sentence }) => (
-        <li className="flex items-center gap-2" key={key}>
-          <SeverityMark severity="warning" />
-          <span className="text-ink">{sentence}</span>
-        </li>
-      ))}
-      {more === 0 ? null : (
-        <li className="text-soft pl-4.5">{`And ${more} more in ${app.name}.`}</li>
-      )}
-    </ul>
-  );
-};
-
-/**
- * A row for every app on the machine, to follow T3 Code's in one list, with Rex's programs that
- * need you first in its row.
- */
-export const AppRows = ({ machine }: { machine: Machine }) => (
-  <>
-    {appsOf(machine).map((app) => (
-      <AppRow app={app} key={app.id}>
-        {app.attention.length === 0 ? null : <Attention app={app} />}
-      </AppRow>
+        </span>
+      </li>
     ))}
-  </>
+  </ul>
 );

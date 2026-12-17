@@ -5,9 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MachineView } from "@/components/machine-view";
 import { MachineTable } from "@/components/table";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
-import { bars, latencyNote } from "@/lib/machines";
+import { latencyNote } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
-import { latencyReadouts, readoutText, stateReadouts } from "@/lib/readout";
+import { dayHeads, latencyReadouts, readoutText } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
@@ -184,6 +184,8 @@ const latencyOf = (name: string) => {
   const samples = LATENCY[name] ?? [];
 
   return {
+    bands: latencyBands([samples], 60),
+    note: latencyNote(snapshot.history, [name]),
     percentiles: latencyPercentiles(samples),
     readouts: latencyReadouts(snapshot, [name]),
   };
@@ -194,18 +196,14 @@ const page = () => {
 
   return renderToStaticMarkup(
     <MachineView
-      bands={latencyBands([LATENCY[first.name] ?? []], 60)}
-      barReadouts={stateReadouts(snapshot, first.name)}
-      bars={bars(STATES[first.name] ?? "", 60)}
       items={[]}
       latency={latencyOf(first.name)}
-      latencyNote={latencyNote(snapshot.history, [first.name])}
       layout={(_, content) => <main>{content}</main>}
       machine={first}
       month={MONTH}
       now={NOW}
+      sampled
       tab="overview"
-      uptime={100}
       usage={machineUsage(snapshot, first.name)}
     />
   );
@@ -223,8 +221,8 @@ describe("a machine's page", () => {
 
     expect(charts).toEqual([
       [
-        "Load on edge-7 over the last 24 hours",
-        `${newest(stateReadouts(snapshot, "edge-7")).split(",")[0]}, Average 30%, Peak 30%`,
+        "Memory on edge-7 over the last 24 hours",
+        `${dayHeads(snapshot).at(-1)}, Average 83%, Peak 83%`,
         "47",
       ],
       [
@@ -232,22 +230,12 @@ describe("a machine's page", () => {
         newest(MONTH === null ? [] : dayReadouts(MONTH)),
         "29",
       ],
-      [
-        "State of edge-7 over the last 24 hours",
-        newest(stateReadouts(snapshot, "edge-7")),
-        "47",
-      ],
-      [
-        "Latency between edge-7 and the hub, p50, p95 and p99, over the last 24 hours",
-        newest(latencyReadouts(snapshot, ["edge-7"])),
-        "47",
-      ],
     ]);
   });
 
-  test("takes no keyboard stop for a fact or a reading, which says all it has, but its copy", () => {
+  test("takes no keyboard stop for a fact, which says all it has, but its copy", () => {
     expect(
-      elementsOf(page(), "dd button, dd a, [role=meter] button").filter(
+      elementsOf(page(), "dd button, dd a").filter(
         ({ attributes }) =>
           attributes.get("aria-label")?.startsWith("Copy ") !== true
       )

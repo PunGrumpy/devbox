@@ -92,11 +92,7 @@ const SEVERITY = {
   update: "info",
 } satisfies Record<Exclude<ItemKind, "filling" | "load" | "usage">, Severity>;
 
-/**
- * How much a reading needs the person, by its level: a high reading needs them now, as the table
- * colours it red, and a warning warns.
- */
-export const LEVEL_SEVERITY = {
+const LEVEL_SEVERITY = {
   high: "urgent",
   ok: null,
   warning: "warning",
