@@ -45,6 +45,9 @@ const summary = (over: Partial<Machine>) =>
     ])
   );
 
+const backedUp = (backup: Machine["backup"]) =>
+  summary({ backup })["Backed up"];
+
 describe("summaryOf", () => {
   test("counts one core as one, and gives a daemon's commit at seven characters", () => {
     const facts = summary({
@@ -87,6 +90,35 @@ describe("summaryOf", () => {
 
     expect(tailnet?.value).toBe("tailscale-ip-21");
     expect(tailnet?.copy).toBe(true);
+  });
+
+  test("says when the last backup that worked ended, and that a later one failed", () => {
+    const worked = "2026-12-02T04:00:00Z";
+    const at = "2026-12-02T09:00:00Z";
+
+    expect(backedUp({ at: worked, last: "ok" })).toEqual([
+      "6h ago",
+      null,
+      null,
+    ]);
+    expect(backedUp({ at, last: "failed", workedAt: worked })).toEqual([
+      "6h ago",
+      null,
+      "(last run failed)",
+    ]);
+    expect(backedUp({ at, last: "failed", workedAt: null })).toEqual([
+      "Not yet",
+      null,
+      "(last run failed)",
+    ]);
+  });
+
+  test("tells backups that never ran from none set up", () => {
+    expect(summary({ backup: { last: "never" } })["Backed up"]?.[0]).toBe(
+      "Not yet"
+    );
+    expect(summary({ backup: null })["Backed up"]).toBeUndefined();
+    expect(summary({})["Backed up"]).toBeUndefined();
   });
 
   test("says T3 Code in a few words, and leaves it out for an offline machine", () => {

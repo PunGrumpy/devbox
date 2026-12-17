@@ -20,6 +20,7 @@ import {
 } from "@devbox/machine/tunnel.ts";
 import type {
   AppStatus,
+  Backup,
   Chosen,
   Devbox,
   Installed,
@@ -65,6 +66,8 @@ export type ReplyBody =
       readonly runs: readonly Run[];
       readonly settingUp: boolean;
       readonly units: readonly UnitStatus[];
+      /** Left out of the answer where no backups are set up. */
+      readonly backup: Backup | undefined;
       readonly devbox: Devbox;
     };
 

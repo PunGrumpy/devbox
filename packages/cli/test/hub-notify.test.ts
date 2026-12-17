@@ -37,6 +37,7 @@ const sampleAt = (minute: number, state: MachineState) =>
         chosen: null,
         installed: null,
         settingUp: false,
+        backup: null,
         units: null,
         devbox: null,
         runs: null,
@@ -306,6 +307,24 @@ describe("what a receiver is sent", () => {
 
     expect(m.posts.map((p) => [p.body, p.headers?.["devbox-kind"]])).toEqual([
       ["t3code.service on edge-7 has restarted 3 times in 15 minutes", "unit"],
+    ]);
+  });
+
+  test("a backup notice says its kind in a header, and is sent with programs left out", async () => {
+    const m = makeMachine();
+
+    await sentAll(m, { ...hook(SECRET), programs: false }, [
+      {
+        kind: "backup",
+        machine: "edge-7",
+        to: "failed",
+        workedAt: null,
+        at: "2026-11-27T00:03:00.000Z",
+      },
+    ]);
+
+    expect(m.posts.map((p) => [p.body, p.headers?.["devbox-kind"]])).toEqual([
+      ["The last backup on edge-7 failed", "backup"],
     ]);
   });
 

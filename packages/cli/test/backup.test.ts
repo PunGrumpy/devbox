@@ -13,11 +13,15 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { halfHere, reportHere } from "@devbox/daemon/report.ts";
+import { parseEnv } from "@devbox/machine/backup.ts";
+import { Report } from "@devbox/machine/fleet.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
-import { Effect } from "effect";
+import { WorkspaceFrame } from "@devbox/machine/wire.ts";
+import { Effect, Option, Schema } from "effect";
 
-import { DEFAULT_SOURCES, parseEnv } from "../src/backup/config.ts";
+import { DEFAULT_SOURCES } from "../src/backup/config.ts";
 import { excludedBy, expandVars } from "../src/backup/exclude.ts";
 import {
   excludeFile,
@@ -36,7 +40,7 @@ import {
 } from "./support/backup.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, runWith, start } from "./support/run.ts";
 
 const backup = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
   await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["backup", ...args], {
@@ -609,6 +613,195 @@ describe("devbox backup run", () => {
         : original(argv);
     await backup(m, "run");
     expect(existsSync(path.join(stateDir(m), "lock"))).toBe(false);
+  });
+});
+
+const failing = (m: ReturnType<typeof makeMachine>, stderr = "boom") => {
+  const { respond } = m;
+  m.respond = (argv) =>
+    argv[1] === "backup" ? { stderr, code: 1, stdout: "" } : respond(argv);
+
+  return () => {
+    m.respond = respond;
+  };
+};
+
+const reported = async (m: ReturnType<typeof makeMachine>) => {
+  const options = {
+    devbox: { version: "0.1.0", commit: null },
+    home: m.home,
+    t3: Option.none(),
+    t3Host: "127.0.0.1",
+    t3Port: 3773,
+  };
+
+  const { value: report } = await runWith(
+    m,
+    reportHere({ ...options, kind: "vm", trusts: () => [] }, null)
+  );
+
+  const { value: half } = await runWith(m, halfHere(options));
+
+  const { workspace } = Schema.decodeUnknownSync(WorkspaceFrame)(
+    Option.getOrThrow(half)
+  );
+
+  return {
+    spoke: Schema.decodeUnknownSync(Report)(report).backup,
+    workspace: workspace.backup,
+  };
+};
+
+const standing = async (m: ReturnType<typeof makeMachine>) => {
+  const { spoke, workspace } = await reported(m);
+  expect(workspace).toEqual(spoke);
+
+  return spoke;
+};
+
+const workedAtOf = async (m: ReturnType<typeof makeMachine>) => {
+  const backedUp = await standing(m);
+
+  if (backedUp?.last !== "ok") {
+    throw new Error(`the last backup reads as ${backedUp?.last}`);
+  }
+
+  return backedUp.at;
+};
+
+describe("what a machine tells the hub about its backups", () => {
+  test("nothing where none are set up, and that none has run once they are", async () => {
+    const m = makeMachine();
+    withBackupTools(m);
+    expect(await standing(m)).toBeUndefined();
+
+    await backup(m, "sources");
+    expect(await standing(m)).toBeUndefined();
+
+    await backup(m, "run");
+    expect(await standing(m)).toBeUndefined();
+
+    envFile(m.home, ENV);
+    expect(await standing(m)).toEqual({ last: "never" });
+  });
+
+  test("when the last run that worked ended", async () => {
+    const { m } = fixture();
+    const before = Date.now();
+    await backup(m, "run");
+    const at = Date.parse(await workedAtOf(m));
+
+    expect(at).toBeGreaterThanOrEqual(before);
+    expect(at).toBeLessThanOrEqual(Date.now());
+  });
+
+  test("a failure keeps when the last one that worked ended, however many follow, until one works", async () => {
+    const { m } = fixture();
+    await backup(m, "run");
+    const worked = await workedAtOf(m);
+    const mend = failing(m);
+    await backup(m, "run");
+    await backup(m, "run");
+    expect(await standing(m)).toMatchObject({
+      last: "failed",
+      workedAt: worked,
+    });
+
+    mend();
+    await backup(m, "run");
+    expect(Date.parse(await workedAtOf(m))).toBeGreaterThan(Date.parse(worked));
+  });
+
+  test("a first run that fails has none that worked", async () => {
+    const { m } = fixture();
+    failing(m);
+    await backup(m, "run");
+    expect(await standing(m)).toMatchObject({ last: "failed", workedAt: null });
+  });
+
+  test("a run that cannot start for want of restic, or a broken env file, failed", async () => {
+    const bare = fixture().m;
+    bare.binaries.delete("restic");
+    await backup(bare, "run");
+    expect(await standing(bare)).toMatchObject({ last: "failed" });
+
+    const { m } = fixture();
+    envFile(m.home, `${ENV}not a pair\n`);
+    await backup(m, "run");
+    expect(await standing(m)).toMatchObject({ last: "failed" });
+  });
+
+  test("a run refused because another holds the lock changes nothing", async () => {
+    const { m } = fixture();
+    await backup(m, "run");
+    const before = await standing(m);
+    m.processes.push({ pid: 4242, argv: ["devbox", "backup", "run"] });
+    write(path.join(stateDir(m), "lock"), "4242\n");
+    const refused = await backup(m, "run");
+
+    expect(refused.code).toBe(1);
+    expect(await standing(m)).toEqual(before);
+  });
+
+  test("a run stopped part way changes nothing, so it never reads as one that worked", async () => {
+    const { m } = fixture();
+    await backup(m, "run");
+    const before = await standing(m);
+    const began = Promise.withResolvers<boolean>();
+    const { host } = m;
+
+    const hanging: typeof host = {
+      ...host,
+      run: (argv, options) =>
+        argv[1] === "backup"
+          ? Effect.suspend(() => {
+              began.resolve(true);
+
+              return Effect.never;
+            })
+          : host.run(argv, options),
+    };
+
+    const run = start(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["backup", "run"],
+      { machine: { ...m, host: hanging } }
+    );
+
+    await began.promise;
+    expect(await standing(m)).toEqual(before);
+    await run.stop();
+    expect(await standing(m)).toEqual(before);
+  });
+
+  test("an env file this user may no longer read still shows the last run", async () => {
+    const { m } = fixture();
+    await backup(m, "run");
+    const before = await standing(m);
+    const env = path.join(m.home, ".config", "devbox", "backup", "env");
+    chmodSync(env, 0o000);
+
+    expect(await standing(m)).toEqual(before);
+    expect(before).toMatchObject({ last: "ok" });
+  });
+
+  test("a record that cannot be read counts as no run", async () => {
+    const { m } = fixture();
+    await backup(m, "run");
+    write(path.join(stateDir(m), "last.json"), '{"last":"ok"');
+    expect(await standing(m)).toEqual({ last: "never" });
+  });
+
+  test("the record holds times alone, whatever restic printed", async () => {
+    const { m } = fixture();
+    failing(m, "Fatal: bucket/box refused topsecretvalue");
+    await backup(m, "run");
+    const text = readFileSync(path.join(stateDir(m), "last.json"), "utf-8");
+
+    expect(text).toMatch(
+      /^\{"last":"failed","at":"[\d.:TZ-]+","workedAt":null\}\n$/u
+    );
+    expect(readdirSync(stateDir(m))).not.toContain("last.json.tmp");
   });
 });
 

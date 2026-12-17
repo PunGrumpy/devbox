@@ -1,5 +1,6 @@
 import type http from "node:http";
 
+import { backupHere } from "@devbox/machine/backup.ts";
 import { BindHost, hubUrlFlag, Port } from "@devbox/machine/config.ts";
 import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
@@ -210,6 +211,7 @@ export const spoke = (version: string) =>
                 runs,
                 settingUp,
                 units,
+                backup,
               ] = yield* Effect.all(
                 [
                   computer.vitals(home),
@@ -220,8 +222,9 @@ export const spoke = (version: string) =>
                   runsHere(home),
                   settingUpHere(home),
                   unitsHere,
+                  backupHere(home),
                 ],
-                { concurrency: 8 }
+                { concurrency: 9 }
               );
 
               const apps = appsOf(probed, rex);
@@ -237,6 +240,7 @@ export const spoke = (version: string) =>
                 runs,
                 settingUp,
                 units,
+                backup,
                 devbox,
               });
             }

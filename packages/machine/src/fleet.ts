@@ -171,6 +171,7 @@ const reported = (report: Report) =>
       runs: report.runs,
       settingUp: report.settingUp,
       units: report.units,
+      backup: report.backup,
       devbox: report.devbox,
     },
     rex: null,
