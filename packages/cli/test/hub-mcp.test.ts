@@ -610,6 +610,15 @@ describe("reading machines over MCP", () => {
     expect(read.isError).toBe(false);
   });
 
+  test("get_machine cuts a unit's name longer than any systemd takes", async () => {
+    const { call } = workerHub({ looping: `${"x".repeat(5000)}.service` });
+    const { text } = await call("get_machine", { machine: "edge-7" });
+
+    expect(readJson(Detail, text).restartingOverAndOver).toEqual([
+      { unit: `${"x".repeat(255)}…` },
+    ]);
+  });
+
   test("get_machine says so when no machine has the name, or none is named", async () => {
     const { call } = workerHub();
     const unknown = await call("get_machine", { machine: "edge-99" });
