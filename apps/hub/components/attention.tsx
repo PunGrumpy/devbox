@@ -6,12 +6,12 @@ import {
   useMachineAction,
 } from "@/components/actions";
 import type { MachineActionControl } from "@/components/actions";
-import { ACTION, BusyLabel, Panel } from "@/components/frame";
-import { SeverityMark } from "@/components/mark";
+import { ACTION, BusyLabel, QUIET_LINK } from "@/components/frame";
+import { PageLink } from "@/components/page-link";
 import { useApply } from "@/components/setup";
 import { HUB_ACTIONS } from "@/lib/actions";
 import { keyOf, saidOf, SEVERITY_LABEL } from "@/lib/attention";
-import type { Item } from "@/lib/attention";
+import type { Item, Severity } from "@/lib/attention";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
@@ -108,25 +108,11 @@ const RetryAction = ({ machine }: { machine: Machine }) => {
   );
 };
 
-const Doing = ({ item, machine }: { item: Item; machine: Machine }) => {
-  const { action } = saidOf(item);
-
-  if (action.kind === "link") {
-    return action.href === overviewOf(item.machine) ? null : (
-      <span className={ACT_CELL}>
-        <a className={ACTION} href={action.href}>
-          {action.label}
-        </a>
-      </span>
-    );
-  }
-
-  if (action.kind === "update") {
-    return <UpdateAction name={item.machine} />;
-  }
-
-  return <RetryAction machine={machine} />;
-};
+const DOT = {
+  info: "bg-soft",
+  urgent: "bg-destructive",
+  warning: "bg-severity-warning",
+} satisfies Record<Severity, string>;
 
 interface RowProps {
   item: Item;
@@ -134,46 +120,56 @@ interface RowProps {
   now: number;
 }
 
+const Doing = ({ item, machine }: Omit<RowProps, "now">) => {
+  const { action } = saidOf(item);
+
+  if (action.kind === "link") {
+    return action.href === overviewOf(item.machine) ? null : (
+      <PageLink className={QUIET_LINK} href={action.href}>
+        {action.label}
+      </PageLink>
+    );
+  }
+
+  return action.kind === "update" ? (
+    <UpdateAction name={item.machine} />
+  ) : (
+    <RetryAction machine={machine} />
+  );
+};
+
 const Row = ({ item, machine, now }: RowProps) => {
   const { detail, sentence } = saidOf(item);
-  const when = item.at === null ? null : ago(item.at, now);
 
   return (
-    <li className="border-rule-half grid min-h-14.25 grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-3 border-t px-4 py-2 first:border-t-0">
-      <span className="col-start-1 row-start-1 flex justify-center">
-        <SeverityMark severity={item.severity} />
-        <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
-      </span>
-      <div className="col-span-2 col-start-2 row-start-1 min-w-0 @sm:col-span-1">
-        <p className="text-nav leading-normal wrap-anywhere">{sentence}</p>
-        <p className="text-soft text-xs leading-normal wrap-anywhere">
-          {detail}
-          {when === null ? null : (
-            <>
-              {detail === null ? null : " · "}
-              <time className="tabular-nums" dateTime={item.at ?? undefined}>
-                {when}
-              </time>
-            </>
-          )}
+    <li className="grid grid-cols-[0.375rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1">
+      <span
+        aria-hidden="true"
+        className={`size-1.5 rounded-full ${DOT[item.severity]}`}
+      />
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <p className="text-nav leading-normal wrap-anywhere">
+          <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
+          {sentence}
         </p>
+        {detail === null && item.at === null ? null : (
+          <p className="text-soft text-xs leading-normal wrap-anywhere">
+            {detail}
+            {item.at === null ? null : (
+              <>
+                {detail === null ? null : " · "}
+                <time className="tabular-nums" dateTime={item.at}>
+                  {ago(item.at, now)}
+                </time>
+              </>
+            )}
+          </p>
+        )}
       </div>
       <Doing item={item} machine={machine} />
     </li>
   );
 };
-
-const urgentIn = (items: readonly Item[]) =>
-  items.filter(({ severity }) => severity === "urgent").length;
-
-const Count = ({ total, urgent }: { total: number; urgent: number }) => (
-  <span className="tabular-nums">
-    {total}
-    {urgent === 0 ? null : (
-      <span className="@max-xs:sr-only">{`, ${urgent} urgent`}</span>
-    )}
-  </span>
-);
 
 interface MachineAttentionProps {
   items: readonly Item[];
@@ -182,26 +178,22 @@ interface MachineAttentionProps {
 }
 
 /**
- * What needs the person on one machine, for that machine's page, as a framed panel with the count
- * in its head: the same rows as the fleet's list without the machine's name, every one of them,
- * and nothing at all when nothing needs them.
+ * What needs the person on one machine, for the top of that machine's page: a line each, most
+ * urgent first, with what can be done about it at the right. That it is offline is left to the
+ * page's header, and with nothing else to say there is no list.
  */
 export const MachineAttention = ({
   items,
   machine,
   now,
-}: MachineAttentionProps) =>
-  items.length === 0 ? null : (
-    <Panel
-      flush
-      icon="info"
-      meta={<Count total={items.length} urgent={urgentIn(items)} />}
-      title="Needs a look"
-    >
-      <ol>
-        {items.map((item) => (
-          <Row item={item} key={keyOf(item)} machine={machine} now={now} />
-        ))}
-      </ol>
-    </Panel>
+}: MachineAttentionProps) => {
+  const shown = items.filter(({ kind }) => kind !== "offline");
+
+  return shown.length === 0 ? null : (
+    <ol aria-label="Needs a look" className="@container">
+      {shown.map((item) => (
+        <Row item={item} key={keyOf(item)} machine={machine} now={now} />
+      ))}
+    </ol>
   );
+};

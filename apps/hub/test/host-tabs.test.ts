@@ -232,7 +232,6 @@ describe("what a host shows of its disks, ports and updates", () => {
       "/boot/efi",
       "/srv",
     ]);
-    expect(disksOf(HOST)[0]?.detail).toBe("/dev/vda1 · ext4");
     expect(disksOf(HOST)[0]?.meter.level).toBe("high");
   });
 

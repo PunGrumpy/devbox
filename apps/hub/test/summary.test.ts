@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Host, Machine } from "@/lib/machines";
-import { liveOf, servicesOf, storageOf, summaryOf } from "@/lib/summary";
+import { storageOf, summaryOf } from "@/lib/summary";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const GB = 1024 ** 3;
@@ -57,7 +57,7 @@ describe("summaryOf", () => {
 
     expect(facts.Size).toEqual(["1 core · 8.0 GiB", null, null]);
     expect(facts.devbox).toEqual(["0.2.0", "0123456", null]);
-    expect(facts["Up for"]).toEqual(["25h", null, null]);
+    expect(facts["Up for"]).toBeUndefined();
   });
 
   test("names the system its kind implies off the tailnet, and says it is not on the tailnet where its address would be", () => {
@@ -121,57 +121,75 @@ describe("summaryOf", () => {
     expect(summary({})["Backed up"]).toBeUndefined();
   });
 
+  test("leaves the last backup to what needs a look once that says it failed or is late", () => {
+    const backup = {
+      at: "2026-12-02T09:00:00Z",
+      last: "failed",
+      workedAt: null,
+    } as const;
+
+    const facts = summaryOf(machine({ backup }), NOW, null, [
+      {
+        at: null,
+        kind: "backup",
+        machine: "edge-7",
+        severity: "warning",
+        trouble: "failed",
+        worked: null,
+      },
+    ]);
+
+    expect(facts.map(({ label }) => label)).not.toContain("Backed up");
+  });
+
+  test("says whether the machine trusts this hub and whether this hub runs on it", () => {
+    expect(summary({})["This hub"]).toEqual(["Trusted", null, null]);
+    expect(summary({ here: true })["This hub"]).toEqual([
+      "Trusted",
+      null,
+      "(runs here)",
+    ]);
+    expect(summary({ spoke: "untrusted" })["This hub"]?.[0]).toBe(
+      "Not trusted"
+    );
+    expect(summary({ spoke: null })["This hub"]).toBeUndefined();
+  });
+
+  test("says how T3 Code is linked for agents, its access and the time it has left", () => {
+    const linked = (status: string) =>
+      summary({
+        t3: {
+          environmentId: "env-1",
+          label: "T3 Code",
+          latencyMs: 40,
+          link: {
+            status,
+            access: "full-access",
+            expiresAt: "2026-12-11T10:00:00Z",
+            urls: [],
+          },
+          url: null,
+          version: "0.9.4",
+        },
+      })["Agent link"];
+
+    expect(linked("reachable")).toEqual([
+      "Linked",
+      null,
+      "full-access, 9d left",
+    ]);
+    expect(linked("unreachable")?.[0]).toBe("Linked but unreachable");
+    expect(summary({})["Agent link"]).toBeUndefined();
+  });
+
+  test("says a Linux machine runs no devboxd, and nothing of it where devboxd is not released", () => {
+    expect(summary({}).devboxd?.[0]).toBe("Not installed");
+    expect(summary({ kind: "mac" }).devboxd).toBeUndefined();
+  });
+
   test("says T3 Code in a few words, and leaves it out for an offline machine", () => {
     expect(summary({ chosen: null })["T3 Code"]?.[0]).toBe("None found");
     expect(summary({ state: "offline" })["T3 Code"]).toBeUndefined();
-  });
-});
-
-describe("servicesOf", () => {
-  test("marks each unit running, failed or neither, and counts restarts in words", () => {
-    expect(
-      servicesOf(
-        machine({
-          units: [
-            { active: "active", restarts: 1, unit: "a.service" },
-            { active: "failed", restarts: 0, unit: "b.service" },
-            { active: "deactivating", restarts: 2, unit: "c.service" },
-          ],
-        })
-      )
-    ).toEqual({
-      kind: "rows",
-      rows: [
-        {
-          level: "active",
-          restarts: "1 restart",
-          state: "active",
-          unit: "a.service",
-        },
-        { level: "failed", restarts: null, state: "failed", unit: "b.service" },
-        {
-          level: "other",
-          restarts: "2 restarts",
-          state: "deactivating",
-          unit: "c.service",
-        },
-      ],
-    });
-  });
-
-  test("tells a daemon that does not say apart from an offline machine, and from one without units", () => {
-    expect(servicesOf(machine({ units: null }))).toEqual({
-      kind: "note",
-      note: "This machine's daemon does not say which units it runs.",
-    });
-    expect(servicesOf(machine({ state: "offline", units: null }))).toEqual({
-      kind: "note",
-      note: "Offline, so its daemon does not say which units it runs.",
-    });
-    expect(servicesOf(machine({ units: [] }))).toEqual({
-      kind: "note",
-      note: "This machine has no systemd units.",
-    });
   });
 });
 
@@ -204,69 +222,20 @@ const HOST: Host = {
   updates: null,
 };
 
-describe("liveOf", () => {
-  test("gives CPU and memory as rings, then load, network each way with its unit apart, and the busiest process", () => {
-    const live = liveOf(machine({ host: HOST, vitals: VITALS }));
-
-    expect(live).toEqual({
-      gauges: [
-        { label: "CPU", level: "high", percent: 96, said: "96%", text: "96%" },
-        {
-          label: "Memory",
-          level: "ok",
-          percent: 25,
-          said: "2.0 of 8.0 GiB, 25%",
-          text: "2.0 GiB",
-        },
-      ],
-      kind: "readings",
-      readings: [
-        { label: "Load", level: "ok", unit: null, value: "40%" },
-        { label: "Network in", level: "ok", unit: "B/s", value: "900" },
-        { label: "Network out", level: "ok", unit: "kB/s", value: "57" },
-        { label: "Busiest", level: "ok", unit: "node", value: "42%" },
-      ],
-    });
-  });
-
-  test("leaves out a reading the machine did not send, never drawing it as a dash", () => {
-    const live = liveOf(
-      machine({ vitals: { ...VITALS, cpu: null, network: null } })
-    );
-
-    expect(
-      live.kind === "readings" && live.gauges.map(({ label }) => label)
-    ).toEqual(["Memory"]);
-    expect(
-      live.kind === "readings" && live.readings.map(({ label }) => label)
-    ).toEqual(["Load"]);
-  });
-
-  test("says why there is nothing to show for a machine with no report", () => {
-    expect(liveOf(machine({ state: "offline" }))).toEqual({
-      kind: "note",
-      note: "Offline, so its daemon sends no readings.",
-    });
-  });
-});
-
 describe("storageOf", () => {
-  test("draws every disk devboxd read, the root first, with the share of all of them and the swap", () => {
+  test("has every disk devboxd read, the root first, and the swap", () => {
     const storage = storageOf(machine({ host: HOST, vitals: VITALS }));
 
     expect(
-      storage?.disks.map(({ detail, meter, mount }) => [
+      storage?.disks.map(({ meter, mount }) => [
         mount,
-        detail,
         meter.value,
         meter.percent,
       ])
     ).toEqual([
-      ["/", "/dev/vda1 · ext4", "29 of 160 GiB", "18%"],
-      ["/data", "/dev/vdb1 · xfs", "0.0 of 340 GiB", "0%"],
+      ["/", "29 of 160 GiB", "18%"],
+      ["/data", "0.0 of 340 GiB", "0%"],
     ]);
-    expect(storage?.used).toBe("29 / 500 GiB");
-    expect(storage?.total.percent).toBe("6%");
     expect(storage?.swap?.percent).toBe("50%");
   });
 

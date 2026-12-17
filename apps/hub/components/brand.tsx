@@ -66,19 +66,6 @@ export const BrandTile = ({ brand }: { brand: Brand }) => (
 );
 
 /**
- * A fact about a machine in its header, such as where it runs or what it runs: a pill with the
- * brand's mark, when the page has one, before its name. `said` goes before the name for a screen
- * reader, such as `Runs on`, since the mark alone does not say what the fact is.
- */
-export const Chip = ({ brand, said }: { brand: Brand; said: string }) => (
-  <span className="edge text-soft inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs whitespace-nowrap [--fill:var(--paper)]">
-    <BrandMark brand={brand} className="size-3" />
-    <span className="sr-only">{`${said} `}</span>
-    {brand.name}
-  </span>
-);
-
-/**
  * The mark of the system a machine runs, in a 16-pixel slot that stays when the page has no mark
  * for it, so names in a list line up. Hidden from screen readers, as the system's name is said
  * elsewhere in the row.

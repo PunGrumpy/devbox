@@ -381,8 +381,6 @@ export type MachineState = Machine["state"];
 
 export type MachineKind = Machine["kind"];
 
-type Link = z.infer<typeof linkSchema>;
-
 /** A time a machine was offline, from when the hub said it was until it said it was back, or null while it still is. */
 export type Outage = z.infer<typeof outageSchema>;
 
@@ -444,28 +442,6 @@ export const SAMPLE = {
   online: "1",
   unknown: " ",
 } satisfies Record<BarState, string>;
-
-const worstState = (samples: string) => {
-  if (samples.includes(SAMPLE.offline)) {
-    return "offline";
-  }
-
-  return samples.includes(SAMPLE.online) ? "online" : "unknown";
-};
-
-/**
- * A machine's state in each half hour of the last day, as its strip shows it: the worst state it
- * was in, so a half hour with one offline sample is offline. The fleet's Machines online chart
- * counts by these too.
- */
-export const bars = (
-  states: string,
-  sampleSeconds: number,
-  count: number = BAR_COUNT
-) =>
-  bucketRanges(states.length, sampleSeconds, count).map(
-    ([start, end]) => worstState(states.slice(start, end)) satisfies BarState
-  );
 
 export const STATES = [
   "online",
@@ -585,20 +561,6 @@ export const t3Sentence = (machine: Machine, now: number) => {
 };
 
 /**
- * A machine's latency to the hub as its page says it: the p50 over the last day once the hub has
- * enough samples, else the latest, else null.
- */
-export const hubLatency = (machine: Machine, p50: number | null) => {
-  const latest = latencyOf(machine);
-
-  if (p50 !== null) {
-    return { ms: p50, which: "p50" } as const;
-  }
-
-  return latest === null ? null : ({ ms: latest, which: "latest" } as const);
-};
-
-/**
  * How long a machine that is online has been up since it booted, in the page's short units such
  * as `12d`, or null when it is not online or its spoke does not say when it booted.
  */
@@ -620,18 +582,6 @@ export const lastSeen = (machine: Machine, now: number) => {
   const seen = lastSeenAt(machine);
 
   return machine.state === "offline" && seen !== null ? ago(seen, now) : null;
-};
-
-export const linkSentence = (link: Link | null, now: number) => {
-  if (link === null) {
-    return "Not linked for agents.";
-  }
-
-  const left = `${span(Date.parse(link.expiresAt) - now)} left`;
-
-  return link.status === "reachable"
-    ? `Linked for agents with ${link.access}, ${left}.`
-    : `Linked for agents but ${link.status}, ${left}.`;
 };
 
 export const waiting = (failing: boolean) =>
@@ -682,29 +632,11 @@ export const groupByOs = (machines: readonly Machine[]) => {
     }));
 };
 
-const UPTIME_MIN_SAMPLES = 30;
 const PERCENT = 100;
 
-export const uptime = (states: string) => {
-  const known = states.replaceAll(SAMPLE.unknown, "");
-
-  if (known.length < UPTIME_MIN_SAMPLES) {
-    return null;
-  }
-
-  const up = STATES.filter(isOnline).reduce(
-    (sum, state) => sum + known.split(SAMPLE[state]).length - 1,
-    0
-  );
-
-  const share = Math.round((up / known.length) * PERCENT);
-
-  return up < known.length ? Math.min(share, PERCENT - 1) : share;
-};
-
-/** Whether a chart's bars or counts hold any sample, so it has something to draw. */
-export const sampled = (values: readonly (BarState | number | null)[]) =>
-  values.some((value) => value !== null && value !== "unknown");
+/** Whether a machine's line of samples holds any state, so the hub has some of its history. */
+export const isSampled = (states: string) =>
+  states.replaceAll(SAMPLE.unknown, "") !== "";
 
 /** What a chart says in place of its drawing before the hub has a sample of what it charts. */
 export const NO_HISTORY =

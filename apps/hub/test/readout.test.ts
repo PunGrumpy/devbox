@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { BAR_COUNT, vitalsMeters } from "@/lib/machines";
 import type { Machine, Snapshot, Vitals } from "@/lib/machines";
 import {
+  dayHeads,
   latencyReadouts,
   readoutText,
-  stateReadouts,
   vitalReadout,
 } from "@/lib/readout";
 
@@ -52,80 +52,12 @@ const snapshotOf = (
 const repeat = <T>(count: number, value: T) =>
   Array.from({ length: count }, () => value);
 
-describe("stateReadouts", () => {
-  test("gives every bar the half hour it covers, on the person's clock, ending when the hub took the snapshot, the chart's now", () => {
-    const readouts = stateReadouts(snapshotOf({ "edge-7": "1" }), "edge-7");
+describe("dayHeads", () => {
+  test("gives every bucket the half hour it covers, on the person's clock, ending when the hub took the snapshot, the chart's now", () => {
+    const heads = dayHeads(snapshotOf({ "edge-7": "1" }));
 
-    expect(readouts).toHaveLength(BAR_COUNT);
-    expect(readouts.at(-1)?.head).toBe("14:02 to 14:32");
-    expect(readouts.at(-2)?.head).toBe("13:32 to 14:02");
-    expect(readouts[0]?.head).toBe("14:32 to 15:02");
-  });
-
-  test("says what share of the half hour was up and how long each state lasted", () => {
-    const readouts = stateReadouts(
-      snapshotOf({ "edge-7": `${"1".repeat(18)}${"0".repeat(12)}` }),
-      "edge-7"
-    );
-
-    expect(readouts.at(-1)?.lines).toEqual([
-      "Up 60%",
-      "Online 18 min",
-      "Offline 12 min",
-    ]);
-  });
-
-  test("says a half hour with no sample has none, rather than calling it down", () => {
-    const readouts = stateReadouts(
-      snapshotOf({ "edge-7": `${" ".repeat(30)}${"1".repeat(30)}` }),
-      "edge-7"
-    );
-
-    expect(readouts.at(-2)?.lines).toEqual(["No sample"]);
-    expect(readouts[0]?.lines).toEqual(["No sample"]);
-  });
-
-  test("counts the minutes a half hour has no sample for beside those it has", () => {
-    const readouts = stateReadouts(
-      snapshotOf({ "edge-7": `${" ".repeat(10)}${"1".repeat(20)}` }),
-      "edge-7"
-    );
-
-    expect(readouts.at(-1)?.lines).toEqual([
-      "Up 100%",
-      "Online 20 min",
-      "No sample 10 min",
-    ]);
-  });
-
-  test("says a state lasted under a minute rather than 0 min, at any sample rate", () => {
-    const readouts = stateReadouts(
-      snapshotOf({ "edge-7": `${"1".repeat(1799)}0` }, {}, 1),
-      "edge-7"
-    );
-
-    expect(readouts.at(-1)?.lines).toEqual([
-      "Up 100%",
-      "Online 30 min",
-      "Offline under 1 min",
-    ]);
-  });
-
-  test("never counts more minutes than the half hour holds", () => {
-    const readouts = stateReadouts(
-      snapshotOf(
-        { "edge-7": `${"1".repeat(2)}${"0".repeat(2)}${" ".repeat(36)}` },
-        {},
-        45
-      ),
-      "edge-7"
-    );
-
-    const minutes = (readouts.at(-1)?.lines ?? [])
-      .slice(1)
-      .map((line) => Number(line.split(" ").at(-2)));
-
-    expect(minutes.reduce((sum, each) => sum + each, 0)).toBe(30);
+    expect(heads).toHaveLength(BAR_COUNT);
+    expect(heads.at(-1)).toBe("14:02 to 14:32");
   });
 });
 

@@ -148,26 +148,6 @@ describe("a machine whose devboxd could not list its sockets", () => {
     );
     expect(text()).not.toContain("Nothing listens");
   });
-
-  test("has no count of listening ports on its Overview", async () => {
-    const { MachineAside } = await import("@/components/machine-aside");
-
-    await mount(
-      <MachineAside
-        hubKey={null}
-        latest={null}
-        machine={UNLISTED}
-        now={NOW}
-        p50={null}
-      />
-    );
-
-    const jump = [...document.querySelectorAll("a")].find((each) =>
-      each.textContent?.startsWith("Network")
-    );
-
-    expect(jump?.textContent).toBe("Network");
-  });
 });
 
 describe("a machine whose services listen on nothing", () => {

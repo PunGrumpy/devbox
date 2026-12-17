@@ -6,14 +6,6 @@ import type { Snapshot, VitalKey } from "@/lib/machines";
 import type { Month } from "@/lib/month";
 import { dayHeads, hourHeads, usageReadouts } from "@/lib/readout";
 
-export const USAGES = [
-  { key: "load", label: "Load" },
-  { key: "cpu", label: "CPU" },
-  { key: "memory", label: "Memory" },
-  { key: "disk", label: "Disk" },
-  { key: "network", label: "Network" },
-] as const satisfies readonly { key: VitalKey; label: string }[];
-
 /** How far back the Usage chart looks: the day of samples, or a week or a month of hours. */
 export const SPANS = [
   { key: "day", label: "24h" },
@@ -49,9 +41,9 @@ export const LONG_SPANS = {
   { buckets: number; hours: number; times: readonly string[]; words: string }
 >;
 
-/** What the Usage chart says when the hub has samples of the machine but none of its usage. */
-export const noUsageIn = (words: string) =>
-  `The machine reported no usage in the last ${words}.`;
+/** What the Usage chart says when the hub has samples of the machine but none of one reading. */
+export const noUsageIn = (reading: string, words: string) =>
+  `The hub has no ${reading} readings from the last ${words}.`;
 
 /** One bucket of a usage chart: the mean of its samples and the highest of them. */
 export interface UsageBucket {
@@ -133,7 +125,7 @@ const summaryOf = (
   readings: Readings,
   key: VitalKey,
   newestAt: number,
-  { count, slotSeconds, spanSeconds }: Slots
+  { slotSeconds }: Pick<Slots, "slotSeconds">
 ) => {
   const averages = known(readings.average);
   const latest = averages.at(-1);
@@ -146,13 +138,6 @@ const summaryOf = (
   const { length } = readings.peak;
   const at = readings.peak.lastIndexOf(peak);
 
-  const bucket = bucketRanges(
-    length,
-    slotSeconds,
-    count,
-    spanSeconds
-  ).findIndex(([start, end]) => at >= start && at < end);
-
   const per = key === "network" ? perOf(peak) : 1;
 
   return {
@@ -163,7 +148,6 @@ const summaryOf = (
         ? Math.max(1, niceMax(peak / per))
         : Math.max(PERCENT, niceMax(peak)),
     peakAt: newestAt - (length - 1 - at) * slotSeconds * MS,
-    peakBucket: bucket === -1 ? null : bucket,
     peak,
     per,
   };
@@ -171,7 +155,7 @@ const summaryOf = (
 
 /**
  * What a reading did over the day: its mean and peak, as whole percents or for network whole
- * kilobytes a second, which bucket and when the peak fell, the newest sample's level, and the top
+ * kilobytes a second, when the peak fell, the newest sample's level, and the top
  * of a scale that holds every sample. A load past 100% raises the scale; CPU, memory and disk
  * never pass it. Network has no level and no 100%: its scale fits its peak, counted in `per`
  * samples to each step of the scale. Null when there is no sample.

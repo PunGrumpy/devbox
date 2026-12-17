@@ -98,6 +98,10 @@ export const ACTION =
 export const UNDERLINED_LINK =
   "text-ink decoration-rule underline underline-offset-4 hover:decoration-current";
 
+/** Where a row leads, in words alone, drawn quieter than what the row says. */
+export const QUIET_LINK =
+  "text-nav text-soft hover:text-ink shrink-0 whitespace-nowrap transition-[color] duration-(--speed-quick)";
+
 /** A link that reads as plain words until hovered, when it softens. */
 export const PLAIN_LINK =
   "hover:text-soft transition-[color] duration-(--speed-quick) ease-out";
@@ -199,7 +203,7 @@ interface FrameProps extends PropsWithChildren {
  * glyph, the title, muted meta, an action at the right) over the cards it holds, 5 px in from its
  * sides and foot. Give it one `Card`, a `Card` and a `CardFoot`, or an `EmptyCard`. `Panel` is
  * the frame around one card, for the usual case. It is a size container, so what it holds lays
- * itself out by the frame's width, which the sidebar and a page's aside both take from.
+ * itself out by the frame's width, which the sidebar takes from.
  */
 export const Frame = ({
   action,
@@ -299,3 +303,26 @@ export const Panel = ({
     </Card>
   </Frame>
 );
+
+interface SectionProps extends PropsWithChildren {
+  /** What sits at the right of the title, such as a choice or a few words. */
+  action?: ReactNode;
+  title: string;
+}
+
+/** A title over what it names, with no box around either, and a size container as a `Frame` is. */
+export const Section = ({ action, children, title }: SectionProps) => {
+  const id = useId();
+
+  return (
+    <section aria-labelledby={id} className="@container min-w-0">
+      <div className="mb-2 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="text-nav font-medium" id={id}>
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+};

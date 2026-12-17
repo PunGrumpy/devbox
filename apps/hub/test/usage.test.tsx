@@ -2,10 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { UsagePanel } from "@/components/usage";
-import { NO_HISTORY } from "@/lib/machines";
-import type { Snapshot } from "@/lib/machines";
-import { usageMark } from "@/lib/readout";
+import { Usage } from "@/components/usage";
+import { latencyBands, latencyPercentiles } from "@/lib/latency";
+import { isSampled, NO_HISTORY } from "@/lib/machines";
+import type { Host, Machine, Snapshot } from "@/lib/machines";
+import { behindOf } from "@/lib/readings";
+import type { LatencyDay } from "@/lib/readings";
+import { latencyReadouts } from "@/lib/readout";
 import { machineUsage, usageBuckets } from "@/lib/usage";
 
 const DAY = 1440;
@@ -42,12 +45,49 @@ const snapshotOf = (
     },
   }) satisfies Pick<Snapshot, "generatedAt" | "history">;
 
-const panel = (snapshot: Pick<Snapshot, "generatedAt" | "history">) =>
+const machine = (over: Partial<Machine> = {}) =>
+  ({
+    apps: [],
+    chosen: null,
+    devbox: null,
+    here: false,
+    installed: null,
+    kind: "vm",
+    name: "edge-7",
+    rex: null,
+    runs: null,
+    spoke: "trusted",
+    state: "online",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    units: null,
+    vitals: null,
+    ...over,
+  }) satisfies Machine;
+
+const NO_LATENCY = {
+  bands: latencyBands([[]], 60),
+  note: NO_HISTORY,
+  percentiles: null,
+  readouts: [],
+};
+
+interface Shown {
+  latency?: LatencyDay;
+  machine?: Machine;
+}
+
+const panel = (
+  snapshot: Pick<Snapshot, "generatedAt" | "history">,
+  { latency = NO_LATENCY, machine: shown = machine() }: Shown = {}
+) =>
   renderToStaticMarkup(
-    <UsagePanel
-      name="edge-7"
+    <Usage
+      latency={latency}
+      machine={shown}
       now={Date.parse(snapshot.generatedAt)}
-      sampled={(snapshot.history.states["edge-7"] ?? "").trim() !== ""}
+      sampled={isSampled(snapshot.history.states["edge-7"] ?? "")}
       usage={machineUsage(snapshot, "edge-7")}
     />
   );
@@ -87,59 +127,67 @@ describe("usage buckets", () => {
   });
 });
 
-describe("the Usage panel", () => {
+const toneOf = (html: string) =>
+  /<svg[^>]*class="[^"]*overflow-visible (?<tone>[^" ]*)"/u.exec(html)?.groups
+    ?.tone;
+
+const HOST: Host = {
+  disks: [],
+  ops: [],
+  ports: [
+    { address: "0.0.0.0", port: 443, process: null, protocol: "tcp" },
+    { address: "0.0.0.0", port: 22, process: "sshd", protocol: "tcp" },
+  ],
+  processes: [
+    { cpu: 0.4, memory: 3 * 1024 ** 3, name: "postgres", pid: 1, user: "db" },
+    { cpu: 42, memory: 1024 ** 2, name: "node", pid: 2, user: "dev" },
+  ],
+  receivedAt: GENERATED_AT,
+  root: true,
+  services: [],
+  swap: null,
+  updates: null,
+};
+
+const topOf = (load: readonly (number | null)[]) =>
+  machineUsage(snapshotOf(load), "edge-7").load.summary?.max;
+
+describe("a machine's Usage", () => {
   const PEAK_AT = DAY - 1 - 27;
 
-  const load = flat(DAY, 30).map((value, index) =>
+  const memory = flat(DAY, 30).map((value, index) =>
     index === PEAK_AT ? 84 : value
   );
 
-  test("says the day's mean and peak beside its title", () => {
-    const html = panel(snapshotOf(load));
+  const memoryOf = (values: readonly (number | null)[]) =>
+    snapshotOf(flat(DAY, 20), { memory: [...values] });
 
-    expect(textOf(html)).toContain("Usage");
-    expect(textOf(html)).toContain("avg 30% peak 84%");
-    expect(html).toContain('<span class="ml-auto flex gap-3 tabular-nums">');
-  });
-
-  test("marks the day's peak and when it fell while nothing is hovered", () => {
-    expect(textOf(panel(snapshotOf(load)))).toContain("Peak 84%, 14:05");
-  });
-
-  test("names the hovered half hour's mean and peak in the same label", () => {
-    const { buckets, summary } = machineUsage(snapshotOf(load), "edge-7").load;
-
-    if (summary === null) {
-      throw new Error("the load has samples");
-    }
-
-    expect(usageMark("load", summary, buckets, 47)).toBe(
-      "Average 32%, peak 84%"
-    );
-    expect(usageMark("load", summary, buckets, 0)).toBe(
-      "Average 30%, peak 30%"
+  test("says the day's mean, and its peak and when it fell", () => {
+    expect(textOf(panel(memoryOf(memory)))).toContain(
+      "Average 30%, peak 84% at 14:05"
     );
   });
 
-  test("offers Load, CPU, Memory, Disk and Network as one choice, Load first", () => {
-    const html = panel(snapshotOf(load));
+  test("is one chart, named for the reading, the machine and the span, with a tab for every reading", () => {
+    const html = panel(memoryOf(memory));
 
-    expect(html).toContain('aria-label="Reading"');
-    expect(textOf(html)).toContain("Load CPU Memory Disk Network");
-  });
-
-  test("is a slider named for the reading and the machine", () => {
-    expect(panel(snapshotOf(load))).toContain(
-      'aria-label="Load on edge-7 over the last 24 hours"'
+    expect(html.match(/type="range"/gu)).toHaveLength(1);
+    expect(html).toContain(
+      'aria-label="Memory on edge-7 over the last 24 hours"'
     );
+    expect(
+      [...html.matchAll(/data-reading="(?<key>[a-z]+)"/gu)].map(
+        ({ groups }) => groups?.key
+      )
+    ).toEqual(["memory", "disk", "load", "latency"]);
   });
 
   test("breaks its line over a gap instead of drawing it to zero", () => {
     const gapped = [...flat(DAY - 90, 30), ...flat(60, null), ...flat(30, 30)];
-    const line = lineOf(panel(snapshotOf(gapped)));
+    const line = lineOf(panel(memoryOf(gapped)));
 
     expect(line.match(/M/gu)).toHaveLength(2);
-    expect(line).not.toMatch(/ 138(?=[LM]|$)/u);
+    expect(line).not.toMatch(/ 220(?=[LM]|$)/u);
   });
 
   test("says a half hour with no reading has no sample, as the other charts do", () => {
@@ -151,25 +199,27 @@ describe("the Usage panel", () => {
   });
 
   test("colours the line by the newest reading's level, not the peak's", () => {
-    const calm = panel(snapshotOf(load));
-    const busy = panel(snapshotOf([...load.slice(1), 90]));
-    const over = panel(snapshotOf([...load.slice(1), 130]));
+    expect(toneOf(panel(memoryOf(memory)))).toBe("text-soft");
+    expect(toneOf(panel(memoryOf([...memory.slice(1), 90])))).toBe(
+      "text-severity-warning"
+    );
+    expect(toneOf(panel(memoryOf([...memory.slice(1), 97])))).toBe(
+      "text-destructive"
+    );
+  });
 
-    expect(calm).toContain('<g class="text-soft">');
-    expect(busy).toContain('<g class="text-severity-warning">');
-    expect(over).toContain('<g class="text-destructive">');
+  test("says its scale in the reading's unit", () => {
+    expect(textOf(panel(memoryOf(memory)))).toContain(" 100% 50% ");
   });
 
   test("raises its scale for a load past every core, and keeps 100 otherwise", () => {
-    expect(textOf(panel(snapshotOf(load)))).toMatch(/^Usage .* 0 50 100 /u);
-    expect(textOf(panel(snapshotOf([...load.slice(1), 130])))).toMatch(
-      / 0 80 160 /u
-    );
+    expect(topOf(memory)).toBe(100);
+    expect(topOf([...memory.slice(1), 130])).toBe(160);
   });
 
   test("draws CPU against 100% with memory's levels", () => {
     const busy = machineUsage(
-      snapshotOf(load, { cpu: [...flat(DAY - 1, 20), 90] }),
+      snapshotOf(memory, { cpu: [...flat(DAY - 1, 20), 90] }),
       "edge-7"
     ).cpu.summary;
 
@@ -184,14 +234,10 @@ describe("the Usage panel", () => {
       ...flat(30, null),
     ];
 
-    const { buckets, readouts, summary } = machineUsage(
-      snapshotOf(load, { network }),
+    const { readouts, summary } = machineUsage(
+      snapshotOf(memory, { network }),
       "edge-7"
     ).network;
-
-    if (summary === null) {
-      throw new Error("the network has samples");
-    }
 
     expect(summary).toMatchObject({
       level: "ok",
@@ -204,18 +250,46 @@ describe("the Usage panel", () => {
       "Peak 2.5 MB/s",
     ]);
     expect(readouts.at(-1)?.lines).toEqual(["No sample"]);
-    expect(usageMark("network", summary, buckets, null)).toMatch(
-      /^Peak 2.5 MB\/s, \d\d:\d\d$/u
-    );
   });
 
   test("keeps a quiet network on a scale of whole kilobytes a second", () => {
     const { summary } = machineUsage(
-      snapshotOf(load, { network: flat(DAY, 3) }),
+      snapshotOf(memory, { network: flat(DAY, 3) }),
       "edge-7"
     ).network;
 
     expect(summary).toMatchObject({ average: 3, max: 4, per: 1 });
+  });
+
+  test("draws latency as its median, with the p95 over it", () => {
+    const samples = [...flat(DAY - 30, 40), ...flat(27, 40), ...flat(3, 80)];
+    const empty = flat(DAY, null);
+
+    const snapshot = snapshotOf(empty, {
+      disk: [...empty],
+      memory: [...empty],
+    });
+
+    const html = panel(snapshot, {
+      latency: {
+        bands: latencyBands([samples], 60),
+        note: NO_HISTORY,
+        percentiles: latencyPercentiles(samples),
+        readouts: latencyReadouts(
+          {
+            ...snapshot,
+            history: { ...snapshot.history, latency: { "edge-7": samples } },
+          },
+          ["edge-7"]
+        ),
+      },
+      machine: machine({ latencyMs: 41 }),
+    });
+
+    expect(textOf(html)).toContain("Latency 41 ms Median 40 ms, p95 40 ms");
+    expect(html).toContain(
+      'aria-label="Latency on edge-7 over the last 24 hours"'
+    );
   });
 
   test("says in one sentence when the machine reported no usage, and still offers a longer span", () => {
@@ -223,35 +297,81 @@ describe("the Usage panel", () => {
       snapshotOf(flat(DAY, null), {
         disk: flat(DAY, null),
         memory: flat(DAY, null),
-      })
+      }),
+      { machine: machine({ state: "offline" }) }
     );
 
     expect(textOf(html)).toBe(
-      "Usage 24h 7d 30d The machine reported no usage in the last 24 hours."
+      "Usage 24h 7d 30d Offline, so its daemon sends no readings."
     );
-    expect(html).not.toContain("Reading");
   });
 
-  test("offers nothing to choose before the hub has a sample of the machine", () => {
-    const html = panel({
-      generatedAt: GENERATED_AT,
-      history: {
-        latency: {},
-        sampleSeconds: 60,
-        startedAt: GENERATED_AT,
-        states: {},
-        vitals: {},
+  test("offers no span before the hub has a sample of the machine, but says what it reads now", () => {
+    const html = panel(
+      {
+        generatedAt: GENERATED_AT,
+        history: {
+          latency: {},
+          sampleSeconds: 60,
+          startedAt: GENERATED_AT,
+          states: {},
+          vitals: {},
+        },
       },
+      {
+        machine: machine({
+          vitals: {
+            cpu: 12,
+            disk: { total: 100, used: 40 },
+            load: 0.2,
+            memory: { total: 100, used: 30 },
+            network: null,
+          },
+        }),
+      }
+    );
+
+    expect(textOf(html)).toContain("Usage CPU 12% Memory 30%");
+    expect(textOf(html)).toContain(NO_HISTORY);
+    expect(html).not.toContain('aria-label="Span"');
+  });
+
+  test("keeps the history of a machine that went offline, up to when it left, and says nothing is read now", () => {
+    const left = [...flat(DAY - 120, 30), ...flat(120, null)];
+
+    const html = panel(memoryOf(left), {
+      machine: machine({ state: "offline" }),
     });
 
-    expect(textOf(html)).toBe(`Usage ${NO_HISTORY}`);
+    expect(textOf(html)).toContain("Memory – Unknown");
+    expect(textOf(html)).toContain("Average 30%, peak 30%");
+    expect(lineOf(html)).not.toBe("");
+  });
+});
+
+describe("what is behind a reading", () => {
+  const m = machine({ host: HOST });
+
+  const namesOf = (key: Parameters<typeof behindOf>[1]) =>
+    behindOf(m, key)?.lines.map(({ name, value }) => [name, value]);
+
+  test("is the processes that use the most of it, or the ports that listen", () => {
+    expect(namesOf("cpu")).toEqual([
+      ["node", "42%"],
+      ["postgres", "0.4%"],
+    ]);
+    expect(namesOf("memory")?.[0]?.[0]).toBe("postgres");
+    expect(namesOf("network")).toEqual([
+      ["sshd", "22"],
+      ["Unknown process", "443"],
+    ]);
   });
 
-  test("keeps the history of a machine that went offline, up to when it left", () => {
-    const left = [...flat(DAY - 120, 30), ...flat(120, null)];
-    const html = panel(snapshotOf(left));
-
-    expect(textOf(html)).toContain("avg 30% peak 30%");
-    expect(lineOf(html)).not.toBe("");
+  test("is nothing where devboxd sends none of it", () => {
+    expect(behindOf(machine(), "cpu")).toBeNull();
+    expect(
+      behindOf(machine({ host: { ...HOST, ports: [] } }), "network")
+    ).toBeNull();
+    expect(behindOf(m, "latency")).toBeNull();
   });
 });

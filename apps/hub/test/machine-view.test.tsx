@@ -10,8 +10,8 @@ import {
   MachineView,
 } from "@/components/machine-view";
 import { attention } from "@/lib/attention";
-import { latencyBands } from "@/lib/latency";
-import { bars, latencyNote } from "@/lib/machines";
+import { latencyBands, latencyPercentiles } from "@/lib/latency";
+import { isSampled, latencyNote } from "@/lib/machines";
 import type {
   Cloudflare,
   Host,
@@ -69,6 +69,27 @@ const machine = (over: Partial<Machine> = {}) =>
     vitals: null,
     ...over,
   }) satisfies Machine;
+
+const failing = (unit: string) => ({
+  unit,
+  active: "failed",
+  description: "",
+  restarts: 0,
+  since: null,
+  sub: "failed",
+});
+
+const HOST: Host = {
+  disks: [],
+  ops: [],
+  ports: [],
+  processes: [],
+  receivedAt: "2026-12-02T09:59:30Z",
+  root: true,
+  services: [],
+  swap: null,
+  updates: null,
+};
 
 const run = (over: Partial<Run> = {}) =>
   ({
@@ -128,18 +149,15 @@ const page = (shot: Snapshot, tab: MachineTab = "overview") => {
 
   return renderToStaticMarkup(
     <MachineView
-      bands={latencyBands([samples], 60)}
-      barReadouts={[]}
-      bars={bars(shot.history.states[m.name] ?? "", 60)}
       cloudflare={shot.cloudflare}
-      held={row?.held}
       hubKey="hub-key-1"
       items={attention(shot, NOW)}
       latency={{
-        percentiles: null,
+        bands: latencyBands([samples], 60),
+        note: latencyNote(shot.history, [m.name]),
+        percentiles: latencyPercentiles(samples),
         readouts: [],
       }}
-      latencyNote={latencyNote(shot.history, [m.name])}
       latest={LATEST}
       layout={(actions, content) => (
         <>
@@ -151,8 +169,8 @@ const page = (shot: Snapshot, tab: MachineTab = "overview") => {
       month={row?.month}
       now={NOW}
       outages={shot.outages}
+      sampled={isSampled(shot.history.states[m.name] ?? "")}
       tab={tab}
-      uptime={null}
       usage={machineUsage(shot, m.name)}
     />
   );
@@ -197,27 +215,47 @@ const elementsOf = (html: string, selector: string) => {
   return found;
 };
 
-const summaryOf = (html: string) => {
-  const panel = html.slice(
-    html.indexOf(">Summary</h2>"),
-    html.indexOf(">Live</h2>")
-  );
-
-  const terms = elementsOf(panel, "dt").map(({ text }) => text);
+const factsOf = (html: string) => {
+  const terms = elementsOf(html, "dt").map(({ text }) => text);
 
   return new Map(
-    elementsOf(panel, "dd").map(({ text }, index) => [
-      terms[index] ?? "",
-      textOf(text),
-    ])
+    elementsOf(html, "dd").map(({ text }, index) => [terms[index] ?? "", text])
   );
 };
 
-const asideOf = (html: string) =>
-  textOf(html.slice(html.indexOf("<aside"), html.indexOf("</aside>")));
+const readingsOf = (html: string) =>
+  new Map(
+    elementsOf(html, "[data-reading]").map(({ text }) => {
+      const [label = "", now = ""] = text.split(" ");
 
-const attributesOf = (html: string, role: string) =>
-  elementsOf(html, `[role="${role}"]`).map(({ attributes }) => attributes);
+      return [label, text.slice(label.length + 1) || now];
+    })
+  );
+
+const sectionOf = (whole: string, title: string) => {
+  const html = whole.slice(0, whole.lastIndexOf('-services-panel"'));
+  const heading = html.indexOf(`>${title}</h2>`);
+
+  if (heading === -1) {
+    return null;
+  }
+
+  const from = html.lastIndexOf("<section", heading);
+
+  return html.slice(from, html.indexOf("</section>", from));
+};
+
+const said = (html: string | null) =>
+  textOf(html ?? "").replaceAll("&#x27;", "'");
+
+const attentionOf = (html: string) => {
+  const from = html.indexOf('<ol aria-label="Needs a look"');
+
+  return from === -1 ? null : html.slice(from, html.indexOf("</ol>", from));
+};
+
+const attributesOf = (html: string, selector: string) =>
+  elementsOf(html, selector).map(({ attributes }) => attributes);
 
 const topBarOf = (html: string) =>
   html.slice(html.indexOf('data-slot="actions"'), html.indexOf("<h1"));
@@ -247,6 +285,7 @@ const Top = ({ m, setup, stuck }: TopProps) => {
       <MachineTop
         controls={controls}
         idBase="m"
+        items={[]}
         machine={m}
         now={NOW}
         setup={setup}
@@ -341,45 +380,28 @@ describe("a machine's header", () => {
     }
   });
 
-  test("says where it runs and what it runs as far as devboxd or Tailscale tell, and nothing it does not know", () => {
-    const host: Host = {
-      disks: [],
-      hardware: { product: "Droplet", vendor: "DigitalOcean" },
-      ops: [],
-      os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
-      ports: [],
-      processes: [],
-      receivedAt: "2026-12-02T09:59:30Z",
-      root: true,
-      services: [],
-      swap: null,
-      updates: null,
-    };
-
-    const read = textOf(headerOf(view(machine({ host }))));
-    const told = textOf(headerOf(view(machine())));
-    const unknown = textOf(headerOf(view(machine({ tailscale: null }))));
-
-    expect(read).toContain("Runs on DigitalOcean");
-    expect(read).toContain("Runs Ubuntu 24.04");
-    expect(told).not.toContain("Runs on");
-    expect(told).toContain("Runs Linux");
-    expect(unknown).not.toContain("Runs");
-  });
-
-  test("leaves the addresses to the Summary, which offers each to copy, and the public one once published", () => {
+  test("leaves what the machine is to its facts, which offer each address to copy, the public one once published", () => {
     const html = view(
-      machine({ tunnel: { url: "https://t3-edge-7.example.com" } }),
+      machine({
+        host: {
+          ...HOST,
+          hardware: { product: "Droplet", vendor: "DigitalOcean" },
+          os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
+        },
+        tunnel: { url: "https://t3-edge-7.example.com" },
+      }),
       "overview",
       CLOUDFLARE
     );
 
-    const summary = summaryOf(html);
+    const facts = factsOf(html);
 
-    expect(textOf(headerOf(html))).not.toContain("tail1234");
-    expect(summary.get("Address")).toBe("tailscale-ip-21");
-    expect(summary.get("Tailnet name")).toBe("edge-7.tail1234.ts.net");
-    expect(summary.get("Public at")).toBe("https://t3-edge-7.example.com");
+    expect(textOf(headerOf(html))).toBe("edge-7Online");
+    expect(facts.get("System")).toBe("Ubuntu 24.04 · VM");
+    expect(facts.get("Provider")).toBe("DigitalOcean");
+    expect(facts.get("Address")).toBe("tailscale-ip-21");
+    expect(facts.get("Tailnet name")).toBe("edge-7.tail1234.ts.net");
+    expect(facts.get("Public at")).toBe("https://t3-edge-7.example.com");
     expect(
       elementsOf(html, "dd button").map(({ attributes }) =>
         attributes.get("aria-label")
@@ -457,7 +479,7 @@ describe("Open T3 Code", () => {
 describe("a machine's tabs", () => {
   test("are a tab list with the chosen tab alone in the Tab order", () => {
     for (const tab of MACHINE_TABS) {
-      const tabs = attributesOf(view(machine(), tab), "tab");
+      const tabs = attributesOf(view(machine(), tab), "[data-tab]");
 
       expect(tabs.map((attrs) => attrs.get("href"))).toEqual([
         "#/machines/edge-7",
@@ -485,8 +507,8 @@ describe("a machine's tabs", () => {
 
   test("label each panel by its tab, and show only the chosen one", () => {
     const html = view(machine(), "workspace");
-    const tabs = attributesOf(html, "tab");
-    const panels = attributesOf(html, "tabpanel");
+    const tabs = attributesOf(html, "[data-tab]");
+    const panels = attributesOf(html, "section[role=tabpanel]");
 
     expect(panels).toHaveLength(MACHINE_TABS.length);
 
@@ -516,12 +538,67 @@ describe("a machine's tabs", () => {
     }
   });
 
-  test("Workspace says how many things the machine chose and lacks", () => {
-    const tabs = textOf(
-      view(machine({ installed: { agents: [], tools: [] } }))
-    );
+  test("say what needs a look in them, but not while Overview says it itself", () => {
+    const m = machine({
+      host: {
+        ...HOST,
+        services: [failing("nginx.service")],
+        updates: {
+          checkedAt: "2026-12-02T09:00:00Z",
+          pending: 2,
+          rebootRequired: true,
+          security: 0,
+        },
+      },
+      installed: { agents: [], tools: [] },
+      runs: [run({ status: "failed" })],
+    });
 
-    expect(tabs).toContain("Workspace, 2 missing");
+    const namesOn = (tab: MachineTab) =>
+      elementsOf(view(m, tab), "[data-tab]").map(({ text }) => text);
+
+    expect(namesOn("logs")).toEqual([
+      "Overview",
+      "Services, a service failed",
+      "Processes",
+      "Network",
+      "Updates, a reboot is required",
+      "Logs",
+      "Workspace, 2 missing",
+      "Activity, the last run failed",
+    ]);
+    expect(namesOn("overview")).toEqual([
+      "Overview",
+      "Services",
+      "Processes",
+      "Network",
+      "Updates",
+      "Logs",
+      "Workspace",
+      "Activity",
+    ]);
+  });
+
+  test("say that security updates wait, on Overview too, which does not say it itself", () => {
+    const m = machine({
+      host: {
+        ...HOST,
+        updates: {
+          checkedAt: "2026-12-02T09:00:00Z",
+          pending: 5,
+          rebootRequired: true,
+          security: 3,
+        },
+      },
+    });
+
+    const updatesOn = (tab: MachineTab) =>
+      elementsOf(view(m, tab), "[data-tab=updates]").map(({ text }) => text);
+
+    expect(updatesOn("overview")).toEqual(["Updates, 3 security updates"]);
+    expect(updatesOn("logs")).toEqual([
+      "Updates, a reboot is required, 3 security updates",
+    ]);
   });
 
   test("Workspace says when a change is being applied, and when the last one failed, from any tab", () => {
@@ -548,7 +625,7 @@ describe("a machine's tabs", () => {
     ];
 
     for (const [events, name] of cases) {
-      const tabs = elementsOf(top(m, false, after(m, events)), '[role="tab"]');
+      const tabs = elementsOf(top(m, false, after(m, events)), "[data-tab]");
 
       expect(tabs.map(({ text }) => text)).toEqual([
         "Overview",
@@ -561,12 +638,6 @@ describe("a machine's tabs", () => {
         "Activity",
       ]);
     }
-  });
-
-  test("Activity says when the last run failed", () => {
-    const html = view(machine({ runs: [run({ status: "failed" })] }));
-
-    expect(textOf(html)).toContain("Activity, the last run failed");
   });
 
   test("Activity says why a machine shows no runs, in the same words as the fleet's Activity page", () => {
@@ -661,162 +732,78 @@ describe("a machine's header", () => {
   });
 });
 
-const failing = (unit: string) => ({
-  unit,
-  active: "failed",
-  description: "",
-  restarts: 0,
-  since: null,
-  sub: "failed",
-});
+const GB = 1024 ** 3;
+
+const READINGS = {
+  cpu: 42.5,
+  disk: { total: 466 * GB, used: 196 * GB },
+  load: 0.3,
+  memory: { total: 32 * GB, used: 17 * GB },
+  network: { received: 12_400_000, sent: 3_100_000 },
+};
 
 describe("a machine's Overview", () => {
-  test("starts with what needs you on this machine, then what it is, its readings, its charts and its apps", () => {
-    const html = view(
-      machine({
-        apps: [{ id: "board", running: true, version: "0.2.0" }],
-        installed: { agents: ["claude"], tools: [] },
-        runs: [run({ status: "failed", tail: ["error: no space left"] })],
-        vitals: READINGS,
-      })
+  test("starts with what needs you on this machine, then its readings, how it stayed up, its apps and what it is", () => {
+    const html = page(
+      snapshot(
+        machine({
+          apps: [{ id: "board", running: true, version: "0.2.0" }],
+          installed: { agents: ["claude"], tools: [] },
+          runs: [run({ status: "failed", tail: ["error: no space left"] })],
+          vitals: READINGS,
+        }),
+        { outages: [], watched: WATCHED }
+      )
     );
 
     const order = [
-      ">Needs a look<",
-      ">Summary</h2>",
-      ">Live</h2>",
-      ">Units</h2>",
-      ">Storage</h2>",
+      'aria-label="Needs a look"',
       ">Usage</h2>",
       ">Uptime</h2>",
-      ">Latency to the hub</h2>",
       ">Apps</h2>",
-      "<aside",
-    ].map((heading) => html.indexOf(heading));
+      ">Machine</h2>",
+    ].map((part) => html.indexOf(part));
 
     expect(order).not.toContain(-1);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
   });
 
-  test("before the hub has a sample, says so in both charts, which agree with T3 Code's answer in the Summary", () => {
-    const html = view(machine());
-    const text = textOf(html);
-
-    expect(sectionOf(html, ">Uptime</h2>")).toContain("No history yet.");
-    expect(text).toContain("Latency to the hubNo history yet.");
-    expect(text).not.toContain("p99p95p50");
-    expect(text).not.toContain("Offline for the last 24 hours");
-    expect(summaryOf(html).get("T3 Code")).toBe("0.9.4 · 40 ms");
-  });
-
-  test("before the hub has a day of samples, shows the latest latency, which a hub too old to time the machine gives as T3 Code's answer time", () => {
-    expect(asideOf(view(machine()))).toContain("40 ms to the hub, latest");
-  });
-
-  test("shows the machine's own latency, not T3 Code's answer time, while the Summary still says how fast T3 Code answered", () => {
-    const html = view(machine({ latencyMs: 12.4 }));
-
-    expect(asideOf(html)).toContain("12 ms to the hub, latest");
-    expect(summaryOf(html).get("T3 Code")).toBe("0.9.4 · 40 ms");
-  });
-
-  test("shows the latency of a machine without T3 Code", () => {
-    const html = view(
-      machine({
-        chosen: { agents: [], apps: [], tools: [], skills: [] },
-        latencyMs: 23,
-        state: "online",
-        t3: null,
-      })
-    );
-
-    expect(asideOf(html)).toContain("23 ms to the hub, latest");
-    expect(summaryOf(html).get("T3 Code")).toBe("Set up without it");
-  });
-
-  test("shows no latency for a machine nothing timed", () => {
-    const html = view(machine({ state: "online", t3: null }));
-
-    expect(asideOf(html)).not.toContain("to the hub");
-  });
-
-  test("shows no latency for an offline machine, though its hub once timed it", () => {
-    const html = view(machine({ latencyMs: 30, state: "offline", t3: null }));
-
-    expect(asideOf(html)).not.toContain("to the hub");
-  });
-
-  test("with samples that are all offline, draws the state and says nothing was timed", () => {
-    const text = textOf(
-      view(machine({ state: "offline", t3: null }), "overview", null, "0")
-    );
-
-    expect(text).not.toContain("No history yet");
-    expect(text).toContain(
-      "Offline for the last 24 hours, so nothing was timed."
-    );
-  });
-
-  test("with samples online and no time in them, says nothing timed it, and why that can be", () => {
-    const text = textOf(
-      view(machine({ state: "online", t3: null }), "overview", null, "1")
-    );
-
-    expect(text).toContain("Not timed in the last 24 hours.");
-  });
-
-  test("with T3 Code answering only through its link and nothing timing the machine, says why it has no latency, as the Summary says T3 Code answers", () => {
-    const linked = machine({
-      t3: {
-        environmentId: "env-1",
-        label: "T3 Code",
-        latencyMs: null,
-        link: {
-          access: "full-access",
-          expiresAt: "2026-12-09T10:00:00Z",
-          status: "reachable",
-          urls: [],
-        },
-        url: null,
-        version: null,
-      },
-    });
-
-    const html = view(linked, "overview", null, "1".repeat(30));
-    const text = textOf(html);
-
-    expect(summaryOf(html).get("T3 Code")).toBe("Answers through its link");
-    expect(text).toContain(
-      "Its devbox is too old to time the hub, or it is reached only through a T3 Code link."
-    );
-    expect(text).not.toContain("Offline for the last 24 hours");
-  });
-
-  test("lists Rex with its sessions and no link to the address a spoke sends, which serves no page", () => {
-    const sent = {
-      address: "https://edge-7-rex.tail1234.ts.net",
-      dnsName: "edge-7-rex.tail1234.ts.net",
-      sessions: [{ id: "s1", label: "api", programs: [] }],
-      startedAt: "2026-12-02T09:00:00Z",
-      version: "0.1.0",
-    };
-
+  test("lists Rex with its sessions and no link to its address, which serves no page", () => {
     const html = view(
       machine({
         apps: [{ id: "rex", running: true, version: "0.1.0" }],
-        rex: sent,
+        rex: {
+          dnsName: "edge-7-rex.tail1234.ts.net",
+          sessions: [{ id: "s1", label: "api", programs: [] }],
+          startedAt: "2026-12-02T09:00:00Z",
+          version: "0.1.0",
+        },
       })
     );
 
-    expect(textOf(html)).toContain("Rex0.1.0Running, 1 session");
-    expect(textOf(html)).not.toContain("Open Rex");
+    expect(said(sectionOf(html, "Apps"))).toBe(
+      "AppsRex 0.1.0Running, 1 session"
+    );
     expect(
       elementsOf(html, "a").map(({ attributes }) => attributes.get("href"))
     ).not.toContain("https://edge-7-rex.tail1234.ts.net");
   });
 
-  test("has no Needs a look when nothing needs you", () => {
-    expect(textOf(view(machine()))).not.toContain("Needs a look");
+  test("has no Apps for a machine that reports none", () => {
+    expect(sectionOf(view(machine()), "Apps")).toBeNull();
+  });
+
+  test("has no Needs a look when nothing needs you, or when all there is to say is that it is offline", () => {
+    const offline = view(
+      machine({
+        state: "offline",
+        tailscale: tailscale("2026-12-02T08:00:00Z"),
+      })
+    );
+
+    expect(attentionOf(view(machine()))).toBeNull();
+    expect(attentionOf(offline)).toBeNull();
+    expect(textOf(headerOf(offline))).toBe("edge-7Offline2h ago");
   });
 
   test("sends a failed run to Activity, and a machine that does not trust this hub to Workspace", () => {
@@ -829,34 +816,23 @@ describe("a machine's Overview", () => {
     );
 
     const linked = (href: string) =>
-      elementsOf(html, `a[href="${href}"]`).map(({ text }) => text);
+      elementsOf(attentionOf(html) ?? "", `a[href="${href}"]`).map(
+        ({ text }) => text
+      );
 
-    expect(linked("#/machines/edge-7/activity")).toContain("View log");
-    expect(linked("#/machines/edge-7/workspace")).toContain("Show how");
-    expect(textOf(html)).not.toContain("View machine");
+    expect(linked("#/machines/edge-7/activity")).toEqual(["View log"]);
+    expect(linked("#/machines/edge-7/workspace")).toEqual([
+      "View workspace",
+      "Show how",
+    ]);
   });
 
-  test("puts its latency legend after the title, and no p50 when the hub has none for the day", () => {
-    const text = textOf(
-      page(snapshot(machine(), { latency: [40, 44, 52, 46] }))
-    );
-
-    expect(text).toContain("Latency to the hubp99p95p50");
-    expect(text).not.toContain("ms p50");
-  });
-
-  test("holds what its devboxd raises in the same Needs a look, most urgent first, each leading to its tab", () => {
+  test("holds what its devboxd raises in the same list, most urgent first, each leading to its tab", () => {
     const html = view(
       machine({
         host: {
-          disks: [],
-          ops: [],
-          ports: [],
-          processes: [],
-          receivedAt: "2026-12-02T09:59:30Z",
-          root: true,
+          ...HOST,
           services: [failing("nginx.service"), failing("backup.service")],
-          swap: null,
           updates: {
             checkedAt: "2026-12-02T09:00:00Z",
             pending: 2,
@@ -868,29 +844,20 @@ describe("a machine's Overview", () => {
       })
     );
 
-    const text = textOf(html);
-    const at = (part: string) => text.indexOf(part);
+    const list = attentionOf(html) ?? "";
+    const lines = elementsOf(list, "li").map(({ text }) => text);
 
-    expect(text).toContain("Needs a look3, 1 urgent");
-    expect(text).toContain(
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toStartWith(
       "Needs you now: 2 services failed.backup.service, nginx.service"
     );
-    expect(at("2 services failed.")).toBeLessThan(
-      at("Waits for a reboot to finish its updates.")
-    );
-    expect(at("Waits for a reboot to finish its updates.")).toBeLessThan(
-      at("Does not trust this hub")
-    );
-    expect(
-      elementsOf(html, 'a[href="#/machines/edge-7/services"]').map(
-        ({ text: label }) => label
-      )
-    ).toContain("View services");
-    expect(
-      elementsOf(html, 'a[href="#/machines/edge-7/updates"]').map(
-        ({ text: label }) => label
-      )
-    ).toContain("View updates");
+    expect(lines[1]).toContain("Waits for a reboot to finish its updates.");
+    expect(lines[2]).toContain("Does not trust this hub");
+    expect(elementsOf(list, "a").map(({ text }) => text)).toEqual([
+      "View services",
+      "View updates",
+      "Show how",
+    ]);
   });
 
   test("says which unit keeps restarting when the hub says one does", () => {
@@ -898,20 +865,125 @@ describe("a machine's Overview", () => {
       snapshot(machine(), { looping: { "edge-7": ["t3code.service"] } })
     );
 
-    expect(textOf(html)).toContain("Needs a look");
-    expect(textOf(html)).toContain("t3code.service keeps restarting.");
+    expect(textOf(attentionOf(html) ?? "")).toContain(
+      "t3code.service keeps restarting."
+    );
   });
 
-  test("leads nowhere it already is", () => {
+  test("says that what it shows of an offline machine is old", () => {
     const html = view(
       machine({
+        host: { ...HOST, receivedAt: "2026-12-02T05:00:00Z" },
         state: "offline",
-        tailscale: tailscale("2026-12-02T08:00:00Z"),
+        tailscale: tailscale("2026-12-02T05:00:00Z"),
       })
     );
 
-    expect(textOf(html)).toContain("Offline for 2h");
-    expect(html).not.toContain("View machine");
+    expect(html.slice(0, html.indexOf(">Usage</h2>"))).toContain("5h ago");
+  });
+});
+
+const usageOf = (m: Machine, states = "") =>
+  said(sectionOf(view(m, "overview", null, states), "Usage"));
+
+const withDisk = (state: Machine["state"]) =>
+  machine({
+    state,
+    host: {
+      ...HOST,
+      disks: [
+        {
+          device: "/dev/vda1",
+          fs: "ext4",
+          mount: "/",
+          total: 100 * GB,
+          used: 40 * GB,
+        },
+      ],
+    },
+    t3: null,
+  });
+
+describe("a machine's readings", () => {
+  test("say what each is now, in one row, and the first that has a chart to draw is open", () => {
+    const html = view(machine({ latencyMs: 12.4, vitals: READINGS }));
+
+    expect([...readingsOf(html)]).toEqual([
+      ["CPU", "43%"],
+      ["Memory", "53%"],
+      ["Disk", "42%"],
+      ["Load", "30%"],
+      ["Network", "16 MB/s"],
+      ["Latency", "12 ms"],
+    ]);
+    expect(
+      attributesOf(html, '[data-reading][aria-selected="true"]').map((attrs) =>
+        attrs.get("data-reading")
+      )
+    ).toEqual(["cpu"]);
+  });
+
+  test("say a worrying level in words, and leave out what an older daemon does not report", () => {
+    const html = view(
+      machine({
+        t3: null,
+        vitals: {
+          ...READINGS,
+          cpu: null,
+          disk: { total: 100 * GB, used: 97 * GB },
+          memory: { total: 32 * GB, used: 27 * GB },
+          network: null,
+        },
+      })
+    );
+
+    expect([...readingsOf(html)]).toEqual([
+      ["Memory", "84%, warning"],
+      ["Disk", "97%, high"],
+      ["Load", "30%"],
+      ["Latency", "–Unknown"],
+    ]);
+  });
+
+  test("read the disk from devboxd where no spoke reports, and keep its disks once it is offline", () => {
+    for (const [state, now] of [
+      ["online", "40%"],
+      ["offline", "–Unknown"],
+    ] as const) {
+      const html = view(withDisk(state));
+
+      expect([...readingsOf(html)]).toEqual([
+        ["Disk", now],
+        ["Latency", "–Unknown"],
+      ]);
+      expect(said(sectionOf(html, "Usage"))).toContain(
+        "Disks/40 of 100 GiB40%"
+      );
+    }
+  });
+
+  test("give T3 Code's answer time as the latency where the hub is too old to time the machine", () => {
+    expect(readingsOf(view(machine())).get("Latency")).toBe("40 ms");
+  });
+
+  test("give no latency for an offline machine, though its hub once timed it", () => {
+    const html = view(machine({ latencyMs: 30, state: "offline", t3: null }));
+
+    expect(readingsOf(html).has("Latency")).toBe(false);
+  });
+
+  test("with none, say in one line why", () => {
+    const silent = machine({ t3: null });
+
+    expect(usageOf(machine({ state: "offline", t3: null }))).toBe(
+      "UsageOffline, so its daemon sends no readings."
+    );
+    expect(usageOf(silent)).toBe(
+      "UsageThis machine's daemon sends no readings. No history yet. The hub's next check starts this chart."
+    );
+    expect(usageOf(silent, "1".repeat(30))).toContain(
+      "Its devbox is too old to time the hub, or it is reached only through a T3 Code link."
+    );
   });
 });
 
@@ -923,163 +995,48 @@ const ENDED = {
   until: "2026-12-01T07:00:00Z",
 };
 
-const sectionOf = (html: string, start: string) => {
-  const from = html.lastIndexOf("<section", html.indexOf(start));
-
-  return textOf(html.slice(from, html.indexOf("</section>", from)));
-};
-
-const outagesOf = (html: string) => {
-  const uptime = html.slice(html.indexOf(">Uptime</h2>"));
-
-  return uptime.slice(uptime.indexOf("<ol"), uptime.indexOf("</ol>") + 5);
-};
+const uptimeOf = (outages?: readonly Outage[], watched?: Snapshot["watched"]) =>
+  sectionOf(view(machine(), "overview", null, "", outages, watched), "Uptime");
 
 describe("a machine's Uptime", () => {
-  test("says how long it has been online in its head, and its share up and outages over 30 days", () => {
-    const uptime = sectionOf(
-      view(machine(), "overview", null, "", [ENDED], WATCHED),
-      ">Uptime</h2>"
+  test("says its share up and its outages over 30 days beside its title", () => {
+    expect(said(uptimeOf([ENDED], WATCHED))).toStartWith(
+      "Uptime99.86%, 1 outage30 days agoToday"
     );
-
-    expect(uptime).toStartWith("UptimeOnline for 27h");
-    expect(uptime).toContain("Last 30 days99.86% up, 1 outage");
+    expect(said(uptimeOf([], WATCHED))).toBe(
+      "Uptime100%, no outages30 days agoToday"
+    );
   });
 
-  test("says how long an offline one has been offline, and no outages in words", () => {
-    const offline = sectionOf(
-      view(
-        machine({ state: "offline" }),
-        "overview",
-        null,
-        "",
-        [{ machine: "edge-7", since: "2026-12-02T05:00:00Z", until: null }],
-        WATCHED
-      ),
-      ">Uptime</h2>"
-    );
-
-    expect(offline).toStartWith("UptimeOffline for 5h");
-    expect(
-      sectionOf(
-        view(machine(), "overview", null, "", [], WATCHED),
-        ">Uptime</h2>"
-      )
-    ).toContain("Last 30 days100% up, no outages");
+  test("still lists the outages of a hub too old to say since when it watched, and is left out without any", () => {
+    expect(said(uptimeOf([ENDED]))).toMatch(/^UptimeOffline .*1h$/u);
+    expect(uptimeOf([])).toBeNull();
+    expect(uptimeOf()).toBeNull();
   });
 
-  test("leaves out the 30 days a hub too old to say since when it watched cannot give, never writing them as unknown", () => {
-    const uptime = sectionOf(
-      view(machine(), "overview", null, "", [ENDED]),
-      ">Uptime</h2>"
+  test("lists only this machine's outages, without its name", () => {
+    const uptime = said(
+      uptimeOf([
+        { machine: "EDGE-7", since: "2026-12-02T07:00:00Z", until: null },
+        {
+          machine: "edge-8",
+          since: "2026-12-02T06:00:00Z",
+          until: "2026-12-02T06:30:00Z",
+        },
+        ENDED,
+      ])
     );
 
-    expect(uptime).not.toContain("Last 30 days");
-    expect(uptime).not.toContain("Unknown");
-    expect(uptime).not.toContain("–");
-  });
-
-  test("draws its last 30 days a bar a day, then its last 24 hours, then its outages", () => {
-    const html = view(machine(), "overview", null, "1", [ENDED], WATCHED);
-    const uptime = sectionOf(html, ">Uptime</h2>");
-    const at = (part: string) => uptime.indexOf(part);
-
-    expect(at("Last 30 days")).toBeLessThan(at("30 days ago"));
-    expect(at("30 days ago")).toBeLessThan(at("Today"));
-    expect(at("Today")).toBeLessThan(at("Last 24 hours"));
-    expect(at("Last 24 hours")).toBeLessThan(at("24 hours ago"));
-    expect(at("24 hours ago")).toBeLessThan(at("Now"));
-    expect(at("Now")).toBeLessThan(at("1h"));
+    expect(uptime).toContain("3h so far");
+    expect(uptime).toContain("1h");
+    expect(uptime).not.toContain("30m");
+    expect(uptime.toLowerCase()).not.toContain("edge-");
   });
 });
 
-describe("a machine's outages", () => {
-  test("sit in its Uptime, ahead of its latency, and list only its own, without its name", () => {
-    const html = view(machine(), "overview", null, "", [
-      {
-        machine: "EDGE-7",
-        since: "2026-12-02T07:00:00Z",
-        until: null,
-      },
-      {
-        machine: "edge-8",
-        since: "2026-12-02T06:00:00Z",
-        until: "2026-12-02T06:30:00Z",
-      },
-      {
-        machine: "edge-7",
-        since: "2026-12-01T06:00:00Z",
-        until: "2026-12-01T07:00:00Z",
-      },
-    ]);
-
-    const list = outagesOf(html);
-
-    expect(html.indexOf(list)).toBeGreaterThan(html.indexOf(">Uptime</h2>"));
-    expect(html.indexOf(list)).toBeLessThan(
-      html.indexOf(">Latency to the hub</h2>")
-    );
-
-    const lines = textOf(list);
-    expect(lines).toContain("3h so far");
-    expect(lines).toContain("1h");
-    expect(lines).not.toContain("30m");
-    expect(lines).not.toContain("edge-");
-    expect(lines).not.toContain("EDGE-");
-  });
-
-  test("say in one line that there were none", () => {
-    expect(
-      sectionOf(view(machine(), "overview", null, "", []), ">Uptime</h2>")
-    ).toContain("No outages recorded in the last 30 days.");
-  });
-
-  test("are not drawn for a hub that keeps no outages", () => {
-    const uptime = sectionOf(view(machine()), ">Uptime</h2>");
-
-    expect(uptime).not.toContain("No outages recorded");
-    expect(outagesOf(view(machine()))).toBe("");
-  });
-});
-
-const GB = 1024 ** 3;
-
-const READINGS = {
-  cpu: 42.5,
-  disk: { total: 466 * GB, used: 196 * GB },
-  load: 0.3,
-  memory: { total: 32 * GB, used: 17 * GB },
-  network: { received: 12_400_000, sent: 3_100_000 },
-};
-
-const panelOf = (html: string, title: string) => {
-  const start = html.indexOf(`>${title}</h2>`) + 1;
-  const end = html.indexOf("<section", start);
-
-  return html.slice(start, end === -1 ? undefined : end);
-};
-
-const said = (html: string) => textOf(html).replaceAll("&#x27;", "'");
-
-const metersOf = (whole: string, part: "aside" | "panels" = "panels") => {
-  const html =
-    part === "aside"
-      ? whole.slice(whole.indexOf("<aside"))
-      : whole.slice(0, whole.indexOf("<aside"));
-
-  return elementsOf(html, '[role="meter"]').map(({ attributes }) => {
-    const label = attributes.get("aria-labelledby") ?? "";
-
-    return [
-      textOf(elementsOf(html, `[id="${label}"]`)[0]?.text ?? ""),
-      attributes.get("aria-valuetext"),
-    ];
-  });
-};
-
-describe("a machine's Summary", () => {
-  test("says what the machine is, how big, where, and what its daemon runs", () => {
-    const summary = summaryOf(
+describe("a machine's facts", () => {
+  test("say what the machine is, how big, where, what its daemon runs and how it stands with this hub", () => {
+    const facts = factsOf(
       view(
         machine({
           devbox: { commit: "ac202d2f00d", version: "0.1.0" },
@@ -1092,181 +1049,59 @@ describe("a machine's Summary", () => {
       )
     );
 
-    expect([...summary]).toEqual([
+    expect([...facts]).toEqual([
       ["System", "Linux · VM"],
       ["Size", "8 cores · 30 GiB"],
       ["Address", "tailscale-ip-21"],
       ["Tailnet name", "edge-7.tail1234.ts.net"],
-      ["devbox", "0.1.0 · ac202d2"],
-      ["Up for", "12d"],
+      ["devbox", "0.1.0 ac202d2"],
+      ["devboxd", "Not installed"],
       ["T3 Code", "0.9.4 · 40 ms"],
+      ["This hub", "Trusted"],
+      ["Agent link", "Not linked"],
     ]);
   });
 
-  test("gives the memory alone when the daemon does not count cores, and leaves out what it does not say", () => {
-    const html = view(
-      machine({
-        vitals: {
-          ...VITALS_SINCE("2026-11-20T10:00:00Z"),
-          memory: { total: 16 * GB, used: GB },
-        },
-      })
-    );
-
-    expect(summaryOf(html).get("Size")).toBe("16 GiB");
-    expect(summaryOf(html).has("devbox")).toBe(false);
-    expect(summaryOf(view(machine())).has("Size")).toBe(false);
-  });
-
-  test("leaves to the aside whether the machine's devbox trusts this hub, with or without its version", () => {
+  test("leave to Needs a look that its devbox does not trust this hub", () => {
     const untrusted = view(machine({ spoke: "untrusted" }));
 
-    const known = view(
-      machine({
-        devbox: { commit: null, version: "0.1.0" },
-        spoke: "untrusted",
-      })
+    expect(textOf(attentionOf(untrusted) ?? "")).toContain(
+      "Does not trust this hub"
     );
+    expect(factsOf(untrusted).has("This hub")).toBe(false);
+  });
+});
 
-    expect(summaryOf(untrusted).has("devbox")).toBe(false);
-    expect(asideOf(untrusted)).toContain("does not trust this hub");
-    expect(summaryOf(known).get("devbox")).toBe("0.1.0");
-    expect(asideOf(known)).toContain("devbox 0.1.0 does not trust this hub");
+const unitsOf = (units: Machine["units"], over: Partial<Machine> = {}) =>
+  sectionOf(view(machine({ units, ...over })), "Units not running");
+
+describe("a machine's units", () => {
+  test("show only where one does not run, with what systemd says and its restarts", () => {
+    const html = unitsOf([
+      { active: "active", restarts: 0, unit: "t3code.service" },
+      { active: "failed", restarts: 3, unit: "rex.service" },
+      { active: "activating", restarts: 0, unit: "devbox-board.service" },
+    ]);
+
+    expect(elementsOf(html ?? "", "li").map(({ text }) => text)).toEqual([
+      "rex.servicefailed, 3 restarts",
+      "devbox-board.serviceactivating",
+    ]);
   });
 
-  test("names a system once when its OS and its kind are the same word", () => {
+  test("are left out when all run, when there are none, and when the daemon does not say", () => {
     expect(
-      summaryOf(
-        view(
-          machine({
-            kind: "windows",
-            tailscale: { ...tailscale(), os: "windows" },
-          })
-        )
-      ).get("System")
-    ).toBe("Windows");
+      unitsOf([{ active: "active", restarts: 2, unit: "t3code.service" }])
+    ).toBeNull();
+    expect(unitsOf([])).toBeNull();
+    expect(unitsOf(null)).toBeNull();
   });
-});
 
-const unitsOf = (units: Machine["units"]) =>
-  elementsOf(panelOf(view(machine({ units })), "Units"), "li").map(
-    ({ text }) => text
-  );
-
-describe("a machine's Units", () => {
-  test("lists each unit devbox keeps running with how it stands, and its restarts when it has any", () => {
-    const html = view(
-      machine({
-        units: [
-          { active: "active", restarts: 0, unit: "t3code.service" },
-          { active: "failed", restarts: 3, unit: "rex.service" },
-          { active: "activating", restarts: 1, unit: "devbox-board.service" },
-        ],
-      })
-    );
-
-    expect(textOf(panelOf(html, "Units"))).toStartWith("Units3");
+  test("leave a failed one to Needs a look once that names it", () => {
     expect(
-      elementsOf(panelOf(html, "Units"), "li").map(({ text }) => text)
-    ).toEqual([
-      "t3code.serviceactive",
-      "rex.servicefailed3 restarts",
-      "devbox-board.serviceactivating1 restart",
-    ]);
-  });
-
-  test("says so in one line when the daemon does not say, or the machine has no units", () => {
-    expect(unitsOf(null)).toEqual([]);
-    expect(unitsOf([])).toEqual([]);
-    expect(said(panelOf(view(machine({ units: null })), "Units"))).toBe(
-      "UnitsThis machine's daemon does not say which units it runs."
-    );
-    expect(said(panelOf(view(machine({ units: [] })), "Units"))).toBe(
-      "UnitsThis machine has no systemd units."
-    );
-  });
-});
-
-describe("a machine's Live readings", () => {
-  test("draws CPU and memory as rings that read as they look, then load and network, and the disk in Storage", () => {
-    const html = view(machine({ vitals: READINGS }));
-    const live = textOf(panelOf(html, "Live"));
-
-    expect(metersOf(html)).toEqual([
-      ["CPU", "43%"],
-      ["Memory", "17 of 32 GiB, 53%"],
-      ["Home directory", "196 of 466 GiB, 42%"],
-    ]);
-    expect(metersOf(html, "aside")).toEqual([
-      ["CPU", "43%"],
-      ["Memory", "17 of 32 GiB, 53%"],
-      ["Disk", "196 of 466 GiB, 42%"],
-    ]);
-    expect(live).toContain("Network in12 MB/s");
-    expect(live).toContain("Network out3.1 MB/s");
-    expect(live).toContain("Load30%");
-    expect(live).not.toContain("Disk");
-    expect(textOf(panelOf(html, "Storage"))).toStartWith(
-      "Storage196 / 466 GiB"
-    );
-  });
-
-  test("says a worrying reading's level in words, and leaves out what an older daemon does not report", () => {
-    const html = view(
-      machine({
-        vitals: {
-          ...READINGS,
-          cpu: null,
-          disk: { total: 100 * GB, used: 97 * GB },
-          memory: { total: 32 * GB, used: 27 * GB },
-          network: null,
-        },
+      unitsOf([{ active: "failed", restarts: 0, unit: "rex.service" }], {
+        host: { ...HOST, services: [failing("rex.service")] },
       })
-    );
-
-    const live = textOf(panelOf(html, "Live"));
-
-    expect(metersOf(html)).toEqual([
-      ["Memory, warning", "27 of 32 GiB, 84%"],
-      ["Home directory", "97 of 100 GiB, 97%, high"],
-    ]);
-    expect(live).not.toContain("CPU");
-    expect(live).not.toContain("Network");
-    expect(live).not.toContain("–");
-  });
-
-  test("says in one line why there is nothing to draw, and draws no meter", () => {
-    const offline = view(
-      machine({
-        state: "offline",
-        t3: null,
-        tailscale: tailscale("2026-12-02T08:00:00Z"),
-      })
-    );
-
-    expect(said(panelOf(offline, "Live"))).toBe(
-      "LiveOffline, so its daemon sends no readings."
-    );
-    expect(said(panelOf(view(machine()), "Live"))).toBe(
-      "LiveThis machine's daemon sends no readings."
-    );
-    expect(metersOf(offline)).toEqual([]);
-    expect(textOf(offline)).not.toContain("Storage");
-  });
-});
-
-describe("a machine's Apps", () => {
-  test("lists only its apps, now that the Summary says what the machine is and how T3 Code answers", () => {
-    const html = view(
-      machine({ apps: [{ id: "board", running: false, version: "0.2.0" }] })
-    );
-
-    const apps = html.slice(html.indexOf(">Apps</h2>"));
-
-    expect(elementsOf(apps.slice(0, apps.indexOf("</ul>")), "li")).toHaveLength(
-      1
-    );
-    expect(textOf(apps)).not.toContain("answered in");
-    expect(textOf(view(machine()))).not.toContain(">Apps<");
+    ).toBeNull();
   });
 });

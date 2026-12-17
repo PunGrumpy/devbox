@@ -1,19 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  BAR_COUNT,
-  bars,
   formatRate,
   groupByOs,
-  linkSentence,
   snapshotSchema,
   STATE_LABEL,
   span,
   lastSeen,
   latencyOf,
+  levelOf,
   t3Sentence,
   upFor,
-  uptime,
   vitalsMeters,
   waiting,
 } from "@/lib/machines";
@@ -60,31 +57,6 @@ describe("span", () => {
   });
 });
 
-describe("bars", () => {
-  test("the newest sample lands in the last bar", () => {
-    const result = bars("1", 60);
-    expect(result).toHaveLength(BAR_COUNT);
-    expect(result.at(-1)).toBe("online");
-    expect(result.slice(0, -1).every((bar) => bar === "unknown")).toBe(true);
-  });
-
-  test("a bar shows the worst state in its half hour", () => {
-    const result = bars(`${"1".repeat(29)}0${"1".repeat(30)}`, 60);
-    expect(result.slice(-2)).toEqual(["offline", "online"]);
-  });
-
-  test("samples a machine was not known in are left out", () => {
-    const result = bars(`${" ".repeat(30)}${"1".repeat(30)}`, 60);
-    expect(result.slice(-2)).toEqual(["unknown", "online"]);
-  });
-
-  test("a day in 24 bars gives each bar an hour", () => {
-    const result = bars(`${"1".repeat(59)}0${"1".repeat(60)}`, 60, 24);
-    expect(result).toHaveLength(24);
-    expect(result.slice(-3)).toEqual(["unknown", "offline", "online"]);
-  });
-});
-
 describe("what the page says about a machine", () => {
   const now = Date.parse("2026-11-27T12:00:00Z");
 
@@ -102,23 +74,6 @@ describe("what the page says about a machine", () => {
     });
 
     expect(t3Sentence(answered, now)).toBe("T3 Code 0.1.13 answered in 42 ms");
-    expect(linkSentence(null, now)).toBe("Not linked for agents.");
-  });
-
-  test("a link says its access and the time it has left", () => {
-    const link = {
-      access: "full-access",
-      expiresAt: "2026-12-06T12:00:00Z",
-      status: "reachable",
-      urls: [],
-    };
-
-    expect(linkSentence(link, now)).toBe(
-      "Linked for agents with full-access, 9d left."
-    );
-    expect(linkSentence({ ...link, status: "unreachable" }, now)).toBe(
-      "Linked for agents but unreachable, 9d left."
-    );
   });
 
   test("a machine with T3 Code linked but unreachable says T3 Code is not ready, not that it has none", () => {
@@ -273,27 +228,6 @@ describe("groupByOs", () => {
       ["Linux", ["box", "nas"]],
       ["Elsewhere", ["cloud"]],
     ]);
-  });
-});
-
-describe("uptime", () => {
-  test("says nothing until thirty samples are known", () => {
-    expect(uptime("1".repeat(29))).toBeNull();
-    expect(uptime(`${" ".repeat(100)}${"1".repeat(29)}`)).toBeNull();
-  });
-
-  test("counts online and T3 Code samples as up, and skips unknown ones", () => {
-    expect(uptime("1".repeat(40))).toBe(100);
-    expect(uptime(`${"1".repeat(20)}${" ".repeat(50)}${"0".repeat(20)}`)).toBe(
-      50
-    );
-    expect(uptime(`${"0".repeat(10)}${"1".repeat(20)}`)).toBe(67);
-  });
-
-  test("a machine that dropped for one minute in a day is not called 100% up", () => {
-    const day = `${"1".repeat(1439)}0`;
-
-    expect(uptime(day)).toBe(99);
   });
 });
 
@@ -1019,6 +953,23 @@ const reporting = (cpu: number | null, network: Vitals["network"] = null) =>
     load: 0.2,
     memory: { total: 100 * GB, used: 0 },
   }) satisfies Vitals;
+
+describe("levelOf", () => {
+  test.each([
+    [79, "ok"],
+    [80, "warning"],
+    [94, "warning"],
+    [95, "high"],
+    [100, "high"],
+  ] as const)("a disk at %d%% is %s", (percent, level) => {
+    expect(levelOf("disk", percent)).toBe(level);
+  });
+
+  test("a load is high only past all the cores", () => {
+    expect(levelOf("load", 100)).toBe("warning");
+    expect(levelOf("load", 101)).toBe("high");
+  });
+});
 
 describe("CPU and network", () => {
   test("CPU is a meter after load, with memory's levels: a warning from 80% and high from 95%", () => {

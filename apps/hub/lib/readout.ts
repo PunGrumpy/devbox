@@ -1,23 +1,14 @@
-import { bucketRanges, bucketSize } from "@/lib/buckets";
+import { bucketSize } from "@/lib/buckets";
 import { latencyBands } from "@/lib/latency";
 import {
   BAR_COUNT,
   latencyGap,
   LEVEL_WORD,
   levelRule,
-  SAMPLE,
-  STATE_LABEL,
-  STATES,
   usageText,
 } from "@/lib/machines";
-import type {
-  MachineState,
-  Snapshot,
-  VitalKey,
-  Vitals,
-  vitalsMeters,
-} from "@/lib/machines";
-import type { UsageBucket, usageSummary } from "@/lib/usage";
+import type { Snapshot, VitalKey, Vitals, vitalsMeters } from "@/lib/machines";
+import type { UsageBucket } from "@/lib/usage";
 
 /** What a popover says about one bar of a chart or one reading: a heading and the lines under it. */
 export interface Readout {
@@ -33,8 +24,6 @@ type Sampled = Pick<Snapshot, "generatedAt" | "history">;
 
 const TIME_DIGITS = 2;
 const MS = 1000;
-const MINUTE_SECONDS = 60;
-const PERCENT = 100;
 const NO_SAMPLE = ["No sample"] as const;
 
 const twoDigits = (value: number) => String(value).padStart(TIME_DIGITS, "0");
@@ -89,76 +78,6 @@ export const hourHeads = (
 
     return `${dayTime(from)} to ${sameDay(from, to) ? clockTime(to) : dayTime(to)}`;
   });
-
-const countOf = (samples: string, state: MachineState) =>
-  samples.split(SAMPLE[state]).length - 1;
-
-const minutesOf = (counts: readonly number[], sampleSeconds: number) => {
-  const toMinutes = (samples: number) =>
-    Math.round((samples * sampleSeconds) / MINUTE_SECONDS);
-
-  let before = 0;
-
-  return counts.map((count) => {
-    const start = toMinutes(before);
-    before += count;
-
-    return toMinutes(before) - start;
-  });
-};
-
-const forHowLong = (minutes: number) =>
-  minutes === 0 ? "under 1 min" : `${minutes} min`;
-
-/**
- * For each bar of a machine's state strip, the half hour it covers, the share of its samples that
- * were up, and how long the machine spent in each state. A half hour with no sample says so.
- */
-export const stateReadouts = (snapshot: Sampled, name: string) => {
-  const { sampleSeconds, states } = snapshot.history;
-  const line = states[name] ?? "";
-  const per = bucketSize(sampleSeconds, BAR_COUNT);
-  const heads = dayHeads(snapshot);
-
-  return bucketRanges(line.length, sampleSeconds, BAR_COUNT).map(
-    ([start, end], bar) => {
-      const head = heads[bar] ?? "";
-      const samples = line.slice(start, end);
-
-      const counts = STATES.map(
-        (state) => [state, countOf(samples, state)] as const
-      );
-
-      const known = counts.reduce((sum, [, count]) => sum + count, 0);
-
-      if (known === 0) {
-        return { head, lines: NO_SAMPLE } satisfies Readout;
-      }
-
-      const up = known - countOf(samples, "offline");
-
-      const spans = [
-        ...counts.map(([state, count]) => [STATE_LABEL[state], count] as const),
-        ["No sample", Math.max(0, per - known)] as const,
-      ];
-
-      const minutes = minutesOf(
-        spans.map(([, count]) => count),
-        sampleSeconds
-      );
-
-      return {
-        head,
-        lines: [
-          `Up ${Math.round((up / known) * PERCENT)}%`,
-          ...spans.flatMap(([what, count], index) =>
-            count === 0 ? [] : [`${what} ${forHowLong(minutes[index] ?? 0)}`]
-          ),
-        ],
-      } satisfies Readout;
-    }
-  );
-};
 
 const ms = (value: number) => `${Math.round(value)} ms`;
 
@@ -245,25 +164,3 @@ export const usageReadouts = (
             ],
     } satisfies Readout;
   });
-
-/**
- * The label beside a usage chart's guide: the span's peak and when it fell, told by `when`, while
- * nothing is hovered, else the hovered bucket's mean and peak.
- */
-export const usageMark = (
-  key: VitalKey,
-  summary: NonNullable<ReturnType<typeof usageSummary>>,
-  buckets: readonly (UsageBucket | null)[],
-  shown: number | null,
-  when: (ms: number) => string = clockTime
-) => {
-  if (shown === null) {
-    return `Peak ${usageText(key, summary.peak)}, ${when(summary.peakAt)}`;
-  }
-
-  const bucket = buckets[shown] ?? null;
-
-  return bucket === null
-    ? NO_SAMPLE[0]
-    : `Average ${usageText(key, bucket.average)}, peak ${usageText(key, bucket.peak)}`;
-};

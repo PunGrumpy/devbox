@@ -11,13 +11,8 @@ import type {
 
 import { ActionMenu } from "@/components/actions";
 import { Activity, NoRuns } from "@/components/activity";
-import { AppRows } from "@/components/apps";
-import { MachineAttention } from "@/components/attention";
 import { BoardSection } from "@/components/board";
-import { Chip } from "@/components/brand";
-import { Live, Storage, Summary, Units } from "@/components/daemon";
-import { UptimeFrame } from "@/components/days";
-import { Badge, Panel, PRIMARY, StateText } from "@/components/frame";
+import { PRIMARY, StateText } from "@/components/frame";
 import {
   NoDaemon,
   Ports,
@@ -26,27 +21,21 @@ import {
   Updates,
 } from "@/components/host";
 import { DownIcon, LiveIcon } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
 import { Journal } from "@/components/journal";
-import { HubLatency } from "@/components/latency";
 import { TabRow } from "@/components/list";
-import { MachineAside } from "@/components/machine-aside";
 import { MachineNotice, useMachineControls } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
 import { RunMark, SeverityMark, StateMark } from "@/components/mark";
+import { MachineOverview } from "@/components/overview";
 import { Clipped } from "@/components/popover";
 import { RemoveMachine } from "@/components/remove";
 import { Services as SystemServices } from "@/components/services";
 import { SetupSection, useApply } from "@/components/setup";
-import { UsagePanel } from "@/components/usage";
 import { newestRun } from "@/lib/activity";
-import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
-import { providerBrand, systemBrand } from "@/lib/brands";
 import { missingCount } from "@/lib/drift";
-import { daemonHubOf, glanceOf } from "@/lib/host";
-import type { latencyBands } from "@/lib/latency";
-import { sampled, upFor } from "@/lib/machines";
+import { countWords, daemonHubOf, glanceOf } from "@/lib/host";
+import { upFor } from "@/lib/machines";
 import type { Host, Machine, Outage } from "@/lib/machines";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
@@ -56,17 +45,6 @@ import type { SkillRef } from "@/lib/skills";
 import type { MachineUsage } from "@/lib/usage";
 
 const COMPACT_PX = 48;
-
-const TAB_ICON = {
-  activity: "activity",
-  logs: "logs",
-  network: "network",
-  overview: "gauge",
-  processes: "processes",
-  services: "services",
-  updates: "updates",
-  workspace: "workspace",
-} satisfies Record<MachineTab, SolidName>;
 
 const TAB_LABEL = {
   activity: "Activity",
@@ -126,22 +104,6 @@ const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
   );
 };
 
-const CHIP =
-  "edge text-soft inline-flex h-6.5 shrink-0 items-center rounded-full px-2.5 text-xs whitespace-nowrap [--fill:var(--paper)]";
-
-const HostChips = ({ machine }: { machine: Machine }) => {
-  const provider = providerBrand(machine.host?.hardware);
-  const system = systemBrand(machine);
-
-  return (
-    <>
-      {provider === null ? null : <Chip brand={provider} said="Runs on" />}
-      {system === null ? null : <Chip brand={system} said="Runs" />}
-      {machine.here ? <span className={CHIP}>this machine</span> : null}
-    </>
-  );
-};
-
 const SqueezedState = ({ machine, now }: { machine: Machine; now: number }) => (
   <span className="flex h-6 min-w-6.75 flex-[1_1_0] flex-wrap content-start overflow-hidden">
     <span className={`${STATE_PILL} bg-wash h-6 px-[6.5px]`}>
@@ -163,15 +125,12 @@ interface HeaderProps {
 }
 
 const Header = ({ controls, machine, now, ref }: HeaderProps) => (
-  <header className="@container flex flex-col gap-3" ref={ref}>
+  <header className="flex flex-col gap-3" ref={ref}>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
       <h1 className="min-w-0 text-xl leading-[1.15] tracking-[-0.02em] wrap-anywhere">
         {machine.name}
       </h1>
       <StateBadge machine={machine} now={now} />
-      <div className="flex flex-wrap items-center gap-2 empty:hidden @2xl:ml-auto @2xl:justify-end">
-        <HostChips machine={machine} />
-      </div>
     </div>
     <MachineNotice controls={controls} />
   </header>
@@ -216,6 +175,7 @@ const Going = ({ said }: { said: string }) => (
 
 interface TabMarkProps {
   machine: Machine;
+  said: ReadonlySet<Item["kind"]>;
   setup: SetupState;
   tab: MachineTab;
 }
@@ -227,10 +187,14 @@ const Waiting = ({ said }: { said: string }) => (
   </>
 );
 
-const HostMark = ({ host, tab }: { host: Host; tab: MachineTab }) => {
+interface HostMarkProps extends Pick<TabMarkProps, "said" | "tab"> {
+  host: Host;
+}
+
+const HostMark = ({ host, said, tab }: HostMarkProps) => {
   const { failed, reboot } = glanceOf(host);
 
-  if (tab === "services" && failed.length > 0) {
+  if (tab === "services" && failed.length > 0 && !said.has("failed")) {
     return (
       <Failed
         said={
@@ -242,41 +206,52 @@ const HostMark = ({ host, tab }: { host: Host; tab: MachineTab }) => {
     );
   }
 
-  return tab === "updates" && reboot ? (
-    <Waiting said="a reboot is required" />
-  ) : null;
+  if (tab !== "updates") {
+    return null;
+  }
+
+  const security = host.updates?.security ?? 0;
+
+  const waits = [
+    ...(reboot && !said.has("reboot") ? ["a reboot is required"] : []),
+    ...(security === 0 ? [] : [countWords(security, "security update")]),
+  ];
+
+  return waits.length === 0 ? null : <Waiting said={waits.join(", ")} />;
 };
 
-const TabMark = ({ machine, setup, tab }: TabMarkProps) => {
+const TabMark = ({ machine, said, setup, tab }: TabMarkProps) => {
   if ((tab === "services" || tab === "updates") && machine.host !== undefined) {
-    return <HostMark host={machine.host} tab={tab} />;
+    return <HostMark host={machine.host} said={said} tab={tab} />;
   }
 
   if (tab === "workspace") {
     const mark = applyMark(setup);
-    const count = missingCount(machine);
+    const count = said.has("missing") ? 0 : missingCount(machine);
 
     if (mark === "applying") {
       return <Going said="a change is being applied" />;
     }
 
-    return (
-      <>
-        {mark === "failed" ? <Failed said="the last change failed" /> : null}
-        {count === 0 ? null : (
-          <>
-            <span className="sr-only">, </span>
-            <Badge>{`${count} missing`}</Badge>
-          </>
-        )}
-      </>
-    );
+    if (mark === "failed") {
+      return (
+        <Failed
+          said={
+            count === 0
+              ? "the last change failed"
+              : `the last change failed, ${count} missing`
+          }
+        />
+      );
+    }
+
+    return count === 0 ? null : <Waiting said={`${count} missing`} />;
   }
 
   const status = tab === "activity" ? newestRun(machine)?.status : undefined;
 
   if (status === "failed") {
-    return <Failed said="the last run failed" />;
+    return said.has("run") ? null : <Failed said="the last run failed" />;
   }
 
   return status === "running" ? <Going said="a run is going" /> : null;
@@ -406,13 +381,16 @@ const idsOf = (base: string) =>
 
 interface TabsProps {
   ids: Ids;
+  items: readonly Item[];
   machine: Machine;
   setup: SetupState;
   tab: MachineTab;
   unit: string | undefined;
 }
 
-const Tabs = ({ ids, machine, setup, tab, unit }: TabsProps) => {
+const Tabs = ({ ids, items, machine, setup, tab, unit }: TabsProps) => {
+  const said = new Set(tab === "overview" ? items.map(({ kind }) => kind) : []);
+
   const routeOf = (key: MachineTab) => {
     const route = {
       kind: "machine",
@@ -453,10 +431,9 @@ const Tabs = ({ ids, machine, setup, tab, unit }: TabsProps) => {
         key,
         controls: ids[key].panel,
         href: hrefOf(routeOf(key)),
-        icon: TAB_ICON[key],
         id: ids[key].tab,
         label: TAB_LABEL[key],
-        mark: <TabMark machine={machine} setup={setup} tab={key} />,
+        mark: <TabMark machine={machine} said={said} setup={setup} tab={key} />,
       }))}
     />
   );
@@ -508,6 +485,8 @@ interface MachineTopProps {
   controls: Controls;
   headRef?: Ref<HTMLElement>;
   idBase: string;
+  /** What needs the person on this machine, which Overview says in the tabs' place. */
+  items: readonly Item[];
   machine: Machine;
   now: number;
   setup: SetupState;
@@ -523,13 +502,14 @@ interface MachineTopProps {
  * shows, the page keeps a scroll-padding-top as tall as what stays stuck, so focus never lands
  * under it. The Workspace tab marks how the last Apply in `setup` goes, so a change that fails
  * while another tab shows is not missed, and the Services and Updates tabs mark a failed service
- * and a reboot the machine waits for.
+ * and a reboot the machine waits for. While Overview shows, what it says itself has no mark.
  */
 export const MachineTop = ({
   compactRef,
   controls,
   headRef,
   idBase,
+  items,
   machine,
   now,
   setup,
@@ -554,7 +534,14 @@ export const MachineTop = ({
         ref={bar}
       >
         <Compact machine={machine} now={now} ref={compactRef} stuck={stuck} />
-        <Tabs ids={ids} machine={machine} setup={setup} tab={tab} unit={unit} />
+        <Tabs
+          ids={ids}
+          items={items}
+          machine={machine}
+          setup={setup}
+          tab={tab}
+          unit={unit}
+        />
       </div>
     </div>
   );
@@ -563,7 +550,6 @@ export const MachineTop = ({
 const NO_SKILLS: readonly SkillRef[] = [];
 
 interface MachineViewProps extends MachineDetailProps {
-  bands: ReturnType<typeof latencyBands>;
   /** Whether this is a hub on Cloudflare, which hands out join tokens and can forget a machine. */
   enroll?: boolean;
   /** The skills the fleet's machines report, which Workspace offers. */
@@ -571,14 +557,11 @@ interface MachineViewProps extends MachineDetailProps {
   items: readonly Item[];
   /** The page around the machine's: its top bar, given the machine's actions for its action slot. */
   layout: (actions: ReactNode, content: ReactNode) => ReactElement;
-  /** What the latency chart says when it has no line. */
-  latencyNote: string;
   /** The outages the hub keeps, or undefined from a hub too old to keep any. */
   outages?: readonly Outage[];
   tab: MachineTab;
   /** The service the Logs tab reads, from the address. */
   unit?: string;
-  uptime: number | null;
   /** The machine's load, CPU, memory, disk and network over the last day. */
   usage: MachineUsage;
 }
@@ -599,23 +582,6 @@ const HostTab = ({ children, machine, now }: HostTabProps) =>
     </>
   );
 
-const MachineApps = ({ machine }: { machine: Machine }) => {
-  const count = appsOf(machine).length;
-
-  return count === 0 ? null : (
-    <Panel
-      flush
-      icon="apps"
-      meta={<span className="tabular-nums">{count}</span>}
-      title="Apps"
-    >
-      <ul>
-        <AppRows machine={machine} />
-      </ul>
-    </Panel>
-  );
-};
-
 /**
  * One machine's page: a header that stays at the top with its state, address and actions, and
  * eight tabs under it. Overview, Workspace and Activity hold what the spoke reports; Services,
@@ -624,26 +590,21 @@ const MachineApps = ({ machine }: { machine: Machine }) => {
  * in Workspace is still there on the way back.
  */
 export const MachineView = ({
-  bands,
-  barReadouts,
-  bars,
   cloudflare = null,
   enroll = false,
   fleet = NO_SKILLS,
-  held = null,
   hubKey = null,
   items,
   latency,
-  latencyNote,
   latest = null,
   layout,
   machine,
   month = null,
   now,
   outages,
+  sampled,
   tab,
   unit,
-  uptime,
   usage,
 }: MachineViewProps) => {
   const { compact, head, stuck } = useStuck();
@@ -666,6 +627,7 @@ export const MachineView = ({
         controls={controls}
         headRef={head}
         idBase={idBase}
+        items={items}
         machine={machine}
         now={now}
         setup={setup.state}
@@ -674,51 +636,17 @@ export const MachineView = ({
         unit={logsUnit}
       />
       <TabPanel ids={ids.overview} shown={tab === "overview"}>
-        <div className="-mx-(--page-x) -mt-4 grid min-[68.75rem]:grid-cols-[minmax(0,1fr)_19.75rem]">
-          <div className="flex min-w-0 flex-col gap-2.5 px-(--page-x) pt-4 pb-5">
-            <MachineAttention items={items} machine={machine} now={now} />
-            <Summary cloudflare={cloudflare} machine={machine} now={now} />
-            <div className="@container">
-              <div className="grid gap-2.5 @2xl:grid-cols-[minmax(0,1fr)_17rem]">
-                <Live machine={machine} />
-                <Units machine={machine} />
-              </div>
-            </div>
-            <Storage machine={machine} />
-            <UsagePanel
-              name={machine.name}
-              now={now}
-              sampled={sampled(bars)}
-              usage={usage}
-            />
-            <UptimeFrame
-              barReadouts={barReadouts}
-              bars={bars}
-              held={held}
-              month={month}
-              name={machine.name}
-              now={now}
-              outages={outages}
-              state={machine.state}
-              uptime={uptime}
-            />
-            <HubLatency
-              bands={bands}
-              label={`Latency between ${machine.name} and the hub, p50, p95 and p99, over the last 24 hours`}
-              note={latencyNote}
-              p50={latency.percentiles?.p50 ?? null}
-              readouts={latency.readouts}
-            />
-            <MachineApps machine={machine} />
-          </div>
-          <MachineAside
-            hubKey={hubKey}
-            latest={latest}
-            machine={machine}
-            now={now}
-            p50={latency.percentiles?.p50 ?? null}
-          />
-        </div>
+        <MachineOverview
+          cloudflare={cloudflare}
+          items={items}
+          latency={latency}
+          machine={machine}
+          month={month}
+          now={now}
+          outages={outages}
+          sampled={sampled}
+          usage={usage}
+        />
       </TabPanel>
       <TabPanel ids={ids.services} shown={tab === "services"}>
         <HostTab machine={machine} now={now}>

@@ -33,7 +33,6 @@ describe("what the Outages panel says of each outage", () => {
   test("an open outage is offline since when it began, and has lasted so far", () => {
     const [line] = outageLines([open], NOW, "edge-7");
 
-    expect(line?.open).toBe(true);
     expect(line?.sentence).toMatch(
       new RegExp(`^Offline since ${AT_232}$`, "u")
     );
@@ -43,7 +42,6 @@ describe("what the Outages panel says of each outage", () => {
   test("an ended outage runs from when it began to when it ended, and says how long it lasted", () => {
     const [line] = outageLines([ended], NOW, "edge-8");
 
-    expect(line?.open).toBe(false);
     expect(line?.sentence).toMatch(
       new RegExp(String.raw`^Offline ${AT_232} to 4:46\sPM$`, "u")
     );

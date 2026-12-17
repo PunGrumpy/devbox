@@ -41,14 +41,13 @@ import { loadIcons } from "@/lib/icon-store";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import {
   ago,
-  bars,
+  isSampled,
   latencyNote,
   machineNamed,
-  uptime,
   waiting,
 } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
-import { latencyReadouts, stateReadouts } from "@/lib/readout";
+import { latencyReadouts } from "@/lib/readout";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -87,21 +86,20 @@ const fleetOf = (snapshot: Snapshot) => {
   const samplesOf = (name: string) => history.latency[name] ?? [];
 
   const days = new Map(
-    rows.map(({ held, machine, month }) => {
-      const states = history.states[machine.name] ?? "";
+    rows.map(({ machine, month }) => {
       const samples = samplesOf(machine.name);
 
       return [
         machine.name,
         {
-          barReadouts: stateReadouts(snapshot, machine.name),
-          bars: bars(states, history.sampleSeconds),
+          month,
           latency: {
+            bands: latencyBands([samples], history.sampleSeconds),
+            note: latencyNote(history, [machine.name]),
             percentiles: latencyPercentiles(samples),
             readouts: latencyReadouts(snapshot, [machine.name]),
           },
-          held,
-          month,
+          sampled: isSampled(history.states[machine.name] ?? ""),
         } satisfies Day,
       ];
     })
@@ -430,17 +428,12 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     return (
       <MachineView
         {...day}
-        bands={latencyBands(
-          [fleet.samplesOf(viewing.name)],
-          snapshot.history.sampleSeconds
-        )}
         cloudflare={snapshot.cloudflare}
         enroll={snapshot.enroll}
         fleet={fleetSkills(machines)}
         hubKey={snapshot.key}
         items={items.filter(({ machine }) => machine === viewing.name)}
         key={viewing.name}
-        latencyNote={latencyNote(snapshot.history, [viewing.name])}
         latest={snapshot.latest.t3}
         layout={layout}
         machine={viewing}
@@ -448,7 +441,6 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         outages={snapshot.outages}
         tab={tab}
         unit={unit}
-        uptime={uptime(snapshot.history.states[viewing.name] ?? "")}
         usage={machineUsage(snapshot, viewing.name)}
       />
     );

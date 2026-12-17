@@ -2,11 +2,19 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MONTH_ASKED, MONTH_FAILED, UsageView } from "@/components/usage";
-import type { Snapshot } from "@/lib/machines";
+import { UsageView } from "@/components/usage";
+import { latencyBands } from "@/lib/latency";
+import { NO_HISTORY } from "@/lib/machines";
+import type { Machine, Snapshot } from "@/lib/machines";
 import { requestMonth } from "@/lib/month";
 import type { Month, MonthAnswer } from "@/lib/month";
-import { dayTime, usageMark } from "@/lib/readout";
+import {
+  LATENCY_DAY_ONLY,
+  MONTH_ASKED,
+  MONTH_FAILED,
+  readingsOf,
+} from "@/lib/readings";
+import { dayTime } from "@/lib/readout";
 import { machineUsage, noUsageIn, spanUsage } from "@/lib/usage";
 import type { SpanKey } from "@/lib/usage";
 
@@ -23,18 +31,18 @@ const hours = (average: readonly (number | null)[], peak = average) => ({
 });
 
 const monthOf = (
-  load: { average: (number | null)[]; peak: (number | null)[] },
+  memory: { average: (number | null)[]; peak: (number | null)[] },
   name = "edge-7"
 ) =>
   ({
     hourAt: new Date(HOUR_AT).toISOString(),
     vitals: {
       [name]: {
-        load,
-        cpu: hours(load.average.map(() => null)),
-        disk: hours(load.average.map(() => 60)),
-        memory: hours(load.average.map(() => 40)),
-        network: hours(load.average.map(() => null)),
+        memory,
+        cpu: hours(memory.average.map(() => null)),
+        disk: hours(memory.average.map(() => 60)),
+        load: hours(memory.average.map(() => 40)),
+        network: hours(memory.average.map(() => null)),
       },
     },
   }) satisfies Month;
@@ -60,17 +68,46 @@ const day = {
 
 const read = (month: Month) => ({ kind: "read", month }) satisfies MonthAnswer;
 
+const machine = (over: Partial<Machine> = {}) =>
+  ({
+    apps: [],
+    chosen: null,
+    devbox: null,
+    here: false,
+    installed: null,
+    kind: "vm",
+    name: "edge-7",
+    rex: null,
+    runs: null,
+    spoke: "trusted",
+    state: "online",
+    t3: null,
+    tailscale: null,
+    tunnel: null,
+    units: null,
+    vitals: null,
+    ...over,
+  }) satisfies Machine;
+
+const NO_LATENCY = {
+  bands: latencyBands([[]], 60),
+  note: NO_HISTORY,
+  percentiles: null,
+  readouts: [],
+};
+
+const propsOf = (span: SpanKey, month: MonthAnswer) => ({
+  month,
+  span,
+  latency: NO_LATENCY,
+  machine: machine({ latencyMs: 12 }),
+  now: NOW,
+  sampled: true,
+  usage: machineUsage(day, "edge-7"),
+});
+
 const view = (span: SpanKey, month: MonthAnswer) =>
-  renderToStaticMarkup(
-    <UsageView
-      month={month}
-      name="edge-7"
-      now={NOW}
-      sampled
-      span={span}
-      usage={machineUsage(day, "edge-7")}
-    />
-  );
+  renderToStaticMarkup(<UsageView {...propsOf(span, month)} />);
 
 const textOf = (html: string) =>
   html
@@ -85,14 +122,17 @@ const lineOf = (html: string) =>
 
 describe("a week of usage", () => {
   test("is 84 buckets of two hours, each the mean of its hours' means and the highest peak", () => {
-    const load = hours([...flat(166, 10), 20, 40], [...flat(166, 15), 30, 90]);
+    const memory = hours(
+      [...flat(166, 10), 20, 40],
+      [...flat(166, 15), 30, 90]
+    );
 
     const { buckets, readouts, summary } = spanUsage(
-      monthOf(load),
+      monthOf(memory),
       "edge-7",
       "week",
       NOW
-    ).load;
+    ).memory;
 
     expect(buckets).toHaveLength(84);
     expect(buckets.at(-1)).toEqual({ average: 30, peak: 90 });
@@ -102,13 +142,13 @@ describe("a week of usage", () => {
       lines: ["Average 30%", "Peak 90%"],
     });
     expect(readouts.at(0)?.head).toBe("Nov 25 15:00 to 17:00");
-    expect(summary).toMatchObject({ average: 10, peak: 90, peakBucket: 83 });
+    expect(summary).toMatchObject({ average: 10, peak: 90 });
     expect(summary?.peakAt).toBe(HOUR_AT);
   });
 
   test("of a machine the hub has kept a few hours of draws only those hours, at the right", () => {
-    const load = hours([30, null, 50]);
-    const usage = spanUsage(monthOf(load), "edge-7", "week", NOW).load;
+    const memory = hours([30, null, 50]);
+    const usage = spanUsage(monthOf(memory), "edge-7", "week", NOW).memory;
 
     expect(usage.buckets.slice(0, -2).every((b) => b === null)).toBe(true);
     expect(usage.buckets.slice(-2)).toEqual([
@@ -118,7 +158,7 @@ describe("a week of usage", () => {
     expect(usage.readouts.at(0)?.lines).toEqual(["No sample"]);
     expect(usage.summary).toMatchObject({ average: 40, peak: 50 });
 
-    const line = lineOf(view("week", read(monthOf(load))));
+    const line = lineOf(view("week", read(monthOf(memory))));
     expect(line).not.toBe("");
     expect(Number(/^M(?<x>[\d.]+)/u.exec(line)?.groups?.x)).toBeGreaterThan(
       950
@@ -126,56 +166,47 @@ describe("a week of usage", () => {
   });
 
   test("names the span, labels its axis in days, and marks the peak with its day", () => {
-    const load = hours([...flat(100, 20), 70, ...flat(67, 20)]);
-    const html = view("week", read(monthOf(load)));
+    const memory = hours([...flat(100, 20), 70, ...flat(67, 20)]);
+    const html = view("week", read(monthOf(memory)));
 
-    expect(html).toContain('aria-label="Load on edge-7 over the last 7 days"');
+    expect(html).toContain(
+      'aria-label="Memory on edge-7 over the last 7 days"'
+    );
     expect(textOf(html)).toContain("7d 6d 5d 4d 3d 2d 1d now");
-    expect(textOf(html)).toContain(`Peak 70%, ${dayTime(HOUR_AT - 67 * HOUR)}`);
-    expect(textOf(html)).toContain("avg 20% peak 70%");
+    expect(textOf(html)).toContain(
+      `Average 20%, peak 70% on ${dayTime(HOUR_AT - 67 * HOUR)}`
+    );
   });
 });
 
 describe("a month of usage", () => {
   test("is 120 buckets of six hours over 30 days, its axis in days", () => {
-    const load = hours(flat(720, 35));
-    const html = view("month", read(monthOf(load)));
-    const usage = spanUsage(monthOf(load), "edge-7", "month", NOW).load;
+    const memory = hours(flat(720, 35));
+    const html = view("month", read(monthOf(memory)));
+    const usage = spanUsage(monthOf(memory), "edge-7", "month", NOW).memory;
 
     expect(usage.buckets).toHaveLength(120);
     expect(usage.readouts.at(-1)?.head).toBe("Dec 2 09:00 to 14:32");
     expect(textOf(html)).toContain("30d 25d 20d 15d 10d 5d now");
-    expect(html).toContain('aria-label="Load on edge-7 over the last 30 days"');
+    expect(html).toContain(
+      'aria-label="Memory on edge-7 over the last 30 days"'
+    );
   });
 
   test("keeps only the last week of the month in the week", () => {
-    const load = hours([...flat(552, 90), ...flat(168, 10)]);
+    const memory = hours([...flat(552, 90), ...flat(168, 10)]);
 
     expect(
-      spanUsage(monthOf(load), "edge-7", "week", NOW).load.summary
+      spanUsage(monthOf(memory), "edge-7", "week", NOW).memory.summary
     ).toMatchObject({ average: 10, peak: 10 });
     expect(
-      spanUsage(monthOf(load), "edge-7", "month", NOW).load.summary
+      spanUsage(monthOf(memory), "edge-7", "month", NOW).memory.summary
     ).toMatchObject({ average: 71, peak: 90 });
   });
-
-  test("the mark of a hovered bucket names its mean and peak", () => {
-    const { buckets, summary } = spanUsage(
-      monthOf(hours([10, 20, 30, 40, 50, 60], [15, 25, 35, 45, 55, 95])),
-      "edge-7",
-      "month",
-      NOW
-    ).load;
-
-    if (summary === null) {
-      throw new Error("the load has hours");
-    }
-
-    expect(usageMark("load", summary, buckets, 119, dayTime)).toBe(
-      "Average 35%, peak 95%"
-    );
-  });
 });
+
+const keysOf = (span: SpanKey, month: MonthAnswer) =>
+  readingsOf(propsOf(span, month)).readings.map(({ key }) => key);
 
 describe("the Usage panel over a longer span", () => {
   test("offers the day, a week and a month, the day first", () => {
@@ -199,8 +230,26 @@ describe("the Usage panel over a longer span", () => {
   test("says the machine reported nothing in the span when the month has none of it", () => {
     const html = view("week", read(monthOf(hours([10]), "edge-8")));
 
-    expect(textOf(html)).toContain(noUsageIn("7 days"));
-    expect(html).not.toContain('aria-label="Reading"');
+    expect(textOf(html)).toContain(noUsageIn("Memory", "7 days"));
+  });
+
+  test("keeps the same readings while the hub is asked, so their row holds still", () => {
+    const before = keysOf("day", { kind: "asked" });
+
+    expect(before).toEqual(["memory", "disk", "load", "latency"]);
+    expect(keysOf("week", { kind: "asked" })).toEqual(before);
+    expect(keysOf("week", { kind: "failed" })).toEqual(before);
+    expect(keysOf("week", read(monthOf(hours([10]))))).toEqual(before);
+  });
+
+  test("says the hub keeps latency for the day alone", () => {
+    const latency = readingsOf(propsOf("week", { kind: "asked" })).readings.at(
+      -1
+    );
+
+    expect(latency?.now).toBe("12 ms");
+    expect(latency?.trace).toBeNull();
+    expect(latency?.note).toBe(LATENCY_DAY_ONLY);
   });
 });
 
