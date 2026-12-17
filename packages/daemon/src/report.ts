@@ -1,3 +1,4 @@
+import { backupHere } from "@devbox/machine/backup.ts";
 import { Report } from "@devbox/machine/fleet.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { askT3, linksOf, tailnet } from "@devbox/machine/machines.ts";
@@ -103,6 +104,7 @@ const workspaceRead = (options: HalfOptions) =>
       runs,
       settingUp,
       units,
+      backup,
     ] = yield* Effect.all(
       [
         tailnet,
@@ -114,8 +116,9 @@ const workspaceRead = (options: HalfOptions) =>
         runsHere(options.home),
         settingUpHere(options.home),
         unitsHere,
+        backupHere(options.home),
       ],
-      { concurrency: 9 }
+      { concurrency: 10 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
@@ -126,24 +129,26 @@ const workspaceRead = (options: HalfOptions) =>
       roster === null ? options.t3Host : roster.self.dns || roster.self.ip
     );
 
+    const half = {
+      links,
+      rex,
+      chosen,
+      installed,
+      settingUp,
+      units,
+      apps: appsOf(probed, rex),
+      devbox: options.devbox,
+      t3: Option.match(said, { onNone: () => null, onSome: (s) => s.t3 }),
+      platform: Option.match(said, {
+        onNone: () => null,
+        onSome: (s) => s.platform,
+      }),
+    };
+
     return {
       roster,
       runs,
-      half: {
-        links,
-        rex,
-        chosen,
-        installed,
-        settingUp,
-        units,
-        apps: appsOf(probed, rex),
-        devbox: options.devbox,
-        t3: Option.match(said, { onNone: () => null, onSome: (s) => s.t3 }),
-        platform: Option.match(said, {
-          onNone: () => null,
-          onSome: (s) => s.platform,
-        }),
-      },
+      half: backup === undefined ? half : { ...half, backup },
     };
   });
 
