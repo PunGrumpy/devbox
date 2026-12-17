@@ -486,6 +486,8 @@ It also hears when a machine runs short of room, at the levels the page colours.
 
 It also hears when a service devbox keeps running is crash looping. Each machine's spoke reports how many times systemd has restarted devbox's own units, `t3code.service`, `orca-serve.service`, `rex.service` and `capy-dock.service`. A unit that restarts 3 times within 15 checks is told about once, as in `t3code.service on edge-7 has restarted 3 times in 15 minutes`, and stays under **Needs attention** on the page. Once it has gone 15 checks without a restart, the webhook gets `t3code.service on edge-7 has stopped restarting`. The first check of a unit only takes note, and a count that goes down, after a manual start or a reboot, starts the count again. A machine that stops reporting keeps what was said about it. These notices carry a `devbox-kind: unit` header.
 
+It also hears when a machine's [backups](#back-up-agent-memory) fail or stop. It gets `The last backup on edge-7 failed` as soon as a run fails, and `No backup on edge-7 has worked for 2 days` once none has worked for 48 hours. That second notice waits for an hour of checks, so a machine that was off for days has time to make up its backup. Backups that are set up and have never worked count from when the hub first saw them. Trouble is told about once, however many nights it lasts, and stays under **Needs attention** on the page. When a backup works, the webhook gets `Backups on edge-7 work again`. A machine that is offline does not go stale. These notices carry a `devbox-kind: backup` header.
+
 The page is a Next.js app that builds to static files, so the hub needs no Node server. Build it once on the machine that runs the hub, and again after an update:
 
 ```sh
@@ -807,6 +809,10 @@ The repository is useless without the password. If the only copy sits on the mac
 - Takes a lock, so two runs never overlap. A lock counts only while its process is a `devbox backup` run. A lock file that is empty or unreadable counts for 10 seconds, then it is stale.
 
 `excludes` is a restic exclude file. restic expands `$HOME` in it. `env` is read by `devbox` and its values are never printed.
+
+### Know that it worked
+
+Each run ends by writing when it ended and whether it worked to `~/.local/state/devbox/backup/last.json`. The file holds nothing else, so no path, repository or restic output leaves the machine. The machine's report carries it to the hub, and its page shows when the last backup that worked ended. The hub says so under **Needs attention**, and to its webhook, when a run fails or none has worked for 48 hours. A run refused because another holds the lock does not count as a failure, and a run killed part way records nothing. Run `devbox backup run` on the machine to see why one fails.
 
 ### Restore
 

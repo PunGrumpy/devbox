@@ -1,6 +1,7 @@
 import { Roster } from "@devbox/machine/fleet.ts";
 import { Option, Schema } from "effect";
 
+import type { Backups } from "./backups.ts";
 import type { History } from "./history.ts";
 import type { Month } from "./month.ts";
 import type { Ended, Watched } from "./outages.ts";
@@ -28,6 +29,14 @@ const Counted = Schema.Struct({
   recent: Schema.Array(Schema.Number),
   looping: Schema.Boolean,
   away: Schema.optional(Schema.Number),
+});
+
+const KeptBackups = Schema.Struct({
+  said: Schema.Literals(["ok", "failed", "stale"]),
+  since: Schema.String,
+  stale: Schema.optional(
+    Schema.Struct({ samples: Schema.Number, at: Schema.String })
+  ),
 });
 
 const Series = Schema.declare(
@@ -81,6 +90,7 @@ const Saved = Schema.fromJsonString(
     units: Schema.optional(
       Schema.Record(Schema.String, Schema.Record(Schema.String, Counted))
     ),
+    backups: Schema.optional(Schema.Record(Schema.String, KeptBackups)),
     month: Schema.optional(
       Schema.Struct({
         hourAt: Schema.String,
@@ -116,6 +126,7 @@ export interface Resumed {
   readonly programs?: Programs;
   readonly usage?: Usage;
   readonly units?: Units;
+  readonly backups?: Backups;
   readonly month?: Month;
   readonly roster?: Roster;
   /** The outages that have ended, oldest first. */
@@ -141,9 +152,9 @@ const without = <V>(
 
 /**
  * The saved text with nothing left of the machine `name`: its samples, its latency and usage, its
- * month, what was announced about it, its programs, what was said of its usage and its units, what
- * the roster remembers of it, its outages and since when it was watched. None when the text does
- * not parse.
+ * month, what was announced about it, its programs, what was said of its usage, its units and its
+ * backups, what the roster remembers of it, its outages and since when it was watched. None when the
+ * text does not parse.
  */
 export const forgetIn = (text: string, name: string) =>
   Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) =>
@@ -163,6 +174,7 @@ export const forgetIn = (text: string, name: string) =>
       programs: without(saved.programs, name),
       usage: without(saved.usage, name),
       units: without(saved.units, name),
+      backups: without(saved.backups, name),
       month:
         saved.month === undefined
           ? undefined
@@ -226,6 +238,16 @@ export const outagesIn = (text: string) =>
 export const watchedIn = (text: string) =>
   Option.flatMap(keptIn(text), ({ watched }) =>
     Option.fromUndefinedOr(watched)
+  );
+
+/**
+ * What was said of each machine's backups, however long ago the text was saved, so a recovery while
+ * the hub was away is still said. None when the text does not parse or was saved before the hub
+ * kept it.
+ */
+export const backupsIn = (text: string) =>
+  Option.flatMap(Schema.decodeUnknownOption(Saved)(text), ({ backups }) =>
+    Option.fromUndefinedOr(backups)
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -335,4 +357,5 @@ export const readIn = (text: string, now: number, limit: number) =>
     roster: saved.roster,
     outages: saved.outages,
     watched: saved.watched,
+    backups: saved.backups,
   }));

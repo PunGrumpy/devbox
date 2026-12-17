@@ -1,6 +1,12 @@
 import { closeSync, openSync, readSync } from "node:fs";
 import path from "node:path";
 
+import {
+  backupPaths,
+  namesRepository,
+  parseEnv,
+  recordBackup,
+} from "@devbox/machine/backup.ts";
 import { MachineFile, machineFile } from "@devbox/machine/config.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
@@ -10,9 +16,18 @@ import {
   absolutePath,
   isUnderRoot,
 } from "@devbox/machine/paths.ts";
-import { Effect, FileSystem, Option, Result, Schema } from "effect";
+import {
+  Cause,
+  DateTime,
+  Effect,
+  Exit,
+  FileSystem,
+  Option,
+  Result,
+  Schema,
+} from "effect";
 
-import { backupPaths, ensureConfig, parseEnv } from "./config.ts";
+import { ensureConfig } from "./config.ts";
 import { excludedBy } from "./exclude.ts";
 import type { Excluded } from "./exclude.ts";
 import {
@@ -45,6 +60,15 @@ import type {
 
 export class BackupFailed extends Schema.TaggedError<BackupFailed>()(
   "BackupFailed",
+  {
+    message: Schema.String,
+    hint: Schema.optional(Schema.String),
+  }
+) {}
+
+/** A backup that never began: another holds the lock, or no repository is set up to back up to. */
+export class BackupRefused extends Schema.TaggedError<BackupRefused>()(
+  "BackupRefused",
   {
     message: Schema.String,
     hint: Schema.optional(Schema.String),
@@ -179,8 +203,8 @@ const session = (needed: readonly string[]) =>
       });
     }
 
-    if ((values.RESTIC_REPOSITORY ?? "") === "") {
-      return yield* new BackupFailed({
+    if (!namesRepository({ values })) {
+      return yield* new BackupRefused({
         message: `RESTIC_REPOSITORY is not set in ${paths.env}`,
         hint: "fill in the restic and R2 variables there, then run again",
       });
@@ -208,7 +232,7 @@ const withLock = <A, E, R>(lock: string, work: Effect.Effect<A, E, R>) =>
     const fs = yield* FileSystem.FileSystem;
     const host = yield* Host;
 
-    const acquire: Effect.Effect<void, BackupFailed> = fs
+    const acquire: Effect.Effect<void, BackupFailed | BackupRefused> = fs
       .writeFileString(lock, `${process.pid}\n`, { flag: "wx" })
       .pipe(
         Effect.catchIf(
@@ -227,7 +251,7 @@ const withLock = <A, E, R>(lock: string, work: Effect.Effect<A, E, R>) =>
                 );
 
                 if (running) {
-                  return yield* new BackupFailed({
+                  return yield* new BackupRefused({
                     message: `another devbox backup is running (pid ${holder})`,
                   });
                 }
@@ -241,7 +265,7 @@ const withLock = <A, E, R>(lock: string, work: Effect.Effect<A, E, R>) =>
                     (at) => Date.now() - at.getTime() < LOCK_GRACE_MS
                   )
                 ) {
-                  return yield* new BackupFailed({
+                  return yield* new BackupRefused({
                     message: "another devbox backup is starting",
                   });
                 }
@@ -253,7 +277,9 @@ const withLock = <A, E, R>(lock: string, work: Effect.Effect<A, E, R>) =>
             })
         ),
         Effect.mapError((error) =>
-          error instanceof BackupFailed ? error : fsFailed(error)
+          error instanceof BackupFailed || error instanceof BackupRefused
+            ? error
+            : fsFailed(error)
         )
       );
 
@@ -462,7 +488,37 @@ const ensureRepository = (env: Readonly<Record<string, string>>) =>
     yield* must(["restic", "init"], env, { inherit: true });
   });
 
-export const runBackup = Effect.gen(function* () {
+const neverEnded = (cause: Cause.Cause<BackupFailed | BackupRefused>) =>
+  Cause.hasInterrupts(cause) ||
+  Option.exists(
+    Cause.findErrorOption(cause),
+    (error) => error instanceof BackupRefused
+  );
+
+const recorded = <A, R>(
+  run: Effect.Effect<A, BackupFailed | BackupRefused, R>
+) =>
+  Effect.onExit(run, (exit) =>
+    Effect.gen(function* () {
+      if (Exit.isFailure(exit) && neverEnded(exit.cause)) {
+        return;
+      }
+
+      const { home } = yield* Locations;
+      const out = yield* Output;
+      const at = DateTime.formatIso(yield* DateTime.now);
+
+      yield* recordBackup(home, Exit.isSuccess(exit), at).pipe(
+        Effect.catch((error) =>
+          out.warn(
+            `the hub will not hear how this backup went: ${error.message}`
+          )
+        )
+      );
+    })
+  );
+
+const backUp = Effect.gen(function* () {
   const out = yield* Output;
   const fs = yield* FileSystem.FileSystem;
 
@@ -516,6 +572,8 @@ export const runBackup = Effect.gen(function* () {
     })
   );
 });
+
+export const runBackup = recorded(backUp);
 
 export const verifyBackup = Effect.gen(function* () {
   const out = yield* Output;

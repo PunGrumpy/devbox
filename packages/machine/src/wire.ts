@@ -4,6 +4,7 @@ import { ReportFields } from "./fleet.ts";
 import { Inventory } from "./inventory.ts";
 import {
   AppStatus,
+  Backup,
   Chosen,
   Devbox,
   Installed,
@@ -94,6 +95,7 @@ export const WorkspaceHalf = Schema.Struct({
   runs: Schema.optionalKey(Schema.Array(Run)),
   settingUp: Schema.optionalKey(Schema.Boolean),
   units: Schema.optionalKey(Schema.Array(UnitStatus)),
+  backup: Schema.optionalKey(Backup),
 });
 
 export type WorkspaceHalf = typeof WorkspaceHalf.Type;
