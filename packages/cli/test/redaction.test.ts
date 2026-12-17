@@ -397,6 +397,15 @@ describe("a journal read", () => {
 
     expect(performance.now() - started).toBeLessThan(5000);
   });
+
+  test("of long runs of words a diagnosis uses is quick, and hides what follows passphrase:", async () => {
+    const line = `passphrase: ${"the ".repeat(3750)}made-up`;
+    const started = performance.now();
+    const shown = await journalOf(Array.from({ length: 25 }, () => line));
+
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(new Set(shown)).toEqual(new Set(["passphrase: [redacted]"]));
+  });
 });
 
 const liveOf = async (printed: string) => {

@@ -63,7 +63,7 @@ const WORDS_AFTER_A_COLON = [
 
 const ORDINARY = String.raw`(?:${WORDS_AFTER_A_COLON})(?=[,;&]|\s|$|[.:!?)\]}"']{1,3}(?:\s|$))`;
 
-const DIAGNOSIS = String.raw`(?:${WORDS_AFTER_A_COLON})(?:\s(?:${WORDS_AFTER_A_COLON}))*[.!]?$`;
+const DIAGNOSIS = String.raw`(?:${WORDS_AFTER_A_COLON})(?:\s(?:${WORDS_AFTER_A_COLON})){0,7}[.!]?$`;
 
 const ALREADY = String.raw`\[(?:redacted|link kept)`;
 
