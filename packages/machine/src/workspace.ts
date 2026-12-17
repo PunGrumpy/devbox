@@ -46,12 +46,15 @@ export const AGENT_PROTOCOL = 1;
 
 /**
  * The one JSON line `devbox workspace adopt --check` prints: the protocol the user's devbox speaks,
- * whether its spoke took requests from the hub, and whether its record names a spoke at all.
+ * whether its spoke took requests from the hub, whether its record names a spoke at all, and whether
+ * there is a record, without which `adopt` has nothing to write the agent's unit from. A devbox from
+ * before `recorded` leaves it out.
  */
 export const AdoptCheck = Schema.Struct({
   protocol: Schema.Number,
   spokeTookHub: Schema.Boolean,
   spoke: Schema.Boolean,
+  recorded: Schema.optionalKey(Schema.Boolean),
 });
 
 export type AdoptCheck = typeof AdoptCheck.Type;

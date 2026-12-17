@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 import {
   existsSync,
@@ -48,6 +48,9 @@ interface Dirs {
   readonly state: string;
   readonly runtime: string;
 }
+
+const sha256 = (text: string) =>
+  createHash("sha256").update(text).digest("base64url");
 
 const dirsOf = (m: FakeMachine) =>
   ({
@@ -569,6 +572,64 @@ describe("a leave that lands after enroll rewrote daemon.json and before it rest
     }
   });
 });
+
+test("devboxd run, carrying a workspace, says in its runtime directory whether the hub holds its socket", async () => {
+  const m = dialedMachine({ uid: 0 });
+  const file = path.join(runtimeOf(m), "hub-connected");
+
+  const dirs = settle(
+    m,
+    JSON.stringify({ ...SETTINGS, workspace: { user: USER } })
+  );
+
+  const { daemon, socket } = await running(m, dirs);
+
+  try {
+    expect(await poll(() => existsSync(file) || undefined, 100, 20)).toBe(true);
+    socket.end({ kind: "closed", code: 1006, reason: "" });
+    expect(await poll(() => !existsSync(file) || undefined, 100, 20)).toBe(
+      true
+    );
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test.each([
+  ["enroll traded at another hub", "https://other.example.com", JOIN_TOKEN],
+  ["its record does not belong to", HUB, "made-up-other-token"],
+])(
+  "devboxd run never sends a token %s to the hub it reports to",
+  async (_, hub, token) => {
+    const m = dialedMachine({ uid: 0 });
+    const dirs = settle(m, JSON.stringify(SETTINGS));
+
+    writeFileSync(
+      path.join(dirs.state, "hub-join-traded"),
+      JSON.stringify({
+        hub,
+        codeSha256: sha256("made-up-code"),
+        tokenSha256: sha256(token),
+      })
+    );
+
+    const daemon = startDevboxd(m, argsOf(dirs));
+
+    try {
+      const said = await poll(
+        () =>
+          daemon.err().includes("no join token") ? daemon.err() : undefined,
+        100,
+        20
+      );
+
+      expect(said).toContain(`cannot report to ${HUB}`);
+      expect(m.sockets).toEqual([]);
+    } finally {
+      await daemon.stop();
+    }
+  }
+);
 
 describe("devboxd run with no join token, as the last key's leave leaves it", () => {
   for (const [what, token] of [

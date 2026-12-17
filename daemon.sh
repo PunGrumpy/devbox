@@ -1,9 +1,10 @@
 #!/bin/sh
 # Installs devboxd, which reports this machine to a devbox hub, as a systemd service that runs as root:
 #   curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com
-# It touches only /usr/local/bin/devboxd, /etc/devbox, /var/lib/devbox, /var/log/devbox and
+# As root it touches only /usr/local/bin/devboxd, /etc/devbox, /var/lib/devbox, /var/log/devbox and
 # /etc/systemd/system/devboxd.service, and `sudo devboxd uninstall` removes all five. It keeps
-# /etc/devbox or /var/lib/devbox if another file is in it, and that file with it.
+# /etc/devbox or /var/lib/devbox if another file is in it, and that file with it. With
+# --workspace <user>, enroll also runs that user's own `devbox workspace adopt`, as that user.
 # --binary <path> installs that file instead of the latest release. Every other argument goes to
 # `devboxd enroll`. The join code reaches it only in DEVBOX_JOIN, which sudo passes on and logs
 # nothing of, so it is in no process's arguments. --join is refused.

@@ -42,3 +42,14 @@ export const daemonConfigFile = (etc: string) => path.join(etc, "daemon.json");
 
 /** Where `devboxd` keeps the join token the hub gave it, under its state directory. */
 export const daemonJoinFile = (state: string) => path.join(state, "hub-join");
+
+/** Where `enroll` keeps the hashes of the code it traded and the token it got, beside that token. */
+export const daemonTradedFile = (state: string) =>
+  path.join(state, "hub-join-traded");
+
+/**
+ * The file that is there from before `enroll` changes anything `devboxd run` reads until systemd has
+ * started devboxd on it, so an `enroll` run after one that died in between restarts devboxd.
+ */
+export const daemonUnloadedFile = (state: string) =>
+  path.join(state, "unloaded");

@@ -23,7 +23,7 @@ import {
 } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
-import { enroll, joined, MachineName, take } from "./enroll.ts";
+import { enroll, joined, MachineName, take, isFirstDial } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import {
   bearerOf,
@@ -41,7 +41,7 @@ import type { ReadToken } from "./mcp.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
-import { forget, served, servedMonth } from "./sample.ts";
+import { dropSent, forget, served, servedMonth } from "./sample.ts";
 import type { Attachment, Saved } from "./sample.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
@@ -75,7 +75,8 @@ export interface Tunneling {
 
 /**
  * The reply, the machine whose socket to accept, what to ask a machine over its socket, a change
- * to the Cloudflare login or to what the hub publishes, or what to search skills.sh for.
+ * to the Cloudflare login or to what the hub publishes, what to search skills.sh for, or the reply
+ * to a machine that joined under a new name with the name it left, for the hub to forget.
  */
 export type Routed =
   | Reply
@@ -84,13 +85,20 @@ export type Routed =
   | { readonly cloudflare: CloudflareAsk }
   | { readonly tunnel: Tunneling }
   | { readonly forget: string }
+  | { readonly joined: Reply; readonly leaves: string }
   | { readonly skills: string };
 
 /** The most of a request body the hub on Cloudflare reads: as much as its longest, an install. */
 export { MAX_APPLY_BYTES as MAX_BODY_BYTES } from "./act.ts";
 
 const Enrolling = Schema.fromJsonString(Schema.Struct({ name: MachineName }));
-const Taking = Schema.fromJsonString(Schema.Struct({ code: Schema.String }));
+
+const Taking = Schema.fromJsonString(
+  Schema.Struct({
+    code: Schema.String,
+    replaces: Schema.optionalKey(Schema.String),
+  })
+);
 
 const onlyPost = refuse(405, "Use POST.", { allow: "POST" });
 const onlyGet = refuse(405, "Use GET.", { allow: "GET" });
@@ -132,14 +140,22 @@ const taking = (request: HubRequest, hub: EdgeHub) => {
     Schema.decodeUnknownOption(Taking)(request.body, STRICT),
     {
       onNone: () => refuse(400, 'Send {"code": "<one-time code>"}.'),
-      onSome: ({ code }) =>
-        Option.match(take(hub.kv, code, hub.now), {
+      onSome: ({ code, replaces }) =>
+        Option.match(take(hub.kv, code, hub.now, replaces), {
           onNone: () =>
             refuse(
               403,
               "That code is spent, expired or unknown. Make a new one on the page."
             ),
-          onSome: (joining) => json(200, joining),
+          onSome: ({ name, token, left }) => {
+            dropSent(hub.kv, name);
+            const reply = json(200, { name, token });
+
+            return Option.match(left, {
+              onNone: () => reply,
+              onSome: (leaves) => ({ joined: reply, leaves }) satisfies Routed,
+            });
+          },
         }),
     }
   );
@@ -158,7 +174,13 @@ const spoke = (request: HubRequest, hub: EdgeHub) => {
       refuse(401, "Send this machine's join token as a bearer.", {
         "www-authenticate": "Bearer",
       }),
-    onSome: (accept) => ({ accept }) satisfies Routed,
+    onSome: (accept) => {
+      if (isFirstDial(hub.kv, accept)) {
+        dropSent(hub.kv, accept);
+      }
+
+      return { accept } satisfies Routed;
+    },
   });
 };
 
@@ -496,6 +518,12 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
         headers: { "cache-control": "no-store" },
         body: "",
       } satisfies Reply;
+    }
+
+    if ("leaves" in routed) {
+      forgetHere(edge, routed.leaves);
+
+      return routed.joined;
     }
 
     if ("cloudflare" in routed) {

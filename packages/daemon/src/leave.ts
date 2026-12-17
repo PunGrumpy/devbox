@@ -28,9 +28,11 @@ export const flagValue = (up: readonly string[], flag: string, i: number) => {
   return arg === flag ? { value: up[i + 1] ?? "", words: 2 } : undefined;
 };
 
-/** Whether two hub URLs name the same origin, with or without a trailing slash. */
-export const sameOrigin = (a: string, b: string) =>
-  a.replace(/\/$/u, "") === b.replace(/\/$/u, "");
+const originOf = (url: string) =>
+  URL.canParse(url) ? new URL(url).origin : url;
+
+/** Whether two hub URLs name the same origin, however each writes it. */
+export const sameOrigin = (a: string, b: string) => originOf(a) === originOf(b);
 
 /**
  * The recorded flags of `devbox up` without that hub: its `--trust`, and its `--hub-url` when the
