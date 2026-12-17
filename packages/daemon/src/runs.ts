@@ -163,7 +163,7 @@ const KEPT_HERE = "[link kept in the log on the machine]";
 const ONE_TIME = [
   /(?<=in to Tailscale at )\S+/gu,
   /https?:\/\/login\.tailscale\.com\/\S*/gu,
-  /(?<=[?#&][\w-]*(?:token|code|key|secret|auth)[\w-]*=)[^&\s#]+/giu,
+  /(?<=(?=[?#&][\w-]*(?:token|code|key|secret|auth))[?#&][\w-]*=)[^&\s#]+/giu,
 ];
 
 export const withoutLinks = (line: string) => {
