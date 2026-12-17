@@ -732,7 +732,7 @@ const adopt = Command.make(
   {
     check: Flag.Boolean("check").pipe(
       Flag.withDescription(
-        "change nothing: print the protocol this devbox speaks, whether its spoke took requests from the hub, and whether it has a spoke, as one JSON line, or refuse"
+        "change nothing: print the protocol this devbox speaks, whether its spoke took requests from the hub, whether it has a spoke, and whether devbox up recorded this machine, as one JSON line, or refuse"
       ),
       Flag.withDefault(false)
     ),
@@ -758,6 +758,7 @@ const adopt = Command.make(
             protocol: AGENT_PROTOCOL,
             spokeTookHub: gated.tookHub,
             spoke: gated.spoke,
+            recorded: Option.isSome(gated.recorded),
           })}\n`
         );
 
