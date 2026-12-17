@@ -491,7 +491,7 @@ export const hub = Command.make(
       let units: Units | undefined = Option.getOrUndefined(resumed)?.units;
 
       let backups: Backups | undefined = Option.getOrUndefined(
-        Option.flatMap(savedText, (text) => backupsIn(text, Date.now()))
+        Option.flatMap(savedText, backupsIn)
       );
 
       let newest: string | null = null;

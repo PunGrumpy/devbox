@@ -1,7 +1,6 @@
 import { Roster } from "@devbox/machine/fleet.ts";
 import { Option, Schema } from "effect";
 
-import { uncounted } from "./backups.ts";
 import type { Backups } from "./backups.ts";
 import type { History } from "./history.ts";
 import type { Month } from "./month.ts";
@@ -35,7 +34,9 @@ const Counted = Schema.Struct({
 const KeptBackups = Schema.Struct({
   said: Schema.Literals(["ok", "failed", "stale"]),
   since: Schema.String,
-  stale: Schema.optional(Schema.Number),
+  stale: Schema.optional(
+    Schema.Struct({ samples: Schema.Number, at: Schema.String })
+  ),
 });
 
 const Series = Schema.declare(
@@ -239,26 +240,14 @@ export const watchedIn = (text: string) =>
     Option.fromUndefinedOr(watched)
   );
 
-const backupsFrom = (
-  { savedAt, history, backups }: typeof Saved.Type,
-  now: number
-) => {
-  const away = now - Date.parse(savedAt);
-
-  return backups === undefined ||
-    (away >= 0 && away < history.sampleSeconds * 1000)
-    ? backups
-    : uncounted(backups);
-};
-
 /**
  * What was said of each machine's backups, however long ago the text was saved, so a recovery while
  * the hub was away is still said. None when the text does not parse or was saved before the hub
  * kept it.
  */
-export const backupsIn = (text: string, now: number) =>
-  Option.flatMap(Schema.decodeUnknownOption(Saved)(text), (saved) =>
-    Option.fromUndefinedOr(backupsFrom(saved, now))
+export const backupsIn = (text: string) =>
+  Option.flatMap(Schema.decodeUnknownOption(Saved)(text), ({ backups }) =>
+    Option.fromUndefinedOr(backups)
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -368,5 +357,5 @@ export const readIn = (text: string, now: number, limit: number) =>
     roster: saved.roster,
     outages: saved.outages,
     watched: saved.watched,
-    backups: backupsFrom(saved, now),
+    backups: saved.backups,
   }));

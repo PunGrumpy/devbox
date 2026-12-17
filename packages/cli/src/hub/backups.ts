@@ -2,6 +2,8 @@ import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { workedAt } from "@devbox/machine/vitals.ts";
 import type { Backup } from "@devbox/machine/vitals.ts";
 
+import { SAMPLE_SECONDS } from "./history.ts";
+
 /** What is wrong with a machine's backups: the last run failed, or none has worked for too long. */
 export type BackupTrouble = "failed" | "stale";
 
@@ -11,8 +13,8 @@ export interface Kept {
   readonly said: "ok" | BackupTrouble;
   /** When the hub first saw them set up there. */
   readonly since: string;
-  /** In how many samples they were seen to be stale and that was not yet said. */
-  readonly stale?: number;
+  /** In how many samples in a row they were seen to be stale with that not yet said, and the last. */
+  readonly stale?: { readonly samples: number; readonly at: string };
 }
 
 export interface Backups {
@@ -39,6 +41,8 @@ export const STALE_MS = 48 * HOUR_MS;
  */
 export const STALE_SAMPLES = 60;
 
+const IN_A_ROW_MS = 2.5 * SAMPLE_SECONDS * 1000;
+
 const standing = (backup: Backup, since: string, now: string) => {
   if (backup.last === "failed") {
     return "failed" satisfies Kept["said"];
@@ -54,31 +58,27 @@ const standing = (backup: Backup, since: string, now: string) => {
 const nextKept = (before: Kept, backup: Backup, now: string) => {
   const { since } = before;
   const said = standing(backup, since, now);
-  const stale = (before.stale ?? 0) + 1;
+  const { stale } = before;
 
-  return said === "stale" && before.said === "ok" && stale < STALE_SAMPLES
-    ? ({ since, stale, said: "ok" } satisfies Kept)
+  const samples =
+    stale !== undefined && Date.parse(now) - Date.parse(stale.at) < IN_A_ROW_MS
+      ? stale.samples + 1
+      : 1;
+
+  return said === "stale" && before.said === "ok" && samples < STALE_SAMPLES
+    ? ({ since, said: "ok", stale: { samples, at: now } } satisfies Kept)
     : ({ since, said } satisfies Kept);
 };
 
 const answers = ({ vitals, workspace }: Machine) =>
   vitals !== null && (workspace === undefined || workspace.missing === null);
 
-/** `backups` with the samples counted towards stale let go, since they were not in a row. */
-export const uncounted = (backups: Backups) =>
-  Object.fromEntries(
-    Object.entries(backups).map(([name, { said, since }]) => [
-      name,
-      { said, since },
-    ])
-  ) satisfies Backups;
-
 /**
  * A machine's backups are in trouble when the last run failed, or when none has worked for
  * `STALE_MS`, counted from when the hub first saw them set up where none ever has. That is said once
  * when it starts and once when they work again. A run that fails is said at once, and stale backups
- * after `STALE_SAMPLES` in a row, the first time the hub hears of a machine too. A machine that does
- * not report, and one whose workspace does not answer devboxd, keeps what was said about it, since
+ * after `STALE_SAMPLES` in a row, the first time the hub hears of a machine too. A machine or a hub
+ * that was away for more than a sample starts that row again. A machine that does not report, and one whose workspace does not answer devboxd, keeps what was said about it, since
  * the hub would not hear of a backup there. One that reports and has none set up is forgotten.
  */
 export const nextBackups = (
@@ -86,13 +86,12 @@ export const nextBackups = (
   snapshot: Snapshot
 ) => {
   const at = snapshot.generatedAt;
-  const earlier = new Map(Object.entries(previous ?? {}));
-  const backups = new Map(Object.entries(uncounted(previous ?? {})));
+  const backups = new Map(Object.entries(previous ?? {}));
   const notices: BackupNotice[] = [];
 
   for (const machine of snapshot.machines) {
     const { backup, name } = machine;
-    const before = earlier.get(name) ?? { said: "ok", since: at };
+    const before = backups.get(name) ?? { said: "ok", since: at };
 
     if (answers(machine) && backup === null) {
       backups.delete(name);

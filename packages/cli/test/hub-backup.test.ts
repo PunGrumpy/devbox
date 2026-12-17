@@ -91,7 +91,7 @@ const said = (spells: readonly Spell[], from?: Backups) => {
   return { out, backups };
 };
 
-const savedAndRead = (backups: Backups | undefined, at: number, now: number) =>
+const savedAndRead = (backups: Backups | undefined) =>
   Option.getOrUndefined(
     backupsIn(
       serialize(
@@ -106,9 +106,8 @@ const savedAndRead = (backups: Backups | undefined, at: number, now: number) =>
           watch: { announced: {}, pending: {}, down: {} },
           backups,
         },
-        isoAt(at)
-      ),
-      T0 + now * MINUTE
+        isoAt(0)
+      )
     )
   );
 
@@ -225,20 +224,21 @@ describe("what the hub says about a machine's backups", () => {
     ).toEqual([]);
   });
 
-  test("a machine missing from a sample starts again on the way to stale", () => {
-    const before = said([[0, 2 * DAY + 50, reportOf(ok(0))]]);
-    const gone = fleetSnapshot([], DateTime.makeUnsafe(T0));
-    const { backups } = nextBackups(before.backups, gone);
+  test("samples five minutes apart, from a hub or a machine that was away, are not in a row", () => {
+    const { backups } = said([[0, 2 * DAY + 50, reportOf(ok(0))]]);
+    const back = 2 * DAY + 55;
 
     expect(
-      said([[2 * DAY + 51, 2 * DAY + 100, reportOf(ok(0))]], backups).out
-    ).toEqual([]);
+      said([[back, back + 2 * HOUR, reportOf(ok(0))]], backups).out.map(
+        ([minute]) => minute - back
+      )
+    ).toEqual([59]);
   });
 
   test("a hub that starts again, even days later, says a recovery and not the failure again", () => {
     const { backups } = said([[0, 10, reportOf(failed(0, null))]]);
     const back = 3 * DAY;
-    const resumed = savedAndRead(backups, 10, back);
+    const resumed = savedAndRead(backups);
 
     expect(
       said(
@@ -251,20 +251,14 @@ describe("what the hub says about a machine's backups", () => {
     ).toEqual([[back + 5, AGAIN]]);
   });
 
-  test("a hub that was away counts the samples towards stale from none, and one that was not carries on", () => {
+  test("a hub that starts again within a minute carries on the count towards stale", () => {
     const { backups } = said([[0, 2 * DAY + 50, reportOf(ok(0))]]);
+    const back = 2 * DAY + 50;
 
-    const firstSaid = (away: number) => {
-      const back = 2 * DAY + 49 + away;
-
-      return said(
-        [[back, back + 2 * HOUR, reportOf(ok(0))]],
-        savedAndRead(backups, 2 * DAY + 49, back - 0.5)
-      ).out.map(([minute]) => minute - back);
-    };
-
-    expect(firstSaid(1)).toEqual([10]);
-    expect(firstSaid(11)).toEqual([59]);
+    expect(
+      said([[back, back + 2 * HOUR, reportOf(ok(0))]], savedAndRead(backups))
+        .out
+    ).toEqual([[2 * DAY + HOUR, STALE]]);
   });
 });
 
