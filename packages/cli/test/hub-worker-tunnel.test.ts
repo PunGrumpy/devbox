@@ -140,6 +140,7 @@ const hubOf = ({
     calls,
     signer: signed ? SIGNER : null,
     sealer: sealerOf(storeKey),
+    readToken: Option.none(),
     attachments: () => [reporting("edge-7"), reporting("edge-8", false)],
     linesOf: (name) => (name === "edge-8" ? [] : [line]),
     close: () => {},

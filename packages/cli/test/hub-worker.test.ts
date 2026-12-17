@@ -1961,6 +1961,7 @@ describe("a search of skills.sh through the hub on Cloudflare", () => {
       calls: new Calls(),
       signer: null,
       sealer: Option.none(),
+      readToken: Option.none(),
       attachments: () => [],
       linesOf: () => [],
       close: () => {},

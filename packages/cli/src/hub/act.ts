@@ -453,7 +453,8 @@ const UpdatesStarted = Schema.fromJsonString(
   Schema.Struct({ started: Schema.String })
 );
 
-const JournalLines = Schema.fromJsonString(
+/** The lines of a unit's journal, as a machine answers a read and the hub passes them on. */
+export const JournalLines = Schema.fromJsonString(
   Schema.Struct({
     unit: Schema.String,
     lines: Schema.Array(Schema.String),

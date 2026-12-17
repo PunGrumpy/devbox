@@ -14,7 +14,7 @@ import type { Up, WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
 
-import { admit, fieldsFor, machineAction } from "./act.ts";
+import { admit, admitMachine, fieldsFor, machineAction } from "./act.ts";
 import type { Action } from "./act.ts";
 import {
   answerCloudflare,
@@ -35,6 +35,9 @@ import {
   signedOut,
 } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
+import type { Reading } from "./mcp-tools.ts";
+import { answerMcp, isMcp } from "./mcp.ts";
+import type { ReadToken } from "./mcp.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
@@ -354,6 +357,8 @@ export const route = (request: HubRequest, hub: EdgeHub) => {
 export interface Edge {
   readonly signer: Signer | null;
   readonly sealer: Option.Option<Sealer>;
+  /** The `HUB_READ_TOKEN` secret, which opens `/mcp`, none when it is not set or too short. */
+  readonly readToken: Option.Option<ReadToken>;
   readonly kv: Kv;
   readonly attachments: () => readonly Attachment[];
   readonly calls: Calls;
@@ -413,12 +418,54 @@ const forgetHere = (edge: Edge, name: string) => {
   edge.close(name);
 };
 
+const readingOf = (edge: Edge) => {
+  const snapshot = Effect.map(savedNow, (saved) =>
+    served(edge.kv, edge.attachments(), edge.now(), edge.signer, saved)
+  );
+
+  return {
+    snapshot,
+    journal: (machine, { lines, unit }) =>
+      Effect.gen(function* () {
+        const { signer } = edge;
+
+        if (signer === null) {
+          return NO_KEY;
+        }
+
+        const admitted = admitMachine(
+          { name: machine, action: "journal" },
+          yield* snapshot
+        );
+
+        if ("status" in admitted) {
+          return admitted;
+        }
+
+        const relayed: Relayed = {
+          action: admitted.ask,
+          fields: { unit, lines: String(lines) },
+          name: admitted.machine.name,
+          signer,
+        };
+
+        return yield* Effect.promise(
+          async () => await relay(edge.calls, edge.linesOf, relayed, edge.now)
+        );
+      }),
+  } satisfies Reading<HubStore>;
+};
+
 /**
  * The reply to a request to the hub on Cloudflare, or the machine whose socket to accept. What it
  * saves goes to the Durable Object's storage, the Cloudflare login sealed with `HUB_STORE_KEY`.
  */
 export const answerRequest = (request: HubRequest, edge: Edge) =>
   Effect.gen(function* () {
+    if (isMcp(request)) {
+      return yield* answerMcp(request, edge.readToken, readingOf(edge));
+    }
+
     const routed = route(request, {
       signer: edge.signer,
       sealed: Option.isSome(edge.sealer),
