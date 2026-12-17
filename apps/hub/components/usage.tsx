@@ -256,6 +256,7 @@ const Instrument = ({ machine, readings, times, words }: InstrumentProps) => {
         className={`grid gap-x-8 gap-y-6 p-4 ${beside === null ? "" : "@3xl:grid-cols-[minmax(0,1fr)_17rem]"}`}
         id={`${id}-panel`}
         role="tabpanel"
+        tabIndex={0}
       >
         <div className="text-nav text-soft min-h-70 min-w-0">
           {trace === null ? (
@@ -337,15 +338,17 @@ export const UsageView = (props: UsageViewProps) => {
 /**
  * What a machine uses and how fast it answers, now and over the last day, week or month. This
  * browser remembers the reading and the span chosen. The page asks the hub for the month only
- * while a longer span shows.
+ * while a longer span shows. A machine the hub never sampled has no span to choose, so it shows
+ * the day whatever the browser remembers.
  */
 export const Usage = (props: UsageProps) => {
-  const span = useSyncExternalStore(
+  const chosen = useSyncExternalStore(
     spanPreference.subscribe,
     spanPreference.get,
     spanPreference.getServer
   );
 
+  const span = props.sampled ? chosen : "day";
   const month = useMonth(span !== "day");
 
   return <UsageView {...props} month={month} span={span} />;

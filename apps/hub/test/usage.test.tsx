@@ -179,7 +179,7 @@ describe("a machine's Usage", () => {
       [...html.matchAll(/data-reading="(?<key>[a-z]+)"/gu)].map(
         ({ groups }) => groups?.key
       )
-    ).toEqual(["memory", "disk", "load"]);
+    ).toEqual(["memory", "disk", "load", "latency"]);
   });
 
   test("breaks its line over a gap instead of drawing it to zero", () => {

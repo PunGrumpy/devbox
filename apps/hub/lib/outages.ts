@@ -5,8 +5,6 @@ import type { Outage } from "@/lib/machines";
 /** What the page says of one outage. */
 export interface OutageLine {
   readonly key: string;
-  /** Whether the machine is still offline. */
-  readonly open: boolean;
   /** When it went offline and, once it is back, when that was. */
   readonly sentence: string;
   /** How long it lasted, or has lasted so far. */
@@ -20,7 +18,6 @@ const lineOf = ({ since, until }: Outage, now: number) =>
       until === null
         ? `${span(now - Date.parse(since))} so far`
         : span(Date.parse(until) - Date.parse(since)),
-    open: until === null,
     sentence:
       until === null
         ? `Offline since ${exactTime(since)}`

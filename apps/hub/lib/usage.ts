@@ -41,9 +41,9 @@ export const LONG_SPANS = {
   { buckets: number; hours: number; times: readonly string[]; words: string }
 >;
 
-/** What the Usage chart says when the hub has samples of the machine but none of its usage. */
-export const noUsageIn = (words: string) =>
-  `The machine reported no usage in the last ${words}.`;
+/** What the Usage chart says when the hub has samples of the machine but none of one reading. */
+export const noUsageIn = (reading: string, words: string) =>
+  `The hub has no ${reading} readings from the last ${words}.`;
 
 /** One bucket of a usage chart: the mean of its samples and the highest of them. */
 export interface UsageBucket {

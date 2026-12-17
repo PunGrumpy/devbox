@@ -105,9 +105,9 @@ const usageTrace = (
 };
 
 const latencyTrace = ({ bands, percentiles, readouts }: LatencyDay) => {
-  const highest = Math.max(0, ...bands.p95.filter((value) => value !== null));
+  const peaks = bands.p95.filter((value) => value !== null);
 
-  return highest === 0
+  return peaks.length === 0
     ? null
     : ({
         readouts,
@@ -117,7 +117,7 @@ const latencyTrace = ({ bands, percentiles, readouts }: LatencyDay) => {
           return average === null || peak === null ? null : { average, peak };
         }),
         level: "ok",
-        max: niceMax(highest),
+        max: niceMax(Math.max(1, ...peaks)),
         said:
           percentiles === null
             ? ""
@@ -180,25 +180,28 @@ const shownOf = (
     : null;
 };
 
+const unreadOf = (month: MonthAnswer) =>
+  month.kind === "failed" ? MONTH_FAILED : MONTH_ASKED;
+
 const noteOf = (
   { month, sampled }: ReadingsInput,
   shown: MachineUsage | null,
+  label: string,
   words: string
 ) => {
   if (shown === null) {
-    return month.kind === "failed" ? MONTH_FAILED : MONTH_ASKED;
+    return unreadOf(month);
   }
 
-  return sampled ? noUsageIn(words) : NO_HISTORY;
+  return sampled ? noUsageIn(label, words) : NO_HISTORY;
 };
 
 const silenceOf = (
-  { latency, machine }: ReadingsInput,
-  shown: MachineUsage | null,
-  note: string
+  { latency, machine, month }: ReadingsInput,
+  shown: MachineUsage | null
 ) => {
   if (shown === null) {
-    return note;
+    return unreadOf(month);
   }
 
   return machine.state === "offline"
@@ -209,14 +212,15 @@ const silenceOf = (
 /**
  * What the hub measures on a machine, each reading with what it is now and how it went over the
  * span. A reading is there when the machine says it now, or said it in the day or the span, so the
- * row of them holds still while the hub is asked for its month. With none, `note` says why.
+ * row of them holds still while the hub is asked for its month. Disk also stays while the machine
+ * is offline, for the disks it last reported, and Latency beside any other, to say why it has no
+ * line. With none, `note` says why.
  */
 export const readingsOf = (input: ReadingsInput) => {
   const { latency, machine, span, usage } = input;
   const long = span === "day" ? null : span;
   const { times, words } = long === null ? DAY : LONG_SPANS[long];
   const shown = shownOf(input, long);
-  const note = noteOf(input, shown, words);
   const current = nowOf(machine);
   const latest = latencyOf(machine);
   const day = latencyTrace(latency);
@@ -227,45 +231,48 @@ export const readingsOf = (input: ReadingsInput) => {
     const trace =
       shown === null ? null : usageTrace(key, shown[key], long === null);
 
-    return at === undefined && trace === null && usage[key].summary === null
+    const silent =
+      at === undefined && trace === null && usage[key].summary === null;
+
+    return silent && (key !== "disk" || storageOf(machine) === null)
       ? []
       : [
           {
             key,
             label,
-            note,
             trace,
             level: at?.level ?? "ok",
+            note: noteOf(input, shown, label, words),
             now: at?.text ?? null,
             say: (value: number) => usageText(key, value),
           } satisfies Reading,
         ];
   };
 
-  const latencyReading = (label: string) =>
-    latest === null && day === null
+  const measured = READINGS.flatMap<Reading>(({ key, label }) =>
+    key === "latency" ? [] : usageReading(key, label)
+  );
+
+  const readings: readonly Reading[] =
+    measured.length === 0 && latest === null && day === null
       ? []
       : [
+          ...measured,
           {
-            label,
             key: "latency",
+            label: "Latency",
             level: "ok",
             note: long === null ? latency.note : LATENCY_DAY_ONLY,
             now: latest === null ? null : ms(latest),
             say: ms,
             trace: long === null ? day : null,
-          } satisfies Reading,
+          },
         ];
-
-  const readings: readonly Reading[] = READINGS.flatMap<Reading>(
-    ({ key, label }) =>
-      key === "latency" ? latencyReading(label) : usageReading(key, label)
-  );
 
   return {
     readings,
     words,
-    note: silenceOf(input, shown, note),
+    note: silenceOf(input, shown),
     times: times satisfies readonly string[],
   };
 };

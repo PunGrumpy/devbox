@@ -230,7 +230,7 @@ describe("the Usage panel over a longer span", () => {
   test("says the machine reported nothing in the span when the month has none of it", () => {
     const html = view("week", read(monthOf(hours([10]), "edge-8")));
 
-    expect(textOf(html)).toContain(noUsageIn("7 days"));
+    expect(textOf(html)).toContain(noUsageIn("Memory", "7 days"));
   });
 
   test("keeps the same readings while the hub is asked, so their row holds still", () => {

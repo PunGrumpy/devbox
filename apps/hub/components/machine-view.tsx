@@ -34,7 +34,7 @@ import { SetupSection, useApply } from "@/components/setup";
 import { newestRun } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
-import { daemonHubOf, glanceOf } from "@/lib/host";
+import { countWords, daemonHubOf, glanceOf } from "@/lib/host";
 import { upFor } from "@/lib/machines";
 import type { Host, Machine, Outage } from "@/lib/machines";
 import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
@@ -206,9 +206,19 @@ const HostMark = ({ host, said, tab }: HostMarkProps) => {
     );
   }
 
-  return tab === "updates" && reboot && !said.has("reboot") ? (
-    <Waiting said="a reboot is required" />
-  ) : null;
+  if (tab !== "updates") {
+    return null;
+  }
+
+  if (reboot && !said.has("reboot")) {
+    return <Waiting said="a reboot is required" />;
+  }
+
+  const security = host.updates?.security ?? 0;
+
+  return security === 0 ? null : (
+    <Waiting said={countWords(security, "security update")} />
+  );
 };
 
 const TabMark = ({ machine, said, setup, tab }: TabMarkProps) => {

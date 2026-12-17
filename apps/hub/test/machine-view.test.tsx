@@ -579,6 +579,26 @@ describe("a machine's tabs", () => {
     ]);
   });
 
+  test("say that security updates wait, on Overview too, which does not say it itself", () => {
+    const m = machine({
+      host: {
+        ...HOST,
+        updates: {
+          checkedAt: "2026-12-02T09:00:00Z",
+          pending: 5,
+          rebootRequired: false,
+          security: 3,
+        },
+      },
+    });
+
+    for (const tab of ["overview", "logs"] as const) {
+      expect(
+        elementsOf(view(m, tab), "[data-tab]").map(({ text }) => text)
+      ).toContain("Updates, 3 security updates");
+    }
+  });
+
   test("Workspace says when a change is being applied, and when the last one failed, from any tab", () => {
     const m = machine();
     const sending: SetupEvent = { runs: m.runs, type: "sending" };
@@ -864,6 +884,24 @@ describe("a machine's Overview", () => {
 const usageOf = (m: Machine, states = "") =>
   said(sectionOf(view(m, "overview", null, states), "Usage"));
 
+const withDisk = (state: Machine["state"]) =>
+  machine({
+    state,
+    host: {
+      ...HOST,
+      disks: [
+        {
+          device: "/dev/vda1",
+          fs: "ext4",
+          mount: "/",
+          total: 100 * GB,
+          used: 40 * GB,
+        },
+      ],
+    },
+    t3: null,
+  });
+
 describe("a machine's readings", () => {
   test("say what each is now, in one row, and the first that has a chart to draw is open", () => {
     const html = view(machine({ latencyMs: 12.4, vitals: READINGS }));
@@ -901,30 +939,25 @@ describe("a machine's readings", () => {
       ["Memory", "84%, warning"],
       ["Disk", "97%, high"],
       ["Load", "30%"],
+      ["Latency", "–Unknown"],
     ]);
   });
 
-  test("read the disk from devboxd where no spoke reports", () => {
-    const html = view(
-      machine({
-        host: {
-          ...HOST,
-          disks: [
-            {
-              device: "/dev/vda1",
-              fs: "ext4",
-              mount: "/",
-              total: 100 * GB,
-              used: 40 * GB,
-            },
-          ],
-        },
-        t3: null,
-      })
-    );
+  test("read the disk from devboxd where no spoke reports, and keep its disks once it is offline", () => {
+    for (const [state, now] of [
+      ["online", "40%"],
+      ["offline", "–Unknown"],
+    ] as const) {
+      const html = view(withDisk(state));
 
-    expect([...readingsOf(html)]).toEqual([["Disk", "40%"]]);
-    expect(said(sectionOf(html, "Usage"))).toContain("Disks/40 of 100 GiB40%");
+      expect([...readingsOf(html)]).toEqual([
+        ["Disk", now],
+        ["Latency", "–Unknown"],
+      ]);
+      expect(said(sectionOf(html, "Usage"))).toContain(
+        "Disks/40 of 100 GiB40%"
+      );
+    }
   });
 
   test("give T3 Code's answer time as the latency where the hub is too old to time the machine", () => {
