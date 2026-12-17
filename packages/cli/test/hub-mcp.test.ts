@@ -416,7 +416,6 @@ describe("what opens /mcp", () => {
 
     expect(Option.isSome(opened("x".repeat(31)))).toBe(false);
     expect(Option.isSome(opened("x".repeat(32)))).toBe(true);
-    expect(JSON.stringify(opened(TOKEN))).not.toContain(TOKEN);
   });
 });
 

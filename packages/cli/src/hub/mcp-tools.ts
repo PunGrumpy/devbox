@@ -68,16 +68,13 @@ const percentOf = ({
   readonly used: number;
 }) => (total > 0 ? Math.round((used / total) * 100) : null);
 
-const lastSeenOf = (
-  { lastHeard, state, tailscale }: ReadMachine,
-  generatedAt: string
-) =>
+const lastSeenOf = ({ lastHeard, state, tailscale }: ReadMachine) =>
   state === "offline"
     ? ([lastHeard, tailscale?.lastSeen ?? null]
         .filter((at) => at !== null)
         .toSorted((a, b) => Date.parse(a) - Date.parse(b))
         .at(-1) ?? null)
-    : generatedAt;
+    : null;
 
 const platformOf = ({ host, kind, tailscale }: ReadMachine) => ({
   kind,
@@ -89,13 +86,13 @@ const platformOf = ({ host, kind, tailscale }: ReadMachine) => ({
           .join(" "),
 });
 
-const summaryOf = (machine: ReadMachine, generatedAt: string) => {
+const summaryOf = (machine: ReadMachine) => {
   const { vitals } = machine;
 
   return {
     name: machine.name,
     state: machine.state,
-    lastSeen: lastSeenOf(machine, generatedAt),
+    lastSeen: lastSeenOf(machine),
     ...platformOf(machine),
     loadPerCore: vitals?.load ?? null,
     cpuPercent: vitals?.cpu ?? null,
@@ -181,7 +178,7 @@ const choiceOf = ({ chosen, installed }: ReadMachine) => ({
 const detailOf = (machine: ReadMachine, snapshot: ReadSnapshot) => ({
   notice: FROM_THE_MACHINE,
   asOf: snapshot.generatedAt,
-  ...summaryOf(machine, snapshot.generatedAt),
+  ...summaryOf(machine),
   latencyMs: machine.latencyMs,
   vitals: machine.vitals,
   trustsThisHub: machine.spoke === null ? null : machine.spoke === "trusted",
@@ -211,7 +208,7 @@ const detailOf = (machine: ReadMachine, snapshot: ReadSnapshot) => ({
 
 const listingOf = ({ generatedAt, machines }: ReadSnapshot) => ({
   asOf: generatedAt,
-  machines: machines.map((machine) => summaryOf(machine, generatedAt)),
+  machines: machines.map(summaryOf),
 });
 
 type Listing = ReturnType<typeof listingOf>;
@@ -304,7 +301,7 @@ const TOOLS: readonly Tool[] = [
       name: "list_machines",
       title: "List machines",
       description:
-        "Every machine this devbox hub knows, with its state (t3 when T3 Code answers there, online, or offline), when it was last seen, its system, its load per core, its CPU, memory and disk in percent, and its coding agents and apps. A null is something the machine did not report.",
+        "Every machine this devbox hub knows, with its state (t3 when T3 Code answers there, online, or offline), when an offline one was last seen, its system, its load per core, its CPU, memory and disk in percent, and its coding agents and apps. A null is something the machine did not report.",
     },
     NoArguments,
     (_, { snapshot }) =>
