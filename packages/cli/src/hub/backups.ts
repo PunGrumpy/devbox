@@ -88,26 +88,21 @@ export const nextBackups = (
       if (before.stale !== undefined) {
         backups.set(name, { said: before.said, since: before.since });
       }
-
-      continue;
-    }
-
-    if (backup === null) {
+    } else if (backup === null) {
       backups.delete(name);
-      continue;
-    }
+    } else {
+      const kept = nextKept(before, backup, at);
+      backups.set(name, kept);
 
-    const kept = nextKept(before, backup, at);
-    backups.set(name, kept);
-
-    if ((before.said === "ok") !== (kept.said === "ok")) {
-      notices.push({
-        at,
-        kind: "backup",
-        machine: name,
-        to: kept.said,
-        workedAt: workedAt(backup),
-      });
+      if ((before.said === "ok") !== (kept.said === "ok")) {
+        notices.push({
+          at,
+          kind: "backup",
+          machine: name,
+          to: kept.said,
+          workedAt: workedAt(backup),
+        });
+      }
     }
   }
 
