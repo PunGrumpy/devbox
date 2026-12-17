@@ -550,7 +550,7 @@ Claude Code saves the variable's name, not the token, so the token is in neither
 
 `get_machine` gives the facts behind **Needs attention**, not the page's list. Services, updates and journals come from [devboxd](#install-the-daemon-as-root) through the Worker, so a hub on a machine has none of them. `read_journal` takes the same path as the page's journal: the hub signs the read, and a machine whose `--ops` leaves out `journal` refuses it. No tool reaches any other op.
 
-Whoever holds the token can read every machine's services, and every journal a machine allows, so keep it as you keep a password. A journal holds whatever its service wrote, which may be a secret, or text meant to steer an agent. The hub marks those lines as untrusted output, and no mark makes an agent safe from them. The token opens `/mcp` and nothing under `/api/`, and a GitHub session does not open `/mcp`. To take the token back, set a new one and restart the hub. On the Worker, a new secret is enough.
+Whoever holds the token can read every machine's services, and every journal a machine allows, so keep it as you keep a password. A journal holds whatever its service wrote. devboxd hides what it can tell is a secret and may miss one, and the rest may be text meant to steer an agent. The hub marks those lines as untrusted output, and no mark makes an agent safe from them. The token opens `/mcp` and nothing under `/api/`, and a GitHub session does not open `/mcp`. To take the token back, set a new one and restart the hub. On the Worker, a new secret is enough.
 
 ### Check that a notice came from the hub
 
