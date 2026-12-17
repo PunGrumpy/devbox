@@ -573,34 +573,41 @@ describe("a leave that lands after enroll rewrote daemon.json and before it rest
   });
 });
 
-test("devboxd run never sends a token enroll traded at another hub to the hub it reports to", async () => {
-  const m = dialedMachine({ uid: 0 });
-  const dirs = settle(m, JSON.stringify(SETTINGS));
+test.each([
+  ["enroll traded at another hub", "https://other.example.com", JOIN_TOKEN],
+  ["its record does not belong to", HUB, "made-up-other-token"],
+])(
+  "devboxd run never sends a token %s to the hub it reports to",
+  async (_, hub, token) => {
+    const m = dialedMachine({ uid: 0 });
+    const dirs = settle(m, JSON.stringify(SETTINGS));
 
-  writeFileSync(
-    path.join(dirs.state, "hub-join-traded"),
-    JSON.stringify({
-      hub: "https://other.example.com",
-      codeSha256: sha256("made-up-code"),
-      tokenSha256: sha256(JOIN_TOKEN),
-    })
-  );
-
-  const daemon = startDevboxd(m, argsOf(dirs));
-
-  try {
-    const said = await poll(
-      () => (daemon.err().includes("no join token") ? daemon.err() : undefined),
-      100,
-      20
+    writeFileSync(
+      path.join(dirs.state, "hub-join-traded"),
+      JSON.stringify({
+        hub,
+        codeSha256: sha256("made-up-code"),
+        tokenSha256: sha256(token),
+      })
     );
 
-    expect(said).toContain(`cannot report to ${HUB}`);
-    expect(m.sockets).toEqual([]);
-  } finally {
-    await daemon.stop();
+    const daemon = startDevboxd(m, argsOf(dirs));
+
+    try {
+      const said = await poll(
+        () =>
+          daemon.err().includes("no join token") ? daemon.err() : undefined,
+        100,
+        20
+      );
+
+      expect(said).toContain(`cannot report to ${HUB}`);
+      expect(m.sockets).toEqual([]);
+    } finally {
+      await daemon.stop();
+    }
   }
-});
+);
 
 describe("devboxd run with no join token, as the last key's leave leaves it", () => {
   for (const [what, token] of [

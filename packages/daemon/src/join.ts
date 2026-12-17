@@ -35,16 +35,22 @@ export interface Held {
 
 /**
  * What devboxd holds now. The record beside the token says which hub gave it, and for a token from
- * before there was a record, or one it does not belong to, `daemon.json` does.
+ * before there was a record, `daemon.json` does. A record that is not this token's, as a run killed
+ * between the two writes leaves, means nothing says which hub gave it.
  */
 export const heldJoin = ({ etc, state }: Places) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const token = yield* readToken(daemonJoinFile(state));
 
-    const text = yield* fs
-      .readFileString(daemonTradedFile(state))
-      .pipe(Effect.option);
+    const text = yield* fs.readFileString(daemonTradedFile(state)).pipe(
+      Effect.asSome,
+      Effect.catchIf(
+        ({ reason }) => reason._tag === "NotFound",
+        () => Effect.succeedNone
+      ),
+      Effect.orElseSucceed(() => Option.some(""))
+    );
 
     const traded = Option.filter(
       Option.flatMap(text, Schema.decodeUnknownOption(Traded)),
@@ -54,9 +60,9 @@ export const heldJoin = ({ etc, state }: Places) =>
 
     const held: Held = {
       token,
-      hub: Option.isSome(traded)
-        ? Option.some(traded.value.hub)
-        : yield* hubNamedIn(etc),
+      hub: Option.isNone(text)
+        ? yield* hubNamedIn(etc)
+        : Option.map(traded, ({ hub }) => hub),
       codeHash: Option.map(traded, ({ codeSha256 }) => codeSha256),
     };
 
