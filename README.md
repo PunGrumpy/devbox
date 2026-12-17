@@ -526,6 +526,30 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 `GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account leaves the list.
 
+### Let an agent read the hub
+
+A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it and what a service logged. It can change nothing. The hub answers at `/mcp` only once you give it a read token, a credential of its own. Until then `/mcp` answers 404.
+
+1. Make a token with `openssl rand -base64 32`. One shorter than 32 characters, or with a space in it, is not taken: the hub says so, without the token, and `/mcp` stays closed.
+2. Give it to the hub as `HUB_READ_TOKEN`. On a hub machine, add `HUB_READ_TOKEN=<token>` to `~/.config/devbox/hub/env`, run `chmod 600` on that file, and restart `devbox-hub.service`. On the Worker, set it as a secret with `npx wrangler secret put HUB_READ_TOKEN`.
+3. Add the hub to the agent. For Claude Code:
+
+```sh
+claude mcp add --transport http devbox https://hub.example.com/mcp --header "Authorization: Bearer <token>"
+```
+
+For a hub machine, use its own address, such as `http://edge-7.tail1234.ts.net:3780/mcp`. Claude Code saves the header in its settings, and the command stays in your shell's history.
+
+| Tool | What it reads |
+| --- | --- |
+| `list_machines` | Every machine in brief: its state, when it was last seen, its system, its load, CPU, memory and disk, and its agents and apps |
+| `get_machine` | One machine: its disks, updates, system services with the failed ones first, units that keep restarting, the programs in its Rex terminals, what it chose and has installed, its last 5 runs, its recent outages and the ops it allows. It shows 80 services at most, and says how many there are |
+| `read_journal` | The last lines of one system service's journal, 100 unless the agent asks for another number up to 500 |
+
+`get_machine` gives the facts behind **Needs attention**, not the page's list. Services, updates and journals come from [devboxd](#install-the-daemon-as-root) through the Worker, so a hub on a machine has none of them. `read_journal` takes the same path as the page's journal: the hub signs the read, and a machine whose `--ops` leaves out `journal` refuses it. No tool reaches any other op.
+
+Whoever holds the token can read every machine's services, and every journal a machine allows, so keep it as you keep a password. A journal holds whatever its service wrote, which may be a secret, or text meant to steer an agent. The hub marks those lines as untrusted output, and no mark makes an agent safe from them. The token opens `/mcp` and nothing under `/api/`, and a GitHub session does not open `/mcp`. To take the token back, set a new one and restart the hub. On the Worker, a new secret is enough.
+
 ### Check that a notice came from the hub
 
 Set `DEVBOX_HUB_NOTIFY_SECRET` beside `DEVBOX_HUB_NOTIFY` and every notice is signed the way [Standard Webhooks](https://www.standardwebhooks.com) signs, so any of its libraries can check it. The secret is base64, with or without the `whsec_` prefix those libraries write. Make one with `echo "whsec_$(openssl rand -base64 32)"`. The body stays what it was. Three headers come with it:
@@ -711,6 +735,7 @@ Then set the Worker's secrets, under **Settings** > **Variables and Secrets** or
 - `HUB_KEY` is the Ed25519 private key the hub signs Update and Pair with, in PEM. To keep every spoke that trusts a hub machine's key, give it that machine's key file: `npx wrangler secret put HUB_KEY < ~/.local/state/devbox/hub-key`. For a new key, run `openssl genpkey -algorithm ed25519 | npx wrangler secret put HUB_KEY`. The Worker never logs the key and never answers with it. `/api/machines` serves the public half in `key`. Without `HUB_KEY`, `key` is `null` and Update and Pair answer 503.
 - `HUB_STORE_KEY` seals the hub's Cloudflare login where the Worker keeps it, with AES-256-GCM under a key derived from this secret. Give it 32 or more random characters: `openssl rand -base64 32 | npx wrangler secret put HUB_STORE_KEY`. Without it, saving a Cloudflare login answers 503. A new value cannot open the login sealed with the old one, so paste the API token again after you change it. It is not `HUB_KEY`, so a new signing key keeps the login and a new store key keeps every spoke's trust.
 - `HUB_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_GITHUB_USERS` are how the page [signs in with GitHub](#sign-in-with-github). Without them the Worker still takes machines, but nobody can sign in to its page. The callback URL is `https://hub.example.com/api/auth/callback/github` with the Worker's own address. A Preview needs its own OAuth app, since its address differs.
+- `HUB_READ_TOKEN` is optional, and lets an agent [read the hub over MCP](#let-an-agent-read-the-hub).
 - `DEVBOX_HUB_NOTIFY` is optional, the same webhook as above, and so is `DEVBOX_HUB_NOTIFY_SECRET`, which signs what it is sent. `DEVBOX_HUB_NOTIFY_REX=0` turns off the notices about programs in Rex terminals. The Worker keeps what it knows about them in its Durable Object between samples, as it does for machines.
 
 Workers Builds also builds every other branch as a Preview, with `npx wrangler preview`. A Preview gets its own Durable Object, so it never reads or writes production's machines, history or Cloudflare login. It gets none of production's secrets either. Until you give Previews their own, nobody can sign in to a Preview's page. Set them once for all new Previews with `npx wrangler preview base-config secret put <NAME>`, or for one branch with `npx wrangler preview secret put <NAME> --name <branch>`. Use values that differ from production's, above all a different `HUB_KEY`. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret the Preview holds. With production's `HUB_KEY` it could sign Update and Pair that every production spoke accepts.
