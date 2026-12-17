@@ -47,6 +47,7 @@ const hubOnCloudflare = () => {
     calls: new Calls(),
     signer: null,
     sealer: Option.none(),
+    readToken: Option.none(),
     attachments: () => [],
     linesOf: () => [],
     close: (name) => {
