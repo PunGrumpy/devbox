@@ -66,6 +66,7 @@ const PEM_BODY = PEM.split("\n")
   .join("");
 
 const PAIR_TOKEN = "made-up-pair-token";
+const READ_TOKEN = "made-up-read-token-0123456789-abcdef";
 const T3_URL = "https://t3-smoke.example.com";
 
 const VITALS = {
@@ -651,6 +652,82 @@ const checkFrame = (reported: Awaited<ReturnType<typeof untilReported>>) => {
   );
 };
 
+const WITH_READ_TOKEN = { authorization: `Bearer ${READ_TOKEN}` };
+
+const askMcp = async (
+  method: string,
+  params: Schema.Json = {},
+  headers: Readonly<Record<string, string>> = WITH_READ_TOKEN
+) => {
+  const response = await fetch(`${BASE}/mcp`, {
+    method: "POST",
+    headers: {
+      accept: "application/json, text/event-stream",
+      "content-type": "application/json",
+      ...headers,
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+
+  return { body: await response.text(), status: response.status };
+};
+
+const driveMcp = async (cookie: string) => {
+  const initialized = await askMcp("initialize", {
+    protocolVersion: "2025-11-25",
+    capabilities: {},
+    clientInfo: { name: "smoke", version: "1" },
+  });
+
+  check(
+    initialized.status === 200 &&
+      initialized.body.includes('"protocolVersion":"2025-11-25"'),
+    "POST /mcp with the read token initializes",
+    `${initialized.status} ${initialized.body}`
+  );
+
+  const listed = await askMcp("tools/list");
+
+  check(
+    ["list_machines", "get_machine", "read_journal"].every((name) =>
+      listed.body.includes(`"name":"${name}"`)
+    ),
+    "tools/list names the three tools that read",
+    listed.body
+  );
+
+  const machine = await askMcp("tools/call", {
+    name: "get_machine",
+    arguments: { machine: "edge-7" },
+  });
+
+  check(
+    machine.body.includes('"isError":false') &&
+      machine.body.includes("service-0.service"),
+    "get_machine reads edge-7 and the services of the host the Worker kept",
+    machine.body
+  );
+
+  const anonymous = await askMcp("tools/list", {}, {});
+  const byCookie = await askMcp("tools/list", {}, { cookie });
+
+  check(
+    anonymous.status === 401 && byCookie.status === 401,
+    "POST /mcp without the read token is 401, with a GitHub session or without",
+    `${anonymous.status} ${byCookie.status}`
+  );
+
+  const headers = WITH_READ_TOKEN;
+  const machines = await fetch(`${BASE}/api/machines`, { headers });
+  const stream = await fetch(`${BASE}/mcp`, { headers });
+
+  check(
+    machines.status === 401 && stream.status === 405,
+    "the read token is refused on /api/machines, and GET /mcp is 405",
+    `${machines.status} ${stream.status}`
+  );
+};
+
 const driveSpoke = async (cookie: string, home: string) => {
   const enroll = await fetch(`${BASE}/api/enroll`, {
     method: "POST",
@@ -849,6 +926,18 @@ const checkDaemonRefuses = async (cookie: string) => {
       readSaid.includes("could not write its action log, so it ran nothing"),
     "a journal read devboxd allows, signed and relayed by the Worker, is refused 500 by a devboxd that cannot write its action log",
     `${read.status} ${readSaid}`
+  );
+
+  const overMcp = await askMcp("tools/call", {
+    name: "read_journal",
+    arguments: { machine: "smoke-daemon", unit: "devboxd.service" },
+  });
+
+  check(
+    overMcp.body.includes('"isError":true') &&
+      overMcp.body.includes("could not write its action log"),
+    "read_journal over MCP reaches the same devboxd, and its refusal is the tool's error",
+    `${overMcp.status} ${overMcp.body}`
   );
 };
 
@@ -1120,11 +1209,15 @@ await pastRuns(home);
 
 await somethingInstalled(home);
 
-const worker = await startWorker(PORT, { HUB_KEY: PEM });
+const worker = await startWorker(PORT, {
+  HUB_KEY: PEM,
+  HUB_READ_TOKEN: READ_TOKEN,
+});
 
 try {
   check(worker.ready, "wrangler dev starts the Worker");
   await drive();
+  await driveMcp(await signedInCookie(BASE));
   await driveSpoke(await signedInCookie(BASE), home);
   await driveDaemon(await signedInCookie(BASE), daemonDir);
   await driveFakeDevboxd(await signedInCookie(BASE));
@@ -1144,6 +1237,10 @@ try {
   check(
     SIGN_IN_SECRETS.every((secret) => !worker.said().includes(secret)),
     "wrangler dev never says the client secret, the session key or an access token"
+  );
+  check(
+    !worker.said().includes(READ_TOKEN),
+    "wrangler dev never says the read token"
   );
   console.log("smoke passed");
 } finally {

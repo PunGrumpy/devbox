@@ -16,6 +16,8 @@ import type { Kv } from "./enroll.ts";
 import { gateOf, githubSignInOf } from "./github.ts";
 import type { Gate } from "./github.ts";
 import type { Received, Reply } from "./login.ts";
+import { isMcp, MAX_MCP_BYTES, opensMcp, readTokenOf } from "./mcp.ts";
+import type { ReadToken } from "./mcp.ts";
 import { hookOf, notify } from "./notify.ts";
 import { Calls, signerOf } from "./relay.ts";
 import {
@@ -33,6 +35,7 @@ interface Env {
   readonly HUB: DurableObjectNamespace;
   readonly HUB_KEY?: string;
   readonly HUB_STORE_KEY?: string;
+  readonly HUB_READ_TOKEN?: string;
   readonly DEVBOX_HUB_NOTIFY?: string;
   readonly DEVBOX_HUB_NOTIFY_SECRET?: string;
   readonly DEVBOX_HUB_NOTIFY_REX?: string;
@@ -54,6 +57,16 @@ const gateFor = (env: Env) => {
   return gateOf(Result.getSuccess(signIn));
 };
 
+const readTokenFor = (env: Env) => {
+  const token = readTokenOf(env.HUB_READ_TOKEN);
+
+  if (Result.isFailure(token)) {
+    console.warn(token.failure);
+  }
+
+  return Option.flatten(Result.getSuccess(token));
+};
+
 declare global {
   var WebSocketPair: typeof WorkerSocketPair;
 
@@ -64,15 +77,22 @@ declare global {
 
 const tagOf = (name: string) => name.toLowerCase();
 
+const limitOf = (request: WorkerRequest) => {
+  if (isMcp(request)) {
+    return MAX_MCP_BYTES;
+  }
+
+  return new URL(request.url).pathname === CLOUDFLARE_PATH
+    ? MAX_CLOUDFLARE_BYTES
+    : MAX_BODY_BYTES;
+};
+
 const bodyOf = async (request: WorkerRequest) => {
   if (request.method === "GET") {
     return "";
   }
 
-  const limit =
-    new URL(request.url).pathname === CLOUDFLARE_PATH
-      ? MAX_CLOUDFLARE_BYTES
-      : MAX_BODY_BYTES;
+  const limit = limitOf(request);
 
   if (Number(request.headers.get("content-length") ?? "0") > limit) {
     return null;
@@ -83,8 +103,18 @@ const bodyOf = async (request: WorkerRequest) => {
   return new TextEncoder().encode(text).length > limit ? null : text;
 };
 
-const read = async (request: WorkerRequest) => {
+const read = async (
+  request: WorkerRequest,
+  readToken: Option.Option<ReadToken>
+) => {
   const header = (name: string) => request.headers.get(name) ?? undefined;
+
+  const unread =
+    isMcp(request) &&
+    !opensMcp(
+      { headers: { authorization: header("authorization") } },
+      readToken
+    );
 
   return {
     method: request.method,
@@ -96,8 +126,9 @@ const read = async (request: WorkerRequest) => {
       host: header("host"),
       upgrade: header("upgrade"),
       "content-type": header("content-type"),
+      "mcp-protocol-version": header("mcp-protocol-version"),
     },
-    body: await bodyOf(request),
+    body: unread ? "" : await bodyOf(request),
   } satisfies Received;
 };
 
@@ -178,6 +209,7 @@ export class Hub {
     this.#edge = {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       sealer: sealerOf(env.HUB_STORE_KEY),
+      readToken: readTokenFor(env),
       kv: this.#kv,
       attachments: () => this.#attachments(),
       calls: this.#calls,
@@ -208,7 +240,7 @@ export class Hub {
   }
 
   async fetch(request: WorkerRequest) {
-    const gated = await this.#gate(await read(request));
+    const gated = await this.#gate(await read(request, this.#edge.readToken));
 
     if (gated instanceof Response) {
       return gated;

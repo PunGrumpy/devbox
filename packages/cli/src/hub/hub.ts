@@ -33,6 +33,7 @@ import { Command, Flag } from "effect/cli";
 
 import {
   admit,
+  admitMachine,
   fieldsFor,
   MAX_APPLY_BYTES,
   machineAction,
@@ -40,7 +41,7 @@ import {
   WITH_BODY,
 } from "./act.ts";
 import { answer } from "./ask.ts";
-import type { Ask } from "./ask.ts";
+import type { Ask, AskContext } from "./ask.ts";
 import { backupTroublesOf, nextBackups } from "./backups.ts";
 import type { Backups, BackupTrouble } from "./backups.ts";
 import {
@@ -61,6 +62,16 @@ import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
+import type { Reading } from "./mcp-tools.ts";
+import {
+  answerMcp,
+  isMcp,
+  MAX_MCP_BYTES,
+  MCP_PATH,
+  opensMcp,
+  readTokenOf,
+} from "./mcp.ts";
+import type { ReadToken } from "./mcp.ts";
 import { emptyMonth, MONTH_PATH, monthReply, nextMonth } from "./month.ts";
 import type { Month } from "./month.ts";
 import { hookOf, notify } from "./notify.ts";
@@ -176,6 +187,7 @@ const LOGIN_PATH = "/api/login";
 const MAX_BODY_BYTES_READ: ReadonlyMap<string, number> = new Map([
   [`POST ${SIGN_IN_PATH}`, MAX_SIGN_IN_BYTES],
   [`PUT ${CLOUDFLARE_PATH}`, MAX_CLOUDFLARE_BYTES],
+  [`POST ${MCP_PATH}`, MAX_MCP_BYTES],
 ]);
 
 const isApi = (pathname: string) =>
@@ -427,6 +439,34 @@ const githubSignIn = Effect.gen(function* () {
   return Result.getSuccess(signIn);
 }).pipe(Effect.orDie);
 
+const readToken = Effect.gen(function* () {
+  const out = yield* Output;
+  const token = readTokenOf(yield* setting("HUB_READ_TOKEN"));
+
+  if (Result.isSuccess(token)) {
+    return token.success;
+  }
+
+  yield* out.warn(token.failure);
+
+  return Option.none<ReadToken>();
+}).pipe(Effect.orDie);
+
+const readingOf = (snapshot: HubSnapshot, context: AskContext) =>
+  ({
+    snapshot: Effect.succeed(snapshot),
+    journal: (name, { lines, unit }) => {
+      const admitted = admitMachine({ name, action: "journal" }, snapshot);
+
+      return "status" in admitted
+        ? Effect.succeed(admitted)
+        : answer(
+            { ...admitted, fields: { unit, lines: String(lines) } },
+            context
+          );
+    },
+  }) satisfies Reading<Http | HubStore>;
+
 export const hub = Command.make(
   "hub",
   {
@@ -459,6 +499,7 @@ export const hub = Command.make(
       const tunnels = yield* Semaphore.make(1);
       const hook = yield* webhook;
       const gate = gateOf(yield* githubSignIn);
+      const token = yield* readToken;
 
       const savedText = yield* store.get("hub");
 
@@ -615,12 +656,19 @@ export const hub = Command.make(
             ? MAX_APPLY_BYTES
             : undefined);
 
-        if (method !== "GET" && limit === undefined) {
+        const unread =
+          limit === undefined ||
+          (pathname === MCP_PATH &&
+            !opensMcp(
+              { headers: { authorization: header(req, "authorization") } },
+              token
+            ));
+
+        if (method !== "GET" && unread) {
           res.setHeader("connection", "close");
         }
 
-        const body =
-          limit === undefined ? Promise.resolve("") : readBody(req, limit);
+        const body = unread ? Promise.resolve("") : readBody(req, limit);
 
         const state = current(latest);
 
@@ -642,6 +690,7 @@ export const hub = Command.make(
                   host: header(req, "host"),
                   "x-forwarded-host": header(req, "x-forwarded-host"),
                   "content-type": header(req, "content-type"),
+                  "mcp-protocol-version": header(req, "mcp-protocol-version"),
                 },
                 body: text,
               })
@@ -649,6 +698,18 @@ export const hub = Command.make(
 
           if (gated instanceof Response) {
             return gated;
+          }
+
+          const asking: AskContext = {
+            secrets,
+            spokePort,
+            t3Port,
+            tunnels,
+            names: snapshot.machines.map((m) => m.name),
+          };
+
+          if (isMcp(gated)) {
+            return yield* answerMcp(gated, token, readingOf(snapshot, asking));
           }
 
           const now = Date.now();
@@ -667,13 +728,7 @@ export const hub = Command.make(
             return routed;
           }
 
-          return yield* answer(routed, {
-            secrets,
-            spokePort,
-            t3Port,
-            tunnels,
-            names: snapshot.machines.map((m) => m.name),
-          });
+          return yield* answer(routed, asking);
         });
 
         Effect.runCallbackWith(context)(replied, {

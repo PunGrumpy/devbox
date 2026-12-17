@@ -155,6 +155,7 @@ const hubWithEdge7 = async () => {
     calls,
     signer: SIGNER,
     sealer: Option.none(),
+    readToken: Option.none(),
     attachments: () => open,
     linesOf: (name) => (open.some((a) => a.name === name) ? [line] : []),
     close: (name) => {
