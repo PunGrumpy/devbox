@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import { answerer } from "@devbox/daemon/answer.ts";
-import { readLog } from "@devbox/daemon/log.ts";
+import { readLog, takeLines } from "@devbox/daemon/log.ts";
 import { filesOf, runsDir, runsIn } from "@devbox/daemon/runs.ts";
 import {
   KEY_HEADER,
@@ -163,6 +163,12 @@ const SAYS_SO = [
     "dial postgres://bob:[redacted]@db.example.com:5432/app failed",
   ],
   [`redis://:${SECRET}@cache`, "redis://:[redacted]@cache"],
+  [
+    `GET https://bob:${SECRET}&token=x@example.com/db`,
+    "GET https://bob:[redacted]@example.com/db",
+  ],
+  [`dial postgres://bob:${SECRET}`, "dial postgres://bob:[redacted]"],
+  ["PASSPHRASE=the made-up phrase", "PASSPHRASE=[redacted]"],
 ] as const;
 
 const TOKENS = [
@@ -197,8 +203,8 @@ const ORDINARY = [
   "open http://edge-8:3773",
   "GET http://localhost:4873/@acme/app 200",
   "clone ssh://git@example.com/acme/app",
-  "GET http://localhost:8080?email=bob@example.com 200",
-  "GET http://localhost:8080?health=1",
+  "passphrase: the one for edge-7 is wrong",
+  "GET http://localhost:8080?email=bob@example.com http://localhost:8080?health=1",
   `ssh-ed25519 ${made("AAAA", 64)} bob@edge-7`,
 ];
 
@@ -249,6 +255,24 @@ describe.each(READS)("what a hub receives from $name", ({ cut, read }) => {
 
     expect(shown.slice(2, -2)).toEqual(KEY_BODY.map(() => "    '[redacted]"));
     expect(shown.at(-1)).toBe("started");
+  });
+
+  test("an encrypted private key Node prints as a string is hidden past its headers", async () => {
+    const headers = [
+      "Proc-Type: 4,ENCRYPTED",
+      "DEK-Info: AES-256-CBC,0A1B",
+      "",
+    ];
+
+    const [begins = "", ...rest] = KEY;
+
+    const printed = [begins, ...headers, ...rest].map(
+      (line) => `    '${line}\\n' +`
+    );
+
+    const shown = (await read(printed)) ?? [];
+
+    expect(shown.slice(4, -1)).toEqual(KEY_BODY.map(() => "    '[redacted]"));
   });
 
   test("a private key on one line is hidden", async () => {
@@ -334,6 +358,19 @@ describe("a journal read", () => {
   });
 });
 
+const liveOf = async (printed: string) => {
+  const bytes = new TextEncoder().encode(printed);
+
+  const bytesAt = (from: number, length: number) =>
+    Effect.succeed(bytes.subarray(from, from + length));
+
+  const { live } = await Effect.runPromise(
+    takeLines(bytesAt, bytes.length, 0, false)
+  );
+
+  return live;
+};
+
 describe("a read of a run's log", () => {
   test("keeps the words that say where a one-time link is, and hides the secret beside it", async () => {
     const line = `pair at https://t3.example.com/pair#token=made-up&x=1 password=${SECRET}`;
@@ -371,6 +408,13 @@ describe("a read of a run's log", () => {
       ...body.map(() => "[redacted]"),
       keyMarker("END"),
     ]);
+  });
+
+  test("hides a password still being written before its @ arrives, and shows an ordinary line as it grows", async () => {
+    expect(await liveOf(`dial postgres://bob:${SECRET}`)).toBe(
+      "dial postgres://bob:[redacted]"
+    );
+    expect(await liveOf("fetching 12 of 40")).toBe("fetching 12 of 40");
   });
 
   test.each([

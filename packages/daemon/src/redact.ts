@@ -73,6 +73,19 @@ const QUOTED = String.raw`(?!${ALREADY})(?:(?!\k<quote>)(?:\\\\(?:\\[\\"'])?|\\.
 
 const anyCase = (source: string) => new RegExp(source, "gisu");
 
+const USERINFO =
+  /(?<kept>:\/\/[^\s:/?#@"<>[]*:)(?!\d{1,5}[?#])[^\s/"<>]+(?=@)/gu;
+
+const CUT_USERINFO =
+  /(?<kept>:\/\/[^\s:/?#@"<>[]*:)(?!\d{1,5}(?:[?#]|[^\w@]*$))[^\s/"<>@]+$/gu;
+
+/**
+ * `line` without the password in any URL, also one the line ends in before its `@`. What else hides
+ * part of a URL runs after this, since it could take the `@` that tells a password.
+ */
+export const withoutUserinfo = (line: string) =>
+  line.replaceAll(USERINFO, AFTER_KEPT).replaceAll(CUT_USERINFO, AFTER_KEPT);
+
 const SECRETS: readonly Secret[] = [
   {
     what: "a PEM private key, as much of it as this line holds",
@@ -101,9 +114,16 @@ const SECRETS: readonly Secret[] = [
     as: AFTER_KEPT,
   },
   {
-    what: "a passphrase, which may hold spaces",
+    what: "passphrase: value, which may hold spaces",
     pattern: anyCase(
-      String.raw`(?<kept>passphrase\s{0,8}[=:]\s{0,8})(?!\\{0,7}["']|\s|${ALREADY}|${ORDINARY}).+`
+      String.raw`(?<kept>passphrase\s{0,8}:\s{0,8})(?!\\{0,7}["']|\s|${ALREADY}|${ORDINARY}).+`
+    ),
+    as: AFTER_KEPT,
+  },
+  {
+    what: "passphrase=value, which may hold spaces and start with any word",
+    pattern: anyCase(
+      String.raw`(?<kept>passphrase\s{0,8}=\s{0,8})(?!\\{0,7}["']|\s|${ALREADY}).+`
     ),
     as: AFTER_KEPT,
   },
@@ -125,11 +145,6 @@ const SECRETS: readonly Secret[] = [
   {
     what: "--flag value",
     pattern: anyCase(`(?<kept>${FLAG})(?!-)${BARE}`),
-    as: AFTER_KEPT,
-  },
-  {
-    what: "the password in a URL, told from a port with a query or a fragment after it",
-    pattern: /(?<kept>:\/\/[^\s:/?#@"<>[]*:)(?!\d{1,5}[?#])[^\s/"<>]+(?=@)/gu,
     as: AFTER_KEPT,
   },
   {
@@ -198,7 +213,12 @@ const KEY_LINE =
   /^(?<kept>(?:.*[:|\]])?\s*["'`]?)[A-Za-z0-9+/=]+(?:\\r)?(?:\\n)?(?:["'`][\s+,]*|\s*)$/su;
 
 const KEY_HEADER =
-  /(?:^|\s)(?:Proc-Type|DEK-Info|Version|Comment): |[:|\]]\s*$|^\s*$/u;
+  /(?:^|[\s"'`])(?:Proc-Type|DEK-Info|Version|Comment): |[:|\]]\s*$|^\s*$/u;
+
+const QUOTED_BLANK = /^\s*["'`](?:\\r)?(?:\\n)?["'`][\s+,]*$/u;
+
+const isBeforeBody = (line: string) =>
+  KEY_HEADER.test(line) || QUOTED_BLANK.test(line);
 
 /** A line without its secrets, and whether the line after it is inside a private key. */
 export interface Redacted {
@@ -227,7 +247,7 @@ export const redact = (line: string, inKey = false) => {
     } satisfies Redacted;
   }
 
-  let text = line;
+  let text = withoutUserinfo(line);
 
   for (const { as, pattern } of SECRETS) {
     text = text.replace(pattern, as);
@@ -235,12 +255,11 @@ export const redact = (line: string, inKey = false) => {
 
   return {
     text,
-    inKey: opensKey(line) || (inKey && KEY_HEADER.test(line)),
+    inKey: opensKey(line) || (inKey && isBeforeBody(line)),
   } satisfies Redacted;
 };
 
-const isKeyText = (line: string) =>
-  KEY_LINE.test(line) || KEY_HEADER.test(line);
+const isKeyText = (line: string) => KEY_LINE.test(line) || isBeforeBody(line);
 
 const beforeKeyEnd = (lines: readonly string[]) => {
   const inside = new Set<number>();

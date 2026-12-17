@@ -9,7 +9,7 @@ import { Installing } from "@devbox/machine/vitals.ts";
 import type { Run, RunStatus, RunWhat } from "@devbox/machine/vitals.ts";
 import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
 
-import { redactLines } from "./redact.ts";
+import { redactLines, withoutUserinfo } from "./redact.ts";
 
 /** How many runs stay on disk, and how many a report carries. */
 export const KEPT_RUNS = 20;
@@ -169,7 +169,7 @@ const ONE_TIME = [
 ];
 
 export const withoutLinks = (line: string) => {
-  let kept = line;
+  let kept = withoutUserinfo(line);
 
   for (const link of ONE_TIME) {
     kept = kept.replaceAll(link, KEPT_HERE);
