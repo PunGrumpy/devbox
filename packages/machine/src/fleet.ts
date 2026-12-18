@@ -56,8 +56,9 @@ const keyOf = (name: string) => name.toLowerCase();
 /**
  * What the hub keeps of a machine whose spoke has reported: when its last report arrived, the kind
  * it reported, its tailnet address as it reported it, or null off the tailnet, and the T3 Code it
- * reported. `t3` is absent when its last report had none, and from a roster saved before the hub
- * kept it.
+ * last reported, kept through later reports that have none, since a link elsewhere still points
+ * at T3 Code that stopped. `t3` is absent when it never reported one, and from a roster saved
+ * before the hub kept it.
  */
 export const Known = Schema.Struct({
   lastHeard: Schema.String,
@@ -101,7 +102,7 @@ const newestFresh = (received: readonly Received[], now: DateTime.Utc) => {
   );
 };
 
-const knownOf = ({ report, receivedAt }: Received) => {
+const knownOf = ({ report, receivedAt }: Received, before?: Known) => {
   const known: Known = {
     lastHeard: DateTime.formatIso(receivedAt),
     kind: report.kind,
@@ -115,13 +116,16 @@ const knownOf = ({ report, receivedAt }: Received) => {
           },
   };
 
-  if (report.t3 === null) {
-    return known;
-  }
+  const t3 = report.t3 ?? before?.t3;
 
-  const { environmentId, label } = report.t3;
-
-  return { ...known, t3: { environmentId, label } } satisfies Known;
+  return (
+    t3 === undefined
+      ? known
+      : {
+          ...known,
+          t3: { environmentId: t3.environmentId, label: t3.label },
+        }
+  ) satisfies Known;
 };
 
 const dnsElseAddress = (at: { readonly ip: string; readonly dns: string }) => {
@@ -160,7 +164,9 @@ export const nextRoster = (
 
   const roster: Roster = Object.fromEntries([
     ...silentIn(previous ?? {}, reportingIds(fresh.map((r) => r.report))),
-    ...fresh.map((r) => [r.report.name, knownOf(r)] as const),
+    ...fresh.map(
+      (r) => [r.report.name, knownOf(r, previous?.[r.report.name])] as const
+    ),
   ]);
 
   return roster;

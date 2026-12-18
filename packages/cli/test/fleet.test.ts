@@ -438,7 +438,7 @@ const linkedEdge9 = (state: MachineState, status: string) => ({
       urls: ["http://edge-9.tail1234.ts.net:3773/"],
     },
   },
-  lastHeard: "2026-11-30T11:00:00.000Z",
+  lastHeard: "2026-11-30T11:30:00.000Z",
 });
 
 describe("the machines the hub remembers", () => {
@@ -555,8 +555,14 @@ describe("the machines the hub remembers", () => {
   });
 
   test("a remembered machine off the tailnet that another machine links to shows once, offline with that link, and as running T3 Code while the link reaches it", () => {
-    const roster = rosterOf(
+    const whileT3Ran = rosterOf(
       reportText("edge-9", "", { tailnet: null, t3: t3Of("env-9", "edge-9") })
+    );
+
+    const roster = nextRoster(
+      whileT3Ran,
+      [receivedAgo(1800, reportText("edge-9", "", { tailnet: null }))],
+      DateTime.subtract(NOW, { minutes: 30 })
     );
 
     const linking = (status: string) =>
