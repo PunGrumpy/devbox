@@ -252,9 +252,11 @@ const updatesEnded = Effect.gen(function* () {
       ) ?? "";
 
     if (ENDED.has(state)) {
-      return;
+      return `${UPDATES_UNIT} ended`;
     }
   }
+
+  return `systemd did not say ${UPDATES_UNIT} ended in an hour`;
 });
 
 const updates = () =>
@@ -301,9 +303,9 @@ const updates = () =>
             body: { started: UPDATES_UNIT },
             said: `started ${command.success.join(" ")} in ${UPDATES_UNIT}`,
             after: updatesEnded.pipe(
-              Effect.andThen(askUpdatesAgain),
-              Effect.as(
-                `${UPDATES_UNIT} ended, so devboxd asks again what is left to install`
+              Effect.tap(() => askUpdatesAgain),
+              Effect.map(
+                (how) => `${how}, so devboxd asks again what is left to install`
               )
             ),
           } satisfies Done)

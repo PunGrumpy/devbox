@@ -121,11 +121,11 @@ const askHere = Effect.gen(function* () {
   return null;
 });
 
-let askAgain = false;
+let changes = 0;
 
 /** Has the reader ask the package manager at its next read, since what it has to install changed. */
 export const askUpdatesAgain = Effect.sync(() => {
-  askAgain = true;
+  changes += 1;
 });
 
 /**
@@ -140,21 +140,28 @@ export const askUpdatesAgain = Effect.sync(() => {
  * the one `dnf-makecache.timer` makes.
  */
 export const updatesReader = () => {
-  let last: { readonly at: number; readonly updates: Updates | null } | null =
-    null;
+  let last: {
+    readonly at: number;
+    readonly changes: number;
+    readonly updates: Updates | null;
+  } | null = null;
 
   return Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
 
-    if (last !== null && !askAgain && now - last.at < UPDATES_EVERY_MS) {
+    if (
+      last !== null &&
+      last.changes === changes &&
+      now - last.at < UPDATES_EVERY_MS
+    ) {
       return last.updates;
     }
 
+    const before = changes;
     const asked = yield* askHere;
-    askAgain = false;
     const checkedAt = DateTime.formatIso(DateTime.makeUnsafe(now));
     const updates = asked === null ? null : { ...asked, checkedAt };
-    last = { updates, at: now };
+    last = { updates, at: now, changes: before };
 
     return updates;
   });
