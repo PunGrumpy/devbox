@@ -94,3 +94,18 @@ describe("the text the page says facts in", () => {
     }
   );
 });
+
+describe("a reading said in the colour of its level", () => {
+  test.each(["destructive", "severity-warning"])(
+    "%s reads 4.5:1 on the surface, the paper and a washed frame, in both themes",
+    (token) => {
+      for (const theme of THEMES) {
+        for (const ground of Object.values(GROUNDS)) {
+          expect(
+            contrast(rgbOf(themes(token)[theme]), ground(theme))
+          ).toBeGreaterThanOrEqual(TEXT);
+        }
+      }
+    }
+  );
+});

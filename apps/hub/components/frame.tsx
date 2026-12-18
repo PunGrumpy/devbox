@@ -142,21 +142,24 @@ export const BusyLabel = ({ busy, idle, working }: BusyLabelProps) => (
 /**
  * What state a machine is really in, in the words the machine list uses: Setting up… while it
  * sets itself up, then how long it has been in that state when `held` says, such as `12d`, else
- * how long ago an offline machine was last seen.
+ * how long ago an offline machine was last seen. Unless `timed` is false, for a place that already
+ * says how long.
  */
 export const StateText = ({
   held = null,
   lead = null,
   machine,
   now,
+  timed = true,
 }: {
   held?: string | null;
   /** What stands before the words in place of the state's dot, such as the header's icon. */
   lead?: ReactNode;
   machine: Machine;
   now: number;
+  timed?: boolean;
 }) => {
-  const after = held ?? lastSeen(machine, now);
+  const after = timed ? (held ?? lastSeen(machine, now)) : null;
   const settingUp = machine.state !== "offline" && isSettingUp(machine);
 
   return (
@@ -307,11 +310,13 @@ export const Panel = ({
 interface SectionProps extends PropsWithChildren {
   /** What sits at the right of the title, such as a choice or a few words. */
   action?: ReactNode;
+  /** How many things it holds, beside the title in quiet figures. */
+  count?: number;
   title: string;
 }
 
 /** A title over what it names, with no box around either, and a size container as a `Frame` is. */
-export const Section = ({ action, children, title }: SectionProps) => {
+export const Section = ({ action, children, count, title }: SectionProps) => {
   const id = useId();
 
   return (
@@ -319,6 +324,11 @@ export const Section = ({ action, children, title }: SectionProps) => {
       <div className="mb-2 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 className="text-nav font-medium" id={id}>
           {title}
+          {count === undefined ? null : (
+            <span className="text-soft ml-2 font-normal tabular-nums">
+              {count}
+            </span>
+          )}
         </h2>
         {action}
       </div>

@@ -42,6 +42,7 @@ import type { MachineTab, Route } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 import type { SkillRef } from "@/lib/skills";
+import { whatItIs } from "@/lib/summary";
 import type { MachineUsage } from "@/lib/usage";
 
 const COMPACT_PX = 48;
@@ -126,11 +127,16 @@ interface HeaderProps {
 
 const Header = ({ controls, machine, now, ref }: HeaderProps) => (
   <header className="flex flex-col gap-3" ref={ref}>
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-      <h1 className="min-w-0 text-xl leading-[1.15] tracking-[-0.02em] wrap-anywhere">
-        {machine.name}
-      </h1>
-      <StateBadge machine={machine} now={now} />
+    <div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+        <h1 className="min-w-0 text-xl leading-[1.15] font-medium tracking-[-0.02em] wrap-anywhere">
+          {machine.name}
+        </h1>
+        <StateBadge machine={machine} now={now} />
+      </div>
+      <p className="text-nav text-soft mt-1.5 leading-normal">
+        {whatItIs(machine)}
+      </p>
     </div>
     <MachineNotice controls={controls} />
   </header>

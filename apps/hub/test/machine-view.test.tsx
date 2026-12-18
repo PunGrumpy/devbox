@@ -249,9 +249,15 @@ const said = (html: string | null) =>
   textOf(html ?? "").replaceAll("&#x27;", "'");
 
 const attentionOf = (html: string) => {
-  const from = html.indexOf('<ol aria-label="Needs a look"');
+  const heading = html.indexOf(">Needs a look<span");
 
-  return from === -1 ? null : html.slice(from, html.indexOf("</ol>", from));
+  if (heading === -1) {
+    return null;
+  }
+
+  const from = html.lastIndexOf("<section", heading);
+
+  return html.slice(from, html.indexOf("</section>", from));
 };
 
 const attributesOf = (html: string, selector: string) =>
@@ -380,7 +386,7 @@ describe("a machine's header", () => {
     }
   });
 
-  test("leaves what the machine is to its facts, which offer each address to copy, the public one once published", () => {
+  test("says what the machine is under its name, and leaves where it answers to its facts, which offer each address to copy", () => {
     const html = view(
       machine({
         host: {
@@ -396,9 +402,11 @@ describe("a machine's header", () => {
 
     const facts = factsOf(html);
 
-    expect(textOf(headerOf(html))).toBe("edge-7Online");
-    expect(facts.get("System")).toBe("Ubuntu 24.04 · VM");
-    expect(facts.get("Provider")).toBe("DigitalOcean");
+    expect(textOf(headerOf(html))).toBe(
+      "edge-7OnlineUbuntu 24.04 · VM · DigitalOcean"
+    );
+    expect(facts.has("System")).toBe(false);
+    expect(facts.has("Provider")).toBe(false);
     expect(facts.get("Address")).toBe("tailscale-ip-21");
     expect(facts.get("Tailnet name")).toBe("edge-7.tail1234.ts.net");
     expect(facts.get("Public at")).toBe("https://t3-edge-7.example.com");
@@ -757,7 +765,7 @@ describe("a machine's Overview", () => {
     );
 
     const order = [
-      'aria-label="Needs a look"',
+      ">Needs a look<span",
       ">Usage</h2>",
       ">Uptime</h2>",
       ">Apps</h2>",
@@ -793,7 +801,16 @@ describe("a machine's Overview", () => {
     expect(sectionOf(view(machine()), "Apps")).toBeNull();
   });
 
-  test("has no Needs a look when nothing needs you, or when all there is to say is that it is offline", () => {
+  test("says in one line that nothing needs a look when nothing does", () => {
+    const html = view(machine());
+
+    expect(attentionOf(html)).toBeNull();
+    expect(said(html.slice(0, html.indexOf(">Usage</h2>")))).toContain(
+      "Nothing needs a look."
+    );
+  });
+
+  test("leaves an offline machine with nothing else to say to its header", () => {
     const offline = view(
       machine({
         state: "offline",
@@ -801,9 +818,33 @@ describe("a machine's Overview", () => {
       })
     );
 
-    expect(attentionOf(view(machine()))).toBeNull();
     expect(attentionOf(offline)).toBeNull();
-    expect(textOf(headerOf(offline))).toBe("edge-7Offline2h ago");
+    expect(offline).not.toContain("Nothing needs a look.");
+    expect(textOf(headerOf(offline))).toBe("edge-7Offline2h agoLinux · VM");
+  });
+
+  test("titles what needs a look and counts it, a row each", () => {
+    const html = view(
+      machine({
+        host: {
+          ...HOST,
+          services: [failing("nginx.service")],
+          updates: {
+            checkedAt: "2026-12-02T09:00:00Z",
+            pending: 2,
+            rebootRequired: true,
+            security: 0,
+          },
+        },
+      })
+    );
+
+    const section = attentionOf(html) ?? "";
+
+    expect(elementsOf(section, "h2").map(({ text }) => text)).toEqual([
+      "Needs a look2",
+    ]);
+    expect(elementsOf(section, "li")).toHaveLength(2);
   });
 
   test("sends a failed run to Activity, and a machine that does not trust this hub to Workspace", () => {
@@ -1035,23 +1076,20 @@ describe("a machine's Uptime", () => {
 });
 
 describe("a machine's facts", () => {
-  test("say what the machine is, how big, where, what its daemon runs and how it stands with this hub", () => {
-    const facts = factsOf(
-      view(
-        machine({
-          devbox: { commit: "ac202d2f00d", version: "0.1.0" },
-          vitals: {
-            ...VITALS_SINCE("2026-11-20T10:00:00Z"),
-            cores: 8,
-            memory: { total: 30 * GB, used: 9 * GB },
-          },
-        })
-      )
+  test("say where the machine answers, what its daemon runs and how it stands with this hub, and leave what it is and how big to the header", () => {
+    const html = view(
+      machine({
+        devbox: { commit: "ac202d2f00d", version: "0.1.0" },
+        vitals: {
+          ...VITALS_SINCE("2026-11-20T10:00:00Z"),
+          cores: 8,
+          memory: { total: 30 * GB, used: 9 * GB },
+        },
+      })
     );
 
-    expect([...facts]).toEqual([
-      ["System", "Linux · VM"],
-      ["Size", "8 cores · 30 GiB"],
+    expect(textOf(headerOf(html))).toEndWith("Linux · VM · 8 cores · 30 GiB");
+    expect([...factsOf(html)]).toEqual([
       ["Address", "tailscale-ip-21"],
       ["Tailnet name", "edge-7.tail1234.ts.net"],
       ["devbox", "0.1.0 ac202d2"],

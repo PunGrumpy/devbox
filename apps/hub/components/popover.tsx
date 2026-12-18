@@ -459,8 +459,10 @@ const followFinger = (
 
     if (control !== null) {
       hold = window.setTimeout(() => {
-        held = true;
-        tip.show("now");
+        if (cutIn(self)) {
+          held = true;
+          tip.show("now");
+        }
       }, TIP_HOLD_MS);
     }
   };
@@ -495,7 +497,7 @@ const followFinger = (
   };
 
   const onMenu = (event: Event) => {
-    if (held || from !== null) {
+    if (held || (from !== null && cutIn(self))) {
       event.preventDefault();
     }
   };
@@ -529,9 +531,10 @@ const followFinger = (
 const followMouseAndFocus = (
   self: HTMLElement,
   control: HTMLElement | null,
+  area: HTMLElement | null,
   tip: Tip
 ) => {
-  const surface = control ?? self;
+  const surface = control ?? area ?? self;
   let over = false;
 
   const onMove = (event: PointerEvent) => {
@@ -589,15 +592,17 @@ const followMouseAndFocus = (
 interface ClippedProps {
   children: ReactNode;
   className?: string;
+  under?: string;
 }
 
 /**
  * Text cut to one line with an ellipsis, which shows in full in a tooltip when it is in fact cut:
  * when a mouse rests on it, when the link or button it sits in takes keyboard focus, and when a
  * finger taps it, or holds it inside a link or button. A screen reader already hears the whole
- * text, so the tooltip stays out of its way.
+ * text, so the tooltip stays out of its way. `under` is a selector for the ancestor to watch the
+ * mouse on, for text that another element's hit area covers, as a card's link covers its card.
  */
-export const Clipped = ({ children, className = "" }: ClippedProps) => {
+export const Clipped = ({ children, className = "", under }: ClippedProps) => {
   const ref = useRef<HTMLSpanElement>(null);
   const [text, setText] = useState<string | null>(null);
   const shownRef = useRef(false);
@@ -611,6 +616,8 @@ export const Clipped = ({ children, className = "" }: ClippedProps) => {
 
     const control =
       self.parentElement?.closest<HTMLElement>("a, button") ?? null;
+
+    const area = under === undefined ? null : self.closest<HTMLElement>(under);
 
     let wait = 0;
 
@@ -646,7 +653,7 @@ export const Clipped = ({ children, className = "" }: ClippedProps) => {
       },
     };
 
-    const unfollowMouse = followMouseAndFocus(self, control, tip);
+    const unfollowMouse = followMouseAndFocus(self, control, area, tip);
 
     const unfollowFinger = followFinger(
       self,
@@ -660,7 +667,7 @@ export const Clipped = ({ children, className = "" }: ClippedProps) => {
       unfollowMouse();
       unfollowFinger();
     };
-  }, []);
+  }, [under]);
 
   useEffect(() => {
     const self = ref.current;

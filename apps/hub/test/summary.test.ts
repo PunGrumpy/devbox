@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Host, Machine } from "@/lib/machines";
-import { storageOf, summaryOf } from "@/lib/summary";
+import { storageOf, summaryOf, whatItIs } from "@/lib/summary";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const GB = 1024 ** 3;
@@ -48,26 +48,58 @@ const summary = (over: Partial<Machine>) =>
 const backedUp = (backup: Machine["backup"]) =>
   summary({ backup })["Backed up"];
 
+describe("whatItIs", () => {
+  test("names the system, where it runs and how big, counting one core as one", () => {
+    expect(
+      whatItIs(
+        machine({
+          host: {
+            disks: [],
+            hardware: { product: "Droplet", vendor: "DigitalOcean" },
+            ops: [],
+            os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
+            ports: [],
+            processes: [],
+            receivedAt: "2026-12-02T09:59:30Z",
+            root: true,
+            services: [],
+            swap: null,
+            updates: null,
+          },
+          vitals: { ...VITALS, cores: 1 },
+        })
+      )
+    ).toBe("Ubuntu 24.04 · WSL · DigitalOcean · 1 core · 8.0 GiB");
+  });
+
+  test("leaves out the provider when asked, and what the machine did not send", () => {
+    expect(whatItIs(machine(), { provider: false })).toBe("Linux · WSL");
+    expect(
+      whatItIs(machine({ vitals: { ...VITALS, cores: 8 } }), {
+        provider: false,
+      })
+    ).toBe("Linux · WSL · 8 cores · 8.0 GiB");
+  });
+});
+
 describe("summaryOf", () => {
-  test("counts one core as one, and gives a daemon's commit at seven characters", () => {
+  test("gives a daemon's commit at seven characters", () => {
     const facts = summary({
       devbox: { commit: "0123456789abcdef", version: "0.2.0" },
       vitals: { ...VITALS, cores: 1 },
     });
 
-    expect(facts.Size).toEqual(["1 core · 8.0 GiB", null, null]);
     expect(facts.devbox).toEqual(["0.2.0", "0123456", null]);
     expect(facts["Up for"]).toBeUndefined();
   });
 
-  test("names the system its kind implies off the tailnet, and says it is not on the tailnet where its address would be", () => {
+  test("says a machine off the tailnet is not on it where its address would be", () => {
     const facts = summary({});
 
     const address = summaryOf(machine(), NOW, null).find(
       ({ label }) => label === "Address"
     );
 
-    expect(facts.System).toEqual(["Linux · WSL", null, null]);
     expect(facts.Address).toEqual(["Not on the tailnet.", null, null]);
     expect(address?.copy).toBe(false);
     expect(facts["Tailnet name"]).toBeUndefined();

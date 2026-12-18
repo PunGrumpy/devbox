@@ -78,7 +78,7 @@ const Block = ({ children, className = "", title }: BlockProps) => (
   </div>
 );
 
-const TILES = [
+const CARDS = [
   ["first", "w-16"],
   ["second", "w-20"],
   ["third", "w-14"],
@@ -87,31 +87,50 @@ const TILES = [
   ["sixth", "w-16"],
 ] as const;
 
-const METERS = ["cpu", "memory", "disk"];
+const Line = ({ className }: { className: string }) => (
+  <span className="flex h-5.25 items-center">
+    <Skeleton className={`h-3.5 max-w-full ${className}`} />
+  </span>
+);
 
 const Home = () => (
   <div className="@container flex flex-col gap-4">
-    <div className="mb-1 flex flex-col gap-2">
-      <Skeleton className="h-7 w-40" />
-      <Skeleton className="h-4 w-44" />
+    <div className="mb-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <span>
+        <span className="flex h-8 items-center">
+          <Skeleton className="h-7 w-40" />
+        </span>
+        <span className="mt-1 flex h-5.25 items-center">
+          <Skeleton className="h-4 w-44" />
+        </span>
+      </span>
+      <span
+        aria-hidden="true"
+        className="skeleton w-62 max-w-full rounded-full p-0.5"
+      >
+        <span className="text-nav block py-0.5">&nbsp;</span>
+      </span>
     </div>
-    <div className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
-      {TILES.map(([tile, width]) => (
+    <div className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3">
+      {CARDS.map(([card, width]) => (
         <span
-          className="edge rounded-panel flex h-51.75 min-w-0 flex-col p-4"
-          key={tile}
+          className="edge rounded-panel flex min-w-0 flex-col gap-4 p-5"
+          key={card}
         >
-          <span className="flex items-center justify-between">
-            <Skeleton className={`h-4 ${width}`} />
-            <Skeleton className="h-3.5 w-18" />
+          <span className="flex items-center gap-3">
+            <Skeleton className="size-9 shrink-0 rounded-(--radius-icon)" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex h-5.25 items-center justify-between gap-3">
+                <Skeleton className={`h-4 ${width}`} />
+                <Skeleton className="h-3.5 w-16" />
+              </span>
+              <Line className="w-40" />
+            </span>
           </span>
-          <Skeleton className="mt-4 h-3.5 w-44 max-w-full" />
-          <span className="mt-auto grid grid-cols-3 gap-4">
-            {METERS.map((meter) => (
-              <Skeleton className="h-9" key={meter} />
-            ))}
+          <span className="flex h-10.5 flex-col">
+            <Line className="w-48" />
           </span>
-          <Skeleton className="mt-4 h-4 w-44 max-w-full" />
+          <Line className="w-52" />
         </span>
       ))}
     </div>
@@ -136,7 +155,7 @@ interface TabsProps {
 }
 
 const Tabs = ({ glyphs = false, tabs }: TabsProps) => (
-  <div className="border-rule-half -mx-(--page-x) flex h-11 items-center gap-1 border-b px-[calc(var(--page-x)-0.625rem)] first:-mt-(--page-y)">
+  <div className="border-rule-half -mx-(--page-x) flex h-11.25 items-center gap-1 border-b px-[calc(var(--page-x)-0.625rem)] first:-mt-(--page-y)">
     {tabs.map((tab) => (
       <span className="flex h-7.5 items-center gap-1.75 px-2.5" key={tab}>
         {glyphs ? <Skeleton className="size-4 rounded-md" /> : null}
@@ -177,29 +196,37 @@ const READINGS = ["cpu", "memory", "disk", "load", "network", "latency"];
 
 const Machine = () => (
   <>
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-        <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-6 w-28 rounded-full" />
+    <div className="side:gap-3 flex flex-col gap-4">
+      <div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+          <Skeleton className="h-6 w-40" />
+          <Skeleton className="h-6 w-28 rounded-full" />
+        </div>
+        <span className="mt-1.5 block">
+          <Line className="w-64" />
+        </span>
       </div>
       <Tabs tabs={MACHINE_TABS} />
     </div>
-    <div className="@container flex flex-col gap-2 pt-2">
-      <span className="flex h-8 items-center justify-between">
-        <Skeleton className="h-3.5 w-12" />
-        <Skeleton className="h-6 w-32 rounded-full" />
-      </span>
-      <div className="border-rule rounded-panel border">
-        <div className="border-rule-half grid grid-cols-3 border-b @3xl:grid-cols-6">
-          {READINGS.map((reading) => (
-            <span className="flex flex-col gap-2 px-4 py-3.5" key={reading}>
-              <Skeleton className="h-3.5 w-14" />
-              <Skeleton className="h-5 w-12" />
-            </span>
-          ))}
-        </div>
-        <div className="h-78 p-4">
-          <Skeleton className="h-3.5 w-44 max-w-full" />
+    <div className="@container flex flex-col gap-10 pt-2">
+      <Line className="w-36" />
+      <div className="flex flex-col gap-2">
+        <span className="flex h-8 items-center justify-between">
+          <Skeleton className="h-3.5 w-12" />
+          <Skeleton className="h-6 w-32 rounded-full" />
+        </span>
+        <div className="border-rule rounded-panel border">
+          <div className="border-rule-half grid grid-cols-3 border-b @3xl:grid-cols-6">
+            {READINGS.map((reading) => (
+              <span className="flex flex-col gap-2 px-4 py-3.5" key={reading}>
+                <Skeleton className="h-3.5 w-14" />
+                <Skeleton className="h-5 w-12" />
+              </span>
+            ))}
+          </div>
+          <div className="h-78 p-4">
+            <Skeleton className="h-3.5 w-44 max-w-full" />
+          </div>
         </div>
       </div>
     </div>
@@ -229,7 +256,7 @@ const Content = ({ route }: { route: Route }) => {
 /**
  * The page while the hub has not answered once, laid out as the page that comes: the sidebar with
  * its brand, search, pages and the foot, the bar over the page, and grey blocks the size of what
- * the address shows, Home's tiles, a list under its tabs, or a machine under its name and tabs.
+ * the address shows, Home's cards, a list under its tabs, or a machine under its name and tabs.
  * A screen reader hears one sentence instead.
  */
 export const HubSkeleton = () => {
