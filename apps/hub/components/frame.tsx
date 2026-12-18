@@ -142,21 +142,24 @@ export const BusyLabel = ({ busy, idle, working }: BusyLabelProps) => (
 /**
  * What state a machine is really in, in the words the machine list uses: Setting up… while it
  * sets itself up, then how long it has been in that state when `held` says, such as `12d`, else
- * how long ago an offline machine was last seen.
+ * how long ago an offline machine was last seen. Unless `timed` is false, for a place that already
+ * says how long.
  */
 export const StateText = ({
   held = null,
   lead = null,
   machine,
   now,
+  timed = true,
 }: {
   held?: string | null;
   /** What stands before the words in place of the state's dot, such as the header's icon. */
   lead?: ReactNode;
   machine: Machine;
   now: number;
+  timed?: boolean;
 }) => {
-  const after = held ?? lastSeen(machine, now);
+  const after = timed ? (held ?? lastSeen(machine, now)) : null;
   const settingUp = machine.state !== "offline" && isSettingUp(machine);
 
   return (

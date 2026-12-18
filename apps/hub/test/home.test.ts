@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Item, Severity } from "@/lib/attention";
-import { agentsAtWork, homeFleet, homeSentence } from "@/lib/home";
+import { agentsAtWork, HOME_SHOWS, homeFleet, homeSentence } from "@/lib/home";
+import type { HomeShow } from "@/lib/home";
 import type { Machine } from "@/lib/machines";
 import type { Row } from "@/lib/table";
 
@@ -50,25 +51,28 @@ describe("the fleet on Home", () => {
     restarting("edge-7", "info", "b.service"),
   ];
 
-  test("puts the machines that need a look in the order their worst things come, and the rest apart", () => {
-    const { fine, flagged } = homeFleet(rows, items);
+  test("gives every machine a card, those that need a look first in the order their worst things come", () => {
+    const cards = homeFleet(rows, items);
 
-    expect(namesOf(flagged)).toEqual(["edge-7", "lab-3", "build-2"]);
-    expect(fine.map((each) => each.machine.name)).toEqual(["mini-5"]);
+    expect(namesOf(cards)).toEqual(["edge-7", "lab-3", "build-2", "mini-5"]);
+    expect(cards.at(-1)?.item).toBeNull();
   });
 
   test("says the worst thing about a machine, and how many more there are", () => {
-    const { flagged } = homeFleet(rows, items);
+    const cards = homeFleet(rows, items);
 
-    expect(flagged[0]?.item).toEqual(restarting("edge-7", "urgent"));
-    expect(flagged.map(({ more }) => more)).toEqual([1, 0, 0]);
+    expect(cards[0]?.item).toEqual(restarting("edge-7", "urgent"));
+    expect(cards.map(({ more }) => more)).toEqual([1, 0, 0, 0]);
   });
 
-  test("counts the machines online, and tells the offline ones apart", () => {
-    const { offline, online } = homeFleet(rows, items);
+  test("tells apart the cards each of Home's choices shows", () => {
+    const cards = homeFleet(rows, items);
 
-    expect(online).toBe(3);
-    expect(namesOf(offline)).toEqual(["lab-3"]);
+    const shownBy = (show: HomeShow) => namesOf(cards.filter(HOME_SHOWS[show]));
+
+    expect(shownBy("all")).toHaveLength(4);
+    expect(shownBy("look")).toEqual(["edge-7", "lab-3", "build-2"]);
+    expect(shownBy("offline")).toEqual(["lab-3"]);
   });
 });
 

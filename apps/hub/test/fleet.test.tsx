@@ -36,6 +36,13 @@ const tiles = () =>
     (name) => name.textContent
   );
 
+const cardOf = (name: string) =>
+  [...(home()?.querySelectorAll("li") ?? [])].find(
+    (card) => card.querySelector("h3")?.textContent === name
+  )?.textContent ?? "";
+
+const GB = 1024 ** 3;
+
 const links = () =>
   [...(home()?.querySelectorAll("a") ?? [])].map((link) => [
     link.textContent,
@@ -67,18 +74,43 @@ describe("Home", () => {
     expect(text()).toContain("2 machines need a look.");
   });
 
-  test("gives a tile to each machine that needs a look, and lists the rest as fine until asked for only those that need one", async () => {
+  test("gives every machine a card, those that need a look first, until asked for only those", async () => {
     await show("#/", [machine("build-2"), waiting]);
 
-    expect(tiles()).toEqual(["edge-7"]);
-    expect(home()?.querySelector("section")?.textContent).toContain("build-2");
+    expect(tiles()).toEqual(["edge-7", "build-2"]);
 
     await press("Needs a look");
     expect(tiles()).toEqual(["edge-7"]);
     expect(text()).not.toContain("build-2");
   });
 
-  test("a tile opens its machine, and its sentence where the matter is dealt with", async () => {
+  test("a machine that is fine has a card that says nothing needs a look", async () => {
+    await show("#/", [machine("build-2")]);
+
+    expect(tiles()).toEqual(["build-2"]);
+    expect(cardOf("build-2")).toContain("Nothing needs a look.");
+    expect(text()).toContain("Nothing needs you.");
+  });
+
+  test("a card says what its machine is and how big, and how full it is", async () => {
+    await show("#/", [
+      machine("build-2", {
+        vitals: {
+          cores: 8,
+          cpu: 63,
+          disk: { total: 100 * GB, used: 96 * GB },
+          load: 0.4,
+          memory: { total: 30 * GB, used: 9 * GB },
+          network: { received: 0, sent: 0 },
+        },
+      }),
+    ]);
+
+    expect(cardOf("build-2")).toContain("VM · 8 cores · 30 GiB");
+    expect(cardOf("build-2")).toMatch(/CPU 63%.*Memory 30%.*Disk 96%, high/u);
+  });
+
+  test("a card opens its machine, and its sentence where the matter is dealt with", async () => {
     await show("#/", [waiting]);
 
     expect(links()).toContainEqual(["edge-7", "#/machines/edge-7"]);
@@ -87,7 +119,7 @@ describe("Home", () => {
     );
   });
 
-  test("an offline machine's tile gives one length of time, though its outage and Tailscale differ", async () => {
+  test("an offline machine's card says how long it has been offline once, though its outage and Tailscale differ", async () => {
     await show(
       "#/",
       [
@@ -105,7 +137,8 @@ describe("Home", () => {
       [{ machine: "lab-1", since: hoursAgo(3), until: null }]
     );
 
-    expect(text()).toContain("Offline for 4h.");
+    expect(cardOf("lab-1")).toContain("Offline for 4h.");
+    expect(cardOf("lab-1").split("4h")).toHaveLength(2);
     expect(text()).not.toContain("3h");
   });
 
@@ -125,7 +158,7 @@ describe("Home", () => {
     expect(tiles()).toEqual([]);
   });
 
-  test("shows twelve tiles until asked for all of them", async () => {
+  test("shows twelve cards until asked for all of them", async () => {
     await show("#/", offline(14));
     expect(tiles()).toHaveLength(12);
 
