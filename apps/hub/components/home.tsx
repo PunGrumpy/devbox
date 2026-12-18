@@ -92,7 +92,10 @@ const Sentence = ({ item }: { item: Item }) => {
   const { action, sentence } = saidOf(item);
 
   const said = (
-    <Clipped className="@max-xl:wrap-anywhere @max-xl:whitespace-normal">
+    <Clipped
+      className="@max-xl:wrap-anywhere @max-xl:whitespace-normal"
+      under="li"
+    >
       {sentence}
     </Clipped>
   );
