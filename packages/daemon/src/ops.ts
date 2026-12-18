@@ -240,16 +240,20 @@ const ENDED = new Set(["inactive", "failed"]);
 
 const updating = Semaphore.makeUnsafe(1);
 
-const updatesEnded: Effect.Effect<void, never, Host> = Effect.gen(function* () {
-  yield* Effect.sleep(UPDATES_LOOK_MS);
+const LOOKS_IN_AN_HOUR = (60 * 60 * 1000) / UPDATES_LOOK_MS;
 
-  const state =
-    propertiesOf(yield* shown(UPDATES_UNIT, ["ActiveState"])).get(
-      "ActiveState"
-    ) ?? "";
+const updatesEnded = Effect.gen(function* () {
+  for (let look = 0; look < LOOKS_IN_AN_HOUR; look += 1) {
+    yield* Effect.sleep(UPDATES_LOOK_MS);
 
-  if (WORD.test(state) && !ENDED.has(state)) {
-    yield* updatesEnded;
+    const state =
+      propertiesOf(yield* shown(UPDATES_UNIT, ["ActiveState"])).get(
+        "ActiveState"
+      ) ?? "";
+
+    if (ENDED.has(state)) {
+      return;
+    }
   }
 });
 

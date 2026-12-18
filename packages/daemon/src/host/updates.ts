@@ -150,8 +150,8 @@ export const updatesReader = () => {
       return last.updates;
     }
 
-    askAgain = false;
     const asked = yield* askHere;
+    askAgain = false;
     const checkedAt = DateTime.formatIso(DateTime.makeUnsafe(now));
     const updates = asked === null ? null : { ...asked, checkedAt };
     last = { updates, at: now };
