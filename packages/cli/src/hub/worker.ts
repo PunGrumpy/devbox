@@ -15,6 +15,7 @@ import { stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { gateOf, githubSignInOf } from "./github.ts";
 import type { Gate } from "./github.ts";
+import { askLatestT3 } from "./latest.ts";
 import type { Received, Reply } from "./login.ts";
 import { isMcp, MAX_MCP_BYTES, opensMcp, readTokenOf } from "./mcp.ts";
 import type { ReadToken } from "./mcp.ts";
@@ -45,6 +46,8 @@ interface Env {
   readonly HUB_URL?: string;
   readonly HUB_GITHUB_URL?: string;
   readonly HUB_GITHUB_API_URL?: string;
+  /** Where the hub reads the newest T3 Code, npm's registry when unset. The smoke sets a fake. */
+  readonly HUB_T3_REGISTRY?: string;
 }
 
 const gateFor = (env: Env) => {
@@ -318,6 +321,12 @@ export class Hub {
     if (notices.length > 0) {
       this.#state.waitUntil(sent(this.#env, notices));
     }
+
+    await Effect.runPromise(
+      askLatestT3(this.#kv, now, this.#env.HUB_T3_REGISTRY).pipe(
+        Effect.provide(Http.layer)
+      )
+    );
   }
 }
 

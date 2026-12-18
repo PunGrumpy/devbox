@@ -13,6 +13,7 @@ import type { Kv } from "./enroll.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubMachine, HubSnapshot } from "./hub.ts";
+import { keptLatestT3 } from "./latest.ts";
 import { emptyMonth, nextMonth } from "./month.ts";
 import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
@@ -367,8 +368,8 @@ const noHistory = (startedAt: string) =>
  * The machines whose sockets are open, as their reports say, and every other machine the hub
  * remembers, as offline, each with the latest inventory the hub kept of it, the history of the
  * samples, the units the last sample found restarting over and over, what it found wrong with their
- * backups, the outages of the last 30 days, and since when each machine has been watched. With the
- * hub's key, it says which machines trust it.
+ * backups, the outages of the last 30 days, since when each machine has been watched, and the newest
+ * T3 Code the registry last named. With the hub's key, it says which machines trust it.
  */
 export const served = (
   kv: Kv,
@@ -414,7 +415,7 @@ export const served = (
     ),
     outages: outagesOf(kept?.outages, resumed?.watch, snapshot.machines),
     watched: watchedOf(kept?.watched, snapshot.machines),
-    latest: { t3: null },
+    latest: { t3: keptLatestT3(kv) },
     key: signer?.key ?? null,
     cloudflare: saved.cloudflare,
     enroll: true,

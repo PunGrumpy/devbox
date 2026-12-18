@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { BindHost, Port } from "@devbox/machine/config.ts";
-import { Http } from "@devbox/machine/http.ts";
+import type { Http } from "@devbox/machine/http.ts";
 import {
   header,
   listen,
@@ -26,7 +26,6 @@ import {
   Option,
   Result,
   Schedule,
-  Schema,
   Semaphore,
 } from "effect";
 import { Command, Flag } from "effect/cli";
@@ -60,6 +59,7 @@ import {
 } from "./github.ts";
 import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
+import { latestT3 } from "./latest.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import type { Reading } from "./mcp-tools.ts";
@@ -380,24 +380,7 @@ const current = (sample: Sample) =>
     } satisfies HubSnapshot;
   });
 
-const REGISTRY = "https://registry.npmjs.org/t3/nightly";
-
-const Manifest = Schema.fromJsonString(
-  Schema.Struct({ version: Schema.String })
-);
-
 const ASK_LATEST_EVERY = (60 * 60) / SAMPLE_SECONDS;
-
-const latestT3 = Effect.gen(function* () {
-  const http = yield* Http;
-
-  return Option.flatMap(yield* http.fetchText(REGISTRY, 10_000), ({ body }) =>
-    Option.map(
-      Schema.decodeUnknownOption(Manifest)(body),
-      ({ version }) => version
-    )
-  );
-});
 
 const setting = (name: string) =>
   Effect.map(Config.option(Config.String(name)), Option.getOrUndefined);

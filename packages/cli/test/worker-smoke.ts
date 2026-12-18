@@ -60,6 +60,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const PRIVATE_KEY = dashedHubKey();
 const PEM = PRIVATE_KEY.export({ format: "pem", type: "pkcs8" });
 const HUB_KEY = publicKeyOf(PRIVATE_KEY);
+const NEWEST_T3 = "0.0.99-nightly.20261130";
 
 const PEM_BODY = PEM.split("\n")
   .filter((line) => line !== "" && !line.startsWith("-----"))
@@ -145,6 +146,7 @@ const ServedHost = Schema.Struct({
 
 const Snapshot = Schema.Struct({
   key: Schema.NullOr(Schema.String),
+  latest: Schema.Struct({ t3: Schema.NullOr(Schema.String) }),
   enroll: Schema.Boolean,
   machines: Schema.Array(
     Schema.Struct({
@@ -273,6 +275,21 @@ const untilSampled: (
   await Bun.sleep(2000);
 
   return await untilSampled(cookie, rounds - 1);
+};
+
+const untilNewestT3: (
+  cookie: string,
+  rounds: number
+) => Promise<string | null> = async (cookie, rounds) => {
+  const { latest } = await machinesWith(cookie);
+
+  if (latest.t3 !== null || rounds <= 1) {
+    return latest.t3;
+  }
+
+  await Bun.sleep(1000);
+
+  return await untilNewestT3(cookie, rounds - 1);
 };
 
 const untilSilent: (
@@ -454,6 +471,13 @@ const drive = async () => {
 
   const states = await untilSampled(cookie, 40);
   check(states === "1", "the alarm samples edge-7 at the next minute", states);
+
+  const newest = await untilNewestT3(cookie, 15);
+  check(
+    newest === NEWEST_T3,
+    "the alarm asks the registry for the newest T3 Code, and GET /api/machines names it",
+    String(newest)
+  );
 
   const { watched } = await machinesWith(cookie);
 
@@ -1209,9 +1233,16 @@ await pastRuns(home);
 
 await somethingInstalled(home);
 
+const registry = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch: () => Response.json({ version: NEWEST_T3 }),
+});
+
 const worker = await startWorker(PORT, {
   HUB_KEY: PEM,
   HUB_READ_TOKEN: READ_TOKEN,
+  HUB_T3_REGISTRY: registry.url.href,
 });
 
 try {
@@ -1245,6 +1276,7 @@ try {
   console.log("smoke passed");
 } finally {
   await worker.stop();
+  await registry.stop();
   await rm(home, { recursive: true, force: true });
   await rm(daemonDir, { recursive: true, force: true });
 }
