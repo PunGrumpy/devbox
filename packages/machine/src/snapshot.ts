@@ -143,9 +143,8 @@ export interface Seen {
   readonly tailscale: Tailnet | null;
   /** As `Machine` has it. */
   readonly latencyMs: number | null;
-  readonly t3:
-    | (Omit<T3, "link" | "latencyMs"> & { readonly latencyMs: number })
-    | null;
+  /** As `Machine` has it, before links join. `latencyMs` is null for a machine the hub remembers. */
+  readonly t3: Omit<T3, "link"> | null;
   /** The system T3 Code says it runs on, which under WSL is not the one Tailscale reports. */
   readonly platform: string | null;
   /** What the machine's `devbox spoke` answered. */

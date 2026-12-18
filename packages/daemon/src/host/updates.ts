@@ -121,10 +121,18 @@ const askHere = Effect.gen(function* () {
   return null;
 });
 
+let changes = 0;
+
+/** Has the reader ask the package manager at its next read, since what it has to install changed. */
+export const askUpdatesAgain = Effect.sync(() => {
+  changes += 1;
+});
+
 /**
  * A reader of what this machine's package manager, apt or dnf, has to install, which asks it at
- * most once in `UPDATES_EVERY_MS` and gives its last answer in between, with when it asked. A
- * machine with another package manager, or one that does not answer, gives null.
+ * most once in `UPDATES_EVERY_MS`, or at the next read after `askUpdatesAgain`, and gives its last
+ * answer in between, with when it asked. A machine with another package manager, or one that does
+ * not answer, gives null.
  *
  * dnf is asked from its cache alone (`-C`), one command after another, so the hourly look never
  * reaches the network and never holds dnf's lock while it refreshes metadata, which a person's own
@@ -132,20 +140,28 @@ const askHere = Effect.gen(function* () {
  * the one `dnf-makecache.timer` makes.
  */
 export const updatesReader = () => {
-  let last: { readonly at: number; readonly updates: Updates | null } | null =
-    null;
+  let last: {
+    readonly at: number;
+    readonly changes: number;
+    readonly updates: Updates | null;
+  } | null = null;
 
   return Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
 
-    if (last !== null && now - last.at < UPDATES_EVERY_MS) {
+    if (
+      last !== null &&
+      last.changes === changes &&
+      now - last.at < UPDATES_EVERY_MS
+    ) {
       return last.updates;
     }
 
+    const before = changes;
     const asked = yield* askHere;
     const checkedAt = DateTime.formatIso(DateTime.makeUnsafe(now));
     const updates = asked === null ? null : { ...asked, checkedAt };
-    last = { updates, at: now };
+    last = { updates, at: now, changes: before };
 
     return updates;
   });

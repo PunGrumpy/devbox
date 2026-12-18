@@ -11,6 +11,7 @@ import { answerRequest, heard, route } from "../src/hub/api.ts";
 import type { Edge, EdgeHub, Routed } from "../src/hub/api.ts";
 import { enroll, stillJoined } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
+import { askLatestT3 } from "../src/hub/latest.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
 import { nextOutages, nextWatched } from "../src/hub/outages.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
@@ -525,6 +526,69 @@ describe("the machines the page reads", () => {
       cloudflare: null,
       enroll: true,
     });
+  });
+
+  test("name the newest T3 Code the registry last answered, asked at most once an hour, and keep it when the registry fails", async () => {
+    const kv = memoryKv();
+    const HOUR = 60 * MINUTE;
+    const asked: string[] = [];
+    let answer: string | null = null;
+
+    const registry = Layer.succeed(Http, {
+      fetchText: (url) =>
+        Effect.sync(() => {
+          asked.push(url);
+
+          return Option.map(Option.fromNullishOr(answer), (body) => ({
+            body,
+            ms: 1,
+          }));
+        }),
+      request: () => Effect.succeed(Option.none()),
+      post: () => Effect.succeed(Option.none()),
+      dial: () => Effect.die("the hub on Cloudflare dials nothing"),
+    });
+
+    const askAt = async (now: number) => {
+      await Effect.runPromise(
+        askLatestT3(kv, now).pipe(Effect.provide(registry))
+      );
+    };
+
+    const newestAt = (now: number) =>
+      bodyOf(
+        Schema.Struct({
+          latest: Schema.Struct({ t3: Schema.NullOr(Schema.String) }),
+        }),
+        replyOf(
+          route(
+            request("GET", "/api/machines", { cookie: SESSION }),
+            hubWith(kv, [], now)
+          )
+        )
+      ).latest.t3;
+
+    expect(newestAt(NOW)).toBeNull();
+
+    await askAt(NOW);
+    expect(newestAt(NOW)).toBeNull();
+
+    answer = '{"version":"0.0.30-nightly.20261130"}';
+    await askAt(NOW + MINUTE);
+    expect(newestAt(NOW + MINUTE)).toBeNull();
+
+    await askAt(NOW + HOUR);
+    expect(newestAt(NOW + HOUR)).toBe("0.0.30-nightly.20261130");
+
+    answer = null;
+    await askAt(NOW + 2 * HOUR);
+    expect(newestAt(NOW + 2 * HOUR)).toBe("0.0.30-nightly.20261130");
+
+    expect(asked).toEqual([
+      "https://registry.npmjs.org/t3/nightly",
+      "https://registry.npmjs.org/t3/nightly",
+      "https://registry.npmjs.org/t3/nightly",
+    ]);
   });
 
   test("show the devboxd a machine reports from and the workspace it keeps, and neither key for a spoke", () => {

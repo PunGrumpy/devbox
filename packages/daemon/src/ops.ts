@@ -16,6 +16,7 @@ import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Effect, Result, Semaphore } from "effect";
 
 import { propertiesOf } from "./host/services.ts";
+import { askUpdatesAgain } from "./host/updates.ts";
 import { redactLines } from "./redact.ts";
 
 /**
@@ -32,6 +33,9 @@ export const REBOOT_AFTER_MS = 2000;
 const JOURNAL_MS = 15_000;
 
 const START_MS = 15_000;
+
+/** How often devboxd looks whether the security updates it started have ended. */
+export const UPDATES_LOOK_MS = 15_000;
 
 /** The most characters of one journal line an answer carries. */
 export const MAX_LINE_CHARS = 1000;
@@ -236,6 +240,25 @@ const ENDED = new Set(["inactive", "failed"]);
 
 const updating = Semaphore.makeUnsafe(1);
 
+const LOOKS_IN_AN_HOUR = (60 * 60 * 1000) / UPDATES_LOOK_MS;
+
+const updatesEnded = Effect.gen(function* () {
+  for (let look = 0; look < LOOKS_IN_AN_HOUR; look += 1) {
+    yield* Effect.sleep(UPDATES_LOOK_MS);
+
+    const state =
+      propertiesOf(yield* shown(UPDATES_UNIT, ["ActiveState"])).get(
+        "ActiveState"
+      ) ?? "";
+
+    if (ENDED.has(state)) {
+      return `${UPDATES_UNIT} ended`;
+    }
+  }
+
+  return `systemd did not say ${UPDATES_UNIT} ended in an hour`;
+});
+
 const updates = () =>
   updating.withPermits(1)(
     Effect.gen(function* () {
@@ -279,6 +302,12 @@ const updates = () =>
             status: 202,
             body: { started: UPDATES_UNIT },
             said: `started ${command.success.join(" ")} in ${UPDATES_UNIT}`,
+            after: updatesEnded.pipe(
+              Effect.tap(() => askUpdatesAgain),
+              Effect.map(
+                (how) => `${how}, so devboxd asks again what is left to install`
+              )
+            ),
           } satisfies Done)
         : failed(502, UPDATES_FAILED, firstLine(started));
     })
