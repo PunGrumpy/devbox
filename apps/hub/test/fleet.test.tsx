@@ -164,6 +164,7 @@ describe("Home", () => {
 
     await press("Show all 14");
     expect(tiles()).toHaveLength(14);
+    expect(document.activeElement?.textContent).toBe(tiles()[12]);
 
     await press("Show fewer");
     expect(tiles()).toHaveLength(12);

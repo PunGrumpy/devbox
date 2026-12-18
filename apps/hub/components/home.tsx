@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { BrandMark } from "@/components/brand";
 import { ACTION, Choice, StateText } from "@/components/frame";
@@ -189,11 +190,23 @@ interface CardsProps {
 const Cards = ({ cards, now }: CardsProps) => {
   const [open, setOpen] = useState(false);
   const list = useId();
+  const grid = useRef<HTMLUListElement>(null);
   const shown = open ? cards : cards.slice(0, CARDS);
+
+  const showAll = () => {
+    flushSync(() => {
+      setOpen(true);
+    });
+    grid.current?.children[CARDS]?.querySelector("a")?.focus();
+  };
 
   return (
     <>
-      <ul className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3" id={list}>
+      <ul
+        className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3"
+        id={list}
+        ref={grid}
+      >
         {shown.map((card) => (
           <MachineCard card={card} key={card.row.machine.name} now={now} />
         ))}
@@ -204,7 +217,11 @@ const Cards = ({ cards, now }: CardsProps) => {
           aria-expanded={open}
           className={`${ACTION} self-start`}
           onClick={() => {
-            setOpen((was) => !was);
+            if (open) {
+              setOpen(false);
+            } else {
+              showAll();
+            }
           }}
           type="button"
         >
