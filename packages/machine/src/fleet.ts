@@ -55,13 +55,18 @@ const keyOf = (name: string) => name.toLowerCase();
 
 /**
  * What the hub keeps of a machine whose spoke has reported: when its last report arrived, the kind
- * it reported, and its tailnet address as it reported it, or null off the tailnet.
+ * it reported, its tailnet address as it reported it, or null off the tailnet, and the T3 Code it
+ * reported. `t3` is absent when its last report had none, and from a roster saved before the hub
+ * kept it.
  */
 export const Known = Schema.Struct({
   lastHeard: Schema.String,
   kind: SpokeFields.fields.kind,
   tailnet: Schema.NullOr(
     Schema.Struct({ ip: Schema.String, dns: Schema.String, os: Schema.String })
+  ),
+  t3: Schema.optionalKey(
+    Schema.Struct({ environmentId: Schema.String, label: Schema.String })
   ),
 });
 
@@ -96,8 +101,8 @@ const newestFresh = (received: readonly Received[], now: DateTime.Utc) => {
   );
 };
 
-const knownOf = ({ report, receivedAt }: Received) =>
-  ({
+const knownOf = ({ report, receivedAt }: Received) => {
+  const known: Known = {
     lastHeard: DateTime.formatIso(receivedAt),
     kind: report.kind,
     tailnet:
@@ -108,7 +113,16 @@ const knownOf = ({ report, receivedAt }: Received) =>
             dns: report.tailnet.self.dns,
             os: report.tailnet.self.os,
           },
-  }) satisfies Known;
+  };
+
+  if (report.t3 === null) {
+    return known;
+  }
+
+  const { environmentId, label } = report.t3;
+
+  return { ...known, t3: { environmentId, label } } satisfies Known;
+};
 
 const dnsElseAddress = (at: { readonly ip: string; readonly dns: string }) => {
   if (at.dns !== "") {
@@ -205,7 +219,10 @@ const remembered = (
     tailscale:
       peer === undefined ? asOffline(known.tailnet) : rostered(peer).tailscale,
     latencyMs: null,
-    t3: null,
+    t3:
+      known.t3 === undefined
+        ? null
+        : { ...known.t3, version: null, url: null, latencyMs: null },
     platform: null,
     spoke: null,
     rex: null,
@@ -252,8 +269,9 @@ const seenFrom = (reports: readonly Report[], roster: Roster) => {
  * The snapshot the page reads, built from the reports received by `now`. A report older than
  * 150 s counts as none, and the newest report of a name wins. A machine in `roster` with no fresh
  * report shows offline, with when the hub last heard from it, unless a reporting machine's tailnet
- * says otherwise. Any other machine with no report of its own comes from the newest tailnet that
- * lists it. A link reported twice counts once, the newest.
+ * says otherwise, and a link to the T3 Code it last reported joins it. Any other machine with no
+ * report of its own comes from the newest tailnet that lists it. A link reported twice counts once,
+ * the newest.
  */
 export const fleetSnapshot = (
   received: readonly Received[],

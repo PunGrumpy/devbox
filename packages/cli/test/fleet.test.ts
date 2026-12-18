@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { fleetSnapshot, nextRoster, Report } from "@devbox/machine/fleet.ts";
+import {
+  fleetSnapshot,
+  nextRoster,
+  Report,
+  Roster,
+} from "@devbox/machine/fleet.ts";
 import type { Received } from "@devbox/machine/fleet.ts";
 import type { Ran } from "@devbox/machine/host.ts";
+import type { MachineState } from "@devbox/machine/snapshot.ts";
 import { DateTime, Option, Schema } from "effect";
 
 import { makeMachine } from "./support/host.ts";
@@ -416,6 +422,25 @@ describe("the snapshot built from spoke reports", () => {
   });
 });
 
+const linkedEdge9 = (state: MachineState, status: string) => ({
+  state,
+  name: "edge-9",
+  t3: {
+    environmentId: "env-9",
+    label: "edge-9",
+    version: null,
+    url: null,
+    latencyMs: null,
+    link: {
+      status,
+      access: "full-access",
+      expiresAt: "2026-12-01T00:00:00.000Z",
+      urls: ["http://edge-9.tail1234.ts.net:3773/"],
+    },
+  },
+  lastHeard: "2026-11-30T11:00:00.000Z",
+});
+
 describe("the machines the hub remembers", () => {
   test("a machine that reports under a new name from the tailnet address of one remembered takes its place", () => {
     const roster = rosterOf(reportText("old-7", "100.64.0.21"));
@@ -524,6 +549,71 @@ describe("the machines the hub remembers", () => {
         kind: "vm",
         state: "offline",
         tailscale: tailnetOf("edge-8", "100.64.0.22", false),
+        lastHeard: "2026-11-30T11:00:00.000Z",
+      },
+    ]);
+  });
+
+  test("a remembered machine off the tailnet that another machine links to shows once, offline with that link, and as running T3 Code while the link reaches it", () => {
+    const roster = rosterOf(
+      reportText("edge-9", "", { tailnet: null, t3: t3Of("env-9", "edge-9") })
+    );
+
+    const linking = (status: string) =>
+      fleetSnapshot(
+        [
+          receivedAgo(
+            10,
+            reportText("edge-7", "100.64.0.21", {
+              links: [t3Link("env-9", "edge-9", status)],
+            })
+          ),
+        ],
+        NOW,
+        HUB_KEY,
+        roster
+      ).machines.map(({ name, state, t3, lastHeard }) => ({
+        name,
+        state,
+        t3,
+        lastHeard,
+      }));
+
+    const edge7 = {
+      name: "edge-7",
+      state: "online",
+      t3: null,
+      lastHeard: null,
+    } as const;
+
+    expect(linking("unreachable")).toEqual([
+      edge7,
+      linkedEdge9("offline", "unreachable"),
+    ]);
+    expect(linking("reachable")).toEqual([
+      linkedEdge9("t3", "reachable"),
+      edge7,
+    ]);
+  });
+
+  test("a roster saved before the hub kept a machine's T3 Code still loads, and its machine shows offline with none", () => {
+    const saved = Schema.decodeUnknownSync(Roster)({
+      "edge-9": {
+        lastHeard: "2026-11-30T11:00:00.000Z",
+        kind: "vm",
+        tailnet: null,
+      },
+    });
+
+    expect(
+      fleetSnapshot([], NOW, HUB_KEY, saved).machines.map(
+        ({ name, state, t3, lastHeard }) => ({ name, state, t3, lastHeard })
+      )
+    ).toEqual([
+      {
+        name: "edge-9",
+        state: "offline",
+        t3: null,
         lastHeard: "2026-11-30T11:00:00.000Z",
       },
     ]);
