@@ -459,8 +459,10 @@ const followFinger = (
 
     if (control !== null) {
       hold = window.setTimeout(() => {
-        held = true;
-        tip.show("now");
+        if (cutIn(self)) {
+          held = true;
+          tip.show("now");
+        }
       }, TIP_HOLD_MS);
     }
   };
@@ -495,7 +497,7 @@ const followFinger = (
   };
 
   const onMenu = (event: Event) => {
-    if (held || from !== null) {
+    if (held || (from !== null && cutIn(self))) {
       event.preventDefault();
     }
   };
