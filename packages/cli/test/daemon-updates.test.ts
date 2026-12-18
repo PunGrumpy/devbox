@@ -4,8 +4,9 @@ import {
   updatesReader,
   UPDATES_EVERY_MS,
 } from "@devbox/daemon/host/updates.ts";
+import { opOf, UPDATES_LOOK_MS } from "@devbox/daemon/ops.ts";
 import type { Ran } from "@devbox/machine/host.ts";
-import { Effect } from "effect";
+import { Effect, Fiber, Result } from "effect";
 import { TestClock } from "effect/testing";
 
 import { makeMachine } from "./support/host.ts";
@@ -159,6 +160,58 @@ describe("devboxd's pending updates", () => {
       "2026-12-09T10:00:00.000Z",
       "2026-12-09T11:00:00.000Z",
     ]);
+  });
+
+  test("are asked again at the next read once the security updates a hub asked for end, within the hour", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    m.binaries.add("apt-get");
+    m.binaries.add("unattended-upgrade");
+    let simulated = APT;
+
+    m.respond = (argv) => {
+      if (argv[0] === "systemd-run") {
+        m.units.set("system:devbox-updates.service", {
+          active: true,
+          enabled: false,
+        });
+
+        return ran(0);
+      }
+
+      return argv[0] === "apt-get" ? ran(0, simulated) : undefined;
+    };
+
+    const read = updatesReader();
+
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        const before = yield* read;
+
+        const started = Result.getOrThrow(opOf("updates", {}));
+        const done = yield* started.run;
+        const ending = yield* Effect.forkChild(done.after ?? Effect.void);
+
+        yield* TestClock.adjust(UPDATES_LOOK_MS);
+        const during = yield* read;
+
+        m.units.set("system:devbox-updates.service", {
+          active: false,
+          enabled: false,
+        });
+        simulated = "0 upgraded, 0 newly installed, 0 to remove.\n";
+        yield* TestClock.adjust(UPDATES_LOOK_MS);
+        yield* Fiber.join(ending);
+
+        const after = yield* read;
+
+        return [before, during, after].map((u) => u?.pending);
+      }).pipe(Effect.provide(TestClock.layer()))
+    );
+
+    expect(value).toEqual([3, 3, 0]);
+    expect(asked(m, "apt-get")).toBe(2);
   });
 
   test("are null with a package manager devboxd does not know, and with one that fails", async () => {
