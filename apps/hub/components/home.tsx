@@ -146,9 +146,12 @@ const MachineCard = ({
         <Square machine={machine} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
-            <h3 className="text-body min-w-0 truncate leading-5.25 font-medium">
-              <PageLink className={WHOLE_LINK} href={overviewOf(machine.name)}>
-                {machine.name}
+            <h3 className="text-body min-w-0 leading-5.25 font-medium">
+              <PageLink
+                className={`block ${WHOLE_LINK}`}
+                href={overviewOf(machine.name)}
+              >
+                <Clipped>{machine.name}</Clipped>
               </PageLink>
             </h3>
             <span className="text-soft ml-auto flex shrink-0 items-center gap-1.5">
