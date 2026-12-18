@@ -6,7 +6,7 @@ import {
   useMachineAction,
 } from "@/components/actions";
 import type { MachineActionControl } from "@/components/actions";
-import { ACTION, BusyLabel, QUIET_LINK } from "@/components/frame";
+import { ACTION, BusyLabel, QUIET_LINK, Section } from "@/components/frame";
 import { PageLink } from "@/components/page-link";
 import { useApply } from "@/components/setup";
 import { HUB_ACTIONS } from "@/lib/actions";
@@ -20,9 +20,9 @@ import { canApply, chosenSpec, setupStatus } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 
 const ACT_CELL =
-  "col-start-2 row-start-2 mt-2 flex justify-self-start empty:hidden @sm:col-start-3 @sm:row-start-1 @sm:mt-0 @sm:justify-self-end";
+  "col-start-2 row-start-2 mt-2 flex self-center justify-self-start empty:hidden @lg:col-start-3 @lg:row-start-1 @lg:mt-0 @lg:ml-3";
 
-const NOTE_CELL = "col-span-2 col-start-2 empty:hidden [&>*]:mt-2";
+const NOTE_CELL = "col-start-2 empty:hidden @lg:col-end-4 [&>*]:mt-2";
 
 const overviewOf = (name: string) =>
   hrefOf({ kind: "machine", tab: "overview", name });
@@ -125,9 +125,11 @@ const Doing = ({ item, machine }: Omit<RowProps, "now">) => {
 
   if (action.kind === "link") {
     return action.href === overviewOf(item.machine) ? null : (
-      <PageLink className={QUIET_LINK} href={action.href}>
-        {action.label}
-      </PageLink>
+      <span className={ACT_CELL}>
+        <PageLink className={QUIET_LINK} href={action.href}>
+          {action.label}
+        </PageLink>
+      </span>
     );
   }
 
@@ -142,18 +144,17 @@ const Row = ({ item, machine, now }: RowProps) => {
   const { detail, sentence } = saidOf(item);
 
   return (
-    <li className="grid grid-cols-[0.375rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1">
-      <span
-        aria-hidden="true"
-        className={`size-1.5 rounded-full ${DOT[item.severity]}`}
-      />
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <p className="text-nav leading-normal wrap-anywhere">
+    <li className="border-rule-half col-span-full grid grid-cols-subgrid items-start py-2.5 not-first:border-t">
+      <span aria-hidden="true" className="flex h-5.25 items-center">
+        <span className={`size-1.5 rounded-full ${DOT[item.severity]}`} />
+      </span>
+      <div className="text-nav min-h-10.5 min-w-0 leading-normal wrap-anywhere">
+        <p>
           <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
           {sentence}
         </p>
         {detail === null && item.at === null ? null : (
-          <p className="text-soft text-xs leading-normal wrap-anywhere">
+          <p className="text-soft">
             {detail}
             {item.at === null ? null : (
               <>
@@ -178,9 +179,11 @@ interface MachineAttentionProps {
 }
 
 /**
- * What needs the person on one machine, for the top of that machine's page: a line each, most
- * urgent first, with what can be done about it at the right. That it is offline is left to the
- * page's header, and with nothing else to say there is no list.
+ * What needs the person on one machine, at the top of its Overview: a section of two-line rows,
+ * most urgent first, each with what can be done about it just past the longest line of text, or
+ * under its own text on a narrow page. That it is offline is left to the page's header, so an
+ * offline machine with nothing else to say has no section, and an online one says nothing needs a
+ * look.
  */
 export const MachineAttention = ({
   items,
@@ -189,11 +192,19 @@ export const MachineAttention = ({
 }: MachineAttentionProps) => {
   const shown = items.filter(({ kind }) => kind !== "offline");
 
-  return shown.length === 0 ? null : (
-    <ol aria-label="Needs a look" className="@container">
-      {shown.map((item) => (
-        <Row item={item} key={keyOf(item)} machine={machine} now={now} />
-      ))}
-    </ol>
+  if (shown.length === 0) {
+    return machine.state === "offline" ? null : (
+      <p className="text-nav text-soft leading-normal">Nothing needs a look.</p>
+    );
+  }
+
+  return (
+    <Section count={shown.length} title="Needs a look">
+      <ol className="grid grid-cols-[0.375rem_minmax(0,1fr)] gap-x-3 @lg:grid-cols-[0.375rem_fit-content(40rem)_auto_minmax(0,1fr)]">
+        {shown.map((item) => (
+          <Row item={item} key={keyOf(item)} machine={machine} now={now} />
+        ))}
+      </ol>
+    </Section>
   );
 };

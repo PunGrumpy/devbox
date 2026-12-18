@@ -95,18 +95,30 @@ const t3Short = (status: T3Status) => {
   return status.version === null ? ms : `${status.version} · ${ms}`;
 };
 
-const systemRow = (machine: Machine) => {
+const systemOf = (machine: Machine) => {
   const brand = systemBrand(machine);
   const kind = KIND_LABEL[machine.kind];
 
   const named =
     brand?.name ?? (machine.tailscale === null ? null : osLabel(machine));
 
-  return row(
-    "System",
-    [...new Set(named === null ? [kind] : [named, kind])].join(" · ")
-  );
+  return [...new Set(named === null ? [kind] : [named, kind])].join(" · ");
 };
+
+/**
+ * What a machine is, in one line: its system, where it runs and how big it is, such as
+ * `Ubuntu 24.04 · VM · DigitalOcean · 8 cores · 30 GiB`. A machine's header says all three, and
+ * Home's card leaves out the provider, which the header says, to keep to one line on a narrow card.
+ * What the machine did not send is left out.
+ */
+export const whatItIs = (machine: Machine, { provider = true } = {}) =>
+  [
+    systemOf(machine),
+    provider ? (providerBrand(machine.host?.hardware)?.name ?? null) : null,
+    machineSize(machine.vitals),
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
 
 const devboxRow = ({ devbox }: Machine) =>
   row("devbox", devbox?.version ?? null, {
@@ -175,9 +187,10 @@ const SAID_BY = new Map<string, Item["kind"]>([
 ]);
 
 /**
- * What a machine is, in the order its Overview shows it: its system and where it runs, how big,
- * where it answers, what devbox and devboxd it runs, when its last backup that worked ended, how
- * T3 Code answers, and how it stands with this hub. A fact the machine did not send is left out,
+ * The facts about a machine at the foot of its Overview, in the order it shows them: where it
+ * answers, what devbox and devboxd it runs, when its last backup that worked ended, how T3 Code
+ * answers, and how it stands with this hub. What it is and how big are left to the header, which
+ * says them with `whatItIs`. A fact the machine did not send is left out,
  * never written as a dash, but a machine the tailnet does not know says so where its address would
  * be, and a Linux machine without devboxd says that. A fact one of `items` already says is left to
  * it. `cloudflare` says whether this hub publishes machines, so a machine's public address is one
@@ -189,13 +202,10 @@ export const summaryOf = (
   cloudflare: Cloudflare | null,
   items: readonly Item[] = []
 ) => {
-  const { tailscale, tunnel, vitals } = machine;
+  const { tailscale, tunnel } = machine;
   const told = new Set(items.map(({ kind }) => kind));
 
   const rows = [
-    ...systemRow(machine),
-    ...row("Provider", providerBrand(machine.host?.hardware)?.name ?? null),
-    ...row("Size", machineSize(vitals)),
     ...addressRow(machine),
     ...row("Tailnet name", tailscale?.dns ?? null, { copy: true }),
     ...row("Public at", cloudflare === null ? null : (tunnel?.url ?? null), {

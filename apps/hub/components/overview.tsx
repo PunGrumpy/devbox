@@ -161,8 +161,9 @@ interface MachineOverviewProps {
 
 /**
  * A machine's Overview, which says each thing once: what needs the person, what the machine uses,
- * how it has stayed up, its apps and what it is. Only Usage has a border, since its tabs and chart
- * are one control. What another tab lists, and what the header already says, is left to them.
+ * how it has stayed up, its apps, and where it answers and what it runs. Only Usage has a border,
+ * since its tabs and chart are one control. What another tab lists, and what the header already
+ * says, such as what the machine is and how big, is left to them.
  */
 export const MachineOverview = ({
   cloudflare,

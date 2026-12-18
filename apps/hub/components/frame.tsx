@@ -307,11 +307,13 @@ export const Panel = ({
 interface SectionProps extends PropsWithChildren {
   /** What sits at the right of the title, such as a choice or a few words. */
   action?: ReactNode;
+  /** How many things it holds, beside the title in quiet figures. */
+  count?: number;
   title: string;
 }
 
 /** A title over what it names, with no box around either, and a size container as a `Frame` is. */
-export const Section = ({ action, children, title }: SectionProps) => {
+export const Section = ({ action, children, count, title }: SectionProps) => {
   const id = useId();
 
   return (
@@ -319,6 +321,11 @@ export const Section = ({ action, children, title }: SectionProps) => {
       <div className="mb-2 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 className="text-nav font-medium" id={id}>
           {title}
+          {count === undefined ? null : (
+            <span className="text-soft ml-2 font-normal tabular-nums">
+              {count}
+            </span>
+          )}
         </h2>
         {action}
       </div>
