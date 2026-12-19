@@ -299,14 +299,24 @@ const running = async (
 };
 
 describe("devbox hub over a restart", () => {
-  test("a silent spoke keeps the time it last answered, unlike a network-only peer", async () => {
-    const peer = node("edge-8", "100.64.0.22");
-    const m = onlineComputer({ a: peer, b: node("edge-9", "100.64.0.23") });
+  test("remembers a silent WSL spoke and a T3-only peer, but not a network-only peer", async () => {
+    const peer = { ...node("edge-8", "100.64.0.22"), OS: "windows" };
+    const t3 = { ...node("edge-10", "100.64.0.24"), OS: "windows" };
+
+    const m = onlineComputer({
+      a: peer,
+      b: node("edge-9", "100.64.0.23"),
+      c: t3,
+    });
+
+    const url = "http://100.64.0.24:3773/.well-known/t3/environment";
+    const descriptor = { environmentId: "env-10", label: "edge-10" };
+    m.pages.set(url, JSON.stringify(descriptor));
 
     m.pages.set(
       "http://100.64.0.22:3782/api/spoke",
       JSON.stringify({
-        kind: "vm",
+        kind: "wsl",
         vitals: {
           load: 0.1,
           memory: { used: 1, total: 2 },
@@ -320,6 +330,14 @@ describe("devbox hub over a restart", () => {
     await first.hub.stop();
     expect(first.json.machines).toContainEqual(
       expect.objectContaining({
+        name: "edge-10",
+        state: "t3",
+        spoke: null,
+        lastHeard: null,
+      })
+    );
+    expect(first.json.machines).toContainEqual(
+      expect.objectContaining({
         name: "edge-8",
         spoke: "untrusted",
         lastHeard: null,
@@ -327,11 +345,21 @@ describe("devbox hub over a restart", () => {
     );
 
     peer.Online = false;
+    t3.Online = false;
     const second = await running(m);
     await second.hub.stop();
     expect(second.json.machines).toContainEqual(
       expect.objectContaining({
+        name: "edge-10",
+        state: "offline",
+        kind: "windows",
+        lastHeard: first.json.generatedAt,
+      })
+    );
+    expect(second.json.machines).toContainEqual(
+      expect.objectContaining({
         name: "edge-8",
+        kind: "wsl",
         state: "offline",
         spoke: null,
         lastHeard: first.json.generatedAt,
@@ -339,6 +367,17 @@ describe("devbox hub over a restart", () => {
     );
     expect(second.json.machines).toContainEqual(
       expect.objectContaining({ name: "edge-9", lastHeard: null })
+    );
+
+    t3.Online = true;
+    m.pages.set(
+      url,
+      JSON.stringify({ ...descriptor, platform: { os: "linux" } })
+    );
+    const third = await running(m);
+    await third.hub.stop();
+    expect(third.json.machines).toContainEqual(
+      expect.objectContaining({ name: "edge-10", kind: "wsl", lastHeard: null })
     );
   });
 

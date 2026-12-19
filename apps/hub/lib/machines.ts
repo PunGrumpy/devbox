@@ -515,7 +515,7 @@ export const latencyOf = ({ latencyMs, state, t3 }: Machine) => {
 };
 
 /**
- * When a machine was last seen: the later of when the hub last heard from its spoke and when the
+ * When a machine was last seen: the later of when the hub last heard from it and when the
  * tailnet last saw it, or null when neither says.
  */
 export const lastSeenAt = ({ lastHeard, tailscale }: Machine) => {

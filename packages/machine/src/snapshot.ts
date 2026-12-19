@@ -108,8 +108,8 @@ export interface Machine {
   /** The devbox the machine's spoke runs, or null when no spoke answered or it did not say. */
   readonly devbox: Devbox | null;
   /**
-   * When the hub last heard from the machine's spoke, for a machine the hub remembers and hears
-   * nothing from now. Null while its spoke reports, and for a machine the hub never heard from.
+   * When the hub last heard from the machine's spoke or a direct T3 Code probe, for a machine
+   * no longer answering. Null while it answers and for a machine the hub never heard from.
    * The tailnet's own last sight of the machine is `tailscale.lastSeen`.
    */
   readonly lastHeard: string | null;
@@ -155,7 +155,7 @@ export interface Seen {
   readonly workspace?: WorkspaceStatus;
   /** The kind a machine the hub remembers last reported, and when the hub last heard from it. */
   readonly remembered?: {
-    readonly kind: SpokeAnswer["kind"];
+    readonly kind: SpokeAnswer["kind"] | "windows";
     readonly lastHeard: string;
   };
 }

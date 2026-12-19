@@ -445,18 +445,18 @@ const readingOf = (snapshot: HubSnapshot, context: AskContext) =>
     },
   }) satisfies Reading<Http | HubStore>;
 
-const rememberSpokes = (roster: Map<string, Known>, snapshot: Snapshot) =>
+const rememberPeers = (roster: Map<string, Known>, snapshot: Snapshot) =>
   snapshot.machines.map((machine) => {
-    const { kind, name, spoke, tailscale } = machine;
+    const { kind, name, spoke, t3, tailscale } = machine;
 
-    if (tailscale === null || machine.here) {
+    if (tailscale === null || machine.here || kind === "remote") {
       return machine;
     }
 
     const key = name.toLowerCase();
     const { dns, ip, os } = tailscale;
 
-    if (spoke !== null && kind !== "windows" && kind !== "remote") {
+    if (spoke !== null || (t3 !== null && t3.latencyMs !== null)) {
       roster.set(key, {
         kind,
         lastHeard: snapshot.generatedAt,
@@ -468,7 +468,7 @@ const rememberSpokes = (roster: Map<string, Known>, snapshot: Snapshot) =>
 
     const known = roster.get(key);
 
-    if (known === undefined || known.tailnet === null) {
+    if (known?.tailnet?.os !== os) {
       return machine;
     }
 
@@ -477,7 +477,9 @@ const rememberSpokes = (roster: Map<string, Known>, snapshot: Snapshot) =>
         ? ip !== "" && known.tailnet.ip === ip
         : dnsKey(known.tailnet.dns) === dnsKey(dns);
 
-    return samePeer ? { ...machine, lastHeard: known.lastHeard } : machine;
+    return samePeer
+      ? { ...machine, kind: known.kind, lastHeard: known.lastHeard }
+      : machine;
   });
 
 export const hub = Command.make(
@@ -562,7 +564,7 @@ export const hub = Command.make(
             newest = Option.getOrElse(yield* latestT3, () => newest);
           }
 
-          const machines = rememberSpokes(roster, snapshot);
+          const machines = rememberPeers(roster, snapshot);
           const watched = nextWatch(watch, snapshot);
           const told = nextPrograms(programs, snapshot);
           const strained = nextUsage(usage, snapshot);

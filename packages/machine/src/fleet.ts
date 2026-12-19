@@ -54,15 +54,15 @@ const STALE_MS = 150_000;
 const keyOf = (name: string) => name.toLowerCase();
 
 /**
- * What the hub keeps of a machine whose spoke has reported: when its last report arrived, the kind
- * it reported, its tailnet address as it reported it, or null off the tailnet, and the T3 Code it
+ * What the hub keeps of a machine whose spoke or T3 Code answered: when it last answered, the kind
+ * the hub saw, its tailnet address or null off the tailnet, and the T3 Code its spoke
  * last reported, kept through later reports that have none, since a link elsewhere still points
  * at T3 Code that stopped. `t3` is absent when it never reported one, and from a roster saved
  * before the hub kept it.
  */
 export const Known = Schema.Struct({
   lastHeard: Schema.String,
-  kind: SpokeFields.fields.kind,
+  kind: Schema.Union([SpokeFields.fields.kind, Schema.Literal("windows")]),
   tailnet: Schema.NullOr(
     Schema.Struct({ ip: Schema.String, dns: Schema.String, os: Schema.String })
   ),
@@ -73,7 +73,7 @@ export const Known = Schema.Struct({
 
 export type Known = typeof Known.Type;
 
-/** What the hub keeps of every machine that has reported, by the name it enrolled as. */
+/** What the hub remembers about each machine, by name. */
 export const Roster = Schema.Record(Schema.String, Known);
 
 export type Roster = typeof Roster.Type;
