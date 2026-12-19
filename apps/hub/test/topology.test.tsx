@@ -65,8 +65,8 @@ describe("Topology", () => {
   });
 
   test("keeps the keyboard order when an answer changes the snapshot order", async () => {
-    const first = machine("lab-2");
-    const second = machine("lab-10");
+    const first = machine("lab-01");
+    const second = machine("lab-1");
 
     await show("#/topology", [first, second]);
     const before = order();
@@ -76,6 +76,17 @@ describe("Topology", () => {
       { ...first, state: "offline", spoke: null },
     ]);
     expect(order()).toEqual(before);
+  });
+
+  test("keeps focus on the same machine when the fleet outgrows the switch", async () => {
+    const fleet = Array.from({ length: 8 }, (_, i) => machine(`build-${i}`));
+    await show("#/topology", fleet);
+    const target = 'main a[href="#/machines/build-4"]';
+    document.querySelector<HTMLAnchorElement>(target)?.focus();
+    await show("#/topology", [...fleet, peer]);
+    expect(document.activeElement?.matches(target)).toBe(true);
+    await show("#/topology", fleet);
+    expect(document.activeElement?.matches(target)).toBe(true);
   });
 
   test("links every machine once, including the hub itself and network-only peers", async () => {

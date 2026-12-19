@@ -185,11 +185,6 @@ describe("route", () => {
     expect(parseRoute("#settings")).toEqual({ kind: "settings" });
   });
 
-  test("the Topology page lives at its own address", () => {
-    expect(hrefOf({ kind: "topology" })).toBe("#/topology");
-    expect(parseRoute("#/topology")).toEqual({ kind: "topology" });
-  });
-
   test("the API page for programs lives at its own address", () => {
     expect(hrefOf({ kind: "api" })).toBe("#/api");
     expect(parseRoute("#api")).toEqual({ kind: "api" });

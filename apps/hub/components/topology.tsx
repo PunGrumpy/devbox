@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { SystemMark } from "@/components/brand";
 import { PANEL } from "@/components/frame";
@@ -315,6 +315,22 @@ const ConnectionMap = ({
 
 export const Topology = ({ machines }: { machines: readonly Machine[] }) => {
   const [query, setQuery] = useState("");
+  const figure = useRef<HTMLElement>(null);
+  const focused = useRef<HTMLAnchorElement | null>(null);
+
+  useLayoutEffect(() => {
+    const link = focused.current;
+
+    if (link !== null && !link.isConnected) {
+      focused.current = null;
+
+      if (document.activeElement === document.body) {
+        const links = figure.current?.querySelectorAll("a") ?? [];
+        [...links].find((next) => next.hash === link.hash)?.focus();
+      }
+    }
+  });
+
   const wanted = query.trim().toLocaleLowerCase("en");
   const local = machines.find((machine) => machine.here);
 
@@ -325,12 +341,25 @@ export const Topology = ({ machines }: { machines: readonly Machine[] }) => {
     .flatMap((machine) =>
       machine === local || !matches(machine) ? [] : [peerOf(machine)]
     )
-    .toSorted((a, b) => names.compare(a.machine.name, b.machine.name));
+    .toSorted(
+      (a, b) =>
+        names.compare(a.machine.name, b.machine.name) ||
+        a.machine.name.localeCompare(b.machine.name, "en")
+    );
 
   const empty = peers.length === 0 && !(local && matches(local));
 
   return (
-    <figure className="@container">
+    <figure
+      className="@container"
+      onBlurCapture={() => {
+        focused.current = null;
+      }}
+      onFocusCapture={({ target }) => {
+        focused.current = target instanceof HTMLAnchorElement ? target : null;
+      }}
+      ref={figure}
+    >
       <figcaption className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-heading font-medium">Hub connections</h2>
         <div className="text-soft flex flex-wrap gap-x-4 gap-y-2 text-xs tabular-nums @max-xl:order-last @max-xl:w-full @max-xl:gap-x-2">
