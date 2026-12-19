@@ -403,6 +403,7 @@ export const isTailscaleOnly = (machine: Machine) => {
     machine.spoke,
     machine.lastHeard,
     machine.host,
+    machine.half,
     machine.daemon,
     machine.workspace,
     machine.devbox,
