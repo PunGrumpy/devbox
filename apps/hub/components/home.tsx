@@ -5,10 +5,10 @@ import { flushSync } from "react-dom";
 
 import { IconTile, SystemMark } from "@/components/brand";
 import { ACTION, Choice, StateText } from "@/components/frame";
-import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { Fill } from "@/components/vitals";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { agentsAtWork, HOME_SHOWS, homeFleet, homeSentence } from "@/lib/home";
@@ -50,47 +50,49 @@ const readingsOf = ({ state, vitals }: Machine) =>
       });
 
 const Readings = ({ machine }: { machine: Machine }) => (
-  <p className="min-w-0 truncate">
-    {readingsOf(machine).map(({ key, label, meter }, at) => {
+  <div className="text-soft border-rule-half mt-auto flex gap-4 border-t pt-3 text-xs empty:hidden">
+    {readingsOf(machine).map(({ key, label, meter }) => {
       const word = LEVEL_WORD[meter.level];
 
       return (
-        <span key={key}>
-          {at === 0 ? null : <span aria-hidden="true">{" · "}</span>}
-          {`${label} `}
-          <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
-            {meter.percent}
+        <div className="min-w-0 flex-1" key={key}>
+          <span className="flex flex-wrap justify-between gap-x-1">
+            {`${label} `}
+            <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
+              {meter.percent}
+            </span>
+            {word === null ? null : (
+              <span className="sr-only">{`, ${word}`}</span>
+            )}
           </span>
-          {word === null ? null : (
-            <span className="sr-only">{`, ${word}`}</span>
-          )}
-        </span>
+          <span
+            aria-hidden="true"
+            className="bg-rule mt-1.5 block h-1 overflow-hidden rounded-full"
+          >
+            <Fill
+              className="rounded-full"
+              fill={meter.fill}
+              level={meter.level}
+            />
+          </span>
+        </div>
       );
     })}
-  </p>
+  </div>
 );
 
 const Sentence = ({ item }: { item: Item }) => {
   const { action, sentence } = saidOf(item);
-
-  const said = (
-    <Clipped
-      className="@max-xl:wrap-anywhere @max-xl:whitespace-normal"
-      under="li"
-    >
-      {sentence}
-    </Clipped>
-  );
 
   return action.kind === "link" && action.href !== overviewOf(item.machine) ? (
     <PageLink
       className="decoration-rule relative z-1 inline-block max-w-full align-top underline-offset-4 hover:underline focus-visible:underline"
       href={action.href}
     >
-      {said}
+      {sentence}
     </PageLink>
   ) : (
-    said
+    sentence
   );
 };
 
@@ -107,7 +109,9 @@ const Look = ({ item, more }: Pick<Card, "item" | "more">) =>
         <p>
           <Sentence item={item} />
         </p>
-        {more === 0 ? null : <p className="text-soft">{`and ${more} more`}</p>}
+        {more === 0 ? null : (
+          <p className="text-soft text-xs">{`and ${more} more`}</p>
+        )}
       </div>
     </div>
   );
@@ -126,7 +130,7 @@ const MachineCard = ({
   const agents = agentsAtWork(machine);
 
   return (
-    <li className="edge rounded-panel text-nav relative flex min-w-0 flex-col gap-4 p-5 leading-normal hover:[--fill:var(--hover)]">
+    <li className="border-rule hover:border-muted/60 rounded-panel text-nav relative flex min-w-0 flex-col gap-4 border p-4 leading-normal">
       <div className="flex items-center gap-3">
         <IconTile>
           <SystemMark className="size-5" machine={machine} />
@@ -141,7 +145,7 @@ const MachineCard = ({
                 <Clipped>{machine.name}</Clipped>
               </PageLink>
             </h3>
-            <span className="text-soft ml-auto flex shrink-0 items-center gap-1.5">
+            <span className="text-soft ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
               <StateText
                 held={held}
                 machine={machine}
@@ -150,18 +154,18 @@ const MachineCard = ({
               />
             </span>
           </div>
-          <p className="text-soft truncate">
+          <p className="text-soft mt-0.5 text-xs leading-normal wrap-anywhere">
             {whatItIs(machine, { provider: false })}
           </p>
         </div>
       </div>
-      <div className="min-h-10.5">
+      <div className="wrap-anywhere">
         <Look item={item} more={more} />
+        {agents === null ? null : (
+          <p className="text-soft mt-1 text-xs">{agents}</p>
+        )}
       </div>
-      <div className="text-soft flex min-h-5.25 flex-wrap items-center justify-between gap-x-3">
-        <Readings machine={machine} />
-        {agents === null ? null : <p className="shrink-0">{agents}</p>}
-      </div>
+      <Readings machine={machine} />
     </li>
   );
 };
@@ -193,7 +197,7 @@ const Cards = ({ cards, now }: CardsProps) => {
   return (
     <>
       <ul
-        className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3"
+        className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3"
         id={list}
         ref={grid}
       >
@@ -247,7 +251,7 @@ const Reporting = ({ items, now, rows }: FleetProps) => {
           </p>
         </div>
         <Choice
-          className="text-nav"
+          className="text-nav max-w-full overflow-x-auto"
           label="Machines to show"
           onChoose={setShow}
           options={[
@@ -280,13 +284,12 @@ export const Fleet = ({ items, now, rows }: FleetProps) => {
       )}
       {peers.length === 0 ? null : (
         <details
-          className="group border-rule-half text-nav border-t pt-3"
+          className="border-rule-half text-nav border-t pt-3"
           open={reporting.length === 0}
         >
-          <summary className="text-soft hover:text-ink flex cursor-pointer list-none items-center gap-2 py-2 [&::-webkit-details-marker]:hidden">
-            <ChevronIcon className="size-3 rotate-90 group-open:rotate-180" />
+          <summary className="text-soft hover:text-ink cursor-pointer py-2">
             Tailscale only
-            <span className="text-xs tabular-nums">{peers.length}</span>
+            <span className="ml-2 text-xs tabular-nums">{peers.length}</span>
           </summary>
           <ul className="divide-rule-half divide-y">
             {peers.map(({ held, machine }) => (

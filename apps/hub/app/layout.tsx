@@ -16,8 +16,8 @@ export const viewport: Viewport = {
   colorScheme: "light dark",
   initialScale: 1,
   themeColor: [
-    { color: "#f5f5f4", media: "(prefers-color-scheme: light)" },
-    { color: "#10120f", media: "(prefers-color-scheme: dark)" },
+    { color: "#f7f7f8", media: "(prefers-color-scheme: light)" },
+    { color: "#101012", media: "(prefers-color-scheme: dark)" },
   ],
   width: "device-width",
 };

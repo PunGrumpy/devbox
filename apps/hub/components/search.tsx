@@ -314,7 +314,7 @@ export const Search = ({
   return (
     <>
       <button
-        className="search-trigger text-muted rounded-search flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 bg-(--fill,var(--surface)) px-3 text-sm shadow-(--shadow-search)"
+        className="search-trigger edge text-soft rounded-search flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 px-2.5 text-sm"
         onClick={() => {
           open(true);
         }}
@@ -323,7 +323,9 @@ export const Search = ({
       >
         <SearchIcon className="size-3.5 shrink-0" />
         Search
-        <kbd className="text-muted ml-auto font-sans text-xs">{shortcut}</kbd>
+        <kbd className="text-soft border-rule-half ml-auto rounded border px-1 font-sans text-xs">
+          {shortcut}
+        </kbd>
       </button>
       <dialog
         aria-label="Search machines and pages"

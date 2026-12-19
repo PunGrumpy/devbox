@@ -31,7 +31,7 @@ const NavRow = ({ width }: { width: string }) => (
 );
 
 const Side = () => (
-  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col pt-2">
+  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col">
     <div className="flex h-14 shrink-0 items-center px-4">
       <Brand />
     </div>
@@ -106,15 +106,15 @@ const Home = () => (
       </span>
       <span
         aria-hidden="true"
-        className="skeleton w-62 max-w-full rounded-full p-0.5"
+        className="skeleton w-62 max-w-full rounded-lg p-0.5"
       >
         <span className="text-nav block py-0.5">&nbsp;</span>
       </span>
     </div>
-    <div className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3">
+    <div className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
       {CARDS.map(([card, width]) => (
         <span
-          className="edge rounded-panel flex min-w-0 flex-col gap-4 p-5"
+          className="border-rule rounded-panel flex min-w-0 flex-col gap-4 border p-4"
           key={card}
         >
           <span className="flex items-center gap-3">
@@ -149,16 +149,11 @@ const COLUMNS = [
 
 const LIST_TABS = ["all", "online", "offline", "look"];
 
-interface TabsProps {
-  glyphs?: boolean;
-  tabs: readonly string[];
-}
-
-const Tabs = ({ glyphs = false, tabs }: TabsProps) => (
-  <div className="border-rule-half -mx-(--page-x) flex h-11.25 items-center gap-1 border-b px-[calc(var(--page-x)-0.625rem)] first:-mt-(--page-y)">
+const Tabs = ({ tabs }: { tabs: readonly string[] }) => (
+  <div className="border-rule-half -mx-(--page-x) flex h-12.25 items-center gap-1 overflow-hidden border-b px-[calc(var(--page-x)-0.625rem)] first:-mt-(--page-y)">
     {tabs.map((tab) => (
-      <span className="flex h-7.5 items-center gap-1.75 px-2.5" key={tab}>
-        {glyphs ? <Skeleton className="size-4 rounded-md" /> : null}
+      <span className="flex h-8 shrink-0 items-center gap-2 px-2.5" key={tab}>
+        <Skeleton className="size-3.5 rounded-md" />
         <Skeleton className="h-3.5 w-14" />
       </span>
     ))}
@@ -167,7 +162,7 @@ const Tabs = ({ glyphs = false, tabs }: TabsProps) => (
 
 const List = () => (
   <>
-    <Tabs glyphs tabs={LIST_TABS} />
+    <Tabs tabs={LIST_TABS} />
     <div className="flex items-center gap-2">
       <Skeleton className="h-8 w-65 max-w-full rounded-full" />
       <Skeleton className="h-8 w-21 rounded-full" />
@@ -279,7 +274,7 @@ export const HubSkeleton = () => {
       >
         <MenuIcon />
       </span>
-      <main className="edge side:rounded-panel side:m-2 side:ml-0 max-side:min-h-dvh max-side:border-0 min-w-0">
+      <main className="bg-surface border-rule-half side:border-l min-h-dvh min-w-0">
         <div className="border-rule-half side:pr-4 side:pl-5 flex h-14 items-center gap-2 border-b pr-4 pl-12">
           <Skeleton className="h-3.5 w-36" />
           <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />

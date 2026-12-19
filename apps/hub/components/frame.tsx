@@ -13,7 +13,7 @@ import { lastSeen, STATE_LABEL } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 
 export const PILL =
-  "edge text-ink inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap hover:[--fill:var(--hover)] [&_svg]:size-3.5";
+  "edge text-ink inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap hover:[--fill:var(--hover)] [&_svg]:size-3.5";
 
 export const PANEL = "edge rounded-panel min-w-0";
 
@@ -55,7 +55,7 @@ interface ChoiceProps<Key extends string> {
   value: Key;
 }
 
-/** One of a few ways to show a list, as a row of pills with the chosen one raised. */
+/** One of a few ways to show a list. */
 export const Choice = <Key extends string>({
   className = "",
   label,
@@ -65,7 +65,7 @@ export const Choice = <Key extends string>({
 }: ChoiceProps<Key>) => (
   <SegmentedControl
     aria-label={label}
-    className={`bg-wash flex gap-0.5 rounded-full p-0.5 ${className}`}
+    className={`bg-wash flex gap-0.5 rounded-lg p-0.5 ${className}`}
     onValueChange={(next) => {
       const chosen = options.find(({ key }) => key === next);
 
@@ -77,7 +77,7 @@ export const Choice = <Key extends string>({
   >
     {options.map((option) => (
       <SegmentedControlItem
-        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 whitespace-nowrap transition-[color,background-color,opacity] duration-(--speed-quick) data-checked:shadow-(--shadow-search)"
+        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 whitespace-nowrap data-checked:shadow-xs"
         key={option.key}
         value={option.key}
       >
@@ -92,7 +92,7 @@ export const Choice = <Key extends string>({
 
 /** A quiet button or link that does one thing to a machine. */
 export const ACTION =
-  "edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-lg px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 /** A link in running words: ink, over an underline in the rule's colour that darkens on hover. */
 export const UNDERLINED_LINK =
@@ -107,7 +107,7 @@ export const PLAIN_LINK =
   "hover:text-soft transition-[color] duration-(--speed-quick) ease-out";
 
 export const PRIMARY =
-  "bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-full px-4 py-1.5 hover:opacity-82 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-lg px-3.5 py-2 hover:opacity-82 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 /**
  * What pops from a trigger stands on: a raised panel that fades in over 120 ms, as Rex's session
