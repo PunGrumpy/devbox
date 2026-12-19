@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import { AppMarks } from "@/components/apps";
-import { BrandMark } from "@/components/brand";
+import { SystemMark } from "@/components/brand";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText, Unknown } from "@/components/frame";
 import { ChevronIcon, Solid } from "@/components/icons";
@@ -82,19 +82,10 @@ const Usage = ({
 const Platform = ({ machine }: { machine: Machine }) => {
   const brand = systemBrand(machine);
 
-  if (brand === null) {
-    return <Unknown />;
-  }
-
   return (
     <span className="inline-flex items-center gap-2">
-      <span
-        aria-hidden="true"
-        className="grid size-4 shrink-0 place-items-center"
-      >
-        <BrandMark brand={brand} className="size-4" />
-      </span>
-      {brand.name.split(" ")[0]}
+      <SystemMark machine={machine} />
+      {brand === null ? <Unknown /> : brand.name.split(" ")[0]}
     </span>
   );
 };

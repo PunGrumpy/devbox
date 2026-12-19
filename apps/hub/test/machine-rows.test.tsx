@@ -148,7 +148,7 @@ describe("a machine's row in the table", () => {
     ]);
   });
 
-  test("names the system it runs with its mark, where the hub can tell", () => {
+  test("shows an icon even when the machine's platform is unknown", () => {
     const html = rows([
       machine("edge-7", {
         tailscale: {
@@ -165,12 +165,12 @@ describe("a machine's row in the table", () => {
     const platform = elementsOf(html, "tbody td:nth-child(3)");
 
     expect(platform.map(({ text }) => text)).toEqual(["Linux", "–Unknown"]);
-    expect(
-      elementsOf(html, "tbody tr:nth-child(1) td:nth-child(3) svg path")
-    ).toHaveLength(1);
-    expect(
-      elementsOf(html, "tbody tr:nth-child(2) td:nth-child(3) svg path")
-    ).toHaveLength(0);
+
+    for (const row of [1, 2]) {
+      expect(
+        elementsOf(html, `tbody tr:nth-child(${row}) td:nth-child(3) svg`)
+      ).toHaveLength(1);
+    }
   });
 
   test("names each link by the machine, how much it needs you and why, what it lacks and whether it is this machine", () => {

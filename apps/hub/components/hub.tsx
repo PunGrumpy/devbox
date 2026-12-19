@@ -197,8 +197,12 @@ const STEP_LINK =
 const StepText = ({ step }: { step: Step }) => {
   const text = (
     <>
-      {step.brand === undefined || step.brand === null ? null : (
-        <BrandMark brand={step.brand} className="size-4" />
+      {step.brand === undefined ? null : (
+        <BrandMark
+          brand={step.brand}
+          className="size-4 shrink-0"
+          fallback="machine"
+        />
       )}
       <Clipped>{step.label}</Clipped>
     </>

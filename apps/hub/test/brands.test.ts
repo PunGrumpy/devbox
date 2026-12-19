@@ -166,6 +166,13 @@ describe("a machine's operating system", () => {
     expect(osBrand(undefined)).toBeNull();
   });
 
+  test("a WSL report identifies Linux even on the Windows tailnet client", () => {
+    const tailscale = tailnet("windows");
+
+    expect(systemBrand({ kind: "wsl", tailscale })?.name).toBe("Linux");
+    expect(systemBrand({ kind: "windows", tailscale })?.name).toBe("Windows");
+  });
+
   test("falls back to what Tailscale says, then to a Mac by its kind, then to nothing", () => {
     expect(systemBrand({ kind: "vm", tailscale: tailnet("linux") })?.name).toBe(
       "Linux"

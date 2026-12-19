@@ -3,14 +3,13 @@
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { BrandMark } from "@/components/brand";
+import { IconTile, SystemMark } from "@/components/brand";
 import { ACTION, Choice, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
-import { hasMark, systemBrand } from "@/lib/brands";
 import { agentsAtWork, HOME_SHOWS, homeFleet, homeSentence } from "@/lib/home";
 import type { Card, HomeShow } from "@/lib/home";
 import { LEVEL_WORD } from "@/lib/machines";
@@ -27,24 +26,6 @@ const overviewOf = (name: string) =>
 
 const WHOLE_LINK =
   "outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:outline-(--focus)";
-
-const Square = ({ machine }: { machine: Machine }) => {
-  const system = systemBrand(machine);
-  const marked = system !== null && hasMark(system);
-
-  return (
-    <span
-      aria-hidden="true"
-      className="bg-wash squircle text-soft text-nav grid size-9 shrink-0 place-items-center rounded-(--radius-icon) font-medium uppercase"
-    >
-      {marked ? (
-        <BrandMark brand={system} className="size-4.5" />
-      ) : (
-        machine.name.slice(0, 1)
-      )}
-    </span>
-  );
-};
 
 const READINGS = [
   ["cpu", "CPU"],
@@ -146,7 +127,9 @@ const MachineCard = ({
   return (
     <li className="edge rounded-panel text-nav relative flex min-w-0 flex-col gap-4 p-5 leading-normal hover:[--fill:var(--hover)]">
       <div className="flex items-center gap-3">
-        <Square machine={machine} />
+        <IconTile>
+          <SystemMark className="size-5" machine={machine} />
+        </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
             <h3 className="text-body min-w-0 leading-5.25 font-medium">
