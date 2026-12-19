@@ -42,7 +42,8 @@ export type Route =
     }
   | { kind: "machines"; state: MachineFilter | null }
   | { kind: "overview" }
-  | { kind: "settings" };
+  | { kind: "settings" }
+  | { kind: "topology" };
 
 const OVERVIEW: Route = { kind: "overview" };
 const MACHINES = "machines";
@@ -145,7 +146,7 @@ const parsePath = (path: string) => {
     return agentsOf(path.slice(AGENTS.length));
   }
 
-  if (path === "api" || path === "settings") {
+  if (path === "api" || path === "settings" || path === "topology") {
     return { kind: path } satisfies Route;
   }
 
@@ -212,7 +213,8 @@ const pathOf = (route: Route) => {
     }
 
     case "api":
-    case "settings": {
+    case "settings":
+    case "topology": {
       return route.kind;
     }
 
@@ -239,7 +241,8 @@ const toMachine = (route: Route, name: string) => {
     }
 
     case "machines":
-    case "overview": {
+    case "overview":
+    case "topology": {
       return { kind: "machine", tab: "overview", name } satisfies Route;
     }
 

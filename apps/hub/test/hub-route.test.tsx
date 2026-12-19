@@ -121,6 +121,7 @@ describe("every page", () => {
     ["#/agents", "Agents"],
     ["#/api", "API"],
     ["#/settings", "Settings"],
+    ["#/topology", "Topology"],
     ["#/machines/edge-7", "edge-7"],
     ["#/machines/ghost", "No such machine"],
   ])("at %s has one title, %s", (address, title) => {
@@ -132,6 +133,7 @@ describe("every page", () => {
     "#/machines",
     "#/agents",
     "#/settings",
+    "#/topology",
     "#/machines/edge-7",
   ])(
     "at %s offers one Refresh, in the top bar, that says when the hub last answered",
@@ -197,10 +199,26 @@ describe("every page", () => {
     ["#/activity", true],
     ["#/api", true],
     ["#/settings", true],
+    ["#/topology", true],
     ["#/machines/edge-7", false],
     ["#/machines/edge-7/services", false],
   ])("at %s offers Add a machine in the top bar: %p", (address, offered) => {
     expect(at(address).includes("Add<span")).toBe(offered);
+  });
+});
+
+describe("the Topology page", () => {
+  test("with no machines offers to add one, as Home does", () => {
+    const html = renderToStaticMarkup(
+      <HubPage
+        route={parseRoute("#/topology")}
+        snapshot={{ ...SNAPSHOT, machines: [] }}
+        status="signed-in"
+      />
+    );
+
+    expect(headings(html)).toEqual(["Topology"]);
+    expect(html).toContain("No machines yet.");
   });
 });
 

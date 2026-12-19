@@ -17,6 +17,7 @@ const Skeleton = ({ className = "" }: { className?: string }) => (
 const PAGES = [
   ["home", "w-12"],
   ["machines", "w-18"],
+  ["topology", "w-16"],
   ["agents", "w-14"],
   ["activity", "w-14"],
 ] as const;
@@ -243,6 +244,10 @@ const Content = ({ route }: { route: Route }) => {
     route.kind === "activity"
   ) {
     return <List />;
+  }
+
+  if (route.kind === "topology") {
+    return <Block className="h-120" title="w-20" />;
   }
 
   return <Block className="h-40" title="w-20" />;

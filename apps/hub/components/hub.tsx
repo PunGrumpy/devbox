@@ -24,6 +24,7 @@ import { PageLink } from "@/components/page-link";
 import {
   Api,
   MachineList,
+  NoMachines,
   NoSuchMachine,
   Overview,
   Refresh,
@@ -33,6 +34,7 @@ import { Clipped } from "@/components/popover";
 import { Settings } from "@/components/settings";
 import { Sidebar } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
+import { Topology } from "@/components/topology";
 import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { providerBrand, systemBrand } from "@/lib/brands";
@@ -183,6 +185,10 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
 
     case "settings": {
       return [{ href: null, label: "Settings", title: true }] satisfies Step[];
+    }
+
+    case "topology": {
+      return [{ href: null, label: "Topology", title: true }] satisfies Step[];
     }
 
     default: {
@@ -391,6 +397,14 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
     if (route.kind === "settings") {
       return <Settings cloudflare={snapshot.cloudflare} />;
+    }
+
+    if (route.kind === "topology") {
+      return machines.length === 0 ? (
+        <NoMachines />
+      ) : (
+        <Topology machines={machines} />
+      );
     }
 
     return (

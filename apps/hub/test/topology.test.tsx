@@ -1,0 +1,104 @@
+import { describe, expect, test } from "bun:test";
+
+import { livePage, machine } from "./support/live-page";
+
+const { show } = livePage(1280);
+
+const links = () => [
+  ...document.querySelectorAll('main a[href^="#/machines/"]'),
+];
+
+const order = () => links().map((link) => link.getAttribute("href"));
+
+const peer = machine("desk", {
+  kind: "windows",
+  spoke: null,
+  tailscale: {
+    dns: "desk.tail1234.ts.net",
+    ip: "tailscale-ip-21",
+    lastSeen: null,
+    online: true,
+    os: "windows",
+  },
+});
+
+describe("Topology", () => {
+  test("keeps the keyboard order when an answer changes the snapshot order", async () => {
+    const first = machine("lab-2");
+    const second = machine("lab-10");
+
+    await show("#/topology", [first, second]);
+    const before = order();
+
+    await show("#/topology", [
+      second,
+      { ...first, state: "offline", spoke: null },
+    ]);
+    expect(order()).toEqual(before);
+  });
+
+  test("links every machine once, including the hub itself and network-only peers", async () => {
+    await show("#/topology", [
+      peer,
+      machine("edge-7", {
+        here: true,
+        host: {
+          disks: [],
+          ops: [],
+          ports: [],
+          processes: [],
+          receivedAt: "2026-12-02T09:59:30Z",
+          root: true,
+          services: [],
+          swap: null,
+          updates: null,
+        },
+      }),
+      machine("desk-wsl", { kind: "wsl", latencyMs: 0 }),
+    ]);
+
+    const details = new Map(
+      links().map((link) => [link.getAttribute("href"), link.textContent])
+    );
+
+    expect(links()).toHaveLength(3);
+    expect(details.get("#/machines/edge-7/network")).toContain("Hub");
+    expect(details.get("#/machines/desk")).toContain("Tailscale only");
+    expect(details.get("#/machines/desk")).toContain("Online");
+    expect(details.get("#/machines/desk-wsl")).toContain("0 ms");
+  });
+
+  test("a hosted hub distinguishes T3 answers from an online peer that stopped reporting", async () => {
+    const build = machine("build-2", {
+      spoke: null,
+      t3: {
+        environmentId: "env-1",
+        label: "T3 Code",
+        latencyMs: 12,
+        link: null,
+        url: null,
+        version: null,
+      },
+    });
+
+    await show("#/topology", [build]);
+    expect(links()).toHaveLength(1);
+    expect(links()[0]?.textContent).toContain("T3 Code");
+    expect(links()[0]?.textContent).toContain("12 ms");
+
+    const remembered = {
+      ...peer,
+      name: build.name,
+      lastHeard: "2026-12-02T09:59:30Z",
+    };
+
+    await show("#/topology", [remembered]);
+    expect(links()[0]?.textContent).toContain("Not reporting");
+    expect(links()[0]?.textContent).toContain("Online");
+    expect(links()[0]?.textContent).not.toContain("12 ms");
+
+    await show("#/topology", [{ ...remembered, state: "offline" }]);
+    expect(links()[0]?.textContent).toContain("Offline");
+    expect(links()[0]?.textContent).not.toContain("Tailscale only");
+  });
+});

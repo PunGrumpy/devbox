@@ -123,6 +123,12 @@ const PAGES = [
     to: { kind: "activity", status: "all" },
   },
   {
+    excerpt: "Every machine on one map of the fleet's network.",
+    keywords: ["network", "map", "graph", "links"],
+    title: "Topology",
+    to: { kind: "topology" },
+  },
+  {
     excerpt: "The machine list as JSON, for agents and scripts.",
     keywords: ["json", "scripts"],
     title: "API",

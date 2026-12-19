@@ -148,11 +148,12 @@ describe("search", () => {
     expect(names("api")).toEqual(["API"]);
     expect(names("agents")).toEqual(["Agents"]);
     expect(names("settings")).toEqual(["Settings"]);
+    expect(names("topo")).toEqual(["Topology"]);
   });
 
   test("finds a page by a plain word for what it holds, not only by its name", () => {
     expect(names("runs")).toEqual(["Activity"]);
-    expect(names("log")).toEqual(["Activity"]);
+    expect(names("log")).toEqual(["Activity", "Topology"]);
     expect(names("failed run")).toEqual(["Activity"]);
     expect(names("json")).toEqual(["API"]);
     expect(names("waiting")).toEqual(["Agents"]);
@@ -160,6 +161,8 @@ describe("search", () => {
     expect(names("cloudflare")).toEqual(["Settings"]);
     expect(names("home")).toEqual(["Home"]);
     expect(names("overview")).toEqual(["Home"]);
+    expect(names("network")).toEqual(["Topology"]);
+    expect(names("map")).toEqual(["Topology"]);
   });
 
   test("a machine's hit goes to the machine", () => {

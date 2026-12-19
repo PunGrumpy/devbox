@@ -130,7 +130,7 @@ export const ChartNote = ({ children }: { children: string }) => (
   </p>
 );
 
-const NoMachines = () => (
+export const NoMachines = () => (
   <Panel icon="machines" title="Machines">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <p className="text-nav text-soft min-w-0 flex-[1_1_16rem]">
