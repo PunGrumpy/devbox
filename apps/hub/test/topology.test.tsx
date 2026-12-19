@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { livePage, machine } from "./support/live-page";
+import { livePage, machine, step } from "./support/live-page";
 
 const { show } = livePage(1280);
 
@@ -22,7 +22,48 @@ const peer = machine("desk", {
   },
 });
 
+const search = async (query: string) => {
+  await step(() => {
+    const box = document.querySelector("main input[type=search]");
+
+    if (box instanceof HTMLInputElement) {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(box, query);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+};
+
 describe("Topology", () => {
+  test("narrows a large fleet by name without losing the hub or the way back", async () => {
+    const local = machine("edge-7", { here: true });
+    const fleet = Array.from({ length: 12 }, (_, i) => machine(`build-${i}`));
+    await show("#/topology", [local, ...fleet, peer]);
+    const before = order();
+    expect(before).toHaveLength(14);
+
+    await search(" DESK ");
+    expect(order()).toEqual(["#/machines/edge-7", "#/machines/desk"]);
+    expect(document.querySelector("figcaption")?.textContent).toContain(
+      "1 Tailscale only"
+    );
+    await search("missing");
+    expect(order()).toEqual([]);
+
+    const clear = [...document.querySelectorAll("main button")].find(
+      (button) => button.textContent === "Clear the search"
+    );
+
+    await step(() => {
+      if (clear instanceof HTMLElement) {
+        clear.click();
+      }
+    });
+    expect(order()).toEqual(before);
+  });
+
   test("keeps the keyboard order when an answer changes the snapshot order", async () => {
     const first = machine("lab-2");
     const second = machine("lab-10");
