@@ -299,6 +299,81 @@ const running = async (
 };
 
 describe("devbox hub over a restart", () => {
+  test("Windows and WSL with the same hostname keep separate links and last answers", async () => {
+    const windows = { ...node("desk", "100.64.0.22"), OS: "windows" };
+
+    const wsl = {
+      ...node("desk-1", "100.64.0.23"),
+      HostName: "desk",
+      OS: "windows",
+    };
+
+    const m = onlineComputer({ a: windows, b: wsl });
+
+    for (const peer of [windows, wsl]) {
+      m.pages.set(
+        `http://${peer.TailscaleIPs[0]}:3773/.well-known/t3/environment`,
+        JSON.stringify({
+          environmentId: peer.DNSName,
+          label: "desk",
+          platform: { os: peer === windows ? "windows" : "linux" },
+        })
+      );
+    }
+
+    const first = await running(m);
+    await first.hub.stop();
+    windows.Online = false;
+    const second = await running(m);
+    await second.hub.stop();
+
+    expect(second.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "desk",
+        kind: "windows",
+        lastHeard: first.json.generatedAt,
+      })
+    );
+    expect(second.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "desk-1",
+        kind: "wsl",
+        state: "t3",
+        lastHeard: null,
+      })
+    );
+  });
+
+  test("shows remembered peers when Tailscale is unavailable but drops removed peers", async () => {
+    const peers = { a: node("edge-8", "100.64.0.22") };
+    const m = onlineComputer(peers);
+    m.pages.set(
+      "http://100.64.0.22:3773/.well-known/t3/environment",
+      JSON.stringify({ environmentId: "env-8", label: "edge-8" })
+    );
+    const first = await running(m);
+    await first.hub.stop();
+    m.binaries.delete("tailscale");
+    const down = await running(m);
+    await down.hub.stop();
+    expect(down.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "edge-8",
+        state: "offline",
+        lastHeard: first.json.generatedAt,
+      })
+    );
+
+    m.binaries.add("tailscale");
+    Reflect.deleteProperty(peers, "a");
+    const removed = await running(m);
+    await removed.hub.stop();
+    m.binaries.delete("tailscale");
+    const again = await running(m);
+    await again.hub.stop();
+    expect(again.json.machines).toHaveLength(1);
+  });
+
   test("remembers a silent WSL spoke and a T3-only peer, but not a network-only peer", async () => {
     const peer = { ...node("edge-8", "100.64.0.22"), OS: "windows" };
     const t3 = { ...node("edge-10", "100.64.0.24"), OS: "windows" };

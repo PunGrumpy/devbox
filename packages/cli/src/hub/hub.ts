@@ -3,7 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { BindHost, Port } from "@devbox/machine/config.ts";
-import type { Known } from "@devbox/machine/fleet.ts";
+import { fleetSnapshot } from "@devbox/machine/fleet.ts";
+import type { Known, Roster } from "@devbox/machine/fleet.ts";
 import type { Http } from "@devbox/machine/http.ts";
 import {
   header,
@@ -445,42 +446,86 @@ const readingOf = (snapshot: HubSnapshot, context: AskContext) =>
     },
   }) satisfies Reading<Http | HubStore>;
 
-const rememberPeers = (roster: Map<string, Known>, snapshot: Snapshot) =>
-  snapshot.machines.map((machine) => {
-    const { kind, name, spoke, t3, tailscale } = machine;
+const peerKey = ({ dns, ip }: NonNullable<Known["tailnet"]>) =>
+  dns === "" ? `ip:${ip}` : `dns:${dnsKey(dns)}`;
+
+const peerName = (
+  machine: Machine,
+  names: ReadonlyMap<string, readonly Machine[]>
+) => {
+  const key = machine.name.toLowerCase();
+  const group = names.get(key);
+
+  if (group === undefined || group.length < 2 || machine.tailscale === null) {
+    return machine.name;
+  }
+
+  const { dns, ip } = machine.tailscale;
+  const label = dnsKey(dns).split(".")[0] ?? "";
+
+  if (label === key && !group.some((m) => m.here || m.tailscale === null)) {
+    return machine.name;
+  }
+
+  if (label !== "" && !names.has(label)) {
+    return label;
+  }
+
+  return dns || ip || machine.name;
+};
+
+const rememberPeers = (previous: Roster, snapshot: Snapshot) => {
+  if (!snapshot.tailscale) {
+    return { snapshot, roster: previous };
+  }
+
+  const names = Map.groupBy(snapshot.machines, (m) => m.name.toLowerCase());
+  const byAddress = new Map<string, Known>();
+
+  for (const known of Object.values(previous)) {
+    if (known.tailnet !== null) {
+      byAddress.set(peerKey(known.tailnet), known);
+    }
+  }
+
+  const roster = new Map<string, Known>();
+
+  const machines = snapshot.machines.map((machine) => {
+    const { kind, spoke, t3, tailscale } = machine;
 
     if (tailscale === null || machine.here || kind === "remote") {
       return machine;
     }
 
-    const key = name.toLowerCase();
     const { dns, ip, os } = tailscale;
+    const name = peerName(machine, names);
 
     if (spoke !== null || (t3 !== null && t3.latencyMs !== null)) {
-      roster.set(key, {
+      roster.set(name, {
         kind,
         lastHeard: snapshot.generatedAt,
         tailnet: { dns, ip, os },
       });
 
-      return machine;
+      return { ...machine, name };
     }
 
-    const known = roster.get(key);
+    const known = byAddress.get(peerKey(tailscale));
 
-    if (known?.tailnet?.os !== os) {
-      return machine;
+    if (known?.tailnet?.os !== os || !(dns || ip)) {
+      return { ...machine, name };
     }
 
-    const samePeer =
-      dns === ""
-        ? ip !== "" && known.tailnet.ip === ip
-        : dnsKey(known.tailnet.dns) === dnsKey(dns);
+    roster.set(name, known);
 
-    return samePeer
-      ? { ...machine, kind: known.kind, lastHeard: known.lastHeard }
-      : machine;
+    return { ...machine, name, kind: known.kind, lastHeard: known.lastHeard };
   });
+
+  return {
+    snapshot: { ...snapshot, machines },
+    roster: Object.fromEntries(roster),
+  };
+};
 
 export const hub = Command.make(
   "hub",
@@ -524,7 +569,7 @@ export const hub = Command.make(
         )
       );
 
-      const roster = new Map(Object.entries(kept?.roster ?? {}));
+      let roster: Roster = kept?.roster ?? {};
       const resumed = kept?.resumed;
 
       let month: Month | undefined = kept?.month;
@@ -553,7 +598,7 @@ export const hub = Command.make(
 
       const sample = (count: number) =>
         Effect.gen(function* () {
-          const snapshot = yield* takeSnapshot({
+          const observed = yield* takeSnapshot({
             t3,
             t3Port,
             spokePort,
@@ -564,7 +609,11 @@ export const hub = Command.make(
             newest = Option.getOrElse(yield* latestT3, () => newest);
           }
 
-          const machines = rememberPeers(roster, snapshot);
+          const { snapshot, roster: nextRoster } = rememberPeers(
+            roster,
+            observed
+          );
+
           const watched = nextWatch(watch, snapshot);
           const told = nextPrograms(programs, snapshot);
           const strained = nextUsage(usage, snapshot);
@@ -589,7 +638,7 @@ export const hub = Command.make(
           );
 
           const saved = {
-            roster: Object.fromEntries(roster),
+            roster: nextRoster,
             history: sampled,
             watch: watched.watch,
             programs: told.programs,
@@ -607,6 +656,7 @@ export const hub = Command.make(
           };
 
           ({
+            roster,
             history,
             watch,
             programs,
@@ -628,9 +678,23 @@ export const hub = Command.make(
             yield* Effect.forkScoped(send(hook.value, notices));
           }
 
+          const missing = snapshot.tailscale
+            ? []
+            : fleetSnapshot(
+                [],
+                yield* DateTime.now,
+                undefined,
+                roster
+              ).machines.filter(
+                (peer) =>
+                  !snapshot.machines.some(
+                    (m) => m.name.toLowerCase() === peer.name.toLowerCase()
+                  )
+              );
+
           return {
             ...snapshot,
-            machines,
+            machines: [...snapshot.machines, ...missing],
             history: saved.history,
             latest: { t3: newest },
             key: secrets.key,
