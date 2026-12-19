@@ -216,7 +216,17 @@ describe("what a hub takes over when it starts again", () => {
 
 const REGISTRY = "https://registry.npmjs.org/t3/nightly";
 
-const onlineComputer = () => {
+const node = (name: string, ip: string) => ({
+  HostName: name,
+  DNSName: `${name}.tail1234.ts.net.`,
+  TailscaleIPs: [ip],
+  OS: "linux",
+  Online: true,
+});
+
+const onlineComputer = (
+  peers: Record<string, ReturnType<typeof node>> = {}
+) => {
   const m = makeMachine();
   m.binaries.add("tailscale");
   m.respond = (argv) =>
@@ -224,13 +234,8 @@ const onlineComputer = () => {
       ? {
           code: 0,
           stdout: JSON.stringify({
-            Self: {
-              HostName: "edge-7",
-              DNSName: "edge-7.tail1234.ts.net.",
-              TailscaleIPs: ["100.64.0.21"],
-              OS: "linux",
-              Online: true,
-            },
+            Peer: peers,
+            Self: node("edge-7", "100.64.0.21"),
           }),
           stderr: "",
         }
@@ -241,6 +246,7 @@ const onlineComputer = () => {
 };
 
 const Served = Schema.Struct({
+  generatedAt: Schema.String,
   latest: Schema.Unknown,
   history: Schema.Struct({ states: Schema.Unknown }),
   machines: Schema.Array(Schema.Unknown),
@@ -293,6 +299,49 @@ const running = async (
 };
 
 describe("devbox hub over a restart", () => {
+  test("a silent spoke keeps the time it last answered, unlike a network-only peer", async () => {
+    const peer = node("edge-8", "100.64.0.22");
+    const m = onlineComputer({ a: peer, b: node("edge-9", "100.64.0.23") });
+
+    m.pages.set(
+      "http://100.64.0.22:3782/api/spoke",
+      JSON.stringify({
+        kind: "vm",
+        vitals: {
+          load: 0.1,
+          memory: { used: 1, total: 2 },
+          disk: { used: 1, total: 2 },
+        },
+        trusts: [],
+      })
+    );
+
+    const first = await running(m);
+    await first.hub.stop();
+    expect(first.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "edge-8",
+        spoke: "untrusted",
+        lastHeard: null,
+      })
+    );
+
+    peer.Online = false;
+    const second = await running(m);
+    await second.hub.stop();
+    expect(second.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "edge-8",
+        state: "offline",
+        spoke: null,
+        lastHeard: first.json.generatedAt,
+      })
+    );
+    expect(second.json.machines).toContainEqual(
+      expect.objectContaining({ name: "edge-9", lastHeard: null })
+    );
+  });
+
   test("it reports the newest T3 Code and saves its history", async () => {
     const m = onlineComputer();
     const { hub, json } = await running(m);

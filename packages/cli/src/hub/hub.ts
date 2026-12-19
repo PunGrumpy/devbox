@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { BindHost, Port } from "@devbox/machine/config.ts";
+import type { Known } from "@devbox/machine/fleet.ts";
 import type { Http } from "@devbox/machine/http.ts";
 import {
   header,
@@ -18,6 +19,7 @@ import {
 } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
+import { dnsKey } from "@devbox/machine/vitals.ts";
 import {
   Config,
   DateTime,
@@ -80,14 +82,7 @@ import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
 import type { Ended, Outage, Watched } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Programs } from "./programs.ts";
-import {
-  backupsIn,
-  monthIn,
-  outagesIn,
-  restore,
-  serialize,
-  watchedIn,
-} from "./saved.ts";
+import { readIn, serialize } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
@@ -450,6 +445,41 @@ const readingOf = (snapshot: HubSnapshot, context: AskContext) =>
     },
   }) satisfies Reading<Http | HubStore>;
 
+const rememberSpokes = (roster: Map<string, Known>, snapshot: Snapshot) =>
+  snapshot.machines.map((machine) => {
+    const { kind, name, spoke, tailscale } = machine;
+
+    if (tailscale === null || machine.here) {
+      return machine;
+    }
+
+    const key = name.toLowerCase();
+    const { dns, ip, os } = tailscale;
+
+    if (spoke !== null && kind !== "windows" && kind !== "remote") {
+      roster.set(key, {
+        kind,
+        lastHeard: snapshot.generatedAt,
+        tailnet: { dns, ip, os },
+      });
+
+      return machine;
+    }
+
+    const known = roster.get(key);
+
+    if (known === undefined || known.tailnet === null) {
+      return machine;
+    }
+
+    const samePeer =
+      dns === ""
+        ? ip !== "" && known.tailnet.ip === ip
+        : dnsKey(known.tailnet.dns) === dnsKey(dns);
+
+    return samePeer ? { ...machine, lastHeard: known.lastHeard } : machine;
+  });
+
 export const hub = Command.make(
   "hub",
   {
@@ -486,37 +516,24 @@ export const hub = Command.make(
 
       const savedText = yield* store.get("hub");
 
-      const resumed = Option.flatMap(savedText, (text) =>
-        restore(text, Date.now(), HISTORY_LIMIT)
+      const kept = Option.getOrUndefined(
+        Option.flatMap(savedText, (text) =>
+          readIn(text, Date.now(), HISTORY_LIMIT)
+        )
       );
 
-      let month: Month | undefined = Option.getOrUndefined(
-        Option.flatMap(savedText, monthIn)
-      );
+      const roster = new Map(Object.entries(kept?.roster ?? {}));
+      const resumed = kept?.resumed;
 
-      let outages: readonly Ended[] | undefined = Option.getOrUndefined(
-        Option.flatMap(savedText, outagesIn)
-      );
-
-      let watchedSince: Watched | undefined = Option.getOrUndefined(
-        Option.flatMap(savedText, watchedIn)
-      );
-
-      let history: History | undefined =
-        Option.getOrUndefined(resumed)?.history;
-
-      let watch: Watch | undefined = Option.getOrUndefined(resumed)?.watch;
-
-      let programs: Programs | undefined =
-        Option.getOrUndefined(resumed)?.programs;
-
-      let usage: Usage | undefined = Option.getOrUndefined(resumed)?.usage;
-
-      let units: Units | undefined = Option.getOrUndefined(resumed)?.units;
-
-      let backups: Backups | undefined = Option.getOrUndefined(
-        Option.flatMap(savedText, backupsIn)
-      );
+      let month: Month | undefined = kept?.month;
+      let outages: readonly Ended[] | undefined = kept?.outages;
+      let watchedSince: Watched | undefined = kept?.watched;
+      let history: History | undefined = resumed?.history;
+      let watch: Watch | undefined = resumed?.watch;
+      let programs: Programs | undefined = resumed?.programs;
+      let usage: Usage | undefined = resumed?.usage;
+      let units: Units | undefined = resumed?.units;
+      let backups: Backups | undefined = kept?.backups;
 
       let newest: string | null = null;
       let sendFailed = false;
@@ -545,6 +562,7 @@ export const hub = Command.make(
             newest = Option.getOrElse(yield* latestT3, () => newest);
           }
 
+          const machines = rememberSpokes(roster, snapshot);
           const watched = nextWatch(watch, snapshot);
           const told = nextPrograms(programs, snapshot);
           const strained = nextUsage(usage, snapshot);
@@ -569,6 +587,7 @@ export const hub = Command.make(
           );
 
           const saved = {
+            roster: Object.fromEntries(roster),
             history: sampled,
             watch: watched.watch,
             programs: told.programs,
@@ -609,6 +628,7 @@ export const hub = Command.make(
 
           return {
             ...snapshot,
+            machines,
             history: saved.history,
             latest: { t3: newest },
             key: secrets.key,
