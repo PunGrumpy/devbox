@@ -97,6 +97,7 @@ describe("the sidebar", () => {
     expect(elementsOf(html, "a").map(({ text }) => text)).toEqual([
       "Home",
       "Machines0",
+      "Topology",
       "Agents",
       "Activity",
       "API",
@@ -176,6 +177,13 @@ describe("the sidebar", () => {
       )
     ).toEqual(["#/machines"]);
     expect(current(nav({ kind: "settings" }))).toEqual(["#/settings"]);
+  });
+
+  test("Topology is the current page at its own address, and only there", () => {
+    expect(current(nav({ kind: "topology" }))).toEqual(["#/topology"]);
+    expect(current(nav({ kind: "machines", state: null }))).not.toContain(
+      "#/topology"
+    );
   });
 });
 

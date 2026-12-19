@@ -67,6 +67,7 @@ const groupsOf = (machines: readonly Machine[]) => {
           label: "Machines",
           to: { kind: "machines", state: null },
         },
+        { icon: "network", label: "Topology", to: { kind: "topology" } },
         {
           icon: "agents",
           label: "Agents",

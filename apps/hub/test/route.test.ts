@@ -169,6 +169,7 @@ describe("route", () => {
       { kind: "agents", machine: "edge-7" },
       { kind: "api" },
       { kind: "settings" },
+      { kind: "topology" },
       { kind: "activity", status: "all" },
       { kind: "activity", status: "failed" },
     ] as const) {
@@ -379,6 +380,10 @@ describe("the same page for another machine", () => {
       { kind: "agents", machine: null, status: "blocked" },
       { kind: "agents", machine: "edge-7", status: "blocked" },
     ],
+    [
+      { kind: "topology" },
+      { kind: "machine", name: "edge-7", tab: "overview" },
+    ],
     [{ kind: "api" }, { kind: "api" }],
     [{ kind: "settings" }, { kind: "settings" }],
   ] as const satisfies readonly (readonly [Route, Route])[])(
@@ -422,6 +427,7 @@ describe("the same page for another machine", () => {
       { kind: "activity", status: "running" },
       { kind: "activity", status: "running" },
     ],
+    [{ kind: "topology" }, { kind: "topology" }],
     [{ kind: "api" }, { kind: "api" }],
     [{ kind: "settings" }, { kind: "settings" }],
   ] as const satisfies readonly (readonly [Route, Route])[])(
