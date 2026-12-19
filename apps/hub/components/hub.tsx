@@ -197,8 +197,12 @@ const STEP_LINK =
 const StepText = ({ step }: { step: Step }) => {
   const text = (
     <>
-      {step.brand === undefined || step.brand === null ? null : (
-        <BrandMark brand={step.brand} className="size-4" />
+      {step.brand === undefined ? null : (
+        <BrandMark
+          brand={step.brand}
+          className="size-4 shrink-0"
+          fallback="machine"
+        />
       )}
       <Clipped>{step.label}</Clipped>
     </>
@@ -400,7 +404,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   const layout = (actions: ReactNode, content: ReactNode) => (
-    <main className="group/page edge side:rounded-panel side:m-2 side:ml-0 max-side:min-h-dvh max-side:border-0 min-w-0">
+    <main className="group/page bg-surface border-rule-half side:border-l min-h-dvh min-w-0">
       <div className="border-rule-half side:pr-4 side:pl-5 max-side:bg-surface max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
         <Crumb route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">

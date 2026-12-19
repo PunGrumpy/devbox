@@ -26,7 +26,7 @@ The marks with no open licence are drawn only to name the product a machine runs
 
 Each mark under a CC BY or CC BY-SA licence is changed as the first paragraph says. Each one under CC BY-SA is offered, as changed here, under the licence it came with.
 
-Two marks simple-icons carries are not drawn. Let's Encrypt's is under CC-BY-NC-4.0, which forbids commercial use, so Certbot gets the plain tile; Certbot is the EFF's, and simple-icons has no mark for it. Fedora's licence is its own, and Fedora's trademark guidelines forbid altering the mark and do not plainly allow drawing it to name the system a machine runs, so Fedora is named without it.
+Two marks simple-icons carries are not drawn. Let's Encrypt's is under CC-BY-NC-4.0, which forbids commercial use, so Certbot gets a key icon; Certbot is the EFF's, and simple-icons has no mark for it. Fedora's licence is its own, and Fedora's trademark guidelines forbid altering the mark and do not plainly allow drawing it to name the system a machine runs, so Fedora is named without it.
 
 The Rust logo is also a trademark of the Rust Foundation, used here under its [trademark policy](https://rustfoundation.org/policy/rust-trademark-policy/) to name the Rust toolchain a machine installs.
 

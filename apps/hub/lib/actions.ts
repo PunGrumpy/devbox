@@ -237,11 +237,15 @@ export const removalSentence = (removal: Removal, name: string) =>
   })[removal];
 
 export const withoutSpoke = (machines: readonly Machine[]) =>
-  machines.flatMap(({ name, spoke, tailscale }) =>
-    spoke === null && tailscale?.online === true && tailscale.ip !== ""
+  machines.flatMap(({ kind, name, spoke, tailscale }) => {
+    if (kind === "windows" || spoke !== null) {
+      return [];
+    }
+
+    return tailscale?.online === true && tailscale.ip !== ""
       ? [{ ip: tailscale.ip, name }]
-      : []
-  );
+      : [];
+  });
 
 export const connectedSentence = ({ kind, zone }: Cloudflare) =>
   kind === "token"

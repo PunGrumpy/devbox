@@ -485,6 +485,17 @@ describe("Open T3 Code", () => {
 });
 
 describe("a machine's tabs", () => {
+  test("does not offer a Linux root install on native Windows, but does on WSL", () => {
+    const client = { ...tailscale(), os: "windows" };
+
+    const services = (kind: "windows" | "wsl") =>
+      textOf(view(machine({ kind, tailscale: client }), "services"));
+
+    expect(services("windows")).toContain("Linux with systemd");
+    expect(services("windows")).not.toContain("Install devboxd as root");
+    expect(services("wsl")).toContain("Install devboxd as root");
+  });
+
   test("are a tab list with the chosen tab alone in the Tab order", () => {
     for (const tab of MACHINE_TABS) {
       const tabs = attributesOf(view(machine(), tab), "[data-tab]");

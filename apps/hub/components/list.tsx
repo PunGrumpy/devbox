@@ -65,10 +65,7 @@ export interface Tab {
   id?: string;
   key: string;
   label: ReactNode;
-  /**
-   * A dot that follows the label, such as one that something in the tab failed. It sits in the
-   * tab's own padding, so the tabs after it hold still when it comes and goes.
-   */
+  /** A status on the icon, read after the label without changing the tab's width. */
   mark?: ReactNode;
 }
 
@@ -97,20 +94,14 @@ const semanticsOf = (panels: boolean, chosen: boolean, tab: Tab) =>
       }
     : { "aria-current": chosen ? ("true" as const) : undefined };
 
-const useUnderline = (current: string) => {
+const useVisibleTab = (current: string) => {
   const list = useRef<HTMLDivElement>(null);
-  const line = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {
     const place = () => {
       const chosen = list.current?.querySelector<HTMLElement>(
         `[data-tab="${CSS.escape(current)}"]`
       );
-
-      if (chosen && line.current) {
-        line.current.style.scale = `${chosen.offsetWidth} 1`;
-        line.current.style.translate = `${chosen.offsetLeft}px`;
-      }
 
       if (chosen && list.current) {
         list.current.scrollLeft = inView(list.current, chosen);
@@ -128,19 +119,12 @@ const useUnderline = (current: string) => {
       observer.observe(child);
     }
 
-    const frame = requestAnimationFrame(() => {
-      if (line.current) {
-        line.current.dataset.moves = "";
-      }
-    });
-
     return () => {
       observer.disconnect();
-      cancelAnimationFrame(frame);
     };
   }, [current]);
 
-  return { line, list };
+  return list;
 };
 
 interface TabRowProps {
@@ -157,21 +141,15 @@ interface TabRowProps {
   tabs: readonly Tab[];
 }
 
-/**
- * ServerOS's tab row, 44 px and flush to the main panel's edges over a rule, and to its top bar
- * when it comes first on the page: each tab a 30 px
- * pill with a 16 px solid glyph where it has one, its label and a muted count, washed under the pointer, and the
- * current one underlined in ink at the row's foot. Lists use it for their filters, and a machine's page for
- * its tabs. It scrolls sideways when the tabs are wider than the page.
- */
+/** A scrollable row of panel tabs or filter links. */
 export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
-  const { line, list } = useUnderline(current);
+  const list = useVisibleTab(current);
   const panels = onKeyDown !== undefined;
 
   const row = (
     <div
       aria-label={panels ? label : undefined}
-      className="relative flex h-11 [scrollbar-width:none] items-center gap-1 overflow-x-auto overscroll-x-contain px-[calc(var(--page-x)-0.625rem)]"
+      className="relative flex h-12 [scrollbar-width:none] items-center gap-1 overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-10px),transparent)] px-[calc(var(--page-x)-0.625rem)]"
       ref={list}
       role={panels ? "tablist" : undefined}
     >
@@ -180,7 +158,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
 
         return (
           <PageLink
-            className="group text-soft hover:text-ink aria-selected:text-ink aria-[current=true]:text-ink text-nav inline-flex h-full shrink-0 items-center rounded-none whitespace-nowrap transition-[color] duration-(--speed-quick)"
+            className="group text-soft hover:text-ink data-chosen:text-ink text-nav inline-flex h-full shrink-0 items-center whitespace-nowrap"
             data-chosen={chosen ? "" : undefined}
             data-tab={tab.key}
             href={tab.href}
@@ -189,9 +167,9 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
             onKeyDown={onKeyDown}
             {...semanticsOf(panels, chosen, tab)}
           >
-            <span className="group-hover:bg-wash inline-flex h-7.5 items-center gap-1.75 rounded-full px-2.5 transition-[background-color] duration-(--speed-quick) group-data-chosen:group-hover:bg-transparent">
+            <span className="group-hover:bg-wash/60 group-data-chosen:bg-wash relative inline-flex h-8 items-center gap-2 rounded-lg px-2.5">
               {tab.icon === undefined ? null : (
-                <Solid className="size-4 shrink-0" name={tab.icon} />
+                <Solid className="size-3.5 shrink-0" name={tab.icon} />
               )}
               {tab.label}
               {tab.count === undefined ? null : (
@@ -201,7 +179,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
                 </>
               )}
               {tab.mark === undefined ? null : (
-                <span className="-mr-2.75 -ml-1.5 inline-flex w-2.5 shrink-0">
+                <span className="bg-surface absolute top-1 left-4.5 inline-flex size-2.5 items-center rounded-full empty:hidden">
                   {tab.mark}
                 </span>
               )}
@@ -209,11 +187,6 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
           </PageLink>
         );
       })}
-      <span
-        aria-hidden="true"
-        className="bg-ink pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left scale-x-0 data-moves:duration-(--speed-enter) data-moves:ease-out motion-safe:data-moves:transition-[translate,scale]"
-        ref={line}
-      />
     </div>
   );
 
@@ -265,7 +238,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
         autoCapitalize="none"
         autoComplete="off"
         autoCorrect="off"
-        className="edge text-nav placeholder:text-muted h-8 w-full rounded-full pr-3 pl-8.5 outline-offset-0 [--fill:var(--surface)]"
+        className="edge text-nav placeholder:text-soft h-8 w-full rounded-lg pr-3 pl-8.5 outline-offset-0 [--fill:var(--surface)]"
         id={id}
         onChange={(event) => {
           onChange(event.target.value);
@@ -280,7 +253,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
 };
 
 const TOOL_BUTTON =
-  "edge text-nav text-ink inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 whitespace-nowrap hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)] transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "edge text-nav text-ink inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 whitespace-nowrap hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)] transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 type Direction = "ascending" | "descending";
 

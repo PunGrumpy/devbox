@@ -868,6 +868,12 @@ describe("withoutSpoke", () => {
         }),
         machineWith({ name: "edge-11", spoke: null, tailscale: null }),
         machineWith({
+          kind: "windows",
+          name: "desk",
+          spoke: null,
+          tailscale: { ...tailnet, os: "windows" },
+        }),
+        machineWith({
           name: "edge-12",
           spoke: null,
           tailscale: { ...tailnet, ip: "" },

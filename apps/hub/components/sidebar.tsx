@@ -1,6 +1,7 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 
+import { SystemMark } from "@/components/brand";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { HubLogo, Solid, UpDownIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
@@ -10,7 +11,7 @@ import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
 import { waitingCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
-import { machineNamed } from "@/lib/machines";
+import { isTailscaleOnly, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf, scopedTo } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -18,7 +19,7 @@ import type { Route } from "@/lib/route";
 export const Brand = () => (
   <div className="flex items-center gap-2.5">
     <HubLogo className="size-7" />
-    <div className="text-nav">
+    <div className="text-body font-medium tracking-tight">
       devbox <span className="text-soft">hub</span>
     </div>
   </div>
@@ -93,7 +94,10 @@ const groupsOf = (machines: readonly Machine[]) => {
 };
 
 const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
-  const first = machines.slice(0, NESTED_MACHINES);
+  const first = machines
+    .filter((machine) => !isTailscaleOnly(machine))
+    .slice(0, NESTED_MACHINES);
+
   const shown = viewing === null ? null : machineNamed(machines, viewing);
 
   if (shown === null || first.includes(shown)) {
@@ -105,12 +109,10 @@ const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
 
 const CLASSES = {
   count: "text-soft ml-auto text-xs tabular-nums",
-  group: "flex flex-col gap-1",
-  link: "[&>svg]:size-4.5 [&>svg]:shrink-0 text-nav text-soft aria-[current]:bg-wash aria-[current]:text-ink hover:text-ink flex h-8 items-center gap-2.5 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
-  list: "flex flex-col gap-4",
-  nest: "border-rule ml-[1.1875rem] flex flex-col border-l pl-2.5",
-  row: "text-nav aria-[current=page]:bg-wash aria-[current=page]:text-ink hover:text-ink flex h-7.5 min-w-0 items-center gap-2 rounded-full px-2.5 transition-[color] duration-(--speed-quick)",
-  title: "text-muted text-nav px-2.5 pb-1",
+  group: "flex flex-col gap-0.5",
+  link: "text-nav text-soft aria-[current=page]:bg-wash aria-[current]:text-ink hover:bg-wash/60 hover:text-ink flex h-8.5 min-w-0 items-center gap-2.5 rounded-lg px-2.5 pointer-coarse:h-11",
+  list: "flex flex-col gap-6",
+  title: "text-soft px-2.5 pb-1 text-xs font-medium",
   waiting:
     "bg-destructive/12 text-destructive ml-auto min-w-[1.125rem] rounded-full px-1.5 text-center text-xs/[1.125rem] tabular-nums",
 };
@@ -127,41 +129,45 @@ const Nested = ({ machines, onNavigate, route }: NestedProps) => {
   const current = viewing === null ? null : machineNamed(machines, viewing);
 
   return shown.length === 0 ? null : (
-    <ul className={CLASSES.nest}>
-      {shown.map((machine) => (
-        <li className="min-w-0" key={machine.name}>
-          <PageLink
-            aria-current={machine === current ? "page" : undefined}
-            className={`${CLASSES.row} text-soft`}
-            href={hrefOf(
-              route.kind === "machine"
-                ? scopedTo(route, machine.name)
-                : { kind: "machine", name: machine.name, tab: "overview" }
-            )}
-            onClick={onNavigate}
-          >
-            <Clipped>{machine.name}</Clipped>
-            {machine.state === "offline" ? (
-              <>
-                <span className="sr-only">, </span>
-                <span className="ml-auto shrink-0 text-xs">offline</span>
-              </>
-            ) : null}
-          </PageLink>
-        </li>
-      ))}
-      {machines.length > shown.length ? (
-        <li>
-          <PageLink
-            className={`${CLASSES.row} text-muted`}
-            href={hrefOf({ kind: "machines", state: null })}
-            onClick={onNavigate}
-          >
-            {`All ${machines.length} machines`}
-          </PageLink>
-        </li>
-      ) : null}
-    </ul>
+    <nav aria-label="Quick access" className={CLASSES.group}>
+      <h2 className={CLASSES.title}>Quick access</h2>
+      <ul className={CLASSES.group}>
+        {shown.map((machine) => (
+          <li className="min-w-0" key={machine.name}>
+            <PageLink
+              aria-current={machine === current ? "page" : undefined}
+              className={CLASSES.link}
+              href={hrefOf(
+                route.kind === "machine"
+                  ? scopedTo(route, machine.name)
+                  : { kind: "machine", name: machine.name, tab: "overview" }
+              )}
+              onClick={onNavigate}
+            >
+              <SystemMark machine={machine} />
+              <Clipped>{machine.name}</Clipped>
+              {machine.state === "offline" ? (
+                <>
+                  <span className="sr-only">, </span>
+                  <span className="ml-auto shrink-0 text-xs">offline</span>
+                </>
+              ) : null}
+            </PageLink>
+          </li>
+        ))}
+        {machines.length > shown.length ? (
+          <li>
+            <PageLink
+              className={CLASSES.link}
+              href={hrefOf({ kind: "machines", state: null })}
+              onClick={onNavigate}
+            >
+              {`All ${machines.length} machines`}
+            </PageLink>
+          </li>
+        ) : null}
+      </ul>
+    </nav>
   );
 };
 
@@ -181,12 +187,7 @@ export interface NavProps {
   route: Route;
 }
 
-/**
- * The hub's pages, as the sidebar and the phone's menu list them, each with its solid glyph. Under
- * Machines, the machines themselves on a tree line, each with its state; on a machine's page they
- * open the same tab for another, so the list does what a switch of machine would. The page that
- * shows is the current one; on a machine, Machines is marked as the section it is in.
- */
+/** Desktop and phone share the same pages and shortcuts. A shortcut preserves the current machine tab. */
 export const Nav = ({ machines, onNavigate, route }: NavProps) => (
   <div className={CLASSES.list}>
     {groupsOf(machines).map(({ items, title }) => (
@@ -197,36 +198,29 @@ export const Nav = ({ machines, onNavigate, route }: NavProps) => (
       >
         {title === null ? null : <h2 className={CLASSES.title}>{title}</h2>}
         {items.map(({ count, icon, label, to, waiting = 0 }) => (
-          <div className="contents" key={label}>
-            <PageLink
-              aria-current={currentOf(route, to)}
-              className={CLASSES.link}
-              href={hrefOf(to)}
-              onClick={onNavigate}
-            >
-              <Solid name={icon} />
-              {label}
-              {count === undefined ? null : (
-                <span className={CLASSES.count}>{count}</span>
-              )}
-              {waiting === 0 ? null : (
-                <span className={CLASSES.waiting}>
-                  {waiting}
-                  <span className="sr-only"> waiting</span>
-                </span>
-              )}
-            </PageLink>
-            {to.kind === "machines" ? (
-              <Nested
-                machines={machines}
-                onNavigate={onNavigate}
-                route={route}
-              />
-            ) : null}
-          </div>
+          <PageLink
+            aria-current={currentOf(route, to)}
+            className={CLASSES.link}
+            href={hrefOf(to)}
+            key={label}
+            onClick={onNavigate}
+          >
+            <Solid className="size-4 shrink-0" name={icon} />
+            {label}
+            {count === undefined ? null : (
+              <span className={CLASSES.count}>{count}</span>
+            )}
+            {waiting === 0 ? null : (
+              <span className={CLASSES.waiting}>
+                {waiting}
+                <span className="sr-only"> waiting</span>
+              </span>
+            )}
+          </PageLink>
         ))}
       </nav>
     ))}
+    <Nested machines={machines} onNavigate={onNavigate} route={route} />
   </div>
 );
 
@@ -313,10 +307,6 @@ interface SidebarProps extends NavProps, FootProps {
   shortcut: string;
 }
 
-/**
- * ServerOS's sidebar in Rex's colours: the brand in a 56 px row, the search, the pages with the
- * machines nested under Machines, and the hub's foot pinned to the bottom.
- */
 export const Sidebar = ({
   failing,
   now,
@@ -328,7 +318,7 @@ export const Sidebar = ({
   status,
   ...nav
 }: SidebarProps) => (
-  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col pt-2">
+  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col">
     <div className="flex h-14 shrink-0 items-center px-4">
       <Brand />
     </div>

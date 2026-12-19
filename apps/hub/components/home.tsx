@@ -3,17 +3,17 @@
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { BrandMark } from "@/components/brand";
+import { IconTile, SystemMark } from "@/components/brand";
 import { ACTION, Choice, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { Fill } from "@/components/vitals";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
-import { hasMark, systemBrand } from "@/lib/brands";
 import { agentsAtWork, HOME_SHOWS, homeFleet, homeSentence } from "@/lib/home";
 import type { Card, HomeShow } from "@/lib/home";
-import { LEVEL_WORD } from "@/lib/machines";
+import { isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { whatItIs } from "@/lib/summary";
@@ -27,24 +27,6 @@ const overviewOf = (name: string) =>
 
 const WHOLE_LINK =
   "outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:outline-(--focus)";
-
-const Square = ({ machine }: { machine: Machine }) => {
-  const system = systemBrand(machine);
-  const marked = system !== null && hasMark(system);
-
-  return (
-    <span
-      aria-hidden="true"
-      className="bg-wash squircle text-soft text-nav grid size-9 shrink-0 place-items-center rounded-(--radius-icon) font-medium uppercase"
-    >
-      {marked ? (
-        <BrandMark brand={system} className="size-4.5" />
-      ) : (
-        machine.name.slice(0, 1)
-      )}
-    </span>
-  );
-};
 
 const READINGS = [
   ["cpu", "CPU"],
@@ -68,47 +50,49 @@ const readingsOf = ({ state, vitals }: Machine) =>
       });
 
 const Readings = ({ machine }: { machine: Machine }) => (
-  <p className="min-w-0 truncate">
-    {readingsOf(machine).map(({ key, label, meter }, at) => {
+  <div className="text-soft border-rule-half mt-auto flex gap-4 border-t pt-3 text-xs empty:hidden">
+    {readingsOf(machine).map(({ key, label, meter }) => {
       const word = LEVEL_WORD[meter.level];
 
       return (
-        <span key={key}>
-          {at === 0 ? null : <span aria-hidden="true">{" · "}</span>}
-          {`${label} `}
-          <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
-            {meter.percent}
+        <div className="min-w-0 flex-1" key={key}>
+          <span className="flex flex-wrap justify-between gap-x-1">
+            {`${label} `}
+            <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
+              {meter.percent}
+            </span>
+            {word === null ? null : (
+              <span className="sr-only">{`, ${word}`}</span>
+            )}
           </span>
-          {word === null ? null : (
-            <span className="sr-only">{`, ${word}`}</span>
-          )}
-        </span>
+          <span
+            aria-hidden="true"
+            className="bg-rule mt-1.5 block h-1 overflow-hidden rounded-full"
+          >
+            <Fill
+              className="rounded-full"
+              fill={meter.fill}
+              level={meter.level}
+            />
+          </span>
+        </div>
       );
     })}
-  </p>
+  </div>
 );
 
 const Sentence = ({ item }: { item: Item }) => {
   const { action, sentence } = saidOf(item);
-
-  const said = (
-    <Clipped
-      className="@max-xl:wrap-anywhere @max-xl:whitespace-normal"
-      under="li"
-    >
-      {sentence}
-    </Clipped>
-  );
 
   return action.kind === "link" && action.href !== overviewOf(item.machine) ? (
     <PageLink
       className="decoration-rule relative z-1 inline-block max-w-full align-top underline-offset-4 hover:underline focus-visible:underline"
       href={action.href}
     >
-      {said}
+      {sentence}
     </PageLink>
   ) : (
-    said
+    sentence
   );
 };
 
@@ -125,7 +109,9 @@ const Look = ({ item, more }: Pick<Card, "item" | "more">) =>
         <p>
           <Sentence item={item} />
         </p>
-        {more === 0 ? null : <p className="text-soft">{`and ${more} more`}</p>}
+        {more === 0 ? null : (
+          <p className="text-soft text-xs">{`and ${more} more`}</p>
+        )}
       </div>
     </div>
   );
@@ -144,9 +130,11 @@ const MachineCard = ({
   const agents = agentsAtWork(machine);
 
   return (
-    <li className="edge rounded-panel text-nav relative flex min-w-0 flex-col gap-4 p-5 leading-normal hover:[--fill:var(--hover)]">
+    <li className="border-rule hover:border-muted/60 rounded-panel text-nav relative flex min-w-0 flex-col gap-4 border p-4 leading-normal">
       <div className="flex items-center gap-3">
-        <Square machine={machine} />
+        <IconTile>
+          <SystemMark className="size-5" machine={machine} />
+        </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
             <h3 className="text-body min-w-0 leading-5.25 font-medium">
@@ -157,7 +145,7 @@ const MachineCard = ({
                 <Clipped>{machine.name}</Clipped>
               </PageLink>
             </h3>
-            <span className="text-soft ml-auto flex shrink-0 items-center gap-1.5">
+            <span className="text-soft ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
               <StateText
                 held={held}
                 machine={machine}
@@ -166,18 +154,18 @@ const MachineCard = ({
               />
             </span>
           </div>
-          <p className="text-soft truncate">
+          <p className="text-soft mt-0.5 text-xs leading-normal wrap-anywhere">
             {whatItIs(machine, { provider: false })}
           </p>
         </div>
       </div>
-      <div className="min-h-10.5">
+      <div className="wrap-anywhere">
         <Look item={item} more={more} />
+        {agents === null ? null : (
+          <p className="text-soft mt-1 text-xs">{agents}</p>
+        )}
       </div>
-      <div className="text-soft flex min-h-5.25 flex-wrap items-center justify-between gap-x-3">
-        <Readings machine={machine} />
-        {agents === null ? null : <p className="shrink-0">{agents}</p>}
-      </div>
+      <Readings machine={machine} />
     </li>
   );
 };
@@ -209,7 +197,7 @@ const Cards = ({ cards, now }: CardsProps) => {
   return (
     <>
       <ul
-        className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3"
+        className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3"
         id={list}
         ref={grid}
       >
@@ -244,13 +232,7 @@ interface FleetProps {
   rows: readonly Row[];
 }
 
-/**
- * The fleet on Home: how many machines are online, then a card for every machine, those that need
- * a look first, most urgent first. A card says what its machine is, the one thing that matters
- * most about it or that nothing does, how full it is and what its agents are at. The whole card
- * opens the machine, and its sentence opens where that one thing can be dealt with.
- */
-export const Fleet = ({ items, now, rows }: FleetProps) => {
+const Reporting = ({ items, now, rows }: FleetProps) => {
   const [show, setShow] = useState<HomeShow>("all");
   const cards = homeFleet(rows, items);
   const countOf = (key: HomeShow) => cards.filter(HOME_SHOWS[key]).length;
@@ -269,7 +251,7 @@ export const Fleet = ({ items, now, rows }: FleetProps) => {
           </p>
         </div>
         <Choice
-          className="text-nav"
+          className="text-nav max-w-full overflow-x-auto"
           label="Machines to show"
           onChoose={setShow}
           options={[
@@ -286,5 +268,47 @@ export const Fleet = ({ items, now, rows }: FleetProps) => {
         <Cards cards={shown} key={show} now={now} />
       )}
     </div>
+  );
+};
+
+/** Keep peers discovered on the network out of Home's health counts. */
+export const Fleet = ({ items, now, rows }: FleetProps) => {
+  const { peers = [], reporting = [] } = Object.groupBy(rows, ({ machine }) =>
+    isTailscaleOnly(machine) ? "peers" : "reporting"
+  );
+
+  return (
+    <>
+      {reporting.length === 0 ? null : (
+        <Reporting items={items} now={now} rows={reporting} />
+      )}
+      {peers.length === 0 ? null : (
+        <details
+          className="border-rule-half text-nav border-t pt-3"
+          open={reporting.length === 0}
+        >
+          <summary className="text-soft hover:text-ink cursor-pointer py-2">
+            Tailscale only
+            <span className="ml-2 text-xs tabular-nums">{peers.length}</span>
+          </summary>
+          <ul className="divide-rule-half divide-y">
+            {peers.map(({ held, machine }) => (
+              <li key={machine.name}>
+                <PageLink
+                  className="hover:bg-wash flex items-center gap-3 rounded-md px-2 py-3"
+                  href={overviewOf(machine.name)}
+                >
+                  <SystemMark machine={machine} />
+                  <Clipped>{machine.name}</Clipped>
+                  <span className="text-soft ml-auto flex shrink-0 items-center gap-1.5">
+                    <StateText held={held} machine={machine} now={now} />
+                  </span>
+                </PageLink>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
   );
 };

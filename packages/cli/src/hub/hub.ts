@@ -3,6 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { BindHost, Port } from "@devbox/machine/config.ts";
+import { fleetSnapshot } from "@devbox/machine/fleet.ts";
+import type { Known, Roster } from "@devbox/machine/fleet.ts";
 import type { Http } from "@devbox/machine/http.ts";
 import {
   header,
@@ -18,6 +20,7 @@ import {
 } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
+import { dnsKey } from "@devbox/machine/vitals.ts";
 import {
   Config,
   DateTime,
@@ -80,14 +83,7 @@ import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
 import type { Ended, Outage, Watched } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Programs } from "./programs.ts";
-import {
-  backupsIn,
-  monthIn,
-  outagesIn,
-  restore,
-  serialize,
-  watchedIn,
-} from "./saved.ts";
+import { readIn, serialize } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
@@ -450,6 +446,140 @@ const readingOf = (snapshot: HubSnapshot, context: AskContext) =>
     },
   }) satisfies Reading<Http | HubStore>;
 
+const peerKey = ({ dns, ip }: NonNullable<Known["tailnet"]>) =>
+  dns === "" ? `ip:${ip}` : `dns:${dnsKey(dns)}`;
+
+const peerName = (
+  machine: Machine,
+  names: ReadonlyMap<string, readonly Machine[]>
+) => {
+  const key = machine.name.toLowerCase();
+  const group = names.get(key);
+
+  if (group === undefined || group.length < 2 || machine.tailscale === null) {
+    return machine.name;
+  }
+
+  const { dns, ip } = machine.tailscale;
+  const label = dnsKey(dns).split(".")[0] ?? "";
+
+  if (label === key && !group.some((m) => m.here || m.tailscale === null)) {
+    return machine.name;
+  }
+
+  if (label !== "" && !names.has(label)) {
+    return label;
+  }
+
+  return dns || ip || machine.name;
+};
+
+const withoutTailnet = (roster: Roster, snapshot: Snapshot) => {
+  const offline = fleetSnapshot(
+    [],
+    DateTime.makeUnsafe(snapshot.generatedAt),
+    undefined,
+    roster
+  ).machines;
+
+  const byEnvironment = new Map(
+    offline.flatMap((m) =>
+      m.t3 === null ? [] : [[m.t3.environmentId, m] as const]
+    )
+  );
+
+  const machines = snapshot.machines.map((machine) => {
+    if (machine.here || machine.t3 === null) {
+      return machine;
+    }
+
+    const peer = byEnvironment.get(machine.t3.environmentId);
+
+    return peer === undefined
+      ? machine
+      : { ...peer, state: machine.state, t3: machine.t3 };
+  });
+
+  const shown = new Set(machines.map((m) => m.name.toLowerCase()));
+
+  return {
+    roster,
+    snapshot: { ...snapshot, machines },
+    missing: offline.filter((peer) => !shown.has(peer.name.toLowerCase())),
+  };
+};
+
+const rememberPeers = (previous: Roster, snapshot: Snapshot) => {
+  if (!snapshot.tailscale) {
+    return withoutTailnet(previous, snapshot);
+  }
+
+  const names = Map.groupBy(snapshot.machines, (m) => m.name.toLowerCase());
+  const byAddress = new Map<string, { name: string; known: Known }>();
+
+  for (const [name, known] of Object.entries(previous)) {
+    if (known.tailnet !== null && (known.tailnet.dns || known.tailnet.ip)) {
+      byAddress.set(peerKey(known.tailnet), { name, known });
+    }
+  }
+
+  const roster = new Map<string, Known>();
+
+  const machines = snapshot.machines.map((machine) => {
+    const { kind, spoke, t3, tailscale } = machine;
+
+    if (tailscale === null || machine.here || kind === "remote") {
+      return machine;
+    }
+
+    const { dns, ip, os } = tailscale;
+    const before = byAddress.get(peerKey(tailscale));
+    const known = before?.known.tailnet?.os === os ? before.known : undefined;
+
+    const name =
+      before !== undefined && !names.has(before.name.toLowerCase())
+        ? before.name
+        : peerName(machine, names);
+
+    const direct = t3 !== null && t3.latencyMs !== null ? t3 : null;
+
+    if (spoke !== null || direct !== null) {
+      const heard = {
+        kind,
+        lastHeard: snapshot.generatedAt,
+        tailnet: { dns, ip, os },
+      };
+
+      const link = direct ?? known?.t3;
+      roster.set(
+        name,
+        link === undefined
+          ? heard
+          : {
+              ...heard,
+              t3: { environmentId: link.environmentId, label: link.label },
+            }
+      );
+
+      return { ...machine, name };
+    }
+
+    if (known === undefined) {
+      return { ...machine, name };
+    }
+
+    roster.set(name, known);
+
+    return { ...machine, name, kind: known.kind, lastHeard: known.lastHeard };
+  });
+
+  return {
+    snapshot: { ...snapshot, machines },
+    roster: Object.fromEntries(roster),
+    missing: [],
+  };
+};
+
 export const hub = Command.make(
   "hub",
   {
@@ -486,37 +616,24 @@ export const hub = Command.make(
 
       const savedText = yield* store.get("hub");
 
-      const resumed = Option.flatMap(savedText, (text) =>
-        restore(text, Date.now(), HISTORY_LIMIT)
+      const kept = Option.getOrUndefined(
+        Option.flatMap(savedText, (text) =>
+          readIn(text, Date.now(), HISTORY_LIMIT)
+        )
       );
 
-      let month: Month | undefined = Option.getOrUndefined(
-        Option.flatMap(savedText, monthIn)
-      );
+      let roster: Roster = kept?.roster ?? {};
+      const resumed = kept?.resumed;
 
-      let outages: readonly Ended[] | undefined = Option.getOrUndefined(
-        Option.flatMap(savedText, outagesIn)
-      );
-
-      let watchedSince: Watched | undefined = Option.getOrUndefined(
-        Option.flatMap(savedText, watchedIn)
-      );
-
-      let history: History | undefined =
-        Option.getOrUndefined(resumed)?.history;
-
-      let watch: Watch | undefined = Option.getOrUndefined(resumed)?.watch;
-
-      let programs: Programs | undefined =
-        Option.getOrUndefined(resumed)?.programs;
-
-      let usage: Usage | undefined = Option.getOrUndefined(resumed)?.usage;
-
-      let units: Units | undefined = Option.getOrUndefined(resumed)?.units;
-
-      let backups: Backups | undefined = Option.getOrUndefined(
-        Option.flatMap(savedText, backupsIn)
-      );
+      let month: Month | undefined = kept?.month;
+      let outages: readonly Ended[] | undefined = kept?.outages;
+      let watchedSince: Watched | undefined = kept?.watched;
+      let history: History | undefined = resumed?.history;
+      let watch: Watch | undefined = resumed?.watch;
+      let programs: Programs | undefined = resumed?.programs;
+      let usage: Usage | undefined = resumed?.usage;
+      let units: Units | undefined = resumed?.units;
+      let backups: Backups | undefined = kept?.backups;
 
       let newest: string | null = null;
       let sendFailed = false;
@@ -534,7 +651,7 @@ export const hub = Command.make(
 
       const sample = (count: number) =>
         Effect.gen(function* () {
-          const snapshot = yield* takeSnapshot({
+          const observed = yield* takeSnapshot({
             t3,
             t3Port,
             spokePort,
@@ -544,6 +661,12 @@ export const hub = Command.make(
           if (count % ASK_LATEST_EVERY === 0) {
             newest = Option.getOrElse(yield* latestT3, () => newest);
           }
+
+          const {
+            snapshot,
+            roster: nextRoster,
+            missing,
+          } = rememberPeers(roster, observed);
 
           const watched = nextWatch(watch, snapshot);
           const told = nextPrograms(programs, snapshot);
@@ -569,6 +692,7 @@ export const hub = Command.make(
           );
 
           const saved = {
+            roster: nextRoster,
             history: sampled,
             watch: watched.watch,
             programs: told.programs,
@@ -586,6 +710,7 @@ export const hub = Command.make(
           };
 
           ({
+            roster,
             history,
             watch,
             programs,
@@ -609,6 +734,7 @@ export const hub = Command.make(
 
           return {
             ...snapshot,
+            machines: [...snapshot.machines, ...missing],
             history: saved.history,
             latest: { t3: newest },
             key: secrets.key,

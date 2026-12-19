@@ -7,8 +7,8 @@ import { markOf } from "@/lib/marks";
  * service's tile sits on the surface, and a chip in a machine's header on paper.
  */
 export const GROUNDS = {
-  dark: { paper: "#10120f", surface: "#191c17" },
-  light: { paper: "#f5f5f4", surface: "#ffffff" },
+  dark: { paper: "#101012", surface: "#171719" },
+  light: { paper: "#f7f7f8", surface: "#ffffff" },
 } as const;
 
 /**
@@ -218,6 +218,8 @@ const SERVICES: readonly Rule[] = [
   rule(/^(?:chrony|chronyd|systemd-timesyncd|ntp|ntpd)$/u, "Time", "clock"),
   rule(/^(?:rsyslog|syslog-ng|systemd-journald)$/u, "Journal", "logs"),
   rule(/^unattended-upgrades$/u, "Unattended upgrades", "updates"),
+  rule(/^systemd-fsck$/u, "Disk check", "storage"),
+  rule(/^(?:systemd-networkd|systemd-resolved)$/u, "Networking", "network"),
   rule(/^cloud-init(?:-local)?$/u, "cloud-init", "provisioning"),
   rule(/^(?:getty|serial-getty)$/u, "Console", "login"),
   rule(/^user(?:-runtime-dir)?$/u, "User manager", "systemd"),
@@ -298,7 +300,18 @@ const PLATFORMS = new Map<string, Brand>([
   ["freebsd", brand("FreeBSD", "operating system", "freebsd")],
   ["linux", brand("Linux", "operating system", "linux")],
   ["macos", brand("macOS", "operating system", "apple")],
-  ["windows", brand("Windows", "operating system", null)],
+  [
+    "windows",
+    {
+      kind: "operating system",
+      mark: {
+        color: colorOf("0078D4"),
+        path: "M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z",
+        viewBox: "0 0 24 24",
+      },
+      name: "Windows",
+    },
+  ],
 ]);
 
 /**
@@ -314,6 +327,10 @@ export const systemBrand = (
     return read;
   }
 
+  if (machine.kind === "wsl") {
+    return PLATFORMS.get("linux") ?? null;
+  }
+
   const said = machine.tailscale?.os.toLowerCase();
   const platform = said === undefined ? undefined : PLATFORMS.get(said);
 
@@ -325,9 +342,7 @@ export const systemBrand = (
     return PLATFORMS.get("macos") ?? null;
   }
 
-  return machine.kind === "windows" || machine.kind === "wsl"
-    ? (PLATFORMS.get(machine.kind === "wsl" ? "linux" : "windows") ?? null)
-    : null;
+  return machine.kind === "windows" ? (PLATFORMS.get("windows") ?? null) : null;
 };
 
 interface Maker {

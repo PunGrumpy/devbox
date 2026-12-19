@@ -64,6 +64,35 @@ const press = async (name: string) => {
 };
 
 describe("Home", () => {
+  test("keeps Tailscale peers reachable without counting them as reporting machines", async () => {
+    const peer = machine("desk", {
+      kind: "windows",
+      spoke: null,
+      state: "offline",
+      tailscale: {
+        dns: "desk.tail1234.ts.net",
+        ip: "tailscale-ip-21",
+        lastSeen: null,
+        online: false,
+        os: "windows",
+      },
+    });
+
+    await show("#/", [
+      peer,
+      machine("desk-wsl", { kind: "wsl" }),
+      { ...peer, lastHeard: hoursAgo(1), name: "remembered" },
+    ]);
+
+    expect(tiles()).toEqual(["remembered", "desk-wsl"]);
+    expect(text()).toContain("1 of 2 online");
+    expect(text()).toContain("Tailscale only");
+    expect(links().map(([, href]) => href)).toContain("#/machines/desk");
+    expect(
+      document.querySelector('aside a[href="#/machines/desk"]')
+    ).toBeNull();
+  });
+
   test("says how many machines are online and how many need a look, each counted once", async () => {
     const twice = { ...waiting, spoke: "untrusted" } as const;
 

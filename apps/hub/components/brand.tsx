@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
 import type { PropsWithChildren } from "react";
 
-import { HubLogo, UnitIcon } from "@/components/icons";
-import { drawnMark, hasMark, systemBrand } from "@/lib/brands";
+import { HubLogo, Solid, UnitIcon } from "@/components/icons";
+import type { SolidName } from "@/components/icons";
+import { drawnMark, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
 import { iconsNow, subscribeIcons } from "@/lib/icon-store";
 import type { Machine } from "@/lib/machines";
@@ -10,25 +11,32 @@ import type { Machine } from "@/lib/machines";
 const useIcons = () => useSyncExternalStore(subscribeIcons, iconsNow, iconsNow);
 
 interface MarkProps {
-  brand: Brand;
+  brand: Brand | null;
   className: string;
+  fallback: SolidName | undefined;
 }
 
 /**
- * A brand's own mark, in its own colour where that stands out from the surface and in ink where it
- * would not, or nothing where the page has no mark for it. It is hidden from screen readers: the
- * name beside it says what it is.
+ * Keep the fallback visible while the optional icon chunk loads, or if it never arrives.
  */
-export const BrandMark = ({ brand, className }: MarkProps) => {
+export const BrandMark = ({ brand, className, fallback }: MarkProps) => {
   const loaded = useIcons();
 
-  if (brand.logo === "devbox") {
+  if (brand?.logo === "devbox") {
     return <HubLogo className={`${className} shadow-none!`} />;
   }
 
-  const mark = drawnMark(brand, loaded);
+  const mark = brand === null ? null : drawnMark(brand, loaded);
 
-  return mark === null ? null : (
+  if (mark === null) {
+    return fallback === undefined ? (
+      <UnitIcon className={className} />
+    ) : (
+      <Solid className={className} name={fallback} />
+    );
+  }
+
+  return (
     <svg
       aria-hidden="true"
       className={`shrink-0 ${className}`}
@@ -51,40 +59,58 @@ export const IconTile = ({ children }: PropsWithChildren) => (
   </span>
 );
 
-/**
- * A service's tile: its mark in an `IconTile`, or a plain cube where the page has no mark for it,
- * so a unit it does not know still reads as a service and not as a broken image.
- */
+const SERVICE_GLYPHS = new Map<string, SolidName>([
+  ["admin", "settings"],
+  ["backup", "disk"],
+  ["cache", "storage"],
+  ["certificates", "key"],
+  ["CI server", "run"],
+  ["clock", "clock"],
+  ["container runtime", "services"],
+  ["firewall", "shield"],
+  ["intrusion prevention", "shield"],
+  ["login", "terminal"],
+  ["logs", "logs"],
+  ["mail", "bell"],
+  ["man-db", "logs"],
+  ["ModemManager", "network"],
+  ["multipathd", "storage"],
+  ["network", "network"],
+  ["NetworkManager", "network"],
+  ["printing", "plug"],
+  ["process manager", "processes"],
+  ["provisioning", "settings"],
+  ["scheduler", "calendar"],
+  ["security", "shield"],
+  ["ssh", "terminal"],
+  ["rc-local", "run"],
+  ["storage", "storage"],
+  ["system", "settings"],
+  ["systemd", "machine"],
+  ["updates", "updates"],
+  ["web server", "network"],
+]);
+
 export const BrandTile = ({ brand }: { brand: Brand }) => (
   <IconTile>
-    {!hasMark(brand) && brand.logo === undefined ? (
-      <UnitIcon className="text-muted size-4.5" />
-    ) : (
-      <BrandMark brand={brand} className="size-5" />
-    )}
+    <BrandMark
+      brand={brand}
+      className="text-soft size-5"
+      fallback={SERVICE_GLYPHS.get(brand.kind ?? brand.name)}
+    />
   </IconTile>
 );
 
-/**
- * The mark of the system a machine runs, in a 16-pixel slot that stays when the page has no mark
- * for it, so names in a list line up. Hidden from screen readers, as the system's name is said
- * elsewhere in the row.
- */
 export const SystemMark = ({
+  className = "size-4",
   machine,
 }: {
+  className?: string;
   machine: Pick<Machine, "host" | "kind" | "tailscale">;
-}) => {
-  const system = systemBrand(machine);
-
-  return (
-    <span
-      aria-hidden="true"
-      className="grid size-4 shrink-0 place-items-center"
-    >
-      {system === null ? null : (
-        <BrandMark brand={system} className="size-3.5" />
-      )}
-    </span>
-  );
-};
+}) => (
+  <BrandMark
+    brand={systemBrand(machine)}
+    className={`shrink-0 ${className}`}
+    fallback={machine.kind === "vm" ? "machines" : "machine"}
+  />
+);

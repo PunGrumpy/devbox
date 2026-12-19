@@ -216,7 +216,17 @@ describe("what a hub takes over when it starts again", () => {
 
 const REGISTRY = "https://registry.npmjs.org/t3/nightly";
 
-const onlineComputer = () => {
+const node = (name: string, ip: string) => ({
+  HostName: name,
+  DNSName: `${name}.tail1234.ts.net.`,
+  TailscaleIPs: [ip],
+  OS: "linux",
+  Online: true,
+});
+
+const onlineComputer = (
+  peers: Record<string, ReturnType<typeof node>> = {}
+) => {
   const m = makeMachine();
   m.binaries.add("tailscale");
   m.respond = (argv) =>
@@ -224,13 +234,8 @@ const onlineComputer = () => {
       ? {
           code: 0,
           stdout: JSON.stringify({
-            Self: {
-              HostName: "edge-7",
-              DNSName: "edge-7.tail1234.ts.net.",
-              TailscaleIPs: ["100.64.0.21"],
-              OS: "linux",
-              Online: true,
-            },
+            Peer: peers,
+            Self: node("edge-7", "100.64.0.21"),
           }),
           stderr: "",
         }
@@ -241,6 +246,7 @@ const onlineComputer = () => {
 };
 
 const Served = Schema.Struct({
+  generatedAt: Schema.String,
   latest: Schema.Unknown,
   history: Schema.Struct({ states: Schema.Unknown }),
   machines: Schema.Array(Schema.Unknown),
@@ -293,6 +299,221 @@ const running = async (
 };
 
 describe("devbox hub over a restart", () => {
+  test("Windows and WSL with the same hostname keep separate links and last answers", async () => {
+    const windows = { ...node("desk", "100.64.0.22"), OS: "windows" };
+
+    const wsl = {
+      ...node("desk-1", "100.64.0.23"),
+      HostName: "desk",
+      OS: "windows",
+    };
+
+    const peers = { a: windows, b: wsl };
+    const m = onlineComputer(peers);
+
+    for (const peer of [windows, wsl]) {
+      m.pages.set(
+        `http://${peer.TailscaleIPs[0]}:3773/.well-known/t3/environment`,
+        JSON.stringify({
+          environmentId: peer.DNSName,
+          label: "desk",
+          platform: { os: peer === windows ? "windows" : "linux" },
+        })
+      );
+    }
+
+    const first = await running(m);
+    await first.hub.stop();
+    windows.Online = false;
+    const second = await running(m);
+    await second.hub.stop();
+
+    expect(second.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "desk",
+        kind: "windows",
+        lastHeard: first.json.generatedAt,
+      })
+    );
+    expect(second.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "desk-1",
+        kind: "wsl",
+        state: "t3",
+        lastHeard: null,
+      })
+    );
+
+    Reflect.deleteProperty(peers, "a");
+    const third = await running(m);
+    await third.hub.stop();
+    expect(third.json.machines).toContainEqual(
+      expect.objectContaining({ name: "desk-1", kind: "wsl" })
+    );
+    expect(third.json.machines).not.toContainEqual(
+      expect.objectContaining({ name: "desk" })
+    );
+  });
+
+  test.each(["desk", "work"])(
+    "joins a remembered WSL peer to its T3 link labelled %s without Tailscale",
+    async (label) => {
+      const m = onlineComputer({
+        a: { ...node("desk", "100.64.0.22"), OS: "windows" },
+      });
+
+      const environmentId = "env-8";
+      m.pages.set(
+        "http://100.64.0.22:3773/.well-known/t3/environment",
+        JSON.stringify({ environmentId, label, platform: { os: "linux" } })
+      );
+      const first = await running(m);
+      await first.hub.stop();
+      m.binaries.delete("tailscale");
+      m.binaries.add("t3");
+      m.respond = (argv) =>
+        argv[1] === "environment"
+          ? {
+              code: 0,
+              stdout: JSON.stringify([
+                {
+                  environmentId,
+                  label,
+                  urls: [],
+                  access: "full-access",
+                  expiresAt: T0,
+                  status: "reachable",
+                },
+              ]),
+              stderr: "",
+            }
+          : undefined;
+      const linked = await running(m);
+      await linked.hub.stop();
+      expect(linked.json.machines).toHaveLength(2);
+      expect(linked.json.machines).toContainEqual(
+        expect.objectContaining({
+          name: "desk",
+          kind: "wsl",
+          state: "t3",
+          lastHeard: first.json.generatedAt,
+        })
+      );
+    }
+  );
+
+  test("shows remembered peers when Tailscale is unavailable but drops removed peers", async () => {
+    const peers = { a: node("edge-8", "100.64.0.22") };
+    const m = onlineComputer(peers);
+    m.pages.set(
+      "http://100.64.0.22:3773/.well-known/t3/environment",
+      JSON.stringify({ environmentId: "env-8", label: "edge-8" })
+    );
+    const first = await running(m);
+    await first.hub.stop();
+    m.binaries.delete("tailscale");
+    const down = await running(m);
+    await down.hub.stop();
+    expect(down.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "edge-8",
+        state: "offline",
+        lastHeard: first.json.generatedAt,
+      })
+    );
+
+    m.binaries.add("tailscale");
+    Reflect.deleteProperty(peers, "a");
+    const removed = await running(m);
+    await removed.hub.stop();
+    m.binaries.delete("tailscale");
+    const again = await running(m);
+    await again.hub.stop();
+    expect(again.json.machines).toHaveLength(1);
+  });
+
+  test("remembers a silent WSL spoke and a T3-only peer, but not a network-only peer", async () => {
+    const peer = { ...node("edge-8", "100.64.0.22"), OS: "windows" };
+    const t3 = { ...node("edge-10", "100.64.0.24"), OS: "windows" };
+
+    const m = onlineComputer({
+      a: peer,
+      b: node("edge-9", "100.64.0.23"),
+      c: t3,
+    });
+
+    const url = "http://100.64.0.24:3773/.well-known/t3/environment";
+    const descriptor = { environmentId: "env-10", label: "edge-10" };
+    m.pages.set(url, JSON.stringify(descriptor));
+
+    m.pages.set(
+      "http://100.64.0.22:3782/api/spoke",
+      JSON.stringify({
+        kind: "wsl",
+        vitals: {
+          load: 0.1,
+          memory: { used: 1, total: 2 },
+          disk: { used: 1, total: 2 },
+        },
+        trusts: [],
+      })
+    );
+
+    const first = await running(m);
+    await first.hub.stop();
+    expect(first.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "edge-10",
+        state: "t3",
+        spoke: null,
+        lastHeard: null,
+      })
+    );
+    expect(first.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "edge-8",
+        spoke: "untrusted",
+        lastHeard: null,
+      })
+    );
+
+    peer.Online = false;
+    t3.Online = false;
+    const second = await running(m);
+    await second.hub.stop();
+    expect(second.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "edge-10",
+        state: "offline",
+        kind: "windows",
+        lastHeard: first.json.generatedAt,
+      })
+    );
+    expect(second.json.machines).toContainEqual(
+      expect.objectContaining({
+        name: "edge-8",
+        kind: "wsl",
+        state: "offline",
+        spoke: null,
+        lastHeard: first.json.generatedAt,
+      })
+    );
+    expect(second.json.machines).toContainEqual(
+      expect.objectContaining({ name: "edge-9", lastHeard: null })
+    );
+
+    t3.Online = true;
+    m.pages.set(
+      url,
+      JSON.stringify({ ...descriptor, platform: { os: "linux" } })
+    );
+    const third = await running(m);
+    await third.hub.stop();
+    expect(third.json.machines).toContainEqual(
+      expect.objectContaining({ name: "edge-10", kind: "wsl", lastHeard: null })
+    );
+  });
+
   test("it reports the newest T3 Code and saves its history", async () => {
     const m = onlineComputer();
     const { hub, json } = await running(m);

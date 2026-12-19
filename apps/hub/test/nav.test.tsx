@@ -419,7 +419,7 @@ const sideNav = (route: Route, machines: readonly Machine[]) =>
   renderToStaticMarkup(<Nav machines={machines} route={route} />);
 
 const nested = (html: string) =>
-  elementsOf(html, 'nav[aria-label="Pages"] ul a').map(
+  elementsOf(html, 'nav[aria-label="Quick access"] a').map(
     ({ attributes, text }) => [
       text,
       attributes.get("href"),
@@ -427,7 +427,14 @@ const nested = (html: string) =>
     ]
   );
 
-describe("the machines under Machines in the sidebar", () => {
+describe("the machine shortcuts in the sidebar", () => {
+  test("keep the main pages and hub links ahead of machine shortcuts", () => {
+    const route = { kind: "overview" } as const;
+    const pages = links(nav(route));
+
+    expect(links(sideNav(route, FLEET)).slice(0, pages.length)).toEqual(pages);
+  });
+
   test("open each machine's Overview from a page that is not a machine's", () => {
     expect(nested(sideNav({ kind: "overview" }, FLEET))).toEqual([
       ["edge-7", "#/machines/edge-7", null],

@@ -73,27 +73,21 @@ export const FilterRow = ({
 export const SEGMENT =
   "text-nav h-8.5 max-w-full overflow-x-auto p-[3px] [&>*]:h-7 [&>*]:px-3 @max-sm:[&>*]:px-2";
 
-/** A 32 px trigger for a sort or a pick beside a toolbar's search, with Rex's full radius. */
+/** A sort or a pick beside a toolbar's search. */
 export const TOOL_SELECT =
-  "edge text-nav text-ink inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-3 whitespace-nowrap [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)] transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "edge text-nav text-ink inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg pr-2.5 pl-3 whitespace-nowrap [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)] transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const TABLE = [
   "text-nav w-full border-collapse leading-[1.45]",
   "[&_td]:px-3 [&_td]:align-middle [&_td]:whitespace-nowrap [&_th]:px-3 [&_th]:align-middle [&_th]:whitespace-nowrap",
   "[&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4",
-  "[&_thead_th]:text-soft [&_thead_th]:h-9.5 [&_thead_th]:text-xs [&_thead_th]:font-normal",
+  "[&_thead_th]:bg-paper [&_thead_th]:text-soft [&_thead_th]:h-9.5 [&_thead_th]:text-xs [&_thead_th]:font-medium",
   "[&_tbody_tr>*]:border-rule-half [&_tbody_tr>*]:h-14 [&_tbody_tr>*]:border-t",
 ].join(" ");
 
-/**
- * ServerOS's framed table: a washed frame whose rows sit on the frame itself, with no white card,
- * a 38 px head in small soft type and 56 px rows over hairlines. Give it a `caption`, a `thead`
- * and a `tbody`; each cell says its own alignment. It is a size
- * container, so a column can hide where the table is narrow, and it scrolls sideways when its columns
- * are still wider than the page.
- */
+/** A table with a scrolling frame for columns that cannot fit on a narrow screen. */
 export const FrameTable = ({ children }: PropsWithChildren) => (
-  <div className="bg-wash border-rule-half rounded-frame @container relative min-w-0 overflow-x-auto overscroll-x-contain border-[0.5px]">
+  <div className="bg-surface border-rule rounded-panel @container relative min-w-0 overflow-x-auto overscroll-x-contain border">
     <table className={TABLE}>{children}</table>
   </div>
 );

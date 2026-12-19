@@ -12,6 +12,7 @@ import type {
 import { ActionMenu } from "@/components/actions";
 import { Activity, NoRuns } from "@/components/activity";
 import { BoardSection } from "@/components/board";
+import { SystemMark } from "@/components/brand";
 import { PRIMARY, StateText } from "@/components/frame";
 import {
   NoDaemon,
@@ -129,7 +130,8 @@ const Header = ({ controls, machine, now, ref }: HeaderProps) => (
   <header className="flex flex-col gap-3" ref={ref}>
     <div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-        <h1 className="min-w-0 text-xl leading-[1.15] font-medium tracking-[-0.02em] wrap-anywhere">
+        <h1 className="flex min-w-0 items-center gap-2.5 text-xl leading-[1.15] font-medium tracking-[-0.02em] wrap-anywhere">
+          <SystemMark className="size-5" machine={machine} />
           {machine.name}
         </h1>
         <StateBadge machine={machine} now={now} />
@@ -437,6 +439,7 @@ const Tabs = ({ ids, items, machine, setup, tab, unit }: TabsProps) => {
         key,
         controls: ids[key].panel,
         href: hrefOf(routeOf(key)),
+        icon: key === "overview" ? "summary" : key,
         id: ids[key].tab,
         label: TAB_LABEL[key],
         mark: <TabMark machine={machine} said={said} setup={setup} tab={key} />,
@@ -580,7 +583,7 @@ interface HostTabProps {
 
 const HostTab = ({ children, machine, now }: HostTabProps) =>
   machine.host === undefined ? (
-    <NoDaemon name={machine.name} />
+    <NoDaemon machine={machine} />
   ) : (
     <>
       <StaleNote machine={machine} now={now} />
