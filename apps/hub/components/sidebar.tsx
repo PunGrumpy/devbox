@@ -129,8 +129,8 @@ const Nested = ({ machines, onNavigate, route }: NestedProps) => {
   const current = viewing === null ? null : machineNamed(machines, viewing);
 
   return shown.length === 0 ? null : (
-    <>
-      <h2 className={`${CLASSES.title} mt-5`}>Quick access</h2>
+    <nav aria-label="Quick access" className={CLASSES.group}>
+      <h2 className={CLASSES.title}>Quick access</h2>
       <ul className={CLASSES.group}>
         {shown.map((machine) => (
           <li className="min-w-0" key={machine.name}>
@@ -167,7 +167,7 @@ const Nested = ({ machines, onNavigate, route }: NestedProps) => {
           </li>
         ) : null}
       </ul>
-    </>
+    </nav>
   );
 };
 
@@ -218,11 +218,9 @@ export const Nav = ({ machines, onNavigate, route }: NavProps) => (
             )}
           </PageLink>
         ))}
-        {title === null ? (
-          <Nested machines={machines} onNavigate={onNavigate} route={route} />
-        ) : null}
       </nav>
     ))}
+    <Nested machines={machines} onNavigate={onNavigate} route={route} />
   </div>
 );
 
