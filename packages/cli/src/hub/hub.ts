@@ -474,17 +474,52 @@ const peerName = (
   return dns || ip || machine.name;
 };
 
+const withoutTailnet = (roster: Roster, snapshot: Snapshot) => {
+  const offline = fleetSnapshot(
+    [],
+    DateTime.makeUnsafe(snapshot.generatedAt),
+    undefined,
+    roster
+  ).machines;
+
+  const byEnvironment = new Map(
+    offline.flatMap((m) =>
+      m.t3 === null ? [] : [[m.t3.environmentId, m] as const]
+    )
+  );
+
+  const machines = snapshot.machines.map((machine) => {
+    if (machine.here || machine.t3 === null) {
+      return machine;
+    }
+
+    const peer = byEnvironment.get(machine.t3.environmentId);
+
+    return peer === undefined
+      ? machine
+      : { ...peer, state: machine.state, t3: machine.t3 };
+  });
+
+  const shown = new Set(machines.map((m) => m.name.toLowerCase()));
+
+  return {
+    roster,
+    snapshot: { ...snapshot, machines },
+    missing: offline.filter((peer) => !shown.has(peer.name.toLowerCase())),
+  };
+};
+
 const rememberPeers = (previous: Roster, snapshot: Snapshot) => {
   if (!snapshot.tailscale) {
-    return { snapshot, roster: previous };
+    return withoutTailnet(previous, snapshot);
   }
 
   const names = Map.groupBy(snapshot.machines, (m) => m.name.toLowerCase());
-  const byAddress = new Map<string, Known>();
+  const byAddress = new Map<string, { name: string; known: Known }>();
 
-  for (const known of Object.values(previous)) {
-    if (known.tailnet !== null) {
-      byAddress.set(peerKey(known.tailnet), known);
+  for (const [name, known] of Object.entries(previous)) {
+    if (known.tailnet !== null && (known.tailnet.dns || known.tailnet.ip)) {
+      byAddress.set(peerKey(known.tailnet), { name, known });
     }
   }
 
@@ -498,21 +533,38 @@ const rememberPeers = (previous: Roster, snapshot: Snapshot) => {
     }
 
     const { dns, ip, os } = tailscale;
-    const name = peerName(machine, names);
+    const before = byAddress.get(peerKey(tailscale));
+    const known = before?.known.tailnet?.os === os ? before.known : undefined;
 
-    if (spoke !== null || (t3 !== null && t3.latencyMs !== null)) {
-      roster.set(name, {
+    const name =
+      before !== undefined && !names.has(before.name.toLowerCase())
+        ? before.name
+        : peerName(machine, names);
+
+    const direct = t3 !== null && t3.latencyMs !== null ? t3 : null;
+
+    if (spoke !== null || direct !== null) {
+      const heard = {
         kind,
         lastHeard: snapshot.generatedAt,
         tailnet: { dns, ip, os },
-      });
+      };
+
+      const link = direct ?? known?.t3;
+      roster.set(
+        name,
+        link === undefined
+          ? heard
+          : {
+              ...heard,
+              t3: { environmentId: link.environmentId, label: link.label },
+            }
+      );
 
       return { ...machine, name };
     }
 
-    const known = byAddress.get(peerKey(tailscale));
-
-    if (known?.tailnet?.os !== os || !(dns || ip)) {
+    if (known === undefined) {
       return { ...machine, name };
     }
 
@@ -524,6 +576,7 @@ const rememberPeers = (previous: Roster, snapshot: Snapshot) => {
   return {
     snapshot: { ...snapshot, machines },
     roster: Object.fromEntries(roster),
+    missing: [],
   };
 };
 
@@ -609,10 +662,11 @@ export const hub = Command.make(
             newest = Option.getOrElse(yield* latestT3, () => newest);
           }
 
-          const { snapshot, roster: nextRoster } = rememberPeers(
-            roster,
-            observed
-          );
+          const {
+            snapshot,
+            roster: nextRoster,
+            missing,
+          } = rememberPeers(roster, observed);
 
           const watched = nextWatch(watch, snapshot);
           const told = nextPrograms(programs, snapshot);
@@ -677,20 +731,6 @@ export const hub = Command.make(
           if (Option.isSome(hook) && notices.length > 0) {
             yield* Effect.forkScoped(send(hook.value, notices));
           }
-
-          const missing = snapshot.tailscale
-            ? []
-            : fleetSnapshot(
-                [],
-                yield* DateTime.now,
-                undefined,
-                roster
-              ).machines.filter(
-                (peer) =>
-                  !snapshot.machines.some(
-                    (m) => m.name.toLowerCase() === peer.name.toLowerCase()
-                  )
-              );
 
           return {
             ...snapshot,

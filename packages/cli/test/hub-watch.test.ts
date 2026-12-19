@@ -308,7 +308,8 @@ describe("devbox hub over a restart", () => {
       OS: "windows",
     };
 
-    const m = onlineComputer({ a: windows, b: wsl });
+    const peers = { a: windows, b: wsl };
+    const m = onlineComputer(peers);
 
     for (const peer of [windows, wsl]) {
       m.pages.set(
@@ -342,7 +343,64 @@ describe("devbox hub over a restart", () => {
         lastHeard: null,
       })
     );
+
+    Reflect.deleteProperty(peers, "a");
+    const third = await running(m);
+    await third.hub.stop();
+    expect(third.json.machines).toContainEqual(
+      expect.objectContaining({ name: "desk-1", kind: "wsl" })
+    );
+    expect(third.json.machines).not.toContainEqual(
+      expect.objectContaining({ name: "desk" })
+    );
   });
+
+  test.each(["desk", "work"])(
+    "joins a remembered WSL peer to its T3 link labelled %s without Tailscale",
+    async (label) => {
+      const m = onlineComputer({
+        a: { ...node("desk", "100.64.0.22"), OS: "windows" },
+      });
+
+      const environmentId = "env-8";
+      m.pages.set(
+        "http://100.64.0.22:3773/.well-known/t3/environment",
+        JSON.stringify({ environmentId, label, platform: { os: "linux" } })
+      );
+      const first = await running(m);
+      await first.hub.stop();
+      m.binaries.delete("tailscale");
+      m.binaries.add("t3");
+      m.respond = (argv) =>
+        argv[1] === "environment"
+          ? {
+              code: 0,
+              stdout: JSON.stringify([
+                {
+                  environmentId,
+                  label,
+                  urls: [],
+                  access: "full-access",
+                  expiresAt: T0,
+                  status: "reachable",
+                },
+              ]),
+              stderr: "",
+            }
+          : undefined;
+      const linked = await running(m);
+      await linked.hub.stop();
+      expect(linked.json.machines).toHaveLength(2);
+      expect(linked.json.machines).toContainEqual(
+        expect.objectContaining({
+          name: "desk",
+          kind: "wsl",
+          state: "t3",
+          lastHeard: first.json.generatedAt,
+        })
+      );
+    }
+  );
 
   test("shows remembered peers when Tailscale is unavailable but drops removed peers", async () => {
     const peers = { a: node("edge-8", "100.64.0.22") };
