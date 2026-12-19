@@ -759,6 +759,27 @@ const machines = new Map<string, FakeMachine>([
     },
   ],
   [
+    "desk-9",
+    {
+      apps: [],
+      chosen: null,
+      devbox: null,
+      here: false,
+      installed: null,
+      kind: "windows",
+      name: "desk-9",
+      rex: null,
+      runs: null,
+      spoke: null,
+      state: "online",
+      t3: null,
+      tailscale: { ...tailscale("tailscale-ip-9"), os: "windows" },
+      tunnel: null,
+      units: null,
+      vitals: null,
+    },
+  ],
+  [
     "win-1",
     {
       apps: [],

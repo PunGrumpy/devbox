@@ -10,7 +10,7 @@ import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
 import { waitingCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
-import { machineNamed } from "@/lib/machines";
+import { isTailscaleOnly, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf, scopedTo } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -93,7 +93,10 @@ const groupsOf = (machines: readonly Machine[]) => {
 };
 
 const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
-  const first = machines.slice(0, NESTED_MACHINES);
+  const first = machines
+    .filter((machine) => !isTailscaleOnly(machine))
+    .slice(0, NESTED_MACHINES);
+
   const shown = viewing === null ? null : machineNamed(machines, viewing);
 
   if (shown === null || first.includes(shown)) {

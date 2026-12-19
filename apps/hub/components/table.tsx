@@ -18,7 +18,7 @@ import { Fill } from "@/components/vitals";
 import { appsWithT3Of } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { systemBrand } from "@/lib/brands";
-import { LEVEL_WORD } from "@/lib/machines";
+import { isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { vitalReadout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
@@ -206,6 +206,7 @@ const NameCell = ({
               <Clipped className="max-w-40">{machine.name}</Clipped>
             </PageLink>
             {machine.here ? <Badge>this machine</Badge> : null}
+            {isTailscaleOnly(machine) ? <Badge>Tailscale only</Badge> : null}
             <MissingBadge machine={machine} {...own} />
           </span>
           {address === null ? null : (

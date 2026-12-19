@@ -580,7 +580,7 @@ interface HostTabProps {
 
 const HostTab = ({ children, machine, now }: HostTabProps) =>
   machine.host === undefined ? (
-    <NoDaemon name={machine.name} />
+    <NoDaemon machine={machine} />
   ) : (
     <>
       <StaleNote machine={machine} now={now} />

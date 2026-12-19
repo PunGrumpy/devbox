@@ -11,6 +11,7 @@ import { Usage } from "@/components/usage";
 import { appsOf } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { staleNote } from "@/lib/host";
+import { isTailscaleOnly } from "@/lib/machines";
 import type { Cloudflare, Machine, Outage } from "@/lib/machines";
 import { outagePanel } from "@/lib/outages";
 import type { LatencyDay } from "@/lib/readings";
@@ -184,13 +185,20 @@ export const MachineOverview = ({
         <p className="text-nav text-soft leading-normal">{stale}</p>
       )}
       <MachineAttention items={items} machine={machine} now={now} />
-      <Usage
-        latency={latency}
-        machine={machine}
-        now={now}
-        sampled={sampled}
-        usage={usage}
-      />
+      {isTailscaleOnly(machine) ? (
+        <p className="text-nav text-soft leading-normal">
+          Tailscale only. The hub can see this device on the network but has no
+          CPU, memory or service reports.
+        </p>
+      ) : (
+        <Usage
+          latency={latency}
+          machine={machine}
+          now={now}
+          sampled={sampled}
+          usage={usage}
+        />
+      )}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-x-16 gap-y-10 empty:hidden">
         <UptimeSection
           month={month}

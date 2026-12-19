@@ -45,24 +45,28 @@ import type { Host, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { listedSockets } from "@/lib/services";
 
-/**
- * What a host tab says for a machine whose devboxd has sent nothing: that it does not run devboxd
- * yet, and where the README says how to install it.
- */
-export const NoDaemon = ({ name }: { name: string }) => (
-  <EmptyCard>
-    {`${name} does not run devboxd yet. `}
-    <a
-      className={UNDERLINED_LINK}
-      href={DAEMON_README}
-      rel="noreferrer"
-      target="_blank"
-    >
-      Install devboxd as root
-    </a>
-    .
-  </EmptyCard>
-);
+export const NoDaemon = ({ machine }: { machine: Machine }) =>
+  machine.kind === "windows" || machine.kind === "mac" ? (
+    <EmptyCard>
+      Host details require devboxd on Linux with systemd.
+      {machine.kind === "windows"
+        ? " WSL reports only its Linux environment, not the Windows host."
+        : null}
+    </EmptyCard>
+  ) : (
+    <EmptyCard>
+      {`No host report from ${machine.name}. `}
+      <a
+        className={UNDERLINED_LINK}
+        href={DAEMON_README}
+        rel="noreferrer"
+        target="_blank"
+      >
+        Install devboxd as root
+      </a>
+      {" on Linux with systemd."}
+    </EmptyCard>
+  );
 
 /** Over a host on an offline machine or one devboxd has stopped sending: when the hub received it, since every number in it is that old. */
 export const StaleNote = ({

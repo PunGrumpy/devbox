@@ -388,6 +388,36 @@ export type Snapshot = z.infer<typeof snapshotSchema>;
 
 export type BarState = MachineState | "unknown";
 
+/** A peer known only from Tailscale, not a machine the hub has heard from or linked. */
+export const isTailscaleOnly = (machine: Machine) => {
+  if (
+    machine.tailscale === null ||
+    machine.here ||
+    machine.apps.length > 0 ||
+    machine.settingUp === true
+  ) {
+    return false;
+  }
+
+  return [
+    machine.spoke,
+    machine.lastHeard,
+    machine.host,
+    machine.daemon,
+    machine.workspace,
+    machine.devbox,
+    machine.chosen,
+    machine.installed,
+    machine.runs,
+    machine.units,
+    machine.tunnel,
+    machine.vitals,
+    machine.t3,
+    machine.rex,
+    machine.backup,
+  ].every((report) => report === null || report === undefined);
+};
+
 /** The machine the hub knows by `name`. The hub tells names apart without their case, so this does too. */
 export const machineNamed = (machines: readonly Machine[], name: string) =>
   machines.find(

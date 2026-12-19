@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 
 import { IconTile, SystemMark } from "@/components/brand";
 import { ACTION, Choice, StateText } from "@/components/frame";
+import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
@@ -12,7 +13,7 @@ import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { agentsAtWork, HOME_SHOWS, homeFleet, homeSentence } from "@/lib/home";
 import type { Card, HomeShow } from "@/lib/home";
-import { LEVEL_WORD } from "@/lib/machines";
+import { isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { whatItIs } from "@/lib/summary";
@@ -227,13 +228,7 @@ interface FleetProps {
   rows: readonly Row[];
 }
 
-/**
- * The fleet on Home: how many machines are online, then a card for every machine, those that need
- * a look first, most urgent first. A card says what its machine is, the one thing that matters
- * most about it or that nothing does, how full it is and what its agents are at. The whole card
- * opens the machine, and its sentence opens where that one thing can be dealt with.
- */
-export const Fleet = ({ items, now, rows }: FleetProps) => {
+const Reporting = ({ items, now, rows }: FleetProps) => {
   const [show, setShow] = useState<HomeShow>("all");
   const cards = homeFleet(rows, items);
   const countOf = (key: HomeShow) => cards.filter(HOME_SHOWS[key]).length;
@@ -269,5 +264,48 @@ export const Fleet = ({ items, now, rows }: FleetProps) => {
         <Cards cards={shown} key={show} now={now} />
       )}
     </div>
+  );
+};
+
+/** Keep peers discovered on the network out of Home's health counts. */
+export const Fleet = ({ items, now, rows }: FleetProps) => {
+  const { peers = [], reporting = [] } = Object.groupBy(rows, ({ machine }) =>
+    isTailscaleOnly(machine) ? "peers" : "reporting"
+  );
+
+  return (
+    <>
+      {reporting.length === 0 ? null : (
+        <Reporting items={items} now={now} rows={reporting} />
+      )}
+      {peers.length === 0 ? null : (
+        <details
+          className="group border-rule-half text-nav border-t pt-3"
+          open={reporting.length === 0}
+        >
+          <summary className="text-soft hover:text-ink flex cursor-pointer list-none items-center gap-2 py-2 [&::-webkit-details-marker]:hidden">
+            <ChevronIcon className="size-3 rotate-90 group-open:rotate-180" />
+            Tailscale only
+            <span className="text-xs tabular-nums">{peers.length}</span>
+          </summary>
+          <ul className="divide-rule-half divide-y">
+            {peers.map(({ held, machine }) => (
+              <li key={machine.name}>
+                <PageLink
+                  className="hover:bg-wash flex items-center gap-3 rounded-md px-2 py-3"
+                  href={overviewOf(machine.name)}
+                >
+                  <SystemMark machine={machine} />
+                  <Clipped>{machine.name}</Clipped>
+                  <span className="text-soft ml-auto flex shrink-0 items-center gap-1.5">
+                    <StateText held={held} machine={machine} now={now} />
+                  </span>
+                </PageLink>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
   );
 };
