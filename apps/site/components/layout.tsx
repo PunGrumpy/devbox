@@ -12,20 +12,18 @@ export const Container = ({
 interface SectionProps {
   children: ReactNode;
   id: string;
-  label: string;
 }
 
 /**
- * A section of the page: a full-width rule with a white tick at its left end, then the small grey
- * label that names it. Its heading comes from the caller, since sections lay theirs out apart.
+ * A section of the page, opened by a full-width rule with a white tick at its left end. Its
+ * heading comes from the caller, since sections lay theirs out apart.
  */
-export const Section = ({ children, id, label }: SectionProps) => (
+export const Section = ({ children, id }: SectionProps) => (
   <section aria-labelledby={`${id}-title`} className="pt-24 md:pt-32" id={id}>
     <Container>
       <div className="bg-line relative h-px w-full">
         <span className="bg-fg absolute top-0 left-0 h-px w-2" />
       </div>
-      <p className="text-label text-fg-2 mt-6 font-medium">{label}</p>
       {children}
     </Container>
   </section>

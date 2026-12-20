@@ -29,7 +29,6 @@ const AgentsMock = () => (
         <li className="flex items-center gap-3 px-4 py-2.5" key={id}>
           <Tick on={CHOSEN_AGENTS.has(id)} />
           <span className="text-mock text-fg">{name}</span>
-          <span className="text-tiny text-fg-2 ml-auto font-mono">{id}</span>
         </li>
       ))}
     </ul>
@@ -40,8 +39,7 @@ const CHOSEN_APPS = new Set(["t3", "herdr", "board"]);
 
 const AppsMock = () => (
   <Panel className="absolute top-0 right-6 left-6 min-h-[212px] p-4 md:right-7 md:left-7">
-    <p className="text-tiny text-fg-2 font-medium">Apps</p>
-    <div className="mt-3 flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2">
       {APPS.map(({ id, name }) => (
         <Chip
           className={CHOSEN_APPS.has(id) ? "" : "text-fg-2 border-dashed"}
@@ -57,10 +55,7 @@ const AppsMock = () => (
 
 const ToolsMock = () => (
   <Panel className="absolute top-0 right-6 left-6 min-h-[212px] p-4 md:right-7 md:left-7">
-    <p className="text-tiny text-fg-2 font-medium">
-      Tools, installed with mise
-    </p>
-    <div className="mt-3 flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2">
       {TOOLS.map(({ id, name }) => (
         <Chip key={id}>{name}</Chip>
       ))}
@@ -99,17 +94,10 @@ const UpdateMock = () => (
       </span>
     </div>
     <div className="border-edge mt-4 border-t pt-3">
-      <p className="text-tiny text-fg-2 font-medium">Activity</p>
-      <div className="mt-2 flex items-center gap-3">
+      <div className="flex items-center gap-3">
         <Dot state="ok" />
         <span className="text-mock text-fg">Updated T3 Code</span>
         <span className="text-tiny text-fg-2 ml-auto">Finished</span>
-      </div>
-      <div className="mt-2 flex items-center gap-3">
-        <Dot state="ok" />
-        <span className="text-mock text-fg">
-          Changed agents, apps, tools and skills
-        </span>
       </div>
     </div>
   </Panel>
@@ -127,19 +115,13 @@ const BackupMock = () => (
 );
 
 export const Machine = () => (
-  <Section id="machine" label="What a machine gets">
+  <Section id="machine">
     <h2
-      className="text-section md:text-section-lg font-heading mt-4 max-w-[22ch]"
+      className="text-section md:text-section-lg font-heading mt-6 max-w-[22ch]"
       id="machine-title"
     >
       Everything an agent needs, set up and kept current.
     </h2>
-    <p className="text-lead text-fg-2 mt-4 max-w-[60ch]">
-      devbox installs the agent CLIs, the apps agents work through and the
-      languages they need, and keeps them running. Choose them once with{" "}
-      <code className="text-fg font-mono text-[0.9em]">devbox up</code>, then
-      change them from the hub.
-    </p>
     <ul className="wide:grid-cols-3 mt-10 grid gap-3 md:grid-cols-2 md:gap-6">
       <Card mock={<AgentsMock />} title="Agents">
         Claude Code, Codex, Devin, OpenCode, Antigravity CLI and Grok Build.

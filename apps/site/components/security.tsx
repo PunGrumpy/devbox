@@ -16,20 +16,17 @@ const POINTS = [
 ] as const;
 
 export const Security = () => (
-  <Section id="security" label="Security">
+  <Section id="security">
     <h2
-      className="text-section md:text-section-lg font-heading mt-4 max-w-[24ch]"
+      className="text-section md:text-section-lg font-heading mt-6 max-w-[24ch]"
       id="security-title"
     >
       The hub asks. The machine decides.
     </h2>
     <ul className="mt-10 grid gap-3 md:grid-cols-3 md:gap-6">
-      {POINTS.map(({ body, title }, index) => (
+      {POINTS.map(({ body, title }) => (
         <li className="bg-card rounded-card p-6 md:p-7" key={title}>
-          <p className="text-label text-fg-2 font-medium tabular-nums">
-            0{index + 1}
-          </p>
-          <h3 className="text-h3 font-heading mt-10">{title}</h3>
+          <h3 className="text-h3 font-heading">{title}</h3>
           <p className="text-copy text-body mt-3">{body}</p>
         </li>
       ))}

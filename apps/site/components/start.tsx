@@ -1,11 +1,12 @@
 import { CopyCommand } from "@/components/copy";
+import { ArrowIcon } from "@/components/icons";
 import { Section } from "@/components/layout";
 import { INSTALL, STEPS, readme } from "@/lib/content";
 
 export const Start = () => (
-  <Section id="start" label="Start">
+  <Section id="start">
     <h2
-      className="text-big md:text-big-lg font-heading mt-4 max-w-[20ch]"
+      className="text-big md:text-big-lg font-heading mt-6 max-w-[20ch]"
       id="start-title"
     >
       Set up your first machine.
@@ -17,18 +18,18 @@ export const Start = () => (
     <CopyCommand className="mt-8" command={INSTALL} />
     <ol className="wide:grid-cols-4 mt-10 grid gap-3 md:grid-cols-2 md:gap-6">
       {STEPS.map(({ anchor, body }, index) => (
-        <li className="bg-card rounded-card flex flex-col p-6" key={anchor}>
+        <li className="flex gap-3" key={anchor}>
           <span className="text-label text-fg-2 font-medium tabular-nums">
             {index + 1}
           </span>
-          <p className="text-copy text-body mt-6">{body}</p>
           <a
-            className="text-label text-fg hover:text-fg-2 mt-auto w-fit rounded-md pt-6 font-medium transition-colors duration-200"
+            className="text-copy text-body hover:text-fg rounded-md transition-colors duration-200"
             href={readme(anchor)}
             rel="noreferrer"
             target="_blank"
           >
-            Read how
+            {body}
+            <ArrowIcon className="ml-1 inline size-3.5" />
           </a>
         </li>
       ))}

@@ -17,18 +17,13 @@ const More = ({ href, label }: { href: string; label: string }) => (
 );
 
 export const Providers = () => (
-  <Section id="providers" label="Bring any Linux machine">
+  <Section id="providers">
     <h2
-      className="text-section md:text-section-lg font-heading mt-4 max-w-[24ch]"
+      className="text-section md:text-section-lg font-heading mt-6 max-w-[24ch]"
       id="providers-title"
     >
       A VPS, a hosted box, or the computer under your desk.
     </h2>
-    <p className="text-lead text-fg-2 mt-4 max-w-[60ch]">
-      A provider is where a machine comes from. devbox has a start script for
-      two hosted boxes, and the install command works on any other Linux
-      machine.
-    </p>
     <ul className="mt-10 grid gap-3 md:grid-cols-3 md:gap-6">
       {PROVIDERS.map(({ body, href, name, script }) => (
         <li className={CARD} key={name}>
@@ -43,8 +38,7 @@ export const Providers = () => (
             </a>
           </h3>
           <p className="text-copy text-body mt-3">{body}</p>
-          <p className="text-tiny text-fg-2 mt-4">{script}</p>
-          <More href={`${REPO}/blob/main/${script}`} label="Read the script" />
+          <More href={`${REPO}/blob/main/${script}`} label={script} />
         </li>
       ))}
       <li className={CARD}>

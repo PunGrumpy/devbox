@@ -62,20 +62,7 @@ const usePhase = () => {
 const Sidebar = () => (
   <aside className="border-edge flex w-12 shrink-0 flex-col border-r py-4 md:w-[212px] md:px-3">
     <p className="text-mock text-fg hidden px-2 font-medium md:block">hub</p>
-    <ul className="mt-1 hidden flex-col gap-0.5 px-0 md:mt-4 md:flex">
-      {["Home", "Machines", "Activity"].map((item) => (
-        <li
-          className={`text-mock rounded-lg px-2 py-1.5 ${item === "Machines" ? "text-fg" : "text-fg-2"}`}
-          key={item}
-        >
-          {item}
-        </li>
-      ))}
-    </ul>
-    <p className="text-tiny text-fg-2 mt-6 hidden px-2 font-medium md:block">
-      Machines
-    </p>
-    <ul className="mt-2 flex flex-col items-center gap-1 md:items-stretch">
+    <ul className="flex flex-col items-center gap-1 md:mt-4 md:items-stretch">
       {MACHINES.map(({ name, state }) => (
         <li
           className={`flex items-center gap-2.5 rounded-lg p-2 md:px-2 md:py-1.5 ${name === "edge-7" ? "bg-edge-strong" : ""}`}
@@ -196,12 +183,6 @@ const Activity = ({ phase }: { phase: Phase }) => (
         state="finished"
         title="Updated T3 Code"
         when="2 h ago"
-      />
-      <Run
-        detail="Added Go and Rust"
-        state="finished"
-        title="Changed agents, apps, tools and skills"
-        when="Yesterday"
       />
     </div>
   </section>
