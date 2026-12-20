@@ -14,6 +14,7 @@ const sans = Geist({
 
 const mono = Geist_Mono({
   display: "swap",
+  preload: false,
   subsets: ["latin"],
   variable: "--font-geist-mono",
   weight: "variable",
@@ -23,7 +24,7 @@ export const viewport: Viewport = {
   colorScheme: "light dark",
   initialScale: 1,
   themeColor: [
-    { color: "#f5f3f0", media: "(prefers-color-scheme: light)" },
+    { color: "#efede9", media: "(prefers-color-scheme: light)" },
     { color: "#131211", media: "(prefers-color-scheme: dark)" },
   ],
   width: "device-width",
