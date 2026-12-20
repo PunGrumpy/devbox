@@ -20,7 +20,7 @@ interface DaysProps {
 
 /** The last 30 days in a table row: a bar a day, a day with an outage in the warning tone. */
 export const MiniDays = ({ days, shown = null }: DaysProps) => (
-  <span aria-hidden="true" className="inline-flex gap-1 align-middle">
+  <span aria-hidden="true" className="inline-flex gap-px align-middle">
     {days.map(({ state }, day) => (
       <span
         className={`h-4 w-1 ${DAY_CLASS[state]} ${ringed(day, shown)}`}
