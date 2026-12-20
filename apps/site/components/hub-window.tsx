@@ -183,7 +183,7 @@ const Activity = ({ phase }: { phase: Phase }) => (
       <Run
         detail="devbox, mise, tools and T3 Code"
         state="finished"
-        title="Updated T3 Code"
+        title="Updated devbox"
         when="2 h ago"
       />
     </div>

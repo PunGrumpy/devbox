@@ -96,7 +96,7 @@ const UpdateMock = () => (
     <div className="border-line mt-4 border-t pt-4">
       <div className="flex items-center gap-3">
         <Dot state="ok" />
-        <span className="text-fg text-sm">Updated T3 Code</span>
+        <span className="text-fg text-sm">Updated devbox</span>
         <span className="text-muted ml-auto text-xs">Finished</span>
       </div>
     </div>
