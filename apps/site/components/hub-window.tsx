@@ -220,7 +220,7 @@ export const HubWindow = () => {
       className="bg-card rounded-card p-2 md:p-3"
       data-phase={phase}
     >
-      <div className="bg-page rounded-shell border-edge flex overflow-hidden border md:h-[536px]">
+      <div className="bg-page rounded-shell border-edge flex overflow-hidden border md:h-[492px]">
         <Sidebar />
         <div className="min-w-0 flex-1 overflow-hidden p-4 md:p-7">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
