@@ -2,7 +2,7 @@ import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar";
 
 import { Logo } from "@/components/logo";
 import { Clipped, MetricPeek } from "@/components/popover";
-import { appsOf, appsWithT3Of, attentionShown, circlesOf } from "@/lib/apps";
+import { appsWithT3Of, attentionShown, circlesOf } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
 
@@ -99,7 +99,7 @@ export const AppMarks = ({
 /** Every app on the machine on a line of its own. What its agents wait for is in Needs a look. */
 export const AppLines = ({ machine }: { machine: Machine }) => (
   <ul>
-    {appsOf(machine).map(({ detail, id, name, state, version }) => (
+    {appsWithT3Of(machine).map(({ detail, id, name, state, version }) => (
       <li
         className="flex min-h-8 items-center justify-between gap-4 text-sm"
         key={id}

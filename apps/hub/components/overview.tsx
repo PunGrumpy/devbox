@@ -8,7 +8,7 @@ import { CopyIcon } from "@/components/icons";
 import { ChartPeek, Clipped } from "@/components/popover";
 import { DayStrip } from "@/components/strip";
 import { Usage } from "@/components/usage";
-import { appsOf } from "@/lib/apps";
+import { appsWithT3Of } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { staleNote } from "@/lib/host";
 import { isTailscaleOnly } from "@/lib/machines";
@@ -206,7 +206,7 @@ export const MachineOverview = ({
           now={now}
           outages={outages}
         />
-        {appsOf(machine).length === 0 ? null : (
+        {appsWithT3Of(machine).length === 0 ? null : (
           <Section title="Apps">
             <AppLines machine={machine} />
           </Section>

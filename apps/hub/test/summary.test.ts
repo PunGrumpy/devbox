@@ -219,9 +219,8 @@ describe("summaryOf", () => {
     expect(summary({ kind: "mac" }).devboxd).toBeUndefined();
   });
 
-  test("says T3 Code in a few words, and leaves it out for an offline machine", () => {
-    expect(summary({ chosen: null })["T3 Code"]?.[0]).toBe("None found");
-    expect(summary({ state: "offline" })["T3 Code"]).toBeUndefined();
+  test("leaves T3 Code to the Apps section, as one app among the others", () => {
+    expect(summary({})["T3 Code"]).toBeUndefined();
   });
 });
 
