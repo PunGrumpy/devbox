@@ -582,6 +582,18 @@ describe("what the machine gets", () => {
     expect(document.querySelector('[aria-pressed="true"]')).toBeNull();
   });
 
+  test("a failed try in one way leaves the other way's fields unmarked", async () => {
+    await mount([installer]);
+    await press("Make a command");
+
+    expect(document.body.textContent).toContain("A name is letters");
+
+    await press("Over SSH");
+
+    expect(document.body.textContent).not.toContain("A user is letters");
+    expect(document.body.textContent).not.toContain("A host is a name");
+  });
+
   test("offers the skills the fleet chose, with none ticked", async () => {
     await mount([
       waiting,

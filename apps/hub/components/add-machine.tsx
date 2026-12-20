@@ -672,7 +672,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
     ({ installer, name }) => startSheet(name, installer)
   );
 
-  const [tried, setTried] = useState(false);
+  const [triedIn, setTriedIn] = useState<Way | null>(null);
   const run = runOf(sheet, hubKey, enroll, installers);
   const problems = run.kind === "fix" ? run.problems : {};
   const minted = mintedOf(sheet);
@@ -750,7 +750,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
     }
 
     if (run.kind === "fix") {
-      setTried(true);
+      setTriedIn(way);
       const first = FIELDS.find((field) => problems[field] !== undefined);
 
       if (first !== undefined) {
@@ -767,7 +767,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
     }
   };
 
-  const fieldProps = { dispatch, ids, problems, sheet, tried };
+  const fieldProps = { dispatch, ids, problems, sheet, tried: triedIn === way };
 
   return (
     <form
