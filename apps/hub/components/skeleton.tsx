@@ -79,6 +79,8 @@ const Block = ({ children, className = "", title }: BlockProps) => (
   </div>
 );
 
+const READINGS = ["cpu", "memory", "disk", "load", "network", "latency"];
+
 const CARDS = [
   ["first", "w-16"],
   ["second", "w-20"],
@@ -96,26 +98,16 @@ const Line = ({ className }: { className: string }) => (
 
 const Home = () => (
   <div className="@container flex flex-col gap-4">
-    <div className="mb-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <span>
-        <span className="flex h-8 items-center">
-          <Skeleton className="h-7 w-40" />
-        </span>
-        <span className="mt-1 flex h-5.25 items-center">
-          <Skeleton className="h-4 w-44" />
-        </span>
+    <div className="mb-1 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <span className="flex h-9 items-center">
+        <Skeleton className="h-7 w-48" />
       </span>
-      <span
-        aria-hidden="true"
-        className="skeleton rounded-chip w-62 max-w-full p-1"
-      >
-        <span className="block py-1 text-sm">&nbsp;</span>
-      </span>
+      <Skeleton className="h-9 w-68 max-w-full rounded-full" />
     </div>
     <div className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
       {CARDS.map(([card, width]) => (
         <span
-          className="border-line rounded-panel flex min-w-0 flex-col gap-4 border p-4"
+          className="bg-surface border-line rounded-frame flex min-w-0 flex-col gap-4 border p-4"
           key={card}
         >
           <span className="flex items-center gap-3">
@@ -131,7 +123,16 @@ const Home = () => (
           <span className="flex h-10.5 flex-col">
             <Line className="w-48" />
           </span>
-          <Line className="w-52" />
+          <span className="border-line flex gap-4 border-t pt-3">
+            {READINGS.slice(0, 3).map((reading) => (
+              <span className="flex flex-1 flex-col gap-2" key={reading}>
+                <span className="flex h-4.5 items-center">
+                  <Skeleton className="h-3 w-full" />
+                </span>
+                <Skeleton className="h-1 rounded-full" />
+              </span>
+            ))}
+          </span>
         </span>
       ))}
     </div>
@@ -153,8 +154,7 @@ const LIST_TABS = ["all", "online", "offline", "look"];
 const Tabs = ({ tabs }: { tabs: readonly string[] }) => (
   <div className="border-line side:px-3 -mx-(--page-x) flex h-12.25 items-center gap-1 overflow-hidden border-b px-1 first:-mt-(--page-y)">
     {tabs.map((tab) => (
-      <span className="flex h-8 shrink-0 items-center gap-2 px-3" key={tab}>
-        <Skeleton className="rounded-chip size-3.5" />
+      <span className="flex h-8 shrink-0 items-center px-3" key={tab}>
         <Skeleton className="h-3.5 w-14" />
       </span>
     ))}
@@ -164,15 +164,15 @@ const Tabs = ({ tabs }: { tabs: readonly string[] }) => (
 const List = () => (
   <>
     <Tabs tabs={LIST_TABS} />
-    <div className="flex items-center gap-2">
+    <div className="-my-1 flex min-h-8 items-center gap-2">
       <Skeleton className="h-8 w-65 max-w-full rounded-full" />
       <Skeleton className="h-8 w-21 rounded-full" />
     </div>
-    <div className="bg-fg/4 border-line rounded-frame border-[0.5px]">
-      <div className="h-9.5" />
+    <div className="-mx-(--page-x)">
+      <div className="border-line h-10.25 border-b" />
       {ROWS.map((name) => (
         <span
-          className="border-line flex h-14 items-center gap-6 border-t px-4"
+          className="border-line flex h-13 items-center gap-6 border-b px-(--page-x) last:border-b-0"
           key={name}
         >
           <Skeleton className={`h-3.5 ${name}`} />
@@ -188,14 +188,14 @@ const List = () => (
   </>
 );
 
-const READINGS = ["cpu", "memory", "disk", "load", "network", "latency"];
-
 const Machine = () => (
   <>
     <div className="side:gap-3 flex flex-col gap-4">
       <div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-          <Skeleton className="h-6 w-40" />
+          <span className="side:h-9 flex h-7 items-center">
+            <Skeleton className="side:h-7 h-6 w-40" />
+          </span>
           <Skeleton className="h-6 w-28 rounded-full" />
         </div>
         <span className="mt-2 block">
