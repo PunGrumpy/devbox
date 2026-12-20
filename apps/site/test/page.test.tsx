@@ -102,7 +102,7 @@ describe("what the page says", () => {
   });
 
   test("names neither daemon program, nor a price", () => {
-    expect(text).not.toMatch(/\bspoke\b|devboxd|\$\d|pricing/iu);
+    expect(text).not.toMatch(/\bspoke\b|\bdevboxd\b|\$\d|pricing/iu);
   });
 
   test("names no provider beyond the two with start scripts", () => {
