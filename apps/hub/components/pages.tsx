@@ -6,7 +6,6 @@ import { Command } from "@/components/command";
 import { Panel, PANEL, PILL } from "@/components/frame";
 import { Fleet } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
 import {
   SortMenu,
   TabRow,
@@ -131,7 +130,7 @@ export const ChartNote = ({ children }: { children: string }) => (
 );
 
 export const NoMachines = () => (
-  <Panel icon="machines" title="Machines">
+  <Panel title="Machines">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <p className="text-muted min-w-0 flex-[1_1_16rem] text-sm">
         No machines yet. Add one, and its agents, apps and runs show here.
@@ -177,12 +176,11 @@ export const Overview = ({ items, now, rows, tailscale }: OverviewProps) => (
 const ALL_MACHINES = hrefOf({ kind: "machines", state: null });
 
 const FILTER_TABS = [
-  { icon: "machines", key: "all", label: "All" },
-  { icon: "online", key: "online", label: "Online" },
-  { icon: "offline", key: "offline", label: "Offline" },
-  { icon: "warning", key: "look", label: "Needs a look" },
+  { key: "all", label: "All" },
+  { key: "online", label: "Online" },
+  { key: "offline", label: "Offline" },
+  { key: "look", label: "Needs a look" },
 ] as const satisfies readonly {
-  icon: SolidName;
   key: MachineFilter | "all";
   label: string;
 }[];
@@ -245,13 +243,12 @@ export const MachineList = ({
       <TabRow
         current={state ?? "all"}
         label="State"
-        tabs={FILTER_TABS.map(({ icon, key, label }) => ({
+        tabs={FILTER_TABS.map(({ key, label }) => ({
           count: counts[key],
           href: hrefOf({
             kind: "machines",
             state: key === "all" ? null : key,
           }),
-          icon,
           key,
           label,
         }))}
@@ -327,11 +324,10 @@ export const NoSuchMachine = ({ name }: { name: string }) => (
 
 export const Api = () => (
   <div className="flex max-w-(--measure) flex-col gap-3">
-    <Panel icon="api" meta="JSON" title="Machine list">
-      <p className="text-muted text-sm">For agents and scripts.</p>
+    <Panel meta="JSON" title="Machine list">
       <Command selected={0} texts={["devbox machines --json"]} />
     </Panel>
-    <Panel icon="agents" meta="in the browser" title="WebMCP">
+    <Panel meta="in the browser" title="WebMCP">
       <p className="text-muted text-sm">
         Browser agents can read this page and move around it. They can&apos;t
         update, pair, install or change a setting.

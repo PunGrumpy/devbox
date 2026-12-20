@@ -162,11 +162,11 @@ export const BoardSection = ({ machine, now, shown }: BoardSectionProps) => {
   }, [answer, name, shown, silence]);
 
   return silence === null ? (
-    <Panel icon="summary" title="Board">
+    <Panel title="Board">
       <BoardView answer={answer} name={name} now={now} />
     </Panel>
   ) : (
-    <Frame icon="summary" title="Board">
+    <Frame title="Board">
       <EmptyCard>{silence}</EmptyCard>
     </Frame>
   );

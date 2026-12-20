@@ -17,7 +17,6 @@ import type { Dispatch, PropsWithChildren, ReactNode, Ref } from "react";
 import { Command } from "@/components/command";
 import { ACTION, PILL, PRIMARY } from "@/components/frame";
 import { PlusIcon, Solid } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
 import { RunMark } from "@/components/mark";
 import { Select } from "@/components/select";
@@ -83,9 +82,9 @@ const TARGET_FIELDS = [
 }[];
 
 const WAYS = [
-  { icon: "terminal", key: "paste", label: "One command" },
-  { icon: "key", key: "install", label: "Over SSH" },
-] as const satisfies readonly { icon: SolidName; key: Way; label: string }[];
+  { key: "paste", label: "One command" },
+  { key: "install", label: "Over SSH" },
+] as const satisfies readonly { key: Way; label: string }[];
 
 interface StepProps extends PropsWithChildren {
   number: number;
@@ -109,7 +108,6 @@ const Step = ({ children, number, title }: StepProps) => (
 
 interface InputProps {
   first?: boolean;
-  hint?: ReactNode;
   id: string;
   label: string;
   list?: string;
@@ -122,7 +120,6 @@ interface InputProps {
 
 const Input = ({
   first = false,
-  hint,
   id,
   label,
   list,
@@ -133,7 +130,6 @@ const Input = ({
   value,
 }: InputProps) => {
   const invalid = problem !== undefined && shown;
-  const note = invalid ? `text-fg ${ARRIVE}` : "text-muted";
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -141,9 +137,7 @@ const Input = ({
         {label}
       </label>
       <input
-        aria-describedby={
-          invalid || hint !== undefined ? `${id}-note` : undefined
-        }
+        aria-describedby={invalid ? `${id}-note` : undefined}
         aria-invalid={invalid}
         autoComplete="off"
         className={FIELD}
@@ -157,15 +151,9 @@ const Input = ({
         spellCheck={false}
         value={value}
       />
-      {invalid || hint !== undefined ? (
-        <p
-          className={`text-xs ${note}`}
-          id={`${id}-note`}
-          key={invalid ? "problem" : "hint"}
-        >
-          {invalid ? problem : hint}
-        </p>
-      ) : null}
+      <p className="text-fg min-h-4 text-xs" id={`${id}-note`}>
+        {invalid ? problem : null}
+      </p>
     </div>
   );
 };
@@ -192,7 +180,6 @@ const NameField = ({
     <div>
       <Input
         first
-        hint="Letters, digits, dots and dashes."
         id={ids.name}
         label="Name"
         list={waiting.length === 0 ? undefined : listId}
@@ -357,7 +344,6 @@ export const CommandStep = ({
       number={1}
       title={`Run this on ${sheet.name.trim() === "" ? "the machine" : sheet.name.trim()}`}
     >
-      <p className="text-muted -mt-2 text-sm">Run as you, not root.</p>
       {fields}
       {shows ? (
         <div className={`-mx-1 -mt-4 ${ARRIVE}`}>
@@ -473,15 +459,10 @@ interface ArrivalStepProps {
  */
 export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
   const arrival = arrivalOf(sheet);
-  const name = sheet.name.trim() === "" ? "the machine" : sheet.name.trim();
-  const how = sheet.way === "install" ? "Install" : "Copy the command";
 
   return (
     <Step number={2} title="It reports to this hub">
       <output aria-live="polite" className="block">
-        {arrival.kind === "idle" ? (
-          <span className="text-muted text-sm">{`${how}, and this page watches for ${name}.`}</span>
-        ) : null}
         {arrival.kind === "waiting" ? <Waiting name={arrival.name} /> : null}
         {arrival.kind === "unsure" ? (
           <span
@@ -523,9 +504,6 @@ const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
         <span className="text-muted shrink-0">Gets</span>
         <p aria-live="polite" className="text-fg side:truncate min-w-0 flex-1">
           {getsOf(sheet)}
-          {usual ? (
-            <span className="text-muted">{" · devbox's defaults"}</span>
-          ) : null}
         </p>
         <button
           aria-controls={pickerId}
@@ -607,13 +585,12 @@ const Methods = ({
     }}
     value={way}
   >
-    {WAYS.map(({ icon, key, label }) => (
+    {WAYS.map(({ key, label }) => (
       <SegmentedControlItem
         className="text-muted hover:text-fg data-checked:text-fg data-checked:bg-fg/8 inline-flex cursor-pointer items-center justify-center gap-2 rounded-full text-sm whitespace-nowrap transition-[color,background-color,opacity] duration-200"
         key={key}
         value={key}
       >
-        <Solid className="size-3.5 shrink-0" name={icon} />
         {label}
       </SegmentedControlItem>
     ))}
@@ -912,18 +889,10 @@ export const AddMachine = (props: AddMachineProps) => {
       ref={dialog}
     >
       <div className="flex h-full max-h-[inherit] flex-col">
-        <header className="border-line flex min-h-19.75 shrink-0 items-center gap-3 border-b px-4 py-3">
-          <span className="bg-surface text-fg grid size-9.5 shrink-0 place-items-center rounded-(--radius-icon) shadow-(--shadow-icon)">
-            <Solid className="size-4.5" name="machines" />
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h2 className="text-sm" id={titleId}>
-              Add a machine
-            </h2>
-          </div>
-          <kbd className="edge text-muted rounded-full px-2 font-mono text-xs leading-5 pointer-coarse:hidden">
-            Esc
-          </kbd>
+        <header className="border-line flex min-h-16 shrink-0 items-center border-b px-6 py-3">
+          <h2 className="font-heading text-base" id={titleId}>
+            Add a machine
+          </h2>
         </header>
         <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <AddMachineSheet {...props} />

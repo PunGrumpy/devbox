@@ -129,9 +129,8 @@ afterEach(() => {
 });
 
 describe("the Activity page", () => {
-  test("starts with its tabs, then its search, then the table, and says below it that it holds each machine's newest runs", () => {
+  test("starts with its tabs, then its search, then the table, with no note under it", () => {
     const html = page(fleet);
-    const foot = "The newest runs each machine reports, up to 5 from each.";
 
     const order = [
       '<nav aria-label="Status"',
@@ -142,8 +141,7 @@ describe("the Activity page", () => {
     expect(html).not.toContain("<h1");
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
-    expect(html.indexOf(foot)).toBeGreaterThan(html.lastIndexOf("</details>"));
-    expect(html.endsWith(`>${foot}</p>`)).toBe(true);
+    expect(html.endsWith("</details>")).toBe(true);
   });
 
   test("names the machines that report no runs in one line under the list, with the reasons inside", () => {

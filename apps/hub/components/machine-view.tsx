@@ -443,7 +443,6 @@ const Tabs = ({ ids, items, machine, setup, tab, unit }: TabsProps) => {
         key,
         controls: ids[key].panel,
         href: hrefOf(routeOf(key)),
-        icon: key === "overview" ? "summary" : key,
         id: ids[key].tab,
         label: TAB_LABEL[key],
         mark: <TabMark machine={machine} said={said} setup={setup} tab={key} />,

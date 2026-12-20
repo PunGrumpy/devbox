@@ -7,8 +7,7 @@ import { AppMarks } from "@/components/apps";
 import { SystemMark } from "@/components/brand";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText, Unknown } from "@/components/frame";
-import { ChevronIcon, Solid } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
+import { ChevronIcon } from "@/components/icons";
 import { FlushTable } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -133,17 +132,6 @@ const CELLS = {
   Exclude<ColumnKey, "name">,
   (cell: { now: number; row: Row }) => ReactNode
 >;
-
-const ICON = {
-  apps: "apps",
-  cpu: "cpu",
-  days: "calendar",
-  disk: "disk",
-  memory: "memory",
-  name: "machines",
-  state: "live",
-  system: "machine",
-} satisfies Record<ColumnKey, SolidName>;
 
 const HEAD = {
   apps: "Apps",
@@ -299,10 +287,6 @@ export const MachineTable = ({
                   }}
                   type="button"
                 >
-                  <Solid
-                    className="text-muted size-4 shrink-0"
-                    name={ICON[key]}
-                  />
                   {HEAD[key]}
                   <span
                     className={

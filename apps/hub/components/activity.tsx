@@ -11,7 +11,6 @@ import type { ReactNode } from "react";
 import { SystemMark } from "@/components/brand";
 import { Card, EmptyCard, Frame, Unknown } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
 import {
   FlushHead,
   FlushTable,
@@ -41,7 +40,6 @@ import {
   runStatus,
   runTitle,
   runWhen,
-  SHOWN_RUNS,
   silentSentences,
   whyNoRuns,
 } from "@/lib/activity";
@@ -168,7 +166,6 @@ const RunDetail = ({ run }: { run: Run }) => {
  */
 export const Activity = ({ name, now, runs }: ActivityProps) => (
   <Frame
-    icon="activity"
     meta={runs.length === 0 ? undefined : String(runs.length)}
     title="Runs"
   >
@@ -200,17 +197,17 @@ export const Activity = ({ name, now, runs }: ActivityProps) => (
  * Activity tab to show in place of `Activity`.
  */
 export const NoRuns = ({ machine }: { machine: Machine }) => (
-  <Frame icon="activity" title="Runs">
+  <Frame title="Runs">
     <EmptyCard>{whyNoRuns(machine)}</EmptyCard>
   </Frame>
 );
 
 const FILTER_TABS = {
-  all: { icon: "activity", label: "All" },
-  failed: { icon: "warning", label: "Failed" },
-  ok: { icon: "online", label: "Done" },
-  running: { icon: "run", label: "Running" },
-} satisfies Record<RunFilter, { icon: SolidName; label: string }>;
+  all: "All",
+  failed: "Failed",
+  ok: "Done",
+  running: "Running",
+} satisfies Record<RunFilter, string>;
 
 const NONE = {
   all: "No runs",
@@ -221,13 +218,7 @@ const NONE = {
 
 const EVERY_RUN = hrefOf({ kind: "activity", status: "all" });
 
-const HEADS = [
-  { icon: "clock", label: "When" },
-  { icon: "activity", label: "What" },
-  { icon: "machines", label: "Machine" },
-  { icon: "timer", label: "Took" },
-  { icon: "live", label: "State" },
-] as const satisfies readonly { icon: SolidName; label: string }[];
+const HEADS = ["When", "What", "Machine", "Took", "State"] as const;
 
 const When = ({ now, run }: { now: number; run: Run }) => {
   const clock = runClock(run, now);
@@ -428,9 +419,8 @@ export const FleetActivity = ({
           tabs={RUN_FILTERS.map((each) => ({
             count: view.counts[each],
             href: hrefOf({ kind: "activity", status: each }),
-            icon: FILTER_TABS[each].icon,
             key: each,
-            label: FILTER_TABS[each].label,
+            label: FILTER_TABS[each],
           }))}
         />
       )}
@@ -484,7 +474,6 @@ export const FleetActivity = ({
           </div>
         </details>
       )}
-      <p className="text-muted max-w-(--measure) text-sm leading-normal">{`The newest runs each machine reports, up to ${SHOWN_RUNS} from each.`}</p>
     </>
   );
 };

@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import { SystemMark } from "@/components/brand";
 import { EmptyCard } from "@/components/frame";
-import type { SolidName } from "@/components/icons";
 import {
   FlushHead,
   FlushTable,
@@ -21,7 +20,6 @@ import {
   agentTabs,
   fleetAgentsView,
   noAgentsFrom,
-  REX_TERMINALS,
   silentSentences,
 } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
@@ -38,14 +36,14 @@ const STATUS_LABEL = {
 } satisfies Record<AgentStatus, string>;
 
 const TABS = {
-  all: { icon: "agents", label: "All" },
-  blocked: { icon: "bell", label: "Waiting" },
-  done: { icon: "online", label: "Done" },
-  failed: { icon: "warning", label: "Failed" },
-  idle: { icon: "clock", label: "Idle" },
-  unknown: { icon: "info", label: "Status unknown" },
-  working: { icon: "run", label: "Working" },
-} satisfies Record<AgentStatus | "all", { icon: SolidName; label: string }>;
+  all: "All",
+  blocked: "Waiting",
+  done: "Done",
+  failed: "Failed",
+  idle: "Idle",
+  unknown: "Status unknown",
+  working: "Working",
+} satisfies Record<AgentStatus | "all", string>;
 
 const NONE = {
   blocked: "No agent is waiting for you.",
@@ -56,13 +54,7 @@ const NONE = {
   working: "No agent is working.",
 } satisfies Record<AgentStatus, string>;
 
-const HEADS = [
-  { icon: "agents", label: "Agent" },
-  { icon: "folder", label: "Project" },
-  { icon: "machines", label: "Machine" },
-  { icon: "terminal", label: "Where" },
-  { icon: "live", label: "Status" },
-] as const satisfies readonly { icon: SolidName; label: string }[];
+const HEADS = ["Agent", "Project", "Machine", "Where", "Status"] as const;
 
 const statusHref = (machine: string | null, key: AgentStatus | "all") =>
   key === "all"
@@ -160,10 +152,10 @@ export const FleetAgents = ({
           current={status ?? "all"}
           label="Status"
           tabs={agentTabs(all, status).map(({ count, key }) => ({
-            ...TABS[key],
-            href: statusHref(view.machine, key),
             count,
             key,
+            href: statusHref(view.machine, key),
+            label: TABS[key],
           }))}
         />
       ) : null}
@@ -235,7 +227,9 @@ export const FleetAgents = ({
           </div>
         </details>
       )}
-      <p className="text-muted max-w-(--measure) text-sm leading-normal">{`The coding agents Rex reports, from up to ${REX_TERMINALS} terminals on each machine. An agent started outside Rex does not show.`}</p>
+      <p className="text-muted max-w-(--measure) text-sm">
+        An agent started outside Rex does not show.
+      </p>
     </>
   );
 };

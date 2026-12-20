@@ -243,7 +243,7 @@ const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
         {facts.map(({ term, value }) => (
           <div className="contents" key={term}>
             <dt className="text-muted">{term}</dt>
-            <dd className="text-muted min-w-0 font-mono text-xs/5 [overflow-wrap:anywhere] whitespace-normal">
+            <dd className="text-muted min-w-0 font-mono text-xs [overflow-wrap:anywhere] whitespace-normal">
               {value}
             </dd>
           </div>
@@ -356,12 +356,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
               {row.memory === null ? (
                 <Blank said="No reading" />
               ) : (
-                <span className="flex flex-col">
-                  <span className="text-fg">{row.memory.value}</span>
-                  {row.memory.of === null ? null : (
-                    <span className="text-muted text-xs">{row.memory.of}</span>
-                  )}
-                </span>
+                <span className="text-fg">{row.memory.value}</span>
               )}
             </td>
           </>

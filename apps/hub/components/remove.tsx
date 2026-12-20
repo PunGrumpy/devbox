@@ -74,7 +74,6 @@ export const RemoveMachine = ({
           </CardFoot>
         )
       }
-      icon="warning"
       title="Remove this machine"
     >
       <>

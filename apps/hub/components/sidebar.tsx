@@ -115,7 +115,7 @@ const CLASSES = {
   list: "flex flex-col gap-6",
   title: "text-muted px-3 pb-1 text-xs font-medium",
   waiting:
-    "bg-destructive/12 text-destructive ml-auto min-w-[1.125rem] rounded-full px-2 text-center text-xs/[1.125rem] tabular-nums",
+    "bg-destructive/12 text-destructive ml-auto min-w-4 rounded-full px-1 text-center text-xs tabular-nums",
 };
 
 interface NestedProps {
@@ -276,7 +276,7 @@ export const HubFoot = ({
               ? "devbox hub"
               : signedInAs.name || signedInAs.login}
           </span>
-          <span className="text-muted flex items-center gap-2 text-xs/normal tabular-nums">
+          <span className="text-muted flex items-center gap-2 text-xs tabular-nums">
             {failing ? <SeverityMark severity="warning" /> : null}
             <span className="truncate">{status}</span>
           </span>

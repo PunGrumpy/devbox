@@ -83,7 +83,7 @@ describe("Add a machine", () => {
   test("with no machine of yours that can install, there is no choice: the command", () => {
     const html = sheet(false);
 
-    expect(html).toContain("Run as you, not root.");
+    expect(html).toContain("It runs as you, not root");
     expect(html).not.toContain('role="radiogroup"');
     expect(html).not.toContain("Install over ssh");
     expect(html).not.toContain(">Install<");
@@ -104,16 +104,12 @@ describe("Add a machine", () => {
 
     expect(html).not.toContain("--join");
     expect(html).toContain("Copy command");
-    expect(html).toContain(
-      "Copy the command, and this page watches for edge-7."
-    );
   });
 
-  test("says in one line what the machine gets, devbox's defaults, with the picker closed", () => {
+  test("says in one line what the machine gets, with the picker closed", () => {
     const html = sheet(false);
 
     expect(html).toContain("T3 Code, Claude Code and 3 more");
-    expect(html).toContain("devbox&#x27;s defaults");
     expect(html).toMatch(/aria-expanded="false"[^>]*>Change</u);
     expect(html).not.toContain("aria-pressed");
     expect(html).not.toContain("Reset to defaults");
@@ -338,9 +334,7 @@ describe("Add a machine by its command", () => {
     expect(html).toMatch(
       /One use · works for <span class="tabular-nums">9:41<\/span> more/u
     );
-    expect(statusOf(html)).toBe(
-      "Copy the command, and this page watches for edge-7."
-    );
+    expect(statusOf(html)).toBe("");
   });
 
   test("once copied, waits for the machine under the command, which stays there to copy", () => {
@@ -580,7 +574,7 @@ describe("what the machine gets", () => {
 
     await press("Reset to defaults");
 
-    expect(line()).toBe("T3 Code, Claude Code and 3 more · devbox's defaults");
+    expect(line()).toBe("T3 Code, Claude Code and 3 more");
     expect(command()).toContain("--tools go,rust");
 
     await press("Done");

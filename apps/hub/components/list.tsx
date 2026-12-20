@@ -15,7 +15,6 @@ import type { KeyboardEvent, PropsWithChildren, ReactNode } from "react";
 
 import { EmptyCard, POPUP, POPUP_ITEM } from "@/components/frame";
 import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 
 /** A link or button in a line of text, such as an `EmptyCard`'s way out of a filter that matches nothing. */
@@ -60,12 +59,11 @@ export interface Tab {
   /** For tabs that switch a page's panels, the id of the panel this one shows. */
   controls?: string;
   href: string;
-  icon?: SolidName;
   /** For tabs that switch a page's panels, the tab's own id, which its panel is labelled by. */
   id?: string;
   key: string;
   label: ReactNode;
-  /** A status on the icon, read after the label without changing the tab's width. */
+  /** A status at the tab's corner, read after the label without changing the tab's width. */
   mark?: ReactNode;
 }
 
@@ -168,9 +166,6 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
             {...semanticsOf(panels, chosen, tab)}
           >
             <span className="group-hover:bg-fg/4 group-data-chosen:bg-fg/8 relative inline-flex h-8 items-center gap-2 rounded-full px-3 transition-colors duration-200">
-              {tab.icon === undefined ? null : (
-                <Solid className="size-3.5 shrink-0" name={tab.icon} />
-              )}
               {tab.label}
               {tab.count === undefined ? null : (
                 <>
@@ -179,7 +174,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
                 </>
               )}
               {tab.mark === undefined ? null : (
-                <span className="bg-page absolute top-1 left-5 inline-flex size-2.5 items-center rounded-full empty:hidden">
+                <span className="absolute top-1 right-1 inline-flex size-2.5 items-center empty:hidden">
                   {tab.mark}
                 </span>
               )}
@@ -374,28 +369,13 @@ export const FlushTable = ({ children, label }: FlushTableProps) => (
   </div>
 );
 
-interface ColumnHeadProps extends PropsWithChildren {
-  icon: SolidName;
-}
-
-const ColumnHead = ({ children, icon }: ColumnHeadProps) => (
-  <span className="inline-flex items-center gap-2">
-    <Solid className="text-muted size-4 shrink-0" name={icon} />
-    {children}
-  </span>
-);
-
-/** A `FlushTable`'s `thead`: each column's 16 px solid glyph and its name. */
-export const FlushHead = ({
-  heads,
-}: {
-  heads: readonly { icon: SolidName; label: string }[];
-}) => (
+/** A `FlushTable`'s `thead`: each column's name. */
+export const FlushHead = ({ heads }: { heads: readonly string[] }) => (
   <thead>
     <tr>
-      {heads.map(({ icon, label }) => (
+      {heads.map((label) => (
         <th key={label} scope="col">
-          <ColumnHead icon={icon}>{label}</ColumnHead>
+          {label}
         </th>
       ))}
     </tr>

@@ -227,7 +227,11 @@ describe("the hub's scale", () => {
         null;
 
       const onScale = size === null || SIZES.has(size);
-      const arbitrary = /^(?:text|leading|tracking)-\[/u.test(word);
+
+      const arbitrary =
+        /^(?:text|leading|tracking)-\[/u.test(word) ||
+        /^text-\w+\/\[/u.test(word);
+
       const where = `${name}: ${word}`;
 
       expect({ arbitrary, onScale, where }).toEqual({

@@ -11,7 +11,7 @@ import { Clipped } from "@/components/popover";
 import { Fill } from "@/components/vitals";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
-import { agentsAtWork, HOME_SHOWS, homeFleet, homeSentence } from "@/lib/home";
+import { agentsAtWork, HOME_SHOWS, homeFleet } from "@/lib/home";
 import type { Card, HomeShow } from "@/lib/home";
 import { isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
@@ -245,15 +245,10 @@ const Reporting = ({ items, now, rows }: FleetProps) => {
 
   return (
     <div className="@container flex flex-col gap-4">
-      <header className="mb-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div>
-          <h2 className="font-heading text-2xl tabular-nums">
-            {`${online.length} of ${rows.length} online`}
-          </h2>
-          <p className="text-muted mt-1 text-sm leading-normal">
-            {homeSentence(countOf("look"))}
-          </p>
-        </div>
+      <header className="mb-1 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h2 className="font-heading text-2xl tabular-nums">
+          {`${online.length} of ${rows.length} online`}
+        </h2>
         <Choice
           className="max-w-full overflow-x-auto text-sm"
           label="Machines to show"

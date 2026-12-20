@@ -5,8 +5,6 @@ import {
 import { useId } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
-import { Solid } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
 import { StateMark } from "@/components/mark";
 import { isSettingUp } from "@/lib/drift";
 import { lastSeen, STATE_LABEL } from "@/lib/machines";
@@ -186,7 +184,7 @@ export const Unknown = () => (
 );
 
 export const Badge = ({ children }: PropsWithChildren) => (
-  <span className="bg-fg/4 text-muted inline-block shrink-0 rounded-full px-2 text-xs/[1.45]">
+  <span className="bg-fg/4 text-muted inline-block shrink-0 rounded-full px-2 text-xs">
     {children}
   </span>
 );
@@ -204,8 +202,6 @@ export const Opener = () => (
 interface FrameProps extends PropsWithChildren {
   /** What sits at the right end of the head, such as a button or a choice. */
   action?: ReactNode;
-  /** The glyph before the title, at 15 px. */
-  icon?: SolidName;
   /** The heading's id, when something else links to the panel. */
   id?: string;
   /** What follows the title in muted words, such as `live` or a count. It fills the head, so `ml-auto` in it reaches the right. */
@@ -217,7 +213,7 @@ interface FrameProps extends PropsWithChildren {
 
 /**
  * The part every page is built from: a section that opens with the hairline and its tick, then a
- * head (a glyph, the title, muted meta, an action at the right) over the cards it holds. Give it
+ * head (the title, muted meta, an action at the right) over the cards it holds. Give it
  * one `Card`, a `Card` and a `CardFoot`, or an `EmptyCard`. `Panel` is the section around one
  * card, for the usual case. It is a size container, so what it holds lays itself out by its own
  * width, which the sidebar takes from.
@@ -225,7 +221,6 @@ interface FrameProps extends PropsWithChildren {
 export const Frame = ({
   action,
   children,
-  icon,
   id,
   meta,
   title,
@@ -241,9 +236,6 @@ export const Frame = ({
     >
       <Opener />
       <header className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 pt-2 pb-2">
-        {icon === undefined ? null : (
-          <Solid className="text-muted size-3.75 shrink-0" name={icon} />
-        )}
         <h2 className="text-fg font-heading min-w-0 py-2 text-sm" id={heading}>
           {title}
         </h2>

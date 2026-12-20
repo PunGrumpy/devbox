@@ -326,7 +326,6 @@ const CloudflareSettings = ({
 
   return (
     <Frame
-      icon="network"
       id="cloudflare"
       meta={cloudflare === null ? "not connected" : cloudflare.zone}
       title="Cloudflare"

@@ -398,7 +398,7 @@ const UpdateFacts = ({
   host: Host;
   updates: UpdatesView;
 }) => (
-  <Panel icon="updates" title="What waits">
+  <Panel title="What waits">
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 @2xl:grid-cols-4">
       {updateFacts(updates, host).map(({ term, value }) => (
         <div className="flex min-w-0 flex-col gap-1" key={term}>
