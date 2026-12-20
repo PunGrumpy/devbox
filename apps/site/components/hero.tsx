@@ -1,4 +1,5 @@
 import { Pill } from "@/components/button";
+import { HubWindow } from "@/components/hub-window";
 import { GitHubIcon } from "@/components/icons";
 import { Container } from "@/components/layout";
 import { REPO } from "@/lib/content";
@@ -34,6 +35,16 @@ export const Hero = () => (
             View on GitHub
           </Pill>
         </div>
+      </div>
+      <div className="mt-14 animate-[rise_700ms_var(--ease-rise)_120ms_both] md:mt-20">
+        <HubWindow />
+        <p className="sr-only">
+          A picture of the hub. It lists five machines with a dot for each
+          one&apos;s state, and shows the machine edge-7: its CPU, memory and
+          disk, and the agents, apps, tools and skills it has. Board is ticked
+          under Setup and applied, and a run that adds it appears under Activity
+          as running, then finished.
+        </p>
       </div>
     </Container>
   </section>
