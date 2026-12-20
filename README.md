@@ -1,8 +1,45 @@
 # devbox
 
-`devbox` is one command-line tool for machines that run [T3 Code](https://t3.codes) coding agents. It sets up any Linux machine, keeps T3 Code running there, links machines to the computers you use T3 from, backs up agent memory and threads, and maintains T3 Code's local state. Anything that differs between machines is a flag, not a folder named after a provider.
+devbox is an open-source platform for running coding agents on machines you own. Install it once on each machine, then run everything from one control plane.
+
+A machine can be a VPS, a hosted box, a computer under your desk or a VM in your own cloud. devbox installs the agent CLIs, the apps agents work through and the languages they need, keeps them running and current, and shows every machine on one page. You host all of it. No part of devbox is a service someone else runs for you.
 
 `devbox` is TypeScript on [Bun](https://bun.sh) and [Effect](https://effect.website).
+
+## How it fits together
+
+```
+you ─▶ hub ─ signed requests ─▶ daemon on each machine ─▶ agents, apps, tools, skills
+```
+
+- The hub is the control plane: one page and one API. It lists every machine, shows its load and what it runs, and asks machines to change. It runs as [`devbox hub`](#see-your-machines) on one of your machines or as a [Cloudflare Worker](#run-the-hub-on-cloudflare-workers) in your account.
+- Each machine runs a daemon. It reports to the hub every minute and takes a request only when a hub it trusts signed it.
+- A hub cannot send a machine a command line. It asks for one of a short, fixed list of actions, such as [update](#update-a-machine), [change what the machine has](#change-what-a-machine-has) or [install devbox on another machine](#add-a-machine-from-one-of-yours), and the machine does the work with devbox's own code.
+
+## Words
+
+devbox uses nine words, and the hub, the command line and this page mean the same thing by each.
+
+| Word | What it is |
+| --- | --- |
+| hub | The control plane. One page and one API for all your machines. |
+| machine | A computer with devbox installed. [`devbox up`](#set-up-a-machine) sets up Linux. |
+| daemon | What runs on a machine and answers the hub. Today that is one of two programs: [`devbox spoke`](#vitals-updates-and-pairing), which runs as you, and [`devboxd`](#install-the-daemon-as-root), which runs as root. |
+| provider | Where a machine comes from: your own hardware, a VPS, a hosted box. devbox has a start script for [Upstash Box](#upstash-box) and one for [instabox](#instabox), and the install command works on any other Linux machine. |
+| agent | A coding agent's CLI, such as Claude Code or Codex. See [Agent CLIs](#agent-clis). |
+| app | A server or program that you and your agents work through, such as T3 Code, herdr or Board. See [Apps](#apps). |
+| tool | A language or command-line tool that mise installs. See [Tools](#tools). |
+| skill | Instructions on GitHub that an agent follows. See [Skills](#skills). |
+| run | One job the hub had a machine do, such as an update or an install. [Activity](#activity) lists them, and a machine does one at a time. |
+
+## Start
+
+1. [Set up your first machine](#set-up-a-machine) with the install command below.
+2. [Run the hub](#see-your-machines) there or [on Cloudflare Workers](#run-the-hub-on-cloudflare-workers), and [sign in with GitHub](#sign-in-with-github).
+3. Add every other machine from the hub's **Add a machine** form, which writes the install command for you or [installs over ssh from a machine you already have](#add-a-machine-from-one-of-yours).
+4. [Change what a machine has](#change-what-a-machine-has) from its page on the hub. You do not need ssh for it again.
+
+The rest of this page is reference.
 
 ## Install
 
@@ -33,7 +70,7 @@ devbox up --name edge-7 --data /persist --public-url https://edge-7.example.com
 | `--workspace` | `<data>` | The working directory for agent sessions. |
 | `--channel` | `nightly` | The npm dist-tag T3 Code installs and updates from. |
 | `--hub` | off | Also keeps [`devbox hub`](#see-your-machines) running, on `--host` when that is one address and on `127.0.0.1` otherwise. |
-| `--spoke` | off | Also keeps [`devbox spoke`](#vitals-and-updates) running on port 3782, where the hub reads load, CPU, memory, disk and network. |
+| `--spoke` | off | Also keeps [`devbox spoke`](#vitals-updates-and-pairing) running on port 3782, where the hub reads load, CPU, memory, disk and network. |
 | `--trust` | none | With `--spoke`, a hub key that `devbox hub key` prints. That hub may update devbox and T3 Code here, change the agents, apps, tools and skills this machine has, and have this machine install devbox on another over ssh. Repeatable. Write it as `--trust=<key>`, since a key can start with `-`. |
 | `--tunnel` | off | Also keeps a [Cloudflare Tunnel](#reach-t3-without-tailscale) running with the token in `~/.config/cloudflared/token`. |
 | `--apps` | `t3` | [Apps](#apps) to run: `pick`, `none`, or a comma-separated list of `t3`, `rex`, `herdr`, `orca`, `agent-browser`, `board`, `capy`. Saved in `<data>`, so later runs ask nothing. Leave out `t3` to set up a machine [without T3 Code](#a-machine-without-t3-code). `--rex` still works and means `--apps t3,rex` on a machine that has saved no apps yet. |
