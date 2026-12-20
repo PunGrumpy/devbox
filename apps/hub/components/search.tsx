@@ -363,7 +363,7 @@ export const Search = ({
             />
             <button
               aria-label="Close search"
-              className="text-muted hover:text-muted cursor-pointer text-lg transition-[color] duration-(--speed-quick)"
+              className="text-muted hover:text-fg cursor-pointer text-lg transition-[color] duration-(--speed-quick)"
               onClick={() => {
                 close(true);
               }}
