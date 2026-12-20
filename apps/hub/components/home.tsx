@@ -26,7 +26,7 @@ const overviewOf = (name: string) =>
   hrefOf({ name, kind: "machine", tab: "overview" });
 
 const WHOLE_LINK =
-  "outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:outline-(--focus)";
+  "outline-none after:absolute after:inset-0 after:rounded-frame focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--focus)";
 
 const READINGS = [
   ["cpu", "CPU"],
@@ -162,7 +162,11 @@ const MachineCard = ({
       <div className="wrap-anywhere">
         <Look item={item} more={more} />
         {agents === null ? null : (
-          <p className="text-soft mt-1 text-xs">{agents}</p>
+          <p
+            className={`text-soft mt-1 text-xs ${item === null ? "" : "pl-4.5"}`}
+          >
+            {agents}
+          </p>
         )}
       </div>
       <Readings machine={machine} />

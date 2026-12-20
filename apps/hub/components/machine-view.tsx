@@ -76,8 +76,10 @@ const OpenT3 = ({ away = false, short = false, url }: OpenT3Props) =>
       rel="noreferrer"
       target="_blank"
     >
-      Open
-      <span className={short ? "sr-only" : "max-side:sr-only"}> T3 Code</span>
+      <span>
+        Open
+        <span className={short ? "sr-only" : "max-side:sr-only"}> T3 Code</span>
+      </span>
     </a>
   );
 

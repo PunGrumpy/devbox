@@ -960,6 +960,8 @@ export const AddMachineButton = () => (
     type="button"
   >
     <PlusIcon />
-    Add<span className="max-side:sr-only"> a machine</span>
+    <span>
+      Add<span className="max-side:sr-only"> a machine</span>
+    </span>
   </button>
 );
