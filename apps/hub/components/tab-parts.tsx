@@ -44,7 +44,7 @@ export const TabSection = ({
           <div className="text-muted min-w-0 text-sm">{meta}</div>
         )}
         {action === undefined ? null : (
-          <div className="text-muted ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2 text-sm">
+          <div className="text-muted ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2 text-sm tabular-nums">
             {action}
           </div>
         )}
