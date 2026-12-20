@@ -59,10 +59,10 @@ const INSTALL_SCRIPT =
   "https://github.com/PunGrumpy/devbox/blob/main/install.sh";
 
 const FIELD =
-  "edge text-nav text-ink rounded-panel placeholder:text-muted caret-accent w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-line:var(--destructive)]";
+  "edge text-sm text-fg rounded-panel placeholder:text-muted w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-line:var(--destructive)]";
 
 const QUIET_BUTTON =
-  "text-nav text-soft hover:text-ink decoration-rule hover:decoration-soft cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] disabled:cursor-default disabled:opacity-40";
+  "text-sm text-muted hover:text-fg decoration-line hover:decoration-muted cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] disabled:cursor-default disabled:opacity-40";
 
 const ARRIVE =
   "transition-[opacity,translate] duration-(--speed-enter) ease-(--ease-out) starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none";
@@ -96,12 +96,12 @@ const Step = ({ children, number, title }: StepProps) => (
   <li className="grid grid-cols-[1.375rem_minmax(0,1fr)] gap-x-3">
     <span
       aria-hidden="true"
-      className="border-rule text-soft bg-surface grid size-5.5 place-items-center rounded-full border-[0.5px] font-mono text-xs tabular-nums"
+      className="border-line text-muted bg-surface grid size-5.5 place-items-center rounded-full border-[0.5px] font-mono text-xs tabular-nums"
     >
       {number}
     </span>
     <div className="flex min-w-0 flex-col gap-3">
-      <h3 className="text-nav text-ink flex min-h-5.5 items-center">{title}</h3>
+      <h3 className="text-fg flex min-h-5.5 items-center text-sm">{title}</h3>
       {children}
     </div>
   </li>
@@ -133,11 +133,11 @@ const Input = ({
   value,
 }: InputProps) => {
   const invalid = problem !== undefined && shown;
-  const note = invalid ? `text-ink ${ARRIVE}` : "text-muted";
+  const note = invalid ? `text-fg ${ARRIVE}` : "text-muted";
 
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <label className="text-nav text-soft" htmlFor={id}>
+    <div className="flex min-w-0 flex-col gap-2">
+      <label className="text-muted text-sm" htmlFor={id}>
         {label}
       </label>
       <input
@@ -238,7 +238,7 @@ const TargetGrid = ({ dispatch, ids, problems, sheet, tried }: FieldsProps) => (
 
 const HubProblem = ({ run }: { run: Run }) =>
   run.kind === "fix" && run.problems.hub !== undefined ? (
-    <p className={`text-nav text-ink ${ARRIVE}`} role="alert">
+    <p className={`text-fg text-sm ${ARRIVE}`} role="alert">
       {run.problems.hub}
     </p>
   ) : null;
@@ -249,7 +249,7 @@ const Failure = ({ sheet }: { sheet: Sheet }) => {
   return failure === null ? null : (
     <p
       aria-live="polite"
-      className={`text-nav text-ink ${ARRIVE}`}
+      className={`text-fg text-sm ${ARRIVE}`}
       key={failure}
       role="alert"
     >
@@ -276,11 +276,7 @@ const Countdown = ({ expiresAt }: { expiresAt: string }) => {
 
 const Expired = ({ phase }: { phase: Phase }) =>
   phase.kind === "expired" ? (
-    <p
-      aria-live="polite"
-      className={`text-nav text-ink ${ARRIVE}`}
-      role="alert"
-    >
+    <p aria-live="polite" className={`text-fg text-sm ${ARRIVE}`} role="alert">
       {phase.watch === null
         ? "This command expired. Each code works once, for ten minutes."
         : `This command expired. Each code works once, for ten minutes. If ${phase.watch.name} ran it in time, it shows here once it reports.`}
@@ -307,7 +303,7 @@ interface ActionRowProps extends PropsWithChildren {
 
 const ActionRow = ({ children, note }: ActionRowProps) => (
   <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
-    <div className="text-nav text-muted flex min-w-0 flex-[1_1_14rem] items-center gap-1.5">
+    <div className="text-muted flex min-w-0 flex-[1_1_14rem] items-center gap-2 text-sm">
       {note}
     </div>
     <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>
@@ -361,10 +357,10 @@ export const CommandStep = ({
       number={1}
       title={`Run this on ${sheet.name.trim() === "" ? "the machine" : sheet.name.trim()}`}
     >
-      <p className="text-nav text-soft -mt-2">Run as you, not root.</p>
+      <p className="text-muted -mt-2 text-sm">Run as you, not root.</p>
       {fields}
       {shows ? (
-        <div className={`-mx-1.25 -mt-4 ${ARRIVE}`}>
+        <div className={`-mx-1 -mt-4 ${ARRIVE}`}>
           <Command copyRef={copyRef} selected={0} texts={[run.command]} />
         </div>
       ) : null}
@@ -401,7 +397,7 @@ const From = ({
   sheet,
 }: Pick<InstallStepProps, "dispatch" | "installers" | "sheet">) => (
   <Select
-    className="edge text-ink inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-3 transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]"
+    className="edge text-fg inline-flex h-7 max-w-full min-w-0 items-center gap-2 rounded-full pr-3 pl-3 transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]"
     disabled={installers.length < 2 || !editable(sheet)}
     label="From"
     labelShown
@@ -429,7 +425,7 @@ export const InstallStep = ({
 
   return (
     <Step number={1} title="Install it from one of yours">
-      <p className="text-nav text-soft -mt-2">
+      <p className="text-muted -mt-2 text-sm">
         {`${installer} connects over ssh with its own key, so the new machine must already accept it.`}
       </p>
       {fields}
@@ -458,11 +454,11 @@ export const InstallStep = ({
 
 const Waiting = ({ name }: { name: string }) => (
   <div className={`flex flex-col gap-1 ${ARRIVE}`}>
-    <p className="text-nav text-ink flex items-center gap-2">
+    <p className="text-fg flex items-center gap-2 text-sm">
       <RunMark status="running" />
       {`Waiting for ${name} to report…`}
     </p>
-    <p className="text-nav text-muted">Keep this open.</p>
+    <p className="text-muted text-sm">Keep this open.</p>
   </div>
 );
 
@@ -484,18 +480,16 @@ export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
     <Step number={2} title="It reports to this hub">
       <output aria-live="polite" className="block">
         {arrival.kind === "idle" ? (
-          <span className="text-nav text-muted">{`${how}, and this page watches for ${name}.`}</span>
+          <span className="text-muted text-sm">{`${how}, and this page watches for ${name}.`}</span>
         ) : null}
         {arrival.kind === "waiting" ? <Waiting name={arrival.name} /> : null}
         {arrival.kind === "unsure" ? (
           <span
-            className={`text-nav text-ink block ${ARRIVE}`}
+            className={`text-fg block text-sm ${ARRIVE}`}
           >{`A machine named ${arrival.name} already reports to this hub, so this page cannot tell its next report from the last.`}</span>
         ) : null}
         {arrival.kind === "arrived" ? (
-          <span
-            className={`text-nav text-ink flex items-center gap-2 ${ARRIVE}`}
-          >
+          <span className={`text-fg flex items-center gap-2 text-sm ${ARRIVE}`}>
             <Solid className="size-4 shrink-0" name="online" />
             {`${arrival.name} reported`}
           </span>
@@ -524,10 +518,10 @@ const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
   const usual = sameSpec(sheet, DEFAULTS);
 
   return (
-    <div className="bg-wash border-rule-half flex flex-col gap-4 border-t px-5 py-3">
-      <div className="text-nav flex min-h-7.5 items-center gap-x-3 gap-y-1">
-        <span className="text-soft shrink-0">Gets</span>
-        <p aria-live="polite" className="text-ink side:truncate min-w-0 flex-1">
+    <div className="bg-fg/4 border-line flex flex-col gap-4 border-t px-4 py-3">
+      <div className="flex min-h-7.5 items-center gap-x-3 gap-y-1 text-sm">
+        <span className="text-muted shrink-0">Gets</span>
+        <p aria-live="polite" className="text-fg side:truncate min-w-0 flex-1">
           {getsOf(sheet)}
           {usual ? (
             <span className="text-muted">{" · devbox's defaults"}</span>
@@ -574,7 +568,7 @@ const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
 };
 
 const FinePrint = () => (
-  <p className="text-soft border-rule-half flex gap-2 border-t px-5 py-3.5 text-xs leading-normal">
+  <p className="text-muted border-line flex gap-2 border-t px-4 py-4 text-xs leading-normal">
     <Solid className="text-muted mt-px size-3.5 shrink-0" name="info" />
     <span>
       Needs Linux or macOS with curl. It runs as you, not root, and puts devbox
@@ -582,7 +576,7 @@ const FinePrint = () => (
       can update devbox there, change what it has, and have it install devbox on
       another machine over ssh.{" "}
       <a
-        className="text-ink decoration-rule hover:decoration-soft underline underline-offset-2"
+        className="text-fg decoration-line hover:decoration-muted underline underline-offset-2"
         href={INSTALL_SCRIPT}
         rel="noreferrer"
         target="_blank"
@@ -603,7 +597,7 @@ const Methods = ({
 }) => (
   <SegmentedControl
     aria-label="How it gets devbox"
-    className="grid h-8.75 grid-cols-2 gap-0.5 rounded-full p-0.5 shadow-[inset_0_0_0_1px_var(--rule)]"
+    className="grid h-8.75 grid-cols-2 gap-1 rounded-full p-1 shadow-[inset_0_0_0_1px_var(--line)]"
     onValueChange={(next) => {
       const chosen = WAYS.find(({ key }) => key === next);
 
@@ -615,7 +609,7 @@ const Methods = ({
   >
     {WAYS.map(({ icon, key, label }) => (
       <SegmentedControlItem
-        className="text-nav text-soft hover:text-ink data-checked:text-ink inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full whitespace-nowrap transition-[color,background-color,opacity] duration-200 data-checked:bg-(--rule)"
+        className="text-muted hover:text-fg data-checked:text-fg data-checked:bg-fg/8 inline-flex cursor-pointer items-center justify-center gap-2 rounded-full text-sm whitespace-nowrap transition-[color,background-color,opacity] duration-200"
         key={key}
         value={key}
       >
@@ -806,7 +800,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
         handleSubmit();
       }}
     >
-      <div className="bg-paper flex flex-col gap-5 px-5 pt-4 pb-5">
+      <div className="bg-page flex flex-col gap-4 px-4 pt-4 pb-4">
         {installers.length === 0 ? null : (
           <fieldset className="min-w-0" disabled={!editable(sheet)}>
             <Methods dispatch={dispatch} way={way} />
@@ -877,7 +871,7 @@ export const AddMachineSheet = ({
   }
 
   return (
-    <p className="text-nav text-soft bg-paper px-5 py-5">
+    <p className="text-muted bg-page px-4 py-4 text-sm">
       {enroll
         ? "Set the HUB_KEY secret on the Worker to see the command that adds a machine."
         : "This hub does not say its key. Update devbox on the hub machine to see the command that adds a machine."}
@@ -913,28 +907,28 @@ export const AddMachine = (props: AddMachineProps) => {
   return (
     <dialog
       aria-labelledby={titleId}
-      className="modal bg-surface text-ink font-sans"
+      className="modal bg-surface text-fg font-sans"
       id={ADD_MACHINE}
       ref={dialog}
     >
       <div className="flex h-full max-h-[inherit] flex-col">
-        <header className="border-rule-half flex min-h-19.75 shrink-0 items-center gap-3 border-b px-5 py-3">
-          <span className="bg-surface text-ink grid size-9.5 shrink-0 place-items-center rounded-(--radius-icon) shadow-(--shadow-icon)">
+        <header className="border-line flex min-h-19.75 shrink-0 items-center gap-3 border-b px-4 py-3">
+          <span className="bg-surface text-fg grid size-9.5 shrink-0 place-items-center rounded-(--radius-icon) shadow-(--shadow-icon)">
             <Solid className="size-4.5" name="machines" />
           </span>
           <div className="flex min-w-0 flex-1 flex-col">
-            <h2 className="text-body" id={titleId}>
+            <h2 className="text-sm" id={titleId}>
               Add a machine
             </h2>
           </div>
-          <kbd className="edge text-soft rounded-full px-2 font-mono text-[0.6875rem] leading-5 pointer-coarse:hidden">
+          <kbd className="edge text-muted rounded-full px-2 font-mono text-xs leading-5 pointer-coarse:hidden">
             Esc
           </kbd>
         </header>
         <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <AddMachineSheet {...props} />
         </div>
-        <footer className="border-rule-half flex min-h-14.5 shrink-0 items-center justify-end border-t px-5">
+        <footer className="border-line flex min-h-14.5 shrink-0 items-center justify-end border-t px-4">
           <button
             className={`${PILL} cursor-pointer`}
             onClick={() => {

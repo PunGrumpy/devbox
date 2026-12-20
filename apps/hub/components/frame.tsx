@@ -12,10 +12,10 @@ import { isSettingUp } from "@/lib/drift";
 import { lastSeen, STATE_LABEL } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 
-const RING = "shadow-[inset_0_0_0_1px_var(--ring)]";
+const RING = "shadow-[inset_0_0_0_1px_var(--line)]";
 
 /** A secondary button or link drawn as a pill: clear, with a ring, washed on hover. */
-export const PILL = `${RING} text-ink text-nav font-button inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 whitespace-nowrap hover:bg-(--rule) transition-[color,background-color,opacity] duration-200 [&_svg]:size-3.5`;
+export const PILL = `${RING} text-fg text-sm font-button inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 transition-[color,background-color,opacity] duration-200 [&_svg]:size-3.5`;
 
 export const PANEL = "edge rounded-panel min-w-0";
 
@@ -32,9 +32,9 @@ interface CardFootProps extends PropsWithChildren {
  * the right. A foot with only a note gives the note the whole bar. In a `Panel`, pass it as `foot`.
  */
 export const CardFoot = ({ children, note }: CardFootProps) => (
-  <div className="border-rule-half bg-paper/50 flex min-h-13.25 flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-2.5">
+  <div className="border-line bg-page/50 flex min-h-13.25 flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-3">
     {note === undefined ? null : (
-      <div className="text-nav text-muted min-w-0 flex-[1_1_14rem]">{note}</div>
+      <div className="text-muted min-w-0 flex-[1_1_14rem] text-sm">{note}</div>
     )}
     {children === undefined ? null : (
       <div className="ml-auto flex max-w-full shrink-0 items-center gap-2">
@@ -67,7 +67,7 @@ export const Choice = <Key extends string>({
 }: ChoiceProps<Key>) => (
   <SegmentedControl
     aria-label={label}
-    className={`flex gap-0.5 rounded-full p-0.5 shadow-[inset_0_0_0_1px_var(--rule)] ${className}`}
+    className={`flex gap-1 rounded-full p-1 shadow-[inset_0_0_0_1px_var(--line)] ${className}`}
     onValueChange={(next) => {
       const chosen = options.find(({ key }) => key === next);
 
@@ -79,13 +79,15 @@ export const Choice = <Key extends string>({
   >
     {options.map((option) => (
       <SegmentedControlItem
-        className="text-soft hover:text-ink data-checked:text-ink inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 whitespace-nowrap transition-colors duration-200 data-checked:bg-(--rule)"
+        className="text-muted hover:text-fg data-checked:text-fg data-checked:bg-fg/8 inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-1 whitespace-nowrap transition-colors duration-200"
         key={option.key}
         value={option.key}
       >
         {option.label}
         {option.count === undefined ? null : (
-          <span className="text-soft text-xs tabular-nums">{option.count}</span>
+          <span className="text-muted text-xs tabular-nums">
+            {option.count}
+          </span>
         )}
       </SegmentedControlItem>
     ))}
@@ -93,37 +95,37 @@ export const Choice = <Key extends string>({
 );
 
 /** A quiet button or link that does one thing to a machine. */
-export const ACTION = `${RING} text-nav text-ink font-button inline-block shrink-0 cursor-pointer rounded-full px-3.5 py-[7.5px] text-center whitespace-nowrap hover:bg-(--rule) disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-200`;
+export const ACTION = `${RING} text-sm text-fg font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center whitespace-nowrap hover:bg-fg/8 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-200`;
 
 /** A link in running words: ink, over an underline in the rule's colour that darkens on hover. */
 export const UNDERLINED_LINK =
-  "text-ink decoration-rule underline underline-offset-4 hover:decoration-current";
+  "text-fg decoration-line underline underline-offset-4 hover:decoration-current";
 
 /** Where a row leads, in words alone, drawn quieter than what the row says. */
 export const QUIET_LINK =
-  "text-nav text-soft hover:text-ink shrink-0 whitespace-nowrap transition-[color] duration-(--speed-quick)";
+  "text-sm text-muted hover:text-fg shrink-0 whitespace-nowrap transition-[color] duration-(--speed-quick)";
 
 /** A link that reads as plain words until hovered, when it softens. */
 export const PLAIN_LINK =
-  "hover:text-soft transition-[color] duration-(--speed-quick) ease-out";
+  "hover:text-muted transition-[color] duration-(--speed-quick) ease-out";
 
 /** The one thing to do next: a pill filled with the text's colour. */
 export const PRIMARY =
-  "bg-ink text-nav text-paper font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--ink)_84%,var(--paper))] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-ink aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-200";
+  "bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-fg aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-200";
 
 /**
  * What pops from a trigger stands on: a raised panel that fades in over 120 ms, as Rex's session
  * picker does, and out over 100, and never grows.
  */
 export const POPUP_SURFACE =
-  "edge rounded-panel text-ink shadow-(--shadow-search) transition-opacity duration-(--speed-pop) ease-(--ease-open) [--fill:var(--surface)] data-ending-style:opacity-0 data-ending-style:duration-(--speed-quick) data-starting-style:opacity-0";
+  "edge rounded-panel text-fg border border-line transition-opacity duration-(--speed-pop) ease-(--ease-open) [--fill:var(--surface)] data-ending-style:opacity-0 data-ending-style:duration-(--speed-quick) data-starting-style:opacity-0";
 
 /** A list that pops from a trigger, as the house select and a machine's menu draw it. */
 export const POPUP = `${POPUP_SURFACE} max-h-[min(24rem,var(--available-height))] min-w-[max(13rem,var(--anchor-width))] overflow-y-auto overscroll-contain p-1`;
 
 /** One row of a `POPUP` list. */
 export const POPUP_ITEM =
-  "text-nav data-highlighted:bg-highlight grid h-8 cursor-pointer items-center gap-2 rounded-[10px] pr-2 pl-2.5 outline-none select-none";
+  "text-sm data-highlighted:bg-fg/8 grid h-8 cursor-pointer items-center gap-2 rounded-[10px] pr-2 pl-3 outline-none select-none";
 
 interface BusyLabelProps {
   busy: boolean;
@@ -168,7 +170,7 @@ export const StateText = ({
     <>
       {lead ?? <StateMark state={machine.state} />}
       {settingUp ? "Setting up…" : STATE_LABEL[machine.state]}
-      {after === null ? null : <span className="text-soft">{after}</span>}
+      {after === null ? null : <span className="text-muted">{after}</span>}
     </>
   );
 };
@@ -176,7 +178,7 @@ export const StateText = ({
 /** A value the hub cannot say: a dash, heard as Unknown. */
 export const Unknown = () => (
   <>
-    <span aria-hidden="true" className="text-soft">
+    <span aria-hidden="true" className="text-muted">
       –
     </span>
     <span className="sr-only">Unknown</span>
@@ -184,7 +186,7 @@ export const Unknown = () => (
 );
 
 export const Badge = ({ children }: PropsWithChildren) => (
-  <span className="bg-wash text-soft inline-block shrink-0 rounded-full px-2 text-xs/[1.45]">
+  <span className="bg-fg/4 text-muted inline-block shrink-0 rounded-full px-2 text-xs/[1.45]">
     {children}
   </span>
 );
@@ -195,7 +197,7 @@ export const Badge = ({ children }: PropsWithChildren) => (
  */
 export const Opener = () => (
   <div aria-hidden="true" className="bg-line relative h-px w-full shrink-0">
-    <span className="bg-ink absolute top-0 left-0 h-px w-2" />
+    <span className="bg-fg absolute top-0 left-0 h-px w-2" />
   </div>
 );
 
@@ -240,20 +242,17 @@ export const Frame = ({
       <Opener />
       <header className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 pt-2 pb-2">
         {icon === undefined ? null : (
-          <Solid className="text-soft size-3.75 shrink-0" name={icon} />
+          <Solid className="text-muted size-3.75 shrink-0" name={icon} />
         )}
-        <h2
-          className="text-nav text-ink font-heading min-w-0 py-1.75"
-          id={heading}
-        >
+        <h2 className="text-fg font-heading min-w-0 py-2 text-sm" id={heading}>
           {title}
         </h2>
         {tools === undefined ? null : (
-          <div className="text-nav text-soft order-last flex w-full flex-col gap-1.5 pb-0.5 @lg:flex-row @lg:justify-between @3xl:order-none @3xl:w-auto @3xl:gap-3 @3xl:pb-0">
+          <div className="text-muted order-last flex w-full flex-col gap-2 pb-1 text-sm @lg:flex-row @lg:justify-between @3xl:order-none @3xl:w-auto @3xl:gap-3 @3xl:pb-0">
             {tools}
           </div>
         )}
-        <div className="text-nav text-soft flex max-w-full min-w-min flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="text-muted flex max-w-full min-w-min flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           {meta}
         </div>
         {action === undefined ? null : (
@@ -290,7 +289,7 @@ export const Card = ({
  */
 export const EmptyCard = ({ children }: PropsWithChildren) => (
   <div
-    className={`${PANEL} text-nav text-soft flex min-h-11.25 flex-wrap items-center gap-x-1 px-4 py-3 leading-normal`}
+    className={`${PANEL} text-muted flex min-h-11.25 flex-wrap items-center gap-x-1 px-4 py-3 text-sm leading-normal`}
   >
     {children}
   </div>
@@ -339,10 +338,10 @@ export const Section = ({ action, children, count, title }: SectionProps) => {
     <section aria-labelledby={id} className="@container min-w-0">
       <Opener />
       <div className="mt-2 mb-2 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="text-nav font-heading" id={id}>
+        <h2 className="font-heading text-sm" id={id}>
           {title}
           {count === undefined ? null : (
-            <span className="text-soft ml-2 font-normal tabular-nums">
+            <span className="text-muted ml-2 font-normal tabular-nums">
               {count}
             </span>
           )}

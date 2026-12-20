@@ -278,6 +278,6 @@ export const HubLogo = ({ className = "" }: { className?: string }) => (
       x="1.5"
       y="3"
     />
-    <circle cx="6" cy="9" fill="var(--accent)" r="1.75" />
+    <circle cx="6" cy="9" fill="currentColor" r="1.75" />
   </svg>
 );

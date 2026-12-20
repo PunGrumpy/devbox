@@ -122,7 +122,7 @@ const Answer = ({
           </>
         }
       />
-      <p aria-live="polite" className="text-nav text-muted">
+      <p aria-live="polite" className="text-muted text-sm">
         {journalNote(read.journal, lines)}
       </p>
     </>
@@ -223,7 +223,7 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
       ) : null}
       {read?.phase === "refused" ? (
         <p
-          className="text-nav text-ink flex items-start gap-3 leading-normal"
+          className="text-fg flex items-start gap-3 text-sm leading-normal"
           role="alert"
         >
           <SeverityMark severity="urgent" />
@@ -231,7 +231,7 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
         </p>
       ) : null}
       {read?.phase === "reading" ? (
-        <p aria-live="polite" className="text-nav text-muted">
+        <p aria-live="polite" className="text-muted text-sm">
           {`Reading the journal of ${chosen ?? ""}…`}
         </p>
       ) : null}

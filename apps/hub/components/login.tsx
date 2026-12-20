@@ -23,7 +23,7 @@ type FormState =
   | { readonly message: string; readonly phase: "error" };
 
 const Alert = ({ message }: { readonly message: string }) => (
-  <p aria-live="polite" className="text-nav text-ink" role="alert">
+  <p aria-live="polite" className="text-fg text-sm" role="alert">
     {message}
   </p>
 );
@@ -62,7 +62,7 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
 
   return (
     <div className="mt-6 flex flex-col gap-4">
-      <p className="text-nav text-soft leading-normal">
+      <p className="text-muted text-sm leading-normal">
         Sign in to reach your machines, and the agents, apps and runs on each.
       </p>
       {form.phase === "error" ? <Alert message={form.message} /> : null}
@@ -83,7 +83,7 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
 };
 
 const Code = ({ children }: { readonly children: string }) => (
-  <code className="text-ink font-mono text-[0.875em] whitespace-nowrap">
+  <code className="text-fg font-mono text-sm whitespace-nowrap">
     {children}
   </code>
 );
@@ -95,34 +95,34 @@ const SetUpStep = ({
   readonly children?: ReactNode;
   readonly title: ReactNode;
 }) => (
-  <li className="marker:text-soft pl-1">
-    <p className="text-nav text-ink leading-normal">{title}</p>
+  <li className="marker:text-muted pl-1">
+    <p className="text-fg text-sm leading-normal">{title}</p>
     {children}
   </li>
 );
 
 const NotSetUp = ({ origin }: { readonly origin: string }) => (
   <div className="mt-6 flex flex-col gap-4">
-    <h1 className="text-heading font-heading">GitHub sign-in is not set up</h1>
-    <ol className="text-nav flex list-decimal flex-col gap-5 pl-5">
+    <h1 className="font-heading text-lg">GitHub sign-in is not set up</h1>
+    <ol className="flex list-decimal flex-col gap-4 pl-4 text-sm">
       <SetUpStep title="Make a GitHub OAuth app with this callback URL.">
-        <div className="-mx-1.25 -mt-2">
+        <div className="-mx-1 -mt-2">
           <Command selected={0} texts={[githubCallbackUrl(origin)]} />
         </div>
       </SetUpStep>
       <SetUpStep title="Give the hub these four settings.">
-        <div className="-mx-1.25 -mt-2">
+        <div className="-mx-1 -mt-2">
           <Command selected={0} texts={[githubSettingsText(origin)]} />
         </div>
         <dl className="mt-3 flex flex-col gap-2 leading-normal">
           {githubSettings(origin).map(({ about, name }) => (
             <div key={name}>
-              <dt className="text-ink font-mono text-[0.8125rem]">{name}</dt>
-              <dd className="text-soft">{about}</dd>
+              <dt className="text-fg font-mono text-sm">{name}</dt>
+              <dd className="text-muted">{about}</dd>
             </div>
           ))}
         </dl>
-        <p className="text-soft mt-2 leading-normal">
+        <p className="text-muted mt-2 leading-normal">
           <Code>gh api user --jq .id</Code> prints the id of the account gh is
           signed in as.
         </p>

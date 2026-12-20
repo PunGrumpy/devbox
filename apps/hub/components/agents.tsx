@@ -78,11 +78,11 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
   const { app, name, session, status } = agent;
 
   return (
-    <tr className="hover:bg-hover transition-[background-color] duration-(--speed-quick)">
+    <tr className="hover:bg-fg/6 transition-[background-color] duration-(--speed-quick)">
       <td>
-        <span className="text-ink flex items-center gap-2">
+        <span className="text-fg flex items-center gap-2">
           <Logo
-            className="text-soft"
+            className="text-muted"
             id={app ?? ""}
             name={name}
             size={16}
@@ -91,7 +91,7 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
           <Clipped className="max-w-48">{name}</Clipped>
         </span>
       </td>
-      <td className={session.label === null ? "text-muted" : "text-soft"}>
+      <td className="text-muted">
         <Clipped className="max-w-80">
           {session.label ?? "A session with no name"}
         </Clipped>
@@ -100,7 +100,7 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
         <span className="flex items-center gap-2">
           {machine === undefined ? null : <SystemMark machine={machine} />}
           <PageLink
-            className="text-ink hover:text-soft transition-[color] duration-(--speed-quick) ease-out"
+            className="text-fg hover:text-muted transition-[color] duration-(--speed-quick) ease-out"
             href={hrefOf({
               kind: "machine",
               name: agent.machine,
@@ -111,10 +111,10 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
           </PageLink>
         </span>
       </td>
-      <td className="text-soft">Rex</td>
+      <td className="text-muted">Rex</td>
       <td className="w-full">
         <span
-          className={`inline-flex items-center gap-1.5 ${status === "blocked" || status === "failed" ? "text-ink" : "text-soft"}`}
+          className={`inline-flex items-center gap-2 ${status === "blocked" || status === "failed" ? "text-fg" : "text-muted"}`}
         >
           <AgentMark status={status} />
           {STATUS_LABEL[status]}
@@ -168,7 +168,7 @@ export const FleetAgents = ({
         />
       ) : null}
       {view.unknown === null ? null : (
-        <p className="text-nav text-ink max-w-(--measure) leading-normal">{`The hub knows no machine called “${view.unknown}”, so this shows every machine.`}</p>
+        <p className="text-fg max-w-(--measure) text-sm leading-normal">{`The hub knows no machine called “${view.unknown}”, so this shows every machine.`}</p>
       )}
       {view.empty === null ? (
         <>
@@ -224,18 +224,18 @@ export const FleetAgents = ({
         </EmptyCard>
       )}
       {view.machine !== null || view.silent.length === 0 ? null : (
-        <details className="text-nav text-soft max-w-(--measure) leading-normal">
-          <summary className="hover:text-ink w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out">
+        <details className="text-muted max-w-(--measure) text-sm leading-normal">
+          <summary className="hover:text-fg w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out">
             {noAgentsFrom(view.silent)}
           </summary>
-          <div className="mt-1.5 flex flex-col gap-1.5">
+          <div className="mt-2 flex flex-col gap-2">
             {silentSentences(view.silent).map((sentence) => (
               <p key={sentence}>{sentence}</p>
             ))}
           </div>
         </details>
       )}
-      <p className="text-nav text-muted max-w-(--measure) leading-normal">{`The coding agents Rex reports, from up to ${REX_TERMINALS} terminals on each machine. An agent started outside Rex does not show.`}</p>
+      <p className="text-muted max-w-(--measure) text-sm leading-normal">{`The coding agents Rex reports, from up to ${REX_TERMINALS} terminals on each machine. An agent started outside Rex does not show.`}</p>
     </>
   );
 };

@@ -199,7 +199,7 @@ describe("a machine's Usage", () => {
   });
 
   test("colours the line by the newest reading's level, not the peak's", () => {
-    expect(toneOf(panel(memoryOf(memory)))).toBe("text-soft");
+    expect(toneOf(panel(memoryOf(memory)))).toBe("text-muted");
     expect(toneOf(panel(memoryOf([...memory.slice(1), 90])))).toBe(
       "text-severity-warning"
     );

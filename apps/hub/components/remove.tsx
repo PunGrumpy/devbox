@@ -78,7 +78,7 @@ export const RemoveMachine = ({
       title="Remove this machine"
     >
       <>
-        <p className="text-nav text-soft max-w-(--measure) leading-normal">
+        <p className="text-muted max-w-(--measure) text-sm leading-normal">
           {removalSentence(removal, machine.name)}
           {showCommand && command !== null ? (
             <>

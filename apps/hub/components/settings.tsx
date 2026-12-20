@@ -29,7 +29,7 @@ interface Notice {
 }
 
 const FIELD =
-  "edge text-nav text-ink rounded-panel w-full px-3 py-2 [--fill:var(--surface)]";
+  "edge text-sm text-fg rounded-panel w-full px-3 py-2 [--fill:var(--surface)]";
 
 const settle = async (
   outcome: ActionOutcome,
@@ -147,7 +147,7 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
     >
       <div className="p-4">
         <div className="flex flex-col gap-4">
-          <p className="text-nav text-soft">
+          <p className="text-muted text-sm">
             The hub publishes a machine on the internet through a Cloudflare
             Tunnel.
           </p>
@@ -174,7 +174,7 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
           </label>
           <input
             autoComplete="off"
-            className={`${FIELD} placeholder:text-muted caret-accent font-mono`}
+            className={`${FIELD} placeholder:text-muted font-mono`}
             id={inputId}
             onChange={(event) => {
               setValue(event.target.value);
@@ -250,11 +250,11 @@ const Connected = ({ cloudflare, notice, onNotice }: ConnectedProps) => {
   return (
     <>
       <div className="p-4">
-        <p className="text-nav text-soft">{connectedSentence(cloudflare)}</p>
+        <p className="text-muted text-sm">{connectedSentence(cloudflare)}</p>
         {sending ? (
           <p
             aria-live="polite"
-            className="enter border-rule text-nav text-muted mt-4 border-t pt-3"
+            className="enter border-line text-muted mt-4 border-t pt-3 text-sm"
           >
             {spec.sending()}
           </p>
@@ -317,7 +317,7 @@ const CloudflareSettings = ({
     notice === null ? null : (
       <p
         aria-live="polite"
-        className={`enter border-rule text-nav mt-4 border-t pt-3 ${notice.ok ? "text-soft" : "text-ink"}`}
+        className={`enter border-line mt-4 border-t pt-3 text-sm ${notice.ok ? "text-muted" : "text-fg"}`}
         role={notice.ok ? undefined : "alert"}
       >
         {notice.message}

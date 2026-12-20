@@ -45,7 +45,7 @@ export const RunLogView = ({
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <LogView
         className="max-h-80"
         empty={

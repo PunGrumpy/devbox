@@ -33,18 +33,18 @@ export const TabSection = ({
   return (
     <section
       aria-labelledby={heading}
-      className="flex min-w-0 flex-col gap-2.5 not-first:mt-2"
+      className="flex min-w-0 flex-col gap-3 not-first:mt-2"
     >
       <Opener />
-      <div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <h2 className="text-nav text-ink font-heading min-w-0" id={heading}>
+      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 className="text-fg font-heading min-w-0 text-sm" id={heading}>
           {title}
         </h2>
         {meta === undefined ? null : (
-          <div className="text-nav text-soft min-w-0">{meta}</div>
+          <div className="text-muted min-w-0 text-sm">{meta}</div>
         )}
         {action === undefined ? null : (
-          <div className="text-nav text-soft ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2">
+          <div className="text-muted ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2 text-sm">
             {action}
           </div>
         )}
@@ -73,23 +73,23 @@ export const FilterRow = ({
 
 /** What a `Choice` takes to be ServerOS's filter segment: a 34 px track holding 28 px items. */
 export const SEGMENT =
-  "text-nav h-8.5 max-w-full overflow-x-auto p-[3px] [&>*]:h-7 [&>*]:px-3 @max-sm:[&>*]:px-2";
+  "text-sm h-8.5 max-w-full overflow-x-auto p-1 [&>*]:h-7 [&>*]:px-3 @max-sm:[&>*]:px-2";
 
 /** A sort or a pick beside a toolbar's search. */
 export const TOOL_SELECT =
-  "shadow-[inset_0_0_0_1px_var(--ring)] text-nav text-ink inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-full pr-3 pl-3.5 whitespace-nowrap not-data-disabled:cursor-pointer not-data-disabled:hover:bg-(--rule) data-open:bg-(--rule) transition-[color,background-color,opacity] duration-200";
+  "shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-full pr-3 pl-4 whitespace-nowrap not-data-disabled:cursor-pointer not-data-disabled:hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-200";
 
 const TABLE = [
-  "text-nav w-full border-collapse leading-[1.45]",
+  "text-sm w-full border-collapse",
   "[&_td]:px-3 [&_td]:align-middle [&_td]:whitespace-nowrap [&_th]:px-3 [&_th]:align-middle [&_th]:whitespace-nowrap",
   "[&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4",
-  "[&_thead_th]:bg-paper [&_thead_th]:text-soft [&_thead_th]:h-9.5 [&_thead_th]:text-xs [&_thead_th]:font-medium",
-  "[&_tbody_tr>*]:border-rule-half [&_tbody_tr>*]:h-14 [&_tbody_tr>*]:border-t",
+  "[&_thead_th]:bg-page [&_thead_th]:text-muted [&_thead_th]:h-9.5 [&_thead_th]:text-xs [&_thead_th]:font-medium",
+  "[&_tbody_tr>*]:border-line [&_tbody_tr>*]:h-14 [&_tbody_tr>*]:border-t",
 ].join(" ");
 
 /** A table with a scrolling frame for columns that cannot fit on a narrow screen. */
 export const FrameTable = ({ children }: PropsWithChildren) => (
-  <div className="bg-surface border-rule rounded-panel @container relative min-w-0 overflow-x-auto overscroll-x-contain border">
+  <div className="bg-surface border-line rounded-panel @container relative min-w-0 overflow-x-auto overscroll-x-contain border">
     <table className={TABLE}>{children}</table>
   </div>
 );
@@ -113,10 +113,10 @@ export const Terminal = ({
   icon = "terminal",
   title,
 }: TerminalProps) => (
-  <div className="bg-paper text-soft rounded-panel border-rule overflow-hidden border scheme-dark">
-    <div className="border-rule-half text-nav flex min-h-12 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b py-2 pr-2 pl-4">
+  <div className="bg-page text-muted rounded-panel border-line overflow-hidden border scheme-dark">
+    <div className="border-line flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b py-2 pr-2 pl-4 text-sm">
       <Solid className="text-muted size-4 shrink-0" name={icon} />
-      <div className="text-ink flex min-w-0 flex-1 items-center gap-1.5">
+      <div className="text-fg flex min-w-0 flex-1 items-center gap-2">
         {title}
       </div>
       {action === undefined ? null : (
@@ -135,7 +135,7 @@ export const Terminal = ({
  * nothing.
  */
 export const Notice = ({ children }: PropsWithChildren) => (
-  <div className="bg-wash border-rule-half rounded-frame [&_p]:text-soft border-[0.5px] px-4 py-3.5 empty:hidden">
+  <div className="bg-fg/4 border-line rounded-frame [&_p]:text-muted border-[0.5px] px-4 py-4 empty:hidden">
     {children}
   </div>
 );

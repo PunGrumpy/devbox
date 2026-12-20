@@ -271,7 +271,7 @@ describe("a machine's row in the table", () => {
       )
     ).toEqual(reasons);
     expect(elementsOf(html, "tbody th .bg-destructive")).toHaveLength(4);
-    expect(elementsOf(html, "tbody th .bg-info")).toHaveLength(2);
+    expect(elementsOf(html, "tbody th .bg-severity-warning")).toHaveLength(2);
     expect(labelsOf(html)).toEqual([
       "edge-1, needs you now, Could not update devbox",
       "edge-2, needs you now, Codex in api is waiting for you",

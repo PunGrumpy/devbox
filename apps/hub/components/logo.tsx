@@ -27,7 +27,7 @@ const Mark = ({ fit = false, id, name, size }: Omit<LogoProps, "slot">) => {
         style={{ fontSize: size * 0.6, height: size, width: size }}
       >
         <span
-          className="leading-none tracking-[-0.02em] before:content-[attr(data-monogram)]"
+          className="leading-none before:content-[attr(data-monogram)]"
           data-monogram={letter}
         />
       </span>

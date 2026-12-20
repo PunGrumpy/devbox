@@ -84,14 +84,14 @@ const OpenT3 = ({ away = false, short = false, url }: OpenT3Props) =>
   );
 
 const STATE_PILL =
-  "text-soft inline-flex shrink-0 items-center gap-1.75 rounded-full px-2.5 text-[0.8125rem] whitespace-nowrap";
+  "text-muted inline-flex shrink-0 items-center gap-2 rounded-full px-3 text-sm whitespace-nowrap";
 
 const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
   const up = upFor(machine, now);
   const online = machine.state === "online";
 
   return (
-    <span className={`${STATE_PILL} bg-wash h-6 ${online ? "text-ink" : ""}`}>
+    <span className={`${STATE_PILL} bg-fg/4 h-6 ${online ? "text-fg" : ""}`}>
       <StateText
         lead={
           online ? (
@@ -103,18 +103,20 @@ const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
         machine={machine}
         now={now}
       />
-      {up === null ? null : <span className="text-soft font-normal">{up}</span>}
+      {up === null ? null : (
+        <span className="text-muted font-normal">{up}</span>
+      )}
     </span>
   );
 };
 
 const SqueezedState = ({ machine, now }: { machine: Machine; now: number }) => (
   <span className="flex h-6 min-w-6.75 flex-[1_1_0] flex-wrap content-start overflow-hidden">
-    <span className={`${STATE_PILL} bg-wash h-6 px-[6.5px]`}>
+    <span className={`${STATE_PILL} bg-fg/4 h-6 px-2`}>
       <StateMark state={machine.state} />
     </span>
     <span
-      className={`${STATE_PILL} bg-paper -ml-6.75 h-6 shadow-[inset_0_0_0_1rem_var(--wash)]`}
+      className={`${STATE_PILL} -ml-6 h-6 bg-[color-mix(in_srgb,var(--fg)_4%,var(--page))]`}
     >
       <StateText machine={machine} now={now} />
     </span>
@@ -131,14 +133,14 @@ interface HeaderProps {
 const Header = ({ controls, machine, now, ref }: HeaderProps) => (
   <header className="flex flex-col gap-3" ref={ref}>
     <div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-        <h1 className="text-title font-heading flex min-w-0 items-center gap-2.5 wrap-anywhere">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+        <h1 className="font-heading flex min-w-0 items-center gap-3 text-2xl wrap-anywhere">
           <SystemMark className="size-5" machine={machine} />
           {machine.name}
         </h1>
         <StateBadge machine={machine} now={now} />
       </div>
-      <p className="text-nav text-soft mt-1.5 leading-normal">
+      <p className="text-muted mt-2 text-sm leading-normal">
         {whatItIs(machine)}
       </p>
     </div>
@@ -462,7 +464,7 @@ const Compact = ({ machine, now, ref, stuck }: CompactProps) => (
     data-stuck={stuck || undefined}
     inert={!stuck}
     ref={ref}
-    className={`side:hidden bg-paper absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-4 pl-12 transition-[opacity,visibility] duration-(--speed-quick) ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
+    className={`side:hidden bg-page absolute inset-x-0 bottom-full flex h-12 items-center gap-3 pr-4 pl-12 transition-[opacity,visibility] duration-(--speed-quick) ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
   >
     <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-2">
       <Clipped>{machine.name}</Clipped>
@@ -537,11 +539,11 @@ export const MachineTop = ({
   return (
     <div
       ref={top}
-      className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-paper max-side:contents flex flex-col gap-3"
+      className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-page max-side:contents flex flex-col gap-3"
     >
       <Header controls={controls} machine={machine} now={now} ref={headRef} />
       <div
-        className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-paper relative"
+        className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-page relative"
         ref={bar}
       >
         <Compact machine={machine} now={now} ref={compactRef} stuck={stuck} />

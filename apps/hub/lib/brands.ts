@@ -3,12 +3,12 @@ import type { Host, Machine } from "@/lib/machines";
 import { markOf } from "@/lib/marks";
 
 /**
- * The grounds a brand mark is drawn on in each theme, as `--surface` and `--paper` set them: a
- * service's tile sits on the surface, and a chip in a machine's header on paper.
+ * The grounds a brand mark is drawn on in each theme, as `--surface` and `--page` set them: a
+ * service's tile sits on the surface, and a chip in a machine's header on the page.
  */
 export const GROUNDS = {
-  dark: { paper: "#131211", surface: "#181716" },
-  light: { paper: "#f5f3f0", surface: "#fbfaf8" },
+  dark: { page: "#131211", surface: "#1b1a18" },
+  light: { page: "#efede9", surface: "#fcfbf9" },
 } as const;
 
 /**
@@ -61,13 +61,13 @@ export const contrast = (one: string, other: string) => {
   return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
 };
 
-const INK = "var(--ink)";
+const INK = "var(--fg)";
 
 const toneOn = (
   hex: string,
-  { paper, surface }: { paper: string; surface: string }
+  { page, surface }: { page: string; surface: string }
 ) =>
-  Math.min(contrast(hex, paper), contrast(hex, surface)) >= LEAST_CONTRAST
+  Math.min(contrast(hex, page), contrast(hex, surface)) >= LEAST_CONTRAST
     ? hex
     : INK;
 

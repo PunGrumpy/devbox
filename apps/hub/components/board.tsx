@@ -16,10 +16,10 @@ import type { BoardAnswer, BoardTask, BoardThread } from "@/lib/board";
 import type { Machine } from "@/lib/machines";
 import { markSignedOut } from "@/lib/store";
 
-const ROW = "border-rule-half border-t py-2.5 first:border-t-0 first:pt-0";
+const ROW = "border-line border-t py-3 first:border-t-0 first:pt-0";
 
 const Note = ({ children }: { children: string }) => (
-  <p className="text-nav text-soft max-w-(--measure)">{children}</p>
+  <p className="text-muted max-w-(--measure) text-sm">{children}</p>
 );
 
 const Byline = ({ at, by, now }: { at: string; by: string; now: number }) => {
@@ -33,14 +33,14 @@ const Byline = ({ at, by, now }: { at: string; by: string; now: number }) => {
 const Thread = ({ now, thread }: { now: number; thread: BoardThread }) => (
   <li className={ROW}>
     <p className="wrap-anywhere">{thread.text}</p>
-    <p className="text-nav mt-0.5">
+    <p className="mt-1 text-sm">
       <Byline at={thread.at} by={thread.by} now={now} />
       {thread.replies === 0 ? null : (
         <span className="text-muted">{` · ${thread.replies} ${thread.replies === 1 ? "reply" : "replies"}`}</span>
       )}
     </p>
     {thread.last === null ? null : (
-      <p className="text-nav text-soft border-rule-half mt-1 border-l-2 pl-2 wrap-anywhere">
+      <p className="text-muted border-line mt-1 border-l-2 pl-2 text-sm wrap-anywhere">
         {thread.last.text}{" "}
         <Byline at={thread.last.at} by={thread.last.by} now={now} />
       </p>
@@ -51,7 +51,7 @@ const Thread = ({ now, thread }: { now: number; thread: BoardThread }) => (
 const Task = ({ task }: { task: BoardTask }) => (
   <li className={ROW}>
     <p className="wrap-anywhere">{task.text}</p>
-    <p className="text-nav text-muted mt-0.5 wrap-anywhere">
+    <p className="text-muted mt-1 text-sm wrap-anywhere">
       {`${task.channel} · ${task.state} · ${claimOf(task)}`}
     </p>
   </li>
@@ -86,7 +86,7 @@ export const BoardView = ({
     <div className="flex flex-col gap-4">
       {byChannel(read.threads).map(({ channel, threads }) => (
         <div key={channel}>
-          <h3 className="text-nav text-soft mb-1.5 wrap-anywhere">{channel}</h3>
+          <h3 className="text-muted mb-2 text-sm wrap-anywhere">{channel}</h3>
           <ul>
             {threads.map((thread) => (
               <Thread key={thread.id} now={now} thread={thread} />
@@ -96,7 +96,7 @@ export const BoardView = ({
       ))}
       {read.tasks.length === 0 ? null : (
         <div>
-          <h3 className="text-nav text-soft mb-1.5">Open tasks</h3>
+          <h3 className="text-muted mb-2 text-sm">Open tasks</h3>
           <ul>
             {read.tasks.map((task) => (
               <Task key={task.id} task={task} />

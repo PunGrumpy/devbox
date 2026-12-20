@@ -77,7 +77,7 @@ type Storage = NonNullable<ReturnType<typeof storageOf>>;
 
 const Disks = ({ storage: { disks, swap } }: { storage: Storage }) => (
   <>
-    <h3 className="text-nav font-heading mb-1">Disks</h3>
+    <h3 className="font-heading mb-1 text-sm">Disks</h3>
     <ul>
       {[
         ...disks,
@@ -86,14 +86,14 @@ const Disks = ({ storage: { disks, swap } }: { storage: Storage }) => (
           : [{ meter: swap, mount: "Swap" }]),
       ].map(({ meter, mount }) => (
         <li
-          className="text-nav grid min-h-8 grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-x-4 @md:grid-cols-[minmax(0,1fr)_auto_6rem_2.5rem] @3xl:grid-cols-[minmax(0,1fr)_auto_2.5rem]"
+          className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-x-4 text-sm @md:grid-cols-[minmax(0,1fr)_auto_6rem_2.5rem] @3xl:grid-cols-[minmax(0,1fr)_auto_2.5rem]"
           key={mount}
         >
           <Clipped>{mount}</Clipped>
-          <span className="text-soft tabular-nums">{meter.value}</span>
+          <span className="text-muted tabular-nums">{meter.value}</span>
           <span
             aria-hidden="true"
-            className="bg-rule-half hidden h-1 overflow-hidden rounded-xs @md:block @3xl:hidden"
+            className="bg-line hidden h-1 overflow-hidden rounded-xs @md:block @3xl:hidden"
           >
             <Fill
               className="rounded-xs"
@@ -121,7 +121,7 @@ interface BehindProps {
 const Behind = ({ behind, name }: BehindProps) => (
   <>
     <div className="mb-1 flex items-baseline justify-between gap-3">
-      <h3 className="text-nav font-heading">{behind.title}</h3>
+      <h3 className="font-heading text-sm">{behind.title}</h3>
       <PageLink
         className={QUIET_LINK}
         href={hrefOf({ name, kind: "machine", tab: behind.tab })}
@@ -132,11 +132,11 @@ const Behind = ({ behind, name }: BehindProps) => (
     <ul>
       {behind.lines.map(({ key, name: what, value }) => (
         <li
-          className="text-nav flex min-h-8 items-center justify-between gap-4"
+          className="flex min-h-8 items-center justify-between gap-4 text-sm"
           key={key}
         >
           <Clipped>{what}</Clipped>
-          <span className="text-soft shrink-0 tabular-nums">{value}</span>
+          <span className="text-muted shrink-0 tabular-nums">{value}</span>
         </li>
       ))}
     </ul>
@@ -195,7 +195,7 @@ const ReadingTabs = ({ current, id, readings }: ReadingTabsProps) => {
   return (
     <div
       aria-label="Reading"
-      className="border-rule-half grid grid-cols-3 border-b @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:grid-cols-none"
+      className="border-line grid grid-cols-3 border-b @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:grid-cols-none"
       ref={tabs}
       role="tablist"
     >
@@ -203,7 +203,7 @@ const ReadingTabs = ({ current, id, readings }: ReadingTabsProps) => {
         <button
           aria-controls={`${id}-panel`}
           aria-selected={key === current}
-          className="text-soft hover:bg-hover aria-selected:text-ink cursor-pointer rounded-none px-4 py-3 text-left transition-[color,background-color] duration-(--speed-quick) focus-visible:-outline-offset-2 aria-selected:shadow-[inset_0_-2px_0_var(--ink)]"
+          className="text-muted hover:bg-fg/6 aria-selected:text-fg cursor-pointer rounded-none px-4 py-3 text-left transition-[color,background-color] duration-(--speed-quick) focus-visible:-outline-offset-2 aria-selected:shadow-[inset_0_-2px_0_var(--fg)]"
           data-reading={key}
           id={`${id}-${key}`}
           key={key}
@@ -215,9 +215,9 @@ const ReadingTabs = ({ current, id, readings }: ReadingTabsProps) => {
           tabIndex={key === current ? 0 : -1}
           type="button"
         >
-          <span className="text-nav block">{label}</span>{" "}
+          <span className="block text-sm">{label}</span>{" "}
           <span
-            className={`mt-1 block text-xl leading-tight tracking-[-0.02em] tabular-nums ${level === "high" ? "text-destructive" : "text-ink"}`}
+            className={`mt-1 block text-lg leading-tight tabular-nums ${level === "high" ? "text-destructive" : "text-fg"}`}
           >
             {now ?? <Unknown />}
             <LevelWord level={level} />
@@ -249,7 +249,7 @@ const Instrument = ({ machine, readings, times, words }: InstrumentProps) => {
   const beside = besideOf(machine, key);
 
   return (
-    <div className="border-rule rounded-panel overflow-hidden border">
+    <div className="border-line rounded-panel overflow-hidden border">
       <ReadingTabs current={key} id={id} readings={readings} />
       <div
         aria-labelledby={`${id}-${key}`}
@@ -258,7 +258,7 @@ const Instrument = ({ machine, readings, times, words }: InstrumentProps) => {
         role="tabpanel"
         tabIndex={0}
       >
-        <div className="text-nav text-soft min-h-70 min-w-0">
+        <div className="text-muted min-h-70 min-w-0 text-sm">
           {trace === null ? (
             <p className="leading-normal">{note}</p>
           ) : (
@@ -309,7 +309,7 @@ export const UsageView = (props: UsageViewProps) => {
       action={
         sampled ? (
           <Choice
-            className="text-nav"
+            className="text-sm"
             label="Span"
             onChoose={(chosen) => {
               spanPreference.choose(chosen);
@@ -322,7 +322,7 @@ export const UsageView = (props: UsageViewProps) => {
       title="Usage"
     >
       {first === undefined ? (
-        <p className="text-nav text-soft leading-normal">{note}</p>
+        <p className="text-muted text-sm leading-normal">{note}</p>
       ) : (
         <Instrument
           machine={machine}

@@ -88,7 +88,7 @@ export const NextSteps = ({ again, dispatch, to }: NextStepsProps) => (
     </button>
     {to === null ? null : (
       <a
-        className="bg-ink text-nav text-paper shrink-0 rounded-full px-4 py-1.5 transition-[color,background-color,opacity] duration-(--speed-quick) hover:opacity-82"
+        className="bg-fg text-page shrink-0 rounded-full px-4 py-2 text-sm transition-[color,background-color,opacity] duration-(--speed-quick) hover:opacity-82"
         href={hrefOf({ kind: "machine", tab: "overview", name: to })}
         onClick={(event) => {
           event.currentTarget.closest("dialog")?.close();
@@ -139,7 +139,7 @@ export const InstallProgress = ({ dispatch, phase }: ProgressProps) => {
     <InView className="flex flex-col gap-3">
       <p
         aria-live="polite"
-        className={failed ? "text-nav text-ink" : "text-nav text-soft"}
+        className={failed ? "text-fg text-sm" : "text-muted text-sm"}
         role={failed ? "alert" : "status"}
       >
         {headline(phase)}

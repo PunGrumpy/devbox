@@ -108,7 +108,7 @@ interface TileProps {
 const Tile = ({ id, locked, name, note, on, onToggle, why }: TileProps) => (
   <button
     aria-pressed={on}
-    className="hover:bg-wash aria-pressed:bg-wash rounded-panel text-soft hover:text-ink aria-pressed:text-ink flex min-h-14 w-full cursor-pointer items-center gap-3 px-2.5 py-2 text-left transition-[background-color,color] duration-(--speed-quick) disabled:cursor-default"
+    className="hover:bg-fg/4 aria-pressed:bg-fg/4 rounded-panel text-muted hover:text-fg aria-pressed:text-fg flex min-h-14 w-full cursor-pointer items-center gap-3 px-3 py-2 text-left transition-[background-color,color] duration-(--speed-quick) disabled:cursor-default"
     disabled={locked}
     onClick={onToggle}
     type="button"
@@ -116,11 +116,11 @@ const Tile = ({ id, locked, name, note, on, onToggle, why }: TileProps) => (
     <IconTile>
       <Logo id={id} name={name} size={20} />
     </IconTile>
-    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="text-nav flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+    <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         {name}
         {note === null ? null : (
-          <span className="bg-wash text-ink shrink-0 rounded-full px-2 text-xs/[1.45]">
+          <span className="bg-fg/4 text-fg shrink-0 rounded-full px-2 text-xs/[1.45]">
             <span className="sr-only">, </span>
             {note}
           </span>
@@ -167,9 +167,9 @@ const TilePanel = ({
       meta={`${items.filter(({ tick }) => on.has(tick.id)).length} of ${items.length} chosen`}
       title={title}
     >
-      <fieldset className="edge rounded-panel min-w-0 p-1.5">
+      <fieldset className="edge rounded-panel min-w-0 p-2">
         <legend className="sr-only">{title}</legend>
-        <div className="grid grid-cols-1 gap-0.5 @2xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-1 @2xl:grid-cols-2">
           {items.map(({ name, tick, why }) => (
             <Tile
               id={tick.id}
@@ -337,23 +337,19 @@ export const SetupSection = ({
       >
         <div className="flex flex-col gap-3 p-4 [&:not(:has(>:not(:empty)))]:hidden">
           {isT3Locked(machine) ? (
-            <p className="text-nav text-ink max-w-(--measure)">
+            <p className="text-fg max-w-(--measure) text-sm">
               {`${machine.name} runs a devbox from before T3 Code was one of its apps. Update it, then T3 Code can be unticked here.`}
             </p>
           ) : null}
           {said === null || said.missing === null ? null : (
-            <p className="text-nav text-ink max-w-(--measure)">
-              {said.missing}
-            </p>
+            <p className="text-fg max-w-(--measure) text-sm">{said.missing}</p>
           )}
           {said === null || said.extra === null ? null : (
-            <p className="text-nav text-muted max-w-(--measure)">
-              {said.extra}
-            </p>
+            <p className="text-muted max-w-(--measure) text-sm">{said.extra}</p>
           )}
           <p
             aria-live="polite"
-            className={`text-nav empty:hidden ${status?.ok === false ? "text-ink" : "text-soft"}`}
+            className={`text-sm empty:hidden ${status?.ok === false ? "text-fg" : "text-muted"}`}
           >
             {status?.text}
           </p>

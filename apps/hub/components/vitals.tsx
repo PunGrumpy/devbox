@@ -2,7 +2,7 @@ import type { Level } from "@/lib/machines";
 
 const FILL = {
   high: "bg-destructive",
-  ok: "bg-soft",
+  ok: "bg-muted",
   warning: "bg-severity-warning",
 } satisfies Record<Level, string>;
 

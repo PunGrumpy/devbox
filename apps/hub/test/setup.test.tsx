@@ -674,7 +674,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
 
   test("names what it still has and no longer chose in a quiet line, with no mark and no button for it", () => {
     expect(render(LACKS)).toContain(
-      '<p class="text-nav text-muted max-w-(--measure)">Still installed, no longer chosen: Go, Rust.</p>'
+      '<p class="text-muted max-w-(--measure) text-sm">Still installed, no longer chosen: Go, Rust.</p>'
     );
 
     const leftovers = render(

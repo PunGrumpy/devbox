@@ -104,7 +104,7 @@ export const TopRefresh = ({
         aria-busy={pending}
         aria-describedby={described}
         aria-label="Refresh"
-        className="text-soft hover:bg-wash hover:text-ink grid size-7.5 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ease-out [&_svg]:size-3.5"
+        className="text-muted hover:bg-fg/4 hover:text-fg grid size-7.5 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ease-out [&_svg]:size-3.5"
         onClick={start}
         type="button"
       >
@@ -118,14 +118,14 @@ export const TopRefresh = ({
 };
 
 const Note = ({ children }: { children: string }) => (
-  <p className="border-rule rounded-panel text-nav text-soft border p-4">
+  <p className="border-line rounded-panel text-muted border p-4 text-sm">
     {children}
   </p>
 );
 
 /** What a chart's panel shows in place of the chart. */
 export const ChartNote = ({ children }: { children: string }) => (
-  <p className="text-nav text-muted grid h-42 place-items-center px-4 text-center">
+  <p className="text-muted grid h-42 place-items-center px-4 text-center text-sm">
     {children}
   </p>
 );
@@ -133,7 +133,7 @@ export const ChartNote = ({ children }: { children: string }) => (
 export const NoMachines = () => (
   <Panel icon="machines" title="Machines">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <p className="text-nav text-soft min-w-0 flex-[1_1_16rem]">
+      <p className="text-muted min-w-0 flex-[1_1_16rem] text-sm">
         No machines yet. Add one, and its agents, apps and runs show here.
       </p>
       <button
@@ -311,11 +311,11 @@ export const MachineList = ({
  */
 export const NoSuchMachine = ({ name }: { name: string }) => (
   <section aria-labelledby="no-such-machine" className="flex flex-col gap-3">
-    <h1 className="text-heading font-heading" id="no-such-machine">
+    <h1 className="font-heading text-lg" id="no-such-machine">
       No such machine
     </h1>
     <div className={`${PANEL} flex flex-col items-start gap-3 p-4`}>
-      <p className="text-nav text-soft max-w-(--measure)">
+      <p className="text-muted max-w-(--measure) text-sm">
         {`The hub knows no machine named ${name}.`}
       </p>
       <a className={PILL} href={ALL_MACHINES}>
@@ -328,11 +328,11 @@ export const NoSuchMachine = ({ name }: { name: string }) => (
 export const Api = () => (
   <div className="flex max-w-(--measure) flex-col gap-3">
     <Panel icon="api" meta="JSON" title="Machine list">
-      <p className="text-nav text-soft">For agents and scripts.</p>
+      <p className="text-muted text-sm">For agents and scripts.</p>
       <Command selected={0} texts={["devbox machines --json"]} />
     </Panel>
     <Panel icon="agents" meta="in the browser" title="WebMCP">
-      <p className="text-nav text-soft">
+      <p className="text-muted text-sm">
         Browser agents can read this page and move around it. They can&apos;t
         update, pair, install or change a setting.
       </p>

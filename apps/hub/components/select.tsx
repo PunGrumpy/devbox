@@ -33,7 +33,7 @@ interface SelectProps {
   value: string;
 }
 
-const DOWN = <ChevronIcon className="text-label size-3 shrink-0 rotate-180" />;
+const DOWN = <ChevronIcon className="text-muted size-3 shrink-0 rotate-180" />;
 
 /**
  * The house select: a trigger the caller styles, and a list that pops from it with a check on
@@ -66,7 +66,7 @@ export const Select = ({
       }}
       value={value}
     >
-      <SelectLabel className={labelShown ? "text-nav text-soft" : "sr-only"}>
+      <SelectLabel className={labelShown ? "text-muted text-sm" : "sr-only"}>
         {label}
       </SelectLabel>
       <SelectTrigger className={className}>
@@ -88,7 +88,7 @@ export const Select = ({
             <SelectItemIndicator
               className={`flex ${marked ? "col-start-3" : "col-start-2"}`}
             >
-              <CheckIcon className="text-soft size-3.5" />
+              <CheckIcon className="text-muted size-3.5" />
             </SelectItemIndicator>
           </SelectItem>
         ))}

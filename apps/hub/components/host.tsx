@@ -80,7 +80,7 @@ export const StaleNote = ({
   const note = staleNote(machine, now);
 
   return note === null ? null : (
-    <p className="text-nav text-soft flex items-center gap-2 leading-normal">
+    <p className="text-muted flex items-center gap-2 text-sm leading-normal">
       <SeverityMark severity="warning" />
       {note}
     </p>
@@ -92,7 +92,7 @@ const FLAG = /(?<flag>--ops [a-z,-]+|--[a-z]+)/u;
 const Flagged = ({ text }: { text: string }) =>
   text.split(FLAG).map((part, index) =>
     index % 2 === 1 ? (
-      <span className="font-mono text-[0.8125rem] whitespace-nowrap" key={part}>
+      <span className="font-mono text-sm whitespace-nowrap" key={part}>
         {part}
       </span>
     ) : (
@@ -130,7 +130,7 @@ export const OpsNote = ({
 
   if (command !== null) {
     return (
-      <div className="text-nav text-muted flex flex-col gap-2 leading-normal">
+      <div className="text-muted flex flex-col gap-2 text-sm leading-normal">
         <p>{`${withheldSentence(machine.name, withheld)} Root on ${machine.name} runs:`}</p>
         <Command selected={0} texts={[command]} />
         <p>
@@ -141,7 +141,7 @@ export const OpsNote = ({
   }
 
   return (
-    <p className="text-nav text-muted leading-normal">
+    <p className="text-muted text-sm leading-normal">
       {withheldSentence(machine.name, withheld)}
       {again === null ? null : (
         <>
@@ -201,7 +201,7 @@ const ProcessHead = ({
           scope="col"
         >
           <button
-            className={`hover:text-ink relative inline-flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2 ${end ? "flex-row-reverse" : ""} ${active ? "text-ink" : ""}`}
+            className={`hover:text-fg relative inline-flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2 ${end ? "flex-row-reverse" : ""} ${active ? "text-fg" : ""}`}
             onClick={() => {
               onSort(key);
             }}
@@ -259,7 +259,7 @@ export const Processes = ({
           <tbody>
             {sorted.map((process) => (
               <tr
-                className="hover:bg-wash transition-[background-color] duration-(--speed-quick)"
+                className="hover:bg-fg/4 transition-[background-color] duration-(--speed-quick)"
                 key={process.pid}
               >
                 <th
@@ -268,15 +268,15 @@ export const Processes = ({
                 >
                   <span className="flex min-w-0 items-center gap-3">
                     <ProcessTile name={process.name} />
-                    <Clipped className="text-ink font-mono text-[0.8125rem]">
+                    <Clipped className="text-fg font-mono text-sm">
                       {process.name}
                     </Clipped>
                   </span>
                 </th>
-                <td className={`text-soft text-right tabular-nums ${WIDE}`}>
+                <td className={`text-muted text-right tabular-nums ${WIDE}`}>
                   {process.pid}
                 </td>
-                <td className={`text-soft ${WIDE}`}>{process.user}</td>
+                <td className={`text-muted ${WIDE}`}>{process.user}</td>
                 <td className="text-right">
                   <GaugeCell gauge={cpuGauge(process.cpu, cores)} />
                 </td>
@@ -294,7 +294,7 @@ export const Processes = ({
 
 /** A port a socket listens on, such as `:8080`, in a small mono pill. */
 export const PortChip = ({ children }: { children: string }) => (
-  <span className="edge text-soft inline-flex h-5 items-center rounded-full px-1.5 font-mono text-xs [--fill:var(--surface)]">
+  <span className="edge text-muted inline-flex h-5 items-center rounded-full px-2 font-mono text-xs [--fill:var(--surface)]">
     {children}
   </span>
 );
@@ -337,14 +337,14 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
           <tbody>
             {ports.map((port) => (
               <tr
-                className="hover:bg-wash transition-[background-color] duration-(--speed-quick)"
+                className="hover:bg-fg/4 transition-[background-color] duration-(--speed-quick)"
                 key={port.key}
               >
                 <th className="w-24 text-left font-normal" scope="row">
                   <PortChip>{`:${port.port}`}</PortChip>
                 </th>
-                <td className="text-soft uppercase">{port.protocol}</td>
-                <td className="font-mono text-[0.8125rem] @max-lg:hidden">
+                <td className="text-muted uppercase">{port.protocol}</td>
+                <td className="font-mono text-sm @max-lg:hidden">
                   {port.address}
                 </td>
                 <td className="@max-lg:w-full @max-lg:max-w-0">
@@ -359,7 +359,7 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
                     <span className="flex min-w-0 items-center gap-3">
                       <ProcessTile name={port.process} />
                       <span className="flex min-w-0 flex-col font-mono">
-                        <Clipped className="text-ink text-[0.8125rem]">
+                        <Clipped className="text-fg text-sm">
                           {port.process}
                         </Clipped>
                         <Clipped className="text-muted text-xs @lg:hidden">
@@ -403,7 +403,7 @@ const UpdateFacts = ({
       {updateFacts(updates, host).map(({ term, value }) => (
         <div className="flex min-w-0 flex-col gap-1" key={term}>
           <dt className="text-muted text-xs">{term}</dt>
-          <dd className="text-nav text-ink tabular-nums">{value}</dd>
+          <dd className="text-fg text-sm tabular-nums">{value}</dd>
         </div>
       ))}
     </dl>
@@ -442,12 +442,12 @@ export const Updates = ({
       <div
         className={`${PANEL} flex min-h-16.5 flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3`}
       >
-        <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-0.5">
-          <h2 className="text-nav text-ink" id={heading}>
+        <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-1">
+          <h2 className="text-fg text-sm" id={heading}>
             <span className="sr-only">Updates: </span>
             {updates === null ? "Not known" : updates.headline}
           </h2>
-          <p className="text-nav text-soft leading-normal">
+          <p className="text-muted text-sm leading-normal">
             {updates === null
               ? `The daemon on ${machine.name} could not tell what its package manager has to install.`
               : [updates.sentence, updates.checked]
@@ -466,7 +466,7 @@ export const Updates = ({
       <ActionNotice control={control} eligible={["updates"]} showLog={false} />
       {started && allowedOps(machine).has("journal") ? (
         <PageLink
-          className={`${UNDERLINED_LINK} text-nav self-start`}
+          className={`${UNDERLINED_LINK} self-start text-sm`}
           href={hrefOf({
             kind: "machine",
             name: machine.name,

@@ -1,0 +1,240 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+
+const css = readFileSync(
+  new URL("../app/globals.css", import.meta.url),
+  "utf-8"
+);
+
+const sources = ["../components/", "../app/"].flatMap((folder) => {
+  const url = new URL(folder, import.meta.url);
+
+  return readdirSync(url)
+    .filter((name) => name.endsWith(".tsx"))
+    .map((name) => ({ name, text: readFileSync(new URL(name, url), "utf-8") }));
+});
+
+const literals = (text: string) =>
+  [
+    ...text.matchAll(/"(?<literal>[^"\n]*)"/gu),
+    ...text.matchAll(/`(?<literal>[^`]*)`/gu),
+  ].map((match) => match.groups?.literal ?? "");
+
+const words = sources.flatMap(({ name, text }) =>
+  literals(text).flatMap((literal) =>
+    literal
+      .split(/[\s"{}$]+/u)
+      .map((word) => word.replace(/^(?:[\w-]+:)+/u, ""))
+      .filter((word) => word !== "")
+      .map((word) => ({ name, word }))
+  )
+);
+
+const SPACING = new Set([
+  "0",
+  "px",
+  "auto",
+  "1",
+  "2",
+  "3",
+  "4",
+  "6",
+  "8",
+  "12",
+  "16",
+  "24",
+  "32",
+]);
+
+const SIZES = new Set(["xs", "sm", "base", "lg", "2xl"]);
+
+const PAGE = ["page", "surface", "line", "fg", "muted"];
+
+const STATE = ["destructive", "severity-warning"];
+
+const COLOURS = new Set([...PAGE, ...STATE]);
+
+const NOT_COLOURS = new Set([
+  "balance",
+  "center",
+  "collapse",
+  "current",
+  "dashed",
+  "dotted",
+  "inset",
+  "left",
+  "none",
+  "pretty",
+  "right",
+  "solid",
+  "transparent",
+  "x",
+  "y",
+  "r",
+  "t",
+  "b",
+  ...SIZES,
+]);
+
+const VARIABLES = new Set([
+  ...COLOURS,
+  "hover",
+  "focus",
+  "anchor-width",
+  "available-height",
+  "ease-out",
+  "page-x",
+]);
+
+const WIDTH = /^(?:[trblxy](?:-\d+)?|\d+|offset-\d+)$/u;
+
+const colourOf = (word: string) => {
+  const colour =
+    /^(?:bg|text|border|ring|inset-ring|divide|outline|decoration|fill|stroke|caret)-(?<colour>[a-z][a-z0-9-]*)(?:\/\d+)?$/u.exec(
+      word
+    )?.groups?.colour ?? null;
+
+  return colour === null || WIDTH.test(colour) ? null : colour;
+};
+
+const INSET = new Set(["(--page-x)", "(--page-y)"]);
+
+const spacingOf = (word: string) => {
+  if (word.startsWith("inset-ring")) {
+    return null;
+  }
+
+  const step =
+    /^-?(?:[mp][xytrblse]?|gap(?:-[xy])?|space-[xy]|inset(?:-[xy])?)-(?<step>.+)$/u.exec(
+      word
+    )?.groups?.step ?? null;
+
+  return step === null || INSET.has(step) ? null : step;
+};
+
+const themeColours = (block: string) =>
+  [...block.matchAll(/--color-(?<colour>[a-z-]+):/gu)].map(
+    (match) => match.groups?.colour
+  );
+
+describe("the hub's scale", () => {
+  test("defines five page colours, two state colours and nothing else", () => {
+    const theme = css.slice(
+      css.indexOf("@theme inline"),
+      css.indexOf(":root {", css.indexOf("@theme inline"))
+    );
+
+    expect(theme).toContain("--color-*: initial;");
+    expect(themeColours(theme).filter((name) => name !== "*")).toEqual([
+      ...PAGE,
+      ...STATE,
+    ]);
+
+    const themed = css
+      .split("\n")
+      .filter((line) => line.includes(": light-dark("))
+      .map((line) => line.trim().slice(2, line.trim().indexOf(":")));
+
+    expect(themed).toEqual([...PAGE, ...STATE]);
+  });
+
+  test("uses only those colours, as named tokens", () => {
+    for (const { name, word } of words) {
+      const colour = colourOf(word);
+
+      if (colour !== null && !NOT_COLOURS.has(colour)) {
+        const where = `${name}: ${word}`;
+
+        expect({ known: COLOURS.has(colour), where }).toEqual({
+          known: true,
+          where,
+        });
+      }
+    }
+
+    for (const { name, text } of sources) {
+      const literal = /#[\da-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/iu.exec(
+        text.replaceAll(/color: "#[\da-f]+"/gu, "")
+      );
+
+      expect({ literal: literal?.[0] ?? null, name }).toEqual({
+        literal: null,
+        name,
+      });
+
+      for (const match of text.matchAll(/var\(--(?<variable>[a-z-]+)/gu)) {
+        const variable = match.groups?.variable ?? "";
+
+        expect({ known: VARIABLES.has(variable), name, variable }).toEqual({
+          known: true,
+          name,
+          variable,
+        });
+      }
+    }
+  });
+
+  test("draws no gradient", () => {
+    const drawn = css.replaceAll(/mask(?:-image)?:[^;]+;/gu, "");
+
+    expect(drawn).not.toMatch(/gradient\(/u);
+
+    for (const { name, text } of sources) {
+      const drawnText = text.replaceAll(
+        /\[?mask(?:-image)?[-:]\[?[^\]\s]*\]/gu,
+        ""
+      );
+
+      expect({ gradient: /gradient/u.test(drawnText), name }).toEqual({
+        gradient: false,
+        name,
+      });
+    }
+  });
+
+  test("sets the page's inset only to steps of the scale", () => {
+    const insets = sources.flatMap(({ text }) =>
+      [...text.matchAll(/--page-[xy]:(?<rem>[\d.]+)rem/gu)].map((match) =>
+        String(Number(match.groups?.rem) * 4)
+      )
+    );
+
+    expect(insets.length).toBeGreaterThan(0);
+
+    for (const step of insets) {
+      expect(SPACING).toContain(step);
+    }
+  });
+
+  test("spaces everything on the spacing scale", () => {
+    for (const { name, word } of words) {
+      const step = spacingOf(word);
+      const where = `${name}: ${word}`;
+
+      if (step !== null) {
+        expect({ onScale: SPACING.has(step), where }).toEqual({
+          onScale: true,
+          where,
+        });
+      }
+    }
+  });
+
+  test("sets type only on the type scale", () => {
+    for (const { name, word } of words) {
+      const size =
+        /^text-(?<size>\d?xl|xs|sm|base|lg|md)$/u.exec(word)?.groups?.size ??
+        null;
+
+      const onScale = size === null || SIZES.has(size);
+      const arbitrary = /^(?:text|leading|tracking)-\[/u.test(word);
+      const where = `${name}: ${word}`;
+
+      expect({ arbitrary, onScale, where }).toEqual({
+        arbitrary: false,
+        onScale: true,
+        where,
+      });
+    }
+  });
+});

@@ -173,7 +173,7 @@ const facts = () =>
 
 const open = async (name: string) => {
   const row = [...document.querySelectorAll("th button[aria-expanded]")].find(
-    (each) => each.querySelector(".text-ink")?.textContent === name
+    (each) => each.querySelector(".text-fg")?.textContent === name
   );
 
   await step(() => {
@@ -216,7 +216,7 @@ describe("an opened row", () => {
 
 const uptimeSaid = (name: string) => {
   const row = [...document.querySelectorAll("tbody tr")].find(
-    (each) => each.querySelector(".text-ink")?.textContent === name
+    (each) => each.querySelector(".text-fg")?.textContent === name
   );
 
   return row?.children[4]?.querySelector(".sr-only")?.textContent;
@@ -287,7 +287,7 @@ describe("a row", () => {
 });
 
 const shown = () =>
-  [...document.querySelectorAll("tbody th .text-ink")].map(
+  [...document.querySelectorAll("tbody th .text-fg")].map(
     (each) => each.textContent
   );
 
