@@ -136,7 +136,7 @@ describe("a machine whose devboxd could not list its sockets", () => {
 
     expect(columns()).not.toContain("Ports");
     expect(text()).toContain(
-      "devboxd could not list this machine's sockets, so no service's ports are shown."
+      "The daemon could not list this machine's sockets, so no service's ports are shown."
     );
   });
 
@@ -144,7 +144,7 @@ describe("a machine whose devboxd could not list its sockets", () => {
     await network(UNLISTED);
 
     expect(text()).toContain(
-      "devboxd on edge-7 could not list its sockets, so the hub does not know which ports it listens on."
+      "The daemon on edge-7 could not list its sockets, so the hub does not know which ports it listens on."
     );
     expect(text()).not.toContain("Nothing listens");
   });

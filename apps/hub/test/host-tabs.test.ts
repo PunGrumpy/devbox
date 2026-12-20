@@ -407,16 +407,16 @@ describe("how old a host is", () => {
 
   test("says how long devboxd has sent nothing on a machine that is still online", () => {
     expect(staleNote(receivedBefore(25 * 60_000), NOW)).toStartWith(
-      "devboxd on edge-7 has sent nothing new for 25m, though it reports each minute. What follows is what it sent at "
+      "The daemon on edge-7 has sent nothing new for 25m, though it reports each minute. What follows is what it sent at "
     );
   });
 
   test("says plainly when the hub received it on an offline machine, however new", () => {
     expect(
       staleNote({ ...receivedBefore(30_000), state: "offline" }, NOW)
-    ).toStartWith("Offline. What follows is what its devboxd sent ");
+    ).toStartWith("Offline. What follows is what its daemon sent ");
     expect(staleNote({ ...MACHINE, state: "offline" }, NOW)).toStartWith(
-      "Offline. What follows is what its devboxd sent 1h ago, at "
+      "Offline. What follows is what its daemon sent 1h ago, at "
     );
   });
 });
@@ -487,7 +487,7 @@ describe("what the page asks before it installs security updates", () => {
       "edge-7 said no security update waited when it last looked. Install security updates anyway? A service they touch may restart while they install."
     );
     expect(updatesQuestion("edge-7", null)).toBe(
-      "Install security updates on edge-7? Its devboxd did not say what waits. A service they touch may restart while they install."
+      "Install security updates on edge-7? Its daemon did not say what waits. A service they touch may restart while they install."
     );
   });
 });

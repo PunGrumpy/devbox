@@ -48,11 +48,11 @@ const peerOf = (machine: Machine) => {
   }
 
   if (machine.state === "online" && machine.daemon !== undefined) {
-    return { machine, line: ANSWERING, source: "devboxd" };
+    return { machine, line: ANSWERING, source: "Daemon" };
   }
 
   if (machine.state === "online" && machine.spoke !== null) {
-    return { machine, line: ANSWERING, source: "Spoke" };
+    return { machine, line: ANSWERING, source: "Daemon" };
   }
 
   if (t3Answers(machine)) {
@@ -76,7 +76,7 @@ const HUB_TILE = `${PANEL} topology-center flex items-center justify-center text
 
 const HubNode = ({ local }: { local: Machine | undefined }) =>
   local === undefined ? (
-    <div className={HUB_TILE}>{LOGO}devbox Hub</div>
+    <div className={HUB_TILE}>{LOGO}devbox hub</div>
   ) : (
     <PageLink
       className={`${HUB_TILE} hover:border-muted`}
@@ -86,7 +86,7 @@ const HubNode = ({ local }: { local: Machine | undefined }) =>
       <span className="max-w-full min-w-0">
         <Clipped>{local.name}</Clipped>
         <span className="text-soft mt-1 block text-xs font-normal">
-          <span className="@max-xl:hidden">devbox </span>Hub
+          <span className="@max-xl:hidden">devbox </span>hub
         </span>
       </span>
     </PageLink>

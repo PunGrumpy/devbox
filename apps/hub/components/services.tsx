@@ -672,7 +672,7 @@ export const Services = ({
         {rows.length === 0 ? (
           <EmptyCard>
             {host.services.length === 0
-              ? "devboxd reported no system services."
+              ? "The daemon reported no system services."
               : "No service matches."}
           </EmptyCard>
         ) : (

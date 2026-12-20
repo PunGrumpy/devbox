@@ -79,7 +79,7 @@ export const boardSilence = ({ chosen, name, spoke, state }: Machine) => {
   }
 
   if (spoke === null) {
-    return `The hub has heard from no devbox spoke on ${name}, so its Board cannot be read.`;
+    return `The hub has heard from no daemon on ${name}, so its Board cannot be read.`;
   }
 
   if (chosen !== null && !chosen.apps.includes("board")) {

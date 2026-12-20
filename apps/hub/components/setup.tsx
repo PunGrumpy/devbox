@@ -53,7 +53,7 @@ const noteOf = (machine: Machine, drift: Drift | null, tick: Tick) => {
 
 const unknownSentence = ({ name, spoke }: Machine) =>
   spoke === null
-    ? `${name}'s agents, apps, tools and skills show here once it runs the devbox spoke.`
+    ? `${name}'s agents, apps, tools and skills show here once its daemon answers the hub.`
     : `${name} runs an older devbox. Update it, then its agents, apps, tools and skills show here.`;
 
 /**

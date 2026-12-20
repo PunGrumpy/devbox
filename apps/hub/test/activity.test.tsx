@@ -34,7 +34,7 @@ describe("a run in words", () => {
       )
     ).toEqual([
       "Changed agents, apps, tools and skills",
-      "Updated T3 Code",
+      "Updated devbox",
       "Published",
       "Taken off the internet",
       "Ran devbox up",
@@ -95,7 +95,7 @@ describe("Activity", () => {
       run({ id: "a", status: "ok", what: "update" }),
     ]);
 
-    const order = ["Changed agents", "Published", "Updated T3 Code"].map((t) =>
+    const order = ["Changed agents", "Published", "Updated devbox"].map((t) =>
       html.indexOf(t)
     );
 
@@ -155,7 +155,7 @@ describe("Activity", () => {
     ]);
 
     expect(html).toMatch(
-      /<h3[^>]*>(?:<span[^>]*>)?<button[^>]*aria-expanded="false"[^>]*>.*?Updated T3 Code<\/span><\/button>(?:<\/span>)?<\/h3>/u
+      /<h3[^>]*>(?:<span[^>]*>)?<button[^>]*aria-expanded="false"[^>]*>.*?Updated devbox<\/span><\/button>(?:<\/span>)?<\/h3>/u
     );
     expect(html).not.toContain('role="log"');
     expect(html).not.toContain("checking herdr");
@@ -164,7 +164,7 @@ describe("Activity", () => {
   test("a run that printed nothing has nothing to press", () => {
     const html = render([run()]);
 
-    expect(html).toMatch(/<h3[^>]*>Updated T3 Code<\/h3>/u);
+    expect(html).toMatch(/<h3[^>]*>Updated devbox<\/h3>/u);
     expect(html).not.toContain("<button");
   });
 

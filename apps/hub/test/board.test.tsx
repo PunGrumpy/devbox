@@ -96,7 +96,7 @@ describe("boardSilence", () => {
       "edge-7 does not trust this hub's key, so its Board cannot be read."
     );
     expect(boardSilence(machine({ spoke: null }))).toBe(
-      "The hub has heard from no devbox spoke on edge-7, so its Board cannot be read."
+      "The hub has heard from no daemon on edge-7, so its Board cannot be read."
     );
     expect(
       boardSilence(

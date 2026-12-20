@@ -158,7 +158,7 @@ describe("the Activity page", () => {
       "edge-3 is offline, and the hub has no runs for a machine it cannot reach."
     );
     expect(html.slice(line)).toContain(
-      "The hub has heard from no devbox spoke on mac-3, so it has none of its runs."
+      "The hub has heard from no daemon on mac-3, so it has none of its runs."
     );
     expect(html.slice(line)).not.toMatch(UNFOLDED);
   });
@@ -342,7 +342,7 @@ describe("the Activity page", () => {
 
     expect(runningRow).toContain('aria-expanded="false"');
     expect(html).not.toContain(LOG);
-    expect(finishedRow).toContain("Updated T3 Code");
+    expect(finishedRow).toContain("Updated devbox");
     expect(finishedRow).not.toContain("<button");
   });
 
@@ -372,7 +372,7 @@ describe("the Activity page", () => {
     expect(before).toMatch(OPEN);
     expect(rowOf(after, "running for 2m")).toMatch(OPEN);
     expect(logOf(after, "running for 2m")).toContain("installing rust");
-    expect(rowOf(after, "Updated T3 Code")).toContain('aria-expanded="false"');
+    expect(rowOf(after, "Updated devbox")).toContain('aria-expanded="false"');
     expect(after.match(/role="log"/gu)).toHaveLength(1);
   });
 });

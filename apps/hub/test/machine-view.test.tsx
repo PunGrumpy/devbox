@@ -681,7 +681,7 @@ describe("a machine's tabs", () => {
       ],
       [
         machine({ runs: null, spoke: null, state: "online", t3: null }),
-        "The hub has heard from no devbox spoke on edge-7, so it has none of its runs.",
+        "The hub has heard from no daemon on edge-7, so it has none of its runs.",
       ],
       [
         machine({ runs: null, spoke: null, vitals }),

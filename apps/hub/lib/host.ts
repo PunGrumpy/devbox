@@ -63,7 +63,7 @@ const either = (ops: readonly string[]) =>
 
 const WITHHELD = {
   "no-daemon": (name) =>
-    `${name} does not run devboxd, which is what takes these from a hub.`,
+    `${name} does not run the daemon as root, devboxd, which is what takes these from a hub.`,
   "not-allowed": (name, ops) =>
     `${name} does not allow ${either(ops)}, so the hub cannot ask for it.`,
   offline: (name) =>
@@ -195,11 +195,11 @@ export const staleNote = ({ host, name, state }: Machine, now: number) => {
   const at = new Date(host.receivedAt).toLocaleString("en");
 
   if (state === "offline") {
-    return `Offline. What follows is what its devboxd sent ${ago(host.receivedAt, now)}, at ${at}.`;
+    return `Offline. What follows is what its daemon sent ${ago(host.receivedAt, now)}, at ${at}.`;
   }
 
   return isStale(host, now)
-    ? `devboxd on ${name} has sent nothing new for ${span(now - Date.parse(host.receivedAt))}, though it reports each minute. What follows is what it sent at ${at}.`
+    ? `The daemon on ${name} has sent nothing new for ${span(now - Date.parse(host.receivedAt))}, though it reports each minute. What follows is what it sent at ${at}.`
     : null;
 };
 
@@ -471,7 +471,7 @@ export const updatesQuestion = (name: string, updates: Host["updates"]) => {
   const after = "A service they touch may restart while they install.";
 
   if (updates === null) {
-    return `Install security updates on ${name}? Its devboxd did not say what waits. ${after}`;
+    return `Install security updates on ${name}? Its daemon did not say what waits. ${after}`;
   }
 
   return updates.security === 0

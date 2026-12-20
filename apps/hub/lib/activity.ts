@@ -11,7 +11,7 @@ const WHAT = new Map([
   ["leave", "Left the hub"],
   ["tunnel", "Published"],
   ["untunnel", "Taken off the internet"],
-  ["update", "Updated T3 Code"],
+  ["update", "Updated devbox"],
 ]);
 
 const installTarget = ({ host, port, user }: NonNullable<Run["install"]>) =>
@@ -170,7 +170,7 @@ type Reason = (typeof REASONS)[number];
 
 const SILENCE = {
   noSpoke: (list: string, one: boolean) =>
-    `The hub has heard from no devbox spoke on ${list}, so it has none of ${one ? "its" : "their"} runs.`,
+    `The hub has heard from no daemon on ${list}, so it has none of ${one ? "its" : "their"} runs.`,
   offline: (list: string, one: boolean) =>
     `${list} ${one ? "is" : "are"} offline, and the hub has no runs for ${one ? "a machine" : "machines"} it cannot reach.`,
   oldSpoke: (list: string, one: boolean) =>

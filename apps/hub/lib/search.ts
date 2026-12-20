@@ -93,7 +93,7 @@ const STATE_EXCERPT = {
 
 const PAGES = [
   {
-    excerpt: "The machines that need a look, and the rest of the fleet.",
+    excerpt: "The machines that need a look, and every other machine.",
     keywords: ["overview", "attention", "dashboard"],
     title: "Home",
     to: { kind: "overview" },
@@ -123,7 +123,7 @@ const PAGES = [
     to: { kind: "activity", status: "all" },
   },
   {
-    excerpt: "Every machine on one map of the fleet's network.",
+    excerpt: "Every machine on one map, and how each reaches the hub.",
     keywords: ["network", "map", "graph", "links"],
     title: "Topology",
     to: { kind: "topology" },

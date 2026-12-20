@@ -536,7 +536,7 @@ const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
         <button
           aria-controls={pickerId}
           aria-expanded={open}
-          className={`${ACTION} [--fill:var(--surface)]`}
+          className={ACTION}
           onClick={() => {
             setOpen(!open);
           }}
@@ -578,7 +578,7 @@ const FinePrint = () => (
     <Solid className="text-muted mt-px size-3.5 shrink-0" name="info" />
     <span>
       Needs Linux or macOS with curl. It runs as you, not root, and puts devbox
-      in your home directory. Its spoke trusts this hub&apos;s key, so the hub
+      in your home directory. Its daemon trusts this hub&apos;s key, so the hub
       can update devbox there, change what it has, and have it install devbox on
       another machine over ssh.{" "}
       <a
@@ -936,7 +936,7 @@ export const AddMachine = (props: AddMachineProps) => {
         </div>
         <footer className="border-rule-half flex min-h-14.5 shrink-0 items-center justify-end border-t px-5">
           <button
-            className={`${PILL} cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)]`}
+            className={`${PILL} cursor-pointer`}
             onClick={() => {
               dialog.current?.close();
             }}
@@ -953,7 +953,7 @@ export const AddMachine = (props: AddMachineProps) => {
 /** The top bar's button that opens Add a machine. */
 export const AddMachineButton = () => (
   <button
-    className={`${PILL} ml-auto cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick)`}
+    className={`${PILL} ml-auto cursor-pointer`}
     onClick={() => {
       openDialog(ADD_MACHINE);
     }}

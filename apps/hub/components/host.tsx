@@ -48,14 +48,15 @@ import { listedSockets } from "@/lib/services";
 export const NoDaemon = ({ machine }: { machine: Machine }) =>
   machine.kind === "windows" || machine.kind === "mac" ? (
     <EmptyCard>
-      Host details require devboxd on Linux with systemd.
+      Services, processes, network and updates need the daemon that runs as
+      root, devboxd, on Linux with systemd.
       {machine.kind === "windows"
         ? " WSL reports only its Linux environment, not the Windows host."
         : null}
     </EmptyCard>
   ) : (
     <EmptyCard>
-      {`No host report from ${machine.name}. `}
+      {`No report from the daemon on ${machine.name}. `}
       <a
         className={UNDERLINED_LINK}
         href={DAEMON_README}
@@ -237,11 +238,11 @@ export const Processes = ({
 
   return (
     <TabSection
-      meta={`The ${countWords(host.processes.length, "busiest process", "busiest processes")} devboxd sent`}
+      meta={`The ${countWords(host.processes.length, "busiest process", "busiest processes")} the daemon sent`}
       title="Processes"
     >
       {host.processes.length === 0 ? (
-        <EmptyCard>devboxd reported no processes.</EmptyCard>
+        <EmptyCard>The daemon reported no processes.</EmptyCard>
       ) : (
         <FrameTable>
           <caption className="sr-only">
@@ -312,7 +313,7 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
         <EmptyCard>
           {listed
             ? `Nothing listens on ${name}.`
-            : `devboxd on ${name} could not list its sockets, so the hub does not know which ports it listens on.`}
+            : `The daemon on ${name} could not list its sockets, so the hub does not know which ports it listens on.`}
         </EmptyCard>
       ) : (
         <FrameTable>
@@ -448,7 +449,7 @@ export const Updates = ({
           </h2>
           <p className="text-nav text-soft leading-normal">
             {updates === null
-              ? `devboxd on ${machine.name} could not tell what its package manager has to install.`
+              ? `The daemon on ${machine.name} could not tell what its package manager has to install.`
               : [updates.sentence, updates.checked]
                   .filter((part) => part !== "")
                   .join(" · ")}

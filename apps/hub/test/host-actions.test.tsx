@@ -296,7 +296,9 @@ describe("a host the hub received long ago", () => {
 
     await mount(<StaleNote machine={stale} now={NOW} />);
 
-    expect(text()).toContain("devboxd on edge-7 has sent nothing new for 20m");
+    expect(text()).toContain(
+      "The daemon on edge-7 has sent nothing new for 20m"
+    );
 
     await step(() => {
       root?.unmount();
@@ -472,7 +474,7 @@ describe("Install security updates, before it starts", () => {
 
     await press(install);
 
-    expect(text()).toContain("Its devboxd did not say what waits.");
+    expect(text()).toContain("Its daemon did not say what waits.");
   });
 
   test("asks with how many security updates wait", async () => {

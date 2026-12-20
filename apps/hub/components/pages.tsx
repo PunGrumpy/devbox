@@ -69,7 +69,7 @@ export const Refresh = ({
   return (
     <button
       aria-busy={pending}
-      className={`${PILL} cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick)`}
+      className={`${PILL} cursor-pointer`}
       onClick={start}
       type="button"
     >
@@ -134,10 +134,10 @@ export const NoMachines = () => (
   <Panel icon="machines" title="Machines">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <p className="text-nav text-soft min-w-0 flex-[1_1_16rem]">
-        No machines yet.
+        No machines yet. Add one, and its agents, apps and runs show here.
       </p>
       <button
-        className={`${PILL} cursor-pointer transition-[color,background-color,opacity] duration-(--speed-quick)`}
+        className={`${PILL} cursor-pointer`}
         onClick={() => {
           openDialog(ADD_MACHINE);
         }}

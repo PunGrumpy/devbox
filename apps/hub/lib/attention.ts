@@ -461,7 +461,7 @@ const FAILED = new Map([
   ["leave", "Could not leave the hub."],
   ["tunnel", "Could not go public."],
   ["untunnel", "Could not leave the internet."],
-  ["update", "Could not update T3 Code."],
+  ["update", "Could not update devbox."],
 ]);
 
 type ItemAction =
