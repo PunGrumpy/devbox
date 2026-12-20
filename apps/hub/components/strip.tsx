@@ -9,7 +9,7 @@ const DAY_IDS = Array.from({ length: DAYS }, (_, day) => `day-${day}`);
 const DAY_CLASS = {
   down: "bg-severity-warning",
   none: "shadow-[inset_0_-1px_0_var(--line)]",
-  up: "bg-muted",
+  up: "bg-muted/35",
 } satisfies Record<DayState, string>;
 
 interface DaysProps {
