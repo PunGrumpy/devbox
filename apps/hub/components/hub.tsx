@@ -197,6 +197,21 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
   }
 };
 
+const CONTENT = "content";
+
+const SkipLink = () => (
+  <a
+    className="bg-surface border-line text-fg fixed top-2 left-2 z-50 flex h-8 -translate-y-16 items-center rounded-full border px-4 text-sm focus-visible:translate-y-0"
+    href={`#${CONTENT}`}
+    onClick={(event) => {
+      event.preventDefault();
+      document.querySelector<HTMLElement>(`#${CONTENT}`)?.focus();
+    }}
+  >
+    Skip to content
+  </a>
+);
+
 const STEP_LINK =
   "text-muted hover:text-fg transition-[color] duration-(--speed-quick)";
 
@@ -416,7 +431,11 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   const layout = (actions: ReactNode, content: ReactNode) => (
-    <main className="group/page bg-page border-line side:border-l min-h-dvh min-w-0">
+    <main
+      className="group/page bg-page border-line side:border-l min-h-dvh min-w-0 outline-none"
+      id={CONTENT}
+      tabIndex={-1}
+    >
       <div className="border-line side:pr-4 side:pl-4 max-side:bg-page max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
         <Crumb route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -464,6 +483,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   return (
     <div className="side:grid side:grid-cols-[14rem_minmax(0,1fr)] min-h-dvh">
+      <SkipLink />
       <Sidebar
         {...nav}
         failing={status === "not-answering"}
