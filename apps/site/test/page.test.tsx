@@ -145,6 +145,16 @@ describe("how the page reads", () => {
     );
   });
 
+  test("keeps a machine's state colours inside the pictures of the hub", () => {
+    const dots = [...page.querySelectorAll('[class*="--state-"]')];
+
+    expect(dots.length).toBeGreaterThan(0);
+
+    for (const dot of dots) {
+      expect(dot.closest("[data-mock]")).not.toBeNull();
+    }
+  });
+
   test("names the copy button and gives it a place to say what it did", () => {
     expect(
       page.querySelector('button[aria-label="Copy the install command"]')

@@ -34,18 +34,18 @@ export const Header = () => {
         className="pointer-events-none absolute top-0 left-0 h-1 w-px"
         ref={top}
       />
-      <header className="fixed inset-x-0 top-0 z-50 h-14 bg-[rgb(19_18_17/0.72)] backdrop-blur-xl backdrop-saturate-150">
+      <header className="bg-page/70 fixed inset-x-0 top-0 z-50 h-14 backdrop-blur-xl backdrop-saturate-150">
         <Container className="flex h-full items-center justify-between gap-6">
-          <a aria-label="Back to the top" className="rounded-md" href="#top">
+          <a aria-label="Back to the top" className="rounded-chip" href="#top">
             <Wordmark />
           </a>
           <nav
             aria-label="Sections"
-            className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-7 md:flex"
+            className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-6 md:flex"
           >
             {NAV.map(({ href, label }) => (
               <a
-                className="text-label text-fg-2 hover:text-fg rounded-md font-medium transition-colors duration-200"
+                className="text-muted hover:text-fg rounded-chip text-sm font-medium transition-colors duration-200"
                 href={href}
                 key={href}
               >
@@ -56,14 +56,14 @@ export const Header = () => {
           <div className="flex items-center gap-2">
             <a
               aria-label="GitHub"
-              className="text-fg-2 hover:text-fg hidden size-9 place-items-center rounded-full transition-colors duration-200 md:grid"
+              className="text-muted hover:text-fg hidden size-9 place-items-center rounded-full transition-colors duration-200 md:grid"
               href={REPO}
               rel="noreferrer"
               target="_blank"
             >
               <GitHubIcon className="size-[18px]" />
             </a>
-            <Pill className="h-8 px-4" href="#start">
+            <Pill className="h-9 px-4" href="#start">
               Install
             </Pill>
           </div>

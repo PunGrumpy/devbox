@@ -1,12 +1,16 @@
 import type { PropsWithChildren } from "react";
 
-/** A small piece of the hub or a terminal, drawn in a feature card and cropped by its edge. */
+/**
+ * A small piece of the hub or a terminal, drawn in a feature card and cropped by its edge. It
+ * carries `data-mock`, so the machine-state colours resolve inside it and nowhere else.
+ */
 export const Panel = ({
   children,
   className = "",
 }: PropsWithChildren<{ className?: string }>) => (
   <div
-    className={`bg-raised shadow-panel rounded-panel border-edge border ${className}`}
+    className={`bg-page rounded-panel border-line border ${className}`}
+    data-mock
   >
     {children}
   </div>
@@ -17,30 +21,24 @@ export const Chip = ({
   className = "",
 }: PropsWithChildren<{ className?: string }>) => (
   <span
-    className={`text-mock rounded-chip border-edge-strong text-fg inline-flex h-7 items-center gap-1.5 border bg-[rgb(255_255_255/0.03)] px-2.5 whitespace-nowrap ${className}`}
+    className={`rounded-chip border-line text-fg inline-flex h-7 items-center gap-2 border px-2 text-sm whitespace-nowrap ${className}`}
   >
     {children}
   </span>
 );
 
 const DOTS = {
-  bad: "bg-bad",
-  ok: "bg-ok",
-  warn: "bg-warn",
+  bad: "bg-(--state-bad)",
+  ok: "bg-(--state-ok)",
+  warn: "bg-(--state-warn)",
 } as const;
 
 export type State = keyof typeof DOTS;
 
-export const Dot = ({
-  className = "",
-  state,
-}: {
-  className?: string;
-  state: State;
-}) => (
+export const Dot = ({ state }: { state: State }) => (
   <span
     aria-hidden="true"
-    className={`inline-block size-2 shrink-0 rounded-full ${DOTS[state]} ${className}`}
+    className={`inline-block size-2 shrink-0 rounded-full ${DOTS[state]}`}
   />
 );
 
@@ -48,7 +46,7 @@ export const Dot = ({
 export const Tick = ({ on }: { on: boolean }) => (
   <span
     aria-hidden="true"
-    className={`grid size-4 shrink-0 place-items-center rounded-[4px] border transition-colors duration-200 ${on ? "bg-fg border-fg text-page" : "border-ring"}`}
+    className={`grid size-4 shrink-0 place-items-center rounded-[4px] border transition-colors duration-200 ${on ? "bg-fg border-fg text-page" : "border-muted"}`}
   >
     {on ? (
       <svg

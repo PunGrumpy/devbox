@@ -8,24 +8,18 @@
   }
 }
 
+/*
+ * The page's whole scale. Five colours, seven type steps, and spacing from Tailwind's 4 px unit,
+ * used only at 4, 8, 12, 16, 24, 32, 48, 64, 96 and 128 px. `test/scale.test.ts` holds every
+ * component to it.
+ */
 @theme static {
+  --color-*: initial;
   --color-page: #131211;
-  --color-card: #181716;
-  --color-raised: #201f1d;
-  --color-line: #2b2927;
-  --color-edge: rgb(255 255 255 / 0.06);
-  --color-edge-strong: rgb(255 255 255 / 0.08);
-  --color-ring: rgb(255 255 255 / 0.12);
+  --color-surface: #1b1a18;
+  --color-line: #302e2b;
   --color-fg: #fcfcfc;
-  --color-fg-2: #9e9e9e;
-  --color-fg-3: #858585;
-  --color-body: rgb(255 255 255 / 0.75);
-
-  /* devbox's one accent, and the three states a machine's dot takes. */
-  --color-accent: #ff8b5d;
-  --color-ok: #3fb950;
-  --color-warn: #d29922;
-  --color-bad: #f85149;
+  --color-muted: #9e9e9e;
 
   --font-sans:
     var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Helvetica Neue",
@@ -33,53 +27,33 @@
   --font-mono:
     var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
 
-  --text-display: 2.75rem;
-  --text-display--line-height: 1.05;
-  --text-display--letter-spacing: -0.03em;
-  --text-display-lg: 4.25rem;
-  --text-display-lg--line-height: 1.015;
-  --text-display-lg--letter-spacing: -0.035em;
-  --text-big: 2.25rem;
-  --text-big--line-height: 1.12;
-  --text-big--letter-spacing: -0.025em;
-  --text-big-lg: 3.25rem;
-  --text-big-lg--line-height: 1.06;
-  --text-big-lg--letter-spacing: -0.03em;
-  --text-section: 1.75rem;
-  --text-section--line-height: 1.18;
-  --text-section--letter-spacing: -0.02em;
-  --text-section-lg: 2.125rem;
-  --text-section-lg--line-height: 1.15;
-  --text-section-lg--letter-spacing: -0.02em;
-  --text-h3: 1.5rem;
-  --text-h3--line-height: 1.17;
-  --text-h3--letter-spacing: -0.015em;
-  --text-sub: 1.125rem;
-  --text-sub--line-height: 1.67;
-  --text-sub--letter-spacing: -0.005em;
-  --text-lead: 0.9375rem;
-  --text-lead--line-height: 1.87;
-  --text-copy: 0.90625rem;
-  --text-copy--line-height: 1.52;
-  --text-label: 0.8125rem;
-  --text-label--line-height: 1.54;
-  --text-button: 0.875rem;
-  --text-button--line-height: 1;
-  --text-mock: 0.8125rem;
-  --text-mock--line-height: 1.4;
-  --text-tiny: 0.75rem;
-  --text-tiny--line-height: 1.35;
+  --text-*: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-lg--letter-spacing: -0.01em;
+  --text-2xl: 2rem;
+  --text-2xl--line-height: 2.25rem;
+  --text-2xl--letter-spacing: -0.02em;
+  --text-3xl: 2.5rem;
+  --text-3xl--line-height: 2.75rem;
+  --text-3xl--letter-spacing: -0.03em;
+  --text-4xl: 4rem;
+  --text-4xl--line-height: 4rem;
+  --text-4xl--letter-spacing: -0.035em;
 
   --font-weight-heading: 525;
-  --font-weight-button: 550;
 
-  --radius-card: 28px;
-  --radius-shell: 24px;
-  --radius-panel: 16px;
+  --radius-card: 24px;
+  --radius-panel: 12px;
   --radius-chip: 6px;
 
-  --shadow-panel:
-    0 1px 2px rgb(0 0 0 / 0.03), 0 12px 32px -12px rgb(0 0 0 / 0.12);
+  --container-page: 75rem;
 
   --ease-rise: cubic-bezier(0.22, 1, 0.36, 1);
 
@@ -104,6 +78,13 @@
   }
 }
 
+/* A machine's state as the hub draws it. Only the pictures of the hub use these. */
+[data-mock] {
+  --state-ok: #3fb950;
+  --state-warn: #d29922;
+  --state-bad: #f85149;
+}
+
 :root {
   color-scheme: dark;
   background: var(--color-page);
@@ -125,7 +106,7 @@ body {
 }
 
 ::selection {
-  background: rgb(255 139 93 / 0.35);
+  background: color-mix(in srgb, var(--color-fg) 25%, transparent);
 }
 
 :focus-visible {

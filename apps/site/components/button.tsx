@@ -1,12 +1,11 @@
 import type { PropsWithChildren } from "react";
 
 const BASE =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-button font-button whitespace-nowrap transition-colors duration-200";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-medium whitespace-nowrap transition-colors duration-200";
 
 const LOOKS = {
-  primary: "bg-fg text-page hover:bg-[#d9d9d9]",
-  secondary:
-    "text-fg shadow-[inset_0_0_0_1px_var(--color-ring)] hover:bg-edge-strong",
+  primary: "bg-fg text-page hover:bg-fg/85",
+  secondary: "text-fg ring-line ring-1 ring-inset hover:bg-surface",
 } as const;
 
 interface PillProps {

@@ -12,7 +12,7 @@ const Box = ({
   className?: string;
 }) => (
   <div
-    className={`bg-raised rounded-panel border-edge border px-4 py-3 ${className}`}
+    className={`bg-page rounded-panel border-line border px-4 py-3 ${className}`}
   >
     {children}
   </div>
@@ -52,16 +52,16 @@ const Fan = () => (
 );
 
 const Diagram = () => (
-  <figure className="bg-card rounded-card mt-14 p-6 md:p-10">
-    <div className="flex flex-col md:flex-row md:items-center">
+  <figure className="bg-surface rounded-card p-6 md:p-12">
+    <div className="flex flex-col text-sm md:flex-row md:items-center">
       <div className="flex items-center md:flex-[3]">
         <Box className="flex-1">You</Box>
         <span aria-hidden="true" className="bg-line h-px w-6 md:w-12" />
-        <Box className="border-edge-strong flex-1">Hub</Box>
+        <Box className="flex-1">Hub</Box>
       </div>
       <div className="relative md:h-[264px] md:flex-[2]">
         <Fan />
-        <span className="text-tiny text-fg-2 bg-card border-edge absolute top-0 left-0 rounded-full border px-3 py-1 font-medium whitespace-nowrap md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2">
+        <span className="text-muted bg-surface border-line absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap">
           signed requests
         </span>
       </div>
@@ -70,7 +70,7 @@ const Diagram = () => (
           <li key={machine}>
             <Box className="md:flex md:h-14 md:items-center md:justify-between">
               <p className="text-fg">{machine}</p>
-              <p className="text-tiny text-fg-2">daemon</p>
+              <p className="text-muted text-xs">daemon</p>
             </Box>
           </li>
         ))}
@@ -84,28 +84,27 @@ const Diagram = () => (
 );
 
 export const How = () => (
-  <Section id="how">
-    <div className="mt-6 grid gap-6 md:grid-cols-2 md:gap-16">
-      <h2 className="text-big md:text-big-lg font-heading" id="how-title">
+  <Section
+    id="how"
+    intro={
+      <>
+        <span className="text-fg">
+          The hub lists every machine, shows its load and what it runs, and asks
+          machines to change.
+        </span>{" "}
+        It runs on one of your machines or as a Cloudflare Worker in your
+        account. Each machine runs a daemon that reports to the hub every minute
+        and takes a request only from a hub it trusts.
+      </>
+    }
+    title={
+      <>
         One control plane.
         <br />
         Every machine.
-      </h2>
-      <div className="text-lead text-fg-2 flex flex-col gap-4 md:pt-2">
-        <p>
-          <span className="text-fg">
-            The hub lists every machine, shows its load and what it runs, and
-            asks machines to change.
-          </span>{" "}
-          It runs on one of your machines or as a Cloudflare Worker in your
-          account.
-        </p>
-        <p>
-          Each machine runs a daemon. It reports to the hub every minute and
-          takes a request only from a hub it trusts.
-        </p>
-      </div>
-    </div>
+      </>
+    }
+  >
     <Diagram />
   </Section>
 );

@@ -1,34 +1,34 @@
 import type { ReactNode } from "react";
 
-import { Section } from "@/components/layout";
+import { Card, Section } from "@/components/layout";
 import { Chip, Dot, Panel, Tick } from "@/components/mock";
 import { AGENTS, APPS, BACKUP_COMMANDS, SKILLS, TOOLS } from "@/lib/content";
 
-interface CardProps {
+interface FeatureProps {
   children: ReactNode;
   mock: ReactNode;
   title: string;
 }
 
-const Card = ({ children, mock, title }: CardProps) => (
-  <li className="bg-card rounded-card flex h-[380px] flex-col overflow-hidden md:h-[400px]">
-    <div className="p-6 pb-0 md:p-7 md:pb-0">
-      <h3 className="text-h3 font-heading">{title}</h3>
-      <p className="text-copy text-body mt-3 max-w-[46ch]">{children}</p>
+const Feature = ({ children, mock, title }: FeatureProps) => (
+  <Card className="flex flex-col overflow-hidden">
+    <div className="p-6 pb-0 md:p-8 md:pb-0">
+      <h3 className="font-heading text-lg">{title}</h3>
+      <p className="text-muted mt-2 text-base">{children}</p>
     </div>
-    <div className="relative mt-auto h-[196px] overflow-hidden">{mock}</div>
-  </li>
+    <div className="relative mt-6 min-h-32 flex-1 md:min-h-44">{mock}</div>
+  </Card>
 );
 
 const CHOSEN_AGENTS = new Set(["claude", "codex"]);
 
 const AgentsMock = () => (
-  <Panel className="absolute top-0 right-6 left-6 min-h-[212px] md:right-7 md:left-7">
-    <ul className="divide-edge divide-y">
+  <Panel className="absolute inset-x-6 top-0 -bottom-6 md:inset-x-8">
+    <ul className="divide-line divide-y">
       {AGENTS.slice(0, 5).map(({ id, name }) => (
-        <li className="flex items-center gap-3 px-4 py-2.5" key={id}>
+        <li className="flex items-center gap-3 px-4 py-3" key={id}>
           <Tick on={CHOSEN_AGENTS.has(id)} />
-          <span className="text-mock text-fg">{name}</span>
+          <span className="text-fg text-sm">{name}</span>
         </li>
       ))}
     </ul>
@@ -38,11 +38,11 @@ const AgentsMock = () => (
 const CHOSEN_APPS = new Set(["t3", "herdr", "board"]);
 
 const AppsMock = () => (
-  <Panel className="absolute top-0 right-6 left-6 min-h-[212px] p-4 md:right-7 md:left-7">
+  <Panel className="absolute inset-x-6 top-0 -bottom-6 p-4 md:inset-x-8">
     <div className="flex flex-wrap gap-2">
       {APPS.map(({ id, name }) => (
         <Chip
-          className={CHOSEN_APPS.has(id) ? "" : "text-fg-2 border-dashed"}
+          className={CHOSEN_APPS.has(id) ? "" : "text-muted border-dashed"}
           key={id}
         >
           {CHOSEN_APPS.has(id) ? <Dot state="ok" /> : null}
@@ -54,7 +54,7 @@ const AppsMock = () => (
 );
 
 const ToolsMock = () => (
-  <Panel className="absolute top-0 right-6 left-6 min-h-[212px] p-4 md:right-7 md:left-7">
+  <Panel className="absolute inset-x-6 top-0 -bottom-6 p-4 md:inset-x-8">
     <div className="flex flex-wrap gap-2">
       {TOOLS.map(({ id, name }) => (
         <Chip key={id}>{name}</Chip>
@@ -64,17 +64,17 @@ const ToolsMock = () => (
 );
 
 const SkillsMock = () => (
-  <Panel className="absolute top-0 right-6 left-6 min-h-[212px] md:right-7 md:left-7">
-    <ul className="divide-edge divide-y">
+  <Panel className="absolute inset-x-6 top-0 -bottom-6 md:inset-x-8">
+    <ul className="divide-line divide-y">
       {SKILLS.map((ref) => {
         const [repo = ref, skill] = ref.split("@");
 
         return (
           <li className="flex items-center gap-3 px-4 py-3" key={ref}>
-            <span className="bg-line text-fg-2 text-tiny grid size-6 shrink-0 place-items-center rounded-full font-medium uppercase">
+            <span className="bg-line text-muted grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium uppercase">
               {repo.slice(0, 1)}
             </span>
-            <span className="text-mock text-fg truncate">{repo}</span>
+            <span className="text-fg truncate text-sm">{repo}</span>
             <Chip className="ml-auto">{skill ?? "Every skill"}</Chip>
           </li>
         );
@@ -84,30 +84,30 @@ const SkillsMock = () => (
 );
 
 const UpdateMock = () => (
-  <Panel className="absolute top-0 right-6 left-6 min-h-[212px] p-4 md:right-7 md:left-7">
+  <Panel className="absolute inset-x-6 top-0 -bottom-6 p-4 md:inset-x-8">
     <div className="flex items-center gap-3">
       <Dot state="ok" />
-      <span className="text-mock text-fg font-medium">edge-8</span>
-      <span className="text-tiny text-fg-2">vm · 2 cores</span>
-      <span className="text-tiny bg-fg text-page ml-auto rounded-full px-3 py-1.5 font-medium">
+      <span className="text-fg text-sm font-medium">edge-8</span>
+      <span className="text-muted text-xs">vm · 2 cores</span>
+      <span className="bg-fg text-page ml-auto flex h-7 items-center rounded-full px-3 text-xs font-medium">
         Update
       </span>
     </div>
-    <div className="border-edge mt-4 border-t pt-3">
+    <div className="border-line mt-4 border-t pt-4">
       <div className="flex items-center gap-3">
         <Dot state="ok" />
-        <span className="text-mock text-fg">Updated T3 Code</span>
-        <span className="text-tiny text-fg-2 ml-auto">Finished</span>
+        <span className="text-fg text-sm">Updated T3 Code</span>
+        <span className="text-muted ml-auto text-xs">Finished</span>
       </div>
     </div>
   </Panel>
 );
 
 const BackupMock = () => (
-  <Panel className="absolute top-0 right-6 left-6 min-h-[212px] p-4 font-mono md:right-7 md:left-7">
+  <Panel className="absolute inset-x-6 top-0 -bottom-6 p-4 font-mono md:inset-x-8">
     {BACKUP_COMMANDS.map((command) => (
-      <p className="text-tiny text-fg leading-6" key={command}>
-        <span className="text-fg-2 select-none">$ </span>
+      <p className="text-fg text-xs leading-6" key={command}>
+        <span className="text-muted select-none">$ </span>
         {command}
       </p>
     ))}
@@ -115,36 +115,33 @@ const BackupMock = () => (
 );
 
 export const Machine = () => (
-  <Section id="machine">
-    <h2
-      className="text-section md:text-section-lg font-heading mt-6 max-w-[22ch]"
-      id="machine-title"
-    >
-      Everything an agent needs, set up and kept current.
-    </h2>
-    <ul className="wide:grid-cols-3 mt-10 grid gap-3 md:grid-cols-2 md:gap-6">
-      <Card mock={<AgentsMock />} title="Agents">
+  <Section
+    id="machine"
+    title="Everything an agent needs, set up and kept current."
+  >
+    <ul className="wide:grid-cols-3 grid gap-3 md:grid-cols-2 md:gap-6">
+      <Feature mock={<AgentsMock />} title="Agents">
         devbox installs the agent CLIs you choose. Logging in stays yours.
-      </Card>
-      <Card mock={<AppsMock />} title="Apps">
+      </Feature>
+      <Feature mock={<AppsMock />} title="Apps">
         What you and your agents work through. T3 Code is one of them, and a
         machine can run without it.
-      </Card>
-      <Card mock={<ToolsMock />} title="Tools">
+      </Feature>
+      <Feature mock={<ToolsMock />} title="Tools">
         Languages and command-line tools, installed with mise.
-      </Card>
-      <Card mock={<SkillsMock />} title="Skills">
+      </Feature>
+      <Feature mock={<SkillsMock />} title="Skills">
         Instructions on GitHub that an agent follows: one skill, or every skill
         in a repo.
-      </Card>
-      <Card mock={<UpdateMock />} title="Updates without ssh">
+      </Feature>
+      <Feature mock={<UpdateMock />} title="Updates without ssh">
         The hub&apos;s Update button runs devbox update: devbox, mise and its
         tools, then the newest T3 Code.
-      </Card>
-      <Card mock={<BackupMock />} title="Backup of agent memory">
+      </Feature>
+      <Feature mock={<BackupMock />} title="Backup of agent memory">
         devbox backup copies agents&apos; memory and threads every night to an
         encrypted restic repository.
-      </Card>
+      </Feature>
     </ul>
   </Section>
 );

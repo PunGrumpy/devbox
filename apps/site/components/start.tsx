@@ -4,26 +4,18 @@ import { Section } from "@/components/layout";
 import { INSTALL, STEPS, readme } from "@/lib/content";
 
 export const Start = () => (
-  <Section id="start">
-    <h2
-      className="text-big md:text-big-lg font-heading mt-6 max-w-[20ch]"
-      id="start-title"
-    >
-      Set up your first machine.
-    </h2>
-    <CopyCommand className="mt-8" command={INSTALL} />
-    <p className="text-lead text-fg-2 mt-4 max-w-[60ch]">
+  <Section id="start" title="Set up your first machine.">
+    <CopyCommand command={INSTALL} />
+    <p className="text-muted mt-4 text-base">
       It installs Bun if it is missing, clones devbox into ~/.devbox and runs
       devbox up. Run it again to update.
     </p>
-    <ol className="wide:grid-cols-4 mt-10 grid gap-3 md:grid-cols-2 md:gap-6">
+    <ol className="wide:grid-cols-4 mt-12 grid gap-6 md:grid-cols-2">
       {STEPS.map(({ anchor, body }, index) => (
-        <li className="flex gap-3" key={anchor}>
-          <span className="text-label text-fg-2 font-medium tabular-nums">
-            {index + 1}
-          </span>
+        <li className="flex gap-3 text-base" key={anchor}>
+          <span className="text-muted tabular-nums">{index + 1}</span>
           <a
-            className="text-copy text-body hover:text-fg rounded-md transition-colors duration-200"
+            className="text-fg hover:text-muted rounded-chip transition-colors duration-200"
             href={readme(anchor)}
             rel="noreferrer"
             target="_blank"

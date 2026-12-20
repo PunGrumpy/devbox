@@ -36,24 +36,13 @@ const ratio = (a: string, b: string) => {
 };
 
 describe("text contrast", () => {
-  const grounds = ["page", "card", "raised"] as const;
-
-  for (const text of ["fg", "fg-2"] as const) {
-    for (const ground of grounds) {
+  for (const text of ["fg", "muted"] as const) {
+    for (const ground of ["page", "surface"] as const) {
       test(`${text} on ${ground} reads at 4.5 to 1 or more`, () => {
         expect(ratio(token(text), token(ground))).toBeGreaterThanOrEqual(4.5);
       });
     }
   }
-
-  test("fg-3 reads on the page and on cards", () => {
-    expect(ratio(token("fg-3"), token("page"))).toBeGreaterThanOrEqual(4.5);
-    expect(ratio(token("fg-3"), token("card"))).toBeGreaterThanOrEqual(4.5);
-  });
-
-  test("the accent, which marks a running run, reads on the page", () => {
-    expect(ratio(token("accent"), token("page"))).toBeGreaterThanOrEqual(4.5);
-  });
 
   test("page text on the white pill reads", () => {
     expect(ratio(token("page"), token("fg"))).toBeGreaterThanOrEqual(4.5);

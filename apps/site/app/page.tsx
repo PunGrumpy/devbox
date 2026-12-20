@@ -11,7 +11,7 @@ import { Start } from "@/components/start";
 const Page = () => (
   <>
     <a
-      className="bg-fg text-page text-button fixed top-3 left-3 z-[60] -translate-y-20 rounded-full px-4 py-2.5 font-medium focus-visible:translate-y-0"
+      className="bg-fg text-page fixed top-2 left-2 z-[60] -translate-y-24 rounded-full px-4 py-3 text-sm font-medium focus-visible:translate-y-0"
       href="#top"
     >
       Skip to content

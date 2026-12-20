@@ -1,4 +1,4 @@
-import { Section } from "@/components/layout";
+import { Card, Section } from "@/components/layout";
 
 const POINTS = [
   {
@@ -16,19 +16,13 @@ const POINTS = [
 ] as const;
 
 export const Security = () => (
-  <Section id="security">
-    <h2
-      className="text-section md:text-section-lg font-heading mt-6 max-w-[24ch]"
-      id="security-title"
-    >
-      The hub asks. The machine decides.
-    </h2>
-    <ul className="mt-10 grid gap-3 md:grid-cols-3 md:gap-6">
+  <Section id="security" title="The hub asks. The machine decides.">
+    <ul className="grid gap-3 md:grid-cols-3 md:gap-6">
       {POINTS.map(({ body, title }) => (
-        <li className="bg-card rounded-card p-6 md:p-7" key={title}>
-          <h3 className="text-h3 font-heading">{title}</h3>
-          <p className="text-copy text-body mt-3">{body}</p>
-        </li>
+        <Card className="p-6 md:p-8" key={title}>
+          <h3 className="font-heading text-lg">{title}</h3>
+          <p className="text-muted mt-2 text-base">{body}</p>
+        </Card>
       ))}
     </ul>
   </Section>

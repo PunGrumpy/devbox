@@ -53,17 +53,17 @@ export const CopyCommand = ({ className = "", command }: CopyCommandProps) => {
 
   return (
     <div
-      className={`bg-card rounded-panel border-edge flex items-center gap-3 border py-2 pr-2 pl-5 ${className}`}
+      className={`bg-surface rounded-panel border-line flex items-center gap-3 border py-2 pr-2 pl-6 ${className}`}
     >
-      <pre className="text-fg min-w-0 flex-1 py-2 font-mono text-[13px] leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap md:text-[14px]">
+      <pre className="text-fg min-w-0 flex-1 py-2 font-mono text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
         <code>
-          <span className="text-fg-2 select-none">$ </span>
+          <span className="text-muted select-none">$ </span>
           {command}
         </code>
       </pre>
       <button
         aria-label="Copy the install command"
-        className="text-fg-2 hover:text-fg hover:bg-edge-strong grid size-10 shrink-0 place-items-center rounded-full transition-colors duration-200"
+        className="text-muted hover:text-fg hover:bg-line grid size-11 shrink-0 place-items-center rounded-full transition-colors duration-200"
         onClick={() => {
           void copy();
         }}
