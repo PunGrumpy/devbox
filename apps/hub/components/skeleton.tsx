@@ -5,7 +5,7 @@ import type { PropsWithChildren } from "react";
 
 import { PANEL } from "@/components/frame";
 import { MenuIcon } from "@/components/icons";
-import { Brand } from "@/components/sidebar";
+import { Wordmark } from "@/components/sidebar";
 import { waiting } from "@/lib/machines";
 import { MACHINE_TABS, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -34,7 +34,7 @@ const NavRow = ({ width }: { width: string }) => (
 const Side = () => (
   <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col">
     <div className="flex h-14 shrink-0 items-center px-4">
-      <Brand />
+      <Wordmark />
     </div>
     <div className="px-3 pt-0.5">
       <Skeleton className="rounded-search h-8" />

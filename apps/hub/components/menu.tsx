@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { MenuIcon } from "@/components/icons";
 import { MenuSearch } from "@/components/search";
-import { Brand, HubFoot, Nav } from "@/components/sidebar";
+import { HubFoot, Nav, Wordmark } from "@/components/sidebar";
 import type { FootProps, NavProps } from "@/components/sidebar";
 import type { Route } from "@/lib/route";
 
@@ -122,7 +122,7 @@ export const Menu = ({
         ref={panel}
       >
         <div className="flex h-14 shrink-0 items-center pr-4 pl-12">
-          <Brand />
+          <Wordmark />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-0.5 pb-4">
           <MenuSearch

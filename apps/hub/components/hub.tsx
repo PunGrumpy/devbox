@@ -32,7 +32,7 @@ import {
 } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { Settings } from "@/components/settings";
-import { Sidebar } from "@/components/sidebar";
+import { Sidebar, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { Topology } from "@/components/topology";
 import { offerToAgents } from "@/lib/agent";
@@ -499,7 +499,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
 
 const NotAnswering = () => (
   <main className="mx-auto flex min-h-dvh max-w-[26rem] flex-col justify-center px-6 py-16">
-    <HubLogo className="size-10" />
+    <Wordmark />
     <p className="text-nav text-soft mt-6">{waiting(true)}</p>
     <div className="mt-4">
       <Refresh label="Try again" onRefresh={onRefresh} />

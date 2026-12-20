@@ -16,7 +16,7 @@ import type { Machine } from "@/lib/machines";
 import { hrefOf, scopedTo } from "@/lib/route";
 import type { Route } from "@/lib/route";
 
-export const Brand = () => (
+export const Wordmark = () => (
   <div className="flex items-center gap-2">
     <HubLogo className="size-[18px]" />
     <div className="text-[17px] font-semibold tracking-[-0.02em]">
@@ -321,7 +321,7 @@ export const Sidebar = ({
 }: SidebarProps) => (
   <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col">
     <div className="flex h-14 shrink-0 items-center px-4">
-      <Brand />
+      <Wordmark />
     </div>
     <div className="px-3 pt-0.5">
       <Search

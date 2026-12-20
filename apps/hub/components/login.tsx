@@ -4,7 +4,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 import { Command } from "@/components/command";
-import { HubLogo } from "@/components/icons";
+import { PRIMARY } from "@/components/frame";
+import { Wordmark } from "@/components/sidebar";
 import {
   describeGitHubError,
   githubCallbackUrl,
@@ -20,9 +21,6 @@ type FormState =
   | { readonly phase: "idle" }
   | { readonly phase: "submitting" }
   | { readonly message: string; readonly phase: "error" };
-
-const BUTTON =
-  "bg-ink text-nav text-paper cursor-pointer rounded-full px-4 py-1.5 hover:opacity-82 disabled:cursor-default disabled:opacity-40 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const Alert = ({ message }: { readonly message: string }) => (
   <p aria-live="polite" className="text-nav text-ink" role="alert">
@@ -64,10 +62,13 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
 
   return (
     <div className="mt-6 flex flex-col gap-4">
+      <p className="text-nav text-soft leading-normal">
+        Sign in to reach your machines, and the agents, apps and runs on each.
+      </p>
       {form.phase === "error" ? <Alert message={form.message} /> : null}
-      <div className="flex justify-end">
+      <div className="flex">
         <button
-          className={BUTTON}
+          className={PRIMARY}
           disabled={form.phase === "submitting"}
           onClick={() => {
             void handleSignIn();
@@ -208,7 +209,7 @@ export const LoginGate = () => {
     <main
       className={`mx-auto flex min-h-dvh flex-col justify-center px-6 py-16 ${way.signIn === "not-set-up" ? "max-w-[34rem]" : "max-w-[26rem]"}`}
     >
-      <HubLogo className="size-10" />
+      <Wordmark />
       <SignIn origin={origin} refused={refused} way={way} />
     </main>
   );
