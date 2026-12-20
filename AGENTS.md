@@ -29,6 +29,8 @@ packages/machine/        What both of those are built on: the `Host` service, a 
 apps/hub/                The hub page, a Next.js app that exports static files
   app/ components/ lib/  The page, its parts, and the code with no React in it
   test/                  bun:test for lib/
+apps/site/               The project's site, a Next.js app that exports static files to apps/site/out.
+                         Every list and command it shows comes from the README, and its tests fail when they part
 scripts/                 Start scripts for hosted boxes (Upstash Box, instabox)
 install.sh               What a machine runs to install or update devbox
 daemon.sh                What a machine runs, as root, to install devboxd as a system service
@@ -39,18 +41,18 @@ wrangler.jsonc           The Worker that Workers Builds deploys from this repo
 
 ```sh
 bun install          # every package
-bun run dev          # the hub on port 3780 and its page on port 3790
+bun run dev          # the hub on port 3780, its page on port 3790 and the site on port 3800
 bun run check        # lint and format, for the whole repo
 bun run fix          # format, and fix what a tool can
 bun run typecheck
 bun run test
-bun run build        # packages/cli/dist/devbox, packages/daemon/dist/devboxd and apps/hub/out
+bun run build        # packages/cli/dist/devbox, packages/daemon/dist/devboxd, apps/hub/out and apps/site/out
 bun run dev:worker   # the hub as a Worker, in local workerd on port 8787
 bun run smoke:worker # drives that Worker end to end, after bun run build
 bun run smoke:daemon # installs devboxd as root against that Worker; skips without passwordless sudo
 ```
 
-`typecheck`, `test` and `build` run through `turbo`. Add `-- --filter devbox` or `-- --filter hub` for one package. `check` and `fix` run Ultracite once for the repo. All four of `check`, `typecheck`, `test` and `build` must pass before a change is done.
+`typecheck`, `test` and `build` run through `turbo`. Add `-- --filter devbox`, `-- --filter hub` or `-- --filter site` for one package. `check` and `fix` run Ultracite once for the repo. All four of `check`, `typecheck`, `test` and `build` must pass before a change is done.
 
 ## Rules
 
