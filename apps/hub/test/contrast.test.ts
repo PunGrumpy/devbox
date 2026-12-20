@@ -54,6 +54,7 @@ type Theme = (typeof THEMES)[number];
 
 const GROUNDS = {
   paper: (theme: Theme) => rgbOf(themes("paper")[theme]),
+  raised: (theme: Theme) => rgbOf(themes("raised")[theme]),
   surface: (theme: Theme) => rgbOf(themes("surface")[theme]),
   "wash over surface": (theme: Theme) =>
     over(themes("wash")[theme], rgbOf(themes("surface")[theme])),
@@ -79,8 +80,8 @@ describe("the severity marks", () => {
 });
 
 describe("the text the page says facts in", () => {
-  test.each(["ink", "soft"])(
-    "%s reads 4.5:1 on the surface, the paper and a washed frame, in both themes",
+  test.each(["ink", "soft", "muted"])(
+    "%s reads 4.5:1 on the surface, the paper, a raised panel and a washed frame, in both themes",
     (token) => {
       for (const theme of THEMES) {
         for (const ground of Object.values(GROUNDS)) {
@@ -97,7 +98,7 @@ describe("the text the page says facts in", () => {
 
 describe("a reading said in the colour of its level", () => {
   test.each(["destructive", "severity-warning"])(
-    "%s reads 4.5:1 on the surface, the paper and a washed frame, in both themes",
+    "%s reads 4.5:1 on the surface, the paper, a raised panel and a washed frame, in both themes",
     (token) => {
       for (const theme of THEMES) {
         for (const ground of Object.values(GROUNDS)) {

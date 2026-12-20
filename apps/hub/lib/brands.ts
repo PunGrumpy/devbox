@@ -7,8 +7,8 @@ import { markOf } from "@/lib/marks";
  * service's tile sits on the surface, and a chip in a machine's header on paper.
  */
 export const GROUNDS = {
-  dark: { paper: "#101012", surface: "#171719" },
-  light: { paper: "#f7f7f8", surface: "#ffffff" },
+  dark: { paper: "#131211", surface: "#181716" },
+  light: { paper: "#f5f3f0", surface: "#fbfaf8" },
 } as const;
 
 /**

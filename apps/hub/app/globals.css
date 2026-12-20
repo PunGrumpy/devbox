@@ -32,15 +32,23 @@
 
 @theme inline {
   --font-sans:
-    "Suisse Intl", var(--font-geist-sans), -apple-system, BlinkMacSystemFont,
-    "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+    var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Helvetica Neue",
+    Helvetica, Arial, sans-serif;
+  --font-mono:
+    var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Headings stand a little heavier than running text and close up slightly, as on the site. */
+  --font-weight-heading: 525;
+  --font-weight-button: 550;
 
   --breakpoint-side: 46rem;
 
   --color-ink: var(--ink);
   --color-paper: var(--paper);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ring: var(--ring);
   --color-soft: var(--soft);
   --color-muted: var(--muted);
   --color-label: var(--label);
@@ -61,6 +69,9 @@
   --text-heading: 1.125rem;
   --text-heading--line-height: 1.3;
   --text-heading--letter-spacing: -0.015em;
+  --text-title: 1.625rem;
+  --text-title--line-height: 1.18;
+  --text-title--letter-spacing: -0.02em;
   --text-body: 0.9375rem;
   --text-body--line-height: 1.5;
   --text-body--letter-spacing: 0;
@@ -94,96 +105,78 @@
 :root {
   color-scheme: light dark;
 
-  --radius-panel: 0.75rem;
+  /* The site's corners: a panel 16 px, a card that holds panels 20 px. */
+  --radius-panel: 1rem;
 
   --measure: clamp(38rem, calc(38rem + (100vw - 90rem) * 0.2667), 46rem);
 
-  --ink: light-dark(#19191c, #f1f1f3);
-  --paper: light-dark(#f7f7f8, #101012);
-  --surface: light-dark(#ffffff, #171719);
-  --soft: light-dark(#19191cad, #f1f1f3b3);
-  --muted: light-dark(#696970, #a0a0aa);
-  --rule: light-dark(#19191c24, #f1f1f326);
-  --rule-half: light-dark(#19191c15, #f1f1f317);
-  --label: color-mix(in srgb, var(--muted) 85%, var(--ink));
-  --wash: light-dark(#19191c10, #f1f1f317);
-  --skeleton-sheen: light-dark(#19191c0a, #f1f1f30f);
-  --edge-top: light-dark(#19191c1c, #f1f1f326);
-  --edge-bottom: light-dark(#19191c26, #f1f1f31c);
+  /*
+   * The site's warm near-black, flat, in the dark theme, and a warm off-white of the same family
+   * in the light one. Text is ink, then soft, then muted, and each reads 4.5:1 on every ground.
+   */
+  --ink: light-dark(#1c1a17, #fcfcfc);
+  --paper: light-dark(#f5f3f0, #131211);
+  --surface: light-dark(#fbfaf8, #181716);
+  --raised: light-dark(#efece8, #201f1d);
+  --soft: light-dark(#5f5a54, #9e9e9e);
+  --muted: light-dark(#6b665f, #888888);
+  --line: light-dark(#e2ded8, #2b2927);
+  --rule: light-dark(#1c1a171f, #ffffff14);
+  --rule-half: light-dark(#1c1a1714, #ffffff0f);
+  --ring: light-dark(#1c1a1729, #ffffff1f);
+  --label: var(--soft);
+  --wash: light-dark(#1c1a170a, #ffffff08);
+  --skeleton-sheen: light-dark(#1c1a170a, #ffffff0d);
   --accent: #ff8b5d;
-  --destructive: light-dark(#cf222e, #ff6b62);
-  --severity-warning: light-dark(#9d5c00, #d29922);
-  --info: light-dark(#0969da, #58a6ff);
-  --focus: light-dark(#0969da, #58a6ff);
-  --selection: light-dark(
-    color-mix(in srgb, var(--accent) 55%, var(--paper)),
-    color-mix(in srgb, var(--accent) 45%, var(--paper))
-  );
+  --destructive: light-dark(#c4262e, #ff6b62);
+  --severity-warning: light-dark(#8f5500, #d29922);
+  --info: light-dark(#0b65c9, #58a6ff);
+  --focus: var(--ink);
+  --selection: #ff8b5d59;
   --hover: light-dark(
     color-mix(in srgb, var(--ink) 5%, var(--surface)),
-    color-mix(in srgb, var(--ink) 7%, var(--surface))
+    color-mix(in srgb, var(--ink) 6%, var(--surface))
   );
   --highlight: light-dark(
-    color-mix(in srgb, var(--accent) 9%, var(--surface)),
-    color-mix(in srgb, var(--accent) 8%, var(--surface))
+    color-mix(in srgb, var(--ink) 6%, var(--surface)),
+    color-mix(in srgb, var(--ink) 8%, var(--surface))
   );
-  --focus-wash: light-dark(
-    color-mix(in srgb, var(--focus) 9%, transparent),
-    color-mix(in srgb, var(--focus) 12%, transparent)
-  );
+  --focus-wash: light-dark(#1c1a170f, #ffffff12);
   --mark: light-dark(
-    color-mix(in srgb, var(--accent) 20%, transparent),
-    color-mix(in srgb, var(--accent) 22%, transparent)
+    color-mix(in srgb, var(--accent) 22%, transparent),
+    color-mix(in srgb, var(--accent) 24%, transparent)
   );
-  --backdrop: light-dark(#181d1629, #00000073);
-  --code-function: light-dark(#ca4c04, #ff8b5d);
+  --backdrop: light-dark(#1c1a1733, #0000008c);
+  --code-function: light-dark(#b3430a, #ff8b5d);
   --code-property: light-dark(#5a60fe, #8f9fff);
   --code-operator: light-dark(#a6667a, #c0909c);
 
-  --shadow-icon:
-    0 0 0 0.5px light-dark(#181d160f, #ececea14),
-    0 1px 1px -0.5px light-dark(#181d160d, #0003),
-    0 2px 2px -1px light-dark(#181d160d, #0003),
-    0 4px 4px -2px light-dark(#181d160d, #0003),
-    0 8px 8px -4px light-dark(#181d160a, #00000029),
-    0 12px 12px -6px light-dark(#181d1608, #0000001f);
+  /* A tile carries its hairline, and nothing lifts a card off the page. */
+  --shadow-icon: 0 0 0 1px var(--rule-half);
+  /* What floats over the page (search, a menu, a dialog) is the one thing with a shadow. */
   --shadow-search:
-    0 0 0 1px light-dark(#181d1612, #ececea1a),
-    0 1px 1px light-dark(#181d1608, transparent),
-    inset 0 1px 0 light-dark(transparent, #ececea0d),
-    0 2px 2px -1px light-dark(#181d160a, #0000004d),
-    0 4px 4px -2px light-dark(#181d160a, #0000004d),
-    0 8px 8px -4px light-dark(#181d160d, #0000004d),
-    0 16px 16px -8px light-dark(#181d160f, #0000004d),
-    0 32px 32px -16px light-dark(#181d1612, #0000004d),
-    0 48px 64px -24px light-dark(#181d161a, #0006);
+    0 0 0 1px var(--rule), 0 1px 2px light-dark(#1c1a1708, #00000033),
+    0 16px 40px -16px light-dark(#1c1a172e, #000000a6);
 }
 
+/* A flat surface with a 1 px hairline: `--fill` sets the one, `--edge-line` the other. */
 @utility edge {
-  background:
-    linear-gradient(var(--fill, var(--surface)), var(--fill, var(--surface)))
-      padding-box,
-    linear-gradient(to bottom, var(--edge-top), var(--edge-bottom)) border-box;
-  border: 1px solid transparent;
+  background: var(--fill, var(--surface));
+  border: 1px solid var(--edge-line, var(--rule-half));
 }
 
 @utility squircle {
   corner-shape: squircle;
 }
 
-/*
- * The corner of every bordered surface: the page, a section, a card, a field, a log. The radius
- * and the squircle go together, so one radius is never drawn as two different corners.
- */
+/* The corner of every bordered surface: a card, a field, a log. */
 @utility rounded-panel {
   border-radius: var(--radius-panel);
-  corner-shape: squircle;
 }
 
-/* A frame around cards: the panel's corner, five pixels further out, as the cards sit five pixels in. */
+/* The corner of a surface that holds panels: a note, a dialog. */
 @utility rounded-frame {
-  border-radius: calc(var(--radius-panel) + 5px);
-  corner-shape: squircle;
+  border-radius: calc(var(--radius-panel) + 4px);
 }
 
 /* Cuts a bar and its fill into thin upright ticks, so two elements draw every segment. */
@@ -794,7 +787,6 @@
     inset: 0;
     overflow: hidden;
     border-radius: var(--radius-panel);
-    corner-shape: squircle;
     opacity: 0;
     pointer-events: none;
 
@@ -877,7 +869,6 @@
     margin: var(--modal-top) auto auto;
     overflow: hidden;
     border-radius: var(--radius-panel);
-    corner-shape: squircle;
     box-shadow: var(--shadow-search);
     opacity: 0;
     transition:

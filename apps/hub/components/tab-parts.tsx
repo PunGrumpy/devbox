@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
+import { Opener } from "@/components/frame";
 import { Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 
@@ -34,8 +35,9 @@ export const TabSection = ({
       aria-labelledby={heading}
       className="flex min-w-0 flex-col gap-2.5 not-first:mt-2"
     >
+      <Opener />
       <div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <h2 className="text-nav text-ink min-w-0" id={heading}>
+        <h2 className="text-nav text-ink font-heading min-w-0" id={heading}>
           {title}
         </h2>
         {meta === undefined ? null : (

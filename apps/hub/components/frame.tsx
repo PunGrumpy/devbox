@@ -12,8 +12,10 @@ import { isSettingUp } from "@/lib/drift";
 import { lastSeen, STATE_LABEL } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 
-export const PILL =
-  "edge text-ink inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap hover:[--fill:var(--hover)] [&_svg]:size-3.5";
+const RING = "shadow-[inset_0_0_0_1px_var(--ring)]";
+
+/** A secondary button or link drawn as a pill: clear, with a ring, washed on hover. */
+export const PILL = `${RING} text-ink text-nav font-button inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 whitespace-nowrap hover:bg-(--rule) transition-[color,background-color,opacity] duration-200 [&_svg]:size-3.5`;
 
 export const PANEL = "edge rounded-panel min-w-0";
 
@@ -65,7 +67,7 @@ export const Choice = <Key extends string>({
 }: ChoiceProps<Key>) => (
   <SegmentedControl
     aria-label={label}
-    className={`bg-wash flex gap-0.5 rounded-lg p-0.5 ${className}`}
+    className={`flex gap-0.5 rounded-full p-0.5 shadow-[inset_0_0_0_1px_var(--rule)] ${className}`}
     onValueChange={(next) => {
       const chosen = options.find(({ key }) => key === next);
 
@@ -77,7 +79,7 @@ export const Choice = <Key extends string>({
   >
     {options.map((option) => (
       <SegmentedControlItem
-        className="text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 whitespace-nowrap data-checked:shadow-xs"
+        className="text-soft hover:text-ink data-checked:text-ink inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 whitespace-nowrap transition-colors duration-200 data-checked:bg-(--rule)"
         key={option.key}
         value={option.key}
       >
@@ -91,8 +93,7 @@ export const Choice = <Key extends string>({
 );
 
 /** A quiet button or link that does one thing to a machine. */
-export const ACTION =
-  "edge text-nav text-soft hover:text-ink shrink-0 cursor-pointer rounded-lg px-3.5 py-1.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
+export const ACTION = `${RING} text-nav text-ink font-button inline-block shrink-0 cursor-pointer rounded-full px-3.5 py-[7.5px] text-center whitespace-nowrap hover:bg-(--rule) disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-200`;
 
 /** A link in running words: ink, over an underline in the rule's colour that darkens on hover. */
 export const UNDERLINED_LINK =
@@ -106,8 +107,9 @@ export const QUIET_LINK =
 export const PLAIN_LINK =
   "hover:text-soft transition-[color] duration-(--speed-quick) ease-out";
 
+/** The one thing to do next: a pill filled with the text's colour. */
 export const PRIMARY =
-  "bg-ink text-nav text-paper shrink-0 cursor-pointer rounded-lg px-3.5 py-2 hover:opacity-82 disabled:cursor-default disabled:opacity-40 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "bg-ink text-nav text-paper font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--ink)_84%,var(--paper))] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-ink aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-200";
 
 /**
  * What pops from a trigger stands on: a raised panel that fades in over 120 ms, as Rex's session
@@ -121,7 +123,7 @@ export const POPUP = `${POPUP_SURFACE} max-h-[min(24rem,var(--available-height))
 
 /** One row of a `POPUP` list. */
 export const POPUP_ITEM =
-  "text-nav data-highlighted:bg-highlight grid h-7.5 cursor-pointer items-center gap-2 rounded-lg pr-2 pl-2.5 outline-none select-none";
+  "text-nav data-highlighted:bg-highlight grid h-8 cursor-pointer items-center gap-2 rounded-[10px] pr-2 pl-2.5 outline-none select-none";
 
 interface BusyLabelProps {
   busy: boolean;
@@ -187,6 +189,16 @@ export const Badge = ({ children }: PropsWithChildren) => (
   </span>
 );
 
+/**
+ * How a section opens, as on the site: a hairline across the full width, with a short tick of the
+ * text's colour at its left end. The title follows it.
+ */
+export const Opener = () => (
+  <div aria-hidden="true" className="bg-line relative h-px w-full shrink-0">
+    <span className="bg-ink absolute top-0 left-0 h-px w-2" />
+  </div>
+);
+
 interface FrameProps extends PropsWithChildren {
   /** What sits at the right end of the head, such as a button or a choice. */
   action?: ReactNode;
@@ -202,11 +214,11 @@ interface FrameProps extends PropsWithChildren {
 }
 
 /**
- * ServerOS's framed panel, the part every page is built from: a washed frame with a 43 px head (a
- * glyph, the title, muted meta, an action at the right) over the cards it holds, 5 px in from its
- * sides and foot. Give it one `Card`, a `Card` and a `CardFoot`, or an `EmptyCard`. `Panel` is
- * the frame around one card, for the usual case. It is a size container, so what it holds lays
- * itself out by the frame's width, which the sidebar takes from.
+ * The part every page is built from: a section that opens with the hairline and its tick, then a
+ * head (a glyph, the title, muted meta, an action at the right) over the cards it holds. Give it
+ * one `Card`, a `Card` and a `CardFoot`, or an `EmptyCard`. `Panel` is the section around one
+ * card, for the usual case. It is a size container, so what it holds lays itself out by its own
+ * width, which the sidebar takes from.
  */
 export const Frame = ({
   action,
@@ -223,17 +235,21 @@ export const Frame = ({
   return (
     <section
       aria-labelledby={heading}
-      className="bg-wash border-rule-half rounded-frame @container flex min-w-0 flex-col border-[0.5px] px-1.25 pb-1.25"
+      className="@container flex min-w-0 flex-col"
     >
-      <header className="flex min-h-10.75 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 pr-2 pl-3.25">
+      <Opener />
+      <header className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 pt-2 pb-2">
         {icon === undefined ? null : (
           <Solid className="text-soft size-3.75 shrink-0" name={icon} />
         )}
-        <h2 className="text-nav text-ink min-w-0 py-1.75" id={heading}>
+        <h2
+          className="text-nav text-ink font-heading min-w-0 py-1.75"
+          id={heading}
+        >
           {title}
         </h2>
         {tools === undefined ? null : (
-          <div className="text-nav text-soft order-last -ml-1.25 flex w-[calc(100%+0.3125rem)] flex-col gap-1.5 pb-0.5 @lg:flex-row @lg:justify-between @3xl:order-none @3xl:ml-0 @3xl:w-auto @3xl:gap-3 @3xl:pb-0">
+          <div className="text-nav text-soft order-last flex w-full flex-col gap-1.5 pb-0.5 @lg:flex-row @lg:justify-between @3xl:order-none @3xl:w-auto @3xl:gap-3 @3xl:pb-0">
             {tools}
           </div>
         )}
@@ -244,7 +260,7 @@ export const Frame = ({
           <div className="flex shrink-0 items-center gap-2">{action}</div>
         )}
       </header>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.25">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">{children}</div>
     </section>
   );
 };
@@ -255,7 +271,7 @@ interface CardProps extends PropsWithChildren {
   flush?: boolean;
 }
 
-/** The white card inside a `Frame`, with Rex's edge and radius. It pads itself unless `flush`. */
+/** The card inside a `Frame`: flat, with a hairline and the panel's corner. It pads itself unless `flush`. */
 export const Card = ({
   children,
   className = "",
@@ -321,8 +337,9 @@ export const Section = ({ action, children, count, title }: SectionProps) => {
 
   return (
     <section aria-labelledby={id} className="@container min-w-0">
-      <div className="mb-2 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="text-nav font-medium" id={id}>
+      <Opener />
+      <div className="mt-2 mb-2 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="text-nav font-heading" id={id}>
           {title}
           {count === undefined ? null : (
             <span className="text-soft ml-2 font-normal tabular-nums">

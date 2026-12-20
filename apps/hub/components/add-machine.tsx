@@ -59,7 +59,7 @@ const INSTALL_SCRIPT =
   "https://github.com/PunGrumpy/devbox/blob/main/install.sh";
 
 const FIELD =
-  "edge text-nav text-ink rounded-panel placeholder:text-muted caret-accent w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-bottom:var(--accent)] aria-invalid:[--edge-top:var(--accent)]";
+  "edge text-nav text-ink rounded-panel placeholder:text-muted caret-accent w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-line:var(--destructive)]";
 
 const QUIET_BUTTON =
   "text-nav text-soft hover:text-ink decoration-rule hover:decoration-soft cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] disabled:cursor-default disabled:opacity-40";

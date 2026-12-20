@@ -199,7 +199,7 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
           />
           {chosen === null ? null : (
             <button
-              className={`${ACTION} h-8 py-0`}
+              className={ACTION}
               disabled={read?.phase === "reading"}
               onClick={() => {
                 setTurn((last) => last + 1);
