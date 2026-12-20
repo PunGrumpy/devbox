@@ -38,7 +38,7 @@ const leaveAsIs = () => null;
 
 const usePhase = () => {
   const still = useReducedMotion();
-  const [phase, setPhase] = useState<Phase>("before");
+  const [phase, setPhase] = useState<Phase>(RESTING);
 
   useEffect(() => {
     if (still) {
@@ -99,7 +99,7 @@ const Setup = ({ phase }: { phase: Phase }) => {
       <div className="flex h-8 items-center justify-between">
         <p className="text-fg text-sm font-medium">Setup</p>
         <span
-          className={`flex h-7 items-center rounded-full px-3 text-xs font-medium transition-colors duration-200 ${ticked && !applied ? "bg-fg text-page" : "text-muted ring-line ring-1 ring-inset"}`}
+          className={`flex h-7 w-16 items-center justify-center rounded-full text-xs font-medium transition-colors duration-200 ${ticked && !applied ? "bg-fg text-page" : "text-muted ring-line ring-1 ring-inset"}`}
         >
           Apply
         </span>

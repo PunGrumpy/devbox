@@ -7,6 +7,13 @@ import { GitHubIcon } from "@/components/icons";
 import { Container, Wordmark } from "@/components/layout";
 import { NAV, REPO } from "@/lib/content";
 
+const WIDTH_IN_EITHER_FONT: Record<(typeof NAV)[number]["href"], string> = {
+  "#how": "w-28",
+  "#machine": "w-36",
+  "#security": "w-20",
+  "#start": "w-12",
+};
+
 /** The bar along the top. Its hairline shows once the page has scrolled, so the hero starts clean. */
 export const Header = () => {
   const [scrolled, setScrolled] = useState(false);
@@ -45,11 +52,11 @@ export const Header = () => {
           </a>
           <nav
             aria-label="Sections"
-            className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-6 md:flex"
+            className="absolute left-1/2 hidden -translate-x-1/2 items-center md:flex"
           >
             {NAV.map(({ href, label }) => (
               <a
-                className="text-muted hover:text-fg rounded-chip text-sm font-medium transition-colors duration-200"
+                className={`text-muted hover:text-fg rounded-chip text-center text-sm font-medium transition-colors duration-200 ${WIDTH_IN_EITHER_FONT[href]}`}
                 href={href}
                 key={href}
               >
@@ -67,7 +74,7 @@ export const Header = () => {
             >
               <GitHubIcon className="size-[18px]" />
             </a>
-            <Pill className="h-10 px-4" href="#start">
+            <Pill className="h-10 w-24" href="#start">
               Install
             </Pill>
           </div>

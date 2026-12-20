@@ -3,26 +3,26 @@ import { describe, expect, test } from "bun:test";
 import { LOOP_MS, RESTING, phaseAt, reached } from "@/lib/sequence";
 
 describe("the hero's story", () => {
-  test("starts before Board is ticked, and runs, then finishes", () => {
-    expect(phaseAt(0)).toBe("before");
-    expect(phaseAt(2000)).toBe("ticked");
-    expect(phaseAt(4000)).toBe("running");
-    expect(phaseAt(8000)).toBe("finished");
-  });
-
-  test("rests on its end, then starts again", () => {
-    expect(phaseAt(LOOP_MS - 1)).toBe("finished");
-    expect(phaseAt(LOOP_MS)).toBe("before");
-    expect(phaseAt(LOOP_MS + 4000)).toBe("running");
-  });
-
-  test("rests on the finished run for less motion", () => {
+  test("starts on the finished run the page's HTML shows", () => {
     expect(RESTING).toBe("finished");
-    expect(reached(RESTING, "running")).toBe(true);
+    expect(phaseAt(0)).toBe(RESTING);
+    expect(phaseAt(5000)).toBe(RESTING);
+  });
+
+  test("then unticks Board, ticks it, runs, and finishes", () => {
+    expect(phaseAt(6000)).toBe("before");
+    expect(phaseAt(8000)).toBe("ticked");
+    expect(phaseAt(10_000)).toBe("running");
+    expect(phaseAt(LOOP_MS)).toBe("finished");
+  });
+
+  test("loops", () => {
+    expect(phaseAt(LOOP_MS + 10_000)).toBe("running");
   });
 
   test("counts a phase as reached once the story is at it or past it", () => {
     expect(reached("ticked", "ticked")).toBe(true);
     expect(reached("ticked", "running")).toBe(false);
+    expect(reached(RESTING, "running")).toBe(true);
   });
 });
