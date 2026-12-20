@@ -11,11 +11,11 @@ export const Start = () => (
     >
       Set up your first machine.
     </h2>
-    <p className="text-lead text-fg-2 mt-4 max-w-[60ch]">
-      Run this on a Linux machine. It installs Bun when it is missing, clones
-      devbox into ~/.devbox and runs devbox up. Run it again to update.
-    </p>
     <CopyCommand className="mt-8" command={INSTALL} />
+    <p className="text-lead text-fg-2 mt-4 max-w-[60ch]">
+      It installs Bun if it is missing, clones devbox into ~/.devbox and runs
+      devbox up. Run it again to update.
+    </p>
     <ol className="wide:grid-cols-4 mt-10 grid gap-3 md:grid-cols-2 md:gap-6">
       {STEPS.map(({ anchor, body }, index) => (
         <li className="flex gap-3" key={anchor}>

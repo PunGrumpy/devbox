@@ -34,11 +34,10 @@ export const Hero = () => (
       <div className="mt-14 animate-[rise_700ms_var(--ease-rise)_120ms_both] md:mt-20">
         <HubWindow />
         <p className="sr-only">
-          A picture of the hub. It lists five machines with a dot for each
-          one&apos;s state, and shows the machine edge-7: its CPU, memory and
-          disk, and the agents, apps, tools and skills it has. Board is ticked
-          under Setup and applied, and a run that adds it appears under Activity
-          as running, then finished.
+          A picture of the hub. It shows five machines, each with a dot for its
+          state, and the page of edge-7 with its CPU, memory, disk and Setup.
+          Board is ticked and applied, and a run that adds it shows under
+          Activity as running, then finished.
         </p>
       </div>
     </Container>

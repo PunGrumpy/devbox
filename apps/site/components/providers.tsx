@@ -45,7 +45,7 @@ export const Providers = () => (
         <h3 className="text-h3 font-heading">Any Linux machine with systemd</h3>
         <p className="text-copy text-body mt-3">
           Your own hardware, a VPS or a VM in your own cloud. Run the install
-          command, and devbox up sets the machine up and keeps it running.
+          command.
         </p>
         <More href={readme("set-up-a-machine")} label="Set up a machine" />
       </li>

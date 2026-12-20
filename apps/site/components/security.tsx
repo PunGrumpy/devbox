@@ -2,15 +2,15 @@ import { Section } from "@/components/layout";
 
 const POINTS = [
   {
-    body: "Each machine trusts the hub keys you give it. A request counts only when a trusted hub signed it for that machine, within a minute, and once. There is no shared secret to steal.",
+    body: "It trusts the hub keys you give it, and takes a request only when one of those hubs signed it for that machine, within a minute, once.",
     title: "A machine takes only signed requests",
   },
   {
-    body: "A hub asks for one of a short, fixed list of actions, such as update or change what the machine has, and the machine does the work with devbox's own code. An agent that reads the hub can change nothing.",
+    body: "It asks for one of a short, fixed list of actions, and the machine does the work with devbox's own code.",
     title: "A hub cannot send a command line",
   },
   {
-    body: "The hub runs on one of your machines or as a Worker in your Cloudflare account. No part of devbox is a service someone else runs for you, and the notices the hub sends can be signed so you can check them.",
+    body: "The hub runs on one of your machines or in your own Cloudflare account. No part of devbox is a service someone else runs.",
     title: "You host all of it",
   },
 ] as const;

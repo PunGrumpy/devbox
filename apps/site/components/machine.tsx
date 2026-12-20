@@ -124,28 +124,26 @@ export const Machine = () => (
     </h2>
     <ul className="wide:grid-cols-3 mt-10 grid gap-3 md:grid-cols-2 md:gap-6">
       <Card mock={<AgentsMock />} title="Agents">
-        Claude Code, Codex, Devin, OpenCode, Antigravity CLI and Grok Build.
-        devbox installs the ones you choose. Logging in stays yours.
+        devbox installs the agent CLIs you choose. Logging in stays yours.
       </Card>
       <Card mock={<AppsMock />} title="Apps">
-        The servers and programs you and your agents work through. T3 Code is
-        one of them, and a machine can run without it.
+        What you and your agents work through. T3 Code is one of them, and a
+        machine can run without it.
       </Card>
       <Card mock={<ToolsMock />} title="Tools">
-        Languages and command-line tools that mise installs, from Node.js and
-        Python to Terraform and kubectl.
+        Languages and command-line tools, installed with mise.
       </Card>
       <Card mock={<SkillsMock />} title="Skills">
-        Instructions on GitHub that an agent follows. Name one skill as
-        owner/repo@skill, or every skill in a repo.
+        Instructions on GitHub that an agent follows: one skill, or every skill
+        in a repo.
       </Card>
       <Card mock={<UpdateMock />} title="Updates without ssh">
-        The Update button on the hub runs devbox update on the machine: devbox,
-        mise and its tools, then the newest T3 Code.
+        The hub&apos;s Update button runs devbox update: devbox, mise and its
+        tools, then the newest T3 Code.
       </Card>
       <Card mock={<BackupMock />} title="Backup of agent memory">
-        Agents keep their memory and threads in files. devbox backup copies them
-        every night to an encrypted restic repository.
+        devbox backup copies agents&apos; memory and threads every night to an
+        encrypted restic repository.
       </Card>
     </ul>
   </Section>

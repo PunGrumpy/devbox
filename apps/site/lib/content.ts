@@ -68,13 +68,13 @@ export const NAV = [
 
 export const PROVIDERS = [
   {
-    body: "Only /workspace survives a rebuild, so the box sets itself up on every start from an Init Command you paste once.",
+    body: "Sets itself up on every start from an Init Command you paste once.",
     href: "https://upstash.com/box",
     name: "Upstash Box",
     script: "scripts/upstash-start.sh",
   },
   {
-    body: "Create a machine with T3 Code turned on and run the setup command on it. Threads carry over, and running it again updates.",
+    body: "Run the setup command on a machine with T3 Code turned on. Run it again to update.",
     href: "https://instabox.sh",
     name: "instabox",
     script: "scripts/instabox-setup.sh",
@@ -84,7 +84,7 @@ export const PROVIDERS = [
 export const STEPS = [
   {
     anchor: "set-up-a-machine",
-    body: "Set up your first machine with the install command above.",
+    body: "Run the install command on your first machine.",
   },
   {
     anchor: "see-your-machines",
@@ -92,10 +92,10 @@ export const STEPS = [
   },
   {
     anchor: "add-a-machine-from-one-of-yours",
-    body: "Add every other machine from the hub's Add a machine form, which writes the install command for you or installs over ssh from a machine you already have.",
+    body: "Add every other machine from the hub's Add a machine form.",
   },
   {
     anchor: "change-what-a-machine-has",
-    body: "Change what a machine has from its page on the hub. You do not need ssh for it again.",
+    body: "Change what a machine has from its page on the hub.",
   },
 ] as const;
