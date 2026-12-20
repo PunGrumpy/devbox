@@ -1195,7 +1195,9 @@ const runsOf = (name: string, now: number) =>
     const ended = run.failed ? "failed" : "ok";
 
     return {
-      endedAt: done ? (run.endedAt ?? iso(now)) : null,
+      endedAt: done
+        ? (run.endedAt ?? iso(run.startedAt + run.lines.length * LINE_MS))
+        : null,
       id: run.id,
       startedAt: iso(run.startedAt),
       status: done ? ended : "running",
