@@ -1,7 +1,8 @@
-import { groupByOs, STATE_LABEL, STATES, t3Sentence } from "@/lib/machines";
+import { groupByOs, lastSeen, STATE_LABEL, STATES } from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { whatItIs } from "@/lib/summary";
 
 export interface Part {
   at: number;
@@ -148,7 +149,13 @@ const PAGES = [
 }[];
 
 const describe = (machine: Machine, now: number) => {
-  const sentence = `${t3Sentence(machine, now)}.`;
+  const seen = lastSeen(machine, now);
+
+  const state =
+    seen === null ? STATE_LABEL[machine.state] : `Offline, last seen ${seen}`;
+
+  const what = whatItIs(machine, { provider: false });
+  const sentence = `${[state, what].filter(Boolean).join(" · ")}.`;
 
   return machine.tailscale === null
     ? sentence
