@@ -167,7 +167,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
             onKeyDown={onKeyDown}
             {...semanticsOf(panels, chosen, tab)}
           >
-            <span className="group-hover:bg-wash/60 group-data-chosen:bg-wash relative inline-flex h-8 items-center gap-2 rounded-lg px-2.5">
+            <span className="group-hover:bg-wash relative inline-flex h-8 items-center gap-2 rounded-full px-3 transition-colors duration-200 group-data-chosen:bg-(--rule)">
               {tab.icon === undefined ? null : (
                 <Solid className="size-3.5 shrink-0" name={tab.icon} />
               )}
@@ -179,7 +179,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
                 </>
               )}
               {tab.mark === undefined ? null : (
-                <span className="bg-surface absolute top-1 left-4.5 inline-flex size-2.5 items-center rounded-full empty:hidden">
+                <span className="bg-paper absolute top-1 left-5 inline-flex size-2.5 items-center rounded-full empty:hidden">
                   {tab.mark}
                 </span>
               )}
@@ -238,7 +238,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
         autoCapitalize="none"
         autoComplete="off"
         autoCorrect="off"
-        className="edge text-nav placeholder:text-soft h-8 w-full rounded-lg pr-3 pl-8.5 outline-offset-0 [--fill:var(--surface)]"
+        className="edge text-nav placeholder:text-soft h-8 w-full rounded-full pr-3 pl-8.5 outline-offset-0 [--fill:var(--surface)]"
         id={id}
         onChange={(event) => {
           onChange(event.target.value);
@@ -253,7 +253,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
 };
 
 const TOOL_BUTTON =
-  "edge text-nav text-ink inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 whitespace-nowrap hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)] transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "shadow-[inset_0_0_0_1px_var(--ring)] text-nav text-ink inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 whitespace-nowrap hover:bg-(--rule) data-open:bg-(--rule) transition-[color,background-color,opacity] duration-200";
 
 type Direction = "ascending" | "descending";
 

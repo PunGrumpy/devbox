@@ -603,7 +603,7 @@ const Methods = ({
 }) => (
   <SegmentedControl
     aria-label="How it gets devbox"
-    className="bg-wash grid h-8.75 grid-cols-2 gap-0.5 rounded-full p-0.5"
+    className="grid h-8.75 grid-cols-2 gap-0.5 rounded-full p-0.5 shadow-[inset_0_0_0_1px_var(--rule)]"
     onValueChange={(next) => {
       const chosen = WAYS.find(({ key }) => key === next);
 
@@ -615,7 +615,7 @@ const Methods = ({
   >
     {WAYS.map(({ icon, key, label }) => (
       <SegmentedControlItem
-        className="text-nav text-soft hover:text-ink data-checked:bg-surface data-checked:text-ink inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full whitespace-nowrap transition-[color,background-color,opacity] duration-(--speed-quick) data-checked:shadow-(--shadow-search)"
+        className="text-nav text-soft hover:text-ink data-checked:text-ink inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full whitespace-nowrap transition-[color,background-color,opacity] duration-200 data-checked:bg-(--rule)"
         key={key}
         value={key}
       >

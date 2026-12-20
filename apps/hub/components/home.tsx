@@ -130,7 +130,7 @@ const MachineCard = ({
   const agents = agentsAtWork(machine);
 
   return (
-    <li className="border-rule hover:border-muted/60 rounded-panel text-nav relative flex min-w-0 flex-col gap-4 border p-4 leading-normal">
+    <li className="bg-surface border-rule-half hover:border-ring rounded-frame text-nav relative flex min-w-0 flex-col gap-4 border p-5 leading-normal transition-colors duration-200">
       <div className="flex items-center gap-3">
         <IconTile>
           <SystemMark className="size-5" machine={machine} />

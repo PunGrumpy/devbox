@@ -64,7 +64,7 @@ const Toggle = ({ covered, on, onToggle, refOf, repo }: ToggleProps) => {
   return (
     <button
       aria-pressed={pressed}
-      className="border-rule-half text-nav text-soft hover:bg-wash hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink inline-flex h-6.5 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border pr-2.5 pl-2 transition-[color,background-color,opacity] duration-(--speed-quick) disabled:cursor-default aria-pressed:border-transparent"
+      className="border-rule-half text-nav text-soft hover:bg-wash hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink inline-flex h-6.5 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border pr-2.5 pl-2 transition-[color,background-color,opacity] duration-(--speed-quick) disabled:cursor-default aria-pressed:border-transparent"
       disabled={covered}
       onClick={onToggle}
       type="button"

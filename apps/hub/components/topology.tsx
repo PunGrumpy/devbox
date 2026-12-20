@@ -72,7 +72,7 @@ const machineLink = ({ host, name }: Machine) =>
   });
 
 const LOGO = <HubLogo className="size-9" />;
-const HUB_TILE = `${PANEL} topology-center flex items-center justify-center text-nav font-medium shadow-sm`;
+const HUB_TILE = `${PANEL} topology-center flex items-center justify-center text-nav font-heading`;
 
 const HubNode = ({ local }: { local: Machine | undefined }) =>
   local === undefined ? (
@@ -98,7 +98,7 @@ const MachineNode = ({ peer: { machine, source, line } }: { peer: Peer }) => {
   return (
     <li className={`topology-peer ${line.color} ${line.branch}`}>
       <PageLink
-        className={`${PANEL} hover:border-muted text-ink flex items-center gap-2.5 p-3 shadow-xs`}
+        className={`${PANEL} hover:border-ring text-ink flex items-center gap-2.5 p-3 transition-colors duration-200`}
         href={machineLink(machine)}
       >
         <SystemMark className="size-5" machine={machine} />
@@ -164,7 +164,7 @@ const SwitchTile = ({ peer, port }: { peer: Peer; port: number }) => {
   return (
     <li className={`topology-tile ${line.color}`} data-port={port}>
       <PageLink
-        className={`${PANEL} text-ink block h-full p-1.5 shadow-sm`}
+        className={`${PANEL} text-ink block h-full p-1.5`}
         href={machineLink(machine)}
       >
         <Device {...peer} />

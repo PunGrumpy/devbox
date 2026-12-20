@@ -77,7 +77,7 @@ export const SEGMENT =
 
 /** A sort or a pick beside a toolbar's search. */
 export const TOOL_SELECT =
-  "edge text-nav text-ink inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg pr-2.5 pl-3 whitespace-nowrap [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)] transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "shadow-[inset_0_0_0_1px_var(--ring)] text-nav text-ink inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-full pr-3 pl-3.5 whitespace-nowrap not-data-disabled:cursor-pointer not-data-disabled:hover:bg-(--rule) data-open:bg-(--rule) transition-[color,background-color,opacity] duration-200";
 
 const TABLE = [
   "text-nav w-full border-collapse leading-[1.45]",

@@ -163,7 +163,7 @@ const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
 );
 
 const PINNED =
-  "bg-surface sticky left-0 z-10 transition-[background-color] duration-(--speed-quick)";
+  "bg-paper sticky left-0 z-10 transition-[background-color] duration-(--speed-quick)";
 
 const NameCell = ({
   marked,
