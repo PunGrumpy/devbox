@@ -281,7 +281,7 @@ export const MachineTable = ({
                 scope="col"
               >
                 <button
-                  className="group hover:text-fg inline-flex cursor-pointer items-center gap-2 transition-[color] duration-(--speed-quick)"
+                  className="group hover:text-fg relative inline-flex cursor-pointer items-center gap-2 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2"
                   onClick={() => {
                     onSort(key);
                   }}

@@ -25,7 +25,7 @@ export const MissingBadge = ({
 
   return (
     <a
-      className="bg-fg/4 text-muted hover:text-fg relative inline-block shrink-0 rounded-full px-2 text-xs transition-[color] duration-(--speed-quick)"
+      className="bg-fg/4 text-muted hover:text-fg relative inline-block shrink-0 rounded-full px-2 text-xs transition-[color] duration-(--speed-quick) after:absolute after:-inset-1"
       href={hrefOf({ kind: "machine", name: machine.name, tab: "workspace" })}
       {...link}
     >

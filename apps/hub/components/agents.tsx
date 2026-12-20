@@ -217,7 +217,7 @@ export const FleetAgents = ({
       )}
       {view.machine !== null || view.silent.length === 0 ? null : (
         <details className="text-muted max-w-(--measure) text-sm leading-normal">
-          <summary className="hover:text-fg w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out">
+          <summary className="hover:text-fg relative w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out after:absolute after:-inset-x-1 after:-inset-y-2">
             {noAgentsFrom(view.silent)}
           </summary>
           <div className="mt-2 flex flex-col gap-2">

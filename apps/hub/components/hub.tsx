@@ -224,7 +224,7 @@ const StepText = ({ step }: { step: Step }) => {
       </span>
     ) : (
       <PageLink
-        className={`${STEP_LINK} flex min-w-0 items-center gap-2`}
+        className={`${STEP_LINK} relative flex min-w-0 items-center gap-2 after:absolute after:-inset-x-1 after:-inset-y-2`}
         href={step.href}
       >
         {text}

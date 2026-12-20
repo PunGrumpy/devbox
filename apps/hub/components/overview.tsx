@@ -27,7 +27,7 @@ const CopyValue = ({ text }: { text: string }) => {
   return (
     <button
       aria-label={copied ? "Copied" : `Copy ${text}`}
-      className="group flex max-w-full min-w-0 cursor-copy items-center gap-2 text-left"
+      className="group relative flex max-w-full min-w-0 cursor-copy items-center gap-2 text-left after:absolute after:-inset-x-1 after:-inset-y-2"
       onClick={() => {
         void copy();
       }}
