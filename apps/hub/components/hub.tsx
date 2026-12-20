@@ -257,9 +257,7 @@ export const Crumb = ({ route, viewing }: CrumbProps) => (
           className={`${STEP_LINK} relative flex items-center gap-2 after:absolute after:-inset-1`}
           href={hrefOf({ kind: "overview" })}
         >
-          <span className="edge grid size-5 place-items-center rounded-md [--fill:var(--surface)]">
-            <HubLogo className="size-3.5 shadow-none!" />
-          </span>
+          <HubLogo className="size-4" />
           <span className="max-side:sr-only">devbox</span>
         </PageLink>
       </li>
@@ -418,8 +416,8 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   const layout = (actions: ReactNode, content: ReactNode) => (
-    <main className="group/page bg-surface border-rule-half side:border-l min-h-dvh min-w-0">
-      <div className="border-rule-half side:pr-4 side:pl-5 max-side:bg-surface max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
+    <main className="group/page bg-paper border-rule-half side:border-l min-h-dvh min-w-0">
+      <div className="border-rule-half side:pr-4 side:pl-5 max-side:bg-paper max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
         <Crumb route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
@@ -501,7 +499,7 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
 
 const NotAnswering = () => (
   <main className="mx-auto flex min-h-dvh max-w-[26rem] flex-col justify-center px-6 py-16">
-    <HubLogo className="size-12" />
+    <HubLogo className="size-10" />
     <p className="text-nav text-soft mt-6">{waiting(true)}</p>
     <div className="mt-4">
       <Refresh label="Try again" onRefresh={onRefresh} />

@@ -1,4 +1,3 @@
-import Image from "next/image";
 import type { SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;
@@ -259,14 +258,26 @@ export const TickMark = (props: IconProps) => (
   </Mark>
 );
 
+/**
+ * devbox's mark, as the site draws it beside its name: a screen in the text's colour with the
+ * accent's dot in it.
+ */
 export const HubLogo = ({ className = "" }: { className?: string }) => (
-  <Image
-    alt=""
-    className={`block shrink-0 rounded-(--radius-icon) shadow-(--shadow-icon) ${className}`}
-    height={48}
-    priority
-    src="/logo.svg"
-    unoptimized
-    width={48}
-  />
+  <svg
+    aria-hidden="true"
+    className={`block shrink-0 ${className}`}
+    fill="none"
+    viewBox="0 0 18 18"
+  >
+    <rect
+      height="12"
+      rx="3"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      width="15"
+      x="1.5"
+      y="3"
+    />
+    <circle cx="6" cy="9" fill="var(--accent)" r="1.75" />
+  </svg>
 );

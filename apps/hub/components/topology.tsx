@@ -361,7 +361,7 @@ export const Topology = ({ machines }: { machines: readonly Machine[] }) => {
       ref={figure}
     >
       <figcaption className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-heading font-medium">Hub connections</h2>
+        <h2 className="text-heading font-heading">Hub connections</h2>
         <div className="text-soft flex flex-wrap gap-x-4 gap-y-2 text-xs tabular-nums @max-xl:order-last @max-xl:w-full @max-xl:gap-x-2">
           {LEGEND.map((line) => (
             <span className="flex items-center gap-1.5" key={line.label}>

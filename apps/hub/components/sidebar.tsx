@@ -17,10 +17,10 @@ import { hrefOf, scopedTo } from "@/lib/route";
 import type { Route } from "@/lib/route";
 
 export const Brand = () => (
-  <div className="flex items-center gap-2.5">
-    <HubLogo className="size-7" />
-    <div className="text-body font-medium tracking-tight">
-      devbox <span className="text-soft">hub</span>
+  <div className="flex items-center gap-2">
+    <HubLogo className="size-[18px]" />
+    <div className="text-[17px] font-semibold tracking-[-0.02em]">
+      devbox <span className="text-soft font-medium">hub</span>
     </div>
   </div>
 );
@@ -111,7 +111,7 @@ const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
 const CLASSES = {
   count: "text-soft ml-auto text-xs tabular-nums",
   group: "flex flex-col gap-0.5",
-  link: "text-nav text-soft aria-[current=page]:bg-wash aria-[current]:text-ink hover:bg-wash/60 hover:text-ink flex h-8.5 min-w-0 items-center gap-2.5 rounded-lg px-2.5 pointer-coarse:h-11",
+  link: "text-nav text-soft aria-[current=page]:bg-(--rule) aria-[current]:text-ink hover:bg-wash hover:text-ink flex h-8.5 min-w-0 items-center gap-2.5 rounded-[10px] px-2.5 transition-colors duration-200 pointer-coarse:h-11",
   list: "flex flex-col gap-6",
   title: "text-soft px-2.5 pb-1 text-xs font-medium",
   waiting:
@@ -237,10 +237,10 @@ export interface FootProps {
 const FootMark = ({ user }: { user: SignedIn | null }) =>
   user === null ? (
     <span className="edge grid size-7 shrink-0 place-items-center rounded-full [--fill:var(--surface)]">
-      <HubLogo className="size-4.5 shadow-none!" />
+      <HubLogo className="size-4" />
     </span>
   ) : (
-    <Avatar className="bg-wash grid size-7 shrink-0 place-items-center overflow-hidden rounded-full outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
+    <Avatar className="bg-wash grid size-7 shrink-0 place-items-center overflow-hidden rounded-full outline outline-1 -outline-offset-1 outline-(--rule)">
       {user.image === null ? null : (
         <AvatarImage
           alt=""

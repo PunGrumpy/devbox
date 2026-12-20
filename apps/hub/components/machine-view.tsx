@@ -112,7 +112,7 @@ const SqueezedState = ({ machine, now }: { machine: Machine; now: number }) => (
       <StateMark state={machine.state} />
     </span>
     <span
-      className={`${STATE_PILL} bg-surface -ml-6.75 h-6 shadow-[inset_0_0_0_1rem_var(--wash)]`}
+      className={`${STATE_PILL} bg-paper -ml-6.75 h-6 shadow-[inset_0_0_0_1rem_var(--wash)]`}
     >
       <StateText machine={machine} now={now} />
     </span>
@@ -130,7 +130,7 @@ const Header = ({ controls, machine, now, ref }: HeaderProps) => (
   <header className="flex flex-col gap-3" ref={ref}>
     <div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-        <h1 className="flex min-w-0 items-center gap-2.5 text-xl leading-[1.15] font-medium tracking-[-0.02em] wrap-anywhere">
+        <h1 className="text-title font-heading flex min-w-0 items-center gap-2.5 wrap-anywhere">
           <SystemMark className="size-5" machine={machine} />
           {machine.name}
         </h1>
@@ -460,7 +460,7 @@ const Compact = ({ machine, now, ref, stuck }: CompactProps) => (
     data-stuck={stuck || undefined}
     inert={!stuck}
     ref={ref}
-    className={`side:hidden bg-surface absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-4 pl-12 transition-[opacity,visibility] duration-(--speed-quick) ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
+    className={`side:hidden bg-paper absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-4 pl-12 transition-[opacity,visibility] duration-(--speed-quick) ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
   >
     <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-2">
       <Clipped>{machine.name}</Clipped>
@@ -535,11 +535,11 @@ export const MachineTop = ({
   return (
     <div
       ref={top}
-      className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-surface max-side:contents flex flex-col gap-3"
+      className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-paper max-side:contents flex flex-col gap-3"
     >
       <Header controls={controls} machine={machine} now={now} ref={headRef} />
       <div
-        className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-surface relative"
+        className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-paper relative"
         ref={bar}
       >
         <Compact machine={machine} now={now} ref={compactRef} stuck={stuck} />

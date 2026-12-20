@@ -102,7 +102,7 @@ const SetUpStep = ({
 
 const NotSetUp = ({ origin }: { readonly origin: string }) => (
   <div className="mt-6 flex flex-col gap-4">
-    <h1 className="text-heading">GitHub sign-in is not set up</h1>
+    <h1 className="text-heading font-heading">GitHub sign-in is not set up</h1>
     <ol className="text-nav flex list-decimal flex-col gap-5 pl-5">
       <SetUpStep title="Make a GitHub OAuth app with this callback URL.">
         <div className="-mx-1.25 -mt-2">
@@ -208,7 +208,7 @@ export const LoginGate = () => {
     <main
       className={`mx-auto flex min-h-dvh flex-col justify-center px-6 py-16 ${way.signIn === "not-set-up" ? "max-w-[34rem]" : "max-w-[26rem]"}`}
     >
-      <HubLogo className="size-12" />
+      <HubLogo className="size-10" />
       <SignIn origin={origin} refused={refused} way={way} />
     </main>
   );

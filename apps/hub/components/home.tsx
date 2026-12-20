@@ -137,7 +137,7 @@ const MachineCard = ({
         </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
-            <h3 className="text-body min-w-0 leading-5.25 font-medium">
+            <h3 className="text-body font-heading min-w-0 leading-5.25 tracking-[-0.01em]">
               <PageLink
                 className={`block ${WHOLE_LINK}`}
                 href={overviewOf(machine.name)}
@@ -243,7 +243,7 @@ const Reporting = ({ items, now, rows }: FleetProps) => {
     <div className="@container flex flex-col gap-4">
       <header className="mb-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
-          <h2 className="text-2xl font-medium tracking-[-0.02em] tabular-nums">
+          <h2 className="text-title font-heading tabular-nums">
             {`${online.length} of ${rows.length} online`}
           </h2>
           <p className="text-nav text-soft mt-1 leading-normal">

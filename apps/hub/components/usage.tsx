@@ -77,7 +77,7 @@ type Storage = NonNullable<ReturnType<typeof storageOf>>;
 
 const Disks = ({ storage: { disks, swap } }: { storage: Storage }) => (
   <>
-    <h3 className="text-nav mb-1 font-medium">Disks</h3>
+    <h3 className="text-nav font-heading mb-1">Disks</h3>
     <ul>
       {[
         ...disks,
@@ -121,7 +121,7 @@ interface BehindProps {
 const Behind = ({ behind, name }: BehindProps) => (
   <>
     <div className="mb-1 flex items-baseline justify-between gap-3">
-      <h3 className="text-nav font-medium">{behind.title}</h3>
+      <h3 className="text-nav font-heading">{behind.title}</h3>
       <PageLink
         className={QUIET_LINK}
         href={hrefOf({ name, kind: "machine", tab: behind.tab })}

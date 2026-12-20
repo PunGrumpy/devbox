@@ -279,7 +279,7 @@ export const HubSkeleton = () => {
       >
         <MenuIcon />
       </span>
-      <main className="bg-surface border-rule-half side:border-l min-h-dvh min-w-0">
+      <main className="bg-paper border-rule-half side:border-l min-h-dvh min-w-0">
         <div className="border-rule-half side:pr-4 side:pl-5 flex h-14 items-center gap-2 border-b pr-4 pl-12">
           <Skeleton className="h-3.5 w-36" />
           <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />

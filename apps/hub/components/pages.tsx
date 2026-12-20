@@ -311,7 +311,7 @@ export const MachineList = ({
  */
 export const NoSuchMachine = ({ name }: { name: string }) => (
   <section aria-labelledby="no-such-machine" className="flex flex-col gap-3">
-    <h1 className="text-heading" id="no-such-machine">
+    <h1 className="text-heading font-heading" id="no-such-machine">
       No such machine
     </h1>
     <div className={`${PANEL} flex flex-col items-start gap-3 p-4`}>
