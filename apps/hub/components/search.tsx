@@ -177,7 +177,7 @@ const Results = ({
               <li key={hit}>
                 <a
                   aria-current={index === active ? "true" : undefined}
-                  className="group aria-[current=true]:bg-fg/8 flex items-start gap-3 rounded-xl px-3 py-3"
+                  className="group aria-[current=true]:bg-fg/8 rounded-panel flex items-start gap-3 px-3 py-3"
                   href={hit}
                   onClick={(event) => {
                     event.preventDefault();

@@ -294,7 +294,7 @@ export const Fleet = ({ items, now, rows }: FleetProps) => {
             {peers.map(({ held, machine }) => (
               <li key={machine.name}>
                 <PageLink
-                  className="hover:bg-fg/4 flex items-center gap-3 rounded-md px-2 py-3"
+                  className="hover:bg-fg/4 rounded-chip flex items-center gap-3 px-2 py-3"
                   href={overviewOf(machine.name)}
                 >
                   <SystemMark machine={machine} />

@@ -26,7 +26,7 @@ const HUB = ["w-8", "w-16"];
 
 const NavRow = ({ width }: { width: string }) => (
   <span className="flex h-8 items-center gap-3 px-3">
-    <Skeleton className="size-4.5 rounded-md" />
+    <Skeleton className="rounded-chip size-4.5" />
     <Skeleton className={`h-3.5 ${width}`} />
   </span>
 );
@@ -72,7 +72,7 @@ interface BlockProps extends PropsWithChildren {
 const Block = ({ children, className = "", title }: BlockProps) => (
   <div className="bg-fg/4 border-line rounded-frame @container flex min-w-0 flex-col border-[0.5px] px-1 pb-1">
     <span className="flex min-h-10.75 items-center gap-2 py-2 pr-2 pl-3">
-      <Skeleton className="size-3.75 rounded-sm" />
+      <Skeleton className="rounded-chip size-3.75" />
       <Skeleton className={`h-3.5 ${title}`} />
     </span>
     <div className={`${PANEL} ${className}`}>{children}</div>
@@ -107,7 +107,7 @@ const Home = () => (
       </span>
       <span
         aria-hidden="true"
-        className="skeleton w-62 max-w-full rounded-lg p-1"
+        className="skeleton rounded-chip w-62 max-w-full p-1"
       >
         <span className="block py-1 text-sm">&nbsp;</span>
       </span>
@@ -154,7 +154,7 @@ const Tabs = ({ tabs }: { tabs: readonly string[] }) => (
   <div className="border-line side:px-3 -mx-(--page-x) flex h-12.25 items-center gap-1 overflow-hidden border-b px-1 first:-mt-(--page-y)">
     {tabs.map((tab) => (
       <span className="flex h-8 shrink-0 items-center gap-2 px-3" key={tab}>
-        <Skeleton className="size-3.5 rounded-md" />
+        <Skeleton className="rounded-chip size-3.5" />
         <Skeleton className="h-3.5 w-14" />
       </span>
     ))}

@@ -136,7 +136,7 @@ export const LogView = ({
                   {pieces.map(({ found, text }, at) =>
                     found ? (
                       // oxlint-disable-next-line react/no-array-index-key -- the pieces of one line never reorder
-                      <mark className="bg-fg/20 rounded-[0.1875rem]" key={at}>
+                      <mark className="bg-fg/20 rounded-xs" key={at}>
                         {text}
                       </mark>
                     ) : (

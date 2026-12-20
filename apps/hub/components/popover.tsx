@@ -247,7 +247,7 @@ const Popover = ({ readout, target, x }: PopoverProps) => {
     : createPortal(
         <div
           aria-hidden="true"
-          className="bg-surface border-line pointer-events-none absolute top-0 left-0 z-50 w-max max-w-[min(18rem,calc(100vw-1rem))] animate-[fade_120ms_var(--ease-out)] rounded-lg border px-3 py-2 text-sm leading-normal wrap-anywhere motion-reduce:animate-none"
+          className="bg-surface border-line rounded-chip pointer-events-none absolute top-0 left-0 z-50 w-max max-w-[min(18rem,calc(100vw-1rem))] animate-[fade_120ms_var(--ease-out)] border px-3 py-2 text-sm leading-normal wrap-anywhere motion-reduce:animate-none"
           ref={node}
         >
           <p className="text-fg tabular-nums">{readout.head}</p>

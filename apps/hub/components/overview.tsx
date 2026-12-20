@@ -93,7 +93,7 @@ const UptimeSection = ({ month, name, now, outages }: UptimeSectionProps) => {
     >
       {month === null ? null : (
         <ChartPeek
-          className="mb-3 rounded-sm"
+          className="rounded-chip mb-3"
           label={`State of ${name} over the last 30 days`}
           readouts={dayReadouts(month)}
         >

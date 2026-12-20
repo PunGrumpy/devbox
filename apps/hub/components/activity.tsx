@@ -129,7 +129,7 @@ const RunRow = ({ children, className, length, machine, run }: RunRowProps) => {
         <div className={TOP}>
           <h3 className="inline min-w-0">
             <AccordionHeader className="inline" render={<span />}>
-              <AccordionTrigger className="group text-fg hover:after:bg-fg/4 cursor-pointer text-left outline-none after:absolute after:-inset-x-2 after:-inset-y-2 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-(--focus)">
+              <AccordionTrigger className="group text-fg hover:after:bg-fg/4 after:rounded-chip cursor-pointer text-left outline-none after:absolute after:-inset-x-2 after:-inset-y-2 focus-visible:after:outline-2 focus-visible:after:outline-(--focus)">
                 <ChevronIcon className="text-muted group-hover:text-fg mr-2 -ml-4 inline size-3 rotate-90 align-[-0.0625em] transition-[rotate] duration-(--speed-turn) group-data-open:rotate-180 motion-reduce:transition-none" />
                 <span className="wrap-anywhere">{runTitle(run)}</span>
               </AccordionTrigger>
@@ -360,7 +360,7 @@ const DayRows = ({
   <tbody>
     <tr>
       <th
-        className="bg-fg/4 text-fg h-8 text-sm [tbody+tbody_&]:border-t [tbody+tbody_&]:border-(--rule-half)"
+        className="bg-fg/4 text-fg [tbody+tbody_&]:border-line h-8 text-sm [tbody+tbody_&]:border-t"
         colSpan={HEADS.length}
         scope="rowgroup"
       >

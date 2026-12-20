@@ -64,7 +64,7 @@ export const UsageChart = ({
           </div>
         ))}
         <ChartPeek
-          className="absolute inset-0 rounded-sm"
+          className="rounded-chip absolute inset-0"
           label={label}
           layout="points"
           readouts={readouts}

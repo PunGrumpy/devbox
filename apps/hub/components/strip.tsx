@@ -23,7 +23,7 @@ export const MiniDays = ({ days, shown = null }: DaysProps) => (
   <span aria-hidden="true" className="inline-flex gap-1 align-middle">
     {days.map(({ state }, day) => (
       <span
-        className={`h-4 w-1 rounded-[1px] ${DAY_CLASS[state]} ${ringed(day, shown)}`}
+        className={`h-4 w-1 ${DAY_CLASS[state]} ${ringed(day, shown)}`}
         key={DAY_IDS[day]}
       />
     ))}
@@ -45,7 +45,7 @@ export const DayStrip = ({
     >
       {days.map(({ state }, day) => (
         <span
-          className={`rounded-[1px] ${DAY_CLASS[state]} ${ringed(day, shown)}`}
+          className={`rounded-xs ${DAY_CLASS[state]} ${ringed(day, shown)}`}
           key={DAY_IDS[day]}
         />
       ))}

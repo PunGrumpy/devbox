@@ -26,7 +26,7 @@ const GaugeBar = ({ level, lit }: GaugeBarProps) => (
 
       return (
         <span
-          className={`h-3 w-1 shrink-0 rounded-[1px] ${tone}`}
+          className={`h-3 w-1 shrink-0 ${tone}`}
           // oxlint-disable-next-line react/no-array-index-key -- a segment is its place in the row, and the row never reorders
           key={index}
         />

@@ -48,6 +48,16 @@ const SPACING = new Set([
 
 const SIZES = new Set(["xs", "sm", "base", "lg", "2xl"]);
 
+const RADII = new Set([
+  "chip",
+  "frame",
+  "full",
+  "none",
+  "panel",
+  "xs",
+  "(--radius-icon)",
+]);
+
 const PAGE = ["page", "surface", "line", "fg", "muted"];
 
 const STATE = ["destructive", "severity-warning"];
@@ -83,7 +93,16 @@ const VARIABLES = new Set([
   "anchor-width",
   "available-height",
   "ease-out",
+  "ease-open",
+  "fill",
+  "measure",
   "page-x",
+  "page-y",
+  "radius-icon",
+  "speed-enter",
+  "speed-pop",
+  "speed-quick",
+  "speed-turn",
 ]);
 
 const WIDTH = /^(?:[trblxy](?:-\d+)?|\d+|offset-\d+)$/u;
@@ -162,7 +181,9 @@ describe("the hub's scale", () => {
         name,
       });
 
-      for (const match of text.matchAll(/var\(--(?<variable>[a-z-]+)/gu)) {
+      for (const match of text.matchAll(
+        /(?:var|-)\(--(?<variable>[a-z-]+)/gu
+      )) {
         const variable = match.groups?.variable ?? "";
 
         expect({ known: VARIABLES.has(variable), name, variable }).toEqual({
@@ -239,6 +260,22 @@ describe("the hub's scale", () => {
         onScale: true,
         where,
       });
+    }
+  });
+
+  test("rounds corners only on the radius scale", () => {
+    for (const { name, word } of words) {
+      const radius = /^rounded(?:-[trblse]{1,2})?-(?<radius>.+)$/u.exec(word)
+        ?.groups?.radius;
+
+      if (radius !== undefined) {
+        const where = `${name}: ${word}`;
+
+        expect({ onScale: RADII.has(radius), where }).toEqual({
+          onScale: true,
+          where,
+        });
+      }
     }
   });
 });
