@@ -9,8 +9,7 @@ export type Phase = "before" | "ticked" | "running" | "finished";
 /** The phase the page is drawn at, and the one a person who asks for less motion keeps. */
 export const RESTING: Phase = "finished";
 
-/** Each phase and how long after the loop starts it begins, in milliseconds. */
-export const SCRIPT: readonly { at: number; phase: Phase }[] = [
+const SCRIPT: readonly { at: number; phase: Phase }[] = [
   { at: 0, phase: "finished" },
   { at: 5600, phase: "before" },
   { at: 7400, phase: "ticked" },

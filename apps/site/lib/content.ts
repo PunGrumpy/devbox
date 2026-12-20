@@ -1,6 +1,6 @@
 /**
  * What the site says about devbox. Every list and command here comes from the README, and
- * `test/content.test.ts` holds each to it.
+ * `test/page.test.tsx` holds each to it.
  */
 
 export const REPO = "https://github.com/PunGrumpy/devbox";

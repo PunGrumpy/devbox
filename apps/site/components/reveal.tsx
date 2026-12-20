@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 
+import { REDUCED_MOTION } from "@/lib/motion";
+
 /**
  * Makes each section below the first screen rise into place once, as it comes into view. A
  * section starts visible in the page's HTML, so it shows without script; this only holds back the
@@ -9,7 +11,7 @@ import { useEffect } from "react";
  */
 export const Reveal = () => {
   useEffect(() => {
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = window.matchMedia(REDUCED_MOTION).matches;
 
     const below = still
       ? []

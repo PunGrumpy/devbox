@@ -9,12 +9,12 @@ import { useReducedMotion } from "@/lib/motion";
 import { RESTING, phaseAt, reached } from "@/lib/sequence";
 import type { Phase } from "@/lib/sequence";
 
-const MACHINES: readonly { kind: string; name: string; state: State }[] = [
-  { kind: "vm", name: "edge-7", state: "ok" },
-  { kind: "vm", name: "edge-8", state: "ok" },
-  { kind: "computer", name: "lab-3", state: "warn" },
-  { kind: "vm", name: "upstash-a1", state: "ok" },
-  { kind: "vm", name: "desk-2", state: "bad" },
+const MACHINES: readonly { name: string; state: State }[] = [
+  { name: "edge-7", state: "ok" },
+  { name: "edge-8", state: "ok" },
+  { name: "lab-3", state: "warn" },
+  { name: "upstash-a1", state: "ok" },
+  { name: "desk-2", state: "bad" },
 ];
 
 const IDENTITY = [
