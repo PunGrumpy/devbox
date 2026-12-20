@@ -411,9 +411,9 @@ describe("how long a run took", () => {
     ).toEqual(["41s", "1m 48s", "2m", "1h 15m"]);
   });
 
-  test("a run still going says how long it has run", () => {
+  test("a run still going says how long it has run so far", () => {
     expect(runLength(run("a", started, { status: "running" }), NOW)).toBe(
-      "running for 10m"
+      "10m"
     );
   });
 

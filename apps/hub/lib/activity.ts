@@ -310,7 +310,7 @@ const took = (seconds: number) => {
 };
 
 /**
- * How long a run took, such as `1m 48s`, or how long one still going has run. Null when the run
+ * How long a run took, such as `1m 48s`, or how long one still going has run so far. Null when the run
  * says nothing that backs a length: no end, an end before its start, or a start after `now`.
  */
 export const runLength = (run: Run, now: number) => {
@@ -322,7 +322,7 @@ export const runLength = (run: Run, now: number) => {
     }
 
     return run.status === "running" && started <= now
-      ? `running for ${span(now - started)}`
+      ? span(now - started)
       : null;
   }
 

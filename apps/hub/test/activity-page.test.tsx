@@ -51,6 +51,8 @@ const page = (machines: readonly Machine[], filter = EVERY, now = NOW) =>
     <FleetActivity filter={filter} machines={machines} now={now} />
   );
 
+const APPLYING = "Changed agents, apps, tools and skills";
+
 const rowOf = (html: string, text: string) =>
   html.split("<tr").find((row) => row.includes(text)) ?? "";
 
@@ -207,10 +209,12 @@ describe("the Activity page", () => {
     const applying = rowOf(html, "Changed agents, apps, tools and skills");
 
     expect(applying).toContain('<span aria-hidden="true">00:08</span>');
-    expect(applying).toContain(">running for 2m</td>");
+    expect(applying).toContain(">2m</td>");
     expect(applying).toContain(">2m ago</span>");
     expect(applying).toContain("Running</span>");
-    expect(logOf(html, "running for 2m")).not.toContain(LOG);
+    expect(logOf(html, "Changed agents, apps, tools and skills")).not.toContain(
+      LOG
+    );
   });
 
   test("a run stamped after now, by a clock that runs ahead, sits under Today and claims no length", () => {
@@ -237,7 +241,7 @@ describe("the Activity page", () => {
     expect(html.match(/scope="rowgroup"/gu)).toHaveLength(1);
     expect(html).toContain('scope="rowgroup">Today');
     expect(ahead).toContain('<span aria-hidden="true">00:10</span>');
-    expect(ahead).not.toContain("running for");
+    expect(ahead).toMatch(/<span class="sr-only">Unknown<\/span><\/td>/u);
     expect(backwards).toContain('<span aria-hidden="true">00:04</span>');
     expect(backwards).toMatch(/<span class="sr-only">Unknown<\/span><\/td>/u);
   });
@@ -307,7 +311,7 @@ describe("the Activity page", () => {
       const html = page(fleet);
 
       return [
-        rowOf(html, "running for 2m") + logOf(html, "running for 2m"),
+        rowOf(html, APPLYING) + logOf(html, APPLYING),
         renderToStaticMarkup(
           <Activity name="edge-7" now={NOW} runs={[going]} />
         ),
@@ -347,7 +351,7 @@ describe("the Activity page", () => {
   test("an open log tail stays open when the next poll brings new runs and new lines", () => {
     openTails.setOpen(runKey("edge-7", run("r3")), true);
 
-    const before = rowOf(page(fleet), "running for 2m");
+    const before = rowOf(page(fleet), APPLYING);
 
     const after = page(
       [
@@ -368,8 +372,8 @@ describe("the Activity page", () => {
     );
 
     expect(before).toMatch(OPEN);
-    expect(rowOf(after, "running for 2m")).toMatch(OPEN);
-    expect(logOf(after, "running for 2m")).toContain("installing rust");
+    expect(rowOf(after, APPLYING)).toMatch(OPEN);
+    expect(logOf(after, APPLYING)).toContain("installing rust");
     expect(rowOf(after, "Updated devbox")).toContain('aria-expanded="false"');
     expect(after.match(/role="log"/gu)).toHaveLength(1);
   });
