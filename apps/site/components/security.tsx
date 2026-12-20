@@ -17,7 +17,7 @@ const POINTS = [
 
 export const Security = () => (
   <Section id="security" title="The hub asks. The machine decides.">
-    <ul className="grid gap-3 md:grid-cols-3 md:gap-6">
+    <ul className="wide:grid-cols-3 grid gap-3 md:gap-6">
       {POINTS.map(({ body, title }) => (
         <Card className="p-6 md:p-8" key={title}>
           <h3 className="font-heading text-lg">{title}</h3>

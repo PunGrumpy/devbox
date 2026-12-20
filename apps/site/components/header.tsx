@@ -36,7 +36,11 @@ export const Header = () => {
       />
       <header className="bg-page/70 fixed inset-x-0 top-0 z-50 h-14 backdrop-blur-xl backdrop-saturate-150">
         <Container className="flex h-full items-center justify-between gap-6">
-          <a aria-label="Back to the top" className="rounded-chip" href="#top">
+          <a
+            aria-label="Back to the top"
+            className="rounded-chip flex h-11 items-center"
+            href="#top"
+          >
             <Wordmark />
           </a>
           <nav
@@ -63,7 +67,7 @@ export const Header = () => {
             >
               <GitHubIcon className="size-[18px]" />
             </a>
-            <Pill className="h-9 px-4" href="#start">
+            <Pill className="h-10 px-4" href="#start">
               Install
             </Pill>
           </div>

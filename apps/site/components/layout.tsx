@@ -27,7 +27,7 @@ export const Section = ({ children, id, intro, title }: SectionProps) => (
         <span className="bg-fg absolute top-0 left-0 h-px w-2" />
       </div>
       <div
-        className={`mt-6 grid gap-4 ${intro === undefined ? "" : "md:grid-cols-2 md:gap-16"}`}
+        className={`mt-6 grid gap-4 ${intro === undefined ? "" : "wide:grid-cols-2 wide:gap-16"}`}
       >
         <h2
           className="font-heading text-2xl text-balance md:text-3xl"
@@ -36,7 +36,7 @@ export const Section = ({ children, id, intro, title }: SectionProps) => (
           {title}
         </h2>
         {intro === undefined ? null : (
-          <p className="text-muted text-base md:pt-1">{intro}</p>
+          <p className="text-muted wide:pt-1 max-w-2xl text-base">{intro}</p>
         )}
       </div>
       <div className="mt-8 md:mt-12">{children}</div>

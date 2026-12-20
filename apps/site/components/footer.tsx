@@ -22,7 +22,7 @@ export const Footer = () => (
           {LINKS.map(({ href, label }) => (
             <li key={label}>
               <a
-                className="text-muted hover:text-fg rounded-chip inline-flex h-11 items-center text-sm font-medium transition-colors duration-200"
+                className="text-muted hover:text-fg rounded-chip inline-flex h-11 items-center text-sm font-medium whitespace-nowrap transition-colors duration-200"
                 href={href}
                 rel="noreferrer"
                 target="_blank"
