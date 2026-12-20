@@ -55,8 +55,8 @@ const Readings = ({ machine }: { machine: Machine }) => (
       const word = LEVEL_WORD[meter.level];
 
       return (
-        <div className="min-w-0 flex-1" key={key}>
-          <span className="flex flex-wrap justify-between gap-x-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-2" key={key}>
+          <span className="flex flex-wrap justify-between gap-x-2">
             {`${label} `}
             <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
               {meter.percent}
@@ -67,7 +67,7 @@ const Readings = ({ machine }: { machine: Machine }) => (
           </span>
           <span
             aria-hidden="true"
-            className="bg-line mt-2 block h-1 overflow-hidden rounded-full"
+            className="bg-line mt-auto block h-1 overflow-hidden rounded-full"
           >
             <Fill
               className="rounded-full"
