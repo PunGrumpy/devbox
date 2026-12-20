@@ -11,7 +11,7 @@ import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start } from "./support/run.ts";
+import { devbox, start, withT3 } from "./support/run.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
 
@@ -25,9 +25,13 @@ const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const RecordSchema = Schema.Struct({ up: Schema.Array(Schema.String) });
 
 const up = async (m: Machine, ...args: readonly string[]) =>
-  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    machine: m,
-  });
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", ...withT3(args)],
+    {
+      machine: m,
+    }
+  );
 
 const machineFile = (m: Machine) =>
   path.join(m.home, ".config/devbox/machine.json");

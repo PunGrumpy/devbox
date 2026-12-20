@@ -227,7 +227,7 @@ describe("devbox spoke", () => {
       apps: [],
       chosen: {
         agents: ["claude", "codex"],
-        apps: ["t3"],
+        apps: [],
         tools: ["go", "rust"],
         skills: [],
         skillRefs: [],

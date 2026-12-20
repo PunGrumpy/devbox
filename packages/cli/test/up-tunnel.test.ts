@@ -18,7 +18,7 @@ import { Schema } from "effect";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, withT3 } from "./support/run.ts";
 
 const MachineRecordSchema = Schema.Struct({
   up: Schema.Array(Schema.String),
@@ -84,9 +84,13 @@ const recordedUp = (m: ReturnType<typeof makeMachine>) =>
   readJson(MachineRecordSchema, machineJson(m)).up;
 
 const up = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
-  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    machine: m,
-  });
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", ...withT3(args)],
+    {
+      machine: m,
+    }
+  );
 
 const readmeUnit = () => {
   const readme = readFileSync(

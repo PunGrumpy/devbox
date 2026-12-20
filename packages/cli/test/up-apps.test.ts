@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { APPS } from "@devbox/machine/app-list.ts";
@@ -75,14 +81,25 @@ const fetches = (m: FakeMachine, url: string) =>
   m.calls.filter((argv) => argv[0] === "curl" && argv.at(-1) === url).length;
 
 describe("devbox up --apps", () => {
-  test("with no flag and nothing saved it sets up T3 Code alone, saves nothing and asks nothing, even on a terminal", async () => {
+  test("with no flag and nothing saved it sets up no app, saves nothing and asks nothing, even on a terminal", async () => {
     const m = makeMachine({ userBus: true });
     const r = await up(m, [], []);
     expect(r.code).toBe(0);
     expect(r.asked).toEqual([]);
     expect(fetched(m, REX) || fetched(m, HERDR)).toBe(false);
     expect(existsSync(appsFile(m))).toBe(false);
-    expect(r.err).toContain("t3 (default)");
+    expect(r.err).toContain("apps        none (default)");
+    expect(r.err).toContain("is set up without T3 Code");
+  });
+
+  test("--rex on a fresh machine sets up Rex alone and saves it", async () => {
+    const m = makeMachine({ userBus: true });
+    const r = await up(m, ["--rex"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("apps        rex (rex)");
+    expect(m.rex.installed).toBe("user");
+    expect(savedApps(m)).toEqual(["rex"]);
+    expect(r.err).toContain("is set up without T3 Code");
   });
 
   test("a list installs those apps and saves them, and the recorded flags name neither --apps nor --rex", async () => {
@@ -124,6 +141,9 @@ describe("devbox up --apps", () => {
 
   test("--rex from a machine set up before --apps keeps Rex and saves it, and --apps none then turns it off", async () => {
     const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "t3", "--name", "edge-7"]);
+    rmSync(appsFile(m));
+    rmSync(path.join(m.home, ".config/devbox/installed-apps.json"));
     const old = await up(m, ["--rex", "--name", "edge-7"]);
     expect(old.code).toBe(0);
     expect(old.err).toContain("t3, rex (rex)");

@@ -14,7 +14,7 @@ import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start } from "./support/run.ts";
+import { devbox, start, withT3 } from "./support/run.ts";
 import { REFUSED_SKILLS } from "./support/skills.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
@@ -210,9 +210,13 @@ const waitForSpoke = async (err: () => string, attempts = 100) => {
 };
 
 const up = async (m: FakeMachine, ...args: readonly string[]) =>
-  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    machine: m,
-  });
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", ...withT3(args)],
+    {
+      machine: m,
+    }
+  );
 
 const machineFile = (m: FakeMachine) =>
   path.join(m.home, ".config/devbox/machine.json");
@@ -610,7 +614,7 @@ describe("an apply a trusted hub signed", () => {
   });
 
   test("on a machine set up with the legacy --rex, dropping Rex from the hub takes it off the machine", async () => {
-    const m = await setUp("--rex");
+    const m = await setUp("--apps", "t3,rex");
 
     const record = readJson(
       Schema.Struct({ up: Schema.Array(Schema.String) }),
@@ -691,9 +695,32 @@ describe("the apps a spoke reports as chosen", () => {
     }
   });
 
-  test("on a new machine they name T3 Code, and on one set up without it they do not", async () => {
-    expect(await chosenAppsOn(await setUp())).toEqual(["t3"]);
+  test("on a new machine they name no app, and on one set up with T3 Code they name it", async () => {
+    const fresh = makeMachine({ userBus: true });
+    expect(await chosenAppsOn(fresh)).toEqual([]);
     expect(await chosenAppsOn(await setUp("--apps", "none"))).toEqual([]);
+    expect(await chosenAppsOn(await setUp("--apps", "t3"))).toEqual(["t3"]);
+  });
+
+  test("on a machine that got T3 Code as the default and saved no apps, they name it, as the next devbox up keeps it", async () => {
+    const m = await setUp("--apps", "t3");
+    rmSync(appsFile(m));
+    expect(await chosenAppsOn(m)).toEqual(["t3"]);
+
+    const recorded = readJson(
+      Schema.Struct({ up: Schema.Array(Schema.String) }),
+      readFileSync(machineFile(m), "utf-8")
+    ).up;
+
+    const replayed = await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["up", ...recorded],
+      { machine: m }
+    );
+
+    expect(replayed.code).toBe(0);
+    expect(savedApps(m)).toEqual(["t3"]);
+    expect(await chosenAppsOn(m)).toEqual(["t3"]);
   });
 });
 

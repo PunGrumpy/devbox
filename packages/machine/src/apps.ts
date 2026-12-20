@@ -54,12 +54,19 @@ export const parseAppsFlag = (text: string) =>
 
 const APP_SOURCES = ["flag", "picked", "saved", "rex", "default"] as const;
 
+/**
+ * Why a run keeps T3 Code that its choice leaves out. `before-apps`: T3 Code was here before it was
+ * one of `--apps`, when every saved list and every `--apps` meant the apps beside it. `default`:
+ * devbox gave it to a machine that named no apps, back when T3 Code was what such a machine got.
+ */
+export type KeptT3 = "before-apps" | "default";
+
 /** Where the apps came from. `rex` is the `--rex` that machines set up before `--apps` existed still record. */
 export interface AppChoice {
   readonly ids: AppIds;
   readonly from: (typeof APP_SOURCES)[number];
-  /** T3 Code was here before it was one of `--apps`, and the choice left it out, so this run keeps it. */
-  readonly keptT3: boolean;
+  /** T3 Code was on this machine and the choice left it out, so this run keeps it, and why. */
+  readonly keptT3: KeptT3 | null;
 }
 
 /**
@@ -70,7 +77,7 @@ export const rememberedApps = (choice: AppChoice) =>
   choice.from === "flag" ||
   choice.from === "picked" ||
   choice.from === "rex" ||
-  choice.keptT3;
+  choice.keptT3 !== null;
 
 export const appsFile = (data: string) =>
   path.join(data, ".config", "devbox", "apps.json");
@@ -87,75 +94,116 @@ export const readSavedApps = (data: string) =>
     Option.map(normalizeApps)
   );
 
-/** What a machine that names no apps gets: T3 Code, and Rex as well when the legacy `--rex` asks for it. */
-export const defaultApps = (rex: boolean) =>
-  normalizeApps(rex ? ["t3", "rex"] : ["t3"]);
+/** What a machine that names no apps gets: no app, or Rex alone when the legacy `--rex` asks for it. */
+export const defaultApps = (rex: boolean) => normalizeApps(rex ? ["rex"] : []);
 
 /** The apps a machine had before this run, when devbox kept no list of what it installed: the saved list, else Rex when `--rex` asks for it. */
 export const appsBefore = (saved: Option.Option<AppIds>, rex: boolean) =>
-  Option.getOrElse(saved, () => normalizeApps(rex ? ["rex"] : []));
+  Option.getOrElse(saved, () => defaultApps(rex));
 
-const hadT3Before = (data: string) =>
+/**
+ * What the machine shows of T3 Code before this run. `listed`: the list of what devbox installed
+ * names it, so devbox set it up as an app. `unlisted`: its package is under `<data>` and that list
+ * does not name it, so it was here before it was one of `--apps`. `none`: neither.
+ */
+export type T3Here = "none" | "unlisted" | "listed";
+
+export const t3Here = (data: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-
-    const installed = yield* fs
-      .exists(t3PackageFile(data))
-      .pipe(Effect.orElseSucceed(() => false));
-
-    if (!installed) {
-      return false;
-    }
 
     const recorded = yield* readSavedIds(
       APP_REGISTRY,
       installedFile(APP_REGISTRY, data)
     );
 
-    return !Option.exists(recorded, (ids) => ids.includes("t3"));
+    if (Option.exists(recorded, (ids) => ids.includes("t3"))) {
+      return "listed" satisfies T3Here;
+    }
+
+    const installed = yield* fs
+      .exists(t3PackageFile(data))
+      .pipe(Effect.orElseSucceed(() => false));
+
+    return (installed ? "unlisted" : "none") satisfies T3Here;
   });
 
-interface Named {
-  readonly ids: readonly AppId[];
-  readonly from: AppChoice["from"];
+/** The apps a person named on this run: with `--apps`, or by ticking them for `--apps pick`. */
+export interface NamedApps {
+  readonly ids: AppIds;
+  readonly from: "flag" | "picked";
 }
 
-const keepingT3 = (legacy: boolean, named: Named) =>
-  ({
-    ids: normalizeApps(legacy ? [...named.ids, "t3"] : named.ids),
-    from: named.from,
-    keptT3: legacy && !named.ids.includes("t3"),
-  }) satisfies AppChoice;
+/** What decides a machine's apps: `--apps`, the saved list, the legacy `--rex`, and what it shows of T3 Code. */
+export interface AppInputs {
+  readonly flag: Option.Option<NamedApps>;
+  readonly saved: Option.Option<AppIds>;
+  readonly rex: boolean;
+  readonly t3: T3Here;
+}
+
+const keptT3Of = (inputs: AppInputs) => {
+  const nobodyChose = Option.isNone(inputs.flag) && Option.isNone(inputs.saved);
+
+  if (inputs.t3 === "unlisted") {
+    return "before-apps" satisfies KeptT3;
+  }
+
+  return inputs.t3 === "listed" && nobodyChose
+    ? ("default" satisfies KeptT3)
+    : null;
+};
+
+const named = (inputs: AppInputs) => {
+  const fromSaved = Option.map(inputs.saved, (ids) => ({
+    from: "saved" as const,
+    ids,
+  }));
+
+  const nothingNamed = {
+    from: inputs.rex ? ("rex" as const) : ("default" as const),
+    ids: defaultApps(inputs.rex),
+  };
+
+  return Option.getOrElse(
+    Option.orElse(inputs.flag, () => fromSaved),
+    () => nothingNamed
+  );
+};
 
 /**
- * The apps a run of `devbox up` with no `--apps` sets up, which the spoke reports as chosen: the
- * saved list, else T3 Code (with Rex for `--rex`). On top of every source sits one rule: when T3
- * Code is installed under `<data>` and the list of what devbox installed does not name it, the
- * machine had T3 Code before it was one of `--apps`, when every saved list and every `--apps` meant
- * the apps beside it, so this run keeps it.
+ * The one rule for a machine's apps, which `devbox up` sets up and the spoke and devboxd report as
+ * chosen: the flag, else the saved list, else no app (Rex alone for `--rex`). On top of that, T3
+ * Code the machine already has stays though the choice leaves it out. T3 Code from before it was
+ * one of `--apps` stays whatever the choice, since every saved list and `--apps` then meant the
+ * apps beside it. T3 Code devbox listed as installed while nothing was saved came as the default,
+ * when a machine that named nothing got it, so it stays until a person chooses.
  */
+export const decideApps = (inputs: AppInputs) => {
+  const { ids, from } = named(inputs);
+  const kept = keptT3Of(inputs);
+  const keeps = kept !== null && !ids.includes("t3");
+
+  return {
+    from,
+    ids: normalizeApps(keeps ? [...ids, "t3"] : ids),
+    keptT3: keeps ? kept : null,
+  } satisfies AppChoice;
+};
+
+/** The apps a run of `devbox up` with no `--apps` sets up, which the spoke and devboxd report as chosen. */
 export const chosenApps = (
   saved: Option.Option<AppIds>,
   rex: boolean,
   data: string
 ) =>
-  Effect.map(hadT3Before(data), (legacy) =>
-    keepingT3(
-      legacy,
-      Option.match(saved, {
-        onSome: (ids) => ({ ids, from: "saved" }),
-        onNone: () => ({
-          ids: defaultApps(rex),
-          from: rex ? "rex" : "default",
-        }),
-      })
-    )
+  Effect.map(t3Here(data), (t3) =>
+    decideApps({ flag: Option.none(), saved, rex, t3 })
   );
 
 /**
  * The apps `devbox up` sets up: the flag, else what `chosenApps` says. `--apps pick` asks, with what
- * a run without the flag would set up ticked. T3 Code that was here before it was a choice stays
- * for this run, whatever the choice says.
+ * a run without the flag would set up ticked, and the answer counts as the flag.
  */
 export const chooseApps = (
   flag: Option.Option<AppsFlag>,
@@ -168,19 +216,28 @@ export const chooseApps = (
       return yield* chosenApps(saved, rex, data);
     }
 
-    const legacy = yield* hadT3Before(data);
+    const t3 = yield* t3Here(data);
 
-    if (flag.value._tag === "Set") {
-      return keepingT3(legacy, { ids: flag.value.ids, from: "flag" });
-    }
+    const ids =
+      flag.value._tag === "Set"
+        ? flag.value.ids
+        : normalizeApps(
+            yield* pickIds(
+              APP_REGISTRY,
+              "Which apps should this machine run?",
+              decideApps({ flag: Option.none(), saved, rex, t3 }).ids
+            )
+          );
 
-    const picked = yield* pickIds(
-      APP_REGISTRY,
-      "Which apps should this machine run?",
-      (yield* chosenApps(saved, rex, data)).ids
-    );
-
-    return keepingT3(legacy, { ids: picked, from: "picked" });
+    return decideApps({
+      flag: Option.some({
+        ids,
+        from: flag.value._tag === "Set" ? "flag" : "picked",
+      }),
+      saved,
+      rex,
+      t3,
+    });
   });
 
 /** Why an app is not set up. It never fails `devbox up`; the next run tries again. */

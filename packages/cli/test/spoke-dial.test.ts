@@ -306,7 +306,7 @@ describe("devbox spoke --hub-url", () => {
         apps: [],
         chosen: {
           agents: ["claude", "codex"],
-          apps: ["t3"],
+          apps: [],
           tools: ["go", "rust"],
           skills: [],
           skillRefs: [],

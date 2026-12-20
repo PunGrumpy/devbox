@@ -104,13 +104,20 @@ const commandOf = (sheet: Sheet, enroll = false) => {
 };
 
 describe("the sheet", () => {
-  test("starts with devbox's defaults ticked: Claude Code and Codex, T3 Code, Go and Rust", () => {
+  test("starts with devbox's defaults ticked: Claude Code and Codex, Go and Rust, and no app", () => {
     expect(startSheet("edge-7")).toMatchObject({
       agents: ["claude", "codex"],
-      apps: ["t3"],
+      apps: [],
       name: "edge-7",
       tools: ["go", "rust"],
     });
+  });
+
+  test("its command names no app until one is ticked", () => {
+    expect(commandOf(after())).toContain(" --apps none ");
+    expect(
+      commandOf(after({ tick: { id: "t3", kind: "apps" }, type: "tick" }))
+    ).toContain(" --apps t3 ");
   });
 
   test("with no machine of yours that can install, the way is a command pasted on the machine", () => {
@@ -130,14 +137,13 @@ describe("the sheet", () => {
 
     expect(back).toMatchObject({
       agents: ["claude", "codex"],
-      apps: ["t3"],
+      apps: [],
       tools: ["go", "rust"],
     });
   });
 
   test("unticking everything says none in the command, so devbox installs nothing more", () => {
     const bare = after(
-      { tick: { id: "t3", kind: "apps" }, type: "tick" },
       { tick: { id: "go", kind: "tools" }, type: "tick" },
       { tick: { id: "rust", kind: "tools" }, type: "tick" }
     );
@@ -159,10 +165,10 @@ describe("the sheet", () => {
     );
 
     expect(sheet.agents).toEqual(["codex", "agy", "grok"]);
-    expect(sheet.apps).toEqual(["t3", "rex", "orca"]);
+    expect(sheet.apps).toEqual(["rex", "orca"]);
     expect(sheet.tools).toEqual(["node", "go"]);
     expect(commandOf(sheet)).toContain(
-      "--agents codex,agy,grok --apps t3,rex,orca --tools node,go"
+      "--agents codex,agy,grok --apps rex,orca --tools node,go"
     );
   });
 
@@ -186,7 +192,7 @@ describe("the sheet", () => {
 
   test("a hub on a machine has a command at once, which trusts its key and joins nothing", () => {
     expect(commandOf(after())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps t3 --tools go,rust --skills none --spoke --trust=${KEY}`
+      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps none --tools go,rust --skills none --spoke --trust=${KEY}`
     );
   });
 
@@ -335,7 +341,7 @@ describe("installing from one of your machines", () => {
       kind: "install",
       request: {
         agents: ["claude", "codex"],
-        apps: ["t3"],
+        apps: [],
         host: "edge-8.example.com",
         installer: "edge-1",
         jump: "bastion.example.com",
@@ -805,7 +811,7 @@ describe("watching for a pasted machine", () => {
 
 describe("what the machine gets, in one line", () => {
   test("names devbox's defaults by their first two, then counts the rest", () => {
-    expect(getsOf(DEFAULTS)).toBe("T3 Code, Claude Code and 3 more");
+    expect(getsOf(DEFAULTS)).toBe("Claude Code, Codex and 2 more");
   });
 
   test("names up to three in full, and says when nothing is ticked", () => {
@@ -830,9 +836,9 @@ describe("what the machine gets, in one line", () => {
       ],
     };
 
-    expect(getsOf(spec)).toBe("T3 Code, Claude Code and 3 more, 2 skills");
+    expect(getsOf(spec)).toBe("Claude Code, Codex and 2 more, 2 skills");
     expect(getsOf({ ...DEFAULTS, skills: [refOf("acme/skills")] })).toBe(
-      "T3 Code, Claude Code and 3 more, every skill in acme/skills"
+      "Claude Code, Codex and 2 more, every skill in acme/skills"
     );
   });
 });

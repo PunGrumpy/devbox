@@ -112,7 +112,8 @@ describe("Add a machine", () => {
   test("says in one line what the machine gets, devbox's defaults, with the picker closed", () => {
     const html = sheet(false);
 
-    expect(html).toContain("T3 Code, Claude Code and 3 more");
+    expect(html).toContain("Claude Code, Codex and 2 more");
+    expect(html).not.toContain("T3 Code");
     expect(html).toContain("devbox&#x27;s defaults");
     expect(html).toMatch(/aria-expanded="false"[^>]*>Change</u);
     expect(html).not.toContain("aria-pressed");
@@ -563,10 +564,16 @@ describe("what the machine gets", () => {
     await mount([waiting]);
     await press("Change");
 
-    expect(document.querySelectorAll('[aria-pressed="true"]')).toHaveLength(5);
+    expect(document.querySelectorAll('[aria-pressed="true"]')).toHaveLength(4);
     expect(document.querySelectorAll('[aria-pressed="false"]')).toHaveLength(
-      19
+      20
     );
+    expect(
+      [...document.querySelectorAll('[aria-pressed="true"]')].some(
+        ({ textContent }) => textContent?.startsWith("T3 Code")
+      )
+    ).toBe(false);
+    expect(command()).toContain(" --apps none ");
     expect(document.body.textContent).toContain(
       "No machine has chosen a skill yet."
     );
@@ -574,14 +581,14 @@ describe("what the machine gets", () => {
 
     await press("Node.js");
 
-    expect(line()).toBe("T3 Code, Claude Code and 4 more");
+    expect(line()).toBe("Claude Code, Codex and 3 more");
     expect(command()).toContain("--tools node,go,rust");
     expect(document.body.textContent).toContain("Reset to defaults");
 
     await press("Reset to defaults");
 
-    expect(line()).toBe("T3 Code, Claude Code and 3 more · devbox's defaults");
-    expect(command()).toContain("--tools go,rust");
+    expect(line()).toBe("Claude Code, Codex and 2 more · devbox's defaults");
+    expect(command()).toContain("--apps none --tools go,rust");
 
     await press("Done");
 

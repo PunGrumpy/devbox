@@ -15,7 +15,7 @@ import { constVoid } from "effect/Function";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, withT3 } from "./support/run.ts";
 
 const KEY = "eN47Xx9wEgNy7CJFc9o3REKX-XBSbhtNPy5WCk-LSD8";
 const HUB = "https://hub.example.com";
@@ -93,7 +93,7 @@ const up = async (m: FakeMachine, args: readonly string[]) => {
 
   const ran = await devbox(
     { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...args],
+    ["up", ...withT3(args)],
     { machine: m }
   );
 

@@ -7,7 +7,7 @@ import { Option } from "effect";
 import { scopeInUse } from "../src/machine/plan.ts";
 import type { Installed } from "../src/machine/plan.ts";
 import { makeMachine } from "./support/host.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, withT3 } from "./support/run.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
 
@@ -30,9 +30,13 @@ const T3_UNITS = [
 ];
 
 const up = async (m: Machine, ...args: string[]) =>
-  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    machine: m,
-  });
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", ...withT3(args)],
+    {
+      machine: m,
+    }
+  );
 
 const unitFile = (m: Machine, scope: Scope, unit: string) =>
   scope === "system"

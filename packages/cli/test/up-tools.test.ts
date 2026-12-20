@@ -18,7 +18,7 @@ import { postStart } from "../src/machine/setup.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, runWith } from "./support/run.ts";
+import { devbox, runWith, withT3 } from "./support/run.ts";
 
 const TOOL_LIST = TOOLS.map((tool) => tool.id).join(", ");
 
@@ -41,7 +41,7 @@ const up = async (
 ) =>
   await devbox(
     { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", "--agents", "none", ...args],
+    ["up", "--agents", "none", ...withT3(args)],
     { machine: m, pick }
   );
 
@@ -56,9 +56,13 @@ const withShimsOnPath = (overrides: Partial<FakeMachine> = {}) => {
 };
 
 const upWith = async (m: FakeMachine, args: readonly string[]) =>
-  await devbox({ HOME: m.home, PATH: m.env.PATH ?? "" }, ["up", ...args], {
-    machine: m,
-  });
+  await devbox(
+    { HOME: m.home, PATH: m.env.PATH ?? "" },
+    ["up", ...withT3(args)],
+    {
+      machine: m,
+    }
+  );
 
 const toolsFile = (m: FakeMachine) =>
   path.join(m.home, ".config/devbox/tools.json");
@@ -301,7 +305,7 @@ describe("devbox up --tools", () => {
     await up(m, ["--tools", "node", "--apps", "board"]);
     expect(existsSync(installs(m, "node"))).toBe(true);
 
-    const kept = await up(m, ["--tools", "none"]);
+    const kept = await up(m, ["--tools", "none", "--apps", "board"]);
     expect(kept.code).toBe(0);
     expect(kept.err).toContain(
       "kept Node.js, no longer chosen: Board runs on it"

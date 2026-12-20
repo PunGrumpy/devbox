@@ -17,7 +17,7 @@ import { postStart } from "../src/machine/setup.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, runWith } from "./support/run.ts";
+import { devbox, runWith, withT3 } from "./support/run.ts";
 
 const skillsOf = (id: string) =>
   OLD_SKILL_IDS.filter((entry) => entry.id === id).flatMap(
@@ -47,7 +47,7 @@ const up = async (
 ) =>
   await devbox(
     { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", "--agents", "claude,codex", "--tools", "none", ...args],
+    ["up", "--agents", "claude,codex", "--tools", "none", ...withT3(args)],
     { machine: m, pick }
   );
 

@@ -367,3 +367,12 @@ export const textOf = async (response: Promise<Response>) => {
 
   return await answered.text();
 };
+
+/**
+ * `devbox up`'s flags with `--apps t3` in front, unless they name apps already. A machine that names
+ * no apps gets none, so a test about T3 Code asks for it.
+ */
+export const withT3 = (args: readonly string[]) =>
+  args.some((arg) => arg === "--apps" || arg.startsWith("--apps="))
+    ? args
+    : ["--apps", "t3", ...args];

@@ -19,7 +19,7 @@ import { Effect, Option, Schema } from "effect";
 import { postStart, installSkills } from "../src/machine/setup.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, runWith } from "./support/run.ts";
+import { devbox, runWith, withT3 } from "./support/run.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
 
@@ -30,7 +30,7 @@ const AgentsFileSchema = Schema.Struct({
 const up = async (m: Machine, ...args: string[]) =>
   await devbox(
     { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", "--supervisor", "detached", ...args],
+    ["up", "--supervisor", "detached", ...withT3(args)],
     {
       machine: m,
     }
@@ -43,7 +43,7 @@ const upPicking = async (
 ) =>
   await devbox(
     { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", "--supervisor", "detached", ...args],
+    ["up", "--supervisor", "detached", ...withT3(args)],
     {
       machine: m,
       pick,
