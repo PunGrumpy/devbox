@@ -13,7 +13,7 @@ import { ActionMenu } from "@/components/actions";
 import { Activity, NoRuns } from "@/components/activity";
 import { BoardSection } from "@/components/board";
 import { SystemMark } from "@/components/brand";
-import { PRIMARY, StateText } from "@/components/frame";
+import { PILL, StateText } from "@/components/frame";
 import {
   NoDaemon,
   Ports,
@@ -70,7 +70,7 @@ interface OpenT3Props {
 const OpenT3 = ({ away = false, short = false, url }: OpenT3Props) =>
   url === null ? null : (
     <a
-      className={`${PRIMARY} whitespace-nowrap`}
+      className={PILL}
       href={url}
       inert={away}
       rel="noreferrer"
