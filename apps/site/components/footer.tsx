@@ -4,6 +4,7 @@ import { REPO, readme } from "@/lib/content";
 const LINKS = [
   { href: REPO, label: "GitHub" },
   { href: readme("readme"), label: "README" },
+  { href: `${REPO}/blob/main/LICENSE`, label: "MIT License" },
 ] as const;
 
 export const Footer = () => (
