@@ -18,7 +18,9 @@ export const Start = () => (
     <ol className="wide:grid-cols-4 mt-10 grid gap-3 md:grid-cols-2 md:gap-6">
       {STEPS.map(({ anchor, body }, index) => (
         <li className="bg-card rounded-card flex flex-col p-6" key={anchor}>
-          <span className="text-label text-fg-2 font-mono">{index + 1}</span>
+          <span className="text-label text-fg-2 font-medium tabular-nums">
+            {index + 1}
+          </span>
           <p className="text-copy text-body mt-6">{body}</p>
           <a
             className="text-label text-fg hover:text-fg-2 mt-auto w-fit rounded-md pt-6 font-medium transition-colors duration-200"

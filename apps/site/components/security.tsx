@@ -26,7 +26,9 @@ export const Security = () => (
     <ul className="mt-10 grid gap-3 md:grid-cols-3 md:gap-6">
       {POINTS.map(({ body, title }, index) => (
         <li className="bg-card rounded-card p-6 md:p-7" key={title}>
-          <p className="text-label text-fg-2 font-mono">0{index + 1}</p>
+          <p className="text-label text-fg-2 font-medium tabular-nums">
+            0{index + 1}
+          </p>
           <h3 className="text-h3 font-heading mt-10">{title}</h3>
           <p className="text-copy text-body mt-3">{body}</p>
         </li>

@@ -43,7 +43,7 @@ export const Providers = () => (
             </a>
           </h3>
           <p className="text-copy text-body mt-3">{body}</p>
-          <p className="text-tiny text-fg-2 mt-4 font-mono">{script}</p>
+          <p className="text-tiny text-fg-2 mt-4">{script}</p>
           <More href={`${REPO}/blob/main/${script}`} label="Read the script" />
         </li>
       ))}
