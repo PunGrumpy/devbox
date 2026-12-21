@@ -5,7 +5,7 @@ import { countWords } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import type { Row } from "@/lib/table";
 
-/** A machine as Home's card shows it. */
+/** A machine as Home's row shows it. */
 export interface Card {
   /** The most urgent thing about it, or null when nothing needs a look. */
   readonly item: Item | null;
@@ -15,7 +15,7 @@ export interface Card {
 }
 
 /**
- * A card for every machine, as Home shows them: those that need a look first, in the order
+ * A row for every machine, as Home shows them: those that need a look first, in the order
  * `items` raises them, which `attention` gives most urgent first, then the rest, in the order of
  * `rows`.
  */
@@ -46,14 +46,30 @@ export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
   return [...flagged, ...fine];
 };
 
-/** Which of Home's cards each of its three choices shows. */
-export const HOME_SHOWS = {
-  all: () => true,
-  look: ({ item }: Card) => item !== null,
-  offline: ({ row }: Card) => row.machine.state === "offline",
-} satisfies Record<string, (card: Card) => boolean>;
+const BANDS = [
+  { key: "look", title: "Needs a look" },
+  { key: "offline", title: "Offline" },
+  { key: "fine", title: "Nothing needs a look" },
+] as const;
 
-export type HomeShow = keyof typeof HOME_SHOWS;
+const bandOf = ({ item, row }: Card) => {
+  if (row.machine.state === "offline") {
+    return "offline";
+  }
+
+  return item === null ? "fine" : "look";
+};
+
+/**
+ * Home's rows in the bands that hold any: the machines that answer and need a look, then those
+ * that are offline, then the rest, each band in the order `homeFleet` gives.
+ */
+export const homeBands = (cards: readonly Card[]) =>
+  BANDS.flatMap(({ key, title }) => {
+    const held = cards.filter((card) => bandOf(card) === key);
+
+    return held.length === 0 ? [] : [{ cards: held, key, title }];
+  });
 
 /** What a machine's agents are at, such as `1 agent waiting, 2 working`, or null when none is. */
 export const agentsAtWork = (machine: Machine) => {

@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Item, Severity } from "@/lib/attention";
-import { agentsAtWork, HOME_SHOWS, homeFleet } from "@/lib/home";
-import type { HomeShow } from "@/lib/home";
+import { agentsAtWork, homeBands, homeFleet } from "@/lib/home";
 import type { Machine } from "@/lib/machines";
 import type { Row } from "@/lib/table";
 
@@ -65,14 +64,18 @@ describe("the fleet on Home", () => {
     expect(cards.map(({ more }) => more)).toEqual([1, 0, 0, 0]);
   });
 
-  test("tells apart the cards each of Home's choices shows", () => {
-    const cards = homeFleet(rows, items);
+  test("puts each machine in one band, and leaves out a band that holds none", () => {
+    const bands = homeBands(homeFleet(rows, items));
 
-    const shownBy = (show: HomeShow) => namesOf(cards.filter(HOME_SHOWS[show]));
+    expect(bands.map(({ cards, title }) => [title, namesOf(cards)])).toEqual([
+      ["Needs a look", ["edge-7", "build-2"]],
+      ["Offline", ["lab-3"]],
+      ["Nothing needs a look", ["mini-5"]],
+    ]);
 
-    expect(shownBy("all")).toHaveLength(4);
-    expect(shownBy("look")).toEqual(["edge-7", "lab-3", "build-2"]);
-    expect(shownBy("offline")).toEqual(["lab-3"]);
+    expect(
+      homeBands(homeFleet([row("mini-5")], [])).map(({ title }) => title)
+    ).toEqual(["Nothing needs a look"]);
   });
 });
 

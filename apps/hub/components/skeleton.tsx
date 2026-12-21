@@ -99,42 +99,28 @@ const Line = ({ className }: { className: string }) => (
 );
 
 const Home = () => (
-  <div className="@container flex flex-col gap-4">
-    <div className="mb-1 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <span className="flex h-9 items-center">
-        <Skeleton className="h-7 w-48" />
-      </span>
-      <Skeleton className="h-9 w-68 max-w-full rounded-full" />
-    </div>
-    <div className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
+  <div className="@container flex flex-col gap-6">
+    <span className="flex h-9 items-center">
+      <Skeleton className="h-7 w-48" />
+    </span>
+    <div className="flex flex-col gap-1">
+      <Skeleton className="rounded-panel h-8" />
       {CARDS.map(([card, width]) => (
         <span
-          className="bg-surface border-line rounded-frame flex min-w-0 flex-col gap-4 border p-4"
+          className="grid items-center gap-x-6 gap-y-2 px-3 py-3 @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
           key={card}
         >
           <span className="flex items-center gap-3">
-            <Skeleton className="size-9 shrink-0 rounded-(--radius-icon)" />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex h-5.25 items-center justify-between gap-3">
+            <Skeleton className="size-5 shrink-0 rounded-(--radius-icon)" />
+            <span className="flex min-w-0 flex-col">
+              <span className="flex h-5.25 items-center">
                 <Skeleton className={`h-4 ${width}`} />
-                <Skeleton className="h-3.5 w-16" />
               </span>
               <Line className="w-40" />
             </span>
           </span>
-          <span className="flex h-10.5 flex-col">
-            <Line className="w-48" />
-          </span>
-          <span className="border-line flex gap-4 border-t pt-3">
-            {READINGS.slice(0, 3).map((reading) => (
-              <span className="flex flex-1 flex-col gap-2" key={reading}>
-                <span className="flex h-4.5 items-center">
-                  <Skeleton className="h-3 w-full" />
-                </span>
-                <Skeleton className="h-1 rounded-full" />
-              </span>
-            ))}
-          </span>
+          <Line className="w-48" />
+          <Skeleton className="h-3.5 w-56 max-w-full" />
         </span>
       ))}
     </div>
