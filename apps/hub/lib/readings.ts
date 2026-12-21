@@ -1,4 +1,5 @@
 import { niceMax } from "@/lib/chart";
+import { msText } from "@/lib/count";
 import { cpuText } from "@/lib/gauge";
 import { formatMemory, sortPorts } from "@/lib/host";
 import type { latencyBands, latencyPercentiles } from "@/lib/latency";
@@ -78,8 +79,6 @@ export interface LatencyDay {
   readonly readouts: readonly Readout[];
 }
 
-const ms = (value: number) => `${Math.round(value)} ms`;
-
 const fellAt = (at: number, day: boolean) =>
   day ? `at ${clockTime(at)}` : `on ${dayTime(at)}`;
 
@@ -121,7 +120,7 @@ const latencyTrace = ({ bands, percentiles, readouts }: LatencyDay) => {
         said:
           percentiles === null
             ? ""
-            : `Median ${ms(percentiles.p50)}, p95 ${ms(percentiles.p95)}`,
+            : `Median ${msText(percentiles.p50)}, p95 ${msText(percentiles.p95)}`,
       } satisfies Trace);
 };
 
@@ -263,8 +262,8 @@ export const readingsOf = (input: ReadingsInput) => {
             label: "Latency",
             level: "ok",
             note: long === null ? latency.note : LATENCY_DAY_ONLY,
-            now: latest === null ? null : ms(latest),
-            say: ms,
+            now: latest === null ? null : msText(latest),
+            say: msText,
             trace: long === null ? day : null,
           },
         ];

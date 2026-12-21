@@ -1,4 +1,5 @@
 import { bucketSize } from "@/lib/buckets";
+import { msText } from "@/lib/count";
 import { latencyBands } from "@/lib/latency";
 import {
   BAR_COUNT,
@@ -79,8 +80,6 @@ export const hourHeads = (
     return `${dayTime(from)} to ${sameDay(from, to) ? clockTime(to) : dayTime(to)}`;
   });
 
-const ms = (value: number) => `${Math.round(value)} ms`;
-
 /**
  * For each bar of a latency chart over the named machines, the half hour it covers and the p50,
  * p95 and p99 of their latency to the hub in it. A half hour with no time says why, as
@@ -110,9 +109,9 @@ export const latencyReadouts = (
     return {
       head,
       lines: [
-        `p50 ${ms(p50)}`,
-        `p95 ${ms(bands.p95[bar] ?? p50)}`,
-        `p99 ${ms(bands.p99[bar] ?? p50)}`,
+        `p50 ${msText(p50)}`,
+        `p95 ${msText(bands.p95[bar] ?? p50)}`,
+        `p99 ${msText(bands.p99[bar] ?? p50)}`,
       ],
     } satisfies Readout;
   });

@@ -7,7 +7,7 @@ import { NoneShown, ToolSearch } from "@/components/list";
 import { StateMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
-import { countText } from "@/lib/count";
+import { countText, msText } from "@/lib/count";
 import {
   isTailscaleOnly,
   latencyOf,
@@ -116,7 +116,7 @@ const MachineNode = ({ peer: { machine, source, line } }: { peer: Peer }) => {
             <StateMark state={machine.state} />
             {STATE_LABEL[machine.state]}
           </span>
-          {latency === null ? null : `${latency} ms`}
+          {latency === null ? null : msText(latency)}
         </span>
       </PageLink>
     </li>
@@ -182,7 +182,7 @@ const SwitchTile = ({ peer, port }: { peer: Peer; port: number }) => {
               >
                 {source}
               </span>
-              {latency === null ? null : <span>{`${latency} ms`}</span>}
+              {latency === null ? null : <span>{msText(latency)}</span>}
               <span
                 className={
                   machine.state === "online" && line === ANSWERING
