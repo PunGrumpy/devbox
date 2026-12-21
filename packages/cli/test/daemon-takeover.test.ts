@@ -170,6 +170,8 @@ const machineWithSpoke = async () => {
       "none",
       "--tools",
       "none",
+      "--apps",
+      "t3",
     ],
     m
   );

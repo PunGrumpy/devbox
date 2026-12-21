@@ -18,7 +18,7 @@ import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start } from "./support/run.ts";
+import { devbox, start, withT3 } from "./support/run.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const ErrorSchema = Schema.Struct({ error: Schema.String });
@@ -87,9 +87,13 @@ const setUpMachine = async () => {
 };
 
 const up = async (m: Machine, ...args: readonly string[]) =>
-  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    machine: m,
-  });
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", ...withT3(args)],
+    {
+      machine: m,
+    }
+  );
 
 const running = async (m: Machine) => {
   const port = await Effect.runPromise(freePort);

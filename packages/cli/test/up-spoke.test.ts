@@ -15,7 +15,7 @@ import { Schema } from "effect";
 import { makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, withT3 } from "./support/run.ts";
 
 const KEY_A = publicKeyOf(dashedHubKey());
 const KEY_B = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
@@ -25,9 +25,13 @@ const MachineRecordSchema = Schema.Struct({
 });
 
 const up = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
-  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    machine: m,
-  });
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", ...withT3(args)],
+    {
+      machine: m,
+    }
+  );
 
 const HUB = "https://hub.example.com";
 const CODE = "made-up-join-code-4711";

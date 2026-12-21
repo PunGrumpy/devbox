@@ -32,7 +32,7 @@ import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, poll, runWith } from "./support/run.ts";
+import { devbox, poll, runWith, withT3 } from "./support/run.ts";
 
 const hubKey = dashedHubKey();
 const KEY = publicKeyOf(hubKey);
@@ -674,9 +674,13 @@ const readOr = (file: string) =>
   existsSync(file) ? readFileSync(file, "utf-8") : null;
 
 const upAs = async (m: FakeMachine, ...args: readonly string[]) =>
-  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    machine: m,
-  });
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", ...withT3(args)],
+    {
+      machine: m,
+    }
+  );
 
 const workspaceAs = async (m: FakeMachine, ...args: readonly string[]) =>
   await devbox(

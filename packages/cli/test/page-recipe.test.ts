@@ -63,6 +63,25 @@ describe("the hub page's Add a machine", () => {
     });
   });
 
+  test("ticks no app, so its command names none and devbox up sets up none", () => {
+    expect(DEFAULTS.apps).toEqual([]);
+
+    const built = commandFor({
+      ...DEFAULTS,
+      hub: { join: null, key: "made-up-key" },
+      name: "edge-7",
+    });
+
+    if (!built.ok) {
+      throw new Error("the recipe was refused");
+    }
+
+    expect(flagAfter(built.command, "--apps")).toBe("none");
+    expect(
+      Result.getOrThrow(parseAppsFlag(flagAfter(built.command, "--apps")))
+    ).toMatchObject({ _tag: "Set", ids: [] });
+  });
+
   test("offers the apps devbox up sets up", () => {
     expect(PAGE_APPS.map((app) => app.id)).toEqual(APPS.map((app) => app.id));
   });

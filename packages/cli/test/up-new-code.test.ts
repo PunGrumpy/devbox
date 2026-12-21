@@ -12,7 +12,7 @@ import { endRun, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, poll, start } from "./support/run.ts";
+import { devbox, poll, start, withT3 } from "./support/run.ts";
 
 const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
@@ -81,9 +81,13 @@ const onCode = (overrides: Partial<FakeMachine> = {}) => {
 };
 
 const up = async (m: FakeMachine, ...args: string[]) =>
-  await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
-    machine: m,
-  });
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", ...withT3(args)],
+    {
+      machine: m,
+    }
+  );
 
 const userUnit = (m: FakeMachine, unit: string) =>
   path.join(m.home, ".config", "systemd", "user", unit);

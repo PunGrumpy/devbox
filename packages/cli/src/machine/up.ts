@@ -23,6 +23,7 @@ import {
   chooseApps,
   readSavedApps,
 } from "@devbox/machine/apps.ts";
+import type { KeptT3 } from "@devbox/machine/apps.ts";
 import { backupPaths } from "@devbox/machine/backup.ts";
 import { planBoard } from "@devbox/machine/board.ts";
 import { recordChosen } from "@devbox/machine/choice.ts";
@@ -1134,6 +1135,13 @@ const nodeNeeds = (miseNpm: boolean, apps: readonly AppId[]) => {
 const chosen = (choice: { ids: readonly string[]; from: string }) =>
   `${choice.ids.join(", ") || "none"} (${choice.from})`;
 
+const KEPT_T3: Record<KeptT3, string> = {
+  "before-apps":
+    "T3 Code is one of --apps now. It was here before it was a choice",
+  default:
+    "devbox sets up no app unless --apps names it now. This machine got T3 Code when it was the default",
+};
+
 const noteKeptSkills = (skills: SkillChoice) =>
   Effect.flatMap(Output, (out) =>
     skills.from === "kept"
@@ -1274,9 +1282,9 @@ export const up = Command.make("up", upFlags, (flags) =>
       );
     }
 
-    if (apps.keptT3) {
+    if (apps.keptT3 !== null) {
       yield* out.note(
-        "T3 Code is one of --apps now. It was here before it was a choice, so this run kept it and saved it in the apps. A later devbox up whose --apps leaves out t3 removes it"
+        `${KEPT_T3[apps.keptT3]}, so this run kept it and saved it in the apps. A later devbox up whose --apps leaves out t3 removes it`
       );
     }
 

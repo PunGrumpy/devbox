@@ -88,7 +88,7 @@ export interface Spec {
  */
 export const DEFAULTS: Spec = {
   agents: ["claude", "codex"],
-  apps: ["t3"],
+  apps: [],
   tools: ["go", "rust"],
   skills: [],
 };
