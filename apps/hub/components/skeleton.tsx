@@ -19,9 +19,8 @@ const PAGES = [
   ["topology", "w-16"],
   ["agents", "w-14"],
   ["activity", "w-14"],
+  ["integrations", "w-20"],
 ] as const;
-
-const HUB = ["w-8", "w-16"];
 
 const NavRow = ({ width }: { width: string }) => (
   <span className="flex h-7 items-center gap-2 px-2">
@@ -40,14 +39,6 @@ const Side = () => (
       <div className="flex flex-col gap-px">
         {PAGES.map(([page, width]) => (
           <NavRow key={page} width={width} />
-        ))}
-      </div>
-      <div className="flex flex-col gap-px">
-        <span className="flex h-7 items-center px-1">
-          <Skeleton className="h-3 w-8" />
-        </span>
-        {HUB.map((width) => (
-          <NavRow key={width} width={width} />
         ))}
       </div>
     </div>
@@ -73,6 +64,8 @@ const FACTS = ["address", "name", "devbox", "hub"] as const;
 
 const READINGS = ["cpu", "memory", "disk", "load", "network", "latency"];
 
+const FIGURES = ["machines", "agents", "memory", "disk"] as const;
+
 const CARDS = [
   ["first", "w-16"],
   ["second", "w-20"],
@@ -90,9 +83,16 @@ const Line = ({ className }: { className: string }) => (
 
 const Home = () => (
   <div className="@container flex flex-col gap-6">
-    <span className="flex h-9 items-center">
-      <Skeleton className="h-7 w-48" />
-    </span>
+    <div className="grid grid-cols-2 gap-2 @3xl:grid-cols-4">
+      {FIGURES.map((figure) => (
+        <span className={`${PANEL} flex h-29 flex-col gap-3 p-4`} key={figure}>
+          <Skeleton className="h-3 w-16" />
+          <Skeleton className="h-5 w-24 max-w-full" />
+          <Skeleton className="h-1 rounded-full" />
+          <Skeleton className="h-3 w-20" />
+        </span>
+      ))}
+    </div>
     <div className="flex flex-col gap-1">
       <Skeleton className="rounded-panel h-8" />
       {CARDS.map(([card, width]) => (
@@ -246,7 +246,7 @@ const Content = ({ route }: { route: Route }) => {
 /**
  * The page while the hub has not answered once, laid out as the page that comes: the sidebar with
  * its brand, search, pages and the foot, the bar over the page, and grey blocks the size of what
- * the address shows, Home's cards, a list under its tabs, or a machine under its name and tabs.
+ * the address shows, Home's figures and machines, a list under its tabs, or a machine under its name and tabs.
  * A screen reader hears one sentence instead.
  */
 export const HubSkeleton = () => {

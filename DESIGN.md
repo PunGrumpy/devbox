@@ -10,6 +10,9 @@ Rules for the hub's page that came from a person correcting a design. Each says 
 - **The sidebar lists pages, and nothing twice.** No machine shortcuts, and no group for one or two pages. What the hub connects to, and what reads it, is on one page, Integrations. Why: the shortcuts repeated Machines and search, and it was not clear what API and Settings were for.
   <!-- 2026-12-21: "ตรง sidebar, hub, quick access คิดว่ายังไม่มีประโยชน์" -->
 
+- **Home answers with figures, then lists machines.** Four figures stand over the rows: machines online, agents working, and the fullest memory and disk. Each links to what it counts, and one with nothing to report is left out. The rows and the frame stay Linear's. The number over a thin bar is Grok's, and the hairline that brightens under the pointer is Vercel's. Why: Linear's layout was approved, with the other two to add to it.
+  <!-- 2026-12-21: "dashboard ของเราการวางต่างๆ ที่ใช้ linear.app เป็นหลักดีแล้ว และเอา vercel.com กับ grok.com/dashboard มาเสริม" -->
+
 ## Interaction
 
 - **A button never shrinks when pressed.** A press looks like the hover under it. Do not add `scale()` to `:active`, on any button or row. Why: the hub already answers a press this way (`globals.css`, "nothing shrinks").
