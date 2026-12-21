@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Item, Severity } from "@/lib/attention";
-import { agentsAtWork, homeBands, homeFleet } from "@/lib/home";
+import {
+  agentsAtWork,
+  homeBands,
+  homeFleet,
+  lastOf,
+  latelyOf,
+} from "@/lib/home";
 import type { Machine } from "@/lib/machines";
 import type { Row } from "@/lib/table";
 
@@ -113,5 +119,76 @@ describe("what a machine's agents are at", () => {
   test("says nothing of agents at rest, or of a machine with none", () => {
     expect(agentsAtWork(withAgents("idle"))).toBeNull();
     expect(agentsAtWork(machine("edge-7"))).toBeNull();
+  });
+});
+
+const run = (id: string, status = "ok", what = "update") => ({
+  endedAt: null,
+  startedAt: `2026-12-0${id}T08:00:00Z`,
+  tail: [],
+  id,
+  status,
+  what,
+});
+
+describe("what a machine did last", () => {
+  test("is its agents at work, before any run or backup", () => {
+    expect(lastOf({ ...withAgents("working"), runs: [run("1")] })).toEqual({
+      at: null,
+      kind: "agent",
+      said: "1 agent working",
+    });
+  });
+
+  test("is its newest run, and how that went when it did not end well", () => {
+    expect(lastOf(machine("edge-7", { runs: [run("1"), run("2")] }))).toEqual({
+      at: "2026-12-02T08:00:00Z",
+      kind: "run",
+      said: "Updated devbox",
+    });
+    expect(
+      lastOf(machine("edge-7", { runs: [run("3", "failed", "tunnel")] }))?.said
+    ).toBe("Published: Failed");
+  });
+
+  test("is its last backup that worked, for a machine with no run", () => {
+    expect(
+      lastOf(
+        machine("edge-7", {
+          backup: {
+            at: "2026-12-03T00:00:00Z",
+            last: "failed",
+            workedAt: "2026-12-01T00:00:00Z",
+          },
+        })
+      )
+    ).toEqual({
+      at: "2026-12-01T00:00:00Z",
+      kind: "backup",
+      said: "Backed up",
+    });
+  });
+
+  test("is nothing for an offline machine, or one that reports none of them", () => {
+    expect(
+      lastOf(machine("edge-7", { runs: [run("1")], state: "offline" }))
+    ).toBeNull();
+    expect(lastOf(machine("edge-7"))).toBeNull();
+  });
+});
+
+describe("what a machine's Overview lists beside its facts", () => {
+  test("holds its three newest runs, newest first", () => {
+    const { runs } = latelyOf(
+      machine("edge-7", { runs: [run("1"), run("4"), run("2"), run("3")] })
+    );
+
+    expect(runs.map(({ id }) => id)).toEqual(["4", "3", "2"]);
+  });
+
+  test("holds the agents that wait before those that work, and none at rest", () => {
+    const { agents } = latelyOf(withAgents("idle", "working", "blocked"));
+
+    expect(agents.map(({ status }) => status)).toEqual(["blocked", "working"]);
   });
 });
