@@ -638,8 +638,7 @@
 
   .search-results {
     scrollbar-width: thin;
-    scroll-padding-block: 0.5rem 1rem;
-    mask-image: linear-gradient(to top, transparent, black 1rem);
+    scroll-padding-block: 0.5rem;
   }
 
   .search-title mark {
