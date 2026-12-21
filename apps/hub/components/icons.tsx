@@ -150,6 +150,13 @@ export const LiveIcon = (props: IconProps) => (
   </Glyph>
 );
 
+/** An arrow up and out, for a link that leaves the page. */
+export const LinkOutIcon = (props: IconProps) => (
+  <Glyph strokeWidth="1.5" {...props}>
+    <path d="M4.5 11.5l7-7M6 4.5h5.5V10" />
+  </Glyph>
+);
+
 /** A circle struck through, for a machine that is offline. */
 export const DownIcon = (props: IconProps) => (
   <Glyph strokeWidth="1.5" {...props}>

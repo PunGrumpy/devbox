@@ -5,7 +5,13 @@ import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Integrations } from "@/components/integrations";
-import { HOSTED_BOXES, mcpCommand } from "@/lib/integrations";
+import {
+  CLOUDFLARE,
+  HOSTED_BOXES,
+  MACHINE_LIST,
+  MCP,
+  mcpCommand,
+} from "@/lib/integrations";
 
 const doc = (name: string) =>
   readFileSync(
@@ -14,18 +20,41 @@ const doc = (name: string) =>
   );
 
 describe("the Integrations page", () => {
-  test("lists where machines come from, what publishes them, and what reads the hub", () => {
+  test("has a row for each thing the hub works with, all shut, each with its page in the docs", () => {
     const html = renderToStaticMarkup(<Integrations cloudflare={null} />);
 
-    const headings = [...html.matchAll(/<h2[^>]*>(?<title>[^<]+)<\/h2>/gu)].map(
-      (match) => match.groups?.title
+    const names = [...html.matchAll(/<h2[^>]*>(?<name>[^<]+)<\/h2>/gu)].map(
+      (match) => match.groups?.name
     );
 
-    expect(headings).toEqual([
-      "Hosted boxes",
+    expect(names).toEqual([
       "Cloudflare",
-      "Agents and scripts",
+      "Upstash Box",
+      "instabox",
+      "MCP",
+      "Machine list",
     ]);
+    expect(html).not.toContain("<pre");
+    expect(html).not.toContain("<input");
+
+    for (const { href } of [CLOUDFLARE, ...HOSTED_BOXES, MCP, MACHINE_LIST]) {
+      expect(html).toContain(`href="${href}"`);
+    }
+  });
+
+  test("links only to pages and headings the docs have", () => {
+    for (const { href } of [CLOUDFLARE, ...HOSTED_BOXES, MCP, MACHINE_LIST]) {
+      const [file = "", heading] = (href.split("/docs/")[1] ?? "").split("#");
+
+      const headings = [...doc(file).matchAll(/^#+ (?<title>.+)$/gmu)].map(
+        (match) =>
+          (match.groups?.title ?? "").toLowerCase().replaceAll(" ", "-")
+      );
+
+      if (heading !== undefined) {
+        expect(headings).toContain(heading);
+      }
+    }
   });
 
   test("gives each hosted box the command its docs give", () => {
