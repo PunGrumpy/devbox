@@ -55,7 +55,7 @@ bun run smoke:worker # drives that Worker end to end, after bun run build
 bun run smoke:daemon # installs devboxd as root against that Worker; skips without passwordless sudo
 ```
 
-Changesets holds devboxd's version. A pull request that changes `packages/daemon` or `packages/machine` adds a changeset with `bun changeset`, which asks what changed and writes it to `.changeset/`. When nothing in it reaches a devboxd user, `bun changeset add --empty` says so.
+Changesets holds devboxd's version. A pull request that changes `packages/daemon` or `packages/machine` adds a changeset with `bun changeset`, which asks what changed and writes it to `.changeset/`. When nothing in it reaches a devboxd user, `bun changeset add --empty` says so. CI's `Changeset` job fails a pull request that has neither.
 
 To release, run `bun run version` on a branch and open the result as a pull request. It moves the version in `packages/daemon/package.json` and writes the notes to `packages/daemon/CHANGELOG.md`. Merging it runs the `Release devboxd` workflow, which publishes that version as `devboxd-v<version>` with those notes. It publishes a version once, so nobody pushes a tag by hand. `gh workflow run release.yml -f dry_run=true` builds and checks whatever version package.json holds, and publishes nothing.
 
@@ -79,6 +79,7 @@ To release, run `bun run version` on a branch and open the result as a pull requ
 - **`/mcp` only reads.** `HUB_READ_TOKEN` opens it and nothing under `/api/`, and no GitHub session opens it. The tools in `packages/cli/src/hub/mcp-tools.ts` reach a machine through `Reading.journal` alone. Give them no general relay, and no tool that changes something.
 - **A trusted hub can install devbox on another machine, and name any skill on GitHub.** A hub a machine trusts can make that machine ssh to a host the hub names and run devbox's installer there, and name any GitHub skill for that machine, or the one it installs, to add, and nothing else. A skill is instructions that an agent with full access follows. The patterns in `packages/machine/src/fields.ts` keep shell words and ssh options out of the install, and `SKILL_REF` keeps shell words out of `npx skills`. The hub and the spoke check every one, and the page's `lib/recipe.ts` the ones its command uses. Loosen none without a test in `spoke-install.test.ts`, and keep the join code off every command line, run record and log.
 - **devboxd runs nothing as the workspace user on a hub's say.** It checks a hub's signature itself, and reaches that user's side only over `workspace.sock`, where the agent, which already runs as that user, does the work. Only `devboxd enroll`, which a person runs as root, starts a command as that user.
+- **A change to devboxd carries a changeset.** devboxd runs as root on every machine that installs it, so each release says what changed before anyone runs it. Anything under `packages/daemon` or `packages/machine` is part of devboxd. Write the changeset for the person who runs devboxd, not for the code.
 
 ## Paths that machines depend on
 

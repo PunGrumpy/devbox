@@ -17,6 +17,58 @@ export const TAG_PREFIX = "devboxd-v";
 /** The names daemon.sh downloads, so renaming one breaks every install. */
 export const ASSETS = ["devboxd-linux-x64", "devboxd-linux-arm64"] as const;
 
+/** A file a pull request changes, as `git diff --name-status` lists it. */
+export interface Change {
+  path: string;
+  status: "added" | "deleted" | "modified";
+}
+
+const change = (file: string, how: Change["status"]) =>
+  ({ path: file, status: how }) satisfies Change;
+
+/**
+ * The changes in `git diff --name-status` output. A rename is the old path deleted and the new
+ * one added, and a copy is the new one added.
+ */
+export const changesOf = (nameStatus: string) =>
+  nameStatus
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .flatMap((line) => {
+      const [status = "", from = "", to = from] = line.split("\t");
+      const kind = status.at(0);
+
+      if (kind === "R") {
+        return [change(from, "deleted"), change(to, "added")];
+      }
+
+      if (kind === "A" || kind === "C") {
+        return [change(to, "added")];
+      }
+
+      return [change(from, kind === "D" ? "deleted" : "modified")];
+    });
+
+const BUILT_FROM = /^packages\/(?:daemon|machine)\//u;
+const CHANGESET = /^\.changeset\/[^/]+\.md$/u;
+
+const isChangeset = (file: string) =>
+  CHANGESET.test(file) && file !== ".changeset/README.md";
+
+/**
+ * Whether a pull request with these changes needs a changeset and has none. Anything devboxd is
+ * built from needs one, except a changelog. An added changeset, even an empty one, is one. A pull
+ * request that deletes changesets is the one that versions devboxd, so it passes.
+ */
+export const missesChangeset = (changes: readonly Change[]) =>
+  changes.some(
+    ({ path: file }) =>
+      BUILT_FROM.test(file) && path.basename(file) !== "CHANGELOG.md"
+  ) &&
+  !changes.some(
+    ({ path: file, status }) => status !== "modified" && isChangeset(file)
+  );
+
 /**
  * The notes for `version` in a changelog Changesets wrote: everything under its `## <version>`
  * heading up to the next `## ` heading. Null when the changelog has no such section.
@@ -161,6 +213,19 @@ const notes = (version: string) => {
   process.stdout.write(`${found}\n`);
 };
 
+const changeset = async () => {
+  if (missesChangeset(changesOf(await Bun.stdin.text()))) {
+    process.stderr.write(
+      "This pull request changes devboxd and adds no changeset.\n" +
+        "Run `bun changeset` to say what changed for a devboxd user, or " +
+        "`bun changeset add --empty` when nothing in it reaches one.\n"
+    );
+    process.exit(1);
+  }
+
+  process.stdout.write("This pull request needs no more changesets.\n");
+};
+
 if (import.meta.main) {
   const [command, argument] = process.argv.slice(2);
 
@@ -170,9 +235,11 @@ if (import.meta.main) {
     await due();
   } else if (command === "notes" && argument !== undefined) {
     notes(argument);
+  } else if (command === "changeset" && argument === undefined) {
+    await changeset();
   } else {
     process.stderr.write(
-      "usage: release.ts build <out directory> | due | notes <version>\n"
+      "usage: release.ts build <out directory> | due | notes <version> | changeset < name-status\n"
     );
     process.exit(2);
   }

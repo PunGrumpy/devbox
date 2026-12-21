@@ -1,6 +1,60 @@
 import { describe, expect, test } from "bun:test";
 
-import { notesFor, releaseDue } from "@devbox/daemon/release.ts";
+import {
+  changesOf,
+  missesChangeset,
+  notesFor,
+  releaseDue,
+} from "@devbox/daemon/release.ts";
+
+const misses = (nameStatus: string) => missesChangeset(changesOf(nameStatus));
+
+describe("a pull request's changeset", () => {
+  test("is missing when it changes devboxd and adds none", () => {
+    expect(misses("M\tpackages/daemon/src/main.ts\n")).toBe(true);
+  });
+
+  test("is missing when a file moves into what devboxd is built from", () => {
+    expect(
+      misses("R087\tpackages/cli/src/old.ts\tpackages/machine/src/new.ts\n")
+    ).toBe(true);
+  });
+
+  test("is there when a change to the machine package adds one", () => {
+    expect(
+      misses(
+        "M\tpackages/machine/src/apps.ts\nA\t.changeset/quiet-owls-sing.md\n"
+      )
+    ).toBe(false);
+  });
+
+  test("is not needed when only the hub changes", () => {
+    expect(misses("M\tapps/hub/app/page.tsx\nM\tREADME.md\n")).toBe(false);
+  });
+
+  test("passes the pull request that versions devboxd", () => {
+    expect(
+      misses(
+        [
+          "D\t.changeset/quiet-owls-sing.md",
+          "M\tpackages/daemon/package.json",
+          "A\tpackages/daemon/CHANGELOG.md",
+        ].join("\n")
+      )
+    ).toBe(false);
+  });
+
+  test("does not count the changeset README or an edit to an old changeset", () => {
+    expect(
+      misses("M\tpackages/daemon/src/main.ts\nA\t.changeset/README.md\n")
+    ).toBe(true);
+    expect(
+      misses(
+        "M\tpackages/daemon/src/main.ts\nM\t.changeset/quiet-owls-sing.md\n"
+      )
+    ).toBe(true);
+  });
+});
 
 const CHANGELOG = `# @devbox/daemon
 
