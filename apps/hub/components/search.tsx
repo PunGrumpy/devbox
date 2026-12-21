@@ -134,8 +134,8 @@ const usePalette = (
 
 const PLACES = {
   dialog: {
-    list: "search-results border-line h-72 overflow-y-auto overscroll-contain border-t px-2 pb-2",
-    none: "border-line text-sm grid h-72 place-items-center border-t px-4 text-center",
+    list: "search-results border-line h-72 max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain border-t px-2 pb-4",
+    none: "border-line text-sm grid h-72 max-h-[calc(100dvh-9rem)] place-items-center border-t px-4 text-center",
     row: "h-11",
     title: "text-sm",
   },
@@ -193,7 +193,7 @@ const Results = ({
   if (found.count === 0) {
     return query.trim() === "" ? null : (
       <p className={`text-muted ${classes.none}`}>
-        <span>
+        <span className="line-clamp-3 wrap-anywhere">
           No results for “<span className="text-fg">{query}</span>”
         </span>
       </p>
