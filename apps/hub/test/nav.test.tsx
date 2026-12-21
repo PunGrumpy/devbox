@@ -104,13 +104,13 @@ describe("the sidebar", () => {
       )
     ).toEqual(["Pages", "Hub"]);
     expect(elementsOf(html, "a").map(({ text }) => text)).toEqual([
-      "HomeGH",
-      "Machines0GM",
-      "TopologyGT",
-      "AgentsGA",
-      "ActivityGV",
+      "Home",
+      "Machines0",
+      "Topology",
+      "Agents",
+      "Activity",
       "API",
-      "SettingsGS",
+      "Settings",
     ]);
   });
 

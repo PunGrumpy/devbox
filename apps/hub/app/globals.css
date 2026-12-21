@@ -19,7 +19,8 @@
  * How long the page takes to answer, as Rex does. Hover and colour answer at once, and a press
  * looks like the hover under it: nothing shrinks. A menu fades in over 120 ms and out over 100, a
  * chevron turns a beat slower, something new fades in over a fifth of a second without growing,
- * search opens in 200 ms and closes in 150, and the phone's menu slides in 320 ms.
+ * search opens in 200 ms and closes in 150, the phone's menu slides in 320 ms, and the sidebar
+ * folds away and comes back in Linear's 360.
  */
 :root {
   --speed-quick: 100ms;
@@ -27,6 +28,7 @@
   --speed-turn: 150ms;
   --speed-enter: 200ms;
   --speed-drawer: 320ms;
+  --speed-side: 360ms;
 }
 
 /*
@@ -56,8 +58,12 @@
   --color-severity-warning: var(--severity-warning);
 
   --text-*: initial;
+  --text-tiny: 0.6875rem;
+  --text-tiny--line-height: 1rem;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
+  --text-nav: 0.8125rem;
+  --text-nav--line-height: 1.25rem;
   --text-sm: 0.875rem;
   --text-sm--line-height: 1.25rem;
   --text-base: 1rem;
@@ -94,9 +100,10 @@
 :root {
   color-scheme: light dark;
 
-  /* The site's corners: a card 24 px, a panel 12 px, a chip 6 px. */
+  /* The site's corners: a card 24 px, a panel 12 px, a chip 6 px. Between them, Linear's 8 px row. */
   --radius-card: 24px;
   --radius-panel: 12px;
+  --radius-row: 8px;
   --radius-chip: 6px;
 
   --measure: clamp(38rem, calc(38rem + (100vw - 90rem) * 0.2667), 46rem);
@@ -141,6 +148,11 @@
 /* The corner of a surface that holds panels: a card, a note, a dialog. */
 @utility rounded-frame {
   border-radius: var(--radius-card);
+}
+
+/* The corner of a row that is pressed: a page in the sidebar, an item of its menu, a tip. */
+@utility rounded-row {
+  border-radius: var(--radius-row);
 }
 
 /* The corner of a chip: a badge, a key, a small tag. */
@@ -612,24 +624,128 @@
     }
   }
 
-  .search-trigger {
-    transition: background-color var(--speed-quick);
+  /*
+   * What floats over the page (search, a dialog) is drawn by its edge and the dimmed page behind.
+   * Search opens over the sidebar's head, and shows there while a folded sidebar does not.
+   */
+  .search {
+    top: 0.625rem;
+    left: 0.5rem;
+    visibility: visible;
+    border: 1px solid var(--line);
+  }
 
-    @media (hover: hover) and (pointer: fine) {
-      &:hover {
-        --fill: var(--hover);
+  /*
+   * The sidebar beside the page's sheet. Folded, it slides off the window's left as the sheet
+   * grows over its place, and a pointer that rests on that edge slides it back over the sheet,
+   * under the sheet's top bar. A touch screen folds nothing.
+   */
+  .shell {
+    @media (width >= 60rem) {
+      display: grid;
+      grid-template-columns: 15.25rem minmax(0, 1fr);
+      transition: grid-template-columns var(--speed-side) var(--ease-drawer);
+
+      /* A sidebar that floats over the page leaves the grid, and the sheet stays in its own column. */
+      & > .sheet {
+        grid-column: 2;
       }
-    }
-
-    &:focus-visible {
-      --fill: var(--hover);
-      color: var(--fg);
     }
   }
 
-  /* What floats over the page (search, a dialog) is drawn by its edge and the dimmed page behind. */
-  .search {
-    border: 1px solid var(--line);
+  .side {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    width: 15.25rem;
+    height: 100dvh;
+    transition:
+      translate var(--speed-side) var(--ease-drawer),
+      visibility var(--speed-side);
+  }
+
+  .sheet {
+    transition: margin-left var(--speed-side) var(--ease-drawer);
+  }
+
+  .side-edge {
+    display: none;
+  }
+
+  @media (width >= 60rem) and (pointer: fine) {
+    .shell[data-side="folded"] {
+      grid-template-columns: 0rem minmax(0, 1fr);
+
+      & > .sheet {
+        margin-left: 0.5rem;
+      }
+
+      & > .side-edge {
+        position: fixed;
+        inset-block: 0;
+        left: 0;
+        z-index: 30;
+        display: block;
+        width: 0.5rem;
+      }
+
+      & > .side {
+        visibility: hidden;
+        translate: -16.25rem;
+      }
+
+      & > .side[data-peek] {
+        position: fixed;
+        top: 3.25rem;
+        left: 0;
+        z-index: 30;
+        height: calc(100dvh - 3.75rem);
+        border: 1px solid var(--line);
+        border-left: 0;
+        border-radius: 0 var(--radius-panel) var(--radius-panel) 0;
+        background: var(--surface);
+      }
+
+      & > .side[data-peek="open"] {
+        visibility: visible;
+        translate: none;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .shell,
+    .side,
+    .sheet {
+      transition: none;
+    }
+  }
+
+  /* A section of the sidebar under its title: it closes to nothing, a little quicker than it opens. */
+  .fold {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows var(--speed-enter) var(--ease-out),
+      opacity var(--speed-enter) var(--ease-out),
+      visibility var(--speed-enter);
+
+    & > * {
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    &[data-closed] {
+      grid-template-rows: 0fr;
+      visibility: hidden;
+      opacity: 0;
+      transition-duration: 180ms;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
 
   .search::backdrop {

@@ -33,7 +33,7 @@ import {
 } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { Settings } from "@/components/settings";
-import { Sidebar, SideToggle, Wordmark } from "@/components/sidebar";
+import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { Topology } from "@/components/topology";
 import { offerToAgents } from "@/lib/agent";
@@ -270,7 +270,7 @@ interface CrumbProps {
  */
 export const Crumb = ({ route, viewing }: CrumbProps) => (
   <nav aria-label="Breadcrumb" className="min-w-0">
-    <ol className="flex min-w-0 items-center gap-2 text-sm whitespace-nowrap">
+    <ol className="side:text-nav side:font-medium flex min-w-0 items-center gap-2 text-sm whitespace-nowrap">
       <li className="flex shrink-0">
         <PageLink
           className={`${STEP_LINK} relative flex items-center gap-2 after:absolute after:-inset-1`}
@@ -500,7 +500,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       id={CONTENT}
       tabIndex={-1}
     >
-      <div className="border-line side:pr-4 side:pl-4 max-side:bg-page max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
+      <div className="border-line side:h-11 side:pr-2 side:pl-4 pointer-fine:side:group-data-[side=folded]/shell:pl-2 max-side:bg-page max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
         <SideToggle className="pointer-fine:side:group-data-[side=folded]/shell:grid hidden" />
         <Crumb route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -547,11 +547,9 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   return (
-    <div
-      className="group/shell side:grid side:grid-cols-[15.25rem_minmax(0,1fr)] pointer-fine:side:data-[side=folded]:grid-cols-[minmax(0,1fr)] min-h-dvh"
-      data-side={side}
-    >
+    <div className="group/shell shell min-h-dvh" data-side={side}>
       <SkipLink />
+      <SideEdge />
       <Sidebar
         {...nav}
         failing={status === "not-answering"}

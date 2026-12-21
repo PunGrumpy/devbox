@@ -46,7 +46,7 @@ const SPACING = new Set([
   "32",
 ]);
 
-const SIZES = new Set(["xs", "sm", "base", "lg", "2xl"]);
+const SIZES = new Set(["tiny", "xs", "nav", "sm", "base", "lg", "2xl"]);
 
 const RADII = new Set([
   "chip",
@@ -54,6 +54,7 @@ const RADII = new Set([
   "full",
   "none",
   "panel",
+  "row",
   "xs",
   "(--radius-icon)",
 ]);
@@ -102,6 +103,7 @@ const VARIABLES = new Set([
   "speed-enter",
   "speed-pop",
   "speed-quick",
+  "speed-side",
   "speed-turn",
 ]);
 

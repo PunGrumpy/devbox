@@ -71,7 +71,40 @@ export const sidePreference = createPreference(
   [{ key: "shown" }, { key: "folded" }]
 );
 
+/** How a folded sidebar stands: slid back over the page, slid away again, or never brought back. */
+export type Peek = "open" | "shut" | null;
+
+const peekListeners = new Set<() => void>();
+const NO_PEEK: Peek = null;
+let peekNow: Peek = NO_PEEK;
+
+/**
+ * Whether a folded sidebar has slid back over the page, for a pointer that rests on the window's
+ * left edge. It lasts no longer than the page does.
+ */
+export const sidePeek = {
+  get: () => peekNow,
+  getServer: () => NO_PEEK,
+  set: (peek: Peek) => {
+    if (peek !== peekNow) {
+      peekNow = peek;
+
+      for (const listener of peekListeners) {
+        listener();
+      }
+    }
+  },
+  subscribe: (listener: () => void) => {
+    peekListeners.add(listener);
+
+    return () => {
+      peekListeners.delete(listener);
+    };
+  },
+};
+
 /** Folds the sidebar away when it shows, and shows it when it is folded. */
 export const toggleSide = () => {
+  sidePeek.set(null);
   sidePreference.choose(sidePreference.get() === "folded" ? "shown" : "folded");
 };
