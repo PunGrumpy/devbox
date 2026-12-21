@@ -93,13 +93,6 @@ export const ChevronIcon = (props: IconProps) => (
   </svg>
 );
 
-/** A small filled triangle that points down, after the title of a section that opens and closes. */
-export const CaretIcon = (props: IconProps) => (
-  <svg aria-hidden="true" fill="currentColor" viewBox="0 0 16 16" {...props}>
-    <path d="M4.6 6.25h6.8a.6.6 0 0 1 .46.98l-3.4 4.1a.6.6 0 0 1-.92 0l-3.4-4.1a.6.6 0 0 1 .46-.98Z" />
-  </svg>
-);
-
 /** Two chevrons, one up and one down, on a trigger that switches between several. */
 export const UpDownIcon = (props: IconProps) => (
   <Glyph {...props}>

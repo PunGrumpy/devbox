@@ -2,19 +2,10 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import type { PropsWithChildren } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { SystemMark } from "@/components/brand";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import {
-  CaretIcon,
   ChevronIcon,
   HubLogo,
   Outline,
@@ -24,17 +15,13 @@ import {
 import type { OutlineName } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
-import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
 import { Tip } from "@/components/tip";
 import { waitingCount } from "@/lib/agents";
-import { SEVERITY_LABEL } from "@/lib/attention";
-import type { Item as AttentionItem } from "@/lib/attention";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
-import { isTailscaleOnly, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { hrefOf, scopedTo } from "@/lib/route";
+import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { sidePeek, sidePreference, toggleSide } from "@/lib/view";
 

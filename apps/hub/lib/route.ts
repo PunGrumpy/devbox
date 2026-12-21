@@ -51,7 +51,6 @@ const STATE = `${MACHINES}?state=`;
 const ACTIVITY = "activity";
 const AGENTS = "agents";
 
-/** The pages Integrations took the place of, whose addresses still open it. */
 const FORMER_INTEGRATIONS = new Set(["api", "settings"]);
 
 const decoded = (text: string) => {
