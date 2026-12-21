@@ -705,14 +705,6 @@
     }
   }
 
-  .command-stack {
-    transition: height 350ms cubic-bezier(0.22, 1, 0.36, 1);
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
-  }
-
   /* Something the page just put in front of the person: a confirm, a reply, a log. */
   .enter {
     transition:

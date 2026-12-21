@@ -347,7 +347,7 @@ export const CommandStep = ({
       {fields}
       {shows ? (
         <div className={`-mx-1 -mt-4 ${ARRIVE}`}>
-          <Command copyRef={copyRef} selected={0} texts={[run.command]} />
+          <Command copyRef={copyRef} text={run.command} />
         </div>
       ) : null}
       <HubProblem run={run} />

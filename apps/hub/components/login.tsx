@@ -107,12 +107,12 @@ const NotSetUp = ({ origin }: { readonly origin: string }) => (
     <ol className="flex list-decimal flex-col gap-4 pl-4 text-sm">
       <SetUpStep title="Make a GitHub OAuth app with this callback URL.">
         <div className="-mx-1 -mt-2">
-          <Command selected={0} texts={[githubCallbackUrl(origin)]} />
+          <Command text={githubCallbackUrl(origin)} />
         </div>
       </SetUpStep>
       <SetUpStep title="Give the hub these four settings.">
         <div className="-mx-1 -mt-2">
-          <Command selected={0} texts={[githubSettingsText(origin)]} />
+          <Command text={githubSettingsText(origin)} />
         </div>
         <dl className="mt-3 flex flex-col gap-2 leading-normal">
           {githubSettings(origin).map(({ about, name }) => (

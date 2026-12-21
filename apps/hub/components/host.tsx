@@ -132,7 +132,7 @@ export const OpsNote = ({
     return (
       <div className="text-muted flex flex-col gap-2 text-sm leading-normal">
         <p>{`${withheldSentence(machine.name, withheld)} Root on ${machine.name} runs:`}</p>
-        <Command selected={0} texts={[command]} />
+        <Command text={command} />
         <p>
           <Flagged text={ENROLL_CAVEAT} />
         </p>

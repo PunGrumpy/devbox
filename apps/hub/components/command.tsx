@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import type { Ref } from "react";
 
 import { useCopied } from "@/components/copy";
@@ -17,64 +16,27 @@ const TOKEN_CLASS = {
 
 interface CommandProps {
   copyRef?: Ref<HTMLButtonElement>;
-  selected: number;
-  texts: readonly string[];
+  text: string;
 }
 
 /**
  * A command to copy: mono in a bordered block on the page's ground, the whole command scrolling
  * sideways, with its operators and flags muted and a copy button over its right end.
- * With several `texts`, the one `selected` shows and the block eases to its height.
  */
-export const Command = ({ copyRef, selected, texts }: CommandProps) => {
-  const text = texts[selected] ?? "";
+export const Command = ({ copyRef, text }: CommandProps) => {
   const { copied, copy } = useCopied(text);
-  const [code, setCode] = useState<HTMLElement | null>(null);
-  const [height, setHeight] = useState<number | null>(null);
-
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry?.target instanceof HTMLElement) {
-        setHeight(entry.target.offsetHeight);
-      }
-    });
-
-    if (code) {
-      observer.observe(code);
-    }
-
-    return () => {
-      observer.disconnect();
-    };
-  }, [code]);
 
   return (
     <div className="bg-page rounded-frame mt-4 p-1">
       <div className="relative">
         <pre className="edge rounded-panel text-fg overflow-x-hidden px-4 py-2">
-          <span
-            className="command-stack grid overflow-y-clip"
-            style={{ height: height ?? undefined }}
-          >
-            {texts.map((line, index) => {
-              const active = index === selected;
-
-              return (
-                <code
-                  className={`col-start-1 row-start-1 block [scrollbar-width:none] self-start overflow-x-auto font-mono text-xs transition-opacity ease-linear ${active ? "delay-50 duration-250" : "pointer-events-none opacity-0 duration-(--speed-quick)"}`}
-                  inert={!active}
-                  key={line}
-                  ref={active ? setCode : undefined}
-                >
-                  {shellTokens(line).map(({ at, kind, text: piece }) => (
-                    <span className={TOKEN_CLASS[kind]} key={at}>
-                      {piece}
-                    </span>
-                  ))}
-                </code>
-              );
-            })}
-          </span>
+          <code className="block [scrollbar-width:none] overflow-x-auto font-mono text-xs">
+            {shellTokens(text).map(({ at, kind, text: piece }) => (
+              <span className={TOKEN_CLASS[kind]} key={at}>
+                {piece}
+              </span>
+            ))}
+          </code>
         </pre>
         <button
           aria-label={copied ? "Copied" : "Copy command"}

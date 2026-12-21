@@ -325,7 +325,7 @@ export const NoSuchMachine = ({ name }: { name: string }) => (
 export const Api = () => (
   <div className="flex max-w-(--measure) flex-col gap-3">
     <Panel meta="JSON" title="Machine list">
-      <Command selected={0} texts={["devbox machines --json"]} />
+      <Command text="devbox machines --json" />
     </Panel>
     <Panel meta="in the browser" title="WebMCP">
       <p className="text-muted text-sm">
