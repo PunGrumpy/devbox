@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { ItemAct } from "@/components/attention";
 import type { ActionCells } from "@/components/attention";
 import { SystemMark } from "@/components/brand";
-import { ACTION, StateText } from "@/components/frame";
+import { ACTION, PANEL, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
@@ -14,8 +14,8 @@ import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { linePath } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
-import { homeBands, homeFleet, lastOf } from "@/lib/home";
-import type { Card, Last } from "@/lib/home";
+import { homeBands, homeFigures, homeFleet, lastOf } from "@/lib/home";
+import type { Card, Figure, Last } from "@/lib/home";
 import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -260,26 +260,79 @@ const Band = ({ cards, now, title }: BandProps) => {
   );
 };
 
+const LEVEL_FILL = {
+  high: "bg-destructive",
+  ok: "bg-muted",
+  warning: "bg-severity-warning",
+} satisfies Record<Level, string>;
+
+const FigureCard = ({
+  figure: { fill, label, level, note, to, unit, value },
+}: {
+  figure: Figure;
+}) => {
+  const word = LEVEL_WORD[level];
+
+  return (
+    <li
+      className={`${PANEL} relative flex flex-col p-4 transition-[border-color] duration-(--speed-quick) hover:[--edge-line:var(--muted)]`}
+    >
+      <PageLink
+        className={`text-muted text-xs ${WHOLE_LINK}`}
+        href={hrefOf(to)}
+      >
+        {label}
+      </PageLink>
+      <p className="truncate">
+        <span
+          className={`font-heading text-lg tabular-nums ${LEVEL_TEXT[level]}`}
+        >
+          {value}
+        </span>
+        <span className="text-muted text-xs">{` ${unit}`}</span>
+        {word === null ? null : <span className="sr-only">{`, ${word}`}</span>}
+      </p>
+      <span
+        aria-hidden="true"
+        className={`my-2 h-1 overflow-hidden rounded-full ${fill === null ? "" : "bg-line"}`}
+      >
+        {fill === null ? null : (
+          <span
+            className={`block h-full rounded-full ${LEVEL_FILL[level]}`}
+            style={{ width: `${fill}%` }}
+          />
+        )}
+      </span>
+      <p className="text-muted truncate text-xs">{note}</p>
+    </li>
+  );
+};
+
+const Figures = ({ machines }: { machines: readonly Machine[] }) => (
+  <ul
+    aria-label="The fleet"
+    className="grid grid-cols-2 gap-2 @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:grid-cols-none"
+  >
+    {homeFigures(machines).map((figure) => (
+      <FigureCard figure={figure} key={figure.label} />
+    ))}
+  </ul>
+);
+
 interface FleetProps {
   items: readonly Item[];
   now: number;
   rows: readonly Row[];
 }
 
-const Reporting = ({ items, now, rows }: FleetProps) => {
-  const online = rows.filter(({ machine }) => machine.state === "online");
-
-  return (
-    <div className="@container flex flex-col gap-6">
-      <p className="font-heading text-2xl tabular-nums">
-        {`${online.length} of ${rows.length} online`}
-      </p>
-      {homeBands(homeFleet(rows, items)).map(({ cards, key, title }) => (
-        <Band cards={cards} key={key} now={now} title={title} />
-      ))}
-    </div>
-  );
-};
+const Reporting = ({ items, now, rows }: FleetProps) => (
+  <div className="@container flex flex-col gap-6">
+    <Figures machines={rows.map(({ machine }) => machine)} />
+    {homeBands(homeFleet(rows, items)).map(({ cards, key, title }) => (
+      <Band cards={cards} key={key} now={now} title={title} />
+    ))}
+  </div>
+);
 
 /** Keep peers discovered on the network out of Home's health counts. */
 export const Fleet = ({ items, now, rows }: FleetProps) => {
