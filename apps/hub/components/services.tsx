@@ -506,7 +506,7 @@ const RestartNotice = ({
       </p>
       <button
         aria-label="Close"
-        className="text-muted hover:text-fg grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
+        className="text-muted hover:text-fg -mt-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
         onClick={onClose}
         type="button"
       >

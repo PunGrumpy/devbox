@@ -377,11 +377,13 @@ const useScrollOnRoute = (route: Route) => {
 
 const Stale = ({ checked }: { checked: string }) => (
   <output className="edge rounded-panel flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]">
-    <SeverityMark severity="warning" />
-    <p className="min-w-0 flex-[1_1_16rem]">
-      The hub stopped answering.{" "}
-      <span className="text-muted">{`What you see is from ${checked}.`}</span>
-    </p>
+    <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-4">
+      <SeverityMark severity="warning" />
+      <p>
+        The hub stopped answering.{" "}
+        <span className="text-muted">{`What you see is from ${checked}.`}</span>
+      </p>
+    </div>
     <Refresh label="Try again" onRefresh={onRefresh} />
   </output>
 );

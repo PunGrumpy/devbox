@@ -25,7 +25,7 @@ const ACT_CELL =
 const NOTE_CELL = "col-start-2 empty:hidden @lg:col-end-4 [&>*]:mt-2";
 
 /** Where a row sets what can be done about an item, and where it sets how that went. */
-export interface ActionCells {
+interface ActionCells {
   readonly act: string;
   readonly note: string;
 }

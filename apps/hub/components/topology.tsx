@@ -169,7 +169,7 @@ const SwitchTile = ({ peer, port }: { peer: Peer; port: number }) => {
       >
         <Device {...peer} />
         <span className="topology-caption">
-          <SystemMark machine={machine} />
+          <SystemMark className="h-lh w-4" machine={machine} />
           <span className="min-w-0">
             <Clipped className="text-sm font-medium">{machine.name}</Clipped>
             <span className="text-muted mt-1 flex flex-wrap items-center gap-x-2 text-xs tabular-nums">

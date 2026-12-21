@@ -440,7 +440,7 @@ export const InstallStep = ({
 
 const Waiting = ({ name }: { name: string }) => (
   <div className={`flex flex-col gap-1 ${ARRIVE}`}>
-    <p className="text-fg flex items-center gap-2 text-sm">
+    <p className="text-fg flex items-start gap-2 text-sm">
       <RunMark status="running" />
       {`Waiting for ${name} to report…`}
     </p>

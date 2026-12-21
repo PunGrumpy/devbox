@@ -80,7 +80,7 @@ export const StaleNote = ({
   const note = staleNote(machine, now);
 
   return note === null ? null : (
-    <p className="text-muted flex items-center gap-2 text-sm leading-normal">
+    <p className="text-muted flex items-start gap-2 text-sm leading-normal">
       <SeverityMark severity="warning" />
       {note}
     </p>

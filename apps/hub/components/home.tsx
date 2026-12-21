@@ -4,7 +4,6 @@ import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { ItemAct } from "@/components/attention";
-import type { ActionCells } from "@/components/attention";
 import { SystemMark } from "@/components/brand";
 import { ACTION, CARD_LINK, StateText, WHOLE_LINK } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
@@ -15,7 +14,7 @@ import type { Item } from "@/lib/attention";
 import { linePath } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
 import { homeBands, homeFigures, homeFleet, lastOf } from "@/lib/home";
-import type { Card, Figure, Last } from "@/lib/home";
+import type { Card, Figure } from "@/lib/home";
 import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -24,11 +23,6 @@ import { usageOf } from "@/lib/table";
 import type { Row } from "@/lib/table";
 
 const ROWS = 12;
-
-const ACT_CELLS: ActionCells = {
-  act: "relative z-1 mt-2 flex pl-4 empty:hidden",
-  note: "relative z-1 pl-4 empty:hidden [&>*]:mt-2",
-};
 
 const overviewOf = (name: string) =>
   hrefOf({ name, kind: "machine", tab: "overview" });
@@ -107,42 +101,6 @@ const Sentence = ({ item }: { item: Item }) => {
   );
 };
 
-const Look = ({ item, more }: Pick<Card, "item" | "more">) =>
-  item === null ? null : (
-    <div className="flex gap-2">
-      <span className="flex h-5.25 shrink-0 items-center">
-        <SeverityMark severity={item.severity} />
-        <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
-      </span>
-      <p className="min-w-0">
-        <Sentence item={item} />
-        {more === 0 ? null : (
-          <span className="text-muted text-xs">{` and ${more} more`}</span>
-        )}
-      </p>
-    </div>
-  );
-
-interface LastLineProps {
-  inset: boolean;
-  last: Last;
-  now: number;
-}
-
-const LastLine = ({ inset, last: { at, said }, now }: LastLineProps) => (
-  <p className={`text-muted text-xs ${inset ? "pl-4" : ""}`}>
-    {said}
-    {at === null ? null : (
-      <>
-        {" · "}
-        <time className="tabular-nums" dateTime={at}>
-          {ago(at, now)}
-        </time>
-      </>
-    )}
-  </p>
-);
-
 const saysHowLong = (item: Item | null) =>
   item?.kind === "offline" && item.for !== null;
 
@@ -174,18 +132,48 @@ const MachineRow = ({
           </p>
         </div>
       </div>
-      <div className="min-w-0 wrap-anywhere empty:hidden">
-        <Look item={item} more={more} />
-        {act === null ? null : (
-          <p className="text-muted pl-4 text-xs">{saidOf(act).sentence}</p>
-        )}
-        {item === null ? null : (
-          <ItemAct cells={ACT_CELLS} item={act ?? item} machine={machine} />
-        )}
-        {last === null || last.kind === item?.kind ? null : (
-          <LastLine inset={item !== null} last={last} now={now} />
-        )}
-      </div>
+      {item === null && last === null ? null : (
+        <div className="flex min-w-0 gap-2 wrap-anywhere">
+          {item === null ? null : <SeverityMark severity={item.severity} />}
+          <div className="min-w-0">
+            {item === null ? null : (
+              <p>
+                <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
+                <Sentence item={item} />
+                {more === 0 ? null : (
+                  <span className="text-muted text-xs">{` and ${more} more`}</span>
+                )}
+              </p>
+            )}
+            {act === null ? null : (
+              <p className="text-muted text-xs">{saidOf(act).sentence}</p>
+            )}
+            {item === null ? null : (
+              <ItemAct
+                cells={{
+                  act: "relative z-1 mt-2 flex empty:hidden",
+                  note: "relative z-1 empty:hidden [&>*]:mt-2",
+                }}
+                item={act ?? item}
+                machine={machine}
+              />
+            )}
+            {last === null || last.kind === item?.kind ? null : (
+              <p className="text-muted text-xs">
+                {last.said}
+                {last.at === null ? null : (
+                  <>
+                    {" · "}
+                    <time className="tabular-nums" dateTime={last.at}>
+                      {ago(last.at, now)}
+                    </time>
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-xs @4xl:col-start-3 @4xl:justify-end">
         <Readings day={row.day} machine={machine} />
         <span className="flex shrink-0 items-center gap-2 tabular-nums">
