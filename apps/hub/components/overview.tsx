@@ -8,7 +8,7 @@ import { CopyIcon } from "@/components/icons";
 import { ChartPeek, Clipped } from "@/components/popover";
 import { DayStrip } from "@/components/strip";
 import { Usage } from "@/components/usage";
-import { appsOf } from "@/lib/apps";
+import { appsWithT3Of } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { staleNote } from "@/lib/host";
 import { isTailscaleOnly } from "@/lib/machines";
@@ -27,7 +27,7 @@ const CopyValue = ({ text }: { text: string }) => {
   return (
     <button
       aria-label={copied ? "Copied" : `Copy ${text}`}
-      className="group flex max-w-full min-w-0 cursor-copy items-center gap-1.5 text-left"
+      className="group relative flex max-w-full min-w-0 cursor-copy items-center gap-2 text-left after:absolute after:-inset-x-1 after:-inset-y-2"
       onClick={() => {
         void copy();
       }}
@@ -35,7 +35,7 @@ const CopyValue = ({ text }: { text: string }) => {
     >
       <Clipped>{text}</Clipped>
       <CopyIcon
-        className={`text-soft size-3.5 shrink-0 transition-opacity duration-(--speed-quick) group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100 ${copied ? "" : "opacity-0"}`}
+        className={`text-muted size-3.5 shrink-0 transition-opacity duration-(--speed-quick) group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100 ${copied ? "" : "opacity-0"}`}
         copied={copied}
       />
     </button>
@@ -44,7 +44,7 @@ const CopyValue = ({ text }: { text: string }) => {
 
 const Fact = ({ code, copy, label, note, value }: SummaryRow) => (
   <div className="min-w-0">
-    <dt className="text-soft mb-1">{label}</dt>
+    <dt className="text-muted mb-1">{label}</dt>
     <dd className="min-w-0 leading-normal">
       {copy ? (
         <CopyValue text={value} />
@@ -53,7 +53,7 @@ const Fact = ({ code, copy, label, note, value }: SummaryRow) => (
           {value}
           {[code, note].map((part) =>
             part === null ? null : (
-              <span className="text-soft" key={part}>{` ${part}`}</span>
+              <span className="text-muted" key={part}>{` ${part}`}</span>
             )
           )}
         </span>
@@ -84,7 +84,7 @@ const UptimeSection = ({ month, name, now, outages }: UptimeSectionProps) => {
     <Section
       action={
         month === null ? undefined : (
-          <span className="text-nav text-soft tabular-nums">
+          <span className="text-muted text-sm tabular-nums">
             {monthSaid(month)}
           </span>
         )
@@ -93,7 +93,7 @@ const UptimeSection = ({ month, name, now, outages }: UptimeSectionProps) => {
     >
       {month === null ? null : (
         <ChartPeek
-          className="mb-3 rounded-sm"
+          className="rounded-chip mb-3"
           label={`State of ${name} over the last 30 days`}
           readouts={dayReadouts(month)}
         >
@@ -106,16 +106,16 @@ const UptimeSection = ({ month, name, now, outages }: UptimeSectionProps) => {
         <ol>
           {lines.map(({ key, lasted, sentence }) => (
             <li
-              className="text-nav flex min-h-8 items-center justify-between gap-4"
+              className="flex min-h-8 items-center justify-between gap-4 text-sm"
               key={key}
             >
               <span className="min-w-0 leading-normal">{sentence}</span>
-              <span className="text-soft shrink-0 tabular-nums">{lasted}</span>
+              <span className="text-muted shrink-0 tabular-nums">{lasted}</span>
             </li>
           ))}
         </ol>
       )}
-      {more === null ? null : <p className="text-nav text-soft">{more}</p>}
+      {more === null ? null : <p className="text-muted text-sm">{more}</p>}
     </Section>
   );
 };
@@ -133,11 +133,11 @@ const Units = ({ items, machine }: UnitsProps) => {
       <ul>
         {units.map(({ state, unit }) => (
           <li
-            className="text-nav flex min-h-8 items-center justify-between gap-4"
+            className="flex min-h-8 items-center justify-between gap-4 text-sm"
             key={unit}
           >
             <Clipped>{unit}</Clipped>
-            <span className="text-soft shrink-0 tabular-nums">{state}</span>
+            <span className="text-muted shrink-0 tabular-nums">{state}</span>
           </li>
         ))}
       </ul>
@@ -180,13 +180,13 @@ export const MachineOverview = ({
   const stale = staleNote(machine, now);
 
   return (
-    <div className="flex flex-col gap-10 pt-2">
+    <div className="flex flex-col gap-12 pt-2">
       {stale === null ? null : (
-        <p className="text-nav text-soft leading-normal">{stale}</p>
+        <p className="text-muted text-sm leading-normal">{stale}</p>
       )}
       <MachineAttention items={items} machine={machine} now={now} />
       {isTailscaleOnly(machine) ? (
-        <p className="text-nav text-soft leading-normal">
+        <p className="text-muted text-sm leading-normal">
           Tailscale only. The hub can see this device on the network but has no
           CPU, memory or service reports.
         </p>
@@ -199,14 +199,14 @@ export const MachineOverview = ({
           usage={usage}
         />
       )}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-x-16 gap-y-10 empty:hidden">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-x-16 gap-y-12 empty:hidden">
         <UptimeSection
           month={month}
           name={machine.name}
           now={now}
           outages={outages}
         />
-        {appsOf(machine).length === 0 ? null : (
+        {appsWithT3Of(machine).length === 0 ? null : (
           <Section title="Apps">
             <AppLines machine={machine} />
           </Section>
@@ -214,7 +214,7 @@ export const MachineOverview = ({
         <Units items={items} machine={machine} />
       </div>
       <Section title="Machine">
-        <dl className="text-nav grid grid-cols-2 gap-x-8 gap-y-5 @3xl:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-4 text-sm @3xl:grid-cols-4">
           {summaryOf(machine, now, cloudflare, items).map((row) => (
             <Fact key={row.label} {...row} />
           ))}

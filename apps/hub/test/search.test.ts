@@ -207,6 +207,17 @@ describe("search", () => {
     ]);
   });
 
+  test("says a machine's state and what it is first, not how one of its apps answers", () => {
+    const [group] = search(fleet, "edge-7", NOW).groups;
+
+    const said = (group?.hits[0]?.excerpt ?? [])
+      .map(({ text }) => text)
+      .join("");
+
+    expect(said).toStartWith("Online");
+    expect(said).not.toContain("T3 Code");
+  });
+
   test("marks the match in the title and in the excerpt", () => {
     const [group] = search(fleet, "edge-7", NOW).groups;
     const [hit] = group?.hits ?? [];

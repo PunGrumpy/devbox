@@ -114,7 +114,7 @@ describe("Topology", () => {
     );
 
     expect(links()).toHaveLength(3);
-    expect(details.get("#/machines/edge-7/network")).toContain("Hub");
+    expect(details.get("#/machines/edge-7/network")).toContain("devbox hub");
     expect(details.get("#/machines/desk")).toContain("Tailscale only");
     expect(details.get("#/machines/desk")).toContain("Online");
     expect(details.get("#/machines/desk-wsl")).toContain("0 ms");

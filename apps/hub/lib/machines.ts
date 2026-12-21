@@ -568,29 +568,6 @@ export const t3Status = (machine: Machine) => {
   ) satisfies T3Status;
 };
 
-export const t3Sentence = (machine: Machine, now: number) => {
-  const status = t3Status(machine);
-
-  if (status.kind === "answered") {
-    const named = ["T3 Code", status.version].filter((part) => part !== null);
-
-    return `${named.join(" ")} answered in ${status.ms} ms`;
-  }
-
-  if (status.kind !== "offline") {
-    return {
-      link: "T3 Code answers through its link",
-      missing: "On the tailnet, with no T3 Code found",
-      silent: "T3 Code is not answering",
-      without: "Set up without T3 Code",
-    }[status.kind];
-  }
-
-  const seen = lastSeenAt(machine);
-
-  return seen === null ? "Not answering" : `Last seen ${ago(seen, now)}`;
-};
-
 /**
  * How long a machine that is online has been up since it booted, in the page's short units such
  * as `12d`, or null when it is not online or its spoke does not say when it booted.

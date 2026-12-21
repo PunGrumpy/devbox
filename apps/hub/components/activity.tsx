@@ -11,7 +11,6 @@ import type { ReactNode } from "react";
 import { SystemMark } from "@/components/brand";
 import { Card, EmptyCard, Frame, Unknown } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
 import {
   FlushHead,
   FlushTable,
@@ -41,7 +40,6 @@ import {
   runStatus,
   runTitle,
   runWhen,
-  SHOWN_RUNS,
   silentSentences,
   whyNoRuns,
 } from "@/lib/activity";
@@ -52,7 +50,7 @@ import { hrefOf } from "@/lib/route";
 
 const Status = ({ run }: { run: Run }) => (
   <span
-    className={`text-nav inline-flex shrink-0 items-center gap-1.5 ${run.status === "failed" ? "text-ink" : "text-soft"}`}
+    className={`inline-flex shrink-0 items-center gap-2 text-sm ${run.status === "failed" ? "text-fg" : "text-muted"}`}
   >
     <RunMark status={run.status} />
     {runStatus(run)}
@@ -97,12 +95,12 @@ interface RunRowProps {
 }
 
 const TOP =
-  "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pl-5";
+  "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pl-4";
 
 const RunHow = ({ length, run }: Pick<RunRowProps, "length" | "run">) => (
   <span className="flex shrink-0 items-baseline gap-x-3">
     {length === null ? null : (
-      <span className="text-nav text-muted tabular-nums">{length}</span>
+      <span className="text-muted text-sm tabular-nums">{length}</span>
     )}
     <Status run={run} />
   </span>
@@ -116,7 +114,7 @@ const RunRow = ({ children, className, length, machine, run }: RunRowProps) => {
           <h3 className="inline min-w-0 wrap-anywhere">{runTitle(run)}</h3>
           <RunHow length={length} run={run} />
         </div>
-        <div className="pl-5">{children}</div>
+        <div className="pl-4">{children}</div>
       </li>
     );
   }
@@ -131,17 +129,17 @@ const RunRow = ({ children, className, length, machine, run }: RunRowProps) => {
         <div className={TOP}>
           <h3 className="inline min-w-0">
             <AccordionHeader className="inline" render={<span />}>
-              <AccordionTrigger className="group text-ink hover:after:bg-wash cursor-pointer text-left outline-none after:absolute after:-inset-x-2 after:-inset-y-1.5 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-(--focus)">
-                <ChevronIcon className="text-muted group-hover:text-ink mr-2 -ml-5 inline size-3 rotate-90 align-[-0.0625em] transition-[rotate] duration-(--speed-turn) group-data-open:rotate-180 motion-reduce:transition-none" />
+              <AccordionTrigger className="group text-fg hover:after:bg-fg/4 after:rounded-chip cursor-pointer text-left outline-none after:absolute after:-inset-x-2 after:-inset-y-2 focus-visible:after:outline-2 focus-visible:after:outline-(--focus)">
+                <ChevronIcon className="text-muted group-hover:text-fg mr-2 -ml-4 inline size-3 rotate-90 align-[-0.0625em] transition-[rotate] duration-(--speed-turn) group-data-open:rotate-180 motion-reduce:transition-none" />
                 <span className="wrap-anywhere">{runTitle(run)}</span>
               </AccordionTrigger>
             </AccordionHeader>
           </h3>
           <RunHow length={length} run={run} />
         </div>
-        <div className="pl-5">{children}</div>
+        <div className="pl-4">{children}</div>
       </div>
-      <AccordionPanel className="enter pt-2 sm:pl-5">
+      <AccordionPanel className="enter pt-2 sm:pl-4">
         <RunLog machine={machine} run={run.id} tail={run.tail} />
       </AccordionPanel>
     </AccordionItem>
@@ -158,7 +156,7 @@ const RunDetail = ({ run }: { run: Run }) => {
   const detail = runDetail(run);
 
   return detail === null ? null : (
-    <p className="text-nav text-muted mt-0.5 wrap-anywhere">{detail}</p>
+    <p className="text-muted mt-1 text-sm wrap-anywhere">{detail}</p>
   );
 };
 
@@ -168,7 +166,6 @@ const RunDetail = ({ run }: { run: Run }) => {
  */
 export const Activity = ({ name, now, runs }: ActivityProps) => (
   <Frame
-    icon="activity"
     meta={runs.length === 0 ? undefined : String(runs.length)}
     title="Runs"
   >
@@ -179,13 +176,13 @@ export const Activity = ({ name, now, runs }: ActivityProps) => (
         <RunList keys={runs.map((run) => runKey(name, run))}>
           {runs.map((run) => (
             <RunRow
-              className="border-rule-half border-t px-4 py-3.5 first:border-t-0"
+              className="border-line border-t px-4 py-4 first:border-t-0"
               key={run.id}
               length={run.status === "running" ? null : runLength(run, now)}
               machine={name}
               run={run}
             >
-              <p className="text-nav text-muted mt-0.5">{runWhen(run, now)}</p>
+              <p className="text-muted mt-1 text-sm">{runWhen(run, now)}</p>
               <RunDetail run={run} />
             </RunRow>
           ))}
@@ -200,17 +197,17 @@ export const Activity = ({ name, now, runs }: ActivityProps) => (
  * Activity tab to show in place of `Activity`.
  */
 export const NoRuns = ({ machine }: { machine: Machine }) => (
-  <Frame icon="activity" title="Runs">
+  <Frame title="Runs">
     <EmptyCard>{whyNoRuns(machine)}</EmptyCard>
   </Frame>
 );
 
 const FILTER_TABS = {
-  all: { icon: "activity", label: "All" },
-  failed: { icon: "warning", label: "Failed" },
-  ok: { icon: "online", label: "Done" },
-  running: { icon: "run", label: "Running" },
-} satisfies Record<RunFilter, { icon: SolidName; label: string }>;
+  all: "All",
+  failed: "Failed",
+  ok: "Done",
+  running: "Running",
+} satisfies Record<RunFilter, string>;
 
 const NONE = {
   all: "No runs",
@@ -221,13 +218,7 @@ const NONE = {
 
 const EVERY_RUN = hrefOf({ kind: "activity", status: "all" });
 
-const HEADS = [
-  { icon: "clock", label: "When" },
-  { icon: "activity", label: "What" },
-  { icon: "machines", label: "Machine" },
-  { icon: "timer", label: "Took" },
-  { icon: "live", label: "State" },
-] as const satisfies readonly { icon: SolidName; label: string }[];
+const HEADS = ["When", "What", "Machine", "Took", "State"] as const;
 
 const When = ({ now, run }: { now: number; run: Run }) => {
   const clock = runClock(run, now);
@@ -239,9 +230,9 @@ const When = ({ now, run }: { now: number; run: Run }) => {
   const exact = exactTime(run.startedAt);
 
   return (
-    <span className="text-soft inline-flex items-baseline gap-1.5 whitespace-nowrap">
+    <span className="text-muted inline-flex items-baseline gap-2 whitespace-nowrap">
       <time
-        className="font-mono text-[0.75rem]"
+        className="font-mono text-xs"
         dateTime={run.startedAt}
         title={exact}
       >
@@ -257,7 +248,7 @@ const When = ({ now, run }: { now: number; run: Run }) => {
 };
 
 const TITLE =
-  "group text-ink inline-flex cursor-pointer items-center gap-1.5 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
+  "group text-fg inline-flex cursor-pointer items-center gap-2 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
 
 interface WhatProps {
   log: string;
@@ -271,7 +262,7 @@ const What = ({ log, onToggle, open, run }: WhatProps) => {
   const last = run.status === "failed" ? run.tail.at(-1) : undefined;
 
   return (
-    <span className="flex min-w-0 flex-col gap-0.5 py-2">
+    <span className="flex min-w-0 flex-col gap-1 py-2">
       <span className="flex min-w-0 items-center gap-2">
         {hasLog(run) ? (
           <button
@@ -281,18 +272,18 @@ const What = ({ log, onToggle, open, run }: WhatProps) => {
             onClick={onToggle}
             type="button"
           >
-            <ChevronIcon className="text-muted group-hover:text-ink size-3 shrink-0 rotate-90 transition-[rotate] duration-(--speed-turn) group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+            <ChevronIcon className="text-muted group-hover:text-fg size-3 shrink-0 rotate-90 transition-[rotate] duration-(--speed-turn) group-aria-expanded:rotate-180 motion-reduce:transition-none" />
             {runTitle(run)}
           </button>
         ) : (
-          <span className="text-ink pl-4.5">{runTitle(run)}</span>
+          <span className="text-fg pl-4">{runTitle(run)}</span>
         )}
         {detail === null ? null : (
           <Clipped className="text-muted max-w-80">{detail}</Clipped>
         )}
       </span>
       {last === undefined ? null : (
-        <Clipped className="text-soft max-w-160 pl-4.5 font-mono text-[0.75rem] leading-normal">
+        <Clipped className="text-muted max-w-160 pl-4 font-mono text-xs leading-normal">
           {last}
         </Clipped>
       )}
@@ -314,7 +305,7 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
 
   return (
     <>
-      <tr className="hover:bg-hover relative transition-[background-color] duration-(--speed-quick) [&>td]:h-11.25">
+      <tr className="hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick) [&>td]:h-11.25">
         <td>
           <When now={now} run={run} />
         </td>
@@ -332,14 +323,14 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
           <span className="flex items-center gap-2">
             {machine === undefined ? null : <SystemMark machine={machine} />}
             <PageLink
-              className="text-ink hover:text-soft relative z-1 transition-[color] duration-(--speed-quick) ease-out"
+              className="text-fg hover:text-muted relative z-1 transition-[color] duration-(--speed-quick) ease-out"
               href={hrefOf({ kind: "machine", tab: "activity", name })}
             >
               {name}
             </PageLink>
           </span>
         </td>
-        <td className="text-soft tabular-nums">{length ?? <Unknown />}</td>
+        <td className="text-muted tabular-nums">{length ?? <Unknown />}</td>
         <td className="w-full">
           <Status run={run} />
         </td>
@@ -369,7 +360,7 @@ const DayRows = ({
   <tbody>
     <tr>
       <th
-        className="bg-wash text-ink h-8 text-[0.8125rem] [tbody+tbody_&]:border-t [tbody+tbody_&]:border-(--rule-half)"
+        className="bg-fg/4 text-fg [tbody+tbody_&]:border-line h-8 text-sm [tbody+tbody_&]:border-t"
         colSpan={HEADS.length}
         scope="rowgroup"
       >
@@ -428,9 +419,8 @@ export const FleetActivity = ({
           tabs={RUN_FILTERS.map((each) => ({
             count: view.counts[each],
             href: hrefOf({ kind: "activity", status: each }),
-            icon: FILTER_TABS[each].icon,
             key: each,
-            label: FILTER_TABS[each].label,
+            label: FILTER_TABS[each],
           }))}
         />
       )}
@@ -473,18 +463,17 @@ export const FleetActivity = ({
         </FlushTable>
       )}
       {view.silent.length === 0 ? null : (
-        <details className="text-nav text-soft max-w-(--measure) leading-normal">
-          <summary className="hover:text-ink w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out">
+        <details className="text-muted max-w-(--measure) text-sm leading-normal">
+          <summary className="hover:text-fg relative w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out after:absolute after:-inset-x-1 after:-inset-y-2">
             {noRunsFrom(view.silent)}
           </summary>
-          <div className="mt-1.5 flex flex-col gap-1.5">
+          <div className="mt-2 flex flex-col gap-2">
             {silentSentences(view.silent).map((sentence) => (
               <p key={sentence}>{sentence}</p>
             ))}
           </div>
         </details>
       )}
-      <p className="text-nav text-muted max-w-(--measure) leading-normal">{`The newest runs each machine reports, up to ${SHOWN_RUNS} from each.`}</p>
     </>
   );
 };

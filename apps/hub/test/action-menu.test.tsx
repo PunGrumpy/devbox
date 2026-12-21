@@ -537,7 +537,7 @@ describe("an action that asks from its own button", () => {
 
     expect(sent).toEqual([]);
     expect(question()?.name).toBe(
-      "edge-7 stops trusting this hub and forgets its join token, and its spoke stops once no hub is left. T3 Code, agents, apps, tools, skills and files stay on edge-7."
+      "edge-7 stops trusting this hub and forgets its join token, and its daemon stops once no hub is left. Its agents, apps, tools, skills and files stay on edge-7."
     );
     expect(document.activeElement).toBe(inQuestion("Cancel"));
     expect(outsideQuestion("Remove from hub")).toHaveLength(1);

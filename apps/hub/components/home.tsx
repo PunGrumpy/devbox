@@ -11,7 +11,7 @@ import { Clipped } from "@/components/popover";
 import { Fill } from "@/components/vitals";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
-import { agentsAtWork, HOME_SHOWS, homeFleet, homeSentence } from "@/lib/home";
+import { agentsAtWork, HOME_SHOWS, homeFleet } from "@/lib/home";
 import type { Card, HomeShow } from "@/lib/home";
 import { isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
@@ -26,7 +26,7 @@ const overviewOf = (name: string) =>
   hrefOf({ name, kind: "machine", tab: "overview" });
 
 const WHOLE_LINK =
-  "outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:outline-(--focus)";
+  "outline-none after:absolute after:inset-0 after:rounded-frame focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--focus)";
 
 const READINGS = [
   ["cpu", "CPU"],
@@ -36,7 +36,7 @@ const READINGS = [
 
 const LEVEL_TEXT = {
   high: "text-destructive",
-  ok: "text-ink",
+  ok: "text-fg",
   warning: "text-severity-warning",
 } satisfies Record<Level, string>;
 
@@ -50,13 +50,13 @@ const readingsOf = ({ state, vitals }: Machine) =>
       });
 
 const Readings = ({ machine }: { machine: Machine }) => (
-  <div className="text-soft border-rule-half mt-auto flex gap-4 border-t pt-3 text-xs empty:hidden">
+  <div className="text-muted border-line mt-auto flex gap-4 border-t pt-3 text-xs empty:hidden">
     {readingsOf(machine).map(({ key, label, meter }) => {
       const word = LEVEL_WORD[meter.level];
 
       return (
-        <div className="min-w-0 flex-1" key={key}>
-          <span className="flex flex-wrap justify-between gap-x-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-2" key={key}>
+          <span className="flex flex-wrap justify-between gap-x-2">
             {`${label} `}
             <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
               {meter.percent}
@@ -67,7 +67,7 @@ const Readings = ({ machine }: { machine: Machine }) => (
           </span>
           <span
             aria-hidden="true"
-            className="bg-rule mt-1.5 block h-1 overflow-hidden rounded-full"
+            className="bg-line mt-auto block h-1 overflow-hidden rounded-full"
           >
             <Fill
               className="rounded-full"
@@ -86,7 +86,7 @@ const Sentence = ({ item }: { item: Item }) => {
 
   return action.kind === "link" && action.href !== overviewOf(item.machine) ? (
     <PageLink
-      className="decoration-rule relative z-1 inline-block max-w-full align-top underline-offset-4 hover:underline focus-visible:underline"
+      className="decoration-line relative z-1 inline-block max-w-full align-top underline-offset-4 hover:underline focus-visible:underline"
       href={action.href}
     >
       {sentence}
@@ -98,7 +98,7 @@ const Sentence = ({ item }: { item: Item }) => {
 
 const Look = ({ item, more }: Pick<Card, "item" | "more">) =>
   item === null ? (
-    <p className="text-soft">Nothing needs a look.</p>
+    <p className="text-muted">Nothing needs a look.</p>
   ) : (
     <div className="flex gap-2">
       <span className="flex h-5.25 shrink-0 items-center">
@@ -110,7 +110,7 @@ const Look = ({ item, more }: Pick<Card, "item" | "more">) =>
           <Sentence item={item} />
         </p>
         {more === 0 ? null : (
-          <p className="text-soft text-xs">{`and ${more} more`}</p>
+          <p className="text-muted text-xs">{`and ${more} more`}</p>
         )}
       </div>
     </div>
@@ -130,14 +130,14 @@ const MachineCard = ({
   const agents = agentsAtWork(machine);
 
   return (
-    <li className="border-rule hover:border-muted/60 rounded-panel text-nav relative flex min-w-0 flex-col gap-4 border p-4 leading-normal">
+    <li className="bg-surface border-line hover:border-fg/25 rounded-frame relative flex min-w-0 flex-col gap-4 border p-4 text-sm leading-normal transition-colors duration-200">
       <div className="flex items-center gap-3">
         <IconTile>
           <SystemMark className="size-5" machine={machine} />
         </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
-            <h3 className="text-body min-w-0 leading-5.25 font-medium">
+            <h3 className="font-heading min-w-0 text-sm leading-5.25">
               <PageLink
                 className={`block ${WHOLE_LINK}`}
                 href={overviewOf(machine.name)}
@@ -145,7 +145,7 @@ const MachineCard = ({
                 <Clipped>{machine.name}</Clipped>
               </PageLink>
             </h3>
-            <span className="text-soft ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
+            <span className="text-muted ml-auto flex shrink-0 items-center gap-2 text-xs tabular-nums">
               <StateText
                 held={held}
                 machine={machine}
@@ -154,7 +154,7 @@ const MachineCard = ({
               />
             </span>
           </div>
-          <p className="text-soft mt-0.5 text-xs leading-normal wrap-anywhere">
+          <p className="text-muted mt-1 text-xs leading-normal wrap-anywhere">
             {whatItIs(machine, { provider: false })}
           </p>
         </div>
@@ -162,7 +162,11 @@ const MachineCard = ({
       <div className="wrap-anywhere">
         <Look item={item} more={more} />
         {agents === null ? null : (
-          <p className="text-soft mt-1 text-xs">{agents}</p>
+          <p
+            className={`text-muted mt-1 text-xs ${item === null ? "" : "pl-4"}`}
+          >
+            {agents}
+          </p>
         )}
       </div>
       <Readings machine={machine} />
@@ -241,17 +245,12 @@ const Reporting = ({ items, now, rows }: FleetProps) => {
 
   return (
     <div className="@container flex flex-col gap-4">
-      <header className="mb-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div>
-          <h2 className="text-2xl font-medium tracking-[-0.02em] tabular-nums">
-            {`${online.length} of ${rows.length} online`}
-          </h2>
-          <p className="text-nav text-soft mt-1 leading-normal">
-            {homeSentence(countOf("look"))}
-          </p>
-        </div>
+      <header className="mb-1 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h2 className="font-heading text-2xl tabular-nums">
+          {`${online.length} of ${rows.length} online`}
+        </h2>
         <Choice
-          className="text-nav max-w-full overflow-x-auto"
+          className="max-w-full overflow-x-auto text-sm"
           label="Machines to show"
           onChoose={setShow}
           options={[
@@ -263,7 +262,7 @@ const Reporting = ({ items, now, rows }: FleetProps) => {
         />
       </header>
       {shown.length === 0 ? (
-        <p className="text-nav text-soft">{NONE[show]}</p>
+        <p className="text-muted text-sm">{NONE[show]}</p>
       ) : (
         <Cards cards={shown} key={show} now={now} />
       )}
@@ -284,23 +283,23 @@ export const Fleet = ({ items, now, rows }: FleetProps) => {
       )}
       {peers.length === 0 ? null : (
         <details
-          className="border-rule-half text-nav border-t pt-3"
+          className="border-line border-t pt-3 text-sm"
           open={reporting.length === 0}
         >
-          <summary className="text-soft hover:text-ink cursor-pointer py-2">
+          <summary className="text-muted hover:text-fg cursor-pointer py-2">
             Tailscale only
             <span className="ml-2 text-xs tabular-nums">{peers.length}</span>
           </summary>
-          <ul className="divide-rule-half divide-y">
+          <ul className="divide-line divide-y">
             {peers.map(({ held, machine }) => (
               <li key={machine.name}>
                 <PageLink
-                  className="hover:bg-wash flex items-center gap-3 rounded-md px-2 py-3"
+                  className="hover:bg-fg/4 rounded-chip flex items-center gap-3 px-2 py-3"
                   href={overviewOf(machine.name)}
                 >
                   <SystemMark machine={machine} />
                   <Clipped>{machine.name}</Clipped>
-                  <span className="text-soft ml-auto flex shrink-0 items-center gap-1.5">
+                  <span className="text-muted ml-auto flex shrink-0 items-center gap-2">
                     <StateText held={held} machine={machine} now={now} />
                   </span>
                 </PageLink>

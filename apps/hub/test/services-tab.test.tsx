@@ -136,7 +136,7 @@ describe("a machine whose devboxd could not list its sockets", () => {
 
     expect(columns()).not.toContain("Ports");
     expect(text()).toContain(
-      "devboxd could not list this machine's sockets, so no service's ports are shown."
+      "The daemon could not list this machine's sockets, so no service's ports are shown."
     );
   });
 
@@ -144,7 +144,7 @@ describe("a machine whose devboxd could not list its sockets", () => {
     await network(UNLISTED);
 
     expect(text()).toContain(
-      "devboxd on edge-7 could not list its sockets, so the hub does not know which ports it listens on."
+      "The daemon on edge-7 could not list its sockets, so the hub does not know which ports it listens on."
     );
     expect(text()).not.toContain("Nothing listens");
   });
@@ -173,7 +173,7 @@ const facts = () =>
 
 const open = async (name: string) => {
   const row = [...document.querySelectorAll("th button[aria-expanded]")].find(
-    (each) => each.querySelector(".text-ink")?.textContent === name
+    (each) => each.querySelector(".text-fg")?.textContent === name
   );
 
   await step(() => {
@@ -216,7 +216,7 @@ describe("an opened row", () => {
 
 const uptimeSaid = (name: string) => {
   const row = [...document.querySelectorAll("tbody tr")].find(
-    (each) => each.querySelector(".text-ink")?.textContent === name
+    (each) => each.querySelector(".text-fg")?.textContent === name
   );
 
   return row?.children[4]?.querySelector(".sr-only")?.textContent;
@@ -287,7 +287,7 @@ describe("a row", () => {
 });
 
 const shown = () =>
-  [...document.querySelectorAll("tbody th .text-ink")].map(
+  [...document.querySelectorAll("tbody th .text-fg")].map(
     (each) => each.textContent
   );
 

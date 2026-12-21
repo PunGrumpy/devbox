@@ -293,8 +293,8 @@ describe("a brand's colour", () => {
   });
 
   test("is ink in a theme where its own would vanish", () => {
-    expect(colorOf("242424")).toBe("light-dark(#242424, var(--ink))");
-    expect(colorOf("FFEC6E")).toBe("light-dark(var(--ink), #ffec6e)");
+    expect(colorOf("242424")).toBe("light-dark(#242424, var(--fg))");
+    expect(colorOf("FFEC6E")).toBe("light-dark(var(--fg), #ffec6e)");
   });
 
   test("is drawn 3:1 from every ground of a theme, or in ink there, for every mark simple-icons has", () => {
@@ -312,7 +312,7 @@ describe("a brand's colour", () => {
           Object.values(theme === "dark" ? GROUNDS.dark : GROUNDS.light)
             .filter(
               (ground) =>
-                tone !== "var(--ink)" && contrast(tone, ground) < LEAST_CONTRAST
+                tone !== "var(--fg)" && contrast(tone, ground) < LEAST_CONTRAST
             )
             .map((ground) => `${title} ${tone} on ${ground}`)
         );
@@ -322,8 +322,8 @@ describe("a brand's colour", () => {
   });
 
   test("draws Debian's red and Nomad's green in ink where they would be faint", () => {
-    expect(colorOf("A81D33")).toBe("light-dark(#a81d33, var(--ink))");
-    expect(colorOf("00CA8E")).toBe("light-dark(var(--ink), #00ca8e)");
+    expect(colorOf("A81D33")).toBe("light-dark(#a81d33, var(--fg))");
+    expect(colorOf("00CA8E")).toBe("light-dark(var(--fg), #00ca8e)");
   });
 
   test("is measured against the grounds the stylesheet sets", () => {
@@ -332,7 +332,7 @@ describe("a brand's colour", () => {
       "utf-8"
     );
 
-    for (const ground of ["paper", "surface"] as const) {
+    for (const ground of ["page", "surface"] as const) {
       expect(css).toContain(
         `--${ground}: light-dark(${GROUNDS.light[ground]}, ${GROUNDS.dark[ground]});`
       );

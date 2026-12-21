@@ -7,8 +7,7 @@ import { AppMarks } from "@/components/apps";
 import { SystemMark } from "@/components/brand";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText, Unknown } from "@/components/frame";
-import { ChevronIcon, Solid } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
+import { ChevronIcon } from "@/components/icons";
 import { FlushTable } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -56,13 +55,13 @@ const Usage = ({
 
   return (
     <MetricPeek
-      className="inline-flex items-center gap-1.5"
+      className="inline-flex items-center gap-2"
       focusable={false}
       readout={vitalReadout(reading.meter, vitals)}
     >
       <span
         aria-hidden="true"
-        className="bg-rule h-1 w-9 shrink-0 overflow-hidden rounded-xs"
+        className="bg-line h-1 w-9 shrink-0 overflow-hidden rounded-xs"
       >
         <Fill className="rounded-xs" fill={fill} level={level} />
       </span>
@@ -105,7 +104,7 @@ const Days = ({ row: { month } }: { row: Row }) => {
       >
         {(shown) => <MiniDays days={month.days} shown={shown} />}
       </ChartPeek>
-      <span className="text-soft">
+      <span className="text-muted">
         {month.percent === null ? "Unknown" : percentText(month.percent)}
       </span>
     </span>
@@ -134,17 +133,6 @@ const CELLS = {
   (cell: { now: number; row: Row }) => ReactNode
 >;
 
-const ICON = {
-  apps: "apps",
-  cpu: "cpu",
-  days: "calendar",
-  disk: "disk",
-  memory: "memory",
-  name: "machines",
-  state: "live",
-  system: "machine",
-} satisfies Record<ColumnKey, SolidName>;
-
 const HEAD = {
   apps: "Apps",
   cpu: "CPU",
@@ -163,7 +151,7 @@ const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
 );
 
 const PINNED =
-  "bg-surface sticky left-0 z-10 transition-[background-color] duration-(--speed-quick)";
+  "bg-page sticky left-0 z-10 transition-[background-color] duration-(--speed-quick)";
 
 const NameCell = ({
   marked,
@@ -183,8 +171,8 @@ const NameCell = ({
   const address = tailnetName(machine);
 
   return (
-    <th className={`${PINNED} group-hover:bg-hover font-normal`} scope="row">
-      <span className="flex items-center gap-2.5">
+    <th className={`${PINNED} group-hover:bg-fg/6 font-normal`} scope="row">
+      <span className="flex items-center gap-3">
         {marked ? (
           <span className="grid w-2 shrink-0 place-items-center">
             {mark === null ? null : <SeverityMark severity={mark.severity} />}
@@ -194,7 +182,7 @@ const NameCell = ({
           <span className="flex items-center gap-2">
             <PageLink
               aria-label={machineLabel(machine, mark)}
-              className="text-ink outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
+              className="text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
               data-row
               href={hrefOf({
                 kind: "machine",
@@ -210,7 +198,7 @@ const NameCell = ({
             <MissingBadge machine={machine} {...own} />
           </span>
           {address === null ? null : (
-            <Clipped className="text-muted max-w-56 font-mono text-[0.71875rem] leading-normal">
+            <Clipped className="text-muted max-w-56 font-mono text-xs leading-normal">
               {address}
             </Clipped>
           )}
@@ -293,22 +281,18 @@ export const MachineTable = ({
                 scope="col"
               >
                 <button
-                  className="group hover:text-ink inline-flex cursor-pointer items-center gap-1.75 transition-[color] duration-(--speed-quick)"
+                  className="group hover:text-fg relative inline-flex cursor-pointer items-center gap-2 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2"
                   onClick={() => {
                     onSort(key);
                   }}
                   type="button"
                 >
-                  <Solid
-                    className="text-muted size-4 shrink-0"
-                    name={ICON[key]}
-                  />
                   {HEAD[key]}
                   <span
                     className={
                       active
-                        ? "-ml-0.75"
-                        : "-ml-0.75 opacity-0 transition-opacity duration-(--speed-quick) group-hover:opacity-40"
+                        ? "-ml-1"
+                        : "-ml-1 opacity-0 transition-opacity duration-(--speed-quick) group-hover:opacity-40"
                     }
                   >
                     <SortArrow direction={active ? sort.direction : first} />
@@ -333,7 +317,7 @@ export const MachineTable = ({
 
           return (
             <tr
-              className="group hover:bg-hover scroll-mt-16 transition-[background-color] duration-(--speed-quick)"
+              className="group hover:bg-fg/6 scroll-mt-16 transition-[background-color] duration-(--speed-quick)"
               id={anchorOf(machine.name)}
               key={machine.name}
             >

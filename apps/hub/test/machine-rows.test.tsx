@@ -242,7 +242,7 @@ describe("a machine's row in the table", () => {
     ];
 
     const reasons = [
-      "Could not update T3 Code",
+      "Could not update devbox",
       "Codex in api is waiting for you",
       "Disk is 97% full",
       "Load is 150%, more than its cores keep up with",
@@ -271,9 +271,9 @@ describe("a machine's row in the table", () => {
       )
     ).toEqual(reasons);
     expect(elementsOf(html, "tbody th .bg-destructive")).toHaveLength(4);
-    expect(elementsOf(html, "tbody th .bg-info")).toHaveLength(2);
+    expect(elementsOf(html, "tbody th .bg-severity-warning")).toHaveLength(2);
     expect(labelsOf(html)).toEqual([
-      "edge-1, needs you now, Could not update T3 Code",
+      "edge-1, needs you now, Could not update devbox",
       "edge-2, needs you now, Codex in api is waiting for you",
       "edge-3, needs you now, Disk is 97% full",
       "edge-4, needs you now, Load is 150%, more than its cores keep up with",

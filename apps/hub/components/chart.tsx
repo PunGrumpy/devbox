@@ -12,7 +12,7 @@ const PERCENT = 100;
 
 const TONE = {
   high: "text-destructive",
-  ok: "text-soft",
+  ok: "text-muted",
   warning: "text-severity-warning",
 } satisfies Record<Level, string>;
 
@@ -47,12 +47,12 @@ export const UsageChart = ({
   const peak = buckets.map((bucket) => bucket?.peak ?? null);
 
   return (
-    <figure className="text-soft text-xs tabular-nums">
+    <figure className="text-muted text-xs tabular-nums">
       <div className="relative h-55">
         {[max, max / 2, 0].map((tick) => (
           <div
             aria-hidden="true"
-            className="border-rule-half absolute inset-x-0 border-t"
+            className="border-line absolute inset-x-0 border-t"
             key={tick}
             style={{ top: `${(1 - tick / max) * PERCENT}%` }}
           >
@@ -64,7 +64,7 @@ export const UsageChart = ({
           </div>
         ))}
         <ChartPeek
-          className="absolute inset-0 rounded-sm"
+          className="rounded-chip absolute inset-0"
           label={label}
           layout="points"
           readouts={readouts}
@@ -94,7 +94,7 @@ export const UsageChart = ({
               {shown === null ? null : (
                 <span
                   aria-hidden="true"
-                  className="bg-ink/40 absolute inset-y-0 w-px"
+                  className="bg-fg/40 absolute inset-y-0 w-px"
                   style={{
                     left: `${centerOf(shown, buckets.length, "points") * PERCENT}%`,
                   }}

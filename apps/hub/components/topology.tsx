@@ -21,14 +21,14 @@ const names = new Intl.Collator("en", { numeric: true });
 
 const ANSWERING = {
   label: "Answering",
-  color: "text-accent",
+  color: "text-fg",
   dash: "none",
   branch: "after:border-solid",
 };
 
 const DISCOVERED = {
   label: "Tailscale only",
-  color: "text-info",
+  color: "text-muted",
   dash: "1 5",
   branch: "after:border-dotted",
 };
@@ -48,11 +48,11 @@ const peerOf = (machine: Machine) => {
   }
 
   if (machine.state === "online" && machine.daemon !== undefined) {
-    return { machine, line: ANSWERING, source: "devboxd" };
+    return { machine, line: ANSWERING, source: "Daemon" };
   }
 
   if (machine.state === "online" && machine.spoke !== null) {
-    return { machine, line: ANSWERING, source: "Spoke" };
+    return { machine, line: ANSWERING, source: "Daemon" };
   }
 
   if (t3Answers(machine)) {
@@ -72,11 +72,11 @@ const machineLink = ({ host, name }: Machine) =>
   });
 
 const LOGO = <HubLogo className="size-9" />;
-const HUB_TILE = `${PANEL} topology-center flex items-center justify-center text-nav font-medium shadow-sm`;
+const HUB_TILE = `${PANEL} topology-center flex items-center justify-center text-sm font-heading`;
 
 const HubNode = ({ local }: { local: Machine | undefined }) =>
   local === undefined ? (
-    <div className={HUB_TILE}>{LOGO}devbox Hub</div>
+    <div className={HUB_TILE}>{LOGO}devbox hub</div>
   ) : (
     <PageLink
       className={`${HUB_TILE} hover:border-muted`}
@@ -85,8 +85,8 @@ const HubNode = ({ local }: { local: Machine | undefined }) =>
       {LOGO}
       <span className="max-w-full min-w-0">
         <Clipped>{local.name}</Clipped>
-        <span className="text-soft mt-1 block text-xs font-normal">
-          <span className="@max-xl:hidden">devbox </span>Hub
+        <span className="text-muted mt-1 block text-xs font-normal">
+          <span className="@max-xl:hidden">devbox </span>hub
         </span>
       </span>
     </PageLink>
@@ -98,20 +98,20 @@ const MachineNode = ({ peer: { machine, source, line } }: { peer: Peer }) => {
   return (
     <li className={`topology-peer ${line.color} ${line.branch}`}>
       <PageLink
-        className={`${PANEL} hover:border-muted text-ink flex items-center gap-2.5 p-3 shadow-xs`}
+        className={`${PANEL} hover:border-line text-fg flex items-center gap-3 p-3 transition-colors duration-200`}
         href={machineLink(machine)}
       >
         <SystemMark className="size-5" machine={machine} />
         <span className="min-w-0 flex-1">
-          <Clipped className="text-nav font-medium">{machine.name}</Clipped>
-          <span className="text-soft mt-1 flex items-center gap-1.5 text-xs">
+          <Clipped className="text-sm font-medium">{machine.name}</Clipped>
+          <span className="text-muted mt-1 flex items-center gap-2 text-xs">
             <span
               className={`${line.color} size-1.5 rounded-full bg-current`}
             />
             {source}
           </span>
         </span>
-        <span className="text-soft flex shrink-0 flex-col items-end gap-1 text-xs tabular-nums">
+        <span className="text-muted flex shrink-0 flex-col items-end gap-1 text-xs tabular-nums">
           <span className="flex items-center gap-1">
             <StateMark state={machine.state} />
             {STATE_LABEL[machine.state]}
@@ -164,15 +164,15 @@ const SwitchTile = ({ peer, port }: { peer: Peer; port: number }) => {
   return (
     <li className={`topology-tile ${line.color}`} data-port={port}>
       <PageLink
-        className={`${PANEL} text-ink block h-full p-1.5 shadow-sm`}
+        className={`${PANEL} text-fg block h-full p-2`}
         href={machineLink(machine)}
       >
         <Device {...peer} />
         <span className="topology-caption">
           <SystemMark machine={machine} />
           <span className="min-w-0">
-            <Clipped className="text-nav font-medium">{machine.name}</Clipped>
-            <span className="text-soft mt-1 flex flex-wrap items-center gap-x-1.5 text-xs tabular-nums">
+            <Clipped className="text-sm font-medium">{machine.name}</Clipped>
+            <span className="text-muted mt-1 flex flex-wrap items-center gap-x-2 text-xs tabular-nums">
               <span
                 className={
                   machine.state === "offline" && line === SILENT
@@ -290,7 +290,7 @@ const ConnectionMap = ({
 
   if (peers.length > MAX_SWITCH_PEERS) {
     return (
-      <div className="topology-map rounded-panel border-rule border">
+      <div className="topology-map rounded-panel border-line border">
         {hub}
         <ul className="topology-nodes">
           {peers.map((peer) => (
@@ -361,10 +361,10 @@ export const Topology = ({ machines }: { machines: readonly Machine[] }) => {
       ref={figure}
     >
       <figcaption className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-heading font-medium">Hub connections</h2>
-        <div className="text-soft flex flex-wrap gap-x-4 gap-y-2 text-xs tabular-nums @max-xl:order-last @max-xl:w-full @max-xl:gap-x-2">
+        <h2 className="font-heading text-lg">Hub connections</h2>
+        <div className="text-muted flex flex-wrap gap-x-4 gap-y-2 text-xs tabular-nums @max-xl:order-last @max-xl:w-full @max-xl:gap-x-2">
           {LEGEND.map((line) => (
-            <span className="flex items-center gap-1.5" key={line.label}>
+            <span className="flex items-center gap-2" key={line.label}>
               <svg
                 aria-hidden="true"
                 className={`${line.color} @max-xl:w-3`}

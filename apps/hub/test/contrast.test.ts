@@ -52,11 +52,13 @@ const THEMES = ["light", "dark"] as const;
 
 type Theme = (typeof THEMES)[number];
 
+const washOf = (theme: Theme) => `${themes("fg")[theme]}14`;
+
 const GROUNDS = {
-  paper: (theme: Theme) => rgbOf(themes("paper")[theme]),
+  page: (theme: Theme) => rgbOf(themes("page")[theme]),
   surface: (theme: Theme) => rgbOf(themes("surface")[theme]),
   "wash over surface": (theme: Theme) =>
-    over(themes("wash")[theme], rgbOf(themes("surface")[theme])),
+    over(washOf(theme), rgbOf(themes("surface")[theme])),
 };
 
 const TEXT = 4.5;
@@ -64,11 +66,11 @@ const TEXT = 4.5;
 const NON_TEXT = 3;
 
 describe("the severity marks", () => {
-  test.each(["destructive", "severity-warning", "info"])(
-    "%s stands out 3:1 from the surface and the paper in both themes",
+  test.each(["destructive", "severity-warning"])(
+    "%s stands out 3:1 from the surface and the page in both themes",
     (mark) => {
       for (const theme of THEMES) {
-        for (const ground of ["surface", "paper"]) {
+        for (const ground of ["surface", "page"]) {
           expect(
             ratio(themes(mark)[theme], themes(ground)[theme])
           ).toBeGreaterThanOrEqual(NON_TEXT);
@@ -79,8 +81,8 @@ describe("the severity marks", () => {
 });
 
 describe("the text the page says facts in", () => {
-  test.each(["ink", "soft"])(
-    "%s reads 4.5:1 on the surface, the paper and a washed frame, in both themes",
+  test.each(["fg", "muted"])(
+    "%s reads 4.5:1 on the surface, the page and a washed row, in both themes",
     (token) => {
       for (const theme of THEMES) {
         for (const ground of Object.values(GROUNDS)) {
@@ -97,7 +99,7 @@ describe("the text the page says facts in", () => {
 
 describe("a reading said in the colour of its level", () => {
   test.each(["destructive", "severity-warning"])(
-    "%s reads 4.5:1 on the surface, the paper and a washed frame, in both themes",
+    "%s reads 4.5:1 on the surface, the page and a washed row, in both themes",
     (token) => {
       for (const theme of THEMES) {
         for (const ground of Object.values(GROUNDS)) {

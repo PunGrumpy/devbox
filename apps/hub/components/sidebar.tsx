@@ -16,11 +16,11 @@ import type { Machine } from "@/lib/machines";
 import { hrefOf, scopedTo } from "@/lib/route";
 import type { Route } from "@/lib/route";
 
-export const Brand = () => (
-  <div className="flex items-center gap-2.5">
-    <HubLogo className="size-7" />
-    <div className="text-body font-medium tracking-tight">
-      devbox <span className="text-soft">hub</span>
+export const Wordmark = () => (
+  <div className="flex items-center gap-2">
+    <HubLogo className="size-[18px]" />
+    <div className="text-base font-semibold">
+      devbox <span className="text-muted font-medium">hub</span>
     </div>
   </div>
 );
@@ -109,13 +109,13 @@ const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
 };
 
 const CLASSES = {
-  count: "text-soft ml-auto text-xs tabular-nums",
-  group: "flex flex-col gap-0.5",
-  link: "text-nav text-soft aria-[current=page]:bg-wash aria-[current]:text-ink hover:bg-wash/60 hover:text-ink flex h-8.5 min-w-0 items-center gap-2.5 rounded-lg px-2.5 pointer-coarse:h-11",
+  count: "text-muted ml-auto text-xs tabular-nums",
+  group: "flex flex-col gap-1",
+  link: "text-sm text-muted aria-[current=page]:bg-fg/8 aria-[current]:text-fg hover:bg-fg/4 hover:text-fg flex h-8.5 min-w-0 items-center gap-3 rounded-panel px-3 transition-colors duration-200 pointer-coarse:h-11",
   list: "flex flex-col gap-6",
-  title: "text-soft px-2.5 pb-1 text-xs font-medium",
+  title: "text-muted px-3 pb-1 text-xs font-medium",
   waiting:
-    "bg-destructive/12 text-destructive ml-auto min-w-[1.125rem] rounded-full px-1.5 text-center text-xs/[1.125rem] tabular-nums",
+    "bg-destructive/12 text-destructive ml-auto min-w-4 rounded-full px-1 text-center text-xs tabular-nums",
 };
 
 interface NestedProps {
@@ -237,10 +237,10 @@ export interface FootProps {
 const FootMark = ({ user }: { user: SignedIn | null }) =>
   user === null ? (
     <span className="edge grid size-7 shrink-0 place-items-center rounded-full [--fill:var(--surface)]">
-      <HubLogo className="size-4.5 shadow-none!" />
+      <HubLogo className="size-4" />
     </span>
   ) : (
-    <Avatar className="bg-wash grid size-7 shrink-0 place-items-center overflow-hidden rounded-full outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
+    <Avatar className="bg-fg/4 outline-line grid size-7 shrink-0 place-items-center overflow-hidden rounded-full outline outline-1 -outline-offset-1">
       {user.image === null ? null : (
         <AvatarImage
           alt=""
@@ -248,7 +248,7 @@ const FootMark = ({ user }: { user: SignedIn | null }) =>
           src={user.image}
         />
       )}
-      <AvatarFallback className="text-soft text-xs uppercase">
+      <AvatarFallback className="text-muted text-xs uppercase">
         {user.login.slice(0, 1)}
       </AvatarFallback>
     </Avatar>
@@ -266,22 +266,22 @@ export const HubFoot = ({
   signedInAs,
   status,
 }: FootProps) => (
-  <div className="border-rule-half flex h-14 shrink-0 items-center border-t px-2">
+  <div className="border-line flex h-14 shrink-0 items-center border-t px-2">
     <Menu>
-      <MenuTrigger className="hover:bg-wash data-open:bg-wash rounded-panel flex w-full min-w-0 cursor-pointer items-center gap-2.5 py-1.5 pr-2.5 pl-1.5 text-left transition-[background-color] duration-(--speed-quick)">
+      <MenuTrigger className="hover:bg-fg/4 data-open:bg-fg/4 rounded-panel flex w-full min-w-0 cursor-pointer items-center gap-3 py-2 pr-3 pl-2 text-left transition-[background-color] duration-(--speed-quick)">
         <FootMark user={signedInAs} />
         <span className="min-w-0 flex-1">
-          <span className="text-nav block truncate">
+          <span className="block truncate text-sm">
             {signedInAs === null
               ? "devbox hub"
               : signedInAs.name || signedInAs.login}
           </span>
-          <span className="text-soft flex items-center gap-1.5 text-xs/normal tabular-nums">
+          <span className="text-muted flex items-center gap-2 text-xs tabular-nums">
             {failing ? <SeverityMark severity="warning" /> : null}
             <span className="truncate">{status}</span>
           </span>
         </span>
-        <UpDownIcon className="text-soft size-4 shrink-0" />
+        <UpDownIcon className="text-muted size-4 shrink-0" />
       </MenuTrigger>
       <MenuContent
         align="start"
@@ -321,9 +321,9 @@ export const Sidebar = ({
 }: SidebarProps) => (
   <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col">
     <div className="flex h-14 shrink-0 items-center px-4">
-      <Brand />
+      <Wordmark />
     </div>
-    <div className="px-3 pt-0.5">
+    <div className="px-3 pt-1">
       <Search
         machines={nav.machines}
         now={now}
@@ -331,7 +331,7 @@ export const Sidebar = ({
         shortcut={shortcut}
       />
     </div>
-    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto px-3 pt-2.5 pb-4">
+    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto px-3 pt-3 pb-4">
       <Nav {...nav} />
     </div>
     <HubFoot

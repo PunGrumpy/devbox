@@ -123,18 +123,18 @@ const usePalette = (
 
 const PLACES = {
   dialog: {
-    excerpt: "text-[0.8125rem]",
+    excerpt: "text-sm",
     label: "text-xs",
-    list: "search-results border-rule overflow-y-auto overscroll-contain border-t px-2 pt-1 pb-2",
-    none: "border-rule text-nav border-t px-4 py-10 text-center",
-    title: "text-[0.9375rem]",
+    list: "search-results border-line overflow-y-auto overscroll-contain border-t px-2 pt-1 pb-2",
+    none: "border-line text-sm border-t px-4 py-12 text-center",
+    title: "text-sm",
   },
   menu: {
-    excerpt: "text-[0.9375rem]",
-    label: "text-nav",
+    excerpt: "text-sm",
+    label: "text-sm",
     list: "",
-    none: "text-body px-3 pt-6",
-    title: "text-[1.0625rem]",
+    none: "text-sm px-3 pt-6",
+    title: "text-base",
   },
 };
 
@@ -159,8 +159,8 @@ const Results = ({
 
   if (found.count === 0) {
     return (
-      <p className={`text-soft ${classes.none}`}>
-        No results for “<span className="text-ink">{query}</span>”
+      <p className={`text-muted ${classes.none}`}>
+        No results for “<span className="text-fg">{query}</span>”
       </p>
     );
   }
@@ -169,7 +169,7 @@ const Results = ({
     <div className={classes.list}>
       {found.groups.map(({ hits, key, label }) => (
         <div key={key}>
-          <p className={`text-muted px-3 pt-3 pb-1.5 ${classes.label}`}>
+          <p className={`text-muted px-3 pt-3 pb-2 ${classes.label}`}>
             {label}
           </p>
           <ul>
@@ -177,7 +177,7 @@ const Results = ({
               <li key={hit}>
                 <a
                   aria-current={index === active ? "true" : undefined}
-                  className="group aria-[current=true]:bg-highlight flex items-start gap-3 rounded-xl px-3 py-2.5"
+                  className="group aria-[current=true]:bg-fg/8 rounded-panel flex items-start gap-3 px-3 py-3"
                   href={hit}
                   onClick={(event) => {
                     event.preventDefault();
@@ -190,18 +190,18 @@ const Results = ({
                 >
                   <span className="min-w-0 flex-1">
                     <span
-                      className={`search-title block truncate leading-snug tracking-[-0.01em] ${classes.title}`}
+                      className={`search-title block truncate leading-snug ${classes.title}`}
                     >
                       <Marked parts={title} />
                     </span>
                     <span
-                      className={`text-soft line-clamp-2 pt-0.5 leading-[1.45] ${classes.excerpt}`}
+                      className={`text-muted line-clamp-2 pt-1 ${classes.excerpt}`}
                     >
                       <Marked parts={excerpt} />
                     </span>
                   </span>
                   {place === "dialog" ? (
-                    <ReturnIcon className="text-muted mt-1.5 size-3.5 shrink-0 opacity-0 group-aria-[current=true]:opacity-100" />
+                    <ReturnIcon className="text-muted mt-2 size-3.5 shrink-0 opacity-0 group-aria-[current=true]:opacity-100" />
                   ) : null}
                 </a>
               </li>
@@ -314,7 +314,7 @@ export const Search = ({
   return (
     <>
       <button
-        className="search-trigger edge text-soft rounded-search flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 px-2.5 text-sm"
+        className="search-trigger edge text-muted rounded-panel flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 px-3 text-sm"
         onClick={() => {
           open(true);
         }}
@@ -323,13 +323,13 @@ export const Search = ({
       >
         <SearchIcon className="size-3.5 shrink-0" />
         Search
-        <kbd className="text-soft border-rule-half ml-auto rounded border px-1 font-sans text-xs">
+        <kbd className="text-muted border-line ml-auto rounded border px-1 font-sans text-xs">
           {shortcut}
         </kbd>
       </button>
       <dialog
         aria-label="Search machines and pages"
-        className="search bg-surface text-ink rounded-search mx-auto mt-[12vh] w-[min(32rem,calc(100vw-2rem))] overflow-hidden font-sans"
+        className="search bg-surface text-fg rounded-panel mx-auto mt-24 w-[min(32rem,calc(100vw-2rem))] overflow-hidden font-sans"
         onCancel={(event) => {
           event.preventDefault();
           close(false);
@@ -345,12 +345,12 @@ export const Search = ({
         ref={dialog}
       >
         <div className="flex max-h-[min(36rem,76vh)] flex-col">
-          <div className="flex items-center gap-[0.8125rem] px-[1.0625rem]">
+          <div className="flex items-center gap-3 px-4">
             <SearchIcon className="text-muted size-5.5 shrink-0" />
             <input
               aria-label="Search machines and pages"
               autoComplete="off"
-              className="placeholder:text-muted caret-accent h-12 min-w-0 flex-1 bg-transparent text-[1.375rem] tracking-[-0.01em] outline-none"
+              className="placeholder:text-muted h-12 min-w-0 flex-1 bg-transparent text-lg outline-none"
               onChange={(event) => {
                 palette.onQuery(event.target.value);
               }}
@@ -363,7 +363,7 @@ export const Search = ({
             />
             <button
               aria-label="Close search"
-              className="text-muted hover:text-soft cursor-pointer text-[1.1875rem] transition-[color] duration-(--speed-quick)"
+              className="text-muted hover:text-fg cursor-pointer text-lg transition-[color] duration-(--speed-quick)"
               onClick={() => {
                 close(true);
               }}
@@ -398,15 +398,15 @@ export const MenuSearch = ({
   const searching = palette.query.trim() !== "";
 
   return (
-    <div className="[--hover:color-mix(in_srgb,var(--accent)_8%,var(--paper))]">
-      <label className="rounded-search flex h-8 w-full cursor-text items-center gap-2 bg-(--fill,var(--surface)) pr-0.5 pl-3 shadow-(--shadow-search) focus-within:[--fill:color-mix(in_srgb,var(--focus)_9%,var(--paper))]">
+    <div>
+      <label className="rounded-panel border-line flex h-8 w-full cursor-text items-center gap-2 border bg-(--fill,var(--surface)) pr-1 pl-3 focus-within:[--fill:var(--hover)]">
         <SearchIcon className="text-muted size-3.5 shrink-0" />
         <input
           aria-label="Search machines and pages"
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"
-          className="text-ink placeholder:text-muted caret-accent min-w-0 flex-1 self-stretch bg-transparent text-base outline-none"
+          className="text-fg placeholder:text-muted min-w-0 flex-1 self-stretch bg-transparent text-base outline-none"
           enterKeyHint="go"
           onChange={(event) => {
             palette.onQuery(event.target.value);
@@ -436,7 +436,7 @@ export const MenuSearch = ({
           <Results {...palette} place="menu" />
         </div>
       ) : null}
-      <div className="pt-2.5" hidden={searching}>
+      <div className="pt-3" hidden={searching}>
         {children}
       </div>
     </div>

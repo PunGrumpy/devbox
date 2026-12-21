@@ -32,7 +32,7 @@ import {
 } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { Settings } from "@/components/settings";
-import { Sidebar } from "@/components/sidebar";
+import { Sidebar, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { Topology } from "@/components/topology";
 import { offerToAgents } from "@/lib/agent";
@@ -197,8 +197,23 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
   }
 };
 
+const CONTENT = "content";
+
+const SkipLink = () => (
+  <a
+    className="bg-surface border-line text-fg fixed top-2 left-2 z-50 flex h-8 -translate-y-16 items-center rounded-full border px-4 text-sm focus-visible:translate-y-0"
+    href={`#${CONTENT}`}
+    onClick={(event) => {
+      event.preventDefault();
+      document.querySelector<HTMLElement>(`#${CONTENT}`)?.focus();
+    }}
+  >
+    Skip to content
+  </a>
+);
+
 const STEP_LINK =
-  "text-soft hover:text-ink transition-[color] duration-(--speed-quick)";
+  "text-muted hover:text-fg transition-[color] duration-(--speed-quick)";
 
 const StepText = ({ step }: { step: Step }) => {
   const text = (
@@ -218,13 +233,13 @@ const StepText = ({ step }: { step: Step }) => {
     step.href === null ? (
       <span
         aria-current="page"
-        className="text-ink flex min-w-0 items-center gap-1.5"
+        className="text-fg flex min-w-0 items-center gap-2"
       >
         {text}
       </span>
     ) : (
       <PageLink
-        className={`${STEP_LINK} flex min-w-0 items-center gap-1.5`}
+        className={`${STEP_LINK} relative flex min-w-0 items-center gap-2 after:absolute after:-inset-x-1 after:-inset-y-2`}
         href={step.href}
       >
         {text}
@@ -251,21 +266,19 @@ interface CrumbProps {
  */
 export const Crumb = ({ route, viewing }: CrumbProps) => (
   <nav aria-label="Breadcrumb" className="min-w-0">
-    <ol className="text-nav flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+    <ol className="flex min-w-0 items-center gap-2 text-sm whitespace-nowrap">
       <li className="flex shrink-0">
         <PageLink
           className={`${STEP_LINK} relative flex items-center gap-2 after:absolute after:-inset-1`}
           href={hrefOf({ kind: "overview" })}
         >
-          <span className="edge grid size-5 place-items-center rounded-md [--fill:var(--surface)]">
-            <HubLogo className="size-3.5 shadow-none!" />
-          </span>
+          <HubLogo className="size-4" />
           <span className="max-side:sr-only">devbox</span>
         </PageLink>
       </li>
       {stepsOf(route, viewing).map((step) => (
         <li
-          className={`flex min-w-0 items-center gap-1.5 ${step.href === null ? "" : "shrink-0 max-[22.5rem]:hidden"}`}
+          className={`flex min-w-0 items-center gap-2 ${step.href === null ? "" : "shrink-0 max-[22.5rem]:hidden"}`}
           key={step.label}
         >
           <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
@@ -305,11 +318,11 @@ const useScrollOnRoute = (route: Route) => {
 };
 
 const Stale = ({ checked }: { checked: string }) => (
-  <output className="edge rounded-panel text-nav flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 [--fill:var(--hover)]">
+  <output className="edge rounded-panel flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]">
     <SeverityMark severity="warning" />
     <p className="min-w-0 flex-[1_1_16rem]">
       The hub stopped answering.{" "}
-      <span className="text-soft">{`What you see is from ${checked}.`}</span>
+      <span className="text-muted">{`What you see is from ${checked}.`}</span>
     </p>
     <Refresh label="Try again" onRefresh={onRefresh} />
   </output>
@@ -418,8 +431,12 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   const layout = (actions: ReactNode, content: ReactNode) => (
-    <main className="group/page bg-surface border-rule-half side:border-l min-h-dvh min-w-0">
-      <div className="border-rule-half side:pr-4 side:pl-5 max-side:bg-surface max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
+    <main
+      className="group/page bg-page border-line side:border-l min-h-dvh min-w-0 outline-none"
+      id={CONTENT}
+      tabIndex={-1}
+    >
+      <div className="border-line side:pr-4 side:pl-4 max-side:bg-page max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
         <Crumb route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
@@ -427,7 +444,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           {route.kind === "machine" ? null : <AddMachineButton />}
         </div>
       </div>
-      <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-(--page-x) pt-(--page-y) pb-5 [--page-x:1.25rem] [--page-y:1.25rem]">
+      <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
         {status === "not-answering" ? (
           <Stale checked={ago(snapshot.generatedAt, now)} />
         ) : null}
@@ -466,6 +483,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   return (
     <div className="side:grid side:grid-cols-[14rem_minmax(0,1fr)] min-h-dvh">
+      <SkipLink />
       <Sidebar
         {...nav}
         failing={status === "not-answering"}
@@ -501,8 +519,8 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
 
 const NotAnswering = () => (
   <main className="mx-auto flex min-h-dvh max-w-[26rem] flex-col justify-center px-6 py-16">
-    <HubLogo className="size-12" />
-    <p className="text-nav text-soft mt-6">{waiting(true)}</p>
+    <Wordmark />
+    <p className="text-muted mt-6 text-sm">{waiting(true)}</p>
     <div className="mt-4">
       <Refresh label="Try again" onRefresh={onRefresh} />
     </div>

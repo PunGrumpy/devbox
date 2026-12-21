@@ -230,12 +230,12 @@ export const listedSockets = (host: { services: readonly Service[] }) =>
  */
 export const servicesNote = (count: number, usage: boolean, ports: boolean) => {
   if (!usage) {
-    return `${count} system services. This devboxd is too old to send each one's CPU, memory and ports.`;
+    return `${count} system services. This daemon is too old to send each one's CPU, memory and ports.`;
   }
 
   return ports
     ? `${count} system services`
-    : `${count} system services. devboxd could not list this machine's sockets, so no service's ports are shown.`;
+    : `${count} system services. The daemon could not list this machine's sockets, so no service's ports are shown.`;
 };
 
 const collator = new Intl.Collator("en", { numeric: true });

@@ -143,7 +143,7 @@ const useRestart = (name: string) => {
 };
 
 const ROW_ACTION =
-  "edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3 py-0.5 whitespace-nowrap [--fill:var(--paper)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-3 py-1 whitespace-nowrap [--fill:var(--page)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const Blank = ({ said }: { said: string }) => (
   <>
@@ -166,7 +166,7 @@ const PortList = ({ ports }: { ports: readonly string[] | null }) =>
   );
 
 const Restarts = ({ count }: { count: number }) => (
-  <span className="bg-severity-warning/12 text-severity-warning inline-flex h-4.5 items-center gap-1 rounded-full px-1.5 text-xs tabular-nums">
+  <span className="bg-severity-warning/12 text-severity-warning inline-flex h-4.5 items-center gap-1 rounded-full px-2 text-xs tabular-nums">
     <RefreshIcon className="size-3 shrink-0" />
     <span aria-hidden="true">{countText(count)}</span>
     <span className="sr-only">{`, restarted ${countText(count)} ${count === 1 ? "time" : "times"}`}</span>
@@ -176,7 +176,7 @@ const Restarts = ({ count }: { count: number }) => (
 const Uptime = ({ row }: { row: ServiceRow }) => (
   <span className="inline-flex items-center gap-2">
     {row.since?.running === true ? (
-      <span className="text-soft">{row.since.text}</span>
+      <span className="text-muted">{row.since.text}</span>
     ) : (
       <Blank
         said={row.state.group === "running" ? "Not known" : "Not running"}
@@ -239,18 +239,18 @@ const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
 
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-3 py-1 pl-12">
-      <dl className="grid min-w-0 flex-[1_1_20rem] grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[0.8125rem]">
+      <dl className="grid min-w-0 flex-[1_1_20rem] grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
         {facts.map(({ term, value }) => (
           <div className="contents" key={term}>
             <dt className="text-muted">{term}</dt>
-            <dd className="text-soft min-w-0 font-mono text-xs/5 [overflow-wrap:anywhere] whitespace-normal">
+            <dd className="text-muted min-w-0 font-mono text-xs [overflow-wrap:anywhere] whitespace-normal">
               {value}
             </dd>
           </div>
         ))}
       </dl>
       {journal || onRestart !== null ? (
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {journal ? (
             <PageLink
               aria-label={`Logs of ${row.unit}`}
@@ -307,7 +307,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
   return (
     <>
       <tr
-        className="hover:bg-wash cursor-pointer transition-[background-color] duration-(--speed-quick)"
+        className="hover:bg-fg/4 cursor-pointer transition-[background-color] duration-(--speed-quick)"
         onClick={(event) => {
           if (
             event.target instanceof Element &&
@@ -329,15 +329,15 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
             type="button"
           >
             <BrandTile brand={row.brand} />
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <Clipped className="text-ink">{row.name}</Clipped>
+            <span className="flex min-w-0 flex-col gap-1">
+              <Clipped className="text-fg">{row.name}</Clipped>
               <Clipped className="text-muted text-xs">{row.line}</Clipped>
             </span>
           </button>
         </th>
         <td>
           <span
-            className={`inline-flex items-center gap-[7px] ${row.state.tone === "urgent" ? "text-destructive" : "text-soft"}`}
+            className={`inline-flex items-center gap-2 ${row.state.tone === "urgent" ? "text-destructive" : "text-muted"}`}
           >
             <StatusMark tone={row.state.tone} />
             {row.state.word}
@@ -356,12 +356,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
               {row.memory === null ? (
                 <Blank said="No reading" />
               ) : (
-                <span className="flex flex-col">
-                  <span className="text-ink">{row.memory.value}</span>
-                  {row.memory.of === null ? null : (
-                    <span className="text-muted text-xs">{row.memory.of}</span>
-                  )}
-                </span>
+                <span className="text-fg">{row.memory.value}</span>
               )}
             </td>
           </>
@@ -494,7 +489,7 @@ const RestartNotice = ({
 }) => {
   if (restart?.phase === "sending") {
     return (
-      <p aria-live="polite" className="text-nav text-muted">
+      <p aria-live="polite" className="text-muted text-sm">
         {`Asking ${machine} to restart ${restart.unit}…`}
       </p>
     );
@@ -503,15 +498,15 @@ const RestartNotice = ({
   return restart?.phase === "done" ? (
     <div
       aria-live="polite"
-      className="enter text-nav flex items-start gap-3 leading-normal"
+      className="enter flex items-start gap-3 text-sm leading-normal"
     >
       {restart.ok ? null : <SeverityMark severity="urgent" />}
-      <p className={`min-w-0 flex-1 ${restart.ok ? "text-soft" : "text-ink"}`}>
+      <p className={`min-w-0 flex-1 ${restart.ok ? "text-muted" : "text-fg"}`}>
         {restart.message}
       </p>
       <button
         aria-label="Close"
-        className="text-muted hover:text-ink grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
+        className="text-muted hover:text-fg grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
         onClick={onClose}
         type="button"
       >
@@ -626,7 +621,7 @@ export const Services = ({
               />
               <Select
                 className={TOOL_SELECT}
-                icon={<UpDownIcon className="text-label size-3.5 shrink-0" />}
+                icon={<UpDownIcon className="text-muted size-3.5 shrink-0" />}
                 label="Sort by"
                 labelShown={false}
                 onChoose={(next) => {
@@ -672,7 +667,7 @@ export const Services = ({
         {rows.length === 0 ? (
           <EmptyCard>
             {host.services.length === 0
-              ? "devboxd reported no system services."
+              ? "The daemon reported no system services."
               : "No service matches."}
           </EmptyCard>
         ) : (
