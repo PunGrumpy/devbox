@@ -201,7 +201,7 @@ const ProcessHead = ({
           scope="col"
         >
           <button
-            className={`hover:text-fg relative inline-flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2 ${end ? "flex-row-reverse" : ""} ${active ? "text-fg" : ""}`}
+            className={`hover:text-fg relative flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2 ${end ? "ml-auto flex-row-reverse" : ""} ${active ? "text-fg" : ""}`}
             onClick={() => {
               onSort(key);
             }}
@@ -277,7 +277,7 @@ export const Processes = ({
                   {process.pid}
                 </td>
                 <td className={`text-muted ${WIDE}`}>{process.user}</td>
-                <td className="text-right">
+                <td className="[&>*]:ml-auto">
                   <GaugeCell gauge={cpuGauge(process.cpu, cores)} />
                 </td>
                 <td className="text-right tabular-nums">

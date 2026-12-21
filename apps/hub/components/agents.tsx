@@ -108,7 +108,7 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
       <td className="text-muted">Rex</td>
       <td className="w-full">
         <span
-          className={`inline-flex items-center gap-2 ${status === "blocked" || status === "failed" ? "text-fg" : "text-muted"}`}
+          className={`flex items-center gap-2 ${status === "blocked" || status === "failed" ? "text-fg" : "text-muted"}`}
         >
           <AgentMark status={status} />
           {STATUS_LABEL[status]}

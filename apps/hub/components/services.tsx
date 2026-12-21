@@ -174,7 +174,7 @@ const Restarts = ({ count }: { count: number }) => (
 );
 
 const Uptime = ({ row }: { row: ServiceRow }) => (
-  <span className="inline-flex items-center gap-2">
+  <span className="flex items-center gap-2">
     {row.since?.running === true ? (
       <span className="text-muted">{row.since.text}</span>
     ) : (
@@ -239,7 +239,7 @@ const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
 
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-3 py-1 pl-12">
-      <dl className="grid min-w-0 flex-[1_1_20rem] grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+      <dl className="grid min-w-0 flex-[1_1_20rem] grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 text-sm">
         {facts.map(({ term, value }) => (
           <div className="contents" key={term}>
             <dt className="text-muted">{term}</dt>
@@ -337,7 +337,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
         </th>
         <td>
           <span
-            className={`inline-flex items-center gap-2 ${row.state.tone === "urgent" ? "text-destructive" : "text-muted"}`}
+            className={`flex items-center gap-2 ${row.state.tone === "urgent" ? "text-destructive" : "text-muted"}`}
           >
             <StatusMark tone={row.state.tone} />
             {row.state.word}

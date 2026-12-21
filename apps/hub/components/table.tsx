@@ -58,7 +58,7 @@ const Usage = ({
 
   return (
     <MetricPeek
-      className="inline-flex items-center gap-2"
+      className="flex w-fit items-center gap-2"
       focusable={false}
       readout={vitalReadout(reading.meter, vitals)}
     >
@@ -85,7 +85,7 @@ const Platform = ({ machine }: { machine: Machine }) => {
   const brand = systemBrand(machine);
 
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="flex items-center gap-2">
       <SystemMark machine={machine} />
       {brand === null ? <Unknown /> : brand.name.split(" ")[0]}
     </span>
@@ -98,9 +98,9 @@ const Days = ({ row: { month } }: { row: Row }) => {
   }
 
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="flex items-center gap-2">
       <ChartPeek
-        className="inline-flex items-center py-1"
+        className="flex items-center py-1"
         focusable={false}
         label="State over the last 30 days"
         readouts={dayReadouts(month)}

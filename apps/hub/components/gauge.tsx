@@ -37,7 +37,7 @@ const GaugeBar = ({ level, lit }: GaugeBarProps) => (
 
 /** A gauge and its figure, as a CPU cell shows it: the segments, then the percent at their right. In a narrow table the percent stands alone. */
 export const GaugeCell = ({ gauge }: { gauge: Gauge }) => (
-  <span className="inline-flex items-center gap-3">
+  <span className="flex w-fit items-center gap-3">
     <GaugeBar level={gauge.level} lit={gauge.lit} />
     <span
       className={`w-10 shrink-0 text-right text-xs tabular-nums ${gauge.level === "high" ? "text-destructive" : "text-muted"}`}
