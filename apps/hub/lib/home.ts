@@ -1,10 +1,11 @@
 import { newestRun, runStatus, runTitle } from "@/lib/activity";
-import { machineAgents } from "@/lib/agents";
+import { machineAgents, waitingCount } from "@/lib/agents";
 import { saidOf, worstOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { countWords } from "@/lib/host";
-import { workedAt } from "@/lib/machines";
-import type { Machine } from "@/lib/machines";
+import { formatGb, meter, shareOf, workedAt } from "@/lib/machines";
+import type { Level, Machine } from "@/lib/machines";
+import type { Route } from "@/lib/route";
 import type { Row } from "@/lib/table";
 
 /** A machine as Home's row shows it. */
@@ -183,3 +184,113 @@ export const latelyOf = (machine: Machine) => ({
           .toSorted((a, b) => b.id.localeCompare(a.id))
           .slice(0, LATELY),
 });
+
+/** One question about the whole fleet, answered in a number at the top of Home. */
+export interface Figure {
+  /** How full its bar is, as a percent, or null for a count that has no whole. */
+  readonly fill: number | null;
+  readonly label: string;
+  readonly level: Level;
+  /** What the number leaves out, such as which machine it is about. */
+  readonly note: string;
+  readonly to: Route;
+  /** What follows the number, such as `of 6 online`. */
+  readonly unit: string;
+  readonly value: string;
+}
+
+const PERCENT = 100;
+
+const onlineFigure = (machines: readonly Machine[]) => {
+  const offline = machines.filter(({ state }) => state === "offline");
+  const online = machines.length - offline.length;
+  const [first] = offline;
+
+  const named =
+    offline.length === 1 && first !== undefined
+      ? `${first.name} is offline`
+      : `${offline.length} are offline`;
+
+  return {
+    fill: (online / machines.length) * PERCENT,
+    label: "Machines",
+    level: "ok",
+    note: first === undefined ? "None is offline" : named,
+    to: { kind: "machines", state: first === undefined ? null : "offline" },
+    unit: `of ${machines.length} online`,
+    value: String(online),
+  } satisfies Figure;
+};
+
+const agentsFigure = (machines: readonly Machine[]) => {
+  const agents = machines.flatMap(machineAgents);
+
+  if (agents.length === 0) {
+    return [];
+  }
+
+  const waiting = waitingCount({ machines });
+  const working = agents.filter(({ status }) => status === "working").length;
+
+  return [
+    {
+      fill: null,
+      label: "Agents",
+      level: "ok",
+      note:
+        waiting === 0
+          ? "None waits for you"
+          : `${waiting} ${waiting === 1 ? "waits" : "wait"} for you`,
+      to:
+        waiting === 0
+          ? { kind: "agents", machine: null }
+          : { kind: "agents", machine: null, status: "blocked" },
+      unit: "working",
+      value: String(working),
+    } satisfies Figure,
+  ];
+};
+
+const FULLEST = { disk: "Fullest disk", memory: "Fullest memory" } as const;
+
+const fullestFigure = (
+  machines: readonly Machine[],
+  key: keyof typeof FULLEST
+) => {
+  const [fullest] = machines
+    .flatMap(({ name, state, vitals }) =>
+      vitals === null || state === "offline"
+        ? []
+        : [{ name, share: shareOf(vitals[key]), total: vitals[key].total }]
+    )
+    .toSorted((a, b) => b.share - a.share);
+
+  if (fullest === undefined) {
+    return [];
+  }
+
+  const { fill, level, percent } = meter(key, fullest.share);
+
+  return [
+    {
+      fill,
+      level,
+      label: FULLEST[key],
+      note: fullest.name,
+      to: { kind: "machine", name: fullest.name, tab: "overview" },
+      unit: `of ${formatGb(fullest.total)} GiB`,
+      value: percent,
+    } satisfies Figure,
+  ];
+};
+
+/**
+ * What Home says of the fleet before its rows: how many machines are online, what the agents are
+ * at, and which machine's memory and disk are closest to full. A figure nothing reports is left out.
+ */
+export const homeFigures = (machines: readonly Machine[]) => [
+  onlineFigure(machines),
+  ...agentsFigure(machines),
+  ...fullestFigure(machines, "memory"),
+  ...fullestFigure(machines, "disk"),
+];

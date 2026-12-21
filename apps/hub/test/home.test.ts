@@ -4,6 +4,7 @@ import type { Item, Severity } from "@/lib/attention";
 import {
   agentsAtWork,
   homeBands,
+  homeFigures,
   homeFleet,
   lastOf,
   latelyOf,
@@ -263,5 +264,82 @@ describe("a row's last day of readings", () => {
 
     expect(edge?.day).toBeUndefined();
     expect(lab?.day).toBeUndefined();
+  });
+});
+
+const GIB = 1024 ** 3;
+
+const using = (memory: number, disk: number) =>
+  ({
+    bootedAt: null,
+    cores: 4,
+    cpu: null,
+    disk: { total: 100 * GIB, used: disk * GIB },
+    load: 0,
+    memory: { total: 100 * GIB, used: memory * GIB },
+    network: null,
+  }) satisfies Machine["vitals"];
+
+const figureOf = (machines: readonly Machine[], label: string) =>
+  homeFigures(machines).find((figure) => figure.label === label);
+
+describe("the figures over Home's rows", () => {
+  test("count the machines online, and lead to the one that is not", () => {
+    const fleet = [machine("edge-7"), machine("lab-3", { state: "offline" })];
+
+    expect(figureOf(fleet, "Machines")).toMatchObject({
+      note: "lab-3 is offline",
+      to: { kind: "machines", state: "offline" },
+      unit: "of 2 online",
+      value: "1",
+    });
+    expect(figureOf([machine("edge-7")], "Machines")).toMatchObject({
+      note: "None is offline",
+      to: { kind: "machines", state: null },
+    });
+  });
+
+  test("count the agents at work, and lead to those that wait for you", () => {
+    expect(
+      figureOf([withAgents("working", "blocked", "idle")], "Agents")
+    ).toMatchObject({
+      note: "1 waits for you",
+      to: { kind: "agents", status: "blocked" },
+      value: "1",
+    });
+  });
+
+  test("name the machine whose memory and disk are closest to full", () => {
+    const fleet = [
+      machine("edge-7", { vitals: using(40, 96) }),
+      machine("build-2", { vitals: using(85, 10) }),
+    ];
+
+    expect(figureOf(fleet, "Fullest memory")).toMatchObject({
+      level: "warning",
+      note: "build-2",
+      to: { kind: "machine", name: "build-2" },
+      value: "85%",
+    });
+    expect(figureOf(fleet, "Fullest disk")).toMatchObject({
+      level: "high",
+      note: "edge-7",
+      value: "96%",
+    });
+  });
+
+  test("pass over the last readings of a machine that is offline", () => {
+    const fleet = [
+      machine("edge-7", { vitals: using(40, 40) }),
+      machine("lab-3", { state: "offline", vitals: using(99, 99) }),
+    ];
+
+    expect(figureOf(fleet, "Fullest disk")?.note).toBe("edge-7");
+  });
+
+  test("leave out what no machine reports", () => {
+    expect(homeFigures([machine("edge-7")]).map(({ label }) => label)).toEqual([
+      "Machines",
+    ]);
   });
 });
