@@ -77,8 +77,6 @@ export const Wordmark = () => (
   </div>
 );
 
-const NESTED_MACHINES = 8;
-
 const isCurrent = (route: Route, target: Route) => {
   if (target.kind === "activity") {
     return route.kind === "activity";
@@ -103,176 +101,40 @@ interface Item {
   waiting?: number;
 }
 
-interface Group {
-  items: readonly Item[];
-  title: string | null;
-}
-
-const groupsOf = (machines: readonly Machine[]) => {
-  const groups: Group[] = [
+const itemsOf = (machines: readonly Machine[]) =>
+  [
+    { icon: "home", label: "Home", to: { kind: "overview" } },
     {
-      items: [
-        { icon: "home", label: "Home", to: { kind: "overview" } },
-        {
-          count: machines.length,
-          icon: "machines",
-          label: "Machines",
-          to: { kind: "machines", state: null },
-        },
-        { icon: "network", label: "Topology", to: { kind: "topology" } },
-        {
-          icon: "agents",
-          label: "Agents",
-          to: { kind: "agents", machine: null },
-          waiting: waitingCount({ machines }),
-        },
-        {
-          icon: "activity",
-          label: "Activity",
-          to: { kind: "activity", status: "all" },
-        },
-      ],
-      title: null,
+      count: machines.length,
+      icon: "machines",
+      label: "Machines",
+      to: { kind: "machines", state: null },
+    },
+    { icon: "network", label: "Topology", to: { kind: "topology" } },
+    {
+      icon: "agents",
+      label: "Agents",
+      to: { kind: "agents", machine: null },
+      waiting: waitingCount({ machines }),
     },
     {
-      items: [
-        { icon: "api", label: "API", to: { kind: "api" } },
-        { icon: "settings", label: "Settings", to: { kind: "settings" } },
-      ],
-      title: "Hub",
+      icon: "activity",
+      label: "Activity",
+      to: { kind: "activity", status: "all" },
     },
-  ];
-
-  return groups;
-};
-
-const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
-  const first = machines
-    .filter((machine) => !isTailscaleOnly(machine))
-    .slice(0, NESTED_MACHINES);
-
-  const shown = viewing === null ? null : machineNamed(machines, viewing);
-
-  if (shown === null || first.includes(shown)) {
-    return first;
-  }
-
-  return [...first.slice(0, NESTED_MACHINES - 1), shown];
-};
+    {
+      icon: "plugs",
+      label: "Integrations",
+      to: { kind: "integrations" },
+    },
+  ] satisfies readonly Item[];
 
 const CLASSES = {
   count: "text-muted text-tiny ml-auto tabular-nums",
   group: "flex flex-col gap-px",
   link: "text-nav font-medium text-muted aria-[current]:text-fg hover:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4 flex h-7 min-w-0 items-center gap-2 rounded-row px-2 pointer-coarse:h-11",
-  list: "flex flex-col gap-4",
-  title:
-    "text-muted hover:text-fg group flex h-7 cursor-pointer items-center gap-px px-1 text-xs font-medium",
   waiting:
     "bg-destructive/12 text-destructive text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
-};
-
-interface SectionProps extends PropsWithChildren {
-  title: string;
-}
-
-const Section = ({ children, title }: SectionProps) => {
-  const [open, setOpen] = useState(true);
-  const body = useId();
-
-  return (
-    <nav aria-label={title} className={CLASSES.group}>
-      <h2 className="flex">
-        <button
-          aria-controls={body}
-          aria-expanded={open}
-          className={CLASSES.title}
-          onClick={() => {
-            setOpen(!open);
-          }}
-          type="button"
-        >
-          {title}
-          <CaretIcon className="size-4 shrink-0 -rotate-90 opacity-60 transition-[rotate] duration-(--speed-turn) group-aria-expanded:rotate-0 motion-reduce:transition-none" />
-        </button>
-      </h2>
-      <div
-        className="fold"
-        data-closed={open ? undefined : ""}
-        id={body}
-        inert={!open}
-      >
-        <div className={CLASSES.group}>{children}</div>
-      </div>
-    </nav>
-  );
-};
-
-interface NestedProps {
-  machines: readonly Machine[];
-  marks: ReadonlyMap<string, AttentionItem>;
-  onNavigate?: () => void;
-  route: Route;
-}
-
-const NO_MARKS: ReadonlyMap<string, AttentionItem> = new Map();
-
-const Needs = ({ item }: { item: AttentionItem | undefined }) =>
-  item === undefined || item.severity === "info" ? null : (
-    <span className="ml-auto flex shrink-0 items-center">
-      <SeverityMark severity={item.severity} />
-      <span className="sr-only">{`, ${SEVERITY_LABEL[item.severity]}`}</span>
-    </span>
-  );
-
-const Nested = ({ machines, marks, onNavigate, route }: NestedProps) => {
-  const viewing = route.kind === "machine" ? route.name : null;
-  const shown = nestedOf(machines, viewing);
-  const current = viewing === null ? null : machineNamed(machines, viewing);
-
-  return shown.length === 0 ? null : (
-    <Section title="Quick access">
-      <ul className={CLASSES.group}>
-        {shown.map((machine) => (
-          <li className="min-w-0" key={machine.name}>
-            <PageLink
-              aria-current={machine === current ? "page" : undefined}
-              className={CLASSES.link}
-              href={hrefOf(
-                route.kind === "machine"
-                  ? scopedTo(route, machine.name)
-                  : { kind: "machine", name: machine.name, tab: "overview" }
-              )}
-              onClick={onNavigate}
-            >
-              <SystemMark machine={machine} />
-              <Clipped>{machine.name}</Clipped>
-              {machine.state === "offline" ? (
-                <>
-                  <span className="sr-only">, </span>
-                  <span className="text-tiny ml-auto shrink-0 font-normal">
-                    offline
-                  </span>
-                </>
-              ) : (
-                <Needs item={marks.get(machine.name)} />
-              )}
-            </PageLink>
-          </li>
-        ))}
-        {machines.length > shown.length ? (
-          <li>
-            <PageLink
-              className={CLASSES.link}
-              href={hrefOf({ kind: "machines", state: null })}
-              onClick={onNavigate}
-            >
-              {`All ${machines.length} machines`}
-            </PageLink>
-          </li>
-        ) : null}
-      </ul>
-    </Section>
-  );
 };
 
 const currentOf = (route: Route, to: Route) => {
@@ -329,47 +191,17 @@ const Row = ({
 
 export interface NavProps {
   machines: readonly Machine[];
-  /** The most urgent thing each machine has, by its name, which its row in the list marks. */
-  marks?: ReadonlyMap<string, AttentionItem>;
   onNavigate?: () => void;
   route: Route;
 }
 
-/** Desktop and phone share the same pages and shortcuts. A shortcut preserves the current machine tab. */
-export const Nav = ({
-  machines,
-  marks = NO_MARKS,
-  onNavigate,
-  route,
-}: NavProps) => (
-  <div className={CLASSES.list}>
-    {groupsOf(machines).map(({ items, title }) => {
-      const rows = items.map((item) => (
-        <Row
-          item={item}
-          key={item.label}
-          onNavigate={onNavigate}
-          route={route}
-        />
-      ));
-
-      return title === null ? (
-        <nav aria-label="Pages" className={CLASSES.group} key="pages">
-          {rows}
-        </nav>
-      ) : (
-        <Section key={title} title={title}>
-          {rows}
-        </Section>
-      );
-    })}
-    <Nested
-      machines={machines}
-      marks={marks}
-      onNavigate={onNavigate}
-      route={route}
-    />
-  </div>
+/** The hub's pages, which the desktop's sidebar and the phone's menu both list. */
+export const Nav = ({ machines, onNavigate, route }: NavProps) => (
+  <nav aria-label="Pages" className={CLASSES.group}>
+    {itemsOf(machines).map((item) => (
+      <Row item={item} key={item.label} onNavigate={onNavigate} route={route} />
+    ))}
+  </nav>
 );
 
 export interface FootProps {

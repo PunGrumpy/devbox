@@ -16,6 +16,7 @@ import { FleetAgents } from "@/components/agents";
 import { BrandMark } from "@/components/brand";
 import { SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
+import { Integrations } from "@/components/integrations";
 import { LoginGate, useSignInWay } from "@/components/login";
 import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
@@ -23,7 +24,6 @@ import { SeverityMark } from "@/components/mark";
 import { Menu } from "@/components/menu";
 import { PageLink } from "@/components/page-link";
 import {
-  Api,
   MachineList,
   NoMachines,
   NoSuchMachine,
@@ -32,7 +32,6 @@ import {
   TopRefresh,
 } from "@/components/pages";
 import { Clipped } from "@/components/popover";
-import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { Topology } from "@/components/topology";
@@ -161,8 +160,10 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
           ] satisfies Step[]);
     }
 
-    case "api": {
-      return [{ href: null, label: "API", title: true }] satisfies Step[];
+    case "integrations": {
+      return [
+        { href: null, label: "Integrations", title: true },
+      ] satisfies Step[];
     }
 
     case "machine": {
@@ -185,10 +186,6 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
 
     case "overview": {
       return [{ href: null, label: "Home", title: true }] satisfies Step[];
-    }
-
-    case "settings": {
-      return [{ href: null, label: "Settings", title: true }] satisfies Step[];
     }
 
     case "topology": {
@@ -436,7 +433,6 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     status: statusText(snapshot, status, now),
     signedInAs: asked.way.signIn === "ready" ? asked.way.user : null,
     machines,
-    marks,
     onRefresh,
     onSignOut,
     route,
@@ -468,12 +464,8 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       );
     }
 
-    if (route.kind === "api") {
-      return <Api />;
-    }
-
-    if (route.kind === "settings") {
-      return <Settings cloudflare={snapshot.cloudflare} />;
+    if (route.kind === "integrations") {
+      return <Integrations cloudflare={snapshot.cloudflare} />;
     }
 
     if (route.kind === "topology") {

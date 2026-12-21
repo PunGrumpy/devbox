@@ -161,11 +161,10 @@ const KEY = "text-muted border-line rounded border px-1 font-sans text-xs";
 const PAGE_ICON = {
   activity: "activity",
   agents: "agents",
-  api: "api",
+  integrations: "plugs",
   machine: "machines",
   machines: "machines",
   overview: "home",
-  settings: "settings",
   topology: "network",
 } satisfies Record<Route["kind"], OutlineName>;
 

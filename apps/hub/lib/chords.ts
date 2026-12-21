@@ -4,8 +4,8 @@ import type { Route } from "@/lib/route";
 const PAGES = {
   a: { kind: "agents", machine: null },
   h: { kind: "overview" },
+  i: { kind: "integrations" },
   m: { kind: "machines", state: null },
-  s: { kind: "settings" },
   t: { kind: "topology" },
   v: { kind: "activity", status: "all" },
 } satisfies Record<string, Route>;

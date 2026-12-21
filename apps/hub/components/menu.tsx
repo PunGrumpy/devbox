@@ -29,7 +29,7 @@ interface MenuProps extends NavProps, FootProps {
 
 /**
  * The phone's shell: a 32 px menu button at the left of the top bar that opens the sidebar over
- * the page, with the same brand row, search, pages, nested machines and hub foot.
+ * the page, with the same brand row, search, pages and hub foot.
  */
 export const Menu = ({
   failing,

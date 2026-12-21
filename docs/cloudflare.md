@@ -23,7 +23,7 @@ Then set the Worker's secrets, under **Settings** > **Variables and Secrets** or
 
 Workers Builds also builds every other branch as a Preview, with `npx wrangler preview`. A Preview gets its own Durable Object, so it never reads or writes production's machines, history or Cloudflare login. It gets none of production's secrets either. Until you give Previews their own, nobody can sign in to a Preview's page. Set them once for all new Previews with `npx wrangler preview base-config secret put <NAME>`, or for one branch with `npx wrangler preview secret put <NAME> --name <branch>`. Use values that differ from production's, above all a different `HUB_KEY`. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret the Preview holds. With production's `HUB_KEY` it could sign Update and Pair that every production spoke accepts.
 
-To join a machine, open **Settings**, **Add a machine** on the Worker's page, type the machine's name, choose what it gets, and select **Make a command**. The page asks `POST /api/enroll {"name": "edge-7"}` for a one-time code and shows the command:
+To join a machine, select **Add a machine** on the Worker's page, type the machine's name, choose what it gets, and select **Make a command**. The page asks `POST /api/enroll {"name": "edge-7"}` for a one-time code and shows the command:
 
 ```sh
 devbox up --spoke --trust=<hub key> --hub-url https://hub.example.com --join <code>
@@ -33,13 +33,13 @@ Run it on that machine with the flags you set it up with. The code works once, f
 
 Update and Pair go over the machine's socket, with the same steps and checks as over HTTP. The hub asks for a challenge, the spoke answers with a nonce, and the hub sends the request signed with its key. The page gets 409 when the machine has no socket open or does not trust the hub's key, or when the spoke says a `devbox up` already runs or was never recorded, 502 when the spoke refuses for another reason or its socket closes first, and 504 when it does not answer in time. A signed request is taken once, so asking again never runs an action twice.
 
-**Publish** and **Unpublish** work on the Worker as on a hub machine, with two differences. The Worker takes an API token only: paste one under **Settings**, **Cloudflare** on its page. "Login with Cloudflare" waits for Cloudflare on the hub machine's loopback, so it works with `devbox hub` alone. And the tunnel sends `t3-<name>.<your domain>` to the T3 Code address the machine's spoke reports, since cloudflared runs on the machine and reaches T3 Code from there. On a tailnet that address is the machine's MagicDNS name, so the machine needs MagicDNS on. The Worker hands the tunnel to the spoke over its socket, signed like Update and Pair, and runs one publish or unpublish at a time.
+**Publish** and **Unpublish** work on the Worker as on a hub machine, with two differences. The Worker takes an API token only: paste one under **Integrations**, **Cloudflare** on its page. "Login with Cloudflare" waits for Cloudflare on the hub machine's loopback, so it works with `devbox hub` alone. And the tunnel sends `t3-<name>.<your domain>` to the T3 Code address the machine's spoke reports, since cloudflared runs on the machine and reaches T3 Code from there. On a tailnet that address is the machine's MagicDNS name, so the machine needs MagicDNS on. The Worker hands the tunnel to the spoke over its socket, signed like Update and Pair, and runs one publish or unpublish at a time.
 
 ## Sign the hub in to Cloudflare
 
 The hub can publish a machine through a Cloudflare Tunnel. It needs a Cloudflare login for that, either an API token or "Login with Cloudflare" through an OAuth client of your own. Either way the login lands in `~/.local/state/devbox/cloudflare.json`, readable by you alone, and a new login replaces the one before it. No token is ever printed or logged. When the login sees more than one account or zone, devbox names them and asks for `--account <id>` or `--zone <domain>`.
 
-The API token is the proven way. Make a token with Account › Cloudflare Tunnel › Edit, Zone › Zone › Read, Zone › DNS › Edit and Zone › Zone WAF › Edit, and paste it under **Settings**, **Cloudflare** on the hub page. When the token sees more than one account or zone, the page asks which, and you paste the token again with your choice. The page keeps the token nowhere. At a terminal, give it on stdin only:
+The API token is the proven way. Make a token with Account › Cloudflare Tunnel › Edit, Zone › Zone › Read, Zone › DNS › Edit and Zone › Zone WAF › Edit, and paste it under **Integrations**, **Cloudflare** on the hub page. When the token sees more than one account or zone, the page asks which, and you paste the token again with your choice. The page keeps the token nowhere. At a terminal, give it on stdin only:
 
 ```sh
 devbox hub cloudflare token < cloudflare-token

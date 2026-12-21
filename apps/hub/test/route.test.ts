@@ -167,8 +167,7 @@ describe("route", () => {
       { kind: "machines", state: "offline" },
       { kind: "agents", machine: null },
       { kind: "agents", machine: "edge-7" },
-      { kind: "api" },
-      { kind: "settings" },
+      { kind: "integrations" },
       { kind: "topology" },
       { kind: "activity", status: "all" },
       { kind: "activity", status: "failed" },
@@ -181,13 +180,10 @@ describe("route", () => {
     expect(hrefOf({ kind: "overview" })).toBe("#/");
   });
 
-  test("the old section anchor opens its page", () => {
-    expect(parseRoute("#settings")).toEqual({ kind: "settings" });
-  });
-
-  test("the API page for programs lives at its own address", () => {
-    expect(hrefOf({ kind: "api" })).toBe("#/api");
-    expect(parseRoute("#api")).toEqual({ kind: "api" });
+  test("the addresses of the API and Settings pages open Integrations", () => {
+    for (const hash of ["#/api", "#api", "#/settings", "#settings"]) {
+      expect(parseRoute(hash)).toEqual({ kind: "integrations" });
+    }
   });
 
   test("the old address of the API page now opens the Agents page", () => {
@@ -384,8 +380,7 @@ describe("the same page for another machine", () => {
       { kind: "topology" },
       { kind: "machine", name: "edge-7", tab: "overview" },
     ],
-    [{ kind: "api" }, { kind: "api" }],
-    [{ kind: "settings" }, { kind: "settings" }],
+    [{ kind: "integrations" }, { kind: "integrations" }],
   ] as const satisfies readonly (readonly [Route, Route])[])(
     "%o for edge-7 is %o",
     (route, to) => {
@@ -428,8 +423,7 @@ describe("the same page for another machine", () => {
       { kind: "activity", status: "running" },
     ],
     [{ kind: "topology" }, { kind: "topology" }],
-    [{ kind: "api" }, { kind: "api" }],
-    [{ kind: "settings" }, { kind: "settings" }],
+    [{ kind: "integrations" }, { kind: "integrations" }],
   ] as const satisfies readonly (readonly [Route, Route])[])(
     "%o for every machine is %o",
     (route, to) => {

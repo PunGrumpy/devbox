@@ -6,7 +6,7 @@
 
 `devboxd` is the agent that will take over from the spoke: one compiled binary that systemd runs as root, so it can report every disk, process, system service, listening port and pending update on its machine. For now it reports to a hub on Cloudflare only. A machine that runs a spoke moves to devboxd [with one command](#move-a-machine-from-its-spoke-to-devboxd). Without `--workspace`, devboxd runs beside the spoke and takes only the [root ops](#root-ops-a-hub-can-ask-for). Then make the code for a name the spoke does not use, such as `edge-7-root`, since a new code for a name stops the token that name held before.
 
-On a Linux machine with systemd, on x86_64 or aarch64, make a code under **Settings**, **Add a machine** on the Worker's page, and run:
+On a Linux machine with systemd, on x86_64 or aarch64, make a code with **Add a machine** on the Worker's page, and run:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com

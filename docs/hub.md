@@ -60,7 +60,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## Let an agent read the hub
 
-A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it and what a service logged. It can change nothing. The hub answers at `/mcp` only once you give it a read token, a credential of its own. Until then `/mcp` answers 404.
+A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it and what a service logged. It can change nothing. The hub answers at `/mcp` only once you give it a read token, a credential of its own. Until then `/mcp` answers 404. **Integrations** on the hub page gives the command in step 3 with the hub's own address.
 
 1. Make a token with `openssl rand -base64 32`. One shorter than 32 characters, or with a space in it, is not taken: the hub says so, without the token, and `/mcp` stays closed.
 2. Give it to the hub as `HUB_READ_TOKEN`. On a hub machine, add `HUB_READ_TOKEN=<token>` to `~/.config/devbox/hub/env`, run `chmod 600` on that file, and restart `devbox-hub.service`. On the Worker, set it as a secret with `npx wrangler secret put HUB_READ_TOKEN`.
