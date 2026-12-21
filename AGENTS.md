@@ -4,7 +4,9 @@ Guide for coding agents working in this repository. The README says what devbox 
 
 ## What this is
 
-devbox sets up a machine to run T3 Code and coding agents, and shows every machine you have on one page. T3 Code is one of the apps in `--apps`, as `t3`, ticked by default, so a machine can run without it. It is a Turborepo workspace on Bun with one lockfile.
+devbox is an open-source platform for running coding agents on machines you own: one install on each machine, and one control plane, the hub, for all of them. People host it themselves. T3 Code is one of the apps in `--apps`, as `t3`, ticked by default, so a machine can run without it. It is a Turborepo workspace on Bun with one lockfile.
+
+The README's [Words](README.md#words) section names the nine things devbox is made of: hub, machine, daemon, provider, agent, app, tool, skill and run. Text a person reads, on the page, in the command line and in the README, uses those words. `spoke` and `devboxd` are the names of the two daemon programs, so they appear only where someone has to type or read that exact name.
 
 ## Repo map
 
