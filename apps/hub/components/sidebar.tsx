@@ -29,7 +29,7 @@ import { hrefOf, scopedTo } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { sidePreference, toggleSide } from "@/lib/view";
 
-/** Folds the sidebar away or brings it back, as the `[` key does. */
+/** Folds the sidebar away or brings it back, as the `[` key does. A touch screen has neither: its sidebar stays. */
 export const SideToggle = ({ className = "" }: { className?: string }) => {
   const folded =
     useSyncExternalStore(
@@ -44,7 +44,7 @@ export const SideToggle = ({ className = "" }: { className?: string }) => {
     <button
       aria-keyshortcuts="["
       aria-label={label}
-      className={`text-muted hover:text-fg hover:bg-fg/4 size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ${className || "grid"}`}
+      className={`text-muted hover:text-fg hover:bg-fg/4 size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ${className || "hidden pointer-fine:grid"}`}
       onClick={toggleSide}
       type="button"
     >
@@ -415,8 +415,8 @@ export const Sidebar = ({
   status,
   ...nav
 }: SidebarProps) => (
-  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col group-data-[side=folded]/shell:hidden">
-    <div className="flex h-14 shrink-0 items-center justify-between pr-3 pl-4">
+  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col pointer-fine:group-data-[side=folded]/shell:hidden">
+    <div className="mt-2 flex h-14 shrink-0 items-center justify-between pr-3 pl-4">
       <Wordmark />
       <SideToggle />
     </div>

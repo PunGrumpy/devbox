@@ -33,7 +33,7 @@ const NavRow = ({ width }: { width: string }) => (
 
 const Side = () => (
   <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col">
-    <div className="flex h-14 shrink-0 items-center px-4">
+    <div className="mt-2 flex h-14 shrink-0 items-center px-4">
       <Wordmark />
     </div>
     <div className="px-3 pt-1">
