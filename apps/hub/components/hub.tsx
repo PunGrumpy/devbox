@@ -308,7 +308,7 @@ const isTakenElsewhere = (event: KeyboardEvent) =>
 
 const FOLD_KEY = "[";
 
-const SIDEBAR_SHOWS = "(min-width: 60rem)";
+const SIDEBAR_SHOWS = "(min-width: 60rem) and (pointer: fine)";
 
 const useChords = () => {
   useEffect(() => {
@@ -501,7 +501,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       tabIndex={-1}
     >
       <div className="border-line side:pr-4 side:pl-4 max-side:bg-page max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
-        <SideToggle className="side:group-data-[side=folded]/shell:grid hidden" />
+        <SideToggle className="pointer-fine:side:group-data-[side=folded]/shell:grid hidden" />
         <Crumb route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
@@ -548,7 +548,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   return (
     <div
-      className="group/shell side:grid side:grid-cols-[14rem_minmax(0,1fr)] side:data-[side=folded]:grid-cols-[minmax(0,1fr)] min-h-dvh"
+      className="group/shell side:grid side:grid-cols-[14rem_minmax(0,1fr)] pointer-fine:side:data-[side=folded]:grid-cols-[minmax(0,1fr)] min-h-dvh"
       data-side={side}
     >
       <SkipLink />

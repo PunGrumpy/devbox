@@ -9,7 +9,7 @@ import { CloseIcon, SearchIcon, Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { chordTo } from "@/lib/chords";
 import type { Machine } from "@/lib/machines";
-import { morph } from "@/lib/morph";
+import { fold, unfold } from "@/lib/morph";
 import type { Route } from "@/lib/route";
 import { search, suggest } from "@/lib/search";
 import type { Part } from "@/lib/search";
@@ -147,7 +147,7 @@ const PLACES = {
   },
 };
 
-const WIDE = "(min-width: 60rem)";
+const WIDE = "(min-width: 60rem) and (pointer: fine)";
 
 const FIELD_INSET = { x: 4, y: 6 };
 
@@ -276,10 +276,12 @@ export const Search = ({
     }
 
     if (animate && button) {
-      void morph(panel, button, "close", () => {
+      const shut = async () => {
+        await fold(panel, button);
         panel.close();
-        button.style.visibility = "";
-      });
+      };
+
+      void shut();
     } else {
       panel.close();
     }
@@ -313,13 +315,11 @@ export const Search = ({
       input.current?.select();
     };
 
-    if (!animate || matchMedia("(pointer: coarse)").matches) {
-      show();
+    show();
 
-      return;
+    if (animate && !matchMedia("(pointer: coarse)").matches) {
+      unfold(panel, button);
     }
-
-    void morph(button, panel, "open", show);
   };
 
   const palette = usePalette(
