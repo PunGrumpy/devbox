@@ -23,11 +23,11 @@ const OwnerPicture = ({ lit, owner }: OwnerPictureProps) => {
   return (
     <span
       aria-hidden="true"
-      className={`bg-wash grid size-5 shrink-0 place-items-center overflow-hidden rounded-full transition-[filter,opacity] duration-(--speed-quick) ease-(--ease-out) motion-reduce:transition-none ${lit ? "opacity-100 grayscale-0" : "opacity-55 grayscale"}`}
+      className={`bg-fg/4 grid size-5 shrink-0 place-items-center overflow-hidden rounded-full transition-[filter,opacity] duration-(--speed-quick) ease-(--ease-out) motion-reduce:transition-none ${lit ? "opacity-100 grayscale-0" : "opacity-55 grayscale"}`}
     >
       {failed ? (
         <span
-          className="text-soft text-[0.6875rem] leading-none before:content-[attr(data-monogram)]"
+          className="text-muted text-xs leading-none before:content-[attr(data-monogram)]"
           data-monogram={monogramOf(owner)}
         />
       ) : (
@@ -64,7 +64,7 @@ const Toggle = ({ covered, on, onToggle, refOf, repo }: ToggleProps) => {
   return (
     <button
       aria-pressed={pressed}
-      className="border-rule-half text-nav text-soft hover:bg-wash hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink inline-flex h-6.5 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border pr-2.5 pl-2 transition-[color,background-color,opacity] duration-(--speed-quick) disabled:cursor-default aria-pressed:border-transparent"
+      className="border-line text-muted hover:bg-fg/4 hover:text-fg aria-pressed:bg-fg/4 aria-pressed:text-fg rounded-chip inline-flex h-6.5 max-w-full min-w-0 cursor-pointer items-center gap-2 border pr-3 pl-2 text-sm transition-[color,background-color,opacity] duration-(--speed-quick) disabled:cursor-default aria-pressed:border-transparent"
       disabled={covered}
       onClick={onToggle}
       type="button"
@@ -93,15 +93,15 @@ const RepoRow = ({ group, on, onToggle }: RepoRowProps) => {
   const chosen = single.filter((ref) => covers(on, ref)).length;
 
   return (
-    <li className="grid grid-cols-1 gap-x-4 gap-y-2 px-3.5 py-2.5 @xl:grid-cols-[15rem_minmax(0,1fr)]">
-      <span className="text-nav flex h-6.5 min-w-0 items-center gap-2">
+    <li className="grid grid-cols-1 gap-x-4 gap-y-2 px-4 py-3 @xl:grid-cols-[15rem_minmax(0,1fr)]">
+      <span className="flex h-6.5 min-w-0 items-center gap-2 text-sm">
         <OwnerPicture
           lit={group.refs.some((ref) => covers(on, ref))}
           owner={group.owner}
         />
         <span className="flex min-w-0">
-          <span className="text-soft truncate">{`${group.owner}/`}</span>
-          <span className="text-ink max-w-full shrink-0 truncate">
+          <span className="text-muted truncate">{`${group.owner}/`}</span>
+          <span className="text-fg max-w-full shrink-0 truncate">
             {group.repo.slice(group.owner.length + 1)}
           </span>
         </span>
@@ -112,7 +112,7 @@ const RepoRow = ({ group, on, onToggle }: RepoRowProps) => {
           </span>
         ) : null}
       </span>
-      <span className="flex min-w-0 flex-wrap gap-1.5">
+      <span className="flex min-w-0 flex-wrap gap-2">
         {group.refs.map((ref) => (
           <Toggle
             covered={wholeOn && skillOf(ref) !== null}
@@ -160,10 +160,10 @@ export const Skills = ({
 
   return (
     <fieldset className="@container">
-      <legend className={framed ? "sr-only" : "text-nav text-soft mb-2"}>
+      <legend className={framed ? "sr-only" : "text-muted mb-2 text-sm"}>
         Skills
       </legend>
-      <div className={`${PANEL} divide-rule-half divide-y`}>
+      <div className={`${PANEL} divide-line divide-y`}>
         <SkillSearch
           on={on}
           onAdd={(ref) => {
@@ -172,11 +172,11 @@ export const Skills = ({
           }}
         />
         {groups.length === 0 ? (
-          <p className="text-nav text-soft px-3.5 py-3">
+          <p className="text-muted px-4 py-3 text-sm">
             No machine has chosen a skill yet. Find one above.
           </p>
         ) : (
-          <ul className="divide-rule-half divide-y">
+          <ul className="divide-line divide-y">
             {groups.map((group) => (
               <RepoRow
                 group={group}

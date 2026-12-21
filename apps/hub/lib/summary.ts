@@ -10,16 +10,9 @@ import {
   shareOf,
   sizeOf,
   span,
-  t3Status,
   workedAt,
 } from "@/lib/machines";
-import type {
-  Cloudflare,
-  Machine,
-  MachineKind,
-  T3Status,
-  Vitals,
-} from "@/lib/machines";
+import type { Cloudflare, Machine, MachineKind, Vitals } from "@/lib/machines";
 
 /** One fact about a machine, under Machine on its Overview. */
 export interface SummaryRow {
@@ -75,24 +68,6 @@ const machineSize = (vitals: Vitals | null) => {
   return vitals.cores === undefined
     ? memory
     : `${plural(vitals.cores, "core")} · ${memory}`;
-};
-
-const T3_SHORT = {
-  link: "Answers through its link",
-  missing: "None found",
-  offline: null,
-  silent: "Not answering",
-  without: "Set up without it",
-} satisfies Record<Exclude<T3Status["kind"], "answered">, string | null>;
-
-const t3Short = (status: T3Status) => {
-  if (status.kind !== "answered") {
-    return T3_SHORT[status.kind];
-  }
-
-  const ms = `${status.ms} ms`;
-
-  return status.version === null ? ms : `${status.version} · ${ms}`;
 };
 
 const systemOf = (machine: Machine) => {
@@ -188,8 +163,8 @@ const SAID_BY = new Map<string, Item["kind"]>([
 
 /**
  * The facts about a machine at the foot of its Overview, in the order it shows them: where it
- * answers, what devbox and devboxd it runs, when its last backup that worked ended, how T3 Code
- * answers, and how it stands with this hub. What it is and how big are left to the header, which
+ * answers, what devbox and devboxd it runs, when its last backup that worked ended, and how it
+ * stands with this hub. T3 Code is one of its apps, so the Apps section says how it answers. What it is and how big are left to the header, which
  * says them with `whatItIs`. A fact the machine did not send is left out,
  * never written as a dash, but a machine the tailnet does not know says so where its address would
  * be, and a Linux machine without devboxd says that. A fact one of `items` already says is left to
@@ -214,7 +189,6 @@ export const summaryOf = (
     ...devboxRow(machine),
     ...daemonRow(machine),
     ...backupRow(machine, now),
-    ...row("T3 Code", t3Short(t3Status(machine))),
     ...hubRow(machine),
     ...linkRow(machine, now),
   ] satisfies SummaryRow[];

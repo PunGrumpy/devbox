@@ -1,7 +1,8 @@
-import { groupByOs, STATE_LABEL, STATES, t3Sentence } from "@/lib/machines";
+import { groupByOs, lastSeen, STATE_LABEL, STATES } from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { whatItIs } from "@/lib/summary";
 
 export interface Part {
   at: number;
@@ -93,7 +94,7 @@ const STATE_EXCERPT = {
 
 const PAGES = [
   {
-    excerpt: "The machines that need a look, and the rest of the fleet.",
+    excerpt: "The machines that need a look, and every other machine.",
     keywords: ["overview", "attention", "dashboard"],
     title: "Home",
     to: { kind: "overview" },
@@ -123,7 +124,7 @@ const PAGES = [
     to: { kind: "activity", status: "all" },
   },
   {
-    excerpt: "Every machine on one map of the fleet's network.",
+    excerpt: "Every machine on one map, and how each reaches the hub.",
     keywords: ["network", "map", "graph", "links"],
     title: "Topology",
     to: { kind: "topology" },
@@ -148,7 +149,13 @@ const PAGES = [
 }[];
 
 const describe = (machine: Machine, now: number) => {
-  const sentence = `${t3Sentence(machine, now)}.`;
+  const seen = lastSeen(machine, now);
+
+  const state =
+    seen === null ? STATE_LABEL[machine.state] : `Offline, last seen ${seen}`;
+
+  const what = whatItIs(machine, { provider: false });
+  const sentence = `${[state, what].filter(Boolean).join(" · ")}.`;
 
   return machine.tailscale === null
     ? sentence

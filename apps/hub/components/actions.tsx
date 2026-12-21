@@ -169,10 +169,10 @@ export const useAnchor = () => {
 };
 
 const CANCEL =
-  "edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 [--fill:var(--paper)] transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-4 py-1 [--fill:var(--page)] transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const CONFIRM =
-  "bg-ink text-nav text-paper cursor-pointer rounded-full px-3.5 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "bg-fg text-sm text-page cursor-pointer rounded-full px-4 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 const askingOf = (
   state: MachineActionState | null,
@@ -241,7 +241,7 @@ export const Ask = ({
         sideOffset={4}
       >
         <PopoverTitle
-          className="text-nav text-soft leading-normal"
+          className="text-muted text-sm leading-normal"
           render={<p />}
         >
           {message}
@@ -387,7 +387,7 @@ export const ActionMenu = ({ actions, control }: ActionMenuProps) => {
         <MenuTrigger
           aria-busy={sending}
           aria-label={`More actions for ${name}`}
-          className="edge text-soft hover:text-ink data-open:text-ink grid size-[1.8rem] shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--paper)] aria-busy:cursor-progress"
+          className="edge text-muted hover:text-fg data-open:text-fg grid size-[1.8rem] shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--page)] aria-busy:cursor-progress"
           ref={attach}
         >
           <MoreIcon className="size-4" />
@@ -430,12 +430,12 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
   return (
     <div
       aria-live="polite"
-      className="enter border-rule mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
+      className="enter border-line mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
     >
-      <p className="text-nav text-soft min-w-0 flex-[1_1_12rem]">{message}</p>
+      <p className="text-muted min-w-0 flex-[1_1_12rem] text-sm">{message}</p>
       <div className="flex shrink-0 items-center gap-2">
         <a
-          className="bg-ink text-nav text-paper rounded-full px-3.5 py-1 transition-[color,background-color,opacity] duration-(--speed-quick) hover:opacity-82"
+          className="bg-fg text-page rounded-full px-4 py-1 text-sm transition-[color,background-color,opacity] duration-(--speed-quick) hover:opacity-82"
           href={url}
           rel="noreferrer"
           target="_blank"
@@ -444,7 +444,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
         </a>
         <button
           aria-label={copied ? "Copied" : "Copy pairing link"}
-          className="edge text-nav text-soft hover:text-ink cursor-pointer rounded-full px-3.5 py-1 transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--paper)]"
+          className="edge text-muted hover:text-fg cursor-pointer rounded-full px-4 py-1 text-sm transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--page)]"
           onClick={() => {
             void copy();
           }}
@@ -454,7 +454,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
         </button>
         <button
           aria-label="Close pairing link"
-          className="text-muted hover:text-ink grid size-7 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
+          className="text-muted hover:text-fg grid size-7 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
           onClick={onDismiss}
           type="button"
         >
@@ -482,7 +482,7 @@ export const ActionResult = ({
     return (
       <p
         aria-live="polite"
-        className="enter border-rule text-nav text-muted mt-4 border-t pt-3"
+        className="enter border-line text-muted mt-4 border-t pt-3 text-sm"
       >
         {HUB_ACTIONS[state.action].sending(name)}
       </p>
@@ -504,18 +504,18 @@ export const ActionResult = ({
   const following = run !== null;
 
   return (
-    <div className="enter border-rule mt-4 flex flex-col gap-3 border-t pt-3">
+    <div className="enter border-line mt-4 flex flex-col gap-3 border-t pt-3">
       {following ? (
         <div className="flex items-center justify-between gap-3">
           <p
             aria-live="polite"
-            className={`text-nav min-w-0 ${state.ok ? "text-soft" : "text-ink"}`}
+            className={`min-w-0 text-sm ${state.ok ? "text-muted" : "text-fg"}`}
           >
             {state.message}
           </p>
           <button
             aria-label="Close log"
-            className="text-muted hover:text-ink grid size-7 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
+            className="text-muted hover:text-fg grid size-7 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
             onClick={onDismiss}
             type="button"
           >
@@ -525,7 +525,7 @@ export const ActionResult = ({
       ) : (
         <p
           aria-live="polite"
-          className={`text-nav ${state.ok ? "text-soft" : "text-ink"}`}
+          className={`text-sm ${state.ok ? "text-muted" : "text-fg"}`}
         >
           {state.message}
         </p>

@@ -681,7 +681,7 @@ describe("a machine's tabs", () => {
       ],
       [
         machine({ runs: null, spoke: null, state: "online", t3: null }),
-        "The hub has heard from no devbox spoke on edge-7, so it has none of its runs.",
+        "The hub has heard from no daemon on edge-7, so it has none of its runs.",
       ],
       [
         machine({ runs: null, spoke: null, vitals }),
@@ -801,7 +801,7 @@ describe("a machine's Overview", () => {
     );
 
     expect(said(sectionOf(html, "Apps"))).toBe(
-      "AppsRex 0.1.0Running, 1 session"
+      "AppsT3 Code 0.9.4Running, 40 msRex 0.1.0Running, 1 session"
     );
     expect(
       elementsOf(html, "a").map(({ attributes }) => attributes.get("href"))
@@ -809,7 +809,9 @@ describe("a machine's Overview", () => {
   });
 
   test("has no Apps for a machine that reports none", () => {
-    expect(sectionOf(view(machine()), "Apps")).toBeNull();
+    expect(
+      sectionOf(view(machine({ chosen: null, t3: null })), "Apps")
+    ).toBeNull();
   });
 
   test("says in one line that nothing needs a look when nothing does", () => {
@@ -1105,7 +1107,6 @@ describe("a machine's facts", () => {
       ["Tailnet name", "edge-7.tail1234.ts.net"],
       ["devbox", "0.1.0 ac202d2"],
       ["devboxd", "Not installed"],
-      ["T3 Code", "0.9.4 · 40 ms"],
       ["This hub", "Trusted"],
       ["Agent link", "Not linked"],
     ]);

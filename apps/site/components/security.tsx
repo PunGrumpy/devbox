@@ -1,0 +1,29 @@
+import { Card, Section } from "@/components/layout";
+
+const POINTS = [
+  {
+    body: "It trusts the hub keys you give it, and takes a request only when one of those hubs signed it for that machine, within a minute, once.",
+    title: "A machine takes only signed requests",
+  },
+  {
+    body: "It asks for one of a short, fixed list of actions, and the machine does the work with devbox's own code.",
+    title: "A hub cannot send a command line",
+  },
+  {
+    body: "The hub runs on one of your machines or in your own Cloudflare account. No part of devbox is a service someone else runs.",
+    title: "You host all of it",
+  },
+] as const;
+
+export const Security = () => (
+  <Section id="security" title="The hub asks. The machine decides.">
+    <ul className="wide:grid-cols-3 grid gap-3 md:gap-6">
+      {POINTS.map(({ body, title }) => (
+        <Card className="p-6 md:p-8" key={title}>
+          <h3 className="font-heading text-lg">{title}</h3>
+          <p className="text-muted mt-2 text-base">{body}</p>
+        </Card>
+      ))}
+    </ul>
+  </Section>
+);

@@ -35,7 +35,7 @@ const TYPED = "typed:";
 
 const ROW = `${POPUP_ITEM} grid-cols-[minmax(0,1fr)_auto_0.875rem]`;
 
-const NOTE = "text-nav text-soft px-2.5 py-1.5";
+const NOTE = "text-sm text-muted px-3 py-2";
 
 interface ResultProps {
   found: FoundSkill;
@@ -49,14 +49,14 @@ const Result = ({ found, ticked }: ResultProps) => (
     value={found.ref}
   >
     <span className="min-w-0 truncate">
-      <span className="text-ink">{skillOf(found.ref) ?? "Every skill"}</span>{" "}
+      <span className="text-fg">{skillOf(found.ref) ?? "Every skill"}</span>{" "}
       <span className="text-muted">{repoOf(found.ref)}</span>
     </span>
     <span className="text-muted text-xs tabular-nums">
       {installsWords(found.installs)}
     </span>
     {ticked ? (
-      <CheckIcon aria-label="Added" className="text-soft size-3.5" />
+      <CheckIcon aria-label="Added" className="text-muted size-3.5" />
     ) : (
       <span />
     )}
@@ -166,19 +166,19 @@ export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
       value={text}
     >
       <div
-        className="text-muted focus-within:text-soft flex h-10 items-center gap-2.5 px-3.5 transition-[box-shadow,color] duration-(--speed-quick) ease-(--ease-out) focus-within:shadow-[inset_0_-1px_0_var(--focus)] motion-reduce:transition-none"
+        className="text-muted focus-within:text-muted flex h-10 items-center gap-3 px-4 transition-[box-shadow,color] duration-(--speed-quick) ease-(--ease-out) focus-within:shadow-[inset_0_-1px_0_var(--focus)] motion-reduce:transition-none"
         ref={setRow}
       >
         <SearchIcon className="size-3.5 shrink-0" />
         <AutocompleteLabel className="sr-only">Find a skill</AutocompleteLabel>
         <AutocompleteInput
-          className="text-nav text-ink placeholder:text-muted caret-accent h-full min-w-24 flex-1 bg-transparent outline-none [&::-webkit-search-cancel-button]:appearance-none"
+          className="text-fg placeholder:text-muted h-full min-w-24 flex-1 bg-transparent text-sm outline-none [&::-webkit-search-cancel-button]:appearance-none"
           placeholder="Find a skill, or name owner/repo"
           type="search"
         />
         <p
           aria-live="polite"
-          className="text-nav text-soft max-w-[55%] truncate empty:hidden"
+          className="text-muted max-w-[55%] truncate text-sm empty:hidden"
         >
           {said}
         </p>
@@ -201,12 +201,12 @@ export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
               label={addWords(typed)}
               value={`${TYPED}${typed}`}
             >
-              <span className="text-ink min-w-0 truncate">
+              <span className="text-fg min-w-0 truncate">
                 {addWords(typed)}
               </span>
               <span />
               {covers(on, typed) ? (
-                <CheckIcon aria-label="Added" className="text-soft size-3.5" />
+                <CheckIcon aria-label="Added" className="text-muted size-3.5" />
               ) : (
                 <span />
               )}

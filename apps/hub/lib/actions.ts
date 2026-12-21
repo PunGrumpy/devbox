@@ -585,7 +585,7 @@ export const HUB_ACTIONS = {
   remove: {
     busyLabel: "Removing…",
     confirm: (name) =>
-      `${name} stops trusting this hub and forgets its join token, and its spoke stops once no hub is left. T3 Code, agents, apps, tools, skills and files stay on ${name}.`,
+      `${name} stops trusting this hub and forgets its join token, and its daemon stops once no hub is left. Its agents, apps, tools, skills and files stay on ${name}.`,
     label: "Remove from hub",
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/leave`,

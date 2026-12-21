@@ -197,7 +197,7 @@ const OFFLINE =
   "edge-7 is offline, and the hub has no runs for a machine it cannot reach.";
 
 const NO_SPOKE =
-  "The hub has heard from no devbox spoke on edge-7, so it has none of its runs.";
+  "The hub has heard from no daemon on edge-7, so it has none of its runs.";
 
 const OLD_SPOKE = "edge-7 runs an older devbox that reports no runs.";
 
@@ -267,7 +267,7 @@ describe("why a machine reports no runs", () => {
       ])
     ).toEqual([
       "edge-3 and edge-4 are offline, and the hub has no runs for machines it cannot reach.",
-      "The hub has heard from no devbox spoke on mac-3, so it has none of its runs.",
+      "The hub has heard from no daemon on mac-3, so it has none of its runs.",
       "edge-5 and edge-6 run an older devbox that reports no runs.",
     ]);
   });
@@ -411,9 +411,9 @@ describe("how long a run took", () => {
     ).toEqual(["41s", "1m 48s", "2m", "1h 15m"]);
   });
 
-  test("a run still going says how long it has run", () => {
+  test("a run still going says how long it has run so far", () => {
     expect(runLength(run("a", started, { status: "running" }), NOW)).toBe(
-      "running for 10m"
+      "10m"
     );
   });
 

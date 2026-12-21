@@ -18,13 +18,13 @@ interface ChipProps {
 const Chip = ({ id, name, on, onToggle, why }: ChipProps) => (
   <button
     aria-pressed={on}
-    className="edge rounded-panel hover:text-ink aria-pressed:text-ink text-soft flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)] aria-pressed:[--fill:var(--hover)]"
+    className="edge rounded-panel hover:text-fg aria-pressed:text-fg text-muted flex cursor-pointer flex-col items-start gap-1 px-3 py-2 text-left transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)] aria-pressed:[--fill:var(--hover)]"
     onClick={onToggle}
     type="button"
   >
-    <span className="text-nav flex w-full items-start gap-2">
+    <span className="flex w-full items-start gap-2 text-sm">
       <Logo className="h-[1lh]" id={id} name={name} size={14} slot />
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         {name}
       </span>
       <span aria-hidden="true" className="grid h-[1lh] place-items-center">
@@ -52,7 +52,7 @@ const ChipGroup = <Id extends string>({
 
   return (
     <fieldset className="@container flex flex-col gap-2">
-      <legend className="text-nav text-soft mb-2">{legend}</legend>
+      <legend className="text-muted mb-2 text-sm">{legend}</legend>
       <div className="grid grid-cols-1 gap-2 @sm:grid-cols-2">
         {items.map(({ id, name, why }) => (
           <Chip

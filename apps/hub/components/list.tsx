@@ -15,12 +15,11 @@ import type { KeyboardEvent, PropsWithChildren, ReactNode } from "react";
 
 import { EmptyCard, POPUP, POPUP_ITEM } from "@/components/frame";
 import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 
 /** A link or button in a line of text, such as an `EmptyCard`'s way out of a filter that matches nothing. */
 export const TEXT_LINK =
-  "text-ink hover:text-soft cursor-pointer underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out";
+  "text-fg hover:text-muted cursor-pointer underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out";
 
 interface NoneShownProps extends PropsWithChildren {
   onClear: () => void;
@@ -60,12 +59,11 @@ export interface Tab {
   /** For tabs that switch a page's panels, the id of the panel this one shows. */
   controls?: string;
   href: string;
-  icon?: SolidName;
   /** For tabs that switch a page's panels, the tab's own id, which its panel is labelled by. */
   id?: string;
   key: string;
   label: ReactNode;
-  /** A status on the icon, read after the label without changing the tab's width. */
+  /** A status at the tab's corner, read after the label without changing the tab's width. */
   mark?: ReactNode;
 }
 
@@ -149,7 +147,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
   const row = (
     <div
       aria-label={panels ? label : undefined}
-      className="relative flex h-12 [scrollbar-width:none] items-center gap-1 overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-10px),transparent)] px-[calc(var(--page-x)-0.625rem)]"
+      className="side:px-3 relative flex h-12 [scrollbar-width:none] items-center gap-1 overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-10px),transparent)] px-1"
       ref={list}
       role={panels ? "tablist" : undefined}
     >
@@ -158,7 +156,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
 
         return (
           <PageLink
-            className="group text-soft hover:text-ink data-chosen:text-ink text-nav inline-flex h-full shrink-0 items-center whitespace-nowrap"
+            className="group text-muted hover:text-fg data-chosen:text-fg inline-flex h-full shrink-0 items-center text-sm whitespace-nowrap"
             data-chosen={chosen ? "" : undefined}
             data-tab={tab.key}
             href={tab.href}
@@ -167,19 +165,16 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
             onKeyDown={onKeyDown}
             {...semanticsOf(panels, chosen, tab)}
           >
-            <span className="group-hover:bg-wash/60 group-data-chosen:bg-wash relative inline-flex h-8 items-center gap-2 rounded-lg px-2.5">
-              {tab.icon === undefined ? null : (
-                <Solid className="size-3.5 shrink-0" name={tab.icon} />
-              )}
+            <span className="group-hover:bg-fg/4 group-data-chosen:bg-fg/8 relative inline-flex h-8 items-center gap-2 rounded-full px-3 transition-colors duration-200">
               {tab.label}
               {tab.count === undefined ? null : (
                 <>
                   {" "}
-                  <span className="text-soft tabular-nums">{tab.count}</span>
+                  <span className="text-muted tabular-nums">{tab.count}</span>
                 </>
               )}
               {tab.mark === undefined ? null : (
-                <span className="bg-surface absolute top-1 left-4.5 inline-flex size-2.5 items-center rounded-full empty:hidden">
+                <span className="absolute top-1 right-1 inline-flex size-2.5 items-center empty:hidden">
                   {tab.mark}
                 </span>
               )}
@@ -191,7 +186,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
   );
 
   return (
-    <div className="border-rule-half -mx-(--page-x) border-b first:-mt-(--page-y)">
+    <div className="border-line -mx-(--page-x) border-b first:-mt-(--page-y)">
       {panels ? row : <nav aria-label={label}>{row}</nav>}
     </div>
   );
@@ -210,7 +205,7 @@ export const Toolbar = ({ children, end }: ToolbarProps) => (
   <div className="-my-1 flex min-h-8 flex-wrap items-center gap-2">
     {children}
     {end === undefined ? null : (
-      <div className="text-nav text-soft ml-auto flex shrink-0 items-center gap-2">
+      <div className="text-muted ml-auto flex shrink-0 items-center gap-2 text-sm">
         {end}
       </div>
     )}
@@ -238,7 +233,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
         autoCapitalize="none"
         autoComplete="off"
         autoCorrect="off"
-        className="edge text-nav placeholder:text-soft h-8 w-full rounded-lg pr-3 pl-8.5 outline-offset-0 [--fill:var(--surface)]"
+        className="edge placeholder:text-muted h-8 w-full rounded-full pr-3 pl-8 text-sm outline-offset-0 [--fill:var(--surface)]"
         id={id}
         onChange={(event) => {
           onChange(event.target.value);
@@ -253,7 +248,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
 };
 
 const TOOL_BUTTON =
-  "edge text-nav text-ink inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 whitespace-nowrap hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)] transition-[color,background-color,opacity] duration-(--speed-quick)";
+  "shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-200";
 
 type Direction = "ascending" | "descending";
 
@@ -273,7 +268,7 @@ interface SortMenuProps<Key extends string> {
 }
 
 const RADIO =
-  "grid-cols-[minmax(0,1fr)_0.875rem] data-checked:text-ink text-soft";
+  "grid-cols-[minmax(0,1fr)_0.875rem] data-checked:text-fg text-muted";
 
 /**
  * A toolbar's Sort button, which names the sort the list has, as ServerOS's does, and opens a menu
@@ -291,7 +286,7 @@ export const SortMenu = <Key extends string>({
   return (
     <Menu>
       <MenuTrigger className={TOOL_BUTTON}>
-        <Solid className="text-soft size-4 shrink-0" name="sort" />
+        <Solid className="text-muted size-4 shrink-0" name="sort" />
         <span className="sr-only">{`${label} `}</span>
         {chosen?.label}
       </MenuTrigger>
@@ -310,7 +305,7 @@ export const SortMenu = <Key extends string>({
           }}
           value={value}
         >
-          <MenuGroupLabel className="text-muted px-2.5 pt-1.5 pb-1 text-xs">
+          <MenuGroupLabel className="text-muted px-3 pt-2 pb-1 text-xs">
             Sort by
           </MenuGroupLabel>
           {sorts.map((sort) => (
@@ -326,7 +321,7 @@ export const SortMenu = <Key extends string>({
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>
-        <MenuSeparator className="bg-rule-half mx-1 my-1 h-px" />
+        <MenuSeparator className="bg-line mx-1 my-1 h-px" />
         <MenuRadioGroup
           onValueChange={(next) => {
             const chosenWay = DIRECTIONS.find(({ key }) => key === next);
@@ -367,35 +362,20 @@ interface FlushTableProps extends PropsWithChildren {
  * container, so a row's link can reach across the whole row with `after:w-[100cqw]`.
  */
 export const FlushTable = ({ children, label }: FlushTableProps) => (
-  <div className="border-rule-half @container relative -mx-(--page-x) overflow-x-auto overscroll-x-contain border-t">
+  <div className="border-line @container relative -mx-(--page-x) overflow-x-auto overscroll-x-contain border-t">
     <table aria-label={label} className="flush-table w-full border-collapse">
       {children}
     </table>
   </div>
 );
 
-interface ColumnHeadProps extends PropsWithChildren {
-  icon: SolidName;
-}
-
-const ColumnHead = ({ children, icon }: ColumnHeadProps) => (
-  <span className="inline-flex items-center gap-1.75">
-    <Solid className="text-muted size-4 shrink-0" name={icon} />
-    {children}
-  </span>
-);
-
-/** A `FlushTable`'s `thead`: each column's 16 px solid glyph and its name. */
-export const FlushHead = ({
-  heads,
-}: {
-  heads: readonly { icon: SolidName; label: string }[];
-}) => (
+/** A `FlushTable`'s `thead`: each column's name. */
+export const FlushHead = ({ heads }: { heads: readonly string[] }) => (
   <thead>
     <tr>
-      {heads.map(({ icon, label }) => (
+      {heads.map((label) => (
         <th key={label} scope="col">
-          <ColumnHead icon={icon}>{label}</ColumnHead>
+          {label}
         </th>
       ))}
     </tr>

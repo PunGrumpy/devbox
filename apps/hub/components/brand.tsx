@@ -95,7 +95,7 @@ export const BrandTile = ({ brand }: { brand: Brand }) => (
   <IconTile>
     <BrandMark
       brand={brand}
-      className="text-soft size-5"
+      className="text-muted size-5"
       fallback={SERVICE_GLYPHS.get(brand.kind ?? brand.name)}
     />
   </IconTile>

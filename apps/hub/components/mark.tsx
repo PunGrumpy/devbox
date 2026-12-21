@@ -10,7 +10,7 @@ const SLOT = "inline-flex size-2.5 shrink-0 items-center justify-center";
 
 const DOT = {
   failed: "bg-destructive",
-  look: "bg-info",
+  look: "bg-severity-warning",
 } satisfies Record<Exclude<Look, "working" | "none">, string>;
 
 const BEATS = ["0ms", "200ms", "400ms"];
@@ -18,11 +18,11 @@ const BEATS = ["0ms", "200ms", "400ms"];
 const Working = () => (
   <span
     aria-hidden="true"
-    className="inline-flex w-2.5 shrink-0 items-center gap-[1.25px]"
+    className="inline-flex w-2.5 shrink-0 items-center gap-px"
   >
     {BEATS.map((delay) => (
       <span
-        className="bg-soft size-[2.5px] rounded-full opacity-60 motion-safe:animate-[working_1.2s_ease-in-out_infinite]"
+        className="bg-muted size-[2.5px] rounded-full opacity-60 motion-safe:animate-[working_1.2s_ease-in-out_infinite]"
         key={delay}
         style={{ animationDelay: delay }}
       />
@@ -52,7 +52,7 @@ const SEVERITY = {
 
 /**
  * How much something needs the person, by its look alone: Rex's danger dot when it needs them
- * now, its info dot when it wants a look, and nothing for news. Say the severity in words beside
+ * now, its warning dot when it wants a look, and nothing for news. Say the severity in words beside
  * it, so the two colours need not be told apart.
  */
 export const SeverityMark = ({ severity }: { severity: Severity }) => (

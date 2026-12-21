@@ -49,7 +49,7 @@ describe("the sign-in gate", () => {
     );
 
     expect(html).toContain(
-      '<p aria-live="polite" class="text-nav text-ink" role="alert">That GitHub account may not use this hub.</p>'
+      '<p aria-live="polite" class="text-fg text-sm" role="alert">That GitHub account may not use this hub.</p>'
     );
   });
 

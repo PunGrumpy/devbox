@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Item, Severity } from "@/lib/attention";
-import { agentsAtWork, HOME_SHOWS, homeFleet, homeSentence } from "@/lib/home";
+import { agentsAtWork, HOME_SHOWS, homeFleet } from "@/lib/home";
 import type { HomeShow } from "@/lib/home";
 import type { Machine } from "@/lib/machines";
 import type { Row } from "@/lib/table";
@@ -73,14 +73,6 @@ describe("the fleet on Home", () => {
     expect(shownBy("all")).toHaveLength(4);
     expect(shownBy("look")).toEqual(["edge-7", "lab-3", "build-2"]);
     expect(shownBy("offline")).toEqual(["lab-3"]);
-  });
-});
-
-describe("Home's one sentence", () => {
-  test("says how many machines need a look", () => {
-    expect(homeSentence(0)).toBe("Nothing needs you.");
-    expect(homeSentence(1)).toBe("1 machine needs a look.");
-    expect(homeSentence(7)).toBe("7 machines need a look.");
   });
 });
 

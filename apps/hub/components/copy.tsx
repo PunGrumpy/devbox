@@ -77,7 +77,7 @@ export const CopyLink = ({ text }: CopyProps) => {
   return (
     <button
       aria-label={copied ? "Copied" : `Copy ${text}`}
-      className="group/copy text-ink cursor-copy"
+      className="group/copy text-fg cursor-copy"
       onClick={() => {
         void copy();
       }}
@@ -89,7 +89,7 @@ export const CopyLink = ({ text }: CopyProps) => {
       <span className="whitespace-nowrap">
         <span className={UNDERLINED}>{text.slice(cut)}</span>
         <CopyIcon
-          className="text-muted group-hover/copy:text-ink ml-1 inline-block size-3.5 align-[-0.125em] transition-colors duration-(--speed-quick)"
+          className="text-muted group-hover/copy:text-fg ml-1 inline-block size-3.5 align-[-0.125em] transition-colors duration-(--speed-quick)"
           copied={copied}
         />
       </span>

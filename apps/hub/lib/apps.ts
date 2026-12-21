@@ -1,6 +1,6 @@
 import { machineAgents } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
-import { t3Answers } from "@/lib/machines";
+import { t3Answers, t3Status } from "@/lib/machines";
 import type { App, Machine, Rex } from "@/lib/machines";
 import { markOf } from "@/lib/marks";
 import { APPS } from "@/lib/recipe";
@@ -140,6 +140,12 @@ export const appsOf = (machine: Machine) => [
 
 const T3_NAME = APPS.find(({ id }) => id === "t3")?.name ?? "T3 Code";
 
+const latencyOf = (machine: Machine) => {
+  const status = t3Status(machine);
+
+  return status.kind === "answered" ? `${status.ms} ms` : null;
+};
+
 const t3Of = (machine: Machine) =>
   machine.state === "offline" ||
   (machine.t3 === null && machine.chosen?.apps.includes("t3") !== true)
@@ -147,7 +153,7 @@ const t3Of = (machine: Machine) =>
     : [
         {
           attention: [],
-          detail: null,
+          detail: latencyOf(machine),
           id: "t3",
           name: T3_NAME,
           state: t3Answers(machine) ? "running" : "stopped",
@@ -156,8 +162,8 @@ const t3Of = (machine: Machine) =>
       ];
 
 /**
- * Every app on a machine, as its marks show them. T3 Code comes first when the hub finds it or the
- * machine chose it, running while it answers and stopped otherwise. An offline machine has no T3
+ * Every app on a machine, as its marks and its Overview show them. T3 Code comes first when the hub
+ * finds it or the machine chose it, running while it answers, with how fast, and stopped otherwise. An offline machine has no T3
  * Code among them, since the hub cannot tell whether it runs there. Then come the apps its spoke
  * reports, as `appsOf` gives them.
  */

@@ -59,6 +59,7 @@ const ZONES = [
 
 interface FakeRun {
   endedAt: string | null;
+  failed?: true;
   id: string;
   lines: readonly string[];
   startedAt: number;
@@ -95,6 +96,14 @@ const LONG_LINES = [
   "Done",
 ];
 
+const FAILED_LINES = [
+  "Reading what the hub asked for",
+  "Installing Rust",
+  "mise rust@latest  download",
+  "error: could not reach static.rust-lang.org: connection timed out",
+  "Rust was not installed, so nothing changed",
+];
+
 const runs = new Map<string, FakeRun[]>([
   [
     "edge-7",
@@ -116,6 +125,14 @@ const runs = new Map<string, FakeRun[]>([
         id: "20261205T080000000Z-aaa",
         lines: RUN_LINES,
         startedAt: started - 42 * MINUTE,
+        what: "apply",
+      },
+      {
+        endedAt: iso(started - 26 * 60 * MINUTE + 38 * SECOND),
+        failed: true,
+        id: "20261204T060000000Z-ccc",
+        lines: FAILED_LINES,
+        startedAt: started - 26 * 60 * MINUTE,
         what: "apply",
       },
     ],
@@ -1175,12 +1192,15 @@ const runsOf = (name: string, now: number) =>
     );
 
     const done = shown >= run.lines.length;
+    const ended = run.failed ? "failed" : "ok";
 
     return {
-      endedAt: done ? (run.endedAt ?? iso(now)) : null,
+      endedAt: done
+        ? (run.endedAt ?? iso(run.startedAt + run.lines.length * LINE_MS))
+        : null,
       id: run.id,
       startedAt: iso(run.startedAt),
-      status: done ? "ok" : "running",
+      status: done ? ended : "running",
       tail: run.lines.slice(Math.max(0, shown - 3), shown),
       what: run.what,
     };

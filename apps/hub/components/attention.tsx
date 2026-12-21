@@ -86,7 +86,7 @@ export const RetryView = ({ machine, onRetry, state }: RetryViewProps) => {
       </span>
       <p
         aria-live="polite"
-        className={`${NOTE_CELL} text-nav ${status?.ok === false ? "text-ink" : "text-soft"}`}
+        className={`${NOTE_CELL} text-sm ${status?.ok === false ? "text-fg" : "text-muted"}`}
       >
         {text}
       </p>
@@ -109,7 +109,7 @@ const RetryAction = ({ machine }: { machine: Machine }) => {
 };
 
 const DOT = {
-  info: "bg-soft",
+  info: "bg-muted",
   urgent: "bg-destructive",
   warning: "bg-severity-warning",
 } satisfies Record<Severity, string>;
@@ -144,17 +144,17 @@ const Row = ({ item, machine, now }: RowProps) => {
   const { detail, sentence } = saidOf(item);
 
   return (
-    <li className="border-rule-half col-span-full grid grid-cols-subgrid items-start py-2.5 not-first:border-t">
+    <li className="border-line col-span-full grid grid-cols-subgrid items-start py-3 not-first:border-t">
       <span aria-hidden="true" className="flex h-5.25 items-center">
         <span className={`size-1.5 rounded-full ${DOT[item.severity]}`} />
       </span>
-      <div className="text-nav min-h-10.5 min-w-0 leading-normal wrap-anywhere">
+      <div className="min-h-10.5 min-w-0 text-sm leading-normal wrap-anywhere">
         <p>
           <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
           {sentence}
         </p>
         {detail === null && item.at === null ? null : (
-          <p className="text-soft">
+          <p className="text-muted">
             {detail}
             {item.at === null ? null : (
               <>
@@ -194,7 +194,7 @@ export const MachineAttention = ({
 
   if (shown.length === 0) {
     return machine.state === "offline" ? null : (
-      <p className="text-nav text-soft leading-normal">Nothing needs a look.</p>
+      <p className="text-muted text-sm leading-normal">Nothing needs a look.</p>
     );
   }
 

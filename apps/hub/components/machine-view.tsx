@@ -13,7 +13,7 @@ import { ActionMenu } from "@/components/actions";
 import { Activity, NoRuns } from "@/components/activity";
 import { BoardSection } from "@/components/board";
 import { SystemMark } from "@/components/brand";
-import { PRIMARY, StateText } from "@/components/frame";
+import { PILL, StateText } from "@/components/frame";
 import {
   NoDaemon,
   Ports,
@@ -70,26 +70,28 @@ interface OpenT3Props {
 const OpenT3 = ({ away = false, short = false, url }: OpenT3Props) =>
   url === null ? null : (
     <a
-      className={`${PRIMARY} whitespace-nowrap`}
+      className={PILL}
       href={url}
       inert={away}
       rel="noreferrer"
       target="_blank"
     >
-      Open
-      <span className={short ? "sr-only" : "max-side:sr-only"}> T3 Code</span>
+      <span>
+        Open
+        <span className={short ? "sr-only" : "max-side:sr-only"}> T3 Code</span>
+      </span>
     </a>
   );
 
 const STATE_PILL =
-  "text-soft inline-flex shrink-0 items-center gap-1.75 rounded-full px-2.5 text-[0.8125rem] whitespace-nowrap";
+  "text-muted inline-flex shrink-0 items-center gap-2 rounded-full px-3 text-sm whitespace-nowrap";
 
 const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
   const up = upFor(machine, now);
   const online = machine.state === "online";
 
   return (
-    <span className={`${STATE_PILL} bg-wash h-6 ${online ? "text-ink" : ""}`}>
+    <span className={`${STATE_PILL} bg-fg/4 h-6 ${online ? "text-fg" : ""}`}>
       <StateText
         lead={
           online ? (
@@ -101,18 +103,20 @@ const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
         machine={machine}
         now={now}
       />
-      {up === null ? null : <span className="text-soft font-normal">{up}</span>}
+      {up === null ? null : (
+        <span className="text-muted font-normal">{up}</span>
+      )}
     </span>
   );
 };
 
 const SqueezedState = ({ machine, now }: { machine: Machine; now: number }) => (
   <span className="flex h-6 min-w-6.75 flex-[1_1_0] flex-wrap content-start overflow-hidden">
-    <span className={`${STATE_PILL} bg-wash h-6 px-[6.5px]`}>
+    <span className={`${STATE_PILL} bg-fg/4 h-6 px-2`}>
       <StateMark state={machine.state} />
     </span>
     <span
-      className={`${STATE_PILL} bg-surface -ml-6.75 h-6 shadow-[inset_0_0_0_1rem_var(--wash)]`}
+      className={`${STATE_PILL} -ml-6 h-6 bg-[color-mix(in_srgb,var(--fg)_4%,var(--page))]`}
     >
       <StateText machine={machine} now={now} />
     </span>
@@ -129,14 +133,14 @@ interface HeaderProps {
 const Header = ({ controls, machine, now, ref }: HeaderProps) => (
   <header className="flex flex-col gap-3" ref={ref}>
     <div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-        <h1 className="flex min-w-0 items-center gap-2.5 text-xl leading-[1.15] font-medium tracking-[-0.02em] wrap-anywhere">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+        <h1 className="font-heading side:text-2xl flex min-w-0 items-center gap-3 text-lg wrap-anywhere">
           <SystemMark className="size-5" machine={machine} />
           {machine.name}
         </h1>
         <StateBadge machine={machine} now={now} />
       </div>
-      <p className="text-nav text-soft mt-1.5 leading-normal">
+      <p className="text-muted mt-2 text-sm leading-normal">
         {whatItIs(machine)}
       </p>
     </div>
@@ -439,7 +443,6 @@ const Tabs = ({ ids, items, machine, setup, tab, unit }: TabsProps) => {
         key,
         controls: ids[key].panel,
         href: hrefOf(routeOf(key)),
-        icon: key === "overview" ? "summary" : key,
         id: ids[key].tab,
         label: TAB_LABEL[key],
         mark: <TabMark machine={machine} said={said} setup={setup} tab={key} />,
@@ -460,7 +463,7 @@ const Compact = ({ machine, now, ref, stuck }: CompactProps) => (
     data-stuck={stuck || undefined}
     inert={!stuck}
     ref={ref}
-    className={`side:hidden bg-surface absolute inset-x-0 bottom-full flex h-12 items-center gap-2.5 pr-4 pl-12 transition-[opacity,visibility] duration-(--speed-quick) ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
+    className={`side:hidden bg-page absolute inset-x-0 bottom-full flex h-12 items-center gap-3 pr-4 pl-12 transition-[opacity,visibility] duration-(--speed-quick) ease-out motion-reduce:transition-none ${stuck ? "visible opacity-100" : "invisible opacity-0"}`}
   >
     <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-2">
       <Clipped>{machine.name}</Clipped>
@@ -535,11 +538,11 @@ export const MachineTop = ({
   return (
     <div
       ref={top}
-      className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-surface max-side:contents flex flex-col gap-3"
+      className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-page max-side:contents flex flex-col gap-3"
     >
       <Header controls={controls} machine={machine} now={now} ref={headRef} />
       <div
-        className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-surface relative"
+        className="max-side:sticky max-side:top-12 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-page relative"
         ref={bar}
       >
         <Compact machine={machine} now={now} ref={compactRef} stuck={stuck} />

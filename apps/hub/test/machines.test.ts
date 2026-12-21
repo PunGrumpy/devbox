@@ -9,7 +9,7 @@ import {
   lastSeen,
   latencyOf,
   levelOf,
-  t3Sentence,
+  t3Status,
   upFor,
   vitalsMeters,
   waiting,
@@ -73,7 +73,11 @@ describe("what the page says about a machine", () => {
       },
     });
 
-    expect(t3Sentence(answered, now)).toBe("T3 Code 0.1.13 answered in 42 ms");
+    expect(t3Status(answered)).toEqual({
+      kind: "answered",
+      ms: 42,
+      version: "0.1.13",
+    });
   });
 
   test("a machine with T3 Code linked but unreachable says T3 Code is not ready, not that it has none", () => {
@@ -95,10 +99,8 @@ describe("what the page says about a machine", () => {
     });
 
     expect(STATE_LABEL[linked.state]).toBe("Online");
-    expect(t3Sentence(linked, now)).toBe("T3 Code is not answering");
-    expect(t3Sentence({ ...linked, t3: null }, now)).toBe(
-      "On the tailnet, with no T3 Code found"
-    );
+    expect(t3Status(linked)).toEqual({ kind: "silent" });
+    expect(t3Status({ ...linked, t3: null })).toEqual({ kind: "missing" });
   });
 
   test("a machine reads as online whether it runs T3 Code or not, and says how it was set up", () => {
@@ -107,7 +109,7 @@ describe("what the page says about a machine", () => {
     });
 
     expect(STATE_LABEL[without.state]).toBe("Online");
-    expect(t3Sentence(without, now)).toBe("Set up without T3 Code");
+    expect(t3Status(without)).toEqual({ kind: "without" });
 
     const chose = machine({
       chosen: {
@@ -119,9 +121,7 @@ describe("what the page says about a machine", () => {
     });
 
     expect(STATE_LABEL[chose.state]).toBe("Online");
-    expect(t3Sentence(chose, now)).toBe(
-      "On the tailnet, with no T3 Code found"
-    );
+    expect(t3Status(chose)).toEqual({ kind: "missing" });
   });
 
   test("an offline machine says when it was last seen", () => {
@@ -136,7 +136,6 @@ describe("what the page says about a machine", () => {
       },
     });
 
-    expect(t3Sentence(offline, now)).toBe("Last seen 10h ago");
     expect(lastSeen(offline, now)).toBe("10h ago");
     expect(lastSeen({ ...offline, state: "online" }, now)).toBeNull();
     expect(lastSeen({ ...offline, tailscale: null }, now)).toBeNull();
@@ -161,7 +160,6 @@ describe("what the page says about a machine", () => {
 
     expect(lastSeen(heard, now)).toBe("3h ago");
     expect(lastSeen(heard, now)).toBe(lastSeen(seen, now));
-    expect(t3Sentence(heard, now)).toBe(t3Sentence(seen, now));
     expect(
       lastSeen(
         machine({

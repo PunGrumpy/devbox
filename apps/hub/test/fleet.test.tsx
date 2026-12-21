@@ -100,7 +100,7 @@ describe("Home", () => {
     expect(text()).toContain("and 1 more");
 
     expect(text()).toContain("2 of 3 online");
-    expect(text()).toContain("2 machines need a look.");
+    expect(text()).toMatch(/Needs a look\s*2/u);
   });
 
   test("gives every machine a card, those that need a look first, until asked for only those", async () => {
@@ -118,7 +118,7 @@ describe("Home", () => {
 
     expect(tiles()).toEqual(["build-2"]);
     expect(cardOf("build-2")).toContain("Nothing needs a look.");
-    expect(text()).toContain("Nothing needs you.");
+    expect(text()).toMatch(/Needs a look\s*0/u);
   });
 
   test("a card says what its machine is and how big, and how full it is", async () => {
@@ -203,6 +203,8 @@ describe("Home", () => {
     await show("#/", []);
 
     expect(text()).not.toContain("online");
-    expect(text()).toMatch(/No machines yet\.\s*Add a machine/u);
+    expect(text()).toMatch(
+      /No machines yet\. Add one, and its agents, apps and runs show here\.\s*Add a machine/u
+    );
   });
 });

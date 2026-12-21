@@ -2,7 +2,7 @@ import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar";
 
 import { Logo } from "@/components/logo";
 import { Clipped, MetricPeek } from "@/components/popover";
-import { appsOf, appsWithT3Of, attentionShown, circlesOf } from "@/lib/apps";
+import { appsWithT3Of, attentionShown, circlesOf } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import type { Machine } from "@/lib/machines";
 
@@ -13,9 +13,9 @@ const STATE_LABEL = {
 } satisfies Record<AppView["state"], string>;
 
 const MARK = {
-  installed: "bg-wash text-soft",
-  running: "bg-wash text-soft",
-  stopped: "text-muted inset-ring-rule inset-ring",
+  installed: "bg-fg/4 text-muted",
+  running: "bg-fg/4 text-muted",
+  stopped: "text-muted inset-ring-line inset-ring",
 } satisfies Record<AppView["state"], string>;
 
 const lineOf = (app: AppView) => {
@@ -63,7 +63,7 @@ export const AppMarks = ({
     >
       {circles.map((circle, index) => (
         <span
-          className="relative size-5 shrink-0 not-first:-ml-1.5"
+          className="relative size-5 shrink-0 not-first:-ml-2"
           key={circle.id}
           style={{ zIndex: circles.length - index }}
         >
@@ -77,7 +77,7 @@ export const AppMarks = ({
           {circle.attention ? (
             <span
               aria-hidden="true"
-              className="bg-info absolute top-0 right-0 size-1.5 rounded-full shadow-[0_0_0_1px_var(--surface)]"
+              className="bg-severity-warning absolute top-0 right-0 size-1.5 rounded-full shadow-[0_0_0_1px_var(--surface)]"
             />
           ) : null}
         </span>
@@ -85,7 +85,7 @@ export const AppMarks = ({
       {more === 0 ? null : (
         <span
           aria-hidden="true"
-          className="text-muted ml-1.5 text-xs tabular-nums before:content-[attr(data-more)]"
+          className="text-muted ml-2 text-xs tabular-nums before:content-[attr(data-more)]"
           data-more={`+${more}`}
         />
       )}
@@ -99,18 +99,18 @@ export const AppMarks = ({
 /** Every app on the machine on a line of its own. What its agents wait for is in Needs a look. */
 export const AppLines = ({ machine }: { machine: Machine }) => (
   <ul>
-    {appsOf(machine).map(({ detail, id, name, state, version }) => (
+    {appsWithT3Of(machine).map(({ detail, id, name, state, version }) => (
       <li
-        className="text-nav flex min-h-8 items-center justify-between gap-4"
+        className="flex min-h-8 items-center justify-between gap-4 text-sm"
         key={id}
       >
         <Clipped>
           {name}
           {version === null ? null : (
-            <span className="text-soft tabular-nums">{` ${version}`}</span>
+            <span className="text-muted tabular-nums">{` ${version}`}</span>
           )}
         </Clipped>
-        <span className="text-soft shrink-0">
+        <span className="text-muted shrink-0">
           {[STATE_LABEL[state], detail]
             .filter((part) => part !== null)
             .join(", ")}

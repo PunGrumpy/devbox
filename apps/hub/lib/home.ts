@@ -55,12 +55,6 @@ export const HOME_SHOWS = {
 
 export type HomeShow = keyof typeof HOME_SHOWS;
 
-/** Home's one sentence under how many machines are online: how many of them need a look. */
-export const homeSentence = (flagged: number) =>
-  flagged === 0
-    ? "Nothing needs you."
-    : `${countWords(flagged, "machine needs", "machines need")} a look.`;
-
 /** What a machine's agents are at, such as `1 agent waiting, 2 working`, or null when none is. */
 export const agentsAtWork = (machine: Machine) => {
   const agents = machineAgents(machine);

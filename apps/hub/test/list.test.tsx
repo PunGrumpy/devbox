@@ -12,11 +12,10 @@ import {
 import type { Tab } from "@/components/list";
 
 const TABS = [
-  { count: 9, href: "#/machines", icon: "machines", key: "all", label: "All" },
+  { count: 9, href: "#/machines", key: "all", label: "All" },
   {
     count: 2,
     href: "#/machines?state=offline",
-    icon: "offline",
     key: "offline",
     label: "Offline",
   },
@@ -111,7 +110,7 @@ describe("a list page's toolbar and table", () => {
           />
         </Toolbar>
         <FlushTable label="Machines">
-          <FlushHead heads={[{ icon: "cpu", label: "CPU" }]} />
+          <FlushHead heads={["CPU"]} />
         </FlushTable>
       </>
     );

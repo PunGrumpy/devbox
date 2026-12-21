@@ -65,7 +65,7 @@ export const LogView = ({
   });
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       {log.dropped > 0 ? (
         <p className="text-muted text-xs">
           {`The first ${log.dropped} lines are not shown.`}
@@ -84,7 +84,7 @@ export const LogView = ({
               autoCapitalize="none"
               autoComplete="off"
               autoCorrect="off"
-              className="edge text-ink placeholder:text-muted caret-accent h-8 w-44 max-w-full min-w-0 rounded-full px-3 [--fill:var(--surface)]"
+              className="edge text-fg placeholder:text-muted h-8 w-44 max-w-full min-w-0 rounded-full px-3 [--fill:var(--surface)]"
               id={findId}
               onChange={(event) => {
                 setFind(event.target.value);
@@ -96,7 +96,7 @@ export const LogView = ({
             />
             <button
               aria-label={copied ? "Copied" : "Copy every line"}
-              className="text-muted hover:text-ink grid size-8 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) disabled:pointer-events-none disabled:opacity-50"
+              className="text-muted hover:text-fg grid size-8 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) disabled:pointer-events-none disabled:opacity-50"
               disabled={all.length === 0}
               onClick={() => {
                 void copy();
@@ -112,7 +112,7 @@ export const LogView = ({
         <div
           aria-label={label}
           aria-live={finding ? "off" : undefined}
-          className={`scroll-fade-y ${className} overflow-auto py-3 font-mono text-[0.8125rem] leading-normal`}
+          className={`scroll-fade-y ${className} overflow-auto py-3 font-mono text-sm leading-normal`}
           onScroll={(event) => {
             following.current = atEnd(event.currentTarget);
             setFades(event.currentTarget);
@@ -124,7 +124,7 @@ export const LogView = ({
             <p className="px-4">{finding ? "No line holds that." : empty}</p>
           ) : (
             rows.map(({ number, pieces }) => (
-              <div className="hover:bg-wash flex gap-4 px-4" key={number}>
+              <div className="hover:bg-fg/4 flex gap-4 px-4" key={number}>
                 <span
                   aria-hidden="true"
                   className="text-muted shrink-0 text-right tabular-nums select-none"
@@ -136,7 +136,7 @@ export const LogView = ({
                   {pieces.map(({ found, text }, at) =>
                     found ? (
                       // oxlint-disable-next-line react/no-array-index-key -- the pieces of one line never reorder
-                      <mark className="bg-mark rounded-[0.1875rem]" key={at}>
+                      <mark className="bg-fg/20 rounded-xs" key={at}>
                         {text}
                       </mark>
                     ) : (

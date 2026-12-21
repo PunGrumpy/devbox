@@ -51,6 +51,8 @@ const page = (machines: readonly Machine[], filter = EVERY, now = NOW) =>
     <FleetActivity filter={filter} machines={machines} now={now} />
   );
 
+const APPLYING = "Changed agents, apps, tools and skills";
+
 const rowOf = (html: string, text: string) =>
   html.split("<tr").find((row) => row.includes(text)) ?? "";
 
@@ -129,9 +131,8 @@ afterEach(() => {
 });
 
 describe("the Activity page", () => {
-  test("starts with its tabs, then its search, then the table, and says below it that it holds each machine's newest runs", () => {
+  test("starts with its tabs, then its search, then the table, with no note under it", () => {
     const html = page(fleet);
-    const foot = "The newest runs each machine reports, up to 5 from each.";
 
     const order = [
       '<nav aria-label="Status"',
@@ -142,8 +143,7 @@ describe("the Activity page", () => {
     expect(html).not.toContain("<h1");
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
-    expect(html.indexOf(foot)).toBeGreaterThan(html.lastIndexOf("</details>"));
-    expect(html.endsWith(`>${foot}</p>`)).toBe(true);
+    expect(html.endsWith("</details>")).toBe(true);
   });
 
   test("names the machines that report no runs in one line under the list, with the reasons inside", () => {
@@ -158,7 +158,7 @@ describe("the Activity page", () => {
       "edge-3 is offline, and the hub has no runs for a machine it cannot reach."
     );
     expect(html.slice(line)).toContain(
-      "The hub has heard from no devbox spoke on mac-3, so it has none of its runs."
+      "The hub has heard from no daemon on mac-3, so it has none of its runs."
     );
     expect(html.slice(line)).not.toMatch(UNFOLDED);
   });
@@ -209,10 +209,12 @@ describe("the Activity page", () => {
     const applying = rowOf(html, "Changed agents, apps, tools and skills");
 
     expect(applying).toContain('<span aria-hidden="true">00:08</span>');
-    expect(applying).toContain(">running for 2m</td>");
+    expect(applying).toContain(">2m</td>");
     expect(applying).toContain(">2m ago</span>");
     expect(applying).toContain("Running</span>");
-    expect(logOf(html, "running for 2m")).not.toContain(LOG);
+    expect(logOf(html, "Changed agents, apps, tools and skills")).not.toContain(
+      LOG
+    );
   });
 
   test("a run stamped after now, by a clock that runs ahead, sits under Today and claims no length", () => {
@@ -239,7 +241,7 @@ describe("the Activity page", () => {
     expect(html.match(/scope="rowgroup"/gu)).toHaveLength(1);
     expect(html).toContain('scope="rowgroup">Today');
     expect(ahead).toContain('<span aria-hidden="true">00:10</span>');
-    expect(ahead).not.toContain("running for");
+    expect(ahead).toMatch(/<span class="sr-only">Unknown<\/span><\/td>/u);
     expect(backwards).toContain('<span aria-hidden="true">00:04</span>');
     expect(backwards).toMatch(/<span class="sr-only">Unknown<\/span><\/td>/u);
   });
@@ -309,7 +311,7 @@ describe("the Activity page", () => {
       const html = page(fleet);
 
       return [
-        rowOf(html, "running for 2m") + logOf(html, "running for 2m"),
+        rowOf(html, APPLYING) + logOf(html, APPLYING),
         renderToStaticMarkup(
           <Activity name="edge-7" now={NOW} runs={[going]} />
         ),
@@ -342,14 +344,14 @@ describe("the Activity page", () => {
 
     expect(runningRow).toContain('aria-expanded="false"');
     expect(html).not.toContain(LOG);
-    expect(finishedRow).toContain("Updated T3 Code");
+    expect(finishedRow).toContain("Updated devbox");
     expect(finishedRow).not.toContain("<button");
   });
 
   test("an open log tail stays open when the next poll brings new runs and new lines", () => {
     openTails.setOpen(runKey("edge-7", run("r3")), true);
 
-    const before = rowOf(page(fleet), "running for 2m");
+    const before = rowOf(page(fleet), APPLYING);
 
     const after = page(
       [
@@ -370,9 +372,9 @@ describe("the Activity page", () => {
     );
 
     expect(before).toMatch(OPEN);
-    expect(rowOf(after, "running for 2m")).toMatch(OPEN);
-    expect(logOf(after, "running for 2m")).toContain("installing rust");
-    expect(rowOf(after, "Updated T3 Code")).toContain('aria-expanded="false"');
+    expect(rowOf(after, APPLYING)).toMatch(OPEN);
+    expect(logOf(after, APPLYING)).toContain("installing rust");
+    expect(rowOf(after, "Updated devbox")).toContain('aria-expanded="false"');
     expect(after.match(/role="log"/gu)).toHaveLength(1);
   });
 });

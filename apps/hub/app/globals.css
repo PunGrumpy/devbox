@@ -30,46 +30,47 @@
   --speed-drawer: 320ms;
 }
 
+/*
+ * The hub's whole scale, as the site's: five colours for the page and two that say a state, the
+ * site's type steps from 12 to 32 px, and spacing from Tailwind's 4 px unit used only at 4, 8, 12,
+ * 16, 24, 32, 48, 64, 96 and 128 px. `test/scale.test.ts` holds every component to it.
+ */
 @theme inline {
   --font-sans:
-    "Suisse Intl", var(--font-geist-sans), -apple-system, BlinkMacSystemFont,
-    "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+    var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Helvetica Neue",
+    Helvetica, Arial, sans-serif;
+  --font-mono:
+    var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+
+  --font-weight-heading: 525;
+  --font-weight-button: 550;
 
   --breakpoint-side: 46rem;
 
-  --color-ink: var(--ink);
-  --color-paper: var(--paper);
+  --color-*: initial;
+  --color-page: var(--page);
   --color-surface: var(--surface);
-  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
   --color-muted: var(--muted);
-  --color-label: var(--label);
-  --color-rule: var(--rule);
-  --color-rule-half: var(--rule-half);
-  --color-wash: var(--wash);
-  --color-accent: var(--accent);
   --color-destructive: var(--destructive);
   --color-severity-warning: var(--severity-warning);
-  --color-info: var(--info);
-  --color-hover: var(--hover);
-  --color-highlight: var(--highlight);
-  --color-mark: var(--mark);
-  --color-code-function: var(--code-function);
-  --color-code-property: var(--code-property);
-  --color-code-operator: var(--code-operator);
 
-  --text-heading: 1.125rem;
-  --text-heading--line-height: 1.3;
-  --text-heading--letter-spacing: -0.015em;
-  --text-body: 0.9375rem;
-  --text-body--line-height: 1.5;
-  --text-body--letter-spacing: 0;
-  --text-nav: 0.875rem;
-  --text-nav--line-height: 1.2;
-  --text-nav--letter-spacing: -0.01em;
+  --text-*: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-lg--letter-spacing: -0.01em;
+  --text-2xl: 2rem;
+  --text-2xl--line-height: 2.25rem;
+  --text-2xl--letter-spacing: -0.02em;
 
   --radius-icon: 22.5%;
-  --radius-search: 0.625rem;
 
   @keyframes fade {
     from {
@@ -94,96 +95,58 @@
 :root {
   color-scheme: light dark;
 
-  --radius-panel: 0.75rem;
+  /* The site's corners: a card 24 px, a panel 12 px, a chip 6 px. */
+  --radius-card: 24px;
+  --radius-panel: 12px;
+  --radius-chip: 6px;
 
   --measure: clamp(38rem, calc(38rem + (100vw - 90rem) * 0.2667), 46rem);
 
-  --ink: light-dark(#19191c, #f1f1f3);
-  --paper: light-dark(#f7f7f8, #101012);
-  --surface: light-dark(#ffffff, #171719);
-  --soft: light-dark(#19191cad, #f1f1f3b3);
-  --muted: light-dark(#696970, #a0a0aa);
-  --rule: light-dark(#19191c24, #f1f1f326);
-  --rule-half: light-dark(#19191c15, #f1f1f317);
-  --label: color-mix(in srgb, var(--muted) 85%, var(--ink));
-  --wash: light-dark(#19191c10, #f1f1f317);
-  --skeleton-sheen: light-dark(#19191c0a, #f1f1f30f);
-  --edge-top: light-dark(#19191c1c, #f1f1f326);
-  --edge-bottom: light-dark(#19191c26, #f1f1f31c);
-  --accent: #ff8b5d;
-  --destructive: light-dark(#cf222e, #ff6b62);
-  --severity-warning: light-dark(#9d5c00, #d29922);
-  --info: light-dark(#0969da, #58a6ff);
-  --focus: light-dark(#0969da, #58a6ff);
-  --selection: light-dark(
-    color-mix(in srgb, var(--accent) 55%, var(--paper)),
-    color-mix(in srgb, var(--accent) 45%, var(--paper))
-  );
-  --hover: light-dark(
-    color-mix(in srgb, var(--ink) 5%, var(--surface)),
-    color-mix(in srgb, var(--ink) 7%, var(--surface))
-  );
-  --highlight: light-dark(
-    color-mix(in srgb, var(--accent) 9%, var(--surface)),
-    color-mix(in srgb, var(--accent) 8%, var(--surface))
-  );
-  --focus-wash: light-dark(
-    color-mix(in srgb, var(--focus) 9%, transparent),
-    color-mix(in srgb, var(--focus) 12%, transparent)
-  );
-  --mark: light-dark(
-    color-mix(in srgb, var(--accent) 20%, transparent),
-    color-mix(in srgb, var(--accent) 22%, transparent)
-  );
-  --backdrop: light-dark(#181d1629, #00000073);
-  --code-function: light-dark(#ca4c04, #ff8b5d);
-  --code-property: light-dark(#5a60fe, #8f9fff);
-  --code-operator: light-dark(#a6667a, #c0909c);
+  /*
+   * The page's five colours. The dark theme is the site's; the light one is a warm off-white of
+   * the same family. Text is fg or muted, and each reads 4.5:1 on the page and on a surface.
+   */
+  --page: light-dark(#efede9, #131211);
+  --surface: light-dark(#fcfbf9, #1b1a18);
+  --line: light-dark(#d9d5ce, #302e2b);
+  --fg: light-dark(#1c1a17, #fcfcfc);
+  --muted: light-dark(#625d56, #9e9e9e);
 
-  --shadow-icon:
-    0 0 0 0.5px light-dark(#181d160f, #ececea14),
-    0 1px 1px -0.5px light-dark(#181d160d, #0003),
-    0 2px 2px -1px light-dark(#181d160d, #0003),
-    0 4px 4px -2px light-dark(#181d160d, #0003),
-    0 8px 8px -4px light-dark(#181d160a, #00000029),
-    0 12px 12px -6px light-dark(#181d1608, #0000001f);
-  --shadow-search:
-    0 0 0 1px light-dark(#181d1612, #ececea1a),
-    0 1px 1px light-dark(#181d1608, transparent),
-    inset 0 1px 0 light-dark(transparent, #ececea0d),
-    0 2px 2px -1px light-dark(#181d160a, #0000004d),
-    0 4px 4px -2px light-dark(#181d160a, #0000004d),
-    0 8px 8px -4px light-dark(#181d160d, #0000004d),
-    0 16px 16px -8px light-dark(#181d160f, #0000004d),
-    0 32px 32px -16px light-dark(#181d1612, #0000004d),
-    0 48px 64px -24px light-dark(#181d161a, #0006);
+  /*
+   * The two colours that say a state, and nothing else: something failed or needs the person now,
+   * and something wants a look or reads past its warning level.
+   */
+  --destructive: light-dark(#c4262e, #ff6b62);
+  --severity-warning: light-dark(#8f5500, #d29922);
+
+  /* Not colours of their own: the five, mixed. */
+  --hover: color-mix(in srgb, var(--fg) 6%, var(--surface));
+  --focus: var(--fg);
 }
 
+/* A flat surface with a 1 px hairline: `--fill` sets the one, `--edge-line` the other. */
 @utility edge {
-  background:
-    linear-gradient(var(--fill, var(--surface)), var(--fill, var(--surface)))
-      padding-box,
-    linear-gradient(to bottom, var(--edge-top), var(--edge-bottom)) border-box;
-  border: 1px solid transparent;
+  background: var(--fill, var(--surface));
+  border: 1px solid var(--edge-line, var(--line));
 }
 
 @utility squircle {
   corner-shape: squircle;
 }
 
-/*
- * The corner of every bordered surface: the page, a section, a card, a field, a log. The radius
- * and the squircle go together, so one radius is never drawn as two different corners.
- */
+/* The corner of every bordered surface: a card, a field, a log. */
 @utility rounded-panel {
   border-radius: var(--radius-panel);
-  corner-shape: squircle;
 }
 
-/* A frame around cards: the panel's corner, five pixels further out, as the cards sit five pixels in. */
+/* The corner of a surface that holds panels: a card, a note, a dialog. */
 @utility rounded-frame {
-  border-radius: calc(var(--radius-panel) + 5px);
-  corner-shape: squircle;
+  border-radius: var(--radius-card);
+}
+
+/* The corner of a chip: a badge, a key, a small tag. */
+@utility rounded-chip {
+  border-radius: var(--radius-chip);
 }
 
 /* Cuts a bar and its fill into thin upright ticks, so two elements draw every segment. */
@@ -191,31 +154,14 @@
   mask: repeating-linear-gradient(to right, black 0 3px, transparent 3px 6px);
 }
 
+/* A block that stands in for what has not come yet: flat, and it breathes while it waits. */
 @utility skeleton {
-  position: relative;
   display: block;
-  overflow: hidden;
   border-radius: 0.25rem;
-  background-color: var(--wash);
+  background-color: color-mix(in srgb, var(--fg) 6%, transparent);
 
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0 -200% 0 0;
-    background: linear-gradient(
-        to right,
-        transparent,
-        var(--skeleton-sheen),
-        transparent
-      )
-      0 0 / 50% 100%;
-    animation: skeleton 1.5s ease-in-out infinite reverse;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &::after {
-      content: none;
-    }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: breathe 1.6s ease-in-out infinite;
   }
 }
 
@@ -237,15 +183,15 @@
     );
 }
 
-@keyframes skeleton {
-  to {
-    transform: translateX(-50%);
+@keyframes breathe {
+  50% {
+    opacity: 0.5;
   }
 }
 
 @layer base {
   html {
-    background-color: var(--paper);
+    background-color: var(--page);
     font-kerning: normal;
     font-synthesis: none;
     text-rendering: optimizeLegibility;
@@ -262,11 +208,11 @@
   }
 
   body {
-    @apply bg-paper text-ink text-body font-sans;
+    @apply bg-page text-fg font-sans text-sm;
   }
 
   ::selection {
-    background-color: var(--selection);
+    background-color: color-mix(in srgb, var(--fg) 25%, transparent);
   }
 
   :focus-visible {
@@ -284,7 +230,7 @@
 
   mark {
     background: none;
-    color: var(--ink);
+    color: var(--fg);
   }
 
   summary {
@@ -331,8 +277,8 @@
   [role="option"]
 ):focus-visible {
   outline-offset: -2px;
-  background-color: var(--focus-wash);
-  color: var(--ink);
+  background-color: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--fg);
 }
 
 /* iOS Safari zooms the page into a field whose text is under 16 px, and stays zoomed after it. */
@@ -344,7 +290,7 @@
 
 ::view-transition-group(search) {
   overflow: clip;
-  border-radius: var(--radius-search);
+  border-radius: 1rem;
   animation-duration: var(--speed-move);
   animation-timing-function: var(--ease-open);
 }
@@ -453,30 +399,20 @@
     display: grid;
     place-items: center;
     height: 3.25rem;
-    border-radius: 0.5rem;
+    border-radius: 0.625rem;
     overflow: hidden;
-    background:
-      repeating-linear-gradient(transparent 0 2px, #0002 2px 3px),
-      radial-gradient(ellipse, #292a2c, #151517);
-    box-shadow: inset 0 1px 7px #0007;
-    color: color-mix(in srgb, var(--accent) 75%, white);
+    background: color-mix(in srgb, var(--fg) 4%, var(--surface));
+    color: var(--fg);
 
     svg {
       width: 100%;
       height: 100%;
       min-height: 0;
-      filter: drop-shadow(
-        0 0 3px color-mix(in srgb, currentColor 35%, transparent)
-      );
     }
   }
 
-  .text-info .topology-device {
-    color: #72caff;
-  }
-
   .text-muted .topology-device {
-    color: #b0b1b8;
+    color: var(--muted);
   }
 
   /* Each step from the middle adds one tile to the run, less the spacing between hub ports. */
@@ -608,8 +544,7 @@
   }
 
   .topology-map {
-    background: radial-gradient(var(--rule-half) 1px, transparent 1px) center /
-      1rem 1rem var(--paper);
+    background: var(--page);
     padding: 1rem;
   }
 
@@ -698,36 +633,27 @@
   }
 
   .search-trigger {
-    transition: filter var(--speed-quick);
+    transition: background-color var(--speed-quick);
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
-        filter: brightness(0.96);
+        --fill: var(--hover);
       }
     }
 
     &:focus-visible {
-      --fill: color-mix(in srgb, var(--focus) 9%, var(--paper));
-      color: var(--ink);
-    }
-
-    @media (prefers-color-scheme: dark) and (hover: hover) and (pointer: fine) {
-      &:hover {
-        filter: brightness(1.25);
-      }
+      --fill: var(--hover);
+      color: var(--fg);
     }
   }
 
+  /* What floats over the page (search, a dialog) is drawn by its edge and the dimmed page behind. */
   .search {
-    box-shadow: var(--shadow-search);
-  }
-
-  .search[data-landing] {
-    box-shadow: none;
+    border: 1px solid var(--line);
   }
 
   .search::backdrop {
-    background: var(--backdrop);
+    background: color-mix(in srgb, var(--page) 75%, transparent);
   }
 
   .search-results {
@@ -738,18 +664,18 @@
   .search-title mark {
     margin-inline: -0.0625rem;
     padding-inline: 0.0625rem;
-    border-radius: 0.1875rem;
-    background: var(--mark);
+    border-radius: 0.25rem;
+    background: color-mix(in srgb, var(--fg) 18%, transparent);
     box-decoration-break: clone;
   }
 
   /* A list page's table: flush to the panel's edges, its first and last cells in by the page's inset. */
   .flush-table {
-    font-size: var(--text-nav);
-    line-height: 1.45;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
 
     & :where(th, td) {
-      padding: 0 0.6875rem;
+      padding: 0 0.75rem;
       vertical-align: middle;
       white-space: nowrap;
       text-align: left;
@@ -764,9 +690,9 @@
     }
 
     & thead th {
-      height: 41px;
-      border-bottom: 1px solid var(--rule-half);
-      color: var(--soft);
+      height: 40px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
       font-weight: 400;
     }
 
@@ -775,7 +701,7 @@
     }
 
     & tbody tr + tr > * {
-      border-top: 1px solid var(--rule-half);
+      border-top: 1px solid var(--line);
     }
   }
 
@@ -785,47 +711,6 @@
     @media (prefers-reduced-motion: reduce) {
       transition: none;
     }
-  }
-
-  .sheen {
-    --sheen: #fff;
-
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    border-radius: var(--radius-panel);
-    corner-shape: squircle;
-    opacity: 0;
-    pointer-events: none;
-
-    @media (prefers-color-scheme: light) {
-      --sheen: var(--accent);
-
-      mix-blend-mode: multiply;
-    }
-  }
-
-  .sheen-band {
-    position: absolute;
-    inset-block: 0;
-    left: 0;
-    transform: skewX(-19.7deg);
-    transform-origin: 0 0;
-  }
-
-  .sheen-edge {
-    position: absolute;
-    inset: 0;
-    border: 1px solid;
-    border-color: color-mix(in srgb, var(--sheen) 76%, transparent)
-      color-mix(in srgb, var(--sheen) 51%, transparent)
-      color-mix(in srgb, var(--sheen) 26%, transparent);
-    border-radius: inherit;
-    corner-shape: inherit;
-    box-shadow:
-      inset 0 0 5px color-mix(in srgb, var(--sheen) 22%, transparent),
-      inset 0 3px 4px -2px color-mix(in srgb, var(--sheen) 20%, transparent);
-    mask-repeat: no-repeat;
   }
 
   /* Something the page just put in front of the person: a confirm, a reply, a log. */
@@ -876,9 +761,8 @@
     max-height: calc(100dvh - 2 * var(--modal-top));
     margin: var(--modal-top) auto auto;
     overflow: hidden;
-    border-radius: var(--radius-panel);
-    corner-shape: squircle;
-    box-shadow: var(--shadow-search);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
     opacity: 0;
     transition:
       opacity var(--speed-enter) var(--ease-out),
@@ -894,7 +778,7 @@
     }
 
     &::backdrop {
-      background: var(--backdrop);
+      background: color-mix(in srgb, var(--page) 75%, transparent);
       opacity: 0;
       transition:
         opacity var(--speed-enter) var(--ease-out),
@@ -945,12 +829,12 @@
   }
 
   .menu-toggle {
-    color: color-mix(in srgb, var(--ink) 62%, var(--paper));
+    color: var(--muted);
     transition: color var(--speed-quick);
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
-        color: var(--ink);
+        color: var(--fg);
       }
     }
 

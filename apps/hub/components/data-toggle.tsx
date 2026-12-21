@@ -63,13 +63,13 @@ export const DataToggle = () => {
 
   return (
     <fieldset
-      className="fixed bottom-3 left-1/2 z-50 flex -translate-x-1/2 gap-0.5 rounded-full bg-neutral-200 p-0.5 font-sans text-xs text-neutral-700 shadow-sm"
+      className="border-line bg-surface text-muted fixed bottom-3 left-1/2 z-50 flex -translate-x-1/2 gap-1 rounded-full border p-1 font-sans text-xs"
       aria-label="Fake hub data"
     >
       {DATASETS.map(([key, label]) => (
         <button
           aria-pressed={key === current}
-          className="cursor-pointer rounded-full px-2.5 py-1 aria-pressed:bg-white aria-pressed:text-neutral-950"
+          className="aria-pressed:bg-fg aria-pressed:text-page cursor-pointer rounded-full px-3 py-1"
           key={key}
           onClick={() => {
             choose(key);
