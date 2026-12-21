@@ -14,6 +14,7 @@ import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
 import { waitingCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
+import { chordTo } from "@/lib/chords";
 import { isTailscaleOnly, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf, scopedTo } from "@/lib/route";
@@ -219,6 +220,7 @@ export const Nav = ({ machines, onNavigate, route }: NavProps) => (
         {items.map(({ count, icon, label, to, waiting = 0 }) => (
           <PageLink
             aria-current={currentOf(route, to)}
+            aria-keyshortcuts={chordTo(to)?.join(" ")}
             className={CLASSES.link}
             href={hrefOf(to)}
             key={label}
