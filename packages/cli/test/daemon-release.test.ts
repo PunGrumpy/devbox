@@ -1,31 +1,105 @@
 import { describe, expect, test } from "bun:test";
 
-import { latestTag, nextVersion } from "@devbox/daemon/release.ts";
+import {
+  changesOf,
+  missesChangeset,
+  notesFor,
+  releaseDue,
+} from "@devbox/daemon/release.ts";
 
-describe("the next devboxd release", () => {
-  test("moves one step past the newest release, by number and not by spelling", () => {
-    const tags = ["devboxd-v0.9.0", "devboxd-v0.10.2", "devboxd-v0.2.7"];
+const misses = (nameStatus: string) => missesChangeset(changesOf(nameStatus));
 
-    expect(latestTag(tags)).toBe("devboxd-v0.10.2");
-    expect(nextVersion(tags, "patch")).toBe("0.10.3");
-    expect(nextVersion(tags, "minor")).toBe("0.11.0");
-    expect(nextVersion(tags, "major")).toBe("1.0.0");
+describe("a pull request's changeset", () => {
+  test("is missing when it changes devboxd and adds none", () => {
+    expect(misses("M\tpackages/daemon/src/main.ts\n")).toBe(true);
   });
 
-  test("counts only tags that are a release", () => {
-    const tags = [
-      "devboxd-v0.1.0",
-      "devboxd-v9.0.0-rc.1",
-      "v7.0.0",
-      "devboxd-vnext",
-    ];
-
-    expect(latestTag(tags)).toBe("devboxd-v0.1.0");
-    expect(nextVersion(tags, "patch")).toBe("0.1.1");
+  test("is missing when a file moves into what devboxd is built from", () => {
+    expect(
+      misses("R087\tpackages/cli/src/old.ts\tpackages/machine/src/new.ts\n")
+    ).toBe(true);
   });
 
-  test("starts from nothing when there is no release yet", () => {
-    expect(latestTag([])).toBeNull();
-    expect(nextVersion([], "minor")).toBe("0.1.0");
+  test("is there when a change to the machine package adds one", () => {
+    expect(
+      misses(
+        "M\tpackages/machine/src/apps.ts\nA\t.changeset/quiet-owls-sing.md\n"
+      )
+    ).toBe(false);
+  });
+
+  test("is not needed when only the hub changes", () => {
+    expect(misses("M\tapps/hub/app/page.tsx\nM\tREADME.md\n")).toBe(false);
+  });
+
+  test("passes the pull request that versions devboxd", () => {
+    expect(
+      misses(
+        [
+          "D\t.changeset/quiet-owls-sing.md",
+          "M\tpackages/daemon/package.json",
+          "A\tpackages/daemon/CHANGELOG.md",
+        ].join("\n")
+      )
+    ).toBe(false);
+  });
+
+  test("does not count the changeset README or an edit to an old changeset", () => {
+    expect(
+      misses("M\tpackages/daemon/src/main.ts\nA\t.changeset/README.md\n")
+    ).toBe(true);
+    expect(
+      misses(
+        "M\tpackages/daemon/src/main.ts\nM\t.changeset/quiet-owls-sing.md\n"
+      )
+    ).toBe(true);
+  });
+});
+
+const CHANGELOG = `# @devbox/daemon
+
+## 0.2.0
+
+### Minor Changes
+
+- devboxd restarts a unit.
+
+## 0.1.0
+
+### Minor Changes
+
+- devboxd is the daemon a machine runs as root.
+`;
+
+describe("a release's notes", () => {
+  test("are its section of the changelog, cut at the next version", () => {
+    expect(notesFor(CHANGELOG, "0.2.0")).toBe(
+      "### Minor Changes\n\n- devboxd restarts a unit."
+    );
+    expect(notesFor(CHANGELOG, "0.1.0")).toBe(
+      "### Minor Changes\n\n- devboxd is the daemon a machine runs as root."
+    );
+  });
+
+  test("are null for a version the changelog does not have", () => {
+    expect(notesFor(CHANGELOG, "0.3.0")).toBeNull();
+    expect(notesFor(CHANGELOG, "0.2")).toBeNull();
+    expect(notesFor("", "0.1.0")).toBeNull();
+  });
+});
+
+describe("a release", () => {
+  test("is due when the changelog has its notes and no tag names it", () => {
+    expect(releaseDue(CHANGELOG, "0.2.0", ["devboxd-v0.1.0"]).due).toBe(true);
+  });
+
+  test("is not due once its tag exists, so a second run publishes nothing", () => {
+    expect(
+      releaseDue(CHANGELOG, "0.2.0", ["devboxd-v0.1.0", "devboxd-v0.2.0"]).due
+    ).toBe(false);
+  });
+
+  test("is not due when the changelog has no notes for the version", () => {
+    expect(releaseDue(CHANGELOG, "0.0.0", []).due).toBe(false);
   });
 });

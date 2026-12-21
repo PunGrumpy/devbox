@@ -31,6 +31,7 @@ import {
 } from "effect";
 import { CliConfig, CliError, Command, GlobalFlag } from "effect/cli";
 
+import packageJson from "../package.json" with { type: "json" };
 import { actionLogFile } from "./action-log.ts";
 import { carryWorkspace, hubConnectedIn } from "./agent-socket.ts";
 import { answerer } from "./answer.ts";
@@ -44,7 +45,6 @@ import { dropTrust, settleWorkspaceFile } from "./settings.ts";
 import { kindHere } from "./spoke.ts";
 import { disconnect, uninstall } from "./uninstall.ts";
 import { etcFlag, runtimeFlag, stateFlag } from "./unit.ts";
-import { VERSION } from "./version.ts";
 
 /** Settings `devboxd` cannot run without, missing or not as it reads them. */
 export class SettingsError extends Schema.TaggedError<SettingsError>()(
@@ -151,8 +151,8 @@ export const daemonReport = (reporting: Reporting, hubMs: number | null) =>
       ...reporting,
       hubMs,
       vitals,
-      devbox: { version: VERSION, commit: null },
-      daemon: { version: VERSION },
+      devbox: { version: packageJson.version, commit: null },
+      daemon: { version: packageJson.version },
       t3: null,
       links: [],
       platform: null,
@@ -298,7 +298,7 @@ const isHelp = (error: unknown): error is CliError.ShowHelp =>
 
 /** Runs `devboxd` with `args`, and gives the code it exits with. */
 export const runDaemon = (args: readonly string[]) =>
-  Command.runWith(devboxd, { version: VERSION })(args).pipe(
+  Command.runWith(devboxd, { version: packageJson.version })(args).pipe(
     Effect.as(0),
     Effect.catch((error) =>
       Effect.gen(function* () {

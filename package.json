@@ -15,9 +15,12 @@
     "typecheck": "turbo run typecheck",
     "check": "ultracite check",
     "fix": "ultracite fix",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "changeset": "changeset",
+    "version": "changeset version"
   },
   "devDependencies": {
+    "@changesets/cli": "3.2.0",
     "@gdp-ts/core": "0.1.0",
     "@interfere/landmines": "0.1.1",
     "eslint-plugin-github": "6.1.2",

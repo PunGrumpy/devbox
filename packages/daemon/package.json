@@ -1,6 +1,6 @@
 {
   "name": "@devbox/daemon",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
   "description": "The spoke: what runs on each machine, answers the hub and takes its signed actions",
   "license": "MIT",

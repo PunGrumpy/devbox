@@ -1,30 +1,31 @@
 # Releases devboxd, the one part of devbox a machine downloads as a binary. Everything else
 # reaches a machine from main: install.sh clones it, and Workers Builds deploys the hub.
 #
-# Run it from the Actions tab or with `gh workflow run release.yml -f increment=patch`.
+# Changesets holds the version. `bun run version` writes it to packages/daemon/package.json and
+# its notes to packages/daemon/CHANGELOG.md, and merging that to main runs this workflow.
 #
-# 1. Pick the version: one increment past the newest devboxd-v* tag. No file holds it.
-# 2. Build both binaries with that version, and SHA256SUMS.
+# 1. Decide whether a release is due: CHANGELOG.md has a section for package.json's version and
+#    no devboxd-v<version> tag exists. When none is due, the run ends here and says why.
+# 2. Build both binaries at that version, and SHA256SUMS.
 # 3. Install the x64 binary as a root service on this runner, check it, and uninstall it.
-# 4. Create the tag and the release, with every asset, in one step.
+# 4. Create the tag and the release, with every asset and the changelog's notes, in one step.
 #
-# A dry run stops after step 3 and keeps the binaries as an artifact. It runs from any branch.
+# A dry run, `gh workflow run release.yml -f dry_run=true`, builds and checks whatever version
+# package.json holds, from any branch, keeps the binaries as an artifact, and publishes nothing.
 # Publishing runs from main alone.
 #
 # RECOVERY: nothing is public until step 4, so a run that fails before it leaves nothing behind.
-# Run it again. A run that fails in step 4 after the release exists says so: delete that release
-# and its tag, then run it again.
+# Run it again from the Actions tab. A run that fails in step 4 after the release exists says so:
+# delete that release and its tag, then run it again. Once the tag exists, a run finds nothing due.
 
 name: Release devboxd
 
 on:
+  push:
+    branches: [main]
+    paths: [packages/daemon/package.json]
   workflow_dispatch:
     inputs:
-      increment:
-        description: "How far the version moves"
-        type: choice
-        default: patch
-        options: [patch, minor, major]
       dry_run:
         description: "Build and check, and publish nothing"
         type: boolean
@@ -32,7 +33,7 @@ on:
 
 permissions: {}
 
-# Two runs at once would pick the same version.
+# Two runs at once would both find the same version due.
 concurrency:
   group: release-devboxd
   cancel-in-progress: false
@@ -47,51 +48,60 @@ jobs:
     env:
       WRANGLER_SEND_METRICS: "false"
     outputs:
-      version: ${{ steps.release.outputs.version }}
-      tag: ${{ steps.release.outputs.tag }}
-      previous: ${{ steps.release.outputs.previous }}
+      due: ${{ steps.due.outputs.due }}
+      version: ${{ steps.due.outputs.version }}
+      tag: ${{ steps.due.outputs.tag }}
     steps:
       - uses: actions/checkout@v5
         with:
-          # Every tag, to pick the version, and the history back to the last one.
+          # Every tag, to tell whether this version is out.
           fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+      - name: Decide whether a release is due
+        id: due
+        run: bun packages/daemon/src/release.ts due
+      - name: Say why nothing is released
+        if: ${{ steps.due.outputs.due != 'true' && !inputs.dry_run }}
+        env:
+          REASON: ${{ steps.due.outputs.reason }}
+        run: echo "::notice::Nothing to release. $REASON"
+      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
+        run: bun install --frozen-lockfile
       - name: Build devboxd for Linux on x64 and arm64
-        id: release
+        if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
         working-directory: packages/daemon
-        env:
-          INCREMENT: ${{ inputs.increment }}
-        run: bun run release "$INCREMENT" ../../release
-      - name: Refuse a release that changes nothing in devboxd
-        env:
-          PREVIOUS: ${{ steps.release.outputs.previous }}
-        run: |
-          if [ -n "$PREVIOUS" ] && git diff --quiet "$PREVIOUS" HEAD -- packages/daemon packages/machine bun.lock; then
-            echo "::error::Nothing devboxd is built from has changed since $PREVIOUS."
-            exit 1
-          fi
+        run: bun run release build ../../release
       - name: Check the binary says its version
+        if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
         env:
-          VERSION: ${{ steps.release.outputs.version }}
+          VERSION: ${{ steps.due.outputs.version }}
         run: test "$(release/devboxd-linux-x64 --version)" = "devboxd v$VERSION"
-      - run: bun run build
+      - name: Write the release notes from CHANGELOG.md
+        if: ${{ steps.due.outputs.due == 'true' }}
+        env:
+          VERSION: ${{ steps.due.outputs.version }}
+        run: bun packages/daemon/src/release.ts notes "$VERSION" > release/NOTES.md
+      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
+        run: bun run build
       # The smoke installs packages/daemon/dist/devboxd, so it gets the binary this run releases.
-      - run: cp release/devboxd-linux-x64 packages/daemon/dist/devboxd
-      - run: bun run smoke:daemon --require
-      - uses: actions/upload-artifact@v4
+      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
+        run: cp release/devboxd-linux-x64 packages/daemon/dist/devboxd
+      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
+        run: bun run smoke:daemon --require
+      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
+        uses: actions/upload-artifact@v4
         with:
-          name: devboxd-${{ steps.release.outputs.version }}
+          name: devboxd-${{ steps.due.outputs.version }}
           path: release
           if-no-files-found: error
 
   publish:
     name: Publish / devboxd
     needs: [build]
-    if: ${{ !inputs.dry_run && github.ref == 'refs/heads/main' }}
+    if: ${{ needs.build.outputs.due == 'true' && !inputs.dry_run && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -110,12 +120,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
-          PREVIOUS: ${{ needs.build.outputs.previous }}
         run: |
-          start=()
-          if [ -n "$PREVIOUS" ]; then
-            start=(--notes-start-tag "$PREVIOUS")
-          fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --latest --title "$TAG" --generate-notes "${start[@]}" \
+            --latest --title "$TAG" --notes-file release/NOTES.md \
             release/devboxd-linux-x64 release/devboxd-linux-arm64 release/SHA256SUMS
