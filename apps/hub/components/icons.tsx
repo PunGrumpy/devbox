@@ -134,12 +134,6 @@ export const RefreshIcon = (props: IconProps) => (
   </Glyph>
 );
 
-export const ReturnIcon = (props: IconProps) => (
-  <Glyph {...props}>
-    <path d="M12.5 3.5V8a2 2 0 0 1-2 2h-7M6 7.5 3.5 10 6 12.5" />
-  </Glyph>
-);
-
 /** A cube, for a service the page has no mark for. */
 export const UnitIcon = (props: IconProps) => (
   <Glyph {...props}>
