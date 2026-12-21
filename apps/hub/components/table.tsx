@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
 
 import { AppMarks } from "@/components/apps";
 import { SystemMark } from "@/components/brand";
@@ -15,6 +15,7 @@ import { ChartPeek, Clipped, MetricPeek } from "@/components/popover";
 import { MiniDays } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsWithT3Of } from "@/lib/apps";
+import { saidOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { systemBrand } from "@/lib/brands";
 import { isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
@@ -22,6 +23,7 @@ import type { Machine } from "@/lib/machines";
 import { vitalReadout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
+import { whatItIs } from "@/lib/summary";
 import {
   COLUMNS,
   machineLabel,
@@ -162,6 +164,7 @@ const NameCell = ({
   marked: boolean;
   mark: Item | null;
   own: {
+    onBlur: (event: FocusEvent<HTMLElement>) => void;
     onFocus: () => void;
     onKeyDown: (event: KeyboardEvent<HTMLAnchorElement>) => void;
     tabIndex: number;
@@ -208,6 +211,63 @@ const NameCell = ({
   );
 };
 
+const PEEK_READINGS = [
+  ["cpu", "CPU"],
+  ["memory", "Memory"],
+  ["disk", "Disk"],
+] as const;
+
+interface RowPeekProps {
+  item: Item | null;
+  now: number;
+  row: Row;
+}
+
+const RowPeek = ({ item, now, row: { held, machine } }: RowPeekProps) => {
+  const { vitals } = machine;
+
+  const readings =
+    vitals === null || machine.state === "offline"
+      ? []
+      : PEEK_READINGS.flatMap(([key, label]) => {
+          const percent = usageOf(vitals, key)?.meter.percent;
+
+          return percent === undefined ? [] : [`${label} ${percent}`];
+        });
+
+  return (
+    <aside
+      aria-label={`Peek at ${machine.name}`}
+      aria-live="polite"
+      className="edge rounded-panel fixed top-20 right-6 z-30 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-4 text-sm leading-normal"
+    >
+      <div className="flex items-center gap-3">
+        <SystemMark className="size-5 shrink-0" machine={machine} />
+        <p className="font-heading min-w-0 flex-1 text-base">
+          <Clipped>{machine.name}</Clipped>
+        </p>
+        <span className="text-muted flex shrink-0 items-center gap-2 text-xs tabular-nums">
+          <StateText held={held} machine={machine} now={now} />
+        </span>
+      </div>
+      <p className="text-muted text-xs wrap-anywhere">
+        {whatItIs(machine, { provider: false })}
+      </p>
+      <p className="wrap-anywhere">
+        {item === null ? "Nothing needs a look." : saidOf(item).sentence}
+      </p>
+      {readings.length === 0 ? null : (
+        <p className="text-muted text-xs tabular-nums">
+          {readings.join(" · ")}
+        </p>
+      )}
+      <p className="text-muted border-line border-t pt-3 text-xs">
+        Enter opens it. Space or Esc closes this.
+      </p>
+    </aside>
+  );
+};
+
 interface MachineTableProps {
   marks: ReadonlyMap<string, Item>;
   now: number;
@@ -239,8 +299,28 @@ export const MachineTable = ({
     ? current
     : (sorted[0]?.machine.name ?? null);
 
+  const [peeking, setPeeking] = useState(false);
+
+  const peeked = peeking
+    ? sorted.find(({ machine }) => machine.name === stop)
+    : undefined;
+
   const moveFrom = (event: KeyboardEvent<HTMLAnchorElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+
+    if (event.key === " ") {
+      event.preventDefault();
+      setPeeking(!peeking);
+
+      return;
+    }
+
+    if (event.key === "Escape" && peeking) {
+      event.preventDefault();
+      setPeeking(false);
+
       return;
     }
 
@@ -264,82 +344,96 @@ export const MachineTable = ({
   };
 
   return (
-    <FlushTable label="Machines">
-      <caption className="sr-only">
-        {`Sorted by ${sortLabel(sort.key)}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine. Arrow keys move between machines.`}
-      </caption>
-      <thead>
-        <tr>
-          {COLUMNS.map(({ first, key }) => {
-            const active = key === sort.key;
+    <>
+      {peeked === undefined ? null : (
+        <RowPeek
+          item={marks.get(peeked.machine.name) ?? null}
+          now={now}
+          row={peeked}
+        />
+      )}
+      <FlushTable label="Machines">
+        <caption className="sr-only">
+          {`Sorted by ${sortLabel(sort.key)}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine. Arrow keys, J and K move between machines, and Space peeks at one.`}
+        </caption>
+        <thead>
+          <tr>
+            {COLUMNS.map(({ first, key }) => {
+              const active = key === sort.key;
+
+              return (
+                <th
+                  aria-sort={active ? sort.direction : undefined}
+                  className={key === "name" ? PINNED : ""}
+                  key={key}
+                  scope="col"
+                >
+                  <button
+                    className="group hover:text-fg relative inline-flex cursor-pointer items-center gap-2 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2"
+                    onClick={() => {
+                      onSort(key);
+                    }}
+                    type="button"
+                  >
+                    {HEAD[key]}
+                    <span
+                      className={
+                        active
+                          ? "-ml-1"
+                          : "-ml-1 opacity-0 transition-opacity duration-(--speed-quick) group-hover:opacity-40"
+                      }
+                    >
+                      <SortArrow direction={active ? sort.direction : first} />
+                    </span>
+                  </button>
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody ref={body}>
+          {sorted.map((row) => {
+            const { machine } = row;
+
+            const own = {
+              onBlur: ({ relatedTarget }: FocusEvent<HTMLElement>) => {
+                if (body.current?.contains(relatedTarget) !== true) {
+                  setPeeking(false);
+                }
+              },
+              onFocus: () => {
+                setCurrent(machine.name);
+              },
+              onKeyDown: moveFrom,
+              tabIndex: machine.name === stop ? 0 : -1,
+            };
 
             return (
-              <th
-                aria-sort={active ? sort.direction : undefined}
-                className={key === "name" ? PINNED : ""}
-                key={key}
-                scope="col"
+              <tr
+                className="group hover:bg-fg/6 scroll-mt-16 transition-[background-color] duration-(--speed-quick)"
+                id={anchorOf(machine.name)}
+                key={machine.name}
               >
-                <button
-                  className="group hover:text-fg relative inline-flex cursor-pointer items-center gap-2 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2"
-                  onClick={() => {
-                    onSort(key);
-                  }}
-                  type="button"
-                >
-                  {HEAD[key]}
-                  <span
-                    className={
-                      active
-                        ? "-ml-1"
-                        : "-ml-1 opacity-0 transition-opacity duration-(--speed-quick) group-hover:opacity-40"
-                    }
-                  >
-                    <SortArrow direction={active ? sort.direction : first} />
-                  </span>
-                </button>
-              </th>
+                {COLUMNS.map(({ key }) =>
+                  key === "name" ? (
+                    <NameCell
+                      key={key}
+                      mark={marks.get(machine.name) ?? null}
+                      marked={marked}
+                      own={own}
+                      row={row}
+                    />
+                  ) : (
+                    <td className="tabular-nums" key={key}>
+                      {CELLS[key]({ now, row })}
+                    </td>
+                  )
+                )}
+              </tr>
             );
           })}
-        </tr>
-      </thead>
-      <tbody ref={body}>
-        {sorted.map((row) => {
-          const { machine } = row;
-
-          const own = {
-            onFocus: () => {
-              setCurrent(machine.name);
-            },
-            onKeyDown: moveFrom,
-            tabIndex: machine.name === stop ? 0 : -1,
-          };
-
-          return (
-            <tr
-              className="group hover:bg-fg/6 scroll-mt-16 transition-[background-color] duration-(--speed-quick)"
-              id={anchorOf(machine.name)}
-              key={machine.name}
-            >
-              {COLUMNS.map(({ key }) =>
-                key === "name" ? (
-                  <NameCell
-                    key={key}
-                    mark={marks.get(machine.name) ?? null}
-                    marked={marked}
-                    own={own}
-                    row={row}
-                  />
-                ) : (
-                  <td className="tabular-nums" key={key}>
-                    {CELLS[key]({ now, row })}
-                  </td>
-                )
-              )}
-            </tr>
-          );
-        })}
-      </tbody>
-    </FlushTable>
+        </tbody>
+      </FlushTable>
+    </>
   );
 };
