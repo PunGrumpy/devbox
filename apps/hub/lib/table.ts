@@ -291,6 +291,8 @@ const ROW_KEYS = {
   ArrowUp: (index: number) => index - 1,
   End: (_: number, last: number) => last,
   Home: () => 0,
+  j: (index: number) => index + 1,
+  k: (index: number) => index - 1,
   PageDown: (index: number) => index + PAGE_ROWS,
   PageUp: (index: number) => index - PAGE_ROWS,
 } satisfies Record<string, (index: number, last: number) => number>;
@@ -300,7 +302,7 @@ const isRowKey = (key: string): key is keyof typeof ROW_KEYS =>
 
 /**
  * The row a key moves to in a list of `count` rows, or null for a key that does not move.
- * The machine table is one Tab stop: arrows, Home, End and Page keys move between rows.
+ * The machine table is one Tab stop: arrows, J and K, Home, End and Page keys move between rows.
  */
 export const rowAfter = (key: string, index: number, count: number) => {
   if (!isRowKey(key) || count === 0) {

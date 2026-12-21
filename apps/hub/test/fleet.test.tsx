@@ -49,6 +49,24 @@ const links = () =>
     link.getAttribute("href"),
   ]);
 
+const bands = () =>
+  Object.fromEntries(
+    [...(home()?.querySelectorAll("section") ?? [])].flatMap((band) => {
+      const title = band.querySelector("h2 span")?.textContent;
+
+      return title === undefined || title === null
+        ? []
+        : [
+            [
+              title,
+              [...band.querySelectorAll("li h3")].map(
+                (name) => name.textContent
+              ),
+            ],
+          ];
+    })
+  );
+
 const press = async (name: string) => {
   const button = [...(home()?.querySelectorAll("button") ?? [])].find(
     ({ textContent }) => textContent?.startsWith(name)
@@ -100,28 +118,28 @@ describe("Home", () => {
     expect(text()).toContain("and 1 more");
 
     expect(text()).toContain("2 of 3 online");
-    expect(text()).toMatch(/Needs a look\s*2/u);
+    expect(text()).toMatch(/Needs a look\s*1/u);
+    expect(text()).toMatch(/Offline\s*1/u);
   });
 
-  test("gives every machine a card, those that need a look first, until asked for only those", async () => {
+  test("gives every machine a row, those that need a look in a band above the rest", async () => {
     await show("#/", [machine("build-2"), waiting]);
 
     expect(tiles()).toEqual(["edge-7", "build-2"]);
 
-    await press("Needs a look");
-    expect(tiles()).toEqual(["edge-7"]);
-    expect(text()).not.toContain("build-2");
+    expect(bands()).toEqual({
+      "Needs a look": ["edge-7"],
+      "Nothing needs a look": ["build-2"],
+    });
   });
 
-  test("a machine that is fine has a card that says nothing needs a look", async () => {
+  test("a machine that is fine sits under a band that says nothing needs a look, and no other band shows", async () => {
     await show("#/", [machine("build-2")]);
 
-    expect(tiles()).toEqual(["build-2"]);
-    expect(cardOf("build-2")).toContain("Nothing needs a look.");
-    expect(text()).toMatch(/Needs a look\s*0/u);
+    expect(bands()).toEqual({ "Nothing needs a look": ["build-2"] });
   });
 
-  test("a card says what its machine is and how big, and how full it is", async () => {
+  test("a row says what its machine is and how big, and how full it is", async () => {
     await show("#/", [
       machine("build-2", {
         vitals: {
@@ -139,7 +157,7 @@ describe("Home", () => {
     expect(cardOf("build-2")).toMatch(/CPU 63%.*Memory 30%.*Disk 96%, high/u);
   });
 
-  test("a card opens its machine, and its sentence where the matter is dealt with", async () => {
+  test("a row opens its machine, and its sentence where the matter is dealt with", async () => {
     await show("#/", [waiting]);
 
     expect(links()).toContainEqual(["edge-7", "#/machines/edge-7"]);
@@ -148,7 +166,7 @@ describe("Home", () => {
     );
   });
 
-  test("an offline machine's card says how long it has been offline once, though its outage and Tailscale differ", async () => {
+  test("an offline machine's row says how long it has been offline once, though its outage and Tailscale differ", async () => {
     await show(
       "#/",
       [
@@ -171,23 +189,17 @@ describe("Home", () => {
     expect(text()).not.toContain("3h");
   });
 
-  test("shows only the offline machines when asked", async () => {
+  test("keeps the offline machines in a band of their own, between those that need a look and the rest", async () => {
     await show("#/", [machine("build-2"), waiting, ...offline(1)]);
-    await press("Offline");
 
-    expect(tiles()).toEqual(["lab-1"]);
-    expect(text()).not.toContain("build-2");
+    expect(Object.entries(bands())).toEqual([
+      ["Needs a look", ["edge-7"]],
+      ["Offline", ["lab-1"]],
+      ["Nothing needs a look", ["build-2"]],
+    ]);
   });
 
-  test("says so when no machine is offline", async () => {
-    await show("#/", [machine("build-2")]);
-    await press("Offline");
-
-    expect(text()).toContain("No machine is offline.");
-    expect(tiles()).toEqual([]);
-  });
-
-  test("shows twelve cards until asked for all of them", async () => {
+  test("shows twelve rows of a band until asked for all of them", async () => {
     await show("#/", offline(14));
     expect(tiles()).toHaveLength(12);
 

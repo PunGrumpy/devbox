@@ -3,16 +3,15 @@
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { IconTile, SystemMark } from "@/components/brand";
-import { ACTION, Choice, StateText } from "@/components/frame";
+import { SystemMark } from "@/components/brand";
+import { ACTION, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
-import { Fill } from "@/components/vitals";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
-import { agentsAtWork, HOME_SHOWS, homeFleet } from "@/lib/home";
-import type { Card, HomeShow } from "@/lib/home";
+import { agentsAtWork, homeBands, homeFleet } from "@/lib/home";
+import type { Card } from "@/lib/home";
 import { isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -20,13 +19,13 @@ import { whatItIs } from "@/lib/summary";
 import { usageOf } from "@/lib/table";
 import type { Row } from "@/lib/table";
 
-const CARDS = 12;
+const ROWS = 12;
 
 const overviewOf = (name: string) =>
   hrefOf({ name, kind: "machine", tab: "overview" });
 
 const WHOLE_LINK =
-  "outline-none after:absolute after:inset-0 after:rounded-frame focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--focus)";
+  "outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
 
 const READINGS = [
   ["cpu", "CPU"],
@@ -49,37 +48,20 @@ const readingsOf = ({ state, vitals }: Machine) =>
         return meter === undefined ? [] : [{ key, label, meter }];
       });
 
-const Readings = ({ machine }: { machine: Machine }) => (
-  <div className="text-muted border-line mt-auto flex gap-4 border-t pt-3 text-xs empty:hidden">
-    {readingsOf(machine).map(({ key, label, meter }) => {
-      const word = LEVEL_WORD[meter.level];
+const Readings = ({ machine }: { machine: Machine }) =>
+  readingsOf(machine).map(({ key, label, meter }) => {
+    const word = LEVEL_WORD[meter.level];
 
-      return (
-        <div className="flex min-w-0 flex-1 flex-col gap-2" key={key}>
-          <span className="flex flex-wrap justify-between gap-x-2">
-            {`${label} `}
-            <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
-              {meter.percent}
-            </span>
-            {word === null ? null : (
-              <span className="sr-only">{`, ${word}`}</span>
-            )}
-          </span>
-          <span
-            aria-hidden="true"
-            className="bg-line mt-auto block h-1 overflow-hidden rounded-full"
-          >
-            <Fill
-              className="rounded-full"
-              fill={meter.fill}
-              level={meter.level}
-            />
-          </span>
-        </div>
-      );
-    })}
-  </div>
-);
+    return (
+      <span className="whitespace-nowrap" key={key}>
+        {`${label} `}
+        <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
+          {meter.percent}
+        </span>
+        {word === null ? null : <span className="sr-only">{`, ${word}`}</span>}
+      </span>
+    );
+  });
 
 const Sentence = ({ item }: { item: Item }) => {
   const { action, sentence } = saidOf(item);
@@ -97,29 +79,25 @@ const Sentence = ({ item }: { item: Item }) => {
 };
 
 const Look = ({ item, more }: Pick<Card, "item" | "more">) =>
-  item === null ? (
-    <p className="text-muted">Nothing needs a look.</p>
-  ) : (
+  item === null ? null : (
     <div className="flex gap-2">
       <span className="flex h-5.25 shrink-0 items-center">
         <SeverityMark severity={item.severity} />
         <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
       </span>
-      <div className="min-w-0">
-        <p>
-          <Sentence item={item} />
-        </p>
+      <p className="min-w-0">
+        <Sentence item={item} />
         {more === 0 ? null : (
-          <p className="text-muted text-xs">{`and ${more} more`}</p>
+          <span className="text-muted text-xs">{` and ${more} more`}</span>
         )}
-      </div>
+      </p>
     </div>
   );
 
 const saysHowLong = (item: Item | null) =>
   item?.kind === "offline" && item.for !== null;
 
-const MachineCard = ({
+const MachineRow = ({
   card: { item, more, row },
   now,
 }: {
@@ -130,86 +108,82 @@ const MachineCard = ({
   const agents = agentsAtWork(machine);
 
   return (
-    <li className="bg-surface border-line hover:border-fg/25 rounded-frame relative flex min-w-0 flex-col gap-4 border p-4 text-sm leading-normal transition-colors duration-200">
-      <div className="flex items-center gap-3">
-        <IconTile>
-          <SystemMark className="size-5" machine={machine} />
-        </IconTile>
+    <li className="hover:bg-fg/4 rounded-panel relative grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]">
+      <div className="flex min-w-0 items-center gap-3">
+        <SystemMark className="size-5 shrink-0" machine={machine} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-3">
-            <h3 className="font-heading min-w-0 text-sm leading-5.25">
-              <PageLink
-                className={`block ${WHOLE_LINK}`}
-                href={overviewOf(machine.name)}
-              >
-                <Clipped>{machine.name}</Clipped>
-              </PageLink>
-            </h3>
-            <span className="text-muted ml-auto flex shrink-0 items-center gap-2 text-xs tabular-nums">
-              <StateText
-                held={held}
-                machine={machine}
-                now={now}
-                timed={!saysHowLong(item)}
-              />
-            </span>
-          </div>
-          <p className="text-muted mt-1 text-xs leading-normal wrap-anywhere">
+          <h3 className="font-heading text-sm leading-5.25">
+            <PageLink
+              className={`block ${WHOLE_LINK}`}
+              href={overviewOf(machine.name)}
+            >
+              <Clipped>{machine.name}</Clipped>
+            </PageLink>
+          </h3>
+          <p className="text-muted text-xs leading-normal wrap-anywhere">
             {whatItIs(machine, { provider: false })}
           </p>
         </div>
       </div>
-      <div className="wrap-anywhere">
+      <div className="min-w-0 wrap-anywhere empty:hidden">
         <Look item={item} more={more} />
         {agents === null ? null : (
-          <p
-            className={`text-muted mt-1 text-xs ${item === null ? "" : "pl-4"}`}
-          >
+          <p className={`text-muted text-xs ${item === null ? "" : "pl-4"}`}>
             {agents}
           </p>
         )}
       </div>
-      <Readings machine={machine} />
+      <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-xs @4xl:col-start-3 @4xl:justify-end">
+        <Readings machine={machine} />
+        <span className="flex shrink-0 items-center gap-2 tabular-nums">
+          <StateText
+            held={held}
+            machine={machine}
+            now={now}
+            timed={!saysHowLong(item)}
+          />
+        </span>
+      </div>
     </li>
   );
 };
 
-const NONE = {
-  all: "No machines yet.",
-  look: "No machine needs a look.",
-  offline: "No machine is offline.",
-} as const satisfies Record<HomeShow, string>;
-
-interface CardsProps {
+interface BandProps {
   cards: readonly Card[];
   now: number;
+  title: string;
 }
 
-const Cards = ({ cards, now }: CardsProps) => {
+const Band = ({ cards, now, title }: BandProps) => {
   const [open, setOpen] = useState(false);
+  const heading = useId();
   const list = useId();
-  const grid = useRef<HTMLUListElement>(null);
-  const shown = open ? cards : cards.slice(0, CARDS);
+  const rows = useRef<HTMLUListElement>(null);
+  const shown = open ? cards : cards.slice(0, ROWS);
 
   const showAll = () => {
     flushSync(() => {
       setOpen(true);
     });
-    grid.current?.children[CARDS]?.querySelector("a")?.focus();
+
+    rows.current?.children[ROWS]?.querySelector("a")?.focus();
   };
 
   return (
-    <>
-      <ul
-        className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3"
-        id={list}
-        ref={grid}
+    <section aria-labelledby={heading} className="flex flex-col gap-1">
+      <h2
+        className="bg-fg/4 rounded-panel text-muted flex h-8 items-center gap-2 px-3 text-xs"
+        id={heading}
       >
+        <span className="text-fg font-heading">{title}</span>
+        <span className="tabular-nums">{cards.length}</span>
+      </h2>
+      <ul className="flex flex-col" id={list} ref={rows}>
         {shown.map((card) => (
-          <MachineCard card={card} key={card.row.machine.name} now={now} />
+          <MachineRow card={card} key={card.row.machine.name} now={now} />
         ))}
       </ul>
-      {cards.length > CARDS ? (
+      {cards.length > ROWS ? (
         <button
           aria-controls={list}
           aria-expanded={open}
@@ -226,7 +200,7 @@ const Cards = ({ cards, now }: CardsProps) => {
           {open ? "Show fewer" : `Show all ${cards.length}`}
         </button>
       ) : null}
-    </>
+    </section>
   );
 };
 
@@ -237,35 +211,16 @@ interface FleetProps {
 }
 
 const Reporting = ({ items, now, rows }: FleetProps) => {
-  const [show, setShow] = useState<HomeShow>("all");
-  const cards = homeFleet(rows, items);
-  const countOf = (key: HomeShow) => cards.filter(HOME_SHOWS[key]).length;
-  const shown = cards.filter(HOME_SHOWS[show]);
   const online = rows.filter(({ machine }) => machine.state === "online");
 
   return (
-    <div className="@container flex flex-col gap-4">
-      <header className="mb-1 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <h2 className="font-heading text-2xl tabular-nums">
-          {`${online.length} of ${rows.length} online`}
-        </h2>
-        <Choice
-          className="max-w-full overflow-x-auto text-sm"
-          label="Machines to show"
-          onChoose={setShow}
-          options={[
-            { count: rows.length, key: "all", label: "All" },
-            { count: countOf("look"), key: "look", label: "Needs a look" },
-            { count: countOf("offline"), key: "offline", label: "Offline" },
-          ]}
-          value={show}
-        />
-      </header>
-      {shown.length === 0 ? (
-        <p className="text-muted text-sm">{NONE[show]}</p>
-      ) : (
-        <Cards cards={shown} key={show} now={now} />
-      )}
+    <div className="@container flex flex-col gap-6">
+      <p className="font-heading text-2xl tabular-nums">
+        {`${online.length} of ${rows.length} online`}
+      </p>
+      {homeBands(homeFleet(rows, items)).map(({ cards, key, title }) => (
+        <Band cards={cards} key={key} now={now} title={title} />
+      ))}
     </div>
   );
 };

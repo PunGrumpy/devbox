@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import { livePage, step } from "./support/live-page";
+import { livePage, machine, step } from "./support/live-page";
 
 const { show } = livePage(1280);
 
@@ -76,5 +76,68 @@ describe("Quick access", () => {
     });
 
     expect(list?.hidden).toBe(false);
+  });
+});
+
+const key = async (pressed: string) => {
+  const on = document.activeElement;
+
+  if (on === null) {
+    throw new Error("nothing has focus");
+  }
+
+  await press(pressed, on);
+};
+
+const peek = () => document.querySelector('aside[aria-label^="Peek at"]');
+
+describe("the machine table", () => {
+  const fleet = [machine("build-2"), machine("edge-7"), machine("lab-3")];
+
+  const focusFirst = async () => {
+    await show("#/machines", fleet);
+
+    await step(() => {
+      document.querySelector<HTMLElement>("table a[data-row]")?.focus();
+    });
+  };
+
+  test("moves between machines with J and K", async () => {
+    await focusFirst();
+    await key("j");
+    expect(document.activeElement?.textContent).toBe("edge-7");
+
+    await key("k");
+    expect(document.activeElement?.textContent).toBe("build-2");
+  });
+
+  test("peeks at the machine on Space, follows the row, and closes on Space or Escape", async () => {
+    await focusFirst();
+    expect(peek()).toBeNull();
+
+    await key(" ");
+    expect(peek()?.getAttribute("aria-label")).toBe("Peek at build-2");
+    expect(peek()?.textContent).toContain("Nothing needs a look.");
+
+    await key("j");
+    expect(peek()?.getAttribute("aria-label")).toBe("Peek at edge-7");
+
+    await key("Escape");
+    expect(peek()).toBeNull();
+
+    await key(" ");
+    await key(" ");
+    expect(peek()).toBeNull();
+  });
+
+  test("closes the peek when focus leaves the table", async () => {
+    await focusFirst();
+    await key(" ");
+
+    await step(() => {
+      document.querySelector<HTMLElement>("main input")?.focus();
+    });
+
+    expect(peek()).toBeNull();
   });
 });
