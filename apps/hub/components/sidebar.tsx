@@ -1,9 +1,12 @@
+"use client";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { useId, useState } from "react";
 
 import { SystemMark } from "@/components/brand";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
-import { HubLogo, Solid, UpDownIcon } from "@/components/icons";
+import { ChevronIcon, HubLogo, Solid, UpDownIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -128,11 +131,26 @@ const Nested = ({ machines, onNavigate, route }: NestedProps) => {
   const viewing = route.kind === "machine" ? route.name : null;
   const shown = nestedOf(machines, viewing);
   const current = viewing === null ? null : machineNamed(machines, viewing);
+  const [open, setOpen] = useState(true);
+  const list = useId();
 
   return shown.length === 0 ? null : (
     <nav aria-label="Quick access" className={CLASSES.group}>
-      <h2 className={CLASSES.title}>Quick access</h2>
-      <ul className={CLASSES.group}>
+      <h2 className="flex">
+        <button
+          aria-controls={list}
+          aria-expanded={open}
+          className={`${CLASSES.title} group hover:text-fg flex cursor-pointer items-center gap-1`}
+          onClick={() => {
+            setOpen(!open);
+          }}
+          type="button"
+        >
+          Quick access
+          <ChevronIcon className="size-3 shrink-0 rotate-90 transition-[rotate] duration-(--speed-turn) group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+        </button>
+      </h2>
+      <ul className={CLASSES.group} hidden={!open} id={list}>
         {shown.map((machine) => (
           <li className="min-w-0" key={machine.name}>
             <PageLink
