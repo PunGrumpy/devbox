@@ -9,7 +9,8 @@ import { Http } from "@devbox/machine/http.ts";
 import { MOST_BLOCKS, rexAt, rexHere } from "@devbox/machine/rex-client.ts";
 import type { BlockRead, RexCall } from "@devbox/machine/rex-client.ts";
 import { Rex } from "@devbox/machine/vitals.ts";
-import { ConfigProvider, DateTime, Effect, Layer, Schema } from "effect";
+import { ConfigProvider, DateTime, Effect, Fiber, Layer, Schema } from "effect";
+import { TestClock } from "effect/testing";
 
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
@@ -294,10 +295,20 @@ describe("reading a Rex server", () => {
       [controlAt("edge-7-rex.tail1234.ts.net")]: fakeRex({ silent: true }),
     });
 
-    const started = performance.now();
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        const read = yield* Effect.forkChild(
+          rexAt("edge-7-rex.tail1234.ts.net")
+        );
 
-    expect(await reading(m, "edge-7-rex.tail1234.ts.net")).toBeNull();
-    expect(performance.now() - started).toBeLessThan(3000);
+        yield* TestClock.adjust(3000);
+
+        return yield* Fiber.join(read);
+      }).pipe(Effect.provide(TestClock.layer()))
+    );
+
+    expect(value).toBeNull();
     expect(m.sockets[0]?.closed).toBe(true);
   });
 

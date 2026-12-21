@@ -1,4 +1,11 @@
-import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
+import {
+  beforeAll,
+  describe,
+  expect,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import { createHmac } from "node:crypto";
 import path from "node:path";
 
@@ -168,7 +175,24 @@ const saidIn = async (answer: Reply | Response) =>
     ? `${[...answer.headers].join("\n")}\n${await answer.clone().text()}`
     : `${JSON.stringify(answer.headers)}\n${String(answer.body)}`;
 
+const signInsInProduction = async () => {
+  const run = Bun.spawn(
+    [process.execPath, path.join(import.meta.dir, "support/many-sign-ins.ts")],
+    { env: { ...process.env, NODE_ENV: "production" }, stderr: "pipe" }
+  );
+
+  const out = await new Response(run.stdout).text();
+
+  return { code: await run.exited, out };
+};
+
 describe("signing in with GitHub", () => {
+  let production: Awaited<ReturnType<typeof signInsInProduction>>;
+
+  beforeAll(async () => {
+    production = await signInsInProduction();
+  });
+
   test("an allowlisted id gets a session the page reads machines with", async () => {
     const { returned, cookie } = await signInAs(READY, OWNER_ID);
 
@@ -332,21 +356,11 @@ describe("signing in with GitHub", () => {
     }
   });
 
-  test("a hub run with NODE_ENV=production keeps no shared count of sign-ins that locks people out", async () => {
-    const run = Bun.spawn(
-      [
-        process.execPath,
-        path.join(import.meta.dir, "support/many-sign-ins.ts"),
-      ],
-      { env: { ...process.env, NODE_ENV: "production" }, stderr: "pipe" }
-    );
+  test("a hub run with NODE_ENV=production keeps no shared count of sign-ins that locks people out", () => {
+    expect(production.code).toBe(0);
 
-    const statuses = readJson(
-      Schema.Array(Schema.Number),
-      await new Response(run.stdout).text()
-    );
+    const statuses = readJson(Schema.Array(Schema.Number), production.out);
 
-    expect(await run.exited).toBe(0);
     expect(statuses).toHaveLength(8);
     expect(new Set(statuses)).toEqual(new Set([200]));
   });

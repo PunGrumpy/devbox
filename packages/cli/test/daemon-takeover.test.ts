@@ -27,6 +27,8 @@ const DAEMON = "system:devboxd.service";
 const SPOKE = "user:devbox-spoke.service";
 const AGENT = "user:devbox-workspace.service";
 const T3 = "user:t3code.service";
+const ASKS_HUB = 3;
+const KEEPS_TOKEN = 12;
 const MOST_STEPS = 40;
 
 const Code = Schema.Struct({ code: Schema.String });
@@ -276,6 +278,17 @@ const everythingOf = ({ m, places, hub, tokens }: Taking) => ({
   names: [hub.nameOf(tokens.spoke), hub.nameOf(tokens.beside)],
 });
 
+const takingKilledAt = async (at: number) => {
+  const taking = await machineWithSpoke();
+  const { m, hub, places, takeOver } = taking;
+  const t3 = readOr(places.t3Unit);
+  const before = everythingOf(taking);
+  const env = { DEVBOX_JOIN: hub.makeCode("edge-7") };
+  await devboxdKilledAt(m, takeOver, env, at);
+
+  return { taking, t3, before, env };
+};
+
 const touchesT3 = (argv: readonly string[]) =>
   argv.some((word) => word.includes("t3code")) &&
   !argv.some((word) =>
@@ -344,36 +357,57 @@ describe("devboxd enroll --workspace, on a machine whose spoke reports to the hu
     ).toEqual([]);
   });
 
-  for (let at = 1; at <= MOST_STEPS; at += 1) {
-    test(`killed before step ${at}, is finished by the same command, or by it with the new code it asks for, and T3 Code never stops`, async () => {
-      const taking = await machineWithSpoke();
-      const { m, hub, places, takeOver } = taking;
-      const t3 = readOr(places.t3Unit);
-      const before = everythingOf(taking);
-      const env = { DEVBOX_JOIN: hub.makeCode("edge-7") };
-      await devboxdKilledAt(m, takeOver, env, at);
+  for (let at = 1; at <= ASKS_HUB; at += 1) {
+    test(`killed before step ${at}, has changed nothing, is finished by the same command, and T3 Code never stops`, async () => {
+      const { taking, t3, env, before } = await takingKilledAt(at);
+      const { m, takeOver } = taking;
 
-      if (m.requests.length === 0) {
-        expect(everythingOf(taking)).toEqual(before);
-      }
+      expect(m.requests).toEqual([]);
+      expect(everythingOf(taking)).toEqual(before);
 
       const again = await devboxd(m, takeOver, env);
 
-      if (again.code !== 0) {
-        expect(again.err).toContain(
-          "make a new code for this machine on the hub's page"
-        );
-        expect(
-          hub.nameOf(readFileSync(places.daemonToken, "utf-8"))
-        ).toBeNull();
+      expect({ code: again.code, err: again.err }).toMatchObject({ code: 0 });
+      expectTakenOver(taking);
+      expectT3Kept(taking, t3);
+    });
+  }
 
-        const fresh = await devboxd(m, takeOver, {
-          DEVBOX_JOIN: hub.makeCode("edge-7"),
-        });
+  for (let at = ASKS_HUB + 1; at <= KEEPS_TOKEN; at += 1) {
+    test(`killed before step ${at}, with its code used and no token kept, is finished by the same command with the new code it asks for, and T3 Code never stops`, async () => {
+      const { taking, t3, env } = await takingKilledAt(at);
+      const { m, hub, places, takeOver } = taking;
 
-        expect({ code: fresh.code, err: fresh.err }).toMatchObject({ code: 0 });
-      }
+      expect(m.requests).toHaveLength(1);
 
+      const again = await devboxd(m, takeOver, env);
+
+      expect(again.code).toBe(1);
+      expect(again.err).toContain(
+        "make a new code for this machine on the hub's page"
+      );
+      expect(hub.nameOf(readFileSync(places.daemonToken, "utf-8"))).toBeNull();
+
+      const fresh = await devboxd(m, takeOver, {
+        DEVBOX_JOIN: hub.makeCode("edge-7"),
+      });
+
+      expect({ code: fresh.code, err: fresh.err }).toMatchObject({ code: 0 });
+      expectTakenOver(taking);
+      expectT3Kept(taking, t3);
+    });
+  }
+
+  for (let at = KEEPS_TOKEN + 1; at <= MOST_STEPS; at += 1) {
+    test(`killed before step ${at}, with its token kept, is finished by the same command, and T3 Code never stops`, async () => {
+      const { taking, t3, env } = await takingKilledAt(at);
+      const { m, takeOver } = taking;
+
+      expect(m.requests).toHaveLength(1);
+
+      const again = await devboxd(m, takeOver, env);
+
+      expect({ code: again.code, err: again.err }).toMatchObject({ code: 0 });
       expectTakenOver(taking);
       expectT3Kept(taking, t3);
     });

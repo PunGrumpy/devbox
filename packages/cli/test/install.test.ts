@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -64,9 +64,28 @@ const runInstallUntilBunInstaller = (stubs: {
   return { code: ran.exitCode, err: ran.stderr.toString(), calls };
 };
 
+const runs = () => ({
+  sudo: runInstallUntilBunInstaller({ present: ["apt-get"], sudo: true }),
+  sudoAsks: runInstallUntilBunInstaller({ present: ["apt-get"], sudo: false }),
+  noSudo: runInstallUntilBunInstaller({ present: ["apt-get"] }),
+  noAptGet: runInstallUntilBunInstaller({ present: [], sudo: true }),
+  root: runInstallUntilBunInstaller({ present: ["apt-get"], uid: "0" }),
+  unzip: runInstallUntilBunInstaller({
+    present: ["unzip", "apt-get"],
+    sudo: true,
+  }),
+  bun: runInstallUntilBunInstaller({ present: ["bun"] }),
+});
+
 describe("install.sh before bun", () => {
+  let on: ReturnType<typeof runs>;
+
+  beforeAll(() => {
+    on = runs();
+  });
+
   test("installs unzip with apt-get when sudo works, then runs bun's installer", () => {
-    const r = runInstallUntilBunInstaller({ present: ["apt-get"], sudo: true });
+    const r = on.sudo;
     expect(r.err).toContain("installing unzip with apt-get");
     expect(r.calls).toEqual([
       "sudo -n true",
@@ -77,11 +96,7 @@ describe("install.sh before bun", () => {
   });
 
   test("tells an admin the command when sudo needs a password, and does not touch bun", () => {
-    const r = runInstallUntilBunInstaller({
-      present: ["apt-get"],
-      sudo: false,
-    });
-
+    const r = on.sudoAsks;
     expect(r.code).toBe(1);
     expect(r.err).toContain("unzip is required to install bun");
     expect(r.err).toContain("sudo apt-get install -y unzip");
@@ -89,22 +104,21 @@ describe("install.sh before bun", () => {
   });
 
   test("tells an admin when there is no sudo at all", () => {
-    const r = runInstallUntilBunInstaller({ present: ["apt-get"] });
+    const r = on.noSudo;
     expect(r.code).toBe(1);
     expect(r.err).toContain("sudo apt-get install -y unzip");
     expect(r.calls).toEqual([]);
   });
 
   test("without apt-get it names the package instead of a command that cannot work", () => {
-    const r = runInstallUntilBunInstaller({ present: [], sudo: true });
+    const r = on.noAptGet;
     expect(r.code).toBe(1);
     expect(r.err).toContain("install the unzip package");
     expect(r.err).not.toContain("apt-get install");
   });
 
   test("as root it needs no sudo", () => {
-    const r = runInstallUntilBunInstaller({ present: ["apt-get"], uid: "0" });
-    expect(r.calls).toEqual([
+    expect(on.root.calls).toEqual([
       "apt-get update -qq",
       "env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends unzip",
       "curl -fsSL https://bun.sh/install",
@@ -112,16 +126,11 @@ describe("install.sh before bun", () => {
   });
 
   test("with unzip present it goes straight to bun's installer", () => {
-    const r = runInstallUntilBunInstaller({
-      present: ["unzip", "apt-get"],
-      sudo: true,
-    });
-
-    expect(r.calls).toEqual(["curl -fsSL https://bun.sh/install"]);
+    expect(on.unzip.calls).toEqual(["curl -fsSL https://bun.sh/install"]);
   });
 
   test("with bun present it checks nothing", () => {
-    const r = runInstallUntilBunInstaller({ present: ["bun"] });
+    const r = on.bun;
     expect(r.err).not.toContain("unzip is required");
     expect(r.calls.some((c) => c.startsWith("curl"))).toBe(false);
   });
