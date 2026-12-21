@@ -165,7 +165,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
             onKeyDown={onKeyDown}
             {...semanticsOf(panels, chosen, tab)}
           >
-            <span className="group-hover:bg-fg/4 group-data-chosen:bg-fg/8 relative inline-flex h-8 items-center gap-2 rounded-full px-3 transition-colors duration-200">
+            <span className="group-hover:bg-fg/4 group-data-chosen:bg-fg/8 relative inline-flex h-8 items-center gap-2 rounded-full px-3">
               {tab.label}
               {tab.count === undefined ? null : (
                 <>
@@ -248,7 +248,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
 };
 
 const TOOL_BUTTON =
-  "shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-200";
+  "shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick)";
 
 type Direction = "ascending" | "descending";
 

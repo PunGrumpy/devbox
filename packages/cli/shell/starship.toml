@@ -1,22 +1,48 @@
-# https://vercel.com/geist/terminal, plus the host name, so a devbox never looks like the laptop.
-format = "$hostname$directory$git_branch$line_break$character"
+# The prompt on a machine: its name first, so a devbox never looks like the laptop, then where you are.
+# The line you type on starts with devbox's mark, a box with a dot, and the dot is red after a command that failed.
+# Colors are the terminal's own. Every glyph is one Geist Mono has, and test/shell.test.ts holds the file to that.
+format = "$hostname$directory$git_branch$git_state$git_status$line_break$character"
+right_format = "$status$cmd_duration"
 
 [hostname]
 ssh_only = false
 format = "[$hostname]($style) "
-style = "bold blue"
+style = "bold"
 
 [directory]
 format = "[$path]($style) "
-style = "bold"
+style = "none"
 truncation_length = 0
 truncate_to_repo = false
 
 [git_branch]
-format = "[$branch]($style)"
+format = "[$branch]($style) "
+style = "bright-black"
+
+# An agent can leave a checkout in the middle of a rebase or a merge, which the branch name alone hides.
+[git_state]
+format = "[$state( $progress_current/$progress_total)]($style) "
+style = "yellow"
+
+[git_status]
+format = "([$all_status]($style) )([$ahead_behind]($style) )"
+style = "bright-black"
+stashed = ""
+deleted = "-"
+ahead = "↑${count}"
+behind = "↓${count}"
+diverged = "↑${ahead_count} ↓${behind_count}"
+
+[status]
+disabled = false
+format = "[$status( $signal_name)]($style) "
+style = "red"
+
+[cmd_duration]
+format = "[$duration]($style)"
 style = "bright-black"
 
 [character]
-success_symbol = "▲"
-error_symbol = "[▲](bold red)"
-vimcmd_symbol = "[▲](bold blue)"
+success_symbol = '[\[](bright-black)•[\]](bright-black)'
+error_symbol = '[\[](bright-black)[•](red)[\]](bright-black)'
+vimcmd_symbol = '[\[•\]](bright-black)'

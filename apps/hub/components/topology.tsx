@@ -98,7 +98,7 @@ const MachineNode = ({ peer: { machine, source, line } }: { peer: Peer }) => {
   return (
     <li className={`topology-peer ${line.color} ${line.branch}`}>
       <PageLink
-        className={`${PANEL} hover:border-line text-fg flex items-center gap-3 p-3 transition-colors duration-200`}
+        className={`${PANEL} hover:border-line text-fg flex items-center gap-3 p-3 transition-colors duration-(--speed-quick)`}
         href={machineLink(machine)}
       >
         <SystemMark className="size-5" machine={machine} />

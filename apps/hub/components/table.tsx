@@ -163,7 +163,7 @@ const NARROW_NAME = "@max-[46rem]:max-w-28";
 
 const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
   <ChevronIcon
-    className={`size-3 shrink-0 transition-transform duration-(--speed-quick) motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
+    className={`size-3 shrink-0 transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
   />
 );
 
@@ -189,7 +189,10 @@ const NameCell = ({
   const address = tailnetName(machine);
 
   return (
-    <th className={`${PINNED} group-hover:bg-fg/6 font-normal`} scope="row">
+    <th
+      className={`${PINNED} font-normal group-hover:bg-[color-mix(in_srgb,var(--fg)_6%,var(--page))]`}
+      scope="row"
+    >
       <span className="flex items-center gap-3">
         {marked ? (
           <span className="grid w-2 shrink-0 place-items-center">
