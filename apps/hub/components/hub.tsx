@@ -414,18 +414,21 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     router.tidy(route);
   }, [route]);
 
+  const marks = worstOf(items);
+
   const nav = {
     status: statusText(snapshot, status, now),
     signedInAs: asked.way.signIn === "ready" ? asked.way.user : null,
     machines,
+    marks,
     onRefresh,
     onSignOut,
     route,
   };
 
   const panel = {
-    marks: worstOf(items),
     onSort: setSort,
+    marks,
     now,
     sort,
   };

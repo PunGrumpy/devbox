@@ -13,6 +13,8 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
 import { waitingCount } from "@/lib/agents";
+import { SEVERITY_LABEL } from "@/lib/attention";
+import type { Item as AttentionItem } from "@/lib/attention";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
 import { isTailscaleOnly, machineNamed } from "@/lib/machines";
@@ -124,11 +126,22 @@ const CLASSES = {
 
 interface NestedProps {
   machines: readonly Machine[];
+  marks: ReadonlyMap<string, AttentionItem>;
   onNavigate?: () => void;
   route: Route;
 }
 
-const Nested = ({ machines, onNavigate, route }: NestedProps) => {
+const NO_MARKS: ReadonlyMap<string, AttentionItem> = new Map();
+
+const Needs = ({ item }: { item: AttentionItem | undefined }) =>
+  item === undefined || item.severity === "info" ? null : (
+    <span className="ml-auto flex shrink-0 items-center">
+      <SeverityMark severity={item.severity} />
+      <span className="sr-only">{`, ${SEVERITY_LABEL[item.severity]}`}</span>
+    </span>
+  );
+
+const Nested = ({ machines, marks, onNavigate, route }: NestedProps) => {
   const viewing = route.kind === "machine" ? route.name : null;
   const shown = nestedOf(machines, viewing);
   const current = viewing === null ? null : machineNamed(machines, viewing);
@@ -171,7 +184,9 @@ const Nested = ({ machines, onNavigate, route }: NestedProps) => {
                   <span className="sr-only">, </span>
                   <span className="ml-auto shrink-0 text-xs">offline</span>
                 </>
-              ) : null}
+              ) : (
+                <Needs item={marks.get(machine.name)} />
+              )}
             </PageLink>
           </li>
         ))}
@@ -203,12 +218,19 @@ const currentOf = (route: Route, to: Route) => {
 
 export interface NavProps {
   machines: readonly Machine[];
+  /** The most urgent thing each machine has, by its name, which its row in the list marks. */
+  marks?: ReadonlyMap<string, AttentionItem>;
   onNavigate?: () => void;
   route: Route;
 }
 
 /** Desktop and phone share the same pages and shortcuts. A shortcut preserves the current machine tab. */
-export const Nav = ({ machines, onNavigate, route }: NavProps) => (
+export const Nav = ({
+  machines,
+  marks = NO_MARKS,
+  onNavigate,
+  route,
+}: NavProps) => (
   <div className={CLASSES.list}>
     {groupsOf(machines).map(({ items, title }) => (
       <nav
@@ -241,7 +263,12 @@ export const Nav = ({ machines, onNavigate, route }: NavProps) => (
         ))}
       </nav>
     ))}
-    <Nested machines={machines} onNavigate={onNavigate} route={route} />
+    <Nested
+      machines={machines}
+      marks={marks}
+      onNavigate={onNavigate}
+      route={route}
+    />
   </div>
 );
 
@@ -351,7 +378,7 @@ export const Sidebar = ({
         shortcut={shortcut}
       />
     </div>
-    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem)] px-3 pt-3 pb-4">
+    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-1rem),transparent)] px-3 pt-3 pb-4">
       <Nav {...nav} />
     </div>
     <HubFoot

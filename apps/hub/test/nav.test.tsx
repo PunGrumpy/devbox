@@ -443,6 +443,41 @@ describe("the machine shortcuts in the sidebar", () => {
     expect(links(sideNav(route, FLEET)).slice(0, pages.length)).toEqual(pages);
   });
 
+  test("say which machine needs a look, and not of one that is offline or has only news", () => {
+    const failed = {
+      at: null,
+      kind: "unit",
+      machine: "edge-7",
+      severity: "urgent",
+      unit: "nginx.service",
+    } satisfies Item;
+
+    const marks = new Map<string, Item>([
+      ["edge-7", failed],
+      ["build-2", { ...failed, machine: "build-2" }],
+    ]);
+
+    const html = renderToStaticMarkup(
+      <Nav machines={FLEET} marks={marks} route={{ kind: "overview" }} />
+    );
+
+    expect(nested(html).map(([text]) => text)).toEqual([
+      "edge-7, Needs you now",
+      "build-2, offline",
+    ]);
+    expect(
+      nested(
+        renderToStaticMarkup(
+          <Nav
+            machines={FLEET}
+            marks={new Map([["edge-7", { ...UNTRUSTED, machine: "edge-7" }]])}
+            route={{ kind: "overview" }}
+          />
+        )
+      ).map(([text]) => text)
+    ).toEqual(["edge-7", "build-2, offline"]);
+  });
+
   test("open each machine's Overview from a page that is not a machine's", () => {
     expect(nested(sideNav({ kind: "overview" }, FLEET))).toEqual([
       ["edge-7", "#/machines/edge-7", null],
