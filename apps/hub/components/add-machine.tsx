@@ -61,7 +61,7 @@ const FIELD =
   "edge text-sm text-fg rounded-panel placeholder:text-muted w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-line:var(--destructive)]";
 
 const QUIET_BUTTON =
-  "text-sm text-muted hover:text-fg decoration-line hover:decoration-muted cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] disabled:cursor-default disabled:opacity-40";
+  "text-sm text-muted hover:text-fg decoration-line hover:decoration-muted cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] duration-(--speed-quick) disabled:cursor-default disabled:opacity-40";
 
 const ARRIVE =
   "transition-[opacity,translate] duration-(--speed-enter) ease-(--ease-out) starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none";
@@ -587,7 +587,7 @@ const Methods = ({
   >
     {WAYS.map(({ key, label }) => (
       <SegmentedControlItem
-        className="text-muted hover:text-fg data-checked:text-fg data-checked:bg-fg/8 inline-flex cursor-pointer items-center justify-center gap-2 rounded-full text-sm whitespace-nowrap transition-[color,background-color,opacity] duration-200"
+        className="text-muted hover:text-fg data-checked:text-fg data-checked:bg-fg/8 inline-flex cursor-pointer items-center justify-center gap-2 rounded-full text-sm whitespace-nowrap"
         key={key}
         value={key}
       >

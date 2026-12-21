@@ -743,6 +743,7 @@
    */
   .modal {
     --modal-top: clamp(1rem, 9dvh, 5.25rem);
+    --modal-speed: var(--speed-pop);
 
     width: min(37.5rem, calc(100vw - 2rem));
     max-width: none;
@@ -753,11 +754,13 @@
     border-radius: var(--radius-card);
     opacity: 0;
     transition:
-      opacity var(--speed-enter) var(--ease-out),
-      overlay var(--speed-enter) allow-discrete,
-      display var(--speed-enter) allow-discrete;
+      opacity var(--modal-speed) var(--ease-out),
+      overlay var(--modal-speed) allow-discrete,
+      display var(--modal-speed) allow-discrete;
 
     &[open] {
+      --modal-speed: var(--speed-enter);
+
       opacity: 1;
 
       @starting-style {
@@ -769,9 +772,9 @@
       background: color-mix(in srgb, var(--page) 75%, transparent);
       opacity: 0;
       transition:
-        opacity var(--speed-enter) var(--ease-out),
-        overlay var(--speed-enter) allow-discrete,
-        display var(--speed-enter) allow-discrete;
+        opacity var(--modal-speed) var(--ease-out),
+        overlay var(--modal-speed) allow-discrete,
+        display var(--modal-speed) allow-discrete;
     }
 
     &[open]::backdrop {

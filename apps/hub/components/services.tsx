@@ -371,7 +371,7 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
         ) : null}
         <td aria-hidden="true" className="w-10 text-right">
           <ChevronIcon
-            className={`text-muted inline-block size-3.5 transition-transform duration-(--speed-quick) ease-out ${open ? "rotate-180" : "rotate-90"}`}
+            className={`text-muted inline-block size-3.5 transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none ${open ? "rotate-180" : "rotate-90"}`}
           />
         </td>
       </tr>

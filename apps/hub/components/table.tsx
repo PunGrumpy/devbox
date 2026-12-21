@@ -148,7 +148,7 @@ const HEAD = {
 
 const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
   <ChevronIcon
-    className={`size-3 shrink-0 transition-transform duration-(--speed-quick) motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
+    className={`size-3 shrink-0 transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
   />
 );
 
