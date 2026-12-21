@@ -149,10 +149,10 @@ const CLASSES = {
   count:
     "text-muted ml-auto text-xs tabular-nums pointer-fine:group-hover:hidden group-focus-visible:hidden",
   keys: "text-muted ml-auto hidden shrink-0 items-center gap-1 text-xs pointer-fine:group-hover:flex group-focus-visible:flex",
-  group: "flex flex-col gap-1",
-  link: "group text-sm text-fg [&>svg]:text-muted aria-[current]:[&>svg]:text-fg hover:[&>svg]:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4 flex h-8.5 min-w-0 items-center gap-3 rounded-panel px-3 pointer-coarse:h-11",
-  list: "flex flex-col gap-6",
-  title: "text-muted px-3 pb-1 text-xs font-medium",
+  group: "flex flex-col gap-px",
+  link: "group text-sm font-medium text-muted aria-[current]:text-fg hover:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4 flex h-7 min-w-0 items-center gap-2 rounded-chip px-2 pointer-coarse:h-11",
+  list: "flex flex-col gap-4",
+  title: "text-muted flex h-7 items-center px-2 text-xs font-medium",
   waiting:
     "bg-destructive/12 text-destructive ml-auto min-w-4 rounded-full px-1 text-center text-xs tabular-nums pointer-fine:group-hover:hidden group-focus-visible:hidden",
 };
@@ -215,7 +215,7 @@ const Nested = ({ machines, marks, onNavigate, route }: NestedProps) => {
               {machine.state === "offline" ? (
                 <>
                   <span className="sr-only">, </span>
-                  <span className="text-muted ml-auto shrink-0 text-xs">
+                  <span className="ml-auto shrink-0 text-xs font-normal">
                     offline
                   </span>
                 </>
@@ -296,7 +296,7 @@ export const Nav = ({
             key={label}
             onClick={onNavigate}
           >
-            <Solid className="size-4 shrink-0" name={icon} />
+            <Solid className="size-3.5 shrink-0" name={icon} />
             {label}
             {count === undefined ? null : (
               <span className={CLASSES.count}>{count}</span>
@@ -398,6 +398,56 @@ export const HubFoot = ({
   </div>
 );
 
+const ACCOUNT_MARK = "size-5 shrink-0 rounded-full";
+
+const AccountMark = ({ image }: { image: string | null }) =>
+  image === null ? (
+    <HubLogo className="size-4 shrink-0" />
+  ) : (
+    <Avatar className={`${ACCOUNT_MARK} overflow-hidden`}>
+      <AvatarImage alt="" className="size-full object-cover" src={image} />
+    </Avatar>
+  );
+
+const Account = ({
+  failing,
+  onRefresh,
+  onSignOut,
+  signedInAs,
+  status,
+}: FootProps) => (
+  <Menu>
+    <MenuTrigger
+      aria-description={status}
+      className="hover:bg-fg/4 data-open:bg-fg/4 rounded-chip flex h-7 min-w-0 cursor-pointer items-center gap-2 px-2 text-left text-sm font-semibold transition-[background-color] duration-(--speed-quick)"
+    >
+      <AccountMark image={signedInAs?.image ?? null} />
+      <span className="truncate">
+        {signedInAs === null
+          ? "devbox hub"
+          : signedInAs.name || signedInAs.login}
+      </span>
+      {failing ? <SeverityMark severity="warning" /> : null}
+      <ChevronIcon className="text-muted size-3 shrink-0 rotate-180" />
+    </MenuTrigger>
+    <MenuContent
+      align="start"
+      className={`${POPUP} max-w-52 outline-none`}
+      side="bottom"
+      sideOffset={6}
+    >
+      <MenuItem className={POPUP_ITEM} onSelect={onRefresh} value="refresh">
+        Check again
+      </MenuItem>
+      <MenuItem className={POPUP_ITEM} onSelect={onSignOut} value="sign-out">
+        <span className="min-w-0 truncate">
+          {signedInAs === null ? "Sign out" : `Sign out ${signedInAs.login}`}
+        </span>
+      </MenuItem>
+    </MenuContent>
+  </Menu>
+);
+
 interface SidebarProps extends NavProps, FootProps {
   now: number;
   onJump: (to: Route) => void;
@@ -416,11 +466,17 @@ export const Sidebar = ({
   ...nav
 }: SidebarProps) => (
   <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col pointer-fine:group-data-[side=folded]/shell:hidden">
-    <div className="mt-2 flex h-14 shrink-0 items-center justify-between pr-3 pl-4">
-      <Wordmark />
+    <div className="mt-2 flex h-14 shrink-0 items-center justify-between gap-2 px-3">
+      <Account
+        failing={failing}
+        onRefresh={onRefresh}
+        onSignOut={onSignOut}
+        signedInAs={signedInAs}
+        status={status}
+      />
       <SideToggle />
     </div>
-    <div className="px-3 pt-1">
+    <div className="px-3">
       <Search
         machines={nav.machines}
         now={now}
@@ -428,15 +484,8 @@ export const Sidebar = ({
         shortcut={shortcut}
       />
     </div>
-    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-1rem),transparent)] px-3 pt-3 pb-4">
+    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-3rem),transparent)] px-3 pt-3 pb-12">
       <Nav {...nav} />
     </div>
-    <HubFoot
-      failing={failing}
-      onRefresh={onRefresh}
-      onSignOut={onSignOut}
-      signedInAs={signedInAs}
-      status={status}
-    />
   </aside>
 );

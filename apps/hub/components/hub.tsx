@@ -548,7 +548,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   return (
     <div
-      className="group/shell side:grid side:grid-cols-[14rem_minmax(0,1fr)] pointer-fine:side:data-[side=folded]:grid-cols-[minmax(0,1fr)] min-h-dvh"
+      className="group/shell side:grid side:grid-cols-[15.25rem_minmax(0,1fr)] pointer-fine:side:data-[side=folded]:grid-cols-[minmax(0,1fr)] min-h-dvh"
       data-side={side}
     >
       <SkipLink />

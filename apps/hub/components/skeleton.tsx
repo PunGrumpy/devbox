@@ -269,7 +269,7 @@ export const HubSkeleton = () => {
   return (
     <div
       aria-busy="true"
-      className="side:grid side:grid-cols-[14rem_minmax(0,1fr)] min-h-dvh"
+      className="side:grid side:grid-cols-[15.25rem_minmax(0,1fr)] min-h-dvh"
     >
       <output className="sr-only">{waiting(false)}</output>
       <Side />

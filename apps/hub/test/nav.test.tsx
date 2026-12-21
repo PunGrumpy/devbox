@@ -7,6 +7,7 @@ import { Menu } from "@/components/menu";
 import { MachineList, NoSuchMachine } from "@/components/pages";
 import { Nav, Sidebar } from "@/components/sidebar";
 import type { Item } from "@/lib/attention";
+import type { SignedIn } from "@/lib/auth";
 import type { Machine } from "@/lib/machines";
 import type { MachineFilter, Route } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
@@ -77,6 +78,14 @@ const shell = {
   status: "Checked 2s ago",
 } as const;
 
+const head = (signedInAs: SignedIn | null) =>
+  elementsOf(
+    renderToStaticMarkup(
+      <Sidebar {...shell} shortcut="Ctrl K" signedInAs={signedInAs} />
+    ),
+    "aside > div:first-child button[aria-description]"
+  ).map(({ attributes, text }) => [text, attributes.get("aria-description")]);
+
 const current = (html: string) =>
   elementsOf(html, "a")
     .filter(({ attributes }) => attributes.get("aria-current") === "page")
@@ -130,11 +139,22 @@ describe("the sidebar", () => {
     expect(menu).toContain("Checked 2s ago");
   });
 
-  test("the foot shows who is signed in by their GitHub name, and the hub when the hub does not say", () => {
-    const signedIn = renderToStaticMarkup(
-      <Sidebar
+  test("the head names who is signed in by their GitHub name, their login without one, and the hub when the hub does not say", () => {
+    const user = { id: "4242", image: null, login: "made-up-user" };
+
+    expect(head({ ...user, name: "Made Up" })).toEqual([
+      ["Made Up", "Checked 2s ago"],
+    ]);
+    expect(head({ ...user, name: "" })).toEqual([
+      ["made-up-user", "Checked 2s ago"],
+    ]);
+    expect(head(null)).toEqual([["devbox hub", "Checked 2s ago"]]);
+  });
+
+  test("the phone menu's foot names who is signed in over when the hub last answered", () => {
+    const html = renderToStaticMarkup(
+      <Menu
         {...shell}
-        shortcut="Ctrl K"
         signedInAs={{
           id: "4242",
           image: null,
@@ -144,29 +164,7 @@ describe("the sidebar", () => {
       />
     );
 
-    const unsaid = renderToStaticMarkup(
-      <Sidebar {...shell} shortcut="Ctrl K" />
-    );
-
-    expect(textOf(signedIn)).toContain("Made UpChecked 2s ago");
-    expect(textOf(unsaid)).toContain("devbox hubChecked 2s ago");
-  });
-
-  test("the foot falls back to the login when GitHub has no name", () => {
-    const html = renderToStaticMarkup(
-      <Sidebar
-        {...shell}
-        shortcut="Ctrl K"
-        signedInAs={{
-          id: "4242",
-          image: null,
-          login: "made-up-user",
-          name: "",
-        }}
-      />
-    );
-
-    expect(textOf(html)).toContain("made-up-userChecked 2s ago");
+    expect(textOf(html)).toContain("Made UpChecked 2s ago");
   });
 
   test("Machines is the current page on every machine list, and the section a machine's page is in", () => {
