@@ -351,7 +351,7 @@ export const Sidebar = ({
         shortcut={shortcut}
       />
     </div>
-    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto px-3 pt-3 pb-4">
+    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem)] px-3 pt-3 pb-4">
       <Nav {...nav} />
     </div>
     <HubFoot

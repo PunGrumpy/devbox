@@ -139,6 +139,8 @@ const PLACES = {
   },
 };
 
+const FIELD_INSET = { x: 4, y: 6 };
+
 const KEY = "text-muted border-line rounded border px-1 font-sans text-xs";
 
 const Keys = ({ to }: { to: Route }) => {
@@ -277,6 +279,11 @@ export const Search = ({
       return;
     }
 
+    const { left, top } = button.getBoundingClientRect();
+
+    panel.style.left = `${left - FIELD_INSET.x}px`;
+    panel.style.top = `${top - FIELD_INSET.y}px`;
+
     const show = () => {
       button.style.visibility = "hidden";
       panel.showModal();
@@ -343,7 +350,7 @@ export const Search = ({
       </button>
       <dialog
         aria-label="Search machines and pages"
-        className="search bg-surface text-fg rounded-panel mx-auto mt-24 w-[min(32rem,calc(100vw-2rem))] overflow-hidden font-sans"
+        className="search bg-surface text-fg rounded-panel right-auto bottom-auto m-0 w-[min(28rem,calc(100vw-2rem))] overflow-hidden font-sans"
         onCancel={(event) => {
           event.preventDefault();
           close(false);
@@ -359,12 +366,12 @@ export const Search = ({
         ref={dialog}
       >
         <div className="flex max-h-[min(36rem,76vh)] flex-col">
-          <div className="flex items-center gap-3 px-4">
-            <SearchIcon className="text-muted size-5.5 shrink-0" />
+          <div className="flex items-center gap-2 px-4">
+            <SearchIcon className="text-muted size-4 shrink-0" />
             <input
               aria-label="Search machines and pages"
               autoComplete="off"
-              className="placeholder:text-muted h-12 min-w-0 flex-1 bg-transparent text-lg outline-none"
+              className="placeholder:text-muted h-11 min-w-0 flex-1 bg-transparent text-base outline-none"
               onChange={(event) => {
                 palette.onQuery(event.target.value);
               }}
@@ -377,13 +384,13 @@ export const Search = ({
             />
             <button
               aria-label="Close search"
-              className="text-muted hover:text-fg cursor-pointer text-lg transition-[color] duration-(--speed-quick)"
+              className="hover:[&>kbd]:text-fg cursor-pointer"
               onClick={() => {
                 close(true);
               }}
               type="button"
             >
-              esc
+              <kbd className={KEY}>Esc</kbd>
             </button>
           </div>
           <Results {...palette} place="dialog" />
