@@ -32,7 +32,7 @@ apps/hub/                The hub page, a Next.js app that exports static files
 apps/site/               The project's site, a Next.js app that exports static files to apps/site/out.
                          Every list and command it shows comes from the README or docs/, and its tests fail when they part
 docs/                    One page per subject, and an index with the words devbox uses. The README is only the way in,
-                         so a flag, path or request is described here. docs/plans holds plans for work under way
+                         so a flag, path or request is described here
 scripts/                 Start scripts for hosted boxes (Upstash Box, instabox)
 install.sh               What a machine runs to install or update devbox
 daemon.sh                What a machine runs, as root, to install devboxd as a system service
