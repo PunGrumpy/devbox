@@ -55,7 +55,7 @@ bun run smoke:worker # drives that Worker end to end, after bun run build
 bun run smoke:daemon # installs devboxd as root against that Worker; skips without passwordless sudo
 ```
 
-Changesets holds devboxd's version. A pull request that changes `packages/daemon` or `packages/machine` adds a changeset with `bun changeset`, which asks what changed and writes it to `.changeset/`. When nothing in it reaches a devboxd user, `bun changeset add --empty` says so. CI's `Changeset` job fails a pull request that has neither.
+Changesets holds devboxd's version. A pull request that changes `packages/daemon` or `packages/machine` adds a changeset with `bun changeset`, which asks what changed and writes it to `.changeset/`. Name `@devbox/daemon` in it, since that is the package a release versions. When nothing in it reaches a devboxd user, `bun changeset add --empty` says so. CI's `Changeset` job fails a pull request that has neither.
 
 To release, run `bun run version` on a branch and open the result as a pull request. It moves the version in `packages/daemon/package.json` and writes the notes to `packages/daemon/CHANGELOG.md`. Merging it runs the `Release devboxd` workflow, which publishes that version as `devboxd-v<version>` with those notes. It publishes a version once, so nobody pushes a tag by hand. `gh workflow run release.yml -f dry_run=true` builds and checks whatever version package.json holds, and publishes nothing.
 
