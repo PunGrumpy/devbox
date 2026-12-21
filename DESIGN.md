@@ -13,8 +13,8 @@ Rules for the hub's page that came from a person correcting a design. Each says 
 - **Home answers with figures, then lists machines.** Four figures stand over the rows: machines online, agents working, and the fullest memory and disk. Each links to what it counts, and one with nothing to report is left out. The rows and the frame stay Linear's. The number over a thin bar is Grok's, and the hairline that brightens under the pointer is Vercel's. Why: Linear's layout was approved, with the other two to add to it.
   <!-- 2026-12-21: "dashboard ของเราการวางต่างๆ ที่ใช้ linear.app เป็นหลักดีแล้ว และเอา vercel.com กับ grok.com/dashboard มาเสริม" -->
 
-- **An integration is a card that leads to its own page.** Cards stand in groups by what they are for, connected ones first, in one centred column. The whole card is the link and has no button. Its page holds the form or the command. Why: one long list whose rows opened in place, taken from Lunal, did not read like the rest of the page. Linear lays its integrations out this way.
-  <!-- 2026-12-21: "ควรจัด groups สิ ... ดู linear.app มาจริงไหม" -->
+- **Integrations are rows in a panel, each with its state and a button.** The page opens with its title and one line under it. Each group is one panel of rows: the logo, the name with a Connected badge, one line on what it does, and at the right a button that says what happens next, such as Set up or Manage. The button and the row both lead to the integration's own page, which holds the form or the command. Why: rows that opened in place, and then small cards with no button, both read as strange. Lunal's and Vercel's integration pages show state and action in one line.
+  <!-- 2026-12-21: "ควรจัด groups สิ", then "ตรง integrations ยังแปลกๆ ลองดูจากตัวอย่าง" with Lunal's Sandboxes and Vercel's Installed Integrations -->
 
 ## Interaction
 

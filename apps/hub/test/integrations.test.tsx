@@ -7,8 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { IntegrationPage, Integrations } from "@/components/integrations";
 import {
   HOSTED_BOXES,
+  INTEGRATION_GROUPS,
   INTEGRATION_IDS,
-  integrationGroups,
   INTEGRATIONS,
   mcpCommand,
 } from "@/lib/integrations";
@@ -22,37 +22,50 @@ const doc = (name: string) =>
     "utf-8"
   );
 
-const groups = (cloudflare: Cloudflare | null) =>
-  integrationGroups(cloudflare).map(({ ids, title }) => [title, ids]);
+const rows = (cloudflare: Cloudflare | null) => {
+  const html = renderToStaticMarkup(<Integrations cloudflare={cloudflare} />);
+
+  return [
+    ...html.matchAll(
+      /aria-label="(?<label>[^"]+)"[^>]*href="#\/integrations\/(?<id>[^"]+)"/gu
+    ),
+  ].map((match) => [match.groups?.label, match.groups?.id]);
+};
 
 describe("the Integrations page", () => {
-  test("groups what the hub works with by what it is for", () => {
-    expect(groups(null)).toEqual([
-      ["Hosted boxes", ["upstash", "instabox"]],
-      ["This hub", ["cloudflare", "mcp", "machine-list"]],
+  test("says what each one's button does, and leads to its own page", () => {
+    expect(rows(null)).toEqual([
+      ["Connect Cloudflare", "cloudflare"],
+      ["Set up MCP", "mcp"],
+      ["View Machine list", "machine-list"],
+      ["Set up Upstash Box", "upstash"],
+      ["Set up instabox", "instabox"],
     ]);
   });
 
-  test("puts what is connected first, and lists it once", () => {
-    expect(groups(CLOUDFLARE)).toEqual([
-      ["Connected", ["cloudflare"]],
-      ["Hosted boxes", ["upstash", "instabox"]],
-      ["This hub", ["mcp", "machine-list"]],
-    ]);
-  });
-
-  test("says which domain Cloudflare is connected to", () => {
+  test("lists every integration once", () => {
     expect(
-      renderToStaticMarkup(<Integrations cloudflare={CLOUDFLARE} />)
-    ).toContain("example.com");
+      INTEGRATION_GROUPS.flatMap(({ ids }) => [...ids]).toSorted()
+    ).toEqual([...INTEGRATION_IDS].toSorted());
   });
 
-  test("leads each card to a page of its own, and holds no form or command", () => {
+  test("says what Cloudflare is connected to, and offers to manage it", () => {
+    const html = renderToStaticMarkup(<Integrations cloudflare={CLOUDFLARE} />);
+
+    expect(rows(CLOUDFLARE)[0]).toEqual(["Manage Cloudflare", "cloudflare"]);
+    expect(html).toContain("Connected");
+    expect(html).toContain("example.com");
+    expect(rows(null).flat()).not.toContain("Manage Cloudflare");
+  });
+
+  test("has its name as its one title, and holds no form or command", () => {
     const html = renderToStaticMarkup(<Integrations cloudflare={null} />);
 
-    for (const id of INTEGRATION_IDS) {
-      expect(html).toContain(`href="#/integrations/${id}"`);
-    }
+    expect(
+      [...html.matchAll(/<h1[^>]*>(?<title>[^<]+)</gu)].map(
+        (match) => match.groups?.title
+      )
+    ).toEqual(["Integrations"]);
 
     expect(html).not.toContain("<input");
     expect(html).not.toContain("<pre");

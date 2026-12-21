@@ -19,6 +19,8 @@ export interface Integration {
   readonly about: string;
   /** Its page in the docs. */
   readonly doc: string;
+  /** What its row's button says until the hub is connected to it. */
+  readonly action: "Connect" | "Set up" | "View";
   /** What stands in while its mark loads, or for good where it has none. */
   readonly glyph: SolidName;
   /** Its own mark, where the page has one. */
@@ -28,7 +30,8 @@ export interface Integration {
 
 export const INTEGRATIONS: Readonly<Record<IntegrationId, Integration>> = {
   cloudflare: {
-    about: "Publishes a machine on the internet through a Cloudflare Tunnel.",
+    about: "Publishes a machine through a Cloudflare Tunnel.",
+    action: "Connect",
     doc: `${DOCS}/cloudflare.md`,
     glyph: "network",
     icon: "cloudflare",
@@ -36,18 +39,21 @@ export const INTEGRATIONS: Readonly<Record<IntegrationId, Integration>> = {
   },
   instabox: {
     about: "A hosted machine you set devbox up on with one command.",
+    action: "Set up",
     doc: `${DOCS}/hosted-boxes.md#instabox`,
     glyph: "machines",
     name: "instabox",
   },
   "machine-list": {
     about: "Your machines as JSON, for a script on a machine with devbox.",
+    action: "View",
     doc: `${DOCS}/manage-machines.md`,
     glyph: "terminal",
     name: "Machine list",
   },
   mcp: {
     about: "Lets a coding agent ask this hub about your machines. Read only.",
+    action: "Set up",
     doc: `${DOCS}/hub.md#let-an-agent-read-the-hub`,
     glyph: "agents",
     icon: "modelcontextprotocol",
@@ -55,6 +61,7 @@ export const INTEGRATIONS: Readonly<Record<IntegrationId, Integration>> = {
   },
   upstash: {
     about: "A hosted box that sets devbox up every time it starts.",
+    action: "Set up",
     doc: `${DOCS}/hosted-boxes.md#upstash-box`,
     glyph: "machines",
     icon: "upstash",
@@ -62,27 +69,18 @@ export const INTEGRATIONS: Readonly<Record<IntegrationId, Integration>> = {
   },
 };
 
-const CATEGORIES = [
+/** The page's groups, each by what it is for. */
+export const INTEGRATION_GROUPS = [
+  { ids: ["cloudflare", "mcp", "machine-list"], title: "Connections" },
   { ids: ["upstash", "instabox"], title: "Hosted boxes" },
-  { ids: ["cloudflare", "mcp", "machine-list"], title: "This hub" },
-] satisfies readonly { ids: readonly IntegrationId[]; title: string }[];
+] as const satisfies readonly {
+  ids: readonly IntegrationId[];
+  title: string;
+}[];
 
 /** The ones the hub is connected to now. It holds a login for Cloudflare alone. */
 export const connectedTo = (cloudflare: Cloudflare | null) =>
   cloudflare === null ? [] : (["cloudflare"] satisfies IntegrationId[]);
-
-/** The page's groups: what is connected first, then the rest by what it is for. Each is listed once. */
-export const integrationGroups = (cloudflare: Cloudflare | null) => {
-  const connected = new Set<IntegrationId>(connectedTo(cloudflare));
-
-  return [
-    { ids: [...connected], title: "Connected" },
-    ...CATEGORIES.map(({ ids, title }) => ({
-      ids: ids.filter((id) => !connected.has(id)),
-      title,
-    })),
-  ].filter(({ ids }) => ids.length > 0);
-};
 
 /** The hosted boxes devbox has a start script for, with the command docs/hosted-boxes.md gives for each. */
 export const HOSTED_BOXES = {
