@@ -32,7 +32,7 @@ export type Route =
       /** The one status the page lists, or every status when it is left out. */
       status?: AgentStatus;
     }
-  | { kind: "api" }
+  | { kind: "integrations" }
   | {
       kind: "machine";
       name: string;
@@ -42,7 +42,6 @@ export type Route =
     }
   | { kind: "machines"; state: MachineFilter | null }
   | { kind: "overview" }
-  | { kind: "settings" }
   | { kind: "topology" };
 
 const OVERVIEW: Route = { kind: "overview" };
@@ -51,6 +50,8 @@ const MACHINE = `${MACHINES}/`;
 const STATE = `${MACHINES}?state=`;
 const ACTIVITY = "activity";
 const AGENTS = "agents";
+
+const FORMER_INTEGRATIONS = new Set(["api", "settings"]);
 
 const decoded = (text: string) => {
   try {
@@ -146,7 +147,11 @@ const parsePath = (path: string) => {
     return agentsOf(path.slice(AGENTS.length));
   }
 
-  if (path === "api" || path === "settings" || path === "topology") {
+  if (FORMER_INTEGRATIONS.has(path)) {
+    return { kind: "integrations" } satisfies Route;
+  }
+
+  if (path === "integrations" || path === "topology") {
     return { kind: path } satisfies Route;
   }
 
@@ -212,8 +217,7 @@ const pathOf = (route: Route) => {
       return "";
     }
 
-    case "api":
-    case "settings":
+    case "integrations":
     case "topology": {
       return route.kind;
     }
@@ -246,8 +250,7 @@ const toMachine = (route: Route, name: string) => {
       return { kind: "machine", tab: "overview", name } satisfies Route;
     }
 
-    case "api":
-    case "settings": {
+    case "integrations": {
       return route;
     }
 

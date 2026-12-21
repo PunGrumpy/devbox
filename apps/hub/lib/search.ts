@@ -130,16 +130,24 @@ const PAGES = [
     to: { kind: "topology" },
   },
   {
-    excerpt: "The machine list as JSON, for agents and scripts.",
-    keywords: ["json", "scripts"],
-    title: "API",
-    to: { kind: "api" },
-  },
-  {
-    excerpt: "The Cloudflare account that publishes machines.",
-    keywords: ["cloudflare", "account", "token"],
-    title: "Settings",
-    to: { kind: "settings" },
+    excerpt:
+      "Hosted boxes, Cloudflare, and how agents and scripts read the hub.",
+    keywords: [
+      "settings",
+      "api",
+      "cloudflare",
+      "account",
+      "token",
+      "mcp",
+      "json",
+      "scripts",
+      "sandbox",
+      "provider",
+      "upstash",
+      "instabox",
+    ],
+    title: "Integrations",
+    to: { kind: "integrations" },
   },
 ] satisfies readonly {
   excerpt: string;

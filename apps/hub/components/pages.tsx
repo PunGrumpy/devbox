@@ -2,8 +2,7 @@
 
 import { useId, useState } from "react";
 
-import { Command } from "@/components/command";
-import { Frame, Panel, PANEL, PILL } from "@/components/frame";
+import { Panel, PANEL, PILL } from "@/components/frame";
 import { Fleet } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import {
@@ -320,18 +319,4 @@ export const NoSuchMachine = ({ name }: { name: string }) => (
       </a>
     </div>
   </section>
-);
-
-export const Api = () => (
-  <div className="flex max-w-(--measure) flex-col gap-3">
-    <Frame meta="JSON" title="Machine list">
-      <Command text="devbox machines --json" />
-    </Frame>
-    <Panel meta="in the browser" title="WebMCP">
-      <p className="text-muted text-sm">
-        Browser agents can read this page and move around it. They can&apos;t
-        update, pair, install or change a setting.
-      </p>
-    </Panel>
-  </div>
 );

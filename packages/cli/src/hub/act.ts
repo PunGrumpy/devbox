@@ -102,7 +102,7 @@ export const machineAction = (pathname: string, method: string) => {
 
 export const NO_LOGIN = refuse(
   409,
-  "The hub has no Cloudflare login. Connect one under Settings on the hub page, or run devbox hub cloudflare token."
+  "The hub has no Cloudflare login. Connect one under Integrations on the hub page, or run devbox hub cloudflare token."
 );
 
 /** Publishing a machine or taking it off the internet, which needs a Cloudflare login. */

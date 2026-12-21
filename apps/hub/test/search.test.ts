@@ -145,9 +145,10 @@ describe("search", () => {
     expect(groups[0]?.hits.map(({ key, to }) => [key, to])).toEqual([
       ["#/activity", { kind: "activity", status: "all" }],
     ]);
-    expect(names("api")).toEqual(["API"]);
+    expect(names("api")).toEqual(["Integrations"]);
     expect(names("agents")).toEqual(["Agents"]);
-    expect(names("settings")).toEqual(["Settings"]);
+    expect(names("integr")).toEqual(["Integrations"]);
+    expect(names("settings")).toEqual(["Integrations"]);
     expect(names("topo")).toEqual(["Topology"]);
   });
 
@@ -155,10 +156,11 @@ describe("search", () => {
     expect(names("runs")).toEqual(["Activity"]);
     expect(names("log")).toEqual(["Activity", "Topology"]);
     expect(names("failed run")).toEqual(["Activity"]);
-    expect(names("json")).toEqual(["API"]);
+    expect(names("json")).toEqual(["Integrations"]);
+    expect(names("sandbox")).toEqual(["Integrations"]);
     expect(names("waiting")).toEqual(["Agents"]);
     expect(names("rex")).toEqual(["Agents"]);
-    expect(names("cloudflare")).toEqual(["Settings"]);
+    expect(names("cloudflare")).toEqual(["Integrations"]);
     expect(names("home")).toEqual(["Home"]);
     expect(names("overview")).toEqual(["Home"]);
     expect(names("network")).toEqual(["Topology"]);
@@ -203,7 +205,7 @@ describe("search", () => {
       "5:#/machines?state=online",
       "6:#/machines?state=offline",
       "7:#/agents",
-      "8:#/settings",
+      "8:#/integrations",
     ]);
   });
 
@@ -249,10 +251,9 @@ describe("what search offers before anything is typed", () => {
       "#/agents",
       "#/activity",
       "#/topology",
-      "#/api",
-      "#/settings",
+      "#/integrations",
     ]);
-    expect(count).toBe(10);
+    expect(count).toBe(9);
   });
 
   test("with no machine is the pages alone", () => {

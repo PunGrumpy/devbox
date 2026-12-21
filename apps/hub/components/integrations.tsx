@@ -1,16 +1,19 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import { Command } from "@/components/command";
 import {
   ACTION,
   BusyLabel,
+  Card,
   CARD,
   CardFoot,
   Frame,
   PRIMARY,
+  UNDERLINED_LINK,
 } from "@/components/frame";
 import { Select } from "@/components/select";
 import {
@@ -20,6 +23,7 @@ import {
   requestConnect,
 } from "@/lib/actions";
 import type { ActionOutcome, ConnectRequest, Named } from "@/lib/actions";
+import { HOSTED_BOXES, MCP_DOC, mcpCommand } from "@/lib/integrations";
 import type { Cloudflare } from "@/lib/machines";
 import { markSignedOut, refresh } from "@/lib/store";
 
@@ -302,11 +306,7 @@ const Connected = ({ cloudflare, notice, onNotice }: ConnectedProps) => {
   );
 };
 
-const CloudflareSettings = ({
-  cloudflare,
-}: {
-  cloudflare: Cloudflare | null;
-}) => {
+const CloudflareCard = ({ cloudflare }: { cloudflare: Cloudflare | null }) => {
   const [notice, setNotice] = useState<Notice | null>(null);
   const card = useRef<HTMLDivElement>(null);
 
@@ -345,8 +345,74 @@ const CloudflareSettings = ({
   );
 };
 
-export const Settings = ({ cloudflare }: { cloudflare: Cloudflare | null }) => (
-  <div className="max-w-(--measure)">
-    <CloudflareSettings cloudflare={cloudflare} />
+interface DocLinkProps {
+  children: string;
+  href: string;
+}
+
+const DocLink = ({ children, href }: DocLinkProps) => (
+  <a className={UNDERLINED_LINK} href={href} rel="noreferrer" target="_blank">
+    {children}
+  </a>
+);
+
+const HostedBoxes = () => (
+  <Frame title="Hosted boxes">
+    {HOSTED_BOXES.map(({ about, command, href, name }) => (
+      <Card className="gap-3" key={name}>
+        <h3 className="text-sm">
+          <DocLink href={href}>{name}</DocLink>
+        </h3>
+        <p className="text-muted text-sm">{about}</p>
+        <Command text={command} />
+      </Card>
+    ))}
+  </Frame>
+);
+
+const subscribeNever = () => () => null;
+const originNow = () => window.location.origin;
+const originOnServer = () => "";
+
+const AgentsAndScripts = () => {
+  const origin = useSyncExternalStore(
+    subscribeNever,
+    originNow,
+    originOnServer
+  );
+
+  return (
+    <Frame meta="read only" title="Agents and scripts">
+      <Card className="gap-3">
+        <h3 className="text-sm">
+          <DocLink href={MCP_DOC}>MCP</DocLink>
+        </h3>
+        <p className="text-muted text-sm">
+          Lets a coding agent ask this hub about your machines. Set
+          HUB_READ_TOKEN on the hub first. Until then, /mcp answers 404.
+        </p>
+        <Command text={mcpCommand(origin)} />
+      </Card>
+      <Card className="gap-3">
+        <h3 className="text-sm">Machine list as JSON</h3>
+        <p className="text-muted text-sm">
+          For a script on a machine with devbox.
+        </p>
+        <Command text="devbox machines --json" />
+      </Card>
+    </Frame>
+  );
+};
+
+/** Everything outside devbox that the hub works with: where machines come from, what publishes them, and what reads the hub. */
+export const Integrations = ({
+  cloudflare,
+}: {
+  cloudflare: Cloudflare | null;
+}) => (
+  <div className="flex max-w-(--measure) flex-col gap-6">
+    <HostedBoxes />
+    <CloudflareCard cloudflare={cloudflare} />
+    <AgentsAndScripts />
   </div>
 );

@@ -722,32 +722,6 @@
     }
   }
 
-  /* A section of the sidebar under its title: it closes to nothing, a little quicker than it opens. */
-  .fold {
-    display: grid;
-    grid-template-rows: 1fr;
-    transition:
-      grid-template-rows var(--speed-enter) var(--ease-out),
-      opacity var(--speed-enter) var(--ease-out),
-      visibility var(--speed-enter);
-
-    & > * {
-      min-height: 0;
-      overflow: hidden;
-    }
-
-    &[data-closed] {
-      grid-template-rows: 0fr;
-      visibility: hidden;
-      opacity: 0;
-      transition-duration: 180ms;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
-  }
-
   .search::backdrop {
     background: color-mix(in srgb, var(--page) 75%, transparent);
   }

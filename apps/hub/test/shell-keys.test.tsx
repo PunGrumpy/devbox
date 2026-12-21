@@ -51,36 +51,6 @@ describe("G then a key", () => {
   });
 });
 
-const shortcuts = () =>
-  document.querySelector('aside nav[aria-label="Quick access"]');
-
-describe("Quick access", () => {
-  test("folds its machines away and brings them back", async () => {
-    await show("#/");
-
-    const fold = shortcuts()?.querySelector("button");
-
-    const reachable = () =>
-      shortcuts()?.querySelector("ul")?.closest("[inert]") === null;
-
-    expect(fold?.getAttribute("aria-expanded")).toBe("true");
-    expect(reachable()).toBe(true);
-
-    await step(() => {
-      fold?.click();
-    });
-
-    expect(fold?.getAttribute("aria-expanded")).toBe("false");
-    expect(reachable()).toBe(false);
-
-    await step(() => {
-      fold?.click();
-    });
-
-    expect(reachable()).toBe(true);
-  });
-});
-
 const key = async (pressed: string) => {
   const on = document.activeElement;
 

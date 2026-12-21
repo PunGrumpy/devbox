@@ -775,7 +775,7 @@ describe("the tunnel routes pass the same admission step as update and pair", ()
       const routed = ask(method, "edge-7", undefined, null);
       expect(replied(routed).status).toBe(409);
       expect(errorOf(routed)).toBe(
-        "The hub has no Cloudflare login. Connect one under Settings on the hub page, or run devbox hub cloudflare token."
+        "The hub has no Cloudflare login. Connect one under Integrations on the hub page, or run devbox hub cloudflare token."
       );
     });
 
