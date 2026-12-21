@@ -8,6 +8,23 @@ bindkey -e
 autoload -Uz compinit && compinit
 zstyle ':completion:*' menu select
 
+# Up and Down walk only the history that starts with what is typed.
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+for key in '^[[A' '^[OA'; do bindkey $key up-line-or-beginning-search; done
+for key in '^[[B' '^[OB'; do bindkey $key down-line-or-beginning-search; done
+unset key
+
+# The window's title names the machine, then the directory, or the command while one runs.
+if [[ $TERM != (dumb|linux) ]]; then
+  autoload -Uz add-zsh-hook
+  devbox_title_directory() { print -Pn '\e]2;%m: %~\a' }
+  devbox_title_command() { print -rn -- $'\e]2;'"${HOST%%.*}: ${1//[[:cntrl:]]/ }"$'\a' }
+  add-zsh-hook precmd devbox_title_directory
+  add-zsh-hook preexec devbox_title_command
+fi
+
 (( $+commands[starship] )) && eval "$(starship init zsh)"
 [[ -r $HOME/.zshrc.local ]] && source "$HOME/.zshrc.local"
 true
