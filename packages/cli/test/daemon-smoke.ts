@@ -8,7 +8,6 @@ import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Daemon } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
-import daemonPackage from "../../daemon/package.json" with { type: "json" };
 import { freePort } from "../src/machine/proxy.ts";
 import { SIGN_IN_SECRETS, signedInCookie } from "./support/github.ts";
 import { readJson } from "./support/json.ts";
@@ -694,9 +693,10 @@ const drive = async (base: string) => {
   console.log(
     `    ${NAME} showed online ${seconds.toFixed(1)} s after sudo sh daemon.sh started`
   );
+  const said = await stdoutOf([DEVBOXD, "--version"]);
   check(
-    machine?.daemon?.version === daemonPackage.version,
-    `GET /api/machines serves ${NAME}'s daemon.version, ${daemonPackage.version}, as the devboxd daemon.sh installed sends it`,
+    said === `devboxd v${machine?.daemon?.version}`,
+    `GET /api/machines serves ${NAME}'s daemon.version as the devboxd daemon.sh installed says it, ${said}`,
     JSON.stringify(machine?.daemon)
   );
 
