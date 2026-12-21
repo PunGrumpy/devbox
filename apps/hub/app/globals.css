@@ -19,14 +19,13 @@
  * How long the page takes to answer, as Rex does. Hover and colour answer at once, and a press
  * looks like the hover under it: nothing shrinks. A menu fades in over 120 ms and out over 100, a
  * chevron turns a beat slower, something new fades in over a fifth of a second without growing,
- * search opens in 280 ms and closes in 200, and the phone's menu slides in 320 ms.
+ * search opens in 200 ms and closes in 150, and the phone's menu slides in 320 ms.
  */
 :root {
   --speed-quick: 100ms;
   --speed-pop: 120ms;
   --speed-turn: 150ms;
   --speed-enter: 200ms;
-  --speed-move: 280ms;
   --speed-drawer: 320ms;
 }
 
@@ -286,31 +285,6 @@
   :is(input, textarea, select) {
     font-size: 1rem;
   }
-}
-
-::view-transition-group(search) {
-  overflow: clip;
-  border-radius: 1rem;
-  animation-duration: var(--speed-move);
-  animation-timing-function: var(--ease-open);
-}
-
-::view-transition-old(search),
-::view-transition-new(search) {
-  block-size: 100%;
-  object-fit: none;
-  object-position: left top;
-}
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: var(--speed-move);
-}
-
-[data-morph="close"]::view-transition-group(search),
-[data-morph="close"]::view-transition-old(root),
-[data-morph="close"]::view-transition-new(root) {
-  animation-duration: var(--speed-enter);
 }
 
 @layer components {
