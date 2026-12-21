@@ -326,7 +326,7 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
               className="text-fg hover:text-muted relative z-1 transition-[color] duration-(--speed-quick) ease-out"
               href={hrefOf({ kind: "machine", tab: "activity", name })}
             >
-              {name}
+              <Clipped className="max-w-[min(12rem,14cqw)]">{name}</Clipped>
             </PageLink>
           </span>
         </td>

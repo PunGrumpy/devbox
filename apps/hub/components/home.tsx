@@ -3,6 +3,8 @@
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { ItemAct } from "@/components/attention";
+import type { ActionCells } from "@/components/attention";
 import { SystemMark } from "@/components/brand";
 import { ACTION, StateText } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
@@ -10,9 +12,9 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
-import { agentsAtWork, homeBands, homeFleet } from "@/lib/home";
-import type { Card } from "@/lib/home";
-import { isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
+import { homeBands, homeFleet, lastOf } from "@/lib/home";
+import type { Card, Last } from "@/lib/home";
+import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { whatItIs } from "@/lib/summary";
@@ -20,6 +22,11 @@ import { usageOf } from "@/lib/table";
 import type { Row } from "@/lib/table";
 
 const ROWS = 12;
+
+const ACT_CELLS: ActionCells = {
+  act: "relative z-1 mt-2 flex pl-4 empty:hidden",
+  note: "relative z-1 pl-4 empty:hidden [&>*]:mt-2",
+};
 
 const overviewOf = (name: string) =>
   hrefOf({ name, kind: "machine", tab: "overview" });
@@ -94,6 +101,26 @@ const Look = ({ item, more }: Pick<Card, "item" | "more">) =>
     </div>
   );
 
+interface LastLineProps {
+  inset: boolean;
+  last: Last;
+  now: number;
+}
+
+const LastLine = ({ inset, last: { at, said }, now }: LastLineProps) => (
+  <p className={`text-muted text-xs ${inset ? "pl-4" : ""}`}>
+    {said}
+    {at === null ? null : (
+      <>
+        {" · "}
+        <time className="tabular-nums" dateTime={at}>
+          {ago(at, now)}
+        </time>
+      </>
+    )}
+  </p>
+);
+
 const saysHowLong = (item: Item | null) =>
   item?.kind === "offline" && item.for !== null;
 
@@ -105,7 +132,7 @@ const MachineRow = ({
   now: number;
 }) => {
   const { held, machine } = row;
-  const agents = agentsAtWork(machine);
+  const last = lastOf(machine);
 
   return (
     <li className="hover:bg-fg/4 rounded-panel relative grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]">
@@ -127,10 +154,11 @@ const MachineRow = ({
       </div>
       <div className="min-w-0 wrap-anywhere empty:hidden">
         <Look item={item} more={more} />
-        {agents === null ? null : (
-          <p className={`text-muted text-xs ${item === null ? "" : "pl-4"}`}>
-            {agents}
-          </p>
+        {item === null ? null : (
+          <ItemAct cells={ACT_CELLS} item={item} machine={machine} />
+        )}
+        {last === null || last.kind === item?.kind ? null : (
+          <LastLine inset={item !== null} last={last} now={now} />
         )}
       </div>
       <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-xs @4xl:col-start-3 @4xl:justify-end">

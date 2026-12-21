@@ -84,7 +84,7 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
         </span>
       </td>
       <td className="text-muted">
-        <Clipped className="max-w-80">
+        <Clipped className="max-w-[min(20rem,22cqw)]">
           {session.label ?? "A session with no name"}
         </Clipped>
       </td>
@@ -99,7 +99,9 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
               tab: "overview",
             })}
           >
-            {agent.machine}
+            <Clipped className="max-w-[min(12rem,14cqw)]">
+              {agent.machine}
+            </Clipped>
           </PageLink>
         </span>
       </td>

@@ -1,7 +1,9 @@
+import { newestRun, runStatus, runTitle } from "@/lib/activity";
 import { machineAgents } from "@/lib/agents";
 import { worstOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { countWords } from "@/lib/host";
+import { workedAt } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import type { Row } from "@/lib/table";
 
@@ -87,3 +89,76 @@ export const agentsAtWork = (machine: Machine) => {
 
   return working === 0 ? first : `${first}, ${working} working`;
 };
+
+/** The newest thing a machine did, as Home's row says it under what needs a look. */
+export interface Last {
+  /** When it happened, or null for what is happening now. */
+  readonly at: string | null;
+  /** Which of an item's kinds says the same thing, so a row says it once. */
+  readonly kind: "agent" | "backup" | "run";
+  readonly said: string;
+}
+
+const runSaid = (machine: Machine) => {
+  const run = newestRun(machine);
+
+  if (run === undefined) {
+    return null;
+  }
+
+  const title = runTitle(run);
+
+  return {
+    at: run.startedAt,
+    kind: "run",
+    said: run.status === "ok" ? title : `${title}: ${runStatus(run)}`,
+  } satisfies Last;
+};
+
+const backupSaid = ({ backup }: Machine) => {
+  const at = backup === null || backup === undefined ? null : workedAt(backup);
+
+  return at === null
+    ? null
+    : ({ at, kind: "backup", said: "Backed up" } satisfies Last);
+};
+
+/**
+ * What a machine did last: its agents at work now, or else its newest run, or else its last backup
+ * that worked. Null for a machine that is offline, since what the hub last heard from it is old,
+ * and for one that reports none of the three.
+ */
+export const lastOf = (machine: Machine) => {
+  if (machine.state === "offline") {
+    return null;
+  }
+
+  const agents = agentsAtWork(machine);
+
+  return agents === null
+    ? (runSaid(machine) ?? backupSaid(machine))
+    : ({ at: null, kind: "agent", said: agents } satisfies Last);
+};
+
+const AT_WORK = new Set(["blocked", "working"]);
+
+/** How many agents and runs a machine's Overview lists beside its facts. */
+export const LATELY = 3;
+
+/**
+ * What a machine is at and what it did last, for its Overview: its agents that work or wait, those
+ * that wait first, and its newest runs. Each list holds `LATELY` at most, since the Agents page
+ * and the Activity tab hold the rest.
+ */
+export const latelyOf = (machine: Machine) => ({
+  agents: machineAgents(machine)
+    .filter(({ status }) => AT_WORK.has(status))
+    .toSorted((a, b) => a.status.localeCompare(b.status))
+    .slice(0, LATELY),
+  runs:
+    machine.state === "offline"
+      ? []
+      : (machine.runs ?? [])
+          .toSorted((a, b) => b.id.localeCompare(a.id))
+          .slice(0, LATELY),
+});

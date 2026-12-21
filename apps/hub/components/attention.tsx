@@ -24,37 +24,62 @@ const ACT_CELL =
 
 const NOTE_CELL = "col-start-2 empty:hidden @lg:col-end-4 [&>*]:mt-2";
 
+/** Where a row sets what can be done about an item, and where it sets how that went. */
+export interface ActionCells {
+  readonly act: string;
+  readonly note: string;
+}
+
+const ROW_CELLS: ActionCells = { act: ACT_CELL, note: NOTE_CELL };
+
 const overviewOf = (name: string) =>
   hrefOf({ kind: "machine", tab: "overview", name });
 
 /** Update in a row: the button, which asks first, until the hub takes the update, and the answer under the row. */
-export const UpdateView = ({ control }: { control: MachineActionControl }) => (
+export const UpdateView = ({
+  cells = ROW_CELLS,
+  control,
+}: {
+  cells?: ActionCells;
+  control: MachineActionControl;
+}) => (
   <>
-    <span className={ACT_CELL}>
+    <span className={cells.act}>
       {control.state?.phase === "done" && control.state.ok ? null : (
         <ActionButton action="update" control={control} />
       )}
     </span>
-    <div className={NOTE_CELL}>
+    <div className={cells.note}>
       <ActionNotice control={control} eligible={["update"]} showLog={false} />
     </div>
   </>
 );
 
-const UpdateAction = ({ name }: { name: string }) => {
+interface UpdateActionProps {
+  cells?: ActionCells;
+  name: string;
+}
+
+const UpdateAction = ({ cells, name }: UpdateActionProps) => {
   const control = useMachineAction(name);
 
-  return <UpdateView control={control} />;
+  return <UpdateView cells={cells} control={control} />;
 };
 
 interface RetryViewProps {
+  cells?: ActionCells;
   machine: Machine;
   onRetry: (spec: Spec) => void;
   state: SetupState;
 }
 
 /** Try again in a row: sends what the machine chose once more, as the Setup section would, and says how it went. */
-export const RetryView = ({ machine, onRetry, state }: RetryViewProps) => {
+export const RetryView = ({
+  cells = ROW_CELLS,
+  machine,
+  onRetry,
+  state,
+}: RetryViewProps) => {
   const { name } = machine;
   const chosen = chosenSpec(machine);
   const { phase } = state.request;
@@ -65,7 +90,7 @@ export const RetryView = ({ machine, onRetry, state }: RetryViewProps) => {
 
   return (
     <>
-      <span className={ACT_CELL}>
+      <span className={cells.act}>
         <button
           aria-busy={phase === "sending"}
           className={ACTION}
@@ -86,7 +111,7 @@ export const RetryView = ({ machine, onRetry, state }: RetryViewProps) => {
       </span>
       <p
         aria-live="polite"
-        className={`${NOTE_CELL} text-sm ${status?.ok === false ? "text-fg" : "text-muted"}`}
+        className={`${cells.note} text-sm ${status?.ok === false ? "text-fg" : "text-muted"}`}
       >
         {text}
       </p>
@@ -94,11 +119,17 @@ export const RetryView = ({ machine, onRetry, state }: RetryViewProps) => {
   );
 };
 
-const RetryAction = ({ machine }: { machine: Machine }) => {
+interface RetryActionProps {
+  cells?: ActionCells;
+  machine: Machine;
+}
+
+const RetryAction = ({ cells, machine }: RetryActionProps) => {
   const { apply, state } = useApply(machine);
 
   return (
     <RetryView
+      cells={cells}
       machine={machine}
       onRetry={(spec) => {
         void apply(spec);
@@ -120,6 +151,30 @@ interface RowProps {
   now: number;
 }
 
+interface ItemActProps {
+  cells?: ActionCells;
+  item: Item;
+  machine: Machine;
+}
+
+/**
+ * What the hub itself can do about an item, an update or another try, as a button that asks first
+ * and what came of it. Nothing for an item that only leads somewhere.
+ */
+export const ItemAct = ({ cells, item, machine }: ItemActProps) => {
+  const { action } = saidOf(item);
+
+  if (action.kind === "link") {
+    return null;
+  }
+
+  return action.kind === "update" ? (
+    <UpdateAction cells={cells} name={item.machine} />
+  ) : (
+    <RetryAction cells={cells} machine={machine} />
+  );
+};
+
 const Doing = ({ item, machine }: Omit<RowProps, "now">) => {
   const { action } = saidOf(item);
 
@@ -133,11 +188,7 @@ const Doing = ({ item, machine }: Omit<RowProps, "now">) => {
     );
   }
 
-  return action.kind === "update" ? (
-    <UpdateAction name={item.machine} />
-  ) : (
-    <RetryAction machine={machine} />
-  );
+  return <ItemAct item={item} machine={machine} />;
 };
 
 const Row = ({ item, machine, now }: RowProps) => {

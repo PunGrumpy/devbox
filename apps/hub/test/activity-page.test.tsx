@@ -196,7 +196,9 @@ describe("the Activity page", () => {
     const html = page(fleet);
     const published = rowOf(html, "Published");
 
-    expect(published).toContain('href="#/machines/edge-7/activity">edge-7</a>');
+    expect(published).toMatch(
+      /href="#\/machines\/edge-7\/activity">(?:<span[^>]*>)?edge-7/u
+    );
     expect(published).toContain("Done</span>");
     expect(published).toContain(`dateTime="${local(2026, 11, 1, 23, 59)}"`);
     expect(published).toContain('<span aria-hidden="true">23:59</span>');

@@ -3,18 +3,22 @@
 import { AppLines } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
 import { useCopied } from "@/components/copy";
-import { Section } from "@/components/frame";
+import { QUIET_LINK, Section } from "@/components/frame";
 import { CopyIcon } from "@/components/icons";
+import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped } from "@/components/popover";
 import { DayStrip } from "@/components/strip";
 import { Usage } from "@/components/usage";
+import { runStatus, runTitle } from "@/lib/activity";
 import { appsWithT3Of } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
+import { latelyOf } from "@/lib/home";
 import { staleNote } from "@/lib/host";
-import { isTailscaleOnly } from "@/lib/machines";
+import { ago, isTailscaleOnly } from "@/lib/machines";
 import type { Cloudflare, Machine, Outage } from "@/lib/machines";
 import { outagePanel } from "@/lib/outages";
 import type { LatencyDay } from "@/lib/readings";
+import { hrefOf } from "@/lib/route";
 import { summaryOf, troubledUnits } from "@/lib/summary";
 import type { SummaryRow } from "@/lib/summary";
 import { dayReadouts, percentText } from "@/lib/uptime";
@@ -145,6 +149,84 @@ const Units = ({ items, machine }: UnitsProps) => {
   );
 };
 
+const LINE = "flex min-h-8 items-center justify-between gap-4 text-sm";
+
+const atOf = (status: string) => (status === "blocked" ? "Waiting" : "Working");
+
+const Lately = ({ machine, now }: { machine: Machine; now: number }) => {
+  const { agents, runs } = latelyOf(machine);
+
+  return (
+    <>
+      {agents.length === 0 ? null : (
+        <Section
+          action={
+            <PageLink
+              className={QUIET_LINK}
+              href={hrefOf({ kind: "agents", machine: machine.name })}
+            >
+              Agents
+            </PageLink>
+          }
+          title="Now"
+        >
+          <ul>
+            {agents.map(({ key, name, session, status }) => (
+              <li className={LINE} key={key}>
+                <Clipped>
+                  {session.label === null
+                    ? name
+                    : `${name} in ${session.label}`}
+                </Clipped>
+                <span
+                  className={`shrink-0 ${status === "blocked" ? "text-fg" : "text-muted"}`}
+                >
+                  {atOf(status)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {runs.length === 0 ? null : (
+        <Section
+          action={
+            <PageLink
+              className={QUIET_LINK}
+              href={hrefOf({
+                kind: "machine",
+                name: machine.name,
+                tab: "activity",
+              })}
+            >
+              Activity
+            </PageLink>
+          }
+          title="Last runs"
+        >
+          <ol>
+            {runs.map((run) => (
+              <li className={LINE} key={run.id}>
+                <Clipped>
+                  {run.status === "ok"
+                    ? runTitle(run)
+                    : `${runTitle(run)}: ${runStatus(run)}`}
+                </Clipped>
+                <time
+                  className="text-muted shrink-0 tabular-nums"
+                  dateTime={run.startedAt}
+                >
+                  {ago(run.startedAt, now)}
+                </time>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      )}
+    </>
+  );
+};
+
 interface MachineOverviewProps {
   cloudflare: Cloudflare | null;
   items: readonly Item[];
@@ -217,7 +299,8 @@ export const MachineOverview = ({
             <Units items={items} machine={machine} />
           </div>
         </div>
-        <div className="min-w-0 self-start @5xl:sticky @5xl:top-6">
+        <div className="flex min-w-0 flex-col gap-8 self-start @5xl:sticky @5xl:top-6">
+          <Lately machine={machine} now={now} />
           <Section title="Machine">
             <dl className="grid gap-x-8 gap-y-4 text-sm @2xs:grid-cols-2 @3xl:grid-cols-4">
               {summaryOf(machine, now, cloudflare, items).map((row) => (

@@ -45,7 +45,7 @@
   --font-weight-heading: 525;
   --font-weight-button: 550;
 
-  --breakpoint-side: 46rem;
+  --breakpoint-side: 60rem;
 
   --color-*: initial;
   --color-page: var(--page);

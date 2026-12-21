@@ -157,6 +157,26 @@ describe("Home", () => {
     expect(cardOf("build-2")).toMatch(/CPU 63%.*Memory 30%.*Disk 96%, high/u);
   });
 
+  test("a row says what its machine did last and when, under a band that would say nothing else", async () => {
+    await show("#/", [
+      machine("build-2", {
+        runs: [
+          {
+            endedAt: hoursAgo(2),
+            id: "1",
+            startedAt: hoursAgo(2),
+            status: "ok",
+            tail: [],
+            what: "update",
+          },
+        ],
+      }),
+    ]);
+
+    expect(bands()).toEqual({ "Nothing needs a look": ["build-2"] });
+    expect(cardOf("build-2")).toContain("Updated devbox · 2h ago");
+  });
+
   test("a row opens its machine, and its sentence where the matter is dealt with", async () => {
     await show("#/", [waiting]);
 
