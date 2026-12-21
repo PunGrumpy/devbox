@@ -2,23 +2,56 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { useId, useState } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 
 import { SystemMark } from "@/components/brand";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
-import { ChevronIcon, HubLogo, Solid, UpDownIcon } from "@/components/icons";
+import {
+  ChevronIcon,
+  HubLogo,
+  SidebarIcon,
+  Solid,
+  UpDownIcon,
+} from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
 import { waitingCount } from "@/lib/agents";
+import { SEVERITY_LABEL } from "@/lib/attention";
+import type { Item as AttentionItem } from "@/lib/attention";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
 import { isTailscaleOnly, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf, scopedTo } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { sidePreference, toggleSide } from "@/lib/view";
+
+/** Folds the sidebar away or brings it back, as the `[` key does. */
+export const SideToggle = ({ className = "" }: { className?: string }) => {
+  const folded =
+    useSyncExternalStore(
+      sidePreference.subscribe,
+      sidePreference.get,
+      sidePreference.getServer
+    ) === "folded";
+
+  const label = folded ? "Show sidebar" : "Hide sidebar";
+
+  return (
+    <button
+      aria-keyshortcuts="["
+      aria-label={label}
+      className={`text-muted hover:text-fg hover:bg-fg/4 size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ${className || "grid"}`}
+      onClick={toggleSide}
+      type="button"
+    >
+      <SidebarIcon className="size-4" />
+    </button>
+  );
+};
 
 export const Wordmark = () => (
   <div className="flex items-center gap-2">
@@ -113,22 +146,35 @@ const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
 };
 
 const CLASSES = {
-  count: "text-muted ml-auto text-xs tabular-nums",
+  count:
+    "text-muted ml-auto text-xs tabular-nums pointer-fine:group-hover:hidden group-focus-visible:hidden",
+  keys: "text-muted ml-auto hidden shrink-0 items-center gap-1 text-xs pointer-fine:group-hover:flex group-focus-visible:flex",
   group: "flex flex-col gap-1",
-  link: "text-sm text-muted aria-[current=page]:bg-fg/8 aria-[current]:text-fg hover:bg-fg/4 hover:text-fg flex h-8.5 min-w-0 items-center gap-3 rounded-panel px-3 pointer-coarse:h-11",
+  link: "group text-sm text-fg [&>svg]:text-muted aria-[current]:[&>svg]:text-fg hover:[&>svg]:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4 flex h-8.5 min-w-0 items-center gap-3 rounded-panel px-3 pointer-coarse:h-11",
   list: "flex flex-col gap-6",
   title: "text-muted px-3 pb-1 text-xs font-medium",
   waiting:
-    "bg-destructive/12 text-destructive ml-auto min-w-4 rounded-full px-1 text-center text-xs tabular-nums",
+    "bg-destructive/12 text-destructive ml-auto min-w-4 rounded-full px-1 text-center text-xs tabular-nums pointer-fine:group-hover:hidden group-focus-visible:hidden",
 };
 
 interface NestedProps {
   machines: readonly Machine[];
+  marks: ReadonlyMap<string, AttentionItem>;
   onNavigate?: () => void;
   route: Route;
 }
 
-const Nested = ({ machines, onNavigate, route }: NestedProps) => {
+const NO_MARKS: ReadonlyMap<string, AttentionItem> = new Map();
+
+const Needs = ({ item }: { item: AttentionItem | undefined }) =>
+  item === undefined || item.severity === "info" ? null : (
+    <span className="ml-auto flex shrink-0 items-center">
+      <SeverityMark severity={item.severity} />
+      <span className="sr-only">{`, ${SEVERITY_LABEL[item.severity]}`}</span>
+    </span>
+  );
+
+const Nested = ({ machines, marks, onNavigate, route }: NestedProps) => {
   const viewing = route.kind === "machine" ? route.name : null;
   const shown = nestedOf(machines, viewing);
   const current = viewing === null ? null : machineNamed(machines, viewing);
@@ -169,9 +215,13 @@ const Nested = ({ machines, onNavigate, route }: NestedProps) => {
               {machine.state === "offline" ? (
                 <>
                   <span className="sr-only">, </span>
-                  <span className="ml-auto shrink-0 text-xs">offline</span>
+                  <span className="text-muted ml-auto shrink-0 text-xs">
+                    offline
+                  </span>
                 </>
-              ) : null}
+              ) : (
+                <Needs item={marks.get(machine.name)} />
+              )}
             </PageLink>
           </li>
         ))}
@@ -201,14 +251,34 @@ const currentOf = (route: Route, to: Route) => {
     : undefined;
 };
 
+const KEY = "border-line rounded border px-1 font-sans";
+
+const Keys = ({ to }: { to: Route }) => {
+  const keys = chordTo(to);
+
+  return keys === null ? null : (
+    <span aria-hidden="true" className={CLASSES.keys}>
+      <kbd className={KEY}>{keys[0]}</kbd>
+      <kbd className={KEY}>{keys[1]}</kbd>
+    </span>
+  );
+};
+
 export interface NavProps {
   machines: readonly Machine[];
+  /** The most urgent thing each machine has, by its name, which its row in the list marks. */
+  marks?: ReadonlyMap<string, AttentionItem>;
   onNavigate?: () => void;
   route: Route;
 }
 
 /** Desktop and phone share the same pages and shortcuts. A shortcut preserves the current machine tab. */
-export const Nav = ({ machines, onNavigate, route }: NavProps) => (
+export const Nav = ({
+  machines,
+  marks = NO_MARKS,
+  onNavigate,
+  route,
+}: NavProps) => (
   <div className={CLASSES.list}>
     {groupsOf(machines).map(({ items, title }) => (
       <nav
@@ -237,11 +307,17 @@ export const Nav = ({ machines, onNavigate, route }: NavProps) => (
                 <span className="sr-only"> waiting</span>
               </span>
             )}
+            <Keys to={to} />
           </PageLink>
         ))}
       </nav>
     ))}
-    <Nested machines={machines} onNavigate={onNavigate} route={route} />
+    <Nested
+      machines={machines}
+      marks={marks}
+      onNavigate={onNavigate}
+      route={route}
+    />
   </div>
 );
 
@@ -339,9 +415,10 @@ export const Sidebar = ({
   status,
   ...nav
 }: SidebarProps) => (
-  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col">
-    <div className="flex h-14 shrink-0 items-center px-4">
+  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col group-data-[side=folded]/shell:hidden">
+    <div className="flex h-14 shrink-0 items-center justify-between pr-3 pl-4">
       <Wordmark />
+      <SideToggle />
     </div>
     <div className="px-3 pt-1">
       <Search
@@ -351,7 +428,7 @@ export const Sidebar = ({
         shortcut={shortcut}
       />
     </div>
-    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem)] px-3 pt-3 pb-4">
+    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-1rem),transparent)] px-3 pt-3 pb-4">
       <Nav {...nav} />
     </div>
     <HubFoot

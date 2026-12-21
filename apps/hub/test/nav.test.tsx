@@ -86,7 +86,7 @@ const links = (html: string) =>
   elementsOf(html, "a").map(({ attributes }) => attributes.get("href"));
 
 describe("the sidebar", () => {
-  test("lists the pages, then the hub's own, and no machine state", () => {
+  test("lists the pages with the keys that open each, then the hub's own, and no machine state", () => {
     const html = nav({ kind: "overview" });
 
     expect(
@@ -95,14 +95,27 @@ describe("the sidebar", () => {
       )
     ).toEqual(["Pages", "Hub"]);
     expect(elementsOf(html, "a").map(({ text }) => text)).toEqual([
-      "Home",
-      "Machines0",
-      "Topology",
-      "Agents",
-      "Activity",
+      "HomeGH",
+      "Machines0GM",
+      "TopologyGT",
+      "AgentsGA",
+      "ActivityGV",
       "API",
-      "Settings",
+      "SettingsGS",
     ]);
+  });
+
+  test("offers to fold itself away, by a button that names the key for it", () => {
+    const html = renderToStaticMarkup(<Sidebar {...shell} shortcut="Ctrl K" />);
+
+    expect(
+      elementsOf(html, "aside button[aria-keyshortcuts]").map(
+        ({ attributes }) => [
+          attributes.get("aria-label"),
+          attributes.get("aria-keyshortcuts"),
+        ]
+      )
+    ).toEqual([["Hide sidebar", "["]]);
   });
 
   test("the phone menu shows the same entries in the same order", () => {
@@ -441,6 +454,41 @@ describe("the machine shortcuts in the sidebar", () => {
     const pages = links(nav(route));
 
     expect(links(sideNav(route, FLEET)).slice(0, pages.length)).toEqual(pages);
+  });
+
+  test("say which machine needs a look, and not of one that is offline or has only news", () => {
+    const failed = {
+      at: null,
+      kind: "unit",
+      machine: "edge-7",
+      severity: "urgent",
+      unit: "nginx.service",
+    } satisfies Item;
+
+    const marks = new Map<string, Item>([
+      ["edge-7", failed],
+      ["build-2", { ...failed, machine: "build-2" }],
+    ]);
+
+    const html = renderToStaticMarkup(
+      <Nav machines={FLEET} marks={marks} route={{ kind: "overview" }} />
+    );
+
+    expect(nested(html).map(([text]) => text)).toEqual([
+      "edge-7, Needs you now",
+      "build-2, offline",
+    ]);
+    expect(
+      nested(
+        renderToStaticMarkup(
+          <Nav
+            machines={FLEET}
+            marks={new Map([["edge-7", { ...UNTRUSTED, machine: "edge-7" }]])}
+            route={{ kind: "overview" }}
+          />
+        )
+      ).map(([text]) => text)
+    ).toEqual(["edge-7", "build-2, offline"]);
   });
 
   test("open each machine's Overview from a page that is not a machine's", () => {

@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { KeyboardEvent, PropsWithChildren } from "react";
+import { flushSync } from "react-dom";
 
 import { CloseIcon, ReturnIcon, SearchIcon } from "@/components/icons";
 import { chordTo } from "@/lib/chords";
@@ -10,6 +11,7 @@ import { morph } from "@/lib/morph";
 import type { Route } from "@/lib/route";
 import { search } from "@/lib/search";
 import type { Part } from "@/lib/search";
+import { sidePreference } from "@/lib/view";
 
 const Marked = ({ parts }: { parts: readonly Part[] }) =>
   parts.map(({ at, hit, text }) =>
@@ -138,6 +140,8 @@ const PLACES = {
     title: "text-base",
   },
 };
+
+const WIDE = "(min-width: 60rem)";
 
 const FIELD_INSET = { x: 4, y: 6 };
 
@@ -310,6 +314,12 @@ export const Search = ({
   });
 
   useSearchKey((event) => {
+    if (sidePreference.get() === "folded" && matchMedia(WIDE).matches) {
+      flushSync(() => {
+        sidePreference.choose("shown");
+      });
+    }
+
     if (
       isShown(dialog.current?.open === true ? dialog.current : trigger.current)
     ) {

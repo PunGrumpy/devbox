@@ -60,6 +60,23 @@ export const MenuIcon = () => (
   </svg>
 );
 
+/** A window with a sidebar down its left: the button that folds the sidebar away and brings it back. */
+export const SidebarIcon = (props: IconProps) => (
+  <svg
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth="1.5"
+    viewBox="0 0 20 20"
+    {...props}
+  >
+    <rect height="13" rx="3" width="15" x="2.5" y="3.5" />
+    <path d="M7.5 3.5v13" />
+  </svg>
+);
+
 /** Rex's chevron on its 24 grid, turned to point up. */
 export const ChevronIcon = (props: IconProps) => (
   <svg
