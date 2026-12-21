@@ -12,6 +12,14 @@ import type { Machine } from "@/lib/machines";
 
 const RING = "shadow-[inset_0_0_0_1px_var(--line)]";
 
+/**
+ * The page's sheet: beside the sidebar it stands 8 px in from the window, a hairline round it, and
+ * takes the surface's colour, so everything on it that paints the page's colour paints the sheet's.
+ * On a phone there is no sidebar to stand off from, and it is the page.
+ */
+export const SHEET =
+  "bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:border side:[--page:var(--surface)] min-h-dvh min-w-0";
+
 /** A secondary button or link drawn as a pill: clear, with a ring, washed on hover. */
 export const PILL = `${RING} text-fg text-sm font-button inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 transition-[color,background-color,opacity] duration-200 [&_svg]:size-3.5`;
 

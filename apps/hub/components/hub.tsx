@@ -14,6 +14,7 @@ import { FleetActivity } from "@/components/activity";
 import { AddMachine, AddMachineButton } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { BrandMark } from "@/components/brand";
+import { SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { LoginGate, useSignInWay } from "@/components/login";
 import type { Day } from "@/components/machine-card";
@@ -432,7 +433,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   const layout = (actions: ReactNode, content: ReactNode) => (
     <main
-      className="group/page bg-page border-line side:border-l min-h-dvh min-w-0 outline-none"
+      className={`group/page ${SHEET} outline-none`}
       id={CONTENT}
       tabIndex={-1}
     >

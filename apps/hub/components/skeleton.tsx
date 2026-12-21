@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { PropsWithChildren } from "react";
 
-import { PANEL } from "@/components/frame";
+import { PANEL, SHEET } from "@/components/frame";
 import { MenuIcon } from "@/components/icons";
 import { Wordmark } from "@/components/sidebar";
 import { waiting } from "@/lib/machines";
@@ -279,7 +279,7 @@ export const HubSkeleton = () => {
       >
         <MenuIcon />
       </span>
-      <main className="bg-page border-line side:border-l min-h-dvh min-w-0">
+      <main className={SHEET}>
         <div className="border-line side:pr-4 side:pl-4 flex h-14 items-center gap-2 border-b pr-4 pl-12">
           <Skeleton className="h-3.5 w-36" />
           <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />
