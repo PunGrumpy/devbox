@@ -174,7 +174,10 @@ const NameCell = ({
   const address = tailnetName(machine);
 
   return (
-    <th className={`${PINNED} group-hover:bg-fg/6 font-normal`} scope="row">
+    <th
+      className={`${PINNED} font-normal group-hover:bg-[color-mix(in_srgb,var(--fg)_6%,var(--page))]`}
+      scope="row"
+    >
       <span className="flex items-center gap-3">
         {marked ? (
           <span className="grid w-2 shrink-0 place-items-center">
