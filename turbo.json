@@ -12,6 +12,10 @@
     "test": {
       "dependsOn": ["^test"]
     },
+    "devbox#test": {
+      "dependsOn": ["^test"],
+      "cache": false
+    },
     "dev": {
       "cache": false,
       "persistent": true,
