@@ -1,21 +1,21 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 
 import { CopyLink } from "@/components/copy";
 
-beforeAll(() => {
-  GlobalRegistrator.register({ url: "http://hub.example.com/" });
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-});
+GlobalRegistrator.register({ url: "http://hub.example.com/" });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
 
 afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
 const labelAfterPress = async (state: "denied" | "granted") => {
-  const { createRoot } = await import("react-dom/client");
   const host = document.createElement("div");
 
   const clipboardWrite: PermissionDescriptor = { name: "notifications" };

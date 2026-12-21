@@ -36,7 +36,7 @@ const choose = (dataset: Dataset) => {
   cookieStore
     .set({ name: "devbox-data", path: "/", sameSite: "lax", value: dataset })
     .then(() => reloadWith(dataset))
-    .catch(() => null);
+    .catch(reportError);
 };
 
 /**

@@ -454,19 +454,19 @@ describe("the devboxd enroll the page offers to copy", () => {
   });
 
   test("never lacks --hub or --trust when it is offered", () => {
-    for (const hub of [
+    const offered = [
       HUB,
       null,
       { ...HUB, key: "" },
       { ...HUB, url: "" },
       { key: KEY, url: "http://localhost:3790" },
-    ]) {
-      const command = enrollCommand(hub, "edge-7", ["journal"]);
+    ].flatMap((hub) => enrollCommand(hub, "edge-7", ["journal"]) ?? []);
 
-      if (command !== null) {
-        expect(command).toContain(" --hub http");
-        expect(command).toContain(` --trust=${KEY}`);
-      }
+    expect(offered.length).toBeGreaterThan(0);
+
+    for (const command of offered) {
+      expect(command).toContain(" --hub http");
+      expect(command).toContain(` --trust=${KEY}`);
     }
   });
 });
