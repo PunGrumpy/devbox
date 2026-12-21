@@ -136,3 +136,16 @@ describe("setupShell", () => {
     expect(existsSync(path.join(m.home, ".zshrc"))).toBe(true);
   });
 });
+
+describe("the prompt", () => {
+  const text = readFileSync(path.join(SHELL_DIR, "starship.toml"), "utf-8");
+
+  test("is a file Starship can read", () => {
+    expect(() => Bun.TOML.parse(text)).not.toThrow();
+  });
+
+  test("draws only glyphs Geist Mono has, so no terminal fills one in from another font", () => {
+    const drawn = new Set(text.replaceAll(/^#.*$/gmu, "").match(/[^\n -~]/gu));
+    expect([...drawn].toSorted()).toEqual(["•", "↑", "↓"].toSorted());
+  });
+});

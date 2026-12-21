@@ -123,7 +123,18 @@ T3 rewrites its unit on every update, so devbox never edits it. It writes `~/.co
 
 ### Shell
 
-`devbox serve` gives you zsh with a [Starship](https://starship.rs) prompt in the style of the [Geist terminal](https://vercel.com/geist/terminal). The prompt adds the host name, so a devbox never looks like your laptop. Colors and the font come from your own terminal app.
+`devbox serve` gives you zsh with a [Starship](https://starship.rs) prompt that is devbox's own. Colors and the font come from your own terminal app.
+
+```
+edge-7 ~/Developments/devbox main !? ↑2
+[•]                                                              48s
+```
+
+- The first line is the machine's name, so a devbox never looks like your laptop, then the directory and the git branch. After the branch come a rebase or a merge left half done, the files not committed (`!` changed, `+` staged, `?` new, `-` deleted, `=` in conflict) and the commits not pushed or not pulled.
+- The line you type on starts with devbox's mark, `[•]`. Its dot is red after a command that failed, and the exit code stands at the right.
+- A command that ran two seconds or longer leaves its time at the right.
+- The window's title is the machine's name and the directory, or the command while one runs, so tabs on different machines tell themselves apart.
+- Up and Down walk only the history that starts with what you have typed.
 
 - With passwordless sudo it installs zsh with apt and makes it your login shell. Without it, it prints the command for an admin to run.
 - It writes `~/.zshenv`, `~/.zprofile` and `~/.zshrc` as two lines that source the file of the same name in [`packages/cli/shell/`](packages/cli/shell) in this checkout, and links `~/.config/starship.toml` to the one there. An installer that adds a line to `~/.zshrc`, as many do, adds it to this machine's file, not to the checkout. devbox keeps every line after its `source` line, rewrites that line when the checkout moves, turns a link an older devbox made into the file, and leaves a file that is not its own alone with a note. Put settings for one machine after that line, or in `~/.zshrc.local`.
