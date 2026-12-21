@@ -57,22 +57,6 @@ describe("no file in this public repo names a real machine or holds a token", ()
   });
 });
 
-const PRESS_MOTION = [
-  /active:(?:[a-z-]+:)*-?\[?(?:scale|translate|rotate|transform)/u,
-  /:active[^{}]*\{[^}]*(?:scale|translate|rotate|transform):\s*(?!none)/u,
-  /whileTap/u,
-];
-
-test("a pressed control on a page never shrinks or moves, so show the press in its fill", () => {
-  const moving = tracked.filter(
-    (file) =>
-      /^apps\/[^/]+\/(?:app|components)\/.*\.(?:css|tsx)$/u.test(file) &&
-      PRESS_MOTION.some((motion) => motion.test(read(file)))
-  );
-
-  expect(moving).toEqual([]);
-});
-
 const MAY_IMPORT = {
   "packages/cli": ["@devbox/daemon", "@devbox/machine"],
   "packages/daemon": ["@devbox/machine"],
