@@ -105,6 +105,19 @@ describe("the sidebar", () => {
     ]);
   });
 
+  test("offers to fold itself away, by a button that names the key for it", () => {
+    const html = renderToStaticMarkup(<Sidebar {...shell} shortcut="Ctrl K" />);
+
+    expect(
+      elementsOf(html, "aside button[aria-keyshortcuts]").map(
+        ({ attributes }) => [
+          attributes.get("aria-label"),
+          attributes.get("aria-keyshortcuts"),
+        ]
+      )
+    ).toEqual([["Hide sidebar", "["]]);
+  });
+
   test("the phone menu shows the same entries in the same order", () => {
     const menu = renderToStaticMarkup(<Menu {...shell} />);
 

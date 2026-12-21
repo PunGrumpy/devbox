@@ -63,3 +63,15 @@ export const spanPreference = createPreference(
   "devbox.span",
   SPANS
 );
+
+/** Whether the sidebar stands beside the page or is folded away, on a window wide enough for it. */
+export const sidePreference = createPreference(
+  () => localStorage,
+  "devbox.side",
+  [{ key: "shown" }, { key: "folded" }]
+);
+
+/** Folds the sidebar away when it shows, and shows it when it is folded. */
+export const toggleSide = () => {
+  sidePreference.choose(sidePreference.get() === "folded" ? "shown" : "folded");
+};

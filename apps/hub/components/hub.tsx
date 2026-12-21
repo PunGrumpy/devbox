@@ -33,7 +33,7 @@ import {
 } from "@/components/pages";
 import { Clipped } from "@/components/popover";
 import { Settings } from "@/components/settings";
-import { Sidebar, Wordmark } from "@/components/sidebar";
+import { Sidebar, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { Topology } from "@/components/topology";
 import { offerToAgents } from "@/lib/agent";
@@ -70,6 +70,7 @@ import type { HubStatus } from "@/lib/store";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Sort } from "@/lib/table";
 import { machineUsage } from "@/lib/usage";
+import { sidePreference, toggleSide } from "@/lib/view";
 
 const getShortcut = () =>
   /Macintosh|Mac OS X/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
@@ -305,6 +306,10 @@ const isTakenElsewhere = (event: KeyboardEvent) =>
   isField(event.target) ||
   document.querySelector("dialog[open]") !== null;
 
+const FOLD_KEY = "[";
+
+const SIDEBAR_SHOWS = "(min-width: 60rem)";
+
 const useChords = () => {
   useEffect(() => {
     let chord: Chord = null;
@@ -314,6 +319,11 @@ const useChords = () => {
         chord = null;
 
         return;
+      }
+
+      if (event.key === FOLD_KEY && matchMedia(SIDEBAR_SHOWS).matches) {
+        event.preventDefault();
+        toggleSide();
       }
 
       const step = chordStep(chord, event.key, event.timeStamp);
@@ -407,6 +417,12 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       ? machineNamed(machines, route.machine)
       : viewing;
 
+  const side = useSyncExternalStore(
+    sidePreference.subscribe,
+    sidePreference.get,
+    sidePreference.getServer
+  );
+
   useScrollOnRoute(route);
   useChords();
 
@@ -485,6 +501,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       tabIndex={-1}
     >
       <div className="border-line side:pr-4 side:pl-4 max-side:bg-page max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
+        <SideToggle className="side:group-data-[side=folded]/shell:grid hidden" />
         <Crumb route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
@@ -530,7 +547,10 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   return (
-    <div className="side:grid side:grid-cols-[14rem_minmax(0,1fr)] min-h-dvh">
+    <div
+      className="group/shell side:grid side:grid-cols-[14rem_minmax(0,1fr)] side:data-[side=folded]:grid-cols-[minmax(0,1fr)] min-h-dvh"
+      data-side={side}
+    >
       <SkipLink />
       <Sidebar
         {...nav}

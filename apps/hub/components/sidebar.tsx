@@ -2,11 +2,17 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { useId, useState } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 
 import { SystemMark } from "@/components/brand";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
-import { ChevronIcon, HubLogo, Solid, UpDownIcon } from "@/components/icons";
+import {
+  ChevronIcon,
+  HubLogo,
+  SidebarIcon,
+  Solid,
+  UpDownIcon,
+} from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -21,6 +27,31 @@ import { isTailscaleOnly, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf, scopedTo } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { sidePreference, toggleSide } from "@/lib/view";
+
+/** Folds the sidebar away or brings it back, as the `[` key does. */
+export const SideToggle = ({ className = "" }: { className?: string }) => {
+  const folded =
+    useSyncExternalStore(
+      sidePreference.subscribe,
+      sidePreference.get,
+      sidePreference.getServer
+    ) === "folded";
+
+  const label = folded ? "Show sidebar" : "Hide sidebar";
+
+  return (
+    <button
+      aria-keyshortcuts="["
+      aria-label={label}
+      className={`text-muted hover:text-fg hover:bg-fg/4 size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ${className || "grid"}`}
+      onClick={toggleSide}
+      type="button"
+    >
+      <SidebarIcon className="size-4" />
+    </button>
+  );
+};
 
 export const Wordmark = () => (
   <div className="flex items-center gap-2">
@@ -384,9 +415,10 @@ export const Sidebar = ({
   status,
   ...nav
 }: SidebarProps) => (
-  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col">
-    <div className="flex h-14 shrink-0 items-center px-4">
+  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col group-data-[side=folded]/shell:hidden">
+    <div className="flex h-14 shrink-0 items-center justify-between pr-3 pl-4">
       <Wordmark />
+      <SideToggle />
     </div>
     <div className="px-3 pt-1">
       <Search
