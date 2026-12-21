@@ -163,9 +163,7 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
 
     case "integrations": {
       return route.integration === undefined
-        ? ([
-            { href: null, label: "Integrations", title: true },
-          ] satisfies Step[])
+        ? ([{ href: null, label: "Integrations" }] satisfies Step[])
         : ([
             {
               href: hrefOf({ kind: "integrations" }),

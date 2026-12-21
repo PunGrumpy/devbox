@@ -8,10 +8,10 @@ import { IconTile, IntegrationMark } from "@/components/brand";
 import { Command } from "@/components/command";
 import {
   ACTION,
+  Badge,
   BusyLabel,
   Card,
   CARD,
-  CARD_LINK,
   CardFoot,
   PILL,
   PRIMARY,
@@ -28,8 +28,9 @@ import {
 } from "@/lib/actions";
 import type { ActionOutcome, ConnectRequest, Named } from "@/lib/actions";
 import {
+  connectedTo,
   HOSTED_BOXES,
-  integrationGroups,
+  INTEGRATION_GROUPS,
   INTEGRATIONS,
   mcpCommand,
 } from "@/lib/integrations";
@@ -418,7 +419,7 @@ export const IntegrationPage = ({ cloudflare, id }: IntegrationProps) => {
   const { about, doc, name } = INTEGRATIONS[id];
 
   return (
-    <div className={`${COLUMN} gap-6 pt-4`}>
+    <div className={`${COLUMN} gap-6 pt-8`}>
       <header className="flex items-center gap-3">
         <Tile id={id} />
         <div className="min-w-0 flex-1">
@@ -435,61 +436,92 @@ export const IntegrationPage = ({ cloudflare, id }: IntegrationProps) => {
   );
 };
 
-interface GroupProps {
+interface RowProps {
   account: string | null;
+  id: IntegrationId;
+}
+
+const Row = ({ account, id }: RowProps) => {
+  const { about, action, doc, name } = INTEGRATIONS[id];
+
+  return (
+    <li className="hover:bg-fg/4 relative flex items-center gap-3 p-4 transition-[background-color] duration-(--speed-quick)">
+      <Tile id={id} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-heading text-sm">{name}</h3>
+          {account === null ? null : <Badge>Connected</Badge>}
+          <a
+            aria-label={`${name} in the docs`}
+            className="text-muted hover:text-fg relative z-10 transition-[color] duration-(--speed-quick) after:absolute after:-inset-2"
+            href={doc}
+            rel="noreferrer"
+            target="_blank"
+          >
+            <LinkOutIcon className="size-3.5" />
+          </a>
+        </div>
+        <p className="text-muted text-sm">{about}</p>
+      </div>
+      {account === null ? null : (
+        <span className="text-muted max-side:hidden max-w-48 truncate text-sm">
+          {account}
+        </span>
+      )}
+      <PageLink
+        aria-label={`${account === null ? action : "Manage"} ${name}`}
+        className={`${ACTION} static! ${WHOLE_LINK}`}
+        href={hrefOf({ integration: id, kind: "integrations" })}
+      >
+        {account === null ? action : "Manage"}
+      </PageLink>
+    </li>
+  );
+};
+
+interface GroupProps {
+  cloudflare: Cloudflare | null;
   ids: readonly IntegrationId[];
   title: string;
 }
 
-const Group = ({ account, ids, title }: GroupProps) => {
+const Group = ({ cloudflare, ids, title }: GroupProps) => {
   const heading = useId();
+  const connected = new Set<IntegrationId>(connectedTo(cloudflare));
 
   return (
-    <section aria-labelledby={heading} className="@container">
-      <h2 className="text-muted mb-3 text-xs" id={heading}>
+    <section aria-labelledby={heading}>
+      <h2 className="text-muted mb-2 text-sm" id={heading}>
         {title}
       </h2>
-      <ul className="grid gap-3 @md:grid-cols-2 @xl:grid-cols-3">
+      <ul className={`${CARD} divide-line flex flex-col divide-y`}>
         {ids.map((id) => (
-          <li className={`${CARD_LINK} flex flex-col gap-3 p-4`} key={id}>
-            <div className="flex items-center gap-3">
-              <Tile id={id} />
-              <div className="min-w-0">
-                <h3 className="text-sm">
-                  <PageLink
-                    className={WHOLE_LINK}
-                    href={hrefOf({ integration: id, kind: "integrations" })}
-                  >
-                    {INTEGRATIONS[id].name}
-                  </PageLink>
-                </h3>
-                {account === null ? null : (
-                  <p className="text-muted truncate text-xs">{account}</p>
-                )}
-              </div>
-            </div>
-            <p className="text-muted text-xs">{INTEGRATIONS[id].about}</p>
-          </li>
+          <Row
+            account={connected.has(id) ? (cloudflare?.zone ?? null) : null}
+            id={id}
+            key={id}
+          />
         ))}
       </ul>
     </section>
   );
 };
 
-/** Everything outside devbox that the hub works with: a card each, in groups, that leads to its own page. */
+/** Everything outside devbox that the hub works with: a row each, in groups, whose button leads to its own page. */
 export const Integrations = ({
   cloudflare,
 }: {
   cloudflare: Cloudflare | null;
 }) => (
-  <div className={`${COLUMN} gap-8 pt-4`}>
-    {integrationGroups(cloudflare).map(({ ids, title }) => (
-      <Group
-        account={title === "Connected" ? (cloudflare?.zone ?? null) : null}
-        ids={ids}
-        key={title}
-        title={title}
-      />
+  <div className={`${COLUMN} gap-8 pt-8`}>
+    <header>
+      <h1 className="font-heading text-lg">Integrations</h1>
+      <p className="text-muted text-sm">
+        What this hub works with, and where new machines can come from.
+      </p>
+    </header>
+    {INTEGRATION_GROUPS.map(({ ids, title }) => (
+      <Group cloudflare={cloudflare} ids={ids} key={title} title={title} />
     ))}
   </div>
 );

@@ -415,7 +415,6 @@ describe("the crumb in the top bar", () => {
     [{ kind: "machines", state: "offline" }, ["devbox", "Machines"]],
     [{ kind: "activity", status: "failed" }, ["devbox", "Activity"]],
     [{ kind: "agents", machine: null }, ["devbox", "Agents"]],
-    [{ kind: "integrations" }, ["devbox", "Integrations"]],
   ] as const satisfies readonly (readonly [Route, readonly string[]])[])(
     "on %o reads %o, the page's name its one title and the page that shows",
     (route, text) => {
@@ -429,6 +428,15 @@ describe("the crumb in the top bar", () => {
       expect(links(html)).toEqual(["#/"]);
     }
   );
+
+  test("on Integrations adds no title, since the page has its own", () => {
+    const html = crumb({ kind: "integrations" });
+
+    expect(steps(html)).toEqual(["devbox", "Integrations"]);
+    expect(elementsOf(html, "h1")).toEqual([]);
+    expect(here(html)).toEqual(["Integrations"]);
+    expect(links(html)).toEqual(["#/"]);
+  });
 
   test("on an integration names it after Integrations, which links to them all, and adds no title", () => {
     const html = crumb({ integration: "mcp", kind: "integrations" });
