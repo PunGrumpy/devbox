@@ -124,7 +124,7 @@ describe("devbox pair", () => {
   test("without a public URL it offers the Tailscale name, which t3 environment link accepts over http", async () => {
     const m = boxWith(
       MACHINE_WITHOUT_URL,
-      tailscaleSelf({ DNSName: "box-1.tail585c0b.ts.net.", HostName: "box-1" })
+      tailscaleSelf({ DNSName: "box-1.tail1234.ts.net.", HostName: "box-1" })
     );
 
     const r = await devbox({ HOME: m.home }, ["pair", "--json"], {
@@ -132,7 +132,7 @@ describe("devbox pair", () => {
     });
 
     expect(readJson(PairJsonSchema, r.out).url).toBe(
-      "http://box-1.tail585c0b.ts.net:3773"
+      "http://box-1.tail1234.ts.net:3773"
     );
     expect(m.calls).toContainEqual(["tailscale", "status", "--self", "--json"]);
   });
@@ -140,7 +140,7 @@ describe("devbox pair", () => {
   test("a public URL wins and Tailscale is not asked", async () => {
     const m = boxWith(
       MACHINE,
-      tailscaleSelf({ DNSName: "box-1.tail585c0b.ts.net." })
+      tailscaleSelf({ DNSName: "box-1.tail1234.ts.net." })
     );
 
     const r = await devbox({ HOME: m.home }, ["pair", "--json"], {
@@ -156,7 +156,7 @@ describe("devbox pair", () => {
   test("--url beats the Tailscale name and Tailscale is not asked", async () => {
     const m = boxWith(
       MACHINE_WITHOUT_URL,
-      tailscaleSelf({ DNSName: "box-1.tail585c0b.ts.net." })
+      tailscaleSelf({ DNSName: "box-1.tail1234.ts.net." })
     );
 
     const r = await devbox(

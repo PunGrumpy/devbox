@@ -90,7 +90,7 @@ bun install
 bun run dev    # the hub on port 3780, its page on 3790, the site on 3800
 ```
 
-`bun run check`, `typecheck`, `test` and `build` must all pass before a change is done. [Develop](./docs/develop.md) describes the packages, and [AGENTS.md](./AGENTS.md) holds the rules for coding agents.
+`bun run check`, `typecheck`, `test` and `build` must all pass before a change is done. [Develop](./docs/develop.md) describes the packages, and [AGENTS.md](./AGENTS.md) says what a coding agent must never do here.
 
 ## License
 

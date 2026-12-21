@@ -5,6 +5,8 @@ This repo is a [Turborepo](https://turborepo.dev) workspace on Bun, with one loc
 | Package | Where | What it is |
 | --- | --- | --- |
 | `devbox` | `packages/cli` | The command-line tool, on Bun and Effect. |
+| `@devbox/daemon` | `packages/daemon` | `spoke` and `devboxd`, the daemons a hub talks to. |
+| `@devbox/machine` | `packages/machine` | What the command line and the daemons share. |
 | `hub` | `apps/hub` | The hub page, a Next.js app that exports static files. |
 | `site` | `apps/site` | The project's site, a Next.js app that exports static files. It says only what the README and these docs say. |
 
@@ -26,3 +28,9 @@ bun run build        # packages/cli/dist/devbox, apps/hub/out and apps/site/out
 To work on the page, run `bun run dev` at the root of this checkout and open `http://localhost:3790`. It starts two things: the hub from source on port 3780, restarted whenever the CLI's code changes, and Next, which serves the page on port 3790 and forwards everything under `/api/` to the hub at `DEVBOX_HUB_URL` (default `http://127.0.0.1:3780`). To sign in, export `HUB_URL=http://localhost:3790`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_GITHUB_USERS` first, from an OAuth app whose callback URL is `http://localhost:3790/api/auth/callback/github`. Without them the page says GitHub sign-in is not set up. When a hub already listens on port 3780, the page talks to that one. The whole repo is linted and formatted with [Ultracite](https://www.ultracite.dev) from one config at the root, and typechecked with [tsrs](https://github.com/oxc-project/tsrs).
 
 The page's line icons come from [Hugeicons](https://hugeicons.com) (MIT) and its Linux mark from [Unicons](https://github.com/Iconscout/unicons) (Apache 2.0).
+
+## Release devboxd
+
+A pull request that changes `packages/daemon` or `packages/machine` adds a changeset with `bun changeset`, which asks what changed. Name `@devbox/daemon` in it, and write it for the person who runs devboxd as root. When nothing in it reaches them, run `bun changeset add --empty`. CI fails a pull request that has neither.
+
+To release, run `bun run version` on a branch and open the result as a pull request. Merging it publishes `devboxd-v<version>` with the notes from the changesets. To build and check a release without publishing it, run `gh workflow run release.yml -f dry_run=true`.
