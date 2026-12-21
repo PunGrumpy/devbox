@@ -57,18 +57,20 @@ describe("no file in this public repo names a real machine or holds a token", ()
   });
 });
 
-test("a pressed control on a page never shrinks", () => {
-  const pages = tracked.filter((file) =>
-    /^apps\/[^/]+\/(?:app|components)\/.*\.(?:css|tsx)$/u.test(file)
+const PRESS_MOTION = [
+  /active:(?:[a-z-]+:)*-?\[?(?:scale|translate|rotate|transform)/u,
+  /:active[^{}]*\{[^}]*(?:scale|translate|rotate|transform):\s*(?!none)/u,
+  /whileTap/u,
+];
+
+test("a pressed control on a page never shrinks or moves, so show the press in its fill", () => {
+  const moving = tracked.filter(
+    (file) =>
+      /^apps\/[^/]+\/(?:app|components)\/.*\.(?:css|tsx)$/u.test(file) &&
+      PRESS_MOTION.some((motion) => motion.test(read(file)))
   );
 
-  const shrinking = pages.filter((file) =>
-    /active:(?:not-disabled:)?-?(?:scale|\[(?:scale|transform))|whileTap|:active[^{}]*\{[^}]*scale/u.test(
-      read(file)
-    )
-  );
-
-  expect(shrinking).toEqual([]);
+  expect(moving).toEqual([]);
 });
 
 const MAY_IMPORT = {
