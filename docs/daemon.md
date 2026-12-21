@@ -63,7 +63,7 @@ Only the Worker reaches devboxd for now. The hub on a machine asks its spoke, wh
 
 ## Stop or remove the daemon
 
-`sudo devboxd disconnect` stops and disables the service and keeps every file, and `sudo devboxd enroll --hub <the same hub>` starts it again. `sudo devboxd uninstall` removes the binary, the unit, `/var/log/devbox`, and the files devboxd wrote in `/etc/devbox` and `/var/lib/devbox`, each by name. It removes those two directories only once they are empty, so a directory that holds anything else stays, with that file in it. It finishes after an install that stopped half way. `--etc` and `--state` take only a full path with no `.` or `..` part. `disconnect` is safe to run twice. A tag named `devboxd-v*` builds both binaries and `SHA256SUMS` and publishes them as the latest release.
+`sudo devboxd disconnect` stops and disables the service and keeps every file, and `sudo devboxd enroll --hub <the same hub>` starts it again. `sudo devboxd uninstall` removes the binary, the unit, `/var/log/devbox`, and the files devboxd wrote in `/etc/devbox` and `/var/lib/devbox`, each by name. It removes those two directories only once they are empty, so a directory that holds anything else stays, with that file in it. It finishes after an install that stopped half way. `--etc` and `--state` take only a full path with no `.` or `..` part. `disconnect` is safe to run twice. Each release of devboxd is tagged `devboxd-v<version>` and holds both binaries and `SHA256SUMS`. Its notes come from `packages/daemon/CHANGELOG.md`.
 
 ## Move a machine from its spoke to devboxd
 

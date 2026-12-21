@@ -1,31 +1,51 @@
 import { describe, expect, test } from "bun:test";
 
-import { latestTag, nextVersion } from "@devbox/daemon/release.ts";
+import { notesFor, releaseDue } from "@devbox/daemon/release.ts";
 
-describe("the next devboxd release", () => {
-  test("moves one step past the newest release, by number and not by spelling", () => {
-    const tags = ["devboxd-v0.9.0", "devboxd-v0.10.2", "devboxd-v0.2.7"];
+const CHANGELOG = `# @devbox/daemon
 
-    expect(latestTag(tags)).toBe("devboxd-v0.10.2");
-    expect(nextVersion(tags, "patch")).toBe("0.10.3");
-    expect(nextVersion(tags, "minor")).toBe("0.11.0");
-    expect(nextVersion(tags, "major")).toBe("1.0.0");
+## 0.2.0
+
+### Minor Changes
+
+- devboxd restarts a unit.
+
+## 0.1.0
+
+### Minor Changes
+
+- devboxd is the daemon a machine runs as root.
+`;
+
+describe("a release's notes", () => {
+  test("are its section of the changelog, cut at the next version", () => {
+    expect(notesFor(CHANGELOG, "0.2.0")).toBe(
+      "### Minor Changes\n\n- devboxd restarts a unit."
+    );
+    expect(notesFor(CHANGELOG, "0.1.0")).toBe(
+      "### Minor Changes\n\n- devboxd is the daemon a machine runs as root."
+    );
   });
 
-  test("counts only tags that are a release", () => {
-    const tags = [
-      "devboxd-v0.1.0",
-      "devboxd-v9.0.0-rc.1",
-      "v7.0.0",
-      "devboxd-vnext",
-    ];
+  test("are null for a version the changelog does not have", () => {
+    expect(notesFor(CHANGELOG, "0.3.0")).toBeNull();
+    expect(notesFor(CHANGELOG, "0.2")).toBeNull();
+    expect(notesFor("", "0.1.0")).toBeNull();
+  });
+});
 
-    expect(latestTag(tags)).toBe("devboxd-v0.1.0");
-    expect(nextVersion(tags, "patch")).toBe("0.1.1");
+describe("a release", () => {
+  test("is due when the changelog has its notes and no tag names it", () => {
+    expect(releaseDue(CHANGELOG, "0.2.0", ["devboxd-v0.1.0"]).due).toBe(true);
   });
 
-  test("starts from nothing when there is no release yet", () => {
-    expect(latestTag([])).toBeNull();
-    expect(nextVersion([], "minor")).toBe("0.1.0");
+  test("is not due once its tag exists, so a second run publishes nothing", () => {
+    expect(
+      releaseDue(CHANGELOG, "0.2.0", ["devboxd-v0.1.0", "devboxd-v0.2.0"]).due
+    ).toBe(false);
+  });
+
+  test("is not due when the changelog has no notes for the version", () => {
+    expect(releaseDue(CHANGELOG, "0.0.0", []).due).toBe(false);
   });
 });
