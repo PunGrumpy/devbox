@@ -28,6 +28,7 @@
     "./log.ts": "./src/log.ts",
     "./main.ts": "./src/main.ts",
     "./ops.ts": "./src/ops.ts",
+    "./release.ts": "./src/release.ts",
     "./report.ts": "./src/report.ts",
     "./runs.ts": "./src/runs.ts",
     "./settings.ts": "./src/settings.ts",
@@ -38,6 +39,7 @@
   },
   "scripts": {
     "build": "bun build src/main.ts --compile --minify --outfile dist/devboxd",
+    "release": "bun src/release.ts",
     "typecheck": "tsrs --noEmit"
   },
   "dependencies": {

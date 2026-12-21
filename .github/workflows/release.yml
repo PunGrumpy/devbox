@@ -1,38 +1,121 @@
+# Releases devboxd, the one part of devbox a machine downloads as a binary. Everything else
+# reaches a machine from main: install.sh clones it, and Workers Builds deploys the hub.
+#
+# Run it from the Actions tab or with `gh workflow run release.yml -f increment=patch`.
+#
+# 1. Pick the version: one increment past the newest devboxd-v* tag. No file holds it.
+# 2. Build both binaries with that version, and SHA256SUMS.
+# 3. Install the x64 binary as a root service on this runner, check it, and uninstall it.
+# 4. Create the tag and the release, with every asset, in one step.
+#
+# A dry run stops after step 3 and keeps the binaries as an artifact. It runs from any branch.
+# Publishing runs from main alone.
+#
+# RECOVERY: nothing is public until step 4, so a run that fails before it leaves nothing behind.
+# Run it again. A run that fails in step 4 after the release exists says so: delete that release
+# and its tag, then run it again.
+
 name: Release devboxd
 
 on:
-  push:
-    tags: ["devboxd-v*"]
+  workflow_dispatch:
+    inputs:
+      increment:
+        description: "How far the version moves"
+        type: choice
+        default: patch
+        options: [patch, minor, major]
+      dry_run:
+        description: "Build and check, and publish nothing"
+        type: boolean
+        default: false
 
 permissions: {}
 
+# Two runs at once would pick the same version.
+concurrency:
+  group: release-devboxd
+  cancel-in-progress: false
+
 jobs:
-  release:
-    name: Release / devboxd
+  build:
+    name: Build / devboxd
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+      previous: ${{ steps.release.outputs.previous }}
     steps:
       - uses: actions/checkout@v5
         with:
+          # Every tag, to pick the version, and the history back to the last one.
+          fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      # daemon.sh downloads these names from the latest release, so renaming one breaks every install.
       - name: Build devboxd for Linux on x64 and arm64
+        id: release
         working-directory: packages/daemon
+        env:
+          INCREMENT: ${{ inputs.increment }}
+        run: bun run release "$INCREMENT" ../../release
+      - name: Refuse a release that changes nothing in devboxd
+        env:
+          PREVIOUS: ${{ steps.release.outputs.previous }}
         run: |
-          for arch in x64 arm64; do
-            bun build src/main.ts --compile --minify --target="bun-linux-$arch" --outfile "../../release/devboxd-linux-$arch"
-          done
-      - name: Write SHA256SUMS
+          if [ -n "$PREVIOUS" ] && git diff --quiet "$PREVIOUS" HEAD -- packages/daemon packages/machine bun.lock; then
+            echo "::error::Nothing devboxd is built from has changed since $PREVIOUS."
+            exit 1
+          fi
+      - name: Check the binary says its version
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: test "$(release/devboxd-linux-x64 --version)" = "devboxd v$VERSION"
+      - run: bun run build
+      # The smoke installs packages/daemon/dist/devboxd, so it gets the binary this run releases.
+      - run: cp release/devboxd-linux-x64 packages/daemon/dist/devboxd
+      - run: bun run smoke:daemon --require
+      - uses: actions/upload-artifact@v4
+        with:
+          name: devboxd-${{ steps.release.outputs.version }}
+          path: release
+          if-no-files-found: error
+
+  publish:
+    name: Publish / devboxd
+    needs: [build]
+    if: ${{ !inputs.dry_run && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: devboxd-${{ needs.build.outputs.version }}
+          path: release
+      - name: Check the binaries against SHA256SUMS
         working-directory: release
-        run: sha256sum devboxd-linux-x64 devboxd-linux-arm64 > SHA256SUMS
-      - name: Publish the release
+        run: sha256sum -c SHA256SUMS
+      # gh creates a draft, uploads every asset, then publishes it, so daemon.sh never finds a
+      # latest release that is missing a file.
+      - name: Create the tag and the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: >
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "$TAG" --notes "devboxd $TAG" release/devboxd-linux-x64 release/devboxd-linux-arm64 release/SHA256SUMS
+          TAG: ${{ needs.build.outputs.tag }}
+          PREVIOUS: ${{ needs.build.outputs.previous }}
+        run: |
+          start=()
+          if [ -n "$PREVIOUS" ]; then
+            start=(--notes-start-tag "$PREVIOUS")
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --latest --title "$TAG" --generate-notes "${start[@]}" \
+            release/devboxd-linux-x64 release/devboxd-linux-arm64 release/SHA256SUMS

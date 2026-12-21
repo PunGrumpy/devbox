@@ -52,6 +52,8 @@ bun run smoke:worker # drives that Worker end to end, after bun run build
 bun run smoke:daemon # installs devboxd as root against that Worker; skips without passwordless sudo
 ```
 
+A devboxd release is one run of the `Release devboxd` workflow: `gh workflow run release.yml -f increment=patch`, or `-f dry_run=true` to build and check without publishing. It picks the version from the newest `devboxd-v*` tag, so no file holds a released version and nobody pushes a tag by hand.
+
 `typecheck`, `test` and `build` run through `turbo`. Add `-- --filter devbox`, `-- --filter hub` or `-- --filter site` for one package. `check` and `fix` run Ultracite once for the repo. All four of `check`, `typecheck`, `test` and `build` must pass before a change is done.
 
 ## Rules
@@ -87,6 +89,6 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | `scripts/upstash-start.sh` | The Init Command pasted into the Upstash Console |
 | `scripts/instabox-setup.sh` | The setup command in the README |
 | `daemon.sh` | The daemon's install command in the README |
-| `devboxd-linux-x64`, `devboxd-linux-arm64`, `SHA256SUMS` in the latest release | `daemon.sh`, which downloads them by these names. `.github/workflows/release.yml` makes them from a `devboxd-v*` tag |
+| `devboxd-linux-x64`, `devboxd-linux-arm64`, `SHA256SUMS` in the latest release | `daemon.sh`, which downloads them by these names. `.github/workflows/release.yml` makes them when someone runs it, and tags the release `devboxd-v*` |
 
 `devbox up` replaces a link whose target is gone and rewrites the `source` line it wrote, so a moved file under `shell/` or `instructions/` heals on the next `up`. Nothing heals the other rows.
