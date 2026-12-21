@@ -86,7 +86,7 @@ const links = (html: string) =>
   elementsOf(html, "a").map(({ attributes }) => attributes.get("href"));
 
 describe("the sidebar", () => {
-  test("lists the pages, then the hub's own, and no machine state", () => {
+  test("lists the pages with the keys that open each, then the hub's own, and no machine state", () => {
     const html = nav({ kind: "overview" });
 
     expect(
@@ -95,13 +95,13 @@ describe("the sidebar", () => {
       )
     ).toEqual(["Pages", "Hub"]);
     expect(elementsOf(html, "a").map(({ text }) => text)).toEqual([
-      "Home",
-      "Machines0",
-      "Topology",
-      "Agents",
-      "Activity",
+      "HomeGH",
+      "Machines0GM",
+      "TopologyGT",
+      "AgentsGA",
+      "ActivityGV",
       "API",
-      "Settings",
+      "SettingsGS",
     ]);
   });
 

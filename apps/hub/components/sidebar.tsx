@@ -115,13 +115,15 @@ const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
 };
 
 const CLASSES = {
-  count: "text-muted ml-auto text-xs tabular-nums",
+  count:
+    "text-muted ml-auto text-xs tabular-nums pointer-fine:group-hover:hidden group-focus-visible:hidden",
+  keys: "text-muted ml-auto hidden shrink-0 items-center gap-1 text-xs pointer-fine:group-hover:flex group-focus-visible:flex",
   group: "flex flex-col gap-1",
-  link: "text-sm text-muted aria-[current=page]:bg-fg/8 aria-[current]:text-fg hover:bg-fg/4 hover:text-fg flex h-8.5 min-w-0 items-center gap-3 rounded-panel px-3 pointer-coarse:h-11",
+  link: "group text-sm text-fg [&>svg]:text-muted aria-[current]:[&>svg]:text-fg hover:[&>svg]:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4 flex h-8.5 min-w-0 items-center gap-3 rounded-panel px-3 pointer-coarse:h-11",
   list: "flex flex-col gap-6",
   title: "text-muted px-3 pb-1 text-xs font-medium",
   waiting:
-    "bg-destructive/12 text-destructive ml-auto min-w-4 rounded-full px-1 text-center text-xs tabular-nums",
+    "bg-destructive/12 text-destructive ml-auto min-w-4 rounded-full px-1 text-center text-xs tabular-nums pointer-fine:group-hover:hidden group-focus-visible:hidden",
 };
 
 interface NestedProps {
@@ -182,7 +184,9 @@ const Nested = ({ machines, marks, onNavigate, route }: NestedProps) => {
               {machine.state === "offline" ? (
                 <>
                   <span className="sr-only">, </span>
-                  <span className="ml-auto shrink-0 text-xs">offline</span>
+                  <span className="text-muted ml-auto shrink-0 text-xs">
+                    offline
+                  </span>
                 </>
               ) : (
                 <Needs item={marks.get(machine.name)} />
@@ -214,6 +218,19 @@ const currentOf = (route: Route, to: Route) => {
   return to.kind === "machines" && route.kind === "machine"
     ? "true"
     : undefined;
+};
+
+const KEY = "border-line rounded border px-1 font-sans";
+
+const Keys = ({ to }: { to: Route }) => {
+  const keys = chordTo(to);
+
+  return keys === null ? null : (
+    <span aria-hidden="true" className={CLASSES.keys}>
+      <kbd className={KEY}>{keys[0]}</kbd>
+      <kbd className={KEY}>{keys[1]}</kbd>
+    </span>
+  );
 };
 
 export interface NavProps {
@@ -259,6 +276,7 @@ export const Nav = ({
                 <span className="sr-only"> waiting</span>
               </span>
             )}
+            <Keys to={to} />
           </PageLink>
         ))}
       </nav>
