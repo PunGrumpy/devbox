@@ -68,6 +68,7 @@ A devboxd release is one run of the `Release devboxd` workflow: `gh workflow run
 - **Never call a real service from a test.** Cloudflare, Tailscale, T3 Code and skills.sh are each replaced by a fake.
 - **One lint config covers both apps.** `oxlint.config.ts` at the root is Ultracite, which is strict. `bun run fix` formats and fixes what a tool can. The CLI is exempt from the rules that misread Effect code, and each exemption gives its reason in that file. Do not turn off another rule to let a finding through.
 - **Packages import one way.** `packages/machine` imports neither of the others, `packages/daemon` imports only `packages/machine`, and `packages/cli` imports both. Each lists the files others may import under `exports` in its `package.json`. The spoke's unit and the hub's restart when the git tree of `packages` changes, so code they run belongs under it.
+- **Before building or changing the page, read `DESIGN.md`.** It holds the design rules a person corrected the page into, each with its reason.
 - **The CLI follows Effect's style**: services, `Schema` at every boundary, the `Host` service for everything that touches the machine.
 - **Tests assert what a user or caller can observe**, not how the code gets there.
 - **`/mcp` only reads.** `HUB_READ_TOKEN` opens it and nothing under `/api/`, and no GitHub session opens it. The tools in `packages/cli/src/hub/mcp-tools.ts` reach a machine through `Reading.journal` alone. Give them no general relay, and no tool that changes something.

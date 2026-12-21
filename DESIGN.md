@@ -1,0 +1,13 @@
+# DESIGN.md
+
+Rules for the hub's page that came from a person correcting a design. Each says what to do, why, and the words it came from. `apps/hub/app/globals.css` holds the tokens these rules name.
+
+## Surfaces
+
+- **The page is a dim sidebar and one raised sheet.** Beside the sidebar the content stands on a sheet of the surface colour with a hairline round it, as Linear's does. Vercel's pages lend details, not the frame. Why: chosen over a board and a timeline of the same data. No reason was given.
+  <!-- 2026-12-21: "แบบ panel น่าสนใจแต่ยังไม่ครบถ้วนดูต่อ โดยเน้นไปทาง linear.app และใช้ vercel.com มาเสริม" -->
+
+## Interaction
+
+- **A button never shrinks when pressed.** A press looks like the hover under it. Do not add `scale()` to `:active`, on any button or row. Why: the hub already answers a press this way (`globals.css`, "nothing shrinks").
+  <!-- 2026-12-21: "ปุ่มยึดกติกาเดิมของ hub" -->
