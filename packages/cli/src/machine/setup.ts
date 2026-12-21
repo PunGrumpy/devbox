@@ -52,9 +52,10 @@ import { Effect, FileSystem, Option } from "effect";
 import {
   claudeHomes,
   defaultClaudeHome,
-  INSTRUCTIONS_FILE,
   InstructionsLink,
   instructionsLink,
+  instructionsPath,
+  SHIPPED_INSTRUCTIONS,
 } from "./instructions.ts";
 import { t3SettingsPath } from "./plan.ts";
 import { setupShell } from "./shell.ts";
@@ -555,15 +556,16 @@ export const removeDroppedSkills = (
 export const linkInstructions = (
   config: Pick<ServeConfig, "data" | "baseDir">,
   home: string,
-  sourcePath: string
+  shippedPath: string = SHIPPED_INSTRUCTIONS
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
+    const sourcePath = instructionsPath(config.data);
     const text = yield* fs.readFileString(sourcePath).pipe(Effect.option);
 
     if (Option.isNone(text)) {
-      return yield* out.warn(`instructions: no ${sourcePath}`);
+      return;
     }
 
     const source = { path: sourcePath, text: text.value };
@@ -578,10 +580,14 @@ export const linkInstructions = (
         Effect.gen(function* () {
           const linkPath = path.join(dir, "CLAUDE.md");
 
-          const now = {
-            target: yield* fs.readLink(linkPath).pipe(Effect.option),
-            text: yield* fs.readFileString(linkPath).pipe(Effect.option),
-          };
+          const target = yield* fs.readLink(linkPath).pipe(Effect.option);
+
+          const now = Option.contains(target, shippedPath)
+            ? { target: Option.none(), text: Option.none() }
+            : {
+                target,
+                text: yield* fs.readFileString(linkPath).pipe(Effect.option),
+              };
 
           return yield* InstructionsLink.$match(instructionsLink(now, source), {
             Linked: () => Effect.succeed(false),
@@ -771,7 +777,7 @@ export const postStart = (config: ServeConfig, home: string) =>
     );
 
     if (ids.includes("claude")) {
-      yield* linkInstructions(config, home, INSTRUCTIONS_FILE);
+      yield* linkInstructions(config, home);
       yield* linkSkills(config, home);
     }
 

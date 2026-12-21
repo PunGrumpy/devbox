@@ -123,6 +123,7 @@ export interface Facts {
   readonly links: ReadonlyMap<string, Option.Option<string>>;
   readonly dataIsHome: boolean;
   readonly ghLoginSaved: boolean;
+  readonly gitConfigSaved: boolean;
   readonly t3: {
     readonly installed: Option.Option<string>;
     readonly latest: Option.Option<string>;
@@ -567,6 +568,14 @@ export const persistLinks = (
               {
                 path: path.join(ctx.home, ".config", "gh"),
                 target: path.join(config.data, ".config", "gh"),
+              },
+            ]
+          : []),
+        ...(facts.gitConfigSaved
+          ? [
+              {
+                path: path.join(ctx.home, ".config", "git"),
+                target: path.join(config.data, ".config", "git"),
               },
             ]
           : []),

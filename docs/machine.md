@@ -45,9 +45,9 @@ devbox up --name edge-7 --data /persist --apps t3 --public-url https://edge-7.ex
 
 Each run of `devbox up` does the following:
 
-- Sets Git to commit as `PunGrumpy` without signing, and to log in to github.com through `gh`, in `~/.gitconfig`.
+- Sets Git to log in to github.com through `gh`, in `~/.gitconfig`. It sets no name, email or signing, so [set your own](#your-git-name-and-email).
 - With passwordless sudo, writes `/etc/machine-info` and `/etc/profile.d/devbox.sh`, which puts the languages and what `bun add -g` and `cargo install` add on `PATH`, and keeps tool data in `--data` for login shells. Without it, it skips both with a note.
-- When `--data` is not `$HOME`, links `~/.agents` into it, and `~/.config/gh` once a gh login is saved there.
+- When `--data` is not `$HOME`, links `~/.agents` into it, `~/.config/gh` once a gh login is saved there, and `~/.config/git` once `config` is saved there.
 - Turns on `"linkedEnvironmentsEnabled"` in `<base dir>/userdata/settings.json`, which `t3 environment link` needs on the machine being linked. It keeps every other key, creates the file with mode 600 when it is missing, and leaves a file that is not a JSON object alone with a note. A running T3 reads the file when it changes, so this does not restart it.
 - Installs or updates T3 Code from npm into `<data>/.local`, and installs the [agent CLIs](agents.md#agent-clis) you chose that are missing.
 - When `~/.config/devbox/backup/env` sets `RESTIC_REPOSITORY`, installs `restic` and `sqlite3` with apt if they are missing, and enables a nightly backup timer. See [Back up agent memory](backup.md). Without that file it prints one line saying backups are off.
@@ -65,9 +65,34 @@ Each run of `devbox up` does the following:
 
 `devbox serve` takes the same flags. It probes user namespaces and turns off Chrome's sandbox when the machine blocks them, starts the proxy when `--public-url` is set, and runs `t3 serve`. Once T3 answers it installs the browser's libraries with apt, the [chosen tools](agents.md#tools) and Starship with [mise](https://mise.jdx.dev/) (and `gh` when the machine has none), [`cafe`](https://git.cafe) with the bun in `<data>/.bun` when there is one, updates the agent CLIs it keeps current, and installs the [chosen skills](agents.md#skills) for the chosen agents that take skills. It also sets up [the shell](#shell). That never blocks T3.
 
-When Claude Code is one of the agents, it also links `CLAUDE.md` in every Claude home to [`packages/cli/instructions/AGENTS.md`](../packages/cli/instructions/AGENTS.md) in this checkout: `$CLAUDE_CONFIG_DIR`, and the `homePath` of each Claude provider instance in T3's `settings.json`. A new machine has none of the memory agents built up elsewhere, and that memory holds paths, shells and credentials of the machine it was written on, so the rules travel and the memory does not. Because they are links, updating this checkout updates every home. `devbox` replaces a `CLAUDE.md` that is an exact copy of the file, and leaves any other `CLAUDE.md` or link alone with a note.
-
 Logs of a detached `devbox serve` go to `<data>/.devbox-logs/serve.log`. A `devbox.service` unit logs to the journal: `journalctl -u devbox` or `journalctl --user -u devbox`.
+
+## Your Git name and email
+
+Agents commit with the name and email Git has on the machine. Set them once:
+
+```sh
+git config --global user.name "Mona Lisa"
+git config --global user.email mona@example.com
+```
+
+When `--data` is not `$HOME`, `~/.gitconfig` can be lost in a rebuild. Save the settings in `<data>/.config/git/config` instead, and the next `devbox up` links `~/.config/git` to that directory:
+
+```sh
+mkdir -p /persist/.config/git
+git config --file /persist/.config/git/config user.name "Mona Lisa"
+git config --file /persist/.config/git/config user.email mona@example.com
+```
+
+An older devbox set its author's name and email, and turned signing off. `devbox up` no longer writes those settings and does not remove them, so check yours with `git config --global --list`.
+
+## Your own agent rules
+
+Write the rules your agents follow on every project in `<data>/.config/devbox/AGENTS.md`. When Claude Code is one of the agents and that file exists, `devbox serve` links `CLAUDE.md` to it in every Claude home: `$CLAUDE_CONFIG_DIR`, and the `homePath` of each Claude provider instance in T3's `settings.json`. Without the file, devbox links nothing.
+
+Because they are links, an edit to the file reaches every home at once. devbox replaces a `CLAUDE.md` that is an exact copy of the file, and leaves any other `CLAUDE.md` or link alone with a note.
+
+An older devbox linked every home to [`packages/cli/instructions/AGENTS.md`](../packages/cli/instructions/AGENTS.md), its author's rules. Those links stay until you write your own file. The next run then moves them to it. To have no rules, delete the `CLAUDE.md` links.
 
 ## Update a machine
 

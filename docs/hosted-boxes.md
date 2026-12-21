@@ -18,6 +18,8 @@ Upstash's GitHub connection logs gh in with an app token. To use your own accoun
 GH_CONFIG_DIR=/workspace/home/.config/gh gh auth login --web --git-protocol https
 ```
 
+Save your [Git name and email](machine.md#your-git-name-and-email) in `/workspace/home/.config/git/config`, so a rebuild keeps them too.
+
 The box has no AppArmor and blocks user namespaces, so Chrome runs with `--no-sandbox` and the container is the only isolation.
 
 ## instabox

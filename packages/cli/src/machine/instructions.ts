@@ -4,10 +4,17 @@ import { fileURLToPath } from "node:url";
 import { Data, Option, Schema } from "effect";
 
 /**
- * One file for every agent. Claude Code reads CLAUDE.md, not AGENTS.md, so each Claude home gets a
- * link to it and a `git pull` of this repo updates them all.
+ * The rules the person who runs this machine wrote for their agents. Claude Code reads CLAUDE.md,
+ * not AGENTS.md, so each Claude home gets a link to this one file.
  */
-export const INSTRUCTIONS_FILE = fileURLToPath(
+export const instructionsPath = (data: string) =>
+  path.join(data, ".config", "devbox", "AGENTS.md");
+
+/**
+ * What every machine was linked to before the rules were the person's own. Nothing new links here,
+ * but homes from then still do, so the file stays until they have moved.
+ */
+export const SHIPPED_INSTRUCTIONS = fileURLToPath(
   new URL("../../instructions/AGENTS.md", import.meta.url)
 );
 

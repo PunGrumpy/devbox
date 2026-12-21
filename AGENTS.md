@@ -19,7 +19,7 @@ packages/cli/            The `devbox` command, on Bun and Effect
   src/backup/            `backup`: agent memory to a restic repository
   src/migrate/           `migrate`: moves T3 Code's threads and Claude's files between paths
   shell/                 zsh and Starship files that `up` links into a home directory
-  instructions/          The AGENTS.md that `up` links as CLAUDE.md into every Claude home
+  instructions/          The author's AGENTS.md, which Claude homes set up by an older devbox still link to. Nothing new links here
   test/                  bun:test for all three packages, one file per feature, with a fake machine in test/support
 packages/daemon/         `spoke`: what each machine answers the hub with, and the signed actions it takes
   src/main.ts            `devboxd`, the daemon that will replace the spoke, compiled to dist/devboxd
@@ -86,7 +86,7 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | `install.sh` | The install command in the README, and both scripts in `scripts/` |
 | `packages/cli/src/cli.ts` | The `devbox` wrapper in `~/.local/bin` and every systemd unit |
 | `packages/cli/shell/*` | The `source` line in `~/.zshenv`, `~/.zprofile` and `~/.zshrc`, and the link from `~/.config/starship.toml` |
-| `packages/cli/instructions/AGENTS.md` | Links named `CLAUDE.md` in every Claude home |
+| `packages/cli/instructions/AGENTS.md` | Links named `CLAUDE.md` in Claude homes an older devbox set up. A home set up now links to `<data>/.config/devbox/AGENTS.md`, which the person writes |
 | `apps/hub/out` | `devbox hub`, which serves the built page from there, and the Worker's static assets |
 | `wrangler.jsonc` | Workers Builds, which reads it from the repo root and deploys the Worker named in it |
 | `scripts/upstash-start.sh` | The Init Command pasted into the Upstash Console |
@@ -94,4 +94,4 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | `daemon.sh` | The daemon's install command in `docs/daemon.md` |
 | `devboxd-linux-x64`, `devboxd-linux-arm64`, `SHA256SUMS` in the latest release | `daemon.sh`, which downloads them by these names. `.github/workflows/release.yml` makes them when someone runs it, and tags the release `devboxd-v*` |
 
-`devbox up` replaces a link whose target is gone and rewrites the `source` line it wrote, so a moved file under `shell/` or `instructions/` heals on the next `up`. Nothing heals the other rows.
+`devbox up` replaces a link whose target is gone and rewrites the `source` line it wrote, so a moved file under `shell/` heals on the next `up`. Nothing heals the other rows.
