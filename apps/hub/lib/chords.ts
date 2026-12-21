@@ -1,0 +1,46 @@
+import { hrefOf } from "@/lib/route";
+import type { Route } from "@/lib/route";
+
+const PAGES = {
+  a: { kind: "agents", machine: null },
+  h: { kind: "overview" },
+  m: { kind: "machines", state: null },
+  s: { kind: "settings" },
+  t: { kind: "topology" },
+  v: { kind: "activity", status: "all" },
+} satisfies Record<string, Route>;
+
+const LEAD = "g";
+
+const WAIT_MS = 1500;
+
+const isPageKey = (key: string): key is keyof typeof PAGES =>
+  Object.hasOwn(PAGES, key);
+
+/** When G was pressed, while it still waits for its second key. */
+export type Chord = number | null;
+
+/**
+ * What a key does to a chord: G starts one, and a page's key within a second and a half of it
+ * opens that page. Any other key, or the same one too late, ends the chord and opens nothing.
+ */
+export const chordStep = (chord: Chord, pressed: string, at: number) => {
+  const key = pressed.toLowerCase();
+
+  if (chord !== null && at - chord <= WAIT_MS && isPageKey(key)) {
+    return { chord: null, to: PAGES[key] };
+  }
+
+  return { chord: key === LEAD ? at : null, to: null };
+};
+
+const KEYS = new Map(
+  Object.entries(PAGES).map(([key, to]) => [hrefOf(to), key.toUpperCase()])
+);
+
+/** The two keys that open a page, such as `["G", "M"]`, or null for a page that has none. */
+export const chordTo = (to: Route) => {
+  const key = KEYS.get(hrefOf(to));
+
+  return key === undefined ? null : ([LEAD.toUpperCase(), key] as const);
+};

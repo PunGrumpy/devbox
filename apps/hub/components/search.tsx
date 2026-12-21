@@ -4,6 +4,7 @@ import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { KeyboardEvent, PropsWithChildren } from "react";
 
 import { CloseIcon, ReturnIcon, SearchIcon } from "@/components/icons";
+import { chordTo } from "@/lib/chords";
 import type { Machine } from "@/lib/machines";
 import { morph } from "@/lib/morph";
 import type { Route } from "@/lib/route";
@@ -138,6 +139,20 @@ const PLACES = {
   },
 };
 
+const KEY = "text-muted border-line rounded border px-1 font-sans text-xs";
+
+const Keys = ({ to }: { to: Route }) => {
+  const keys = chordTo(to);
+
+  return keys === null ? null : (
+    <span className="text-muted mt-1 flex shrink-0 items-center gap-1 text-xs">
+      <kbd className={KEY}>{keys[0]}</kbd>
+      then
+      <kbd className={KEY}>{keys[1]}</kbd>
+    </span>
+  );
+};
+
 type ResultsProps = Pick<
   ReturnType<typeof usePalette>,
   "active" | "found" | "onPick" | "onSelect" | "query"
@@ -200,6 +215,7 @@ const Results = ({
                       <Marked parts={excerpt} />
                     </span>
                   </span>
+                  {place === "dialog" ? <Keys to={to} /> : null}
                   {place === "dialog" ? (
                     <ReturnIcon className="text-muted mt-2 size-3.5 shrink-0 opacity-0 group-aria-[current=true]:opacity-100" />
                   ) : null}
@@ -323,9 +339,7 @@ export const Search = ({
       >
         <SearchIcon className="size-3.5 shrink-0" />
         Search
-        <kbd className="text-muted border-line ml-auto rounded border px-1 font-sans text-xs">
-          {shortcut}
-        </kbd>
+        <kbd className={`${KEY} ml-auto`}>{shortcut}</kbd>
       </button>
       <dialog
         aria-label="Search machines and pages"

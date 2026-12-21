@@ -14,6 +14,7 @@ import { FleetActivity } from "@/components/activity";
 import { AddMachine, AddMachineButton } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { BrandMark } from "@/components/brand";
+import { SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { LoginGate, useSignInWay } from "@/components/login";
 import type { Day } from "@/components/machine-card";
@@ -39,6 +40,8 @@ import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { providerBrand, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
+import { chordStep } from "@/lib/chords";
+import type { Chord } from "@/lib/chords";
 import { loadIcons } from "@/lib/icon-store";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import {
@@ -289,6 +292,47 @@ export const Crumb = ({ route, viewing }: CrumbProps) => (
   </nav>
 );
 
+const isField = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
+
+const isModified = (event: KeyboardEvent) =>
+  event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey;
+
+const isTakenElsewhere = (event: KeyboardEvent) =>
+  isModified(event) ||
+  isField(event.target) ||
+  document.querySelector("dialog[open]") !== null;
+
+const useChords = () => {
+  useEffect(() => {
+    let chord: Chord = null;
+
+    const onKey = (event: KeyboardEvent) => {
+      if (isTakenElsewhere(event)) {
+        chord = null;
+
+        return;
+      }
+
+      const step = chordStep(chord, event.key, event.timeStamp);
+      ({ chord } = step);
+
+      if (step.to !== null) {
+        event.preventDefault();
+        jump(step.to);
+      }
+    };
+
+    document.addEventListener("keydown", onKey);
+
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+};
+
 const useScrollOnRoute = (route: Route) => {
   const last = useRef<Route | null>(null);
 
@@ -364,6 +408,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       : viewing;
 
   useScrollOnRoute(route);
+  useChords();
 
   useLayoutEffect(() => {
     router.tidy(route);
@@ -432,7 +477,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   const layout = (actions: ReactNode, content: ReactNode) => (
     <main
-      className="group/page bg-page border-line side:border-l min-h-dvh min-w-0 outline-none"
+      className={`group/page ${SHEET} outline-none`}
       id={CONTENT}
       tabIndex={-1}
     >
