@@ -207,14 +207,6 @@ export const keptIn = (text: string) =>
   );
 
 /**
- * The month the saved text holds, however long ago it was saved: the next sample turns the hours
- * the hub was away into rows of null and lets go of rows past 30 days. None when the text does not
- * parse or was saved before the hub kept a month.
- */
-export const monthIn = (text: string) =>
-  Option.flatMap(keptIn(text), ({ month }) => Option.fromUndefinedOr(month));
-
-/**
  * The roster the saved text holds, however long ago it was saved, since a machine stays remembered
  * until it is forgotten. None when the text does not parse or was saved before the hub kept one.
  */

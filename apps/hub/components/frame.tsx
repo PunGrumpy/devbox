@@ -122,10 +122,6 @@ export const UNDERLINED_LINK =
 export const QUIET_LINK =
   "text-sm text-muted hover:text-fg shrink-0 whitespace-nowrap transition-[color] duration-(--speed-quick)";
 
-/** A link that reads as plain words until hovered, when it softens. */
-export const PLAIN_LINK =
-  "hover:text-muted transition-[color] duration-(--speed-quick) ease-out";
-
 /** The one thing to do next: a pill filled with the text's colour. */
 export const PRIMARY = `bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-fg aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 

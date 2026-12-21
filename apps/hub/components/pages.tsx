@@ -121,13 +121,6 @@ const Note = ({ children }: { children: string }) => (
   </p>
 );
 
-/** What a chart's panel shows in place of the chart. */
-export const ChartNote = ({ children }: { children: string }) => (
-  <p className="text-muted grid h-42 place-items-center px-4 text-center text-sm">
-    {children}
-  </p>
-);
-
 export const NoMachines = () => (
   <Panel title="Machines">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
