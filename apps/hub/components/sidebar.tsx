@@ -115,7 +115,7 @@ const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
 const CLASSES = {
   count: "text-muted ml-auto text-xs tabular-nums",
   group: "flex flex-col gap-1",
-  link: "text-sm text-muted aria-[current=page]:bg-fg/8 aria-[current]:text-fg hover:bg-fg/4 hover:text-fg flex h-8.5 min-w-0 items-center gap-3 rounded-panel px-3 transition-colors duration-200 pointer-coarse:h-11",
+  link: "text-sm text-muted aria-[current=page]:bg-fg/8 aria-[current]:text-fg hover:bg-fg/4 hover:text-fg flex h-8.5 min-w-0 items-center gap-3 rounded-panel px-3 pointer-coarse:h-11",
   list: "flex flex-col gap-6",
   title: "text-muted px-3 pb-1 text-xs font-medium",
   waiting:
