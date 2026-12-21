@@ -382,7 +382,7 @@
       display: none;
     }
 
-    .text-soft {
+    .text-muted {
       justify-content: center;
     }
   }
@@ -517,7 +517,7 @@
         display: block;
       }
 
-      .text-soft {
+      .text-muted {
         justify-content: start;
       }
     }
