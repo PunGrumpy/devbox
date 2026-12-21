@@ -482,7 +482,7 @@ interface PanelProps {
 const TabPanel = ({ children, ids, shown }: PanelProps) => (
   <section
     aria-labelledby={ids.tab}
-    className="flex flex-col gap-4"
+    className="flex flex-col gap-6 pt-2"
     hidden={!shown}
     id={ids.panel}
     role="tabpanel"

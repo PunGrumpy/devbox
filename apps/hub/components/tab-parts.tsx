@@ -15,11 +15,6 @@ interface TabSectionProps extends PropsWithChildren {
   title: ReactNode;
 }
 
-/**
- * A part of a machine's tab under ServerOS's section title line: the title at nav size, muted meta
- * after it and the section's action at the right, over what the section holds. A section after
- * another keeps 24 px clear of it.
- */
 export const TabSection = ({
   action,
   children,
@@ -31,10 +26,7 @@ export const TabSection = ({
   const heading = id ?? own;
 
   return (
-    <section
-      aria-labelledby={heading}
-      className="flex min-w-0 flex-col gap-3 not-first:mt-2"
-    >
+    <section aria-labelledby={heading} className="flex min-w-0 flex-col gap-3">
       <Opener />
       <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="text-fg font-heading min-w-0 text-sm" id={heading}>

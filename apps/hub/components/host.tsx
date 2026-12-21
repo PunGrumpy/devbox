@@ -438,7 +438,7 @@ export const Updates = ({
     control.state.ok;
 
   return (
-    <section aria-labelledby={heading} className="flex min-w-0 flex-col gap-4">
+    <section aria-labelledby={heading} className="flex min-w-0 flex-col gap-6">
       <div
         className={`${PANEL} flex min-h-16.5 flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3`}
       >
