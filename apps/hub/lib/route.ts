@@ -2,6 +2,8 @@ import { RUN_FILTERS } from "@/lib/activity";
 import type { ActivityFilter } from "@/lib/activity";
 import { AGENT_STATUSES } from "@/lib/agents";
 import type { AgentStatus } from "@/lib/agents";
+import { INTEGRATION_IDS } from "@/lib/integrations";
+import type { IntegrationId } from "@/lib/integrations";
 import { STATES } from "@/lib/machines";
 
 const MACHINE_FILTERS = [...STATES, "look"] as const;
@@ -32,7 +34,11 @@ export type Route =
       /** The one status the page lists, or every status when it is left out. */
       status?: AgentStatus;
     }
-  | { kind: "integrations" }
+  | {
+      kind: "integrations";
+      /** The one the page is about, or all of them when it is left out. */
+      integration?: IntegrationId;
+    }
   | {
       kind: "machine";
       name: string;
@@ -50,6 +56,8 @@ const MACHINE = `${MACHINES}/`;
 const STATE = `${MACHINES}?state=`;
 const ACTIVITY = "activity";
 const AGENTS = "agents";
+const INTEGRATIONS = "integrations";
+const INTEGRATION = `${INTEGRATIONS}/`;
 
 const FORMER_INTEGRATIONS = new Set(["api", "settings"]);
 
@@ -138,6 +146,16 @@ const agentsOf = (query: string) => {
   return route;
 };
 
+const integrationOf = (text: string) => {
+  const integration = INTEGRATION_IDS.find((id) => id === text);
+
+  return (
+    integration === undefined
+      ? { kind: "integrations" }
+      : { kind: "integrations", integration }
+  ) satisfies Route;
+};
+
 const parsePath = (path: string) => {
   if (path === ACTIVITY || path.startsWith(`${ACTIVITY}?`)) {
     return activityOf(path.slice(ACTIVITY.length));
@@ -151,7 +169,11 @@ const parsePath = (path: string) => {
     return { kind: "integrations" } satisfies Route;
   }
 
-  if (path === "integrations" || path === "topology") {
+  if (path === INTEGRATIONS || path.startsWith(INTEGRATION)) {
+    return integrationOf(path.slice(INTEGRATION.length));
+  }
+
+  if (path === "topology") {
     return { kind: path } satisfies Route;
   }
 
@@ -217,7 +239,12 @@ const pathOf = (route: Route) => {
       return "";
     }
 
-    case "integrations":
+    case "integrations": {
+      return route.integration === undefined
+        ? INTEGRATIONS
+        : `${INTEGRATION}${route.integration}`;
+    }
+
     case "topology": {
       return route.kind;
     }

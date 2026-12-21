@@ -16,7 +16,7 @@ import { FleetAgents } from "@/components/agents";
 import { BrandMark } from "@/components/brand";
 import { SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
-import { Integrations } from "@/components/integrations";
+import { IntegrationPage, Integrations } from "@/components/integrations";
 import { LoginGate, useSignInWay } from "@/components/login";
 import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
@@ -42,6 +42,7 @@ import type { Brand } from "@/lib/brands";
 import { chordStep } from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
 import { loadIcons } from "@/lib/icon-store";
+import { INTEGRATIONS } from "@/lib/integrations";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import {
   ago,
@@ -161,9 +162,17 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
     }
 
     case "integrations": {
-      return [
-        { href: null, label: "Integrations", title: true },
-      ] satisfies Step[];
+      return route.integration === undefined
+        ? ([
+            { href: null, label: "Integrations", title: true },
+          ] satisfies Step[])
+        : ([
+            {
+              href: hrefOf({ kind: "integrations" }),
+              label: "Integrations",
+            },
+            { href: null, label: INTEGRATIONS[route.integration].name },
+          ] satisfies Step[]);
     }
 
     case "machine": {
@@ -430,6 +439,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   const marks = worstOf(items);
 
   const nav = {
+    cloudflare: snapshot.cloudflare,
     status: statusText(snapshot, status, now),
     signedInAs: asked.way.signIn === "ready" ? asked.way.user : null,
     machines,
@@ -465,7 +475,15 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     }
 
     if (route.kind === "integrations") {
-      return <Integrations cloudflare={snapshot.cloudflare} />;
+      return route.integration === undefined ? (
+        <Integrations cloudflare={snapshot.cloudflare} />
+      ) : (
+        <IntegrationPage
+          cloudflare={snapshot.cloudflare}
+          id={route.integration}
+          key={route.integration}
+        />
+      );
     }
 
     if (route.kind === "topology") {

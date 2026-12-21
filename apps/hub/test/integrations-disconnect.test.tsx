@@ -11,7 +11,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 
-import { Integrations } from "@/components/integrations";
+import { IntegrationPage } from "@/components/integrations";
 import type { Cloudflare } from "@/lib/machines";
 
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
@@ -91,7 +91,7 @@ const shown = async (cloudflare: Cloudflare | null) => {
   root = createRoot(host);
 
   await step(() => {
-    root?.render(<Integrations cloudflare={cloudflare} />);
+    root?.render(<IntegrationPage cloudflare={cloudflare} id="cloudflare" />);
   });
 };
 
@@ -101,8 +101,7 @@ const connected = async () => {
 
 const buttonsNamed = (name: string) =>
   [...document.querySelectorAll("button")].filter(
-    (button) =>
-      button.textContent === name || button.getAttribute("aria-label") === name
+    (button) => button.textContent === name
   );
 
 const buttonNamed = (name: string) => {
@@ -220,7 +219,7 @@ const takesBack = async (
   expect(document.activeElement).toBe(disconnect);
 };
 
-describe("Disconnect in Integrations", () => {
+describe("Disconnect on Cloudflare's page", () => {
   test("asks in a popover on its button, with focus on Cancel, and sends nothing yet", async () => {
     await connected();
     await press(buttonNamed("Disconnect"));
@@ -257,27 +256,24 @@ describe("Disconnect in Integrations", () => {
     expect(document.activeElement).toBe(buttonNamed("Disconnect"));
   });
 
-  test("keeps focus in the Cloudflare row once the hub is disconnected and the button is gone", async () => {
+  test("keeps focus in the Cloudflare card once the hub is disconnected and the button is gone", async () => {
     await connected();
     await press(buttonNamed("Disconnect"));
     await press(inQuestion("Disconnect"));
     await step(() => {
-      root?.render(<Integrations cloudflare={null} />);
+      root?.render(<IntegrationPage cloudflare={null} id="cloudflare" />);
     });
 
     expect(buttonsNamed("Disconnect")).toEqual([]);
     expect(document.activeElement).not.toBe(document.body);
-    expect(
-      document.activeElement?.contains(buttonNamed("Connect Cloudflare"))
-    ).toBe(true);
+    expect(document.activeElement?.querySelector("input")).not.toBeNull();
   });
 
-  test("keeps focus in the Cloudflare row once the hub is connected and the form is gone", async () => {
+  test("keeps focus in the Cloudflare card once the hub is connected and the form is gone", async () => {
     await shown(null);
-    await press(buttonNamed("Connect Cloudflare"));
-    expect(document.activeElement).toBe(document.querySelector("input"));
+    document.querySelector("input")?.focus();
     await step(() => {
-      root?.render(<Integrations cloudflare={CLOUDFLARE} />);
+      root?.render(<IntegrationPage cloudflare={CLOUDFLARE} id="cloudflare" />);
     });
 
     expect(document.querySelector("input")).toBeNull();
@@ -301,73 +297,5 @@ describe("Disconnect in Integrations", () => {
     });
 
     expect(sent).toEqual([]);
-  });
-});
-
-describe("a row in Integrations", () => {
-  test("opens on its command, and shuts on a second press with focus still on its button", async () => {
-    await shown(null);
-
-    const button = buttonNamed("Set up instabox");
-    await press(button);
-
-    expect(document.querySelector("pre")?.textContent).toContain(
-      "instabox-setup.sh"
-    );
-    expect(button.getAttribute("aria-expanded")).toBe("true");
-    expect(button.getAttribute("aria-label")).toBe("Close instabox");
-
-    await press(button);
-
-    expect(document.querySelector("pre")).toBeNull();
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(button);
-  });
-
-  test("shuts the row that was open when another opens", async () => {
-    await shown(null);
-    await press(buttonNamed("Connect Cloudflare"));
-    await press(buttonNamed("Set up MCP"));
-
-    expect(document.querySelector("input")).toBeNull();
-    expect(document.querySelectorAll("pre")).toHaveLength(1);
-    expect(document.querySelector("pre")?.textContent).toContain(
-      "https://hub.example.com/mcp"
-    );
-  });
-
-  test("says what the hub is connected to, with no form to open", async () => {
-    await connected();
-
-    expect(pageText()).toContain("Connected to example.com with an API token.");
-    expect(buttonsNamed("Connect Cloudflare")).toEqual([]);
-  });
-
-  test("keeps the form open and says why when Cloudflare refuses the token", async () => {
-    await shown(null);
-    await press(buttonNamed("Connect Cloudflare"));
-
-    const input = document.querySelector("input");
-
-    if (input === null) {
-      throw new Error("no token field");
-    }
-
-    await step(() => {
-      Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
-        "value"
-      )?.set?.call(input, "made-up-token");
-      input.dispatchEvent(new window.Event("input", { bubbles: true }));
-    });
-    await press(buttonNamed("Connect"));
-    await step(() => {
-      answer(400);
-    });
-
-    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
-      "That does not look like a Cloudflare API token."
-    );
-    expect(document.querySelector("input")).not.toBeNull();
   });
 });

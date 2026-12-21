@@ -6,6 +6,8 @@ import type { SolidName } from "@/components/icons";
 import { drawnMark, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
 import { iconsNow, subscribeIcons } from "@/lib/icon-store";
+import { INTEGRATIONS } from "@/lib/integrations";
+import type { IntegrationId } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
 
 const useIcons = () => useSyncExternalStore(subscribeIcons, iconsNow, iconsNow);
@@ -46,6 +48,25 @@ export const BrandMark = ({ brand, className, fallback }: MarkProps) => {
     >
       <path d={mark.path} fillRule={mark.fillRule} transform={mark.transform} />
     </svg>
+  );
+};
+
+/** The mark of something the hub works with, beside its name. */
+export const IntegrationMark = ({
+  className,
+  id,
+}: {
+  className: string;
+  id: IntegrationId;
+}) => {
+  const { glyph, icon, name } = INTEGRATIONS[id];
+
+  return (
+    <BrandMark
+      brand={{ icon, name, kind: null, mark: null }}
+      className={className}
+      fallback={glyph}
+    />
   );
 };
 

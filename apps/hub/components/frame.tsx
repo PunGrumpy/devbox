@@ -29,6 +29,13 @@ export const PILL = `${RING} text-fg text-sm font-button inline-flex h-8 shrink-
 
 export const PANEL = "edge rounded-panel min-w-0";
 
+/** A link that takes a press anywhere on the `relative` box around it. */
+export const WHOLE_LINK =
+  "outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
+
+/** A panel that is one link, whose hairline brightens under the pointer. Put a `WHOLE_LINK` in it. */
+export const CARD_LINK = `${PANEL} relative transition-[border-color] duration-(--speed-quick) hover:[--edge-line:var(--muted)]`;
+
 /** A panel whose foot runs edge to edge: its body pads itself with `p-4`, and `CardFoot` follows. */
 export const CARD = `${PANEL} overflow-hidden`;
 

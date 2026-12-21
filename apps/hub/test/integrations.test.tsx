@@ -4,14 +4,17 @@ import path from "node:path";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { Integrations } from "@/components/integrations";
+import { IntegrationPage, Integrations } from "@/components/integrations";
 import {
-  CLOUDFLARE,
   HOSTED_BOXES,
-  MACHINE_LIST,
-  MCP,
+  INTEGRATION_IDS,
+  integrationGroups,
+  INTEGRATIONS,
   mcpCommand,
 } from "@/lib/integrations";
+import type { Cloudflare } from "@/lib/machines";
+
+const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 
 const doc = (name: string) =>
   readFileSync(
@@ -19,31 +22,56 @@ const doc = (name: string) =>
     "utf-8"
   );
 
+const groups = (cloudflare: Cloudflare | null) =>
+  integrationGroups(cloudflare).map(({ ids, title }) => [title, ids]);
+
 describe("the Integrations page", () => {
-  test("has a row for each thing the hub works with, all shut, each with its page in the docs", () => {
-    const html = renderToStaticMarkup(<Integrations cloudflare={null} />);
-
-    const names = [...html.matchAll(/<h2[^>]*>(?<name>[^<]+)<\/h2>/gu)].map(
-      (match) => match.groups?.name
-    );
-
-    expect(names).toEqual([
-      "Cloudflare",
-      "Upstash Box",
-      "instabox",
-      "MCP",
-      "Machine list",
+  test("groups what the hub works with by what it is for", () => {
+    expect(groups(null)).toEqual([
+      ["Hosted boxes", ["upstash", "instabox"]],
+      ["This hub", ["cloudflare", "mcp", "machine-list"]],
     ]);
-    expect(html).not.toContain("<pre");
-    expect(html).not.toContain("<input");
-
-    for (const { href } of [CLOUDFLARE, ...HOSTED_BOXES, MCP, MACHINE_LIST]) {
-      expect(html).toContain(`href="${href}"`);
-    }
   });
 
-  test("links only to pages and headings the docs have", () => {
-    for (const { href } of [CLOUDFLARE, ...HOSTED_BOXES, MCP, MACHINE_LIST]) {
+  test("puts what is connected first, and lists it once", () => {
+    expect(groups(CLOUDFLARE)).toEqual([
+      ["Connected", ["cloudflare"]],
+      ["Hosted boxes", ["upstash", "instabox"]],
+      ["This hub", ["mcp", "machine-list"]],
+    ]);
+  });
+
+  test("says which domain Cloudflare is connected to", () => {
+    expect(
+      renderToStaticMarkup(<Integrations cloudflare={CLOUDFLARE} />)
+    ).toContain("example.com");
+  });
+
+  test("leads each card to a page of its own, and holds no form or command", () => {
+    const html = renderToStaticMarkup(<Integrations cloudflare={null} />);
+
+    for (const id of INTEGRATION_IDS) {
+      expect(html).toContain(`href="#/integrations/${id}"`);
+    }
+
+    expect(html).not.toContain("<input");
+    expect(html).not.toContain("<pre");
+  });
+});
+
+describe("an integration's page", () => {
+  test.each([...INTEGRATION_IDS])(
+    "%s has its name as the title and a link to a docs page and heading that exist",
+    (id) => {
+      const { doc: href, name } = INTEGRATIONS[id];
+
+      const html = renderToStaticMarkup(
+        <IntegrationPage cloudflare={null} id={id} />
+      );
+
+      expect(html).toMatch(new RegExp(`<h1[^>]*>${name}</h1>`, "u"));
+      expect(html).toContain(`href="${href}"`);
+
       const [file = "", heading] = (href.split("/docs/")[1] ?? "").split("#");
 
       const headings = [...doc(file).matchAll(/^#+ (?<title>.+)$/gmu)].map(
@@ -51,16 +79,18 @@ describe("the Integrations page", () => {
           (match.groups?.title ?? "").toLowerCase().replaceAll(" ", "-")
       );
 
+      expect(headings.length).toBeGreaterThan(0);
+
       if (heading !== undefined) {
         expect(headings).toContain(heading);
       }
     }
-  });
+  );
 
   test("gives each hosted box the command its docs give", () => {
     const page = doc("hosted-boxes.md");
 
-    for (const { command } of HOSTED_BOXES) {
+    for (const { command } of Object.values(HOSTED_BOXES)) {
       expect(page).toContain(`\n${command}\n`);
     }
   });
