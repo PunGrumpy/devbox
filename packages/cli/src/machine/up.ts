@@ -393,7 +393,11 @@ const gather = (
 
     const links = new Map(
       yield* Effect.forEach(
-        [`${ctx.home}/.agents`, `${ctx.home}/.config/gh`],
+        [
+          `${ctx.home}/.agents`,
+          `${ctx.home}/.config/gh`,
+          `${ctx.home}/.config/git`,
+        ],
         (file) =>
           Effect.map(
             fs.readLink(file).pipe(Effect.option),
@@ -404,6 +408,10 @@ const gather = (
 
     const ghLoginSaved = yield* fs
       .exists(`${config.data}/.config/gh/hosts.yml`)
+      .pipe(Effect.orElseSucceed(() => false));
+
+    const gitConfigSaved = yield* fs
+      .exists(`${config.data}/.config/git/config`)
       .pipe(Effect.orElseSucceed(() => false));
 
     const installed = yield* read(pathsOf(config.data).t3Package).pipe(
@@ -604,6 +612,7 @@ const gather = (
       links,
       dataIsHome,
       ghLoginSaved,
+      gitConfigSaved,
       supervisor,
       runner,
       serve,

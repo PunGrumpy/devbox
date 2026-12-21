@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   readFileSync,
   readlinkSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -12,7 +14,11 @@ import path from "node:path";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { Option } from "effect";
 
-import { claudeHomes, INSTRUCTIONS_FILE } from "../src/machine/instructions.ts";
+import {
+  claudeHomes,
+  instructionsPath,
+  SHIPPED_INSTRUCTIONS,
+} from "../src/machine/instructions.ts";
 import { linkInstructions } from "../src/machine/setup.ts";
 import { makeMachine } from "./support/host.ts";
 import { runWith } from "./support/run.ts";
@@ -70,7 +76,10 @@ const machine = () => {
       },
     })
   );
-  const source = path.join(m.base, "devbox", "instructions", "AGENTS.md");
+  const shipped = path.join(m.base, "devbox", "instructions", "AGENTS.md");
+  mkdirSync(path.dirname(shipped), { recursive: true });
+  writeFileSync(shipped, "# Someone else's rules\n");
+  const source = instructionsPath(m.home);
   mkdirSync(path.join(source, ".."), { recursive: true });
   writeFileSync(source, "# Rules\n\n- Reply in Thai.\n");
 
@@ -80,7 +89,7 @@ const machine = () => {
       linkInstructions(
         { data: absolutePath(m.home), baseDir: absolutePath(baseDir) },
         m.home,
-        source
+        shipped
       )
     );
 
@@ -91,10 +100,29 @@ const machine = () => {
     writeFileSync(file(home), text);
   };
 
-  return { m, run, file, put, source };
+  return { m, run, file, put, shipped, source };
 };
 
 describe("linkInstructions", () => {
+  test("a machine whose person wrote no rules gets none, and a home linked before keeps its link", async () => {
+    const { m, run, file, shipped, source } = machine();
+    rmSync(source);
+    mkdirSync(path.join(m.home, ".claude-pun"), { recursive: true });
+    symlinkSync(shipped, file(".claude-pun"));
+    const r = await run();
+    expect(existsSync(file(".claude"))).toBe(false);
+    expect(readlinkSync(file(".claude-pun"))).toBe(shipped);
+    expect(r.err).not.toContain("instructions:");
+  });
+
+  test("moves a home linked to devbox's own copy to the person's rules", async () => {
+    const { m, run, file, shipped, source } = machine();
+    mkdirSync(path.join(m.home, ".claude"), { recursive: true });
+    symlinkSync(shipped, file(".claude"));
+    await run();
+    expect(readlinkSync(file(".claude"))).toBe(source);
+  });
+
   test("links CLAUDE.md in each home to the one AGENTS.md, then changes nothing", async () => {
     const { run, file, source } = machine();
     const first = await run();
@@ -155,9 +183,6 @@ describe("linkInstructions", () => {
   });
 });
 
-test("the repo ships the AGENTS.md the links point at", () => {
-  expect(INSTRUCTIONS_FILE.endsWith("/instructions/AGENTS.md")).toBe(true);
-  expect(readFileSync(INSTRUCTIONS_FILE, "utf-8")).toContain(
-    "Never force push."
-  );
+test("the repo still ships the file that homes linked before point at", () => {
+  expect(existsSync(SHIPPED_INSTRUCTIONS)).toBe(true);
 });

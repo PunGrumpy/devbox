@@ -20,12 +20,6 @@ export const miseDataDir = (data: string) =>
  */
 export const settingsFor = (data: string) =>
   [
-    Setting.Git({ key: "user.name", values: ["PunGrumpy"] }),
-    Setting.Git({
-      key: "user.email",
-      values: ["108584943+PunGrumpy@users.noreply.github.com"],
-    }),
-    Setting.Git({ key: "commit.gpgsign", values: ["false"] }),
     Setting.Git({
       key: "credential.https://github.com.helper",
       values: ["", "!gh auth git-credential"],

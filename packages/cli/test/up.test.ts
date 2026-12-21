@@ -420,8 +420,6 @@ describe("devbox up converges", () => {
       `export PATH='${m.home}/.local/bin':'${m.home}/.local/share/mise/shims':'${m.home}/.bun/bin':'${m.home}/.cargo/bin':"$PATH"`
     );
     expect(profile).not.toContain("GIT_CONFIG");
-    expect(m.git.get("user.name")).toEqual(["PunGrumpy"]);
-    expect(m.git.get("commit.gpgsign")).toEqual(["false"]);
     expect(m.git.get("credential.https://github.com.helper")).toEqual([
       "",
       "!gh auth git-credential",
@@ -546,6 +544,49 @@ describe("devbox up converges", () => {
       path.join(data, ".config/gh")
     );
     expect(lstatSync(path.join(data, ".agents")).isDirectory()).toBe(true);
+  });
+
+  test("leaves the Git name, email and signing the machine has, and sets none where it has none", async () => {
+    const own = {
+      "user.name": ["Mona"],
+      "user.email": ["mona@example.com"],
+      "commit.gpgsign": ["true"],
+    };
+
+    const m = makeMachine();
+
+    for (const [key, values] of Object.entries(own)) {
+      m.git.set(key, values);
+    }
+
+    await up(m, "--supervisor", "detached");
+
+    for (const [key, values] of Object.entries(own)) {
+      expect(m.git.get(key)).toEqual(values);
+    }
+
+    const bare = makeMachine();
+    await up(bare, "--supervisor", "detached");
+    expect([...bare.git.keys()]).toEqual([
+      "credential.https://github.com.helper",
+    ]);
+  });
+
+  test("on a machine whose $HOME does not survive, a Git config saved in --data is linked", async () => {
+    const m = makeMachine();
+    const data = path.join(m.base, "persist");
+    await up(m, "--supervisor", "detached", "--data", data);
+    expect(existsSync(path.join(m.home, ".config/git"))).toBe(false);
+
+    mkdirSync(path.join(data, ".config/git"), { recursive: true });
+    writeFileSync(
+      path.join(data, ".config/git/config"),
+      "[user]\n\tname = Mona\n"
+    );
+    await up(m, "--supervisor", "detached", "--data", data);
+    expect(readlinkSync(path.join(m.home, ".config/git"))).toBe(
+      path.join(data, ".config/git")
+    );
   });
 
   test("moving agent folders to --data keeps the files already in $HOME", async () => {

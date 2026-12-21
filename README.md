@@ -36,8 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | 
 
 It installs Bun if it is missing, clones devbox into `~/.devbox`, and runs `devbox up`. It installs Claude Code, Codex, Go and Rust unless you name others. Run the command again to update.
 
-> [!WARNING]
-> devbox still carries its author's own settings. `devbox up` sets Git's `user.name` and `user.email` to PunGrumpy's, and links [the author's agent instructions](./packages/cli/instructions/AGENTS.md) as `CLAUDE.md` for Claude Code. To use your own, change `packages/machine/src/settings.ts` and that file in a fork, and install from it with `DEVBOX_REPO`.
+`devbox up` leaves your Git name and email alone. To give every Claude Code home on the machine your own rules, write them in [`~/.config/devbox/AGENTS.md`](./docs/machine.md#your-own-agent-rules).
 
 To name the machine and choose what it gets, pass flags:
 

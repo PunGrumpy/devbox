@@ -21,13 +21,10 @@ const sourcedProfileClaudeDir = (user: string) =>
 describe("one settings list, three sinks", () => {
   const settings = settingsFor("/data");
 
-  test("git gets identity, no signing, and the gh credential helper", () => {
+  test("git gets only the gh credential helper, no one's name or signing choice", () => {
     expect(
       gitEntries(settings).map(({ key, values }) => [key, values])
     ).toEqual([
-      ["user.name", ["PunGrumpy"]],
-      ["user.email", ["108584943+PunGrumpy@users.noreply.github.com"]],
-      ["commit.gpgsign", ["false"]],
       ["credential.https://github.com.helper", ["", "!gh auth git-credential"]],
     ]);
   });
