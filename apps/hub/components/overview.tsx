@@ -162,9 +162,10 @@ interface MachineOverviewProps {
 
 /**
  * A machine's Overview, which says each thing once: what needs the person, what the machine uses,
- * how it has stayed up, its apps, and where it answers and what it runs. Only Usage has a border,
- * since its tabs and chart are one control. What another tab lists, and what the header already
- * says, such as what the machine is and how big, is left to them.
+ * how it has stayed up, its apps, and where it answers and what it runs, which a wide page sets in
+ * a column of its own at the right. Only Usage has a border, since its tabs and chart are one
+ * control. What another tab lists, and what the header already says, such as what the machine is
+ * and how big, is left to them.
  */
 export const MachineOverview = ({
   cloudflare,
@@ -180,46 +181,52 @@ export const MachineOverview = ({
   const stale = staleNote(machine, now);
 
   return (
-    <div className="flex flex-col gap-12 pt-2">
-      {stale === null ? null : (
-        <p className="text-muted text-sm leading-normal">{stale}</p>
-      )}
-      <MachineAttention items={items} machine={machine} now={now} />
-      {isTailscaleOnly(machine) ? (
-        <p className="text-muted text-sm leading-normal">
-          Tailscale only. The hub can see this device on the network but has no
-          CPU, memory or service reports.
-        </p>
-      ) : (
-        <Usage
-          latency={latency}
-          machine={machine}
-          now={now}
-          sampled={sampled}
-          usage={usage}
-        />
-      )}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-x-16 gap-y-12 empty:hidden">
-        <UptimeSection
-          month={month}
-          name={machine.name}
-          now={now}
-          outages={outages}
-        />
-        {appsWithT3Of(machine).length === 0 ? null : (
-          <Section title="Apps">
-            <AppLines machine={machine} />
+    <div className="@container">
+      <div className="grid gap-12 pt-2 @5xl:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="flex min-w-0 flex-col gap-12 empty:hidden">
+          {stale === null ? null : (
+            <p className="text-muted text-sm leading-normal">{stale}</p>
+          )}
+          <MachineAttention items={items} machine={machine} now={now} />
+          {isTailscaleOnly(machine) ? (
+            <p className="text-muted text-sm leading-normal">
+              Tailscale only. The hub can see this device on the network but has
+              no CPU, memory or service reports.
+            </p>
+          ) : (
+            <Usage
+              latency={latency}
+              machine={machine}
+              now={now}
+              sampled={sampled}
+              usage={usage}
+            />
+          )}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-x-16 gap-y-12 empty:hidden">
+            <UptimeSection
+              month={month}
+              name={machine.name}
+              now={now}
+              outages={outages}
+            />
+            {appsWithT3Of(machine).length === 0 ? null : (
+              <Section title="Apps">
+                <AppLines machine={machine} />
+              </Section>
+            )}
+            <Units items={items} machine={machine} />
+          </div>
+        </div>
+        <div className="min-w-0 self-start @5xl:sticky @5xl:top-6">
+          <Section title="Machine">
+            <dl className="grid gap-x-8 gap-y-4 text-sm @2xs:grid-cols-2 @3xl:grid-cols-4">
+              {summaryOf(machine, now, cloudflare, items).map((row) => (
+                <Fact key={row.label} {...row} />
+              ))}
+            </dl>
           </Section>
-        )}
-        <Units items={items} machine={machine} />
+        </div>
       </div>
-      <Section title="Machine">
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-4 text-sm @3xl:grid-cols-4">
-          {summaryOf(machine, now, cloudflare, items).map((row) => (
-            <Fact key={row.label} {...row} />
-          ))}
-        </dl>
-      </Section>
     </div>
   );
 };

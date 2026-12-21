@@ -79,6 +79,8 @@ const Block = ({ children, className = "", title }: BlockProps) => (
   </div>
 );
 
+const FACTS = ["address", "name", "devbox", "hub"] as const;
+
 const READINGS = ["cpu", "memory", "disk", "load", "network", "latency"];
 
 const CARDS = [
@@ -204,25 +206,37 @@ const Machine = () => (
       </div>
       <Tabs tabs={MACHINE_TABS} />
     </div>
-    <div className="@container flex flex-col gap-12 pt-2">
-      <Line className="w-36" />
-      <div className="flex flex-col gap-2">
-        <span className="flex h-8 items-center justify-between">
-          <Skeleton className="h-3.5 w-12" />
-          <Skeleton className="h-6 w-32 rounded-full" />
-        </span>
-        <div className="border-line rounded-panel border">
-          <div className="border-line grid grid-cols-3 border-b @3xl:grid-cols-6">
-            {READINGS.map((reading) => (
-              <span className="flex flex-col gap-2 px-4 py-4" key={reading}>
-                <Skeleton className="h-3.5 w-14" />
-                <Skeleton className="h-5 w-12" />
-              </span>
-            ))}
+    <div className="@container">
+      <div className="grid gap-12 pt-2 @5xl:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="flex min-w-0 flex-col gap-12">
+          <Line className="w-36" />
+          <div className="flex flex-col gap-2">
+            <span className="flex h-8 items-center justify-between">
+              <Skeleton className="h-3.5 w-12" />
+              <Skeleton className="h-6 w-32 rounded-full" />
+            </span>
+            <div className="border-line rounded-panel border">
+              <div className="border-line grid grid-cols-3 border-b @3xl:grid-cols-6">
+                {READINGS.map((reading) => (
+                  <span className="flex flex-col gap-2 px-4 py-4" key={reading}>
+                    <Skeleton className="h-3.5 w-14" />
+                    <Skeleton className="h-5 w-12" />
+                  </span>
+                ))}
+              </div>
+              <div className="h-78 p-4">
+                <Skeleton className="h-3.5 w-44 max-w-full" />
+              </div>
+            </div>
           </div>
-          <div className="h-78 p-4">
-            <Skeleton className="h-3.5 w-44 max-w-full" />
-          </div>
+        </div>
+        <div className="flex flex-col gap-4 pt-12">
+          {FACTS.map((fact) => (
+            <span className="flex flex-col gap-2" key={fact}>
+              <Skeleton className="h-3.5 w-16" />
+              <Skeleton className="h-3.5 w-32" />
+            </span>
+          ))}
         </div>
       </div>
     </div>
