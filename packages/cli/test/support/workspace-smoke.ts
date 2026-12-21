@@ -444,10 +444,25 @@ const apply = async ({ base, cookie }: Smoke) =>
     cookie
   );
 
+const uidsRunning = async (pattern: string) => {
+  const running = await linesOf(["ps", "-eo", "uid=,args="]);
+
+  return running
+    .filter((line) => line.includes(pattern))
+    .map((line) => line.trim().split(/\s+/u)[0] ?? "");
+};
+
 const checkApply = async (smoke: Smoke, scratch: string) => {
   const stamp = path.join(scratch, "stamp");
   await writeFile(stamp, "");
   await Bun.sleep(1100);
+
+  const watching = until(
+    async () => await uidsRunning("cli.ts up"),
+    (uids) => uids.length > 0,
+    within(10_000),
+    5
+  );
 
   const applied = await apply(smoke);
   const said = await applied.text();
@@ -460,16 +475,7 @@ const checkApply = async (smoke: Smoke, scratch: string) => {
 
   const { run } = readJson(Started, said);
 
-  const up = await until(
-    async () => await pidsOf(smoke.uid, "cli.ts up"),
-    (pids) => pids.length > 0,
-    within(10_000),
-    100
-  );
-
-  const uids = await Promise.all(
-    up.map(async (pid) => await stdoutOf(["ps", "-o", "uid=", "-p", pid]))
-  );
+  const uids = await watching;
 
   check(
     uids.length > 0 && uids.every((uid) => uid === smoke.uid),
