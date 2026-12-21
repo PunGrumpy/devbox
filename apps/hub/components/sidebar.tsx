@@ -2,8 +2,9 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 
+import { IntegrationMark } from "@/components/brand";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import {
   ChevronIcon,
@@ -20,10 +21,17 @@ import { Tip } from "@/components/tip";
 import { waitingCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
-import type { Machine } from "@/lib/machines";
+import { connectedTo, INTEGRATIONS } from "@/lib/integrations";
+import type { IntegrationId } from "@/lib/integrations";
+import type { Cloudflare, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
-import { sidePeek, sidePreference, toggleSide } from "@/lib/view";
+import {
+  groupPreferences,
+  sidePeek,
+  sidePreference,
+  toggleSide,
+} from "@/lib/view";
 
 /** A round 28 px button that holds one glyph, as the two at the head of Linear's sidebar are. */
 export const ROUND =
@@ -83,21 +91,15 @@ const isCurrent = (route: Route, target: Route) => {
 interface Item {
   count?: number;
   icon: OutlineName;
+  integration?: IntegrationId;
   label: string;
   to: Route;
   waiting?: number;
 }
 
-const itemsOf = (machines: readonly Machine[]) =>
+const firstOf = (machines: readonly Machine[]) =>
   [
     { icon: "home", label: "Home", to: { kind: "overview" } },
-    {
-      count: machines.length,
-      icon: "machines",
-      label: "Machines",
-      to: { kind: "machines", state: null },
-    },
-    { icon: "network", label: "Topology", to: { kind: "topology" } },
     {
       icon: "agents",
       label: "Agents",
@@ -109,12 +111,35 @@ const itemsOf = (machines: readonly Machine[]) =>
       label: "Activity",
       to: { kind: "activity", status: "all" },
     },
-    {
-      icon: "plugs",
-      label: "Integrations",
-      to: { kind: "integrations" },
-    },
   ] satisfies readonly Item[];
+
+const machinesOf = (machines: readonly Machine[]) =>
+  [
+    {
+      count: machines.length,
+      icon: "machines",
+      label: "All machines",
+      to: { kind: "machines", state: null },
+    },
+    { icon: "network", label: "Topology", to: { kind: "topology" } },
+  ] satisfies readonly Item[];
+
+const integrationsOf = (cloudflare: Cloudflare | null) => [
+  {
+    icon: "plugs",
+    label: "All integrations",
+    to: { kind: "integrations" },
+  } satisfies Item,
+  ...connectedTo(cloudflare).map(
+    (integration) =>
+      ({
+        integration,
+        icon: "plugs",
+        label: INTEGRATIONS[integration].name,
+        to: { integration, kind: "integrations" },
+      }) satisfies Item
+  ),
+];
 
 const CLASSES = {
   count: "text-muted text-tiny ml-auto tabular-nums",
@@ -124,22 +149,32 @@ const CLASSES = {
     "bg-destructive/12 text-destructive text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
 };
 
+const holds = (to: Route, route: Route) =>
+  to.kind === "integrations"
+    ? to.integration === undefined && route.kind === "integrations"
+    : to.kind === "machines" && route.kind === "machine";
+
 const currentOf = (route: Route, to: Route) => {
   if (isCurrent(route, to)) {
     return "page";
   }
 
-  return to.kind === "machines" && route.kind === "machine"
-    ? "true"
-    : undefined;
+  return holds(to, route) ? "true" : undefined;
 };
+
+const ItemMark = ({ icon, integration }: Pick<Item, "icon" | "integration">) =>
+  integration === undefined ? (
+    <Outline className="size-3.5 shrink-0" name={icon} />
+  ) : (
+    <IntegrationMark className="size-3.5" id={integration} />
+  );
 
 interface RowProps extends Pick<NavProps, "onNavigate" | "route"> {
   item: Item;
 }
 
 const Row = ({
-  item: { count, icon, label, to, waiting = 0 },
+  item: { count, icon, integration, label, to, waiting = 0 },
   onNavigate,
   route,
 }: RowProps) => {
@@ -153,7 +188,7 @@ const Row = ({
       href={hrefOf(to)}
       onClick={onNavigate}
     >
-      <Outline className="size-3.5 shrink-0" name={icon} />
+      <ItemMark icon={icon} integration={integration} />
       {label}
       {count === undefined ? null : (
         <span className={CLASSES.count}>{count}</span>
@@ -177,17 +212,73 @@ const Row = ({
 };
 
 export interface NavProps {
+  cloudflare: Cloudflare | null;
   machines: readonly Machine[];
   onNavigate?: () => void;
   route: Route;
 }
 
-/** The hub's pages, which the desktop's sidebar and the phone's menu both list. */
-export const Nav = ({ machines, onNavigate, route }: NavProps) => (
-  <nav aria-label="Pages" className={CLASSES.group}>
-    {itemsOf(machines).map((item) => (
-      <Row item={item} key={item.label} onNavigate={onNavigate} route={route} />
-    ))}
+interface GroupProps extends Pick<NavProps, "onNavigate" | "route"> {
+  id: keyof typeof groupPreferences;
+  items: readonly Item[];
+  title: string;
+}
+
+const Group = ({ id, items, title, ...row }: GroupProps) => {
+  const list = useId();
+  const { choose, get, getServer, subscribe } = groupPreferences[id];
+  const open = useSyncExternalStore(subscribe, get, getServer) === "open";
+
+  return (
+    <div className="mt-4">
+      <button
+        aria-controls={open ? list : undefined}
+        aria-expanded={open}
+        className="text-muted hover:text-fg rounded-row flex h-7 cursor-pointer items-center gap-1 px-2 text-xs pointer-coarse:h-11"
+        onClick={() => {
+          choose(open ? "shut" : "open");
+        }}
+        type="button"
+      >
+        {title}
+        <ChevronIcon
+          className={`size-2.5 ${open ? "rotate-180" : "rotate-90"}`}
+        />
+      </button>
+      {open ? (
+        <div className={CLASSES.group} id={list}>
+          {items.map((item) => (
+            <Row item={item} key={item.label} {...row} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+/**
+ * The hub's pages, which the desktop's sidebar and the phone's menu both list, as Linear lists
+ * its own: what a person looks at first with no title, then groups that fold.
+ */
+export const Nav = ({ cloudflare, machines, ...row }: NavProps) => (
+  <nav aria-label="Pages">
+    <div className={CLASSES.group}>
+      {firstOf(machines).map((item) => (
+        <Row item={item} key={item.label} {...row} />
+      ))}
+    </div>
+    <Group
+      id="machines"
+      items={machinesOf(machines)}
+      title="Machines"
+      {...row}
+    />
+    <Group
+      id="integrations"
+      items={integrationsOf(cloudflare)}
+      title="Integrations"
+      {...row}
+    />
   </nav>
 );
 

@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { ItemAct } from "@/components/attention";
 import type { ActionCells } from "@/components/attention";
 import { SystemMark } from "@/components/brand";
-import { ACTION, PANEL, StateText } from "@/components/frame";
+import { ACTION, CARD_LINK, StateText, WHOLE_LINK } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
@@ -32,9 +32,6 @@ const ACT_CELLS: ActionCells = {
 
 const overviewOf = (name: string) =>
   hrefOf({ name, kind: "machine", tab: "overview" });
-
-const WHOLE_LINK =
-  "outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
 
 const READINGS = [
   ["cpu", "CPU"],
@@ -274,9 +271,7 @@ const FigureCard = ({
   const word = LEVEL_WORD[level];
 
   return (
-    <li
-      className={`${PANEL} relative flex flex-col p-4 transition-[border-color] duration-(--speed-quick) hover:[--edge-line:var(--muted)]`}
-    >
+    <li className={`${CARD_LINK} flex flex-col p-4`}>
       <PageLink
         className={`text-muted text-xs ${WHOLE_LINK}`}
         href={hrefOf(to)}

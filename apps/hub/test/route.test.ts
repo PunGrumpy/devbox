@@ -168,6 +168,7 @@ describe("route", () => {
       { kind: "agents", machine: null },
       { kind: "agents", machine: "edge-7" },
       { kind: "integrations" },
+      { integration: "cloudflare", kind: "integrations" },
       { kind: "topology" },
       { kind: "activity", status: "all" },
       { kind: "activity", status: "failed" },

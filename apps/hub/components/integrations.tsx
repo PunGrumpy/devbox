@@ -4,17 +4,21 @@ import { useId, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import { IconTile, IntegrationMark } from "@/components/brand";
 import { Command } from "@/components/command";
 import {
   ACTION,
   BusyLabel,
   Card,
   CARD,
+  CARD_LINK,
   CardFoot,
-  Frame,
+  PILL,
   PRIMARY,
-  UNDERLINED_LINK,
+  WHOLE_LINK,
 } from "@/components/frame";
+import { LinkOutIcon } from "@/components/icons";
+import { PageLink } from "@/components/page-link";
 import { Select } from "@/components/select";
 import {
   connectedSentence,
@@ -23,8 +27,15 @@ import {
   requestConnect,
 } from "@/lib/actions";
 import type { ActionOutcome, ConnectRequest, Named } from "@/lib/actions";
-import { HOSTED_BOXES, MCP_DOC, mcpCommand } from "@/lib/integrations";
+import {
+  HOSTED_BOXES,
+  integrationGroups,
+  INTEGRATIONS,
+  mcpCommand,
+} from "@/lib/integrations";
+import type { IntegrationId } from "@/lib/integrations";
 import type { Cloudflare } from "@/lib/machines";
+import { hrefOf } from "@/lib/route";
 import { markSignedOut, refresh } from "@/lib/store";
 
 interface Notice {
@@ -151,10 +162,6 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
     >
       <div className="p-4">
         <div className="flex flex-col gap-4">
-          <p className="text-muted text-sm">
-            The hub publishes a machine on the internet through a Cloudflare
-            Tunnel.
-          </p>
           {accounts === null ? null : (
             <Pick
               label="Account"
@@ -199,8 +206,8 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
             <p aria-live="polite">{HUB_ACTIONS.connect.sending()}</p>
           ) : (
             <p>
-              Make an API token with Cloudflare Tunnel Edit, DNS Edit and Zone
-              WAF Edit, for one zone.
+              Make an API token with Cloudflare Tunnel Edit, Zone Read, DNS Edit
+              and Zone WAF Edit, for one zone.
             </p>
           )
         }
@@ -325,56 +332,21 @@ const CloudflareCard = ({ cloudflare }: { cloudflare: Cloudflare | null }) => {
     );
 
   return (
-    <Frame
-      id="cloudflare"
-      meta={cloudflare === null ? "not connected" : cloudflare.zone}
-      title="Cloudflare"
-    >
-      <div className={CARD} ref={card} tabIndex={-1}>
-        {cloudflare === null ? (
-          <ConnectForm notice={said} onNotice={setNotice} />
-        ) : (
-          <Connected
-            cloudflare={cloudflare}
-            notice={said}
-            onNotice={setNotice}
-          />
-        )}
-      </div>
-    </Frame>
+    <div className={CARD} ref={card} tabIndex={-1}>
+      {cloudflare === null ? (
+        <ConnectForm notice={said} onNotice={setNotice} />
+      ) : (
+        <Connected cloudflare={cloudflare} notice={said} onNotice={setNotice} />
+      )}
+    </div>
   );
 };
-
-interface DocLinkProps {
-  children: string;
-  href: string;
-}
-
-const DocLink = ({ children, href }: DocLinkProps) => (
-  <a className={UNDERLINED_LINK} href={href} rel="noreferrer" target="_blank">
-    {children}
-  </a>
-);
-
-const HostedBoxes = () => (
-  <Frame title="Hosted boxes">
-    {HOSTED_BOXES.map(({ about, command, href, name }) => (
-      <Card className="gap-3" key={name}>
-        <h3 className="text-sm">
-          <DocLink href={href}>{name}</DocLink>
-        </h3>
-        <p className="text-muted text-sm">{about}</p>
-        <Command text={command} />
-      </Card>
-    ))}
-  </Frame>
-);
 
 const subscribeNever = () => () => null;
 const originNow = () => window.location.origin;
 const originOnServer = () => "";
 
-const AgentsAndScripts = () => {
+const McpCard = () => {
   const origin = useSyncExternalStore(
     subscribeNever,
     originNow,
@@ -382,37 +354,142 @@ const AgentsAndScripts = () => {
   );
 
   return (
-    <Frame meta="read only" title="Agents and scripts">
-      <Card className="gap-3">
-        <h3 className="text-sm">
-          <DocLink href={MCP_DOC}>MCP</DocLink>
-        </h3>
-        <p className="text-muted text-sm">
-          Lets a coding agent ask this hub about your machines. Set
-          HUB_READ_TOKEN on the hub first. Until then, /mcp answers 404.
-        </p>
-        <Command text={mcpCommand(origin)} />
-      </Card>
-      <Card className="gap-3">
-        <h3 className="text-sm">Machine list as JSON</h3>
-        <p className="text-muted text-sm">
-          For a script on a machine with devbox.
-        </p>
-        <Command text="devbox machines --json" />
-      </Card>
-    </Frame>
+    <Card className="gap-3">
+      <p className="text-muted text-sm">
+        Set HUB_READ_TOKEN on the hub first. Until then, /mcp answers 404. Then
+        add the hub to Claude Code.
+      </p>
+      <Command text={mcpCommand(origin)} />
+    </Card>
   );
 };
 
-/** Everything outside devbox that the hub works with: where machines come from, what publishes them, and what reads the hub. */
+const HostedBox = ({ id }: { id: keyof typeof HOSTED_BOXES }) => (
+  <Card className="gap-3">
+    <p className="text-muted text-sm">{HOSTED_BOXES[id].steps}</p>
+    <Command text={HOSTED_BOXES[id].command} />
+  </Card>
+);
+
+interface IntegrationProps {
+  cloudflare: Cloudflare | null;
+  id: IntegrationId;
+}
+
+const SetUp = ({ cloudflare, id }: IntegrationProps) => {
+  switch (id) {
+    case "cloudflare": {
+      return <CloudflareCard cloudflare={cloudflare} />;
+    }
+
+    case "instabox":
+    case "upstash": {
+      return <HostedBox id={id} />;
+    }
+
+    case "machine-list": {
+      return (
+        <Card>
+          <Command text="devbox machines --json" />
+        </Card>
+      );
+    }
+
+    case "mcp": {
+      return <McpCard />;
+    }
+
+    default: {
+      return id satisfies never;
+    }
+  }
+};
+
+const Tile = ({ id }: { id: IntegrationId }) => (
+  <IconTile>
+    <IntegrationMark className="text-muted size-5" id={id} />
+  </IconTile>
+);
+
+const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
+
+/** One integration's own page: what it is, a way to its docs, and what it takes to set up. */
+export const IntegrationPage = ({ cloudflare, id }: IntegrationProps) => {
+  const { about, doc, name } = INTEGRATIONS[id];
+
+  return (
+    <div className={`${COLUMN} gap-6 pt-4`}>
+      <header className="flex items-center gap-3">
+        <Tile id={id} />
+        <div className="min-w-0 flex-1">
+          <h1 className="font-heading text-lg">{name}</h1>
+          <p className="text-muted text-sm">{about}</p>
+        </div>
+        <a className={PILL} href={doc} rel="noreferrer" target="_blank">
+          Docs
+          <LinkOutIcon />
+        </a>
+      </header>
+      <SetUp cloudflare={cloudflare} id={id} />
+    </div>
+  );
+};
+
+interface GroupProps {
+  account: string | null;
+  ids: readonly IntegrationId[];
+  title: string;
+}
+
+const Group = ({ account, ids, title }: GroupProps) => {
+  const heading = useId();
+
+  return (
+    <section aria-labelledby={heading} className="@container">
+      <h2 className="text-muted mb-3 text-xs" id={heading}>
+        {title}
+      </h2>
+      <ul className="grid gap-3 @md:grid-cols-2 @xl:grid-cols-3">
+        {ids.map((id) => (
+          <li className={`${CARD_LINK} flex flex-col gap-3 p-4`} key={id}>
+            <div className="flex items-center gap-3">
+              <Tile id={id} />
+              <div className="min-w-0">
+                <h3 className="text-sm">
+                  <PageLink
+                    className={WHOLE_LINK}
+                    href={hrefOf({ integration: id, kind: "integrations" })}
+                  >
+                    {INTEGRATIONS[id].name}
+                  </PageLink>
+                </h3>
+                {account === null ? null : (
+                  <p className="text-muted truncate text-xs">{account}</p>
+                )}
+              </div>
+            </div>
+            <p className="text-muted text-xs">{INTEGRATIONS[id].about}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
+
+/** Everything outside devbox that the hub works with: a card each, in groups, that leads to its own page. */
 export const Integrations = ({
   cloudflare,
 }: {
   cloudflare: Cloudflare | null;
 }) => (
-  <div className="flex max-w-(--measure) flex-col gap-6">
-    <HostedBoxes />
-    <CloudflareCard cloudflare={cloudflare} />
-    <AgentsAndScripts />
+  <div className={`${COLUMN} gap-8 pt-4`}>
+    {integrationGroups(cloudflare).map(({ ids, title }) => (
+      <Group
+        account={title === "Connected" ? (cloudflare?.zone ?? null) : null}
+        ids={ids}
+        key={title}
+        title={title}
+      />
+    ))}
   </div>
 );

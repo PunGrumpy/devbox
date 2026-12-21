@@ -15,11 +15,13 @@ const Skeleton = ({ className = "" }: { className?: string }) => (
 
 const PAGES = [
   ["home", "w-12"],
-  ["machines", "w-18"],
-  ["topology", "w-16"],
   ["agents", "w-14"],
   ["activity", "w-14"],
-  ["integrations", "w-20"],
+] as const;
+
+const GROUPS = [
+  ["machines", ["w-20", "w-16"]],
+  ["integrations", ["w-24"]],
 ] as const;
 
 const NavRow = ({ width }: { width: string }) => (
@@ -41,6 +43,16 @@ const Side = () => (
           <NavRow key={page} width={width} />
         ))}
       </div>
+      {GROUPS.map(([group, widths]) => (
+        <div className="flex flex-col gap-px" key={group}>
+          <span className="flex h-7 items-center px-2">
+            <Skeleton className="h-3 w-16" />
+          </span>
+          {widths.map((width) => (
+            <NavRow key={width} width={width} />
+          ))}
+        </div>
+      ))}
     </div>
   </aside>
 );

@@ -64,9 +64,10 @@ const elementsOf = (html: string, selector: string) => {
 };
 
 const nav = (route: Route) =>
-  renderToStaticMarkup(<Nav machines={[]} route={route} />);
+  renderToStaticMarkup(<Nav cloudflare={null} machines={[]} route={route} />);
 
 const shell = {
+  cloudflare: null,
   failing: false,
   machines: [],
   now: 0,
@@ -105,17 +106,38 @@ describe("the sidebar", () => {
     ).toEqual(["Pages"]);
     expect(elementsOf(html, "a").map(({ text }) => text)).toEqual([
       "Home",
-      "Machines0",
-      "Topology",
       "Agents",
       "Activity",
+      "All machines0",
+      "Topology",
+      "All integrations",
+    ]);
+    expect(elementsOf(html, "nav button").map(({ text }) => text)).toEqual([
+      "Machines",
       "Integrations",
     ]);
   });
 
+  test("lists an integration under Integrations once the hub is connected to it", () => {
+    const html = renderToStaticMarkup(
+      <Nav
+        cloudflare={{ kind: "token", zone: "example.com" }}
+        machines={[]}
+        route={{ integration: "cloudflare", kind: "integrations" }}
+      />
+    );
+
+    expect(links(html).at(-1)).toBe("#/integrations/cloudflare");
+    expect(current(html)).toEqual(["#/integrations/cloudflare"]);
+  });
+
   test("lists no machine of its own, however many the hub knows", () => {
     const html = renderToStaticMarkup(
-      <Nav machines={[machine("edge-7")]} route={{ kind: "overview" }} />
+      <Nav
+        cloudflare={null}
+        machines={[machine("edge-7")]}
+        route={{ kind: "overview" }}
+      />
     );
 
     expect(links(html)).toEqual(links(nav({ kind: "overview" })));
@@ -407,6 +429,15 @@ describe("the crumb in the top bar", () => {
       expect(links(html)).toEqual(["#/"]);
     }
   );
+
+  test("on an integration names it after Integrations, which links to them all, and adds no title", () => {
+    const html = crumb({ integration: "mcp", kind: "integrations" });
+
+    expect(steps(html)).toEqual(["devbox", "Integrations", "MCP"]);
+    expect(elementsOf(html, "h1")).toEqual([]);
+    expect(here(html)).toEqual(["MCP"]);
+    expect(links(html)).toEqual(["#/", "#/integrations"]);
+  });
 
   test("on a machine names it after Machines, which links to the list, and adds no title", () => {
     const [edge] = FLEET;

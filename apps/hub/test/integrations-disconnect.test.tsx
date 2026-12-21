@@ -11,7 +11,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 
-import { Integrations } from "@/components/integrations";
+import { IntegrationPage } from "@/components/integrations";
 import type { Cloudflare } from "@/lib/machines";
 
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
@@ -91,7 +91,7 @@ const shown = async (cloudflare: Cloudflare | null) => {
   root = createRoot(host);
 
   await step(() => {
-    root?.render(<Integrations cloudflare={cloudflare} />);
+    root?.render(<IntegrationPage cloudflare={cloudflare} id="cloudflare" />);
   });
 };
 
@@ -219,7 +219,7 @@ const takesBack = async (
   expect(document.activeElement).toBe(disconnect);
 };
 
-describe("Disconnect in Integrations", () => {
+describe("Disconnect on Cloudflare's page", () => {
   test("asks in a popover on its button, with focus on Cancel, and sends nothing yet", async () => {
     await connected();
     await press(buttonNamed("Disconnect"));
@@ -261,7 +261,7 @@ describe("Disconnect in Integrations", () => {
     await press(buttonNamed("Disconnect"));
     await press(inQuestion("Disconnect"));
     await step(() => {
-      root?.render(<Integrations cloudflare={null} />);
+      root?.render(<IntegrationPage cloudflare={null} id="cloudflare" />);
     });
 
     expect(buttonsNamed("Disconnect")).toEqual([]);
@@ -273,7 +273,7 @@ describe("Disconnect in Integrations", () => {
     await shown(null);
     document.querySelector("input")?.focus();
     await step(() => {
-      root?.render(<Integrations cloudflare={CLOUDFLARE} />);
+      root?.render(<IntegrationPage cloudflare={CLOUDFLARE} id="cloudflare" />);
     });
 
     expect(document.querySelector("input")).toBeNull();
