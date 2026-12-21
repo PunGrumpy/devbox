@@ -359,8 +359,6 @@ export const HubFoot = ({
   </div>
 );
 
-const ACCOUNT_MARK = "size-5 shrink-0 rounded-full";
-
 const ACCOUNT_ITEM =
   "text-nav data-highlighted:bg-fg/8 rounded-row grid h-8 cursor-pointer items-center px-2 outline-none select-none";
 
@@ -368,8 +366,11 @@ const AccountMark = ({ image }: { image: string | null }) =>
   image === null ? (
     <HubLogo className="size-5 shrink-0" />
   ) : (
-    <Avatar className={`${ACCOUNT_MARK} overflow-hidden`}>
+    <Avatar className="grid size-5 shrink-0 place-items-center overflow-hidden rounded-full">
       <AvatarImage alt="" className="size-full object-cover" src={image} />
+      <AvatarFallback className="contents">
+        <HubLogo className="size-5" />
+      </AvatarFallback>
     </Avatar>
   );
 

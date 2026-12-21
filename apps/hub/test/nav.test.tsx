@@ -87,6 +87,18 @@ const head = (signedInAs: SignedIn | null) =>
     "aside > div:first-child button[aria-description]"
   ).map(({ attributes, text }) => [text, attributes.get("aria-description")]);
 
+const logosBeside = (image: string | null) =>
+  elementsOf(
+    renderToStaticMarkup(
+      <Sidebar
+        {...shell}
+        shortcut="Ctrl K"
+        signedInAs={{ image, id: "4242", login: "jo", name: "Jo" }}
+      />
+    ),
+    "aside > div:first-child button[aria-description] svg"
+  ).length;
+
 const current = (html: string) =>
   elementsOf(html, "a")
     .filter(({ attributes }) => attributes.get("aria-current") === "page")
@@ -178,6 +190,12 @@ describe("the sidebar", () => {
       ["made-up-user", "Checked 2s ago"],
     ]);
     expect(head(null)).toEqual([["devbox hub", "Checked 2s ago"]]);
+  });
+
+  test("the head shows the hub's logo until a picture of who is signed in loads", () => {
+    expect(logosBeside("https://avatars.example.test/u/4242")).toBe(
+      logosBeside(null)
+    );
   });
 
   test("the phone menu's foot names who is signed in over when the hub last answered", () => {
