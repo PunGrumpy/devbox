@@ -31,7 +31,7 @@ const ZONE = new RegExp(`^(?:${DNS_LABEL_UP_TO_63}\\.)+[a-z0-9-]{2,63}$`, "u");
 const hostable = (name: string, zone: string) =>
   ONE_DNS_LABEL.test(`t3-${slugOf(name)}`) && ZONE.test(zone);
 
-/** The WAF expression the README gives, which blocks T3's MCP paths on the hostname. */
+/** The WAF expression docs/remote-access.md gives, which blocks T3's MCP paths on the hostname. */
 export const expressionFor = (hostname: string) =>
   `(http.host eq "${hostname}" and (starts_with(lower(http.request.uri.path), "/mcp") or starts_with(lower(http.request.uri.path), "/oauth/mcp")))`;
 

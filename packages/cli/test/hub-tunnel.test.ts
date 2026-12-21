@@ -145,7 +145,7 @@ describe("the hostname", () => {
     );
   });
 
-  test("the WAF expression is the README's, in lower case", () => {
+  test("the WAF expression is the docs', in lower case", () => {
     expect(expressionFor(HOSTNAME)).toBe(
       `(http.host eq "${HOSTNAME}" and (starts_with(lower(http.request.uri.path), "/mcp") or starts_with(lower(http.request.uri.path), "/oauth/mcp")))`
     );

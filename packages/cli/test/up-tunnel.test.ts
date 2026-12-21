@@ -92,15 +92,13 @@ const up = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
     }
   );
 
-const readmeUnit = () => {
-  const readme = readFileSync(
-    path.join(import.meta.dir, "..", "..", "..", "README.md"),
+const docsUnit = () => {
+  const page = readFileSync(
+    path.join(import.meta.dir, "..", "..", "..", "docs", "remote-access.md"),
     "utf-8"
   );
 
-  const section = readme.slice(
-    readme.indexOf("### Reach T3 without Tailscale")
-  );
+  const section = page.slice(page.indexOf("## Reach T3 without Tailscale"));
 
   const block =
     /```ini\n(?<body>[\s\S]*?)```/u.exec(section)?.groups?.body ?? "";
@@ -112,7 +110,7 @@ const readmeUnit = () => {
 };
 
 describe("devbox up --tunnel", () => {
-  test("installs cloudflared, keeps the README's unit running, and then has nothing to do", async () => {
+  test("installs cloudflared, keeps the docs' unit running, and then has nothing to do", async () => {
     const { m, installed } = machine();
     const first = await up(m, "--tunnel");
     expect(first.code).toBe(0);
@@ -127,7 +125,7 @@ describe("devbox up --tunnel", () => {
       "--yes",
       "cloudflared",
     ]);
-    expect(readFileSync(unitPath(m), "utf-8")).toBe(readmeUnit());
+    expect(readFileSync(unitPath(m), "utf-8")).toBe(docsUnit());
     expect(m.units.get("user:cloudflared-t3.service")).toEqual({
       active: true,
       enabled: true,

@@ -1,0 +1,53 @@
+# Get notices from the hub
+
+The hub can send a webhook when a machine goes offline, runs short of room or needs you. This page says what it sends, and how to check that a notice is real.
+
+## What the hub sends
+
+To hear when a machine goes offline, set `DEVBOX_HUB_NOTIFY` to one webhook URL in the hub's environment. A change is sent once it has held for two checks, so one missed answer is not news. Discord gets `{"content": "edge-7 went offline"}`, Slack gets `{"text": ...}`, and any other address, such as an [ntfy](https://ntfy.sh) topic, gets the sentence as plain text. While a machine stays offline, the hub says so again every 30 minutes, as in `edge-7 has been offline for 30 minutes`, and stops once it is back. A send that gets no 2xx answer in 10 seconds is tried twice more, 1 and then 2 seconds later. The address is never logged.
+
+The same webhook hears about the programs in [Rex](apps.md#rex-server) terminals on every machine. When one starts waiting for you, it gets `claude on edge-3 is waiting for you`. When one fails, it gets `deploy on edge-7 failed`. The name is the app Rex reports, or the program's file name when Rex reports none. Each change is sent once, so a program that stays blocked is not mentioned again until it has moved on and comes back. The first time the hub reads a machine's Rex, including right after the hub starts with no saved state, it only takes note. A Rex that does not answer for a while keeps what the hub knew, so it does not repeat itself when Rex answers again. These notices carry a `devbox-kind: program` header, so a receiver can tell them from machine notices, which carry none. Their body, signature, id and retries work as above. Set `DEVBOX_HUB_NOTIFY_REX=0` to hear only about machines.
+
+It also hears when a machine runs short of room, at the levels the page colours. A disk is told about at 80% and again at 95%, once it has held there for two checks, as in `The disk on edge-7 is 81% full`. Memory and load swing with the work, so each is told about only once it has stayed high: `Memory on edge-7 has been 95% full or more for 10 minutes`, and `edge-7 has had more work than cores for 15 minutes`. Each is said once. A reading must fall 5 points under its line to leave it, so one that sits on the line is not said again, and when it is back the webhook gets `The disk on edge-7 is back to 74%`. A machine that stops reporting keeps what was said about it. CPU and network are never told about: a busy CPU is the machine doing its work, and load already says when that work outgrows the cores. These notices carry a `devbox-kind: usage` header.
+
+It also hears when a service devbox keeps running is crash looping. Each machine's spoke reports how many times systemd has restarted devbox's own units, `t3code.service`, `orca-serve.service`, `rex.service` and `capy-dock.service`. A unit that restarts 3 times within 15 checks is told about once, as in `t3code.service on edge-7 has restarted 3 times in 15 minutes`, and stays under **Needs attention** on the page. Once it has gone 15 checks without a restart, the webhook gets `t3code.service on edge-7 has stopped restarting`. The first check of a unit only takes note, and a count that goes down, after a manual start or a reboot, starts the count again. A machine that stops reporting keeps what was said about it. These notices carry a `devbox-kind: unit` header.
+
+It also hears when a machine's [backups](backup.md) fail or stop. It gets `The last backup on edge-7 failed` as soon as a run fails, and `No backup on edge-7 has worked for 2 days` once none has worked for 48 hours. That second notice waits for an hour of checks, so a machine that was off for days has time to make up its backup. Backups that are set up and have never worked count from when the hub first saw them. Trouble is told about once, however many nights it lasts, and stays under **Needs attention** on the page. When a backup works, the webhook gets `Backups on edge-7 work again`. A machine that is offline does not go stale. These notices carry a `devbox-kind: backup` header.
+
+## Check that a notice came from the hub
+
+Set `DEVBOX_HUB_NOTIFY_SECRET` beside `DEVBOX_HUB_NOTIFY` and every notice is signed the way [Standard Webhooks](https://www.standardwebhooks.com) signs, so any of its libraries can check it. The secret is base64, with or without the `whsec_` prefix those libraries write. Make one with `echo "whsec_$(openssl rand -base64 32)"`. The body stays what it was. Three headers come with it:
+
+- `webhook-id` names the notice, as in `msg_3f…`. A retry carries the same id, so drop a notice whose id you have seen.
+- `webhook-timestamp` is when this attempt was sent, in Unix seconds. Refuse one more than five minutes from your clock.
+- `webhook-signature` is `v1,` and then the base64 HMAC-SHA256 of `<id>.<timestamp>.<body>`, keyed with the secret's bytes after base64 decoding. The body is the exact bytes received, before any parsing.
+
+In Node or Bun:
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const verify = (secret: string, headers: Headers, body: string) => {
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const id = headers.get("webhook-id");
+  const timestamp = headers.get("webhook-timestamp");
+  const expected = createHmac("sha256", key)
+    .update(`${id}.${timestamp}.${body}`)
+    .digest();
+  const fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) < 300;
+
+  return (
+    fresh &&
+    (headers.get("webhook-signature") ?? "").split(" ").some((entry) => {
+      const given = Buffer.from(entry.replace(/^v1,/, ""), "base64");
+      return (
+        entry.startsWith("v1,") &&
+        given.length === expected.length &&
+        timingSafeEqual(given, expected)
+      );
+    })
+  );
+};
+```
+
+Without the secret, a notice goes out with none of these headers, as before. A secret that is not base64 stops every notice, and the hub says so without printing it.

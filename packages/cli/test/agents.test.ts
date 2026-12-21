@@ -563,17 +563,17 @@ describe("devbox serve keeps the chosen agents current", () => {
   });
 });
 
-describe("the README", () => {
-  const readme = readFileSync(
-    path.join(import.meta.dir, "..", "..", "..", "README.md"),
+describe("the docs", () => {
+  const page = readFileSync(
+    path.join(import.meta.dir, "..", "..", "..", "docs", "agents.md"),
     "utf-8"
   );
 
   test.each(AGENTS.map((agent) => [agent.id, agent.login]))(
     "lists the agent %s and how to log in with `%s`",
     (id, login) => {
-      expect(readme).toContain(`\`${id}\``);
-      expect(readme).toContain(`\`${login}\``);
+      expect(page).toContain(`\`${id}\``);
+      expect(page).toContain(`\`${login}\``);
     }
   );
 });

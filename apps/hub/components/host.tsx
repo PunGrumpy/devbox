@@ -23,7 +23,7 @@ import {
   allowedOps,
   BUSIEST,
   countWords,
-  DAEMON_README,
+  DAEMON_DOCS,
   ENROLL_CAVEAT,
   enrollAgain,
   enrollCommand,
@@ -59,7 +59,7 @@ export const NoDaemon = ({ machine }: { machine: Machine }) =>
       {`No report from the daemon on ${machine.name}. `}
       <a
         className={UNDERLINED_LINK}
-        href={DAEMON_README}
+        href={DAEMON_DOCS}
         rel="noreferrer"
         target="_blank"
       >
@@ -149,7 +149,7 @@ export const OpsNote = ({
           <Flagged text={again} />{" "}
           <a
             className={UNDERLINED_LINK}
-            href={DAEMON_README}
+            href={DAEMON_DOCS}
             rel="noreferrer"
             target="_blank"
           >

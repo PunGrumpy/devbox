@@ -1,11 +1,11 @@
 /**
- * What the site says about devbox. Every list and command here comes from the README, and
+ * What the site says about devbox. Every list and command here comes from the README or docs/, and
  * `test/page.test.tsx` holds each to it.
  */
 
 export const REPO = "https://github.com/PunGrumpy/devbox";
 
-export const readme = (anchor: string) => `${REPO}#${anchor}`;
+export const doc = (page: string) => `${REPO}/blob/main/docs/${page}`;
 
 export const DEFINITION =
   "devbox is an open-source platform for running coding agents on machines you own. Install it once on each machine, then run everything from one control plane.";
@@ -52,7 +52,7 @@ export const TOOLS = [
   { id: "kubectl", name: "kubectl" },
 ] as const;
 
-/** Skills as the README's own example names them. */
+/** Skills as `docs/agents.md` names them. */
 export const SKILLS = [
   "mattpocock/skills@grilling",
   "vercel/turborepo",
@@ -83,19 +83,19 @@ export const PROVIDERS = [
 
 export const STEPS = [
   {
-    anchor: "set-up-a-machine",
+    page: "machine.md",
     body: "Run the install command on your first machine.",
   },
   {
-    anchor: "see-your-machines",
+    page: "hub.md",
     body: "Run the hub there or on Cloudflare Workers, and sign in with GitHub.",
   },
   {
-    anchor: "add-a-machine-from-one-of-yours",
+    page: "manage-machines.md#add-a-machine-from-one-of-yours",
     body: "Add every other machine from the hub's Add a machine form.",
   },
   {
-    anchor: "change-what-a-machine-has",
+    page: "manage-machines.md#change-what-a-machine-has",
     body: "Change what a machine has from its page on the hub.",
   },
 ] as const;

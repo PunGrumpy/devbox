@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -15,10 +14,9 @@ import {
   TOOLS,
 } from "@/lib/content";
 
-const readme = readFileSync(
-  new URL("../../../README.md", import.meta.url),
-  "utf-8"
-);
+import { anchorsOf, read } from "./docs";
+
+const readme = read("README.md");
 
 GlobalRegistrator.register();
 
@@ -29,27 +27,14 @@ const page = new DOMParser().parseFromString(
 
 const text = page.body.textContent ?? "";
 
-const slug = (heading: string) =>
-  heading
-    .toLowerCase()
-    .replaceAll(/[^\p{Letter}\p{Number} -]/gu, "")
-    .replaceAll(" ", "-");
-
-const anchors = new Set(
-  readme
-    .split("\n")
-    .filter((line) => line.startsWith("#"))
-    .map((line) => slug(line.replace(/^#+ /u, "")))
-);
-
 const cells = (row: string) => row.split("|").map((cell) => cell.trim());
 
 const nameOf = (cell: string) =>
   cell.startsWith("[") ? (cell.slice(1).split("](")[0] ?? cell) : cell;
 
-const tableRows = (header: string) => {
-  const start = readme.indexOf(header);
-  const table = readme.slice(start).split("\n\n")[0] ?? "";
+const tableRows = (file: string, header: string) => {
+  const doc = read(file);
+  const table = doc.slice(doc.indexOf(header)).split("\n\n")[0] ?? "";
 
   return table
     .split("\n")
@@ -61,10 +46,12 @@ const tableRows = (header: string) => {
     });
 };
 
-const readmeLinks = [...page.querySelectorAll("a")].flatMap((link) => {
+const DOCS = `${REPO}/blob/main/docs/`;
+
+const docsLinks = [...page.querySelectorAll("a")].flatMap((link) => {
   const href = link.getAttribute("href") ?? "";
 
-  return href.startsWith(`${REPO}#`) ? [href.slice(REPO.length + 1)] : [];
+  return href.startsWith(DOCS) ? [`docs/${href.slice(DOCS.length)}`] : [];
 });
 
 const headingLevels = [...page.querySelectorAll("h1, h2, h3, h4, h5, h6")].map(
@@ -76,28 +63,33 @@ describe("what the page says", () => {
     expect(readme).toContain(DEFINITION);
   });
 
-  test("shows only commands the README gives", () => {
-    for (const command of [INSTALL, ...BACKUP_COMMANDS]) {
-      expect(readme).toContain(command);
+  test("shows only commands the README or the docs give", () => {
+    expect(readme).toContain(INSTALL);
+    expect(text).toContain(INSTALL);
+
+    for (const command of BACKUP_COMMANDS) {
+      expect(read("docs/backup.md")).toContain(command);
       expect(text).toContain(command);
     }
   });
 
-  test("lists the agents, apps and tools in the README's tables", () => {
-    expect(tableRows("| Agent | `--agents` id")).toEqual([...AGENTS]);
-    expect(tableRows("| App | `--apps` id")).toEqual([...APPS]);
-    expect(tableRows("| Tool      | `--tools` id")).toEqual(
+  test("lists the agents, apps and tools in the docs' tables", () => {
+    expect(tableRows("docs/agents.md", "| Agent | `--agents` id")).toEqual([
+      ...AGENTS,
+    ]);
+    expect(tableRows("docs/apps.md", "| App | `--apps` id")).toEqual([...APPS]);
+    expect(tableRows("docs/agents.md", "| Tool      | `--tools` id")).toEqual(
       TOOLS.map(({ id, name }) => ({ id, name }))
     );
   });
 
-  test("links only to README sections that exist", () => {
-    const linked = readmeLinks.filter((anchor) => anchor !== "readme");
+  test("links only to docs sections that exist", () => {
+    expect(docsLinks.length).toBeGreaterThan(0);
 
-    expect(linked.length).toBeGreaterThan(0);
+    for (const link of docsLinks) {
+      const [file = "", anchor] = link.split("#");
 
-    for (const anchor of linked) {
-      expect(anchors).toContain(anchor);
+      expect(anchorsOf(file)).toContain(anchor ?? anchorsOf(file)[0] ?? "");
     }
   });
 
