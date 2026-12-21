@@ -1,0 +1,43 @@
+# Labels a pull request by the type its title starts with, so .github/release.yml can group the
+# notes of a release: feat is enhancement, fix is bug, docs is documentation. Any other type gets
+# none of the three, and its pull request is listed under Maintenance.
+
+name: Label
+
+on:
+  # Runs from main with a token that can label, for forks too. It checks out nothing and runs
+  # nothing from the pull request: it reads the title, as data.
+  pull_request_target:
+    types: [opened, reopened, edited]
+
+permissions: {}
+
+jobs:
+  label:
+    name: Label / type
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Set the label the title's type names
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          case "$TITLE" in
+            feat:* | feat\(*) wanted=enhancement ;;
+            fix:* | fix\(*) wanted=bug ;;
+            docs:* | docs\(*) wanted=documentation ;;
+            *) wanted= ;;
+          esac
+
+          have=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" --jq '.[].name')
+          for label in enhancement bug documentation; do
+            if [ "$label" = "$wanted" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" -f "labels[]=$label" --silent
+            elif printf '%s\n' "$have" | grep -qx "$label"; then
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels/$label" --silent
+            fi
+          done

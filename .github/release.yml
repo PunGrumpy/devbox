@@ -1,0 +1,12 @@
+# How GitHub groups the notes of a release. .github/workflows/label.yml gives each pull request
+# its label from the type its title starts with.
+changelog:
+  categories:
+    - title: Features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Documentation
+      labels: [documentation]
+    - title: Maintenance
+      labels: ["*"]
