@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 
 import { Command } from "@/components/command";
-import { Panel, PANEL, PILL } from "@/components/frame";
+import { Frame, Panel, PANEL, PILL } from "@/components/frame";
 import { Fleet } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import {
@@ -324,9 +324,9 @@ export const NoSuchMachine = ({ name }: { name: string }) => (
 
 export const Api = () => (
   <div className="flex max-w-(--measure) flex-col gap-3">
-    <Panel meta="JSON" title="Machine list">
+    <Frame meta="JSON" title="Machine list">
       <Command text="devbox machines --json" />
-    </Panel>
+    </Frame>
     <Panel meta="in the browser" title="WebMCP">
       <p className="text-muted text-sm">
         Browser agents can read this page and move around it. They can&apos;t

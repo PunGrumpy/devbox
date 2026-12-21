@@ -106,12 +106,12 @@ const NotSetUp = ({ origin }: { readonly origin: string }) => (
     <h1 className="font-heading text-lg">GitHub sign-in is not set up</h1>
     <ol className="flex list-decimal flex-col gap-4 pl-4 text-sm">
       <SetUpStep title="Make a GitHub OAuth app with this callback URL.">
-        <div className="-mx-1 -mt-2">
+        <div className="mt-2">
           <Command text={githubCallbackUrl(origin)} />
         </div>
       </SetUpStep>
       <SetUpStep title="Give the hub these four settings.">
-        <div className="-mx-1 -mt-2">
+        <div className="mt-2">
           <Command text={githubSettingsText(origin)} />
         </div>
         <dl className="mt-3 flex flex-col gap-2 leading-normal">
