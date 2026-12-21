@@ -275,7 +275,7 @@ export const HubSkeleton = () => {
           <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />
           <Skeleton className="max-side:ml-auto side:w-36 h-8 w-20 rounded-full" />
         </div>
-        <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 mx-auto flex w-full max-w-[76.25rem] flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
+        <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
           <Content route={route} />
         </div>
       </main>
