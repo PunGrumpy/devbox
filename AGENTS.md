@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Guide for coding agents working in this repository. The README says what devbox does for the person who runs it. This file says how the repo is put together and what not to break.
+Guide for coding agents working in this repository. The README and the pages in `docs/` say what devbox does for the person who runs it. This file says how the repo is put together and what not to break.
 
 ## What this is
 
 devbox is an open-source platform for running coding agents on machines you own: one install on each machine, and one control plane, the hub, for all of them. People host it themselves. T3 Code is one of the apps in `--apps`, as `t3`, and a new machine gets it only when `--apps` names it. It is a Turborepo workspace on Bun with one lockfile.
 
-The README's [Words](README.md#words) section names the nine things devbox is made of: hub, machine, daemon, provider, agent, app, tool, skill and run. Text a person reads, on the page, in the command line and in the README, uses those words. `spoke` and `devboxd` are the names of the two daemon programs, so they appear only where someone has to type or read that exact name.
+The docs' [Words](docs/README.md#words) section names the nine things devbox is made of: hub, machine, daemon, provider, agent, app, tool, skill and run. Text a person reads, on the page, in the command line, in the README and in the docs, uses those words. `spoke` and `devboxd` are the names of the two daemon programs, so they appear only where someone has to type or read that exact name.
 
 ## Repo map
 
@@ -30,7 +30,9 @@ apps/hub/                The hub page, a Next.js app that exports static files
   app/ components/ lib/  The page, its parts, and the code with no React in it
   test/                  bun:test for lib/
 apps/site/               The project's site, a Next.js app that exports static files to apps/site/out.
-                         Every list and command it shows comes from the README, and its tests fail when they part
+                         Every list and command it shows comes from the README or docs/, and its tests fail when they part
+docs/                    One page per subject, and an index with the words devbox uses. The README is only the way in,
+                         so a flag, path or request is described here
 scripts/                 Start scripts for hosted boxes (Upstash Box, instabox)
 install.sh               What a machine runs to install or update devbox
 daemon.sh                What a machine runs, as root, to install devboxd as a system service
@@ -88,8 +90,8 @@ A machine that has devbox installed holds these paths. Moving one breaks every s
 | `apps/hub/out` | `devbox hub`, which serves the built page from there, and the Worker's static assets |
 | `wrangler.jsonc` | Workers Builds, which reads it from the repo root and deploys the Worker named in it |
 | `scripts/upstash-start.sh` | The Init Command pasted into the Upstash Console |
-| `scripts/instabox-setup.sh` | The setup command in the README |
-| `daemon.sh` | The daemon's install command in the README |
+| `scripts/instabox-setup.sh` | The setup command in `docs/hosted-boxes.md` |
+| `daemon.sh` | The daemon's install command in `docs/daemon.md` |
 | `devboxd-linux-x64`, `devboxd-linux-arm64`, `SHA256SUMS` in the latest release | `daemon.sh`, which downloads them by these names. `.github/workflows/release.yml` makes them when someone runs it, and tags the release `devboxd-v*` |
 
 `devbox up` replaces a link whose target is gone and rewrites the `source` line it wrote, so a moved file under `shell/` or `instructions/` heals on the next `up`. Nothing heals the other rows.

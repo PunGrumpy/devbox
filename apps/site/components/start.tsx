@@ -1,7 +1,7 @@
 import { CopyCommand } from "@/components/copy";
 import { ArrowIcon } from "@/components/icons";
 import { Section } from "@/components/layout";
-import { INSTALL, STEPS, readme } from "@/lib/content";
+import { INSTALL, STEPS, doc } from "@/lib/content";
 
 export const Start = () => (
   <Section id="start" title="Set up your first machine.">
@@ -11,12 +11,12 @@ export const Start = () => (
       devbox up. Run it again to update.
     </p>
     <ol className="wide:grid-cols-4 mt-12 grid gap-6 md:grid-cols-2">
-      {STEPS.map(({ anchor, body }, index) => (
-        <li className="flex gap-3 text-base" key={anchor}>
+      {STEPS.map(({ body, page }, index) => (
+        <li className="flex gap-3 text-base" key={page}>
           <span className="text-muted tabular-nums">{index + 1}</span>
           <a
             className="text-fg hover:text-muted rounded-chip transition-colors duration-200"
-            href={readme(anchor)}
+            href={doc(page)}
             rel="noreferrer"
             target="_blank"
           >

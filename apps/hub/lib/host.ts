@@ -164,9 +164,9 @@ export const enrollAgain = (
 export const allowedOps = (machine: Machine) =>
   new Set<RootOp>(ROOT_OPS.filter((op) => withheldOf(machine, [op]) === null));
 
-/** Where the README says how to install devboxd on a machine and what `enroll` takes. */
-export const DAEMON_README =
-  "https://github.com/PunGrumpy/devbox#install-the-daemon-as-root";
+/** Where the docs say how to install devboxd on a machine and what `enroll` takes. */
+export const DAEMON_DOCS =
+  "https://github.com/PunGrumpy/devbox/blob/main/docs/daemon.md#install-the-daemon-as-root";
 
 /** How often devboxd sends what it reads, as `REPORT_MS` in `packages/daemon/src/dial.ts` says. */
 export const REPORT_MS = 60_000;

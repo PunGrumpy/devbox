@@ -494,7 +494,7 @@ export const spokeUnitFile = (
   ].join("\n");
 
 /**
- * The unit the README gives. cloudflared reads the token from its file, so the token is never on a
+ * The unit docs/remote-access.md gives. cloudflared reads the token from its file, so the token is never on a
  * command line. A system unit runs as the user, and `%h` there would be root's home.
  */
 export const tunnelUnitFile = (scope: "system" | "user", ctx: Context) => {

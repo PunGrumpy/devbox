@@ -1301,7 +1301,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     ) {
       return yield* new UpFailed({
         message: `--tunnel needs the tunnel's token in ${token}, and there is none`,
-        hint: "the hub saves it when it publishes this machine. Without a hub, see Reach T3 without Tailscale in the README",
+        hint: "the hub saves it when it publishes this machine. Without a hub, see Reach T3 without Tailscale in docs/remote-access.md",
       });
     }
 

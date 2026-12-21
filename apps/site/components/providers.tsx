@@ -1,6 +1,6 @@
 import { ArrowIcon } from "@/components/icons";
 import { Card, Section } from "@/components/layout";
-import { PROVIDERS, REPO, readme } from "@/lib/content";
+import { PROVIDERS, REPO, doc } from "@/lib/content";
 
 const More = ({ href, label }: { href: string; label: string }) => (
   <a
@@ -44,7 +44,7 @@ export const Providers = () => (
           Your own hardware, a VPS or a VM in your own cloud. Run the install
           command.
         </p>
-        <More href={readme("set-up-a-machine")} label="Set up a machine" />
+        <More href={doc("machine.md")} label="Set up a machine" />
       </Card>
     </ul>
   </Section>

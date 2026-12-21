@@ -1,9 +1,9 @@
 import { Container, Wordmark } from "@/components/layout";
-import { REPO, readme } from "@/lib/content";
+import { REPO } from "@/lib/content";
 
 const LINKS = [
   { href: REPO, label: "GitHub" },
-  { href: readme("readme"), label: "README" },
+  { href: `${REPO}#readme`, label: "README" },
   { href: `${REPO}/blob/main/LICENSE`, label: "MIT License" },
 ] as const;
 

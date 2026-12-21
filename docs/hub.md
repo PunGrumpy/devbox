@@ -1,0 +1,111 @@
+# Run the hub on a machine
+
+The hub shows every machine on one page. This page starts it on one of your machines, signs you in with GitHub, and lets an agent read it. To run it with no machine of your own, see [Run the hub on Cloudflare Workers](cloudflare.md#run-the-hub-on-cloudflare-workers).
+
+## See your machines
+
+`devbox machines` lists every machine on your tailnet and every T3 environment linked here. For each it shows where the machine is, whether T3 Code answers there, and whether agents here have a link to it. Phones and TVs are left out. `--json` prints the same list on stdout for scripts and agents.
+
+It reads `tailscale status --json`, or `tailscale.exe` under WSL, and asks each online machine for T3's `/.well-known/t3/environment` on port 3773 (`--t3-port`). Links come from `t3 environment list --json`. `--t3` picks the `t3` binary, which is otherwise `t3` on PATH or the T3 server that is running. Without Tailscale it lists only this machine and its links.
+
+Each machine has a `kind`: `mac`, `windows`, `wsl`, `vm`, `computer` or `remote`. Tailscale tells a peer only a machine's name and system, so `vm` shows only for the machine the command runs on, from `systemd-detect-virt`. `wsl` is a Windows machine whose T3 Code says it runs on Linux, and `remote` is a linked machine that is not on the tailnet.
+
+On the hub, **Machines** lists every machine. **Home** puts devices known only through Tailscale under **Tailscale only** and leaves them out of its counts. A machine the hub remembers stays on Home when it goes offline. Windows and WSL can report separately. The hub does not merge devices by similar names.
+
+`devbox hub` serves the same data as JSON at `/api/machines`, and the page in [`apps/hub`](../apps/hub) at `/`. It checks every minute and keeps the last 24 hours in memory, and a month of each machine's usage hour by hour. A request never starts a check. To open the page from your other devices, listen on the Tailscale address:
+
+```sh
+devbox hub --host "$(tailscale ip -4)"
+```
+
+Everything under `/api/` needs a login, and the page's static files, which hold no data, do not. The only login is [GitHub](#sign-in-with-github), for the accounts you name. No token, cookie or bearer gets around it. A hub without its GitHub settings still starts and serves the page, but nobody can sign in until they are set.
+
+The hub refuses any request but a GET that comes from a page on another site. Keep the hub on `127.0.0.1` or a Tailscale address all the same.
+
+To keep the hub running without a terminal, pass `--hub` to `devbox up`:
+
+```sh
+devbox up --host "$(tailscale ip -4)" --hub
+```
+
+It writes a `devbox-hub.service` unit beside the one for T3, builds the page in `apps/hub` when it has changed since the last build, and listens on port 3780. The hub listens on `--host` only when that names one address, and on `127.0.0.1` otherwise. A later `devbox up` without `--hub` stops the hub and removes the unit. The unit reads `~/.config/devbox/hub/env` when it exists, which is where `DEVBOX_HUB_NOTIFY` goes. Without systemd, run `devbox hub` yourself.
+
+## Sign in with GitHub
+
+The page signs in with GitHub alone, through [Better Auth](https://www.better-auth.com). Only the accounts you name get in, and you name them by numeric user id, which stays with the account when its login changes. It is never open to any GitHub account.
+
+1. On GitHub, open **Settings** > **Developer settings** > **OAuth Apps** > **New OAuth App**. Set **Homepage URL** to the address you open the hub at, and **Authorization callback URL** to that address followed by `/api/auth/callback/github`: `https://hub.example.com/api/auth/callback/github` for the Worker, or `http://edge-7.tail1234.ts.net:3780/api/auth/callback/github` for a hub machine. An OAuth app takes one callback URL, so each hub needs its own app.
+2. Select **Generate a new client secret**.
+3. Find the id of each account to let in, with `gh api user --jq .id` while signed in as it, or `gh api users/<login> --jq .id`.
+4. Give the hub four settings. On a hub machine, add them to `~/.config/devbox/hub/env`, run `chmod 600` on that file so only you can read it, and restart `devbox-hub.service`. On the Worker, set each one as a secret, as in [Run the hub on Cloudflare Workers](cloudflare.md#run-the-hub-on-cloudflare-workers).
+
+```sh
+HUB_URL=https://hub.example.com
+GITHUB_CLIENT_ID=<client id>
+GITHUB_CLIENT_SECRET=<client secret>
+HUB_GITHUB_USERS=1234567,7654321
+```
+
+`HUB_URL` is the address the browser opens the hub at, the start of the callback URL. `HUB_GITHUB_USERS` lists the ids, separated by commas. `HUB_GITHUB_URL` and `HUB_GITHUB_API_URL` point the hub at a GitHub that is not github.com, such as GitHub Enterprise Server, by its web address and its API's: set both or neither, each `https`, or `http` only to `localhost` or `127.0.0.1`. Whoever answers at `HUB_GITHUB_API_URL` says which account signed in, so name only a GitHub you trust as you trust github.com.
+
+When a setting is missing or wrong, the hub still starts, and says why nobody can sign in to the page until it is fixed: once on a hub machine, and in the Worker's logs each time its Durable Object starts. The reason never holds the client secret. Until then the page says GitHub sign-in is not set up, the sign-in answers 503, and every request under `/api/` that needs a login answers 401. Machines still join and report, on the Worker too.
+
+The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account not on the list comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET`, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
+
+Treat `GITHUB_CLIENT_SECRET` as the key to the hub. Anyone who holds it can make a session for an account on the list without GitHub, and so do everything the page can. Keep it where only the hub reads it.
+
+To sign everyone out, select **Generate a new client secret** on the OAuth app, give the hub the new `GITHUB_CLIENT_SECRET`, and restart it. Every session made with the old secret ends. To take one account out, remove its id from `HUB_GITHUB_USERS` and restart the hub. The hub checks the list on every request, so that account is out as soon as the hub restarts.
+
+`GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account leaves the list.
+
+## Let an agent read the hub
+
+A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it and what a service logged. It can change nothing. The hub answers at `/mcp` only once you give it a read token, a credential of its own. Until then `/mcp` answers 404.
+
+1. Make a token with `openssl rand -base64 32`. One shorter than 32 characters, or with a space in it, is not taken: the hub says so, without the token, and `/mcp` stays closed.
+2. Give it to the hub as `HUB_READ_TOKEN`. On a hub machine, add `HUB_READ_TOKEN=<token>` to `~/.config/devbox/hub/env`, run `chmod 600` on that file, and restart `devbox-hub.service`. On the Worker, set it as a secret with `npx wrangler secret put HUB_READ_TOKEN`.
+3. Put the token in `DEVBOX_HUB_READ_TOKEN` in the environment the agent starts with, and add the hub to the agent. For Claude Code, with single quotes, so your shell leaves the variable for Claude Code to read:
+
+```sh
+claude mcp add --scope user --transport http devbox https://hub.example.com/mcp --header 'Authorization: Bearer ${DEVBOX_HUB_READ_TOKEN}'
+```
+
+Claude Code saves the variable's name, not the token, so the token is in neither its settings nor your shell's history. For a hub machine, use its own address, such as `http://edge-7.tail1234.ts.net:3780/mcp`.
+
+| Tool | What it reads |
+| --- | --- |
+| `list_machines` | Every machine in brief: its state, when an offline one was last seen, its system, its load, CPU, memory and disk, and its agents and apps |
+| `get_machine` | One machine: its disks, updates, system services with the failed ones first, units that keep restarting, the programs in its Rex terminals, what it chose and has installed, its last 5 runs, its recent outages and the ops it allows. It shows 80 services at most, and says how many there are |
+| `read_journal` | The last lines of one system service's journal, 100 unless the agent asks for another number up to 500 |
+
+`get_machine` gives the facts behind **Needs attention**, not the page's list. Services, updates and journals come from [devboxd](daemon.md#install-the-daemon-as-root) through the Worker, so a hub on a machine has none of them. `read_journal` takes the same path as the page's journal: the hub signs the read, and a machine whose `--ops` leaves out `journal` refuses it. No tool reaches any other op.
+
+Whoever holds the token can read every machine's services, and every journal a machine allows, so keep it as you keep a password. A journal holds whatever its service wrote. devboxd hides what it can tell is a secret and may miss one, and the rest may be text meant to steer an agent. The hub marks those lines as untrusted output, and no mark makes an agent safe from them. The token opens `/mcp` and nothing under `/api/`, and a GitHub session does not open `/mcp`. To take the token back, set a new one and restart the hub. On the Worker, a new secret is enough.
+
+## What the hub keeps
+
+The hub saves its history to `~/.local/state/devbox/hub.json` after every check and takes it up again when it starts. The time it was down shows as unknown. Under each machine the page says how much of the last 24 hours it was online, and names a newer T3 Code when the nightly channel has one.
+
+A machine's page says beside its state how long it has been up since it booted, as in `Up 12d`, which its spoke reads from `/proc/stat` on Linux and `sysctl kern.boottime` on macOS.
+
+A machine's page charts its load, CPU, memory, disk or network over the last 24 hours, 7 days or 30 days, whichever you pick, with each bucket's mean as a line and a band up to its peak. The day is cut in half hours from the checks. For the week and the month the hub keeps one row an hour per machine and reading, the mean and the peak of that hour's checks, for 30 days, and the page asks for them at `/api/month` only while one of those spans shows. A week is cut in two hours and a month in six, and a machine the hub has kept fewer hours of shows those at the right. The hour a check falls in is worked out again from the saved checks, so a hub that restarts mid-hour neither loses nor counts twice what it took, and the hours it was down are empty.
+
+The month outlives a hub that was down for longer than a day, and a `hub.json` from before the hub kept one starts one at the hour it is in.
+
+Whether a machine was up and its latency are kept for 24 hours only, as the page charts them for no longer.
+
+A machine's latency is how long the hub took to get its spoke's answer, which includes the time the spoke takes to read the machine, so a machine without T3 Code has one too. On a hub on Cloudflare, it is the time the spoke measured from its report to the Worker's answer. A machine on a devbox too old to say charts T3 Code's answer time instead. The history keeps CPU in whole percents and network in whole kilobytes a second, received and sent together.
+
+Ctrl K, Command K on a Mac, or a slash opens a search over machine names, addresses, systems and states.
+
+The hub keeps each machine's outages for 30 days, in `outages` in `/api/machines`. An outage begins when the hub says the machine went offline, once that has held for two checks, and ends when it says the machine is back. One still going has `until: null`. `watched` says since when the hub has watched each machine, so the page can tell a day before then from a day with no outage. A machine's page lists its newest 20. Ended outages outlive a hub that was down for longer than a day, and forgetting a machine on a hub on Cloudflare drops its outages too.
+
+## Build the page
+
+The page is a Next.js app that builds to static files, so the hub needs no Node server. Build it once on the machine that runs the hub, and again after an update:
+
+```sh
+bun install --frozen-lockfile --filter hub && bun run --cwd apps/hub build
+```
+
+`devbox hub` then serves `apps/hub/out` from this checkout. `--ui <dir>` serves another build, which a compiled `devbox` binary needs. Without a build, `/` answers 404 with this command and the JSON still works.

@@ -1,0 +1,28 @@
+# Develop
+
+This repo is a [Turborepo](https://turborepo.dev) workspace on Bun, with one lockfile.
+
+| Package | Where | What it is |
+| --- | --- | --- |
+| `devbox` | `packages/cli` | The command-line tool, on Bun and Effect. |
+| `hub` | `apps/hub` | The hub page, a Next.js app that exports static files. |
+| `site` | `apps/site` | The project's site, a Next.js app that exports static files. It says only what the README and these docs say. |
+
+```sh
+bun install          # every package
+bun run dev          # the hub on port 3780, its page on port 3790 and the site on port 3800, all restarting on a change
+bun run check        # lint and format, for the whole repo
+bun run typecheck    # tsrs --noEmit
+bun run test         # the commands in-process against fixture databases, and the page's helpers
+bun run build        # packages/cli/dist/devbox, apps/hub/out and apps/site/out
+```
+
+`typecheck`, `test` and `build` run through `turbo`, which skips a package whose inputs have not changed. `check` runs Ultracite once for the repo, and `bun run fix` formats and fixes what a tool can. Add `--filter devbox` or `--filter hub` after `--` to run one package: `bun run test -- --filter devbox`. `turbo` hides `CLAUDE_CONFIG_DIR` from the tests, which must not see it. To run them without `turbo`, use `env -u CLAUDE_CONFIG_DIR bun test` in `packages/cli`.
+
+`install.sh` installs only what the CLI needs (`bun install --production --filter devbox`), so a machine does not download the page's dependencies unless `devbox up --hub` builds the page.
+
+## Work on the hub page
+
+To work on the page, run `bun run dev` at the root of this checkout and open `http://localhost:3790`. It starts two things: the hub from source on port 3780, restarted whenever the CLI's code changes, and Next, which serves the page on port 3790 and forwards everything under `/api/` to the hub at `DEVBOX_HUB_URL` (default `http://127.0.0.1:3780`). To sign in, export `HUB_URL=http://localhost:3790`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_GITHUB_USERS` first, from an OAuth app whose callback URL is `http://localhost:3790/api/auth/callback/github`. Without them the page says GitHub sign-in is not set up. When a hub already listens on port 3780, the page talks to that one. The whole repo is linted and formatted with [Ultracite](https://www.ultracite.dev) from one config at the root, and typechecked with [tsrs](https://github.com/oxc-project/tsrs).
+
+The page's line icons come from [Hugeicons](https://hugeicons.com) (MIT) and its Linux mark from [Unicons](https://github.com/Iconscout/unicons) (Apache 2.0).
