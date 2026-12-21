@@ -12,6 +12,10 @@ import type { Machine } from "@/lib/machines";
 
 const RING = "shadow-[inset_0_0_0_1px_var(--line)]";
 
+/** Grows what a finger can hit by 8 px above and below a control 32 or 36 px tall, and draws nothing. */
+export const TAP =
+  "relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2";
+
 /**
  * The page's sheet: beside the sidebar it stands 8 px in from the window, a hairline round it, and
  * takes the surface's colour, so everything on it that paints the page's colour paints the sheet's.
@@ -21,7 +25,7 @@ export const SHEET =
   "bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:border side:[--page:var(--surface)] min-h-dvh min-w-0";
 
 /** A secondary button or link drawn as a pill: clear, with a ring, washed on hover. */
-export const PILL = `${RING} text-fg text-sm font-button inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) [&_svg]:size-3.5`;
+export const PILL = `${RING} text-fg text-sm font-button inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) [&_svg]:size-3.5 ${TAP}`;
 
 export const PANEL = "edge rounded-panel min-w-0";
 
@@ -85,7 +89,7 @@ export const Choice = <Key extends string>({
   >
     {options.map((option) => (
       <SegmentedControlItem
-        className="text-muted hover:text-fg data-checked:text-fg data-checked:bg-fg/8 inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-1 whitespace-nowrap"
+        className={`text-muted hover:text-fg data-checked:text-fg data-checked:bg-fg/8 inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-1 whitespace-nowrap ${TAP}`}
         key={option.key}
         value={option.key}
       >
@@ -101,7 +105,7 @@ export const Choice = <Key extends string>({
 );
 
 /** A quiet button or link that does one thing to a machine. */
-export const ACTION = `${RING} text-sm text-fg font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center whitespace-nowrap hover:bg-fg/8 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)`;
+export const ACTION = `${RING} text-sm text-fg font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center whitespace-nowrap hover:bg-fg/8 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 /** A link in running words: ink, over an underline in the rule's colour that darkens on hover. */
 export const UNDERLINED_LINK =
@@ -116,8 +120,7 @@ export const PLAIN_LINK =
   "hover:text-muted transition-[color] duration-(--speed-quick) ease-out";
 
 /** The one thing to do next: a pill filled with the text's colour. */
-export const PRIMARY =
-  "bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-fg aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
+export const PRIMARY = `bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-fg aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 /**
  * What pops from a trigger stands on: a raised panel that fades in over 120 ms, as Rex's session

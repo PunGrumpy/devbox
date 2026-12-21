@@ -13,7 +13,7 @@ import {
 import { useId, useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent, PropsWithChildren, ReactNode } from "react";
 
-import { EmptyCard, POPUP, POPUP_ITEM } from "@/components/frame";
+import { EmptyCard, POPUP, POPUP_ITEM, TAP } from "@/components/frame";
 import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 
@@ -247,8 +247,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
   );
 };
 
-const TOOL_BUTTON =
-  "shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick)";
+const TOOL_BUTTON = `shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 type Direction = "ascending" | "descending";
 

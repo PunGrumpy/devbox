@@ -387,7 +387,7 @@ export const ActionMenu = ({ actions, control }: ActionMenuProps) => {
         <MenuTrigger
           aria-busy={sending}
           aria-label={`More actions for ${name}`}
-          className="edge text-muted hover:text-fg data-open:text-fg grid size-[1.8rem] shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--page)] aria-busy:cursor-progress"
+          className="edge text-muted hover:text-fg data-open:text-fg relative grid size-[1.8rem] shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--page)] aria-busy:cursor-progress pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
           ref={attach}
         >
           <MoreIcon className="size-4" />
