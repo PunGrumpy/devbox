@@ -9,6 +9,7 @@ import {
   latelyOf,
 } from "@/lib/home";
 import type { Machine } from "@/lib/machines";
+import { tableRows } from "@/lib/table";
 import type { Row } from "@/lib/table";
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
@@ -190,5 +191,77 @@ describe("what a machine's Overview lists beside its facts", () => {
     const { agents } = latelyOf(withAgents("idle", "working", "blocked"));
 
     expect(agents.map(({ status }) => status)).toEqual(["blocked", "working"]);
+  });
+});
+
+const missing = (name: string) =>
+  ({
+    at: null,
+    count: 1,
+    detail: null,
+    kind: "missing",
+    machine: name,
+    retry: true,
+    severity: "warning",
+  }) satisfies Item;
+
+describe("what Home's row can do about a machine", () => {
+  test("is another item the hub can act on, when the most urgent only leads somewhere", () => {
+    const [card] = homeFleet(
+      [row("edge-7")],
+      [restarting("edge-7", "urgent"), missing("edge-7")]
+    );
+
+    expect(card?.item?.kind).toBe("unit");
+    expect(card?.act?.kind).toBe("missing");
+  });
+
+  test("is nothing more when the most urgent item is itself what the hub can act on", () => {
+    const [card] = homeFleet([row("edge-7")], [missing("edge-7")]);
+
+    expect(card?.item?.kind).toBe("missing");
+    expect(card?.act).toBeNull();
+  });
+});
+
+const minutes = (value: number | null) =>
+  Array.from({ length: 1440 }, () => value);
+
+const rowsWith = (cpu: (number | null)[]) =>
+  tableRows(
+    {
+      history: {
+        latency: {},
+        sampleSeconds: 60,
+        startedAt: "2026-12-01T00:00:00Z",
+        states: {},
+        vitals: {
+          "edge-7": { cpu, disk: [], load: [], memory: [], network: [] },
+        },
+      },
+      machines: [machine("edge-7"), machine("lab-3")],
+      outages: [],
+      watched: {},
+    },
+    Date.parse("2026-12-02T00:00:00Z")
+  );
+
+describe("a row's last day of readings", () => {
+  test("is a point an hour, each the mean of what the hub sampled in it", () => {
+    const [edge] = rowsWith([
+      ...minutes(20).slice(0, 720),
+      ...minutes(60).slice(0, 720),
+    ]);
+
+    expect(edge?.day?.cpu).toHaveLength(24);
+    expect(edge?.day?.cpu.at(0)).toBe(20);
+    expect(edge?.day?.cpu.at(-1)).toBe(60);
+  });
+
+  test("is absent for a machine the hub holds no sample of", () => {
+    const [edge, lab] = rowsWith(minutes(null));
+
+    expect(edge?.day).toBeUndefined();
+    expect(lab?.day).toBeUndefined();
   });
 });

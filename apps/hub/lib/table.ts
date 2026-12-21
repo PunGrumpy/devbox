@@ -1,6 +1,7 @@
 import { appsWithT3Of } from "@/lib/apps";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
+import type { Series } from "@/lib/chart";
 import { missingCount, missingWords } from "@/lib/drift";
 import { formatGb, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, MachineState, Snapshot, Vitals } from "@/lib/machines";
@@ -8,7 +9,15 @@ import type { MachineFilter } from "@/lib/route";
 import { heldFor, uptimeOf } from "@/lib/uptime";
 import type { Uptime } from "@/lib/uptime";
 
+/** The readings a row draws the last day of. */
+export const TREND_KEYS = ["cpu", "memory", "disk"] as const;
+
+/** A machine's last day of each reading, in percent, as a few points a small line can draw. */
+export type Trend = Readonly<Record<(typeof TREND_KEYS)[number], Series>>;
+
 export interface Row {
+  /** Its last day of readings, or undefined when the hub holds no sample of it. */
+  day?: Trend;
   /** How long the machine has been in its state, such as `12d`, or null when the hub cannot say. */
   held: string | null;
   machine: Machine;
@@ -244,20 +253,55 @@ export const usageOf = (vitals: Vitals, key: "cpu" | "disk" | "memory") => {
   };
 };
 
+const TREND_POINTS = 24;
+
+const pointOf = (samples: Series) => {
+  const known = samples.filter((value) => value !== null);
+
+  return known.length === 0
+    ? null
+    : known.reduce((sum, value) => sum + value, 0) / known.length;
+};
+
+const pointsOf = (samples: Series) => {
+  const size = Math.ceil(samples.length / TREND_POINTS);
+
+  return Array.from({ length: Math.ceil(samples.length / size) }, (_, at) =>
+    pointOf(samples.slice(at * size, (at + 1) * size))
+  );
+};
+
+const trendOf = (
+  vitals: Partial<Record<(typeof TREND_KEYS)[number], Series>> | undefined
+) => {
+  const samples = TREND_KEYS.map((key) => vitals?.[key] ?? []);
+
+  return samples.some((series) => series.some((value) => value !== null))
+    ? ({
+        cpu: pointsOf(samples[0] ?? []),
+        disk: pointsOf(samples[2] ?? []),
+        memory: pointsOf(samples[1] ?? []),
+      } satisfies Trend)
+    : undefined;
+};
+
 /** Each machine as the table shows it, with its last 30 days and how long its state has held at `now`. */
 export const tableRows = (
   {
     machines,
     outages,
     watched,
-  }: Pick<Snapshot, "outages" | "watched"> & {
-    machines: readonly Machine[];
-  },
+    history,
+  }: Pick<Snapshot, "outages" | "watched"> &
+    Partial<Pick<Snapshot, "history">> & {
+      machines: readonly Machine[];
+    },
   now: number
 ) =>
   machines.map(
     (machine) =>
       ({
+        day: trendOf(history?.vitals[machine.name]),
         held: heldFor(machine, outages, watched, now),
         month: uptimeOf(machine.name, outages, watched, now),
         machine,
