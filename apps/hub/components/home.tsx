@@ -12,6 +12,8 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
+import { linePath } from "@/lib/chart";
+import type { Series } from "@/lib/chart";
 import { homeBands, homeFleet, lastOf } from "@/lib/home";
 import type { Card, Last } from "@/lib/home";
 import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
@@ -55,13 +57,36 @@ const readingsOf = ({ state, vitals }: Machine) =>
         return meter === undefined ? [] : [{ key, label, meter }];
       });
 
-const Readings = ({ machine }: { machine: Machine }) =>
+const SPARK = { height: 10, max: 100, min: 0, width: 32 };
+
+const Spark = ({ values }: { values: Series }) => (
+  <svg
+    aria-hidden="true"
+    className="hidden h-2.5 w-8 shrink-0 overflow-visible @4xl:block"
+    fill="none"
+    viewBox={`0 0 ${SPARK.width} ${SPARK.height}`}
+  >
+    <path
+      d={linePath(values, SPARK)}
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1"
+    />
+  </svg>
+);
+
+const Readings = ({ day, machine }: Pick<Row, "day" | "machine">) =>
   readingsOf(machine).map(({ key, label, meter }) => {
     const word = LEVEL_WORD[meter.level];
 
     return (
-      <span className="whitespace-nowrap" key={key}>
+      <span
+        className="inline-flex items-center gap-1 whitespace-nowrap"
+        key={key}
+      >
         {`${label} `}
+        {day === undefined ? null : <Spark values={day[key]} />}
         <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
           {meter.percent}
         </span>
@@ -125,7 +150,7 @@ const saysHowLong = (item: Item | null) =>
   item?.kind === "offline" && item.for !== null;
 
 const MachineRow = ({
-  card: { item, more, row },
+  card: { act, item, more, row },
   now,
 }: {
   card: Card;
@@ -154,15 +179,18 @@ const MachineRow = ({
       </div>
       <div className="min-w-0 wrap-anywhere empty:hidden">
         <Look item={item} more={more} />
+        {act === null ? null : (
+          <p className="text-muted pl-4 text-xs">{saidOf(act).sentence}</p>
+        )}
         {item === null ? null : (
-          <ItemAct cells={ACT_CELLS} item={item} machine={machine} />
+          <ItemAct cells={ACT_CELLS} item={act ?? item} machine={machine} />
         )}
         {last === null || last.kind === item?.kind ? null : (
           <LastLine inset={item !== null} last={last} now={now} />
         )}
       </div>
       <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-xs @4xl:col-start-3 @4xl:justify-end">
-        <Readings machine={machine} />
+        <Readings day={row.day} machine={machine} />
         <span className="flex shrink-0 items-center gap-2 tabular-nums">
           <StateText
             held={held}

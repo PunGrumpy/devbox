@@ -1,6 +1,6 @@
 import { newestRun, runStatus, runTitle } from "@/lib/activity";
 import { machineAgents } from "@/lib/agents";
-import { worstOf } from "@/lib/attention";
+import { saidOf, worstOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { countWords } from "@/lib/host";
 import { workedAt } from "@/lib/machines";
@@ -11,10 +11,24 @@ import type { Row } from "@/lib/table";
 export interface Card {
   /** The most urgent thing about it, or null when nothing needs a look. */
   readonly item: Item | null;
+  /**
+   * Another thing about it that the hub itself can do something about, when the most urgent one
+   * only leads somewhere, or null.
+   */
+  readonly act: Item | null;
   /** How many other things about it need a look. */
   readonly more: number;
   readonly row: Row;
 }
+
+const leadsAway = (item: Item) => saidOf(item).action.kind === "link";
+
+const actOf = (items: readonly Item[], worst: Item) =>
+  leadsAway(worst)
+    ? (items.find(
+        (item) => item.machine === worst.machine && !leadsAway(item)
+      ) ?? null)
+    : null;
 
 /**
  * A row for every machine, as Home shows them: those that need a look first, in the order
@@ -36,13 +50,20 @@ export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
 
     return row === undefined
       ? []
-      : [{ item, row, more: (counts.get(name) ?? 1) - 1 } satisfies Card];
+      : [
+          {
+            act: actOf(items, item),
+            more: (counts.get(name) ?? 1) - 1,
+            item,
+            row,
+          } satisfies Card,
+        ];
   });
 
   const fine = rows.flatMap((row) =>
     worst.has(row.machine.name)
       ? []
-      : [{ item: null, more: 0, row } satisfies Card]
+      : [{ act: null, item: null, more: 0, row } satisfies Card]
   );
 
   return [...flagged, ...fine];
