@@ -8,7 +8,7 @@ import { HubFoot, Nav, Wordmark } from "@/components/sidebar";
 import type { FootProps, NavProps } from "@/components/sidebar";
 import type { Route } from "@/lib/route";
 
-const SIDEBAR_SHOWS = "(min-width: 46rem)";
+const SIDEBAR_SHOWS = "(min-width: 60rem)";
 
 const subscribeWide = (onChange: () => void) => {
   const wide = matchMedia(SIDEBAR_SHOWS);

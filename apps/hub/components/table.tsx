@@ -18,7 +18,8 @@ import { appsWithT3Of } from "@/lib/apps";
 import { saidOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { systemBrand } from "@/lib/brands";
-import { isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
+import { lastOf } from "@/lib/home";
+import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { vitalReadout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
@@ -63,7 +64,7 @@ const Usage = ({
     >
       <span
         aria-hidden="true"
-        className="bg-line h-1 w-9 shrink-0 overflow-hidden rounded-xs"
+        className={`bg-line h-1 w-9 shrink-0 overflow-hidden rounded-xs ${NARROW_BAR}`}
       >
         <Fill className="rounded-xs" fill={fill} level={level} />
       </span>
@@ -146,6 +147,20 @@ const HEAD = {
   system: "Platform",
 } satisfies Record<ColumnKey, string>;
 
+const NARROW = {
+  apps: "@max-[82rem]:hidden",
+  cpu: "",
+  days: "@max-[69rem]:hidden",
+  disk: "",
+  memory: "",
+  name: "",
+  state: "",
+  system: "@max-[75rem]:hidden",
+} satisfies Record<ColumnKey, string>;
+
+const NARROW_BAR = "@max-[54rem]:hidden";
+const NARROW_NAME = "@max-[46rem]:max-w-28";
+
 const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
   <ChevronIcon
     className={`size-3 shrink-0 transition-transform duration-(--speed-quick) motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
@@ -194,14 +209,18 @@ const NameCell = ({
               })}
               {...own}
             >
-              <Clipped className="max-w-40">{machine.name}</Clipped>
+              <Clipped className={`max-w-40 ${NARROW_NAME}`}>
+                {machine.name}
+              </Clipped>
             </PageLink>
             {machine.here ? <Badge>this machine</Badge> : null}
             {isTailscaleOnly(machine) ? <Badge>Tailscale only</Badge> : null}
             <MissingBadge machine={machine} {...own} />
           </span>
           {address === null ? null : (
-            <Clipped className="text-muted max-w-56 font-mono text-xs leading-normal">
+            <Clipped
+              className={`text-muted max-w-56 font-mono text-xs leading-normal ${NARROW_NAME}`}
+            >
               {address}
             </Clipped>
           )}
@@ -225,6 +244,7 @@ interface RowPeekProps {
 
 const RowPeek = ({ item, now, row: { held, machine } }: RowPeekProps) => {
   const { vitals } = machine;
+  const last = lastOf(machine);
 
   const readings =
     vitals === null || machine.state === "offline"
@@ -256,6 +276,14 @@ const RowPeek = ({ item, now, row: { held, machine } }: RowPeekProps) => {
       <p className="wrap-anywhere">
         {item === null ? "Nothing needs a look." : saidOf(item).sentence}
       </p>
+      {last === null || last.kind === item?.kind ? null : (
+        <p className="text-muted text-xs wrap-anywhere">
+          {last.said}
+          {last.at === null ? null : (
+            <span className="tabular-nums">{` · ${ago(last.at, now)}`}</span>
+          )}
+        </p>
+      )}
       {readings.length === 0 ? null : (
         <p className="text-muted text-xs tabular-nums">
           {readings.join(" · ")}
@@ -364,7 +392,7 @@ export const MachineTable = ({
               return (
                 <th
                   aria-sort={active ? sort.direction : undefined}
-                  className={key === "name" ? PINNED : ""}
+                  className={key === "name" ? PINNED : NARROW[key]}
                   key={key}
                   scope="col"
                 >
@@ -424,7 +452,7 @@ export const MachineTable = ({
                       row={row}
                     />
                   ) : (
-                    <td className="tabular-nums" key={key}>
+                    <td className={`tabular-nums ${NARROW[key]}`} key={key}>
                       {CELLS[key]({ now, row })}
                     </td>
                   )
