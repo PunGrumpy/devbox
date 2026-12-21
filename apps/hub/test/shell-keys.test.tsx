@@ -59,23 +59,25 @@ describe("Quick access", () => {
     await show("#/");
 
     const fold = shortcuts()?.querySelector("button");
-    const list = shortcuts()?.querySelector("ul");
+
+    const reachable = () =>
+      shortcuts()?.querySelector("ul")?.closest("[inert]") === null;
 
     expect(fold?.getAttribute("aria-expanded")).toBe("true");
-    expect(list?.hidden).toBe(false);
+    expect(reachable()).toBe(true);
 
     await step(() => {
       fold?.click();
     });
 
     expect(fold?.getAttribute("aria-expanded")).toBe("false");
-    expect(list?.hidden).toBe(true);
+    expect(reachable()).toBe(false);
 
     await step(() => {
       fold?.click();
     });
 
-    expect(list?.hidden).toBe(false);
+    expect(reachable()).toBe(true);
   });
 });
 

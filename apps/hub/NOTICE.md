@@ -32,7 +32,7 @@ The Rust logo is also a trademark of the Rust Foundation, used here under its [t
 
 ## Glyphs
 
-The filled glyphs on the sidebar, the tabs, the panels' heads and the tables' columns are the fill weight of [Phosphor Icons](https://github.com/phosphor-icons/core) 2.1.1, under the MIT licence below, each path copied as it ships into `components/icons.tsx`.
+The filled glyphs on the tabs, the panels' heads and the tables' columns are the fill weight of [Phosphor Icons](https://github.com/phosphor-icons/core) 2.1.1, and the line glyphs of the pages in the sidebar and in search are its regular weight, under the MIT licence below, each path copied as it ships into `components/icons.tsx`.
 
 ## Phosphor's licence
 

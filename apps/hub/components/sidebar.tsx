@@ -2,22 +2,31 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { useId, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { PropsWithChildren } from "react";
 
 import { SystemMark } from "@/components/brand";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import {
+  CaretIcon,
   ChevronIcon,
   HubLogo,
+  Outline,
   SidebarIcon,
-  Solid,
   UpDownIcon,
 } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
+import type { OutlineName } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
+import { Tip } from "@/components/tip";
 import { waitingCount } from "@/lib/agents";
 import { SEVERITY_LABEL } from "@/lib/attention";
 import type { Item as AttentionItem } from "@/lib/attention";
@@ -27,7 +36,11 @@ import { isTailscaleOnly, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hrefOf, scopedTo } from "@/lib/route";
 import type { Route } from "@/lib/route";
-import { sidePreference, toggleSide } from "@/lib/view";
+import { sidePeek, sidePreference, toggleSide } from "@/lib/view";
+
+/** A round 28 px button that holds one glyph, as the two at the head of Linear's sidebar are. */
+export const ROUND =
+  "text-muted hover:text-fg hover:bg-fg/4 focus-visible:text-fg size-7 shrink-0 cursor-pointer place-items-center rounded-full";
 
 /** Folds the sidebar away or brings it back, as the `[` key does. A touch screen has neither: its sidebar stays. */
 export const SideToggle = ({ className = "" }: { className?: string }) => {
@@ -41,15 +54,17 @@ export const SideToggle = ({ className = "" }: { className?: string }) => {
   const label = folded ? "Show sidebar" : "Hide sidebar";
 
   return (
-    <button
-      aria-keyshortcuts="["
-      aria-label={label}
-      className={`text-muted hover:text-fg hover:bg-fg/4 size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ${className || "hidden pointer-fine:grid"}`}
-      onClick={toggleSide}
-      type="button"
-    >
-      <SidebarIcon className="size-4" />
-    </button>
+    <Tip keys={["["]} label={label}>
+      <button
+        aria-keyshortcuts="["
+        aria-label={label}
+        className={`${ROUND} ${className || "hidden pointer-fine:grid"}`}
+        onClick={toggleSide}
+        type="button"
+      >
+        <SidebarIcon className="size-4" />
+      </button>
+    </Tip>
   );
 };
 
@@ -82,7 +97,7 @@ const isCurrent = (route: Route, target: Route) => {
 
 interface Item {
   count?: number;
-  icon: SolidName;
+  icon: OutlineName;
   label: string;
   to: Route;
   waiting?: number;
@@ -146,15 +161,50 @@ const nestedOf = (machines: readonly Machine[], viewing: string | null) => {
 };
 
 const CLASSES = {
-  count:
-    "text-muted ml-auto text-xs tabular-nums pointer-fine:group-hover:hidden group-focus-visible:hidden",
-  keys: "text-muted ml-auto hidden shrink-0 items-center gap-1 text-xs pointer-fine:group-hover:flex group-focus-visible:flex",
-  group: "flex flex-col gap-1",
-  link: "group text-sm text-fg [&>svg]:text-muted aria-[current]:[&>svg]:text-fg hover:[&>svg]:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4 flex h-8.5 min-w-0 items-center gap-3 rounded-panel px-3 pointer-coarse:h-11",
-  list: "flex flex-col gap-6",
-  title: "text-muted px-3 pb-1 text-xs font-medium",
+  count: "text-muted text-tiny ml-auto tabular-nums",
+  group: "flex flex-col gap-px",
+  link: "text-nav font-medium text-muted aria-[current]:text-fg hover:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4 flex h-7 min-w-0 items-center gap-2 rounded-row px-2 pointer-coarse:h-11",
+  list: "flex flex-col gap-4",
+  title:
+    "text-muted hover:text-fg group flex h-7 cursor-pointer items-center gap-px px-1 text-xs font-medium",
   waiting:
-    "bg-destructive/12 text-destructive ml-auto min-w-4 rounded-full px-1 text-center text-xs tabular-nums pointer-fine:group-hover:hidden group-focus-visible:hidden",
+    "bg-destructive/12 text-destructive text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
+};
+
+interface SectionProps extends PropsWithChildren {
+  title: string;
+}
+
+const Section = ({ children, title }: SectionProps) => {
+  const [open, setOpen] = useState(true);
+  const body = useId();
+
+  return (
+    <nav aria-label={title} className={CLASSES.group}>
+      <h2 className="flex">
+        <button
+          aria-controls={body}
+          aria-expanded={open}
+          className={CLASSES.title}
+          onClick={() => {
+            setOpen(!open);
+          }}
+          type="button"
+        >
+          {title}
+          <CaretIcon className="size-4 shrink-0 -rotate-90 opacity-60 transition-[rotate] duration-(--speed-turn) group-aria-expanded:rotate-0 motion-reduce:transition-none" />
+        </button>
+      </h2>
+      <div
+        className="fold"
+        data-closed={open ? undefined : ""}
+        id={body}
+        inert={!open}
+      >
+        <div className={CLASSES.group}>{children}</div>
+      </div>
+    </nav>
+  );
 };
 
 interface NestedProps {
@@ -178,26 +228,10 @@ const Nested = ({ machines, marks, onNavigate, route }: NestedProps) => {
   const viewing = route.kind === "machine" ? route.name : null;
   const shown = nestedOf(machines, viewing);
   const current = viewing === null ? null : machineNamed(machines, viewing);
-  const [open, setOpen] = useState(true);
-  const list = useId();
 
   return shown.length === 0 ? null : (
-    <nav aria-label="Quick access" className={CLASSES.group}>
-      <h2 className="flex">
-        <button
-          aria-controls={list}
-          aria-expanded={open}
-          className={`${CLASSES.title} group hover:text-fg flex cursor-pointer items-center gap-1`}
-          onClick={() => {
-            setOpen(!open);
-          }}
-          type="button"
-        >
-          Quick access
-          <ChevronIcon className="size-3 shrink-0 rotate-90 transition-[rotate] duration-(--speed-turn) group-aria-expanded:rotate-180 motion-reduce:transition-none" />
-        </button>
-      </h2>
-      <ul className={CLASSES.group} hidden={!open} id={list}>
+    <Section title="Quick access">
+      <ul className={CLASSES.group}>
         {shown.map((machine) => (
           <li className="min-w-0" key={machine.name}>
             <PageLink
@@ -215,7 +249,7 @@ const Nested = ({ machines, marks, onNavigate, route }: NestedProps) => {
               {machine.state === "offline" ? (
                 <>
                   <span className="sr-only">, </span>
-                  <span className="text-muted ml-auto shrink-0 text-xs">
+                  <span className="text-tiny ml-auto shrink-0 font-normal">
                     offline
                   </span>
                 </>
@@ -237,7 +271,7 @@ const Nested = ({ machines, marks, onNavigate, route }: NestedProps) => {
           </li>
         ) : null}
       </ul>
-    </nav>
+    </Section>
   );
 };
 
@@ -251,16 +285,45 @@ const currentOf = (route: Route, to: Route) => {
     : undefined;
 };
 
-const KEY = "border-line rounded border px-1 font-sans";
+interface RowProps extends Pick<NavProps, "onNavigate" | "route"> {
+  item: Item;
+}
 
-const Keys = ({ to }: { to: Route }) => {
+const Row = ({
+  item: { count, icon, label, to, waiting = 0 },
+  onNavigate,
+  route,
+}: RowProps) => {
   const keys = chordTo(to);
 
-  return keys === null ? null : (
-    <span aria-hidden="true" className={CLASSES.keys}>
-      <kbd className={KEY}>{keys[0]}</kbd>
-      <kbd className={KEY}>{keys[1]}</kbd>
-    </span>
+  const link = (
+    <PageLink
+      aria-current={currentOf(route, to)}
+      aria-keyshortcuts={keys?.join(" ")}
+      className={CLASSES.link}
+      href={hrefOf(to)}
+      onClick={onNavigate}
+    >
+      <Outline className="size-3.5 shrink-0" name={icon} />
+      {label}
+      {count === undefined ? null : (
+        <span className={CLASSES.count}>{count}</span>
+      )}
+      {waiting === 0 ? null : (
+        <span className={CLASSES.waiting}>
+          {waiting}
+          <span className="sr-only"> waiting</span>
+        </span>
+      )}
+    </PageLink>
+  );
+
+  return keys === null ? (
+    link
+  ) : (
+    <Tip keys={keys} label={`Go to ${label.toLowerCase()}`} side="right">
+      {link}
+    </Tip>
   );
 };
 
@@ -280,38 +343,26 @@ export const Nav = ({
   route,
 }: NavProps) => (
   <div className={CLASSES.list}>
-    {groupsOf(machines).map(({ items, title }) => (
-      <nav
-        aria-label={title ?? "Pages"}
-        className={CLASSES.group}
-        key={title ?? "pages"}
-      >
-        {title === null ? null : <h2 className={CLASSES.title}>{title}</h2>}
-        {items.map(({ count, icon, label, to, waiting = 0 }) => (
-          <PageLink
-            aria-current={currentOf(route, to)}
-            aria-keyshortcuts={chordTo(to)?.join(" ")}
-            className={CLASSES.link}
-            href={hrefOf(to)}
-            key={label}
-            onClick={onNavigate}
-          >
-            <Solid className="size-4 shrink-0" name={icon} />
-            {label}
-            {count === undefined ? null : (
-              <span className={CLASSES.count}>{count}</span>
-            )}
-            {waiting === 0 ? null : (
-              <span className={CLASSES.waiting}>
-                {waiting}
-                <span className="sr-only"> waiting</span>
-              </span>
-            )}
-            <Keys to={to} />
-          </PageLink>
-        ))}
-      </nav>
-    ))}
+    {groupsOf(machines).map(({ items, title }) => {
+      const rows = items.map((item) => (
+        <Row
+          item={item}
+          key={item.label}
+          onNavigate={onNavigate}
+          route={route}
+        />
+      ));
+
+      return title === null ? (
+        <nav aria-label="Pages" className={CLASSES.group} key="pages">
+          {rows}
+        </nav>
+      ) : (
+        <Section key={title} title={title}>
+          {rows}
+        </Section>
+      );
+    })}
     <Nested
       machines={machines}
       marks={marks}
@@ -398,6 +449,96 @@ export const HubFoot = ({
   </div>
 );
 
+const ACCOUNT_MARK = "size-5 shrink-0 rounded-full";
+
+const ACCOUNT_ITEM =
+  "text-nav data-highlighted:bg-fg/8 rounded-row grid h-8 cursor-pointer items-center px-2 outline-none select-none";
+
+const AccountMark = ({ image }: { image: string | null }) =>
+  image === null ? (
+    <HubLogo className="size-5 shrink-0" />
+  ) : (
+    <Avatar className={`${ACCOUNT_MARK} overflow-hidden`}>
+      <AvatarImage alt="" className="size-full object-cover" src={image} />
+    </Avatar>
+  );
+
+const Account = ({
+  failing,
+  onRefresh,
+  onSignOut,
+  signedInAs,
+  status,
+}: FootProps) => (
+  <Menu>
+    <MenuTrigger
+      aria-description={status}
+      className="hover:bg-fg/4 data-open:bg-fg/4 rounded-row text-nav flex h-7 min-w-0 cursor-pointer items-center gap-2 pr-2 pl-1 text-left font-semibold"
+    >
+      <AccountMark image={signedInAs?.image ?? null} />
+      <span className="truncate">
+        {signedInAs === null
+          ? "devbox hub"
+          : signedInAs.name || signedInAs.login}
+      </span>
+      {failing ? <SeverityMark severity="warning" /> : null}
+      <ChevronIcon className="text-muted size-2.5 shrink-0 rotate-180" />
+    </MenuTrigger>
+    <MenuContent
+      align="start"
+      className={`${POPUP} w-[14.125rem] origin-top-left transition-[opacity,scale] duration-(--speed-enter) outline-none data-starting-style:scale-[0.98] motion-reduce:scale-100`}
+      side="bottom"
+      sideOffset={4}
+    >
+      <MenuItem className={ACCOUNT_ITEM} onSelect={onRefresh} value="refresh">
+        Check again
+      </MenuItem>
+      <MenuItem className={ACCOUNT_ITEM} onSelect={onSignOut} value="sign-out">
+        <span className="min-w-0 truncate">
+          {signedInAs === null ? "Sign out" : `Sign out ${signedInAs.login}`}
+        </span>
+      </MenuItem>
+    </MenuContent>
+  </Menu>
+);
+
+const REST_MS = 420;
+
+/**
+ * The window's left edge while the sidebar is folded. A mouse that rests on it for 420 ms slides
+ * the sidebar back over the page, as Linear's does, and one that only passes brings nothing.
+ */
+export const SideEdge = () => {
+  const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(
+    () => () => {
+      clearTimeout(resting.current);
+    },
+    []
+  );
+
+  return (
+    <div
+      aria-hidden="true"
+      className="side-edge"
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") {
+          resting.current = setTimeout(() => {
+            sidePeek.set("open");
+          }, REST_MS);
+        }
+      }}
+      onPointerLeave={() => {
+        clearTimeout(resting.current);
+      }}
+    />
+  );
+};
+
+const hasOpenMenu = (side: HTMLElement) =>
+  side.querySelector('[aria-expanded="true"][aria-haspopup]') !== null;
+
 interface SidebarProps extends NavProps, FootProps {
   now: number;
   onJump: (to: Route) => void;
@@ -414,29 +555,44 @@ export const Sidebar = ({
   signedInAs,
   status,
   ...nav
-}: SidebarProps) => (
-  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col pointer-fine:group-data-[side=folded]/shell:hidden">
-    <div className="mt-2 flex h-14 shrink-0 items-center justify-between pr-3 pl-4">
-      <Wordmark />
-      <SideToggle />
-    </div>
-    <div className="px-3 pt-1">
-      <Search
-        machines={nav.machines}
-        now={now}
-        onJump={onJump}
-        shortcut={shortcut}
-      />
-    </div>
-    <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-1rem),transparent)] px-3 pt-3 pb-4">
-      <Nav {...nav} />
-    </div>
-    <HubFoot
-      failing={failing}
-      onRefresh={onRefresh}
-      onSignOut={onSignOut}
-      signedInAs={signedInAs}
-      status={status}
-    />
-  </aside>
-);
+}: SidebarProps) => {
+  const peek = useSyncExternalStore(
+    sidePeek.subscribe,
+    sidePeek.get,
+    sidePeek.getServer
+  );
+
+  return (
+    <aside
+      className="side max-side:hidden"
+      data-peek={peek ?? undefined}
+      onPointerLeave={(event) => {
+        if (peek === "open" && !hasOpenMenu(event.currentTarget)) {
+          sidePeek.set("shut");
+        }
+      }}
+    >
+      <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
+        <div className="flex min-w-0 flex-1">
+          <Account
+            failing={failing}
+            onRefresh={onRefresh}
+            onSignOut={onSignOut}
+            signedInAs={signedInAs}
+            status={status}
+          />
+        </div>
+        <Search
+          machines={nav.machines}
+          now={now}
+          onJump={onJump}
+          shortcut={shortcut}
+        />
+        <SideToggle />
+      </div>
+      <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-3rem),transparent)] px-3 pt-2 pb-12">
+        <Nav {...nav} />
+      </div>
+    </aside>
+  );
+};

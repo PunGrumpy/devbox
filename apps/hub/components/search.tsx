@@ -1,19 +1,25 @@
 "use client";
 
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { KeyboardEvent, PropsWithChildren } from "react";
-import { flushSync } from "react-dom";
 
 import { SystemMark } from "@/components/brand";
-import { CloseIcon, SearchIcon, Solid } from "@/components/icons";
-import type { SolidName } from "@/components/icons";
+import { CloseIcon, Outline, SearchIcon } from "@/components/icons";
+import type { OutlineName } from "@/components/icons";
+import { Tip } from "@/components/tip";
 import { chordTo } from "@/lib/chords";
 import type { Machine } from "@/lib/machines";
 import { fold, unfold } from "@/lib/morph";
 import type { Route } from "@/lib/route";
 import { search, suggest } from "@/lib/search";
 import type { Part } from "@/lib/search";
-import { sidePreference } from "@/lib/view";
 
 const Marked = ({ parts }: { parts: readonly Part[] }) =>
   parts.map(({ at, hit, text }) =>
@@ -147,9 +153,8 @@ const PLACES = {
   },
 };
 
-const WIDE = "(min-width: 60rem) and (pointer: fine)";
-
-const FIELD_INSET = { x: 4, y: 6 };
+const TRIGGER =
+  "text-muted hover:text-fg hover:bg-fg/4 focus-visible:text-fg grid size-7 shrink-0 cursor-pointer place-items-center rounded-full";
 
 const KEY = "text-muted border-line rounded border px-1 font-sans text-xs";
 
@@ -162,7 +167,7 @@ const PAGE_ICON = {
   overview: "home",
   settings: "settings",
   topology: "network",
-} satisfies Record<Route["kind"], SolidName>;
+} satisfies Record<Route["kind"], OutlineName>;
 
 const Keys = ({ to }: { to: Route }) => {
   const keys = chordTo(to);
@@ -222,7 +227,7 @@ const Results = ({
                   ref={index === active ? reveal : undefined}
                 >
                   {machine === null ? (
-                    <Solid
+                    <Outline
                       className="text-muted size-4 shrink-0"
                       name={PAGE_ICON[to.kind]}
                     />
@@ -265,7 +270,7 @@ export const Search = ({
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState<"moving" | "still" | null>(null);
 
   const close = (animate: boolean) => {
     const panel = dialog.current;
@@ -288,39 +293,29 @@ export const Search = ({
   };
 
   const open = (animate: boolean) => {
+    if (dialog.current?.open === true) {
+      input.current?.select();
+    } else {
+      setShown(animate ? "moving" : "still");
+    }
+  };
+
+  useLayoutEffect(() => {
     const panel = dialog.current;
     const button = trigger.current;
 
-    if (!panel || !button) {
+    if (shown === null || !panel || !button || panel.open) {
       return;
     }
 
-    if (panel.open) {
-      input.current?.select();
+    button.style.visibility = "hidden";
+    panel.showModal();
+    input.current?.select();
 
-      return;
-    }
-
-    const { left, top } = button.getBoundingClientRect();
-
-    panel.style.left = `${left - FIELD_INSET.x}px`;
-    panel.style.top = `${top - FIELD_INSET.y}px`;
-
-    const show = () => {
-      flushSync(() => {
-        setShown(true);
-      });
-      button.style.visibility = "hidden";
-      panel.showModal();
-      input.current?.select();
-    };
-
-    show();
-
-    if (animate && !matchMedia("(pointer: coarse)").matches) {
+    if (shown === "moving" && !matchMedia("(pointer: coarse)").matches) {
       unfold(panel, button);
     }
-  };
+  }, [shown]);
 
   const palette = usePalette(
     machines,
@@ -329,19 +324,11 @@ export const Search = ({
       close(false);
       onJump(to);
     },
-    shown
+    shown !== null
   );
 
   useSearchKey((event) => {
-    if (sidePreference.get() === "folded" && matchMedia(WIDE).matches) {
-      flushSync(() => {
-        sidePreference.choose("shown");
-      });
-    }
-
-    if (
-      isShown(dialog.current?.open === true ? dialog.current : trigger.current)
-    ) {
+    if (trigger.current?.checkVisibility() === true) {
       event.preventDefault();
       open(false);
     }
@@ -365,18 +352,19 @@ export const Search = ({
 
   return (
     <>
-      <button
-        className="search-trigger edge text-muted rounded-panel flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 px-3 text-sm"
-        onClick={() => {
-          open(true);
-        }}
-        ref={trigger}
-        type="button"
-      >
-        <SearchIcon className="size-3.5 shrink-0" />
-        Search
-        <kbd className={`${KEY} ml-auto`}>{shortcut}</kbd>
-      </button>
+      <Tip keys={[shortcut]} label="Search">
+        <button
+          aria-label="Search"
+          className={TRIGGER}
+          onClick={() => {
+            open(true);
+          }}
+          ref={trigger}
+          type="button"
+        >
+          <SearchIcon className="size-3.5" />
+        </button>
+      </Tip>
       <dialog
         aria-label="Search machines and pages"
         className="search bg-surface text-fg rounded-panel right-auto bottom-auto m-0 w-[min(28rem,calc(100vw-2rem))] overflow-hidden font-sans"
@@ -386,7 +374,7 @@ export const Search = ({
         }}
         onClose={() => {
           palette.onQuery("");
-          setShown(false);
+          setShown(null);
 
           if (trigger.current) {
             trigger.current.style.visibility = "";

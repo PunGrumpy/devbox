@@ -5,7 +5,6 @@ import type { PropsWithChildren } from "react";
 
 import { PANEL, SHEET } from "@/components/frame";
 import { MenuIcon } from "@/components/icons";
-import { Wordmark } from "@/components/sidebar";
 import { waiting } from "@/lib/machines";
 import { MACHINE_TABS, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -25,41 +24,32 @@ const PAGES = [
 const HUB = ["w-8", "w-16"];
 
 const NavRow = ({ width }: { width: string }) => (
-  <span className="flex h-8 items-center gap-3 px-3">
-    <Skeleton className="rounded-chip size-4.5" />
-    <Skeleton className={`h-3.5 ${width}`} />
+  <span className="flex h-7 items-center gap-2 px-2">
+    <Skeleton className="rounded-chip size-3.5" />
+    <Skeleton className={`h-3 ${width}`} />
   </span>
 );
 
 const Side = () => (
   <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col">
-    <div className="mt-2 flex h-14 shrink-0 items-center px-4">
-      <Wordmark />
+    <div className="mt-2 flex h-11 shrink-0 items-center gap-2 px-4">
+      <Skeleton className="size-5 shrink-0 rounded-full" />
+      <Skeleton className="h-3 w-20" />
     </div>
-    <div className="px-3 pt-1">
-      <Skeleton className="rounded-panel h-8" />
-    </div>
-    <div className="flex min-h-0 flex-1 flex-col gap-4 px-3 pt-3 pb-4">
-      <div className="flex flex-col gap-1">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 px-3 pt-2 pb-4">
+      <div className="flex flex-col gap-px">
         {PAGES.map(([page, width]) => (
           <NavRow key={page} width={width} />
         ))}
       </div>
-      <div className="flex flex-col gap-1">
-        <Skeleton className="mx-3 mb-1 h-3 w-8" />
+      <div className="flex flex-col gap-px">
+        <span className="flex h-7 items-center px-1">
+          <Skeleton className="h-3 w-8" />
+        </span>
         {HUB.map((width) => (
           <NavRow key={width} width={width} />
         ))}
       </div>
-    </div>
-    <div className="border-line flex h-14 shrink-0 items-center border-t px-2">
-      <span className="flex w-full items-center gap-3 py-2 pr-3 pl-2">
-        <Skeleton className="size-7 shrink-0 rounded-full" />
-        <span className="flex flex-col gap-2">
-          <Skeleton className="h-3.5 w-24" />
-          <Skeleton className="h-3 w-20" />
-        </span>
-      </span>
     </div>
   </aside>
 );
@@ -269,7 +259,7 @@ export const HubSkeleton = () => {
   return (
     <div
       aria-busy="true"
-      className="side:grid side:grid-cols-[14rem_minmax(0,1fr)] min-h-dvh"
+      className="side:grid side:grid-cols-[15.25rem_minmax(0,1fr)] min-h-dvh"
     >
       <output className="sr-only">{waiting(false)}</output>
       <Side />
@@ -280,7 +270,7 @@ export const HubSkeleton = () => {
         <MenuIcon />
       </span>
       <main className={SHEET}>
-        <div className="border-line side:pr-4 side:pl-4 flex h-14 items-center gap-2 border-b pr-4 pl-12">
+        <div className="border-line side:h-11 side:pr-2 side:pl-4 flex h-14 items-center gap-2 border-b pr-4 pl-12">
           <Skeleton className="h-3.5 w-36" />
           <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />
           <Skeleton className="max-side:ml-auto side:w-36 h-8 w-20 rounded-full" />
