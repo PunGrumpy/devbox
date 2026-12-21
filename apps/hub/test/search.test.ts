@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Machine } from "@/lib/machines";
-import { anchorOf, mark, search } from "@/lib/search";
+import { anchorOf, mark, search, suggest } from "@/lib/search";
 
 const NOW = Date.parse("2026-01-01T00:00:00Z");
 
@@ -231,4 +231,33 @@ describe("search", () => {
 
 test("a card id is derived from the machine name", () => {
   expect(anchorOf("edge-7")).toBe("machine-edge-7");
+});
+
+describe("what search offers before anything is typed", () => {
+  test("is the first machines, then each page once, with no filter of the machine list", () => {
+    const { count, groups } = suggest(fleet, NOW);
+
+    expect(groups.map(({ label }) => label)).toEqual(["Machines", "Pages"]);
+    expect(groups[0]?.hits.map(({ key }) => key)).toEqual([
+      "#/machines/edge-7",
+      "#/machines/studio",
+      "#/machines/edge-9",
+    ]);
+    expect(groups[1]?.hits.map(({ key }) => key)).toEqual([
+      "#/",
+      "#/machines",
+      "#/agents",
+      "#/activity",
+      "#/topology",
+      "#/api",
+      "#/settings",
+    ]);
+    expect(count).toBe(10);
+  });
+
+  test("with no machine is the pages alone", () => {
+    expect(suggest([], NOW).groups.map(({ label }) => label)).toEqual([
+      "Pages",
+    ]);
+  });
 });

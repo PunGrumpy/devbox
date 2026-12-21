@@ -4,12 +4,14 @@ import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { KeyboardEvent, PropsWithChildren } from "react";
 import { flushSync } from "react-dom";
 
-import { CloseIcon, ReturnIcon, SearchIcon } from "@/components/icons";
+import { SystemMark } from "@/components/brand";
+import { CloseIcon, SearchIcon, Solid } from "@/components/icons";
+import type { SolidName } from "@/components/icons";
 import { chordTo } from "@/lib/chords";
 import type { Machine } from "@/lib/machines";
 import { morph } from "@/lib/morph";
 import type { Route } from "@/lib/route";
-import { search } from "@/lib/search";
+import { search, suggest } from "@/lib/search";
 import type { Part } from "@/lib/search";
 import { sidePreference } from "@/lib/view";
 
@@ -74,11 +76,17 @@ const useSearchKey = (onAsk: (event: globalThis.KeyboardEvent) => void) => {
 const usePalette = (
   machines: readonly Machine[],
   now: number,
-  onPick: (to: Route) => void
+  onPick: (to: Route) => void,
+  suggests: boolean
 ) => {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
-  const found = search(machines, query, now);
+
+  const found =
+    suggests && query.trim() === ""
+      ? suggest(machines, now)
+      : search(machines, query, now);
+
   const active = Math.min(selected, Math.max(found.count - 1, 0));
 
   const pick = (to: Route) => {
@@ -126,17 +134,15 @@ const usePalette = (
 
 const PLACES = {
   dialog: {
-    excerpt: "text-sm",
-    label: "text-xs",
-    list: "search-results border-line overflow-y-auto overscroll-contain border-t px-2 pt-1 pb-2",
-    none: "border-line text-sm border-t px-4 py-12 text-center",
+    list: "search-results border-line h-72 overflow-y-auto overscroll-contain border-t px-2 pb-2",
+    none: "border-line text-sm grid h-72 place-items-center border-t px-4 text-center",
+    row: "h-11",
     title: "text-sm",
   },
   menu: {
-    excerpt: "text-sm",
-    label: "text-sm",
     list: "",
     none: "text-sm px-3 pt-6",
+    row: "h-12",
     title: "text-base",
   },
 };
@@ -147,13 +153,23 @@ const FIELD_INSET = { x: 4, y: 6 };
 
 const KEY = "text-muted border-line rounded border px-1 font-sans text-xs";
 
+const PAGE_ICON = {
+  activity: "activity",
+  agents: "agents",
+  api: "api",
+  machine: "machines",
+  machines: "machines",
+  overview: "home",
+  settings: "settings",
+  topology: "network",
+} satisfies Record<Route["kind"], SolidName>;
+
 const Keys = ({ to }: { to: Route }) => {
   const keys = chordTo(to);
 
   return keys === null ? null : (
-    <span className="text-muted mt-1 flex shrink-0 items-center gap-1 text-xs">
+    <span className="flex shrink-0 items-center gap-1">
       <kbd className={KEY}>{keys[0]}</kbd>
-      then
       <kbd className={KEY}>{keys[1]}</kbd>
     </span>
   );
@@ -174,14 +190,12 @@ const Results = ({
 }: ResultsProps) => {
   const classes = PLACES[place];
 
-  if (query.trim() === "") {
-    return null;
-  }
-
   if (found.count === 0) {
-    return (
+    return query.trim() === "" ? null : (
       <p className={`text-muted ${classes.none}`}>
-        No results for “<span className="text-fg">{query}</span>”
+        <span>
+          No results for “<span className="text-fg">{query}</span>”
+        </span>
       </p>
     );
   }
@@ -190,15 +204,13 @@ const Results = ({
     <div className={classes.list}>
       {found.groups.map(({ hits, key, label }) => (
         <div key={key}>
-          <p className={`text-muted px-3 pt-3 pb-2 ${classes.label}`}>
-            {label}
-          </p>
+          <p className="text-muted px-3 pt-3 pb-1 text-xs">{label}</p>
           <ul>
-            {hits.map(({ excerpt, index, key: hit, title, to }) => (
+            {hits.map(({ excerpt, index, key: hit, machine, title, to }) => (
               <li key={hit}>
                 <a
                   aria-current={index === active ? "true" : undefined}
-                  className="group aria-[current=true]:bg-fg/8 rounded-panel flex items-start gap-3 px-3 py-3"
+                  className={`aria-[current=true]:bg-fg/8 rounded-panel flex items-center gap-3 px-3 ${classes.row}`}
                   href={hit}
                   onClick={(event) => {
                     event.preventDefault();
@@ -209,22 +221,25 @@ const Results = ({
                   }}
                   ref={index === active ? reveal : undefined}
                 >
+                  {machine === null ? (
+                    <Solid
+                      className="text-muted size-4 shrink-0"
+                      name={PAGE_ICON[to.kind]}
+                    />
+                  ) : (
+                    <SystemMark machine={machine} />
+                  )}
                   <span className="min-w-0 flex-1">
                     <span
-                      className={`search-title block truncate leading-snug ${classes.title}`}
+                      className={`search-title block truncate leading-5 ${classes.title}`}
                     >
                       <Marked parts={title} />
                     </span>
-                    <span
-                      className={`text-muted line-clamp-2 pt-1 ${classes.excerpt}`}
-                    >
+                    <span className="text-muted block truncate text-xs">
                       <Marked parts={excerpt} />
                     </span>
                   </span>
                   {place === "dialog" ? <Keys to={to} /> : null}
-                  {place === "dialog" ? (
-                    <ReturnIcon className="text-muted mt-2 size-3.5 shrink-0 opacity-0 group-aria-[current=true]:opacity-100" />
-                  ) : null}
                 </a>
               </li>
             ))}
@@ -250,6 +265,7 @@ export const Search = ({
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [shown, setShown] = useState(false);
 
   const close = (animate: boolean) => {
     const panel = dialog.current;
@@ -260,7 +276,7 @@ export const Search = ({
     }
 
     if (animate && button) {
-      void morph(panel, button, () => {
+      void morph(panel, button, "close", () => {
         panel.close();
         button.style.visibility = "";
       });
@@ -289,6 +305,9 @@ export const Search = ({
     panel.style.top = `${top - FIELD_INSET.y}px`;
 
     const show = () => {
+      flushSync(() => {
+        setShown(true);
+      });
       button.style.visibility = "hidden";
       panel.showModal();
       input.current?.select();
@@ -300,18 +319,18 @@ export const Search = ({
       return;
     }
 
-    void morph(button, panel, () => {
-      panel.dataset.landing = "";
-      show();
-    }).finally(() => {
-      delete panel.dataset.landing;
-    });
+    void morph(button, panel, "open", show);
   };
 
-  const palette = usePalette(machines, now, (to) => {
-    close(false);
-    onJump(to);
-  });
+  const palette = usePalette(
+    machines,
+    now,
+    (to) => {
+      close(false);
+      onJump(to);
+    },
+    shown
+  );
 
   useSearchKey((event) => {
     if (sidePreference.get() === "folded" && matchMedia(WIDE).matches) {
@@ -367,6 +386,7 @@ export const Search = ({
         }}
         onClose={() => {
           palette.onQuery("");
+          setShown(false);
 
           if (trigger.current) {
             trigger.current.style.visibility = "";
@@ -375,13 +395,13 @@ export const Search = ({
         }}
         ref={dialog}
       >
-        <div className="flex max-h-[min(36rem,76vh)] flex-col">
+        <div className="flex flex-col">
           <div className="flex items-center gap-2 px-4">
-            <SearchIcon className="text-muted size-4 shrink-0" />
+            <SearchIcon className="text-muted size-3.5 shrink-0" />
             <input
               aria-label="Search machines and pages"
               autoComplete="off"
-              className="placeholder:text-muted h-11 min-w-0 flex-1 bg-transparent text-base outline-none"
+              className="placeholder:text-muted h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
               onChange={(event) => {
                 palette.onQuery(event.target.value);
               }}
@@ -416,7 +436,7 @@ export const MenuSearch = ({
   now,
   onJump,
 }: PropsWithChildren<SearchProps>) => {
-  const palette = usePalette(machines, now, onJump);
+  const palette = usePalette(machines, now, onJump, false);
   const input = useRef<HTMLInputElement>(null);
 
   useSearchKey((event) => {

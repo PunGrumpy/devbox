@@ -178,63 +178,40 @@ const holds = (machine: Machine, excerpt: string, words: readonly string[]) => {
 };
 
 interface Group {
-  hits: { excerpt: Part[]; title: Part[]; to: Route }[];
+  hits: {
+    excerpt: Part[];
+    machine: Machine | null;
+    title: Part[];
+    to: Route;
+  }[];
   key: string;
   label: string;
 }
 
-export const search = (
-  machines: readonly Machine[],
-  query: string,
-  now: number
-) => {
-  const words = wordsOf(query);
+const machineHit = (machine: Machine, query: string, now: number) => ({
+  excerpt: mark(describe(machine, now), query),
+  title: mark(machine.name, query),
+  to: { kind: "machine", name: machine.name, tab: "overview" } satisfies Route,
+  machine,
+});
 
-  if (words.length === 0) {
-    return { count: 0, groups: [] };
-  }
+const pagesGroup = (pages: readonly (typeof PAGES)[number][], query: string) =>
+  pages.length === 0
+    ? []
+    : [
+        {
+          hits: pages.map(({ excerpt, title, to }) => ({
+            excerpt: mark(excerpt, ""),
+            machine: null,
+            title: mark(title, query),
+            to,
+          })),
+          key: PAGES_KEY,
+          label: "Pages",
+        },
+      ];
 
-  const found = machines.filter((machine) =>
-    holds(machine, describe(machine, now), words)
-  );
-
-  const pages = PAGES.filter(({ keywords, title }) =>
-    words.every(
-      (word) =>
-        title.toLowerCase().includes(word) ||
-        keywords.some((keyword) => keyword.startsWith(word))
-    )
-  );
-
-  const groups: Group[] = [
-    ...groupByOs(found).map(({ key, label, machines: members }) => ({
-      hits: members.map((member) => ({
-        excerpt: mark(describe(member, now), query),
-        title: mark(member.name, query),
-        to: {
-          kind: "machine",
-          name: member.name,
-          tab: "overview",
-        } satisfies Route,
-      })),
-      key,
-      label,
-    })),
-    ...(pages.length === 0
-      ? []
-      : [
-          {
-            hits: pages.map(({ excerpt, title, to }) => ({
-              excerpt: mark(excerpt, ""),
-              title: mark(title, query),
-              to,
-            })),
-            key: PAGES_KEY,
-            label: "Pages",
-          },
-        ]),
-  ];
-
+const indexed = (groups: readonly Group[]) => {
   const order = groups.flatMap(({ hits }) => hits);
 
   return {
@@ -249,4 +226,65 @@ export const search = (
       label,
     })),
   };
+};
+
+const SUGGESTED = 3;
+
+const MACHINES_KEY = "devbox-machines";
+
+/**
+ * What search offers before anything is typed: the first few machines, then every page that is
+ * not a filter of another.
+ */
+export const suggest = (machines: readonly Machine[], now: number) => {
+  const first = machines.slice(0, SUGGESTED);
+
+  return indexed([
+    ...(first.length === 0
+      ? []
+      : [
+          {
+            hits: first.map((machine) => machineHit(machine, "", now)),
+            key: MACHINES_KEY,
+            label: "Machines",
+          },
+        ]),
+    ...pagesGroup(
+      PAGES.filter(({ to }) => to.kind !== "machines" || to.state === null),
+      ""
+    ),
+  ]);
+};
+
+export const search = (
+  machines: readonly Machine[],
+  query: string,
+  now: number
+) => {
+  const words = wordsOf(query);
+
+  if (words.length === 0) {
+    return indexed([]);
+  }
+
+  const found = machines.filter((machine) =>
+    holds(machine, describe(machine, now), words)
+  );
+
+  const pages = PAGES.filter(({ keywords, title }) =>
+    words.every(
+      (word) =>
+        title.toLowerCase().includes(word) ||
+        keywords.some((keyword) => keyword.startsWith(word))
+    )
+  );
+
+  return indexed([
+    ...groupByOs(found).map(({ key, label, machines: members }) => ({
+      hits: members.map((member) => machineHit(member, query, now)),
+      key,
+      label,
+    })),
+    ...pagesGroup(pages, query),
+  ]);
 };
