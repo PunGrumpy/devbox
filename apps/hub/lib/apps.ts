@@ -1,5 +1,6 @@
 import { machineAgents } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
+import { msText } from "@/lib/count";
 import { t3Answers, t3Status } from "@/lib/machines";
 import type { App, Machine, Rex } from "@/lib/machines";
 import { markOf } from "@/lib/marks";
@@ -143,7 +144,7 @@ const T3_NAME = APPS.find(({ id }) => id === "t3")?.name ?? "T3 Code";
 const latencyOf = (machine: Machine) => {
   const status = t3Status(machine);
 
-  return status.kind === "answered" ? `${status.ms} ms` : null;
+  return status.kind === "answered" ? msText(status.ms) : null;
 };
 
 const t3Of = (machine: Machine) =>

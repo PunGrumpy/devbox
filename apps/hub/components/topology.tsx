@@ -7,7 +7,7 @@ import { NoneShown, ToolSearch } from "@/components/list";
 import { StateMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
-import { countText } from "@/lib/count";
+import { countText, msText } from "@/lib/count";
 import {
   isTailscaleOnly,
   latencyOf,
@@ -116,7 +116,7 @@ const MachineNode = ({ peer: { machine, source, line } }: { peer: Peer }) => {
             <StateMark state={machine.state} />
             {STATE_LABEL[machine.state]}
           </span>
-          {latency === null ? null : `${latency} ms`}
+          {latency === null ? null : msText(latency)}
         </span>
       </PageLink>
     </li>
@@ -169,7 +169,7 @@ const SwitchTile = ({ peer, port }: { peer: Peer; port: number }) => {
       >
         <Device {...peer} />
         <span className="topology-caption">
-          <SystemMark machine={machine} />
+          <SystemMark className="h-lh w-4" machine={machine} />
           <span className="min-w-0">
             <Clipped className="text-sm font-medium">{machine.name}</Clipped>
             <span className="text-muted mt-1 flex flex-wrap items-center gap-x-2 text-xs tabular-nums">
@@ -182,7 +182,7 @@ const SwitchTile = ({ peer, port }: { peer: Peer; port: number }) => {
               >
                 {source}
               </span>
-              {latency === null ? null : <span>{`${latency} ms`}</span>}
+              {latency === null ? null : <span>{msText(latency)}</span>}
               <span
                 className={
                   machine.state === "online" && line === ANSWERING

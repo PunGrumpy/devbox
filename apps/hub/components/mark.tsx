@@ -6,43 +6,30 @@ import type { Tone } from "@/lib/services";
 
 type Look = "look" | "failed" | "working" | "none";
 
-const SLOT = "inline-flex size-2.5 shrink-0 items-center justify-center";
-
 const DOT = {
   failed: "bg-destructive",
   look: "bg-severity-warning",
 } satisfies Record<Exclude<Look, "working" | "none">, string>;
 
-const BEATS = ["0ms", "200ms", "400ms"];
-
-const Working = () => (
+const Drawn = ({ look }: { look: Look }) => (
   <span
     aria-hidden="true"
-    className="inline-flex w-2.5 shrink-0 items-center gap-px"
+    className="inline-flex h-lh w-2.5 shrink-0 items-center justify-center gap-px"
   >
-    {BEATS.map((delay) => (
-      <span
-        className="bg-muted size-[2.5px] rounded-full opacity-60 motion-safe:animate-[working_1.2s_ease-in-out_infinite]"
-        key={delay}
-        style={{ animationDelay: delay }}
-      />
-    ))}
+    {look === "working"
+      ? ["0ms", "200ms", "400ms"].map((delay) => (
+          <span
+            className="bg-muted size-[2.5px] rounded-full opacity-60 motion-safe:animate-[working_1.2s_ease-in-out_infinite]"
+            key={delay}
+            style={{ animationDelay: delay }}
+          />
+        ))
+      : null}
+    {look === "failed" || look === "look" ? (
+      <span className={`size-1.5 rounded-full ${DOT[look]}`} />
+    ) : null}
   </span>
 );
-
-const Drawn = ({ look }: { look: Look }) => {
-  if (look === "working") {
-    return <Working />;
-  }
-
-  return (
-    <span aria-hidden="true" className={SLOT}>
-      {look === "none" ? null : (
-        <span className={`size-1.5 rounded-full ${DOT[look]}`} />
-      )}
-    </span>
-  );
-};
 
 const SEVERITY = {
   info: "none",

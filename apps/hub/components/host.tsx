@@ -80,7 +80,7 @@ export const StaleNote = ({
   const note = staleNote(machine, now);
 
   return note === null ? null : (
-    <p className="text-muted flex items-center gap-2 text-sm leading-normal">
+    <p className="text-muted flex items-start gap-2 text-sm leading-normal">
       <SeverityMark severity="warning" />
       {note}
     </p>
@@ -201,7 +201,7 @@ const ProcessHead = ({
           scope="col"
         >
           <button
-            className={`hover:text-fg relative inline-flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2 ${end ? "flex-row-reverse" : ""} ${active ? "text-fg" : ""}`}
+            className={`hover:text-fg relative flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2 ${end ? "ml-auto flex-row-reverse" : ""} ${active ? "text-fg" : ""}`}
             onClick={() => {
               onSort(key);
             }}
@@ -277,7 +277,7 @@ export const Processes = ({
                   {process.pid}
                 </td>
                 <td className={`text-muted ${WIDE}`}>{process.user}</td>
-                <td className="text-right">
+                <td className="[&>*]:ml-auto">
                   <GaugeCell gauge={cpuGauge(process.cpu, cores)} />
                 </td>
                 <td className="text-right tabular-nums">
@@ -438,7 +438,7 @@ export const Updates = ({
     control.state.ok;
 
   return (
-    <section aria-labelledby={heading} className="flex min-w-0 flex-col gap-4">
+    <section aria-labelledby={heading} className="flex min-w-0 flex-col gap-6">
       <div
         className={`${PANEL} flex min-h-16.5 flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3`}
       >

@@ -258,6 +258,19 @@ describe("the hub's scale", () => {
     }
   });
 
+  test("styles only classes a component wears", () => {
+    const worn = new Set(words.map(({ word }) => word));
+
+    const styled = [
+      ...css
+        .replaceAll(/\/\*[\s\S]*?\*\/|url\([^)]*\)|@import[^;]+;/gu, "")
+        .matchAll(/\.(?<name>[a-z][\w-]*)/gu),
+    ].map((match) => match.groups?.name ?? "");
+
+    expect(styled.length).toBeGreaterThan(0);
+    expect(styled.filter((name) => !worn.has(name))).toEqual([]);
+  });
+
   test("rounds corners only on the radius scale", () => {
     const offScale = words.filter(({ word }) => {
       const radius = /^rounded(?:-[trblse]{1,2})?-(?<radius>.+)$/u.exec(word)

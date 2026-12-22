@@ -107,17 +107,19 @@ describe("Topology", () => {
         },
       }),
       machine("desk-wsl", { kind: "wsl", latencyMs: 0 }),
+      machine("far-3", { latencyMs: 1284 }),
     ]);
 
     const details = new Map(
       links().map((link) => [link.getAttribute("href"), link.textContent])
     );
 
-    expect(links()).toHaveLength(3);
+    expect(links()).toHaveLength(4);
     expect(details.get("#/machines/edge-7/network")).toContain("devbox hub");
     expect(details.get("#/machines/desk")).toContain("Tailscale only");
     expect(details.get("#/machines/desk")).toContain("Online");
     expect(details.get("#/machines/desk-wsl")).toContain("0 ms");
+    expect(details.get("#/machines/far-3")).toContain("1,284 ms");
   });
 
   test("a hosted hub distinguishes T3 answers from an online peer that stopped reporting", async () => {

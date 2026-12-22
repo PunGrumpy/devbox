@@ -243,7 +243,7 @@ export const SetupSection = ({
 
   return (
     <form
-      className="flex min-w-0 flex-col gap-4"
+      className="flex min-w-0 flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
         void apply(ticks);

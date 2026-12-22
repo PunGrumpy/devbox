@@ -134,8 +134,8 @@ const Header = ({ controls, machine, now, ref }: HeaderProps) => (
   <header className="flex flex-col gap-3" ref={ref}>
     <div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-        <h1 className="font-heading side:text-2xl flex min-w-0 items-center gap-3 text-lg wrap-anywhere">
-          <SystemMark className="size-5" machine={machine} />
+        <h1 className="font-heading side:text-2xl flex min-w-0 items-start gap-3 text-lg wrap-anywhere">
+          <SystemMark className="h-lh w-5" machine={machine} />
           {machine.name}
         </h1>
         <StateBadge machine={machine} now={now} />
@@ -482,7 +482,7 @@ interface PanelProps {
 const TabPanel = ({ children, ids, shown }: PanelProps) => (
   <section
     aria-labelledby={ids.tab}
-    className="flex flex-col gap-4"
+    className="flex flex-col gap-6 pt-2"
     hidden={!shown}
     id={ids.panel}
     role="tabpanel"

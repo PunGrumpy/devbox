@@ -264,7 +264,7 @@ export const MachineOverview = ({
 
   return (
     <div className="@container">
-      <div className="grid gap-12 pt-2 @5xl:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="grid gap-12 @5xl:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="flex min-w-0 flex-col gap-12 empty:hidden">
           {stale === null ? null : (
             <p className="text-muted text-sm leading-normal">{stale}</p>

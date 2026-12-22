@@ -50,7 +50,7 @@ import { hrefOf } from "@/lib/route";
 
 const Status = ({ run }: { run: Run }) => (
   <span
-    className={`inline-flex shrink-0 items-center gap-2 text-sm ${run.status === "failed" ? "text-fg" : "text-muted"}`}
+    className={`flex shrink-0 items-center gap-2 text-sm ${run.status === "failed" ? "text-fg" : "text-muted"}`}
   >
     <RunMark status={run.status} />
     {runStatus(run)}
