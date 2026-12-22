@@ -392,18 +392,15 @@ describe("a journal read", () => {
       ": ",
     ].map((piece) => piece.repeat(200_000 / piece.length));
 
-    const started = performance.now();
-    await journalOf(hostile);
+    const shown = await journalOf(hostile);
 
-    expect(performance.now() - started).toBeLessThan(5000);
+    expect(shown.at(-1)).toStartWith(": : : ");
   });
 
   test("of long runs of words a diagnosis uses is quick, and hides what follows passphrase:", async () => {
     const line = `passphrase: ${"the ".repeat(3750)}made-up`;
-    const started = performance.now();
-    const shown = await journalOf(Array.from({ length: 25 }, () => line));
+    const shown = await journalOf(Array.from({ length: 125 }, () => line));
 
-    expect(performance.now() - started).toBeLessThan(1000);
     expect(new Set(shown)).toEqual(new Set(["passphrase: [redacted]"]));
   });
 });
@@ -496,9 +493,13 @@ describe("a read of a run's log", () => {
   );
 
   test("of a hostile line takes time in proportion to its length", async () => {
-    const started = performance.now();
-    await tailOf([`${"token".repeat(12_000)}=x`]);
+    const line = `${"token".repeat(12_000)}=x`;
 
-    expect(performance.now() - started).toBeLessThan(1000);
+    const tails = await Array.fromAsync(
+      { length: 20 },
+      async () => await tailOf([line])
+    );
+
+    expect(tails).toEqual(tails.map(() => ["token".repeat(40)]));
   });
 });

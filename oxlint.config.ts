@@ -73,10 +73,7 @@ const effectStyle = off([
     why: "A machine on a tailnet is reached over plain HTTP by design, and WireGuard encrypts the link.",
   },
   {
-    rules: [
-      "landmines-structure/colocated-tests",
-      "landmines-structure/test-file-names",
-    ],
+    rules: ["landmines/colocated-tests", "landmines/test-file-names"],
     why: "The CLI keeps its tests in test/, one file for each feature.",
   },
   {

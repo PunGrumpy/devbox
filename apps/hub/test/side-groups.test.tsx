@@ -1,14 +1,15 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 
 import { Nav } from "@/components/sidebar";
 
-beforeAll(() => {
-  GlobalRegistrator.register({ url: "https://hub.example.com/" });
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-});
+GlobalRegistrator.register({ url: "https://hub.example.com/" });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
 
 afterAll(async () => {
   await GlobalRegistrator.unregister();
@@ -22,7 +23,6 @@ const step = async (run: () => void) => {
 };
 
 const shown = async () => {
-  const { createRoot } = await import("react-dom/client");
   const host = document.createElement("div");
 
   document.body.replaceChildren(host);

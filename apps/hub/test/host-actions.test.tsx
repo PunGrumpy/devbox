@@ -1,17 +1,11 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  test,
-} from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
+import { daemonHubOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 
@@ -91,30 +85,34 @@ const step = async (run: () => void) => {
   });
 };
 
-beforeAll(() => {
-  GlobalRegistrator.register({
-    settings: {
-      fetch: {
-        interceptor: {
-          beforeAsyncRequest: async ({ request, window }) => {
-            const url = new URL(request.url);
+GlobalRegistrator.register({
+  settings: {
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async ({ request, window }) => {
+          const url = new URL(request.url);
 
-            sent.push(`${request.method} ${url.pathname}${url.search}`);
+          sent.push(`${request.method} ${url.pathname}${url.search}`);
 
-            return await Promise.resolve(
-              new window.Response(JSON.stringify(answer.body), {
-                headers: { "content-type": "application/json" },
-                status: answer.status,
-              })
-            );
-          },
+          return await Promise.resolve(
+            new window.Response(JSON.stringify(answer.body), {
+              headers: { "content-type": "application/json" },
+              status: answer.status,
+            })
+          );
         },
       },
     },
-    url: "https://hub.example.com/",
-  });
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  },
+  url: "https://hub.example.com/",
 });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+const { StaleNote, Updates } = await import("@/components/host");
+const { Journal } = await import("@/components/journal");
+const { Services } = await import("@/components/services");
 
 afterEach(async () => {
   await step(() => {
@@ -131,7 +129,6 @@ afterAll(async () => {
 });
 
 const mount = async (page: ReactNode) => {
-  const { createRoot } = await import("react-dom/client");
   const box = document.createElement("div");
 
   document.body.append(box);
@@ -168,8 +165,6 @@ const openRow = async (unit: string) => {
 };
 
 const services = async (m: Machine, open: readonly string[] = []) => {
-  const { Services } = await import("@/components/services");
-
   await mount(<Services host={m.host ?? HOST} machine={m} now={NOW} />);
 
   for (const unit of open) {
@@ -181,16 +176,12 @@ const services = async (m: Machine, open: readonly string[] = []) => {
 const KEY = "k".repeat(43);
 
 const updates = async (m: Machine, hub: DaemonHub | null = null) => {
-  const { Updates } = await import("@/components/host");
-
   await mount(
     <Updates host={m.host ?? HOST} hub={hub} machine={m} now={NOW} />
   );
 };
 
 const logs = async (m: Machine, unit?: string) => {
-  const { Journal } = await import("@/components/journal");
-
   await mount(<Journal host={m.host ?? HOST} machine={m} unit={unit} />);
 };
 
@@ -287,8 +278,6 @@ describe("the Logs tab", () => {
 
 describe("a host the hub received long ago", () => {
   test("is said over a machine that is still online, and its actions stay", async () => {
-    const { StaleNote } = await import("@/components/host");
-
     const stale = machine(
       {},
       { receivedAt: new Date(NOW - 20 * 60_000).toISOString() }
@@ -309,8 +298,6 @@ describe("a host the hub received long ago", () => {
   });
 
   test("is not said over one the hub received within the last reports", async () => {
-    const { StaleNote } = await import("@/components/host");
-
     await mount(<StaleNote machine={machine()} now={NOW} />);
 
     expect(text()).toBe("");
@@ -324,7 +311,6 @@ const commands = () =>
 
 describe("what root runs to let this hub ask", () => {
   test("is the whole devboxd enroll, on a hub on Cloudflare at the page's address", async () => {
-    const { daemonHubOf } = await import("@/lib/host");
     const hub = daemonHubOf(true, KEY);
 
     expect(hub).toEqual({ key: KEY, url: "https://hub.example.com" });

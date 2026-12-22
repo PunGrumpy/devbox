@@ -22,16 +22,16 @@
   "devDependencies": {
     "@changesets/cli": "3.2.0",
     "@gdp-ts/core": "0.1.0",
-    "@interfere/landmines": "0.1.1",
+    "@interfere/landmines": "0.4.0",
     "eslint-plugin-github": "6.1.2",
-    "eslint-plugin-sonarjs": "4.2.2",
-    "oxfmt": "0.79.0",
-    "oxlint": "1.94.0",
+    "eslint-plugin-sonarjs": "4.2.3",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.98.0",
     "oxlint-plugin-react-doctor": "0.9.23",
-    "oxlint-tsgolint": "7.0.2007",
+    "oxlint-tsgolint": "7.0.2009",
     "react-doctor": "0.9.23",
     "turbo": "^2.11.13",
-    "ultracite": "8.3.1",
+    "ultracite": "8.4.0",
     "wrangler": "4.169.1"
   },
   "devEngines": {

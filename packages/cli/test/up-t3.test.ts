@@ -181,21 +181,21 @@ describe("T3 Code as one of --apps", () => {
     expect(existsSync(t3Package(m))).toBe(false);
   });
 
-  for (const [kind, made, note] of [
+  for (const [kind, made, notes] of [
     [
       "that chose it with --apps t3",
       async () => await machineThatChoseT3(),
-      null,
+      [],
     ],
     [
       "whose saved list is from before T3 Code was an app",
       async () => await legacyMachine([], "listed"),
-      KEPT,
+      [KEPT],
     ],
     [
       "that got it as the default",
       async () => await machineThatGotT3AsTheDefault(),
-      KEPT_DEFAULT,
+      [KEPT_DEFAULT],
     ],
   ] as const) {
     test(`a machine ${kind} keeps T3 Code and its unit through the update the hub starts`, async () => {
@@ -204,13 +204,10 @@ describe("T3 Code as one of --apps", () => {
 
       const r = await upWithRecordedFlagsAsUpdateRuns(m);
       expect(r.code).toBe(0);
-
-      if (note === null) {
-        expect(r.err).not.toContain("so this run kept it");
-      } else {
-        expect(r.err).toContain(note);
-      }
-
+      expect(r.err.split("so this run kept it")).toHaveLength(notes.length + 1);
+      expect(
+        [KEPT, KEPT_DEFAULT].filter((note) => r.err.includes(note))
+      ).toEqual([...notes]);
       expect(r.err).not.toContain(SESSIONS);
       expect(r.err).not.toContain("set up without T3 Code");
       expect(removedT3(m, before)).toBe(false);

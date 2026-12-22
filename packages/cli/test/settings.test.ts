@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
+import { userInfo } from "node:os";
 
 import { browserLibraries } from "@devbox/machine/browser-libraries.ts";
 import {
@@ -20,6 +21,13 @@ const sourcedProfileClaudeDir = (user: string) =>
 
 describe("one settings list, three sinks", () => {
   const settings = settingsFor("/data");
+  let mine: string;
+  let someoneElses: string;
+
+  beforeAll(() => {
+    mine = sourcedProfileClaudeDir(userInfo().username);
+    someoneElses = sourcedProfileClaudeDir("someone-else");
+  });
 
   test("git gets only the gh credential helper, no one's name or signing choice", () => {
     expect(
@@ -52,10 +60,8 @@ describe("one settings list, three sinks", () => {
         "",
       ].join("\n")
     );
-    const me = Bun.spawnSync(["id", "-un"]).stdout.toString().trim();
-
-    expect(sourcedProfileClaudeDir(me)).toBe("/it's/.claude");
-    expect(sourcedProfileClaudeDir("someone-else")).toBe("");
+    expect(mine).toBe("/it's/.claude");
+    expect(someoneElses).toBe("");
   });
 });
 

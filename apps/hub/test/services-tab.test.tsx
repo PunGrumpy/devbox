@@ -1,11 +1,4 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  test,
-} from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
@@ -70,10 +63,13 @@ const step = async (run: () => void) => {
   });
 };
 
-beforeAll(() => {
-  GlobalRegistrator.register({ url: "https://hub.example.com/" });
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-});
+GlobalRegistrator.register({ url: "https://hub.example.com/" });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+const { Ports } = await import("@/components/host");
+const { Services } = await import("@/components/services");
 
 afterEach(async () => {
   await step(() => {
@@ -88,7 +84,6 @@ afterAll(async () => {
 });
 
 const mount = async (page: ReactNode) => {
-  const { createRoot } = await import("react-dom/client");
   const box = document.createElement("div");
 
   document.body.append(box);
@@ -107,14 +102,10 @@ const columns = () =>
   );
 
 const services = async (m: Machine) => {
-  const { Services } = await import("@/components/services");
-
   await mount(<Services host={m.host ?? HOST} machine={m} now={NOW} />);
 };
 
 const network = async (m: Machine) => {
-  const { Ports } = await import("@/components/host");
-
   await mount(<Ports host={m.host ?? HOST} name={m.name} />);
 };
 
