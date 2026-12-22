@@ -9,6 +9,7 @@ import {
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
+import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -518,7 +519,6 @@ const press = async (name: string) => {
 };
 
 const mount = async (machines: readonly Machine[]) => {
-  const { createRoot } = await import("react-dom/client");
   const host = document.createElement("div");
 
   document.body.append(host);

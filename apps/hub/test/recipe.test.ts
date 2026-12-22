@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -81,31 +81,43 @@ afterAll(() => {
   rmSync(stubs, { force: true, recursive: true });
 });
 
-const wordsOf = (command: string) => {
-  const run = Bun.spawnSync(["sh", "-c", command], {
-    env: { HOME: process.env.HOME, PATH: `${stubs}:/usr/bin:/bin` },
+const upWords = (input: Recipe) => {
+  const ran = { exitCode: -1, words: [""] };
+
+  beforeAll(() => {
+    const { exitCode, stdout } = Bun.spawnSync(["sh", "-c", built(input)], {
+      env: { HOME: process.env.HOME, PATH: `${stubs}:/usr/bin:/bin` },
+    });
+
+    ran.exitCode = exitCode;
+    ran.words = stdout.toString().split("\0").slice(0, -1);
   });
 
-  expect(run.exitCode).toBe(0);
+  return () => {
+    expect(ran.exitCode).toBe(0);
 
-  return run.stdout.toString().split("\0").slice(0, -1);
+    return ran.words;
+  };
 };
 
-const upWords = (input: Recipe) => wordsOf(built(input));
-
-const toolsWord = (tools: readonly ToolId[]) => {
-  const words = upWords(recipe({ tools }));
-
-  return words[words.indexOf("--tools") + 1];
-};
-
-const skillsWord = (skills: readonly SkillRef[]) => {
-  const words = upWords(recipe({ skills }));
-
-  return words[words.indexOf("--skills") + 1];
-};
+const wordAfter = (flag: string, words: readonly string[]) =>
+  words[words.indexOf(flag) + 1];
 
 describe("commandFor on the machine", () => {
+  const dashedCode = upWords(
+    recipe({ hub: { join: { code: "-made-up-code", url: URL }, key: KEY } })
+  );
+
+  const trusting = upWords(recipe({ hub: TRUST }));
+  const noAgents = upWords(recipe({ agents: [] }));
+  const noTools = upWords(recipe({ tools: [] }));
+  const twoTools = upWords(recipe({ tools: ["node", "uv"] }));
+  const noSkills = upWords(recipe({ skills: [] }));
+
+  const twoSkills = upWords(
+    recipe({ skills: refsOf(["vercel/turborepo", "acme/skills@grill-me"]) })
+  );
+
   test("installs devbox, names the machine, and joins the hub with its code", () => {
     expect(built(recipe())).toBe(
       `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps none --tools none --skills none --spoke --trust=${KEY} --hub-url ${URL} --join=${CODE}`
@@ -113,16 +125,14 @@ describe("commandFor on the machine", () => {
   });
 
   test("a code that starts with '-' stays one word with --join, so devbox reads it as the code", () => {
-    const words = upWords(
-      recipe({ hub: { join: { code: "-made-up-code", url: URL }, key: KEY } })
-    );
+    const words = dashedCode();
 
     expect(words).toContain("--join=-made-up-code");
     expect(words).not.toContain("--join");
   });
 
   test("on a hub without Cloudflare, it trusts the hub's key and joins nothing", () => {
-    expect(upWords(recipe({ hub: TRUST }))).toEqual([
+    expect(trusting()).toEqual([
       "up",
       "--name",
       "edge-7",
@@ -140,19 +150,19 @@ describe("commandFor on the machine", () => {
   });
 
   test("always says which agents, so devbox never stops to ask", () => {
-    expect(upWords(recipe({ agents: [] }))).toContain("none");
+    expect(noAgents()).toContain("none");
   });
 
   test("always says which tools, so the page's choice wins over devbox's defaults", () => {
-    expect(toolsWord([])).toBe("none");
-    expect(toolsWord(["node", "uv"])).toBe("node,uv");
+    expect(wordAfter("--tools", noTools())).toBe("none");
+    expect(wordAfter("--tools", twoTools())).toBe("node,uv");
   });
 
   test("always says which skills, so a new machine gets exactly the ones ticked", () => {
-    expect(skillsWord([])).toBe("none");
-    expect(
-      skillsWord(refsOf(["vercel/turborepo", "acme/skills@grill-me"]))
-    ).toBe("vercel/turborepo,acme/skills@grill-me");
+    expect(wordAfter("--skills", noSkills())).toBe("none");
+    expect(wordAfter("--skills", twoSkills())).toBe(
+      "vercel/turborepo,acme/skills@grill-me"
+    );
   });
 });
 
@@ -204,6 +214,7 @@ describe("commandFor, every combination", () => {
         for (const skills of SKILL_SETS) {
           for (const hub of [JOIN, TRUST]) {
             const input = recipe({ agents, apps, hub, skills, tools });
+            const words = upWords(input);
 
             test(
               JSON.stringify({
@@ -214,7 +225,7 @@ describe("commandFor, every combination", () => {
                 join: hub.join !== null,
               }),
               () => {
-                expect(upWords(input)).toEqual(expectedUp(input));
+                expect(words()).toEqual(expectedUp(input));
               }
             );
           }
@@ -322,35 +333,35 @@ const hostile = () =>
   ).join("");
 
 describe("nothing accepted runs something else", () => {
+  const accepted = Array.from({ length: 300 }, () =>
+    recipe({ name: hostile() })
+  )
+    .filter((input) => commandFor(input).ok)
+    .map((input) => ({ input, words: upWords(input) }));
+
   test("for any accepted name, devbox gets exactly the words meant", () => {
-    let accepted = 0;
+    expect(accepted.length).toBeGreaterThan(0);
 
-    for (let round = 0; round < 300; round += 1) {
-      const input = recipe({ name: hostile() });
-
-      if (commandFor(input).ok) {
-        accepted += 1;
-        expect(upWords(input)).toEqual(expectedUp(input));
-      }
+    for (const { input, words } of accepted) {
+      expect(words()).toEqual(expectedUp(input));
     }
-
-    expect(accepted).toBeGreaterThan(0);
   });
 
   test("any accepted host, user or jump is one word that no shell or ssh reads as more", () => {
     const FIELDS = ["host", "jump", "user"] as const;
-    let accepted = 0;
 
-    for (let round = 0; round < 600; round += 1) {
-      const field = FIELDS[round % FIELDS.length] ?? "host";
-      const value = hostile();
+    const taken = Array.from({ length: 600 }, (_, round) => ({
+      field: FIELDS[round % FIELDS.length] ?? "host",
+      value: hostile(),
+    })).filter(
+      ({ field, value }) =>
+        refusedTarget(target({ [field]: value })).length === 0
+    );
 
-      if (refusedTarget(target({ [field]: value })).length === 0) {
-        accepted += 1;
-        expect(value).toMatch(/^\w[\w.:@,-]*$/u);
-      }
+    expect(taken.length).toBeGreaterThan(0);
+
+    for (const { value } of taken) {
+      expect(value).toMatch(/^\w[\w.:@,-]*$/u);
     }
-
-    expect(accepted).toBeGreaterThan(0);
   });
 });

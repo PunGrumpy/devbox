@@ -18,6 +18,19 @@ const DoctorSchema = Schema.Struct({
 const buildDir = mkdtempSync(path.join(tmpdir(), "devbox-build-"));
 const binary = path.join(buildDir, "devbox");
 
+const runBinary = (env: Record<string, string>, ...args: readonly string[]) => {
+  const ran = Bun.spawnSync([binary, ...args], { env, stdin: "ignore" });
+
+  return {
+    code: ran.exitCode,
+    out: ran.stdout.toString(),
+    err: ran.stderr.toString(),
+  };
+};
+
+let doctor: ReturnType<typeof runBinary>;
+let bogus: ReturnType<typeof runBinary>;
+
 beforeAll(() => {
   const build = Bun.spawnSync([
     "bun",
@@ -29,6 +42,11 @@ beforeAll(() => {
   ]);
 
   expect(build.exitCode).toBe(0);
+
+  const f = makeFixture();
+  const env = { ...f.env, PATH: process.env.PATH ?? "", NO_COLOR: "1" };
+  doctor = runBinary(env, "migrate", "doctor", "--db", f.db, "--json");
+  bogus = runBinary(env, "migrate", "bogus");
 }, 60_000);
 
 afterAll(() => {
@@ -36,32 +54,14 @@ afterAll(() => {
 });
 
 test("the compiled binary runs a command, prints JSON on stdout and exits with the usage code", () => {
-  const f = makeFixture();
-  const env = { ...f.env, PATH: process.env.PATH ?? "", NO_COLOR: "1" };
-
-  const doctor = Bun.spawnSync(
-    [binary, "migrate", "doctor", "--db", f.db, "--json"],
-    {
-      env,
-      stdin: "ignore",
-    }
-  );
-
-  expect(doctor.exitCode).toBe(0);
-  expect(readJson(DoctorSchema, doctor.stdout.toString()).schema).toEqual({
+  expect(doctor.code).toBe(0);
+  expect(readJson(DoctorSchema, doctor.out).schema).toEqual({
     ok: true,
     missing: [],
   });
-  expect(doctor.stderr.toString()).toContain("devbox 0.1.0");
+  expect(doctor.err).toContain("devbox 0.1.0");
 
-  const bogus = Bun.spawnSync([binary, "migrate", "bogus"], {
-    env,
-    stdin: "ignore",
-  });
-
-  expect(bogus.exitCode).toBe(2);
-  expect(bogus.stdout.toString()).toBe("");
-  expect(bogus.stderr.toString()).toContain(
-    'Error: Unknown subcommand "bogus"'
-  );
+  expect(bogus.code).toBe(2);
+  expect(bogus.out).toBe("");
+  expect(bogus.err).toContain('Error: Unknown subcommand "bogus"');
 });

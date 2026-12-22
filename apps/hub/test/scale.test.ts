@@ -160,18 +160,15 @@ describe("the hub's scale", () => {
   });
 
   test("uses only those colours, as named tokens", () => {
-    for (const { name, word } of words) {
+    const unknown = words.filter(({ word }) => {
       const colour = colourOf(word);
 
-      if (colour !== null && !NOT_COLOURS.has(colour)) {
-        const where = `${name}: ${word}`;
+      return (
+        colour !== null && !NOT_COLOURS.has(colour) && !COLOURS.has(colour)
+      );
+    });
 
-        expect({ known: COLOURS.has(colour), where }).toEqual({
-          known: true,
-          where,
-        });
-      }
-    }
+    expect(unknown).toEqual([]);
 
     for (const { name, text } of sources) {
       const literal = /#[\da-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/iu.exec(
@@ -230,17 +227,13 @@ describe("the hub's scale", () => {
   });
 
   test("spaces everything on the spacing scale", () => {
-    for (const { name, word } of words) {
+    const offScale = words.filter(({ word }) => {
       const step = spacingOf(word);
-      const where = `${name}: ${word}`;
 
-      if (step !== null) {
-        expect({ onScale: SPACING.has(step), where }).toEqual({
-          onScale: true,
-          where,
-        });
-      }
-    }
+      return step !== null && !SPACING.has(step);
+    });
+
+    expect(offScale).toEqual([]);
   });
 
   test("sets type only on the type scale", () => {
@@ -279,18 +272,13 @@ describe("the hub's scale", () => {
   });
 
   test("rounds corners only on the radius scale", () => {
-    for (const { name, word } of words) {
+    const offScale = words.filter(({ word }) => {
       const radius = /^rounded(?:-[trblse]{1,2})?-(?<radius>.+)$/u.exec(word)
         ?.groups?.radius;
 
-      if (radius !== undefined) {
-        const where = `${name}: ${word}`;
+      return radius !== undefined && !RADII.has(radius);
+    });
 
-        expect({ onScale: RADII.has(radius), where }).toEqual({
-          onScale: true,
-          where,
-        });
-      }
-    }
+    expect(offScale).toEqual([]);
   });
 });

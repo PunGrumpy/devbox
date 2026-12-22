@@ -1,11 +1,4 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  test,
-} from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, useState } from "react";
@@ -104,31 +97,32 @@ const Harness = ({ fleet, ticked }: HarnessProps) => {
   );
 };
 
-beforeAll(() => {
-  GlobalRegistrator.register({
-    settings: {
-      fetch: {
-        interceptor: {
-          beforeAsyncRequest: async ({ request, window }) => {
-            const url = new URL(request.url);
-            const answer = answers.get(url.searchParams.get("q") ?? "");
+GlobalRegistrator.register({
+  settings: {
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async ({ request, window }) => {
+          const url = new URL(request.url);
+          const answer = answers.get(url.searchParams.get("q") ?? "");
 
-            asked.push(`${url.pathname}${url.search}`);
+          asked.push(`${url.pathname}${url.search}`);
 
-            const { body, status } = await (answer ?? NOTHING);
+          const { body, status } = await (answer ?? NOTHING);
 
-            return new window.Response(body, {
-              headers: { "content-type": "application/json" },
-              status,
-            });
-          },
+          return new window.Response(body, {
+            headers: { "content-type": "application/json" },
+            status,
+          });
         },
       },
     },
-    url: "https://hub.example.com/",
-  });
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  },
+  url: "https://hub.example.com/",
 });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
 
 afterEach(async () => {
   await step(() => {
@@ -149,7 +143,6 @@ const show = async (
   fleet: readonly SkillRef[] = [],
   ticked: readonly SkillRef[] = []
 ) => {
-  const { createRoot } = await import("react-dom/client");
   const host = document.createElement("div");
 
   document.body.append(host);
@@ -285,12 +278,12 @@ describe("what the page asks the hub for a search", () => {
   });
 
   test.each([
-    [" vercel/turborepo ", "vercel/turborepo"],
-    ["acme/kit@lint", "acme/kit@lint"],
+    [" vercel/turborepo ", refOf("vercel/turborepo")],
+    ["acme/kit@lint", refOf("acme/kit@lint")],
     ["turbo", null],
     ["acme/..", null],
   ])("reads %p as the typed ref %p", (text, ref) => {
-    expect(typedRef(text)).toBe(ref === null ? null : refOf(ref));
+    expect(typedRef(text)).toBe(ref);
   });
 });
 

@@ -366,10 +366,7 @@ describe("devbox up heals a machine with T3 Code in both scopes", () => {
         enabled: true,
       });
 
-      if (pid !== undefined) {
-        expect(m.processes.some((p) => p.pid === pid)).toBe(true);
-      }
-
+      expect(m.processes.some((p) => p.pid === pid)).toBe(serving);
       expect(t3s(m)).toEqual(["user:t3code.service"]);
 
       for (const unit of ["devbox.service", "devbox-spoke.service"]) {

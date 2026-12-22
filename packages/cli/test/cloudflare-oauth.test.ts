@@ -158,14 +158,12 @@ describe("the callback", () => {
       `/callback?code=${CODE}&state=`,
     ]) {
       const read = readCallback(url, STATE);
-      expect(read._tag).toBe("Refused");
-
-      if (read._tag === "Refused") {
-        expect(read.message).toBe(
-          "the answer did not come from this login, its state does not match"
-        );
-        expect(read.message).not.toContain(CODE);
-      }
+      expect(read).toMatchObject({
+        _tag: "Refused",
+        message:
+          "the answer did not come from this login, its state does not match",
+      });
+      expect(JSON.stringify(read)).not.toContain(CODE);
     }
   });
 
@@ -644,19 +642,22 @@ describe("devbox hub cloudflare login", () => {
 
     const outside = Object.values(networkInterfaces())
       .flat()
-      .find(
-        (face) => face !== undefined && face.family === "IPv4" && !face.internal
-      )?.address;
+      .flatMap((face) =>
+        face?.family === "IPv4" && !face.internal ? [face.address] : []
+      );
 
-    if (outside !== undefined) {
-      expect(
-        await fetch(`http://${outside}:${flow.port}/callback`, {
-          signal: AbortSignal.timeout(2000),
-        })
-          .then(() => "answered")
-          .catch(() => "refused")
-      ).toBe("refused");
-    }
+    const answers = await Promise.all(
+      outside.map(
+        async (address) =>
+          await fetch(`http://${address}:${flow.port}/callback`, {
+            signal: AbortSignal.timeout(2000),
+          })
+            .then(() => "answered")
+            .catch(() => "refused")
+      )
+    );
+
+    expect(answers.filter((answer) => answer !== "refused")).toEqual([]);
 
     await browse(await printedAddress(printed));
     expect(await done).toBe(0);

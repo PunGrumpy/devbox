@@ -93,10 +93,7 @@ describe("an integration's page", () => {
       );
 
       expect(headings.length).toBeGreaterThan(0);
-
-      if (heading !== undefined) {
-        expect(headings).toContain(heading);
-      }
+      expect([undefined, ...headings]).toContain(heading);
     }
   );
 

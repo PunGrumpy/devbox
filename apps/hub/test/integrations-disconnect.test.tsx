@@ -1,11 +1,4 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  test,
-} from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
@@ -42,32 +35,33 @@ const step = async (run: () => void) => {
   });
 };
 
-beforeAll(() => {
-  GlobalRegistrator.register({
-    settings: {
-      fetch: {
-        interceptor: {
-          beforeAsyncRequest: async ({ request, window }) => {
-            const { promise, resolve } = Promise.withResolvers<number>();
+GlobalRegistrator.register({
+  settings: {
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async ({ request, window }) => {
+          const { promise, resolve } = Promise.withResolvers<number>();
 
-            sent.push({
-              method: request.method,
-              path: new URL(request.url).pathname,
-            });
-            replies.push(resolve);
+          sent.push({
+            method: request.method,
+            path: new URL(request.url).pathname,
+          });
+          replies.push(resolve);
 
-            return new window.Response("{}", {
-              headers: { "content-type": "application/json" },
-              status: await promise,
-            });
-          },
+          return new window.Response("{}", {
+            headers: { "content-type": "application/json" },
+            status: await promise,
+          });
         },
       },
     },
-    url: "https://hub.example.com/",
-  });
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  },
+  url: "https://hub.example.com/",
 });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
 
 afterEach(async () => {
   await step(() => {
@@ -84,7 +78,6 @@ afterAll(async () => {
 });
 
 const shown = async (cloudflare: Cloudflare | null) => {
-  const { createRoot } = await import("react-dom/client");
   const host = document.createElement("div");
 
   document.body.append(host);

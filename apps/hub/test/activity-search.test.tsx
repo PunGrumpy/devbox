@@ -1,11 +1,4 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  test,
-} from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
@@ -71,20 +64,22 @@ const step = async (work: () => void) => {
   });
 };
 
-beforeAll(() => {
-  GlobalRegistrator.register({
-    settings: {
-      fetch: {
-        interceptor: {
-          beforeAsyncRequest: async ({ window }) =>
-            await Promise.resolve(new window.Response("", { status: 404 })),
-        },
+GlobalRegistrator.register({
+  settings: {
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async ({ window }) =>
+          await Promise.resolve(new window.Response("", { status: 404 })),
       },
     },
-    url: "https://hub.example.com/",
-  });
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  },
+  url: "https://hub.example.com/",
 });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+const { FleetActivity } = await import("@/components/activity");
 
 afterEach(async () => {
   await step(() => {
@@ -103,8 +98,6 @@ afterAll(async () => {
 });
 
 const show = async () => {
-  const { createRoot } = await import("react-dom/client");
-  const { FleetActivity } = await import("@/components/activity");
   const host = document.createElement("div");
 
   document.body.append(host);

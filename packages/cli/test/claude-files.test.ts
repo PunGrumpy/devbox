@@ -8,6 +8,7 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -66,6 +67,12 @@ const DoctorStrandedSchema = Schema.Struct({
 
 const runIn = async (world: World, ...args: string[]) =>
   await migrate(world.env, ...args);
+
+const removeAll = (...dirs: readonly string[]) => {
+  for (const dir of dirs) {
+    rmSync(dir, { recursive: true });
+  }
+};
 
 const OLD = new Date("2020-01-02T03:04:05Z");
 
@@ -311,14 +318,7 @@ describe("rename-root carries Claude files", () => {
   test("a home without the old slug is skipped quietly; none at all is a WARN", async () => {
     const d = dotfiles();
 
-    const rm = Bun.spawnSync([
-      "rm",
-      "-rf",
-      d.from(d.w.homes.b),
-      d.from(d.w.homes.b, "-sub"),
-    ]);
-
-    expect(rm.exitCode).toBe(0);
+    removeAll(d.from(d.w.homes.b), d.from(d.w.homes.b, "-sub"));
     const some = await d.rename("--apply", "--yes");
     expect(some.code).toBe(0);
     expect(some.err).not.toContain("slug format");
@@ -327,12 +327,10 @@ describe("rename-root carries Claude files", () => {
     expect(existsSync(d.dest(d.w.homes.b))).toBe(false);
 
     const none = dotfiles();
-    Bun.spawnSync([
-      "rm",
-      "-rf",
+    removeAll(
       path.join(none.w.homes.a, "projects"),
-      path.join(none.w.homes.b, "projects"),
-    ]);
+      path.join(none.w.homes.b, "projects")
+    );
     const r = await none.rename("--apply", "--yes");
     expect(r.code).toBe(0);
     expect(r.err).toContain("WARN! no Claude home has projects/");
@@ -398,7 +396,7 @@ describe("rename-root carries Claude files", () => {
 
   test("a symlinked source slug is never followed, so nothing crosses homes", async () => {
     const d = dotfiles();
-    Bun.spawnSync(["rm", "-rf", d.from(d.w.homes.a)]);
+    removeAll(d.from(d.w.homes.a));
     symlinkSync(d.from(d.w.homes.b), d.from(d.w.homes.a));
     const sourceB = snapshot(d.from(d.w.homes.b));
     const r = await d.rename("--apply", "--yes");
@@ -414,12 +412,7 @@ describe("rename-root carries Claude files", () => {
 
   test("a destination slug that is a symlink to the source is left alone, without a false warning", async () => {
     const d = dotfiles();
-    Bun.spawnSync([
-      "rm",
-      "-rf",
-      d.from(d.w.homes.b),
-      d.from(d.w.homes.b, "-sub"),
-    ]);
+    removeAll(d.from(d.w.homes.b), d.from(d.w.homes.b, "-sub"));
     symlinkSync(d.from(d.w.homes.a), d.dest(d.w.homes.a));
     const sourceA = snapshot(d.from(d.w.homes.a));
     const r = await d.rename("--apply", "--yes");
@@ -541,7 +534,7 @@ describe("rename-root carries Claude files", () => {
     const d = dotfiles();
 
     for (const home of [d.w.homes.a, d.w.homes.b]) {
-      Bun.spawnSync(["rm", "-rf", d.from(home), d.from(home, "-sub")]);
+      removeAll(d.from(home), d.from(home, "-sub"));
       symlinkSync(path.join(d.w.base, "elsewhere"), d.from(home));
     }
 
@@ -555,7 +548,7 @@ describe("rename-root carries Claude files", () => {
     const d = dotfiles();
 
     for (const home of [d.w.homes.a, d.w.homes.b]) {
-      Bun.spawnSync(["rm", "-rf", d.from(home)]);
+      removeAll(d.from(home));
     }
 
     const r = await d.rename("--apply", "--yes");
@@ -824,11 +817,12 @@ describe("rename-root carries Claude files", () => {
         expect(r.err).toContain("the database was not touched");
         expect(d.workspaceRoot()).toBe(d.root);
         const backupDir = d.w.env.T3_BACKUP_DIR;
-        expect(backupDir).toBeDefined();
 
-        if (backupDir !== undefined) {
-          expect(existsSync(backupDir)).toBe(false);
+        if (backupDir === undefined) {
+          throw new Error("the world names no backup folder");
         }
+
+        expect(existsSync(backupDir)).toBe(false);
       } finally {
         chmodSync(projects, 0o755);
       }
