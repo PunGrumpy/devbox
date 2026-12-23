@@ -503,6 +503,49 @@ describe("Board", () => {
     ).not.toContain("BOARD_URL");
   });
 
+  test("unticked after a run that added its skill and failed right there, the skill comes off too", async () => {
+    const m = makeMachine({ userBus: true });
+    m.respond = (argv) => {
+      if (argv[0] !== "npx" || argv[3] !== "add") {
+        return;
+      }
+
+      m.skills.add("board");
+
+      return { code: 1, stdout: "", stderr: "skills: connection reset" };
+    };
+
+    const stopped = await upForClaude(m, "t3,board");
+    expect(stopped.err).toContain("skills: connection reset");
+    expect(m.skills.has("board")).toBe(true);
+    m.respond = () => {};
+
+    await upForClaude(m, "t3");
+    expect(m.skills.has("board")).toBe(false);
+  });
+
+  test("ticked again after a run that took its skill off and failed right there, the skill goes back on", async () => {
+    const m = makeMachine({ userBus: true });
+    await upForClaude(m, "t3,board");
+    m.respond = (argv) => {
+      if (argv[0] !== "npx" || argv[3] !== "remove") {
+        return;
+      }
+
+      m.skills.delete("board");
+
+      return { code: 1, stdout: "", stderr: "skills: lock held" };
+    };
+
+    const stopped = await upForClaude(m, "t3");
+    expect(stopped.err).toContain("skills: lock held");
+    expect(m.skills.has("board")).toBe(false);
+    m.respond = () => {};
+
+    await upForClaude(m, "t3,board");
+    expect(m.skills.has("board")).toBe(true);
+  });
+
   test("unticked, Board comes off the machine and its messages stay, and the run after changes nothing", async () => {
     const m = makeMachine({ userBus: true });
 
