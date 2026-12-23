@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 
+import { backup } from "./backup.ts";
 import { daemon } from "./daemon.ts";
 import { fields } from "./fields.ts";
 import { redaction } from "./redaction.ts";
@@ -26,6 +27,7 @@ const SEARCHES = new Map<
   ["up", searching(up)],
   ["fields", searching(fields)],
   ["redaction", searching(redaction)],
+  ["backup", searching(backup)],
 ]);
 
 const { positionals, values } = parseArgs({

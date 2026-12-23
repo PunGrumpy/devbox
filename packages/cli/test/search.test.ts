@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { backup } from "./search/backup.ts";
 import { daemon } from "./search/daemon.ts";
 import { fields } from "./search/fields.ts";
 import { redaction } from "./search/redaction.ts";
@@ -70,5 +71,9 @@ describe("whatever happens in between", () => {
 
   test("no secret devboxd knows and no one-time link reaches a hub from a log or a journal", async () => {
     expect(await foundBy(redaction, seedsFrom(4))).toEqual([]);
+  });
+
+  test("one backup runs at a time, none is stuck behind a dead one, and a restore stays in its folder", async () => {
+    expect(await foundBy(backup, seedsFrom(10))).toEqual([]);
   });
 });
