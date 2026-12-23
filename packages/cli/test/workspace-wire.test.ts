@@ -3,7 +3,8 @@ import { sign } from "node:crypto";
 
 import {
   fingerprint,
-  newNonce,
+  handOut,
+  newChallenges,
   publicKeyOf,
   verifyRequest,
 } from "@devbox/machine/signed.ts";
@@ -220,7 +221,8 @@ describe("the half, as the hub reads it", () => {
 });
 
 const signedAndVerified = (fields: Readonly<Record<string, string>>) => {
-  const nonce = newNonce();
+  const challenges = newChallenges();
+  const nonce = handOut(challenges, NOW);
 
   const body = JSON.stringify({
     ...fields,
@@ -237,8 +239,8 @@ const signedAndVerified = (fields: Readonly<Record<string, string>>) => {
       ),
     },
     [KEY],
-    NOW,
-    new Map([[nonce, NOW]])
+    { wall: NOW, steady: NOW },
+    challenges
   );
 
   if (!verdict.ok) {

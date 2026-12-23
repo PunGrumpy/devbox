@@ -6,7 +6,7 @@ import {
   handOut,
   KEY_HEADER,
   SIGNATURE_HEADER,
-  MAX_CHALLENGES,
+  newChallenges,
   PublicKey,
   publicKeyOf,
   signRequest,
@@ -20,7 +20,10 @@ const hub = generateKeyPairSync("ed25519").privateKey;
 const other = generateKeyPairSync("ed25519").privateKey;
 const KEY = publicKeyOf(hub);
 const NOW = Date.parse("2026-11-27T12:00:00.000Z");
-const NONCE = "nonce-0123456789abcdef";
+const challenges = newChallenges();
+const NONCE = handOut(challenges, NOW);
+
+const moment = (wall: number, steady = wall) => ({ wall, steady });
 
 const request = (
   signed = signRequest(hub, new Date(NOW), NONCE, "update")
@@ -42,17 +45,17 @@ interface BadBodyRest {
 
 const isValidPublicKey = (text: string) => Schema.is(PublicKey)(text);
 
-const handedOut = handOut(new Map(), NONCE, NOW);
-
-const verdict = (r: Request, challenges: Challenges = handedOut, now = NOW) =>
+const verdict = (
+  r: Request,
+  asked: Challenges = challenges,
+  now = moment(NOW)
+) =>
   verifyRequest(
     { body: r.body, key: r.key, signature: r.signature },
     [KEY],
     now,
-    challenges
+    asked
   );
-
-const nonceNumber = (n: number) => `nonce-${String(n).padStart(16, "0")}`;
 
 describe("a signed request", () => {
   test("names the key by the base64url SHA-256 of its raw bytes", () => {
@@ -85,28 +88,40 @@ describe("a signed request", () => {
   });
 
   test("is refused, though signed by a trusted hub, when this spoke never handed out its nonce", () => {
-    const elsewhere = handOut(new Map(), "nonce-fedcba9876543210", NOW);
-    expect(verdict(request(), elsewhere)).toEqual({
+    expect(verdict(request(), newChallenges())).toEqual({
       ok: false,
       why: "this spoke did not hand out that nonce, or already took it",
     });
-    expect(verdict(request(), new Map()).ok).toBe(false);
+
+    const madeUp = signRequest(
+      hub,
+      new Date(NOW),
+      "nonce-0123456789abcdef",
+      "update"
+    );
+
+    expect(verdict(request(madeUp)).ok).toBe(false);
   });
 
   test("is refused when the spoke handed out its nonce longer ago than the window", () => {
-    const old = handOut(new Map(), NONCE, NOW - WINDOW_MS - 1);
-    expect(verdict(request(), old)).toEqual({
+    expect(
+      verdict(request(), challenges, moment(NOW, NOW + WINDOW_MS + 1))
+    ).toEqual({
       ok: false,
       why: "the challenge is too old",
     });
     expect(
-      verdict(request(), handOut(new Map(), NONCE, NOW - WINDOW_MS)).ok
+      verdict(request(), challenges, moment(NOW, NOW + WINDOW_MS)).ok
     ).toBe(true);
   });
 
   test("is taken at the edge of the window, on either side", () => {
-    expect(verdict(request(), handedOut, NOW + WINDOW_MS).ok).toBe(true);
-    expect(verdict(request(), handedOut, NOW - WINDOW_MS).ok).toBe(true);
+    expect(
+      verdict(request(), challenges, moment(NOW + WINDOW_MS, NOW)).ok
+    ).toBe(true);
+    expect(
+      verdict(request(), challenges, moment(NOW - WINDOW_MS, NOW)).ok
+    ).toBe(true);
   });
 
   test("is refused when signed by a key the spoke does not trust", () => {
@@ -177,8 +192,12 @@ describe("a signed request", () => {
       why: "the request is too old or too new",
     } as const;
 
-    expect(verdict(request(), handedOut, NOW + WINDOW_MS + 1)).toEqual(stale);
-    expect(verdict(request(), handedOut, NOW - WINDOW_MS - 1)).toEqual(stale);
+    expect(
+      verdict(request(), challenges, moment(NOW + WINDOW_MS + 1, NOW))
+    ).toEqual(stale);
+    expect(
+      verdict(request(), challenges, moment(NOW - WINDOW_MS - 1, NOW))
+    ).toEqual(stale);
   });
 
   test("is refused when it names no time, a nonce that is too short, or nothing to do", () => {
@@ -212,35 +231,59 @@ describe("a signed request", () => {
   });
 });
 
+const answering = (nonce: string, now: number) =>
+  request(signRequest(hub, new Date(now), nonce, "update"));
+
 describe("the challenges a spoke hands out", () => {
-  test("forget a nonce once it has left the window", () => {
-    const later = handOut(
-      handedOut,
-      "nonce-fedcba9876543210",
-      NOW + 2 * WINDOW_MS
-    );
-
-    expect([...later.keys()]).toEqual(["nonce-fedcba9876543210"]);
-  });
-
-  test(`keep at most ${MAX_CHALLENGES}, so the 65th drops the oldest`, () => {
-    let challenges: Challenges = new Map();
-
-    for (let n = 1; n <= MAX_CHALLENGES + 1; n += 1) {
-      challenges = handOut(challenges, nonceNumber(n), NOW);
+  test("are each taken while a minute has not passed, however many were handed out since", () => {
+    for (let n = 0; n < 1000; n += 1) {
+      handOut(challenges, NOW);
     }
 
-    expect(challenges.size).toBe(MAX_CHALLENGES);
+    expect(verdict(request()).ok).toBe(true);
+  });
 
-    const answering = (nonce: string) =>
-      verdict(
-        request(signRequest(hub, new Date(NOW), nonce, "update")),
-        challenges
-      ).ok;
+  test("a request taken once is refused after the clock is set ahead and back", () => {
+    const first = verdict(request());
 
-    expect(answering(nonceNumber(1))).toBe(false);
-    expect(answering(nonceNumber(2))).toBe(true);
-    expect(answering(nonceNumber(MAX_CHALLENGES + 1))).toBe(true);
+    if (!first.ok) {
+      throw new Error(first.why);
+    }
+
+    const ahead = NOW + 10 * WINDOW_MS;
+
+    const second = verdict(
+      answering(handOut(challenges, NOW + 1), ahead),
+      first.challenges,
+      moment(ahead, NOW + 1)
+    );
+
+    if (!second.ok) {
+      throw new Error(second.why);
+    }
+
+    expect(verdict(request(), second.challenges, moment(NOW, NOW + 2)).ok).toBe(
+      false
+    );
+  });
+
+  test("that were taken are forgotten once they are too old to be taken again", () => {
+    const first = verdict(request());
+
+    if (!first.ok) {
+      throw new Error(first.why);
+    }
+
+    const later = NOW + WINDOW_MS + 1;
+    const nonce = handOut(challenges, later);
+
+    const second = verdict(
+      answering(nonce, later),
+      first.challenges,
+      moment(later)
+    );
+
+    expect(second.ok && [...second.challenges.taken.keys()]).toEqual([nonce]);
   });
 });
 
@@ -268,8 +311,8 @@ describe("a signed action", () => {
         signature: signed.headers[SIGNATURE_HEADER],
       },
       [KEY],
-      NOW,
-      handOut(new Map(), NONCE, NOW)
+      moment(NOW),
+      challenges
     );
 
     expect(taken).toMatchObject({
@@ -285,8 +328,8 @@ describe("a signed action", () => {
         signature: signed.headers[SIGNATURE_HEADER],
       },
       [KEY],
-      NOW,
-      handOut(new Map(), NONCE, NOW)
+      moment(NOW),
+      challenges
     );
 
     expect(changed).toEqual({ ok: false, why: "the signature does not match" });
