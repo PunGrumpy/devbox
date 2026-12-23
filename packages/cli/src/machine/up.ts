@@ -712,6 +712,8 @@ const describe = (change: Change) =>
       `removed the ${scope} unit ${unit}, because ${now} now`,
     UninstallT3Service: ({ dropIn }) =>
       `removed ${T3_UNIT} with \`t3 service uninstall\`, and its drop-in ${dropIn}, because devbox runs T3 Code now`,
+    RemoveDropIn: ({ path: file }) =>
+      `removed ${file}, because ${T3_UNIT} is not here`,
     RemoveT3: ({ stop, serve, t3Service, version }) =>
       `removed T3 Code, because t3 is not one of --apps here. That ended every agent session on this machine: ${[
         ...(stop.length > 0 ? ["stopped `devbox serve`"] : []),
@@ -1096,6 +1098,11 @@ const apply = (
         uninstallT3Service(
           dropIn,
           `, and devbox will not start ${UNIT} beside it, because that would run a second T3 Code`
+        ),
+      RemoveDropIn: ({ path: file }) =>
+        Effect.andThen(
+          fs.remove(file).pipe(Effect.mapError(fsFailed)),
+          host.run(systemctl("user", ["daemon-reload"]))
         ),
       RemoveT3: ({ stop, serve, t3Service, version }) =>
         Effect.gen(function* () {

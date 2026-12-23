@@ -215,6 +215,8 @@ export type Change = Data.TaggedEnum<{
    * and removes the unit it wrote, and devbox removes only its drop-in.
    */
   UninstallT3Service: { readonly dropIn: string };
+  /** devbox's drop-in for T3's own service, left by a run that stopped halfway, with no service there. */
+  RemoveDropIn: { readonly path: string };
   /**
    * T3 Code, which the apps here no longer name: what keeps it running, then its package. Its base
    * dir, which holds the threads, stays.
@@ -638,6 +640,20 @@ const leftBehind = (config: MachineConfig, ctx: Context, facts: Facts) => {
   );
 };
 
+const leaveT3Service = (ctx: Context, facts: Facts) => {
+  const dropIn = dropInPath(ctx);
+
+  if (presentIn(facts, unitPath("user", ctx, T3_UNIT))) {
+    return T3Runner.$is("Devbox")(facts.runner)
+      ? [Change.UninstallT3Service({ dropIn })]
+      : [];
+  }
+
+  return !T3Runner.$is("T3Service")(facts.runner) && presentIn(facts, dropIn)
+    ? [Change.RemoveDropIn({ path: dropIn })]
+    : [];
+};
+
 const leaveOldPlaces = (config: MachineConfig, ctx: Context, facts: Facts) => {
   const left = leftBehind(config, ctx, facts);
 
@@ -652,13 +668,7 @@ const leaveOldPlaces = (config: MachineConfig, ctx: Context, facts: Facts) => {
       ]
     : [];
 
-  const leaving = [
-    ...(stuck ? [] : left),
-    ...(T3Runner.$is("Devbox")(facts.runner) &&
-    presentIn(facts, unitPath("user", ctx, T3_UNIT))
-      ? [Change.UninstallT3Service({ dropIn: dropInPath(ctx) })]
-      : []),
-  ];
+  const leaving = [...(stuck ? [] : left), ...leaveT3Service(ctx, facts)];
 
   return { leaving, skips };
 };
