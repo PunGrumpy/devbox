@@ -33,6 +33,7 @@
     "./orca.ts": "./src/orca.ts",
     "./output.ts": "./src/output.ts",
     "./owed.ts": "./src/owed.ts",
+    "./own.ts": "./src/own.ts",
     "./pair.ts": "./src/pair.ts",
     "./paths.ts": "./src/paths.ts",
     "./rex-client.ts": "./src/rex-client.ts",

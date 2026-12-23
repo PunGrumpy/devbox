@@ -473,11 +473,14 @@ const mustSystemctl = (scope: BoardScope, args: readonly string[]) =>
  * with a line that says how to delete them. Each step runs only when what it removes is there, so
  * a removal that stopped halfway finishes on the next run. Returns how many things changed.
  */
-export const removeBoard = (at: {
-  readonly home: string;
-  readonly data: string;
-  readonly npm: string;
-}) =>
+export const removeBoard = (
+  at: {
+    readonly home: string;
+    readonly data: string;
+    readonly npm: string;
+  },
+  own: ReadonlySet<string>
+) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -503,7 +506,10 @@ export const removeBoard = (at: {
       }
     }
 
-    if (yield* exists(boardPackageJson(at.data))) {
+    if (
+      !own.has(boardPackageJson(at.data)) &&
+      (yield* exists(boardPackageJson(at.data)))
+    ) {
       yield* must(
         [
           at.npm,
