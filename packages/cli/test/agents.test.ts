@@ -284,6 +284,17 @@ describe("--agents", () => {
     expect(m.binaries.has("opencode")).toBe(true);
   });
 
+  test("an agent the person put in ~/.local/bin before devbox stays once dropped", async () => {
+    const m = makeMachine();
+    mkdirSync(path.dirname(binOf(m, "claude")), { recursive: true });
+    writeFileSync(binOf(m, "claude"), "mine");
+
+    await up(m, "--agents", "claude");
+    await up(m, "--agents", "none");
+
+    expect(readFileSync(binOf(m, "claude"), "utf-8")).toBe("mine");
+  });
+
   test("none manages no agent CLI, saves an empty list, and gives skills no target", async () => {
     const m = makeMachine();
     const r = await up(m, "--agents", "none");

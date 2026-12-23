@@ -7,6 +7,7 @@ import {
   AgentInstallFailed,
   agentBin,
   agentName,
+  agentsBefore,
   chooseAgents,
   installAgent,
   isAgentId,
@@ -20,7 +21,6 @@ import {
 import type { AppId } from "@devbox/machine/app-list.ts";
 import {
   AppFailed,
-  APP_REGISTRY,
   appsBefore,
   chooseApps,
   readSavedApps,
@@ -104,7 +104,7 @@ import { Command } from "effect/cli";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { resticRepositoryOf } from "../backup/config.ts";
-import { ensureApps } from "./ensure-apps.ts";
+import { ensureApps, recordChosenApps } from "./ensure-apps.ts";
 import {
   BackupFact,
   Change,
@@ -1364,12 +1364,12 @@ export const up = Command.make("up", upFlags, (flags) =>
       }
     }
 
-    const appsHad = yield* recordChosen(APP_REGISTRY, config.data, {
-      chosen: apps.ids,
-      before: appsBefore(savedApps, flags.rex),
-    });
+    const appsHad = yield* recordChosenApps(
+      { home, data: config.data },
+      { chosen: apps.ids, before: appsBefore(savedApps, flags.rex) }
+    );
 
-    const agentsHad = Option.getOrElse(saved, () => []);
+    const agentsHad = agentsBefore(saved, setUpBefore);
     const skillsHad = skillsBefore(savedSkills, hadAllSkills);
 
     yield* recordBeforeInstalling(config, {
