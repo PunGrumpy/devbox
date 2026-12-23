@@ -989,6 +989,21 @@ describe("what discovery leaves alone", () => {
     ).toBe(false);
   });
 
+  test("a source that holds the home directory leaves devbox's own snapshots out, so the next run backs up the live files again", async () => {
+    const { m } = fixture();
+    sourcesFile(m.home, "home ~\n");
+    await backup(m, "run");
+    const first = snapshotNames(m);
+    m.calls.length = 0;
+    makeSqlite(path.join(stateDir(m), "sqlite.tmp/home/killed.sqlite"), 1);
+
+    expect(await backup(m, "run")).toMatchObject({ code: 0 });
+    expect(snapshotNames(m)).toEqual(first);
+    expect(
+      readFileSync(path.join(stateDir(m), "sqlite-excludes"), "utf-8")
+    ).not.toContain(stateDir(m));
+  });
+
   test("an excluded directory is not walked", async () => {
     const { m } = fixture();
     const secret = path.join(m.home, ".gemini/private");

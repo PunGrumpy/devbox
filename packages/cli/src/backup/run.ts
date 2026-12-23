@@ -544,11 +544,18 @@ const backUp = Effect.gen(function* () {
         .readFileString(paths.excludes)
         .pipe(Effect.mapError(fsFailed));
 
-      const excluded = excludedBy(excludes, {
+      const named = excludedBy(excludes, {
         ...process.env,
         HOME: home,
         ...env,
       });
+
+      const own = AbsolutePath.make(
+        yield* fs.realPath(paths.state).pipe(Effect.mapError(fsFailed))
+      );
+
+      const excluded: Excluded = (file) =>
+        isUnderRoot(file, own) || named(file);
 
       const plan = yield* discover(paths.stage, sources, excluded);
       yield* stageSnapshots(plan, env);
