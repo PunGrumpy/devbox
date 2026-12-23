@@ -167,7 +167,8 @@ interface Ids<Id extends string> {
   readonly before: readonly Id[];
 }
 
-const readInstalled = <Id extends string>(
+/** What the machine has from a registry: the list in `installedFile`, else `before`. */
+export const readInstalled = <Id extends string>(
   registry: Registry<Id>,
   data: string,
   before: readonly Id[]

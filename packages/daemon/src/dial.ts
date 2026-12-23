@@ -145,26 +145,61 @@ export const readToken = (file: string) =>
   });
 
 /**
+ * What the record in `file` says of `token`: whether there is a record, and the trade that gave the
+ * token, or none when the record is another token's or cannot be read.
+ */
+export const tradeOf = (file: string, token: Option.Option<string>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs.readFileString(file).pipe(
+      Effect.asSome,
+      Effect.catchIf(
+        ({ reason }) => reason._tag === "NotFound",
+        () => Effect.succeedNone
+      ),
+      Effect.orElseSucceed(() => Option.some(""))
+    );
+
+    return {
+      recorded: Option.isSome(text),
+      traded: Option.filter(
+        Option.flatMap(text, Schema.decodeUnknownOption(Traded)),
+        ({ tokenSha256 }) =>
+          Option.exists(token, (held) => sha256(held) === tokenSha256)
+      ),
+    };
+  });
+
+/**
+ * The join token in `file`, when `hub` is the one that gave it, so no other hub is ever sent it. The
+ * record beside it says which hub that is. `unrecorded` answers for a token from before there was a
+ * record.
+ */
+export const tokenFor = (hub: string, file: string, unrecorded = true) =>
+  Effect.gen(function* () {
+    const held = yield* readToken(file);
+    const { recorded, traded } = yield* tradeOf(tradedFile(file), held);
+
+    return Option.filter(held, () =>
+      recorded
+        ? Option.exists(traded, (record) => record.hub === hub)
+        : unrecorded
+    );
+  });
+
+/**
  * Trades a one-time code as `tradeCode` does, and saves the token to `file`, with the record of the
  * trade written before it. Gives the name the hub knows this machine by, or none when the token
  * saved is the one this very code gave, so the same command twice spends no code.
  */
 export const joinHub = (hub: string, code: string, file: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const held = yield* readToken(file);
-
-    const traded = Option.flatMap(
-      yield* fs.readFileString(tradedFile(file)).pipe(Effect.option),
-      Schema.decodeUnknownOption(Traded)
-    );
+    const { traded } = yield* tradeOf(tradedFile(file), yield* readToken(file));
 
     const spentHere = Option.exists(
       traded,
-      (record) =>
-        record.hub === hub &&
-        record.codeSha256 === sha256(code) &&
-        Option.exists(held, (token) => sha256(token) === record.tokenSha256)
+      (record) => record.hub === hub && record.codeSha256 === sha256(code)
     );
 
     if (spentHere) {
@@ -218,7 +253,7 @@ export interface Dialing<RReport, RAnswer> {
   readonly hub: string;
   /** The file that holds this machine's join token, read again before each dial. */
   readonly joinFile: string;
-  /** The token to dial with, read before each dial, where `joinFile` may hold another hub's. */
+  /** The token to dial with, read before each dial, where the record beside `joinFile` is not enough. */
   readonly token?: Effect.Effect<
     Option.Option<string>,
     never,
@@ -439,7 +474,9 @@ export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
 
     return yield* Effect.forever(
       Effect.gen(function* () {
-        const token = yield* options.token ?? readToken(options.joinFile);
+        const token = yield* (
+          options.token ?? tokenFor(options.hub, options.joinFile)
+        );
 
         const outcome: Outcome = Option.isNone(token)
           ? { kind: "no token" }

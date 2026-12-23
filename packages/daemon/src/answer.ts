@@ -11,7 +11,8 @@ import {
   isRootOp,
   LEAVE_UNWRITTEN,
   LOG_UNWRITTEN,
-  newNonce,
+  moment,
+  newChallenges,
   NO_WORKSPACE,
   NOT_TRUSTED,
   notAllowed,
@@ -22,15 +23,7 @@ import {
 import type { Challenges, Fields, RootOp } from "@devbox/machine/signed.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";
-import {
-  Clock,
-  DateTime,
-  Effect,
-  Option,
-  Result,
-  Schema,
-  Semaphore,
-} from "effect";
+import { DateTime, Effect, Option, Result, Schema, Semaphore } from "effect";
 import type { FileSystem } from "effect";
 
 import { appendToActionLog } from "./action-log.ts";
@@ -242,7 +235,7 @@ export const answerer = ({
   untrust,
   ...allowing
 }: Allowing) => {
-  let challenges: Challenges = new Map();
+  let challenges: Challenges = newChallenges();
   let { trust } = allowing;
   const leaving = Semaphore.makeUnsafe(1);
 
@@ -415,8 +408,7 @@ export const answerer = ({
         return said(401, NOT_SIGNED);
       }
 
-      const now = yield* Clock.currentTimeMillis;
-      const verdict = verifyRequest(down, trust, now, challenges);
+      const verdict = verifyRequest(down, trust, yield* moment, challenges);
 
       if (!verdict.ok) {
         return said(verdict.why === NOT_TRUSTED ? 403 : 401, verdict.why);
@@ -445,12 +437,14 @@ export const answerer = ({
     down: Down
   ) => Effect.Effect<Up, never, FileSystem.FileSystem | Host> = (down) =>
     down.ask === "challenge"
-      ? Effect.map(Clock.currentTimeMillis, (now) => {
-          const nonce = newNonce();
-          challenges = handOut(challenges, nonce, now);
-
-          return { id: down.id, nonce } satisfies Up;
-        })
+      ? Effect.map(
+          moment,
+          ({ steady }) =>
+            ({
+              id: down.id,
+              nonce: handOut(challenges, steady),
+            }) satisfies Up
+        )
       : Effect.map(
           take(down),
           ({ status, text }) =>

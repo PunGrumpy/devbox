@@ -1,7 +1,11 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
 import { Http } from "@devbox/machine/http.ts";
-import { handOut, verifyRequest } from "@devbox/machine/signed.ts";
+import {
+  handOut,
+  newChallenges,
+  verifyRequest,
+} from "@devbox/machine/signed.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
@@ -31,7 +35,6 @@ import { memoryKv } from "./support/kv.ts";
 
 const STORE_KEY = "made-up-store-key-0123456789abcdefghijklmnop";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
-const NONCE = "made-up-nonce-0123456789";
 const HOSTNAME = "t3-edge-7.example.com";
 const T3_ORIGIN = "http://edge-7.tail1234.ts.net:3773";
 
@@ -99,16 +102,18 @@ const hubOf = ({
   const told: Told[] = [];
   const spoke = { takes: true };
 
+  const challenges = newChallenges();
+
   const answer = (down: Down) => {
     if (down.ask === "challenge") {
-      return { id: down.id, nonce: NONCE } satisfies Up;
+      return { id: down.id, nonce: handOut(challenges, NOW) } satisfies Up;
     }
 
     const verdict = verifyRequest(
       down,
       [SIGNER.key],
-      NOW,
-      handOut(new Map(), NONCE, NOW)
+      { wall: NOW, steady: NOW },
+      challenges
     );
 
     if (!verdict.ok || !spoke.takes) {

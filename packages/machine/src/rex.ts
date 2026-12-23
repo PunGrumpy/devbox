@@ -334,14 +334,23 @@ const REX_UNITS = ["rex.socket", REX_SERVICE] as const;
 const rexUserUnit = (home: string, unit: string) =>
   path.join(home, ".config", "systemd", "user", unit);
 
+const rexServerParts = (home: string) =>
+  REX_UNITS.flatMap((unit) => [unit, rexUserUnit(home, unit)]);
+
+/** What taking Rex off removes or stops, besides what is devbox's alone. */
+export const rexParts = (home: string) => [
+  rexBin(home),
+  ...rexServerParts(home),
+];
+
 /**
  * Takes Rex Server off a machine that no longer chooses it: stops its units and turns off their
  * start at boot, deletes devbox's drop-in, and deletes the Rex and the units its installer put in
  * `~/.local/bin` and `~/.config/systemd/user`. A Rex from a package stays installed and stopped.
  * The Tailscale key devbox keeps for it stays, with a line that says how to delete it. Each step
- * runs only when what it removes is there. Returns how many things changed.
+ * runs only when what it removes is there and not in `own`. Returns how many things changed.
  */
-export const removeRex = (home: string) =>
+export const removeRex = (home: string, own: ReadonlySet<string>) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -354,13 +363,15 @@ export const removeRex = (home: string) =>
     const exists = (file: string) =>
       fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
+    const ownServer = rexServerParts(home).some((part) => own.has(part));
+
     const files = [
       rexDropInPath(home),
-      ...REX_UNITS.map((unit) => rexUserUnit(home, unit)),
+      ...(ownServer ? [] : REX_UNITS.map((unit) => rexUserUnit(home, unit))),
     ];
 
     const present = yield* Effect.filter(files, exists);
-    const ownBin = yield* exists(rexBin(home));
+    const installed = !own.has(rexBin(home)) && (yield* exists(rexBin(home)));
     let changes = 0;
 
     if (yield* userManagerAnswers()) {
@@ -378,7 +389,7 @@ export const removeRex = (home: string) =>
         )
       );
 
-      if (on.includes(true)) {
+      if (!ownServer && on.includes(true)) {
         const argv = ["systemctl", "--user", "disable", "--now", ...REX_UNITS];
         const ran = yield* host.run(argv, { env: userEnv });
 
@@ -410,7 +421,7 @@ export const removeRex = (home: string) =>
       yield* out.check(true, `removed ${present.join(", ")}`);
     }
 
-    if (ownBin) {
+    if (installed) {
       yield* fs.remove(rexBin(home));
       changes += 1;
       yield* out.check(true, `removed Rex from ${path.dirname(rexBin(home))}`);
