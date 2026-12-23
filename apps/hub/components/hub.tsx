@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { ReactNode } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 
 import { FleetActivity } from "@/components/activity";
 import { AddMachine, AddMachineButton } from "@/components/add-machine";
@@ -395,6 +395,20 @@ interface HubContentProps {
   status: HubStatus;
 }
 
+const Shell = ({ children }: PropsWithChildren) => {
+  const side = useSyncExternalStore(
+    sidePreference.subscribe,
+    sidePreference.get,
+    sidePreference.getServer
+  );
+
+  return (
+    <div className="group/shell shell min-h-dvh" data-side={side}>
+      {children}
+    </div>
+  );
+};
+
 interface HubPageProps extends HubContentProps {
   route: Route;
 }
@@ -422,12 +436,6 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     route.kind === "agents" && route.machine !== null
       ? machineNamed(machines, route.machine)
       : viewing;
-
-  const side = useSyncExternalStore(
-    sidePreference.subscribe,
-    sidePreference.get,
-    sidePreference.getServer
-  );
 
   useScrollOnRoute(route);
   useChords();
@@ -557,7 +565,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   return (
-    <div className="group/shell shell min-h-dvh" data-side={side}>
+    <Shell>
       <SkipLink />
       <SideEdge />
       <Sidebar
@@ -579,7 +587,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         hubKey={snapshot.key}
         machines={machines}
       />
-    </div>
+    </Shell>
   );
 };
 
