@@ -225,17 +225,53 @@ const bare = ({ host: _sent, ...machine }: FakeMachine) =>
     vitals: null,
   }) satisfies FakeMachine;
 
-const worst = (snapshot: Snapshot) => {
-  const machines = snapshot.machines.map((machine) => {
-    if (machine.name === "edge-7") {
-      return worstEdge(machine);
-    }
+const LONG_LATEST = "0.1.18-nightly.20261223.6656";
 
-    return machine.name === "build-2" ? bare(machine) : machine;
-  });
+const HOUR_MS = 60 * 60 * 1000;
 
-  return renamed(snapshot, (name) => [WORST_NAMES.get(name) ?? name], machines);
+const ranBefore = (what: string, hours: number) => {
+  const at = new Date(Date.now() - hours * HOUR_MS).toISOString();
+
+  return {
+    endedAt: at,
+    id: `${at.replaceAll(/[-:.]/gu, "")}-${what}`,
+    startedAt: at,
+    status: "ok",
+    tail: [],
+    what,
+  };
 };
+
+const overloaded = ({ host: _sent, ...machine }: FakeMachine) =>
+  ({
+    ...machine,
+    runs: [ranBefore("update", 47)],
+    t3: {
+      environmentId: "env-node-8",
+      label: "node-8",
+      latencyMs: 27,
+      link: null,
+      url: "https://node-8.tail1234.ts.net",
+      version: "0.1.17-nightly.20261220.6601",
+    },
+    vitals: machine.vitals === null ? null : { ...machine.vitals, load: 3.82 },
+  }) satisfies FakeMachine;
+
+const WORST_MACHINES = new Map<string, (machine: FakeMachine) => FakeMachine>([
+  ["build-2", bare],
+  ["edge-7", worstEdge],
+  ["mini-5", (machine) => ({ ...machine, runs: [ranBefore("apply", 9 * 24)] })],
+  ["node-8", overloaded],
+]);
+
+const worst = (snapshot: Snapshot) =>
+  renamed(
+    { ...snapshot, latest: { t3: LONG_LATEST } },
+    (name) => [WORST_NAMES.get(name) ?? name],
+    snapshot.machines.map(
+      (machine) => WORST_MACHINES.get(machine.name)?.(machine) ?? machine
+    )
+  );
 
 const kept = (snapshot: Snapshot, names: ReadonlySet<string>) =>
   renamed(

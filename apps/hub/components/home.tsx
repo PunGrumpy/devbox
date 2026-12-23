@@ -5,7 +5,13 @@ import { flushSync } from "react-dom";
 
 import { ItemAct } from "@/components/attention";
 import { SystemMark } from "@/components/brand";
-import { ACTION, CARD_LINK, StateText, WHOLE_LINK } from "@/components/frame";
+import {
+  ACTION,
+  CARD_LINK,
+  SMALL_ACTION,
+  StateText,
+  WHOLE_LINK,
+} from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
@@ -14,7 +20,7 @@ import type { Item } from "@/lib/attention";
 import { linePath } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
 import { homeBands, homeFigures, homeFleet, lastOf } from "@/lib/home";
-import type { Card, Figure } from "@/lib/home";
+import type { Card, Figure, Last } from "@/lib/home";
 import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -104,6 +110,26 @@ const Sentence = ({ item }: { item: Item }) => {
 const saysHowLong = (item: Item | null) =>
   item?.kind === "offline" && item.for !== null;
 
+interface LastLineProps {
+  last: Last;
+  now: number;
+  underButton: boolean;
+}
+
+const LastLine = ({ last, now, underButton }: LastLineProps) => (
+  <p className={`text-muted text-xs ${underButton ? "mt-2" : ""}`}>
+    {last.said}
+    {last.at === null ? null : (
+      <>
+        {" · "}
+        <time className="tabular-nums" dateTime={last.at}>
+          {ago(last.at, now)}
+        </time>
+      </>
+    )}
+  </p>
+);
+
 const MachineRow = ({
   card: { act, item, more, row },
   now,
@@ -113,6 +139,8 @@ const MachineRow = ({
 }) => {
   const { held, machine } = row;
   const last = lastOf(machine);
+  const doing = act ?? item;
+  const hasButton = doing !== null && saidOf(doing).action.kind !== "link";
 
   return (
     <li className="hover:bg-fg/4 rounded-panel relative grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]">
@@ -148,28 +176,19 @@ const MachineRow = ({
             {act === null ? null : (
               <p className="text-muted text-xs">{saidOf(act).sentence}</p>
             )}
-            {item === null ? null : (
+            {doing === null ? null : (
               <ItemAct
                 cells={{
                   act: "relative z-1 mt-2 flex empty:hidden",
+                  button: SMALL_ACTION,
                   note: "relative z-1 empty:hidden [&>*]:mt-2",
                 }}
-                item={act ?? item}
+                item={doing}
                 machine={machine}
               />
             )}
             {last === null || last.kind === item?.kind ? null : (
-              <p className="text-muted text-xs">
-                {last.said}
-                {last.at === null ? null : (
-                  <>
-                    {" · "}
-                    <time className="tabular-nums" dateTime={last.at}>
-                      {ago(last.at, now)}
-                    </time>
-                  </>
-                )}
-              </p>
+              <LastLine last={last} now={now} underButton={hasButton} />
             )}
           </div>
         </div>
