@@ -5,7 +5,6 @@ import {
   hrefOf,
   MACHINE_TABS,
   parseRoute,
-  scopedTo,
   tabAfter,
 } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
@@ -337,100 +336,6 @@ describe("the Activity page's address", () => {
       expect(parseRoute(hash)).toEqual({ kind: "overview" });
     }
   });
-});
-
-describe("the same page for another machine", () => {
-  test.each([
-    [
-      { kind: "overview" },
-      { kind: "machine", name: "edge-7", tab: "overview" },
-    ],
-    [
-      { kind: "machines", state: null },
-      { kind: "machine", name: "edge-7", tab: "overview" },
-    ],
-    [
-      { kind: "machines", state: "offline" },
-      { kind: "machine", name: "edge-7", tab: "overview" },
-    ],
-    [
-      { kind: "machine", name: "build-2", tab: "workspace" },
-      { kind: "machine", name: "edge-7", tab: "workspace" },
-    ],
-    [
-      { kind: "machine", name: "build-2", tab: "activity" },
-      { kind: "machine", name: "edge-7", tab: "activity" },
-    ],
-    [
-      { kind: "activity", status: "failed" },
-      { kind: "machine", name: "edge-7", tab: "activity" },
-    ],
-    [
-      { kind: "agents", machine: null },
-      { kind: "agents", machine: "edge-7" },
-    ],
-    [
-      { kind: "agents", machine: "build-2" },
-      { kind: "agents", machine: "edge-7" },
-    ],
-    [
-      { kind: "agents", machine: null, status: "blocked" },
-      { kind: "agents", machine: "edge-7", status: "blocked" },
-    ],
-    [
-      { kind: "topology" },
-      { kind: "machine", name: "edge-7", tab: "overview" },
-    ],
-    [{ kind: "integrations" }, { kind: "integrations" }],
-  ] as const satisfies readonly (readonly [Route, Route])[])(
-    "%o for edge-7 is %o",
-    (route, to) => {
-      expect(scopedTo(route, "edge-7")).toEqual(to);
-    }
-  );
-
-  test.each([
-    [
-      { kind: "machine", name: "build-2", tab: "overview" },
-      { kind: "overview" },
-    ],
-    [
-      { kind: "machine", name: "build-2", tab: "activity" },
-      { kind: "activity", status: "all" },
-    ],
-    [
-      { kind: "machine", name: "build-2", tab: "workspace" },
-      { kind: "machines", state: null },
-    ],
-    [
-      { kind: "agents", machine: "build-2" },
-      { kind: "agents", machine: null },
-    ],
-    [
-      { kind: "agents", machine: null },
-      { kind: "agents", machine: null },
-    ],
-    [
-      { kind: "agents", machine: "build-2", status: "working" },
-      { kind: "agents", machine: null, status: "working" },
-    ],
-    [{ kind: "overview" }, { kind: "overview" }],
-    [
-      { kind: "machines", state: "online" },
-      { kind: "machines", state: "online" },
-    ],
-    [
-      { kind: "activity", status: "running" },
-      { kind: "activity", status: "running" },
-    ],
-    [{ kind: "topology" }, { kind: "topology" }],
-    [{ kind: "integrations" }, { kind: "integrations" }],
-  ] as const satisfies readonly (readonly [Route, Route])[])(
-    "%o for every machine is %o",
-    (route, to) => {
-      expect(scopedTo(route, null)).toEqual(to);
-    }
-  );
 });
 
 describe("router", () => {

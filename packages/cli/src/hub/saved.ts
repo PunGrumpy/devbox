@@ -206,42 +206,6 @@ export const keptIn = (text: string) =>
     })
   );
 
-/**
- * The roster the saved text holds, however long ago it was saved, since a machine stays remembered
- * until it is forgotten. None when the text does not parse or was saved before the hub kept one.
- */
-export const rosterIn = (text: string) =>
-  Option.flatMap(keptIn(text), ({ roster }) => Option.fromUndefinedOr(roster));
-
-/**
- * The ended outages the saved text holds, however long ago it was saved: the next sample lets go of
- * those past 30 days. None when the text does not parse or was saved before the hub kept them.
- */
-export const outagesIn = (text: string) =>
-  Option.flatMap(keptIn(text), ({ outages }) =>
-    Option.fromUndefinedOr(outages)
-  );
-
-/**
- * Since when each machine was watched, as the saved text holds it however long ago it was saved,
- * since that time never grows stale. None when the text does not parse or was saved before the hub
- * kept it.
- */
-export const watchedIn = (text: string) =>
-  Option.flatMap(keptIn(text), ({ watched }) =>
-    Option.fromUndefinedOr(watched)
-  );
-
-/**
- * What was said of each machine's backups, however long ago the text was saved, so a recovery while
- * the hub was away is still said. None when the text does not parse or was saved before the hub
- * kept it.
- */
-export const backupsIn = (text: string) =>
-  Option.flatMap(Schema.decodeUnknownOption(Saved)(text), ({ backups }) =>
-    Option.fromUndefinedOr(backups)
-  );
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const resumedFrom = (
