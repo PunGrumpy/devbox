@@ -809,6 +809,28 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     expect(r.err).not.toContain("setup:");
   });
 
+  test("a unit systemd did not stop keeps its file, and the next run removes it", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, "--spoke");
+    const unit = userUnit(m, "devbox-spoke.service");
+    m.respond = (argv) =>
+      argv.join(" ") === "systemctl --user disable --now devbox-spoke.service"
+        ? { code: 1, stdout: "", stderr: "Connection timed out" }
+        : undefined;
+
+    const stuck = await up(m);
+    expect(stuck.code).toBe(1);
+    expect(stuck.err).toContain("devbox-spoke.service still runs");
+    expect(stuck.err).toContain("Connection timed out");
+    expect(existsSync(unit)).toBe(true);
+    m.respond = () => {};
+
+    const r = await up(m);
+    expect(r.code).toBe(0);
+    expect(existsSync(unit)).toBe(false);
+    expect(m.units.get("user:devbox-spoke.service")?.active).toBe(false);
+  });
+
   test("a box that ran devbox.service stops, disables and deletes it before T3's service starts", async () => {
     const m = makeMachine({ userBus: true, linger: true });
     mkdirSync(path.dirname(userUnit(m, "devbox.service")), { recursive: true });
