@@ -221,7 +221,7 @@ export const ensureOrca = (data: string) =>
  * Each step runs only when what it removes is there. Orca's unit is a user unit, so a machine
  * whose user manager does not answer this run keeps it, and the next run tries again.
  */
-export const removeOrca = (data: string) =>
+export const removeOrca = (data: string, own: ReadonlySet<string>) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -252,7 +252,7 @@ export const removeOrca = (data: string) =>
         enabled.stdout.trim() === "enabled" || active.stdout.trim() === "active"
     );
 
-    if (installed && (yield* serving)) {
+    if (installed && !own.has(ORCA_UNIT) && (yield* serving)) {
       const ran = yield* host.run([bin, "serve", "service", "uninstall"], {
         env: yield* userManagerEnv,
       });

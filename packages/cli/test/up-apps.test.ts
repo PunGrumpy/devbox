@@ -308,6 +308,98 @@ describe("herdr", () => {
   });
 });
 
+const place = (file: string, text = "mine") => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+};
+
+describe("what the person had before devbox set an app up stays once the app is dropped", () => {
+  test("Rex and its server, without devbox's drop-in", async () => {
+    const m = makeMachine({ userBus: true });
+    const bin = path.join(m.home, ".local/bin/rex");
+    const unit = path.join(m.home, ".config/systemd/user/rex.service");
+    place(bin);
+    place(unit, "[Service]\nExecStart=/usr/bin/rex server run\n");
+    m.units.set("user:rex.socket", { active: true, enabled: true });
+
+    await up(m, ["--apps", "rex", "--name", "edge-7"]);
+    const r = await up(m, ["--apps", "none", "--name", "edge-7"]);
+
+    expect(r.err).not.toContain("✖");
+    expect(readFileSync(bin, "utf-8")).toBe("mine");
+    expect(existsSync(unit)).toBe(true);
+    expect(existsSync(`${unit}.d/devbox.conf`)).toBe(false);
+    expect(m.units.get("user:rex.socket")).toEqual({
+      active: true,
+      enabled: true,
+    });
+  });
+
+  test("Rex's program alone, when devbox set its server up", async () => {
+    const m = makeMachine({ userBus: true });
+    const bin = path.join(m.home, ".local/bin/rex");
+    place(bin);
+    m.rex.installed = "user";
+
+    await up(m, ["--apps", "rex", "--name", "edge-7"]);
+    expect(m.units.get("user:rex.socket")?.enabled).toBe(true);
+    await up(m, ["--apps", "none", "--name", "edge-7"]);
+
+    expect(readFileSync(bin, "utf-8")).toBe("mine");
+    expect(m.rex.server).toBeNull();
+    expect(m.units.get("user:rex.socket")?.enabled).toBe(false);
+  });
+
+  test("agent-browser and its Chrome", async () => {
+    const m = makeMachine({ userBus: true });
+    place(agentBrowser(m));
+    place(chrome(m));
+
+    await up(m, ["--apps", "agent-browser"]);
+    await up(m, []);
+    await up(m, ["--apps", "none"]);
+
+    expect(readFileSync(agentBrowser(m), "utf-8")).toBe("mine");
+    expect(readFileSync(chrome(m), "utf-8")).toBe("mine");
+  });
+
+  test("Capy Dock and its service", async () => {
+    const m = makeMachine({ userBus: true });
+    pairCapy(m);
+    place(capy(m), m.capyLatest ?? "");
+    place(path.join(m.home, ".capy/dock-install/mine"));
+    place(capyUnit(m));
+    m.units.set("user:capy-dock.service", { active: true, enabled: true });
+
+    await up(m, ["--apps", "capy"]);
+    await up(m, ["--apps", "none"]);
+
+    expect(existsSync(capy(m))).toBe(true);
+    expect(existsSync(path.join(m.home, ".capy/dock-install/mine"))).toBe(true);
+    expect(m.units.get("user:capy-dock.service")).toEqual({
+      active: true,
+      enabled: true,
+    });
+  });
+
+  test("an Orca server of the person's own, without devbox's copy", async () => {
+    const m = makeMachine({ userBus: true });
+    const unit = path.join(m.home, ".config/systemd/user/orca-serve.service");
+    place(unit);
+    m.units.set("user:orca-serve.service", { active: true, enabled: true });
+
+    await up(m, ["--apps", "orca"]);
+    await up(m, ["--apps", "none"]);
+
+    expect(existsSync(orcaIde(m))).toBe(false);
+    expect(existsSync(unit)).toBe(true);
+    expect(m.units.get("user:orca-serve.service")).toEqual({
+      active: true,
+      enabled: true,
+    });
+  });
+});
+
 describe("Orca", () => {
   test("unticked, its server stops, its unit goes and its directory is deleted", async () => {
     const m = makeMachine({ userBus: true });

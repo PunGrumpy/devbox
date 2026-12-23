@@ -39,6 +39,12 @@ const CHROME_IN_VERSION = [
   "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
 ];
 
+/** What taking agent-browser off removes, besides its skill. */
+export const agentBrowserParts = (at: {
+  readonly home: string;
+  readonly data: string;
+}) => [agentBrowserBin(at.data), agentBrowserBrowsers(at.home)];
+
 /**
  * Which agents the skill went to, so the next run adds it only when that list changes. It names none
  * while the skill is being added or taken off, so after a run that stops there the skill still comes
@@ -243,11 +249,14 @@ export const agentBrowserHome = (home: string) =>
  * user's, so it stays, with a line that says how to delete it. Each step runs only when what it
  * removes is there. Returns how many things changed.
  */
-export const removeAgentBrowser = (at: {
-  readonly home: string;
-  readonly data: string;
-  readonly npm: string;
-}) =>
+export const removeAgentBrowser = (
+  at: {
+    readonly home: string;
+    readonly data: string;
+    readonly npm: string;
+  },
+  own: ReadonlySet<string>
+) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -270,9 +279,12 @@ export const removeAgentBrowser = (at: {
     const exists = (file: string) =>
       fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
+    const installed = (part: string) =>
+      own.has(part) ? Effect.succeed(false) : exists(part);
+
     let changes = 0;
 
-    if (yield* exists(agentBrowserBin(at.data))) {
+    if (yield* installed(agentBrowserBin(at.data))) {
       yield* must(
         [
           at.npm,
@@ -307,7 +319,7 @@ export const removeAgentBrowser = (at: {
       yield* out.check(true, "removed agent-browser's skill from your agents");
     }
 
-    if (yield* exists(agentBrowserBrowsers(at.home))) {
+    if (yield* installed(agentBrowserBrowsers(at.home))) {
       yield* fs.remove(agentBrowserBrowsers(at.home), { recursive: true });
       changes += 1;
       yield* out.check(
