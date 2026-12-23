@@ -21,6 +21,8 @@ bun run build        # packages/cli/dist/devbox, apps/hub/out and apps/site/out
 
 `typecheck`, `test` and `build` run through `turbo`, which skips a package whose inputs have not changed. `check` runs Ultracite once for the repo, and `bun run fix` formats and fixes what a tool can. Add `--filter devbox` or `--filter hub` after `--` to run one package: `bun run test -- --filter devbox`. `turbo` hides `CLAUDE_CONFIG_DIR` from the tests, which must not see it. To run them without `turbo`, use `env -u CLAUDE_CONFIG_DIR bun test` in `packages/cli`.
 
+`bun run search <name>` looks for a sequence of events that breaks one of devbox's promises: requests that arrive together, a process killed between two steps, a clock that goes back, a write that fails. The names are `signed`, `runs`, `daemon`, `up`, `fields`, `redaction` and `backup`. It tries 10,000 seeds, for up to 30 minutes, on the fake machine the tests use, and prints each way it broke with the seed and the fewest steps that show it. `--from <seed> --seeds 1` runs one seed again. CI does not run it: `bun run test` tries a few fixed seeds of each.
+
 `install.sh` installs only what the CLI needs (`bun install --production --filter devbox`), so a machine does not download the page's dependencies unless `devbox up --hub` builds the page.
 
 ## Work on the hub page
