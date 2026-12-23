@@ -133,6 +133,8 @@ export interface Facts {
   readonly serve: ServeState;
   /** A run before this one changed what T3 Code runs from and stopped before it restarted it. */
   readonly restartOwed: boolean;
+  /** Detached `devbox serve` processes on a machine whose T3 Code a unit runs now, which would run beside it. */
+  readonly strays: readonly number[];
   readonly linger: Option.Option<boolean>;
   readonly backup: BackupFact;
   readonly hub: {
@@ -205,6 +207,8 @@ export type Change = Data.TaggedEnum<{
     readonly unit: string;
     readonly scope: Scope;
     readonly path: string;
+    /** What runs instead, such as "devbox runs its units as user units". */
+    readonly now: string;
   };
   /**
    * T3's own service, when devbox runs T3 Code as devbox.service. `t3 service uninstall` stops it
@@ -591,28 +595,51 @@ const UPDATED = "devbox was updated";
 const presentIn = (facts: Facts, file: string) =>
   Option.isSome(facts.files.get(file) ?? Option.none());
 
-const leftBehind = (ctx: Context, facts: Facts) => {
-  if (!Supervisor.$is("Systemd")(facts.supervisor)) {
-    return [];
-  }
-
-  const away = otherScope(facts.supervisor.scope);
-
-  const units = Option.isSome(facts.workspace)
-    ? DEVBOX_UNITS
-    : DEVBOX_UNITS.filter((unit) => unit !== WORKSPACE_UNIT);
-
-  return units.flatMap((unit) => {
-    const file = unitPath(away, ctx, unit);
+const leftIn = (
+  ctx: Context,
+  facts: Facts,
+  units: readonly string[],
+  scope: Scope,
+  now: string
+) =>
+  units.flatMap((unit) => {
+    const file = unitPath(scope, ctx, unit);
 
     return presentIn(facts, file)
-      ? [Change.LeaveScope({ unit, scope: away, path: file })]
+      ? [Change.LeaveScope({ now, scope, unit, path: file })]
       : [];
   });
+
+const leftBehind = (config: MachineConfig, ctx: Context, facts: Facts) => {
+  const withoutAgent = DEVBOX_UNITS.filter((unit) => unit !== WORKSPACE_UNIT);
+
+  if (!Supervisor.$is("Systemd")(facts.supervisor)) {
+    return config.supervisor === "detached"
+      ? SCOPES.flatMap((scope) =>
+          leftIn(
+            ctx,
+            facts,
+            withoutAgent,
+            scope,
+            "devbox runs T3 Code as a detached process"
+          )
+        )
+      : [];
+  }
+
+  const { scope } = facts.supervisor;
+
+  return leftIn(
+    ctx,
+    facts,
+    Option.isSome(facts.workspace) ? DEVBOX_UNITS : withoutAgent,
+    otherScope(scope),
+    `devbox runs its units as ${scope} units`
+  );
 };
 
-const leaveOldPlaces = (ctx: Context, facts: Facts) => {
-  const left = leftBehind(ctx, facts);
+const leaveOldPlaces = (config: MachineConfig, ctx: Context, facts: Facts) => {
+  const left = leftBehind(config, ctx, facts);
 
   const stuck = !facts.sudo && left.some(({ scope }) => scope === "system");
 
@@ -620,7 +647,7 @@ const leaveOldPlaces = (ctx: Context, facts: Facts) => {
     ? [
         {
           what: `removing ${left.map(({ path: file }) => file).join(", ")}`,
-          why: `devbox runs its units as user units now, and removing these takes passwordless sudo. Run \`sudo rm ${left.map(({ path: file }) => shellQuote(file)).join(" ")} && sudo systemctl daemon-reload\`, or devbox up again with passwordless sudo`,
+          why: `${left[0]?.now ?? ""} now, and removing these takes passwordless sudo. Run \`sudo rm ${left.map(({ path: file }) => shellQuote(file)).join(" ")} && sudo systemctl daemon-reload\`, or devbox up again with passwordless sudo`,
         },
       ]
     : [];
@@ -952,11 +979,14 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
       }),
   });
 
-  const { leaving, skips: kept } = leaveOldPlaces(ctx, facts);
+  const { leaving, skips: kept } = leaveOldPlaces(config, ctx, facts);
 
   skips.push(...kept);
 
-  const movedFrom = [...changes, ...leaving].flatMap(ranAs).at(0);
+  const movedFrom = [
+    ...[...changes, ...leaving].flatMap(ranAs),
+    ...(facts.strays.length > 0 ? ["a detached process"] : []),
+  ].at(0);
 
   const why = ServeState.$match(facts.serve, {
     Running: () => {
@@ -972,6 +1002,10 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         return "a run that stopped halfway left it to restart";
       }
 
+      if (facts.strays.length > 0) {
+        return "a detached T3 Code ran beside it";
+      }
+
       return toInstall.length > 0 ? "an agent CLI was installed" : undefined;
     },
     Stale: () => "its flags changed",
@@ -981,11 +1015,14 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         : `it moved from ${movedFrom} to ${runsAs(facts.runner)}, which ends every agent session once`,
   });
 
-  const stop = ServeState.$match(facts.serve, {
-    Running: ({ pids }) => pids,
-    Stale: ({ pids }) => pids,
-    Stopped: () => [],
-  });
+  const stop = [
+    ...facts.strays,
+    ...ServeState.$match(facts.serve, {
+      Running: ({ pids }) => pids,
+      Stale: ({ pids }) => pids,
+      Stopped: () => [],
+    }),
+  ];
 
   changes.push(...leaving);
 
