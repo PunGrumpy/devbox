@@ -464,10 +464,17 @@ const NO_REPOSITORY = "Is there a repository at the following location?";
 
 const NO_REPOSITORY_EXIT_SINCE_RESTIC_0_17 = 10;
 
+const dropStaleResticLocks = (env: Readonly<Record<string, string>>) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    yield* host.run(["restic", "unlock"], { env });
+  });
+
 const ensureRepository = (env: Readonly<Record<string, string>>) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const out = yield* Output;
+    yield* dropStaleResticLocks(env);
     const probe = yield* host.run(["restic", "cat", "config"], { env });
 
     if (probe.code === 0) {
@@ -589,6 +596,7 @@ export const verifyBackup = Effect.gen(function* () {
   yield* withLock(
     paths.lock,
     Effect.gen(function* () {
+      yield* dropStaleResticLocks(env);
       yield* must(["restic", "check"], env, { inherit: true });
 
       const target = yield* fs
