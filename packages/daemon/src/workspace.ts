@@ -54,7 +54,7 @@ import { constVoid } from "effect/Function";
 
 import { actionsHere, NOT_DONE, refuse } from "./actions.ts";
 import type { Action, Reply } from "./actions.ts";
-import { hubJoinFile } from "./dial.ts";
+import { hubJoinFile, tradedFile } from "./dial.ts";
 import { flagValue, sameOrigin, withoutHub } from "./leave.ts";
 import { halfHere } from "./report.ts";
 import type { HalfOptions } from "./report.ts";
@@ -692,6 +692,7 @@ const retireSpoke = (
     }
 
     yield* fs.remove(hubJoinFile(home), { force: true }).pipe(
+      Effect.andThen(fs.remove(tradedFile(hubJoinFile(home)), { force: true })),
       Effect.mapError(
         () =>
           new WorkspaceFailed({
