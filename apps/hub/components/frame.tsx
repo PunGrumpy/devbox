@@ -12,7 +12,7 @@ import type { Machine } from "@/lib/machines";
 
 const RING = "shadow-[inset_0_0_0_1px_var(--line)]";
 
-/** Grows what a finger can hit by 8 px above and below a control 32 or 36 px tall, and draws nothing. */
+/** Grows what a finger can hit by 8 px above and below a control 28 to 36 px tall, and draws nothing. */
 export const TAP =
   "relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2";
 
@@ -111,8 +111,13 @@ export const Choice = <Key extends string>({
   </SegmentedControl>
 );
 
+const QUIET_ACTION = `${RING} text-fg font-button inline-block shrink-0 cursor-pointer rounded-full text-center whitespace-nowrap hover:bg-fg/8 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+
 /** A quiet button or link that does one thing to a machine. */
-export const ACTION = `${RING} text-sm text-fg font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center whitespace-nowrap hover:bg-fg/8 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+export const ACTION = `${QUIET_ACTION} text-sm px-4 py-2`;
+
+/** The same button among the small text of a dense row, 28 px tall. */
+export const SMALL_ACTION = `${QUIET_ACTION} text-xs h-7 px-3`;
 
 /** A link in running words: ink, over an underline in the rule's colour that darkens on hover. */
 export const UNDERLINED_LINK =

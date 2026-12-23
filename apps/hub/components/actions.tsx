@@ -292,6 +292,7 @@ const ActionAsk = ({ anchor, control, owns, question }: ActionAskProps) => {
 
 interface ActionButtonProps {
   action: MachineAction;
+  className?: string;
   control: MachineActionControl;
   /** What it asks in place of the action's own question, where the caller knows more. */
   question?: string;
@@ -303,6 +304,7 @@ interface ActionButtonProps {
  */
 export const ActionButton = ({
   action,
+  className = ACTION,
   control,
   question,
 }: ActionButtonProps) => {
@@ -323,7 +325,7 @@ export const ActionButton = ({
       <button
         aria-busy={sending}
         aria-expanded={spec.confirm === null ? undefined : confirming}
-        className={ACTION}
+        className={className}
         disabled={disabled}
         onClick={() => {
           if (confirming) {

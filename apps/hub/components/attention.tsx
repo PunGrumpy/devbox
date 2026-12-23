@@ -24,13 +24,21 @@ const ACT_CELL =
 
 const NOTE_CELL = "col-start-2 empty:hidden @lg:col-end-4 [&>*]:mt-2";
 
-/** Where a row sets what can be done about an item, and where it sets how that went. */
+/**
+ * Where a row sets what can be done about an item, how it draws that button, and where it sets how
+ * that went.
+ */
 interface ActionCells {
   readonly act: string;
+  readonly button: string;
   readonly note: string;
 }
 
-const ROW_CELLS: ActionCells = { act: ACT_CELL, note: NOTE_CELL };
+const ROW_CELLS: ActionCells = {
+  act: ACT_CELL,
+  button: ACTION,
+  note: NOTE_CELL,
+};
 
 const overviewOf = (name: string) =>
   hrefOf({ kind: "machine", tab: "overview", name });
@@ -46,7 +54,11 @@ export const UpdateView = ({
   <>
     <span className={cells.act}>
       {control.state?.phase === "done" && control.state.ok ? null : (
-        <ActionButton action="update" control={control} />
+        <ActionButton
+          action="update"
+          className={cells.button}
+          control={control}
+        />
       )}
     </span>
     <div className={cells.note}>
@@ -93,7 +105,7 @@ export const RetryView = ({
       <span className={cells.act}>
         <button
           aria-busy={phase === "sending"}
-          className={ACTION}
+          className={cells.button}
           disabled={chosen === null || !canApply(machine, state)}
           onClick={() => {
             if (chosen !== null) {
