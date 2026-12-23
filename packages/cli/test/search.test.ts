@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { daemon } from "./search/daemon.ts";
+import { fields } from "./search/fields.ts";
+import { redaction } from "./search/redaction.ts";
 import { runs } from "./search/runs.ts";
 import { seeded, tryOut } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
@@ -60,5 +62,13 @@ describe("whatever happens in between", () => {
 
   test("the next devbox up leaves a machine as that run alone does, and the one after changes nothing", async () => {
     expect(await foundBy(up, seedsFrom(2))).toEqual([]);
+  });
+
+  test("no value a hub sends becomes another word, an option or a second command", async () => {
+    expect(await foundBy(fields, seedsFrom(20))).toEqual([]);
+  });
+
+  test("no secret devboxd knows and no one-time link reaches a hub from a log or a journal", async () => {
+    expect(await foundBy(redaction, seedsFrom(4))).toEqual([]);
   });
 });

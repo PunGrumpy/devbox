@@ -1,6 +1,8 @@
 import { parseArgs } from "node:util";
 
 import { daemon } from "./daemon.ts";
+import { fields } from "./fields.ts";
+import { redaction } from "./redaction.ts";
 import { runs } from "./runs.ts";
 import { tryOut } from "./search.ts";
 import type { Found, Search } from "./search.ts";
@@ -22,6 +24,8 @@ const SEARCHES = new Map<
   ["runs", searching(runs)],
   ["daemon", searching(daemon)],
   ["up", searching(up)],
+  ["fields", searching(fields)],
+  ["redaction", searching(redaction)],
 ]);
 
 const { positionals, values } = parseArgs({
