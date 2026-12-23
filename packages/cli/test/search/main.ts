@@ -5,6 +5,7 @@ import { runs } from "./runs.ts";
 import { tryOut } from "./search.ts";
 import type { Found, Search } from "./search.ts";
 import { signed } from "./signed.ts";
+import { up } from "./up.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -20,6 +21,7 @@ const SEARCHES = new Map<
   ["signed", searching(signed)],
   ["runs", searching(runs)],
   ["daemon", searching(daemon)],
+  ["up", searching(up)],
 ]);
 
 const { positionals, values } = parseArgs({

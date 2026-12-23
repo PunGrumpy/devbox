@@ -5,6 +5,7 @@ import { runs } from "./search/runs.ts";
 import { seeded, tryOut } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
 import { signed } from "./search/signed.ts";
+import { up } from "./search/up.ts";
 
 const countsTo: Search<number> = {
   steps: (random) => Array.from({ length: 30 }, () => random.int(10)),
@@ -55,5 +56,9 @@ describe("whatever happens in between", () => {
 
   test("devboxd does what daemon.json allows, logs it first, and trusts no key that left", async () => {
     expect(await foundBy(daemon, [14, 601, 909])).toEqual([]);
+  });
+
+  test("the next devbox up leaves a machine as that run alone does, and the one after changes nothing", async () => {
+    expect(await foundBy(up, seedsFrom(2))).toEqual([]);
   });
 });
