@@ -105,6 +105,7 @@ import {
   workspaceStartedFile,
 } from "@devbox/machine/workspace-unit.ts";
 import { carriesThisUser } from "@devbox/machine/workspace.ts";
+import { writeWhole } from "@devbox/machine/write-whole.ts";
 import type { Duration } from "effect";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
@@ -866,18 +867,7 @@ const apply = (
       Write: ({ path: file, content, privileged, mode }) =>
         privileged
           ? must(["sudo", "-n", "tee", file], { stdin: content })
-          : fs
-              .makeDirectory(path.dirname(file), { recursive: true })
-              .pipe(
-                Effect.andThen(
-                  fs.writeFileString(
-                    file,
-                    content,
-                    Option.isSome(mode) ? { mode: mode.value } : {}
-                  )
-                ),
-                Effect.mapError(fsFailed)
-              ),
+          : writeWhole(file, content, mode).pipe(Effect.mapError(fsFailed)),
       Git: ({ key, values }) =>
         Effect.andThen(
           host.run(["git", "config", "--global", "--unset-all", key]),

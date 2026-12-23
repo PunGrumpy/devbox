@@ -4,6 +4,7 @@ import { Effect, FileSystem, Option, Result, Schema } from "effect";
 
 import { UsageError } from "./errors.ts";
 import { Output } from "./output.ts";
+import { writeWhole } from "./write-whole.ts";
 
 /** A list a person picks from, such as the agent CLIs or the apps, saved as `{"<noun>s": [...]}`. */
 export interface Registry<Id extends string> {
@@ -157,8 +158,7 @@ const recordInstalled = <Id extends string>(
     const current = yield* fs.readFileString(file).pipe(Effect.option);
 
     if (!Option.contains(current, content)) {
-      yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-      yield* fs.writeFileString(file, content);
+      yield* writeWhole(file, content);
     }
   });
 

@@ -103,7 +103,8 @@ export const devbox = async (
   return { code, asked, out: out.join(""), err: err.join("") } satisfies Result;
 };
 
-const layerFor = (
+/** Every service `devbox` runs with, on the fake machine and the variables in `env`. */
+export const layerFor = (
   env: Record<string, string>,
   output: Output["Service"],
   options: { t3?: RunningServer; machine?: FakeMachine }
