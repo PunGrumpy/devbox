@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { hubJoinFile, tokenFor } from "@devbox/daemon/dial.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
@@ -38,7 +39,9 @@ const OWN = [
   "unit",
 ] as const;
 
-type Own = (typeof OWN)[number];
+const OWN_APPS = ["browser", "rex"] as const;
+
+type Own = (typeof OWN)[number] | (typeof OWN_APPS)[number];
 
 const AGENTS = ["claude", "codex", "devin"] as const;
 
@@ -104,6 +107,7 @@ export type Step =
       readonly flags: Flags;
       readonly trouble: Trouble | null;
     }
+  | { readonly do: "elsewhere"; readonly hub: string }
   | { readonly do: "release" }
   | { readonly do: "code" }
   | { readonly do: "reboot" }
@@ -221,12 +225,17 @@ const put = (file: string, text: string) => {
 };
 
 const ownFiles: Readonly<Record<Own, Readonly<Record<string, string>>>> = {
+  browser: {
+    ".local/bin/agent-browser": "my own agent-browser\n",
+    ".agent-browser/browsers/chrome-1/chrome": "my own chrome\n",
+  },
   claude: { ".local/bin/claude": "my own claude\n" },
   herdr: { ".local/bin/herdr": "my own herdr\n" },
   agents: {
     ".agents/notes.md": "my own notes\n",
     ".agents/skills/mine/SKILL.md": "# mine\n",
   },
+  rex: { ".local/bin/rex": "my own rex\n" },
   shell: {
     ".zshrc": `${SOURCED_BY_DEVBOX}\nsource "/old/checkout/zshrc"\nexport MINE=1\n`,
   },
@@ -274,6 +283,10 @@ class Played {
       for (const [file, text] of Object.entries(ownFiles[what])) {
         put(path.join(m.home, file), text);
       }
+    }
+
+    if (world.own.includes("rex")) {
+      m.rex.installed = "user";
     }
 
     if (world.own.includes("unit")) {
@@ -482,8 +495,24 @@ class Played {
   }
 
   async up(flags: Flags, code: number, trouble?: Trouble) {
+    return await this.upWith(argsOf(flags, this.data, code), trouble);
+  }
+
+  async elsewhere(hub: string) {
+    return await this.upWith([
+      "--data",
+      this.data,
+      "--name",
+      "edge-7",
+      "--spoke",
+      "--hub-url",
+      HUBS.get(hub) ?? "",
+    ]);
+  }
+
+  async upWith(flags: readonly string[], trouble?: Trouble) {
     const { m } = this;
-    const args = ["up", ...argsOf(flags, this.data, code)];
+    const args = ["up", ...flags];
     const self = { pid: m.pid, argv: [...m.self, ...args] };
     m.processes.push(self);
 
@@ -612,6 +641,35 @@ class Played {
         /^(?:t3code|devbox\S*)\.service$/u.test(name)
       )
     );
+  }
+
+  async misdirects() {
+    const { m } = this;
+
+    const unit = [m.home, m.etc]
+      .map((root) =>
+        textOf(
+          path.join(
+            root,
+            root === m.etc ? "systemd/system" : ".config/systemd/user",
+            "devbox-spoke.service"
+          )
+        )
+      )
+      .join("");
+
+    const hub = [...HUBS].find(([, url]) => unit.includes(` ${url}`));
+
+    if (hub === undefined) {
+      return null;
+    }
+
+    const [name, url] = hub;
+    const { value } = await runWith(m, tokenFor(url, hubJoinFile(m.home)));
+
+    return Option.exists(value, (text) => text !== `made-up-token-${name}`)
+      ? `the spoke sends hub ${name} another hub's token`
+      : null;
   }
 
   lost() {
@@ -808,7 +866,8 @@ const falls = async (
 /**
  * Whatever a machine went through, the next `devbox up` with nothing going wrong leaves it as that
  * run alone leaves a machine that has only what the person put there, and the run after it changes
- * nothing. Only one T3 Code runs at a time, and what the person put there stays.
+ * nothing. Only one T3 Code runs at a time, what the person put there stays, and the spoke never
+ * sends a hub the join token of another.
  *
  * `mayDiffer` leaves out what docs/apps.md and docs/agents.md say stays or depends on what the
  * machine chose before: T3 Code's own files once it is dropped, the network choice T3 keeps, the
@@ -832,7 +891,7 @@ export const up: Search<Step> = {
       random.chance(0.15) ? [{ what, do: "own" } as const] : []
     );
 
-    return [
+    const plain: readonly Step[] = [
       {
         runs,
         do: "machine",
@@ -848,8 +907,23 @@ export const up: Search<Step> = {
         } as const,
         ...between(random),
       ]).flat(),
-      { do: "up", flags: goes, trouble: troubleOf(random, few) },
     ];
+
+    const end = {
+      do: "up",
+      flags: goes,
+      trouble: troubleOf(random, few),
+    } satisfies Step;
+
+    const ownApps = OWN_APPS.flatMap((what) =>
+      random.chance(0.15) ? [{ what, do: "own" } as const] : []
+    );
+
+    const elsewhere = random.chance(0.2)
+      ? [{ do: "elsewhere", hub: random.pick(["one", "two"]) } as const]
+      : [];
+
+    return [...plain, ...ownApps, ...elsewhere, end];
   },
 
   broken: async (steps) => {
@@ -888,7 +962,13 @@ export const up: Search<Step> = {
             code += 1;
           }
 
-          return null;
+          return await played.misdirects();
+        }
+
+        case "elsewhere": {
+          await played.elsewhere(step.hub);
+
+          return await played.misdirects();
         }
 
         case "release": {

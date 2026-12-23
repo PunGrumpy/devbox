@@ -1,7 +1,7 @@
 import {
   handOut,
   KEY_HEADER,
-  MAX_CHALLENGES,
+  newChallenges,
   publicKeyOf,
   SIGNATURE_HEADER,
   signRequest,
@@ -92,7 +92,7 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
   flood: (random) => ({
     do: "flood",
     spoke: spokeOf(random),
-    times: random.pick([1, MAX_CHALLENGES - 1, MAX_CHALLENGES]),
+    times: random.pick([1, 63, 64]),
   }),
   restart: (random) => ({ do: "restart", spoke: spokeOf(random) }),
 };
@@ -100,9 +100,8 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
 interface Nonce {
   readonly text: string;
   readonly spoke: number;
-  readonly at: number;
+  readonly steadyAt: number;
   open: boolean;
-  kept: boolean;
 }
 
 interface Request extends Signed {
@@ -136,8 +135,8 @@ const START = Date.parse("2026-12-02T10:00:00.000Z");
 
 /**
  * A machine takes a request once, only when it handed out its nonce, within a minute, from a key it
- * trusts and with the body that was signed. It takes every such request, unless `MAX_CHALLENGES`
- * newer nonces pushed that one out, or its clock passed the nonce's minute and then went back.
+ * trusts and with the body that was signed. It takes every such request, however many nonces it
+ * handed out since and whatever its clock was set to in between.
  */
 export const signed: Search<Step> = {
   steps: (random) =>
@@ -148,20 +147,13 @@ export const signed: Search<Step> = {
   broken: async (steps) => {
     let now = START;
     const ahead = [0, 0];
-    const open: Challenges[] = [new Map(), new Map()];
+    const open: Challenges[] = [newChallenges(), newChallenges()];
     const nonces: Nonce[] = [];
     const requests: Request[] = [];
 
     const challenge = (spoke: number) => {
-      const at = now + (ahead[spoke] ?? 0);
-      const text = `nonce-${String(nonces.length).padStart(16, "0")}`;
-      open[spoke] = handOut(open[spoke] ?? new Map(), text, at);
-
-      for (const nonce of nonces) {
-        nonce.kept &&= nonce.spoke !== spoke || at - nonce.at <= WINDOW_MS;
-      }
-
-      nonces.push({ text, spoke, at, open: true, kept: true });
+      const text = handOut(open[spoke] ?? newChallenges(), now);
+      nonces.push({ text, spoke, steadyAt: now, open: true });
     };
 
     const send = ({
@@ -182,8 +174,8 @@ export const signed: Search<Step> = {
       const verdict = verifyRequest(
         tamper(request, tampered),
         trusted,
-        clock,
-        open[spoke] ?? new Map()
+        { wall: clock, steady: now },
+        open[spoke] ?? newChallenges()
       );
 
       const may = [
@@ -192,17 +184,11 @@ export const signed: Search<Step> = {
         nonce.open,
         trusted.includes(publicKeyOf(HUBS[hub] ?? TRUSTED_BY_NONE)),
         Math.abs(clock - request.at) <= WINDOW_MS,
-        clock - nonce.at <= WINDOW_MS,
+        now - nonce.steadyAt <= WINDOW_MS,
       ].every(Boolean);
 
       if (!verdict.ok) {
-        const newer = nonces
-          .slice(nonces.indexOf(nonce) + 1)
-          .filter((other) => other.spoke === spoke).length;
-
-        return may && nonce.kept && newer < MAX_CHALLENGES
-          ? `refused a request it should take: ${verdict.why}`
-          : null;
+        return may ? `refused a request it should take: ${verdict.why}` : null;
       }
 
       ({ challenges: open[spoke] } = verdict);
@@ -270,7 +256,7 @@ export const signed: Search<Step> = {
         }
 
         case "restart": {
-          open[step.spoke] = new Map();
+          open[step.spoke] = newChallenges();
 
           for (const nonce of nonces) {
             nonce.open &&= nonce.spoke !== step.spoke;
