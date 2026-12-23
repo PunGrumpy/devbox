@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { daemon } from "./search/daemon.ts";
+import { runs } from "./search/runs.ts";
 import { seeded, tryOut } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
 import { signed } from "./search/signed.ts";
@@ -45,5 +47,13 @@ describe("a search", () => {
 describe("whatever happens in between", () => {
   test("a machine takes a request once, and only one signed for it, by a hub it trusts, in time", async () => {
     expect(await foundBy(signed, seedsFrom(150))).toEqual([]);
+  });
+
+  test("a machine does one run a hub asked for at a time, says how each ended, and records no flag of a hub it left", async () => {
+    expect(await foundBy(runs, [1, 7, 98])).toEqual([]);
+  });
+
+  test("devboxd does what daemon.json allows, logs it first, and trusts no key that left", async () => {
+    expect(await foundBy(daemon, [14, 601, 909])).toEqual([]);
   });
 });

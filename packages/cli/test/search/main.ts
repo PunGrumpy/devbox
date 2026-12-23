@@ -1,5 +1,7 @@
 import { parseArgs } from "node:util";
 
+import { daemon } from "./daemon.ts";
+import { runs } from "./runs.ts";
 import { tryOut } from "./search.ts";
 import type { Found, Search } from "./search.ts";
 import { signed } from "./signed.ts";
@@ -14,7 +16,11 @@ const searching =
 const SEARCHES = new Map<
   string,
   (seed: number) => Promise<Found<unknown> | null>
->([["signed", searching(signed)]]);
+>([
+  ["signed", searching(signed)],
+  ["runs", searching(runs)],
+  ["daemon", searching(daemon)],
+]);
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
