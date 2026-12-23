@@ -1,0 +1,49 @@
+import { describe, expect, test } from "bun:test";
+
+import { seeded, tryOut } from "./search/search.ts";
+import type { Search } from "./search/search.ts";
+import { signed } from "./search/signed.ts";
+
+const countsTo: Search<number> = {
+  steps: (random) => Array.from({ length: 30 }, () => random.int(10)),
+  broken: async (steps) =>
+    await Promise.resolve(
+      steps.filter((step) => step === 7).length >= 2 ? "two sevens" : null
+    ),
+};
+
+const seedsFrom = (count: number) =>
+  Array.from({ length: count }, (_, i) => i + 1);
+
+const foundBy = async <Step>(
+  search: Search<Step>,
+  seeds: readonly number[]
+) => {
+  const found = await Promise.all(
+    seeds.map(async (seed) => await tryOut(search, seed))
+  );
+
+  return found.filter((each) => each !== null);
+};
+
+describe("a search", () => {
+  test("gives a seed the same steps each time, and another seed others", () => {
+    expect(countsTo.steps(seeded(3))).toEqual(countsTo.steps(seeded(3)));
+    expect(countsTo.steps(seeded(3))).not.toEqual(countsTo.steps(seeded(4)));
+  });
+
+  test("leaves out every step the break does not need", async () => {
+    const found = await foundBy(countsTo, seedsFrom(20));
+
+    expect(found.length).toBeGreaterThan(0);
+    expect(new Set(found.map(({ steps }) => steps.join(" ")))).toEqual(
+      new Set(["7 7"])
+    );
+  });
+});
+
+describe("whatever happens in between", () => {
+  test("a machine takes a request once, and only one signed for it, by a hub it trusts, in time", async () => {
+    expect(await foundBy(signed, seedsFrom(150))).toEqual([]);
+  });
+});
