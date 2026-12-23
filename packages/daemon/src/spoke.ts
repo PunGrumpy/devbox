@@ -13,7 +13,8 @@ import {
   fingerprint,
   handOut,
   KEY_HEADER,
-  newNonce,
+  moment,
+  newChallenges,
   PublicKey,
   SIGNATURE_HEADER,
   verifyRequest,
@@ -138,7 +139,7 @@ export const spoke = (version: string) =>
           Host | FileSystem.FileSystem | Output
         >();
 
-        let challenges: Challenges = new Map();
+        let challenges: Challenges = newChallenges();
 
         const actions: ReadonlyMap<string, Action> = yield* actionsHere({
           home,
@@ -148,12 +149,9 @@ export const spoke = (version: string) =>
           },
         });
 
-        const challenge = Effect.sync(() => {
-          const nonce = newNonce();
-          challenges = handOut(challenges, nonce, Date.now());
-
-          return nonce;
-        });
+        const challenge = Effect.map(moment, ({ steady }) =>
+          handOut(challenges, steady)
+        );
 
         const take = (
           signed: {
@@ -171,7 +169,7 @@ export const spoke = (version: string) =>
             const verdict = verifyRequest(
               signed,
               trusted,
-              Date.now(),
+              yield* moment,
               challenges
             );
 
