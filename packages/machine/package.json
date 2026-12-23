@@ -52,7 +52,8 @@
     "./vitals.ts": "./src/vitals.ts",
     "./wire.ts": "./src/wire.ts",
     "./workspace-unit.ts": "./src/workspace-unit.ts",
-    "./workspace.ts": "./src/workspace.ts"
+    "./workspace.ts": "./src/workspace.ts",
+    "./write-whole.ts": "./src/write-whole.ts"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit"

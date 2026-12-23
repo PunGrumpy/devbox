@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { writeWhole } from "@devbox/machine/write-whole.ts";
 import { Data, Effect, FileSystem, Option } from "effect";
 
 import { instructionsLink } from "./instructions.ts";
@@ -98,14 +99,15 @@ const placeFile = (home: string, dir: string, file: ShellFile) =>
         return;
       }
 
-      const written = yield* fs
-        .makeDirectory(path.dirname(homePath), { recursive: true })
-        .pipe(
-          Effect.andThen(fs.remove(homePath, { force: true })),
-          Effect.andThen(fs.writeFileString(homePath, next.text)),
-          Effect.as(true),
-          Effect.orElseSucceed(() => false)
-        );
+      const unlinked = Option.isSome(now.target)
+        ? fs.remove(homePath, { force: true })
+        : Effect.void;
+
+      const written = yield* unlinked.pipe(
+        Effect.andThen(writeWhole(homePath, next.text)),
+        Effect.as(true),
+        Effect.orElseSucceed(() => false)
+      );
 
       return yield* written
         ? out.log(`shell: ${homePath} sources ${sourcePath}`)

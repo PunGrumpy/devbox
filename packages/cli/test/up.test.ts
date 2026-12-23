@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   readlinkSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -198,6 +200,27 @@ describe("linked environments", () => {
       nested: { a: [1] },
     });
     expect(statSync(settingsFile(m)).mode & 0o777).toBe(0o644);
+  });
+
+  test("it writes the new settings.json beside the old one and puts it in place whole, through a link too", async () => {
+    const m = makeMachine();
+    const dotfiles = path.join(m.home, "dotfiles");
+    const theirs = path.join(dotfiles, "settings.json");
+    const opened = path.join(dotfiles, "opened.json");
+    mkdirSync(dotfiles, { recursive: true });
+    writeFileSync(theirs, '{"guestSharingEnabled":true}');
+    linkSync(theirs, opened);
+    mkdirSync(path.dirname(settingsFile(m)), { recursive: true });
+    symlinkSync(theirs, settingsFile(m));
+
+    const r = await up(m, "--supervisor", "detached");
+    expect(r.code).toBe(0);
+    expect(readFileSync(opened, "utf-8")).toBe('{"guestSharingEnabled":true}');
+    expect(readlinkSync(settingsFile(m))).toBe(theirs);
+    expect(JSON.parse(readFileSync(theirs, "utf-8"))).toEqual({
+      guestSharingEnabled: true,
+      linkedEnvironmentsEnabled: true,
+    });
   });
 
   test("a setting that is already on is left byte for byte as it is", async () => {

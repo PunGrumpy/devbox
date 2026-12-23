@@ -45,7 +45,8 @@ export const machineLayer = (machine: FakeMachine) =>
     Layer.succeed(Http, machine.http)
   );
 
-const capture = (pick?: readonly (readonly string[])[]) => {
+/** An `Output` that keeps what it is told, and answers the picker from `pick`. */
+export const capture = (pick?: readonly (readonly string[])[]) => {
   const out: string[] = [];
   const err: string[] = [];
   const asked: Asked[] = [];
@@ -101,7 +102,8 @@ export const devbox = async (
   return { code, asked, out: out.join(""), err: err.join("") } satisfies Result;
 };
 
-const layerFor = (
+/** Every service `devbox` runs with, on the fake machine and the variables in `env`. */
+export const layerFor = (
   env: Record<string, string>,
   output: Output["Service"],
   options: { t3?: RunningServer; machine?: FakeMachine }

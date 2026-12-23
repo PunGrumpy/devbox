@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { AGENTS } from "@devbox/machine/agent-list.ts";
@@ -361,6 +367,21 @@ describe("the picker", () => {
 });
 
 describe("the saved file", () => {
+  test("what devbox installed is written beside the old list and put in place whole", async () => {
+    const m = makeMachine();
+    const list = path.join(m.home, ".config/devbox/installed-agents.json");
+    const opened = path.join(m.home, "opened.json");
+    await up(m, "--agents", "claude,codex");
+    const had = readFileSync(list, "utf-8");
+    linkSync(list, opened);
+
+    await up(m, "--agents", "claude");
+    expect(readFileSync(opened, "utf-8")).toBe(had);
+    expect(readJson(AgentsFileSchema, readFileSync(list, "utf-8"))).toEqual({
+      agents: ["claude"],
+    });
+  });
+
   test("ids this devbox does not know are dropped with a warning", async () => {
     const m = makeMachine();
     mkdirSync(path.join(m.home, ".config/devbox"), { recursive: true });
