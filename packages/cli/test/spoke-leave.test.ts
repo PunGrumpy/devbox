@@ -3,12 +3,15 @@ import { generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { actionsHere } from "@devbox/daemon/actions.ts";
 import { forgetHub } from "@devbox/daemon/leave.ts";
+import { Output } from "@devbox/machine/output.ts";
 import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
 import type { Do } from "@devbox/machine/signed.ts";
 import { BunServices } from "@effect/platform-bun";
 import {
   Effect,
+  Fiber,
   FileSystem,
   Layer,
   Option,
@@ -20,7 +23,7 @@ import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, machineLayer, start, withT3 } from "./support/run.ts";
+import { capture, devbox, machineLayer, start, withT3 } from "./support/run.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
 
@@ -225,6 +228,71 @@ describe("a hub that asks a spoke to leave", () => {
     expect(Option.isNone(forgot)).toBe(true);
     expect(recorded(m)).toEqual(before);
     expect(readFileSync(joinFile(m), "utf-8").trim()).toBe(JOIN_TOKEN);
+  });
+
+  test("starts devbox up though the socket it came over drops once the key is forgotten", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`);
+    recordHubUrl(m);
+    const forgotten = Promise.withResolvers<null>();
+    const untrusted: string[] = [];
+
+    const slowDisk = Layer.effect(
+      FileSystem.FileSystem,
+      Effect.map(FileSystem.FileSystem, (fs) => ({
+        ...fs,
+        rename: (from: string, to: string) =>
+          fs.rename(from, to).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                forgotten.resolve(null);
+              })
+            ),
+            Effect.andThen(Effect.sleep("20 millis"))
+          ),
+      }))
+    ).pipe(Layer.provideMerge(BunServices.layer));
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const actions = yield* actionsHere({
+          home: m.home,
+          who: "spoke",
+          untrust: (key) => {
+            untrusted.push(key);
+          },
+        });
+
+        const leave = actions.get("leave");
+
+        if (leave === undefined) {
+          return;
+        }
+
+        const asked = yield* Effect.forkChild(
+          leave({
+            key: KEY,
+            fields: {},
+            via: "socket",
+            hubUrl: Option.some(HUB),
+          })
+        );
+
+        yield* Effect.promise(async () => await forgotten.promise);
+        yield* Fiber.interrupt(asked);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.succeed(Output, capture().output),
+            machineLayer(m),
+            slowDisk
+          )
+        )
+      )
+    );
+
+    expect(untrusted).toEqual([KEY]);
+    expect(startedUps(m)).toEqual([[...recorded(m)]]);
+    expect(existsSync(joinFile(m))).toBe(false);
   });
 
   test("while a devbox up runs, it changes nothing and still trusts the hub", async () => {
