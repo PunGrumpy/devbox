@@ -734,6 +734,8 @@ const startedBy = (change: Change) =>
     Change.$is("Restart")(change) ? change.unit : STARTS[change._tag]
   );
 
+const RUNS = new Set(["active", "activating", "deactivating", "reloading"]);
+
 const apply = (
   change: Change,
   config: MachineConfig,
@@ -783,7 +785,17 @@ const apply = (
       privileged: boolean
     ) =>
       Effect.gen(function* () {
-        yield* host.run(systemctl(scope, ["disable", "--now", unit]));
+        const argv = systemctl(scope, ["disable", "--now", unit]);
+        const ran = yield* host.run(argv);
+        const now = yield* host.run(systemctl(scope, ["is-active", unit]));
+
+        if (ran.code !== 0 && RUNS.has(now.stdout.trim())) {
+          return yield* new UpFailed({
+            message: `${argv.join(" ")} exited with ${ran.code}, and ${unit} still runs`,
+            hint: ran.stderr.trim() || undefined,
+          });
+        }
+
         yield* privileged
           ? must(["sudo", "-n", "rm", "-f", file])
           : fs.remove(file).pipe(Effect.ignore);
