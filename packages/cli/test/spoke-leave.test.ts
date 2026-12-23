@@ -3,15 +3,24 @@ import { generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { forgetHub } from "@devbox/daemon/leave.ts";
 import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
 import type { Do } from "@devbox/machine/signed.ts";
-import { Effect, Schema } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import {
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  PlatformError,
+  Schema,
+} from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start, withT3 } from "./support/run.ts";
+import { devbox, machineLayer, start, withT3 } from "./support/run.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
 
@@ -114,6 +123,23 @@ const startedUps = (m: Machine) =>
     )
     .map((argv) => argv.slice(SELF.length + 2));
 
+const fullDisk = Layer.effect(
+  FileSystem.FileSystem,
+  Effect.map(FileSystem.FileSystem, (fs) => ({
+    ...fs,
+    writeFileString: (file: string) =>
+      Effect.fail(
+        PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "writeFileString",
+          pathOrDescriptor: file,
+          description: "ENOSPC: no space left on device",
+        })
+      ),
+  }))
+).pipe(Layer.provideMerge(BunServices.layer));
+
 describe("a hub that asks a spoke to leave", () => {
   test("is no longer trusted, recorded or kept by a spoke unit, and T3 Code stays", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`);
@@ -182,6 +208,23 @@ describe("a hub that asks a spoke to leave", () => {
     } finally {
       await spoke.stop();
     }
+  });
+
+  test("keeps its join token when the disk has no room to drop its flags", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`);
+    recordHubUrl(m);
+    const before = recorded(m);
+
+    const forgot = await Effect.runPromise(
+      forgetHub(m.home, before, { key: KEY, hubUrl: Option.some(HUB) }).pipe(
+        Effect.option,
+        Effect.provide(Layer.merge(machineLayer(m), fullDisk))
+      )
+    );
+
+    expect(Option.isNone(forgot)).toBe(true);
+    expect(recorded(m)).toEqual(before);
+    expect(readFileSync(joinFile(m), "utf-8").trim()).toBe(JOIN_TOKEN);
   });
 
   test("while a devbox up runs, it changes nothing and still trusts the hub", async () => {
