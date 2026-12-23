@@ -205,6 +205,25 @@ describe("devbox up --tools", () => {
     expect(miseUses(m, before)).toEqual([]);
   });
 
+  test("starship, which mise failed to install once, is installed by the next run", async () => {
+    const m = withMise({ binaries: new Set(["npm", "gh"]) });
+    m.respond = (argv) =>
+      argv.at(-1) === "starship@latest"
+        ? { code: 1, stdout: "", stderr: "mise: connection reset" }
+        : undefined;
+
+    await up(m, ["--tools", "go"]);
+    expect([...m.mise]).toEqual(["go@latest"]);
+    m.respond = () => {};
+
+    const r = await up(m, ["--tools", "go"]);
+    expect(r.err).toContain("tools: Go and starship ready");
+    expect(m.mise.has("starship@latest")).toBe(true);
+
+    const again = await up(m, ["--tools", "go"]);
+    expect(again.err).toContain("No changes.");
+  });
+
   test("a tool mise no longer has is installed again, though an earlier run installed it", async () => {
     const m = withMise();
     await up(m, ["--tools", "node,go"]);
