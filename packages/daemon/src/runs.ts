@@ -8,7 +8,12 @@ import { Installing } from "@devbox/machine/vitals.ts";
 import type { Run, RunStatus, RunWhat } from "@devbox/machine/vitals.ts";
 import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
 
-import { redactLines, standing, withoutUserinfo } from "./redact.ts";
+import {
+  redactLines,
+  standing,
+  withoutUnfinished,
+  withoutUserinfo,
+} from "./redact.ts";
 
 /** How many runs stay on disk, and how many a report carries. */
 export const KEPT_RUNS = 20;
@@ -184,17 +189,23 @@ export const withoutLinks = (line: string) => {
  * any link with a token, code, key or secret in its query or fragment, such as T3's pairing link.
  * The log on the machine keeps them. `cut` says `text` lacks the start of the log.
  */
-export const tailOf = (text: string, cut: boolean) =>
-  redactLines(
-    text
-      .split("\n")
-      .map(standing)
+export const tailOf = (text: string, cut: boolean) => {
+  const lines = text.split("\n").map(standing);
+  const unfinished = lines.at(-1)?.text !== "";
+
+  const redacted = redactLines(
+    lines
       .filter((line) => line.text !== "")
       .map((line) => ({ ...line, text: withoutLinks(line.text) })),
     cut
-  )
-    .slice(-TAIL_LINES)
+  ).slice(-TAIL_LINES);
+
+  return redacted
+    .map((line, i) =>
+      unfinished && i === redacted.length - 1 ? withoutUnfinished(line) : line
+    )
     .map((line) => line.slice(0, LINE_CHARS));
+};
 
 /** Where `devbox up` last kept this machine's data, else the home directory. */
 export const dataOf = (home: string) =>

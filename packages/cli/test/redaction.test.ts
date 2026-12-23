@@ -464,6 +464,14 @@ const liveOf = async (printed: string) => {
   return live;
 };
 
+const endedOf = async (printed: string) => {
+  const { m, data } = machineThatRan(printed);
+  const { value } = await runWith(m, runsIn(runsDir(data)));
+  const [read] = await logFrom(printed, [0]);
+
+  return { line: read?.lines.at(-1), tail: value[0]?.tail.at(-1) };
+};
+
 describe("a read of a run's log", () => {
   test("keeps the words that say where a one-time link is, and hides the secret beside it", async () => {
     const line = `pair at https://t3.example.com/pair#token=made-up&x=1 password=${SECRET}`;
@@ -568,6 +576,36 @@ describe("a read of a run's log", () => {
     expect(await liveOf("fetching 12 of 40")).toBe("fetching 12 of 40");
   });
 
+  test("hides a token still being written however little of it has come, and so does a run's tail", async () => {
+    const begun = [
+      ...TOKENS.map((token) => [`got ${token.slice(0, 14)}`, "got [redacted]"]),
+      ["Authorization: Bearer Zq7Rk2", "Authorization: Bearer [redacted]"],
+      ["authorization: Zq7Rk2", "authorization: [redacted]"],
+      ["with bearer Zq7Rk2Wm9X", "with bearer [redacted]"],
+    ] as const;
+
+    const printed = begun.map(([text]) => text);
+    const shown = begun.map(([, text]) => text);
+
+    expect(await Promise.all(printed.map(liveOf))).toEqual(shown);
+    expect(await Promise.all(printed.map(endedOf))).toEqual(
+      shown.map((text) => ({ line: text, tail: text }))
+    );
+  });
+
+  test.each(["\u001B", "\u001B[", "\u001B[0", "\\", "\\r\\"])(
+    "hides a line of a private key still being written up to %j",
+    async (end) => {
+      const text = `${keyMarker("BEGIN")}\n${made("w", 63)}${end}`;
+
+      expect(await liveOf(text)).toBe("[redacted]");
+      expect(await endedOf(text)).toEqual({
+        line: "[redacted]",
+        tail: "[redacted]",
+      });
+    }
+  );
+
   test.each([
     [
       "a word",
@@ -596,11 +634,16 @@ describe("a read of a run's log", () => {
   test("of a hostile line takes time in proportion to its length", async () => {
     const line = `${"token".repeat(12_000)}=x`;
 
+    const begun = `${"authorization=".repeat(4000)}"`;
+
     const tails = await Array.fromAsync(
       { length: 20 },
       async () => await tailOf([line])
     );
 
+    const ended = await endedOf(begun);
+
     expect(tails).toEqual(tails.map(() => ["token".repeat(40)]));
+    expect(ended.tail).toStartWith("authorization=");
   });
 });
