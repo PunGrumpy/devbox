@@ -1175,6 +1175,48 @@ describe("devbox backup restore", () => {
     expect(readdirSync(outside)).toEqual([]);
   });
 
+  test("a symlink in the restored files makes no folder where it points", async () => {
+    const { m } = fixture();
+    await backup(m, "run");
+    const target = path.join(m.base, "restored");
+    const outside = path.join(m.base, "outside");
+    mkdirSync(outside, { recursive: true });
+    onRestore(m, () => {
+      mkdirSync(restoredAt(m, target, ""), { recursive: true });
+      symlinkSync(outside, restoredAt(m, target, ".gemini"));
+    });
+    const r = await backup(m, "restore", target);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("leads outside");
+    expect(readdirSync(outside)).toEqual([]);
+  });
+
+  test("a symlink above the restored snapshots deletes nothing where it points", async () => {
+    const { m } = fixture();
+    await backup(m, "run");
+    const target = path.join(m.base, "restored");
+    m.respond = (argv) => {
+      if (argv[1] === "restore") {
+        mkdirSync(restoredAt(m, target, ""), { recursive: true });
+        symlinkSync(
+          path.join(m.home, ".local"),
+          restoredAt(m, target, ".local")
+        );
+      }
+
+      return { code: 0, stdout: "", stderr: "" };
+    };
+
+    const r = await backup(m, "restore", target);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("leads outside");
+    expect(readdirSync(path.join(stateDir(m), "sqlite")).toSorted()).toEqual([
+      ".manifest.json",
+      "codex",
+      "gemini",
+    ]);
+  });
+
   test("a -wal or -shm next to a restored database is removed", async () => {
     const { m } = fixture();
     await backup(m, "run");
