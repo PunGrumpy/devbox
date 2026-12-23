@@ -131,6 +131,8 @@ export interface Facts {
   readonly supervisor: Supervisor;
   readonly runner: T3Runner;
   readonly serve: ServeState;
+  /** A run before this one changed what T3 Code runs from and stopped before it restarted it. */
+  readonly restartOwed: boolean;
   readonly linger: Option.Option<boolean>;
   readonly backup: BackupFact;
   readonly hub: {
@@ -964,6 +966,10 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
 
       if (t3Changed) {
         return "T3 Code was updated";
+      }
+
+      if (facts.restartOwed) {
+        return "a run that stopped halfway left it to restart";
       }
 
       return toInstall.length > 0 ? "an agent CLI was installed" : undefined;
