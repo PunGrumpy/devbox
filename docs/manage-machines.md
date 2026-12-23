@@ -70,7 +70,7 @@ The install is a run on the installer, listed under Activity as `Installed devbo
 
 At the foot of a machine's **Setup** tab, **Remove from hub** takes the machine off the hub, after a confirm that says what happens. The machine stops trusting the hub's key at once, forgets its join token for a hub on Cloudflare, and runs `devbox up` again without that hub's `--trust` and `--hub-url`. Once no hub is left, that run removes the spoke's unit, as `devbox up` without `--spoke` does. T3 Code, the agents, apps, tools and skills, and every file stay. To add the machine again, give it a new install command.
 
-The page sends `POST /api/machines/<name>/leave`, which the hub admits as it does an update and signs as `{"do": "leave"}` for the spoke, over Tailscale or over the spoke's socket. The spoke drops the key from what it trusts, and from the flags `devbox up` recorded in `~/.config/devbox/machine.json`, before it starts the run, so a later update from another hub does not bring the key back. A leave that comes over the socket also deletes `~/.config/devbox/hub-join` and drops `--hub-url`. The hub answers 200 with `{"left": true, "run": "<id>"}`, or `"run": null` when the spoke had nothing to run. A spoke that already stopped trusting the key refuses it, and the hub answers that as the same 200, so asking twice is safe. While another run goes, the leave gets 409 and changes nothing.
+The page sends `POST /api/machines/<name>/leave`, which the hub admits as it does an update and signs as `{"do": "leave"}` for the spoke, over Tailscale or over the spoke's socket. The spoke drops the key from what it trusts, and from the flags `devbox up` recorded in `~/.config/devbox/machine.json`, before it starts the run, so a later update from another hub does not bring the key back. A spoke that starts again before that run ends, or after it failed, does not take the key back from its unit. A leave that comes over the socket also deletes `~/.config/devbox/hub-join` and drops `--hub-url`. The hub answers 200 with `{"left": true, "run": "<id>"}`, or `"run": null` when the spoke had nothing to run. A spoke that already stopped trusting the key refuses it, and the hub answers that as the same 200, so asking twice is safe. While another run goes, the leave gets 409 and changes nothing.
 
 A machine that is public is not removed: the hub answers 409 and `edge-7 is public at https://t3-edge-7.example.com. Unpublish it first, then remove it.`, so its address never outlives the hub's say over it.
 
@@ -82,7 +82,7 @@ When the machine is offline or no longer takes the hub's requests, a hub on Clou
 devbox leave --trust=<hub key> --hub-url https://hub.example.com
 ```
 
-The page shows that command with the key and the address filled in. `devbox leave` does on the machine what a leave from the hub does, and says so when there is nothing left to do. On a hub on a machine, leave out `--hub-url`.
+The page shows that command with the key and the address filled in. `devbox leave` does on the machine what a leave from the hub does, and says so when there is nothing left to do. After a run that failed it runs `devbox up` again. On a hub on a machine, leave out `--hub-url`.
 
 ## When a machine does not have what it chose
 

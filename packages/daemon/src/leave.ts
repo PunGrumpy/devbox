@@ -3,6 +3,8 @@ import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { PublicKey } from "@devbox/machine/signed.ts";
+import { SPOKE_UNIT } from "@devbox/machine/unit-names.ts";
+import { unitFilePath } from "@devbox/machine/unit-scope.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
@@ -76,9 +78,51 @@ export const withoutHub = (up: readonly string[], leaving: Leaving) => {
   return answers ? kept : kept.filter((arg) => arg !== "--spoke");
 };
 
+const SCOPES = ["user", "system"] as const;
+
+const inSpokeUnit = (home: string, keys: readonly string[]) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const { etc } = yield* Host;
+
+    const units = yield* Effect.forEach(SCOPES, (scope) =>
+      fs
+        .readFileString(unitFilePath(scope, SPOKE_UNIT, { etc, home }))
+        .pipe(Effect.orElseSucceed(() => ""))
+    );
+
+    return keys.filter((key) =>
+      units.some((text) => text.includes(`--trust=${key}`))
+    );
+  });
+
+/**
+ * The keys of `trust` a spoke that starts here takes requests from. It leaves out one its unit
+ * names and the flags `devbox up` recorded do not: a hub the machine left, whose `devbox up` has
+ * yet to write the unit again, or failed to.
+ */
+export const stillTrusted = (home: string, trust: readonly string[]) =>
+  Effect.gen(function* () {
+    const setUp = yield* lastSetUp(home);
+
+    if (Option.isNone(setUp)) {
+      return trust;
+    }
+
+    const { up } = setUp.value;
+    const named = yield* inSpokeUnit(home, trust);
+
+    return trust.filter(
+      (key) =>
+        !named.includes(key) ||
+        up.some((_, i) => flagValue(up, "--trust", i)?.value === key)
+    );
+  });
+
 /**
  * Forgets that hub here: the join token when the machine reports to it, and its flags in what
- * `devbox up` recorded. The flags to run `devbox up` with now, or none when nothing changed.
+ * `devbox up` recorded. The flags to run `devbox up` with now, or none when nothing changed and no
+ * spoke unit names the hub's key either.
  */
 export const forgetHub = (
   home: string,
@@ -94,11 +138,11 @@ export const forgetHub = (
 
     const next = withoutHub(up, leaving);
 
-    if (next.length === up.length) {
+    if (next.length !== up.length) {
+      yield* recordUp(home, next);
+    } else if ((yield* inSpokeUnit(home, [leaving.key])).length === 0) {
       return Option.none<readonly string[]>();
     }
-
-    yield* recordUp(home, next);
 
     return Option.some<readonly string[]>(next);
   });
