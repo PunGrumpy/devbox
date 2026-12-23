@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
-import { stripVTControlCharacters } from "node:util";
 
 import { lastSetUp, pathsOf } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
@@ -9,7 +8,12 @@ import { Installing } from "@devbox/machine/vitals.ts";
 import type { Run, RunStatus, RunWhat } from "@devbox/machine/vitals.ts";
 import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
 
-import { redactLines, withoutUserinfo } from "./redact.ts";
+import {
+  redactLines,
+  standing,
+  withoutUnfinished,
+  withoutUserinfo,
+} from "./redact.ts";
 
 /** How many runs stay on disk, and how many a report carries. */
 export const KEPT_RUNS = 20;
@@ -183,18 +187,25 @@ export const withoutLinks = (line: string) => {
  * each cut to its end. A one-time link lets whoever opens it sign a device in or pair with it: the
  * one devbox up prints for Rex Server, whatever its control server, any Tailscale sign-in link, and
  * any link with a token, code, key or secret in its query or fragment, such as T3's pairing link.
- * The log on the machine keeps them.
+ * The log on the machine keeps them. `cut` says `text` lacks the start of the log.
  */
-export const tailOf = (text: string) =>
-  redactLines(
-    stripVTControlCharacters(text)
-      .split("\n")
-      .map((line) => line.split("\r").findLast((part) => part !== "") ?? "")
-      .filter((line) => line.trim() !== "")
-      .map(withoutLinks)
-  )
-    .slice(-TAIL_LINES)
+export const tailOf = (text: string, cut: boolean) => {
+  const lines = text.split("\n").map(standing);
+  const unfinished = lines.at(-1)?.text !== "";
+
+  const redacted = redactLines(
+    lines
+      .filter((line) => line.text !== "")
+      .map((line) => ({ ...line, text: withoutLinks(line.text) })),
+    cut
+  ).slice(-TAIL_LINES);
+
+  return redacted
+    .map((line, i) =>
+      unfinished && i === redacted.length - 1 ? withoutUnfinished(line) : line
+    )
     .map((line) => line.slice(0, LINE_CHARS));
+};
 
 /** Where `devbox up` last kept this machine's data, else the home directory. */
 export const dataOf = (home: string) =>
@@ -209,7 +220,7 @@ const readOption = (file: string) =>
     return yield* fs.readFileString(file).pipe(Effect.option);
   });
 
-const endOf = (file: string) =>
+const tailIn = (file: string) =>
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -224,12 +235,12 @@ const endOf = (file: string) =>
       });
 
       if (from === 0n) {
-        return text;
+        return tailOf(text, false);
       }
 
       const redraw = text.search(/[\r\n]/u);
 
-      return redraw === -1 ? "" : text.slice(redraw + 1);
+      return redraw === -1 ? [] : tailOf(text.slice(redraw + 1), true);
     })
   ).pipe(Effect.option);
 
@@ -265,7 +276,7 @@ const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
     const [record, exit, log] = yield* Effect.all([
       readOption(at.record),
       readOption(at.exit),
-      endOf(at.log),
+      tailIn(at.log),
     ]);
 
     const started = Option.flatMap(record, Schema.decodeUnknownOption(Started));
@@ -283,7 +294,7 @@ const runOf = (dir: string, id: string, alive: readonly Proc[]) =>
       endedAt,
       what: started.value.what,
       startedAt: started.value.startedAt,
-      tail: Option.match(log, { onNone: () => [], onSome: tailOf }),
+      tail: Option.getOrElse(log, () => []),
     };
 
     return Option.some(install === undefined ? run : { ...run, install });

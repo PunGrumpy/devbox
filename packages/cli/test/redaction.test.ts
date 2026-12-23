@@ -29,12 +29,19 @@ const JournalSaid = Schema.Struct({
   cut: Schema.Boolean,
 });
 
-const journalText = async (printed: string) => {
+const journalText = async (printed: string, lines = 500) => {
   const m = makeMachine({ uid: 0, systemd: true });
 
   m.respond = (argv) =>
     argv[0] === "journalctl"
-      ? { code: 0, stdout: printed, stderr: "" }
+      ? {
+          code: 0,
+          stdout: printed
+            .split(/(?<=\n)/u)
+            .slice(-Number(argv[argv.indexOf("-n") + 1]))
+            .join(""),
+          stderr: "",
+        }
       : undefined;
 
   const answer = answerer({
@@ -53,7 +60,7 @@ const journalText = async (printed: string) => {
         new Date(),
         "nonce" in challenged ? challenged.nonce : "",
         "journal",
-        { unit: "app.service", lines: "500" }
+        { unit: "app.service", lines: String(lines) }
       );
 
       return yield* answer({
@@ -75,9 +82,9 @@ const journalText = async (printed: string) => {
   return value.body;
 };
 
-const journalOf = async (messages: readonly string[]) => {
+const journalOf = async (messages: readonly string[], asked?: number) => {
   const printed = messages.map((message) => `${STAMP}${message}\n`).join("");
-  const { lines } = readJson(JournalSaid, await journalText(printed));
+  const { lines } = readJson(JournalSaid, await journalText(printed, asked));
 
   return lines.map((line) => line.slice(STAMP.length));
 };
@@ -245,7 +252,11 @@ const HIDDEN_KEY = [
 ];
 
 const READS = [
-  { name: "a signed journal read", read: journalOf, cut: 1000 - STAMP.length },
+  {
+    name: "a signed journal read",
+    read: async (messages: readonly string[]) => await journalOf(messages),
+    cut: 1000 - STAMP.length,
+  },
   { name: "a read of a run's log", read: logOf, cut: 500 },
   { name: "a run's last lines", read: tailsOf, cut: 200 },
 ];
@@ -301,10 +312,11 @@ describe.each(READS)("what a hub receives from $name", ({ cut, read }) => {
     expect(shown.slice(4, -1)).toEqual(KEY_BODY.map(() => "    '[redacted]"));
   });
 
-  test("a private key on one line is hidden", async () => {
+  test("a private key on one line is hidden, and the line before it stays", async () => {
     const oneLine = KEY.join(String.raw`\n`);
 
-    expect(await read([`key ${oneLine} loaded`])).toEqual([
+    expect(await read(["started", `key ${oneLine} loaded`])).toEqual([
+      "started",
       `key ${keyMarker("BEGIN")}[redacted]${keyMarker("END")} loaded`,
     ]);
   });
@@ -330,6 +342,40 @@ describe("a journal read", () => {
       ...HIDDEN_KEY.slice(2),
       "started",
     ]);
+  });
+
+  test("hides a key whose first line is older than the lines asked for before its last line comes", async () => {
+    expect(await journalOf(KEY.slice(0, -1), 2)).toEqual([
+      "[redacted]",
+      "[redacted]",
+    ]);
+    expect(await journalOf(KEY.slice(1, -1))).toEqual(
+      KEY_BODY.map(() => "[redacted]")
+    );
+    expect(
+      await journalOf(
+        Array.from({ length: 1200 }, () => made("w", 63)),
+        2
+      )
+    ).toEqual(["[redacted]", "[redacted]"]);
+  });
+
+  test("of a service that says one word a line shows them all", async () => {
+    const said = Array.from({ length: 1200 }, () => "tick");
+
+    expect(await journalOf(said, 3)).toEqual(["tick", "tick", "tick"]);
+  });
+
+  test("hides an encrypted private key Node prints as a string before its last line comes", async () => {
+    const [begins = "", ...body] = KEY.slice(0, -1);
+
+    const printed = [begins, "Proc-Type: 4,ENCRYPTED", "", ...body].map(
+      (line) => `    '${line}\\n' +`
+    );
+
+    const shown = await journalOf(printed);
+
+    expect(shown.slice(3)).toEqual(KEY_BODY.map(() => "    '[redacted]"));
   });
 
   test("hides a key one message holds, whose later lines journalctl indents", async () => {
@@ -418,6 +464,14 @@ const liveOf = async (printed: string) => {
   return live;
 };
 
+const endedOf = async (printed: string) => {
+  const { m, data } = machineThatRan(printed);
+  const { value } = await runWith(m, runsIn(runsDir(data)));
+  const [read] = await logFrom(printed, [0]);
+
+  return { line: read?.lines.at(-1), tail: value[0]?.tail.at(-1) };
+};
+
 describe("a read of a run's log", () => {
   test("keeps the words that say where a one-time link is, and hides the secret beside it", async () => {
     const line = `pair at https://t3.example.com/pair#token=made-up&x=1 password=${SECRET}`;
@@ -457,6 +511,61 @@ describe("a read of a run's log", () => {
     ]);
   });
 
+  test("from any line of a private key of 100 KiB gives no part of it", async () => {
+    const body = Array.from({ length: 1600 }, () => made("w", 63));
+    const log = `loading\n${[keyMarker("BEGIN"), ...body].join("\n")}\n`;
+    const start = log.indexOf(made("w", 63));
+
+    const reads = await logFrom(
+      log,
+      body.flatMap((_, i) => (i % 8 === 4 ? [start + i * 65] : []))
+    );
+
+    expect(new Set(reads.flatMap(({ lines }) => lines))).toEqual(
+      new Set(["[redacted]"])
+    );
+  });
+
+  test("hides a private key whose lines end in a carriage return alone, and so does a run's tail", async () => {
+    const line = KEY.slice(0, -1).join("\r");
+
+    const printed = [line, "user bob logged in"];
+    const shown = ["[redacted]", "user bob logged in"];
+
+    expect(await logOf(printed)).toEqual(shown);
+    expect(await tailOf(printed)).toEqual(shown);
+    expect(await tailOf(["started", KEY.join("\r")])).toEqual([
+      "started",
+      keyMarker("END"),
+    ]);
+  });
+
+  test("hides a private key that begins far into a long line", async () => {
+    const shown = await logOf([
+      `${"x ".repeat(3000)}${keyMarker("BEGIN")}`,
+      ...KEY_BODY,
+    ]);
+
+    expect(shown?.slice(1)).toEqual(KEY_BODY.map(() => "[redacted]"));
+
+    const line = `${"x ".repeat(3000)}${keyMarker("BEGIN")}\n`;
+    const printed = `${line}${KEY_BODY.join("\n")}\n`;
+    const reads = await logFrom(printed, [1, 1000, line.length - 9]);
+
+    expect(reads.map(({ lines }) => lines)).toEqual(
+      reads.map(() => KEY_BODY.map(() => "[redacted]"))
+    );
+  });
+
+  test("shows the word after a private key that ends far into a long line", async () => {
+    const shown = await logOf([
+      `${keyMarker("BEGIN")}${made("w", 5000)}${keyMarker("END")}`,
+      "started",
+    ]);
+
+    expect(shown?.at(-1)).toBe("started");
+  });
+
   test("hides a password still being written before its @ arrives, and shows an ordinary line as it grows", async () => {
     expect(await liveOf(`dial postgres://bob:${SECRET}`)).toBe(
       "dial postgres://bob:[redacted]"
@@ -466,6 +575,36 @@ describe("a read of a run's log", () => {
     );
     expect(await liveOf("fetching 12 of 40")).toBe("fetching 12 of 40");
   });
+
+  test("hides a token still being written however little of it has come, and so does a run's tail", async () => {
+    const begun = [
+      ...TOKENS.map((token) => [`got ${token.slice(0, 14)}`, "got [redacted]"]),
+      ["Authorization: Bearer Zq7Rk2", "Authorization: Bearer [redacted]"],
+      ["authorization: Zq7Rk2", "authorization: [redacted]"],
+      ["with bearer Zq7Rk2Wm9X", "with bearer [redacted]"],
+    ] as const;
+
+    const printed = begun.map(([text]) => text);
+    const shown = begun.map(([, text]) => text);
+
+    expect(await Promise.all(printed.map(liveOf))).toEqual(shown);
+    expect(await Promise.all(printed.map(endedOf))).toEqual(
+      shown.map((text) => ({ line: text, tail: text }))
+    );
+  });
+
+  test.each(["\u001B", "\u001B[", "\u001B[0", "\\", "\\r\\"])(
+    "hides a line of a private key still being written up to %j",
+    async (end) => {
+      const text = `${keyMarker("BEGIN")}\n${made("w", 63)}${end}`;
+
+      expect(await liveOf(text)).toBe("[redacted]");
+      expect(await endedOf(text)).toEqual({
+        line: "[redacted]",
+        tail: "[redacted]",
+      });
+    }
+  );
 
   test.each([
     [
@@ -495,11 +634,16 @@ describe("a read of a run's log", () => {
   test("of a hostile line takes time in proportion to its length", async () => {
     const line = `${"token".repeat(12_000)}=x`;
 
+    const begun = `${"authorization=".repeat(4000)}"`;
+
     const tails = await Array.fromAsync(
       { length: 20 },
       async () => await tailOf([line])
     );
 
+    const ended = await endedOf(begun);
+
     expect(tails).toEqual(tails.map(() => ["token".repeat(40)]));
+    expect(ended.tail).toStartWith("authorization=");
   });
 });
