@@ -332,13 +332,28 @@ interface Refs {
   readonly before: SkillRefs;
 }
 
+const installedSkills = (data: string, before: SkillRefs) =>
+  Effect.map(
+    readRefsFile(installedSkillsFile(data)),
+    Option.match({
+      onNone: () => before,
+      onSome: ({ skills }) => normalizeRefs(skills),
+    })
+  );
+
+/** Adds the chosen refs to `installedSkillsFile`, before anything installs them. */
+export const recordChosenSkills = (data: string, refs: Refs) =>
+  Effect.flatMap(installedSkills(data, refs.before), (had) =>
+    writeInstalled(data, normalizeRefs([...had, ...refs.chosen]))
+  );
+
 /**
  * Takes off what the machine has and no longer chooses, one `remove` per repo, and keeps count of
  * what is on it. A ref a chosen whole repo covers stays. `installedSkillsFile` names everything
- * chosen before anything is removed, and loses a repo's refs only after `remove` for them
- * succeeded, so a run that stops halfway, or a removal that fails, leaves the next run the same
- * work. A removal that fails runs `failed` and the rest go on. Returns how many things changed and
- * the repos taken off.
+ * chosen before anything is installed (`recordChosenSkills`), and loses a repo's refs only after
+ * `remove` for them succeeded, so a run that stops halfway, or a removal that fails, leaves the
+ * next run the same work. A removal that fails runs `failed` and the rest go on. Returns how many
+ * things changed and the repos taken off.
  */
 export const removeUnchosenSkills = <E, R>(
   data: string,
@@ -347,12 +362,7 @@ export const removeUnchosenSkills = <E, R>(
   failed: (group: RepoRefs, error: E) => Effect.Effect<void, never, Output>
 ) =>
   Effect.gen(function* () {
-    const had = Option.match(yield* readRefsFile(installedSkillsFile(data)), {
-      onNone: () => refs.before,
-      onSome: ({ skills }) => normalizeRefs(skills),
-    });
-
-    yield* writeInstalled(data, normalizeRefs([...had, ...refs.chosen]));
+    const had = yield* installedSkills(data, refs.before);
 
     const dropped = normalizeRefs(
       had.filter((ref) => !covers(refs.chosen, ref))

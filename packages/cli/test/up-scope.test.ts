@@ -56,6 +56,9 @@ const liveIn = (m: Machine, unit: string) =>
 const t3s = (m: Machine) =>
   T3_UNITS.filter((key) => m.units.get(key)?.active === true);
 
+const serves = (m: Machine) =>
+  m.processes.filter(({ argv }) => argv.includes("serve"));
+
 const leftIn = (m: Machine, scope: Scope, units = OWNED) => {
   for (const unit of units) {
     const file = unitFile(m, scope, unit);
@@ -647,6 +650,45 @@ describe("--supervisor moves a machine to the scope it names, once", () => {
     expect(t3s(m)).toEqual(["user:t3code.service"]);
 
     const again = await up(m, "--supervisor", "user");
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("to a detached process, every unit devbox left is stopped, disabled and removed, and one T3 Code runs", async () => {
+    const m = makeMachine({ userBus: true });
+    const flags = ["--spoke", "--apps", "t3,board"];
+    await up(m, ...flags);
+
+    const r = await up(m, "--supervisor", "detached", ...flags);
+    const again = await up(m, "--supervisor", "detached", ...flags);
+
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "removed the user unit devbox-spoke.service, because devbox runs T3 Code as a detached process now"
+    );
+    expect(t3s(m)).toEqual([]);
+
+    for (const unit of [...OWNED, "t3code.service"]) {
+      expect(liveIn(m, unit)).toEqual([]);
+      expect(existsSync(unitFile(m, "user", unit))).toBe(false);
+    }
+
+    expect(serves(m)).toHaveLength(1);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("from a detached process to units, the detached T3 Code stops before the unit starts", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, "--supervisor", "detached");
+    expect(serves(m)).toHaveLength(1);
+
+    const r = await up(m);
+    const again = await up(m);
+
+    expect(r.err).toContain(
+      "started T3 Code, because it moved from a detached process to the user unit t3code.service, which ends every agent session once"
+    );
+    expect(serves(m)).toEqual([]);
+    expect(t3s(m)).toEqual(["user:t3code.service"]);
     expect(again.err).toContain("No changes.");
   });
 

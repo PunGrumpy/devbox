@@ -12,7 +12,7 @@ import { endRun, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, poll, start, withT3 } from "./support/run.ts";
+import { devbox, killedAt, poll, start, withT3 } from "./support/run.ts";
 
 const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
@@ -147,6 +147,24 @@ describe("devbox up after new devbox code", () => {
     const again = await up(m, "--hub", "--spoke", "--no-setup");
     expect(again.err).toContain("No changes.");
     expect(restarts(m, after)).toEqual([]);
+  });
+
+  test("restarts the hub when the run that wrote its unit was killed before it did", async () => {
+    const { m, code } = onCode({ userBus: true });
+    const { respond } = m;
+    await up(m, "--hub");
+    code.tree = NEW;
+    m.respond = killedAt((argv) => argv[2] === "daemon-reload", respond);
+
+    await up(m, "--hub").catch(() => null);
+    m.respond = respond;
+    const before = m.calls.length;
+    const next = await up(m, "--hub");
+    const again = await up(m, "--hub");
+
+    expect(next.code).toBe(0);
+    expect(restarts(m, before)).toEqual(["devbox-hub.service"]);
+    expect(again.err).toContain("No changes.");
   });
 
   test("restarts the hub and the spoke under user units, and leaves T3's own unit alone", async () => {
