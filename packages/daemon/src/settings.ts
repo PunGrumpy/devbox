@@ -5,7 +5,6 @@ import path from "node:path";
 import {
   DaemonConfig,
   daemonConfigFile,
-  daemonJoinFile,
   daemonUnloadedFile,
 } from "@devbox/machine/daemon-config.ts";
 import type { Workspace } from "@devbox/machine/daemon-config.ts";
@@ -68,7 +67,8 @@ export const aloneWithSettings = <A, E, R>(change: Effect.Effect<A, E, R>) =>
       })
   );
 
-const SettingsJson = Schema.fromJsonString(DaemonConfig);
+/** `daemon.json`'s text, read as devboxd's settings. */
+export const SettingsJson = Schema.fromJsonString(DaemonConfig);
 
 const settingsIn = (etc: string) =>
   Effect.gen(function* () {
@@ -159,29 +159,3 @@ export const settleWorkspaceFile = (etc: string, workspace: Workspace | null) =>
 
     return there;
   });
-
-/**
- * Drops `key` from the keys `daemon.json` trusts as the file holds them now, so a key an `enroll`
- * wrote since devboxd started stays, and when none is left, deletes the join token, so devboxd
- * dials no hub again. Gives the keys left, or none when it could not, as while an `enroll` runs.
- * Every other setting stays as the file had it.
- */
-export const dropTrust = (
-  { etc, state }: { readonly etc: string; readonly state: string },
-  key: string
-) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const file = daemonConfigFile(etc);
-    const text = yield* fs.readFileString(file);
-    const config = yield* Schema.decodeUnknownEffect(SettingsJson)(text);
-    const left = config.trust.filter((trusted) => trusted !== key);
-
-    yield* settleFile(file, settingsText({ ...config, trust: left }), 0o600);
-
-    if (left.length === 0) {
-      yield* fs.remove(daemonJoinFile(state), { force: true });
-    }
-
-    return left;
-  }).pipe(aloneWithSettings, Effect.option);
