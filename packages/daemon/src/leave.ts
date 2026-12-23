@@ -9,6 +9,7 @@ import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
 import { hubJoinFile } from "./dial.ts";
+import { anyRunning, runsDir } from "./runs.ts";
 
 /**
  * The hub a machine stops answering: the key it signed with, and the address it reports to when the
@@ -180,6 +181,13 @@ export const leave = Command.make(
         return yield* new LeaveFailed({
           message: "devbox up has not recorded how it set this machine up",
           hint: "run `devbox up` with this machine's flags, leaving out the hub's --trust and --hub-url",
+        });
+      }
+
+      if (yield* anyRunning(runsDir(setUp.value.data))) {
+        return yield* new LeaveFailed({
+          message: "a run a hub asked for is still going here",
+          hint: "run this again when it ends",
         });
       }
 

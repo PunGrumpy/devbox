@@ -248,6 +248,26 @@ describe("devbox leave", () => {
     ]);
   });
 
+  test("while a run a hub asked for goes, it changes nothing", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`, `--trust=${OTHER}`);
+    const before = readFileSync(machineFile(m), "utf-8");
+    const { spoke, base } = await running(m, [KEY, OTHER]);
+
+    try {
+      expect(await ask(base, "update")).toBe(202);
+    } finally {
+      await spoke.stop();
+    }
+
+    const r = await devbox({ HOME: m.home }, ["leave", `--trust=${OTHER}`], {
+      machine: m,
+    });
+
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("a run a hub asked for is still going here");
+    expect(readFileSync(machineFile(m), "utf-8")).toBe(before);
+  });
+
   test("run again, it says the machine already left and runs nothing", async () => {
     const m = await setUp("--spoke", `--trust=${OTHER}`);
     const before = readFileSync(machineFile(m), "utf-8");
