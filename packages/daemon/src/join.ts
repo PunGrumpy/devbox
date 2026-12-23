@@ -5,7 +5,7 @@ import {
   daemonUnloadedFile,
 } from "@devbox/machine/daemon-config.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { Effect, Option, Redacted, Schema } from "effect";
+import { Effect, FileSystem, Option, Redacted, Schema } from "effect";
 
 import {
   readToken,
