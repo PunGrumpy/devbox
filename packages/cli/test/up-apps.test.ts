@@ -353,6 +353,9 @@ describe("what the person had before devbox set an app up stays once the app is 
 
     expect(readFileSync(agentBrowser(m), "utf-8")).toBe("mine");
     expect(readFileSync(chrome(m), "utf-8")).toBe("mine");
+    expect(existsSync(path.join(m.home, ".config/devbox/own-apps.json"))).toBe(
+      false
+    );
   });
 
   test("Capy Dock and its service", async () => {

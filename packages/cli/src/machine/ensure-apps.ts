@@ -30,7 +30,7 @@ import type { Host } from "@devbox/machine/host.ts";
 import { ensureOrca, ORCA_UNIT, removeOrca } from "@devbox/machine/orca.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { settle } from "@devbox/machine/owed.ts";
-import { readOwn, recordOwn } from "@devbox/machine/own.ts";
+import { forgetOwn, readOwn, recordOwn } from "@devbox/machine/own.ts";
 import { ensureRex, removeRex, rexParts } from "@devbox/machine/rex.ts";
 import type { RexFailed } from "@devbox/machine/rex.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
@@ -175,6 +175,11 @@ export const ensureApps = (chosen: AppIds, had: readonly AppId[], at: At) =>
         ),
       (id, error) => failed(id, "removed")(error)
     );
+
+    yield* forgetOwn(
+      at.data,
+      yield* readInstalled(APP_REGISTRY, at.data, chosen)
+    ).pipe(Effect.ignore);
 
     for (const id of chosen) {
       changes += yield* SETUP[id]
