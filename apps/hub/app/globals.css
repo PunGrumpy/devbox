@@ -771,6 +771,27 @@
     }
   }
 
+  /*
+   * Rows off the screen while the sidebar folds. One on each side takes the height of them all, and
+   * the row with a column's widest cell stays in the table with none, so no column changes its width.
+   */
+  [data-rest] {
+    display: none;
+  }
+
+  [data-rest="space"] {
+    display: table-row;
+
+    & > * {
+      display: none;
+    }
+  }
+
+  [data-rest="widest"] {
+    display: table-row;
+    visibility: collapse;
+  }
+
   /* Something the page just put in front of the person: a confirm, a reply, a log. */
   .enter {
     transition:
