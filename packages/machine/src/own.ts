@@ -33,7 +33,11 @@ const writeOwn = (data: string, own: ReadonlyMap<string, readonly string[]>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const file = ownFile(data);
-    const kept = [...own].filter(([, parts]) => parts.length > 0);
+
+    const kept = [...own]
+      .filter(([, parts]) => parts.length > 0)
+      .toSorted(([a], [b]) => a.localeCompare(b));
+
     const text = `${JSON.stringify(Object.fromEntries(kept), null, 2)}\n`;
     const current = yield* fs.readFileString(file).pipe(Effect.option);
 
