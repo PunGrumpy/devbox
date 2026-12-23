@@ -14,7 +14,11 @@ import type { ServeConfig } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { setUpElsewhere, whileSettingUp } from "@devbox/machine/setting-up.ts";
-import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
+import {
+  miseDataDir,
+  processEnv,
+  settingsFor,
+} from "@devbox/machine/settings.ts";
 import {
   byRepo,
   covers,
@@ -96,6 +100,29 @@ const inWords = (words: readonly string[]) =>
     ? words.join("")
     : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
 
+const extraTools = Effect.gen(function* () {
+  const host = yield* Host;
+
+  return (yield* host.which("gh")) ? ["starship"] : ["starship", "gh"];
+});
+
+const extrasOnDisk = (data: string, home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const { theirs } = yield* miseGlobalConfig(home);
+
+    const missing = yield* Effect.filter(yield* extraTools, (name) =>
+      theirs.has(name)
+        ? Effect.succeed(false)
+        : fs.exists(path.join(miseDataDir(data), "installs", name)).pipe(
+            Effect.map((there) => !there),
+            Effect.orElseSucceed(() => true)
+          )
+    );
+
+    return missing.length === 0;
+  });
+
 /**
  * The chosen tools with mise, and starship, which the shell's prompt needs. gh joins when the
  * machine has none. Each goes into devbox's own global file with a `mise use` of its own, so one
@@ -131,11 +158,11 @@ export const installTools = (
     }
 
     const config = yield* miseGlobalConfig(home);
-    const gh = (yield* host.which("gh")) ? [] : ["gh"];
+    const extras = yield* extraTools;
 
     const wanted = [
       ...tools.map((id) => ({ name: toolName(id), spec: toolSpec(id) })),
-      ...["starship", ...gh].map((name) => ({ name, spec: `${name}@latest` })),
+      ...extras.map((name) => ({ name, spec: `${name}@latest` })),
     ].map((tool) => ({
       ...tool,
       theirs: config.theirs.get(tool.spec.split("@")[0] ?? tool.spec),
@@ -177,9 +204,9 @@ export const installTools = (
   });
 
 /**
- * Installs the tools when mise has not installed every chosen one and T3 did not start. A T3 that
- * starts runs the setup, which installs them; one that keeps running would wait for its next
- * start. Returns how many things changed.
+ * Installs the tools when mise has not installed every chosen one, starship and gh, and T3 did not
+ * start. A T3 that starts runs the setup, which installs them; one that keeps running would wait for
+ * its next start. Returns how many things changed.
  */
 export const installAddedTools = (
   config: Pick<ServeConfig, "data" | "setup">,
@@ -192,7 +219,8 @@ export const installAddedTools = (
     if (
       !config.setup ||
       started ||
-      chosen.every((id) => installed.includes(id))
+      (chosen.every((id) => installed.includes(id)) &&
+        (yield* extrasOnDisk(config.data, home)))
     ) {
       return 0;
     }
