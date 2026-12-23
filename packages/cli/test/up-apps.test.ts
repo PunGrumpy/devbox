@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -9,7 +10,7 @@ import {
 import path from "node:path";
 
 import { APPS } from "@devbox/machine/app-list.ts";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import { FAKE_CHROME, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
@@ -304,6 +305,42 @@ describe("Orca", () => {
 
     const again = await up(m, []);
     expect(again.err).toContain("No changes.");
+  });
+
+  test("what a run killed while it unpacked the server left goes in the next run, with Orca ticked or not", async () => {
+    const m = makeMachine({ userBus: true });
+    const opt = path.dirname(path.dirname(path.dirname(orcaIde(m))));
+
+    const killedUnpacking = async () => {
+      const killed = Promise.withResolvers<null>();
+
+      const host: FakeMachine["host"] = {
+        ...m.host,
+        run: (argv, options) =>
+          argv[0] === "tar"
+            ? Effect.andThen(
+                Effect.sync(() => {
+                  killed.resolve(null);
+                }),
+                Effect.never
+              )
+            : m.host.run(argv, options),
+      };
+
+      await Promise.race([
+        up({ ...m, host }, ["--apps", "t3,orca"]),
+        killed.promise,
+      ]);
+    };
+
+    await killedUnpacking();
+    expect(readdirSync(opt)).toHaveLength(1);
+    await up(m, ["--apps", "t3"]);
+    expect(readdirSync(opt)).toEqual([]);
+
+    await killedUnpacking();
+    await up(m, ["--apps", "t3,orca"]);
+    expect(readdirSync(opt)).toEqual(["orca-server"]);
   });
 
   test("unticked, an uninstall Orca refuses is a failed check, and the next run removes it", async () => {
