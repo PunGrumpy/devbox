@@ -301,6 +301,20 @@ describe("devbox spoke", () => {
     expect(updates(m)).toHaveLength(2);
   });
 
+  test("a hub's challenge outlives a flood of others, so its request is still taken", async () => {
+    const { base } = env();
+    const signed = await signedFor(base, hubKey, new Date(), "pair");
+
+    for (let sent = 0; sent < 10; sent += 1) {
+      await Promise.all(
+        Array.from({ length: 10 }, async () => await challenge(base))
+      );
+    }
+
+    const response = await send(base, signed);
+    expect(response.status).toBe(200);
+  });
+
   test("a request with a nonce this spoke never handed out is refused", async () => {
     const { m, base } = env();
 
