@@ -1,6 +1,12 @@
 import path from "node:path";
 
-import { hubJoinFile, joinHub } from "@devbox/daemon/dial.ts";
+import {
+  hubJoinFile,
+  joinHub,
+  readToken,
+  tokenFor,
+} from "@devbox/daemon/dial.ts";
+import { flagValue, sameOrigin } from "@devbox/daemon/leave.ts";
 import { anotherRunning, runsDir } from "@devbox/daemon/runs.ts";
 import {
   AgentInstallFailed,
@@ -1208,6 +1214,30 @@ const keepTheAgent = (carried: boolean, asked: MachineConfig) =>
     }
   });
 
+const mustHoldTokenOf = (hub: string, home: string) =>
+  Effect.gen(function* () {
+    const file = hubJoinFile(home);
+
+    const reportedThere = Option.match(yield* lastSetUp(home), {
+      onNone: () => true,
+      onSome: ({ up: flags }) =>
+        flags.some((_, i) => {
+          const reported = flagValue(flags, "--hub-url", i);
+
+          return reported !== undefined && sameOrigin(reported.value, hub);
+        }),
+    });
+
+    if (Option.isNone(yield* tokenFor(hub, file, reportedThere))) {
+      return yield* new UpFailed({
+        message: Option.isNone(yield* readToken(file))
+          ? `--hub-url needs this machine's join token in ${file}, and there is none`
+          : `--hub-url needs a join token from the hub at ${hub}, and nothing says the one in ${file} is`,
+        hint: "make a code on the hub's page and pass it with --join",
+      });
+    }
+  });
+
 export const up = Command.make("up", upFlags, (flags) =>
   Effect.gen(function* () {
     const { home } = yield* Locations;
@@ -1325,15 +1355,8 @@ export const up = Command.make("up", upFlags, (flags) =>
           onSome: (name) =>
             out.check(true, `joined the hub at ${hub} as ${name}`),
         });
-      } else if (
-        !(yield* fs
-          .exists(hubJoinFile(home))
-          .pipe(Effect.orElseSucceed(() => false)))
-      ) {
-        return yield* new UpFailed({
-          message: `--hub-url needs this machine's join token in ${hubJoinFile(home)}, and there is none`,
-          hint: "make a code on the hub's page and pass it with --join",
-        });
+      } else {
+        yield* mustHoldTokenOf(hub, home);
       }
     }
 
