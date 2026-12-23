@@ -1,9 +1,7 @@
-import { stripVTControlCharacters } from "node:util";
-
 import type { LogRead } from "@devbox/machine/fields.ts";
 import { Effect, FileSystem, Option } from "effect";
 
-import { endsInKey, redact } from "./redact.ts";
+import { endsInKey, looksLikeKey, opensKey, plain, redact } from "./redact.ts";
 import type { Redacted } from "./redact.ts";
 import { filesOf, runState, runsDir, withoutLinks } from "./runs.ts";
 import type { RunState } from "./runs.ts";
@@ -31,6 +29,8 @@ const BLOCK_BYTES = 64 * 1024;
 const SHOWN_BYTES = 4 * 1024;
 
 const KEY_BYTES = 16 * 1024;
+
+const MARK_BYTES = 80;
 
 /** Lines of a run's log from one byte to the next, and how the run stands. */
 export interface LogChunk extends RunState {
@@ -68,23 +68,35 @@ const indexIn = (block: Uint8Array, byte: number, from: number) => {
 const withoutLastWord = (text: string) =>
   text.slice(0, Math.max(0, text.search(/[\s"'<>][^\s"'<>]*$/u)));
 
-const plain = (text: string) =>
-  stripVTControlCharacters(text).replaceAll(/[^\P{Cc}\t]/gu, "");
-
 interface Redraw {
   readonly text: string;
   readonly cut: boolean;
+  readonly keyAfterCut: boolean | null;
 }
 
-const redrawOf = (bytes: Uint8Array) => {
+const redrawOf = (bytes: Uint8Array, keyAfterCut: boolean | null) => {
   const text = plain(decoder.decode(bytes));
 
   return text.trim() === ""
     ? null
-    : ({ text, cut: bytes.length === SHOWN_BYTES } satisfies Redraw);
+    : ({
+        cut: bytes.length === SHOWN_BYTES,
+        text,
+        keyAfterCut,
+      } satisfies Redraw);
 };
 
-const shownOf = ({ cut, text }: Redraw, inKey: boolean) => {
+const latin = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
+
+const keyMarkIn = (text: string) => {
+  if (opensKey(text)) {
+    return true;
+  }
+
+  return text.includes("-----END ") ? false : null;
+};
+
+const shownOf = ({ cut, text, keyAfterCut }: Redraw, inKey: boolean) => {
   const redacted = redact(withoutLinks(text), inKey);
 
   // WARNING: a cut redraw can end in half a secret, which looks like none, so drop its last word before anything shows it.
@@ -92,7 +104,7 @@ const shownOf = ({ cut, text }: Redraw, inKey: boolean) => {
 
   return {
     text: whole.slice(0, LOG_LINE_CHARS),
-    inKey: redacted.inKey,
+    inKey: keyAfterCut ?? redacted.inKey,
   } satisfies Redacted;
 };
 
@@ -109,32 +121,52 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
   let lineStart = from;
   let inKey = startsInKey;
   let shown: Redraw | null = null;
+  let opensBefore = false;
   let redraw: Uint8Array[] = [];
   let kept = 0;
+  let passed = "";
+  let keyAfterCut: boolean | null = null;
 
   const stop = (next: number, more: boolean, live: string | null = null) =>
     ({ next, lines, live, more }) satisfies Taken;
+
+  const pass = (bytes: Uint8Array) => {
+    const text = passed + latin(bytes);
+    passed = text.slice(-MARK_BYTES);
+
+    return keyMarkIn(text);
+  };
 
   const keep = (bytes: Uint8Array) => {
     const piece = bytes.subarray(0, SHOWN_BYTES - kept);
     redraw.push(piece);
     kept += piece.length;
+
+    if (piece.length < bytes.length) {
+      passed ||= latin(Buffer.concat(redraw)).slice(-MARK_BYTES);
+      keyAfterCut = pass(bytes.subarray(piece.length)) ?? keyAfterCut;
+    }
   };
 
   const endRedraw = () => {
-    const now = redrawOf(Buffer.concat(redraw));
+    const now = redrawOf(Buffer.concat(redraw), keyAfterCut);
     redraw = [];
     kept = 0;
+    passed = "";
+    keyAfterCut = null;
 
-    return now;
+    if (now !== null) {
+      opensBefore ||= shown?.keyAfterCut ?? opensKey(shown?.text ?? "");
+      shown = now;
+    }
   };
 
-  const give = (last: Redraw | null) => {
-    if (last === null) {
+  const give = () => {
+    if (shown === null) {
       return true;
     }
 
-    const line = shownOf(last, inKey);
+    const line = shownOf(shown, inKey || opensBefore);
     const cost = replyBytes(line.text);
 
     if (spent + cost > LOG_REPLY_BYTES) {
@@ -149,11 +181,12 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
   };
 
   const endLine = (next: number) => {
-    if (!give(shown)) {
+    if (!give()) {
       return stop(lineStart, true);
     }
 
     shown = null;
+    opensBefore = false;
     lineStart = next;
 
     return next - from >= LOG_BYTES ? stop(next, next < size) : null;
@@ -163,6 +196,8 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
     const newline = block.indexOf(NEWLINE);
     skipping = newline === -1;
     lineStart = skipping ? at + block.length : at + newline + 1;
+    inKey = pass(skipping ? block : block.subarray(0, newline)) ?? inKey;
+    passed = skipping ? passed : "";
 
     return skipping ? lineStart : newline + 1;
   };
@@ -182,7 +217,7 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
       }
 
       keep(block.subarray(redrawn, end));
-      shown = endRedraw() ?? shown;
+      endRedraw();
       redrawn = end + 1;
 
       const stopped = end === newline ? endLine(at + redrawn) : null;
@@ -211,9 +246,11 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
         return stopped;
       }
 
-      return give(shown ?? endRedraw())
-        ? stop(at + block.length, true)
-        : stop(lineStart, true);
+      if (shown === null) {
+        endRedraw();
+      }
+
+      return give() ? stop(at + block.length, true) : stop(lineStart, true);
     },
 
     end: (at: number, ended: boolean) => {
@@ -221,14 +258,16 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
         return stop(Math.max(from, at), false);
       }
 
-      if (ended) {
-        return give(endRedraw() ?? shown)
-          ? stop(at, false)
-          : stop(lineStart, true);
+      if (ended || shown === null) {
+        endRedraw();
       }
 
-      const last = shown ?? endRedraw();
-      const live = last === null ? null : shownOf(last, inKey).text;
+      if (ended) {
+        return give() ? stop(at, false) : stop(lineStart, true);
+      }
+
+      const live =
+        shown === null ? null : shownOf(shown, inKey || opensBefore).text;
 
       return spent + replyless(live) > LOG_REPLY_BYTES
         ? stop(lineStart, true)
@@ -237,25 +276,29 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
   };
 };
 
-const lastRedraw = (line: string) =>
-  line
-    .split("\r")
-    .map(plain)
-    .findLast((text) => text.trim() !== "") ?? "";
-
-const insideKey = (bytesAt: BytesAt, from: number) =>
+const insideKey: (
+  bytesAt: BytesAt,
+  from: number,
+  back?: number
+) => Effect.Effect<boolean> = (bytesAt, from, back = KEY_BYTES) =>
   Effect.gen(function* () {
     if (from === 0) {
       return false;
     }
 
-    const start = Math.max(0, from - KEY_BYTES);
+    const start = Math.max(0, from - back);
     const around = yield* bytesAt(start, from - start + SHOWN_BYTES);
     const lineEnd = indexIn(around, NEWLINE, from - 1 - start);
-
     const before = decoder.decode(around.subarray(0, lineEnd)).split("\n");
+    const inKey = endsInKey(before, start > 0);
 
-    return endsInKey(before.map(lastRedraw));
+    if (Option.isSome(inKey) || start === 0) {
+      return Option.getOrElse(inKey, () => false);
+    }
+
+    return back < LINE_BYTES
+      ? yield* insideKey(bytesAt, from, back * 8)
+      : looksLikeKey(before);
   });
 
 /**
@@ -263,14 +306,15 @@ const insideKey = (bytesAt: BytesAt, from: number) =>
  * first byte: the start of the log, or the byte after a newline or a carriage return. So a one-time
  * link in a redraw is decoded whole, or cut short at its end, and `withoutLinks` hides it either
  * way. A `from` that does not follow a newline is inside a line, and the read passes over the rest
- * of that line unread.
+ * of that line, and only looks there for a private key it begins or ends.
  *
  * Each line is given once, when its newline comes, as its last redraw that says something stood,
  * without terminal codes, control characters, secrets or one-time links, and cut to
- * `LOG_LINE_CHARS`. A read from inside a private key looks back 16 KiB for where the key begins,
- * and so hides the rest of it. The line still being written comes back as `live`, and the next read
- * starts at its start again. `ended` says nothing more will be written, so the log's last line ends
- * with it.
+ * `LOG_LINE_CHARS`. A read that starts after lines a private key could hold looks back for where the
+ * key begins, as far as `LINE_BYTES`, and so hides the rest of it. When every line that far back
+ * could be part of a key and one is as wide as a key's, it reads as inside one. The line still being
+ * written comes back as `live`, and the next read starts at its start again. `ended` says nothing more will be written, so the log's last line ends with
+ * it.
  *
  * One read goes through `LOG_BYTES` of whole lines and at most `LINE_BYTES` of the line after
  * them, so about a megabyte from disk, a 64 KiB block at a time. It holds one block and 4 KiB of
