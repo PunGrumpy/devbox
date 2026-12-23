@@ -577,6 +577,23 @@ describe("Board", () => {
     expect(again.err).not.toContain("Board");
   });
 
+  test("unticked, a Board the person installed stays, and the unit devbox gave it goes", async () => {
+    const m = makeMachine({ userBus: true });
+    const pkg = path.join(m.home, ".local/lib/node_modules/@vercel/board");
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(
+      path.join(pkg, "package.json"),
+      JSON.stringify({ version: "0.1.0" })
+    );
+
+    await up(m, ["--apps", "board"]);
+    expect(existsSync(unitPath(m))).toBe(true);
+    await up(m, ["--apps", "none"]);
+
+    expect(existsSync(unitPath(m))).toBe(false);
+    expect(existsSync(path.join(pkg, "package.json"))).toBe(true);
+  });
+
   test("unticked where it ran as a system unit, its unit comes off through sudo", async () => {
     const m = makeMachine({ systemd: true, sudo: true });
     await up(m, ["--apps", "t3,board"]);
