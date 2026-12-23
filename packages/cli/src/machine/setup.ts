@@ -25,6 +25,7 @@ import type { RepoRefs, SkillRefs } from "@devbox/machine/skill-refs.ts";
 import {
   addSourceOf,
   currentSkills,
+  forgetAddedSkills,
   oldSkillsStamp,
   readAddedSkills,
   removeUnchosenSkills,
@@ -468,6 +469,17 @@ const removeRepoSkills = (data: string, group: RepoRefs) =>
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const argv = skillsRemoveArgs(removeWordsOf(group));
+
+    yield* forgetAddedSkills(data, group.refs).pipe(
+      Effect.mapError(
+        ({ message }) =>
+          new SkillRemovalFailed({
+            message: `cannot write ${skillsAddedFile(data)}`,
+            hint: message,
+          })
+      )
+    );
+
     const cwd = mkdtempSync(path.join(tmpdir(), "devbox-skills-"));
 
     const ran = yield* host.run(argv, {
@@ -534,16 +546,6 @@ export const removeDroppedSkills = (
 
     if (!refs.chosen.some((ref) => covers(whole, ref))) {
       return removed.changes;
-    }
-
-    const added = yield* readAddedSkills(config.data);
-
-    if (added.agents !== null) {
-      yield* writeAddedSkills(
-        config.data,
-        added.agents,
-        added.refs.filter((ref) => !covers(whole, ref))
-      );
     }
 
     return (
