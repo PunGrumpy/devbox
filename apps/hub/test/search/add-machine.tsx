@@ -300,6 +300,7 @@ const again = (html: string) =>
 const deadEnd = (world: World, html: string) => {
   const { sheet } = world.at();
   const submits = html.includes('type="submit"');
+
   const on =
     submits &&
     !/(?:aria-busy="true"|disabled="")[^>]*type="submit"/u.test(html);
