@@ -1,8 +1,14 @@
 import { createHmac } from "node:crypto";
 
-import { Schema } from "effect";
+import { Result, Schema } from "effect";
 
-import { CALLBACK_PATH, SIGN_IN_PATH } from "../../src/hub/github.ts";
+import {
+  CALLBACK_PATH,
+  gateOf,
+  githubSignInOf,
+  SIGN_IN_PATH,
+} from "../../src/hub/github.ts";
+import type { GitHubSettings } from "../../src/hub/github.ts";
 import { readJson } from "./json.ts";
 
 /** The made-up GitHub user id every hub in the tests allows, unless a test says otherwise. */
@@ -161,6 +167,10 @@ export const githubSettings = (
   HUB_GITHUB_URL: github,
   HUB_GITHUB_API_URL: github,
 });
+
+/** What signs people in to a hub with `settings`, which must be ones a hub starts with. */
+export const gateWith = (settings: GitHubSettings) =>
+  gateOf(Result.getSuccess(githubSignInOf(settings)));
 
 /** Sends a request to a hub, by path, and gives its response without following a redirect. */
 export type Send = (

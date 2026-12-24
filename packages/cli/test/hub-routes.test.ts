@@ -4,19 +4,15 @@ import { Option, Result } from "effect";
 
 import { SPOKE_ACTIONS, TUNNELS } from "../src/hub/act.ts";
 import { enroll, take } from "../src/hub/enroll.ts";
-import {
-  CALLBACK_PATH,
-  gateOf,
-  githubSignInOf,
-  SIGN_IN_PATH,
-} from "../src/hub/github.ts";
-import type { Gate, GitHubSettings } from "../src/hub/github.ts";
+import { CALLBACK_PATH, SIGN_IN_PATH } from "../src/hub/github.ts";
+import type { Gate } from "../src/hub/github.ts";
 import { assetsIn } from "../src/hub/hub.ts";
 import type { Received } from "../src/hub/login.ts";
 import { LISTED_TOOLS } from "../src/hub/mcp-tools.ts";
 import { MCP_PATH, readTokenOf } from "../src/hub/mcp.ts";
 import {
   CLIENT_SECRET,
+  gateWith,
   githubSettings,
   OWNER_ID,
   walkSignIn,
@@ -48,9 +44,6 @@ const METHODS = [
 ] as const;
 
 const SETTINGS = githubSettings(ORIGIN, [OTHER_ID, OWNER_ID]);
-
-const gateWith = (settings: GitHubSettings) =>
-  gateOf(Result.getSuccess(githubSignInOf(settings)));
 
 const GATE = gateWith(SETTINGS);
 

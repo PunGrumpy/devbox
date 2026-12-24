@@ -16,7 +16,6 @@ import type { Routed } from "../src/hub/api.ts";
 import { enroll } from "../src/hub/enroll.ts";
 import {
   CALLBACK_PATH,
-  gateOf,
   githubSignInOf,
   SIGN_IN_PATH,
 } from "../src/hub/github.ts";
@@ -29,6 +28,7 @@ import {
   CLIENT_ID,
   CLIENT_SECRET,
   fakeGitHub,
+  gateWith,
   githubSettings,
   OWNER_ID,
   SIGN_IN_SECRETS,
@@ -64,9 +64,6 @@ const SNAPSHOT: HubSnapshot = {
   tunnels: [],
   cloudflare: null,
 };
-
-const gateWith = (settings: GitHubSettings) =>
-  gateOf(Result.getSuccess(githubSignInOf(settings)));
 
 type Gate = ReturnType<typeof gateWith>;
 
