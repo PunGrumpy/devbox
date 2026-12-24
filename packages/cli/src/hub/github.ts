@@ -175,17 +175,19 @@ const LOGOUT_PATH = "/api/logout";
 
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 
-const Profile = Schema.Struct({
-  id: Schema.Number,
-  login: Schema.String,
-  name: Schema.NullOr(Schema.String),
-  avatar_url: Schema.String,
-});
+const Profile = Schema.fromJsonString(
+  Schema.Struct({
+    id: Schema.Number,
+    login: Schema.String,
+    name: Schema.NullOr(Schema.String),
+    avatar_url: Schema.String,
+  })
+);
 
 const Subject = Schema.Struct({ id: Schema.String });
 
-const asJson = async (response: Response) =>
-  response.ok ? await response.json() : null;
+const okText = async (response: Response) =>
+  response.ok ? await response.text() : "";
 
 const userInfoOf = async (hosts: GitHubHosts, accessToken: string) => {
   const answered = await fetch(`${hosts.api}/user`, {
@@ -194,7 +196,9 @@ const userInfoOf = async (hosts: GitHubHosts, accessToken: string) => {
       authorization: `Bearer ${accessToken}`,
       "user-agent": "devbox-hub",
     },
-  }).then(asJson);
+  })
+    .then(okText)
+    .catch(() => "");
 
   const profile = Schema.decodeUnknownOption(Profile)(answered);
 
