@@ -198,7 +198,7 @@ describe("SetupSection", () => {
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
     expect(html.match(/aria-pressed="false"/gu)?.length).toBe(21);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*type="submit"/u);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*type="submit"/u);
     expect(html).toContain("Unticking something removes it from the machine.");
   });
 
@@ -709,7 +709,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(text).not.toContain("Go, not");
     expect(text).toContain(LACKS_SENTENCE);
     expect(submitOf(html)?.label).toBe("Try again");
-    expect(submitOf(html)?.attrs).not.toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="false"');
   });
 
   test("names what it still has and no longer chose in a quiet line, with no mark and no button for it", () => {
@@ -728,7 +728,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     );
     expect(textOf(leftovers)).not.toContain("does not have");
     expect(submitOf(leftovers)?.label).toBe("Apply");
-    expect(submitOf(leftovers)?.attrs).toContain('disabled=""');
+    expect(submitOf(leftovers)?.attrs).toContain('aria-disabled="true"');
   });
 
   test("says nothing about it while the machine's newest run still goes", () => {
@@ -738,7 +738,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).not.toContain("does not have");
     expect(textOf(html)).not.toContain("Still installed");
     expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 
   test("says nothing about it while the machine still sets itself up after its run ended, and says so", () => {
@@ -752,7 +752,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).not.toContain("does not have");
     expect(textOf(html)).toContain("edge-7 is still setting itself up.");
     expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 
   test("on a machine that does not trust this hub, says what is missing and why the button is off", () => {
@@ -762,7 +762,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).toContain(
       "Apply is off because edge-7 does not trust this hub yet."
     );
-    expect(submitOf(html)?.attrs).toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 
   test("says nothing about it from the click on Apply until the run ends, then offers to try again", () => {
@@ -806,7 +806,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).not.toMatch(MARK);
     expect(textOf(html)).not.toContain("does not have");
     expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 
   test("a machine that has what it chose shows no mark, and Apply waits for a change", () => {
@@ -817,6 +817,6 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).not.toMatch(MARK);
     expect(textOf(html)).not.toContain("Still installed");
     expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 });

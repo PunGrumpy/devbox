@@ -263,7 +263,10 @@ export const SetupSection = ({
       className="flex min-w-0 flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        void apply(ticks);
+
+        if (canApply(machine, state)) {
+          void apply(ticks);
+        }
       }}
     >
       <TilePanel {...tiles} items={AGENT_TILES} kind="agents" title="Agents" />
@@ -305,8 +308,8 @@ export const SetupSection = ({
           >
             <button
               aria-busy={state.request.phase === "sending"}
-              className={PRIMARY}
-              disabled={!canApply(machine, state)}
+              aria-disabled={!canApply(machine, state)}
+              className={`${PRIMARY} aria-disabled:hover:bg-fg aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-40`}
               type="submit"
             >
               <BusyLabel

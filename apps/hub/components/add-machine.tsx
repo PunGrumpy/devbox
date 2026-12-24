@@ -357,8 +357,8 @@ export const CommandStep = ({
       {leads ? null : (
         <ActionRow note={pasteNote(enroll, run, phase)}>
           <button
+            aria-busy={phase.kind === "minting"}
             className={`${PRIMARY} min-w-34`}
-            disabled={phase.kind === "minting"}
             type="submit"
           >
             {buttonOf(sheet, run)}
@@ -427,8 +427,8 @@ export const InstallStep = ({
           }
         >
           <button
+            aria-busy={phase.kind === "starting"}
             className={`${PRIMARY} min-w-24`}
-            disabled={phase.kind === "starting"}
             type="submit"
           >
             {phase.kind === "starting" ? "Starting…" : "Install"}
@@ -750,7 +750,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   };
 
   const handleSubmit = () => {
-    if (!editable(sheet)) {
+    if (!editable(sheet) || sheet.phase.kind === "minting") {
       return;
     }
 
