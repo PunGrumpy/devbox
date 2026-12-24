@@ -192,7 +192,7 @@ export type Told =
 /**
  * Asks the spoke on the machine's socket to do the action, the same two steps as
  * `GET /api/challenge` and `POST /api/do`: a nonce, then a request signed with it. The spoke
- * takes a signed request once, so asking again never runs an action twice.
+ * takes a signed request once. Asking again signs a new one, which it does again.
  */
 export const tell = async (
   calls: Calls,
