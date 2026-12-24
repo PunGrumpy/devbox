@@ -205,3 +205,28 @@ describe("a report the hub can read and not keep on the socket", () => {
     expect(await hub.rows()).toHaveLength(2);
   });
 });
+
+describe("a request with no login", () => {
+  test("whose body goes on past the limit is refused at the limit, not once it has all been read", async () => {
+    const chunks = 64;
+    let given = 0;
+
+    const body = new ReadableStream<Uint8Array>({
+      pull: (stream) => {
+        given += 1;
+        stream.enqueue(new Uint8Array(1024 * 1024));
+
+        if (given === chunks) {
+          stream.close();
+        }
+      },
+    });
+
+    const refused = await durableObject().fetch(
+      new Request(`${ORIGIN}/api/enroll/take`, { method: "POST", body })
+    );
+
+    expect(refused.status).toBe(413);
+    expect(given).toBeLessThan(chunks / 8);
+  });
+});

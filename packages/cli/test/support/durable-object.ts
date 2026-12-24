@@ -187,6 +187,7 @@ export const durableObject = (
   return {
     send,
     uncaught,
+    fetch: async (request: Request) => await hub.fetch(request),
     dial: async (token: string) => {
       const before = held.length;
 
