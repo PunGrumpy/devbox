@@ -11,6 +11,7 @@ import type { Fields } from "@devbox/machine/signed.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
+import { constUndefined } from "effect/Function";
 
 import { NO_LOGIN } from "../src/hub/act.ts";
 import { answerRequest } from "../src/hub/api.ts";
@@ -411,6 +412,23 @@ describe("publishing a machine from the Worker", () => {
     expect(hub.told[1]?.fields).toEqual({});
     expect(stateOf(hub.cf)).toEqual(NOTHING);
     expect(await tunnelOf(hub)).toBeNull();
+  });
+
+  test("an unpublish that stopped after the machine took it still shows the machine as public, and is finished by asking again", async () => {
+    const hub = await publishedHub();
+    hub.cf.refuse = ({ method }) => (method === "DELETE" ? "no" : undefined);
+
+    expect(await statusOf(tunnel(hub, "DELETE"))).toBe(502);
+    expect(await tunnelOf(hub)).toEqual({ url: `https://${HOSTNAME}` });
+    expect(await statusOf(hub.ask("POST", "/api/machines/edge-7/leave"))).toBe(
+      409
+    );
+
+    hub.cf.refuse = constUndefined;
+
+    expect(await statusOf(tunnel(hub, "DELETE"))).toBe(204);
+    expect(await tunnelOf(hub)).toBeNull();
+    expect(stateOf(hub.cf)).toEqual(NOTHING);
   });
 
   test("a publish and an unpublish at once run one after the other, in either order", async () => {
