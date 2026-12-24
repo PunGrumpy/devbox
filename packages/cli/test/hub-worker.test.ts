@@ -825,6 +825,33 @@ describe("the sample each minute", () => {
     );
   });
 
+  test.each(["constructor", "toString", "__proto__"])(
+    "goes on for every other machine when one report names a machine, a link and a unit %s",
+    (name) => {
+      const kv = memoryKv();
+      const link = { environmentId: "env-1", label: name, urls: [] };
+
+      const sockets = (at: number) => [
+        reported("edge-7", at, {
+          ...reportOf("edge-7", [{ name, online: true }]),
+          links: [{ ...link, access: "", expiresAt: "", status: "reachable" }],
+          units: [{ unit: name, active: "active", restarts: 0 }],
+        }),
+        reported("edge-8", at),
+      ];
+
+      const said = [0, 1, 2].flatMap((minute) =>
+        tick(kv, sockets(minuteAt(minute)), minuteAt(minute))
+      );
+
+      const { states } = served(kv, [], minuteAt(2)).history;
+
+      expect(said).toEqual([]);
+      expect(states["edge-7"]).toBe("111");
+      expect(states["edge-8"]).toBe("111");
+    }
+  );
+
   test("a peer that goes offline is announced once it holds for two samples", () => {
     const kv = memoryKv();
 
