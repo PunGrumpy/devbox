@@ -254,7 +254,7 @@ export const opensKey = (line: string) => {
  * key are hidden too. The first line that could not be part of a key ends it, so a service cannot
  * hide what it prints next by starting one.
  */
-export const redact = (line: string, inKey = false) => {
+export const redact = (line: string, inKey: boolean) => {
   if (inKey && KEY_LINE.test(line)) {
     return {
       text: line.replace(KEY_LINE, AFTER_KEPT),
@@ -306,7 +306,7 @@ const KEY_WIDE = /(?<![\w+/=])[A-Za-z0-9+/]{40,}={0,2}(?![\w+/=])/u;
  * yet to come, `cut`, which says more lines came before these, tells them by their look: the first
  * lines, as many as could be part of a key, when one is as wide as a key's.
  */
-export const redactLines = (lines: readonly StandingLine[], cut = false) => {
+export const redactLines = (lines: readonly StandingLine[], cut: boolean) => {
   const inside = beforeKeyEnd(lines);
   const other = lines.findIndex(({ text }) => !isKeyText(text));
   const first = other === -1 ? lines : lines.slice(0, other);

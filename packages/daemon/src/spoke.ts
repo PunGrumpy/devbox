@@ -6,7 +6,7 @@ import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { header, listen, readBody } from "@devbox/machine/listen.ts";
 import { Locations } from "@devbox/machine/locations.ts";
-import { BARE_METAL, origin, snapshotFlags } from "@devbox/machine/machines.ts";
+import { origin, snapshotFlags } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { rexHere } from "@devbox/machine/rex-client.ts";
 import {
@@ -20,6 +20,7 @@ import {
   verifyRequest,
 } from "@devbox/machine/signed.ts";
 import type { Challenges } from "@devbox/machine/signed.ts";
+import { BARE_METAL } from "@devbox/machine/snapshot.ts";
 import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
 import type { Devbox, SelfKind } from "@devbox/machine/vitals.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";

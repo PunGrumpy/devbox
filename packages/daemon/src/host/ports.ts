@@ -151,7 +151,7 @@ export const cgroupRootOf = (text: string) => {
  * service. A machine with both cgroup versions keeps its services in the `name=systemd`
  * line, which is read where the unified line names the root.
  */
-export const serviceOfCgroup = (text: string, root = "") => {
+export const serviceOfCgroup = (text: string, root: string) => {
   const whole = pathOf(text);
   const below = whole.startsWith(`${root}/`) ? whole.slice(root.length) : whole;
 
