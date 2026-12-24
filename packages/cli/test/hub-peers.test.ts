@@ -7,7 +7,7 @@ import { Schema } from "effect";
 
 import { heard, MAX_REPORT_BYTES } from "../src/hub/api.ts";
 import type { Kv } from "../src/hub/enroll.ts";
-import { keepPeers, served } from "../src/hub/sample.ts";
+import { keepPeers, served, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { durableObject, ORIGIN, pageCookie } from "./support/durable-object.ts";
 import { readJson } from "./support/json.ts";
@@ -216,6 +216,23 @@ describe("a report longer than the hub reads", () => {
   });
 });
 
+describe("a report too long to keep on its socket", () => {
+  test("changes nothing in the devices the hub keeps", async () => {
+    const hub = hubWithPage();
+    const end = await hub.joinAs("edge-7");
+
+    end.say(
+      frameFor({
+        ...reportWith("edge-7", [peerAt("printer")]),
+        trusts: ["k".repeat(20_000)],
+      })
+    );
+
+    expect(end.closing()).toMatchObject({ code: 1009 });
+    expect(hub.value("peers")).toBeUndefined();
+  });
+});
+
 const attachedWith = (name: string, peers: readonly Peer[], at: number) =>
   ({
     name,
@@ -253,6 +270,18 @@ describe("the devices the hub keeps in one table", () => {
     const fromTable = served(split, [attachedWith("edge-7", [], NOW)], NOW);
 
     expect(fromTable.machines).toEqual(fromReports.machines);
+  });
+
+  test("get bars of their own from each check", () => {
+    const kv = memoryKv();
+    const attached = [attachedWith("edge-7", [], NOW)];
+    keepPeers(kv, [peerAt("printer")], NOW);
+    tick(kv, attached, NOW);
+
+    expect(served(kv, attached, NOW).history.states).toEqual({
+      "edge-7": "1",
+      printer: "1",
+    });
   });
 
   test("are written twice in a minute of reports from 240 machines", () => {

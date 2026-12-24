@@ -18,7 +18,7 @@ const DAY = 24 * 60 * MINUTE;
 const NEXT_MINUTE = Date.parse("2026-11-30T12:01:00.000Z");
 const EVER = Number.MAX_SAFE_INTEGER;
 
-const REPORT = JSON.stringify({
+const EDGE_7 = {
   name: "edge-7",
   trusts: [],
   kind: "computer",
@@ -33,6 +33,24 @@ const REPORT = JSON.stringify({
   platform: "linux",
   links: [],
   tailnet: null,
+} satisfies Report;
+
+const REPORT = JSON.stringify(EDGE_7);
+
+const DEVICE = {
+  online: true,
+  ip: "100.64.0.8",
+  dns: "",
+  os: "linux",
+  lastSeen: null,
+};
+
+const REPORT_WITH_A_PEER = JSON.stringify({
+  ...EDGE_7,
+  tailnet: {
+    self: { ...DEVICE, ip: "100.64.0.7" },
+    peers: [{ ...DEVICE, name: "printer" }],
+  },
 } satisfies Report);
 
 const HOST_FRAME = JSON.stringify({
@@ -176,6 +194,17 @@ describe("a check the hub cannot save", () => {
     expect(posts).toEqual([{ kind: "unsaved", body: CANNOT_SAVE }]);
   });
 
+  test("is told once when checks fail on and off", async () => {
+    const hub = hubAt(T0);
+    hub.breaking.puts(1);
+    await hub.ringAt(0);
+    await hub.ringAt(1);
+    hub.breaking.puts(1);
+    await hub.ringAt(2);
+
+    expect(posts).toEqual([{ kind: "unsaved", body: CANNOT_SAVE }]);
+  });
+
   test("is told again when a day of checks has gone through since", async () => {
     const hub = hubAt(T0);
     hub.breaking.puts(1);
@@ -212,12 +241,46 @@ describe("a check the hub cannot save", () => {
   });
 });
 
+describe("a check whose last write fails", () => {
+  test("loses no change it found", async () => {
+    const hub = hubAt(T0);
+    const end = await hub.joinAs("edge-7");
+    end.say(REPORT);
+    await hub.ringAt(0);
+
+    await eachMinute(4, async (minute) => {
+      hub.breaking.puts(1, 1);
+      await hub.ringAt(minute + 1);
+    });
+
+    hub.breaking.puts(0);
+    await hub.ringAt(6);
+    await hub.ringAt(7);
+
+    expect(posts.map(({ body }) => body)).toEqual([
+      CANNOT_SAVE,
+      "edge-7 went offline",
+    ]);
+  });
+});
+
 describe("an alarm the hub could not set", () => {
+  test("comes back when the hub wakes", async () => {
+    const hub = hubAt(T0);
+    hub.breaking.alarms(EVER);
+    await hub.ringAt(0).catch(() => null);
+    hub.breaking.alarms(0);
+    hub.wake();
+    await hub.states();
+
+    expect(hub.alarmAt()).toBe(NEXT_MINUTE);
+  });
+
   test("comes back with the next report", async () => {
     const hub = hubAt(T0);
     const end = await hub.joinAs("edge-7");
     hub.breaking.alarms(EVER);
-    await hub.ringAt(0);
+    await hub.ringAt(0).catch(() => null);
 
     expect(hub.alarmAt()).toBeNull();
 
@@ -226,6 +289,19 @@ describe("an alarm the hub could not set", () => {
     await hub.settle();
 
     expect(hub.alarmAt()).toBe(NEXT_MINUTE);
+  });
+});
+
+describe("a report whose devices the hub cannot keep", () => {
+  test("keeps its machine online", async () => {
+    const hub = hubAt(T0);
+    const end = await hub.joinAs("edge-7");
+    hub.breaking.puts(EVER);
+    end.say(REPORT_WITH_A_PEER);
+
+    expect(end.closing()).toBeNull();
+    expect(hub.uncaught).toEqual([]);
+    expect(await hub.states()).toEqual(["edge-7 online"]);
   });
 });
 
