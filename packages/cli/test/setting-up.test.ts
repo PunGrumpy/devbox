@@ -9,12 +9,14 @@ import {
 import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
+import { lockFile } from "@devbox/machine/lock.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
-import { setupMarker } from "@devbox/machine/setting-up.ts";
+import { claimSetup, setupMarker } from "@devbox/machine/setting-up.ts";
 import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
 import { normalizeTools } from "@devbox/machine/tools.ts";
 import { SpokeAnswer } from "@devbox/machine/vitals.ts";
-import { Effect, Schema } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer, Option, Schema } from "effect";
 import { constVoid } from "effect/Function";
 
 import { freePort } from "../src/machine/proxy.ts";
@@ -23,9 +25,10 @@ import {
   installTools,
   removeDroppedTools,
 } from "../src/machine/setup.ts";
+import { launch } from "./search/process.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { devbox, poll, runWith, start } from "./support/run.ts";
+import { devbox, machineLayer, poll, runWith, start } from "./support/run.ts";
 
 const Marker = Schema.Struct({
   pid: Schema.Number,
@@ -301,6 +304,34 @@ describe("a machine setting itself up", () => {
       ).toHaveLength(3);
     }
   );
+
+  test("a process that hangs while it writes its note holds another up for 10 s and no longer", async () => {
+    const m = makeMachine({ userBus: true });
+    m.processes.push({ pid: m.pid, argv: SERVE });
+    const clock = { ms: 0 };
+
+    const hung = await Effect.runPromise(
+      lockFile(`${setupMarker(m.home)}.lock`)
+    );
+
+    try {
+      const busy = await launch(
+        { machine: m, clock },
+        claimSetup(m.home),
+        Layer.mergeAll(machineLayer(m), BunServices.layer)
+      ).end();
+
+      expect(busy).toEqual(Option.none());
+      expect(clock.ms).toBe(10_000);
+      expect(
+        Schema.decodeUnknownSync(Marker)(
+          JSON.parse(readFileSync(setupMarker(m.home), "utf-8"))
+        ).pid
+      ).toBe(m.pid);
+    } finally {
+      hung.close();
+    }
+  });
 
   test("a skill chosen while another process sets the machine up waits for the next run, so two `skills add` never run at once", async () => {
     const m = makeMachine({ userBus: true });

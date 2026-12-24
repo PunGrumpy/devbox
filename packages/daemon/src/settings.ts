@@ -1,5 +1,3 @@
-import { Database, SQLiteError } from "bun:sqlite";
-import { closeSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -9,6 +7,7 @@ import {
 } from "@devbox/machine/daemon-config.ts";
 import type { Workspace } from "@devbox/machine/daemon-config.ts";
 import { Host } from "@devbox/machine/host.ts";
+import { lockFile } from "@devbox/machine/lock.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 
 import { writeSecret } from "./dial.ts";
@@ -24,41 +23,25 @@ export const workspaceFileIn = (etc: string) => path.join(etc, "workspace");
 export const settingsLockFile = (rootDir: string) =>
   path.join(rootDir, "run", "devboxd.lock");
 
-const lockedBy = (file: string) => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  closeSync(openSync(file, "a", 0o600));
-  const lock = new Database(file);
-
-  try {
-    lock.run("BEGIN EXCLUSIVE");
-
-    return lock;
-  } catch (error) {
-    lock.close();
-    throw error;
-  }
-};
-
 /**
  * Runs `change` while no other devboxd process changes the settings or the join token, and fails at
- * once when one does. The lock is SQLite's on an empty file, which the kernel lets go of when the
- * process that holds it dies, so a killed `enroll` holds up nothing.
+ * once when one does. A killed `enroll` holds up nothing, as `lockFile` says.
  */
 export const aloneWithSettings = <A, E, R>(change: Effect.Effect<A, E, R>) =>
   Effect.acquireUseRelease(
     Effect.flatMap(Host, ({ rootDir }) =>
-      Effect.try({
-        try: () => lockedBy(settingsLockFile(rootDir)),
-        catch: (error) =>
-          error instanceof SQLiteError && error.code === "SQLITE_BUSY"
+      lockFile(settingsLockFile(rootDir)).pipe(
+        Effect.mapError(({ held, message }) =>
+          held
             ? new ServiceError({
                 message: `cannot lock ${settingsLockFile(rootDir)}: an enroll or a leave is changing devboxd's settings`,
                 hint: "run this again in a minute",
               })
             : new ServiceError({
-                message: `cannot lock ${settingsLockFile(rootDir)}: ${error instanceof Error ? error.message : String(error)}`,
-              }),
-      })
+                message: `cannot lock ${settingsLockFile(rootDir)}: ${message}`,
+              })
+        )
+      )
     ),
     () => change,
     (lock) =>
