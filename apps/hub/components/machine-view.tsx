@@ -479,18 +479,44 @@ interface PanelProps {
   shown: boolean;
 }
 
-const TabPanel = ({ children, ids, shown }: PanelProps) => (
-  <section
-    aria-labelledby={ids.tab}
-    className="flex flex-col gap-6 pt-2"
-    hidden={!shown}
-    id={ids.panel}
-    role="tabpanel"
-    tabIndex={0}
-  >
-    {children}
-  </section>
-);
+const STOPS =
+  "a[href], button:not(:disabled), input, select, summary, textarea, [tabindex='0']";
+
+const TabPanel = ({ children, ids, shown }: PanelProps) => {
+  const panel = useRef<HTMLElement>(null);
+  const [empty, setEmpty] = useState(false);
+
+  useEffect(() => {
+    const look = () => {
+      setEmpty(panel.current?.querySelector(STOPS) === null);
+    };
+
+    look();
+    const observer = new MutationObserver(look);
+
+    if (panel.current) {
+      observer.observe(panel.current, { childList: true, subtree: true });
+    }
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  return (
+    <section
+      aria-labelledby={ids.tab}
+      className="flex flex-col gap-6 pt-2"
+      hidden={!shown}
+      id={ids.panel}
+      ref={panel}
+      role="tabpanel"
+      tabIndex={empty ? 0 : undefined}
+    >
+      {children}
+    </section>
+  );
+};
 
 interface MachineTopProps {
   compactRef?: Ref<HTMLDivElement>;
