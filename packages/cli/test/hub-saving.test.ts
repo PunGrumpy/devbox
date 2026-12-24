@@ -265,6 +265,17 @@ describe("a check whose last write fails", () => {
 });
 
 describe("an alarm the hub could not set", () => {
+  test("ends the check with an error, so Cloudflare rings it again", async () => {
+    const hub = hubAt(T0);
+    hub.breaking.alarms(1);
+
+    expect(await hub.ringAt(0).catch(() => "rung again")).toBe("rung again");
+
+    await hub.ringAt(0);
+
+    expect(hub.alarmAt()).toBe(NEXT_MINUTE);
+  });
+
   test("comes back when the hub wakes", async () => {
     const hub = hubAt(T0);
     hub.breaking.alarms(EVER);

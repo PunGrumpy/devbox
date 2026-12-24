@@ -413,7 +413,45 @@ describe("a hub that stopped for 26 hours", () => {
   });
 });
 
+describe("an hour of checks that fills what a key holds", () => {
+  test("still moves out once the hour is over", () => {
+    const names = named(4300, 60);
+    const kv = memoryKv();
+    const last = T0 + 20 * MINUTE;
+    kv.put(SAVED, savedWhole(names, 20, last));
+    kv.put(SAMPLED, String(Math.floor(last / MINUTE)));
+    const now = T0 + HOUR;
+
+    expect(tick(kv, atTime(fleetOf(named(1, 60)), now), now)).toEqual([]);
+    expect(largest(kv)).toBeLessThan(MAX_STORED_BYTES);
+  });
+});
+
 describe("a machine the owner removed", () => {
+  test("stays on the page until every row has let it go", () => {
+    const name = "edge-7";
+    const kv = memoryKv();
+    ranThrough(kv, fleetOf([name]), 130, sampleWith);
+
+    const refusing: Kv = {
+      ...kv,
+      put: (key, value) => {
+        if (key.startsWith("month:")) {
+          throw new Error("The storage took no write.");
+        }
+
+        kv.put(key, value);
+      },
+    };
+
+    const now = T0 + 131 * MINUTE;
+
+    expect(() => {
+      forget(refusing, name);
+    }).toThrow();
+    expect(served(kv, [], now).machines.map((m) => m.name)).toEqual([name]);
+  });
+
   test("is left in no row of any hour or any day", () => {
     const names = named(2, 10);
     const kv = memoryKv();
