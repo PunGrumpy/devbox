@@ -218,6 +218,15 @@
     overflow: hidden;
   }
 
+  /* A row the keys move to stops above the message that the hub stopped answering. */
+  html:has(.stale) {
+    scroll-padding-bottom: 6rem;
+
+    @media (width < 46rem) {
+      scroll-padding-bottom: 9rem;
+    }
+  }
+
   body {
     @apply bg-page text-fg font-sans text-sm;
   }

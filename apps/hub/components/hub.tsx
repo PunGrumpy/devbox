@@ -371,7 +371,7 @@ const usePlaceOnRoute = (route: Route) => {
 };
 
 const Stale = ({ checked }: { checked: string }) => (
-  <output className="edge rounded-panel sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]">
+  <output className="stale edge rounded-panel sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]">
     <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-4">
       <SeverityMark severity="warning" />
       <p>
