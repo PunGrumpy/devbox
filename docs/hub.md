@@ -96,7 +96,7 @@ Whether a machine was up and its latency are kept for 24 hours only, as the page
 
 A machine's latency is how long the hub took to get its spoke's answer, which includes the time the spoke takes to read the machine, so a machine without T3 Code has one too. On a hub on Cloudflare, it is the time the spoke measured from its report to the Worker's answer. A machine on a devbox too old to say charts T3 Code's answer time instead. The history keeps CPU in whole percents and network in whole kilobytes a second, received and sent together.
 
-Ctrl K, Command K on a Mac, or a slash opens a search over machine names, addresses, systems and states.
+Ctrl K, Command K on a Mac, or a slash opens a search over machine names, addresses, systems and states. Enter opens the first result. The machine whose name you typed comes first, or else one whose name starts with what you typed.
 
 The hub keeps each machine's outages for 30 days, in `outages` in `/api/machines`. An outage begins when the hub says the machine went offline, once that has held for two checks, and ends when it says the machine is back. One still going has `until: null`. `watched` says since when the hub has watched each machine, so the page can tell a day before then from a day with no outage. A machine's page lists its newest 20. Ended outages outlive a hub that was down for longer than a day, and forgetting a machine on a hub on Cloudflare drops its outages too.
 
