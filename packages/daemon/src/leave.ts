@@ -8,7 +8,7 @@ import { unitFilePath } from "@devbox/machine/unit-scope.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
-import { hubJoinFile } from "./dial.ts";
+import { hubJoinFile, tradedFile } from "./dial.ts";
 import { anyRunning, runsDir } from "./runs.ts";
 
 /**
@@ -141,6 +141,7 @@ export const forgetHub = (
 
     if (Option.isSome(leaving.hubUrl)) {
       yield* fs.remove(hubJoinFile(home), { force: true });
+      yield* fs.remove(tradedFile(hubJoinFile(home)), { force: true });
     }
 
     return changed || (yield* inSpokeUnit(home, [leaving.key])).length > 0

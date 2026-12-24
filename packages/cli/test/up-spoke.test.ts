@@ -225,6 +225,20 @@ describe("devbox up --spoke", () => {
     }
   });
 
+  test("the same command run twice spends its code once, and the second run changes nothing", async () => {
+    const m = makeMachine({ userBus: true });
+    hubThatTakes(m);
+    const flags = ["--spoke", "--hub-url", HUB, "--join", CODE];
+    await up(m, ...flags);
+
+    const again = await up(m, ...flags);
+
+    expect(again.code).toBe(0);
+    expect(again.err).toContain(`this code already joined the hub at ${HUB}`);
+    expect(again.err).toContain("No changes.");
+    expect(readFileSync(joinFile(m), "utf-8")).toBe(JOIN_TOKEN);
+  });
+
   test("the code can come in DEVBOX_JOIN instead, so no process list shows it", async () => {
     const m = makeMachine({ userBus: true });
     hubThatTakes(m);
