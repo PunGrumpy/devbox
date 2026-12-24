@@ -74,6 +74,11 @@ export const renameRoot = Command.make(
         const sql = yield* SqlClient.SqlClient;
         const fs = yield* FileSystem.FileSystem;
         const claudeFiles = yield* ClaudeFiles;
+
+        if (toFlag === "") {
+          return yield* new UsageError({ message: "--to is empty" });
+        }
+
         const to = absolutePath(toFlag);
 
         if (apply && target._tag === "Live") {
