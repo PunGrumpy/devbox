@@ -193,6 +193,7 @@ interface Press {
   readonly runs: string[];
   readonly links: string[];
   left: boolean;
+  alreadyLeft: boolean;
   crowded: boolean;
   uninvited: boolean;
   cut: boolean;
@@ -483,7 +484,18 @@ const wrongTaken = (press: Press, said: typeof Said.Type) => {
 };
 
 const wrongRefused = (press: Press, text: string) => {
-  const { answered, box, hindered, left, runs, signed, skewed, what } = press;
+  const {
+    alreadyLeft,
+    answered,
+    box,
+    hindered,
+    left,
+    runs,
+    signed,
+    skewed,
+    what,
+  } = press;
+
   const unsure = /\bmay\b/u.test(text);
 
   if (NAMES.some((name) => name !== box.name && text.includes(name))) {
@@ -504,6 +516,10 @@ const wrongRefused = (press: Press, text: string) => {
 
   if (runs.length > 0 || left) {
     return `a page is told that its ${what} failed, and it ran`;
+  }
+
+  if (alreadyLeft && what === "leave") {
+    return "a page is told that a machine that had left did not leave";
   }
 
   if (skewed && !hindered) {
@@ -936,6 +952,7 @@ const world = async () => {
       runs: [],
       links: [],
       left: false,
+      alreadyLeft: false,
       crowded: false,
       uninvited: false,
       cut: false,
@@ -974,6 +991,7 @@ const world = async () => {
     const trusted = trustsHub(box);
     press.skewed = box.aheadMs !== 0;
     const busy = goingOn(box);
+    press.alreadyLeft = !trusted;
     press.hindered = busy || box.room !== null || !trusted;
     await act();
 
