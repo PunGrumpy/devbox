@@ -165,7 +165,12 @@ export interface Signing {
  */
 export type Told =
   | { readonly kind: "answered"; readonly answer: Option.Option<Answer> }
-  | { readonly kind: "unanswered"; readonly reply: Reply };
+  | {
+      readonly kind: "unanswered";
+      /** Whether the signed request went out, so the spoke may have done what it asks. */
+      readonly sent: boolean;
+      readonly reply: Reply;
+    };
 
 /**
  * Asks the spoke on the machine's socket to do the action, the same two steps as
@@ -183,6 +188,7 @@ export const tell = async (
   if (line === undefined) {
     return {
       kind: "unanswered",
+      sent: false,
       reply: refuse(409, `${name} has no open socket to this hub.`),
     } satisfies Told;
   }
@@ -196,6 +202,7 @@ export const tell = async (
   if (challenged.kind !== "answered") {
     return {
       kind: "unanswered",
+      sent: false,
       reply: unanswered(name, challenged),
     } satisfies Told;
   }
@@ -205,6 +212,7 @@ export const tell = async (
   if (Option.isNone(nonce)) {
     return {
       kind: "unanswered",
+      sent: false,
       reply: refuse(502, `${name} gave no challenge to sign.`),
     } satisfies Told;
   }
@@ -232,6 +240,7 @@ export const tell = async (
   if (done.kind !== "answered") {
     return {
       kind: "unanswered",
+      sent: true,
       reply: unanswered(name, done),
     } satisfies Told;
   }

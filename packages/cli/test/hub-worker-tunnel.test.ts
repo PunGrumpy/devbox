@@ -2,6 +2,7 @@ import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
 import { Http } from "@devbox/machine/http.ts";
 import {
+  AGENT_DROPPED,
   handOut,
   newChallenges,
   verifyRequest,
@@ -77,6 +78,11 @@ interface Told {
   readonly fields: Fields;
 }
 
+interface Spoke {
+  takes: boolean;
+  answers: boolean | "for its agent";
+}
+
 const httpOf = (cf: FakeCloudflare) =>
   Layer.succeed(Http, {
     request: (url, request) =>
@@ -100,7 +106,7 @@ const hubOf = ({
   const calls = new Calls();
   const frames: string[] = [];
   const told: Told[] = [];
-  const spoke = { takes: true };
+  const spoke: Spoke = { takes: true, answers: true };
 
   const challenges = newChallenges();
 
@@ -122,6 +128,14 @@ const hubOf = ({
 
     told.push({ action: verdict.do, fields: verdict.fields });
 
+    if (spoke.answers === "for its agent") {
+      return {
+        id: down.id,
+        status: 502,
+        body: JSON.stringify({ error: AGENT_DROPPED }),
+      } satisfies Up;
+    }
+
     return {
       id: down.id,
       status: 202,
@@ -135,7 +149,11 @@ const hubOf = ({
       const up = answer(Schema.decodeUnknownSync(Down)(text));
 
       setTimeout(() => {
-        calls.answer(line, up);
+        if ("status" in up && spoke.answers === false) {
+          calls.drop(line);
+        } else {
+          calls.answer(line, up);
+        }
       }, 5);
     },
   };
@@ -431,6 +449,30 @@ describe("publishing a machine from the Worker", () => {
     });
     expect(await tunnelOf(hub)).toBeNull();
   });
+
+  for (const [how, answers] of [
+    ["the socket closes before the machine answers", false],
+    ["devboxd loses its workspace agent before it answers", "for its agent"],
+  ] as const) {
+    test(`when ${how}, the machine may be public: it shows as public, and stays on the hub until it is unpublished`, async () => {
+      const hub = await connected();
+      hub.spoke.answers = answers;
+      const reply = await tunnel(hub, "POST");
+
+      expect(hub.told.map((t) => t.action)).toEqual(["tunnel"]);
+      expect(await tunnelOf(hub)).toEqual({ url: `https://${HOSTNAME}` });
+      expect(reply.status).toBe(502);
+      expect(errorOf(reply)).toContain("may be public");
+
+      hub.spoke.answers = true;
+
+      const leaving = await hub.ask("POST", "/api/machines/edge-7/leave");
+      expect(leaving.status).toBe(409);
+      expect(await statusOf(tunnel(hub, "DELETE"))).toBe(204);
+      expect(await tunnelOf(hub)).toBeNull();
+      expect(stateOf(hub.cf)).toEqual(NOTHING);
+    });
+  }
 
   test("without a Cloudflare login: 409, and nothing is asked", async () => {
     const hub = hubOf();
