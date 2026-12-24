@@ -377,8 +377,9 @@ export const publish = (job: TunnelJob) =>
 
 /**
  * Takes the machine off the internet: the spoke stops its tunnel, then the hub deletes the DNS
- * record, the tunnel and the WAF rule, in that order, so the rule outlives the hostname. What was
- * made for another machine whose name gives the same slug is refused, not deleted.
+ * record, the tunnel and the WAF rule, in that order, so the rule outlives the hostname. Until the
+ * last of them is gone the machine still counts as public, so asking again is offered. What was made
+ * for another machine whose name gives the same slug is refused, not deleted.
  */
 export const unpublish = (job: TunnelJob) =>
   Effect.gen(function* () {
@@ -420,10 +421,6 @@ export const unpublish = (job: TunnelJob) =>
             ? `${name} did not take it`
             : `${name} did not answer. Unpublish it again`,
       });
-    }
-
-    if (before !== undefined) {
-      yield* remember(name, { ...before, published: false });
     }
 
     const named = tunnelsNamed(
