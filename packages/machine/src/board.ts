@@ -7,6 +7,7 @@ import { AppFailed } from "./apps.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
+import { owe, readOwed, settle } from "./owed.ts";
 import {
   processEnv,
   settingsFor,
@@ -244,8 +245,7 @@ const stayedUp = (scope: BoardScope, log: string) =>
 
 const keepRunning = (
   scope: BoardScope,
-  at: { readonly home: string; readonly data: string },
-  updated: boolean
+  at: { readonly home: string; readonly data: string }
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -255,6 +255,10 @@ const keepRunning = (
     const content = boardUnitFile(scope, at.data, host.user);
     const current = yield* fs.readFileString(unitAt).pipe(Effect.option);
     const wrote = !Option.contains(current, content);
+
+    if (wrote) {
+      yield* owe(at.home, BOARD_UNIT);
+    }
 
     if (wrote && scope === "system") {
       yield* must(["sudo", "-n", "tee", unitAt], { stdin: content });
@@ -269,8 +273,9 @@ const keepRunning = (
     ]);
 
     const isActive = active.stdout.trim() === "active";
+    const owed = (yield* readOwed(at.home)).has(BOARD_UNIT);
 
-    if (!wrote && !updated && isActive && enabled.stdout.trim() === "enabled") {
+    if (!owed && isActive && enabled.stdout.trim() === "enabled") {
       return 0;
     }
 
@@ -286,6 +291,7 @@ const keepRunning = (
     }
 
     yield* must(systemctl(scope, ["restart", BOARD_UNIT]));
+    yield* settle(at.home, BOARD_UNIT);
     yield* stayedUp(
       scope,
       `journalctl ${scope === "user" ? "--user " : ""}-u ${BOARD_UNIT}`
@@ -393,9 +399,12 @@ export const ensureBoard = (at: At, added: boolean) =>
     );
 
     let changes = 0;
-    let updated = false;
 
     if (Option.isSome(latest) && !Option.contains(installed, latest.value)) {
+      if (at.board._tag === "Served") {
+        yield* owe(at.home, BOARD_UNIT);
+      }
+
       yield* must(
         [
           at.npm,
@@ -408,7 +417,6 @@ export const ensureBoard = (at: At, added: boolean) =>
         { env, timeoutMs: FIVE_MINUTES }
       );
       changes += 1;
-      updated = true;
       yield* out.check(
         true,
         Option.match(installed, {
@@ -434,6 +442,7 @@ export const ensureBoard = (at: At, added: boolean) =>
     changes += yield* addSkill(at, added, env);
 
     if (at.board._tag === "Unsupervised") {
+      yield* settle(at.home, BOARD_UNIT);
       yield* out.note(
         `skipped keeping Board running: no systemd runs T3 Code here, so nothing keeps it up. Run \`${boardServeArgv(at.data).join(" ")}\` yourself, and give your agents BOARD_URL=${BOARD_URL}`
       );
@@ -441,7 +450,7 @@ export const ensureBoard = (at: At, added: boolean) =>
       return changes;
     }
 
-    return changes + (yield* keepRunning(at.board.scope, at, updated));
+    return changes + (yield* keepRunning(at.board.scope, at));
   }).pipe(
     Effect.catchTag("PlatformError", (error) =>
       Effect.fail(new AppFailed({ id: "board", message: error.message }))

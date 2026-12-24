@@ -14,6 +14,7 @@ import {
   Layer,
   Option,
 } from "effect";
+import { constUndefined } from "effect/Function";
 import { TestClock } from "effect/testing";
 
 import { runCli } from "../../src/cli.ts";
@@ -45,7 +46,8 @@ export const machineLayer = (machine: FakeMachine) =>
     Layer.succeed(Http, machine.http)
   );
 
-const capture = (pick?: readonly (readonly string[])[]) => {
+/** An `Output` that keeps what it is told, and answers the picker from `pick`. */
+export const capture = (pick?: readonly (readonly string[])[]) => {
   const out: string[] = [];
   const err: string[] = [];
   const asked: Asked[] = [];
@@ -101,7 +103,8 @@ export const devbox = async (
   return { code, asked, out: out.join(""), err: err.join("") } satisfies Result;
 };
 
-const layerFor = (
+/** Every service `devbox` runs with, on the fake machine and the variables in `env`. */
+export const layerFor = (
   env: Record<string, string>,
   output: Output["Service"],
   options: { t3?: RunningServer; machine?: FakeMachine }
@@ -217,8 +220,8 @@ export const devboxOnTestClock = async (
 };
 
 /**
- * Runs `devboxd` as `devboxd` does, and kills it as `kill -9` would, with no finalizer run, when it
- * is about to do its `at`-th thing to the machine or the hub: run a command, ask over HTTP, or write
+ * Runs `devboxd` as `devboxd` does, and kills it as `kill -9` would, letting go of its lock and
+ * changing nothing more, when it is about to do its `at`-th thing to the machine or the hub: run a command, ask over HTTP, or write
  * to the disk. `code` is null when it was killed, and it ran to its end when it did fewer things.
  */
 export const devboxdKilledAt = async (
@@ -241,7 +244,7 @@ export const devboxdKilledAt = async (
 
       killed.resolve(null);
 
-      return Effect.never;
+      return Effect.die("killed");
     });
 
   const { host, http } = machine;
@@ -270,13 +273,30 @@ export const devboxdKilledAt = async (
     })
   ).pipe(Layer.provideMerge(daemonLayer(machine, output, env)));
 
-  const code = await Promise.race([
-    killed.promise,
-    Effect.runPromise(runDaemon(args).pipe(Effect.provide(services))),
-  ]);
+  const ended = Effect.runPromise(
+    runDaemon(args).pipe(Effect.provide(services))
+  );
 
-  return { code, err: err.join("") };
+  const code = await Promise.race([killed.promise, ended]);
+  const said = err.join("");
+  await ended;
+
+  return { code, err: said };
 };
+
+/** A `respond` for the fake machine that ends the run where it would run the command `at` names. */
+export const killedAt =
+  (
+    at: (argv: readonly string[]) => boolean,
+    respond: FakeMachine["respond"] = constUndefined
+  ) =>
+  (argv: readonly string[]) => {
+    if (at(argv)) {
+      throw new Error("killed");
+    }
+
+    return respond(argv);
+  };
 
 /** Starts `devboxd` with `args` on the fake machine, to run until stopped. */
 export const startDevboxd = (machine: FakeMachine, args: readonly string[]) => {

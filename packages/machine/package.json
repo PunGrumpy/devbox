@@ -32,6 +32,7 @@
     "./old-skill-ids.ts": "./src/old-skill-ids.ts",
     "./orca.ts": "./src/orca.ts",
     "./output.ts": "./src/output.ts",
+    "./owed.ts": "./src/owed.ts",
     "./pair.ts": "./src/pair.ts",
     "./paths.ts": "./src/paths.ts",
     "./rex-client.ts": "./src/rex-client.ts",
@@ -52,7 +53,8 @@
     "./vitals.ts": "./src/vitals.ts",
     "./wire.ts": "./src/wire.ts",
     "./workspace-unit.ts": "./src/workspace-unit.ts",
-    "./workspace.ts": "./src/workspace.ts"
+    "./workspace.ts": "./src/workspace.ts",
+    "./write-whole.ts": "./src/write-whole.ts"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit"

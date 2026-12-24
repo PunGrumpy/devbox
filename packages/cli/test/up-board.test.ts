@@ -10,7 +10,7 @@ import path from "node:path";
 
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, killedAt } from "./support/run.ts";
 
 const BOARD_URL = "http://127.0.0.1:4100/api/board";
 
@@ -381,6 +381,38 @@ describe("Board", () => {
     expect(boardInstalls(m, before).map((argv) => argv.at(-1))).toEqual([
       "@vercel/board@0.58.0",
     ]);
+    expect(restarts(m, before)).toHaveLength(1);
+  });
+
+  test("a run killed after it updated Board leaves the restart to the next run", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "t3,board"]);
+    m.boardLatest = "0.58.0";
+    m.respond = killedAt((argv) => argv[2] === "daemon-reload");
+    await up(m, []).catch(() => null);
+    m.respond = () => {};
+
+    const before = m.calls.length;
+    await up(m, []);
+    const again = await up(m, []);
+
+    expect(restarts(m, before)).toHaveLength(1);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("a run killed before it took Board off leaves the restart an earlier run owed to the next run", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "t3,board"]);
+    m.boardLatest = "0.58.0";
+    m.respond = killedAt((argv) => argv[2] === "daemon-reload");
+    await up(m, []).catch(() => null);
+    m.respond = killedAt((argv) => argv[2] === "disable");
+    await up(m, ["--apps", "t3"]).catch(() => null);
+    m.respond = () => {};
+
+    const before = m.calls.length;
+    await up(m, ["--apps", "t3,board"]);
+
     expect(restarts(m, before)).toHaveLength(1);
   });
 
