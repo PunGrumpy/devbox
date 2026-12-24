@@ -166,7 +166,10 @@ const logoutCommand = Command.make("logout", {}, () =>
     }
 
     yield* out.success("forgot the Cloudflare login");
-    const published = Object.keys(yield* loadTunnels);
+
+    const published = Object.entries(yield* loadTunnels).flatMap(
+      ([name, made]) => (made.published ? [name] : [])
+    );
 
     if (published.length > 0) {
       yield* out.warn(
