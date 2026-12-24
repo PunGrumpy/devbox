@@ -4,9 +4,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 
-import { IntegrationPage } from "@/components/integrations";
 import type { Cloudflare } from "@/lib/machines";
-import { refresh } from "@/lib/store";
 
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 
@@ -63,6 +61,8 @@ GlobalRegistrator.register({
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
+const { IntegrationPage } = await import("@/components/integrations");
+const { refresh } = await import("@/lib/store");
 
 afterEach(async () => {
   await step(() => {
