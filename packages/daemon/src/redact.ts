@@ -1,3 +1,7 @@
+import { stripVTControlCharacters } from "node:util";
+
+import { Option } from "effect";
+
 const HIDDEN = "[redacted]";
 
 const AFTER_KEPT = `$<kept>${HIDDEN}`;
@@ -220,12 +224,12 @@ const KEY_BEGINS = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/gu;
 const KEY_ENDS = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/u;
 
 const KEY_LINE =
-  /^(?<kept>(?:.*[:|\]])?\s*["'`]?)[A-Za-z0-9+/=]+(?:\\r)?(?:\\n)?(?:["'`][\s+,]*|\s*)$/su;
+  /^(?<kept>(?:.*[:|\]])?\s*["'`]?)[A-Za-z0-9+/=]+(?:\\r)?(?:\\n?)?(?:["'`][\s+,]*|\s*)$/su;
 
 const KEY_HEADER =
   /(?:^|[\s"'`])(?:Proc-Type|DEK-Info|Version|Comment): |[:|\]]\s*$|^\s*$/u;
 
-const QUOTED_BLANK = /^\s*["'`](?:\\r)?(?:\\n)?["'`][\s+,]*$/u;
+const QUOTED_BLANK = /^(?:.*[:|\]])?\s*["'`](?:\\r)?(?:\\n)?["'`][\s+,]*$/su;
 
 const isBeforeBody = (line: string) =>
   KEY_HEADER.test(line) || QUOTED_BLANK.test(line);
@@ -236,7 +240,8 @@ export interface Redacted {
   readonly inKey: boolean;
 }
 
-const opensKey = (line: string) => {
+/** Whether `line` begins a private key that it does not end. */
+export const opensKey = (line: string) => {
   const last = [...line.matchAll(KEY_BEGINS)].at(-1);
 
   return last !== undefined && !KEY_ENDS.test(line.slice(last.index));
@@ -269,14 +274,21 @@ export const redact = (line: string, inKey = false) => {
   } satisfies Redacted;
 };
 
+const endsOlderKey = ({ opensBefore, text }: StandingLine) => {
+  const end = text.search(KEY_ENDS);
+  const begin = text.search(KEY_BEGINS);
+
+  return !opensBefore && end !== -1 && (begin === -1 || end < begin);
+};
+
 const isKeyText = (line: string) => KEY_LINE.test(line) || isBeforeBody(line);
 
-const beforeKeyEnd = (lines: readonly string[]) => {
+const beforeKeyEnd = (lines: readonly StandingLine[]) => {
   const inside = new Set<number>();
   let ending = false;
 
   for (const [back, line] of lines.toReversed().entries()) {
-    ending = KEY_ENDS.test(line) || (ending && isKeyText(line));
+    ending = endsOlderKey(line) || (ending && isKeyText(line.text));
 
     if (ending) {
       inside.add(lines.length - 1 - back);
@@ -286,30 +298,125 @@ const beforeKeyEnd = (lines: readonly string[]) => {
   return inside;
 };
 
+const KEY_WIDE = /(?<![\w+/=])[A-Za-z0-9+/]{40,}={0,2}(?![\w+/=])/u;
+
 /**
  * `lines`, which follow one another, each without its secrets. The lines of a private key whose
- * first line came before them are told by the line that ends the key after them.
+ * first line came before them are told by the line that ends the key after them. While that line has
+ * yet to come, `cut`, which says more lines came before these, tells them by their look: the first
+ * lines, as many as could be part of a key, when one is as wide as a key's.
  */
-export const redactLines = (lines: readonly string[]) => {
+export const redactLines = (lines: readonly StandingLine[], cut = false) => {
   const inside = beforeKeyEnd(lines);
-  let inKey = false;
+  const other = lines.findIndex(({ text }) => !isKeyText(text));
+  const first = other === -1 ? lines : lines.slice(0, other);
+  let inKey = cut && first.some(({ text }) => KEY_WIDE.test(text));
 
-  return lines.map((line, i) => {
-    const redacted = redact(line, inKey || inside.has(i));
+  return lines.map(({ opensBefore, text }, i) => {
+    const redacted = redact(text, inKey || opensBefore || inside.has(i));
     ({ inKey } = redacted);
 
     return redacted.text;
   });
 };
 
-/** Whether the line after `lines` is inside a private key that begins in them. */
-export const endsInKey = (lines: readonly string[]) => {
-  const begins = lines.findLastIndex((line) => line.includes("-----BEGIN "));
-  let inKey = false;
+const ESCAPE = "\u001B";
 
-  for (const line of begins === -1 ? [] : lines.slice(begins)) {
-    ({ inKey } = redact(line, inKey));
+const CUT_CODE = /^(?:\[[0-?]*[ -/]*|\]\P{Cc}*)?$/u;
+
+const withoutCutCode = (text: string) => {
+  const at = text.lastIndexOf(ESCAPE);
+
+  return at !== -1 && CUT_CODE.test(text.slice(at + 1))
+    ? text.slice(0, at)
+    : text;
+};
+
+/** `text` without terminal codes, also one it ends in part way, and control characters. */
+export const plain = (text: string) =>
+  stripVTControlCharacters(withoutCutCode(text)).replaceAll(
+    /[^\P{Cc}\t]/gu,
+    ""
+  );
+
+/** A line as its last redraw that says something left it. */
+export interface StandingLine {
+  readonly text: string;
+  /** Whether a redraw before that one begins a private key it does not end. */
+  readonly opensBefore: boolean;
+}
+
+/** How `line` stands after each carriage return in it drew it again. */
+export const standing = (line: string) => {
+  const redraws = line
+    .split("\r")
+    .map(plain)
+    .filter((text) => text.trim() !== "");
+
+  return {
+    text: redraws.at(-1) ?? "",
+    opensBefore: redraws.slice(0, -1).some(opensKey),
+  } satisfies StandingLine;
+};
+
+const TOKEN_BEGINS = new RegExp(
+  [
+    "eyJ",
+    "gh[a-z]_",
+    "github_pat_",
+    "gl(?:agent|cbt|dt|ft|imt|oas|pat|ptt|rt|rtr|soat|wt)-",
+    "(?<![A-Za-z0-9])sk-",
+    "(?<![A-Z0-9])A(?:KIA|SIA)",
+    "xox[a-z]-",
+    "xapp-",
+    "(?<![A-Za-z0-9])cf(?:ast|at|k|ut)_",
+    "tskey-",
+    "(?<![A-Za-z0-9])npm_",
+  ].join("|"),
+  "u"
+);
+
+const CREDENTIAL_BEGINS = anyCase(
+  String.raw`(?<kept>(?:\bbearer\s{1,8}|authorization\\{0,7}["']?\s{0,8}(?:=>|[=:])\s{0,8}\[?\\{0,7}["']?))(?!${ALREADY}|${ORDINARY}|(?:basic|bearer|token)\s)[^\s"'\\]{1,80}$`
+);
+
+/**
+ * `text`, already without its secrets, also without the token it ends in, which may be too short to
+ * look like one until the rest of it is written.
+ */
+export const withoutUnfinished = (text: string) => {
+  const word = text.search(/[^\w.-][\w.-]*$/u) + 1;
+  const token = text.slice(word).search(TOKEN_BEGINS);
+
+  return token === -1
+    ? text.replace(CREDENTIAL_BEGINS, AFTER_KEPT)
+    : text.slice(0, word + token) + HIDDEN;
+};
+
+/** Whether `lines`, each of which could be part of a private key, hold one as wide as a key's. */
+export const looksLikeKey = (lines: readonly string[]) =>
+  lines.some((line) => KEY_WIDE.test(plain(line)));
+
+const CUT_START = /^(?:.{0,200}$|[^\r]{0,80}-)/su;
+
+/**
+ * Whether the line after `lines`, as a log holds them, is inside a private key that begins in them.
+ * None when each of them could be part of a key that begins further back. `cut` says the first of
+ * them may lack its start.
+ */
+export const endsInKey = (lines: readonly string[], cut: boolean) => {
+  for (const [back, line] of lines.toReversed().entries()) {
+    if (cut && back === lines.length - 1 && CUT_START.test(line)) {
+      return Option.none<boolean>();
+    }
+
+    const { opensBefore, text } = standing(line);
+    const opens = opensKey(text);
+
+    if (opens || opensBefore || !isKeyText(text)) {
+      return Option.some(opens || (opensBefore && isKeyText(text)));
+    }
   }
 
-  return inKey;
+  return Option.none<boolean>();
 };
