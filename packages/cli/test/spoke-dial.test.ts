@@ -773,6 +773,48 @@ describe("how a spoke holds its socket", () => {
     );
   });
 
+  test("a request still going when the socket drops goes to its end, and holds up no dial", async () => {
+    const m = openedMachine();
+    const done: string[] = [];
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* answer(m, JSON.stringify({ id: "x", ask: "challenge" }));
+          yield* asClockTick(
+            Effect.sync(() => {
+              m.sockets[0]?.end({ kind: "closed", code: 1006, reason: "" });
+            })
+          );
+          yield* after(1000);
+          const dialed = m.sockets.length;
+          const doneThen = [...done];
+          yield* after(28_000);
+
+          expect(dialed).toBe(2);
+          expect(doneThen).toEqual([]);
+          expect(done).toEqual(["x"]);
+          expect(m.sockets[1]?.sent).toEqual(["made-up-report"]);
+        }),
+      undefined,
+      {
+        answer: ({ id }) =>
+          Effect.uninterruptible(
+            Effect.sleep(28_000).pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  done.push(id);
+
+                  return { id, nonce: "made-up" };
+                })
+              )
+            )
+          ),
+      }
+    );
+  });
+
   test("a socket replaced by a newer one waits five minutes before it dials again, and says so once each time", async () => {
     const m = makeMachine();
     saveJoinToken(m);
