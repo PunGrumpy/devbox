@@ -45,7 +45,8 @@ export const machineLayer = (machine: FakeMachine) =>
     Layer.succeed(Http, machine.http)
   );
 
-const capture = (pick?: readonly (readonly string[])[]) => {
+/** An `Output` that keeps what it is told, and answers the picker from `pick`. */
+export const capture = (pick?: readonly (readonly string[])[]) => {
   const out: string[] = [];
   const err: string[] = [];
   const asked: Asked[] = [];
