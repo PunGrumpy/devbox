@@ -53,7 +53,8 @@ export const settingUpBy = (data: string) =>
 export const isSettingUp = (data: string) =>
   Effect.map(settingUpBy(data), Option.isSome);
 
-const setUpElsewhere = (data: string) =>
+/** The process that sets the machine up, as `settingUpBy` judges it, when it is not this one. */
+export const setUpElsewhere = (data: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
 

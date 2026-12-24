@@ -15,7 +15,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
 import {
   claimSetup,
-  settingUpBy,
+  setUpElsewhere,
   whileSettingUp,
 } from "@devbox/machine/setting-up.ts";
 import {
@@ -246,7 +246,7 @@ export const installAddedTools = (
 const FIVE_MINUTES = 300_000;
 
 const installingTheOldChoice = (data: string, started: boolean) =>
-  started ? Effect.succeed(Option.none<number>()) : settingUpBy(data);
+  started ? Effect.succeed(Option.none<number>()) : setUpElsewhere(data);
 
 const stillSettingUp = (pid: number) =>
   `process ${pid} is still setting this machine up`;
