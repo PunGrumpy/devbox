@@ -776,7 +776,8 @@ const driveSpoke = async (cookie: string, home: string) => {
   const file = hubJoinFile(home);
   const token = readFileSync(file, "utf-8");
   check(
-    name === "smoke-spoke" && (statSync(file).mode & 0o777) === 0o600,
+    Option.contains(name, "smoke-spoke") &&
+      (statSync(file).mode & 0o777) === 0o600,
     "devbox up --join's trade saves the join token, readable by its owner alone"
   );
 
