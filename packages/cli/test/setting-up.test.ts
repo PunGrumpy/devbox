@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { absolutePath } from "@devbox/machine/paths.ts";
 import { setupMarker } from "@devbox/machine/setting-up.ts";
 import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
 import { normalizeTools } from "@devbox/machine/tools.ts";
@@ -15,7 +16,11 @@ import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
-import { installSkills, installTools } from "../src/machine/setup.ts";
+import {
+  installSkills,
+  installTools,
+  removeDroppedTools,
+} from "../src/machine/setup.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { devbox, poll, runWith, start } from "./support/run.ts";
@@ -311,5 +316,33 @@ describe("a machine setting itself up", () => {
     expect(busy.err).toMatch(
       /grilling is not removed\. The next devbox up tries again.*process 5555 is still setting this machine up/u
     );
+  });
+
+  test("the note a killed run left under the id and command line this run has now does not keep a dropped tool on", async () => {
+    const m = makeMachine({ userBus: true });
+    put(path.join(m.home, ".local/bin/mise"));
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const base = ["up", "--agents", "none"];
+    await devbox(env, [...base, "--tools", "node,go"], { machine: m });
+    m.processes.push({ pid: m.pid, argv: [...SELF, "up"] });
+    noteBy(m.home, m.pid, [...SELF, "up"]);
+
+    const config = { data: absolutePath(m.home), setup: true };
+
+    await runWith(
+      m,
+      removeDroppedTools(
+        config,
+        m.home,
+        {
+          chosen: normalizeTools(["node"]),
+          before: normalizeTools(["node", "go"]),
+        },
+        new Map(),
+        false
+      )
+    );
+
+    expect([...m.mise]).not.toContain("go@latest");
   });
 });
