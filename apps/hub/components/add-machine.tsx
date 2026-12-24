@@ -715,7 +715,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
     } else if (outcome.signedOut) {
       markSignedOut();
     } else {
-      dispatch({ message: outcome.message, name, type: "failed" });
+      dispatch({ name, message: outcome.message, type: "failed" });
     }
   };
 
