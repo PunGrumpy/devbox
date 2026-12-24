@@ -117,7 +117,6 @@ import {
   Change,
   dropInPath,
   machineInfoPath,
-  otherScope,
   plan,
   profilePath,
   SCOPES,
@@ -213,24 +212,28 @@ const resolveSupervisor = (
   Effect.gen(function* () {
     const scope = yield* pickScope(config, sudo, installed);
 
-    if (Option.isNone(scope)) {
-      return Supervisor.Detached();
-    }
-
     const stranded = installed.units.system.map(({ unit }) => unit);
+
+    const leavesSystem = Option.match(scope, {
+      onNone: () => config.supervisor === "detached",
+      onSome: (to) => to === "user",
+    });
 
     const live = installed.units.system.filter(
       ({ active, enabled }) => active || enabled
     );
 
-    if (scope.value === "user" && !sudo && live.length > 0) {
+    if (!sudo && live.length > 0 && leavesSystem) {
       return yield* new UpFailed({
-        message: `devbox's system units ${live.map(({ unit }) => unit).join(", ")} must go before it runs user units, and that needs passwordless sudo`,
+        message: `devbox's system units ${live.map(({ unit }) => unit).join(", ")} must go before it runs ${Option.isNone(scope) ? "T3 Code detached" : "user units"}, and that needs passwordless sudo`,
         hint: `run \`sudo systemctl disable --now ${stranded.join(" ")} && sudo rm ${stranded.map((unit) => shellQuote(unitPath("system", ctx, unit))).join(" ")}\`, then devbox up again`,
       });
     }
 
-    return Supervisor.Systemd({ scope: scope.value });
+    return Option.match(scope, {
+      onNone: () => Supervisor.Detached(),
+      onSome: (to) => Supervisor.Systemd({ scope: to }),
+    });
   });
 
 const scopeOf = (supervisor: Supervisor) =>
@@ -459,23 +462,32 @@ const gather = (
           enabled.stdout.trim() === "enabled"
       );
 
+    const detachedServes = Effect.map(host.processes, (processes) =>
+      processes.filter(
+        (p) =>
+          ctx.self.every((part, i) => p.argv[i] === part) &&
+          p.argv[ctx.self.length] === "serve" &&
+          p.argv.some(
+            (arg, i) => arg === config.baseDir && p.argv[i - 1] === "--base-dir"
+          )
+      )
+    );
+
+    const unitServes = [...already.units.system, ...already.units.user].some(
+      ({ unit, active }) => unit === UNIT && active
+    );
+
+    const strays =
+      Supervisor.$is("Detached")(supervisor) || unitServes
+        ? []
+        : (yield* detachedServes).map((p) => p.pid);
+
     const devboxServe = (supervised: Supervisor) =>
       Supervisor.$match(supervised, {
         Systemd: ({ scope }) => Effect.map(unitRunning(scope, UNIT), servedBy),
         Detached: () =>
-          Effect.map(host.processes, (processes) => {
+          Effect.map(detachedServes, (ours) => {
             const want = [...ctx.self, ...serveArgs(config)];
-
-            const ours = processes.filter(
-              (p) =>
-                ctx.self.every((part, i) => p.argv[i] === part) &&
-                p.argv[ctx.self.length] === "serve" &&
-                p.argv.some(
-                  (arg, i) =>
-                    arg === config.baseDir && p.argv[i - 1] === "--base-dir"
-                )
-            );
-
             const pids = ours.map((p) => p.pid);
 
             if (ours.length === 0) {
@@ -633,6 +645,7 @@ const gather = (
       supervisor,
       runner,
       serve,
+      strays,
       backup,
       hub,
       spoke,
@@ -695,8 +708,8 @@ const describe = (change: Change) =>
       `installed cloudflared at ${file} with mise`,
     EnableTunnel: () => `enabled ${TUNNEL_UNIT}`,
     RemoveTunnel: ({ why }) => `removed ${TUNNEL_UNIT}, because ${why}`,
-    LeaveScope: ({ unit, scope }) =>
-      `removed the ${scope} unit ${unit}, because devbox runs its units as ${otherScope(scope)} units now`,
+    LeaveScope: ({ unit, scope, now }) =>
+      `removed the ${scope} unit ${unit}, because ${now} now`,
     UninstallT3Service: ({ dropIn }) =>
       `removed ${T3_UNIT} with \`t3 service uninstall\`, and its drop-in ${dropIn}, because devbox runs T3 Code now`,
     RemoveT3: ({ stop, serve, t3Service, version }) =>
@@ -787,7 +800,9 @@ const apply = (
         yield* privileged
           ? must(["sudo", "-n", "rm", "-f", file])
           : fs.remove(file).pipe(Effect.ignore);
-        yield* must(systemctl(scope, ["daemon-reload"]));
+        yield* Supervisor.$is("Detached")(supervisor)
+          ? host.run(systemctl(scope, ["daemon-reload"]))
+          : must(systemctl(scope, ["daemon-reload"]));
       });
 
     const remove = (unit: string, file: string, privileged: boolean) =>
@@ -987,52 +1002,52 @@ const apply = (
           Detached: () => Effect.void,
         }),
       Start: ({ stop }) =>
-        T3Runner.$match(runner, {
-          Devbox: ({ supervisor: supervised }) =>
-            Supervisor.$match(supervised, {
-              Systemd: ({ scope }) =>
-                Effect.all(
-                  [
-                    must(systemctl(scope, ["daemon-reload"])),
-                    must(systemctl(scope, ["enable", UNIT])),
-                    must(systemctl(scope, ["restart", UNIT])),
-                  ],
-                  { discard: true }
-                ),
-              Detached: () =>
-                Effect.andThen(
-                  Effect.forEach(stop, host.stop, { discard: true }),
+        Effect.andThen(
+          Effect.forEach(stop, host.stop, { discard: true }),
+          T3Runner.$match(runner, {
+            Devbox: ({ supervisor: supervised }) =>
+              Supervisor.$match(supervised, {
+                Systemd: ({ scope }) =>
+                  Effect.all(
+                    [
+                      must(systemctl(scope, ["daemon-reload"])),
+                      must(systemctl(scope, ["enable", UNIT])),
+                      must(systemctl(scope, ["restart", UNIT])),
+                    ],
+                    { discard: true }
+                  ),
+                Detached: () =>
                   host.spawnDetached([...ctx.self, ...serveArgs(config)], {
                     env: {},
                     log: `${pathsOf(config.data).logs}/serve.log`,
-                  })
-                ),
-            }),
-          T3Service: () =>
-            Effect.all(
-              [
-                must(
-                  [
-                    pathsOf(config.data).t3,
-                    "service",
-                    "install",
-                    "--base-dir",
-                    config.baseDir,
-                  ],
-                  {
-                    env: processEnv(
-                      settingsFor(config.data),
-                      process.env.PATH ?? ""
-                    ),
-                  }
-                ),
-                must(systemctl("user", ["daemon-reload"])),
-                must(systemctl("user", ["restart", T3_UNIT])),
-              ],
-              { discard: true }
-            ),
-          Off: () => Effect.void,
-        }),
+                  }),
+              }),
+            T3Service: () =>
+              Effect.all(
+                [
+                  must(
+                    [
+                      pathsOf(config.data).t3,
+                      "service",
+                      "install",
+                      "--base-dir",
+                      config.baseDir,
+                    ],
+                    {
+                      env: processEnv(
+                        settingsFor(config.data),
+                        process.env.PATH ?? ""
+                      ),
+                    }
+                  ),
+                  must(systemctl("user", ["daemon-reload"])),
+                  must(systemctl("user", ["restart", T3_UNIT])),
+                ],
+                { discard: true }
+              ),
+            Off: () => Effect.void,
+          })
+        ),
       RemoveServe: ({ path: file }) => remove(UNIT, file, false),
       EnableHub: () => enable(HUB_UNIT),
       RemoveHub: ({ path: file, privileged }) =>
