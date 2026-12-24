@@ -82,11 +82,15 @@ export const livePage = (width: number) => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   });
 
-  afterEach(async () => {
+  const leave = async () => {
     await step(() => {
       root?.unmount();
     });
     root = null;
+  };
+
+  afterEach(async () => {
+    await leave();
     document.body.replaceChildren();
   });
 
@@ -124,5 +128,5 @@ export const livePage = (width: number) => {
     });
   };
 
-  return { show };
+  return { leave, show };
 };

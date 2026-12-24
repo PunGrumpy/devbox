@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { livePage, machine, step } from "./support/live-page";
 
-const { show } = livePage(1280);
+const { leave, show } = livePage(1280);
 
 const press = async (
   key: string,
@@ -206,6 +206,13 @@ describe("a page that opens", () => {
     await show(address, fleet);
 
     expect(document.title).toBe(title);
+  });
+
+  test("takes its name out of the title when the person signs out", async () => {
+    await show("#/machines/edge-7", fleet);
+    await leave();
+
+    expect(document.title).toBe("devbox hub");
   });
 });
 

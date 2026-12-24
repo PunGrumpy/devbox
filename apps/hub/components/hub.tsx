@@ -190,6 +190,8 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
 
 const CONTENT = "content";
 
+const HUB_TITLE = "devbox hub";
+
 const SkipLink = () => (
   <a
     className="bg-surface border-line text-fg fixed top-2 left-2 z-50 flex h-8 -translate-y-16 items-center rounded-full border px-4 text-sm focus-visible:translate-y-0"
@@ -464,10 +466,14 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   usePlaceOnRoute(route);
   useChords();
 
-  const title = `${stepsOf(route, viewing).at(-1)?.label} · devbox hub`;
+  const title = `${stepsOf(route, viewing).at(-1)?.label} · ${HUB_TITLE}`;
 
   useEffect(() => {
     document.title = title;
+
+    return () => {
+      document.title = HUB_TITLE;
+    };
   }, [title]);
 
   useLayoutEffect(() => {
