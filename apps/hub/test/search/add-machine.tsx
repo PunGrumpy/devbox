@@ -29,6 +29,7 @@ import { machine } from "../support/live-page";
 const MINUTE = 60_000;
 const CODE_MS = 10 * MINUTE;
 const NAMES = ["edge-7", "edge-8", "EDGE-7"] as const;
+const READS_BEFORE_A_WAY_OUT = 3;
 const FLEET = ["edge-1", "edge-2", ...NAMES] as const;
 
 type Name = (typeof FLEET)[number];
@@ -313,7 +314,10 @@ const deadEnd = (world: World, html: string) => {
     return `the install's log is gone while ${sheet.phase.kind}`;
   }
 
-  const works = ["starting", "installing"].includes(sheet.phase.kind);
+  const works =
+    sheet.phase.kind === "starting" ||
+    (sheet.phase.kind === "installing" &&
+      sheet.phase.log.misses < READS_BEFORE_A_WAY_OUT);
 
   return editable(sheet) || again(html) || works
     ? null
@@ -456,7 +460,9 @@ const act = (world: World, one: AddMachineStep, html: string) => {
     }
 
     case "unread": {
-      world.send({ message: "The hub is not answering.", type: "unread" });
+      for (let read = 0; read < READS_BEFORE_A_WAY_OUT; read += 1) {
+        world.send({ message: "The hub is not answering.", type: "unread" });
+      }
 
       return null;
     }
@@ -478,7 +484,7 @@ const act = (world: World, one: AddMachineStep, html: string) => {
  * come in any order, codes run out, and the machines it lists come and go. Whatever happens: the
  * command on show is for the name typed and its code still works, the code asked for last is never
  * dropped, a copied command and an install's log stay in view, every button does something, and
- * there is a way on.
+ * there is a way on, also from an install whose log cannot be read.
  */
 export const addMachine: Search<AddMachineStep> = {
   steps: (random) => [

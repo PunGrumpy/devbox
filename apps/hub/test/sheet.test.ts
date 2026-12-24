@@ -569,6 +569,56 @@ describe("installing from one of your machines", () => {
     );
   });
 
+  test("an install whose log cannot be read can be left after three reads, and still hears of the new machine", () => {
+    const unread: SheetEvent = {
+      message: "edge-1 did not answer in time. Try again.",
+      type: "unread",
+    };
+
+    const twice = running(unread, unread);
+
+    expect(sheetReducer(twice, { type: "back" })).toBe(twice);
+
+    const lost = running(unread, unread, unread);
+
+    expect(lost.phase.kind).toBe("installing");
+    expect(arrivalOf(lost)).toEqual({ kind: "waiting", name: "edge-8" });
+    expect(sheetReducer(lost, { type: "back" }).phase).toEqual({
+      failure: null,
+      kind: "editing",
+    });
+
+    const reported = sheetReducer(lost, {
+      machines: [INSTALLER, machine({})],
+      type: "listed",
+    });
+
+    expect(arrivalOf(reported)).toEqual({ kind: "arrived", name: "edge-8" });
+  });
+
+  test("an unread log of an install on a name that already reports cannot tell its next report from the last", () => {
+    const unread: SheetEvent = { message: "no", type: "unread" };
+
+    const lost = runningAmong([INSTALLER, machine({})], unread, unread, unread);
+
+    expect(arrivalOf(lost)).toEqual({ kind: "unsure", name: "edge-8" });
+  });
+
+  test("a read that works takes the page back to following the install", () => {
+    const unread: SheetEvent = { message: "no", type: "unread" };
+
+    const read = running(unread, unread, unread, {
+      chunk: chunk({ lines: ["==> devbox"], next: 11 }),
+      type: "logged",
+    });
+
+    expect(sheetReducer(read, { type: "back" })).toBe(read);
+    expect(
+      sheetReducer(read, { chunk: { ...ENDED_WELL, from: 11 }, type: "logged" })
+        .phase.kind
+    ).toBe("waiting");
+  });
+
   test("a refused start shows why and lets the person try again", () => {
     const refused = fromAMachine(
       { type: "starting" },

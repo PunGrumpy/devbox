@@ -262,6 +262,32 @@ describe("Add a machine from one of yours", () => {
     expect(step).toContain("Open edge-7");
   });
 
+  test("an install whose log cannot be read says what is known and where its run shows, and does not hold the dialog", () => {
+    const at: Progress = {
+      job: JOB,
+      kind: "installing",
+      log: { ...LOG, misses: 3, trouble: "The hub did not answer in time." },
+      report: "none",
+    };
+
+    const html = progress(at);
+
+    expect(html).toContain(
+      "This page cannot read the install’s log on edge-1, so it cannot say how the install goes. It may still be running. Activity on edge-1’s page shows its run."
+    );
+    expect(html).not.toContain("is installing devbox");
+    expect(html).toContain("The hub did not answer in time.");
+    expect(html).toContain("==&gt; node");
+
+    const step = arrived(installed(at));
+
+    expect(step).toContain("Add another machine");
+    expect(step).not.toContain("Open edge-7");
+    expect(arrived(installed({ ...at, log: LOG }))).not.toContain(
+      "Add another machine"
+    );
+  });
+
   test("a failed install says why, as an alert, and offers to change and try again", () => {
     const html = progress({
       job: JOB,
