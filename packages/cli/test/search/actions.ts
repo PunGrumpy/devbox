@@ -205,7 +205,6 @@ interface Message {
   readonly press: Press;
   readonly signed: boolean;
   readonly line: Line | null;
-  readonly drop: (() => void) | null;
   readonly hand: () => Promise<() => void>;
   readonly fail: () => void;
   readonly awaited: () => boolean;
@@ -713,9 +712,6 @@ const world = async () => {
       fail: () => {
         hangUp(box.name, 1006);
       },
-      drop: () => {
-        socket.frame(text);
-      },
       hand: async () => {
         socket.frame(text);
         await until(() => ups.has(id), "a spoke to answer");
@@ -816,7 +812,6 @@ const world = async () => {
               line: null,
               hear: null,
               awaited: () => !done && !press.cut,
-              drop: null,
               fail: () => {
                 ends(Option.none());
               },
@@ -1120,12 +1115,13 @@ const world = async () => {
       : undefined;
 
     const gone = async () => {
-      next?.drop?.();
+      const through = next?.hand();
       end();
       await until(
         () => [...box.sleepers].some((sleeper) => !asleep.has(sleeper)),
         "a spoke to let go of its socket"
       );
+      await through;
     };
 
     const asked = over(held?.line);
