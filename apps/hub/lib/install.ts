@@ -111,6 +111,11 @@ export const appendChunk = (log: Log, chunk: LogChunk) => {
 export const missedRead = (log: Log, why: string) =>
   ({ ...log, misses: log.misses + 1, trouble: why }) satisfies Log;
 
+const GIVE_UP_AFTER = 3;
+
+/** Whether so many reads in a row failed that the page cannot say how the run goes. */
+export const isUnread = (log: Log) => log.misses >= GIVE_UP_AFTER;
+
 /** How a run stands, by the last chunk read: still going, or ended well or not once all of it is read. */
 export const outcomeOf = (chunk: LogChunk) => {
   if (chunk.status === "running" || chunk.more) {

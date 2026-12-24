@@ -2,6 +2,7 @@ import {
   appendChunk,
   EMPTY_LOG,
   failureReason,
+  isUnread,
   missedRead,
   outcomeOf,
   reports,
@@ -56,7 +57,8 @@ interface Watch {
  * (`arrived`). A code that runs out first leaves the command `expired`, still watching for a machine
  * that redeemed the code in time and is still installing. An install starts, then runs while the
  * page reads its log, then fails with a reason, or ends well and waits for a new report from the
- * new machine, which it then leads to.
+ * new machine, which it then leads to. One whose log cannot be read is still `installing`, and the
+ * person may leave it.
  */
 export type Phase =
   | { readonly kind: "editing"; readonly failure: string | null }
@@ -463,6 +465,10 @@ const BACK_FROM: ReadonlySet<Phase["kind"]> = new Set([
   "expired",
 ]);
 
+/** Whether an install goes on whose log the page cannot read, so it cannot say how the install goes. */
+export const isLost = (phase: Phase) =>
+  phase.kind === "installing" && isUnread(phase.log);
+
 const reported = (sheet: Sheet, event: ReportEvent) => {
   const { phase } = sheet;
 
@@ -486,7 +492,9 @@ const reported = (sheet: Sheet, event: ReportEvent) => {
     }
 
     case "back": {
-      return BACK_FROM.has(phase.kind) ? withPhase(sheet, EDITING) : sheet;
+      return BACK_FROM.has(phase.kind) || isLost(phase)
+        ? withPhase(sheet, EDITING)
+        : sheet;
     }
 
     default: {
@@ -701,7 +709,13 @@ export const arrivalOf = ({ phase }: Sheet) => {
     }
 
     case "installing": {
-      return { kind: "waiting", name: phase.job.name } satisfies Arrival;
+      if (!isLost(phase)) {
+        return { kind: "waiting", name: phase.job.name } satisfies Arrival;
+      }
+
+      return phase.report === "new"
+        ? ({ kind: "arrived", name: phase.job.name } satisfies Arrival)
+        : byWatch({ name: phase.job.name, report: phase.report });
     }
 
     case "waiting": {
