@@ -1022,6 +1022,23 @@ describe("how a spoke times the hub", () => {
     expect(hubMsSent(m)).toEqual([null, null, 15_000, 15_000]);
   });
 
+  test("a report the hub never answered is given up on after a minute, so its answer to the next is timed right", async () => {
+    const m = openedMachine();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* after(60_000 + 24);
+          yield* answer(m, HEARD);
+          yield* after(60_000 - 25);
+        }),
+      timedReport
+    );
+
+    expect(hubMsSent(m)).toEqual([null, null, 25]);
+  });
+
   test("a frame that is neither the hub's answer nor a request is not taken for an answer", async () => {
     const m = openedMachine();
 
