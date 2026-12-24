@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { beforeAll, describe, expect, test } from "bun:test";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -78,9 +79,25 @@ describe("a disk with no room for the backup", () => {
   });
 });
 
+const leaveLog = (db: string) => {
+  const emptied = `${db}-emptied`;
+  copyFileSync(db, emptied);
+  const conn = new Database(emptied, { strict: true });
+  conn.run("PRAGMA journal_mode = WAL");
+  conn.run("DELETE FROM orchestration_v2_projection_threads");
+
+  for (const log of ["-wal", "-shm"]) {
+    copyFileSync(`${emptied}${log}`, `${db}${log}`);
+  }
+
+  conn.close();
+  rmSync(emptied);
+};
+
 describe("the command a failed write prints", () => {
   let before: ReturnType<typeof threads>;
   let after: ReturnType<typeof threads>;
+  let left: readonly string[];
   let said: string;
 
   beforeAll(async () => {
@@ -102,9 +119,11 @@ describe("the command a failed write prints", () => {
     );
 
     said = r.err;
+    leaveLog(db);
     rmSync(db);
     const command = /restore with: (?<command>.+)/u.exec(said)?.groups?.command;
     Bun.spawnSync(["sh", "-c", command ?? "false"]);
+    left = readdirSync(dir).filter((name) => name !== "backups");
     after = existsSync(db) ? threads(db) : [];
   }, 60_000);
 
@@ -112,6 +131,10 @@ describe("the command a failed write prints", () => {
     expect(said).toContain("write failed: refused by a trigger");
     expect(before).not.toEqual([]);
     expect(after).toEqual(before);
+  });
+
+  test("removes the log of the database it replaces, which SQLite would play into the backup", () => {
+    expect(left).toEqual(["statev2.sqlite"]);
   });
 });
 
