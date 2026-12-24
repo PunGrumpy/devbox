@@ -264,6 +264,12 @@ const publishedHub = async () => {
   return hub;
 };
 
+const joinedAgain = async () => {
+  const { kv, cf } = await publishedHub();
+
+  return hubOf({ kv, cf, joinedAs: "Edge-7" });
+};
+
 const PUBLISHED = {
   rules: [
     {
@@ -484,12 +490,6 @@ describe("publishing a machine from the Worker", () => {
   }
 
   describe("a machine that joined again under another spelling of its name", () => {
-    const joinedAgain = async () => {
-      const { kv, cf } = await publishedHub();
-
-      return hubOf({ kv, cf, joinedAs: "Edge-7" });
-    };
-
     test("still shows as public, and stays on the hub until it is unpublished", async () => {
       const hub = await joinedAgain();
 
