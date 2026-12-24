@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { auth } from "./search/auth.ts";
+import { actions } from "./search/actions.ts";
 import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
 import { cloudflare } from "./search/cloudflare.ts";
@@ -97,5 +98,7 @@ describe("whatever happens in between", () => {
     expect(await foundBy(hub, [19, 24, 42])).toEqual([]);
   test("a code joins one machine once, and what the hub says and asks of a name is of its machine alone", async () => {
     expect(await foundBy(worker, seedsFrom(4))).toEqual([]);
+  test("a page's answer is its own press's, each press gets one, and none says that what ran did not", async () => {
+    expect(await foundBy(actions, [1, 4, 138])).toEqual([]);
   });
 });

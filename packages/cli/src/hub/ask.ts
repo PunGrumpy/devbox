@@ -4,7 +4,7 @@ import { origin, spokeAddresses } from "@devbox/machine/machines.ts";
 import { Nonce, signRequest } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
 import type { Machine } from "@devbox/machine/snapshot.ts";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import type { Semaphore } from "effect";
 
 import { lost, SPOKE_ACTIONS, spokeReply } from "./act.ts";
@@ -150,7 +150,7 @@ const tellSpoke = (
 
       const signed = signRequest(
         secrets.privateKey,
-        new Date(),
+        new Date(yield* Clock.currentTimeMillis),
         challenge.value.nonce,
         action,
         fields
