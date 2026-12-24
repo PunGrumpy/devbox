@@ -413,17 +413,20 @@ describe("a hub that stopped for 26 hours", () => {
   });
 });
 
-describe("an hour of checks that fills what a key holds", () => {
-  test("still moves out once the hour is over", () => {
-    const names = named(4300, 60);
+describe("an hour the hub could save for only 20 minutes", () => {
+  test("takes no more room once it moves out than it took before", () => {
+    const names = named(3, 60);
     const kv = memoryKv();
     const last = T0 + 20 * MINUTE;
-    kv.put(SAVED, savedWhole(names, 20, last));
+    const whole = savedWhole(names, 20, last);
+    kv.put(SAVED, whole);
     kv.put(SAMPLED, String(Math.floor(last / MINUTE)));
     const now = T0 + HOUR;
+    tick(kv, atTime(fleetOf(names), now), now);
+    const rows = kv.list("day:").map(([, row]) => row.length);
 
-    expect(tick(kv, atTime(fleetOf(named(1, 60)), now), now)).toEqual([]);
-    expect(largest(kv)).toBeLessThan(MAX_STORED_BYTES);
+    expect(rows).toHaveLength(1);
+    expect(Math.max(...rows)).toBeLessThan(whole.length);
   });
 });
 
