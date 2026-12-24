@@ -136,7 +136,8 @@ const singleFlight = <A>(whileRunning: A) => {
           Effect.sync(() => {
             running = false;
           })
-        )
+        ),
+        Effect.uninterruptible
       );
     });
 };
@@ -145,6 +146,7 @@ const singleFlight = <A>(whileRunning: A) => {
  * What a hub may ask the workspace for, by name, each its action: start a run of `devbox up` or
  * `devbox update`, publish or unpublish T3 Code, pair, install devbox on another machine over ssh,
  * read a run's log or the Board, and leave. One run at a time: a second while one goes is refused.
+ * One that was taken goes to its end, though the socket it came over drops.
  */
 export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
   Effect.gen(function* () {
