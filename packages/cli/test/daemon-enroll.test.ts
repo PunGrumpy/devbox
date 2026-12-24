@@ -14,7 +14,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { aloneWithSettings, dropTrust } from "@devbox/daemon/settings.ts";
+import { dropTrust } from "@devbox/daemon/join.ts";
+import { aloneWithSettings } from "@devbox/daemon/settings.ts";
 import { DaemonConfig } from "@devbox/machine/daemon-config.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
@@ -30,6 +31,7 @@ import { PASSWD, writeRoot } from "./support/proc.ts";
 import { devboxd, devboxdOnTestClock, runWith } from "./support/run.ts";
 
 const HUB = "https://hub.example.com";
+const OTHER_HUB = "https://other.example.com";
 const CODE = "made-up-join-code-4f2a9c";
 const TOKEN = "made-up-join-token-0123456789";
 const KEY = publicKeyOf(dashedHubKey());
@@ -404,6 +406,43 @@ describe("devboxd enroll", () => {
     expect(value.err).toContain("run this again in a minute");
     expect(m.requests).toHaveLength(1);
     expect(written(places)).toEqual(before);
+  });
+
+  test("stopped once it joined another hub, keeps that hub's token through a leave of the last one, and ends when run again", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`]);
+    const token = "made-up-join-token-of-another-hub";
+    const codes = [`${CODE}-2`];
+
+    m.answer = (url) =>
+      url.startsWith(OTHER_HUB) && codes.pop() !== undefined
+        ? { status: 200, body: JSON.stringify({ name: "edge-7", token }) }
+        : { status: 403, body: "" };
+
+    const join = async () =>
+      await devboxd(
+        m,
+        [...enrollArgs(places, `--trust=${KEY}`), "--hub", OTHER_HUB].toSpliced(
+          1,
+          2
+        ),
+        { DEVBOX_JOIN: `${CODE}-2` }
+      );
+
+    chmodSync(places.etc, 0o555);
+    const stopped = await join();
+    chmodSync(places.etc, 0o755);
+    expect(stopped.code).toBe(1);
+    expect(readFileSync(places.token, "utf-8")).toBe(token);
+
+    const { value } = await runWith(m, dropTrust(places, KEY));
+    expect(value).toEqual(Option.some([]));
+    expect(readFileSync(places.token, "utf-8")).toBe(token);
+
+    const again = await join();
+    expect(again.code).toBe(0);
+    expect(
+      readJson(DaemonConfig, readFileSync(places.settings, "utf-8"))
+    ).toMatchObject({ hubUrl: OTHER_HUB, trust: [KEY] });
   });
 
   test("with no token saved and no code, refuses in one line, and writes and starts nothing", async () => {
