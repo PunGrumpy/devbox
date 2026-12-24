@@ -2,7 +2,7 @@ import { eligibleActions } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
-import { countWords, glanceOf } from "@/lib/host";
+import { allowedOps, canReadJournal, countWords, glanceOf } from "@/lib/host";
 import { lastSeenAt, span, vitalsMeters, workedAt } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -56,8 +56,18 @@ type Fact =
       readonly offer: UpdateOffer;
       readonly version: string;
     }
-  | { readonly kind: "unit"; readonly unit: string }
-  | { readonly kind: "failed"; readonly units: readonly string[] }
+  | {
+      /** Whether the hub reads the unit's journal. */
+      readonly journal: boolean;
+      readonly kind: "unit";
+      readonly unit: string;
+    }
+  | {
+      /** Whether the hub reads the journal of the first of them. */
+      readonly journal: boolean;
+      readonly kind: "failed";
+      readonly units: readonly [string, ...string[]];
+    }
   | { readonly kind: "reboot" }
   | {
       readonly kind: "backup";
@@ -178,9 +188,20 @@ const agents = (machine: Machine) =>
     )
   );
 
+const readsJournal = (machine: Machine, unit: string) =>
+  allowedOps(machine).has("journal") &&
+  canReadJournal(unit) &&
+  machine.host?.services.some((service) => service.unit === unit) === true;
+
 const restarting = (machine: Machine, looping: Snapshot["looping"]) =>
   (looping[machine.name] ?? []).map(
-    (unit) => ({ ...about(machine, "unit"), kind: "unit", unit }) satisfies Item
+    (unit) =>
+      ({
+        ...about(machine, "unit"),
+        journal: readsJournal(machine, unit),
+        kind: "unit",
+        unit,
+      }) satisfies Item
   );
 
 const backups = (
@@ -213,15 +234,17 @@ const hosted = (machine: Machine) => {
   }
 
   const { failed, reboot } = glanceOf(machine.host);
+  const [first, ...others] = failed;
 
   return [
-    ...(failed.length === 0
+    ...(first === undefined
       ? []
       : [
           {
             ...about(machine, "failed"),
+            journal: readsJournal(machine, first),
             kind: "failed",
-            units: failed,
+            units: [first, ...others],
           } satisfies Item,
         ]),
     ...(reboot
@@ -480,6 +503,13 @@ const link = (
     label,
   }) satisfies ItemAction;
 
+const journalLink = (machine: string, unit: string) =>
+  ({
+    href: hrefOf({ kind: "machine", name: machine, tab: "logs", unit }),
+    kind: "link",
+    label: "View log",
+  }) satisfies ItemAction;
+
 interface Said {
   readonly action: ItemAction;
   readonly detail: string | null;
@@ -540,7 +570,10 @@ const SAID: Sayings = {
     sentence: backupSays(item),
   }),
   failed: (item) => ({
-    action: link(item.machine, "View services", "services"),
+    action:
+      item.journal && item.units.length === 1
+        ? journalLink(item.machine, item.units[0])
+        : link(item.machine, "View services", "services"),
     detail: item.units.join(", "),
     sentence: `${countWords(item.units.length, "service")} failed.`,
   }),
@@ -588,7 +621,9 @@ const SAID: Sayings = {
     sentence: FAILED.get(item.what) ?? "A run of devbox up failed.",
   }),
   unit: (item) => ({
-    action: link(item.machine),
+    action: item.journal
+      ? journalLink(item.machine, item.unit)
+      : link(item.machine),
     detail: "systemd restarted it 3 times or more in 15 minutes.",
     sentence: `${item.unit} keeps restarting.`,
   }),

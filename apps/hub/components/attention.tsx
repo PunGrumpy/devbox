@@ -211,7 +211,7 @@ const Row = ({ item, machine, now }: RowProps) => {
       <span aria-hidden="true" className="flex h-5.25 items-center">
         <span className={`size-1.5 rounded-full ${DOT[item.severity]}`} />
       </span>
-      <div className="min-h-10.5 min-w-0 text-sm leading-normal wrap-anywhere">
+      <div className="min-w-0 text-sm leading-normal wrap-anywhere @lg:min-h-10.5">
         <p>
           <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
           {sentence}

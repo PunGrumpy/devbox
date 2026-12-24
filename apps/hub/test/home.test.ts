@@ -38,7 +38,14 @@ const row = (name: string, over: Partial<Machine> = {}) =>
   ({ held: null, machine: machine(name, over), month: null }) satisfies Row;
 
 const restarting = (name: string, severity: Severity, unit = "a.service") =>
-  ({ at: null, kind: "unit", machine: name, severity, unit }) satisfies Item;
+  ({
+    at: null,
+    journal: false,
+    kind: "unit",
+    machine: name,
+    severity,
+    unit,
+  }) satisfies Item;
 
 const namesOf = (rows: readonly { row: Row }[]) =>
   rows.map((each) => each.row.machine.name);
