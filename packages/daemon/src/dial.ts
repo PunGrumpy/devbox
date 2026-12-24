@@ -314,17 +314,16 @@ const session = <RReport, RAnswer>(
       });
 
     let openedAt: number | undefined;
-    let sentAt: number | null = null;
+    let unanswered: readonly number[] = [];
     let hubMs: number | null = null;
 
     const report = Effect.gen(function* () {
       const frame = yield* options.report(hubMs);
       const { steady } = yield* moment;
-
-      if (sentAt === null || steady - sentAt >= REPORT_MS) {
-        sentAt = steady;
-      }
-
+      unanswered = [
+        ...unanswered.filter((sentAt) => steady - sentAt < REPORT_MS),
+        steady,
+      ];
       yield* send(frame);
 
       if (options.afterReport !== undefined) {
@@ -371,10 +370,11 @@ const session = <RReport, RAnswer>(
         );
       } else if (Option.isSome(Schema.decodeUnknownOption(Heard)(event.text))) {
         const { steady } = yield* moment;
+        const [sentAt, ...rest] = unanswered;
 
-        if (sentAt !== null) {
+        if (sentAt !== undefined) {
           hubMs = steady - sentAt;
-          sentAt = null;
+          unanswered = rest;
         }
       } else {
         const down = Schema.decodeUnknownOption(Down)(event.text);
@@ -446,11 +446,12 @@ const afterDial = (
 /**
  * Holds one socket to the hub for as long as it runs: a report when it opens and each minute
  * after, and an answer to each frame the hub sends. Each report carries how long the hub took to
- * answer the last one it answered on that socket, timed from when it was sent. A report sent less
- * than a minute after one the hub has yet to answer is not timed. After the first report, what
- * `pushed` gives goes out as it comes, until the socket drops. A dropped socket is dialed again,
- * sooner at first and later each time it fails, while the requests that came over it go on to their
- * end. A line is said only when it differs from the last.
+ * answer the last one it answered on that socket, timed from when it was sent. The hub answers in
+ * the order the reports came, so an answer is for the oldest one still without, and one without for
+ * a minute is given up on. After the first report, what `pushed` gives goes out as it comes, until
+ * the socket drops. A dropped socket is dialed again, sooner at first and later each time it fails,
+ * while the requests that came over it go on to their end. A line is said only when it differs from
+ * the last.
  */
 export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
   Effect.gen(function* () {
