@@ -359,6 +359,14 @@ export const snapshotSchema = z.object({
   outages: z.array(outageSchema).optional().catch(undefined),
   tailscale: z.boolean(),
   /**
+   * Every hostname the hub made at Cloudflare and has not taken down, with the machine it was made
+   * for. Undefined from a hub too old to list them.
+   */
+  tunnels: z
+    .array(z.object({ name: z.string(), url: z.string() }))
+    .optional()
+    .catch(undefined),
+  /**
    * Since when the hub has watched each machine for outages, by the machine's name. Undefined from
    * a hub too old to send it, which cannot tell a day it did not watch from a day with no outage.
    */
@@ -431,6 +439,26 @@ export const machineNamed = (machines: readonly Machine[], name: string) =>
   machines.find(
     (machine) => machine.name.toLowerCase() === name.toLowerCase()
   ) ?? null;
+
+export type Made = NonNullable<Snapshot["tunnels"]>[number];
+
+/** The hostname in a tunnel's address. */
+export const hostnameIn = ({ url }: Made) => url.replace("https://", "");
+
+/**
+ * The hostnames that may still answer on the internet and that no machine's page can take down as
+ * things are: no machine shows as public there, or the hub has no Cloudflare login.
+ */
+export const strayTunnels = ({
+  cloudflare,
+  machines,
+  tunnels = [],
+}: Pick<Snapshot, "cloudflare" | "machines" | "tunnels">) =>
+  tunnels.filter(
+    ({ name }) =>
+      cloudflare === null ||
+      (machineNamed(machines, name)?.tunnel ?? null) === null
+  );
 
 const SECOND = 1000;
 const MINUTE = 60;

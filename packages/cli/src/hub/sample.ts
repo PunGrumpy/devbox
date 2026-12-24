@@ -19,7 +19,7 @@ import { emptyMonth } from "./month.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
 import type { Signer } from "./relay.ts";
 import { forgetIn, keptIn, readIn, serialize } from "./saved.ts";
-import { tunnelOf } from "./tunnel.ts";
+import { madeAt, tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
 import { loopingOf } from "./units.ts";
 
@@ -375,6 +375,7 @@ export const served = (
     watched: watchedOf(kept?.watched, snapshot.machines),
     latest: { t3: keptLatestT3(kv) },
     key: signer?.key ?? null,
+    tunnels: madeAt(saved.tunnels),
     cloudflare: saved.cloudflare,
     enroll: true,
   } satisfies Served;

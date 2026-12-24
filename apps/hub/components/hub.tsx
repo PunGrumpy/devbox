@@ -14,7 +14,7 @@ import { FleetActivity } from "@/components/activity";
 import { AddMachine, AddMachineButton } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { BrandMark } from "@/components/brand";
-import { SHEET } from "@/components/frame";
+import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationPage, Integrations } from "@/components/integrations";
 import { LoginGate, useSignInWay } from "@/components/login";
@@ -46,12 +46,14 @@ import { INTEGRATIONS } from "@/lib/integrations";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import {
   ago,
+  hostnameIn,
   isSampled,
   latencyNote,
   machineNamed,
+  strayTunnels,
   waiting,
 } from "@/lib/machines";
-import type { Machine, Snapshot } from "@/lib/machines";
+import type { Machine, Made, Snapshot } from "@/lib/machines";
 import { latencyReadouts } from "@/lib/readout";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -395,6 +397,23 @@ const Stale = ({ checked }: { checked: string }) => (
   </output>
 );
 
+const Strays = ({ tunnels }: { tunnels: readonly Made[] }) => (
+  <output className="edge rounded-panel flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]">
+    <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-4">
+      <SeverityMark severity="warning" />
+      <p className="min-w-0 wrap-anywhere">
+        {`${tunnels.map(hostnameIn).join(", ")} may still answer on the internet.`}
+      </p>
+    </div>
+    <PageLink
+      className={QUIET_LINK}
+      href={hrefOf({ integration: "cloudflare", kind: "integrations" })}
+    >
+      Take it down
+    </PageLink>
+  </output>
+);
+
 type MachineRoute = Extract<Route, { kind: "machine" }>;
 
 interface HubContentProps {
@@ -494,6 +513,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   }, [route]);
 
   const marks = worstOf(items);
+  const strays = strayTunnels(snapshot);
 
   const leave = async () => {
     setStillIn(!(await signOut()));
@@ -552,6 +572,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           cloudflare={snapshot.cloudflare}
           id={route.integration}
           key={route.integration}
+          tunnels={snapshot.tunnels}
         />
       );
     }
@@ -587,6 +608,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       </div>
       {stillIn ? <StillSignedIn onAgain={leave} /> : null}
       <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
+        {strays.length === 0 ? null : <Strays tunnels={strays} />}
         {content}
         {status === "not-answering" ? (
           <Stale checked={ago(snapshot.generatedAt, now)} />

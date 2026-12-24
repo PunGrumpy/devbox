@@ -95,8 +95,8 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
 };
 
 /**
- * A request the hub has admitted: one that only a machine's spoke can answer, one that saves or
- * forgets the hub's Cloudflare login, or a search of skills.sh.
+ * A request the hub has admitted: one that only a machine's spoke can answer, one about the hub's
+ * Cloudflare login or what it made there, or a search of skills.sh.
  */
 export type Ask =
   | {
@@ -115,7 +115,7 @@ export const answer = (asked: Ask, context: AskContext) => {
 
   return asked.ask === "skills"
     ? searchSkills(asked.q)
-    : answerCloudflare(asked);
+    : answerCloudflare(asked, context.tunnels);
 };
 
 const Challenge = Schema.fromJsonString(Schema.Struct({ nonce: Nonce }));

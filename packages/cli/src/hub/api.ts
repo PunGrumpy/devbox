@@ -17,8 +17,8 @@ import { admit, admitMachine, fieldsFor, machineAction } from "./act.ts";
 import type { Action } from "./act.ts";
 import {
   answerCloudflare,
-  CLOUDFLARE_PATH,
   cloudflareAsk,
+  isCloudflare,
 } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
@@ -329,7 +329,7 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
       : refuse(405, "Use DELETE.", { allow: "DELETE" });
   }
 
-  if (pathname === CLOUDFLARE_PATH) {
+  if (isCloudflare(pathname)) {
     return cloudflareRoute(request, hub);
   }
 
@@ -535,7 +535,7 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     }
 
     if ("cloudflare" in routed) {
-      return yield* answerCloudflare(routed.cloudflare);
+      return yield* answerCloudflare(routed.cloudflare, edge.tunnels);
     }
 
     if ("tunnel" in routed) {

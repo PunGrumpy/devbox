@@ -196,6 +196,25 @@ describe("action eligibility", () => {
     ).toBe(false);
   });
 
+  test("a public machine that does not take the hub's requests can be unpublished at Cloudflare alone", () => {
+    for (const spoke of ["untrusted", null] as const) {
+      const shown = machineWith({ spoke, tunnel: { url: PUBLIC_URL } });
+
+      expect(eligibleActions(shown, null, CLOUDFLARE)).toContain("take-down");
+      expect(eligibleActions(machineWith({ spoke }), null, CLOUDFLARE)).toEqual(
+        []
+      );
+    }
+
+    expect(
+      eligibleActions(
+        machineWith({ tunnel: { url: PUBLIC_URL } }),
+        null,
+        CLOUDFLARE
+      )
+    ).not.toContain("take-down");
+  });
+
   test("eligibleActions offers nothing that starts a run while the machine has one going or sets itself up", () => {
     const going = {
       endedAt: null,

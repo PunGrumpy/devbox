@@ -11,6 +11,7 @@ import type { Fields } from "@devbox/machine/signed.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
+import { constUndefined } from "effect/Function";
 
 import { NO_LOGIN } from "../src/hub/act.ts";
 import { answerRequest } from "../src/hub/api.ts";
@@ -214,6 +215,9 @@ const Shown = Schema.Struct({
       tunnel: Schema.NullOr(Schema.Struct({ url: Schema.String })),
     })
   ),
+  tunnels: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String }))
+  ),
 });
 
 const shown = async (hub: Hub) => {
@@ -227,6 +231,15 @@ const tunnelOf = async (hub: Hub, name = "edge-7") => {
 
   return machines.find((m) => m.name === name)?.tunnel;
 };
+
+const listed = async (hub: Hub) => {
+  const { tunnels } = await shown(hub);
+
+  return tunnels;
+};
+
+const takeDown = async (hub: Hub, name = "edge-7", method = "DELETE") =>
+  await hub.ask(method, `/api/cloudflare/tunnels/${encodeURIComponent(name)}`);
 
 const loginOf = async (hub: Hub) => {
   const { cloudflare } = await shown(hub);
@@ -413,6 +426,23 @@ describe("publishing a machine from the Worker", () => {
     expect(await tunnelOf(hub)).toBeNull();
   });
 
+  test("an unpublish that stopped after the machine took it still shows the machine as public, and is finished by asking again", async () => {
+    const hub = await publishedHub();
+    hub.cf.refuse = ({ method }) => (method === "DELETE" ? "no" : undefined);
+
+    expect(await statusOf(tunnel(hub, "DELETE"))).toBe(502);
+    expect(await tunnelOf(hub)).toEqual({ url: `https://${HOSTNAME}` });
+    expect(await statusOf(hub.ask("POST", "/api/machines/edge-7/leave"))).toBe(
+      409
+    );
+
+    hub.cf.refuse = constUndefined;
+
+    expect(await statusOf(tunnel(hub, "DELETE"))).toBe(204);
+    expect(await tunnelOf(hub)).toBeNull();
+    expect(stateOf(hub.cf)).toEqual(NOTHING);
+  });
+
   test("a publish and an unpublish at once run one after the other, in either order", async () => {
     const hub = await connected();
 
@@ -581,6 +611,108 @@ describe("publishing a machine from the Worker", () => {
     expect(reply.status).toBe(503);
     expect(errorOf(reply)).toContain("HUB_KEY");
     expect(hub.cf.calls).toHaveLength(from);
+  });
+});
+
+const LISTED = [{ name: "edge-7", url: `https://${HOSTNAME}` }];
+
+const LEFT_BEHIND = [
+  [
+    "a machine that is public and trusts the hub",
+    async () => await publishedHub(),
+  ],
+  [
+    "a machine that does not take the request",
+    async () => {
+      const hub = await publishedHub();
+      hub.spoke.takes = false;
+      expect(await statusOf(tunnel(hub, "DELETE"))).toBe(502);
+
+      return hub;
+    },
+  ],
+  [
+    "a machine whose publish stopped half way",
+    async () => {
+      const hub = await connected();
+      hub.cf.refuse = ({ path }) =>
+        path.endsWith("/token") ? "no" : undefined;
+      expect(await statusOf(tunnel(hub, "POST"))).toBe(502);
+      hub.cf.refuse = constUndefined;
+
+      return hub;
+    },
+  ],
+  [
+    "a machine the hub forgot",
+    async () => {
+      const { kv, cf, ask } = await publishedHub();
+      expect(await statusOf(ask("DELETE", "/api/machines/edge-7"))).toBe(204);
+
+      return hubOf({ kv, cf, joinedAs: "edge-1" });
+    },
+  ],
+  [
+    "a machine that has another name now",
+    async () => {
+      const { kv, cf } = await publishedHub();
+
+      return hubOf({ kv, cf, joinedAs: "edge-9" });
+    },
+  ],
+] as const;
+
+describe("what the hub made at Cloudflare", () => {
+  for (const [of, leave] of LEFT_BEHIND) {
+    test(`for ${of} is listed, and comes down without the machine`, async () => {
+      const hub = await leave();
+      const told = hub.told.length;
+
+      expect(await listed(hub)).toEqual(LISTED);
+      expect(await statusOf(takeDown(hub))).toBe(204);
+      expect(stateOf(hub.cf)).toEqual(NOTHING);
+      expect(await listed(hub)).toEqual([]);
+      expect(hub.told).toHaveLength(told);
+      expect(await statusOf(takeDown(hub))).toBe(204);
+    });
+  }
+
+  test("stays listed when Cloudflare refuses to delete it, and comes down by asking again", async () => {
+    const hub = await publishedHub();
+    hub.cf.refuse = ({ method, path }) =>
+      method === "DELETE" && path.includes("/cfd_tunnel/") ? "no" : undefined;
+
+    const stopped = await takeDown(hub);
+
+    expect(stopped.status).toBe(502);
+    expect(bodyOf(stopped)).toMatchObject({ step: "delete the tunnel" });
+    expect(await listed(hub)).toEqual(LISTED);
+
+    hub.cf.refuse = constUndefined;
+
+    expect(await statusOf(takeDown(hub))).toBe(204);
+    expect(stateOf(hub.cf)).toEqual(NOTHING);
+    expect(await listed(hub)).toEqual([]);
+  });
+
+  test("stays listed without a Cloudflare login, which taking it down needs: 409", async () => {
+    const hub = await publishedHub();
+    await hub.ask("DELETE", "/api/cloudflare");
+
+    expect(await listed(hub)).toEqual(LISTED);
+    expect(errorOf(await takeDown(hub))).toBe(errorOf(NO_LOGIN));
+    expect(await listed(hub)).toEqual(LISTED);
+  });
+
+  test("is only ever deleted: any other method is 405, and changes nothing", async () => {
+    const hub = await publishedHub();
+
+    expect(await takeDown(hub, "edge-7", "PUT")).toMatchObject({
+      status: 405,
+      headers: { allow: "DELETE" },
+    });
+    expect(stateOf(hub.cf)).toEqual(PUBLISHED);
+    expect(await loginOf(hub)).not.toBeNull();
   });
 });
 
