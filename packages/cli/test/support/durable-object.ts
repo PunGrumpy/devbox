@@ -264,6 +264,9 @@ export const durableObject = (
       await hub.alarm();
       await Promise.all(background.splice(0));
     },
+    settle: async () => {
+      await Promise.all(background.splice(0));
+    },
     wake: () => {
       hub = new Hub(state, env, now);
     },
@@ -289,6 +292,20 @@ export const durableObject = (
       },
     } satisfies Breaking,
   };
+};
+
+/** Runs `each` for every minute from `from` to `last`, each after the one before it. */
+export const eachMinute = async (
+  last: number,
+  each: (minute: number) => Promise<void>,
+  from = 0
+) => {
+  if (from > last) {
+    return;
+  }
+
+  await each(from);
+  await eachMinute(last, each, from + 1);
 };
 
 /** The run a spoke in these tests says it started. */
