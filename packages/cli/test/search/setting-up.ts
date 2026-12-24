@@ -381,9 +381,9 @@ const stepOf = (random: Random) => {
 /**
  * One process installs the tools and skills at a time, the machine says it is setting itself up for
  * as long as one does and no longer, and the next `devbox up` leaves what was last chosen, whatever
- * was killed in between and whichever process ids were taken again. Two things stay out: a process looks at the note and writes
- * its own in one go, since two that do so within the same moment can both go on, and one
- * `devbox up` runs at a time, since two at once overwrite each other's choice.
+ * was killed in between and whichever process ids were taken again. Two things stay out. A process
+ * looks at the note and writes its own in one go, since two that do so within the same moment both
+ * go on. One `devbox up` runs at a time, since two at once overwrite each other's choice.
  */
 export const settingUp: Search<Step> = {
   steps: (random) =>
