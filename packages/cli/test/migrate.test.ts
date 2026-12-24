@@ -633,6 +633,46 @@ describe("rename-root", () => {
 
     expect(missingTo.code).toBe(2);
   });
+  test("a thread's worktree inside the old root moves with it", async () => {
+    const f = makeFixture();
+    const db = new Database(f.db, { strict: true });
+
+    const setWorktree = db.query(
+      "UPDATE orchestration_v2_projection_threads SET payload_json = json_set(payload_json, '$.worktreePath', ?) WHERE thread_id = ?"
+    );
+
+    setWorktree.run(`${ALPHA_ROOT}/.worktrees/one`, "t-alpha-1");
+    setWorktree.run(`${ALPHA_ROOT}-worktrees/two`, "t-beta-1");
+    db.close();
+
+    const r = await migrate(
+      f.env,
+      "rename-root",
+      "--db",
+      f.db,
+      "--project",
+      ALPHA,
+      "--to",
+      "/Users/me/Projects/alpha",
+      "--apply",
+      "--yes"
+    );
+
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("1 thread with a worktree under the old root");
+    expect(
+      query<{ at: string | null }>(
+        f.db,
+        "SELECT json_extract(payload_json, '$.worktreePath') AS at FROM orchestration_v2_projection_threads ORDER BY thread_id"
+      ).map(({ at }) => at)
+    ).toEqual([
+      "/Users/me/Projects/alpha/.worktrees/one",
+      `${ALPHA_ROOT}-worktrees/two`,
+      null,
+      null,
+    ]);
+  });
+
   test("an empty --to is a usage error, not the folder the shell is in", async () => {
     const f = makeFixture();
 
