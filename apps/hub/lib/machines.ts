@@ -322,10 +322,7 @@ const outageSchema = z.object({
   until: z.string().nullable(),
 });
 
-/**
- * What the hub says of each machine, by its name. The record holds no more than that, so a machine
- * named `constructor` reads as one the hub said nothing of.
- */
+// WARNING: A plain object answers for a machine named "constructor" with what every object inherits.
 const byName = <S extends z.ZodType>(each: S) =>
   z.record(z.string(), each).transform((record) => {
     Object.setPrototypeOf(record, null);
