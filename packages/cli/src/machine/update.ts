@@ -125,23 +125,31 @@ const updateMise = (data: string) =>
     yield* out.log("mise: tools are current, pinned versions untouched");
   });
 
+const recorded = Effect.gen(function* () {
+  const { home } = yield* Locations;
+  const setUp = yield* lastSetUp(home);
+
+  return yield* Option.match(setUp, {
+    onNone: () =>
+      new UpdateFailed({
+        message: "devbox up has not recorded how it set this machine up",
+        hint: "run `devbox up` with this machine's flags once, then `devbox update`",
+      }),
+    onSome: Effect.succeed,
+  });
+});
+
 export const update = Command.make("update", {}, () =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const { home } = yield* Locations;
-    const setUp = yield* lastSetUp(home);
-
-    if (Option.isNone(setUp)) {
-      return yield* new UpdateFailed({
-        message: "devbox up has not recorded how it set this machine up",
-        hint: "run `devbox up` with this machine's flags once, then `devbox update`",
-      });
-    }
+    const { data } = yield* recorded;
 
     yield* updateDevbox;
-    yield* updateMise(setUp.value.data);
+    yield* updateMise(data);
 
-    const up = yield* host.run([...host.self, "up", ...setUp.value.up], {
+    const { up: flags } = yield* recorded;
+
+    const up = yield* host.run([...host.self, "up", ...flags], {
       inherit: true,
     });
 

@@ -332,9 +332,7 @@ export const runsIn = (dir: string) =>
     const host = yield* Host;
     const names = yield* namesIn(dir);
 
-    const ids = newestFirst(
-      names.filter((name) => name.endsWith(".json")).map(idOf)
-    ).slice(0, SHOWN_RUNS);
+    const ids = recordsIn(names).slice(0, SHOWN_RUNS);
 
     if (ids.length === 0) {
       return [];
@@ -350,28 +348,34 @@ export const runsIn = (dir: string) =>
 export const runsHere = (home: string) =>
   Effect.flatMap(dataOf(home), (data) => runsIn(runsDir(data)));
 
-const prune = (dir: string) =>
+const recordsIn = (names: readonly string[]) =>
+  newestFirst(
+    names.flatMap((name) => (name.endsWith(".json") ? [idOf(name)] : []))
+  );
+
+const prune = (dir: string, begun: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const names = yield* fs.readDirectory(dir);
     const live = yield* liveIn(dir, names);
 
-    const old = new Set(
-      newestFirst(names.map(idOf))
-        .slice(KEPT_RUNS)
-        .filter((id) => !live.has(id))
-    );
+    const kept = new Set([
+      begun,
+      ...live,
+      ...recordsIn(names).slice(0, KEPT_RUNS),
+    ]);
 
     yield* Effect.forEach(
-      names.filter((name) => old.has(idOf(name))),
+      names.filter((name) => !kept.has(idOf(name))),
       (name) => fs.remove(path.join(dir, name), { force: true })
     );
   });
 
 /**
  * Records that a run of `what` starts now, under `<data>`, and keeps only the newest
- * `KEPT_RUNS`, besides any whose process is alive. The record holds no flags, since flags can carry
- * a join code or a key. An install's record says where it went and what it chose.
+ * `KEPT_RUNS`, besides this one and any whose process is alive, so a clock that went back does not
+ * cost it its files. The record holds no flags, since flags can carry a join code or a key. An
+ * install's record says where it went and what it chose.
  */
 export const beginRun = (data: string, what: RunWhat, install?: Installing) =>
   Effect.gen(function* () {
@@ -392,7 +396,7 @@ export const beginRun = (data: string, what: RunWhat, install?: Installing) =>
       JSON.stringify({ what, startedAt, install })
     );
     yield* fs.rename(temporary, at.record);
-    yield* prune(dir);
+    yield* prune(dir, at.id);
 
     return at;
   });
