@@ -76,7 +76,7 @@ A machine that is public is not removed: the hub answers 409 and `edge-7 is publ
 
 A hub on Cloudflare then forgets the machine. It stops the machine's join token and any code made for it and not yet taken, closes its socket, and drops its history, its notices and its programs, so the machine leaves its page. A hub on a machine lists every machine on the tailnet, so the machine stays on its page, as one that does not trust the hub.
 
-When the machine is offline or no longer takes the hub's requests, a hub on Cloudflare offers **Forget on the hub only**, which sends `DELETE /api/machines/<name>` and answers 204 whether or not it knew the machine. A tunnel the hub made for it stays, since taking one down needs the machine, so unpublish it first while you can. The machine is not told. It keeps the key and its join token, and its spoke keeps dialing and being refused, until you run, on the machine:
+When the machine is offline or no longer takes the hub's requests, a hub on Cloudflare offers **Forget on the hub only**, which sends `DELETE /api/machines/<name>` and answers 204 whether or not it knew the machine. A tunnel the hub made for it stays up, and the hub goes on listing it until you [take it down at Cloudflare](cloudflare.md#publish-a-machine-from-the-hub), which does not need the machine. The machine is not told. It keeps the key and its join token, and its spoke keeps dialing and being refused, until you run, on the machine:
 
 ```sh
 devbox leave --trust=<hub key> --hub-url https://hub.example.com

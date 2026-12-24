@@ -8,7 +8,7 @@ import { bearerOf, loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareAccount } from "./cloudflare-auth.ts";
 import type { CloudflareRefused } from "./cloudflare-refused.ts";
 import { cloudflareApi } from "./cloudflare.ts";
-import type { DnsRecord, NewRule } from "./cloudflare.ts";
+import type { DnsRecord, NewRule, Ruleset } from "./cloudflare.ts";
 import { json, refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
 import { HubStore } from "./store.ts";
@@ -109,6 +109,13 @@ export const tunnelOf = (tunnels: Tunnels, name: string) => {
 
   return made?.published === true ? { url: `https://${made.hostname}` } : null;
 };
+
+/** Every hostname the hub made and has not taken down, with the name it was made for. */
+export const madeAt = (tunnels: Tunnels) =>
+  Object.entries(tunnels).map(([name, { hostname }]) => ({
+    name,
+    url: `https://${hostname}`,
+  }));
 
 export type Step =
   | "sign in to Cloudflare"
@@ -211,10 +218,29 @@ const ours = (record: DnsRecord, targets: readonly string[]) =>
   record.comment === RECORD_COMMENT ||
   (record.type === "CNAME" && targets.includes(record.content ?? ""));
 
+const ruleIn = (firewall: Option.Option<Ruleset>, ref: string) =>
+  Option.getOrUndefined(firewall)?.rules?.find((r) => r.ref === ref);
+
+const addMissing = (
+  api: ReturnType<typeof cloudflareApi>,
+  zoneId: string,
+  firewall: Option.Option<Ruleset>,
+  rule: NewRule
+) => {
+  if (Option.isNone(firewall)) {
+    return Effect.asVoid(api.createFirewall(zoneId, rule));
+  }
+
+  return ruleIn(firewall, rule.ref) === undefined
+    ? Effect.asVoid(api.addRule(zoneId, firewall.value.id, rule))
+    : Effect.void;
+};
+
 /**
  * Puts T3 Code on the machine on the internet. Every step first looks for what an earlier run
  * made, so a publish that stopped half way is asked again. The WAF rule comes first, so the
- * hostname never answers without it.
+ * hostname never answers without it. A rule the owner turned off is refused, not turned on, since
+ * only the owner knows whether that was meant.
  */
 export const publish = (job: TunnelJob) =>
   Effect.gen(function* () {
@@ -295,6 +321,15 @@ export const publish = (job: TunnelJob) =>
       return foreign(hostname);
     }
 
+    const firewall = yield* at("add the WAF rule")(api.firewall(zoneId));
+
+    if (ruleIn(firewall, ruleRef(name))?.enabled === false) {
+      return refuse(
+        409,
+        `The WAF rule that blocks /mcp on ${hostname} is turned off at Cloudflare. Turn it on there, or delete it and publish again, and devbox makes a new one.`
+      );
+    }
+
     yield* remember(name, made);
 
     const rule: NewRule = {
@@ -303,21 +338,7 @@ export const publish = (job: TunnelJob) =>
       expression: expressionFor(hostname),
     };
 
-    yield* at("add the WAF rule")(
-      Effect.gen(function* () {
-        const firewall = yield* api.firewall(zoneId);
-
-        if (Option.isNone(firewall)) {
-          return yield* api.createFirewall(zoneId, rule);
-        }
-
-        if ((firewall.value.rules ?? []).some((r) => r.ref === rule.ref)) {
-          return firewall.value;
-        }
-
-        return yield* api.addRule(zoneId, firewall.value.id, rule);
-      })
-    );
+    yield* at("add the WAF rule")(addMissing(api, zoneId, firewall, rule));
 
     const tunnel =
       named[0] ??
@@ -386,8 +407,9 @@ export const publish = (job: TunnelJob) =>
 
 /**
  * Takes the machine off the internet: the spoke stops its tunnel, then the hub deletes the DNS
- * record, the tunnel and the WAF rule, in that order, so the rule outlives the hostname. What was
- * made for another machine whose name gives the same slug is refused, not deleted.
+ * record, the tunnel and the WAF rule, in that order, so the rule outlives the hostname. Until the
+ * last of them is gone the machine still counts as public, so asking again is offered. What was made
+ * for another machine whose name gives the same slug is refused, not deleted.
  */
 export const unpublish = (job: TunnelJob) =>
   Effect.gen(function* () {
@@ -429,10 +451,6 @@ export const unpublish = (job: TunnelJob) =>
             ? `${name} did not take it`
             : `${name} did not answer. Unpublish it again`,
       });
-    }
-
-    if (before !== undefined) {
-      yield* remember(name, { ...before, published: false });
     }
 
     const named = tunnelsNamed(
@@ -493,3 +511,16 @@ export const unpublish = (job: TunnelJob) =>
       Effect.succeed(asReply(job.name, "Unpublishing")(error))
     )
   );
+
+/**
+ * Deletes at Cloudflare what the hub made for `name`, without asking a machine, which may be gone,
+ * offline or have another name. Without its tunnel the hostname leads nowhere, whatever still runs
+ * on the machine.
+ */
+export const takeDown = (name: string) =>
+  unpublish({
+    name,
+    service: null,
+    others: [],
+    tell: () => Effect.succeed("yes"),
+  });

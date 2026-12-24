@@ -108,6 +108,10 @@ const RULE_MADE = (c: Call) =>
 const RECORD_MADE = (c: Call) =>
   c.method === "POST" && c.path.endsWith("/dns_records");
 
+const RULE_OFF = `The WAF rule that blocks /mcp on ${HOSTNAME} is turned off at Cloudflare. Turn it on there, or delete it and publish again, and devbox makes a new one.`;
+
+type Rules = NonNullable<FakeCloudflare["ruleset"]>["rules"];
+
 const PUBLISHED = {
   rules: [
     {
@@ -393,6 +397,58 @@ describe("publishing", () => {
     expect(cf.calls).toEqual([]);
   });
 
+  test("with devbox's WAF rule turned off at Cloudflare: 409 that says so, and nothing is made", async () => {
+    const { m, cf, spoke } = await setUp();
+
+    const off = {
+      id: "rule-off",
+      ref: "devbox-t3-edge-7",
+      description: "devbox: no MCP",
+      expression: expressionFor(HOSTNAME),
+      action: "block",
+      enabled: false,
+    };
+
+    cf.ruleset = { id: "ruleset-1", rules: [off] };
+
+    const refused = await publishing(m, spoke);
+    expect(refused.status).toBe(409);
+    expect(bodyOf(refused).error).toBe(RULE_OFF);
+    expect(cf.ruleset.rules).toEqual([off]);
+    expect(stateOf(cf)).toMatchObject({ tunnels: [], records: [] });
+    expect(spoke.told).toEqual([]);
+    expect(await made(m)).toEqual({});
+  });
+
+  for (const [what, mend] of [
+    [
+      "turned on",
+      (rules: Rules) => rules.map((r) => ({ ...r, enabled: true })),
+    ],
+    ["deleted", () => []],
+  ] satisfies [string, (rules: Rules) => Rules][]) {
+    test(`a public machine again with its WAF rule turned off: 409 until the rule is ${what}, and it still shows as public`, async () => {
+      const { m, cf, spoke } = await setUp();
+      await publishing(m, spoke);
+      const { rules = [] } = cf.ruleset ?? {};
+      const id = cf.ruleset?.id ?? "";
+      const off = rules.map((r) => ({ ...r, enabled: false }));
+      cf.ruleset = { id, rules: off };
+
+      const refused = await publishing(m, spoke);
+      expect(refused.status).toBe(409);
+      expect(bodyOf(refused).error).toBe(RULE_OFF);
+      expect(spoke.told).toHaveLength(1);
+      expect(await made(m)).toMatchObject({ "edge-7": { published: true } });
+
+      cf.ruleset = { id, rules: mend(off) };
+      const again = await publishing(m, spoke);
+      expect(again.status).toBe(202);
+      expect(cf.ruleset.rules.map((r) => r.enabled)).toEqual([true]);
+      expect(stateOf(cf)).toEqual(PUBLISHED);
+    });
+  }
+
   test("without a saved login: 409", async () => {
     const m = makeMachine();
     const reply = await publishing(m, { took: true, told: [] });
@@ -470,6 +526,20 @@ describe("unpublishing", () => {
       });
     });
   }
+
+  test("a WAF rule turned off at Cloudflare is deleted like any other", async () => {
+    const { m, cf, spoke } = await setUp();
+    await publishing(m, spoke);
+
+    cf.ruleset = {
+      id: cf.ruleset?.id ?? "",
+      rules: (cf.ruleset?.rules ?? []).map((r) => ({ ...r, enabled: false })),
+    };
+
+    const gone = await unpublishing(m, spoke);
+    expect(gone.status).toBe(204);
+    expect(cf.ruleset.rules).toEqual([]);
+  });
 
   test("with nothing published: 204", async () => {
     const { m, cf, spoke } = await setUp();

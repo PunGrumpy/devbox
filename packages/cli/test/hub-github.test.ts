@@ -60,6 +60,7 @@ const SNAPSHOT: HubSnapshot = {
   outages: [],
   watched: {},
   key: "made-up-public-key",
+  tunnels: [],
   cloudflare: null,
 };
 

@@ -19,7 +19,7 @@ import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
 import type { Signer } from "./relay.ts";
 import { forgetIn, keptIn, readIn, serialize } from "./saved.ts";
-import { tunnelOf } from "./tunnel.ts";
+import { madeAt, tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
 import { loopingOf, nextUnits } from "./units.ts";
 import { nextUsage } from "./usage.ts";
@@ -417,6 +417,7 @@ export const served = (
     watched: watchedOf(kept?.watched, snapshot.machines),
     latest: { t3: keptLatestT3(kv) },
     key: signer?.key ?? null,
+    tunnels: madeAt(saved.tunnels),
     cloudflare: saved.cloudflare,
     enroll: true,
   } satisfies Served;

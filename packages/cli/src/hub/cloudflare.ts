@@ -132,6 +132,7 @@ const Rule = Schema.Struct({
   id: Schema.String,
   ref: Schema.optional(Schema.String),
   expression: Schema.optional(Schema.String),
+  enabled: Schema.optional(Schema.Boolean),
 });
 
 export type Rule = typeof Rule.Type;

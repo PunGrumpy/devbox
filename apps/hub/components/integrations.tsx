@@ -3,7 +3,14 @@
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  ActionButton,
+  ActionNotice,
+  Ask,
+  useAnchor,
+  useFocusBack,
+  useMachineAction,
+} from "@/components/actions";
 import { IconTile, IntegrationMark } from "@/components/brand";
 import { Command } from "@/components/command";
 import {
@@ -15,6 +22,7 @@ import {
   CardFoot,
   PILL,
   PRIMARY,
+  Section,
   WHOLE_LINK,
 } from "@/components/frame";
 import { LinkOutIcon } from "@/components/icons";
@@ -35,7 +43,8 @@ import {
   mcpCommand,
 } from "@/lib/integrations";
 import type { IntegrationId } from "@/lib/integrations";
-import type { Cloudflare } from "@/lib/machines";
+import { hostnameIn } from "@/lib/machines";
+import type { Cloudflare, Made } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { markSignedOut, refreshAfterChange } from "@/lib/store";
 
@@ -372,15 +381,51 @@ const HostedBox = ({ id }: { id: keyof typeof HOSTED_BOXES }) => (
   </Card>
 );
 
+const TunnelRow = ({ made }: { made: Made }) => {
+  const control = useMachineAction(made.name);
+
+  return (
+    <li className="p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm wrap-anywhere">{hostnameIn(made)}</p>
+          <p className="text-muted text-sm">{`Made for ${made.name}`}</p>
+        </div>
+        <ActionButton action="take-down" control={control} />
+      </div>
+      <ActionNotice control={control} eligible={["take-down"]} />
+    </li>
+  );
+};
+
+const Tunnels = ({ tunnels }: { tunnels: readonly Made[] }) => (
+  <Section title="Hostnames at Cloudflare">
+    <ul className={`${CARD} divide-line flex flex-col divide-y`}>
+      {tunnels.map((made) => (
+        <TunnelRow key={made.name} made={made} />
+      ))}
+    </ul>
+  </Section>
+);
+
 interface IntegrationProps {
   cloudflare: Cloudflare | null;
   id: IntegrationId;
+  /** What the hub made at Cloudflare and has not taken down. */
+  tunnels?: readonly Made[];
 }
 
-const SetUp = ({ cloudflare, id }: IntegrationProps) => {
+const SetUp = ({ cloudflare, id, tunnels }: IntegrationProps) => {
   switch (id) {
     case "cloudflare": {
-      return <CloudflareCard cloudflare={cloudflare} />;
+      return (
+        <>
+          <CloudflareCard cloudflare={cloudflare} />
+          {tunnels === undefined || tunnels.length === 0 ? null : (
+            <Tunnels tunnels={tunnels} />
+          )}
+        </>
+      );
     }
 
     case "instabox":
@@ -415,7 +460,11 @@ const Tile = ({ id }: { id: IntegrationId }) => (
 const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
 
 /** One integration's own page: what it is, a way to its docs, and what it takes to set up. */
-export const IntegrationPage = ({ cloudflare, id }: IntegrationProps) => {
+export const IntegrationPage = ({
+  cloudflare,
+  id,
+  tunnels,
+}: IntegrationProps) => {
   const { about, doc, name } = INTEGRATIONS[id];
 
   return (
@@ -431,7 +480,7 @@ export const IntegrationPage = ({ cloudflare, id }: IntegrationProps) => {
           <LinkOutIcon />
         </a>
       </header>
-      <SetUp cloudflare={cloudflare} id={id} />
+      <SetUp cloudflare={cloudflare} id={id} tunnels={tunnels} />
     </div>
   );
 };

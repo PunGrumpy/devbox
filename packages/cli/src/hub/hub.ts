@@ -49,6 +49,7 @@ import type { Backups, BackupTrouble } from "./backups.ts";
 import {
   CLOUDFLARE_PATH,
   cloudflareAsk,
+  isCloudflare,
   MAX_CLOUDFLARE_BYTES,
 } from "./cloudflare-ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
@@ -87,7 +88,7 @@ import { readIn, serialize } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
-import { loadTunnels, tunnelOf } from "./tunnel.ts";
+import { loadTunnels, madeAt, tunnelOf } from "./tunnel.ts";
 import { loopingOf, nextUnits } from "./units.ts";
 import type { Units } from "./units.ts";
 import { nextUsage } from "./usage.ts";
@@ -124,6 +125,8 @@ export type Sample = Snapshot & {
  */
 export type HubSnapshot = Omit<Sample, "machines"> & {
   readonly machines: readonly HubMachine[];
+  /** Every hostname the hub made at Cloudflare and has not taken down, listed machine or not. */
+  readonly tunnels: readonly { readonly name: string; readonly url: string }[];
   /** The zone the hub publishes machines in and how it signs in, or null with no login saved. */
   readonly cloudflare: {
     readonly zone: string;
@@ -312,7 +315,7 @@ const replyOrAsk = (
     return onlyPost;
   }
 
-  if (pathname === CLOUDFLARE_PATH) {
+  if (isCloudflare(pathname)) {
     return cloudflareAsk(request);
   }
 
@@ -369,6 +372,7 @@ const current = (sample: Sample) =>
         ...m,
         tunnel: tunnelOf(tunnels, m.name),
       })),
+      tunnels: madeAt(tunnels),
       cloudflare: Option.match(saved, {
         onNone: () => null,
         onSome: ({ zone, login: { kind } }) => ({ zone, kind }),

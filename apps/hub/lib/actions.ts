@@ -43,6 +43,7 @@ export type MachineAction =
   | "publish"
   | "reboot"
   | "remove"
+  | "take-down"
   | "unpublish"
   | "update"
   | "updates";
@@ -267,7 +268,9 @@ export const canUnpublish = (machine: Machine, cloudflare: Cloudflare | null) =>
 /**
  * What the page offers to do to a machine, in display order. Update, Publish and Unpublish each
  * start a run of devbox up, so none is offered while the machine has a run going or is setting
- * itself up. Reboot is offered where the machine's devboxd allows it and the machine is online.
+ * itself up. A public machine that takes nothing from the hub can be unpublished at Cloudflare
+ * alone, which starts no run. Reboot is offered where the machine's devboxd allows it and the
+ * machine is online.
  */
 export const eligibleActions = (
   machine: Machine,
@@ -289,6 +292,14 @@ export const eligibleActions = (
     list.push("publish");
   } else if (free && canUnpublish(machine, cloudflare)) {
     list.push("unpublish");
+  }
+
+  if (
+    cloudflare !== null &&
+    machine.spoke !== "trusted" &&
+    machine.tunnel !== null
+  ) {
+    list.push("take-down");
   }
 
   if (allowedOps(machine).has("reboot")) {
@@ -654,6 +665,22 @@ export const HUB_ACTIONS = {
       [HTTP_OK, (name) => ok(`${name} left this hub.`)],
     ]),
     sending: (name) => `Asking ${name} to leave this hub…`,
+    ttlMs: null,
+  },
+  "take-down": {
+    busyLabel: "Unpublishing…",
+    confirm: (name) =>
+      `This deletes the address and the tunnel of ${name} at Cloudflare, so the address leads nowhere. ${name} is not told, and keeps trying the tunnel. While ${name} takes requests from this hub, use Unpublish on its own page.`,
+    label: "Unpublish at Cloudflare only",
+    method: "DELETE",
+    path: (name) => `/api/cloudflare/tunnels/${encodeURIComponent(name)}`,
+    replies: new Map<number, ReplyHandler>([
+      ...refusedReplies(
+        (name) => `The hub did not take down the address of ${name}.`
+      ),
+      [HTTP_NO_CONTENT, (name) => ok(`${name}'s address is off the internet.`)],
+    ]),
+    sending: (name) => `Deleting the address of ${name} at Cloudflare…`,
     ttlMs: null,
   },
   unpublish: {
