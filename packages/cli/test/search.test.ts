@@ -10,6 +10,7 @@ import { fields } from "./search/fields.ts";
 import { history } from "./search/history.ts";
 import { hub } from "./search/hub.ts";
 import { proxy } from "./search/proxy.ts";
+import { migrate } from "./search/migrate.ts";
 import { redaction } from "./search/redaction.ts";
 import { runs } from "./search/runs.ts";
 import { seeded, tryOut } from "./search/search.ts";
@@ -127,5 +128,8 @@ describe("whatever happens in between", () => {
 
   test("one process installs at a time, the machine says so, and what was last chosen is what stays", async () => {
     expect(await foundBy(settingUp, seedsFrom(3))).toEqual([]);
+
+  test("a migrate that stops anywhere loses no thread and no transcript, and the next one finishes it", async () => {
+    expect(await foundBy(migrate, [1, 2, 7, 21, 26, 28, 96])).toEqual([]);
   });
 });

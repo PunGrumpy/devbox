@@ -10,6 +10,7 @@ import { fields } from "./fields.ts";
 import { history } from "./history.ts";
 import { hub } from "./hub.ts";
 import { proxy } from "./proxy.ts";
+import { migrate } from "./migrate.ts";
 import { redaction } from "./redaction.ts";
 import { runs } from "./runs.ts";
 import { tryOut } from "./search.ts";
@@ -48,6 +49,7 @@ const SEARCHES = new Map<
   ["workspace", searching(workspace)],
   ["proxy", searching(proxy)],
   ["setting-up", searching(settingUp)],
+  ["migrate", searching(migrate)],
 ]);
 
 const { positionals, values } = parseArgs({
