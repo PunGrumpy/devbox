@@ -94,7 +94,6 @@ export interface Context {
   readonly etc: string;
   readonly user: string;
   readonly self: readonly string[];
-  readonly path: string;
   readonly settings: readonly Setting[];
 }
 

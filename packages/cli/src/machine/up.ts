@@ -1418,7 +1418,6 @@ export const up = Command.make("up", upFlags, (flags) =>
       etc: host.etc,
       user: host.user,
       self: host.self,
-      path: host.path,
       settings: settingsFor(config.data),
     };
 

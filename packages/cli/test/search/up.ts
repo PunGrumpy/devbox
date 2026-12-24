@@ -255,7 +255,6 @@ class Played {
   readonly startedFrom = new Map<string, string>();
   twoT3s = false;
   servesToSetUp: boolean[] = [];
-  codes = 0;
 
   constructor(world: World) {
     this.world = world;
