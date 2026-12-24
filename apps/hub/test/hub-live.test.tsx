@@ -207,6 +207,11 @@ describe("signing out", () => {
       await scrolledTo(scrolls, 2);
 
       expect(scrolls()).toHaveLength(2);
+
+      await show("#/machines/edge-7");
+      await show("#/machines");
+
+      expect(scrolls()).toHaveLength(2);
     } finally {
       scroll.mockRestore();
     }
