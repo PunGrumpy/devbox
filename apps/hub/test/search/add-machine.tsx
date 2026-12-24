@@ -300,7 +300,9 @@ const again = (html: string) =>
 const deadEnd = (world: World, html: string) => {
   const { sheet } = world.at();
   const submits = html.includes('type="submit"');
-  const on = submits && !/disabled=""[^>]*type="submit"/u.test(html);
+  const on =
+    submits &&
+    !/(?:aria-busy="true"|disabled="")[^>]*type="submit"/u.test(html);
 
   if (again(html) && sheetReducer(sheet, { type: "back" }) === sheet) {
     return `a button to start over does nothing while ${sheet.phase.kind}`;
