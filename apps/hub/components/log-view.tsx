@@ -22,6 +22,8 @@ interface LogViewProps {
   empty: string;
   label: string;
   log: Log;
+  /** Whether each line has its number, which a log's last lines alone cannot say. */
+  numbered?: boolean;
   /** What the panel's head says the lines are, such as the machine and the unit. The label by default. */
   title?: ReactNode;
 }
@@ -36,6 +38,7 @@ export const LogView = ({
   empty,
   label,
   log,
+  numbered = true,
   title = label,
 }: LogViewProps) => {
   const view = useRef<HTMLDivElement>(null);
@@ -125,13 +128,15 @@ export const LogView = ({
           ) : (
             rows.map(({ number, pieces }) => (
               <div className="hover:bg-fg/4 flex gap-4 px-4" key={number}>
-                <span
-                  aria-hidden="true"
-                  className="text-muted shrink-0 text-right tabular-nums select-none"
-                  style={{ width: `${digits}ch` }}
-                >
-                  {number}
-                </span>
+                {numbered ? (
+                  <span
+                    aria-hidden="true"
+                    className="text-muted shrink-0 text-right tabular-nums select-none"
+                    style={{ width: `${digits}ch` }}
+                  >
+                    {number}
+                  </span>
+                ) : null}
                 <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">
                   {pieces.map(({ found, text }, at) =>
                     found ? (

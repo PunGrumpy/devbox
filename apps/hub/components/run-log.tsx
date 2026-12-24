@@ -47,7 +47,7 @@ export const RunLogView = ({
   return (
     <div className="flex flex-col gap-2">
       <LogView
-        className="max-h-80"
+        className="h-56"
         empty={
           phase === "stopped"
             ? "Nothing was read."
@@ -55,6 +55,7 @@ export const RunLogView = ({
         }
         label="Log of the run"
         log={shownLog}
+        numbered={!showingTail}
       />
       {phase === "stopped" ? (
         <p className="text-muted text-xs">
