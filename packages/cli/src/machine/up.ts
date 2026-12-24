@@ -1428,8 +1428,13 @@ export const up = Command.make("up", upFlags, (flags) =>
       const hub = config.hubUrl.value;
 
       if (Option.isSome(flags.join)) {
-        const name = yield* joinHub(hub, flags.join.value, hubJoinFile(home));
-        yield* out.check(true, `joined the hub at ${hub} as ${name}`);
+        const joined = yield* joinHub(hub, flags.join.value, hubJoinFile(home));
+
+        yield* Option.match(joined, {
+          onNone: () => out.log(`this code already joined the hub at ${hub}`),
+          onSome: (name) =>
+            out.check(true, `joined the hub at ${hub} as ${name}`),
+        });
       } else if (
         !(yield* fs
           .exists(hubJoinFile(home))
