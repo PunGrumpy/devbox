@@ -69,7 +69,7 @@ const exchange = async (asked: Request) => {
     ? Response.json({
         access_token: accessTokenOf(id),
         token_type: "bearer",
-        scope: "read:user,user:email",
+        scope: "read:user",
       })
     : Response.json({ error: "bad_verification_code" });
 };
