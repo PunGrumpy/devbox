@@ -63,9 +63,9 @@ export const FilterRow = ({
   </div>
 );
 
-/** What a `Choice` takes to be ServerOS's filter segment: a 34 px track holding 28 px items. */
+/** What a `Choice` takes to be ServerOS's filter segment: a 36 px track holding 28 px items, which scrolls sideways alone where it is narrow. */
 export const SEGMENT =
-  "text-sm h-8.5 max-w-full overflow-x-auto p-1 [&>*]:h-7 [&>*]:px-3 @max-sm:[&>*]:px-2";
+  "text-sm max-w-full overflow-x-auto overflow-y-hidden p-1 [&>*]:h-7 [&>*]:px-3 [&>*]:focus-visible:-outline-offset-2 @max-sm:[&>*]:px-2";
 
 /** A sort or a pick beside a toolbar's search. */
 export const TOOL_SELECT =
