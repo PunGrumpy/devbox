@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { auth } from "./search/auth.ts";
 import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
 import { cloudflare } from "./search/cloudflare.ts";
@@ -85,5 +86,7 @@ describe("whatever happens in between", () => {
 
   test("the hub keeps the Cloudflare login its owner saved last or none, and renews it once", async () => {
     expect(await foundBy(cloudflareLogin, seedsFrom(70))).toEqual([]);
+  test("a session, the read token and a join token each open their own part of the hub, and nothing else opens any", async () => {
+    expect(await foundBy(auth, [2, 5, 6, 16])).toEqual([]);
   });
 });
