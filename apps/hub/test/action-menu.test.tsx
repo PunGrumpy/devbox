@@ -124,15 +124,19 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
+const render = async (page: ReactNode) => {
+  await step(() => {
+    root?.render(page);
+  });
+};
+
 const mount = async (page: ReactNode) => {
   const host = document.createElement("div");
 
   document.body.append(host);
   root = createRoot(host);
 
-  await step(() => {
-    root?.render(page);
-  });
+  await render(page);
 };
 
 const card = async (m: Machine) => {
@@ -166,9 +170,9 @@ const needsAttention = async () => {
   );
 };
 
-const removeSection = async () => {
+const removeSection = async (enroll = false) => {
   await mount(
-    <RemoveMachine enroll={false} hubKey="hub-key-1" machine={machine()} />
+    <RemoveMachine enroll={enroll} hubKey="hub-key-1" machine={machine()} />
   );
 };
 
@@ -545,5 +549,31 @@ describe("an action that asks from its own button", () => {
       { method: "POST", path: "/api/machines/edge-7/leave" },
     ]);
     expect(question()).toBeNull();
+  });
+
+  test("a machine that would not leave can be forgotten on the hub alone, and only after a question", async () => {
+    await removeSection(true);
+    await press(buttonNamed("Remove from hub"));
+    await press(inQuestion("Remove from hub"));
+    await step(() => {
+      answer(502);
+    });
+    await press(buttonNamed("Forget on the hub only"));
+
+    expect(question()?.name).toContain("edge-7");
+    expect(document.activeElement).toBe(inQuestion("Cancel"));
+    expect(pageText()).toContain("devbox leave --trust=hub-key-1");
+
+    await pressEscape();
+
+    expect(document.activeElement).toBe(buttonNamed("Forget on the hub only"));
+
+    await press(buttonNamed("Forget on the hub only"));
+    await press(inQuestion("Forget on the hub only"));
+
+    expect(sent).toEqual([
+      { method: "POST", path: "/api/machines/edge-7/leave" },
+      { method: "DELETE", path: "/api/machines/edge-7" },
+    ]);
   });
 });
