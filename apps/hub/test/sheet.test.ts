@@ -791,6 +791,20 @@ describe("watching for a pasted machine", () => {
     ).toEqual({ kind: "expired", watch: null });
   });
 
+  test("Add another machine still starts over once the code ran out", () => {
+    const expired = after(
+      ...MINT,
+      { machines: [EDGE_7], type: "copied" },
+      { code: MINTED.code, type: "expired" }
+    );
+
+    expect(arrivalOf(expired).kind).toBe("unsure");
+    expect(sheetReducer(expired, { type: "back" }).phase).toEqual({
+      failure: null,
+      kind: "editing",
+    });
+  });
+
   test("changing the command while it watches stops watching: a new name drops the code, new ticks keep it", () => {
     expect(copied({ type: "name", value: "edge-8" }).phase).toEqual({
       failure: null,
