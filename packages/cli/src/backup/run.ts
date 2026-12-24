@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { closeSync, openSync, readSync } from "node:fs";
 import path from "node:path";
 
@@ -227,66 +228,132 @@ const session = (needed: readonly string[]) =>
 
 const LOCK_GRACE_MS = 10_000;
 
+const LOCK_TRIES = 10;
+
+const isDevbox = (arg: string, self: readonly string[]) =>
+  ["devbox", "cli.ts", path.basename(self.at(-1) ?? "")].includes(
+    path.basename(arg)
+  );
+
+const takesLock = (argv: readonly string[], self: readonly string[]) => {
+  const at = argv.indexOf("backup");
+
+  const asked = argv
+    .slice(at + 1)
+    .find((arg) => ["run", "verify", "restore", "sources"].includes(arg));
+
+  return (
+    argv.slice(0, Math.max(at, 0)).some((arg) => isDevbox(arg, self)) &&
+    (asked === "run" || asked === "verify")
+  );
+};
+
+const isYoung = (at: Date) =>
+  Math.abs(Date.now() - at.getTime()) < LOCK_GRACE_MS;
+
+const refuseIfRunning = (pid: number) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    const running = (yield* host.processes).some(
+      (proc) =>
+        proc.pid === pid && pid !== host.pid && takesLock(proc.argv, host.self)
+    );
+
+    if (running) {
+      return yield* new BackupRefused({
+        message: `another devbox backup is running (pid ${pid})`,
+      });
+    }
+  });
+
+const clearLockFile = (lock: string, written: Option.Option<Date>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = (yield* fs
+      .readFileString(lock)
+      .pipe(Effect.orElseSucceed(() => ""))).trim();
+
+    if (/^\d+$/u.test(text)) {
+      yield* refuseIfRunning(Number(text));
+    } else if (Option.exists(written, isYoung)) {
+      return yield* new BackupRefused({
+        message: "another devbox backup is starting",
+      });
+    }
+
+    // WARNING: keep this without `recursive`: it must fail when another run's lock, a folder, took the file's place.
+    yield* fs.remove(lock, { force: true }).pipe(Effect.ignore);
+  });
+
+const clearLockFolder = (lock: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const holders = yield* fs
+      .readDirectory(lock)
+      .pipe(Effect.orElseSucceed(() => []));
+
+    for (const holder of holders) {
+      yield* refuseIfRunning(Number(holder.split("-")[0]));
+      yield* fs
+        .remove(path.join(lock, holder), { recursive: true, force: true })
+        .pipe(Effect.ignore);
+    }
+  });
+
+// WARNING: a holder names its entry with a random word, so emptying a stale lock by that name never takes the lock of a run that got there first; never remove the folder itself.
 const withLock = <A, E, R>(lock: string, work: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const host = yield* Host;
+    const holder = `${host.pid}-${randomBytes(8).toString("hex")}`;
+    const own = `${lock}.${holder}`;
 
-    const acquire: Effect.Effect<void, BackupFailed | BackupRefused> = fs
-      .writeFileString(lock, `${process.pid}\n`, { flag: "wx" })
-      .pipe(
-        Effect.catchIf(
-          (error) => error.reason._tag === "AlreadyExists",
-          () =>
-            Effect.gen(function* () {
-              const text = (yield* fs
-                .readFileString(lock)
-                .pipe(Effect.orElseSucceed(() => ""))).trim();
+    const take: (
+      tries: number
+    ) => Effect.Effect<
+      void,
+      BackupFailed | BackupRefused,
+      FileSystem.FileSystem | Host
+    > = (tries) =>
+      fs.rename(own, lock).pipe(
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            if (tries === 0) {
+              return yield* fsFailed(error);
+            }
 
-              if (/^\d+$/u.test(text)) {
-                const holder = Number(text);
+            const info = yield* fs.stat(lock).pipe(Effect.option);
 
-                const running = (yield* host.processes).some(
-                  (proc) => proc.pid === holder && proc.argv.includes("backup")
-                );
+            if (Option.isSome(info)) {
+              yield* info.value.type === "Directory"
+                ? clearLockFolder(lock)
+                : clearLockFile(lock, info.value.mtime);
+            }
 
-                if (running) {
-                  return yield* new BackupRefused({
-                    message: `another devbox backup is running (pid ${holder})`,
-                  });
-                }
-              } else {
-                const info = yield* fs.stat(lock).pipe(Effect.option);
-                const written = Option.flatMap(info, (stat) => stat.mtime);
-
-                if (
-                  Option.exists(
-                    written,
-                    (at) => Date.now() - at.getTime() < LOCK_GRACE_MS
-                  )
-                ) {
-                  return yield* new BackupRefused({
-                    message: "another devbox backup is starting",
-                  });
-                }
-              }
-
-              yield* fs.remove(lock, { force: true });
-
-              return yield* acquire;
-            })
-        ),
-        Effect.mapError((error) =>
-          error instanceof BackupFailed || error instanceof BackupRefused
-            ? error
-            : fsFailed(error)
+            yield* take(tries - 1);
+          })
         )
+      );
+
+    const discard = fs
+      .remove(own, { recursive: true, force: true })
+      .pipe(Effect.ignore);
+
+    const acquire = fs
+      .makeDirectory(path.join(own, holder), { recursive: true })
+      .pipe(
+        Effect.mapError(fsFailed),
+        Effect.andThen(take(LOCK_TRIES)),
+        Effect.onError(() => discard)
       );
 
     return yield* Effect.acquireUseRelease(
       acquire,
       () => work,
-      () => fs.remove(lock, { force: true }).pipe(Effect.ignore)
+      () => fs.rename(lock, own).pipe(Effect.andThen(discard), Effect.ignore)
     );
   });
 
@@ -464,10 +531,17 @@ const NO_REPOSITORY = "Is there a repository at the following location?";
 
 const NO_REPOSITORY_EXIT_SINCE_RESTIC_0_17 = 10;
 
+const dropStaleResticLocks = (env: Readonly<Record<string, string>>) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    yield* host.run(["restic", "unlock"], { env });
+  });
+
 const ensureRepository = (env: Readonly<Record<string, string>>) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const out = yield* Output;
+    yield* dropStaleResticLocks(env);
     const probe = yield* host.run(["restic", "cat", "config"], { env });
 
     if (probe.code === 0) {
@@ -544,11 +618,18 @@ const backUp = Effect.gen(function* () {
         .readFileString(paths.excludes)
         .pipe(Effect.mapError(fsFailed));
 
-      const excluded = excludedBy(excludes, {
+      const named = excludedBy(excludes, {
         ...process.env,
         HOME: home,
         ...env,
       });
+
+      const own = AbsolutePath.make(
+        yield* fs.realPath(paths.state).pipe(Effect.mapError(fsFailed))
+      );
+
+      const excluded: Excluded = (file) =>
+        isUnderRoot(file, own) || named(file);
 
       const plan = yield* discover(paths.stage, sources, excluded);
       yield* stageSnapshots(plan, env);
@@ -589,6 +670,7 @@ export const verifyBackup = Effect.gen(function* () {
   yield* withLock(
     paths.lock,
     Effect.gen(function* () {
+      yield* dropStaleResticLocks(env);
       yield* must(["restic", "check"], env, { inherit: true });
 
       const target = yield* fs
