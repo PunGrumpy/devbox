@@ -242,7 +242,11 @@ const two = (n: number) => String(n).padStart(2, "0");
 const stamp = (now: Date) =>
   `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
 
-/** Copies the database with `VACUUM INTO`, which writes a consistent snapshot. Copying a WAL database with `cp` is unsafe. */
+/**
+ * Copies the database with `VACUUM INTO`, which writes a consistent snapshot. Copying a WAL database
+ * with `cp` is unsafe. SQLite leaves a half-written copy that opens as an empty database, so the copy
+ * takes its name once it is whole.
+ */
 export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
   const sql = yield* SqlClient.SqlClient;
   const fs = yield* FileSystem.FileSystem;
@@ -256,20 +260,36 @@ export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
     });
   }
 
-  yield* sql`VACUUM INTO ${file}`;
-  const bytes = Number((yield* fs.stat(file)).size);
+  const partial = `${file}.partial`;
 
-  if (bytes === 0) {
-    return yield* new BackupFailed({
-      message: `backup failed: ${file} is empty`,
-    });
-  }
+  const bytes = yield* Effect.gen(function* () {
+    yield* sql`VACUUM INTO ${partial}`;
+    const written = Number((yield* fs.stat(partial)).size);
 
-  if (Number((yield* fs.stat(source)).size) > 0 && bytes < 4096) {
-    return yield* new BackupFailed({
-      message: `backup looks wrong: ${file} is ${formatBytes(bytes)}`,
-    });
-  }
+    if (written === 0) {
+      return yield* new BackupFailed({
+        message: `backup failed: ${file} is empty`,
+      });
+    }
+
+    if (Number((yield* fs.stat(source)).size) > 0 && written < 4096) {
+      return yield* new BackupFailed({
+        message: `backup looks wrong: ${file} is ${formatBytes(written)}`,
+      });
+    }
+
+    yield* fs.rename(partial, file);
+
+    return written;
+  }).pipe(
+    Effect.onError(() =>
+      Effect.forEach(
+        [partial, `${partial}-journal`],
+        (left) => fs.remove(left, { force: true }).pipe(Effect.ignore),
+        { discard: true }
+      )
+    )
+  );
 
   return { path: absolutePath(file), bytes };
 });
