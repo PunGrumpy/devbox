@@ -673,6 +673,71 @@ describe("rename-root", () => {
     ]);
   });
 
+  test("the checkpoints of earlier turns move with the folder they were taken in", async () => {
+    const f = makeFixture();
+    const db = new Database(f.db, { strict: true });
+    db.run(`CREATE TABLE orchestration_v2_projection_checkpoint_scopes (
+      scope_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, run_id TEXT, node_id TEXT NOT NULL, parent_scope_id TEXT,
+      provider_thread_id TEXT, kind TEXT NOT NULL, ordinal_within_parent INTEGER NOT NULL,
+      advances_app_run_count INTEGER NOT NULL, created_at TEXT NOT NULL, payload_json TEXT NOT NULL)`);
+
+    const addScope = db.query(
+      "INSERT INTO orchestration_v2_projection_checkpoint_scopes VALUES (?, 't-alpha-1', null, 'n', null, null, 'root_run', 1, 1, '', ?)"
+    );
+
+    const worktree = `${ALPHA_ROOT}/.worktrees/one`;
+
+    addScope.run("1-root", JSON.stringify({ cwd: ALPHA_ROOT }));
+    addScope.run("2-worktree", JSON.stringify({ cwd: worktree }));
+    addScope.run(
+      "3-repository",
+      JSON.stringify({
+        cwd: `${worktree}/lib`,
+        repositoryPath: `${ALPHA_ROOT}/lib`,
+      })
+    );
+    addScope.run(
+      "4-elsewhere",
+      JSON.stringify({
+        cwd: `${ALPHA_ROOT}-cli`,
+        repositoryPath: `${ALPHA_ROOT}/lib`,
+      })
+    );
+    db.close();
+
+    const r = await migrate(
+      f.env,
+      "rename-root",
+      "--db",
+      f.db,
+      "--project",
+      ALPHA,
+      "--to",
+      "/Users/me/Projects/alpha",
+      "--apply",
+      "--yes"
+    );
+
+    expect(r.code).toBe(0);
+    expect(
+      query<{ cwd: string; repository: string | null }>(
+        f.db,
+        "SELECT json_extract(payload_json, '$.cwd') AS cwd, json_extract(payload_json, '$.repositoryPath') AS repository FROM orchestration_v2_projection_checkpoint_scopes ORDER BY scope_id"
+      )
+    ).toEqual([
+      { cwd: "/Users/me/Projects/alpha", repository: null },
+      { cwd: "/Users/me/Projects/alpha/.worktrees/one", repository: null },
+      {
+        cwd: "/Users/me/Projects/alpha/.worktrees/one/lib",
+        repository: "/Users/me/Projects/alpha/lib",
+      },
+      {
+        cwd: `${ALPHA_ROOT}-cli`,
+        repository: "/Users/me/Projects/alpha/lib",
+      },
+    ]);
+  });
+
   test("an empty --to is a usage error, not the folder the shell is in", async () => {
     const f = makeFixture();
 
