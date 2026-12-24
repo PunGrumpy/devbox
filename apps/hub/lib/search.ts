@@ -185,6 +185,20 @@ const holds = (machine: Machine, excerpt: string, words: readonly string[]) => {
   return words.every((word) => text.includes(word));
 };
 
+const EXACT = 0;
+const PREFIX = 1;
+const ELSEWHERE = 2;
+
+const nameRank = (name: string, words: readonly string[]) => {
+  const lower = name.toLowerCase();
+
+  if (lower === words.join(" ") || words.includes(lower)) {
+    return EXACT;
+  }
+
+  return words.some((word) => lower.startsWith(word)) ? PREFIX : ELSEWHERE;
+};
+
 interface Group {
   hits: {
     excerpt: Part[];
@@ -264,6 +278,10 @@ export const suggest = (machines: readonly Machine[], now: number) => {
   ]);
 };
 
+/**
+ * What a query finds: machines by system, then pages. The machine it names comes first, then those
+ * whose names start with it, and the system that holds the nearest name leads.
+ */
 export const search = (
   machines: readonly Machine[],
   query: string,
@@ -275,8 +293,17 @@ export const search = (
     return indexed([]);
   }
 
-  const found = machines.filter((machine) =>
-    holds(machine, describe(machine, now), words)
+  const rank = ({ name }: Machine) => nameRank(name, words);
+
+  const found = machines
+    .filter((machine) => holds(machine, describe(machine, now), words))
+    .toSorted((a, b) => rank(a) - rank(b));
+
+  const nearest = (members: readonly Machine[]) =>
+    Math.min(...members.map(rank));
+
+  const systems = groupByOs(found).toSorted(
+    (a, b) => nearest(a.machines) - nearest(b.machines)
   );
 
   const pages = PAGES.filter(({ keywords, title }) =>
@@ -288,7 +315,7 @@ export const search = (
   );
 
   return indexed([
-    ...groupByOs(found).map(({ key, label, machines: members }) => ({
+    ...systems.map(({ key, label, machines: members }) => ({
       hits: members.map((member) => machineHit(member, query, now)),
       key,
       label,

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { noAnswer, WAIT_MS } from "@/lib/wait";
+
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const LOGOUT_MS = 10_000;
 
@@ -42,7 +44,10 @@ const UNSAID = { signIn: "ready", user: null } as const satisfies SignInWay;
  */
 export const requestSignInWay = async (get: FetchLike = fetch) => {
   try {
-    const response = await get("/api/login", { cache: "no-store" });
+    const response = await get("/api/login", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(WAIT_MS["sign-in"]),
+    });
 
     if (!response.ok) {
       return UNSAID;
@@ -75,6 +80,7 @@ export const requestGitHubSignIn = async (post: FetchLike = fetch) => {
       cache: "no-store",
       headers: { "content-type": "application/json" },
       method: "POST",
+      signal: AbortSignal.timeout(WAIT_MS["sign-in"]),
     });
 
     const parsed = response.ok
@@ -84,8 +90,8 @@ export const requestGitHubSignIn = async (post: FetchLike = fetch) => {
     return parsed?.success === true
       ? ({ ok: true, url: parsed.data.url } as const)
       : notStarted(response.status);
-  } catch {
-    return { message: "The hub is not answering.", ok: false } as const;
+  } catch (error) {
+    return { message: noAnswer(error), ok: false } as const;
   }
 };
 

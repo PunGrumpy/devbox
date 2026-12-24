@@ -11,7 +11,7 @@ import type {
 const LONG_MS = 60_000;
 const START = Date.parse("2026-12-02T10:00:00Z");
 
-type Answers = "failed" | "ok" | "unreadable";
+type Answers = "failed" | "lost" | "ok" | "unreadable";
 
 export type StoreStep =
   | { readonly do: "refresh" }
@@ -31,7 +31,7 @@ const step = (random: Random) =>
     () => ({ do: "change" }),
     () => ({ do: random.pick(["sign-out", "change", "session-ends"]) }),
     () => ({
-      answers: random.pick(["ok", "ok", "ok", "failed", "unreadable"]),
+      answers: random.pick(["ok", "ok", "ok", "failed", "lost", "unreadable"]),
       at: random.int(3),
       do: "answer",
     }),
@@ -57,7 +57,7 @@ interface Asked {
 }
 
 const replyTo = ({ path, signedIn, version }: Asked, answers: Answers) => {
-  if (answers === "failed") {
+  if (answers === "failed" || answers === "lost") {
     return new Response(null, { status: 502 });
   }
 
@@ -80,6 +80,8 @@ const createWorld = () => {
   let signedIn = true;
   let left = false;
   let missed = false;
+  let signedOut = false;
+  let denied = false;
   let asked: readonly Asked[] = [];
   let waiting = 0;
 
@@ -118,6 +120,7 @@ const createWorld = () => {
 
   const signOut = async () => {
     left = await store.signOut();
+    denied ||= !left && signedOut && store.getHubState().status === "signed-in";
   };
 
   const answer = (at: number, answers: Answers) => {
@@ -125,7 +128,8 @@ const createWorld = () => {
 
     if (one !== undefined) {
       asked = asked.toSpliced(at, 1);
-      signedIn &&= one.path !== "/api/logout" || answers === "failed";
+      signedOut ||= one.path === "/api/logout" && answers !== "failed";
+      signedIn &&= !signedOut;
       one.reply(replyTo(one, answers));
     }
   };
@@ -151,6 +155,7 @@ const createWorld = () => {
     },
     at: () => ({
       changed,
+      denied,
       left,
       missed,
       signedIn,
@@ -210,6 +215,10 @@ const wentBack = (
     return "an old answer signed the page back in";
   }
 
+  if (now.denied) {
+    return "the page said the hub did not sign out a browser it signed out";
+  }
+
   if (now.missed) {
     return "a change was answered with the list from before it";
   }
@@ -243,9 +252,10 @@ const atRest = ({
 
 /**
  * The page's one copy of what the hub said, with refreshes, changes and a sign-out whose answers
- * come in any order, fail, or cannot be read. Whatever happens: a newer list never gives way to an
- * older one, a page that signed out stays out, one the hub kept signed in stays in, no refresh hangs, and once every answer is in the
- * page shows what the last change made.
+ * come in any order, fail, get lost once the hub did what was asked, or cannot be read. Whatever
+ * happens: a newer list never gives way to an older one, a page that signed out stays out, one the
+ * hub kept signed in stays in, one it signed out is never told that it did not, no refresh hangs,
+ * and once every answer is in the page shows what the last change made.
  */
 export const store: Search<StoreStep> = {
   steps: (random) =>

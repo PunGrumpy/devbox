@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { FetchLike } from "@/lib/auth";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
+import { LATE_READ, noAnswer, unreadable, WAIT_MS } from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -141,7 +142,7 @@ export const requestBoard = async (
   try {
     const response = await request(
       `/api/machines/${encodeURIComponent(name)}/board`,
-      { cache: "no-store" }
+      { cache: "no-store", signal: AbortSignal.timeout(WAIT_MS.board) }
     );
 
     if (response.status === HTTP_UNAUTHORIZED) {
@@ -152,7 +153,7 @@ export const requestBoard = async (
       } satisfies BoardAnswer;
     }
 
-    const answer: unknown = await response.json().catch(() => null);
+    const answer: unknown = await response.json().catch(unreadable);
     const read = readSchema.safeParse(answer);
 
     if (response.status === HTTP_OK && read.success) {
@@ -166,7 +167,7 @@ export const requestBoard = async (
         ? refused.data.error
         : `The hub answered with status ${response.status}.`
     );
-  } catch {
-    return failed("The hub is not answering.");
+  } catch (error) {
+    return failed(noAnswer(error, LATE_READ));
   }
 };

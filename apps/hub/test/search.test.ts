@@ -178,6 +178,36 @@ describe("search", () => {
     });
   });
 
+  test("a machine typed by its name comes first, then names that start with it, with each system still together", () => {
+    const many = [
+      machine("lab-edge-1", "linux"),
+      machine("edge-10", "linux"),
+      machine("Edge-1", "linux"),
+      machine("edge-1-studio", "macOS", { kind: "mac" }),
+    ];
+
+    const first = (query: string) =>
+      search(many, query, NOW).groups.flatMap(({ hits }) =>
+        hits.flatMap(({ to }) => (to.kind === "machine" ? [to.name] : []))
+      );
+
+    expect(first("edge-1")).toEqual([
+      "Edge-1",
+      "edge-10",
+      "lab-edge-1",
+      "edge-1-studio",
+    ]);
+    expect(first(" edge-1 online")[0]).toBe("Edge-1");
+    expect(first("edge-10")).toEqual(["edge-10"]);
+    expect(first("lab")).toEqual(["lab-edge-1"]);
+    expect(first("edge")).toEqual([
+      "edge-1-studio",
+      "edge-10",
+      "Edge-1",
+      "lab-edge-1",
+    ]);
+  });
+
   test("needs every word of the query", () => {
     expect(names("edge offline")).toEqual(["edge-9"]);
     expect(names("edge studio")).toEqual([]);
@@ -188,8 +218,8 @@ describe("search", () => {
 
     expect(count).toBe(9);
     expect(groups.map(({ label }) => label)).toEqual([
-      "macOS",
       "Linux",
+      "macOS",
       "Pages",
     ]);
     expect(
@@ -197,9 +227,9 @@ describe("search", () => {
         hits.map(({ index, key }) => `${index}:${key}`)
       )
     ).toEqual([
-      "0:#/machines/studio",
-      "1:#/machines/edge-7",
-      "2:#/machines/edge-9",
+      "0:#/machines/edge-7",
+      "1:#/machines/edge-9",
+      "2:#/machines/studio",
       "3:#/",
       "4:#/machines",
       "5:#/machines?state=online",

@@ -36,6 +36,7 @@ import {
   failureOf,
   getsOf,
   hasProgress,
+  isLost,
   installerOf,
   mintedOf,
   runOf,
@@ -478,7 +479,7 @@ export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
           </span>
         ) : null}
       </output>
-      {leads || sheet.phase.kind === "waiting" ? (
+      {leads || sheet.phase.kind === "waiting" || isLost(sheet.phase) ? (
         <NextSteps
           again="Add another machine"
           dispatch={dispatch}

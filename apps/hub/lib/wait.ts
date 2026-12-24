@@ -1,0 +1,68 @@
+const SHORT_MS = 25_000;
+const LONG_MS = 90_000;
+const TUNNEL_MS = 10 * 60_000;
+
+/**
+ * How long the page waits for each answer. The hub gives up on a machine or on Cloudflare by itself
+ * and says which, so each wait is longer than the hub can take. The CLI's test page-waits.test.ts
+ * holds them to that.
+ */
+export const WAIT_MS = {
+  apply: SHORT_MS,
+  board: SHORT_MS,
+  connect: LONG_MS,
+  disconnect: SHORT_MS,
+  enroll: SHORT_MS,
+  forget: SHORT_MS,
+  install: SHORT_MS,
+  journal: LONG_MS,
+  log: SHORT_MS,
+  pair: LONG_MS,
+  publish: TUNNEL_MS,
+  reboot: SHORT_MS,
+  remove: SHORT_MS,
+  "restart-unit": LONG_MS,
+  "sign-in": SHORT_MS,
+  unpublish: TUNNEL_MS,
+  update: SHORT_MS,
+  updates: LONG_MS,
+} as const;
+
+// WARNING: a browser may name a timeout an AbortError, and nothing else here aborts a request.
+const GAVE_UP: ReadonlySet<string> = new Set(["AbortError", "TimeoutError"]);
+
+/** Whether a request ended because the page gave up on it. */
+export const gaveUp = (cause: unknown): cause is Error =>
+  cause instanceof Error && GAVE_UP.has(cause.name);
+
+/**
+ * Nothing, for the body of an answer that cannot be read. One the page gave up on half way throws
+ * again, so that it counts as no answer in time.
+ */
+export const unreadable = (cause: unknown) => {
+  if (gaveUp(cause)) {
+    throw cause;
+  }
+
+  return null;
+};
+
+/**
+ * What the page says once it gave up. The hub may have done what was asked all the same, which
+ * `mayHave` says in the hub's own words for a machine that never answered it.
+ */
+export const late = (mayHave?: string) =>
+  mayHave === undefined
+    ? "The hub did not answer in time. Try again."
+    : `The hub did not answer in time, and ${mayHave}`;
+
+/** What a machine asked to start a run may have done when no answer came. */
+export const mayHaveRun = (name: string) =>
+  `${name} may have acted on the request. Activity on its page shows whether a run started.`;
+
+/** Why a request ended with no answer, `said` when the page gave up on it. */
+export const noAnswer = (cause: unknown, said = late()) =>
+  gaveUp(cause) ? said : "The hub is not answering.";
+
+/** What a read that the page repeats by itself says once the page gave up on it. */
+export const LATE_READ = "The hub did not answer in time.";

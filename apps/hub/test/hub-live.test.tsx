@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import { act } from "react";
 
@@ -178,27 +178,89 @@ const drawn: (selector: string) => Promise<Element> = async (selector) => {
   return await drawn(selector);
 };
 
+const signOut = async () => {
+  await step(() => {
+    toggle().click();
+  });
+  await step(() => {
+    document
+      .querySelector<HTMLButtonElement>('#menu [aria-haspopup="menu"]')
+      ?.click();
+  });
+  await step(() => {
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find(({ textContent }) => textContent === "Sign out")
+      ?.click();
+  });
+};
+
+const MOST_TRIES = 100;
+
+const scrolledTo: (
+  scrolls: () => readonly unknown[],
+  times: number,
+  tries?: number
+) => Promise<void> = async (scrolls, times, tries = 0) => {
+  if (scrolls().length >= times || tries === MOST_TRIES) {
+    return;
+  }
+
+  await act(async () => {
+    await Bun.sleep(1);
+  });
+  await scrolledTo(scrolls, times, tries + 1);
+};
+
 describe("signing out", () => {
   test("a hub that does not take it leaves the page up and says so, with a way to try again", async () => {
     await show("#/machines");
-    await step(() => {
-      toggle().click();
-    });
-    await step(() => {
-      document
-        .querySelector<HTMLButtonElement>('#menu [aria-haspopup="menu"]')
-        ?.click();
-    });
-    await step(() => {
-      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-        .find(({ textContent }) => textContent === "Sign out")
-        ?.click();
-    });
+    await signOut();
 
     const said = await drawn('main [role="alert"]');
 
     expect(said.textContent).toContain("The hub did not sign you out.");
     expect(said.querySelector("button")?.textContent).toBe("Sign out again");
+  });
+
+  test("a hub that answers nothing may have taken it, so the page does not say that it did not", async () => {
+    await show("#/machines", undefined, undefined, "not-answering");
+    await signOut();
+
+    const said = await drawn('main [role="alert"]');
+
+    expect(said.textContent).toContain(
+      "The hub may not have signed you out. This browser may still open it."
+    );
+  });
+
+  test("brings what it says into view each time, for a person who scrolled down", async () => {
+    await show("#/machines");
+
+    const scroll = spyOn(Element.prototype, "scrollIntoView");
+
+    const scrolls = () =>
+      scroll.mock.contexts.filter(
+        (each) =>
+          each instanceof HTMLElement &&
+          each.getAttribute("role") === "alert" &&
+          each.closest("main") !== null
+      );
+
+    try {
+      await signOut();
+      await scrolledTo(scrolls, 1);
+      await signOut();
+      await scrolledTo(scrolls, 2);
+
+      expect(scrolls()).toHaveLength(2);
+
+      await show("#/machines/edge-7");
+      await show("#/machines");
+
+      expect(scrolls()).toHaveLength(2);
+    } finally {
+      scroll.mockRestore();
+    }
   });
 });
 

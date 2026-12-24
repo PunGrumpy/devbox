@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { FetchLike } from "@/lib/auth";
+import { late, noAnswer, unreadable, WAIT_MS } from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -76,18 +77,21 @@ const opPath = (name: string, op: string) =>
 const settle = async <Value>(
   asking: ReturnType<FetchLike>,
   took: (status: number, reply: Reply) => Value | null,
-  fallback: string
+  fallback: string,
+  mayHave?: string
 ) => {
   try {
     const response = await asking;
-    const reply = replyOf(await response.text().catch(() => ""));
+
+    const reply = replyOf((await response.text().catch(unreadable)) ?? "");
+
     const value = took(response.status, reply);
 
     return value === null
       ? refusalOf(response.status, reply, fallback)
       : ({ ok: true, value } satisfies OpOutcome<Value>);
-  } catch {
-    return refused("The hub is not answering.");
+  } catch (error) {
+    return refused(noAnswer(error, late(mayHave)));
   }
 };
 
@@ -103,9 +107,11 @@ export const requestRestart = async (
       cache: "no-store",
       headers: { "content-type": "application/json" },
       method: "POST",
+      signal: AbortSignal.timeout(WAIT_MS["restart-unit"]),
     }),
     (status) => (status === HTTP_OK ? `${name} restarted ${unit}.` : null),
-    `${name} did not restart ${unit}.`
+    `${name} did not restart ${unit}.`,
+    `${name} may have restarted the unit. Read its journal before you try again.`
   );
 
 /** Asks the hub for the last `lines` lines of `unit`'s journal on `name`. */
@@ -118,7 +124,7 @@ export const requestJournal = async (
   await settle(
     request(
       `${opPath(name, "journal")}?${new URLSearchParams({ lines: String(lines), unit }).toString()}`,
-      { cache: "no-store" }
+      { cache: "no-store", signal: AbortSignal.timeout(WAIT_MS.journal) }
     ),
     (status, { journal }) =>
       status === HTTP_OK && journal !== undefined ? journal : null,

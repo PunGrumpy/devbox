@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { PropsWithChildren, ReactNode } from "react";
+import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
 import { FleetActivity } from "@/components/activity";
 import { AddMachine, AddMachineButton } from "@/components/add-machine";
@@ -368,16 +368,29 @@ const usePlaceOnRoute = (route: Route) => {
   }, [route]);
 };
 
-const StillSignedIn = ({ onAgain }: { onAgain: () => Promise<void> }) => (
+interface StillSignedInProps {
+  known: boolean;
+  notice: RefObject<HTMLDivElement | null>;
+  onAgain: () => Promise<void>;
+}
+
+const StillSignedIn = ({ known, notice, onAgain }: StillSignedInProps) => (
   <div
-    className="edge rounded-panel side:mx-6 side:mt-6 mx-4 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]"
+    className="edge rounded-panel side:mx-6 side:mt-6 side:scroll-mt-6 mx-4 mt-4 flex scroll-mt-18 flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]"
+    ref={notice}
     role="alert"
   >
     <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-4">
       <SeverityMark severity="warning" />
       <p>
-        The hub did not sign you out.{" "}
-        <span className="text-muted">This browser can still open it.</span>
+        {known
+          ? "The hub did not sign you out."
+          : "The hub may not have signed you out."}{" "}
+        <span className="text-muted">
+          {known
+            ? "This browser can still open it."
+            : "This browser may still open it."}
+        </span>
       </p>
     </div>
     <Refresh label="Sign out again" onRefresh={onAgain} />
@@ -471,7 +484,8 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   );
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
-  const [stillIn, setStillIn] = useState(false);
+  const [refusals, setRefusals] = useState(0);
+  const notice = useRef<HTMLDivElement>(null);
   const asked = useSignInWay();
   const { generatedAt, machines } = snapshot;
 
@@ -512,11 +526,18 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     router.tidy(route);
   }, [route]);
 
+  useEffect(() => {
+    if (refusals > 0) {
+      notice.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [refusals]);
+
   const marks = worstOf(items);
   const strays = strayTunnels(snapshot);
 
   const leave = async () => {
-    setStillIn(!(await signOut()));
+    const left = await signOut();
+    setRefusals((before) => (left ? 0 : before + 1));
   };
 
   const nav = {
@@ -606,7 +627,13 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           {route.kind === "machine" ? null : <AddMachineButton />}
         </div>
       </div>
-      {stillIn ? <StillSignedIn onAgain={leave} /> : null}
+      {refusals > 0 ? (
+        <StillSignedIn
+          known={status !== "not-answering"}
+          notice={notice}
+          onAgain={leave}
+        />
+      ) : null}
       <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
         {strays.length === 0 ? null : <Strays tunnels={strays} />}
         {content}
