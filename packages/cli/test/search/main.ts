@@ -16,6 +16,7 @@ import type { Found, Search } from "./search.ts";
 import { signed } from "./signed.ts";
 import { up } from "./up.ts";
 import { worker } from "./worker.ts";
+import { workspace } from "./workspace.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -42,6 +43,7 @@ const SEARCHES = new Map<
   ["hub", searching(hub)],
   ["worker", searching(worker)],
   ["actions", searching(actions)],
+  ["workspace", searching(workspace)],
 ]);
 
 const { positionals, values } = parseArgs({

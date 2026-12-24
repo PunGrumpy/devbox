@@ -16,6 +16,7 @@ import type { Search } from "./search/search.ts";
 import { signed } from "./search/signed.ts";
 import { up } from "./search/up.ts";
 import { worker } from "./search/worker.ts";
+import { workspace } from "./search/workspace.ts";
 
 const countsTo: Search<number> = {
   steps: (random) => Array.from({ length: 30 }, () => random.int(10)),
@@ -100,5 +101,9 @@ describe("whatever happens in between", () => {
     expect(await foundBy(worker, seedsFrom(4))).toEqual([]);
   test("a page's answer is its own press's, each press gets one, and none says that what ran did not", async () => {
     expect(await foundBy(actions, [1, 4, 138])).toEqual([]);
+  test("the workspace's agent, devboxd and the hub hear from each other in time, each request gets its one answer, and a broken rule closes the socket", async () => {
+    expect(
+      await foundBy(workspace, [10, 25, 36, 37, 58, 101, 311, 344, 714])
+    ).toEqual([]);
   });
 });
