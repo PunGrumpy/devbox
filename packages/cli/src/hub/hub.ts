@@ -22,6 +22,7 @@ import { Output } from "@devbox/machine/output.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { dnsKey } from "@devbox/machine/vitals.ts";
 import {
+  Clock,
   Config,
   DateTime,
   Effect,
@@ -82,7 +83,7 @@ import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
 import type { Outage, Watched } from "./outages.ts";
-import { readIn, serialize } from "./saved.ts";
+import { caughtUp, readIn, serialize } from "./saved.ts";
 import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
@@ -612,13 +613,16 @@ export const hub = Command.make(
       const token = yield* readToken;
 
       const savedText = yield* store.get("hub");
+      const startedAt = yield* Clock.currentTimeMillis;
 
       let kept: Kept = Option.getOrElse(
         Option.flatMap(savedText, (text) =>
-          readIn(text, Date.now(), HISTORY_LIMIT)
+          readIn(text, startedAt, HISTORY_LIMIT)
         ),
         () => ({})
       );
+
+      let sampledAt = startedAt;
 
       let newest: string | null = null;
       let sendFailed = false;
@@ -653,13 +657,18 @@ export const hub = Command.make(
             observed
           );
 
-          const { kept: saved, notices } = nextKept(kept, snapshot, roster);
+          const at = Date.parse(snapshot.generatedAt);
+
+          const { kept: saved, notices } = nextKept(
+            caughtUp(kept, sampledAt, at, HISTORY_LIMIT),
+            snapshot,
+            roster
+          );
+
           kept = saved;
+          sampledAt = at;
           yield* store
-            .put(
-              "hub",
-              serialize(saved, DateTime.formatIso(yield* DateTime.now))
-            )
+            .put("hub", serialize(saved, snapshot.generatedAt))
             .pipe(Effect.ignore);
 
           if (Option.isSome(hook) && notices.length > 0) {

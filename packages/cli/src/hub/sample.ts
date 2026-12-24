@@ -11,7 +11,7 @@ import { backupTroublesOf } from "./backups.ts";
 import { revoke, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { nextKept } from "./fold.ts";
-import { HISTORY_LIMIT, SAMPLE_SECONDS } from "./history.ts";
+import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubMachine, HubSnapshot } from "./hub.ts";
 import { keptLatestT3 } from "./latest.ts";
@@ -70,7 +70,6 @@ export interface Saved {
 
 const NOTHING_SAVED: Saved = { tunnels: {}, cloudflare: null };
 
-const SAMPLE_MS = SAMPLE_SECONDS * 1000;
 const SAMPLED = "sampled";
 const SAVED = "saved";
 const HOST = "host:";

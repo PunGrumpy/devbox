@@ -2,6 +2,7 @@ import { Roster } from "@devbox/machine/fleet.ts";
 import { Option, Schema } from "effect";
 
 import type { Backups } from "./backups.ts";
+import { SAMPLE_MS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { Month } from "./month.ts";
 import type { Ended, Watched } from "./outages.ts";
@@ -208,22 +209,11 @@ export const keptIn = (text: string) =>
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const resumedFrom = (
-  { savedAt, history, watch, programs, usage, units }: typeof Saved.Type,
-  now: number,
+const afterGap = (
+  { history, units }: Pick<typeof Saved.Type, "history" | "units">,
+  missed: number,
   limit: number
 ) => {
-  const away = now - Date.parse(savedAt);
-
-  if (!(away >= 0 && away < DAY_MS && history.sampleSeconds > 0)) {
-    return Option.none();
-  }
-
-  const missed = Math.min(
-    limit,
-    Math.floor(away / (history.sampleSeconds * 1000))
-  );
-
   const gap = " ".repeat(missed);
 
   const states = Object.fromEntries(
@@ -265,7 +255,7 @@ const resumedFrom = (
     })
   );
 
-  return Option.some({
+  return {
     history: {
       sampleSeconds: history.sampleSeconds,
       startedAt: history.startedAt,
@@ -273,7 +263,6 @@ const resumedFrom = (
       latency,
       vitals,
     },
-    watch: { ...watch, down: watch.down ?? {} },
     units:
       units === undefined || missed === 0
         ? units
@@ -283,6 +272,27 @@ const resumedFrom = (
               awayOf(each, missed),
             ])
           ),
+  };
+};
+
+const resumedFrom = (
+  { savedAt, history, watch, programs, usage, units }: typeof Saved.Type,
+  now: number,
+  limit: number
+) => {
+  const last = Date.parse(savedAt);
+  const step = history.sampleSeconds * 1000;
+  const away = now - last;
+
+  if (!(step > 0 && away >= 0 && away < DAY_MS)) {
+    return Option.none();
+  }
+
+  const missed = Math.floor(now / step) - Math.floor(last / step);
+
+  return Option.some({
+    ...afterGap({ history, units }, Math.min(limit, missed), limit),
+    watch: { ...watch, down: watch.down ?? {} },
     programs,
     usage,
   });
@@ -322,6 +332,31 @@ export const readIn = (text: string, now: number, limit: number) =>
 
     return kept;
   });
+
+/**
+ * `kept` as a hub that ran on has it for its next sample, at `at`, when it took the last one at
+ * `last`. The minutes its computer slept become unknown samples, as they do for a hub that starts
+ * again. A sample less than half a minute late missed none.
+ */
+export const caughtUp = (
+  kept: Kept,
+  last: number,
+  at: number,
+  limit: number
+) => {
+  const { history, units } = kept;
+
+  if (history === undefined || at - last < SAMPLE_MS * 1.5) {
+    return kept;
+  }
+
+  const missed = Math.floor(at / SAMPLE_MS) - Math.floor(last / SAMPLE_MS) - 1;
+
+  return {
+    ...kept,
+    ...afterGap({ history, units }, Math.min(limit, missed), limit),
+  } satisfies Kept;
+};
 
 /**
  * `kept` with what it holds of each of `names` under that spelling. A machine's name is the same in

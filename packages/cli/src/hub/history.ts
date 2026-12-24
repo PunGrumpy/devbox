@@ -38,6 +38,8 @@ export interface History {
 
 export const SAMPLE_SECONDS = 60;
 
+export const SAMPLE_MS = SAMPLE_SECONDS * 1000;
+
 /** 24 hours of samples. */
 export const HISTORY_LIMIT = 1440;
 
