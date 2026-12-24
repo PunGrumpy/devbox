@@ -17,6 +17,7 @@ import {
   workspaceStateIn,
 } from "@devbox/daemon/agent-socket.ts";
 import type { Link, Pushed } from "@devbox/daemon/agent-socket.ts";
+import { WorkspaceStatus } from "@devbox/machine/vitals.ts";
 import { WorkspaceFrame } from "@devbox/machine/wire.ts";
 import {
   AGENT_PROTOCOL,
@@ -30,6 +31,7 @@ import { connectAgent, halfLine, HELLO } from "./support/agent.ts";
 import type { FakeAgent } from "./support/agent.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
 import { PASSWD, writeRoot } from "./support/proc.ts";
 import { poll, runWith } from "./support/run.ts";
 
@@ -674,6 +676,37 @@ describe("the link's rules", () => {
             : undefined
         );
         expect(statSync(state).mode & 0o777).toBe(0o644);
+      })
+    );
+  });
+
+  test("an agent that stops sending is missing in workspace.state too, and the hub hears of it and of its next half at once", async () => {
+    const m = rootMachine();
+    const state = workspaceStateIn(runtimeOf(m));
+
+    const written = () =>
+      readJson(WorkspaceStatus, readFileSync(state, "utf-8")).missing;
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const seen = yield* collecting(link);
+        const agent = yield* greeted(m);
+        agent.send(HALF);
+        yield* settle;
+        yield* waitFor(() => (written() === null ? true : undefined));
+        expect(reportsIn(seen)).toBe(1);
+
+        yield* TestClock.adjust(STALE_MS + REPORT_GAP_MS);
+        yield* waitFor(() => (written() === null ? undefined : true));
+        expect(written()).toBe(
+          `the workspace agent has sent no half since ${new Date(0).toISOString()}`
+        );
+        expect(reportsIn(seen)).toBe(2);
+
+        yield* TestClock.adjust(REPORT_GAP_MS);
+        agent.send(HALF);
+        yield* waitFor(() => (written() === null ? true : undefined));
+        expect(reportsIn(seen)).toBe(3);
       })
     );
   });
