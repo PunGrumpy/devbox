@@ -220,7 +220,7 @@ export const HubWindow = () => {
               </span>
             ))}
           </p>
-          <dl className="mt-6 grid grid-cols-3 gap-3 md:max-w-lg">
+          <dl className="mt-6 grid grid-cols-2 gap-3 min-[22.5rem]:grid-cols-3 md:max-w-lg">
             {VITALS.map(({ label, value }) => (
               <div
                 className="md:rounded-panel md:border-line md:border md:px-4 md:py-3"
