@@ -69,7 +69,7 @@ const Diagram = () => (
         {MACHINES.map((machine) => (
           <li key={machine}>
             <Box className="md:flex md:h-14 md:items-center md:justify-between">
-              <p className="text-fg">{machine}</p>
+              <p className="text-fg whitespace-nowrap">{machine}</p>
               <p className="text-muted text-xs">daemon</p>
             </Box>
           </li>

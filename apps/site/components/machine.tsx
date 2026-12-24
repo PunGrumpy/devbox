@@ -97,7 +97,7 @@ const UpdateMock = () => (
       <div className="flex items-center gap-3">
         <Dot state="ok" />
         <span className="text-fg text-sm">Updated devbox</span>
-        <span className="text-muted ml-auto text-xs">Finished</span>
+        <span className="text-muted ml-auto text-xs">Done</span>
       </div>
     </div>
   </Panel>

@@ -35,9 +35,9 @@ export const Hero = () => (
         <HubWindow />
         <p className="sr-only">
           A picture of the hub. It shows five machines, each with a dot for its
-          state, and the page of edge-7 with its CPU, memory, disk and Setup.
-          Board is ticked and applied, and a run that adds it shows under
-          Activity as running, then finished.
+          state, and the page of edge-7 with its CPU, memory, disk and
+          Workspace. Board is ticked and applied, and a run that adds it shows
+          under Activity as running, then done.
         </p>
       </div>
     </Container>
