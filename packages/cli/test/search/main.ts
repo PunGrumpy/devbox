@@ -9,10 +9,12 @@ import { daemon } from "./daemon.ts";
 import { fields } from "./fields.ts";
 import { history } from "./history.ts";
 import { hub } from "./hub.ts";
+import { proxy } from "./proxy.ts";
 import { redaction } from "./redaction.ts";
 import { runs } from "./runs.ts";
 import { tryOut } from "./search.ts";
 import type { Found, Search } from "./search.ts";
+import { settingUp } from "./setting-up.ts";
 import { signed } from "./signed.ts";
 import { up } from "./up.ts";
 import { worker } from "./worker.ts";
@@ -44,6 +46,8 @@ const SEARCHES = new Map<
   ["worker", searching(worker)],
   ["actions", searching(actions)],
   ["workspace", searching(workspace)],
+  ["proxy", searching(proxy)],
+  ["setting-up", searching(settingUp)],
 ]);
 
 const { positionals, values } = parseArgs({

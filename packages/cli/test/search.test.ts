@@ -9,10 +9,12 @@ import { daemon } from "./search/daemon.ts";
 import { fields } from "./search/fields.ts";
 import { history } from "./search/history.ts";
 import { hub } from "./search/hub.ts";
+import { proxy } from "./search/proxy.ts";
 import { redaction } from "./search/redaction.ts";
 import { runs } from "./search/runs.ts";
 import { seeded, tryOut } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
+import { settingUp } from "./search/setting-up.ts";
 import { signed } from "./search/signed.ts";
 import { up } from "./search/up.ts";
 import { worker } from "./search/worker.ts";
@@ -105,5 +107,12 @@ describe("whatever happens in between", () => {
     expect(
       await foundBy(workspace, [10, 25, 36, 37, 58, 101, 311, 344, 714])
     ).toEqual([]);
+
+  test("a client reads what T3 Code wrote as it writes it, and whichever side goes, the other is told", async () => {
+    expect(await foundBy(proxy, [1, 3, 4, 128])).toEqual([]);
+  });
+
+  test("one process installs at a time, the machine says so, and what was last chosen is what stays", async () => {
+    expect(await foundBy(settingUp, seedsFrom(3))).toEqual([]);
   });
 });
