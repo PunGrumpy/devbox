@@ -256,6 +256,7 @@ export const quickCheck = Effect.gen(function* () {
 /** A number that differs once another program changed the database. */
 export const dataVersion = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+
   const rows = yield* sql<{
     n: number;
   }>`SELECT data_version AS n FROM pragma_data_version`;
