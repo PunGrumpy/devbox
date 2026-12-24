@@ -22,6 +22,7 @@ import { RunMark } from "@/components/mark";
 import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
+import { setAlarm } from "@/lib/alarm";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
@@ -620,15 +621,12 @@ interface ExpiryProps {
 
 const Expiry = ({ code, expiresAt, onExpired }: ExpiryProps) => {
   useEffect(() => {
-    const timer = window.setTimeout(
-      () => {
-        onExpired(code);
-      },
-      Math.max(0, Date.parse(expiresAt) - Date.now())
-    );
+    const alarm = setAlarm(Date.parse(expiresAt), () => {
+      onExpired(code);
+    });
 
     return () => {
-      window.clearTimeout(timer);
+      clearInterval(alarm);
     };
   }, [code, expiresAt, onExpired]);
 

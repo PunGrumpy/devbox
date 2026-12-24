@@ -22,6 +22,7 @@ import { CloseIcon, MoreIcon } from "@/components/icons";
 import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
+import { setAlarm } from "@/lib/alarm";
 import { markSignedOut } from "@/lib/store";
 
 /**
@@ -34,14 +35,14 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
   const active = useRef(true);
   const requestId = useRef(0);
   const sending = useRef<number | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const timer = useRef<ReturnType<typeof setAlarm>>(undefined);
 
   useEffect(() => {
     active.current = true;
 
     return () => {
       active.current = false;
-      clearTimeout(timer.current);
+      clearInterval(timer.current);
     };
   }, []);
 
@@ -50,7 +51,7 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
       return;
     }
 
-    clearTimeout(timer.current);
+    clearInterval(timer.current);
     requestId.current += 1;
     const turn = requestId.current;
     sending.current = turn;
@@ -85,14 +86,14 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
     const { ttlMs } = HUB_ACTIONS[action];
 
     if (outcome.ok && ttlMs !== null) {
-      timer.current = setTimeout(() => {
+      timer.current = setAlarm(Date.now() + ttlMs, () => {
         setState(null);
-      }, ttlMs);
+      });
     }
   };
 
   const handleTrigger = (action: MachineAction) => {
-    clearTimeout(timer.current);
+    clearInterval(timer.current);
 
     if (HUB_ACTIONS[action].confirm === null) {
       void send(action);
@@ -104,7 +105,7 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
   };
 
   const handleCancel = () => {
-    clearTimeout(timer.current);
+    clearInterval(timer.current);
     requestId.current += 1;
     sending.current = null;
     setState(null);
