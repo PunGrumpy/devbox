@@ -25,7 +25,8 @@ export const workspaceSocketIn = (runtime: string) =>
 
 /**
  * Where devboxd keeps the workspace's state, `{"user","heardAt","missing"}` as its report carries
- * it, in its runtime directory, readable by anyone, rewritten each time it changes.
+ * it, in its runtime directory, readable by anyone, rewritten each time it changes, or within 10 s
+ * when it changes because a half grew old.
  */
 export const workspaceStateIn = (runtime: string) =>
   path.join(runtime, "workspace.state");
@@ -46,6 +47,8 @@ export const STALE_MS = 3 * 60_000;
  * the newest that waited goes out once the time has passed.
  */
 export const HALF_GAP_MS = 30_000;
+
+const LOOK_EVERY_MS = 10_000;
 
 /** The least time between two reports the link asks for, however often the agent comes and goes. */
 export const REPORT_GAP_MS = 10_000;
@@ -600,6 +603,11 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
         : `takes the workspace of ${user} at ${socket}`
     );
     changed();
+    yield* Effect.forkScoped(
+      Effect.forever(
+        Effect.andThen(Effect.sleep(LOOK_EVERY_MS), Effect.sync(changed))
+      )
+    );
 
     const forward = (request: Forwarding, waitMs: number) =>
       Effect.suspend(() => {
