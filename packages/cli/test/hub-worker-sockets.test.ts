@@ -1,0 +1,183 @@
+import { beforeAll, describe, expect, test } from "bun:test";
+
+import type { Report } from "@devbox/machine/fleet.ts";
+import type { Inventory } from "@devbox/machine/inventory.ts";
+import { fingerprint, publicKeyOf } from "@devbox/machine/signed.ts";
+import { Schema } from "effect";
+
+import {
+  durableObject,
+  ORIGIN,
+  pageCookie,
+  spokeAt,
+} from "./support/durable-object.ts";
+import type { MachineEnd } from "./support/durable-object.ts";
+import { readJson } from "./support/json.ts";
+import { dashedHubKey } from "./support/keys.ts";
+
+const HUB_KEY = dashedHubKey();
+const PUBLIC_KEY = publicKeyOf(HUB_KEY);
+
+const SECRETS = {
+  HUB_KEY: HUB_KEY.export({ format: "pem", type: "pkcs8" }),
+};
+
+const reportWith = (load: number) =>
+  JSON.stringify({
+    name: "edge-7",
+    trusts: [fingerprint(PUBLIC_KEY)],
+    kind: "computer",
+    vitals: {
+      load,
+      memory: { used: 5_100_000_000, total: 16_000_000_000 },
+      disk: { used: 61, total: 100 },
+      cpu: null,
+      network: null,
+    },
+    t3: null,
+    platform: "linux",
+    links: [],
+    tailnet: null,
+  } satisfies Report);
+
+const hostFrame = (root: boolean) =>
+  JSON.stringify({
+    kind: "host",
+    host: {
+      root,
+      disks: [],
+      swap: null,
+      processes: [],
+      services: [],
+      ports: [],
+      updates: null,
+    } satisfies Inventory,
+  });
+
+const Code = Schema.Struct({ code: Schema.String });
+const Token = Schema.Struct({ token: Schema.String });
+
+const Shown = Schema.Struct({
+  machines: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      state: Schema.String,
+      vitals: Schema.NullOr(Schema.Struct({ load: Schema.Number })),
+      host: Schema.optional(Schema.Struct({ root: Schema.Boolean })),
+    })
+  ),
+});
+
+let cookie = "";
+
+beforeAll(async () => {
+  cookie = await pageCookie(durableObject().send);
+});
+
+const hubWithPage = () => {
+  const hub = durableObject(SECRETS);
+
+  const page = async (
+    method: "DELETE" | "GET" | "POST",
+    pathname: string,
+    body = ""
+  ) => await hub.send(method, pathname, { cookie, origin: ORIGIN }, body);
+
+  const joinAs = async (name: string) => {
+    const made = await page("POST", "/api/enroll", JSON.stringify({ name }));
+    const { code } = readJson(Code, await made.text());
+
+    const taken = await hub.send(
+      "POST",
+      "/api/enroll/take",
+      {},
+      JSON.stringify({ code })
+    );
+
+    return readJson(Token, await taken.text()).token;
+  };
+
+  const dial = async (token: string) => {
+    const { end } = await hub.dial(token);
+
+    if (end === null) {
+      throw new Error("the hub took no socket");
+    }
+
+    return end;
+  };
+
+  const rows = async () => {
+    const r = await page("GET", "/api/machines");
+
+    return readJson(Shown, await r.text()).machines.map(
+      ({ name, state, vitals, host }) => ({
+        name,
+        state,
+        load: vitals?.load ?? null,
+        root: host?.root ?? null,
+      })
+    );
+  };
+
+  const update = async (name: string, end: MachineEnd) => {
+    const spoke = spokeAt(end, () => [PUBLIC_KEY]);
+
+    const answering = setInterval(() => {
+      spoke.answer();
+    }, 1);
+
+    const { status } = await page("POST", `/api/machines/${name}/update`);
+    clearInterval(answering);
+
+    return status;
+  };
+
+  return { ...hub, page, joinAs, dial, rows, update };
+};
+
+describe("a socket the hub closed whose machine has yet to answer the close", () => {
+  test("is not the one the hub asks, once the machine dialed again", async () => {
+    const hub = hubWithPage();
+    const token = await hub.joinAs("edge-7");
+    const before = await hub.dial(token);
+    before.say(reportWith(0.1));
+    const after = await hub.dial(token);
+    after.say(reportWith(0.2));
+
+    expect(before.closing()).toMatchObject({ code: 4000 });
+    expect(await hub.update("edge-7", after)).toBe(202);
+  });
+
+  test("changes nothing with what it still sends", async () => {
+    const hub = hubWithPage();
+    const token = await hub.joinAs("edge-7");
+    const before = await hub.dial(token);
+    const after = await hub.dial(token);
+    after.say(reportWith(0.2));
+    after.say(hostFrame(true));
+
+    before.say(reportWith(0.1));
+    before.say(hostFrame(false));
+
+    expect(await hub.rows()).toEqual([
+      { name: "edge-7", state: "online", load: 0.2, root: true },
+    ]);
+    expect(hub.uncaught).toEqual([]);
+  });
+
+  test("says nothing of the machine that joined under its name after it was removed", async () => {
+    const hub = hubWithPage();
+    const removed = await hub.dial(await hub.joinAs("edge-7"));
+    removed.say(reportWith(0.1));
+    await hub.page("DELETE", "/api/machines/edge-7");
+    await hub.joinAs("edge-7");
+
+    expect(await hub.rows()).toEqual([]);
+
+    removed.say(reportWith(0.1));
+    removed.say(hostFrame(false));
+
+    expect(await hub.rows()).toEqual([]);
+  });
+});
