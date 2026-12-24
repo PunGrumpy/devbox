@@ -110,4 +110,17 @@ describe("an integration's page", () => {
       `\n${mcpCommand("https://hub.example.com")}\n`
     );
   });
+
+  test("says where the agent's token goes before the command that reads it", () => {
+    const html = renderToStaticMarkup(
+      <IntegrationPage cloudflare={null} id="mcp" />
+    );
+
+    const steps = html.slice(0, html.indexOf("<pre"));
+
+    expect(steps).toContain("Set HUB_READ_TOKEN on the hub first.");
+    expect(steps).toContain(
+      "Put the same token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with"
+    );
+  });
 });

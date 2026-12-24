@@ -357,8 +357,9 @@ const McpCard = () => {
   return (
     <Card className="gap-3">
       <p className="text-muted text-sm">
-        Set HUB_READ_TOKEN on the hub first. Until then, /mcp answers 404. Then
-        add the hub to Claude Code.
+        Set HUB_READ_TOKEN on the hub first. Until then, /mcp answers 404. Put
+        the same token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code
+        starts with, then add the hub to it.
       </p>
       <Command text={mcpCommand(origin)} />
     </Card>
@@ -514,12 +515,7 @@ export const Integrations = ({
   cloudflare: Cloudflare | null;
 }) => (
   <div className={`${COLUMN} gap-8 pt-8`}>
-    <header>
-      <h1 className="font-heading text-lg">Integrations</h1>
-      <p className="text-muted text-sm">
-        What this hub works with, and where new machines can come from.
-      </p>
-    </header>
+    <h1 className="font-heading text-lg">Integrations</h1>
     {INTEGRATION_GROUPS.map(({ ids, title }) => (
       <Group cloudflare={cloudflare} ids={ids} key={title} title={title} />
     ))}
