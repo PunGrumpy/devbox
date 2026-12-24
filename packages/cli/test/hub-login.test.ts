@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import http from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -389,6 +390,24 @@ const wayAt = async (base: string, cookie = "") => {
   return Schema.decodeUnknownSync(Way)(await answered.text());
 };
 
+const statusLineOf = async (base: string, target: string) => {
+  const { hostname, port } = new URL(base);
+  const { promise, resolve } = Promise.withResolvers<string>();
+  const socket = connect(Number(port), hostname);
+  let said = "";
+  socket.on("data", (chunk) => {
+    said += String(chunk);
+  });
+  socket.on("close", () => {
+    resolve(said.split("\r\n")[0] ?? "");
+  });
+  socket.write(
+    `GET ${target} HTTP/1.1\r\nhost: ${hostname}\r\nconnection: close\r\n\r\n`
+  );
+
+  return await promise;
+};
+
 const ready = await startHub(githubSettings);
 
 describe("devbox hub, signed in through GitHub", () => {
@@ -462,6 +481,14 @@ describe("devbox hub, signed in through GitHub", () => {
     req.end(JSON.stringify({ provider: "x".repeat(64 * 1024) }));
 
     expect(await cutOff.promise).toBe(413);
+    expect(await statusOf(fetch(`${base}/api/login`))).toBe(200);
+  });
+
+  test("a request for an address that is no URL gets 400 and leaves the hub up", async () => {
+    expect(await statusLineOf(base, "//")).toBe("HTTP/1.1 400 Bad Request");
+    expect(await statusLineOf(base, "http://[")).toBe(
+      "HTTP/1.1 400 Bad Request"
+    );
     expect(await statusOf(fetch(`${base}/api/login`))).toBe(200);
   });
 
