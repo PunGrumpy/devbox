@@ -106,6 +106,7 @@ const snapshotAt = (now: number) =>
     watched: {},
     key: SIGNER.key,
     cloudflare: null,
+    tunnels: [],
   }) satisfies HubSnapshot;
 
 const noHttp = Layer.succeed(Http, {
