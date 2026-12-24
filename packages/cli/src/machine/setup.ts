@@ -8,7 +8,7 @@ import {
   updateAgents,
 } from "@devbox/machine/agents.ts";
 import { browserLibraries } from "@devbox/machine/browser-libraries.ts";
-import { removeUnchosen } from "@devbox/machine/choice.ts";
+import { recordChosen, removeUnchosen } from "@devbox/machine/choice.ts";
 import { pathsOf } from "@devbox/machine/config.ts";
 import type { ServeConfig } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
@@ -29,6 +29,7 @@ import type { RepoRefs, SkillRefs } from "@devbox/machine/skill-refs.ts";
 import {
   addSourceOf,
   currentSkills,
+  forgetAddedSkills,
   oldSkillsStamp,
   readAddedSkills,
   removeUnchosenSkills,
@@ -311,10 +312,17 @@ export const removeDroppedTools = (
       (id) => needed.has(id) && !ids.chosen.includes(id)
     );
 
-    const removed = yield* removeUnchosen(
+    const staying = {
+      chosen: normalizeTools([...ids.chosen, ...kept]),
+      before: ids.before,
+    };
+
+    const had = yield* recordChosen(TOOL_REGISTRY, config.data, staying);
+
+    const changes = yield* removeUnchosen(
       TOOL_REGISTRY,
       config.data,
-      { chosen: normalizeTools([...ids.chosen, ...kept]), before: ids.before },
+      staying,
       (id) => removeTool(config.data, home, id),
       (id, error) =>
         out.check(
@@ -326,13 +334,13 @@ export const removeDroppedTools = (
         )
     );
 
-    for (const id of kept.filter((was) => removed.had.includes(was))) {
+    for (const id of kept.filter((was) => had.includes(was))) {
       yield* out.note(
         `kept ${toolName(id)}, no longer chosen: ${needed.get(id) ?? ""}`
       );
     }
 
-    return removed.changes;
+    return changes;
   });
 
 const CAFE = "@gitcafe/cli";
@@ -489,6 +497,17 @@ const removeRepoSkills = (data: string, group: RepoRefs) =>
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const argv = skillsRemoveArgs(removeWordsOf(group));
+
+    yield* forgetAddedSkills(data, group.refs).pipe(
+      Effect.mapError(
+        ({ message }) =>
+          new SkillRemovalFailed({
+            message: `cannot write ${skillsAddedFile(data)}`,
+            hint: message,
+          })
+      )
+    );
+
     const cwd = mkdtempSync(path.join(tmpdir(), "devbox-skills-"));
 
     const ran = yield* host.run(argv, {
@@ -557,16 +576,6 @@ export const removeDroppedSkills = (
       return removed.changes;
     }
 
-    const added = yield* readAddedSkills(config.data);
-
-    if (added.agents !== null) {
-      yield* writeAddedSkills(
-        config.data,
-        added.agents,
-        added.refs.filter((ref) => !covers(whole, ref))
-      );
-    }
-
     return (
       removed.changes +
       (yield* whileSettingUp(
@@ -581,6 +590,7 @@ export const removeDroppedSkills = (
     );
   });
 
+/** Links the instructions into each Claude home. Whether each link it had to make is made. */
 export const linkInstructions = (
   config: Pick<ServeConfig, "data" | "baseDir">,
   home: string,
@@ -593,7 +603,7 @@ export const linkInstructions = (
     const text = yield* fs.readFileString(sourcePath).pipe(Effect.option);
 
     if (Option.isNone(text)) {
-      return;
+      return true;
     }
 
     const source = { path: sourcePath, text: text.value };
@@ -601,6 +611,8 @@ export const linkInstructions = (
     const settings = yield* fs
       .readFileString(t3SettingsPath(config.baseDir))
       .pipe(Effect.option);
+
+    let placed = true;
 
     const linked = yield* Effect.filter(
       claudeHomes(settings, home, config.data),
@@ -630,7 +642,13 @@ export const linkInstructions = (
                 Effect.andThen(fs.remove(linkPath, { force: true })),
                 Effect.andThen(fs.symlink(sourcePath, linkPath)),
                 Effect.as(true),
-                Effect.orElseSucceed(() => false)
+                Effect.catch(() =>
+                  Effect.sync(() => {
+                    placed = false;
+
+                    return false;
+                  })
+                )
               ),
           });
         })
@@ -641,6 +659,8 @@ export const linkInstructions = (
         ? "instructions: up to date"
         : `instructions: linked CLAUDE.md in ${linked.join(", ")}`
     );
+
+    return placed;
   });
 
 const heldSkills = (dir: string) =>
@@ -776,6 +796,10 @@ export const linkAddedSkills = (
     ? Effect.succeed(0)
     : linkSkills(config, home);
 
+/**
+ * The setup that runs after T3 Code starts. Whether each file it had to write is written: nothing
+ * else writes those, so `devbox up` runs the setup again when one is not.
+ */
 export const postStart = (config: ServeConfig, home: string) =>
   Effect.gen(function* () {
     const out = yield* Output;
@@ -789,7 +813,7 @@ export const postStart = (config: ServeConfig, home: string) =>
       yield* currentTools(config.data)
     );
     yield* cafe(config.data, env);
-    yield* setupShell(home);
+    let placed = yield* setupShell(home);
     const ids = yield* currentAgents(config.data);
     const host = yield* Host;
     yield* updateAgents(
@@ -805,9 +829,11 @@ export const postStart = (config: ServeConfig, home: string) =>
     );
 
     if (ids.includes("claude")) {
-      yield* linkInstructions(config, home);
+      placed = (yield* linkInstructions(config, home)) && placed;
       yield* linkSkills(config, home);
     }
 
     yield* out.log("setup: done");
+
+    return placed;
   });

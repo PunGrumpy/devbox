@@ -296,6 +296,27 @@ describe("devbox up --tools", () => {
     expect(again.err).toContain("No changes.");
   });
 
+  test("a tool a run installed before it was killed comes off once dropped", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "none"]);
+
+    m.respond = (argv) => {
+      if (argv.includes("starship@latest")) {
+        throw new Error("killed");
+      }
+    };
+
+    await up(m, ["--tools", "go"]).catch(() => null);
+
+    expect(existsSync(installs(m, "go"))).toBe(true);
+
+    m.respond = () => {};
+
+    await up(m, ["--tools", "none"]);
+
+    expect(existsSync(installs(m, "go"))).toBe(false);
+  });
+
   test("a removal mise refuses is a failed check, and the next run finishes it", async () => {
     const m = withMise();
     await up(m, []);

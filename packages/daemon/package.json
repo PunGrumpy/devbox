@@ -8,6 +8,7 @@
   "exports": {
     "./account.ts": "./src/account.ts",
     "./action-log.ts": "./src/action-log.ts",
+    "./actions.ts": "./src/actions.ts",
     "./agent-socket.ts": "./src/agent-socket.ts",
     "./answer.ts": "./src/answer.ts",
     "./apply.ts": "./src/apply.ts",

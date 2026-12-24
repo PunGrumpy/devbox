@@ -153,6 +153,13 @@ const runEach: (
   return await runEach(m, base, count, [...ids, newest?.id ?? ""]);
 };
 
+const begin = async (m: FakeMachine) =>
+  await Effect.runPromise(
+    beginRun(dataOf(m), "update").pipe(
+      Effect.provide(Layer.merge(machineLayer(m), BunServices.layer))
+    )
+  );
+
 describe("the runs a spoke reports", () => {
   test("none before a hub asks for one", async () => {
     await withSpoke(async (_, base) => {
@@ -281,11 +288,7 @@ describe("the runs a spoke reports", () => {
       pastRecord(dir, id);
     }
 
-    await Effect.runPromise(
-      beginRun(dataOf(m), "update").pipe(
-        Effect.provide(Layer.merge(machineLayer(m), BunServices.layer))
-      )
-    );
+    await begin(m);
 
     const onDisk = new Set(readdirSync(dir).map((name) => name.split(".")[0]));
 
@@ -293,6 +296,50 @@ describe("the runs a spoke reports", () => {
     expect(readdirSync(dir)).toContain(`${live}.log`);
     expect(onDisk.has(older[0] ?? "")).toBe(false);
     expect(onDisk.size).toBe(21);
+  });
+
+  test("keeps the record of the run it begins after the clock went back", async () => {
+    const m = setUpMachine();
+    const dir = runsDirOf(m);
+
+    const ahead = Array.from(
+      { length: 20 },
+      (_, n) => `20991231T0000${String(n).padStart(2, "0")}000Z-ahead0`
+    );
+
+    for (const id of ahead) {
+      pastRecord(dir, id);
+    }
+
+    const { record } = await begin(m);
+    const onDisk = readdirSync(dir);
+
+    expect(onDisk).toContain(path.basename(record));
+    expect(ahead.every((id) => onDisk.includes(`${id}.json`))).toBe(true);
+  });
+
+  test("counts no run that was never recorded among the newest 20", async () => {
+    const older = Array.from(
+      { length: 19 },
+      (_, n) => `20020101T0000${String(n).padStart(2, "0")}000Z-old000`
+    );
+
+    const m = setUpMachine();
+    const dir = runsDirOf(m);
+
+    for (const id of older) {
+      pastRecord(dir, id);
+    }
+
+    writeFileSync(
+      path.join(dir, "20030101T000000000Z-killed.json.tmp"),
+      '{"what":'
+    );
+    await begin(m);
+    const onDisk = readdirSync(dir);
+
+    expect(older.every((id) => onDisk.includes(`${id}.json`))).toBe(true);
+    expect(onDisk.filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
   test("keeps the newest 20 runs on disk and reports the newest 5", async () => {

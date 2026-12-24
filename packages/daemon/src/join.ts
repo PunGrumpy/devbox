@@ -1,7 +1,5 @@
-import { createHash } from "node:crypto";
-
-import { HubUrl } from "@devbox/machine/config.ts";
 import {
+  daemonConfigFile,
   daemonJoinFile,
   daemonTradedFile,
   daemonUnloadedFile,
@@ -9,22 +7,17 @@ import {
 import { Output } from "@devbox/machine/output.ts";
 import { Effect, FileSystem, Option, Redacted, Schema } from "effect";
 
-import { readToken, tradeCode, writeSecret } from "./dial.ts";
+import { readToken, sha256, Traded, tradeCode, writeSecret } from "./dial.ts";
 import { sameOrigin } from "./leave.ts";
-import { hubNamedIn, markUnloaded } from "./settings.ts";
-import { ServiceError } from "./unit.ts";
+import {
+  aloneWithSettings,
+  hubNamedIn,
+  markUnloaded,
+  SettingsJson,
+  settingsText,
+} from "./settings.ts";
+import { ServiceError, settleFile } from "./unit.ts";
 import type { Places } from "./unit.ts";
-
-const Traded = Schema.fromJsonString(
-  Schema.Struct({
-    hub: HubUrl,
-    codeSha256: Schema.String,
-    tokenSha256: Schema.String,
-  })
-);
-
-const sha256 = (text: string) =>
-  createHash("sha256").update(text).digest("base64url");
 
 /** The join token devboxd holds, the hub it came from, and the code it was traded for, where known. */
 export interface Held {
@@ -137,3 +130,33 @@ export const settleJoin = ({ hub, code, held, state }: Joining) =>
 
     return true;
   });
+
+/**
+ * Drops `key` from the keys `daemon.json` trusts as the file holds them now, so a key an `enroll`
+ * wrote since devboxd started stays. When it was the last, deletes the join token, so devboxd dials
+ * no hub again, unless an `enroll` that has yet to write its settings saved it for another hub.
+ * Gives the keys left, or none when it could not, as while an `enroll` runs. Every other setting
+ * stays as the file had it.
+ */
+export const dropTrust = ({ etc, state }: Places, key: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = daemonConfigFile(etc);
+    const text = yield* fs.readFileString(file);
+    const config = yield* Schema.decodeUnknownEffect(SettingsJson)(text);
+    const { hub } = yield* heldJoin({ etc, state });
+    const left = config.trust.filter((trusted) => trusted !== key);
+
+    yield* settleFile(file, settingsText({ ...config, trust: left }), 0o600);
+
+    const forAnother = Option.exists(
+      hub,
+      (url) => !sameOrigin(url, config.hubUrl)
+    );
+
+    if (config.trust.length > 0 && left.length === 0 && !forAnother) {
+      yield* fs.remove(daemonJoinFile(state), { force: true });
+    }
+
+    return left;
+  }).pipe(aloneWithSettings, Effect.option);
