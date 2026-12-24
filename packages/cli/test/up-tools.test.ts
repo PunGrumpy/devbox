@@ -205,6 +205,25 @@ describe("devbox up --tools", () => {
     expect(miseUses(m, before)).toEqual([]);
   });
 
+  test("starship, which mise failed to install once, is installed by the next run", async () => {
+    const m = withMise({ binaries: new Set(["npm", "gh"]) });
+    m.respond = (argv) =>
+      argv.at(-1) === "starship@latest"
+        ? { code: 1, stdout: "", stderr: "mise: connection reset" }
+        : undefined;
+
+    await up(m, ["--tools", "go"]);
+    expect([...m.mise]).toEqual(["go@latest"]);
+    m.respond = () => {};
+
+    const r = await up(m, ["--tools", "go"]);
+    expect(r.err).toContain("tools: Go and starship ready");
+    expect(m.mise.has("starship@latest")).toBe(true);
+
+    const again = await up(m, ["--tools", "go"]);
+    expect(again.err).toContain("No changes.");
+  });
+
   test("a tool mise no longer has is installed again, though an earlier run installed it", async () => {
     const m = withMise();
     await up(m, ["--tools", "node,go"]);
@@ -275,6 +294,27 @@ describe("devbox up --tools", () => {
 
     const again = await up(m, []);
     expect(again.err).toContain("No changes.");
+  });
+
+  test("a tool a run installed before it was killed comes off once dropped", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "none"]);
+
+    m.respond = (argv) => {
+      if (argv.includes("starship@latest")) {
+        throw new Error("killed");
+      }
+    };
+
+    await up(m, ["--tools", "go"]).catch(() => null);
+
+    expect(existsSync(installs(m, "go"))).toBe(true);
+
+    m.respond = () => {};
+
+    await up(m, ["--tools", "none"]);
+
+    expect(existsSync(installs(m, "go"))).toBe(false);
   });
 
   test("a removal mise refuses is a failed check, and the next run finishes it", async () => {

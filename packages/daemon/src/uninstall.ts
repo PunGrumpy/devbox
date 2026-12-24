@@ -13,7 +13,7 @@ import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 
-import { workspaceFileIn } from "./settings.ts";
+import { settingsLockFile, workspaceFileIn } from "./settings.ts";
 import {
   asRootWithSystemd,
   daemonLogDir,
@@ -180,7 +180,12 @@ export const uninstall = Command.make(
       ]);
 
       yield* Effect.forEach(
-        [daemonUnitPath(host.etc), ...binary, ...own],
+        [
+          daemonUnitPath(host.etc),
+          ...binary,
+          ...own,
+          settingsLockFile(host.rootDir),
+        ],
         (file) => removeIfThere(file, { recursive: false }),
         { discard: true }
       );

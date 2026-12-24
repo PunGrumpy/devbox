@@ -11,6 +11,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { Effect, FileSystem, Layer, PlatformError } from "effect";
+
 import {
   SHELL_DIR,
   SOURCED_BY_DEVBOX,
@@ -37,6 +39,27 @@ const sourcing = (file: string) =>
 
 const read = (m: FakeMachine, file: string) =>
   readFileSync(path.join(m.home, file), "utf-8");
+
+const fullDisk = Layer.effect(
+  FileSystem.FileSystem,
+  Effect.map(FileSystem.FileSystem, (fs) => ({
+    ...fs,
+    writeFileString: (file: string) =>
+      fs.writeFileString(file, "").pipe(
+        Effect.andThen(
+          Effect.fail(
+            PlatformError.systemError({
+              _tag: "Unknown",
+              module: "FileSystem",
+              method: "writeFileString",
+              description: "no space left on device",
+              pathOrDescriptor: file,
+            })
+          )
+        )
+      ),
+  }))
+);
 
 describe("setupShell", () => {
   test("writes zsh files that source the checkout's, links Starship's, then changes nothing", async () => {
@@ -90,6 +113,21 @@ describe("setupShell", () => {
     );
     await setup(m);
     expect(read(m, ".zshrc")).toBe(`${sourcing("zshrc")}alias ll="ls -l"\n`);
+  });
+
+  test("a full disk leaves your lines in .zshrc", async () => {
+    const m = makeMachine({ binaries: new Set(["zsh"]) });
+    mkdirSync(m.home, { recursive: true });
+    const theirs = `${SOURCED_BY_DEVBOX}\nsource "/old/place/zshrc"\nalias ll="ls -l"\n`;
+    writeFileSync(path.join(m.home, ".zshrc"), theirs);
+
+    const { err } = await runWith(
+      m,
+      setupShell(m.home).pipe(Effect.provide(fullDisk))
+    );
+
+    expect(err).toContain(`cannot write ${path.join(m.home, ".zshrc")}`);
+    expect(read(m, ".zshrc")).toBe(theirs);
   });
 
   test("leaves a .zshrc of your own alone", async () => {

@@ -27,6 +27,7 @@ import type { Adopting } from "./enroll-check.ts";
 import { heldJoin, isFrom, settleJoin } from "./join.ts";
 import type { Held } from "./join.ts";
 import {
+  aloneWithSettings,
   isUnloaded,
   markLoaded,
   markUnloaded,
@@ -320,12 +321,79 @@ const settleSettings = (
     return did;
   });
 
+const settle = (asked: Asked, named: Option.Option<string>) =>
+  Effect.gen(function* () {
+    const { hub, trust, allowed, name, code, etc, state } = asked;
+    const fs = yield* FileSystem.FileSystem;
+    const host = yield* Host;
+    const out = yield* Output;
+    const carrying = yield* carryingOf({ etc, named, hub, trust });
+    const held = yield* heldJoin({ etc, state });
+    const seen = workspaceFileIn(etc) === carriedUserFile(host.etc);
+    yield* refuseUnjoinable(asked, held, carrying, seen);
+
+    if (
+      carrying !== null &&
+      carrying.side.spokeTookHub &&
+      !allowed.includes(WORKSPACE_ENTRY)
+    ) {
+      yield* out.warn(
+        `the page loses Apply, Update and the rest of ${carrying.account.name}'s workspace, which the spoke took from this hub, until --ops names ${WORKSPACE_ENTRY}`
+      );
+    }
+
+    yield* settleActionLogDir(host.rootDir).pipe(
+      Effect.mapError(
+        ({ message }) =>
+          new ServiceError({
+            message: `cannot keep devboxd's action log: ${message}`,
+          })
+      )
+    );
+
+    const leftOver = yield* isUnloaded(state);
+
+    if (Option.isSome(code)) {
+      yield* settleJoin({ hub, held, state, code: code.value });
+    }
+
+    yield* fs.chmod(daemonJoinFile(state), 0o600).pipe(
+      Effect.mapError(
+        (error) =>
+          new ServiceError({
+            message: `cannot set the mode of ${daemonJoinFile(state)}: ${error.reason._tag}`,
+          })
+      )
+    );
+
+    const workspace: Workspace | null =
+      carrying === null ? null : { user: carrying.account.name };
+
+    const did = yield* settleSettings(
+      { etc, state },
+      {
+        hubUrl: hub,
+        trust,
+        workspace,
+        ops: allowed,
+        ...Option.match(name, {
+          onNone: () => ({}),
+          onSome: (n) => ({ name: n }),
+        }),
+      },
+      leftOver
+    );
+
+    return { carrying, did, seen };
+  });
+
 /**
  * `devboxd enroll`: joins a hub with the code in `DEVBOX_JOIN`, writes `daemon.json`, and installs `devboxd.service`,
  * which runs `devboxd run` as root. Run again with the same settings, it changes nothing. A state
  * directory it makes, only root can open, and one that was already there keeps its mode. The action
  * log's directory it makes, or sets back, as a directory only root opens, before it trades a code or
- * writes a setting, so an enroll that cannot keep the log changes nothing devboxd reads.
+ * writes a setting, so an enroll that cannot keep the log changes nothing devboxd reads. Until
+ * devboxd runs with the settings, no other enroll and no leave changes them.
  *
  * With `--workspace`, it takes the machine over from that user's spoke: everything that can refuse
  * does so before the code is traded, and only then does the user's devbox start the workspace agent
@@ -373,66 +441,13 @@ export const enroll = Command.make(
     Effect.gen(function* () {
       const allowed = yield* opsOf(ops);
       yield* asRootWithSystemd("enroll");
-      const fs = yield* FileSystem.FileSystem;
       const host = yield* Host;
       const out = yield* Output;
-      const carrying = yield* carryingOf({ etc, named, hub, trust });
       const code = yield* codeFromEnv;
       const asked: Asked = { hub, trust, allowed, name, code, etc, state };
-      const held = yield* heldJoin({ etc, state });
-      const seen = workspaceFileIn(etc) === carriedUserFile(host.etc);
-      yield* refuseUnjoinable(asked, held, carrying, seen);
 
-      if (
-        carrying !== null &&
-        carrying.side.spokeTookHub &&
-        !allowed.includes(WORKSPACE_ENTRY)
-      ) {
-        yield* out.warn(
-          `the page loses Apply, Update and the rest of ${carrying.account.name}'s workspace, which the spoke took from this hub, until --ops names ${WORKSPACE_ENTRY}`
-        );
-      }
-
-      yield* settleActionLogDir(host.rootDir).pipe(
-        Effect.mapError(
-          ({ message }) =>
-            new ServiceError({
-              message: `cannot keep devboxd's action log: ${message}`,
-            })
-        )
-      );
-
-      const leftOver = yield* isUnloaded(state);
-
-      if (Option.isSome(code)) {
-        yield* settleJoin({ hub, held, state, code: code.value });
-      }
-
-      yield* fs.chmod(daemonJoinFile(state), 0o600).pipe(
-        Effect.mapError(
-          (error) =>
-            new ServiceError({
-              message: `cannot set the mode of ${daemonJoinFile(state)}: ${error.reason._tag}`,
-            })
-        )
-      );
-
-      const workspace: Workspace | null =
-        carrying === null ? null : { user: carrying.account.name };
-
-      const did = yield* settleSettings(
-        { etc, state },
-        {
-          hubUrl: hub,
-          trust,
-          workspace,
-          ops: allowed,
-          ...Option.match(name, {
-            onNone: () => ({}),
-            onSome: (n) => ({ name: n }),
-          }),
-        },
-        leftOver
+      const { carrying, did, seen } = yield* aloneWithSettings(
+        settle(asked, named)
       );
 
       if (carrying === null) {

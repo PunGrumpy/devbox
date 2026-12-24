@@ -39,7 +39,11 @@ const CHROME_IN_VERSION = [
   "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
 ];
 
-/** Which agents the skill went to, so the next run adds it only when that list changes. */
+/**
+ * Which agents the skill went to, so the next run adds it only when that list changes. It names none
+ * while the skill is being added or taken off, so after a run that stops there the skill still comes
+ * off, and still goes back on.
+ */
 export const agentBrowserSkillStamp = (data: string) =>
   path.join(data, ".config", "devbox", "agent-browser-skill");
 
@@ -162,6 +166,10 @@ export const ensureAgentBrowser = (at: At) =>
         wanted
       )
     ) {
+      yield* fs.makeDirectory(path.dirname(agentBrowserSkillStamp(at.data)), {
+        recursive: true,
+      });
+      yield* fs.writeFileString(agentBrowserSkillStamp(at.data), "\n");
       yield* Effect.scoped(
         Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
           must(skillsAddArgs(AGENT_BROWSER_SKILL, at.skillAgents), {
@@ -171,9 +179,6 @@ export const ensureAgentBrowser = (at: At) =>
           })
         )
       );
-      yield* fs.makeDirectory(path.dirname(agentBrowserSkillStamp(at.data)), {
-        recursive: true,
-      });
       yield* fs.writeFileString(agentBrowserSkillStamp(at.data), `${wanted}\n`);
       changes += 1;
       yield* out.check(true, `added agent-browser's skill for ${wanted}`);
@@ -287,6 +292,7 @@ export const removeAgentBrowser = (at: {
     }
 
     if (yield* exists(agentBrowserSkillStamp(at.data))) {
+      yield* fs.writeFileString(agentBrowserSkillStamp(at.data), "\n");
       yield* Effect.scoped(
         Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
           must(skillsRemoveArgs(SKILLS_IN_AGENT_BROWSER_REPO), {
