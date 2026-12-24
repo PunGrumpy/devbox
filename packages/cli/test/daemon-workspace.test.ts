@@ -11,6 +11,7 @@ import path from "node:path";
 import {
   carryWorkspace,
   HALF_GAP_MS,
+  REPORT_GAP_MS,
   STALE_MS,
   workspaceSocketIn,
   workspaceStateIn,
@@ -424,6 +425,27 @@ describe("the half", () => {
         expect(yield* missingOf(link)).toBe(
           `the workspace agent has sent no half since ${new Date(0).toISOString()}`
         );
+      })
+    );
+  });
+
+  test("waits for a socket to the hub that opens late, however often the agent came and went meanwhile", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.send(HALF);
+        yield* settle;
+        agent.close();
+        yield* settle;
+        yield* TestClock.adjust(REPORT_GAP_MS);
+        yield* settle;
+
+        expect(yield* pushedSoFar(link)).toEqual([
+          { kind: "frame", text: HALF },
+          { kind: "report" },
+        ]);
       })
     );
   });
