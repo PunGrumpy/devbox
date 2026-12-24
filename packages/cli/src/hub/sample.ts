@@ -290,7 +290,7 @@ const peersOf = (kv: Kv) =>
 /**
  * Keeps each device of `peers` in the one table every machine's reports share, with when it was
  * last listed. An entry stays as it is until it is 30 seconds old, so a minute of reports from a
- * fleet on one tailnet writes the table twice, not once for each machine. An entry nobody has
+ * fleet on one tailnet writes the table a few times, not once for each machine. An entry nobody has
  * listed for 150 seconds is dropped, as `fleetSnapshot` drops a report that old. A device whose
  * name or whose JSON is longer than any Tailscale name, and one past the thousandth, is left out,
  * so one machine's report cannot crowd the table.
