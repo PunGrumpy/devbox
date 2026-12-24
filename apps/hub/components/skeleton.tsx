@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { Opener, PANEL, SHEET } from "@/components/frame";
+import { COLUMN, Opener, PANEL, SHEET } from "@/components/frame";
 import { MenuIcon } from "@/components/icons";
 import { INTEGRATION_GROUPS } from "@/lib/integrations";
 import { waiting } from "@/lib/machines";
@@ -259,8 +259,6 @@ const Named = ({ className }: { className: string }) => (
     <Skeleton className="h-8 w-20 shrink-0 rounded-full" />
   </span>
 );
-
-const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
 
 const Integration = () => (
   <div className={`${COLUMN} gap-6 pt-8`}>

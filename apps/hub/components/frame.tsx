@@ -24,6 +24,9 @@ export const TAP =
 export const SHEET =
   "sheet bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:border side:[--page:var(--surface)] min-h-dvh min-w-0";
 
+/** A page of text in one column of the measure, in the middle of the sheet. */
+export const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
+
 /** A secondary button or link drawn as a pill: clear, with a ring, washed on hover. */
 export const PILL = `${RING} text-fg text-sm font-button inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) [&_svg]:size-3.5 ${TAP}`;
 

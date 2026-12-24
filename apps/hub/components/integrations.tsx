@@ -20,6 +20,7 @@ import {
   Card,
   CARD,
   CardFoot,
+  COLUMN,
   PILL,
   PRIMARY,
   Section,
@@ -457,8 +458,6 @@ const Tile = ({ id }: { id: IntegrationId }) => (
     <IntegrationMark className="text-muted size-5" id={id} />
   </IconTile>
 );
-
-const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
 
 /** One integration's own page: what it is, a way to its docs, and what it takes to set up. */
 export const IntegrationPage = ({
