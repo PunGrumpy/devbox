@@ -64,6 +64,7 @@ import {
   InstructionsLink,
   instructionsLink,
   instructionsPath,
+  textThere,
   SHIPPED_INSTRUCTIONS,
 } from "./instructions.ts";
 import { t3SettingsPath } from "./plan.ts";
@@ -666,7 +667,7 @@ export const linkInstructions = (
             ? { target: Option.none(), text: Option.none() }
             : {
                 target,
-                text: yield* fs.readFileString(linkPath).pipe(Effect.option),
+                text: yield* textThere(linkPath),
               };
 
           return yield* InstructionsLink.$match(instructionsLink(now, source), {

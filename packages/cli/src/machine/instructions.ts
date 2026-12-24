@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Data, Option, Schema } from "effect";
+import { Data, Effect, FileSystem, Option, Schema } from "effect";
 
 /**
  * The rules the person who runs this machine wrote for their agents. Claude Code reads CLAUDE.md,
@@ -89,6 +89,24 @@ export interface InstructionsSource {
   readonly path: string;
   readonly text: string;
 }
+
+/**
+ * What `file` says, and none when there is no such file. One devbox may not read, such as one sudo
+ * wrote, says nothing: devbox did not write it, so it is not one to replace.
+ */
+export const textThere = (file: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) =>
+    fs.readFileString(file).pipe(
+      Effect.map(Option.some),
+      Effect.catch((error) =>
+        Effect.succeed(
+          error.reason._tag === "PermissionDenied"
+            ? Option.some("")
+            : Option.none()
+        )
+      )
+    )
+  );
 
 /**
  * A regular file that is a byte-for-byte copy of the source loses nothing as a link. Neither does a
