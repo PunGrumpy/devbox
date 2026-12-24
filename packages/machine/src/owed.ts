@@ -12,10 +12,10 @@ export const OWED_SETUP = "setup";
 export const OWED_DEPENDENCIES = "dependencies";
 
 /**
- * What a `devbox up` or a `devbox update` has begun and not finished, one name a line: a unit whose file or program it
- * changes and has yet to restart, `OWED_T3`, `OWED_SETUP` and `OWED_DEPENDENCIES`. It is written before the change and
- * loses a name once that is done, so when a run stops between the two, the next one, which finds
- * the change in place, still restarts what runs from before it.
+ * What a `devbox up` or a `devbox update` has begun and not finished, one name a line: a unit whose
+ * file or program it changes and has yet to restart, `OWED_T3`, `OWED_SETUP` and
+ * `OWED_DEPENDENCIES`. It is written before the change and loses a name once that is done, so when a
+ * run stops between the two, the next one, which finds the change in place, still finishes it.
  */
 export const owedFile = (home: string) =>
   path.join(home, ".config", "devbox", "owed");
