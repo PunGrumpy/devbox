@@ -8,6 +8,7 @@ import {
   arrivalOf,
   failureOf,
   getsOf,
+  installerOf,
   mintedOf,
   runOf,
   sheetReducer,
@@ -38,8 +39,8 @@ const MINTED = {
 };
 
 const MINT: readonly SheetEvent[] = [
-  { type: "minting" },
-  { minted: MINTED, type: "minted" },
+  { ask: 1, type: "minting" },
+  { ask: 1, minted: MINTED, type: "minted" },
 ];
 
 const play = (start: Sheet, events: readonly SheetEvent[]) => {
@@ -216,6 +217,41 @@ describe("the sheet", () => {
     ).toBeNull();
   });
 
+  test("a late answer for an older name leaves the code still being made to arrive", () => {
+    const asked = after(
+      { ask: 1, type: "minting" },
+      { type: "name", value: "edge-8" },
+      { ask: 2, type: "minting" }
+    );
+
+    for (const late of [
+      { ask: 1, minted: MINTED, type: "minted" },
+      { ask: 1, message: "late", type: "failed" },
+    ] as const) {
+      const answered = play(asked, [
+        late,
+        { ask: 2, minted: { ...MINTED, name: "edge-8" }, type: "minted" },
+      ]);
+
+      expect(mintedOf(answered)?.name).toBe("edge-8");
+    }
+  });
+
+  test("an older try that failed says nothing while a newer one for the same name goes", () => {
+    const again = after(
+      { ask: 1, type: "minting" },
+      { type: "name", value: "edge-" },
+      { type: "name", value: "edge-7" },
+      { ask: 2, type: "minting" },
+      { ask: 1, message: "late", type: "failed" }
+    );
+
+    expect(failureOf(again)).toBeNull();
+    expect(
+      mintedOf(sheetReducer(again, { ask: 2, minted: MINTED, type: "minted" }))
+    ).toEqual(MINTED);
+  });
+
   test("a name typed with spaces around it keeps the code made for it", () => {
     expect(
       commandOf(after({ type: "name", value: " edge-7 " }, ...MINT), true)
@@ -227,7 +263,7 @@ describe("the sheet", () => {
 
     expect(expired.phase).toEqual({ kind: "expired", watch: null });
     expect(runOf(expired, KEY, true)).toEqual({ kind: "mint" });
-    expect(sheetReducer(expired, { type: "minting" }).phase.kind).toBe(
+    expect(sheetReducer(expired, { ask: 1, type: "minting" }).phase.kind).toBe(
       "minting"
     );
     expect(
@@ -249,13 +285,13 @@ describe("the sheet", () => {
 
   test("a failure shows until the next try", () => {
     const failed = after(
-      { type: "minting" },
-      { message: "The hub is not answering.", type: "failed" }
+      { ask: 1, type: "minting" },
+      { ask: 1, message: "The hub is not answering.", type: "failed" }
     );
 
     expect(failureOf(failed)).toBe("The hub is not answering.");
 
-    const again = sheetReducer(failed, { type: "minting" });
+    const again = sheetReducer(failed, { ask: 1, type: "minting" });
 
     expect(failureOf(again)).toBeNull();
     expect(again.phase.kind).toBe("minting");
@@ -265,8 +301,8 @@ describe("the sheet", () => {
     const editing = after();
 
     for (const event of [
-      { minted: MINTED, type: "minted" },
-      { message: "late", type: "failed" },
+      { ask: 1, minted: MINTED, type: "minted" },
+      { ask: 1, message: "late", type: "failed" },
       { job: JOB, machines: [], type: "started" },
       { message: "late", type: "refused" },
       { chunk: chunk({ lines: ["late"] }), type: "logged" },
@@ -565,7 +601,7 @@ describe("installing from one of your machines", () => {
 
       expect(starting.phase.kind).toBe("starting");
       expect(
-        play(starting, [{ minted: MINTED, type: "minted" }]).phase.kind
+        play(starting, [{ ask: 1, minted: MINTED, type: "minted" }]).phase.kind
       ).toBe("starting");
       expect(
         play(starting, [{ job: JOB, machines: [], type: "started" }]).phase.kind
@@ -591,6 +627,15 @@ describe("installing from one of your machines", () => {
         expect(sheetReducer(sheet, event)).toBe(sheet);
       }
     }
+  });
+
+  test("an install keeps its way and its installer while that machine is out of the list", () => {
+    for (const sheet of [fromAMachine({ type: "starting" }), running()]) {
+      expect(wayOf(sheet, [])).toBe("install");
+      expect(installerOf(sheet, [])).toBe("edge-1");
+    }
+
+    expect(installerOf(running(), ["edge-2"])).toBe("edge-1");
   });
 
   test("a read that failed is counted and said, and the next one that works clears it", () => {
@@ -680,7 +725,7 @@ describe("watching for a pasted machine", () => {
   });
 
   test("there is nothing to watch for while the code is still being made", () => {
-    const minting = after({ type: "minting" });
+    const minting = after({ ask: 1, type: "minting" });
 
     expect(sheetReducer(minting, { machines: [], type: "copied" })).toBe(
       minting
@@ -748,7 +793,7 @@ describe("watching for a pasted machine", () => {
       watch: { name: "edge-7", report: "none" },
     });
     expect(runOf(expired, KEY, true)).toEqual({ kind: "mint" });
-    expect(sheetReducer(expired, { type: "minting" }).phase.kind).toBe(
+    expect(sheetReducer(expired, { ask: 1, type: "minting" }).phase.kind).toBe(
       "minting"
     );
     expect(copied({ code: "an-older-code", type: "expired" }).phase.kind).toBe(
@@ -769,6 +814,54 @@ describe("watching for a pasted machine", () => {
         type: "listed",
       }).phase
     ).toEqual({ kind: "expired", watch: null });
+  });
+
+  test("the command stays on show when a machine that could install comes back, and once the new one arrives", () => {
+    const pasted = after({ type: "way", value: "install" }, ...MINT);
+    const watching = sheetReducer(pasted, { machines: [], type: "copied" });
+
+    const arrived = sheetReducer(watching, {
+      machines: [EDGE_7],
+      type: "listed",
+    });
+
+    expect(arrived.phase.kind).toBe("arrived");
+
+    for (const sheet of [pasted, watching, arrived]) {
+      expect(wayOf(sheet, [])).toBe("paste");
+      expect(wayOf(sheet, ["edge-7"])).toBe("paste");
+    }
+  });
+
+  test("a pasted machine that arrives while the person looks at Over SSH leaves no Install to press", () => {
+    const looking = copied(
+      { code: MINTED.code, type: "expired" },
+      { type: "way", value: "install" }
+    );
+
+    expect(wayOf(looking, ["edge-1"])).toBe("install");
+
+    const arrived = sheetReducer(looking, {
+      machines: [INSTALLER, EDGE_7],
+      type: "listed",
+    });
+
+    expect(arrived.phase.kind).toBe("arrived");
+    expect(wayOf(arrived, ["edge-1", "edge-7"])).toBe("paste");
+  });
+
+  test("Add another machine still starts over once the code ran out", () => {
+    const expired = after(
+      ...MINT,
+      { machines: [EDGE_7], type: "copied" },
+      { code: MINTED.code, type: "expired" }
+    );
+
+    expect(arrivalOf(expired).kind).toBe("unsure");
+    expect(sheetReducer(expired, { type: "back" }).phase).toEqual({
+      failure: null,
+      kind: "editing",
+    });
   });
 
   test("changing the command while it watches stops watching: a new name drops the code, new ticks keep it", () => {

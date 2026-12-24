@@ -22,25 +22,27 @@ import { CloseIcon, MoreIcon } from "@/components/icons";
 import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
+import { setAlarm } from "@/lib/alarm";
 import { markSignedOut } from "@/lib/store";
 
 /**
  * What a machine's actions share: which one asks or waits, and how to take it on. `zone` is the
- * Cloudflare zone a question about publishing names.
+ * Cloudflare zone a question about publishing names. `handleGone` gives up the question of an
+ * action a new snapshot took off the page, or the others would wait for its answer for good.
  */
 export const useMachineAction = (name: string, zone: string | null = null) => {
   const [state, setState] = useState<MachineActionState | null>(null);
   const active = useRef(true);
   const requestId = useRef(0);
   const sending = useRef<number | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const timer = useRef<ReturnType<typeof setAlarm>>(undefined);
 
   useEffect(() => {
     active.current = true;
 
     return () => {
       active.current = false;
-      clearTimeout(timer.current);
+      clearInterval(timer.current);
     };
   }, []);
 
@@ -49,7 +51,7 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
       return;
     }
 
-    clearTimeout(timer.current);
+    clearInterval(timer.current);
     requestId.current += 1;
     const turn = requestId.current;
     sending.current = turn;
@@ -84,14 +86,14 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
     const { ttlMs } = HUB_ACTIONS[action];
 
     if (outcome.ok && ttlMs !== null) {
-      timer.current = setTimeout(() => {
+      timer.current = setAlarm(Date.now() + ttlMs, () => {
         setState(null);
-      }, ttlMs);
+      });
     }
   };
 
   const handleTrigger = (action: MachineAction) => {
-    clearTimeout(timer.current);
+    clearInterval(timer.current);
 
     if (HUB_ACTIONS[action].confirm === null) {
       void send(action);
@@ -103,7 +105,7 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
   };
 
   const handleCancel = () => {
-    clearTimeout(timer.current);
+    clearInterval(timer.current);
     requestId.current += 1;
     sending.current = null;
     setState(null);
@@ -115,9 +117,16 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
     }
   };
 
+  const handleGone = useCallback((action: MachineAction) => {
+    setState((now) =>
+      now?.phase === "confirming" && now.action === action ? null : now
+    );
+  }, []);
+
   return {
     handleCancel,
     handleConfirm,
+    handleGone,
     handleTrigger,
     name,
     state,
@@ -267,13 +276,25 @@ interface ActionAskProps {
 }
 
 const ActionAsk = ({ anchor, control, owns, question }: ActionAskProps) => {
-  const { handleCancel, handleConfirm, name, state, zone } = control;
+  const { handleCancel, handleConfirm, handleGone, name, state, zone } =
+    control;
+
   const asking = askingOf(state, owns);
   const [shown, setShown] = useState(asking);
 
   if (asking !== null && asking !== shown) {
     setShown(asking);
   }
+
+  useEffect(
+    () =>
+      asking === null
+        ? undefined
+        : () => {
+            handleGone(asking);
+          },
+    [asking, handleGone]
+  );
 
   const spec = shown === null ? null : HUB_ACTIONS[shown];
 

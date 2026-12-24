@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { act } from "react";
+
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 
 import { livePage, step } from "./support/live-page";
@@ -159,6 +161,44 @@ describe("the phone menu", () => {
     });
 
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+const drawn: (selector: string) => Promise<Element> = async (selector) => {
+  const found = document.querySelector(selector);
+
+  if (found !== null) {
+    return found;
+  }
+
+  await act(async () => {
+    await Bun.sleep(1);
+  });
+
+  return await drawn(selector);
+};
+
+describe("signing out", () => {
+  test("a hub that does not take it leaves the page up and says so, with a way to try again", async () => {
+    await show("#/machines");
+    await step(() => {
+      toggle().click();
+    });
+    await step(() => {
+      document
+        .querySelector<HTMLButtonElement>('#menu [aria-haspopup="menu"]')
+        ?.click();
+    });
+    await step(() => {
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find(({ textContent }) => textContent === "Sign out")
+        ?.click();
+    });
+
+    const said = await drawn('main [role="alert"]');
+
+    expect(said.textContent).toContain("The hub did not sign you out.");
+    expect(said.querySelector("button")?.textContent).toBe("Sign out again");
   });
 });
 

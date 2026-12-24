@@ -58,6 +58,7 @@ const unclicked = () => {
 const controlOf = (current: MachineActionState | null) => ({
   handleCancel: unclicked,
   handleConfirm: unclicked,
+  handleGone: unclicked,
   handleTrigger: unclicked,
   name: "edge-9",
   state: current,

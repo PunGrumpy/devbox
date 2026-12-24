@@ -557,6 +557,40 @@ describe("the Setup section after Apply, as a devbox up runs it", () => {
     expect(canApply(on(WANTS), settled)).toBe(false);
   });
 
+  test("a run the machine has not reported yet is still on its way, whatever older runs it reports", () => {
+    const state = reported(
+      applied(after([ADD_HERDR], HAS, [EARLIER]), [
+        { runs: [EARLIER], type: "sending" },
+        { ok: true, run: OURS.id, sent: WANTS, text: TAKEN, type: "answered" },
+      ]),
+      [EARLIER]
+    );
+
+    expect(setupStatus(on(WANTS), state)).toEqual(SETTING_UP);
+    expect(canApply(on(WANTS), state)).toBe(false);
+  });
+
+  test("a run that is older than every run reported has ended, so the section lets go of it", () => {
+    const running = reported(sentWith([EARLIER]), [OURS, EARLIER]);
+
+    const newer = [1, 2, 3, 4, 5].map((minute) =>
+      done(
+        applyRun({ id: `20261202T110${minute}00000Z-upd000`, what: "update" })
+      )
+    );
+
+    const taken = reported(running, newer);
+
+    expect(setupStatus(on(WANTS), taken)).toBeNull();
+    expect(ticksOf(taken, WANTS)).toEqual(WANTS);
+
+    const lost = reported(running, newer, HAS);
+
+    expect(setupStatus(on(HAS), lost)).toBeNull();
+    expect(ticksOf(lost, HAS)).toEqual(WANTS);
+    expect(canApply(on(HAS), lost)).toBe(true);
+  });
+
   test("a run that ends ok settles the section, and ticks changed after sending stay", () => {
     const changedSince = setupReducer(
       reported(sentWith([EARLIER]), [OURS, EARLIER]),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import {
   ActionButton,
@@ -35,6 +35,15 @@ export const RemoveMachine = ({
 }: RemoveMachineProps) => {
   const control = useMachineAction(machine.name);
   const { state } = control;
+  const [refused, setRefused] = useState(false);
+
+  if (
+    state?.phase === "done" &&
+    state.action === "remove" &&
+    refused === state.ok
+  ) {
+    setRefused(!state.ok);
+  }
 
   const origin = useSyncExternalStore(router.subscribe, originHere, noOrigin);
   const removal = removalOf(machine, enroll);
@@ -42,9 +51,6 @@ export const RemoveMachine = ({
   if (removal === null) {
     return null;
   }
-
-  const refused =
-    state?.phase === "done" && state.action === "remove" && !state.ok;
 
   const offered: MachineAction[] = [];
 

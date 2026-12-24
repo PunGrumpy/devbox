@@ -22,6 +22,7 @@ import { RunMark } from "@/components/mark";
 import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
+import { setAlarm } from "@/lib/alarm";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
@@ -459,6 +460,7 @@ interface ArrivalStepProps {
  */
 export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
   const arrival = arrivalOf(sheet);
+  const leads = arrival.kind === "arrived" || arrival.kind === "unsure";
 
   return (
     <Step number={2} title="It reports to this hub">
@@ -476,11 +478,11 @@ export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
           </span>
         ) : null}
       </output>
-      {arrival.kind === "arrived" || arrival.kind === "unsure" ? (
+      {leads || sheet.phase.kind === "waiting" ? (
         <NextSteps
           again="Add another machine"
           dispatch={dispatch}
-          to={arrival.name}
+          to={leads ? arrival.name : null}
         />
       ) : null}
     </Step>
@@ -619,15 +621,12 @@ interface ExpiryProps {
 
 const Expiry = ({ code, expiresAt, onExpired }: ExpiryProps) => {
   useEffect(() => {
-    const timer = window.setTimeout(
-      () => {
-        onExpired(code);
-      },
-      Math.max(0, Date.parse(expiresAt) - Date.now())
-    );
+    const alarm = setAlarm(Date.parse(expiresAt), () => {
+      onExpired(code);
+    });
 
     return () => {
-      window.clearTimeout(timer);
+      clearInterval(alarm);
     };
   }, [code, expiresAt, onExpired]);
 
@@ -672,6 +671,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
     ({ installer, name }) => startSheet(name, installer)
   );
 
+  const asks = useRef(0);
   const [triedIn, setTriedIn] = useState<Way | null>(null);
   const run = runOf(sheet, hubKey, enroll, installers);
   const problems = run.kind === "fix" ? run.problems : {};
@@ -701,19 +701,24 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
 
   const mint = async () => {
     const name = sheet.name.trim();
-    dispatch({ type: "minting" });
+    asks.current += 1;
+    const ask = asks.current;
+    dispatch({ ask, type: "minting" });
 
     const outcome = await requestEnroll(name);
 
     if (outcome.ok) {
+      const { code, expiresAt } = outcome;
+
       dispatch({
-        minted: { ...outcome, url: window.location.origin },
+        ask,
+        minted: { code, expiresAt, name, url: window.location.origin },
         type: "minted",
       });
     } else if (outcome.signedOut) {
       markSignedOut();
     } else {
-      dispatch({ message: outcome.message, type: "failed" });
+      dispatch({ ask, message: outcome.message, type: "failed" });
     }
   };
 

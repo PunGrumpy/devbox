@@ -37,7 +37,7 @@ import {
 import type { IntegrationId } from "@/lib/integrations";
 import type { Cloudflare } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
-import { markSignedOut, refresh } from "@/lib/store";
+import { markSignedOut, refreshAfterChange } from "@/lib/store";
 
 interface Notice {
   readonly message: string;
@@ -63,7 +63,7 @@ const settle = async (
   }
 
   if (outcome.ok) {
-    await refresh();
+    await refreshAfterChange();
   }
 };
 

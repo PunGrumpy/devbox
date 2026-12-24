@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 const HTTP_SERVICE_UNAVAILABLE = 503;
+const LOGOUT_MS = 10_000;
 
 export type FetchLike = (
   url: string,
@@ -99,14 +100,16 @@ export const describeGitHubError = (error: string | null) => {
     : "GitHub did not sign you in. Try again.";
 };
 
+/** Whether the hub took the sign-out. */
 export const requestLogout = async (post: FetchLike = fetch) => {
   try {
-    await post("/api/logout", {
+    const { ok } = await post("/api/logout", {
       cache: "no-store",
       method: "POST",
+      signal: AbortSignal.timeout(LOGOUT_MS),
     });
 
-    return true;
+    return ok;
   } catch {
     return false;
   }

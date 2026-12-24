@@ -105,10 +105,6 @@ const onRefresh = async () => {
   await refresh();
 };
 
-const onSignOut = () => {
-  void signOut();
-};
-
 const jump = (to: Route) => {
   router.navigate(to);
 };
@@ -370,6 +366,22 @@ const usePlaceOnRoute = (route: Route) => {
   }, [route]);
 };
 
+const StillSignedIn = ({ onAgain }: { onAgain: () => Promise<void> }) => (
+  <div
+    className="edge rounded-panel side:mx-6 side:mt-6 mx-4 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]"
+    role="alert"
+  >
+    <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-4">
+      <SeverityMark severity="warning" />
+      <p>
+        The hub did not sign you out.{" "}
+        <span className="text-muted">This browser can still open it.</span>
+      </p>
+    </div>
+    <Refresh label="Sign out again" onRefresh={onAgain} />
+  </div>
+);
+
 const Stale = ({ checked }: { checked: string }) => (
   <output className="stale edge rounded-panel sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]">
     <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-4">
@@ -440,6 +452,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   );
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
+  const [stillIn, setStillIn] = useState(false);
   const asked = useSignInWay();
   const { generatedAt, machines } = snapshot;
 
@@ -482,13 +495,19 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   const marks = worstOf(items);
 
+  const leave = async () => {
+    setStillIn(!(await signOut()));
+  };
+
   const nav = {
     cloudflare: snapshot.cloudflare,
     status: statusText(snapshot, status, now),
     signedInAs: asked.way.signIn === "ready" ? asked.way.user : null,
+    onSignOut: () => {
+      void leave();
+    },
     machines,
     onRefresh,
-    onSignOut,
     route,
   };
 
@@ -566,6 +585,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           {route.kind === "machine" ? null : <AddMachineButton />}
         </div>
       </div>
+      {stillIn ? <StillSignedIn onAgain={leave} /> : null}
       <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
         {content}
         {status === "not-answering" ? (
