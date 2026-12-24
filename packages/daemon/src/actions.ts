@@ -459,7 +459,7 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
           );
 
           return Result.isFailure(begun)
-            ? begun.failure
+            ? reply(200, { left: true })
             : reply(202, { asked: true, run: begun.success.id });
         })
       );

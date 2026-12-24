@@ -1264,6 +1264,41 @@ describe("requestEnroll", () => {
   });
 });
 
+describe("describeActionReply for a machine the hub speaks of", () => {
+  const MAY_HAVE =
+    "edge-7 went away before it answered, and it may have acted on the request. Activity on its page shows whether a run started.";
+
+  const CLOCK =
+    "edge-7's clock and this hub's are more than a minute apart. Set the one that is wrong, then try again.";
+
+  const READS_ONLY =
+    "edge-7 lets this hub read its workspace's log and board, and ask nothing else of it. Root on edge-7 allows the rest with devboxd enroll --ops workspace.";
+
+  test.each([
+    ["update", 403, READS_ONLY],
+    ["apply", 403, READS_ONLY],
+    ["pair", 403, READS_ONLY],
+    ["update", 504, MAY_HAVE],
+    ["update", 502, MAY_HAVE],
+    ["apply", 504, MAY_HAVE],
+    ["apply", 502, CLOCK],
+    ["pair", 502, CLOCK],
+    ["pair", 409, "edge-7 has no open socket to this hub."],
+    [
+      "update",
+      500,
+      "edge-7 could not write its action log, so it ran nothing.",
+    ],
+  ] as const)(
+    "the page shows what the hub says of the %s it answered with %i",
+    (action, status, error) => {
+      expect(describeActionReply(action, "edge-7", status, { error })).toEqual(
+        outcome(error)
+      );
+    }
+  );
+});
+
 describe("describeActionReply for a hub on Cloudflare", () => {
   test("a hub with no key says which secret to set", () => {
     expect(

@@ -14,7 +14,7 @@ import type { Do, Fields } from "@devbox/machine/signed.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
-import { SPOKE_ACTIONS, spokeReply } from "./act.ts";
+import { lost, SPOKE_ACTIONS, spokeReply } from "./act.ts";
 import type { SpokeAction } from "./act.ts";
 import { refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
@@ -68,6 +68,17 @@ export type Asked =
   | { readonly kind: "gone" }
   | { readonly kind: "timeout" };
 
+/** Calls `run` after `ms` milliseconds, unless what it gives is called first. */
+export type Later = (run: () => void, ms: number) => () => void;
+
+const later: Later = (run, ms) => {
+  const timer = setTimeout(run, ms);
+
+  return () => {
+    clearTimeout(timer);
+  };
+};
+
 interface Waiting {
   readonly line: Line;
   readonly settle: (asked: Asked) => void;
@@ -79,20 +90,25 @@ interface Waiting {
  */
 export class Calls {
   readonly #waiting = new Map<string, Waiting>();
+  readonly #later: Later;
+
+  constructor(after: Later = later) {
+    this.#later = after;
+  }
 
   /** Sends the frame `make` builds with a fresh id, and resolves with its answer. */
   async ask(line: Line, make: (id: string) => Down, timeoutMs: number) {
     const id = randomUUID();
     const { promise, resolve } = Promise.withResolvers<Asked>();
 
-    const timer = setTimeout(() => {
+    const cancel = this.#later(() => {
       this.#settle(id, { kind: "timeout" });
     }, timeoutMs);
 
     this.#waiting.set(id, {
       line,
       settle: (asked) => {
-        clearTimeout(timer);
+        cancel();
         resolve(asked);
       },
     });
@@ -132,12 +148,13 @@ export class Calls {
 const CHALLENGE_MS = 5000;
 
 const unanswered = (
+  asked: Exclude<Asked, { kind: "answered" }>,
   name: string,
-  asked: Exclude<Asked, { kind: "answered" }>
+  said: (why: string) => string
 ) =>
   asked.kind === "timeout"
-    ? refuse(504, `${name} did not answer in time. Try again.`)
-    : refuse(502, `${name} went away before it answered. Try again.`);
+    ? refuse(504, said(`${name} did not answer in time`))
+    : refuse(502, said(`${name} went away before it answered`));
 
 const nonceOf = (up: Up) =>
   "nonce" in up ? Schema.decodeUnknownOption(Nonce)(up.nonce) : Option.none();
@@ -175,7 +192,7 @@ export type Told =
 /**
  * Asks the spoke on the machine's socket to do the action, the same two steps as
  * `GET /api/challenge` and `POST /api/do`: a nonce, then a request signed with it. The spoke
- * takes a signed request once, so asking again never runs an action twice.
+ * takes a signed request once. Asking again signs a new one, which it does again.
  */
 export const tell = async (
   calls: Calls,
@@ -203,7 +220,7 @@ export const tell = async (
     return {
       kind: "unanswered",
       sent: false,
-      reply: unanswered(name, challenged),
+      reply: unanswered(challenged, name, (why) => `${why}. Try again.`),
     } satisfies Told;
   }
 
@@ -241,7 +258,7 @@ export const tell = async (
     return {
       kind: "unanswered",
       sent: true,
-      reply: unanswered(name, done),
+      reply: unanswered(done, name, (why) => lost(action, why)),
     } satisfies Told;
   }
 
