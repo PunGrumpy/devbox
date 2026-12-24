@@ -404,12 +404,10 @@ interface ParamsOf {
 }
 
 /**
- * One op a hub may ask for: who it runs as, its parameters from a signed request or why they are
- * refused, and what it runs.
+ * One op a hub may ask for: its parameters from a signed request or why they are refused, and what
+ * it runs.
  */
 export interface Op<P> {
-  /** Every op runs as root. The workspace will add ops that run as its user. */
-  readonly as: "root";
   readonly params: (fields: Fields) => Result.Result<P, string>;
   readonly run: (params: P) => Effect.Effect<Done, never, Host>;
 }
@@ -423,10 +421,10 @@ export type OpTable = { readonly [K in RootOp]: Op<ParamsOf[K]> };
  * so they outlive a restart of devboxd, their output is that unit's journal, and one runs at a time.
  */
 export const OPS: OpTable = {
-  "restart-unit": { as: "root", params: restartOf, run: restartUnit },
-  reboot: { as: "root", params: noParams, run: reboot },
-  updates: { as: "root", params: noParams, run: updates },
-  journal: { as: "root", params: journalReadOf, run: journal },
+  "restart-unit": { params: restartOf, run: restartUnit },
+  reboot: { params: noParams, run: reboot },
+  updates: { params: noParams, run: updates },
+  journal: { params: journalReadOf, run: journal },
 };
 
 /** The op `name` with its parameters from `fields`, ready to run, or why they are refused. */
