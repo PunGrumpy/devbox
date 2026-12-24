@@ -166,6 +166,24 @@ describe("a hub that asks a spoke to leave", () => {
     }
   });
 
+  test("stays left when the devbox up of the leave failed and the spoke starts again", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`, `--trust=${OTHER}`);
+    const first = await running(m, [KEY, OTHER]);
+    expect(await ask(first.base, "leave")).toBe(202);
+    endRun(m, 1);
+    await first.spoke.stop();
+    expect(readFileSync(spokeUnit(m), "utf-8")).toContain(KEY);
+
+    const { spoke, base } = await running(m, [KEY, OTHER]);
+
+    try {
+      expect(spoke.err()).toContain("taking requests from 1 hub key");
+      expect(await ask(base, "update")).toBe(403);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
   test("while a devbox up runs, it changes nothing and still trusts the hub", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`);
     const before = readFileSync(machineFile(m), "utf-8");
@@ -204,6 +222,30 @@ describe("devbox leave", () => {
     expect(flags.join(" ")).not.toMatch(/--trust|--hub-url|--spoke/u);
     expect(m.calls).toContainEqual([...SELF, "up", ...flags]);
     expect(`${r.out}${r.err}`).not.toContain(JOIN_TOKEN);
+  });
+
+  test("runs devbox up again while the spoke's unit still names the hub", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`, `--trust=${OTHER}`);
+    m.respond = (argv) =>
+      argv[SELF.length] === "up"
+        ? { code: 1, stdout: "", stderr: "" }
+        : undefined;
+
+    const leave = async () =>
+      await devbox({ HOME: m.home }, ["leave", `--trust=${KEY}`], {
+        machine: m,
+      });
+
+    const first = await leave();
+    expect(first.code).toBe(1);
+    const again = await leave();
+    expect(again.code).toBe(1);
+    expect(again.err).not.toContain("already does not trust that hub");
+
+    expect(m.calls.filter((argv) => argv[SELF.length] === "up")).toEqual([
+      [...SELF, "up", ...recorded(m)],
+      [...SELF, "up", ...recorded(m)],
+    ]);
   });
 
   test("run again, it says the machine already left and runs nothing", async () => {
