@@ -76,11 +76,12 @@ export const proxy = (options: {
         );
 
         forward.on("error", () => {
-          if (!res.headersSent) {
+          if (res.headersSent) {
+            res.destroy();
+          } else {
             res.writeHead(502);
+            res.end();
           }
-
-          res.end();
         });
         req.on("error", () => {
           forward.destroy();
