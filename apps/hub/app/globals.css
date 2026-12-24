@@ -212,6 +212,10 @@
     @media (width < 46rem) {
       scroll-padding-top: 3.5rem;
     }
+
+    @media (width >= 60rem) {
+      scrollbar-gutter: stable;
+    }
   }
 
   html:has(.menu[data-open]) {
