@@ -115,8 +115,9 @@ const renewing = Semaphore.makeUnsafe(1);
 
 /**
  * The bearer to call Cloudflare with. An OAuth login close to its end is renewed with `post` and
- * saved first, unless another login took its place or it was forgotten in the meantime. A refusal
- * says to sign in again, and never holds a token.
+ * saved first, unless another login took its place or it was forgotten in the meantime. The login is
+ * written once before it is renewed too, since a refresh token may work only once and a disk that
+ * takes no write would lose the new one. A refusal says to sign in again, and never holds a token.
  */
 export const bearerOf = (
   account: CloudflareAccount,
@@ -146,6 +147,8 @@ export const bearerOf = (
         if (fresh(current, yield* Clock.currentTimeMillis)) {
           return current.accessToken;
         }
+
+        yield* writeInPlaceOf(current, saved);
 
         const tokens = yield* renew(post, current).pipe(
           Effect.mapError(
