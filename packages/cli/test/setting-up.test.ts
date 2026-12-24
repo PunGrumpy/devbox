@@ -153,6 +153,51 @@ describe("a machine setting itself up", () => {
     }
   });
 
+  test("a serve that starts while another process sets the machine up notes itself once it takes over", async () => {
+    const m = makeMachine({
+      userBus: true,
+      binaries: new Set(["apt-get", "gh", "zsh"]),
+    });
+
+    const argv = [...SERVE, "--data", m.home];
+    m.processes.push({ argv, pid: m.pid }, { pid: 5555, argv: SERVE });
+    noteBy(m.home, 5555, SERVE);
+    put(path.join(m.home, ".local/bin/mise"));
+    const t3 = path.join(m.home, ".local/bin/t3");
+    put(t3, "#!/bin/sh\nexit 0\n");
+    chmodSync(t3, 0o755);
+    const seen: string[] = [];
+
+    m.respond = (ran) => {
+      if (ran[0] === "dpkg") {
+        m.processes = m.processes.filter(({ pid }) => pid !== 5555);
+      } else if (ran[0]?.endsWith("/mise") === true && ran[1] === "use") {
+        seen.push(readFileSync(setupMarker(m.home), "utf-8"));
+      }
+    };
+
+    const serve = start({ HOME: m.home }, ["serve", "--data", m.home], {
+      machine: m,
+    });
+
+    try {
+      await poll(
+        () => (serve.err().includes("setup: done") ? true : undefined),
+        100,
+        50
+      );
+      expect(
+        new Set(
+          seen.map(
+            (text) => Schema.decodeUnknownSync(Marker)(JSON.parse(text)).pid
+          )
+        )
+      ).toEqual(new Set([m.pid]));
+    } finally {
+      await serve.stop();
+    }
+  });
+
   test("a tool chosen while another process sets the machine up is left to that process, so two `mise use` never run at once", async () => {
     const m = makeMachine({ userBus: true });
     put(path.join(m.home, ".local/bin/mise"));
