@@ -53,27 +53,17 @@ export const settingUpBy = (data: string) =>
 export const isSettingUp = (data: string) =>
   Effect.map(settingUpBy(data), Option.isSome);
 
-/** The id of another process that is setting this machine up, if one is. */
-export const setUpElsewhere = (data: string) =>
+const setUpElsewhere = (data: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
     return Option.filter(yield* settingUpBy(data), (pid) => pid !== host.pid);
   });
 
-/**
- * Notes that this process sets the machine up, unless another process that runs does: then it
- * leaves that note. A note it cannot write is no note.
- */
-export const claimSetup = (data: string) =>
+const noteSelf = (data: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
-
-    if (Option.isSome(yield* setUpElsewhere(data))) {
-      return;
-    }
-
     const file = setupMarker(data);
     const self = (yield* host.processes).find((p) => p.pid === host.pid);
 
@@ -86,6 +76,15 @@ export const claimSetup = (data: string) =>
     yield* fs.writeFileString(`${file}.tmp`, `${text}\n`);
     yield* fs.rename(`${file}.tmp`, file);
   }).pipe(Effect.ignore);
+
+/**
+ * Notes that this process sets the machine up, unless another process that runs does: then it
+ * leaves that note, and gives that process's id. A note it cannot write is no note.
+ */
+export const claimSetup = (data: string) =>
+  Effect.tap(setUpElsewhere(data), (other) =>
+    Option.isNone(other) ? noteSelf(data) : Effect.void
+  );
 
 /** Takes this process's note away, and leaves one another process wrote. */
 export const releaseSetup = (data: string) =>

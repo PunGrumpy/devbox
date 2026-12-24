@@ -13,7 +13,7 @@ import { pathsOf } from "@devbox/machine/config.ts";
 import type { ServeConfig } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { setUpElsewhere, whileSettingUp } from "@devbox/machine/setting-up.ts";
+import { claimSetup, whileSettingUp } from "@devbox/machine/setting-up.ts";
 import {
   miseDataDir,
   processEnv,
@@ -142,7 +142,7 @@ export const installTools = (
     const host = yield* Host;
     const out = yield* Output;
     const { mise } = pathsOf(data);
-    const busy = yield* setUpElsewhere(data);
+    const busy = yield* claimSetup(data);
 
     if (Option.isSome(busy)) {
       yield* out.note(
@@ -420,7 +420,7 @@ export const installSkills = (
       return 0;
     }
 
-    const busy = yield* setUpElsewhere(data);
+    const busy = yield* claimSetup(data);
 
     if (Option.isSome(busy)) {
       yield* writeAddedSkills(data, wanted, there);
