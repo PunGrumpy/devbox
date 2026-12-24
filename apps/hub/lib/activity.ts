@@ -72,12 +72,6 @@ export const runWhen = (run: Run, now: number) => {
   return started;
 };
 
-/**
- * The most of its newest runs a spoke reports, as `SHOWN_RUNS` in the CLI's
- * `packages/daemon/src/runs.ts` sets it. A report carries fewer when they would not fit.
- */
-export const SHOWN_RUNS = 5;
-
 /** A run with the name of the machine it ran on. */
 export interface FleetRun {
   readonly machine: string;
