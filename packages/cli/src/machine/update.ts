@@ -2,6 +2,12 @@ import { lastSetUp, pathsOf } from "@devbox/machine/config.ts";
 import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
+import {
+  OWED_DEPENDENCIES,
+  owe,
+  readOwed,
+  settle,
+} from "@devbox/machine/owed.ts";
 import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
 import { Command } from "effect/cli";
@@ -19,6 +25,7 @@ const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 const PULL_MS = 5 * 60 * 1000;
 
 const updateDevbox = Effect.gen(function* () {
+  const { home } = yield* Locations;
   const host = yield* Host;
   const out = yield* Output;
   const found = checkoutOf(host.self);
@@ -42,30 +49,34 @@ const updateDevbox = Effect.gen(function* () {
     return;
   }
 
+  const owed = (yield* readOwed(home)).has(OWED_DEPENDENCIES);
+  yield* owe(home, OWED_DEPENDENCIES).pipe(Effect.ignore);
+
   const pulled = yield* host.run(
     ["git", "-C", checkout, "pull", "-q", "--ff-only"],
     { timeoutMs: PULL_MS }
   );
 
-  if (pulled.code !== 0) {
+  const after = Result.getOrElse(yield* headOf(checkout), () => "a new commit");
+  const moved = after !== before.success;
+
+  if (moved) {
+    yield* out.log(`devbox: updated from ${before.success} to ${after}`);
+  } else if (pulled.code === 0) {
+    yield* out.log(`devbox: ${before.success} is current`);
+  } else {
     const why = firstLine(pulled.stderr) || `git exited with ${pulled.code}`;
 
     yield* out.log(
       `devbox: could not fast-forward ${checkout}, staying on ${before.success} (${why})`
     );
+  }
+
+  if (!moved && !owed) {
+    yield* settle(home, OWED_DEPENDENCIES);
 
     return;
   }
-
-  const after = Result.getOrElse(yield* headOf(checkout), () => "a new commit");
-
-  if (after === before.success) {
-    yield* out.log(`devbox: ${before.success} is current`);
-
-    return;
-  }
-
-  yield* out.log(`devbox: updated from ${before.success} to ${after}`);
 
   const installed = yield* host.run(
     [
@@ -86,6 +97,8 @@ const updateDevbox = Effect.gen(function* () {
       hint: `run \`bun install --frozen-lockfile --production --filter devbox\` in ${checkout} to see why`,
     });
   }
+
+  yield* settle(home, OWED_DEPENDENCIES);
 });
 
 const updateMise = (data: string) =>

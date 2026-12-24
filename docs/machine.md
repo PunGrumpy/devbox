@@ -102,7 +102,7 @@ devbox update
 
 `devbox update` takes no flags. It reads the flags of the last `devbox up` from `~/.config/devbox/machine.json` and does four things in order:
 
-1. Updates devbox itself, as the install command does: it fast-forwards the checkout devbox runs from to its upstream and, when that brings new code, installs the CLI's dependencies. A checkout git cannot read, such as one that is not a git repository, or one that cannot fast-forward because it has commits of its own, stays on the code it has, and the command says why and goes on. A compiled devbox runs from no checkout and skips this step.
+1. Updates devbox itself, as the install command does: it fast-forwards the checkout devbox runs from to its upstream and, when that brings new code, installs the CLI's dependencies. A run that stops before they are installed leaves them to the next one. A checkout git cannot read, such as one that is not a git repository, or one that cannot fast-forward because it has commits of its own, stays on the code it has, and the command says why and goes on. A compiled devbox runs from no checkout and skips this step.
 2. Updates mise itself. A mise that a package manager installed refuses, and the command says so and goes on.
 3. Runs `mise upgrade`, which moves every tool set to `latest`, `lts` or a version prefix. A tool pinned to an exact version stays where it is.
 4. Runs `devbox up` again with the recorded flags, on devbox's new code, which installs the newest T3 Code and restarts it. When step 1 brought new code, it also restarts the hub and the spoke, so they run it too.
