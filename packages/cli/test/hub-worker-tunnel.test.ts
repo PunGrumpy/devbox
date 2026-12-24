@@ -97,11 +97,13 @@ const hubOf = ({
   signed = true,
   kv = memoryKv(),
   cf = makeCloudflare(),
+  joinedAs = "edge-7",
 }: {
   readonly storeKey?: string;
   readonly signed?: boolean;
   readonly kv?: Kv;
   readonly cf?: FakeCloudflare;
+  readonly joinedAs?: string;
 } = {}) => {
   const calls = new Calls();
   const frames: string[] = [];
@@ -164,7 +166,7 @@ const hubOf = ({
     signer: signed ? SIGNER : null,
     sealer: sealerOf(storeKey),
     readToken: Option.none(),
-    attachments: () => [reporting("edge-7"), reporting("edge-8", false)],
+    attachments: () => [reporting(joinedAs), reporting("edge-8", false)],
     linesOf: (name) => (name === "edge-8" ? [] : [line]),
     close: () => {},
     tunnels: Semaphore.makeUnsafe(1),
@@ -254,6 +256,13 @@ const connected = async (options: Parameters<typeof hubOf>[0] = {}) => {
 
 const tunnel = async (hub: Hub, method: string, name = "edge-7") =>
   await hub.ask(method, `/api/machines/${name}/tunnel`);
+
+const publishedHub = async () => {
+  const hub = await connected();
+  expect(await statusOf(tunnel(hub, "POST"))).toBe(202);
+
+  return hub;
+};
 
 const PUBLISHED = {
   rules: [
@@ -473,6 +482,45 @@ describe("publishing a machine from the Worker", () => {
       expect(stateOf(hub.cf)).toEqual(NOTHING);
     });
   }
+
+  describe("a machine that joined again under another spelling of its name", () => {
+    const joinedAgain = async () => {
+      const { kv, cf } = await publishedHub();
+
+      return hubOf({ kv, cf, joinedAs: "Edge-7" });
+    };
+
+    test("still shows as public, and stays on the hub until it is unpublished", async () => {
+      const hub = await joinedAgain();
+
+      expect(await tunnelOf(hub, "Edge-7")).toEqual({
+        url: `https://${HOSTNAME}`,
+      });
+      expect(
+        await statusOf(hub.ask("POST", "/api/machines/Edge-7/leave"))
+      ).toBe(409);
+    });
+
+    for (const asked of ["Edge-7", "edge-7"]) {
+      test(`comes off the internet when ${asked} is unpublished`, async () => {
+        const hub = await joinedAgain();
+
+        expect(await statusOf(tunnel(hub, "DELETE", asked))).toBe(204);
+        expect(stateOf(hub.cf)).toEqual(NOTHING);
+        expect(await tunnelOf(hub, "Edge-7")).toBeNull();
+      });
+    }
+
+    test("can be published again, and then unpublished", async () => {
+      const hub = await joinedAgain();
+
+      expect(await statusOf(tunnel(hub, "POST", "Edge-7"))).toBe(202);
+      expect(stateOf(hub.cf).records).toEqual(PUBLISHED.records);
+      expect(await statusOf(tunnel(hub, "DELETE", "Edge-7"))).toBe(204);
+      expect(stateOf(hub.cf)).toEqual(NOTHING);
+      expect(await tunnelOf(hub, "Edge-7")).toBeNull();
+    });
+  });
 
   test("without a Cloudflare login: 409, and nothing is asked", async () => {
     const hub = hubOf();
