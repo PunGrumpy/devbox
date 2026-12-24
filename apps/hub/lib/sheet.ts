@@ -92,7 +92,10 @@ export type Phase =
 
 export interface Sheet extends Spec {
   readonly name: string;
-  /** The way the person chose. With no machine of yours that can install, it is `paste` whatever this says. */
+  /**
+   * The way the person chose, or `paste` once they made or copied a command. With no machine of
+   * yours that can install, it is `paste` whatever this says.
+   */
   readonly way: Way;
   readonly target: TargetFields;
   /** Which of your machines installs it. */
@@ -262,13 +265,19 @@ const edited = (sheet: Sheet, event: EditEvent) => {
 
 const withPhase = (sheet: Sheet, phase: Phase) => ({ ...sheet, phase });
 
+const pasting = (sheet: Sheet, phase: Phase) => {
+  const next: Sheet = { ...sheet, phase, way: "paste" };
+
+  return next;
+};
+
 const minting = (sheet: Sheet, event: MintEvent) => {
   const { phase } = sheet;
 
   switch (event.type) {
     case "minting": {
       return phase.kind === "editing" || phase.kind === "expired"
-        ? withPhase(sheet, { ask: event.ask, kind: "minting" })
+        ? pasting(sheet, { ask: event.ask, kind: "minting" })
         : sheet;
     }
 
@@ -319,7 +328,7 @@ const watched = (sheet: Sheet, watch: Watch, machines: readonly Machine[]) => {
   const report = reportOf(watch.report, machines, watch.name);
 
   if (report === "new") {
-    return withPhase(sheet, { kind: "arrived", name: watch.name });
+    return pasting(sheet, { kind: "arrived", name: watch.name });
   }
 
   if (report === watch.report) {
@@ -465,7 +474,7 @@ const reported = (sheet: Sheet, event: ReportEvent) => {
 
       const name = sheet.name.trim();
 
-      return withPhase(sheet, {
+      return pasting(sheet, {
         kind: "watching",
         minted: phase.kind === "minted" ? phase.minted : null,
         watch: { name, report: reports(event.machines, name) ? "old" : "none" },
