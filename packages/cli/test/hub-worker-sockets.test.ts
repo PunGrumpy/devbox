@@ -182,6 +182,29 @@ describe("a socket the hub closed whose machine has yet to answer the close", ()
   });
 });
 
+describe("a request to a machine", () => {
+  test("ends when the hub closes the socket it went to, whatever the hub closed it for", async () => {
+    const hub = hubWithPage();
+    const end = await hub.dial(await hub.joinAs("edge-7"));
+    end.say(reportWith(0.1));
+    const sent = end.heard.length;
+
+    const asked = hub.page("POST", "/api/machines/edge-7/update");
+
+    const breaking = setInterval(() => {
+      if (end.heard.length > sent) {
+        end.say(new ArrayBuffer(8));
+      }
+    }, 1);
+
+    const { status } = await asked;
+    clearInterval(breaking);
+
+    expect(end.closing()).toMatchObject({ code: 1003 });
+    expect(status).toBe(502);
+  });
+});
+
 describe("a report the hub can read and not keep on the socket", () => {
   test("ends that socket with the reason, and leaves the machine's place and every other machine as they were", async () => {
     const hub = hubWithPage();
