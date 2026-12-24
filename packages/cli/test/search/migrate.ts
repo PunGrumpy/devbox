@@ -615,7 +615,8 @@ const world = () => {
           change(
             "writeFileString",
             file,
-            fs.writeFileString(file, text, options)
+            fs.writeFileString(file, text, options),
+            fs.writeFileString(file, "", options)
           ),
         copyFile: (from, to) =>
           change(
@@ -741,6 +742,10 @@ const wrongBackup = (
 ) => {
   if (!file.endsWith(".sqlite")) {
     return halfToo ? null : "half a backup was left";
+  }
+
+  if (statSync(file).size === 0) {
+    return "a backup that was never written has the name of a good one";
   }
 
   if (statSync(file).mode % 0o100 !== 0) {
