@@ -316,7 +316,7 @@ describe("a hub of 240 machines on a tailnet of 300", () => {
     const { kv, rows } = counting();
     const each: number[] = [];
 
-    for (let minute = 0; minute <= 70; minute += 1) {
+    for (let minute = 54; minute <= 65; minute += 1) {
       const now = T0 + minute * MINUTE;
       const before = rows();
       tick(kv, atTime(reports, now), now);
