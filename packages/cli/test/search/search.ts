@@ -107,3 +107,19 @@ export const tryOut = async <Step>(search: Search<Step>, seed: number) => {
         steps: await shrink(search.broken, steps, why),
       } satisfies Found<Step>);
 };
+
+/** The first `count` seeds. */
+export const seedsFrom = (count: number) =>
+  Array.from({ length: count }, (_, i) => i + 1);
+
+/** What `seeds` find, without those that found nothing. */
+export const foundBy = async <Step>(
+  search: Search<Step>,
+  seeds: readonly number[]
+) => {
+  const found = await Promise.all(
+    seeds.map(async (seed) => await tryOut(search, seed))
+  );
+
+  return found.filter((each) => each !== null);
+};

@@ -1,27 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { tryOut } from "../../../packages/cli/test/search/search";
-import type { Search } from "../../../packages/cli/test/search/search";
+import { foundBy, seedsFrom } from "../../../packages/cli/test/search/search";
 import { addMachine } from "./search/add-machine";
 import { command } from "./search/command";
 import { log } from "./search/log";
 import { setup } from "./search/setup";
 import { store } from "./search/store";
 import { views } from "./search/views";
-
-const foundBy = async <Step>(
-  search: Search<Step>,
-  seeds: readonly number[]
-) => {
-  const found = await Promise.all(
-    seeds.map(async (seed) => await tryOut(search, seed))
-  );
-
-  return found.filter((each) => each !== null);
-};
-
-const seedsFrom = (count: number) =>
-  Array.from({ length: count }, (_, i) => i + 1);
 
 describe("whatever order things happen in", () => {
   test("Add a machine shows a command whose code works for the name typed, and always has a way on", async () => {

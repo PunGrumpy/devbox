@@ -5,7 +5,7 @@ import { daemon } from "./search/daemon.ts";
 import { fields } from "./search/fields.ts";
 import { redaction } from "./search/redaction.ts";
 import { runs } from "./search/runs.ts";
-import { seeded, tryOut } from "./search/search.ts";
+import { foundBy, seeded, seedsFrom } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
 import { signed } from "./search/signed.ts";
 import { up } from "./search/up.ts";
@@ -16,20 +16,6 @@ const countsTo: Search<number> = {
     await Promise.resolve(
       steps.filter((step) => step === 7).length >= 2 ? "two sevens" : null
     ),
-};
-
-const seedsFrom = (count: number) =>
-  Array.from({ length: count }, (_, i) => i + 1);
-
-const foundBy = async <Step>(
-  search: Search<Step>,
-  seeds: readonly number[]
-) => {
-  const found = await Promise.all(
-    seeds.map(async (seed) => await tryOut(search, seed))
-  );
-
-  return found.filter((each) => each !== null);
 };
 
 describe("a search", () => {
