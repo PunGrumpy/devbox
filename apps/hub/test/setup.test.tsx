@@ -557,6 +557,19 @@ describe("the Setup section after Apply, as a devbox up runs it", () => {
     expect(canApply(on(WANTS), settled)).toBe(false);
   });
 
+  test("a run the machine has not reported yet is still on its way, whatever older runs it reports", () => {
+    const state = reported(
+      applied(after([ADD_HERDR], HAS, [EARLIER]), [
+        { runs: [EARLIER], type: "sending" },
+        { ok: true, run: OURS.id, sent: WANTS, text: TAKEN, type: "answered" },
+      ]),
+      [EARLIER]
+    );
+
+    expect(setupStatus(on(WANTS), state)).toEqual(SETTING_UP);
+    expect(canApply(on(WANTS), state)).toBe(false);
+  });
+
   test("a run that is older than every run reported has ended, so the section lets go of it", () => {
     const running = reported(sentWith([EARLIER]), [OURS, EARLIER]);
 

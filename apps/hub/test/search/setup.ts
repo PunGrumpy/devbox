@@ -63,6 +63,7 @@ const createWorld = () => {
   let runs: readonly Run[] = [];
   let made = 0;
   let sent: Spec | null = null;
+  let ours: string | null = null;
   let state: SetupState = setupStart(reportOf(told));
 
   const send = (event: SetupEvent) => {
@@ -107,15 +108,17 @@ const createWorld = () => {
     }
 
     if (!works || busy()) {
+      ours = null;
       send({ ok: false, run: null, sent: spec, text: "no", type: "answered" });
 
       return;
     }
 
     chosen = spec;
+    ours = add("apply", "running");
     send({
       ok: true,
-      run: add("apply", "running"),
+      run: ours,
       sent: spec,
       text: "taken",
       type: "answered",
@@ -157,7 +160,12 @@ const createWorld = () => {
     end,
     others,
     report,
-    at: () => ({ chosen, state, told }),
+    at: () => ({
+      going: runs.some(({ id, status }) => id === ours && status === "running"),
+      chosen,
+      state,
+      told,
+    }),
     tick: (tool: ToolId) => {
       send({ tick: { id: tool, kind: "tools" }, type: "tick" });
     },
@@ -211,6 +219,11 @@ const lostTicks = ({ state: { edited: was } }: At, { chosen, state }: At) =>
     ? "ticks the machine does not have were lost"
     : null;
 
+const forgotten = ({ going, state }: At) =>
+  going && state.request.phase === "idle"
+    ? "Setup let go of a run that still goes"
+    : null;
+
 const atRest = ({ chosen, state, told }: At) => {
   const ticks = ticksOf(state, chosenSpec(told));
 
@@ -232,7 +245,8 @@ const atRest = ({ chosen, state, told }: At) => {
 /**
  * Setup on a machine that takes one apply at a time and reports its five newest runs, with answers,
  * runs and reports that come between any two presses. Whatever happens: ticks the machine does not
- * have are never lost, and once the machine rests Setup says so and Apply works for what differs.
+ * have are never lost, Setup follows the run the hub took until it ends, and once the machine rests
+ * Setup says so and Apply works for what differs.
  */
 export const setup: Search<SetupStep> = {
   steps: (random) =>
@@ -244,7 +258,9 @@ export const setup: Search<SetupStep> = {
       const before = world.at();
       act(world, one);
 
-      return await Promise.resolve(lostTicks(before, world.at()));
+      const now = world.at();
+
+      return await Promise.resolve(lostTicks(before, now) ?? forgotten(now));
     });
 
     if (why !== null) {
