@@ -305,7 +305,11 @@ const classify = (fs: FileSystem.FileSystem, file: FileCopy) =>
     const arriving = Buffer.from(yield* fs.readFile(file.src));
     const there = Buffer.from(yield* fs.readFile(file.dest));
 
-    if (startsWithLines(there, arriving)) {
+    const isTranscript = file.dest.endsWith(TRANSCRIPT);
+
+    if (
+      isTranscript ? startsWithLines(there, arriving) : there.equals(arriving)
+    ) {
       return result("there");
     }
 
@@ -313,7 +317,7 @@ const classify = (fs: FileSystem.FileSystem, file: FileCopy) =>
       return result("grown");
     }
 
-    return result(file.dest.endsWith(TRANSCRIPT) ? "parted" : "conflict");
+    return result(isTranscript ? "parted" : "conflict");
   });
 
 const putInPlace = (
