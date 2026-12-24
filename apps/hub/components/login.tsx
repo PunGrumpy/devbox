@@ -17,6 +17,8 @@ import {
 import type { SignInWay } from "@/lib/auth";
 import { subscribe } from "@/lib/store";
 
+const LEAVE_MS = 10_000;
+
 type FormState =
   | { readonly phase: "idle" }
   | { readonly phase: "submitting" }
@@ -53,6 +55,9 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
 
     if (started.ok) {
       window.location.assign(started.url);
+      setTimeout(() => {
+        setForm({ phase: "idle" });
+      }, LEAVE_MS);
 
       return;
     }
