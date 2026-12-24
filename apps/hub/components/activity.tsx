@@ -94,11 +94,10 @@ interface RunRowProps {
   run: Run;
 }
 
-const TOP =
-  "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pl-4";
+const TOP = "flex flex-wrap items-start justify-between gap-x-3 gap-y-1 pl-4";
 
 const RunHow = ({ length, run }: Pick<RunRowProps, "length" | "run">) => (
-  <span className="flex shrink-0 items-baseline gap-x-3">
+  <span className="flex shrink-0 items-center gap-x-3">
     {length === null ? null : (
       <span className="text-muted text-sm tabular-nums">{length}</span>
     )}
@@ -130,7 +129,7 @@ const RunRow = ({ children, className, length, machine, run }: RunRowProps) => {
           <h3 className="inline min-w-0">
             <AccordionHeader className="inline" render={<span />}>
               <AccordionTrigger className="group text-fg hover:after:bg-fg/4 after:rounded-chip cursor-pointer text-left outline-none after:absolute after:-inset-x-2 after:-inset-y-2 focus-visible:after:outline-2 focus-visible:after:outline-(--focus)">
-                <ChevronIcon className="text-muted group-hover:text-fg mr-2 -ml-4 inline size-3 rotate-90 align-[-0.0625em] transition-[rotate] duration-(--speed-turn) group-data-open:rotate-180 motion-reduce:transition-none" />
+                <ChevronIcon className="text-muted group-hover:text-fg mr-1 -ml-4 inline size-3 rotate-90 align-[-0.0625em] transition-[rotate] duration-(--speed-turn) group-data-open:rotate-180 motion-reduce:transition-none" />
                 <span className="wrap-anywhere">{runTitle(run)}</span>
               </AccordionTrigger>
             </AccordionHeader>
@@ -151,6 +150,24 @@ interface ActivityProps {
   now: number;
   runs: readonly Run[];
 }
+
+const WhyFailed = ({
+  className = "",
+  run: { status, tail },
+}: {
+  className?: string;
+  run: Run;
+}) => {
+  const last = status === "failed" ? tail.at(-1) : undefined;
+
+  return last === undefined ? null : (
+    <Clipped
+      className={`text-muted font-mono text-xs leading-normal ${className}`}
+    >
+      {last}
+    </Clipped>
+  );
+};
 
 const RunDetail = ({ run }: { run: Run }) => {
   const detail = runDetail(run);
@@ -184,6 +201,7 @@ export const Activity = ({ name, now, runs }: ActivityProps) => (
             >
               <p className="text-muted mt-1 text-sm">{runWhen(run, now)}</p>
               <RunDetail run={run} />
+              <WhyFailed className="mt-1" run={run} />
             </RunRow>
           ))}
         </RunList>
@@ -248,7 +266,7 @@ const When = ({ now, run }: { now: number; run: Run }) => {
 };
 
 const TITLE =
-  "group text-fg inline-flex cursor-pointer items-center gap-2 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
+  "group text-fg inline-flex cursor-pointer items-center gap-1 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
 
 interface WhatProps {
   log: string;
@@ -259,7 +277,6 @@ interface WhatProps {
 
 const What = ({ log, onToggle, open, run }: WhatProps) => {
   const detail = runDetail(run);
-  const last = run.status === "failed" ? run.tail.at(-1) : undefined;
 
   return (
     <span className="flex min-w-0 flex-col gap-1 py-2">
@@ -282,11 +299,10 @@ const What = ({ log, onToggle, open, run }: WhatProps) => {
           <Clipped className="text-muted max-w-80">{detail}</Clipped>
         )}
       </span>
-      {last === undefined ? null : (
-        <Clipped className="text-muted max-w-160 pl-4 font-mono text-xs leading-normal @max-6xl:w-0 @max-6xl:min-w-full">
-          {last}
-        </Clipped>
-      )}
+      <WhyFailed
+        className="max-w-160 pl-4 @max-6xl:w-0 @max-6xl:min-w-full"
+        run={run}
+      />
     </span>
   );
 };
