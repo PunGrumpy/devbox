@@ -308,7 +308,10 @@ const sentenceOf = (text: string | null | undefined, fallback: string) => {
 const SHARED_REPLIES = new Map<number, ReplyHandler>([
   [
     HTTP_GATEWAY_TIMEOUT,
-    (name) => fail(`${name} did not answer in time. Try again.`),
+    (name, reply) =>
+      fail(
+        sentenceOf(reply.error, `${name} did not answer in time. Try again.`)
+      ),
   ],
   [HTTP_NOT_FOUND, (name) => fail(`The hub no longer lists ${name}.`)],
   [HTTP_UNAUTHORIZED, () => fail("Your session ended. Sign in again.", true)],
@@ -371,7 +374,13 @@ export const HUB_ACTIONS = {
       [HTTP_ACCEPTED, applyAccepted],
       [
         HTTP_BAD_GATEWAY,
-        (name) => fail(`${name} refused the change or did not answer.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} refused the change or did not answer.`
+            )
+          ),
       ],
       [
         HTTP_BAD_REQUEST,
@@ -492,12 +501,23 @@ export const HUB_ACTIONS = {
     replies: new Map<number, ReplyHandler>([
       [
         HTTP_BAD_GATEWAY,
-        (name) =>
-          fail(`${name} refused the pairing request or did not answer.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} refused the pairing request or did not answer.`
+            )
+          ),
       ],
       [
         HTTP_CONFLICT,
-        (name) => fail(`${name} does not trust this hub for pairing.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} does not trust this hub for pairing.`
+            )
+          ),
       ],
       [HTTP_FORBIDDEN, () => fail("The hub refused the pairing request.")],
       [
@@ -654,7 +674,13 @@ export const HUB_ACTIONS = {
       [HTTP_ACCEPTED, updateAccepted],
       [
         HTTP_BAD_GATEWAY,
-        (name) => fail(`${name} refused the update or did not answer.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} refused the update or did not answer.`
+            )
+          ),
       ],
       [
         HTTP_CONFLICT,
@@ -713,7 +739,9 @@ export const describeActionReply = (
     return handler(name, reply);
   }
 
-  return fail(`The hub answered with status ${status}.`);
+  return fail(
+    sentenceOf(reply.error, `The hub answered with status ${status}.`)
+  );
 };
 
 interface ApplyRequest {
