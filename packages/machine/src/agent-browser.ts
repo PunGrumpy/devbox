@@ -62,6 +62,27 @@ interface At {
   readonly setup: boolean;
 }
 
+const must = (argv: readonly string[], options?: RunOptions) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const ran = yield* host.run(argv, options);
+
+    if (ran.code !== 0) {
+      return yield* new AppFailed({
+        id: "agent-browser",
+        message: `${argv.join(" ")} exited with ${ran.code}`,
+        hint: ran.stderr.trim() || undefined,
+      });
+    }
+
+    return ran;
+  });
+
+const exists = (file: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(file)).pipe(
+    Effect.orElseSucceed(() => false)
+  );
+
 /**
  * agent-browser from npm into `<data>/.local`, its skill for the chosen agents, and its Chrome for
  * Testing into `~/.agent-browser/browsers`. The skill comes first, so agents get it on a machine
@@ -75,22 +96,6 @@ export const ensureAgentBrowser = (at: At) =>
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
-
-    const must = (argv: readonly string[], options?: RunOptions) =>
-      Effect.flatMap(host.run(argv, options), (r) =>
-        r.code === 0
-          ? Effect.succeed(r)
-          : Effect.fail(
-              new AppFailed({
-                id: "agent-browser",
-                message: `${argv.join(" ")} exited with ${r.code}`,
-                hint: r.stderr.trim() || undefined,
-              })
-            )
-      );
-
-    const exists = (file: string) =>
-      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
     const located = Effect.gen(function* () {
       if (yield* host.which("agent-browser")) {
@@ -258,26 +263,9 @@ export const removeAgentBrowser = (
   own: ReadonlySet<string>
 ) =>
   Effect.gen(function* () {
-    const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
-
-    const must = (argv: readonly string[], options?: RunOptions) =>
-      Effect.flatMap(host.run(argv, options), (r) =>
-        r.code === 0
-          ? Effect.void
-          : Effect.fail(
-              new AppFailed({
-                id: "agent-browser",
-                message: `${argv.join(" ")} exited with ${r.code}`,
-                hint: r.stderr.trim() || undefined,
-              })
-            )
-      );
-
-    const exists = (file: string) =>
-      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
     const installed = (part: string) =>
       own.has(part) ? Effect.succeed(false) : exists(part);

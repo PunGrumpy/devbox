@@ -5,12 +5,11 @@ import {
   daemonConfigFile,
   daemonJoinFile,
 } from "@devbox/machine/daemon-config.ts";
-import { hintOf } from "@devbox/machine/errors.ts";
 import { Report } from "@devbox/machine/fleet.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { tailnet } from "@devbox/machine/machines.ts";
-import { Output } from "@devbox/machine/output.ts";
+import { exitCodeOf, Output } from "@devbox/machine/output.ts";
 import {
   fingerprint,
   isRootOp,
@@ -20,16 +19,8 @@ import type { RootOp } from "@devbox/machine/signed.ts";
 import type { SelfKind, WorkspaceStatus } from "@devbox/machine/vitals.ts";
 import { HostFrame } from "@devbox/machine/wire.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import {
-  Cause,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  Runtime,
-  Schema,
-} from "effect";
-import { CliConfig, CliError, Command, GlobalFlag } from "effect/cli";
+import { Effect, FileSystem, Layer, Option, Schema } from "effect";
+import { CliConfig, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
 import { actionLogFile } from "./action-log.ts";
@@ -293,31 +284,11 @@ export const devboxd = Command.make("devboxd").pipe(
   Command.withSubcommands([run, enroll, disconnect, uninstall])
 );
 
-const isHelp = (error: unknown): error is CliError.ShowHelp =>
-  CliError.isCliError(error) && error._tag === "ShowHelp";
-
 /** Runs `devboxd` with `args`, and gives the code it exits with. */
 export const runDaemon = (args: readonly string[]) =>
-  Command.runWith(devboxd, { version: packageJson.version })(args).pipe(
-    Effect.as(0),
-    Effect.catch((error) =>
-      Effect.gen(function* () {
-        if (isHelp(error)) {
-          return error.errors.length === 0 ? 0 : 2;
-        }
-
-        yield* (yield* Output).error(error.message, hintOf(error));
-
-        return Runtime.getErrorExitCode(error);
-      })
-    ),
-    Effect.catchCause((cause) =>
-      Effect.gen(function* () {
-        yield* (yield* Output).error(String(Cause.squash(cause)));
-
-        return 1;
-      })
-    ),
+  exitCodeOf(
+    Command.runWith(devboxd, { version: packageJson.version })(args)
+  ).pipe(
     Effect.provide(
       CliConfig.layer({ builtIns: [GlobalFlag.Help, GlobalFlag.Version] })
     )
