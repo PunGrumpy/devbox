@@ -22,6 +22,22 @@ export const ORIGIN = "https://hub.example.com";
 
 const NO_REGISTRY = "http://127.0.0.1:1/t3";
 
+/** The most a key and its value hold together in a SQLite-backed Durable Object. */
+export const MAX_STORED_BYTES = 8 * 1024 * 1024;
+
+const WIDE = /[\u0100-\u{10FFFF}]/u;
+
+const storedSize = (key: string, value: string) =>
+  key.length + value.length * (WIDE.test(value) ? 2 : 1);
+
+/** Makes the next writes fail, as a Durable Object does when its storage will not take them. */
+export interface Breaking {
+  /** Makes `count` puts throw, the first of them after `after` more have gone through. */
+  readonly puts: (count: number, after?: number) => void;
+  /** Makes the next `count` calls to `setAlarm` throw. */
+  readonly alarms: (count: number) => void;
+}
+
 /** Why the hub closed a socket. */
 export interface Closing {
   readonly code: number;
@@ -91,6 +107,9 @@ interface Held {
  * a socket the hub closed stays listed until the machine answers the close, and until then `send` on
  * it throws while what the machine sends still arrives. `wake` starts the hub again on what it
  * stored with its sockets open, and `restart` does with none. `uncaught` is what a frame made it throw.
+ * A key and its value hold `MAX_STORED_BYTES` together, as they do in a SQLite-backed Durable
+ * Object, counting two bytes for each character of a value that holds one past Latin-1. `rows`
+ * counts the rows written: one for each put, delete and alarm set. `breaking` makes writes fail.
  */
 export const durableObject = (
   secrets: HubEnv = {},
@@ -107,15 +126,44 @@ export const durableObject = (
   const background: Promise<unknown>[] = [];
   let alarmAt: number | null = null;
   let held: readonly Held[] = [];
+  let rows = 0;
+  let skipPuts = 0;
+  let brokenPuts = 0;
+  let brokenAlarms = 0;
+
+  const putting = () => {
+    if (brokenPuts === 0) {
+      return;
+    }
+
+    if (skipPuts > 0) {
+      skipPuts -= 1;
+
+      return;
+    }
+
+    brokenPuts -= 1;
+
+    throw new Error("The storage of this Durable Object took no write.");
+  };
 
   const state: HubState = {
     storage: {
       kv: {
         get: (key) => stored.get(key),
         put: (key, value) => {
+          putting();
+
+          if (storedSize(key, value) > MAX_STORED_BYTES) {
+            throw new Error("A key and its value cannot be larger than that.");
+          }
+
+          rows += 1;
           stored.set(key, value);
         },
         delete: (key) => {
+          putting();
+          rows += 1;
           stored.delete(key);
         },
         list: ({ prefix }) =>
@@ -123,8 +171,16 @@ export const durableObject = (
       },
       getAlarm: async () => await Promise.resolve(alarmAt),
       setAlarm: async (at) => {
-        alarmAt = at;
         await Promise.resolve();
+
+        if (brokenAlarms > 0) {
+          brokenAlarms -= 1;
+
+          throw new Error("The storage of this Durable Object took no write.");
+        }
+
+        rows += 1;
+        alarmAt = at;
       },
     },
     acceptWebSocket: (end, [tag]) => {
@@ -220,6 +276,18 @@ export const durableObject = (
       hub = new Hub(state, env, now);
     },
     stored: () => JSON.stringify([...stored]),
+    value: (key: string) => stored.get(key),
+    keys: () => [...stored.keys()].toSorted(),
+    rows: () => rows,
+    breaking: {
+      puts: (count, after = 0) => {
+        brokenPuts = count;
+        skipPuts = after;
+      },
+      alarms: (count) => {
+        brokenAlarms = count;
+      },
+    } satisfies Breaking,
   };
 };
 
