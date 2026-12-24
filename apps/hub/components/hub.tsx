@@ -68,7 +68,7 @@ import {
 } from "@/lib/store";
 import type { HubStatus } from "@/lib/store";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
-import type { Sort } from "@/lib/table";
+import type { Row, Sort } from "@/lib/table";
 import { machineUsage } from "@/lib/usage";
 import { sidePreference, toggleSide } from "@/lib/view";
 
@@ -85,37 +85,20 @@ const statusText = (snapshot: Snapshot, status: HubStatus, now: number) => {
     : `Checked ${checked}`;
 };
 
-const fleetOf = (snapshot: Snapshot) => {
+const dayOf = (snapshot: Snapshot, { name }: Machine, rows: readonly Row[]) => {
   const { history } = snapshot;
-  const at = Date.parse(snapshot.generatedAt);
-  const rows = tableRows(snapshot, at);
-  const samplesOf = (name: string) => history.latency[name] ?? [];
-
-  const days = new Map(
-    rows.map(({ machine, month }) => {
-      const samples = samplesOf(machine.name);
-
-      return [
-        machine.name,
-        {
-          month,
-          latency: {
-            bands: latencyBands([samples], history.sampleSeconds),
-            note: latencyNote(history, [machine.name]),
-            percentiles: latencyPercentiles(samples),
-            readouts: latencyReadouts(snapshot, [machine.name]),
-          },
-          sampled: isSampled(history.states[machine.name] ?? ""),
-        } satisfies Day,
-      ];
-    })
-  );
+  const samples = history.latency[name] ?? [];
 
   return {
-    days,
-    rows,
-    samplesOf,
-  };
+    month: rows.find(({ machine }) => machine.name === name)?.month,
+    latency: {
+      bands: latencyBands([samples], history.sampleSeconds),
+      note: latencyNote(history, [name]),
+      percentiles: latencyPercentiles(samples),
+      readouts: latencyReadouts(snapshot, [name]),
+    },
+    sampled: isSampled(history.states[name] ?? ""),
+  } satisfies Day;
 };
 
 const onRefresh = async () => {
@@ -456,8 +439,13 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const asked = useSignInWay();
-  const fleet = useMemo(() => fleetOf(snapshot), [snapshot]);
-  const { machines } = snapshot;
+  const { generatedAt, machines } = snapshot;
+
+  const rows = useMemo(
+    () => tableRows(snapshot, Date.parse(generatedAt)),
+    [generatedAt, snapshot]
+  );
+
   const items = attention(snapshot, now);
 
   const viewing =
@@ -467,6 +455,11 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     route.kind === "agents" && route.machine !== null
       ? machineNamed(machines, route.machine)
       : viewing;
+
+  const day = useMemo(
+    () => (viewing === null ? null : dayOf(snapshot, viewing, rows)),
+    [rows, snapshot, viewing]
+  );
 
   usePlaceOnRoute(route);
   useChords();
@@ -509,7 +502,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     }
 
     if (route.kind === "machines") {
-      return <MachineList {...panel} rows={fleet.rows} state={route.state} />;
+      return <MachineList {...panel} rows={rows} state={route.state} />;
     }
 
     if (route.kind === "activity") {
@@ -546,7 +539,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       <Overview
         items={items}
         now={now}
-        rows={fleet.rows}
+        rows={rows}
         tailscale={snapshot.tailscale}
       />
     );
@@ -577,9 +570,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   );
 
   const machinePage = ({ name, tab, unit }: MachineRoute) => {
-    const day = viewing === null ? undefined : fleet.days.get(viewing.name);
-
-    if (viewing === null || day === undefined) {
+    if (viewing === null || day === null) {
       return layout(null, <NoSuchMachine name={name} />);
     }
 
