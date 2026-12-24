@@ -11,26 +11,7 @@ import {
 import type { Machine, Rex } from "@/lib/machines";
 import { snapshotSchema } from "@/lib/machines";
 
-const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name,
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
+import { machine } from "./support/live-page";
 
 type Program = Rex["sessions"][number]["programs"][number];
 

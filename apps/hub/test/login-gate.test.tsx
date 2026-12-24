@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { LoginGate, SignIn } from "@/components/login";
 
+import { textOf } from "./support/markup";
+
 let answer = Promise.withResolvers<number>();
 
 GlobalRegistrator.register({
@@ -38,12 +40,6 @@ const step = async (run: () => void) => {
     await settled();
   });
 };
-
-const textOf = (html: string) =>
-  html
-    .split("<")
-    .map((part) => part.slice(part.indexOf(">") + 1))
-    .join("");
 
 describe("the sign-in gate", () => {
   test.each([

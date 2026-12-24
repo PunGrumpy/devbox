@@ -6,29 +6,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { HubPage } from "@/components/hub";
 import { TopRefresh } from "@/components/pages";
-import type { Machine, Snapshot } from "@/lib/machines";
+import type { Snapshot } from "@/lib/machines";
 import { parseRoute } from "@/lib/route";
 import type { HubStatus } from "@/lib/store";
 
-const machine = (name: string) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    name,
-  }) satisfies Machine;
+import { machine } from "./support/live-page";
+import { elementsOf } from "./support/markup";
 
 const SNAPSHOT = {
   cloudflare: null,
@@ -53,22 +36,8 @@ const at = (address: string, status: HubStatus = "signed-in") =>
     <HubPage route={parseRoute(address)} snapshot={SNAPSHOT} status={status} />
   );
 
-const textsOf = (html: string, selector: string) => {
-  const found: string[] = [];
-
-  new HTMLRewriter()
-    .on(selector, {
-      element: () => {
-        found.push("");
-      },
-      text: ({ text }) => {
-        found[found.length - 1] += text;
-      },
-    })
-    .transform(html);
-
-  return found;
-};
+const textsOf = (html: string, selector: string) =>
+  elementsOf(html, selector).map(({ text }) => text);
 
 const headings = (html: string) => textsOf(html, "h1");
 

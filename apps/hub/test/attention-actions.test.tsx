@@ -7,10 +7,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ActionNotice, ActionResult } from "@/components/actions";
 import { RetryView, UpdateView } from "@/components/attention";
 import type { MachineActionState } from "@/lib/actions";
-import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { reportOf, setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
+
+import { machine } from "./support/live-page";
+import { textOf } from "./support/markup";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
@@ -22,34 +24,7 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name,
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
-
 const DISABLED = 'disabled=""';
-
-const textOf = (html: string) =>
-  html
-    .split(/[<>]/u)
-    .filter((_, i) => i % 2 === 0)
-    .join("");
 
 const unclicked = () => {
   throw new Error("nothing is clicked in this test");

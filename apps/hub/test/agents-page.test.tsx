@@ -7,26 +7,8 @@ import { Nav } from "@/components/sidebar";
 import type { AgentStatus } from "@/lib/agents";
 import type { Machine, Rex } from "@/lib/machines";
 
-const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name,
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
+import { machine } from "./support/live-page";
+import { textOf } from "./support/markup";
 
 type Program = Rex["sessions"][number]["programs"][number];
 
@@ -81,12 +63,6 @@ const page = (
   renderToStaticMarkup(
     <FleetAgents machine={chosen} machines={machines} status={status} />
   );
-
-const textOf = (html: string) =>
-  html
-    .split(/[<>]/u)
-    .filter((_, index) => index % 2 === 0)
-    .join("");
 
 const textsOf = (html: string, selector: string) => {
   const texts: string[][] = [];

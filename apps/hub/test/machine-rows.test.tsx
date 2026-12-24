@@ -10,6 +10,9 @@ import { loadIcons } from "@/lib/icon-store";
 import type { Machine } from "@/lib/machines";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
+import { machine } from "./support/live-page";
+import { elementsOf, textOf } from "./support/markup";
+
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -23,60 +26,12 @@ afterAll(async () => {
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const GB = 1024 ** 3;
 
-const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name,
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
-
 const HISTORY = {
   latency: {},
   vitals: {},
   sampleSeconds: 60,
   startedAt: "2026-12-01T10:00:00Z",
   states: {},
-};
-
-const textOf = (html: string) =>
-  html
-    .split(/[<>]/u)
-    .filter((_, i) => i % 2 === 0)
-    .join("");
-
-const elementsOf = (html: string, selector: string) => {
-  const found: { attributes: Map<string, string>; text: string }[] = [];
-
-  new HTMLRewriter()
-    .on(selector, {
-      element: (element) => {
-        found.push({ attributes: new Map(element.attributes), text: "" });
-      },
-      text: ({ text }) => {
-        const last = found.at(-1);
-
-        if (last !== undefined) {
-          last.text += text;
-        }
-      },
-    })
-    .transform(html);
-
-  return found;
 };
 
 const t3 = (version: string) => ({

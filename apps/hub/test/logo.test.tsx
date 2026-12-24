@@ -6,6 +6,8 @@ import { Logo } from "@/components/logo";
 import { boxOf, markOf, WIDEST } from "@/lib/marks";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 
+import { textOf } from "./support/markup";
+
 const CATALOG = [...AGENTS, ...APPS, ...TOOLS];
 
 const drawn = (id: string, name: string) => {
@@ -16,10 +18,7 @@ const drawn = (id: string, name: string) => {
     letter:
       /data-monogram="(?<letter>[^"]*)"/u.exec(markup)?.groups?.letter ?? null,
     path: /<path d="(?<path>[^"]+)"/u.exec(markup)?.groups?.path ?? null,
-    text: markup
-      .split(/[<>]/u)
-      .filter((_, i) => i % 2 === 0)
-      .join(""),
+    text: textOf(markup),
   };
 };
 

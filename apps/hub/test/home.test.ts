@@ -13,26 +13,7 @@ import type { Machine } from "@/lib/machines";
 import { tableRows } from "@/lib/table";
 import type { Row } from "@/lib/table";
 
-const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name,
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
+import { machine } from "./support/live-page";
 
 const row = (name: string, over: Partial<Machine> = {}) =>
   ({ held: null, machine: machine(name, over), month: null }) satisfies Row;

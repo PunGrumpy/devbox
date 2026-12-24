@@ -22,6 +22,8 @@ import type { SetupEvent, SetupState } from "@/lib/setup";
 import { refsOf, skillRefOf } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 
+import { textOf } from "./support/markup";
+
 const refOf = (text: string) => {
   const ref = skillRefOf(text);
 
@@ -185,12 +187,6 @@ const Section = ({ fleet, m }: { fleet: readonly SkillRef[]; m: Machine }) => (
 
 const render = (m: Machine, fleet = NO_SKILLS) =>
   renderToStaticMarkup(<Section fleet={fleet} m={m} />);
-
-const textOf = (html: string) =>
-  html
-    .split(/[<>]/u)
-    .filter((_, i) => i % 2 === 0)
-    .join("");
 
 describe("SetupSection", () => {
   test("ticks what the machine has, one button per chip, and Apply off until something changes", () => {
