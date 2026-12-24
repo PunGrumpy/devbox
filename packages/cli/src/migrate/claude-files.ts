@@ -481,12 +481,6 @@ export class ClaudeFiles extends Context.Service<
             );
           }
 
-          if (copyPlan.homes.length === 0) {
-            return yield* out.warn(
-              "no Claude provider instance in settings.json, so no Claude files were looked for"
-            );
-          }
-
           yield* warnMissingHomes(out, copyPlan.scan.missingHomes);
 
           for (const linked of copyPlan.scan.linkedSlugs) {
