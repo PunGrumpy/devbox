@@ -125,7 +125,7 @@ export const Menu = ({
         aria-controls="menu"
         aria-expanded={open}
         aria-label={open ? "Close menu" : "Open menu"}
-        className={`menu-toggle side:hidden hover:bg-fg/4 fixed top-3 left-2 z-50 flex size-8 cursor-pointer items-center justify-center rounded-full ${byKey ? "[&_path]:transition-none" : ""}`}
+        className={`menu-toggle side:hidden hover:bg-fg/4 fixed top-3 left-2 z-50 flex size-8 cursor-pointer items-center justify-center rounded-full pointer-coarse:after:absolute pointer-coarse:after:-inset-2 ${byKey ? "[&_path]:transition-none" : ""}`}
         onClick={() => {
           setByKey(false);
           setOpen(!open);

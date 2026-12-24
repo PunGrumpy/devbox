@@ -175,7 +175,7 @@ const PLACES = {
   },
   menu: {
     list: "",
-    none: "text-sm block px-3 pt-6",
+    none: "text-sm block px-3 pt-6 wrap-anywhere",
     row: "h-12",
     title: "text-base",
   },
