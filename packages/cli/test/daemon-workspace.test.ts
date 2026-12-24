@@ -11,6 +11,7 @@ import path from "node:path";
 import {
   carryWorkspace,
   HALF_GAP_MS,
+  LOG_GAP_MS,
   REPORT_GAP_MS,
   STALE_MS,
   workspaceSocketIn,
@@ -631,6 +632,30 @@ describe("the link's rules", () => {
         "a new connection to the workspace's socket took the link from the one before"
       )
     ).toHaveLength(2);
+  });
+
+  test("a line about an agent that comes and goes is not said again within a minute", async () => {
+    const m = rootMachine();
+
+    const comesAndGoes = Effect.gen(function* () {
+      const agent = yield* greeted(m);
+      agent.close();
+      yield* settle;
+    });
+
+    const { err } = await linked(m, () =>
+      Effect.gen(function* () {
+        yield* TestClock.adjust(LOG_GAP_MS - 1000);
+        yield* comesAndGoes;
+        yield* TestClock.adjust(1000);
+        yield* comesAndGoes;
+      })
+    );
+
+    expect(err.split("the workspace agent disconnected")).toHaveLength(2);
+    expect(err.split(`the workspace agent of ${USER} connected`)).toHaveLength(
+      2
+    );
   });
 
   test("a disconnect says when, and devboxd says the agent is not connected", async () => {
