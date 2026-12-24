@@ -69,7 +69,11 @@ export const boardUnitPath = (scope: BoardScope, home: string, etc: string) =>
     ? path.join(etc, "systemd", "system", BOARD_UNIT)
     : path.join(home, ".config", "systemd", "user", BOARD_UNIT);
 
-/** Which agents the skill went to, so the next run adds it only when that list changes. */
+/**
+ * Which agents the skill went to, so the next run adds it only when that list changes. It names none
+ * while the skill is being added or taken off, so after a run that stops there the skill still comes
+ * off, and still goes back on.
+ */
 export const boardSkillStamp = (data: string) =>
   path.join(data, ".config", "devbox", "board-skill");
 
@@ -333,6 +337,10 @@ const addSkill = (
       return 0;
     }
 
+    yield* fs.makeDirectory(path.dirname(boardSkillStamp(at.data)), {
+      recursive: true,
+    });
+    yield* fs.writeFileString(boardSkillStamp(at.data), "\n");
     yield* Effect.scoped(
       Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
         must(skillsAddArgs(BOARD_SKILL, at.skillAgents), {
@@ -342,9 +350,6 @@ const addSkill = (
         })
       )
     );
-    yield* fs.makeDirectory(path.dirname(boardSkillStamp(at.data)), {
-      recursive: true,
-    });
     yield* fs.writeFileString(boardSkillStamp(at.data), `${wanted}\n`);
     yield* out.check(true, `added Board's skill for ${wanted}`);
 
@@ -523,6 +528,7 @@ export const removeBoard = (at: {
     }
 
     if (yield* exists(boardSkillStamp(at.data))) {
+      yield* fs.writeFileString(boardSkillStamp(at.data), "\n");
       yield* Effect.scoped(
         Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
           must(skillsRemoveArgs(BOARD_SKILL.skills), {

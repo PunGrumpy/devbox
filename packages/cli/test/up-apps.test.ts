@@ -37,6 +37,13 @@ const up = async (
     { machine: m, pick }
   );
 
+const upForClaude = async (m: FakeMachine, apps: string) =>
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", "--agents", "claude", "--apps", apps],
+    { machine: m }
+  );
+
 const appsFile = (m: FakeMachine) =>
   path.join(m.home, ".config/devbox/apps.json");
 
@@ -619,22 +626,59 @@ describe("agent-browser", () => {
     expect(r.err).not.toContain("skipped agent-browser's Chrome");
   });
 
+  test("unticked after a run that added its skill and failed right there, the skill comes off too", async () => {
+    const m = makeMachine({ userBus: true });
+
+    m.respond = (argv) => {
+      if (argv[0] !== "npx" || argv[3] !== "add") {
+        return;
+      }
+
+      m.skills.add("agent-browser");
+
+      return { code: 1, stdout: "", stderr: "skills: connection reset" };
+    };
+
+    const stopped = await upForClaude(m, "t3,agent-browser");
+    expect(stopped.err).toContain("skills: connection reset");
+    expect(m.skills.has("agent-browser")).toBe(true);
+    m.respond = () => {};
+
+    await upForClaude(m, "t3");
+    expect(m.skills.has("agent-browser")).toBe(false);
+  });
+
+  test("ticked again after a run that took its skill off and failed right there, the skill goes back on", async () => {
+    const m = makeMachine({ userBus: true });
+    await upForClaude(m, "t3,agent-browser");
+    m.respond = (argv) => {
+      if (argv[0] !== "npx" || argv[3] !== "remove") {
+        return;
+      }
+
+      m.skills.delete("agent-browser");
+
+      return { code: 1, stdout: "", stderr: "skills: lock held" };
+    };
+
+    const stopped = await upForClaude(m, "t3");
+    expect(stopped.err).toContain("skills: lock held");
+    expect(m.skills.has("agent-browser")).toBe(false);
+    m.respond = () => {};
+
+    await upForClaude(m, "t3,agent-browser");
+    expect(m.skills.has("agent-browser")).toBe(true);
+  });
+
   test("unticked, it comes off with its skill and its Chrome, and its own settings stay", async () => {
     const m = makeMachine({ userBus: true });
 
-    const run = async (apps: string) =>
-      await devbox(
-        { HOME: m.home, PATH: "/usr/bin:/bin" },
-        ["up", "--agents", "claude", "--apps", apps],
-        { machine: m }
-      );
-
-    await run("t3,agent-browser");
+    await upForClaude(m, "t3,agent-browser");
     expect(m.skills.has("agent-browser")).toBe(true);
     const settings = path.join(m.home, ".agent-browser/config.json");
     writeFileSync(settings, "{}");
 
-    const r = await run("t3");
+    const r = await upForClaude(m, "t3");
     expect(r.code).toBe(0);
     expect(existsSync(agentBrowser(m))).toBe(false);
     expect(existsSync(chrome(m))).toBe(false);
@@ -644,7 +688,7 @@ describe("agent-browser", () => {
       `kept agent-browser's settings in ${path.dirname(settings)}. \`rm -rf '${path.dirname(settings)}'\` deletes them`
     );
 
-    const again = await run("t3");
+    const again = await upForClaude(m, "t3");
     expect(again.err).toContain("No changes.");
   });
 });
