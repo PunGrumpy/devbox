@@ -62,7 +62,7 @@ import {
   MAX_SIGN_IN_BYTES,
   SIGN_IN_PATH,
 } from "./github.ts";
-import { HISTORY_LIMIT, SAMPLE_SECONDS } from "./history.ts";
+import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import { latestT3 } from "./latest.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
@@ -617,7 +617,7 @@ export const hub = Command.make(
 
       let kept: Kept = Option.getOrElse(
         Option.flatMap(savedText, (text) =>
-          readIn(text, startedAt, HISTORY_LIMIT)
+          readIn(text, startedAt - SAMPLE_MS, HISTORY_LIMIT)
         ),
         () => ({})
       );

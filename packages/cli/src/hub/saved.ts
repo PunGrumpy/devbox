@@ -284,14 +284,18 @@ const resumedFrom = (
   const step = history.sampleSeconds * 1000;
   const away = now - last;
 
-  if (!(step > 0 && away >= 0 && away < DAY_MS)) {
+  if (!(step > 0 && away >= -step && away < DAY_MS)) {
     return Option.none();
   }
 
   const missed = Math.floor(now / step) - Math.floor(last / step);
 
   return Option.some({
-    ...afterGap({ history, units }, Math.min(limit, missed), limit),
+    ...afterGap(
+      { history, units },
+      Math.min(limit, Math.max(0, missed)),
+      limit
+    ),
     watch: { ...watch, down: watch.down ?? {} },
     programs,
     usage,
@@ -299,12 +303,13 @@ const resumedFrom = (
 };
 
 /**
- * What a hub that starts again takes over from the one before. A file that does not parse, or one
- * older than the history's own 24 hours, gives nothing. The time the hub was down becomes unknown
- * samples, so the bars before it do not slide into the present. A file saved before the hub kept
- * CPU and network has none of either for the samples it holds. A file saved before the hub kept
- * reminders has no `down`, so a machine already offline then is not reminded about until it changes.
- * The units count the samples the hub was down as samples their machines did not report in.
+ * What a hub that starts again takes over from the one before, `now` being a minute before its next
+ * sample. A file that does not parse, or one older than the history's own 24 hours, gives nothing.
+ * The time the hub was down becomes unknown samples, so the bars before it do not slide into the
+ * present. A file saved before the hub kept CPU and network has none of either for the samples it
+ * holds. A file saved before the hub kept reminders has no `down`, so a machine already offline then
+ * is not reminded about until it changes. The units count the samples the hub was down as samples
+ * their machines did not report in.
  */
 export const restore = (text: string, now: number, limit: number) =>
   Option.flatMap(Schema.decodeUnknownOption(Saved)(text), (saved) =>
