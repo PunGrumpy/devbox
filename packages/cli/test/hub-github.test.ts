@@ -398,6 +398,28 @@ describe("signing in with GitHub", () => {
     });
   });
 
+  test("an account that changed its login since is shown by its new one", async () => {
+    let login = "mona";
+
+    const github = fakeGitHub((id) => ({
+      login,
+      email: `user-${id}@example.com`,
+    }));
+
+    const gate = gateWith(
+      githubSettings(ORIGIN, [OWNER_ID], github.url.origin)
+    );
+
+    await signInAs(gate, OWNER_ID);
+    login = "lisa";
+    const { cookie } = await signInAs(gate, OWNER_ID);
+
+    expect(await userOf(gate, cookie)).toMatchObject({
+      id: String(OWNER_ID),
+      login: "lisa",
+    });
+  });
+
   test("a hub run with NODE_ENV=production keeps no shared count of sign-ins that locks people out", () => {
     expect(production.code).toBe(0);
 
