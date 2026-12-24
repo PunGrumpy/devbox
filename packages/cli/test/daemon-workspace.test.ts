@@ -26,6 +26,7 @@ import {
   ToAgent,
 } from "@devbox/machine/workspace.ts";
 import { Effect, Fiber, Schema } from "effect";
+import { constUndefined } from "effect/Function";
 import { TestClock } from "effect/testing";
 
 import { connectAgent, halfLine, HELLO } from "./support/agent.ts";
@@ -872,6 +873,60 @@ describe("a request devboxd forwards", () => {
             (line) => Schema.decodeUnknownSync(ToAgent)(line).body
           )
         ).toEqual(bodies);
+      })
+    );
+  });
+
+  test("an agent that leaves 100 requests without an answer loses its connection, and the next request is not held for it", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.pause();
+
+        const asked = yield* Effect.forEach(Array.from({ length: 100 }), () =>
+          forwarding(link, "{}", 60_000)
+        );
+
+        yield* settle;
+        expect(asked.map((one) => one.pollUnsafe())).toEqual(
+          asked.map(constUndefined)
+        );
+
+        const next = yield* forwarding(link, "{}", 60_000);
+        yield* settle;
+        expect(yield* missingOf(link)).toMatch(
+          /, since it left 100 requests without an answer$/u
+        );
+        expect(yield* Fiber.join(next)).toEqual({ kind: "not-connected" });
+        expect(yield* Effect.forEach(asked, Fiber.join)).toEqual(
+          asked.map(() => ({ kind: "dropped" }))
+        );
+
+        agent.resume();
+        yield* closedAgent(agent);
+      })
+    );
+  });
+
+  test("an agent that answers keeps its connection, however many requests it gets", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+
+        for (let i = 0; i < 300; i += 1) {
+          agent.lines.length = 0;
+          const asked = yield* forwarding(link, "{}");
+          const { id } = yield* forwardedOn(agent);
+          agent.send(JSON.stringify({ id, status: 200, body: "{}" }));
+
+          expect(yield* Fiber.join(asked)).toMatchObject({ kind: "answered" });
+        }
+
+        expect(agent.closed()).toBe(false);
       })
     );
   });
