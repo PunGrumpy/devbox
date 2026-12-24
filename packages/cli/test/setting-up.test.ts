@@ -206,6 +206,29 @@ describe("a machine setting itself up", () => {
     }
   });
 
+  test("a setup that only gets to add skills after another process is done notes itself while it adds them", async () => {
+    const m = makeMachine({ userBus: true });
+    m.processes.push({ pid: m.pid, argv: SERVE });
+    noteBy(m.home, 5555, SERVE);
+    const seen: string[] = [];
+
+    m.respond = (ran) => {
+      if (ran[0] === "npx") {
+        seen.push(readFileSync(setupMarker(m.home), "utf-8"));
+      }
+    };
+
+    const refs = normalizeRefs([
+      { repo: "mattpocock/skills", skill: "grilling" },
+    ]);
+
+    await runWith(m, installSkills(m.home, {}, ["claude-code"], refs));
+
+    expect(
+      seen.map((text) => Schema.decodeUnknownSync(Marker)(JSON.parse(text)).pid)
+    ).toEqual([m.pid]);
+  });
+
   test("a tool chosen while another process sets the machine up is left to that process, so two `mise use` never run at once", async () => {
     const m = makeMachine({ userBus: true });
     put(path.join(m.home, ".local/bin/mise"));
