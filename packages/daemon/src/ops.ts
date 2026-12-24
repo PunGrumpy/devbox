@@ -37,6 +37,9 @@ const START_MS = 15_000;
 /** How often devboxd looks whether the security updates it started have ended. */
 export const UPDATES_LOOK_MS = 15_000;
 
+/** How many entries before the ones asked for a journal read looks through for where a private key begins. */
+export const JOURNAL_BEFORE = 500;
+
 /** The most characters of one journal line an answer carries. */
 export const MAX_LINE_CHARS = 1000;
 
@@ -318,14 +321,25 @@ const inFrame = (json: string) =>
 
 const shortened = (line: string) => line.slice(0, MAX_LINE_CHARS);
 
+const ENTRY = /^(?!-- )\S/u;
+
 /**
- * The newest of `printed`'s lines that fit in `MAX_JOURNAL_BYTES`, each without its secrets and at
- * most `MAX_LINE_CHARS` long, and whether any was left out or shortened. A line costs its bytes as
- * the frame carries them and one for the comma after it, which counts one comma more than there is.
+ * The newest `entries` of `printed`'s entries, as many of their lines as fit in `MAX_JOURNAL_BYTES`,
+ * each without its secrets and at most `MAX_LINE_CHARS` long, and whether any was left out or
+ * shortened. The entries before those only tell whether a private key begins in them. One may
+ * begin before them all, in entries journald dropped. A line costs its bytes as the frame carries
+ * them and one for the comma after it, which counts one comma more than there is.
  */
-export const journalOf = (unit: string, printed: string) => {
+export const journalOf = (unit: string, printed: string, entries: number) => {
   const all = printed.split("\n");
-  const lines = redactLines(all.at(-1) === "" ? all.slice(0, -1) : all);
+  const read = all.at(-1) === "" ? all.slice(0, -1) : all;
+  const starts = read.flatMap((line, i) => (ENTRY.test(line) ? [i] : []));
+
+  const lines = redactLines(
+    read.map((text) => ({ text, opensBefore: false })),
+    true
+  ).slice(starts.at(-entries) ?? 0);
+
   const kept = lines.map(shortened);
   const costs = kept.map((line) => inFrame(JSON.stringify(line)) + 1);
   let bytes = inFrame(JSON.stringify({ unit, lines: [], cut: true }));
@@ -357,7 +371,7 @@ const journal = ({ unit, lines }: JournalRead) =>
         "-u",
         unit,
         "-n",
-        String(lines),
+        String(lines + JOURNAL_BEFORE),
         "--no-pager",
         "-o",
         "short-iso",
@@ -369,7 +383,7 @@ const journal = ({ unit, lines }: JournalRead) =>
       return failed(502, JOURNAL_FAILED, firstLine(ran));
     }
 
-    const read = journalOf(unit, ran.stdout);
+    const read = journalOf(unit, ran.stdout, lines);
 
     return {
       status: 200,
