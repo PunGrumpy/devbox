@@ -121,9 +121,9 @@ export const stillTrusted = (home: string, trust: readonly string[]) =>
   });
 
 /**
- * Forgets that hub here: the join token when the machine reports to it, and its flags in what
- * `devbox up` recorded. The flags to run `devbox up` with now, or none when nothing changed and no
- * spoke unit names the hub's key either.
+ * Forgets that hub here: its flags in what `devbox up` recorded, then the join token when the
+ * machine reports to it, since recorded flags that name a hub need its token. The flags to run
+ * `devbox up` with now, or none when nothing changed and no spoke unit names the hub's key either.
  */
 export const forgetHub = (
   home: string,
@@ -132,20 +132,20 @@ export const forgetHub = (
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const next = withoutHub(up, leaving);
+    const changed = next.length !== up.length;
+
+    if (changed) {
+      yield* recordUp(home, next);
+    }
 
     if (Option.isSome(leaving.hubUrl)) {
       yield* fs.remove(hubJoinFile(home), { force: true });
     }
 
-    const next = withoutHub(up, leaving);
-
-    if (next.length !== up.length) {
-      yield* recordUp(home, next);
-    } else if ((yield* inSpokeUnit(home, [leaving.key])).length === 0) {
-      return Option.none<readonly string[]>();
-    }
-
-    return Option.some<readonly string[]>(next);
+    return changed || (yield* inSpokeUnit(home, [leaving.key])).length > 0
+      ? Option.some<readonly string[]>(next)
+      : Option.none();
   });
 
 export class LeaveFailed extends Schema.TaggedError<LeaveFailed>()(
