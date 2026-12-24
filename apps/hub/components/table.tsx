@@ -7,7 +7,7 @@ import { AppMarks } from "@/components/apps";
 import { SystemMark } from "@/components/brand";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText, Unknown } from "@/components/frame";
-import { ChevronIcon } from "@/components/icons";
+import { SortArrow } from "@/components/icons";
 import { FlushTable } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -162,12 +162,6 @@ const NARROW = {
 
 const NARROW_BAR = "@max-[54rem]:hidden";
 const NARROW_NAME = "@max-[46rem]:max-w-28";
-
-const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
-  <ChevronIcon
-    className={`size-3 shrink-0 transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
-  />
-);
 
 const PINNED =
   "bg-page sticky left-0 z-10 transition-[background-color] duration-(--speed-quick)";

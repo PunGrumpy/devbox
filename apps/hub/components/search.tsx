@@ -15,7 +15,7 @@ import { SystemMark } from "@/components/brand";
 import { CloseIcon, Outline, SearchIcon } from "@/components/icons";
 import type { OutlineName } from "@/components/icons";
 import { Tip } from "@/components/tip";
-import { chordTo, keyOf } from "@/lib/chords";
+import { chordTo, isField, keyOf } from "@/lib/chords";
 import type { Machine } from "@/lib/machines";
 import { fold, unfold } from "@/lib/morph";
 import type { Route } from "@/lib/route";
@@ -43,11 +43,6 @@ const stepOf = (event: KeyboardEvent) => {
 
   return key === "arrowup" || (chord && key === "p") ? -1 : 0;
 };
-
-const isField = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable ||
-    ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
 
 const behindDialog = () =>
   document.querySelector("dialog[open]:not(.search)") !== null;

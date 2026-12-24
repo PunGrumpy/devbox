@@ -11,7 +11,7 @@ import { BrandTile } from "@/components/brand";
 import { Command } from "@/components/command";
 import { EmptyCard, PANEL, UNDERLINED_LINK } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
-import { ChevronIcon } from "@/components/icons";
+import { SortArrow } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
@@ -161,12 +161,6 @@ export const OpsNote = ({
     </p>
   );
 };
-
-const SortArrow = ({ direction }: { direction: ProcessSort["direction"] }) => (
-  <ChevronIcon
-    className={`size-3 shrink-0 transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
-  />
-);
 
 const WIDE = "@max-2xl:hidden";
 

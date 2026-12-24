@@ -39,7 +39,7 @@ import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { providerBrand, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
-import { chordStep, keyOf } from "@/lib/chords";
+import { chordStep, isField, keyOf } from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
 import { loadIcons } from "@/lib/icon-store";
 import { INTEGRATIONS } from "@/lib/integrations";
@@ -279,11 +279,6 @@ export const Crumb = ({ route, viewing }: CrumbProps) => (
     </ol>
   </nav>
 );
-
-const isField = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable ||
-    ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
 
 const isModified = (event: KeyboardEvent) =>
   event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey;

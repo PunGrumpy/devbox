@@ -60,3 +60,9 @@ export const chordTo = (to: Route) => {
 
   return key === undefined ? null : ([LEAD.toUpperCase(), key] as const);
 };
+
+/** Whether a person types in `target`, so that a key pressed there is text and no shortcut. */
+export const isField = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
