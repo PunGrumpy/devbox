@@ -3,7 +3,14 @@ import { z } from "zod";
 import type { FetchLike } from "@/lib/auth";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
-import { late, LATE_READ, mayHaveRun, noAnswer, WAIT_MS } from "@/lib/wait";
+import {
+  late,
+  LATE_READ,
+  mayHaveRun,
+  noAnswer,
+  unreadable,
+  WAIT_MS,
+} from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
@@ -258,7 +265,7 @@ export const requestInstall = async (
       return SIGNED_OUT satisfies Started;
     }
 
-    const answer: unknown = await response.json().catch(() => null);
+    const answer: unknown = await response.json().catch(unreadable);
     const started = startedSchema.safeParse(answer);
 
     if (response.status === HTTP_ACCEPTED && started.success) {
@@ -296,7 +303,7 @@ export const requestLog = async (
       return SIGNED_OUT satisfies Read;
     }
 
-    const answer: unknown = await response.json().catch(() => null);
+    const answer: unknown = await response.json().catch(unreadable);
     const chunk = chunkSchema.safeParse(answer);
 
     if (response.status === HTTP_OK && chunk.success) {

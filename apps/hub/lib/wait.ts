@@ -32,8 +32,20 @@ export const WAIT_MS = {
 const GAVE_UP: ReadonlySet<string> = new Set(["AbortError", "TimeoutError"]);
 
 /** Whether a request ended because the page gave up on it. */
-export const gaveUp = (cause: unknown) =>
+export const gaveUp = (cause: unknown): cause is Error =>
   cause instanceof Error && GAVE_UP.has(cause.name);
+
+/**
+ * Nothing, for the body of an answer that cannot be read. One the page gave up on half way throws
+ * again, so that it counts as no answer in time.
+ */
+export const unreadable = (cause: unknown) => {
+  if (gaveUp(cause)) {
+    throw cause;
+  }
+
+  return null;
+};
 
 /**
  * What the page says once it gave up. The hub may have done what was asked all the same, which

@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { FetchLike } from "@/lib/auth";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { LATE_READ, noAnswer, WAIT_MS } from "@/lib/wait";
+import { LATE_READ, noAnswer, unreadable, WAIT_MS } from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -153,7 +153,7 @@ export const requestBoard = async (
       } satisfies BoardAnswer;
     }
 
-    const answer: unknown = await response.json().catch(() => null);
+    const answer: unknown = await response.json().catch(unreadable);
     const read = readSchema.safeParse(answer);
 
     if (response.status === HTTP_OK && read.success) {

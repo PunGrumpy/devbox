@@ -7,7 +7,14 @@ import { t3Answers } from "@/lib/machines";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import type { SkillRef } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
-import { gaveUp, late, mayHaveRun, noAnswer, WAIT_MS } from "@/lib/wait";
+import {
+  gaveUp,
+  late,
+  mayHaveRun,
+  noAnswer,
+  unreadable,
+  WAIT_MS,
+} from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
@@ -769,7 +776,7 @@ const send = async (
     }
 
     const parsed = replyBodySchema.safeParse(
-      await response.json().catch(() => null)
+      await response.json().catch(unreadable)
     );
 
     return describeActionReply(
@@ -845,7 +852,7 @@ export const requestEnroll = async (
     }
 
     const enrolled = enrolledSchema.safeParse(
-      await response.json().catch(() => null)
+      await response.json().catch(unreadable)
     );
 
     if (response.status !== HTTP_CREATED || !enrolled.success) {

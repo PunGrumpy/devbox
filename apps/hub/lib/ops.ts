@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { FetchLike } from "@/lib/auth";
-import { late, noAnswer, WAIT_MS } from "@/lib/wait";
+import { late, noAnswer, unreadable, WAIT_MS } from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -82,7 +82,9 @@ const settle = async <Value>(
 ) => {
   try {
     const response = await asking;
-    const reply = replyOf(await response.text().catch(() => ""));
+    const reply = replyOf(
+      (await response.text().catch(unreadable)) ?? ""
+    );
     const value = took(response.status, reply);
 
     return value === null
