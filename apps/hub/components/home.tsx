@@ -19,7 +19,7 @@ import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { linePath } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
-import { homeBands, homeFigures, homeFleet, lastOf } from "@/lib/home";
+import { homeBands, homeFigures, homeFleet } from "@/lib/home";
 import type { Card, Figure, Last } from "@/lib/home";
 import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
@@ -131,14 +131,13 @@ const LastLine = ({ last, now, underButton }: LastLineProps) => (
 );
 
 const MachineRow = ({
-  card: { act, item, more, row },
+  card: { act, item, last, more, row },
   now,
 }: {
   card: Card;
   now: number;
 }) => {
   const { held, machine } = row;
-  const last = lastOf(machine);
   const doing = act ?? item;
   const hasButton = doing !== null && saidOf(doing).action.kind !== "link";
 
@@ -190,7 +189,7 @@ const MachineRow = ({
                 machine={machine}
               />
             )}
-            {last === null || last.kind === item?.kind ? null : (
+            {last === null ? null : (
               <LastLine last={last} now={now} underButton={hasButton} />
             )}
           </div>
