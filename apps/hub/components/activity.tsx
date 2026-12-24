@@ -340,7 +340,9 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
       {open ? (
         <tr>
           <td className="py-3" colSpan={HEADS.length} id={log}>
-            <RunLog machine={name} run={run.id} tail={run.tail} />
+            <div className="sticky left-(--page-x) w-[calc(100cqw-2*var(--page-x))]">
+              <RunLog machine={name} run={run.id} tail={run.tail} />
+            </div>
           </td>
         </tr>
       ) : null}
