@@ -307,23 +307,59 @@ const placeWithoutClobber = (fs: FileSystem.FileSystem, file: FileCopy) =>
     );
   });
 
+const placesBeforeLinks = (target: AbsolutePath) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const places: AbsolutePath[] = [];
+
+    for (
+      let link: string = target;
+      link !== path.dirname(link);
+      link = path.dirname(link)
+    ) {
+      const entry = yield* lstatIfExists(fs, link);
+
+      if (Option.isSome(entry) && entry.value.type === "SymbolicLink") {
+        const parent = path.dirname(link);
+        const place = path.relative(parent, target);
+        places.push(absolutePath(place, yield* resolvedPath(parent)));
+      }
+    }
+
+    return places;
+  });
+
 const slugMoves = Effect.fn("slugMoves")(function* (move: RootMove) {
   const moves = new Map<string, SlugMove>();
 
+  const relinked =
+    (yield* resolvedPath(move.from)) === (yield* resolvedPath(move.to));
+
+  const before = relinked ? yield* placesBeforeLinks(move.from) : [];
+
   for (const cwd of [move.from, ...move.cwds]) {
-    const fromSlug = slugOf(yield* resolvedPath(cwd));
     const toSlug = slugOf(yield* resolvedPath(rebase(cwd, move.from, move.to)));
 
-    if (fromSlug === toSlug) {
-      continue;
-    }
+    const sources = [
+      yield* resolvedPath(cwd),
+      ...before.map((place) => absolutePath(rebase(cwd, move.from, place))),
+    ];
 
-    const key = `${fromSlug} ${toSlug}`;
-    moves.set(key, {
-      fromSlug,
-      toSlug,
-      isRoot: cwd === move.from || moves.get(key)?.isRoot === true,
-    });
+    for (const source of sources) {
+      const fromSlug = slugOf(source);
+
+      if (fromSlug === toSlug) {
+        continue;
+      }
+
+      const key = `${fromSlug} ${toSlug}`;
+      moves.set(key, {
+        fromSlug,
+        toSlug,
+        isRoot:
+          (!relinked && cwd === move.from) || moves.get(key)?.isRoot === true,
+      });
+    }
   }
 
   return [...moves.values()];
@@ -472,7 +508,10 @@ export class ClaudeFiles extends Context.Service<
             "Claude transcripts and memory (copied, never moved or deleted)"
           );
 
-          if (copyPlan.moves.length === 0) {
+          const root = copyPlan.moves.find((move) => move.isRoot);
+          const { copies, linkedSlugs } = copyPlan.scan;
+
+          if (!root && copies.length + linkedSlugs.length === 0) {
             return yield* out.log(
               out.paint(
                 "dim",
@@ -481,19 +520,11 @@ export class ClaudeFiles extends Context.Service<
             );
           }
 
-          if (copyPlan.homes.length === 0) {
-            return yield* out.warn(
-              "no Claude provider instance in settings.json, so no Claude files were looked for"
-            );
-          }
-
           yield* warnMissingHomes(out, copyPlan.scan.missingHomes);
 
-          for (const linked of copyPlan.scan.linkedSlugs) {
+          for (const linked of linkedSlugs) {
             yield* out.warn(`${linked} is a symlink, so it is not copied`);
           }
-
-          const root = copyPlan.moves.find((move) => move.isRoot);
 
           if (root && !copyPlan.scan.rootSlugSeen) {
             yield* out.warn(
@@ -503,7 +534,7 @@ export class ClaudeFiles extends Context.Service<
 
           let shown: ClaudeHome | undefined;
 
-          for (const copy of copyPlan.scan.copies) {
+          for (const copy of copies) {
             if (copy.home !== shown) {
               yield* out.line(
                 `  ${out.paint("dim", copy.home.instances.join(", "))}  ${copy.home.path}`

@@ -86,15 +86,13 @@ export class ClaudeHomes extends Context.Service<
           fs.realPath(dir).pipe(Effect.orElseSucceed(() => dir));
 
         const list = Effect.gen(function* () {
-          if (
-            !(yield* fs
-              .exists(settingsFile)
-              .pipe(Effect.orElseSucceed(() => false)))
-          ) {
-            return [];
-          }
+          const written = yield* fs
+            .exists(settingsFile)
+            .pipe(Effect.orElseSucceed(() => false));
 
-          const settings = yield* fs.readFileString(settingsFile).pipe(
+          const settings = yield* (
+            written ? fs.readFileString(settingsFile) : Effect.succeed("{}")
+          ).pipe(
             Effect.flatMap(Schema.decodeUnknownEffect(Settings)),
             Effect.mapError(
               (error) =>
@@ -105,14 +103,18 @@ export class ClaudeHomes extends Context.Service<
             )
           );
 
+          // WARNING: T3 Code runs this instance even when settings.json does not name it.
+          const instances = {
+            [CLAUDE_DRIVER]: { driver: CLAUDE_DRIVER },
+            ...settings.providerInstances,
+          };
+
           const homes = new Map<
             string,
             { instances: string[]; enabled: boolean; path: AbsolutePath }
           >();
 
-          for (const [id, raw] of Object.entries(
-            settings.providerInstances ?? {}
-          )) {
+          for (const [id, raw] of Object.entries(instances)) {
             const instance = Schema.decodeUnknownOption(ClaudeInstance)(raw);
 
             if (Option.isNone(instance)) {

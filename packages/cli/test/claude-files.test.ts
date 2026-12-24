@@ -8,6 +8,7 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -315,6 +316,52 @@ describe("rename-root carries Claude files", () => {
     ).toBe(real);
   });
 
+  test.each([
+    ["no settings.json", null],
+    ["settings.json without instances", {}],
+    [
+      "settings.json that names another",
+      {
+        providerInstances: {
+          claudeAgent_a: {
+            driver: "claudeAgent",
+            config: { homePath: "~/.claude-a" },
+          },
+        },
+      },
+    ],
+  ])("T3 Code's own Claude instance counts with %s", async (_, settings) => {
+    const w = makeWorld();
+    const file = path.join(w.t3, "userdata", "settings.json");
+    const root = path.join(w.home, "proj");
+    const to = path.join(w.home, "moved");
+    const projects = path.join(w.home, ".claude", "projects");
+    rmSync(file);
+
+    if (settings !== null) {
+      writeFileSync(file, JSON.stringify(settings));
+    }
+
+    addProject(w, "p1", "proj", root, [{ cwd: root }]);
+    putFiles(path.join(projects, slug(root)), { "a.jsonl": "x" });
+
+    const r = await runIn(
+      w,
+      "rename-root",
+      "--project",
+      "p1",
+      "--to",
+      to,
+      "--apply",
+      "--yes"
+    );
+
+    expect(r.code).toBe(0);
+    expect(
+      readFileSync(path.join(projects, slug(to), "a.jsonl"), "utf-8")
+    ).toBe("x");
+  });
+
   test("a home without the old slug is skipped quietly; none at all is a WARN", async () => {
     const d = dotfiles();
 
@@ -615,6 +662,67 @@ describe("rename-root carries Claude files", () => {
     expect(
       readFileSync(path.join(d.dest(d.w.homes.a), "late.jsonl"), "utf-8")
     ).toBe("late");
+  });
+
+  test.each([
+    ["the folder", "dev/proj", "work/proj"],
+    ["the folder above it", "dev", "work"],
+  ])(
+    "a link left where %s was moved from does not hide the transcripts",
+    async (_, was, is) => {
+      const w = makeWorld();
+      const from = path.join(w.home, "dev", "proj");
+      const to = path.join(w.home, "work", "proj");
+      addProject(w, "p1", "proj", from, [
+        { cwd: from },
+        { cwd: `${from}/sub` },
+      ]);
+      const projects = path.join(w.homes.a, "projects");
+      putFiles(path.join(projects, slug(from)), { "a.jsonl": "root" });
+      putFiles(path.join(projects, slug(`${from}/sub`)), { "b.jsonl": "sub" });
+      mkdirSync(path.join(from, "sub"), { recursive: true });
+      mkdirSync(path.dirname(path.join(w.home, is)), { recursive: true });
+      renameSync(path.join(w.home, was), path.join(w.home, is));
+      symlinkSync(path.join(w.home, is), path.join(w.home, was));
+
+      const r = await runIn(
+        w,
+        "rename-root",
+        "--project",
+        "p1",
+        "--to",
+        to,
+        "--apply",
+        "--yes"
+      );
+
+      expect(r.code).toBe(0);
+      expect(r.err).not.toContain("nothing to copy");
+      expect(r.err).not.toContain("slug format");
+      expect(
+        readFileSync(path.join(projects, slug(to), "a.jsonl"), "utf-8")
+      ).toBe("root");
+      expect(
+        readFileSync(path.join(projects, slug(`${to}/sub`), "b.jsonl"), "utf-8")
+      ).toBe("sub");
+    }
+  );
+
+  test("a root that was always a link says there is nothing to copy", async () => {
+    const w = makeWorld();
+    const from = path.join(w.home, "proj");
+    const to = path.join(w.real, "proj");
+    mkdirSync(to);
+    symlinkSync(to, from);
+    addProject(w, "p1", "proj", from, [{ cwd: from }]);
+    putFiles(path.join(w.homes.a, "projects", slug(to)), { "a.jsonl": "x" });
+    const r = await runIn(w, "rename-root", "--project", "p1", "--to", to);
+
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "the root keeps the same Claude slug, nothing to copy"
+    );
+    expect(r.err).not.toContain("slug format");
   });
 
   test("a symlink to a volume that is not mounted still gives the slug it will have", async () => {
