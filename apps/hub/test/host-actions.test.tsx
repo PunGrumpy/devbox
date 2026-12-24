@@ -519,3 +519,54 @@ describe("an op confirmed twice before the page draws again", () => {
     expect(sent).toEqual(["POST /api/machines/edge-7/restart-unit"]);
   });
 });
+
+const REFUSED = "edge-7 runs that unit as a one-off job.";
+
+const restartSsh = async () => {
+  await press(labelled("Restart ssh.service")[0]);
+  await press(confirmOf("Restart"));
+  await settle();
+};
+
+const said = () =>
+  [...document.querySelectorAll("p")].filter(
+    ({ textContent }) => textContent === REFUSED
+  );
+
+const rowAbove = (element: Element | undefined) =>
+  element?.closest("tr")?.previousElementSibling?.querySelector("th .text-fg")
+    ?.textContent;
+
+describe("a restart's answer", () => {
+  test("stands once, under the row that was asked, and stays there when the row closes", async () => {
+    answer = { body: { error: REFUSED }, status: 409 };
+    await services(machine(), ["nginx.service", "ssh.service"]);
+    await restartSsh();
+
+    expect(said()).toHaveLength(1);
+    expect(rowAbove(said()[0])).toBe("ssh");
+
+    await openRow("ssh.service");
+
+    expect(said()).toHaveLength(1);
+    expect(rowAbove(said()[0])).toBe("ssh");
+
+    await press(labelled("Close")[0]);
+
+    expect(said()).toHaveLength(0);
+  });
+
+  test("stands above the table once the filter leaves its row out", async () => {
+    answer = { body: { error: REFUSED }, status: 409 };
+    await services(machine(), ["ssh.service"]);
+    await restartSsh();
+    await press(
+      [...document.querySelectorAll("[role=radio]")].find(({ textContent }) =>
+        textContent?.startsWith("Problems")
+      )
+    );
+
+    expect(said()).toHaveLength(1);
+    expect(said()[0]?.closest("table")).toBeNull();
+  });
+});

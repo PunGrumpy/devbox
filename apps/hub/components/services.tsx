@@ -270,7 +270,7 @@ const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
               aria-busy={sending}
               aria-expanded={mine && restart.phase === "asking"}
               aria-label={`Restart ${row.unit}`}
-              className={ROW_ACTION}
+              className={`${ROW_ACTION} scroll-mb-24`}
               disabled={busy && !(mine && restart.phase === "asking")}
               onClick={(event) => {
                 onRestart(event.currentTarget);
@@ -294,15 +294,24 @@ const COLUMN_HIDES = {
 };
 
 interface RowProps extends DetailProps {
+  onClose: () => void;
   onToggle: () => void;
   open: boolean;
   ports: boolean;
   usage: boolean;
 }
 
-const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
-  const { row } = detail;
+const Row = ({
+  onClose,
+  onToggle,
+  open,
+  ports,
+  usage,
+  ...detail
+}: RowProps) => {
+  const { machine, restart, row } = detail;
   const id = useId();
+  const answered = restart?.unit === row.unit && restart.phase !== "asking";
 
   return (
     <>
@@ -375,13 +384,22 @@ const Row = ({ onToggle, open, ports, usage, ...detail }: RowProps) => {
           />
         </td>
       </tr>
-      {open ? (
+      {open || answered ? (
         <tr id={id}>
           <td
             className="bg-surface py-3"
             colSpan={4 + (usage ? 2 : 0) + (ports ? 1 : 0)}
           >
-            <Detail {...detail} />
+            {open ? <Detail {...detail} /> : null}
+            {answered ? (
+              <div className="pt-3 pb-1 pl-12 whitespace-normal">
+                <RestartNotice
+                  machine={machine}
+                  onClose={onClose}
+                  restart={restart}
+                />
+              </div>
+            ) : null}
           </td>
         </tr>
       ) : null}
@@ -393,6 +411,7 @@ const HEAD = "text-left";
 
 interface TableProps {
   machine: Machine;
+  onClose: () => void;
   onRestart: (row: ServiceRow) => ((button: HTMLButtonElement) => void) | null;
   journal: (row: ServiceRow) => boolean;
   ports: boolean;
@@ -404,6 +423,7 @@ interface TableProps {
 const ServiceTable = ({
   journal,
   machine,
+  onClose,
   onRestart,
   ports,
   restart,
@@ -454,6 +474,7 @@ const ServiceTable = ({
             journal={journal(row)}
             key={row.unit}
             machine={machine.name}
+            onClose={onClose}
             onRestart={onRestart(row)}
             onToggle={() => {
               setOpen((was) => {
@@ -545,8 +566,9 @@ const NoT3 = ({ host, machine }: { host: Host; machine: Machine }) =>
  * and a sort, over a framed table. A row shows the service's logo, name and kind, its state, its
  * CPU on a gauge and its memory against the machine's, how long it has run and the ports it
  * listens on. Its chevron opens what systemd says of it, with its journal and a restart behind a
- * question that names the unit, where the machine allows them. Under the table, a machine without
- * T3 Code says so.
+ * question that names the unit, where the machine allows them, and its answer stands under that row,
+ * or above the table once the filter leaves the row out. Under the table, a machine without T3 Code
+ * says so.
  */
 export const Services = ({
   host,
@@ -652,11 +674,13 @@ export const Services = ({
             value={filter}
           />
         </FilterRow>
-        <RestartNotice
-          machine={machine.name}
-          onClose={cancel}
-          restart={restart}
-        />
+        {rows.some(({ unit }) => unit === restart?.unit) ? null : (
+          <RestartNotice
+            machine={machine.name}
+            onClose={cancel}
+            restart={restart}
+          />
+        )}
         <Notice>
           <OpsNote
             hub={hub}
@@ -674,6 +698,7 @@ export const Services = ({
           <ServiceTable
             journal={(row) => ops.has("journal") && canReadJournal(row.unit)}
             machine={machine}
+            onClose={cancel}
             onRestart={restartOf}
             ports={ports}
             restart={restart}
