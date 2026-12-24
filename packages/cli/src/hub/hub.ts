@@ -607,7 +607,8 @@ export const hub = Command.make(
     Effect.gen(function* () {
       const out = yield* Output;
       const store = yield* HubStore;
-      const secrets = yield* hubSecrets((yield* Locations).home);
+      const { home } = yield* Locations;
+      const secrets = yield* hubSecrets(home);
       const context = yield* Effect.context<Http | HubStore>();
       const tunnels = yield* Semaphore.make(1);
       const hook = yield* webhook;
@@ -652,6 +653,7 @@ export const hub = Command.make(
       const sample = (count: number) =>
         Effect.gen(function* () {
           const observed = yield* takeSnapshot({
+            home,
             t3,
             t3Port,
             spokePort,

@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { agent, HALF_MS } from "@devbox/daemon/workspace.ts";
+import { t3PackageFile } from "@devbox/machine/apps.ts";
 import {
   ALREADY_RUNNING,
   newNonce,
@@ -252,6 +253,42 @@ describe("what the agent says to devboxd", () => {
         expect(yield* growsAt(HALF_MS, halves)).toBe(0);
         expect(halves()).toBe(3);
         expect(devboxd.connections).toHaveLength(1);
+      })
+    );
+  });
+
+  test("its half holds the links of the T3 Code devbox runs here, wherever that keeps its data", async () => {
+    const m = setUpMachine();
+    const t3 = t3PackageFile(dataOf(m));
+    mkdirSync(path.dirname(t3), { recursive: true });
+    writeFileSync(t3, JSON.stringify({ version: "0.2.0" }));
+    m.binaries.add("t3");
+
+    const link = {
+      environmentId: "env-8",
+      label: "edge-8",
+      urls: ["https://edge-8.example.com"],
+      access: "full-access",
+      expiresAt: "2026-12-31T00:00:00.000Z",
+      status: "reachable",
+    };
+
+    m.respond = (argv, env) =>
+      argv[1] === "environment" &&
+      env?.T3CODE_HOME === path.join(dataOf(m), ".t3")
+        ? { code: 0, stdout: JSON.stringify([link]), stderr: "" }
+        : undefined;
+
+    const socket = socketIn();
+    const devboxd = devboxdAt(socket);
+
+    await withAgent(m, socket, () =>
+      Effect.gen(function* () {
+        const half = yield* waitFor(() => halvesOn(devboxd.connections[0])[0]);
+
+        expect(
+          Schema.decodeUnknownSync(WorkspaceFrame)(half).workspace.links
+        ).toEqual([link]);
       })
     );
   });

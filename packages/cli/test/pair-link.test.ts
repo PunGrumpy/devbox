@@ -364,6 +364,28 @@ describe("devbox link", () => {
     ]);
   });
 
+  test("keeps the link in the T3 Code `devbox up` set up here, where the hub reads it", async () => {
+    const m = makeMachine();
+    const baseDir = path.join(m.base, "t3-base");
+
+    const set = await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["up", "--apps", "t3", "--agents", "none", "--base-dir", baseDir],
+      { machine: m }
+    );
+
+    expect(set.code).toBe(0);
+
+    sshAnswers(m, () =>
+      JSON.stringify({ url: "https://a.example.com", token: "T-a" })
+    );
+    const r = await devbox({ HOME: m.home }, ["link", "a"], { machine: m });
+    expect(r.code).toBe(0);
+    expect(
+      m.runs.find(({ argv }) => argv[1] === "environment")?.env?.T3CODE_HOME
+    ).toBe(baseDir);
+  });
+
   test.each([
     ["not json", "<url> <token>"],
     ["a missing token", JSON.stringify({ url: "https://a.example.com" })],

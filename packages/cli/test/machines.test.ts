@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import path from "node:path";
 
 import type { Ran } from "@devbox/machine/host.ts";
 import { Schema } from "effect";
@@ -672,6 +673,74 @@ describe("which t3 lists the links", () => {
     m.respond = (argv) =>
       argv[1] === "environment" ? ok("Not signed in") : undefined;
     expect(await linkedNames(m)).toEqual(["box-1.example.internal"]);
+  });
+});
+
+const npmT3With = (
+  m: ReturnType<typeof makeMachine>,
+  { downloadedTo }: { readonly downloadedTo: string }
+) => {
+  const downloads: string[] = [];
+  m.binaries.add("t3");
+  m.respond = (argv, env) => {
+    if (argv[1] !== "environment") {
+      return;
+    }
+
+    const asked = env?.T3CODE_HOME ?? path.join(m.home, ".t3");
+
+    if (asked === downloadedTo) {
+      return ok(LINKS);
+    }
+
+    if (env?.T3CODE_RELEASE_BASE_URL !== "http://127.0.0.1:9") {
+      downloads.push(asked);
+    }
+
+    return { code: 1, stdout: "", stderr: "t3: fetch failed" };
+  };
+
+  return downloads;
+};
+
+const setUp = async (
+  m: ReturnType<typeof makeMachine>,
+  ...args: readonly string[]
+) => {
+  const r = await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", "--agents", "none", "--tools", "none", ...args],
+    { machine: m }
+  );
+
+  expect(r.code).toBe(0);
+};
+
+describe("where t3 looks for the links", () => {
+  test("in the data directory `devbox up` gave T3 Code", async () => {
+    const m = makeMachine();
+    const baseDir = path.join(m.base, "t3-base");
+    await setUp(m, "--apps", "t3", "--base-dir", baseDir);
+    const downloads = npmT3With(m, { downloadedTo: baseDir });
+    expect(await linkedNames(m)).toContain("edge-8");
+    expect(downloads).toEqual([]);
+  });
+
+  test("in T3's own default place when devbox set up no T3 Code", async () => {
+    const m = makeMachine();
+    const baseDir = path.join(m.base, "t3-base");
+    await setUp(m, "--apps", "none", "--base-dir", baseDir);
+    const downloads = npmT3With(m, { downloadedTo: path.join(m.home, ".t3") });
+    expect(await linkedNames(m)).toContain("edge-8");
+    expect(downloads).toEqual([]);
+  });
+
+  test("a t3 that has yet to download T3 Code adds no links, and does not start to", async () => {
+    const m = makeMachine();
+    const elsewhere = path.join(m.base, "elsewhere");
+    const downloads = npmT3With(m, { downloadedTo: elsewhere });
+    expect(await linkedNames(m)).toEqual(["box-1.example.internal"]);
+    expect(downloads).toEqual([]);
   });
 });
 

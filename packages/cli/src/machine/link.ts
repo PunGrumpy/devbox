@@ -1,4 +1,6 @@
+import { t3EnvHere } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
+import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { Pairing, pairingUrl } from "@devbox/machine/pair.ts";
 import { Data, Effect, Schema } from "effect";
@@ -131,6 +133,7 @@ export const link = Command.make(
       const out = yield* Output;
       const label = host.hostname.split(".")[0] ?? host.hostname;
       const route = yield* appRoute;
+      const env = yield* t3EnvHere((yield* Locations).home);
       let failed = 0;
 
       for (const target of targets) {
@@ -148,7 +151,7 @@ export const link = Command.make(
               "--access",
               access,
             ],
-            { inherit: true }
+            { env, inherit: true }
           );
 
           if (linked.code !== 0) {

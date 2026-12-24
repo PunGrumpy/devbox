@@ -108,7 +108,7 @@ const workspaceRead = (options: HalfOptions) =>
     ] = yield* Effect.all(
       [
         tailnet,
-        linksOf(options.t3),
+        linksOf(options.t3, options.home),
         rexHere(options.home),
         probeApps(options.home),
         chosenHere(options.home),
