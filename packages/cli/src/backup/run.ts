@@ -799,6 +799,31 @@ const entriesOf = (target: string, stage: string) =>
     return { entries, unknown };
   });
 
+const realOrAbove: (
+  dir: string
+) => Effect.Effect<string, never, FileSystem.FileSystem> = (dir) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const real = yield* fs.realPath(dir).pipe(Effect.option);
+
+    return Option.isSome(real) || path.dirname(dir) === dir
+      ? Option.getOrElse(real, () => dir)
+      : yield* realOrAbove(path.dirname(dir));
+  });
+
+const mustStayIn = (target: AbsolutePath, dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = yield* fs.realPath(target).pipe(Effect.mapError(fsFailed));
+
+    if (!isUnderRoot(yield* realOrAbove(dir), AbsolutePath.make(root))) {
+      return yield* new BackupFailed({
+        message: `${dir} leads outside ${target}`,
+        hint: "a symlink inside the restored files points elsewhere",
+      });
+    }
+  });
+
 const place = (
   target: AbsolutePath,
   stage: AbsolutePath,
@@ -806,7 +831,6 @@ const place = (
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const root = yield* fs.realPath(target).pipe(Effect.mapError(fsFailed));
 
     for (const entry of entries) {
       const from = path.join(stage, stagedEntry(entry));
@@ -822,20 +846,10 @@ const place = (
         });
       }
 
+      yield* mustStayIn(target, path.dirname(to));
       yield* fs
         .makeDirectory(path.dirname(to), { recursive: true })
         .pipe(Effect.mapError(fsFailed));
-
-      const parent = yield* fs
-        .realPath(path.dirname(to))
-        .pipe(Effect.mapError(fsFailed));
-
-      if (!isUnderRoot(parent, AbsolutePath.make(root))) {
-        return yield* new BackupFailed({
-          message: `${path.dirname(to)} leads outside ${target}`,
-          hint: "a symlink inside the restored files points elsewhere",
-        });
-      }
 
       yield* Effect.forEach(
         sidecars(to),
@@ -879,6 +893,7 @@ export const restoreBackup = (targetDir: string, snapshot: string) =>
       .pipe(Effect.mapError(fsFailed));
     yield* must(restoreArgs(host, snapshot, target), env, { inherit: true });
     const stage = absolutePath(path.join(target, paths.stage));
+    yield* mustStayIn(target, stage);
     const { entries, unknown } = yield* entriesOf(target, stage);
     yield* place(target, stage, entries);
 
