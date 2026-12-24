@@ -224,7 +224,7 @@ const KEY_BEGINS = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/gu;
 const KEY_ENDS = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/u;
 
 const KEY_LINE =
-  /^(?<kept>(?:.*[:|\]])?\s*["'`]?)[A-Za-z0-9+/=]+(?:\\r)?(?:\\n)?(?:["'`][\s+,]*|\s*)$/su;
+  /^(?<kept>(?:.*[:|\]])?\s*["'`]?)[A-Za-z0-9+/=]+(?:\\r)?(?:\\n?)?(?:["'`][\s+,]*|\s*)$/su;
 
 const KEY_HEADER =
   /(?:^|[\s"'`])(?:Proc-Type|DEK-Info|Version|Comment): |[:|\]]\s*$|^\s*$/u;
@@ -320,9 +320,24 @@ export const redactLines = (lines: readonly StandingLine[], cut = false) => {
   });
 };
 
-/** `text` without terminal codes and control characters. */
+const ESCAPE = "\u001B";
+
+const CUT_CODE = /^(?:\[[0-?]*[ -/]*|\]\P{Cc}*)?$/u;
+
+const withoutCutCode = (text: string) => {
+  const at = text.lastIndexOf(ESCAPE);
+
+  return at !== -1 && CUT_CODE.test(text.slice(at + 1))
+    ? text.slice(0, at)
+    : text;
+};
+
+/** `text` without terminal codes, also one it ends in part way, and control characters. */
 export const plain = (text: string) =>
-  stripVTControlCharacters(text).replaceAll(/[^\P{Cc}\t]/gu, "");
+  stripVTControlCharacters(withoutCutCode(text)).replaceAll(
+    /[^\P{Cc}\t]/gu,
+    ""
+  );
 
 /** A line as its last redraw that says something left it. */
 export interface StandingLine {
@@ -342,6 +357,40 @@ export const standing = (line: string) => {
     text: redraws.at(-1) ?? "",
     opensBefore: redraws.slice(0, -1).some(opensKey),
   } satisfies StandingLine;
+};
+
+const TOKEN_BEGINS = new RegExp(
+  [
+    "eyJ",
+    "gh[a-z]_",
+    "github_pat_",
+    "gl(?:agent|cbt|dt|ft|imt|oas|pat|ptt|rt|rtr|soat|wt)-",
+    "(?<![A-Za-z0-9])sk-",
+    "(?<![A-Z0-9])A(?:KIA|SIA)",
+    "xox[a-z]-",
+    "xapp-",
+    "(?<![A-Za-z0-9])cf(?:ast|at|k|ut)_",
+    "tskey-",
+    "(?<![A-Za-z0-9])npm_",
+  ].join("|"),
+  "u"
+);
+
+const CREDENTIAL_BEGINS = anyCase(
+  String.raw`(?<kept>(?:\bbearer\s{1,8}|authorization\\{0,7}["']?\s{0,8}(?:=>|[=:])\s{0,8}\[?\\{0,7}["']?))(?!${ALREADY}|${ORDINARY}|(?:basic|bearer|token)\s)[^\s"'\\]{1,80}$`
+);
+
+/**
+ * `text`, already without its secrets, also without the token it ends in, which may be too short to
+ * look like one until the rest of it is written.
+ */
+export const withoutUnfinished = (text: string) => {
+  const word = text.search(/[^\w.-][\w.-]*$/u) + 1;
+  const token = text.slice(word).search(TOKEN_BEGINS);
+
+  return token === -1
+    ? text.replace(CREDENTIAL_BEGINS, AFTER_KEPT)
+    : text.slice(0, word + token) + HIDDEN;
 };
 
 /** Whether `lines`, each of which could be part of a private key, hold one as wide as a key's. */

@@ -1,7 +1,14 @@
 import type { LogRead } from "@devbox/machine/fields.ts";
 import { Effect, FileSystem, Option } from "effect";
 
-import { endsInKey, looksLikeKey, opensKey, plain, redact } from "./redact.ts";
+import {
+  endsInKey,
+  looksLikeKey,
+  opensKey,
+  plain,
+  redact,
+  withoutUnfinished,
+} from "./redact.ts";
 import type { Redacted } from "./redact.ts";
 import { filesOf, runState, runsDir, withoutLinks } from "./runs.ts";
 import type { RunState } from "./runs.ts";
@@ -71,10 +78,15 @@ const withoutLastWord = (text: string) =>
 interface Redraw {
   readonly text: string;
   readonly cut: boolean;
+  readonly unfinished: boolean;
   readonly keyAfterCut: boolean | null;
 }
 
-const redrawOf = (bytes: Uint8Array, keyAfterCut: boolean | null) => {
+const redrawOf = (
+  bytes: Uint8Array,
+  keyAfterCut: boolean | null,
+  unfinished: boolean
+) => {
   const text = plain(decoder.decode(bytes));
 
   return text.trim() === ""
@@ -82,6 +94,7 @@ const redrawOf = (bytes: Uint8Array, keyAfterCut: boolean | null) => {
     : ({
         cut: bytes.length === SHOWN_BYTES,
         text,
+        unfinished,
         keyAfterCut,
       } satisfies Redraw);
 };
@@ -96,14 +109,18 @@ const keyMarkIn = (text: string) => {
   return text.includes("-----END ") ? false : null;
 };
 
-const shownOf = ({ cut, text, keyAfterCut }: Redraw, inKey: boolean) => {
+const shownOf = (
+  { cut, text, unfinished, keyAfterCut }: Redraw,
+  inKey: boolean
+) => {
   const redacted = redact(withoutLinks(text), inKey);
 
   // WARNING: a cut redraw can end in half a secret, which looks like none, so drop its last word before anything shows it.
   const whole = cut ? withoutLastWord(redacted.text) : redacted.text;
+  const safe = unfinished ? withoutUnfinished(whole) : whole;
 
   return {
-    text: whole.slice(0, LOG_LINE_CHARS),
+    text: safe.slice(0, LOG_LINE_CHARS),
     inKey: keyAfterCut ?? redacted.inKey,
   } satisfies Redacted;
 };
@@ -148,8 +165,8 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
     }
   };
 
-  const endRedraw = () => {
-    const now = redrawOf(Buffer.concat(redraw), keyAfterCut);
+  const endRedraw = (unfinished = false) => {
+    const now = redrawOf(Buffer.concat(redraw), keyAfterCut, unfinished);
     redraw = [];
     kept = 0;
     passed = "";
@@ -247,7 +264,7 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
       }
 
       if (shown === null) {
-        endRedraw();
+        endRedraw(true);
       }
 
       return give() ? stop(at + block.length, true) : stop(lineStart, true);
@@ -259,7 +276,7 @@ const lineReader = (from: number, size: number, startsInKey: boolean) => {
       }
 
       if (ended || shown === null) {
-        endRedraw();
+        endRedraw(true);
       }
 
       if (ended) {
@@ -313,7 +330,8 @@ const insideKey: (
  * `LOG_LINE_CHARS`. A read that starts after lines a private key could hold looks back for where the
  * key begins, as far as `LINE_BYTES`, and so hides the rest of it. When every line that far back
  * could be part of a key and one is as wide as a key's, it reads as inside one. The line still being
- * written comes back as `live`, and the next read starts at its start again. `ended` says nothing more will be written, so the log's last line ends with
+ * written comes back as `live`, without a token it ends in, however short, and the next read starts
+ * at its start again. `ended` says nothing more will be written, so the log's last line ends with
  * it.
  *
  * One read goes through `LOG_BYTES` of whole lines and at most `LINE_BYTES` of the line after
