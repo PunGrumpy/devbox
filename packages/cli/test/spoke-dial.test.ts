@@ -10,6 +10,7 @@ import {
   sha256,
   tradedFile,
 } from "@devbox/daemon/dial.ts";
+import type { Dialing } from "@devbox/daemon/dial.ts";
 import { daemonReport } from "@devbox/daemon/main.ts";
 import { AGENT_IDS, AGENTS } from "@devbox/machine/agent-list.ts";
 import { APPS } from "@devbox/machine/app-list.ts";
@@ -642,7 +643,8 @@ const onTestClock = async (
   m: FakeMachine,
   play: () => Effect.Effect<void>,
   report: (hubMs: number | null) => Effect.Effect<string> = () =>
-    Effect.succeed("made-up-report")
+    Effect.succeed("made-up-report"),
+  others: Partial<Pick<Dialing<never, never>, "answer" | "pushed">> = {}
 ) =>
   await runWith(
     m,
@@ -655,6 +657,7 @@ const onTestClock = async (
           who: "spoke",
           rejoin: `make a new code on the hub's page and run devbox up --hub-url ${HUB} --join <code>`,
           answer: onlyNonce,
+          ...others,
         }).pipe(
           Effect.provideService(FileSystem.FileSystem, filesReadWithoutWaiting)
         )
@@ -933,6 +936,28 @@ describe("how a spoke times the hub", () => {
     );
 
     expect(hubMsSent(m)).toEqual([null, 25, 25]);
+  });
+
+  test("a report asked for while the hub still answers the one before leaves the time of that one right", async () => {
+    const m = openedMachine();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* after(24);
+          yield* answer(m, HEARD);
+          yield* after(60_000 - 25 + 99);
+          yield* answer(m, HEARD);
+          yield* after(29);
+          yield* answer(m, HEARD);
+          yield* after(60_000 - 130);
+        }),
+      timedReport,
+      { pushed: Effect.as(Effect.sleep(60_030), { kind: "report" }) }
+    );
+
+    expect(hubMsSent(m)).toEqual([null, 25, 25, 100]);
   });
 
   test("a frame that is neither the hub's answer nor a request is not taken for an answer", async () => {
