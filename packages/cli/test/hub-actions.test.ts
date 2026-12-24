@@ -434,13 +434,31 @@ describe("devbox hub with spokes", () => {
     expect(m.posts).toHaveLength(before);
   });
 
-  test("when the spoke refuses or does not answer: 502", async () => {
+  test("when the spoke refuses: 502", async () => {
     m.answerPost = (posted) =>
-      posted.url.includes("100.64.0.24") ? false : undefined;
+      posted.url.includes("100.64.0.24")
+        ? { status: 500, body: JSON.stringify({ error: "made-up trouble" }) }
+        : undefined;
     const response = await ask("edge-10");
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({
       error: "edge-10 did not take the update.",
+    });
+  });
+
+  test("when the spoke does not answer: 502 that says it may have acted", async () => {
+    m.answerPost = () => false;
+    const response = await ask("edge-10");
+    const pairing = await ask("edge-10", {}, "pair");
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error:
+        "edge-10 did not answer, and it may have acted on the request. Activity on its page shows whether a run started.",
+    });
+    expect(pairing.status).toBe(502);
+    expect(await pairing.json()).toEqual({
+      error: "edge-10 did not answer. Try again.",
     });
   });
 
@@ -483,7 +501,10 @@ describe("devbox hub with spokes", () => {
   });
 
   test("a pairing request the spoke refuses, or answers without a link: 502", async () => {
-    m.answerPost = () => false;
+    m.answerPost = () => ({
+      status: 502,
+      body: JSON.stringify({ error: "devbox pair gave no pairing link" }),
+    });
     const refused = await ask("edge-10", {}, "pair");
     expect(refused.status).toBe(502);
     expect(await refused.json()).toEqual({
