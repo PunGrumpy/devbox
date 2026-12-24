@@ -2,6 +2,7 @@ import type { MachineState, Snapshot } from "@devbox/machine/snapshot.ts";
 
 import { backupSentence } from "./backups.ts";
 import type { BackupNotice } from "./backups.ts";
+import { own } from "./own.ts";
 import { programSentence } from "./programs.ts";
 import type { ProgramNotice } from "./programs.ts";
 import { unitSentence } from "./units.ts";
@@ -76,8 +77,8 @@ export const nextWatch = (previous: Watch | undefined, snapshot: Snapshot) => {
   const notices: Notice[] = [];
 
   for (const { name, state } of snapshot.machines) {
-    const said = announced[name];
-    const wasDown = down[name];
+    const said = own(announced, name);
+    const wasDown = own(down, name);
 
     if (said === undefined) {
       announced[name] = state;
@@ -102,7 +103,7 @@ export const nextWatch = (previous: Watch | undefined, snapshot: Snapshot) => {
       continue;
     }
 
-    const before = previous?.pending[name];
+    const before = own(previous?.pending, name);
     const samples = before?.state === state ? before.samples + 1 : 1;
 
     if (samples < HOLD_SAMPLES) {

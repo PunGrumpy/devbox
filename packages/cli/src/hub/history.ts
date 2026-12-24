@@ -4,6 +4,8 @@ import type {
   Vitals,
 } from "@devbox/machine/snapshot.ts";
 
+import { own } from "./own.ts";
+
 /** One value per sample, newest last, null where there was none. */
 export type Series = readonly (number | null)[];
 
@@ -111,8 +113,6 @@ export const nextHistory = (
   snapshot: Snapshot
 ) => {
   const before = previous?.states ?? {};
-  const beforeLatency = previous?.latency ?? {};
-  const beforeVitals = previous?.vitals ?? {};
 
   const width = Math.max(
     0,
@@ -135,7 +135,7 @@ export const nextHistory = (
     const sample = now.get(name) ?? MISSING;
 
     const next =
-      `${(before[name] ?? "").padStart(width, UNKNOWN)}${sample.state}`.slice(
+      `${(own(before, name) ?? "").padStart(width, UNKNOWN)}${sample.state}`.slice(
         -HISTORY_LIMIT
       );
 
@@ -143,9 +143,13 @@ export const nextHistory = (
       continue;
     }
 
-    const prior = beforeVitals[name] ?? UNSEEN;
+    const prior = own(previous?.vitals, name) ?? UNSEEN;
     states[name] = next;
-    latency[name] = aligned(beforeLatency[name] ?? [], width, sample.latency);
+    latency[name] = aligned(
+      own(previous?.latency, name) ?? [],
+      width,
+      sample.latency
+    );
     vitals[name] = {
       load: aligned(prior.load, width, sample.usage.load),
       cpu: aligned(prior.cpu, width, sample.usage.cpu),

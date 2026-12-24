@@ -1,6 +1,7 @@
 import type { Snapshot } from "@devbox/machine/snapshot.ts";
 
 import { usageOf } from "./history.ts";
+import { own } from "./own.ts";
 
 export type Reading = "disk" | "memory" | "load";
 
@@ -113,7 +114,7 @@ export const nextUsage = (previous: Usage | undefined, snapshot: Snapshot) => {
   const notices: UsageNotice[] = [];
 
   for (const { name, vitals } of snapshot.machines) {
-    const before = previous?.[name] ?? {};
+    const before = own(previous, name) ?? {};
 
     if (vitals === null) {
       usage[name] = Object.fromEntries(

@@ -1,5 +1,6 @@
 import type { History, Series, UsageSeries } from "./history.ts";
 import type { Reply } from "./login.ts";
+import { own } from "./own.ts";
 
 /** One reading hour by hour: the mean of each hour's samples and the highest of them. */
 interface Hours {
@@ -118,8 +119,8 @@ export const nextMonth = (
     ...Object.keys(previous?.vitals ?? {}),
     ...Object.keys(history.vitals),
   ])) {
-    const kept = previous?.vitals[name];
-    const minutes = history.vitals[name];
+    const kept = own(previous?.vitals, name);
+    const minutes = own(history.vitals, name);
 
     const hoursOf = (key: keyof UsageSeries) => {
       const { average, peak } = kept?.[key] ?? NO_HOURS;
