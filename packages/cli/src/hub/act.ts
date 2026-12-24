@@ -29,6 +29,7 @@ import {
   NO_PACKAGE_MANAGER,
   NO_UNATTENDED,
   NO_WORKSPACE,
+  NOT_IN_TIME,
   NOT_RECORDED,
   NOT_TRUSTED,
   notAllowed,
@@ -632,6 +633,13 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: BAD_GATEWAY,
     say: (name) =>
       `${name} did not take this hub's signature. Check that its clock is right, then try again.`,
+  },
+  {
+    status: FORBIDDEN,
+    is: saying(NOT_IN_TIME),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name}'s clock and this hub's are more than a minute apart. Set the one that is wrong, then try again.`,
   },
   {
     status: FORBIDDEN,
