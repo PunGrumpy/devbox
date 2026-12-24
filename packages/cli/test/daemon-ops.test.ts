@@ -946,7 +946,7 @@ describe("devboxd's action log, checked before each write", () => {
 });
 
 describe("devboxd reading a unit's journal", () => {
-  test("runs journalctl by argv for the lines asked, and answers them, keeping their text out of its log", async () => {
+  test("runs journalctl by argv for the lines asked and the 500 before them, and answers them, keeping their text out of its log", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
 
     const printed =
@@ -965,7 +965,7 @@ describe("devboxd reading a unit's journal", () => {
         "-u",
         "nginx.service",
         "-n",
-        "50",
+        "550",
         "--no-pager",
         "-o",
         "short-iso",

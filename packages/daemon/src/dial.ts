@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
 
+import { HubUrl } from "@devbox/machine/config.ts";
 import { Http } from "@devbox/machine/http.ts";
 import type { Ended } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
@@ -21,6 +23,26 @@ import type { Pushed } from "./agent-socket.ts";
 /** Where a spoke keeps the join token the hub gave it, readable by its owner alone. */
 export const hubJoinFile = (home: string) =>
   path.join(home, ".config", "devbox", "hub-join");
+
+/** Where what the token in `joinFile` was traded for is kept, as `Traded`. */
+export const tradedFile = (joinFile: string) => `${joinFile}-traded`;
+
+/**
+ * The hub that gave a join token, and the SHA-256 of the code and of the token. A record whose
+ * `tokenSha256` is not the token's beside it, as a run killed between the two writes leaves, says
+ * nothing.
+ */
+export const Traded = Schema.fromJsonString(
+  Schema.Struct({
+    hub: HubUrl,
+    codeSha256: Schema.String,
+    tokenSha256: Schema.String,
+  })
+);
+
+/** What `Traded` keeps of a code or a token. */
+export const sha256 = (text: string) =>
+  createHash("sha256").update(text).digest("base64url");
 
 /** Writes `text` to `file`, readable by its owner alone, all at once or not at all. */
 export const writeSecret = (file: string, text: string) =>
@@ -110,21 +132,6 @@ export const tradeCode = (
     return joined.value;
   });
 
-/**
- * Trades a one-time code as `tradeCode` does, and saves the token to `file`. Gives the name the hub
- * knows this machine by.
- */
-export const joinHub = (hub: string, code: string, file: string) =>
-  Effect.gen(function* () {
-    const { name, token } = yield* tradeCode(hub, code);
-
-    yield* writeSecret(file, token).pipe(
-      Effect.mapError(() => new JoinFailed({ message: `cannot write ${file}` }))
-    );
-
-    return name;
-  });
-
 /** The join token `file` holds, or none when it is missing, empty or cannot be read. */
 export const readToken = (file: string) =>
   Effect.gen(function* () {
@@ -135,6 +142,84 @@ export const readToken = (file: string) =>
       Option.map(text, (t) => t.trim()),
       (t) => t !== ""
     );
+  });
+
+/**
+ * What the record in `file` says of `token`: whether there is a record, and the trade that gave the
+ * token, or none when the record is another token's or cannot be read.
+ */
+export const tradeOf = (file: string, token: Option.Option<string>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs.readFileString(file).pipe(
+      Effect.asSome,
+      Effect.catchIf(
+        ({ reason }) => reason._tag === "NotFound",
+        () => Effect.succeedNone
+      ),
+      Effect.orElseSucceed(() => Option.some(""))
+    );
+
+    return {
+      recorded: Option.isSome(text),
+      traded: Option.filter(
+        Option.flatMap(text, Schema.decodeUnknownOption(Traded)),
+        ({ tokenSha256 }) =>
+          Option.exists(token, (held) => sha256(held) === tokenSha256)
+      ),
+    };
+  });
+
+/**
+ * The join token in `file`, when `hub` is the one that gave it, so no other hub is ever sent it. The
+ * record beside it says which hub that is. `unrecorded` answers for a token from before there was a
+ * record.
+ */
+export const tokenFor = (hub: string, file: string, unrecorded = true) =>
+  Effect.gen(function* () {
+    const held = yield* readToken(file);
+    const { recorded, traded } = yield* tradeOf(tradedFile(file), held);
+
+    return Option.filter(held, () =>
+      recorded
+        ? Option.exists(traded, (record) => record.hub === hub)
+        : unrecorded
+    );
+  });
+
+/**
+ * Trades a one-time code as `tradeCode` does, and saves the token to `file`, with the record of the
+ * trade written before it. Gives the name the hub knows this machine by, or none when the token
+ * saved is the one this very code gave, so the same command twice spends no code.
+ */
+export const joinHub = (hub: string, code: string, file: string) =>
+  Effect.gen(function* () {
+    const { traded } = yield* tradeOf(tradedFile(file), yield* readToken(file));
+
+    const spentHere = Option.exists(
+      traded,
+      (record) => record.hub === hub && record.codeSha256 === sha256(code)
+    );
+
+    if (spentHere) {
+      return Option.none<string>();
+    }
+
+    const { name, token } = yield* tradeCode(hub, code);
+
+    const record = Schema.encodeSync(Traded)({
+      hub,
+      codeSha256: sha256(code),
+      tokenSha256: sha256(token),
+    });
+
+    yield* writeSecret(tradedFile(file), record).pipe(
+      Effect.andThen(writeSecret(file, token)),
+      Effect.mapError(() => new JoinFailed({ message: `cannot write ${file}` }))
+    );
+
+    return Option.some(name);
   });
 
 const REPORT_MS = 60_000;
@@ -168,7 +253,7 @@ export interface Dialing<RReport, RAnswer> {
   readonly hub: string;
   /** The file that holds this machine's join token, read again before each dial. */
   readonly joinFile: string;
-  /** The token to dial with, read before each dial, where `joinFile` may hold another hub's. */
+  /** The token to dial with, read before each dial, where the record beside `joinFile` is not enough. */
   readonly token?: Effect.Effect<
     Option.Option<string>,
     never,
@@ -389,7 +474,9 @@ export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
 
     return yield* Effect.forever(
       Effect.gen(function* () {
-        const token = yield* options.token ?? readToken(options.joinFile);
+        const token = yield* (
+          options.token ?? tokenFor(options.hub, options.joinFile)
+        );
 
         const outcome: Outcome = Option.isNone(token)
           ? { kind: "no token" }

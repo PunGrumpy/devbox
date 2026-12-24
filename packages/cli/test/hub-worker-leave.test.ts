@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { Http } from "@devbox/machine/http.ts";
 import type { Inventory } from "@devbox/machine/inventory.ts";
-import { handOut, verifyRequest } from "@devbox/machine/signed.ts";
+import {
+  handOut,
+  newChallenges,
+  verifyRequest,
+} from "@devbox/machine/signed.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
@@ -20,7 +24,6 @@ import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
-const NONCE = "made-up-nonce-0123456789";
 const RUN = "20261130T120030000Z-a1b2c3";
 
 const SIGNER = Option.getOrThrow(
@@ -108,16 +111,18 @@ const hubWithEdge7 = async () => {
   const closed: string[] = [];
   const spoke = { trusts: true, takes: true };
 
+  const challenges = newChallenges();
+
   const answer = (down: Down) => {
     if (down.ask === "challenge") {
-      return { id: down.id, nonce: NONCE } satisfies Up;
+      return { id: down.id, nonce: handOut(challenges, NOW) } satisfies Up;
     }
 
     const verdict = verifyRequest(
       down,
       spoke.trusts ? [SIGNER.key] : [],
-      NOW,
-      handOut(new Map(), NONCE, NOW)
+      { wall: NOW, steady: NOW },
+      challenges
     );
 
     if (!verdict.ok) {

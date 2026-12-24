@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   readlinkSync,
+  rmdirSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -17,7 +20,7 @@ import { Option, Schema } from "effect";
 import { t3Bind } from "../src/machine/serve.ts";
 import { makeMachine, SELF, t3ServiceUnit } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, withT3 } from "./support/run.ts";
+import { devbox, killedAt, withT3 } from "./support/run.ts";
 
 const MachineRecordSchema = Schema.Struct({
   url: Schema.optional(Schema.String),
@@ -198,6 +201,27 @@ describe("linked environments", () => {
       nested: { a: [1] },
     });
     expect(statSync(settingsFile(m)).mode & 0o777).toBe(0o644);
+  });
+
+  test("it writes the new settings.json beside the old one and puts it in place whole, through a link too", async () => {
+    const m = makeMachine();
+    const dotfiles = path.join(m.home, "dotfiles");
+    const theirs = path.join(dotfiles, "settings.json");
+    const opened = path.join(dotfiles, "opened.json");
+    mkdirSync(dotfiles, { recursive: true });
+    writeFileSync(theirs, '{"guestSharingEnabled":true}');
+    linkSync(theirs, opened);
+    mkdirSync(path.dirname(settingsFile(m)), { recursive: true });
+    symlinkSync(theirs, settingsFile(m));
+
+    const r = await up(m, "--supervisor", "detached");
+    expect(r.code).toBe(0);
+    expect(readFileSync(opened, "utf-8")).toBe('{"guestSharingEnabled":true}');
+    expect(readlinkSync(settingsFile(m))).toBe(theirs);
+    expect(JSON.parse(readFileSync(theirs, "utf-8"))).toEqual({
+      guestSharingEnabled: true,
+      linkedEnvironmentsEnabled: true,
+    });
   });
 
   test("a setting that is already on is left byte for byte as it is", async () => {
@@ -808,6 +832,28 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     expect(r.err).not.toContain("setup:");
   });
 
+  test("a unit systemd did not stop keeps its file, and the next run removes it", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, "--spoke");
+    const unit = userUnit(m, "devbox-spoke.service");
+    m.respond = (argv) =>
+      argv.join(" ") === "systemctl --user disable --now devbox-spoke.service"
+        ? { code: 1, stdout: "", stderr: "Connection timed out" }
+        : undefined;
+
+    const stuck = await up(m);
+    expect(stuck.code).toBe(1);
+    expect(stuck.err).toContain("devbox-spoke.service still runs");
+    expect(stuck.err).toContain("Connection timed out");
+    expect(existsSync(unit)).toBe(true);
+    m.respond = () => {};
+
+    const r = await up(m);
+    expect(r.code).toBe(0);
+    expect(existsSync(unit)).toBe(false);
+    expect(m.units.get("user:devbox-spoke.service")?.active).toBe(false);
+  });
+
   test("a box that ran devbox.service stops, disables and deletes it before T3's service starts", async () => {
     const m = makeMachine({ userBus: true, linger: true });
     mkdirSync(path.dirname(userUnit(m, "devbox.service")), { recursive: true });
@@ -877,6 +923,71 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
       "restart",
       "t3code.service",
     ]);
+  });
+
+  test("a run killed after it installed a new release leaves the restart to the next run", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, "--no-setup");
+    m.latest = "0.3.0";
+    m.respond = killedAt((argv) => argv[1] === "service");
+    await up(m, "--no-setup").catch(() => null);
+    m.respond = () => {};
+
+    const before = m.calls.length;
+    const next = await up(m, "--no-setup");
+    const again = await up(m, "--no-setup");
+
+    expect(next.code).toBe(0);
+    expect(m.calls.slice(before)).toContainEqual([
+      "systemctl",
+      "--user",
+      "restart",
+      "t3code.service",
+    ]);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("a run killed during the setup leaves the setup to the next run", async () => {
+    const m = makeMachine({ userBus: true });
+    m.respond = killedAt((argv) => argv.at(-1) === "https://mise.run");
+    await up(m).catch(() => null);
+    m.respond = () => {};
+
+    const next = await up(m);
+    const again = await up(m);
+
+    expect(next.err).toContain("setup: done");
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("a run killed before it removed T3 Code leaves the setup an earlier run owed to the next run", async () => {
+    const m = makeMachine({ userBus: true });
+    m.respond = killedAt((argv) => argv.at(-1) === "https://mise.run");
+    await up(m).catch(() => null);
+    m.respond = killedAt((argv) => argv[1] === "service");
+    await up(m, "--apps", "none").catch(() => null);
+    m.respond = () => {};
+
+    const next = await up(m, "--apps", "t3");
+    const again = await up(m, "--apps", "t3");
+
+    expect(next.err).toContain("setup: done");
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("a setup that could not place a file of the shell's runs again in the next run", async () => {
+    const m = makeMachine({ userBus: true });
+    const starship = path.join(m.home, ".config/starship.toml");
+    mkdirSync(starship, { recursive: true });
+    const stuck = await up(m);
+    rmdirSync(starship);
+
+    const next = await up(m);
+    const again = await up(m);
+
+    expect(stuck.err).toContain(`shell: cannot link ${starship}`);
+    expect(next.err).toContain(`shell: linked ${starship}`);
+    expect(again.err).toContain("No changes.");
   });
 
   test("with --public-url it keeps devbox.service, which runs the proxy", async () => {

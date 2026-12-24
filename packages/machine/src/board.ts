@@ -7,6 +7,7 @@ import { AppFailed } from "./apps.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
+import { owe, readOwed, settle } from "./owed.ts";
 import {
   processEnv,
   settingsFor,
@@ -68,7 +69,11 @@ export const boardUnitPath = (scope: BoardScope, home: string, etc: string) =>
     ? path.join(etc, "systemd", "system", BOARD_UNIT)
     : path.join(home, ".config", "systemd", "user", BOARD_UNIT);
 
-/** Which agents the skill went to, so the next run adds it only when that list changes. */
+/**
+ * Which agents the skill went to, so the next run adds it only when that list changes. It names none
+ * while the skill is being added or taken off, so after a run that stops there the skill still comes
+ * off, and still goes back on.
+ */
 export const boardSkillStamp = (data: string) =>
   path.join(data, ".config", "devbox", "board-skill");
 
@@ -240,8 +245,7 @@ const stayedUp = (scope: BoardScope, log: string) =>
 
 const keepRunning = (
   scope: BoardScope,
-  at: { readonly home: string; readonly data: string },
-  updated: boolean
+  at: { readonly home: string; readonly data: string }
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -251,6 +255,10 @@ const keepRunning = (
     const content = boardUnitFile(scope, at.data, host.user);
     const current = yield* fs.readFileString(unitAt).pipe(Effect.option);
     const wrote = !Option.contains(current, content);
+
+    if (wrote) {
+      yield* owe(at.home, BOARD_UNIT);
+    }
 
     if (wrote && scope === "system") {
       yield* must(["sudo", "-n", "tee", unitAt], { stdin: content });
@@ -265,8 +273,9 @@ const keepRunning = (
     ]);
 
     const isActive = active.stdout.trim() === "active";
+    const owed = (yield* readOwed(at.home)).has(BOARD_UNIT);
 
-    if (!wrote && !updated && isActive && enabled.stdout.trim() === "enabled") {
+    if (!owed && isActive && enabled.stdout.trim() === "enabled") {
       return 0;
     }
 
@@ -282,6 +291,7 @@ const keepRunning = (
     }
 
     yield* must(systemctl(scope, ["restart", BOARD_UNIT]));
+    yield* settle(at.home, BOARD_UNIT);
     yield* stayedUp(
       scope,
       `journalctl ${scope === "user" ? "--user " : ""}-u ${BOARD_UNIT}`
@@ -327,6 +337,10 @@ const addSkill = (
       return 0;
     }
 
+    yield* fs.makeDirectory(path.dirname(boardSkillStamp(at.data)), {
+      recursive: true,
+    });
+    yield* fs.writeFileString(boardSkillStamp(at.data), "\n");
     yield* Effect.scoped(
       Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
         must(skillsAddArgs(BOARD_SKILL, at.skillAgents), {
@@ -336,9 +350,6 @@ const addSkill = (
         })
       )
     );
-    yield* fs.makeDirectory(path.dirname(boardSkillStamp(at.data)), {
-      recursive: true,
-    });
     yield* fs.writeFileString(boardSkillStamp(at.data), `${wanted}\n`);
     yield* out.check(true, `added Board's skill for ${wanted}`);
 
@@ -388,9 +399,12 @@ export const ensureBoard = (at: At, added: boolean) =>
     );
 
     let changes = 0;
-    let updated = false;
 
     if (Option.isSome(latest) && !Option.contains(installed, latest.value)) {
+      if (at.board._tag === "Served") {
+        yield* owe(at.home, BOARD_UNIT);
+      }
+
       yield* must(
         [
           at.npm,
@@ -403,7 +417,6 @@ export const ensureBoard = (at: At, added: boolean) =>
         { env, timeoutMs: FIVE_MINUTES }
       );
       changes += 1;
-      updated = true;
       yield* out.check(
         true,
         Option.match(installed, {
@@ -429,6 +442,7 @@ export const ensureBoard = (at: At, added: boolean) =>
     changes += yield* addSkill(at, added, env);
 
     if (at.board._tag === "Unsupervised") {
+      yield* settle(at.home, BOARD_UNIT);
       yield* out.note(
         `skipped keeping Board running: no systemd runs T3 Code here, so nothing keeps it up. Run \`${boardServeArgv(at.data).join(" ")}\` yourself, and give your agents BOARD_URL=${BOARD_URL}`
       );
@@ -436,7 +450,7 @@ export const ensureBoard = (at: At, added: boolean) =>
       return changes;
     }
 
-    return changes + (yield* keepRunning(at.board.scope, at, updated));
+    return changes + (yield* keepRunning(at.board.scope, at));
   }).pipe(
     Effect.catchTag("PlatformError", (error) =>
       Effect.fail(new AppFailed({ id: "board", message: error.message }))
@@ -464,11 +478,14 @@ const mustSystemctl = (scope: BoardScope, args: readonly string[]) =>
  * with a line that says how to delete them. Each step runs only when what it removes is there, so
  * a removal that stopped halfway finishes on the next run. Returns how many things changed.
  */
-export const removeBoard = (at: {
-  readonly home: string;
-  readonly data: string;
-  readonly npm: string;
-}) =>
+export const removeBoard = (
+  at: {
+    readonly home: string;
+    readonly data: string;
+    readonly npm: string;
+  },
+  own: ReadonlySet<string>
+) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -494,7 +511,10 @@ export const removeBoard = (at: {
       }
     }
 
-    if (yield* exists(boardPackageJson(at.data))) {
+    if (
+      !own.has(boardPackageJson(at.data)) &&
+      (yield* exists(boardPackageJson(at.data)))
+    ) {
       yield* must(
         [
           at.npm,
@@ -514,6 +534,7 @@ export const removeBoard = (at: {
     }
 
     if (yield* exists(boardSkillStamp(at.data))) {
+      yield* fs.writeFileString(boardSkillStamp(at.data), "\n");
       yield* Effect.scoped(
         Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
           must(skillsRemoveArgs(BOARD_SKILL.skills), {
