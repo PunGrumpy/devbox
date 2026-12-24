@@ -287,6 +287,13 @@ const RenewedLogin = Schema.Struct({
   login: Schema.Struct({ expiresAt: Schema.String }),
 });
 
+const madeFor = (name: string, published: boolean) => ({
+  published,
+  hostname: `t3-${name}.example.com`,
+  accountId: ACCOUNT.id,
+  zoneId: ZONE.id,
+});
+
 describe("devbox hub cloudflare", () => {
   test("token reads the token from stdin, checks it, and saves it for this user alone", async () => {
     const { m, cf } = withCloudflare();
@@ -449,6 +456,28 @@ describe("devbox hub cloudflare", () => {
     );
 
     expect(again.out).toBe("No Cloudflare login was saved.\n");
+  });
+
+  test("logout names the machines that are public, and none whose publish stopped half way", async () => {
+    const { m } = withCloudflare();
+    await saveToken(m);
+
+    writeFileSync(
+      tunnelsFile(m.home),
+      JSON.stringify({
+        "edge-7": madeFor("edge-7", true),
+        "edge-8": madeFor("edge-8", false),
+      })
+    );
+
+    const { err } = await devbox(
+      { HOME: m.home },
+      ["hub", "cloudflare", "logout"],
+      { machine: m }
+    );
+
+    expect(err).toContain("edge-7");
+    expect(err).not.toContain("edge-8");
   });
 
   test("a token Cloudflare refuses is not saved, and the error quotes Cloudflare, never the token", async () => {
