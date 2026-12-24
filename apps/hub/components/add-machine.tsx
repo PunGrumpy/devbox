@@ -706,14 +706,16 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
     const outcome = await requestEnroll(name);
 
     if (outcome.ok) {
+      const { code, expiresAt } = outcome;
+
       dispatch({
-        minted: { ...outcome, url: window.location.origin },
+        minted: { code, expiresAt, name, url: window.location.origin },
         type: "minted",
       });
     } else if (outcome.signedOut) {
       markSignedOut();
     } else {
-      dispatch({ message: outcome.message, type: "failed" });
+      dispatch({ message: outcome.message, name, type: "failed" });
     }
   };
 

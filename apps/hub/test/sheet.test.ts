@@ -270,7 +270,7 @@ describe("the sheet", () => {
   test("a failure shows until the next try", () => {
     const failed = after(
       { type: "minting" },
-      { message: "The hub is not answering.", type: "failed" }
+      { message: "The hub is not answering.", name: "edge-7", type: "failed" }
     );
 
     expect(failureOf(failed)).toBe("The hub is not answering.");
@@ -286,7 +286,7 @@ describe("the sheet", () => {
 
     for (const event of [
       { minted: MINTED, type: "minted" },
-      { message: "late", type: "failed" },
+      { message: "late", name: "edge-7", type: "failed" },
       { job: JOB, machines: [], type: "started" },
       { message: "late", type: "refused" },
       { chunk: chunk({ lines: ["late"] }), type: "logged" },

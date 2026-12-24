@@ -60,7 +60,7 @@ interface Watch {
  */
 export type Phase =
   | { readonly kind: "editing"; readonly failure: string | null }
-  | { readonly kind: "minting" }
+  | { readonly kind: "minting"; readonly name: string }
   | { readonly kind: "minted"; readonly minted: Minted }
   | {
       readonly kind: "watching";
@@ -118,7 +118,11 @@ type MintEvent =
   | { readonly type: "minting" }
   | { readonly type: "minted"; readonly minted: Minted }
   | { readonly type: "expired"; readonly code: string }
-  | { readonly type: "failed"; readonly message: string };
+  | {
+      readonly type: "failed";
+      readonly message: string;
+      readonly name: string;
+    };
 
 /** How the page hears from the new machine, whichever way it got devbox. */
 type ReportEvent =
@@ -254,21 +258,14 @@ const minting = (sheet: Sheet, event: MintEvent) => {
   switch (event.type) {
     case "minting": {
       return phase.kind === "editing" || phase.kind === "expired"
-        ? withPhase(sheet, { kind: "minting" })
+        ? withPhase(sheet, { kind: "minting", name: sheet.name.trim() })
         : sheet;
     }
 
     case "minted": {
-      if (phase.kind !== "minting") {
-        return sheet;
-      }
-
-      return withPhase(
-        sheet,
-        event.minted.name === sheet.name.trim()
-          ? { kind: "minted", minted: event.minted }
-          : EDITING
-      );
+      return phase.kind === "minting" && phase.name === event.minted.name
+        ? withPhase(sheet, { kind: "minted", minted: event.minted })
+        : sheet;
     }
 
     case "expired": {
@@ -282,7 +279,7 @@ const minting = (sheet: Sheet, event: MintEvent) => {
     }
 
     case "failed": {
-      return phase.kind === "minting"
+      return phase.kind === "minting" && phase.name === event.name
         ? withPhase(sheet, { failure: event.message, kind: "editing" })
         : sheet;
     }
