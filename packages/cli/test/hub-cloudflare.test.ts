@@ -538,6 +538,54 @@ describe("devbox hub cloudflare", () => {
   });
 });
 
+const many = (what: string) =>
+  Array.from({ length: 120 }, (_, i) => ({
+    id: `${what}-${i}`,
+    name: `${what}-${i}.example.com`,
+  }));
+
+describe("a login that sees more than Cloudflare lists at once", () => {
+  test("finds the account and the zone it is asked for, wherever they are in the list", async () => {
+    const { m } = withCloudflare(
+      makeCloudflare({
+        accounts: many("account"),
+        zones: many("zone").map((zone) => ({
+          ...zone,
+          account: "account-119",
+        })),
+      })
+    );
+
+    const { code, err } = await saveToken(m, [
+      "--account",
+      "account-119",
+      "--zone",
+      "zone-100.example.com",
+    ]);
+
+    expect(err).not.toContain("sees no");
+    expect(code).toBe(0);
+    expect(savedFile(m)).toMatchObject({
+      accountId: "account-119",
+      zoneId: "zone-100",
+    });
+  });
+
+  test("with exactly one full list, still ends", async () => {
+    const { m } = withCloudflare(
+      makeCloudflare({
+        zones: many("zone")
+          .slice(0, 50)
+          .map((zone) => ({ ...zone, account: ACCOUNT.id })),
+      })
+    );
+
+    const { code } = await saveToken(m, ["--zone", "zone-49.example.com"]);
+
+    expect(code).toBe(0);
+  });
+});
+
 const savedWith = async (endsInMs: number) => {
   const m = makeMachine();
   const account = oauthAccount(Date.now() + endsInMs);
