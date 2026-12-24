@@ -393,7 +393,7 @@ const Row = ({
           >
             {open ? <Detail {...detail} /> : null}
             {answered ? (
-              <div className="pt-3 pb-1 pl-12 whitespace-normal">
+              <div className="pt-3 pb-1 pl-12 whitespace-normal contain-inline-size">
                 <RestartNotice
                   machine={machine}
                   onClose={onClose}
@@ -511,7 +511,7 @@ const RestartNotice = ({
 }) => {
   if (restart?.phase === "sending") {
     return (
-      <p aria-live="polite" className="text-muted text-sm">
+      <p aria-live="polite" className="text-muted text-sm wrap-anywhere">
         {`Asking ${machine} to restart ${restart.unit}…`}
       </p>
     );
@@ -520,7 +520,7 @@ const RestartNotice = ({
   return restart?.phase === "done" ? (
     <div
       aria-live="polite"
-      className="enter flex items-start gap-3 text-sm leading-normal"
+      className="enter flex items-start gap-3 text-sm leading-normal wrap-anywhere"
     >
       {restart.ok ? null : <SeverityMark severity="urgent" />}
       <p className={`min-w-0 flex-1 ${restart.ok ? "text-muted" : "text-fg"}`}>
