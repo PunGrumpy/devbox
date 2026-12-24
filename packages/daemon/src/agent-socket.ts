@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { newNonce } from "@devbox/machine/signed.ts";
+import { momentOn, newNonce } from "@devbox/machine/signed.ts";
+import type { Moment } from "@devbox/machine/signed.ts";
 import type { WorkspaceStatus } from "@devbox/machine/vitals.ts";
 import {
   AGENT_PROTOCOL,
@@ -24,7 +25,8 @@ export const workspaceSocketIn = (runtime: string) =>
 
 /**
  * Where devboxd keeps the workspace's state, `{"user","heardAt","missing"}` as its report carries
- * it, in its runtime directory, readable by anyone, rewritten each time it changes.
+ * it, in its runtime directory, readable by anyone, rewritten each time it changes, or within 10 s
+ * when it changes because a half grew old.
  */
 export const workspaceStateIn = (runtime: string) =>
   path.join(runtime, "workspace.state");
@@ -45,6 +47,8 @@ export const STALE_MS = 3 * 60_000;
  * the newest that waited goes out once the time has passed.
  */
 export const HALF_GAP_MS = 30_000;
+
+const LOOK_EVERY_MS = 10_000;
 
 /** The least time between two reports the link asks for, however often the agent comes and goes. */
 export const REPORT_GAP_MS = 10_000;
@@ -82,8 +86,8 @@ export interface Link {
   /** The workspace as the report carries it, now. */
   readonly status: Effect.Effect<WorkspaceStatus>;
   /**
-   * The next frame for the hub, or the next reason to report, waiting until there is one. It holds
-   * the last two while no one takes them, so a socket to the hub that opens late gets the latest half.
+   * The next frame for the hub, or the next reason to report, waiting until there is one. While no
+   * one takes them it holds one of each, so a socket to the hub that opens late gets the latest half.
    */
   readonly pushed: Effect.Effect<Pushed>;
 }
@@ -91,18 +95,18 @@ export interface Link {
 type Why =
   | { readonly kind: "waiting" }
   | { readonly kind: "refused"; readonly missing: string }
-  | { readonly kind: "connected"; readonly at: number }
-  | { readonly kind: "gone"; readonly at: number }
-  | { readonly kind: "closed"; readonly at: number; readonly broke: string }
+  | { readonly kind: "connected"; readonly at: Moment }
+  | { readonly kind: "gone"; readonly at: Moment }
+  | { readonly kind: "closed"; readonly at: Moment; readonly broke: string }
   | { readonly kind: "protocol"; readonly theirs: number };
 
 interface Heard {
   why: Why;
-  heardAt: number | null;
+  heardAt: Moment | null;
   halfTooLong: boolean;
 }
 
-const iso = (ms: number) => new Date(ms).toISOString();
+const iso = ({ wall }: Moment) => new Date(wall).toISOString();
 
 const protocolSaid = (user: string, theirs: number) =>
   `the workspace agent speaks protocol ${theirs} and devboxd speaks ${AGENT_PROTOCOL}: ${
@@ -111,21 +115,21 @@ const protocolSaid = (user: string, theirs: number) =>
       : "update devboxd with daemon.sh"
   }`;
 
-const connectedMissing = (heard: Heard, at: number, now: number) => {
+const connectedMissing = (heard: Heard, at: Moment, now: Moment) => {
   if (heard.halfTooLong) {
     return "the workspace agent's half is longer than the hub takes";
   }
 
-  if (heard.heardAt !== null && now - heard.heardAt <= STALE_MS) {
+  if (heard.heardAt !== null && now.steady - heard.heardAt.steady <= STALE_MS) {
     return null;
   }
 
-  return heard.heardAt === null || heard.heardAt < at
+  return heard.heardAt === null || heard.heardAt.steady < at.steady
     ? `the workspace agent connected at ${iso(at)} and has sent no half since`
     : `the workspace agent has sent no half since ${iso(heard.heardAt)}`;
 };
 
-const missingOf = (user: string, heard: Heard, now: number) => {
+const missingOf = (user: string, heard: Heard, now: Moment) => {
   const { why } = heard;
 
   switch (why.kind) {
@@ -226,7 +230,7 @@ const gated = (gapMs: number, send: () => void) =>
     let sentAt: number | null = null;
     let held = false;
 
-    const now = () => clock.currentTimeMillisUnsafe();
+    const now = () => momentOn(clock).steady;
 
     const fire = () => {
       sentAt = now();
@@ -266,7 +270,8 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     const out = yield* Output;
     const clock = yield* Clock.Clock;
     const chores = yield* Queue.unbounded<Effect.Effect<void>>();
-    const pushed = yield* Queue.sliding<Pushed>(2);
+    const wake = yield* Queue.sliding<true>(1);
+    const due = new Map<Pushed["kind"], Pushed>();
 
     yield* Effect.forkScoped(
       Effect.forever(Effect.flatten(Queue.take(chores)))
@@ -277,15 +282,32 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
       )
     );
 
-    const now = () => clock.currentTimeMillisUnsafe();
+    const now = () => momentOn(clock);
     let newestHalf = "";
 
+    const push = (what: Pushed) => {
+      due.set(what.kind, what);
+      Queue.offerUnsafe(wake, true);
+    };
+
+    const pushed: Link["pushed"] = Effect.suspend(() => {
+      const [first] = due.values();
+
+      if (first === undefined) {
+        return Effect.andThen(Queue.take(wake), pushed);
+      }
+
+      due.delete(first.kind);
+
+      return Effect.succeed(first);
+    });
+
     const sendHalf = yield* gated(HALF_GAP_MS, () => {
-      Queue.offerUnsafe(pushed, { kind: "frame", text: newestHalf });
+      push({ kind: "frame", text: newestHalf });
     });
 
     const askReport = yield* gated(REPORT_GAP_MS, () => {
-      Queue.offerUnsafe(pushed, { kind: "report" });
+      push({ kind: "report" });
     });
 
     const heard: Heard = {
@@ -297,7 +319,7 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
       halfTooLong: false,
     };
 
-    const statusAt = (at: number) =>
+    const statusAt = (at: Moment) =>
       ({
         user,
         heardAt: heard.heardAt === null ? null : iso(heard.heardAt),
@@ -308,21 +330,21 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     let fine = false;
     let written = "";
     let said: string | undefined;
-    let windowAt = 0;
-    const saidInWindow = new Set<string>();
+    const saidAt = new Map<string, number>();
     let next = 0;
 
     const say = (line: string) => {
-      const at = now();
+      const at = now().steady;
 
-      if (at - windowAt >= LOG_GAP_MS) {
-        windowAt = at;
-        saidInWindow.clear();
+      for (const [before, when] of saidAt) {
+        if (at - when >= LOG_GAP_MS) {
+          saidAt.delete(before);
+        }
       }
 
-      if (line !== said && !saidInWindow.has(line)) {
+      if (line !== said && !saidAt.has(line)) {
         said = line;
-        saidInWindow.add(line);
+        saidAt.set(line, at);
         Queue.offerUnsafe(chores, out.log(`devboxd: ${line}`));
       }
     };
@@ -416,13 +438,13 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     const halfCame = (c: Connection, read: AgentLine) => {
       const at = now();
 
-      if (c.halfAt !== null && at - c.halfAt < HALF_GAP_MS) {
+      if (c.halfAt !== null && at.steady - c.halfAt < HALF_GAP_MS) {
         broke(c, HALF_TOO_SOON);
 
         return;
       }
 
-      c.halfAt = at;
+      c.halfAt = at.steady;
 
       if (read.kind === "half") {
         heard.heardAt = at;
@@ -581,6 +603,11 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
         : `takes the workspace of ${user} at ${socket}`
     );
     changed();
+    yield* Effect.forkScoped(
+      Effect.forever(
+        Effect.andThen(Effect.sleep(LOOK_EVERY_MS), Effect.sync(changed))
+      )
+    );
 
     const forward = (request: Forwarding, waitMs: number) =>
       Effect.suspend(() => {
@@ -610,8 +637,8 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
 
     return {
       forward,
+      pushed,
       status: Effect.sync(() => statusAt(now())),
-      pushed: Queue.take(pushed),
     } satisfies Link;
   });
 

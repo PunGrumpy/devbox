@@ -10,10 +10,15 @@ import path from "node:path";
 
 import {
   carryWorkspace,
+  HALF_GAP_MS,
+  LOG_GAP_MS,
+  REPORT_GAP_MS,
+  STALE_MS,
   workspaceSocketIn,
   workspaceStateIn,
 } from "@devbox/daemon/agent-socket.ts";
 import type { Link, Pushed } from "@devbox/daemon/agent-socket.ts";
+import { WorkspaceStatus } from "@devbox/machine/vitals.ts";
 import { WorkspaceFrame } from "@devbox/machine/wire.ts";
 import {
   AGENT_PROTOCOL,
@@ -27,6 +32,7 @@ import { connectAgent, halfLine, HELLO } from "./support/agent.ts";
 import type { FakeAgent } from "./support/agent.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
+import { readJson } from "./support/json.ts";
 import { PASSWD, writeRoot } from "./support/proc.ts";
 import { poll, runWith } from "./support/run.ts";
 
@@ -425,6 +431,89 @@ describe("the half", () => {
       })
     );
   });
+
+  test("waits for a socket to the hub that opens late, however often the agent came and went meanwhile", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.send(HALF);
+        yield* settle;
+        agent.close();
+        yield* settle;
+        yield* TestClock.adjust(REPORT_GAP_MS);
+        yield* settle;
+
+        expect(yield* pushedSoFar(link)).toEqual([
+          { kind: "frame", text: HALF },
+          { kind: "report" },
+        ]);
+      })
+    );
+  });
+});
+
+describe("when the machine's clock is set", () => {
+  test("a half on a new connection goes to the hub once 30 s have passed since the last sent, though the clock was set back an hour", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const seen = yield* collecting(link);
+        const first = yield* greeted(m);
+        first.send(halfOf(1));
+        yield* settle;
+        first.close();
+        yield* settle;
+        yield* TestClock.setTime(-60 * 60_000);
+
+        const second = yield* greeted(m);
+        second.send(halfOf(2));
+        yield* settle;
+        yield* TestClock.adjust(HALF_GAP_MS);
+        yield* settle;
+
+        expect(framesIn(seen)).toEqual([halfOf(1), halfOf(2)]);
+      })
+    );
+  });
+
+  test("an agent that sends its half each minute keeps its connection, though the clock was set back in between", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.send(halfOf(1));
+        yield* settle;
+        yield* TestClock.adjust(60_000);
+        yield* TestClock.setTime(-60 * 60_000);
+        agent.send(halfOf(2));
+        yield* settle;
+
+        expect(agent.closed()).toBe(false);
+        expect(yield* missingOf(link)).toBeNull();
+      })
+    );
+  });
+
+  test("a half is as old as the time since it came, though the clock was set back an hour", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.send(HALF);
+        yield* settle;
+        yield* TestClock.setTime(-60 * 60_000);
+        yield* TestClock.adjust(STALE_MS + 1);
+        expect(yield* missingOf(link)).toBe(
+          `the workspace agent has sent no half since ${new Date(0).toISOString()}`
+        );
+      })
+    );
+  });
 });
 
 describe("the link's rules", () => {
@@ -545,6 +634,30 @@ describe("the link's rules", () => {
     ).toHaveLength(2);
   });
 
+  test("a line about an agent that comes and goes is not said again within a minute", async () => {
+    const m = rootMachine();
+
+    const comesAndGoes = Effect.gen(function* () {
+      const agent = yield* greeted(m);
+      agent.close();
+      yield* settle;
+    });
+
+    const { err } = await linked(m, () =>
+      Effect.gen(function* () {
+        yield* TestClock.adjust(LOG_GAP_MS - 1000);
+        yield* comesAndGoes;
+        yield* TestClock.adjust(1000);
+        yield* comesAndGoes;
+      })
+    );
+
+    expect(err.split("the workspace agent disconnected")).toHaveLength(2);
+    expect(err.split(`the workspace agent of ${USER} connected`)).toHaveLength(
+      2
+    );
+  });
+
   test("a disconnect says when, and devboxd says the agent is not connected", async () => {
     const m = rootMachine();
 
@@ -588,6 +701,37 @@ describe("the link's rules", () => {
             : undefined
         );
         expect(statSync(state).mode & 0o777).toBe(0o644);
+      })
+    );
+  });
+
+  test("an agent that stops sending is missing in workspace.state too, and the hub hears of it and of its next half at once", async () => {
+    const m = rootMachine();
+    const state = workspaceStateIn(runtimeOf(m));
+
+    const written = () =>
+      readJson(WorkspaceStatus, readFileSync(state, "utf-8")).missing;
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const seen = yield* collecting(link);
+        const agent = yield* greeted(m);
+        agent.send(HALF);
+        yield* settle;
+        yield* waitFor(() => (written() === null ? true : undefined));
+        expect(reportsIn(seen)).toBe(1);
+
+        yield* TestClock.adjust(STALE_MS + REPORT_GAP_MS);
+        yield* waitFor(() => (written() === null ? undefined : true));
+        expect(written()).toBe(
+          `the workspace agent has sent no half since ${new Date(0).toISOString()}`
+        );
+        expect(reportsIn(seen)).toBe(2);
+
+        yield* TestClock.adjust(REPORT_GAP_MS);
+        agent.send(HALF);
+        yield* waitFor(() => (written() === null ? true : undefined));
+        expect(reportsIn(seen)).toBe(3);
       })
     );
   });
