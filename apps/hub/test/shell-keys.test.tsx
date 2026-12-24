@@ -335,3 +335,28 @@ describe("folding the sidebar", () => {
     expect(document.activeElement).toBe(row("edge-7"));
   });
 });
+
+describe("the account menu", () => {
+  test.each(["aside", "#menu"])(
+    "in %s calls asking the hub again Refresh, as the top bar does",
+    async (place) => {
+      await show("#/");
+      await step(() => {
+        document
+          .querySelector<HTMLElement>(`${place} button[aria-haspopup="menu"]`)
+          ?.click();
+      });
+
+      const named = document
+        .querySelector("main button[aria-describedby][aria-busy]")
+        ?.getAttribute("aria-label");
+
+      const items = [...document.querySelectorAll("[role=menuitem]")].map(
+        ({ textContent }) => textContent
+      );
+
+      expect(named).toBe("Refresh");
+      expect(items).toEqual(["Refresh", "Sign out"]);
+    }
+  );
+});

@@ -146,7 +146,7 @@ const CLASSES = {
   group: "flex flex-col gap-px",
   link: "text-nav font-medium text-muted aria-[current]:text-fg hover:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4 flex h-7 min-w-0 items-center gap-2 rounded-row px-2 pointer-coarse:h-11",
   waiting:
-    "bg-destructive/12 text-destructive text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
+    "bg-destructive/12 text-fg text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
 };
 
 const holds = (to: Route, route: Route) =>
@@ -347,7 +347,7 @@ export const HubFoot = ({
         sideOffset={6}
       >
         <MenuItem className={POPUP_ITEM} onSelect={onRefresh} value="refresh">
-          Check again
+          Refresh
         </MenuItem>
         <MenuItem className={POPUP_ITEM} onSelect={onSignOut} value="sign-out">
           <span className="min-w-0 truncate">
@@ -402,7 +402,7 @@ const Account = ({
       sideOffset={4}
     >
       <MenuItem className={ACCOUNT_ITEM} onSelect={onRefresh} value="refresh">
-        Check again
+        Refresh
       </MenuItem>
       <MenuItem className={ACCOUNT_ITEM} onSelect={onSignOut} value="sign-out">
         <span className="min-w-0 truncate">
