@@ -29,7 +29,7 @@ describe("whatever order things happen in", () => {
   });
 
   test("the page never goes back to an older answer, and answers the next refresh", async () => {
-    expect(await foundBy(store, seedsFrom(30))).toEqual([]);
+    expect(await foundBy(store, [...seedsFrom(30), 196, 6430])).toEqual([]);
   });
 
   test("Setup keeps what the person ticked and lets go of each run it sent", async () => {
