@@ -16,19 +16,12 @@ import { Hub } from "../../src/hub/worker.ts";
 import type { HubEnv, HubSocket, HubState } from "../../src/hub/worker.ts";
 import { githubSettings, walkSignIn } from "./github.ts";
 import type { Send } from "./github.ts";
+import { MAX_STORED_BYTES, storedSize } from "./kv.ts";
 
 /** Where the page of the hub in the fake Worker is opened. */
 export const ORIGIN = "https://hub.example.com";
 
 const NO_REGISTRY = "http://127.0.0.1:1/t3";
-
-/** The most a key and its value hold together in a SQLite-backed Durable Object. */
-export const MAX_STORED_BYTES = 8 * 1024 * 1024;
-
-const WIDE = /[\u0100-\u{10FFFF}]/u;
-
-const storedSize = (key: string, value: string) =>
-  key.length + value.length * (WIDE.test(value) ? 2 : 1);
 
 /** Makes the next writes fail, as a Durable Object does when its storage will not take them. */
 export interface Breaking {
