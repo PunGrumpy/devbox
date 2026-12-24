@@ -76,15 +76,24 @@ export const loadTunnels = Effect.gen(function* () {
   return tunnels;
 });
 
-const madeFor = (tunnels: Tunnels, name: string) =>
-  Object.entries(tunnels).find(([kept]) => sameMachine(kept, name))?.[1];
+const keptAs = (tunnels: Tunnels, name: string) =>
+  Object.hasOwn(tunnels, name)
+    ? name
+    : Object.keys(tunnels).find((kept) => sameMachine(kept, name));
+
+const madeFor = (tunnels: Tunnels, name: string) => {
+  const kept = keptAs(tunnels, name);
+
+  return kept === undefined ? undefined : tunnels[kept];
+};
 
 const remember = (name: string, made: Made | undefined) =>
   Effect.gen(function* () {
+    const tunnels = yield* loadTunnels;
+    const replaced = keptAs(tunnels, name);
+
     const others = Object.fromEntries(
-      Object.entries(yield* loadTunnels).filter(
-        ([kept]) => !sameMachine(kept, name)
-      )
+      Object.entries(tunnels).filter(([kept]) => kept !== replaced)
     );
 
     const next = made === undefined ? others : { ...others, [name]: made };

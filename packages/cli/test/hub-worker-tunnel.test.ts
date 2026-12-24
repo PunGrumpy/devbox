@@ -550,6 +550,31 @@ describe("publishing a machine from the Worker", () => {
       expect(stateOf(hub.cf)).toEqual(NOTHING);
       expect(await tunnelOf(hub, "Edge-7")).toBeNull();
     });
+
+    test("published in a zone under each spelling by an older hub, loses only the hostname that was taken down", async () => {
+      const hub = await connected({ joinedAs: "Edge-7" });
+      expect(await statusOf(tunnel(hub, "POST", "Edge-7"))).toBe(202);
+
+      const kept = readJson(
+        Schema.Record(Schema.String, Schema.Unknown),
+        hub.kv.get("store:tunnels") ?? ""
+      );
+
+      const older = {
+        hostname: "t3-edge-7.example.org",
+        accountId: "account-of-example-org",
+        zoneId: "zone-of-example-org",
+        published: true,
+      };
+
+      hub.kv.put("store:tunnels", JSON.stringify({ "edge-7": older, ...kept }));
+
+      expect(await statusOf(tunnel(hub, "DELETE", "Edge-7"))).toBe(204);
+      expect(stateOf(hub.cf)).toEqual(NOTHING);
+      expect(await tunnelOf(hub, "Edge-7")).toEqual({
+        url: "https://t3-edge-7.example.org",
+      });
+    });
   });
 
   test("without a Cloudflare login: 409, and nothing is asked", async () => {
