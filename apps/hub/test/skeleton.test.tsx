@@ -1,8 +1,48 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
+import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
+
+GlobalRegistrator.register({ url: "https://hub.example.com/" });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+
+let root: Root | null = null;
+
+afterEach(async () => {
+  await act(async () => {
+    root?.unmount();
+    await Promise.resolve();
+  });
+  root = null;
+  document.body.replaceChildren();
+  localStorage.clear();
+});
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
+
+const opened = async (address = "#/") => {
+  const host = document.createElement("div");
+
+  window.location.hash = address;
+  document.body.append(host);
+  root = createRoot(host);
+
+  await act(async () => {
+    root?.render(<HubSkeleton />);
+    await Promise.resolve();
+  });
+
+  return host;
+};
 
 describe("the page before the hub has answered", () => {
   test("is marked busy, and says in one sentence what it waits for", () => {
@@ -25,4 +65,17 @@ describe("the page before the hub has answered", () => {
     expect(html).not.toContain("<button");
     expect(html).not.toContain("<a ");
   });
+
+  test.each(["shown", "folded"])(
+    "wears the page's own frame with the sidebar %s, so the sheet stays where it is",
+    async (side) => {
+      localStorage.setItem("devbox.side", side);
+
+      const page = await opened();
+
+      expect(
+        page.querySelector(`.shell[data-side="${side}"] > .side ~ .sheet`)
+      ).not.toBeNull();
+    }
+  );
 });

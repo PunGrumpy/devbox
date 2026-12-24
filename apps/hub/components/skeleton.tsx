@@ -8,6 +8,7 @@ import { MenuIcon } from "@/components/icons";
 import { waiting } from "@/lib/machines";
 import { MACHINE_TABS, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { sidePreference } from "@/lib/view";
 
 const Skeleton = ({ className = "" }: { className?: string }) => (
   <span aria-hidden="true" className={`skeleton ${className}`} />
@@ -32,7 +33,7 @@ const NavRow = ({ width }: { width: string }) => (
 );
 
 const Side = () => (
-  <aside className="max-side:hidden sticky top-0 flex h-dvh flex-col">
+  <aside className="side max-side:hidden transition-none">
     <div className="mt-2 flex h-11 shrink-0 items-center gap-2 px-4">
       <Skeleton className="size-5 shrink-0 rounded-full" />
       <Skeleton className="h-3 w-20" />
@@ -268,10 +269,18 @@ export const HubSkeleton = () => {
     router.getServerRoute
   );
 
+  const side = useSyncExternalStore(
+    sidePreference.subscribe,
+    sidePreference.get,
+    sidePreference.getServer
+  );
+
   return (
     <div
       aria-busy="true"
-      className="side:grid side:grid-cols-[15.25rem_minmax(0,1fr)] min-h-dvh"
+      className="shell min-h-dvh transition-none"
+      data-side={side}
+      suppressHydrationWarning
     >
       <output className="sr-only">{waiting(false)}</output>
       <Side />
@@ -281,7 +290,7 @@ export const HubSkeleton = () => {
       >
         <MenuIcon />
       </span>
-      <main className={SHEET}>
+      <main className={`${SHEET} transition-none`}>
         <div className="border-line side:h-11 side:pr-2 side:pl-4 flex h-14 items-center gap-2 border-b pr-4 pl-12">
           <Skeleton className="h-3.5 w-36" />
           <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />
