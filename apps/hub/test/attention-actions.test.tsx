@@ -1,5 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ActionNotice, ActionResult } from "@/components/actions";
@@ -9,6 +11,16 @@ import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { reportOf, setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
+
+GlobalRegistrator.register({ url: "https://hub.example.com/" });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
   ({
@@ -182,6 +194,66 @@ describe("Update in Needs a look", () => {
     );
 
     expect(html).not.toContain('aria-label="Log of the run"');
+  });
+});
+
+const answered = (ok: boolean) =>
+  ({
+    action: "update",
+    message: "edge-9 answered.",
+    phase: "done",
+    run: null,
+    url: null,
+    ok,
+  }) satisfies MachineActionState;
+
+const focusAfter = async (ok: boolean, linked = true) => {
+  const list = document.createElement("ul");
+  const root = createRoot(list);
+
+  const show = async (state: MachineActionState | null) => {
+    await act(async () => {
+      root.render(
+        <li>
+          {linked ? <a href="#/machines/edge-9">edge-9</a> : null}
+          <UpdateView control={controlOf(state)} />
+        </li>
+      );
+      await Promise.resolve();
+    });
+  };
+
+  document.body.append(list);
+  await show(null);
+  list.querySelector("button")?.focus();
+  await show({ action: "update", phase: "sending" });
+  await show(answered(ok));
+
+  const { activeElement } = document;
+
+  const focused =
+    activeElement === document.body ? null : activeElement?.textContent;
+
+  await act(async () => {
+    root.unmount();
+    await Promise.resolve();
+  });
+  list.remove();
+
+  return focused;
+};
+
+describe("where the keyboard is after Update", () => {
+  test("is the row's link once the hub took it and the button is gone", async () => {
+    expect(await focusAfter(true)).toBe("edge-9");
+  });
+
+  test("is the answer in a row with no link, as on a machine's Overview", async () => {
+    expect(await focusAfter(true, false)).toContain("edge-9 answered.");
+  });
+
+  test("is the button again when it failed", async () => {
+    expect(await focusAfter(false)).toBe("Update");
   });
 });
 

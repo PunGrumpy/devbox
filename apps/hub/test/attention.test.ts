@@ -830,8 +830,11 @@ describe("the order of what needs attention", () => {
   });
 });
 
-const hrefs = (machines: readonly Machine[]) =>
-  of(machines).flatMap((item) => {
+const hrefs = (
+  machines: readonly Machine[],
+  looping: Readonly<Record<string, string[]>> = {}
+) =>
+  of(machines, null, looping).flatMap((item) => {
     const { action } = saidOf(item);
 
     return action.kind === "link" ? [[action.label, action.href]] : [];
@@ -858,6 +861,32 @@ describe("where an item leads", () => {
       ["View agents", "#/agents?machine=edge+7"],
       ["View agents", "#/agents?machine=edge+7"],
     ]);
+  });
+
+  test("a unit that failed or keeps restarting opens its journal, where the hub can read it", () => {
+    const edge = (services: Host["services"], ops = ["journal"]) => [
+      machine("edge-7", { host: { ...host(services), ops } }),
+    ];
+
+    const nginx = service("nginx.service", "failed");
+    const t3code = service("t3code.service");
+    const restarting = { "edge-7": ["t3code.service"] };
+    const services = ["View services", "#/machines/edge-7/services"];
+    const overview = ["View machine", "#/machines/edge-7"];
+
+    expect(hrefs(edge([nginx]))).toEqual([
+      ["View log", "#/machines/edge-7/logs?unit=nginx.service"],
+    ]);
+    expect(hrefs(edge([t3code]), restarting)).toEqual([
+      ["View log", "#/machines/edge-7/logs?unit=t3code.service"],
+    ]);
+    expect(hrefs(edge([nginx, service("backup.service", "failed")]))).toEqual([
+      services,
+    ]);
+    expect(hrefs(edge([nginx], []))).toEqual([services]);
+    expect(hrefs(edge([t3code], []), restarting)).toEqual([overview]);
+    expect(hrefs(edge([]), restarting)).toEqual([overview]);
+    expect(hrefs([machine("edge-7")], restarting)).toEqual([overview]);
   });
 
   test("the rest open the machine's Overview", () => {
@@ -903,6 +932,44 @@ const filling = (disk: readonly (number | null)[], now = 50) => {
 };
 
 describe("a disk that fills", () => {
+  test("is worked out once for a snapshot, however often the clock asks, and again for the next", () => {
+    const shot = snapshot([machine("edge-7")]);
+    let reads = 0;
+
+    const taken = () => ({
+      ...shot,
+      history: {
+        ...shot.history,
+        vitals: {
+          "edge-7": {
+            cpu: [],
+            get disk() {
+              reads += 1;
+
+              return ramp(76, 80);
+            },
+            load: [],
+            memory: [],
+            network: [],
+          },
+        },
+      },
+    });
+
+    const first = taken();
+
+    const kinds = [NOW, NOW + 1000, NOW + 2000].map((now) =>
+      attention(first, now).map(({ kind }) => kind)
+    );
+
+    expect(kinds).toEqual([["filling"], ["filling"], ["filling"]]);
+    expect(reads).toBe(1);
+
+    attention(taken(), NOW);
+
+    expect(reads).toBe(2);
+  });
+
   test("says when it will be full, as a warning, once a line through the day reaches 100% within two weeks", () => {
     expect(filling(ramp(76, 80))).toEqual([
       {

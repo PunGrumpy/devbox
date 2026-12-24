@@ -38,7 +38,14 @@ const row = (name: string, over: Partial<Machine> = {}) =>
   ({ held: null, machine: machine(name, over), month: null }) satisfies Row;
 
 const restarting = (name: string, severity: Severity, unit = "a.service") =>
-  ({ at: null, kind: "unit", machine: name, severity, unit }) satisfies Item;
+  ({
+    at: null,
+    journal: false,
+    kind: "unit",
+    machine: name,
+    severity,
+    unit,
+  }) satisfies Item;
 
 const namesOf = (rows: readonly { row: Row }[]) =>
   rows.map((each) => each.row.machine.name);
@@ -176,6 +183,52 @@ describe("what a machine did last", () => {
       lastOf(machine("edge-7", { runs: [run("1")], state: "offline" }))
     ).toBeNull();
     expect(lastOf(machine("edge-7"))).toBeNull();
+  });
+});
+
+describe("what Home's row says a machine did last", () => {
+  const backedUp = row("node-8", {
+    backup: { at: "2026-12-01T00:00:00Z", last: "ok" },
+  });
+
+  const stale = {
+    at: null,
+    kind: "backup",
+    machine: "node-8",
+    severity: "warning",
+    trouble: "stale",
+    worked: "4d",
+  } satisfies Item;
+
+  const lastWith = (items: readonly Item[], shown: Row = backedUp) =>
+    homeFleet([shown], items)[0]?.last?.said;
+
+  test("is its last backup, but not while its backups need a look, whatever needs one more", () => {
+    const urgent = restarting("node-8", "urgent");
+
+    expect(lastWith([urgent])).toBe("Backed up");
+    expect(lastWith([urgent, stale])).toBeUndefined();
+    expect(lastWith([urgent, { ...stale, machine: "node-9" }])).toBe(
+      "Backed up"
+    );
+  });
+
+  test("is not what the row already says needs a look", () => {
+    const ran = row("node-8", { runs: [run("3", "failed")] });
+
+    const failed = {
+      at: "2026-12-03T08:00:00Z",
+      kind: "run",
+      lastLine: null,
+      machine: "node-8",
+      severity: "urgent",
+      what: "update",
+    } satisfies Item;
+
+    expect(lastWith([failed], ran)).toBeUndefined();
+    expect(lastWith([restarting("node-8", "urgent"), failed], ran)).toBe(
+      "Updated devbox: Failed"
+    );
   });
 });
 

@@ -28,9 +28,17 @@ interface NoneShownProps extends PropsWithChildren {
   searched: string;
 }
 
+const focusSearch = () => {
+  if (!matchMedia("(pointer: coarse)").matches) {
+    document.querySelector<HTMLInputElement>("[data-tool-search]")?.focus();
+  }
+};
+
 /**
  * What a list says when it shows nothing: that nothing it searched holds the words, with a way to
- * clear the search, or, with no search, what the list says of itself, its `children`.
+ * clear the search, or, with no search, what the list says of itself, its `children`. Clearing it
+ * leaves the keyboard in the page's `ToolSearch`, but not on a phone, whose keyboard would cover
+ * the list.
  */
 export const NoneShown = ({
   children,
@@ -44,7 +52,14 @@ export const NoneShown = ({
     ) : (
       <>
         {`No ${searched} holds “${query.trim()}”.`}
-        <button className={TEXT_LINK} onClick={onClear} type="button">
+        <button
+          className={TEXT_LINK}
+          onClick={() => {
+            onClear();
+            focusSearch();
+          }}
+          type="button"
+        >
           Clear the search
         </button>
       </>
@@ -234,6 +249,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
         autoComplete="off"
         autoCorrect="off"
         className="edge placeholder:text-muted h-8 w-full rounded-full pr-3 pl-8 text-sm outline-offset-0 [--fill:var(--surface)]"
+        data-tool-search
         id={id}
         onChange={(event) => {
           onChange(event.target.value);

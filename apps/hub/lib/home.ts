@@ -17,6 +17,8 @@ export interface Card {
    * only leads somewhere, or null.
    */
   readonly act: Item | null;
+  /** What it did last, or null when that is nothing, or what needs a look already says it. */
+  readonly last: Last | null;
   /** How many other things about it need a look. */
   readonly more: number;
   readonly row: Row;
@@ -30,6 +32,19 @@ const actOf = (items: readonly Item[], worst: Item) =>
         (item) => item.machine === worst.machine && !leadsAway(item)
       ) ?? null)
     : null;
+
+const lastBeside = (machine: Machine, items: readonly Item[], worst: Item) => {
+  const last = lastOf(machine);
+
+  const said =
+    last?.kind === "backup"
+      ? items.some(
+          (item) => item.kind === "backup" && item.machine === machine.name
+        )
+      : last?.kind === worst.kind;
+
+  return said ? null : last;
+};
 
 /**
  * A row for every machine, as Home shows them: those that need a look first, in the order
@@ -54,6 +69,7 @@ export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
       : [
           {
             act: actOf(items, item),
+            last: lastBeside(row.machine, items, item),
             more: (counts.get(name) ?? 1) - 1,
             item,
             row,
@@ -64,7 +80,15 @@ export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
   const fine = rows.flatMap((row) =>
     worst.has(row.machine.name)
       ? []
-      : [{ act: null, item: null, more: 0, row } satisfies Card]
+      : [
+          {
+            act: null,
+            item: null,
+            last: lastOf(row.machine),
+            more: 0,
+            row,
+          } satisfies Card,
+        ]
   );
 
   return [...flagged, ...fine];
@@ -193,6 +217,8 @@ export interface Figure {
   readonly level: Level;
   /** What the number leaves out, such as which machine it is about. */
   readonly note: string;
+  /** Which of its machine's readings it is, for a figure about one. */
+  readonly reading?: "disk" | "memory";
   readonly to: Route;
   /** What follows the number, such as `of 6 online`. */
   readonly unit: string;
@@ -277,6 +303,7 @@ const fullestFigure = (
       level,
       label: FULLEST[key],
       note: fullest.name,
+      reading: key,
       to: { kind: "machine", name: fullest.name, tab: "overview" },
       unit: `of ${formatGb(fullest.total)} GiB`,
       value: percent,

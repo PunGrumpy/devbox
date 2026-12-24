@@ -166,6 +166,7 @@ describe("the Activity page's search", () => {
     });
 
     expect(machinesShown()).toEqual(["edge-7", "edge-9"]);
+    expect(document.activeElement?.getAttribute("type")).toBe("search");
   });
 });
 

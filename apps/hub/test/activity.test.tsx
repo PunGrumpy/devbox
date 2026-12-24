@@ -161,6 +161,14 @@ describe("Activity", () => {
     expect(html).not.toContain("checking herdr");
   });
 
+  test("a failed run says why with its last line, and a done one leaves its own in the log", () => {
+    const why = "Rust was not installed, so nothing changed";
+    const tail = ["Installing Rust", why];
+
+    expect(render([run({ status: "failed", tail })])).toContain(why);
+    expect(render([run({ status: "ok", tail })])).not.toContain(why);
+  });
+
   test("a run that printed nothing has nothing to press", () => {
     const html = render([run()]);
 
