@@ -253,6 +253,33 @@ describe("--agents", () => {
     expect(existsSync(binOf(m, "codex"))).toBe(false);
   });
 
+  test("an agent a run installed before it failed comes off once dropped", async () => {
+    const m = makeMachine({ userBus: true });
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const drop = ["up", ...withT3(["--agents", "claude"])];
+    await devbox(env, drop, { machine: m });
+
+    m.respond = (argv) =>
+      argv.includes("restart")
+        ? { code: 1, stdout: "", stderr: "Job canceled" }
+        : undefined;
+
+    const failed = await devbox(
+      env,
+      ["up", ...withT3(["--agents", "claude,codex"])],
+      { machine: m }
+    );
+
+    expect(failed.code).toBe(1);
+    expect(existsSync(binOf(m, "codex"))).toBe(true);
+
+    m.respond = () => {};
+
+    await devbox(env, drop, { machine: m });
+
+    expect(existsSync(binOf(m, "codex"))).toBe(false);
+  });
+
   test("an agent on PATH that devbox did not install stays", async () => {
     const m = makeMachine();
     m.binaries.add("opencode");
@@ -261,6 +288,17 @@ describe("--agents", () => {
     expect(r.code).toBe(0);
     expect(r.err).not.toContain("OpenCode");
     expect(m.binaries.has("opencode")).toBe(true);
+  });
+
+  test("an agent the person put in ~/.local/bin before devbox stays once dropped", async () => {
+    const m = makeMachine();
+    mkdirSync(path.dirname(binOf(m, "claude")), { recursive: true });
+    writeFileSync(binOf(m, "claude"), "mine");
+
+    await up(m, "--agents", "claude");
+    await up(m, "--agents", "none");
+
+    expect(readFileSync(binOf(m, "claude"), "utf-8")).toBe("mine");
   });
 
   test("none manages no agent CLI, saves an empty list, and gives skills no target", async () => {

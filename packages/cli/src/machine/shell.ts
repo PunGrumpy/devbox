@@ -78,7 +78,9 @@ const placeFile = (home: string, dir: string, file: ShellFile) =>
     const text = yield* fs.readFileString(sourcePath).pipe(Effect.option);
 
     if (Option.isNone(text)) {
-      return yield* out.warn(`shell: no ${sourcePath}`);
+      yield* out.warn(`shell: no ${sourcePath}`);
+
+      return true;
     }
 
     const now = {
@@ -92,11 +94,11 @@ const placeFile = (home: string, dir: string, file: ShellFile) =>
       const next = sourcingText(now, source);
 
       if (next._tag === "NotOurs") {
-        return yield* out.warn(`shell: left ${homePath} alone, it is not ours`);
+        yield* out.warn(`shell: left ${homePath} alone, it is not ours`);
       }
 
-      if (next._tag === "Keep") {
-        return;
+      if (next._tag !== "Write") {
+        return true;
       }
 
       const unlinked = Option.isSome(now.target)
@@ -109,9 +111,11 @@ const placeFile = (home: string, dir: string, file: ShellFile) =>
         Effect.orElseSucceed(() => false)
       );
 
-      return yield* written
+      yield* written
         ? out.log(`shell: ${homePath} sources ${sourcePath}`)
         : out.warn(`shell: cannot write ${homePath}`);
+
+      return written;
     }
 
     const link = instructionsLink(now, source);
@@ -121,7 +125,7 @@ const placeFile = (home: string, dir: string, file: ShellFile) =>
     }
 
     if (link._tag !== "Link") {
-      return;
+      return true;
     }
 
     const linked = yield* fs
@@ -136,12 +140,15 @@ const placeFile = (home: string, dir: string, file: ShellFile) =>
     yield* linked
       ? out.log(`shell: linked ${homePath}`)
       : out.warn(`shell: cannot link ${homePath}`);
+
+    return linked;
   });
 
 const linkFiles = (home: string, dir: string) =>
-  Effect.forEach(FILES, (file) => placeFile(home, dir, file), {
-    discard: true,
-  });
+  Effect.map(
+    Effect.forEach(FILES, (file) => placeFile(home, dir, file)),
+    (placed) => !placed.includes(false)
+  );
 
 const installZsh = Effect.gen(function* () {
   const host = yield* Host;
@@ -201,12 +208,17 @@ const loginShell = Effect.gen(function* () {
     : out.warn(`shell: an admin can run: sudo chsh -s ${ZSH} ${host.user}`);
 });
 
-/** The files come first, so zsh never starts without the PATH that zshenv sets. */
+/**
+ * The files come first, so zsh never starts without the PATH that zshenv sets. Whether each file it
+ * had to write is written.
+ */
 export const setupShell = (home: string, dir: string = SHELL_DIR) =>
   Effect.gen(function* () {
-    yield* linkFiles(home, dir);
+    const placed = yield* linkFiles(home, dir);
 
     if (yield* installZsh) {
       yield* loginShell;
     }
+
+    return placed;
   });
