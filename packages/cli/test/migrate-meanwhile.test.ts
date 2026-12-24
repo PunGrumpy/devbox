@@ -104,34 +104,36 @@ test.each([
   expect(roots(world.db)).toEqual(before);
 });
 
-test("a session T3 Code added while the question waits is not left at the old root", async () => {
-  const world = live();
+test.each([
+  ["the plan is shown", "Claude transcripts and memory"],
+  ["the question waits", "Rename the root of alpha"],
+])(
+  "a session T3 Code added while %s is not left at the old root",
+  async (_, at) => {
+    const world = live();
 
-  const addSession = () => {
-    const db = new Database(world.db, { strict: true });
-    db.query(
-      "INSERT INTO orchestration_v2_projection_provider_sessions (provider_session_id, payload_json) VALUES (?, ?)"
-    ).run("s-late", JSON.stringify({ cwd: ALPHA_ROOT }));
-    db.close();
-  };
+    const addSession = () => {
+      const db = new Database(world.db, { strict: true });
+      db.query(
+        "INSERT INTO orchestration_v2_projection_provider_sessions (provider_session_id, payload_json) VALUES (?, ?)"
+      ).run("s-late", JSON.stringify({ cwd: ALPHA_ROOT }));
+      db.close();
+    };
 
-  const first = await renameAlpha(
-    world,
-    { at: "Rename the root of alpha", happens: addSession },
-    never
-  );
+    const first = await renameAlpha(world, { at, happens: addSession }, never);
 
-  expect(first.code).toBe(1);
-  expect(first.err).toContain("the database changed");
-  expect(roots(world.db)).toContainEqual({ at: ALPHA_ROOT });
-  expect(roots(world.db)).not.toContainEqual({ at: TO });
+    expect(first.code).toBe(1);
+    expect(first.err).toContain("the database changed");
+    expect(roots(world.db)).toContainEqual({ at: ALPHA_ROOT });
+    expect(roots(world.db)).not.toContainEqual({ at: TO });
 
-  const again = await renameAlpha(
-    world,
-    { at: "nothing says this", happens: () => {} },
-    never
-  );
+    const again = await renameAlpha(
+      world,
+      { at: "nothing says this", happens: () => {} },
+      never
+    );
 
-  expect(again.code).toBe(0);
-  expect(roots(world.db)).not.toContainEqual({ at: ALPHA_ROOT });
-});
+    expect(again.code).toBe(0);
+    expect(roots(world.db)).not.toContainEqual({ at: ALPHA_ROOT });
+  }
+);
