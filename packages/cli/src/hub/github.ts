@@ -410,12 +410,12 @@ const callerOf = async (
 
 /**
  * The gate for the hub, set up for GitHub sign-in or not. A session is a cookie sealed with a key
- * made from the OAuth app's client secret, so the hub keeps no sessions and a new client secret
- * ends them all. Better Auth also keeps each one in memory while the hub runs, and is told never to
- * renew it there, so a copied token ends after 7 days too. The session cookies are `SameSite=Strict`.
- * Only the OAuth state cookie is `Lax`, because it has to come back on the navigation from GitHub's
- * site. Better Auth takes two accounts with one email for one person, so the hub gives each account an
- * email made of its id, and never asks GitHub for the real one.
+ * made from the OAuth app's client secret, so the hub saves no session and a new client secret ends
+ * them all. While the hub runs, Better Auth also has each one in memory. It never renews it there, so
+ * a copied token ends after 7 days too. The session cookies are `SameSite=Strict`. Only the OAuth
+ * state cookie is `Lax`, because it has to come back on the navigation from GitHub's site. Better Auth
+ * takes two accounts with one email for one person, so the hub gives each account an email made of its
+ * id, and never asks GitHub for the real one.
  */
 export const gateOf = (signIn: Option.Option<GitHubSignIn>) => {
   if (Option.isNone(signIn)) {
