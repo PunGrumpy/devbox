@@ -12,6 +12,7 @@ import {
   BASE_SCHEMA,
   count,
   databaseLayer,
+  dataVersion,
   resolveProject,
   Tables,
 } from "./database.ts";
@@ -70,6 +71,7 @@ export const moveThreads = Command.make(
           yield* assertT3Closed;
         }
 
+        const readAt = yield* dataVersion;
         yield* assertSchema(SCHEMA);
         yield* assertEventsEmpty;
         const into = yield* resolveProject(to);
@@ -185,6 +187,7 @@ export const moveThreads = Command.make(
           target,
           { apply, yes },
           {
+            readAt,
             change: Change.MoveThreads({
               threads: rows.length,
               into: into.title,

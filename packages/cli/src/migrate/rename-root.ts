@@ -15,6 +15,7 @@ import {
   assertSchema,
   BASE_SCHEMA,
   databaseLayer,
+  dataVersion,
   resolveProject,
   Tables,
 } from "./database.ts";
@@ -85,6 +86,7 @@ export const renameRoot = Command.make(
           yield* assertT3Closed;
         }
 
+        const readAt = yield* dataVersion;
         yield* assertSchema(SCHEMA);
         yield* assertEventsEmpty;
         const project = yield* resolveProject(ref);
@@ -140,6 +142,7 @@ export const renameRoot = Command.make(
           target,
           { apply, yes },
           {
+            readAt,
             change: Change.RenameRoot({ project: project.title, to }),
             prepare: claudeFiles
               .apply(copy)

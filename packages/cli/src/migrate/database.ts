@@ -253,6 +253,16 @@ export const quickCheck = Effect.gen(function* () {
   return rows.map((row) => row.quick_check).join("; ");
 });
 
+/** A number that differs once another program changed the database. */
+export const dataVersion = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{
+    n: number;
+  }>`SELECT data_version AS n FROM pragma_data_version`;
+
+  return rows[0]?.n ?? 0;
+});
+
 const two = (n: number) => String(n).padStart(2, "0");
 
 const stamp = (now: Date) =>

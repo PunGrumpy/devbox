@@ -6,7 +6,13 @@ import { Data, Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import type { SqlError } from "effect/sql";
 
-import { backup, quickCheck, restoreHint, sqliteReason } from "./database.ts";
+import {
+  backup,
+  dataVersion,
+  quickCheck,
+  restoreHint,
+  sqliteReason,
+} from "./database.ts";
 import type { DbTarget } from "./database.ts";
 
 export type Change = Data.TaggedEnum<{
@@ -99,14 +105,9 @@ export class ChangedMeanwhile extends Schema.TaggedError<ChangedMeanwhile>()(
   }
 }
 
-const dataVersion = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const [row] = yield* sql<{ data_version: number }>`PRAGMA data_version`;
-
-  return row?.data_version;
-});
-
 export interface Plan<E, R> {
+  /** `dataVersion` from before the plan read anything. */
+  readonly readAt: number;
   readonly change: Change;
   readonly prepare: Effect.Effect<void, E, R | Scope.Scope>;
   readonly write: Effect.Effect<void, SqlError.SqlError, SqlClient.SqlClient>;
@@ -133,14 +134,12 @@ export const applyPlan = <E, R>(
         );
       }
 
-      const planned = yield* dataVersion;
-
       const assertUntouched = Effect.gen(function* () {
         if (target._tag === "Live") {
           yield* assertT3Closed;
         }
 
-        if ((yield* dataVersion) !== planned) {
+        if ((yield* dataVersion) !== plan.readAt) {
           return yield* new ChangedMeanwhile();
         }
       });
