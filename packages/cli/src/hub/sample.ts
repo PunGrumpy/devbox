@@ -412,12 +412,14 @@ export const dropSent = (kv: Kv, name: string) => {
 /**
  * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its
  * samples, its month, its outages and since when it was watched, so its bars, charts, notices and
- * outages go with it, its inventory, its workspace's half, and what the hub remembers of it, so it
- * leaves the page. Forgetting a machine the hub never knew changes nothing.
+ * outages go with it, its inventory, its workspace's half, and last what the hub remembers of it, so
+ * it leaves the page once nothing else of it is left. Forgetting a machine the hub never knew
+ * changes nothing.
  */
 export const forget = (kv: Kv, name: string) => {
   revoke(kv, name);
   dropSent(kv, name);
+  forgetRows(kv, name);
 
   const forgotten = Option.flatMap(
     Option.fromNullishOr(kv.get(SAVED)),
@@ -427,8 +429,6 @@ export const forget = (kv: Kv, name: string) => {
   if (Option.isSome(forgotten)) {
     kv.put(SAVED, forgotten.value);
   }
-
-  forgetRows(kv, name);
 };
 
 /** The month of hourly usage, empty while the hub has none. */
