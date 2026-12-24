@@ -69,6 +69,7 @@ export const proxy = (options: {
           },
           (reply) => {
             res.writeHead(reply.statusCode ?? 502, reply.rawHeaders);
+            res.flushHeaders();
             reply.on("error", () => {
               res.destroy();
             });
