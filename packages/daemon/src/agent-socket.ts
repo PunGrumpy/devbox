@@ -83,8 +83,8 @@ export interface Link {
   /** The workspace as the report carries it, now. */
   readonly status: Effect.Effect<WorkspaceStatus>;
   /**
-   * The next frame for the hub, or the next reason to report, waiting until there is one. It holds
-   * the last two while no one takes them, so a socket to the hub that opens late gets the latest half.
+   * The next frame for the hub, or the next reason to report, waiting until there is one. While no
+   * one takes them it holds one of each, so a socket to the hub that opens late gets the latest half.
    */
   readonly pushed: Effect.Effect<Pushed>;
 }
@@ -267,7 +267,8 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     const out = yield* Output;
     const clock = yield* Clock.Clock;
     const chores = yield* Queue.unbounded<Effect.Effect<void>>();
-    const pushed = yield* Queue.sliding<Pushed>(2);
+    const wake = yield* Queue.sliding<true>(1);
+    const due = new Map<Pushed["kind"], Pushed>();
 
     yield* Effect.forkScoped(
       Effect.forever(Effect.flatten(Queue.take(chores)))
@@ -281,12 +282,29 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     const now = () => momentOn(clock);
     let newestHalf = "";
 
+    const push = (what: Pushed) => {
+      due.set(what.kind, what);
+      Queue.offerUnsafe(wake, true);
+    };
+
+    const pushed: Link["pushed"] = Effect.suspend(() => {
+      const [first] = due.values();
+
+      if (first === undefined) {
+        return Effect.andThen(Queue.take(wake), pushed);
+      }
+
+      due.delete(first.kind);
+
+      return Effect.succeed(first);
+    });
+
     const sendHalf = yield* gated(HALF_GAP_MS, () => {
-      Queue.offerUnsafe(pushed, { kind: "frame", text: newestHalf });
+      push({ kind: "frame", text: newestHalf });
     });
 
     const askReport = yield* gated(REPORT_GAP_MS, () => {
-      Queue.offerUnsafe(pushed, { kind: "report" });
+      push({ kind: "report" });
     });
 
     const heard: Heard = {
@@ -612,7 +630,7 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     return {
       forward,
       status: Effect.sync(() => statusAt(now())),
-      pushed: Queue.take(pushed),
+      pushed,
     } satisfies Link;
   });
 
