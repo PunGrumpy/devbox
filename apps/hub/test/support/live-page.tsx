@@ -1,13 +1,14 @@
 import { afterAll, afterEach, beforeAll } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import type { Root } from "react-dom/client";
 
 import { HubPage } from "@/components/hub";
 import type { Machine, Outage, Snapshot } from "@/lib/machines";
 import { parseRoute } from "@/lib/route";
 import type { HubStatus } from "@/lib/store";
+
+import { step } from "./step";
 
 /** A machine online with nothing to say of it, changed by `over`. */
 export const machine = (name: string, over: Partial<Machine> = {}) =>
@@ -48,13 +49,6 @@ const SNAPSHOT = {
   machines: [machine("edge-7")],
   tailscale: true,
 } satisfies Snapshot;
-
-export const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await Promise.resolve();
-  });
-};
 
 /**
  * The whole page in a window `width` pixels wide, signed in to a hub with one machine, edge-7, or

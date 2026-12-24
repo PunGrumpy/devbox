@@ -4,7 +4,8 @@ import { act } from "react";
 
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 
-import { livePage, step } from "./support/live-page";
+import { livePage } from "./support/live-page";
+import { step } from "./support/step";
 
 const { show } = livePage(390);
 

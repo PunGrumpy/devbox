@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import { livePage, machine, step } from "./support/live-page";
+import { livePage, machine } from "./support/live-page";
+import { step } from "./support/step";
 
 const { leave, show } = livePage(1280);
 

@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { usagePreference } from "@/lib/view";
 
-import { livePage, machine, step } from "./support/live-page";
+import { livePage, machine } from "./support/live-page";
+import { step } from "./support/step";
 
 const { show } = livePage(1280);
 

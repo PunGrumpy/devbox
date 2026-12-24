@@ -6,6 +6,8 @@ import type { Root } from "react-dom/client";
 
 import type { Cloudflare } from "@/lib/machines";
 
+import { step } from "./support/step";
+
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 
 const SENTENCE =
@@ -26,13 +28,6 @@ const answer = (status: number) => {
 };
 
 let root: Root | null = null;
-
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await Promise.resolve();
-  });
-};
 
 GlobalRegistrator.register({
   settings: {

@@ -1,7 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
@@ -9,6 +8,8 @@ import { exactTime } from "@/lib/activity";
 import { daemonHubOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
+
+import { step } from "./support/step";
 
 const NOW = Date.parse("2026-12-09T12:00:00.000Z");
 
@@ -89,13 +90,6 @@ const hold = () => {
   return () => {
     resolve(true);
   };
-};
-
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await Promise.resolve();
-  });
 };
 
 GlobalRegistrator.register({

@@ -1,14 +1,13 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
-import { setImmediate as settled } from "node:timers/promises";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 import type { Machine, Run } from "@/lib/machines";
 
 import { machine } from "./support/live-page";
+import { settledStep } from "./support/step";
 
 const asked: string[] = [];
 const replies: ((body: string) => void)[] = [];
@@ -42,13 +41,6 @@ const { SetupSection, useApply } = await import("@/components/setup");
 
 let root: Root | null = null;
 
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await settled();
-  });
-};
-
 const show = async (page: ReactNode) => {
   if (root === null) {
     const host = document.createElement("div");
@@ -57,13 +49,13 @@ const show = async (page: ReactNode) => {
     root = createRoot(host);
   }
 
-  await step(() => {
+  await settledStep(() => {
     root?.render(page);
   });
 };
 
 afterEach(async () => {
-  await step(() => {
+  await settledStep(() => {
     root?.unmount();
   });
   root = null;
@@ -77,7 +69,7 @@ afterAll(async () => {
 });
 
 const press = async (name: string) => {
-  await step(() => {
+  await settledStep(() => {
     [...document.querySelectorAll("button")]
       .find(({ textContent }) => textContent?.startsWith(name))
       ?.click();
@@ -87,7 +79,7 @@ const press = async (name: string) => {
 const type = async (placeholder: string, text: string) => {
   const field = document.querySelector(`input[placeholder="${placeholder}"]`);
 
-  await step(() => {
+  await settledStep(() => {
     Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype,
       "value"
@@ -109,7 +101,7 @@ const submitButton = () => {
 };
 
 const submit = async () => {
-  await step(() => {
+  await settledStep(() => {
     submitButton().focus();
     submitButton().click();
   });
@@ -154,7 +146,7 @@ test("Install starts one install however often it is pressed, and keeps the keyb
   expect(button.textContent).toBe("Starting…");
   expect(heldBy(button)).toBe(true);
 
-  await step(() => {
+  await settledStep(() => {
     replies[0]?.("not json");
   });
 
@@ -198,7 +190,7 @@ test("Apply sends one change however often it is pressed, and keeps the keyboard
   expect(applies()).toEqual(["/api/machines/edge-7/apply"]);
   expect(heldBy(button)).toBe(true);
 
-  await step(() => {
+  await settledStep(() => {
     replies[0]?.(JSON.stringify({ run: applyRun("running").id }));
   });
   await submit();

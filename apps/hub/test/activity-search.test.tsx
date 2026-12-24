@@ -1,11 +1,12 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import type { Root } from "react-dom/client";
 
 import { openTails, runKey } from "@/lib/activity";
 import type { Machine, Run } from "@/lib/machines";
+
+import { step } from "./support/step";
 
 const NOW = new Date(2026, 11, 2, 0, 10).getTime();
 
@@ -56,13 +57,6 @@ const FLEET = [
 ];
 
 let root: Root | null = null;
-
-const step = async (work: () => void) => {
-  await act(async () => {
-    work();
-    await Promise.resolve();
-  });
-};
 
 GlobalRegistrator.register({
   settings: {

@@ -1,13 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { setImmediate as settled } from "node:timers/promises";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { LoginGate, SignIn } from "@/components/login";
 
 import { textOf } from "./support/markup";
+import { settledStep } from "./support/step";
 
 let answer = Promise.withResolvers<number>();
 
@@ -34,13 +33,6 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await settled();
-  });
-};
-
 describe("the sign-in gate", () => {
   test.each([
     ["ready", 200],
@@ -52,14 +44,14 @@ describe("the sign-in gate", () => {
 
       const root = createRoot(document.body);
 
-      await step(() => {
+      await settledStep(() => {
         root.render(<LoginGate />);
       });
 
       expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
       expect(document.body.textContent).not.toContain("devbox");
 
-      await step(() => {
+      await settledStep(() => {
         answer.resolve(status);
       });
 
@@ -68,7 +60,7 @@ describe("the sign-in gate", () => {
         "Sign in with GitHub"
       );
 
-      await step(() => {
+      await settledStep(() => {
         root.unmount();
       });
     }

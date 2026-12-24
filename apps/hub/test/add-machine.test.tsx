@@ -8,7 +8,6 @@ import {
 } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -28,6 +27,8 @@ import { INSTALL_URL } from "@/lib/recipe";
 import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
 import type { Progress, Sheet, SheetEvent } from "@/lib/sheet";
 import { refsOf } from "@/lib/skills";
+
+import { step } from "./support/step";
 
 const KEY = "-pub-key-123";
 
@@ -233,10 +234,10 @@ describe("Add a machine from one of yours", () => {
     expect(progress(at)).toContain("devbox is on edge-7.");
     expect(progress(at)).not.toContain("Open edge-7");
 
-    const step = arrived(installed(at));
+    const arrival = arrived(installed(at));
 
-    expect(step).toContain("Waiting for edge-7 to report…");
-    expect(step).not.toContain("Open edge-7");
+    expect(arrival).toContain("Waiting for edge-7 to report…");
+    expect(arrival).not.toContain("Open edge-7");
   });
 
   test("a machine that never reports after its install does not hold the dialog", () => {
@@ -252,14 +253,14 @@ describe("Add a machine from one of yours", () => {
   });
 
   test("a machine of that name that reported all through the install still leads to it, saying the page cannot tell", () => {
-    const step = arrived(
+    const arrival = arrived(
       installed({ job: JOB, kind: "waiting", log: LOG, report: "old" })
     );
 
-    expect(step).toContain(
+    expect(arrival).toContain(
       "A machine named edge-7 already reports to this hub, so this page cannot tell its next report from the last."
     );
-    expect(step).toContain("Open edge-7");
+    expect(arrival).toContain("Open edge-7");
   });
 
   test("an install whose log cannot be read says what is known and where its run shows, and does not hold the dialog", () => {
@@ -279,10 +280,10 @@ describe("Add a machine from one of yours", () => {
     expect(html).toContain("The hub did not answer in time.");
     expect(html).toContain("==&gt; node");
 
-    const step = arrived(installed(at));
+    const arrival = arrived(installed(at));
 
-    expect(step).toContain("Add another machine");
-    expect(step).not.toContain("Open edge-7");
+    expect(arrival).toContain("Add another machine");
+    expect(arrival).not.toContain("Open edge-7");
     expect(arrived(installed({ ...at, log: LOG }))).not.toContain(
       "Add another machine"
     );
@@ -304,11 +305,11 @@ describe("Add a machine from one of yours", () => {
   });
 
   test("once the new machine reports, the dialog leads to it", () => {
-    const step = arrived(installed({ job: JOB, kind: "joined", log: LOG }));
+    const arrival = arrived(installed({ job: JOB, kind: "joined", log: LOG }));
 
-    expect(step).toContain("edge-7 reported");
-    expect(step).toContain('href="#/machines/edge-7"');
-    expect(step).toContain("Open edge-7");
+    expect(arrival).toContain("edge-7 reported");
+    expect(arrival).toContain('href="#/machines/edge-7"');
+    expect(arrival).toContain("Open edge-7");
   });
 });
 
@@ -538,13 +539,6 @@ describe("the open dialog", () => {
 });
 
 let root: Root | null = null;
-
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await Promise.resolve();
-  });
-};
 
 const press = async (name: string) => {
   const button = [...document.querySelectorAll("button")].find(

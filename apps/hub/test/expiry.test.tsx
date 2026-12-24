@@ -1,12 +1,11 @@
 import { afterAll, afterEach, expect, jest, test } from "bun:test";
-import { setImmediate as settled } from "node:timers/promises";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 import { machine } from "./support/live-page";
+import { settledStep } from "./support/step";
 
 const MINUTE = 60_000;
 
@@ -40,26 +39,19 @@ const { ActionButton, ActionResult, useMachineAction } =
 
 let root: Root | null = null;
 
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await settled();
-  });
-};
-
 const mount = async (page: ReactNode) => {
   const host = document.createElement("div");
 
   document.body.append(host);
   root = createRoot(host);
 
-  await step(() => {
+  await settledStep(() => {
     root?.render(page);
   });
 };
 
 const press = async (name: string) => {
-  await step(() => {
+  await settledStep(() => {
     [...document.querySelectorAll("button")]
       .find(({ textContent }) => textContent === name)
       ?.click();
@@ -71,13 +63,13 @@ const pageText = () => document.body.textContent ?? "";
 const sleepFor = async (ms: number) => {
   jest.setSystemTime(Date.now() + ms);
 
-  await step(() => {
+  await settledStep(() => {
     jest.advanceTimersByTime(1000);
   });
 };
 
 afterEach(async () => {
-  await step(() => {
+  await settledStep(() => {
     root?.unmount();
   });
   root = null;

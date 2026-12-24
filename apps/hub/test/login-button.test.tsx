@@ -1,8 +1,8 @@
 import { afterAll, expect, jest, test } from "bun:test";
-import { setImmediate as settled } from "node:timers/promises";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
+
+import { settledStep } from "./support/step";
 
 GlobalRegistrator.register({
   settings: {
@@ -36,13 +36,6 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await settled();
-  });
-};
-
 const button = () => document.querySelector("button");
 
 test("a page that never left for GitHub lets the person sign in again", async () => {
@@ -50,7 +43,7 @@ test("a page that never left for GitHub lets the person sign in again", async ()
 
   const root = createRoot(document.body);
 
-  await step(() => {
+  await settledStep(() => {
     root.render(
       <SignIn
         origin="https://hub.example.com"
@@ -59,21 +52,21 @@ test("a page that never left for GitHub lets the person sign in again", async ()
       />
     );
   });
-  await step(() => {
+  await settledStep(() => {
     button()?.click();
   });
 
   expect(button()?.textContent).toBe("Signing in…");
   expect(button()?.disabled).toBe(true);
 
-  await step(() => {
+  await settledStep(() => {
     jest.advanceTimersByTime(40_000);
   });
 
   expect(button()?.textContent).toBe("Sign in with GitHub");
   expect(button()?.disabled).toBe(false);
 
-  await step(() => {
+  await settledStep(() => {
     root.unmount();
   });
 });

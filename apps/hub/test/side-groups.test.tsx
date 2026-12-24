@@ -1,9 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 
 import { Nav } from "@/components/sidebar";
+
+import { step } from "./support/step";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
@@ -14,13 +15,6 @@ const { createRoot } = await import("react-dom/client");
 afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
-
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await Promise.resolve();
-  });
-};
 
 const shown = async () => {
   const host = document.createElement("div");

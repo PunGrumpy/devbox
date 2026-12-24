@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { livePage, step } from "./support/live-page";
+import { livePage } from "./support/live-page";
+import { step } from "./support/step";
 
 const { show } = livePage(1200);
 
