@@ -240,4 +240,32 @@ describe("a connection through the proxy", () => {
       client.socket.destroy();
     });
   });
+
+  test("a request ends at T3 Code when its client leaves, before an answer and in the middle of one", async () => {
+    await between(async (t3, { port }) => {
+      const early = dial(port, get("/early"));
+      const late = dial(port, get("/late"));
+
+      const upload = dial(
+        port,
+        "POST /upload HTTP/1.1\r\nhost: a\r\ncontent-length: 100\r\n\r\nhalf"
+      );
+
+      const asked = [await t3.asked("/early"), await t3.asked("/late")];
+      const uploaded = await t3.asked("/upload");
+      asked[1]?.socket.write(
+        "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n4\r\nhalf\r\n"
+      );
+      expect(await soon(() => late.text().endsWith("half\r\n"))).toBe(true);
+      expect(await soon(() => uploaded.text().endsWith("half"))).toBe(true);
+
+      for (const { socket } of [early, late, upload]) {
+        socket.destroy();
+      }
+
+      expect(
+        await soon(() => [...asked, uploaded].every((end) => end.over()))
+      ).toBe(true);
+    });
+  });
 });
