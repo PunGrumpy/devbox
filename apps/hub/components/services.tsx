@@ -8,6 +8,7 @@ import {
   BusyLabel,
   Choice,
   EmptyCard,
+  TAP,
   UNDERLINED_LINK,
 } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
@@ -143,8 +144,7 @@ const useRestart = (name: string) => {
   };
 };
 
-const ROW_ACTION =
-  "edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-3 py-1 whitespace-nowrap [--fill:var(--page)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick)";
+const ROW_ACTION = `edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-3 py-1 whitespace-nowrap [--fill:var(--page)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 const Blank = ({ said }: { said: string }) => (
   <>
