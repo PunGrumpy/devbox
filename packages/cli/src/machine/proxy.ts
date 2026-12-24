@@ -1,10 +1,8 @@
 import http from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
 import net from "node:net";
-import { pipeline } from "node:stream";
 
 import { Effect, Option, Schema } from "effect";
-import { constVoid } from "effect/Function";
 
 /** T3 Code builds its OAuth issuer from Host and honours X-Forwarded-Proto but not X-Forwarded-Host. */
 export const rewriteHeaders = (
@@ -71,7 +69,10 @@ export const proxy = (options: {
           },
           (reply) => {
             res.writeHead(reply.statusCode ?? 502, reply.rawHeaders);
-            pipeline(reply, res, constVoid);
+            reply.on("error", () => {
+              res.destroy();
+            });
+            reply.pipe(res);
           }
         );
 
@@ -83,7 +84,7 @@ export const proxy = (options: {
             res.end();
           }
         });
-        req.on("error", () => {
+        res.on("close", () => {
           forward.destroy();
         });
         req.pipe(forward);
