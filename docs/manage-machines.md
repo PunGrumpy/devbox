@@ -96,13 +96,13 @@ The page shows that command with the key and the address filled in. `devbox leav
 
 Something the machine chose and does not have is missing. Its chip in **Setup** says `not installed`, or `not running` for an app that is installed and stopped, and a sentence under the chips names what is missing, such as `edge-7 chose herdr and Node.js but does not have them.` **Apply** then reads **Try again** and sends the same choice once more, and `devbox up` installs or starts what it lacks. In the list of machines, the machine's name carries a small `2 missing`. A machine that does not trust this hub keeps that mark and that sentence, and Setup says Apply is off because the machine does not trust the hub.
 
-Something the machine has and no longer chose is listed in a quiet line, `Still installed, no longer chosen: Go, Rust.`, and nothing more. The next `devbox up` removes it, so the line stays only until that run, after a removal that failed, for Node.js that something chosen still runs on, or for a program devbox did not install.
+Something the machine has and no longer chose is listed in a quiet line, `Still installed, no longer chosen: Go, Rust.`, and nothing more. The next `devbox up` removes it, so the line stays only until that run, after a removal that failed or had to wait for the setup, for Node.js that something chosen still runs on, or for a program devbox did not install.
 
 Nothing is called missing while the machine is working on it: from **Apply** until its run ends, while its newest run goes, and while it still sets itself up after that. A run ends ok once T3 Code answers, but T3 Code's setup goes on installing the tools, browser libraries and skills.
 
 `devbox serve`, or the `devbox up` that runs the setup itself, notes the process that does it in `<data>/.devbox-logs/setup.json`, by its id and its command line, and removes the note when it is done. The spoke reports `settingUp` while a process with that id and that command line still runs, so a note left behind by a crash, or one whose id another program took since, says nothing.
 
-Meanwhile the list shows no mark, Setup says `edge-7 is still setting itself up.`, and Apply stays off until the ticks change. A `devbox up` that adds tools or skills meanwhile leaves them to that process, so two `mise use` or two `npx skills add` never run at once, and says to run it again if one is still missing once the setup is done.
+Meanwhile the list shows no mark, Setup says `edge-7 is still setting itself up.`, and Apply stays off until the ticks change. A `devbox up` that adds tools or skills meanwhile leaves them to that process, so two `mise use` or two `npx skills add` never run at once, and says to run it again if one is still missing once the setup is done. One that drops a tool or skill leaves it on, since that process may still be about to install it, and the next `devbox up` after the setup takes it off.
 
 A machine on an older devbox reports no `installed`, and its page shows no difference at all. One that reports no `settingUp` counts as done once its run ends.
 

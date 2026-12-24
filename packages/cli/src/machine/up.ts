@@ -1643,7 +1643,8 @@ export const up = Command.make("up", upFlags, (flags) =>
       config,
       home,
       { chosen: tools.ids, before: toolsHad },
-      nodeNeeds(yield* npmIsMise(config.data), apps.ids)
+      nodeNeeds(yield* npmIsMise(config.data), apps.ids),
+      started
     );
 
     const skillChanges = yield* installAddedSkills(
@@ -1659,7 +1660,8 @@ export const up = Command.make("up", upFlags, (flags) =>
       {
         chosen: skills.refs,
         before: skillsHad,
-      }
+      },
+      started
     );
 
     const skillLinks = yield* linkAddedSkills(
