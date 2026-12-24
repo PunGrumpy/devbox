@@ -259,9 +259,9 @@ export const hub: Search<Step> = {
       },
     };
 
-    const port = await Effect.runPromise(freePort);
+    let free = await Effect.runPromise(freePort);
 
-    const started = () =>
+    const startOn = (port: number) =>
       start(
         { HOME: m.home, DEVBOX_HUB_NOTIFY: WEBHOOK },
         ["hub", "--port", String(port), "--ui", m.home],
@@ -385,10 +385,24 @@ export const hub: Search<Step> = {
     const waits: (times: number) => Promise<string | null> = async (times) =>
       times === 0 ? null : ((await wait(MINUTE)) ?? (await waits(times - 1)));
 
+    const listening: () => Promise<ReturnType<typeof start>> = async () => {
+      const before = asked;
+      const started = startOn(free);
+      await time.pass(0);
+      seen(asked - before, false);
+
+      if (!started.err().includes("cannot listen on")) {
+        return started;
+      }
+
+      await started.stop();
+      free = await Effect.runPromise(freePort);
+
+      return await listening();
+    };
+
     busy(10);
-    let running = started();
-    await time.pass(0);
-    seen(asked, false);
+    let running = await listening();
 
     const play = async (step: Step) => {
       switch (step.do) {
@@ -403,10 +417,7 @@ export const hub: Search<Step> = {
         case "restart": {
           await running.stop();
           time.skip(step.ms);
-          const before = asked;
-          running = started();
-          await time.pass(0);
-          seen(asked - before, false);
+          running = await listening();
 
           return keptBroken();
         }
