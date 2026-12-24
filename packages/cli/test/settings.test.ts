@@ -13,11 +13,14 @@ import { makeMachine } from "./support/host.ts";
 import { runWith } from "./support/run.ts";
 
 const sourcedProfileClaudeDir = (user: string) =>
-  Bun.spawnSync([
-    "sh",
-    "-c",
-    `${profileScript(settingsFor("/it's"), user)}printf %s "$CLAUDE_CONFIG_DIR"`,
-  ]).stdout.toString();
+  Bun.spawnSync(
+    [
+      "sh",
+      "-c",
+      `${profileScript(settingsFor("/it's"), user)}printf %s "$CLAUDE_CONFIG_DIR"`,
+    ],
+    { env: process.env }
+  ).stdout.toString();
 
 describe("one settings list, three sinks", () => {
   const settings = settingsFor("/data");
