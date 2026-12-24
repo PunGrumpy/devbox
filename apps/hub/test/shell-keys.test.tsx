@@ -242,6 +242,41 @@ describe("search from a key", () => {
     expect(button).not.toBeNull();
     expect(document.activeElement).toBe(button);
   });
+
+  test("gives it back to its own button when a key opened it from there", async () => {
+    await show("#/machines", fleet);
+
+    const button = document.querySelector<HTMLElement>(
+      'aside button[aria-label="Search"]'
+    );
+
+    await step(() => {
+      button?.focus();
+    });
+    await key("/");
+    expect(searchPanel()?.open).toBe(true);
+
+    const panel = searchPanel();
+    const shut = panel?.close.bind(panel);
+
+    Object.assign(panel ?? {}, {
+      close: () => {
+        const hidden = button?.style.visibility === "hidden";
+        shut?.();
+
+        if (hidden) {
+          document.querySelector<HTMLElement>("#content")?.focus();
+        }
+      },
+    });
+
+    await step(() => {
+      searchPanel()?.dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+
+    expect(button).not.toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
 });
 
 const field = () =>

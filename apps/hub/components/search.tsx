@@ -308,15 +308,23 @@ export const Search = ({
       return;
     }
 
+    const shut = () => {
+      if (button) {
+        button.style.visibility = "";
+      }
+
+      panel.close();
+    };
+
     if (animate && button) {
-      const shut = async () => {
+      const foldThenShut = async () => {
         await fold(panel, button);
-        panel.close();
+        shut();
       };
 
-      void shut();
+      void foldThenShut();
     } else {
-      panel.close();
+      shut();
     }
   };
 
