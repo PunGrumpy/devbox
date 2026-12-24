@@ -1,4 +1,5 @@
-import type { Http } from "@devbox/machine/http.ts";
+import { okBody } from "@devbox/machine/http.ts";
+import type { Answer, Http } from "@devbox/machine/http.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
 import { Effect, Option, Schema } from "effect";
 
@@ -55,7 +56,7 @@ const Made = Schema.Struct({
 
 /**
  * What the hub made for a machine. `published` is whether every step was done and the spoke took
- * the token, so the hostname answers.
+ * the token, or may have, so the hostname may answer.
  */
 export type Made = typeof Made.Type;
 
@@ -85,7 +86,7 @@ const remember = (name: string, made: Made | undefined) =>
     );
   }).pipe(Effect.orDie);
 
-/** The tunnel's address for the snapshot, once it answers. */
+/** The tunnel's address for the snapshot, once it may answer. */
 export const tunnelOf = (tunnels: Tunnels, name: string) => {
   const made = Object.hasOwn(tunnels, name) ? tunnels[name] : undefined;
 
@@ -120,6 +121,28 @@ const at =
       (error) => new StepFailed({ step, said: error.said })
     );
 
+/** Whether the spoke took a tunnel request. `unknown` when the request went out and nothing says. */
+export type Took = "yes" | "no" | "unknown";
+
+const PASSED_ON_AND_LOST: ReadonlySet<number> = new Set([502, 504]);
+
+/**
+ * What the answer to a tunnel request says of it. A 502 or a 504 is devboxd's own, for a request it
+ * passed on to its workspace agent and heard no more of.
+ */
+export const tookOf = (answered: Option.Option<Answer>) => {
+  if (Option.isSome(okBody(answered))) {
+    return "yes" satisfies Took;
+  }
+
+  return Option.exists(
+    answered,
+    ({ status }) => !PASSED_ON_AND_LOST.has(status)
+  )
+    ? ("no" satisfies Took)
+    : ("unknown" satisfies Took);
+};
+
 /** What a tunnel job needs: the machine, where its T3 Code answers, and a way to its spoke. */
 export interface TunnelJob {
   readonly name: string;
@@ -130,11 +153,11 @@ export interface TunnelJob {
   readonly service: string | null;
   /** The names of the hub's other machines, none of which may make the same hostname. */
   readonly others: readonly string[];
-  /** Sends a signed request to the machine's spoke, true when it took it. */
+  /** Sends a signed request to the machine's spoke. */
   readonly tell: (
     action: "tunnel" | "untunnel",
     fields: Fields
-  ) => Effect.Effect<boolean, never, Http>;
+  ) => Effect.Effect<Took, never, Http>;
 }
 
 const signedIn = (account: CloudflareAccount) =>
@@ -319,14 +342,23 @@ export const publish = (job: TunnelJob) =>
       api.tunnelToken(accountId, tunnel.id)
     );
 
-    if (!(yield* job.tell("tunnel", { token, url }))) {
-      return yield* new StepFailed({
-        step: "hand the tunnel to the machine",
-        said: `${name} did not take it`,
-      });
+    yield* remember(name, { ...made, published: true });
+
+    const took = yield* job.tell("tunnel", { token, url });
+
+    if (took === "no") {
+      yield* remember(name, made);
     }
 
-    yield* remember(name, { ...made, published: true });
+    if (took !== "yes") {
+      return yield* new StepFailed({
+        step: "hand the tunnel to the machine",
+        said:
+          took === "no"
+            ? `${name} did not take it`
+            : `${name} did not answer, so it may be public at ${url}. Unpublish it if it should not be`,
+      });
+    }
 
     return json(202, { url });
   }).pipe(
@@ -356,10 +388,15 @@ export const unpublish = (job: TunnelJob) =>
     const hostname = before?.hostname ?? hostnameOf(name, account.zone);
     const api = yield* signedIn(account);
 
-    if (!(yield* job.tell("untunnel", {}))) {
+    const took = yield* job.tell("untunnel", {});
+
+    if (took !== "yes") {
       return yield* new StepFailed({
         step: "take the tunnel from the machine",
-        said: `${name} did not take it`,
+        said:
+          took === "no"
+            ? `${name} did not take it`
+            : `${name} did not answer. Unpublish it again`,
       });
     }
 

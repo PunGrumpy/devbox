@@ -71,7 +71,7 @@ const jobFor = (
       Effect.sync(() => {
         spoke.told.push({ action, fields });
 
-        return spoke.took;
+        return spoke.took ? "yes" : "no";
       }),
   }) satisfies TunnelJob;
 
