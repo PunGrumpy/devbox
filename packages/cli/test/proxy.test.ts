@@ -191,6 +191,9 @@ const PUBLIC = "https://edge-7.example.com";
 const get = (path: string) =>
   `GET ${path} HTTP/1.1\r\nhost: 10.0.0.1:3773\r\nx-forwarded-proto: https\r\n\r\n`;
 
+const handshake = (path: string) =>
+  `${get(path).trimEnd()}\r\nconnection: Upgrade\r\nupgrade: websocket\r\n\r\n`;
+
 const between = async (
   run: (
     t3: Awaited<ReturnType<typeof bareT3>>,
@@ -282,6 +285,38 @@ describe("a connection through the proxy", () => {
           client.text().includes("content-type: text/event-stream")
         )
       ).toBe(true);
+      client.socket.destroy();
+    });
+  });
+
+  test("a WebSocket gets 502 while T3 Code is down", async () => {
+    await between(async (t3, { port }) => {
+      t3.die();
+
+      const client = dial(port, handshake("/ws"));
+
+      expect(await soon(client.over)).toBe(true);
+      expect(client.text()).toStartWith("HTTP/1.1 502 ");
+      client.socket.destroy();
+    });
+  });
+
+  test("a connection whose WebSocket T3 Code refused carries no request past the Host rewrite", async () => {
+    await between(async (t3, { port }) => {
+      const client = dial(port, handshake("/ws"));
+      const asked = await t3.asked("/ws");
+      expect(asked.text()).toContain("host: edge-7.example.com\r\n");
+      asked.socket.write(
+        "HTTP/1.1 401 Unauthorized\r\nwww-authenticate: Bearer\r\ncontent-length: 7\r\n\r\nexpired"
+      );
+      expect(await soon(() => client.text().endsWith("expired"))).toBe(true);
+      expect(client.text()).toStartWith("HTTP/1.1 401 Unauthorized\r\n");
+      expect(client.text()).toContain("www-authenticate: Bearer\r\n");
+
+      client.socket.write(get("/oauth"));
+
+      expect(await soon(client.over)).toBe(true);
+      expect(t3.ends.map((end) => end.text()).join("")).not.toContain("/oauth");
       client.socket.destroy();
     });
   });
