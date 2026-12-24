@@ -1,6 +1,7 @@
 import http from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
 import net from "node:net";
+import { PassThrough } from "node:stream";
 import type { Duplex } from "node:stream";
 
 import { listen } from "@devbox/machine/listen.ts";
@@ -121,19 +122,29 @@ export const proxy = (options: {
 
     server.on("upgrade", (req, socket, head) => {
       const forward = toT3(req);
+      const sent = new PassThrough();
+
+      const gone = () => {
+        socket.destroy();
+      };
+
       upgraded.add(socket);
+      sent.write(head);
+      socket.on("end", gone);
+      socket.pipe(sent);
 
       forward.on("upgrade", (reply, t3, first) => {
+        socket.off("end", gone);
         socket.write(replyHead(reply, headerLines(reply)), "latin1");
         socket.write(first);
-        t3.write(head);
         t3.on("error", () => {
           socket.destroy();
         });
         socket.on("close", () => {
           t3.destroy();
         });
-        t3.pipe(socket).pipe(t3);
+        t3.pipe(socket);
+        sent.pipe(t3);
       });
       forward.on("response", (reply) => {
         const lines = headerLines(reply).filter(
