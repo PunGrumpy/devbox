@@ -223,6 +223,27 @@ describe("devbox up --skills", () => {
     expect(again.err).toContain("No changes.");
   });
 
+  test("a skill a run added before it was killed comes off once dropped", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "none"]);
+
+    m.respond = (argv) => {
+      if (argv.includes("https://github.com/mattpocock/skills.git")) {
+        throw new Error("killed");
+      }
+    };
+
+    await up(m, ["--skills", "acme/skills@one,grilling"]).catch(() => null);
+
+    expect([...m.skills]).toEqual(["one"]);
+
+    m.respond = () => {};
+
+    await up(m, ["--skills", "none"]);
+
+    expect([...m.skills]).toEqual([]);
+  });
+
   test("a dropped whole repo comes off by its source, every skill it added, and the other repos' skills stay", async () => {
     const m = withAcme(makeMachine({ userBus: true }));
     await up(m, ["--skills", "acme/skills,grilling"]);

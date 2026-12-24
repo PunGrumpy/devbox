@@ -6,8 +6,10 @@ import { AppFailed } from "./apps.ts";
 import { Host } from "./host.ts";
 import type { Ran } from "./host.ts";
 import { Output } from "./output.ts";
+import { owe, readOwed, settle } from "./owed.ts";
 import { shellQuote } from "./settings.ts";
 import { runSystemctl, userManagerAnswers, userManagerEnv } from "./systemd.ts";
+import { STOPPED } from "./unit-scope.ts";
 
 const CAPY_DOWNLOADS = "https://downloads.capy.ai/stable/dock";
 
@@ -55,6 +57,28 @@ const exited = (what: string, ran: Ran) =>
     id: "capy",
     message: `${what} exited with ${ran.code}`,
     hint: said(ran),
+  });
+
+const restartOwed = (home: string, state: string) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    const restarts =
+      (yield* readOwed(home)).has(CAPY_UNIT) && !STOPPED.has(state);
+
+    if (restarts) {
+      const ran = yield* runSystemctl("user", ["restart", CAPY_UNIT]);
+
+      if (ran.code !== 0) {
+        return yield* exited(`systemctl --user restart ${CAPY_UNIT}`, ran);
+      }
+
+      yield* out.check(true, `restarted ${CAPY_UNIT} on the new Capy Dock`);
+    }
+
+    yield* settle(home, CAPY_UNIT);
+
+    return restarts;
   });
 
 /**
@@ -112,6 +136,8 @@ export const ensureCapy = (home: string) =>
         return yield* exited(`curl ${CAPY_INSTALLER}`, script);
       }
 
+      yield* owe(home, CAPY_UNIT);
+
       const ran = yield* host.run(["sh", "-s", "--", "--no-modify-path"], {
         stdin: script.stdout,
         timeoutMs: FIVE_MINUTES,
@@ -143,6 +169,10 @@ export const ensureCapy = (home: string) =>
     }
 
     if (host.platform !== "linux" || !(yield* userManagerAnswers())) {
+      if (!(yield* fs.exists(capyUnitFile(home)))) {
+        yield* settle(home, CAPY_UNIT);
+      }
+
       yield* out.note(
         `nothing keeps Capy Dock running here, since its service needs Linux and a systemd user manager. \`${shellQuote(bin)} dock\` pairs this machine and runs the dock in a terminal`
       );
@@ -179,14 +209,8 @@ export const ensureCapy = (home: string) =>
       yield* out.check(true, `set Capy Dock to start at boot as ${CAPY_UNIT}`);
     }
 
-    if (stale && serving) {
-      const ran = yield* runSystemctl("user", ["restart", CAPY_UNIT]);
-
-      if (ran.code !== 0) {
-        return yield* exited(`systemctl --user restart ${CAPY_UNIT}`, ran);
-      }
-
-      yield* out.check(true, `restarted ${CAPY_UNIT} on the new Capy Dock`);
+    if ((yield* restartOwed(home, active.stdout.trim())) && !stale) {
+      changes += 1;
     }
 
     return changes;

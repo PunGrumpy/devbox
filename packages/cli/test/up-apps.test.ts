@@ -14,7 +14,7 @@ import { Schema } from "effect";
 import { FAKE_CHROME, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, killedAt } from "./support/run.ts";
 
 const APP_LIST = APPS.map((app) => app.id).join(", ");
 
@@ -284,6 +284,19 @@ describe("devbox up --apps", () => {
 
     const again = await up(m, []);
     expect(again.err).toContain("No changes.");
+  });
+});
+
+describe("herdr", () => {
+  test("one the person installed before devbox stays once dropped", async () => {
+    const m = makeMachine({ userBus: true });
+    mkdirSync(path.dirname(herdr(m)), { recursive: true });
+    writeFileSync(herdr(m), "mine");
+
+    await up(m, ["--apps", "herdr"]);
+    await up(m, ["--apps", "none"]);
+
+    expect(readFileSync(herdr(m), "utf-8")).toBe("mine");
   });
 });
 
@@ -636,6 +649,9 @@ describe("agent-browser", () => {
   });
 });
 
+const restartsCapy = (argv: readonly string[]) =>
+  argv.join(" ") === "systemctl --user restart capy-dock.service";
+
 describe("Capy Dock", () => {
   test("on a machine that is not paired yet, the dock is installed, no service starts, and a note says what to run", async () => {
     const m = makeMachine({ userBus: true });
@@ -719,6 +735,56 @@ describe("Capy Dock", () => {
     expect(again.err).toContain("No changes.");
   });
 
+  test("a run killed after it updated the dock leaves the restart to the next run", async () => {
+    const m = makeMachine({ userBus: true });
+    pairCapy(m);
+    await up(m, ["--apps", "t3,capy"]);
+    m.capyLatest = "0.12.0";
+    m.respond = killedAt(restartsCapy);
+    await up(m, []).catch(() => null);
+    m.respond = () => {};
+
+    const before = m.calls.length;
+    await up(m, []);
+    const again = await up(m, []);
+
+    expect(m.calls.slice(before).filter(restartsCapy)).toHaveLength(1);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test.each(["show-environment", "is-active capy-dock.service"])(
+    "an updated dock is restarted though `systemctl --user %s` failed once after the update",
+    async (asks) => {
+      const m = makeMachine({ userBus: true });
+      pairCapy(m);
+      await up(m, ["--apps", "t3,capy"]);
+      m.capyLatest = "0.12.0";
+      let updated = false;
+      let failed = false;
+
+      m.respond = (argv) => {
+        updated ||= argv.includes("--no-modify-path");
+
+        if (!updated || failed || argv.slice(2).join(" ") !== asks) {
+          return;
+        }
+
+        failed = true;
+
+        return { code: 1, stdout: "", stderr: "Connection timed out" };
+      };
+
+      const before = m.calls.length;
+      await up(m, []);
+      expect(failed).toBe(true);
+      await up(m, []);
+      const again = await up(m, []);
+
+      expect(m.calls.slice(before).filter(restartsCapy)).toHaveLength(1);
+      expect(again.err).toContain("No changes.");
+    }
+  );
+
   test("when Capy's latest version does not answer, the dock stays as it is", async () => {
     const m = makeMachine({ userBus: true });
     pairCapy(m);
@@ -775,6 +841,7 @@ describe("Capy Dock", () => {
     expect(r.err).toContain("nothing keeps Capy Dock running here");
     expect(r.err).toContain(`'${capy(m)}' dock`);
     expect(m.calls).not.toContainEqual([capy(m), "dock", "service", "install"]);
+    expect(existsSync(path.join(m.home, ".config/devbox/owed"))).toBe(false);
   });
 
   test("unticked, Capy stops its service and the dock goes, and the pairing stays with a note on how to delete it", async () => {
