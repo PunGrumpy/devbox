@@ -181,11 +181,7 @@ describe("what a machine did last", () => {
 
 describe("what Home's row says a machine did last", () => {
   const backedUp = row("node-8", {
-    backup: {
-      at: "2026-12-01T00:00:00Z",
-      last: "ok",
-      workedAt: "2026-12-01T00:00:00Z",
-    },
+    backup: { at: "2026-12-01T00:00:00Z", last: "ok" },
   });
 
   const stale = {
