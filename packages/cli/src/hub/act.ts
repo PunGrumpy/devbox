@@ -109,6 +109,18 @@ export const NO_LOGIN = refuse(
 /** Publishing a machine or taking it off the internet, which needs a Cloudflare login. */
 export const TUNNELS: ReadonlySet<Action> = new Set(["tunnel", "untunnel"]);
 
+/** Whether two spellings name one machine. The hub tells machines apart without case. */
+export const sameMachine = (name: string, other: string) =>
+  name.toLowerCase() === other.toLowerCase();
+
+const machinesNamed = (snapshot: Admitting, name: string) => {
+  const spelled = snapshot.machines.filter((m) => m.name === name);
+
+  return spelled.length > 0
+    ? spelled
+    : snapshot.machines.filter((m) => sameMachine(m.name, name));
+};
+
 /** The machines an admission looks in, and the Cloudflare login a tunnel needs. */
 export type Admitting = Omit<Snapshot, "machines"> & {
   readonly machines: readonly (Machine & {
@@ -132,7 +144,8 @@ export const admitMachine = <A extends Action>(
   wanted: Wanted<A>,
   snapshot: Admitting
 ) => {
-  const named = snapshot.machines.filter((m) => m.name === wanted.name);
+  const named =
+    wanted.name === undefined ? [] : machinesNamed(snapshot, wanted.name);
 
   if (named.length === 0) {
     return refuse(404, "No machine has that name.");

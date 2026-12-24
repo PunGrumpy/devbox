@@ -3,7 +3,7 @@ import type { Answer, Http } from "@devbox/machine/http.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
 import { Effect, Option, Schema } from "effect";
 
-import { NO_LOGIN } from "./act.ts";
+import { NO_LOGIN, sameMachine } from "./act.ts";
 import { bearerOf, loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareAccount } from "./cloudflare-auth.ts";
 import type { CloudflareRefused } from "./cloudflare-refused.ts";
@@ -76,9 +76,26 @@ export const loadTunnels = Effect.gen(function* () {
   return tunnels;
 });
 
+const keptAs = (tunnels: Tunnels, name: string) =>
+  Object.hasOwn(tunnels, name)
+    ? name
+    : Object.keys(tunnels).find((kept) => sameMachine(kept, name));
+
+const madeFor = (tunnels: Tunnels, name: string) => {
+  const kept = keptAs(tunnels, name);
+
+  return kept === undefined ? undefined : tunnels[kept];
+};
+
 const remember = (name: string, made: Made | undefined) =>
   Effect.gen(function* () {
-    const { [name]: _, ...others } = yield* loadTunnels;
+    const tunnels = yield* loadTunnels;
+    const replaced = keptAs(tunnels, name);
+
+    const others = Object.fromEntries(
+      Object.entries(tunnels).filter(([kept]) => kept !== replaced)
+    );
+
     const next = made === undefined ? others : { ...others, [name]: made };
     yield* (yield* HubStore).put(
       "tunnels",
@@ -88,7 +105,7 @@ const remember = (name: string, made: Made | undefined) =>
 
 /** The tunnel's address for the snapshot, once it may answer. */
 export const tunnelOf = (tunnels: Tunnels, name: string) => {
-  const made = Object.hasOwn(tunnels, name) ? tunnels[name] : undefined;
+  const made = madeFor(tunnels, name);
 
   return made?.published === true ? { url: `https://${made.hostname}` } : null;
 };
@@ -231,7 +248,7 @@ export const publish = (job: TunnelJob) =>
       ...job.others.filter(
         (other) => hostnameOf(other, account.zone) === hostname
       ),
-    ].find((other) => other !== name);
+    ].find((other) => !sameMachine(other, name));
 
     if (sharing !== undefined) {
       return refuse(
@@ -240,7 +257,7 @@ export const publish = (job: TunnelJob) =>
       );
     }
 
-    const before = Object.hasOwn(tunnels, name) ? tunnels[name] : undefined;
+    const before = madeFor(tunnels, name);
 
     if (before !== undefined && before.zoneId !== account.zoneId) {
       return refuse(
@@ -382,7 +399,7 @@ export const unpublish = (job: TunnelJob) =>
     }
 
     const tunnels = yield* loadTunnels;
-    const before = Object.hasOwn(tunnels, name) ? tunnels[name] : undefined;
+    const before = madeFor(tunnels, name);
 
     const holder =
       before === undefined
