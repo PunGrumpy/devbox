@@ -74,7 +74,7 @@ export const LogView = ({
       <Terminal
         action={
           <>
-            <span className="text-muted tabular-nums">
+            <span className="text-muted shrink-0 tabular-nums">
               {lineCount(rows.length, all.length, finding)}
             </span>
             <label className="sr-only" htmlFor={findId}>
@@ -84,7 +84,7 @@ export const LogView = ({
               autoCapitalize="none"
               autoComplete="off"
               autoCorrect="off"
-              className="edge text-fg placeholder:text-muted h-8 w-44 max-w-full min-w-0 rounded-full px-3 [--fill:var(--surface)]"
+              className="edge text-fg placeholder:text-muted h-8 w-44 min-w-0 rounded-full px-3 [--fill:var(--surface)]"
               id={findId}
               onChange={(event) => {
                 setFind(event.target.value);
