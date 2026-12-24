@@ -468,4 +468,18 @@ describe("unpublishing", () => {
     expect(await statusOf(unpublishing(m, spoke))).toBe(204);
     expect(cf.calls.filter((c) => c.method !== "GET")).toEqual([]);
   });
+
+  test("a machine whose name makes the hostname of a public one: 409, and the public one stays up", async () => {
+    const { m, cf, spoke } = await setUp();
+    await publishing(m, spoke, "edge-7");
+    spoke.told = [];
+    const reply = await unpublishing(m, spoke, "Edge.7");
+    expect(stateOf(cf)).toEqual(PUBLISHED);
+    expect(spoke.told).toEqual([]);
+    expect(reply.status).toBe(409);
+    expect(bodyOf(reply).error).toBe(
+      `${HOSTNAME} belongs to edge-7. Unpublish edge-7 to take it down.`
+    );
+    expect(await made(m)).toMatchObject({ "edge-7": { published: true } });
+  });
 });
