@@ -8,7 +8,7 @@ import { bearerOf, loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareAccount } from "./cloudflare-auth.ts";
 import type { CloudflareRefused } from "./cloudflare-refused.ts";
 import { cloudflareApi } from "./cloudflare.ts";
-import type { DnsRecord, NewRule } from "./cloudflare.ts";
+import type { DnsRecord, NewRule, Ruleset } from "./cloudflare.ts";
 import { json, refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
 import { HubStore } from "./store.ts";
@@ -209,10 +209,29 @@ const ours = (record: DnsRecord, targets: readonly string[]) =>
   record.comment === RECORD_COMMENT ||
   (record.type === "CNAME" && targets.includes(record.content ?? ""));
 
+const ruleIn = (firewall: Option.Option<Ruleset>, ref: string) =>
+  Option.getOrUndefined(firewall)?.rules?.find((r) => r.ref === ref);
+
+const addMissing = (
+  api: ReturnType<typeof cloudflareApi>,
+  zoneId: string,
+  firewall: Option.Option<Ruleset>,
+  rule: NewRule
+) => {
+  if (Option.isNone(firewall)) {
+    return Effect.asVoid(api.createFirewall(zoneId, rule));
+  }
+
+  return ruleIn(firewall, rule.ref) === undefined
+    ? Effect.asVoid(api.addRule(zoneId, firewall.value.id, rule))
+    : Effect.void;
+};
+
 /**
  * Puts T3 Code on the machine on the internet. Every step first looks for what an earlier run
  * made, so a publish that stopped half way is asked again. The WAF rule comes first, so the
- * hostname never answers without it.
+ * hostname never answers without it. A rule the owner turned off is refused, not turned on, since
+ * only the owner knows whether that was meant.
  */
 export const publish = (job: TunnelJob) =>
   Effect.gen(function* () {
@@ -293,6 +312,15 @@ export const publish = (job: TunnelJob) =>
       return foreign(hostname);
     }
 
+    const firewall = yield* at("add the WAF rule")(api.firewall(zoneId));
+
+    if (ruleIn(firewall, ruleRef(name))?.enabled === false) {
+      return refuse(
+        409,
+        `The WAF rule that blocks /mcp on ${hostname} is turned off at Cloudflare. Turn it on there, or delete it and publish again, and devbox makes a new one.`
+      );
+    }
+
     yield* remember(name, made);
 
     const rule: NewRule = {
@@ -301,21 +329,7 @@ export const publish = (job: TunnelJob) =>
       expression: expressionFor(hostname),
     };
 
-    yield* at("add the WAF rule")(
-      Effect.gen(function* () {
-        const firewall = yield* api.firewall(zoneId);
-
-        if (Option.isNone(firewall)) {
-          return yield* api.createFirewall(zoneId, rule);
-        }
-
-        if ((firewall.value.rules ?? []).some((r) => r.ref === rule.ref)) {
-          return firewall.value;
-        }
-
-        return yield* api.addRule(zoneId, firewall.value.id, rule);
-      })
-    );
+    yield* at("add the WAF rule")(addMissing(api, zoneId, firewall, rule));
 
     const tunnel =
       named[0] ??
