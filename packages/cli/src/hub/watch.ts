@@ -26,11 +26,12 @@ export interface Watch {
 }
 
 /**
- * A change of state that has held, a reminder that a machine is still offline, a program that
- * needs its user, a disk, memory or load that has run high, a unit that keeps restarting, or
- * backups that fail or stop.
+ * A change of state that has held, a reminder that a machine is still offline, a check the hub
+ * could not save, a program that needs its user, a disk, memory or load that has run high, a unit
+ * that keeps restarting, or backups that fail or stop.
  */
 export type Notice =
+  | { readonly kind: "unsaved"; readonly at: string }
   | {
       readonly kind: "change";
       readonly machine: string;
@@ -165,7 +166,15 @@ const lasted = (since: string, at: string) => {
     : `${counted(hours, "hour")} ${counted(rest, "minute")}`;
 };
 
+/** What the hub says when its storage will not take the checks it takes each minute. */
+export const CANNOT_SAVE =
+  "The hub cannot save its checks. The page still shows which machines are up, but their history has stopped, and no other notice comes until it can save again.";
+
 export const sentence = (notice: Notice) => {
+  if (notice.kind === "unsaved") {
+    return CANNOT_SAVE;
+  }
+
   if (notice.kind === "program") {
     return programSentence(notice);
   }

@@ -163,13 +163,13 @@ describe("a check the hub cannot save", () => {
 
   test("is told once, however many checks go on failing", async () => {
     const hub = hubAt(T0);
-    hub.breaking.puts(EVER);
 
     await eachMinute(59, async (minute) => {
       if (minute === 30) {
         hub.wake();
       }
 
+      hub.breaking.puts(1);
       await hub.ringAt(minute);
     });
 

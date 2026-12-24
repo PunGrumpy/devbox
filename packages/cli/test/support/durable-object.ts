@@ -169,6 +169,21 @@ export const durableObject = (
         list: ({ prefix }) =>
           [...stored].filter(([key]) => key.startsWith(prefix)),
       },
+      transactionSync: (write) => {
+        const before = new Map(stored);
+
+        try {
+          return write();
+        } catch (error) {
+          stored.clear();
+
+          for (const [key, value] of before) {
+            stored.set(key, value);
+          }
+
+          throw error;
+        }
+      },
       getAlarm: async () => await Promise.resolve(alarmAt),
       setAlarm: async (at) => {
         await Promise.resolve();

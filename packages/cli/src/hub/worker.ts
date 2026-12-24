@@ -60,6 +60,8 @@ export interface HubState extends Pick<
     };
     readonly getAlarm: () => Promise<number | null>;
     readonly setAlarm: (at: number) => Promise<void>;
+    /** Runs `write`, keeping every write it makes or, when it throws, none of them. */
+    readonly transactionSync: <A>(write: () => A) => A;
   };
   readonly acceptWebSocket: (socket: HubSocket, tags: string[]) => void;
   readonly getWebSockets: (tag?: string) => readonly HubSocket[];
@@ -225,6 +227,22 @@ const keepOn = (socket: HubSocket, attachment: Attachment) => {
   }
 };
 
+const UNSAVED = "unsaved";
+
+const TELL_AGAIN_MS = 24 * 60 * 60 * 1000;
+
+const unsavedAt = (kv: Kv) => {
+  const text = kv.get(UNSAVED);
+
+  if (text === undefined) {
+    return null;
+  }
+
+  const told = Number(text);
+
+  return Number.isSafeInteger(told) ? told : null;
+};
+
 const sent = async (env: HubEnv, notices: readonly Notice[]) => {
   const hooked = hookOf(
     env.DEVBOX_HUB_NOTIFY,
@@ -263,6 +281,7 @@ export class Hub {
   readonly #edge: Edge;
   readonly #gate: Gate;
   readonly #now: () => number;
+  #toldUnsaved: number | null = null;
 
   constructor(state: HubState, env: HubEnv, now: () => number = Date.now) {
     this.#state = state;
@@ -286,11 +305,38 @@ export class Hub {
       tunnels: Semaphore.makeUnsafe(1),
       now,
     };
+    this.#toldUnsaved = this.#read(() => unsavedAt(this.#kv), null);
     void state.blockConcurrencyWhile(async () => {
-      if ((await state.storage.getAlarm()) === null) {
-        await state.storage.setAlarm(nextSampleAt(now()));
-      }
+      await this.#keepAlarm();
     });
+  }
+
+  #read<A>(ask: () => A, nothing: A) {
+    try {
+      return ask();
+    } catch (error) {
+      console.error(`the hub could not read its storage: ${String(error)}`);
+
+      return nothing;
+    }
+  }
+
+  #stored(write: () => void) {
+    try {
+      write();
+    } catch (error) {
+      console.error(`the hub could not write to its storage: ${String(error)}`);
+    }
+  }
+
+  async #keepAlarm() {
+    try {
+      if ((await this.#state.storage.getAlarm()) === null) {
+        await this.#state.storage.setAlarm(nextSampleAt(this.#now()));
+      }
+    } catch (error) {
+      console.error(`the hub could not set its next check: ${String(error)}`);
+    }
   }
 
   #open(tag?: string) {
@@ -355,16 +401,23 @@ export class Hub {
 
     if (meant.kind === "report") {
       if (keepOn(socket, meant.attachment)) {
+        this.#state.waitUntil(this.#keepAlarm());
         socket.send(meant.reply);
       } else {
         this.#end(socket, TOO_LONG_FRAME.code, TOO_LONG_FRAME.reason);
       }
     } else if (meant.kind === "host") {
-      keepHost(this.#kv, attachment.value.name, meant.host, meant.receivedAt);
+      this.#stored(() => {
+        keepHost(this.#kv, attachment.value.name, meant.host, meant.receivedAt);
+      });
     } else if (meant.kind === "half") {
-      keepHalf(this.#kv, attachment.value.name, meant.half, meant.receivedAt);
+      this.#stored(() => {
+        keepHalf(this.#kv, attachment.value.name, meant.half, meant.receivedAt);
+      });
     } else if (meant.kind === "half-passed-over") {
-      passOverHalf(this.#kv, attachment.value.name, meant.why);
+      this.#stored(() => {
+        passOverHalf(this.#kv, attachment.value.name, meant.why);
+      });
     } else if (meant.kind === "answer") {
       this.#calls.answer(socket, meant.answer);
     } else if (meant.kind === "refused") {
@@ -385,20 +438,76 @@ export class Hub {
     this.#calls.drop(socket);
   }
 
+  #checked(now: number) {
+    try {
+      const notices = this.#state.storage.transactionSync(() =>
+        tick(this.#kv, this.#attachments(), now)
+      );
+
+      this.#keptUp(now);
+
+      return notices;
+    } catch (error) {
+      console.error(`the hub could not save its checks: ${String(error)}`);
+
+      return this.#tellUnsaved(now);
+    }
+  }
+
+  #keptUp(now: number) {
+    const told = this.#toldUnsaved;
+
+    if (told === null || now - told < TELL_AGAIN_MS) {
+      return;
+    }
+
+    this.#toldUnsaved = null;
+    this.#stored(() => {
+      this.#kv.delete(UNSAVED);
+    });
+  }
+
+  #tellUnsaved(now: number) {
+    if (this.#toldUnsaved !== null) {
+      return [];
+    }
+
+    this.#toldUnsaved = now;
+    this.#stored(() => {
+      this.#kv.put(UNSAVED, String(now));
+    });
+
+    return [
+      { kind: "unsaved", at: new Date(now).toISOString() } satisfies Notice,
+    ];
+  }
+
   async alarm() {
     const now = this.#now();
-    const notices = tick(this.#kv, this.#attachments(), now);
-    await this.#state.storage.setAlarm(nextSampleAt(now));
+
+    try {
+      await this.#state.storage.setAlarm(nextSampleAt(now));
+    } catch (error) {
+      console.error(`the hub could not set its next check: ${String(error)}`);
+    }
+
+    const notices = this.#checked(now);
 
     if (notices.length > 0) {
       this.#state.waitUntil(sent(this.#env, notices));
     }
 
-    await Effect.runPromise(
-      askLatestT3(this.#kv, now, this.#env.HUB_T3_REGISTRY).pipe(
-        Effect.provide(Http.layer)
-      )
-    );
+    try {
+      await Effect.runPromise(
+        askLatestT3(this.#kv, now, this.#env.HUB_T3_REGISTRY).pipe(
+          Effect.provide(Http.layer)
+        )
+      );
+    } catch (error) {
+      console.error(
+        `the hub could not read the newest T3 Code: ${String(error)}`
+      );
+    }
   }
 }
 
