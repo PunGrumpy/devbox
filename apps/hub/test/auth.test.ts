@@ -253,6 +253,28 @@ describe("createHubStore", () => {
     });
   });
 
+  test("a refresh asked while signing out does not sign the page back in", async () => {
+    const list = Promise.withResolvers<Response>();
+    const logout = Promise.withResolvers<Response>();
+
+    const store = createHubStore(async (url) =>
+      url === "/api/logout" ? await logout.promise : await list.promise
+    );
+
+    const leaving = store.signOut();
+    const refreshed = store.refresh();
+
+    logout.resolve(new Response(null, { status: 204 }));
+    await leaving;
+    list.resolve(Response.json(sampleSnapshot, { status: 200 }));
+    await refreshed;
+
+    expect(store.getHubState()).toEqual({
+      snapshot: null,
+      status: "signed-out",
+    });
+  });
+
   test("a hub that never answers counts as not answering after the timeout, and keeps the last snapshot", async () => {
     let answered = false;
 
