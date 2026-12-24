@@ -7,6 +7,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import path from "node:path";
 
@@ -112,4 +113,16 @@ describe("the command a failed write prints", () => {
     expect(before).not.toEqual([]);
     expect(after).toEqual(before);
   });
+});
+
+test("only its owner can read a backup, which holds every thread", async () => {
+  const f = makeFixture();
+  const r = await migrate(f.env, ...moveBeta(f).slice(1));
+
+  const modes = readdirSync(f.backups).map(
+    (name) => statSync(path.join(f.backups, name)).mode % 0o1000
+  );
+
+  expect(r.code).toBe(0);
+  expect(modes).toEqual([0o600]);
 });
