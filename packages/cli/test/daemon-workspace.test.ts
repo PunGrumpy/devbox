@@ -343,6 +343,26 @@ describe("the half", () => {
     );
   });
 
+  test("one that fits, after one that was too long, goes to the hub and is no longer missing", async () => {
+    const m = rootMachine();
+    const count = Math.floor((MAX_AGENT_LINE_BYTES - 100) / 4);
+    const long = `{"kind":"workspace","workspace":{"units":[${Array.from({ length: count }, () => "1e5").join(",")}]}}`;
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.send(long);
+        yield* settle;
+        yield* TestClock.adjust(HALF_GAP_MS);
+        agent.send(HALF);
+        yield* settle;
+
+        expect(yield* missingOf(link)).toBeNull();
+        expect(framesIn(yield* pushedSoFar(link))).toEqual([HALF]);
+      })
+    );
+  });
+
   test("one sooner than 30 s after the last on that connection closes it, and a new connection's goes to the hub once 30 s have passed since the last sent", async () => {
     const m = rootMachine();
     const later = halfLine({ devbox: { version: "0.2.1", commit: "5e6f7a8" } });
@@ -449,6 +469,23 @@ describe("the half", () => {
           { kind: "frame", text: HALF },
           { kind: "report" },
         ]);
+      })
+    );
+  });
+
+  test("one that waits for the hub gives way to a newer one", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.send(halfOf(1));
+        yield* settle;
+        yield* TestClock.adjust(HALF_GAP_MS);
+        agent.send(halfOf(2));
+        yield* settle;
+
+        expect(framesIn(yield* pushedSoFar(link))).toEqual([halfOf(2)]);
       })
     );
   });
