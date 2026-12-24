@@ -330,6 +330,18 @@ export class Hub {
     }
   }
 
+  async #setNext(now: number) {
+    try {
+      await this.#state.storage.setAlarm(nextSampleAt(now));
+
+      return null;
+    } catch (error) {
+      return new Error("The hub could not set its next check.", {
+        cause: error,
+      });
+    }
+  }
+
   async #keepAlarm() {
     try {
       if ((await this.#state.storage.getAlarm()) === null) {
@@ -486,14 +498,13 @@ export class Hub {
     ];
   }
 
+  /**
+   * Sets the next check, then takes this one, which goes on whether or not the next was set. When
+   * it was not, this ends with an error, since Cloudflare rings again only an alarm that throws.
+   */
   async alarm() {
     const now = this.#now();
-
-    try {
-      await this.#state.storage.setAlarm(nextSampleAt(now));
-    } catch (error) {
-      console.error(`the hub could not set its next check: ${String(error)}`);
-    }
+    const unset = await this.#setNext(now);
 
     const notices = this.#checked(now);
 
@@ -511,6 +522,10 @@ export class Hub {
       console.error(
         `the hub could not read the newest T3 Code: ${String(error)}`
       );
+    }
+
+    if (unset !== null) {
+      throw unset;
     }
   }
 }
