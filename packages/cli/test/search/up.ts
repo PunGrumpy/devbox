@@ -1,0 +1,1030 @@
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+
+import { hubJoinFile, tokenFor } from "@devbox/daemon/dial.ts";
+import type { Ran } from "@devbox/machine/host.ts";
+import { absolutePath } from "@devbox/machine/paths.ts";
+import { publicKeyOf } from "@devbox/machine/signed.ts";
+import { Effect, Option } from "effect";
+
+import { postStart } from "../../src/machine/setup.ts";
+import { SOURCED_BY_DEVBOX } from "../../src/machine/shell.ts";
+import { makeMachine } from "../support/host.ts";
+import type { FakeMachine } from "../support/host.ts";
+import { dashedHubKey } from "../support/keys.ts";
+import { devboxInTrouble, runWith } from "../support/run.ts";
+import type { Trouble } from "../support/run.ts";
+import { firstBroken } from "./search.ts";
+import type { Random, Search } from "./search.ts";
+
+const KEYS = [publicKeyOf(dashedHubKey()), "A".repeat(43)] as const;
+
+const MACHINES = ["user", "user", "system", "none"] as const;
+
+const OWN = [
+  "claude",
+  "herdr",
+  "agents",
+  "shell",
+  "skill",
+  "tool",
+  "unit",
+] as const;
+
+const OWN_APPS = ["browser", "rex"] as const;
+
+type Own = (typeof OWN)[number] | (typeof OWN_APPS)[number];
+
+const AGENTS = ["claude", "codex", "devin"] as const;
+
+const APPS = [
+  "t3",
+  "rex",
+  "herdr",
+  "orca",
+  "agent-browser",
+  "board",
+  "capy",
+] as const;
+
+const TOOLS = ["node", "python", "go"] as const;
+
+const SKILLS = [
+  "acme/skills",
+  "acme/skills@one",
+  "acme/skills@two",
+  "edge/kit@edge-kit",
+] as const;
+
+const SUPERVISORS = ["auto", "system", "user", "detached"] as const;
+
+type Runs = (typeof MACHINES)[number];
+
+type Supervisor = (typeof SUPERVISORS)[number];
+
+const RUNS_UNDER: Readonly<
+  Record<Runs, readonly [Supervisor, ...Supervisor[]]>
+> = {
+  user: ["auto", "auto", "user", "detached"],
+  system: ["auto", "auto", "auto", "system", "user", "detached"],
+  none: ["auto", "detached"],
+};
+
+/** The flags of one `devbox up`. A list that is null is left to what the machine saved. */
+export interface Flags {
+  readonly agents: readonly string[] | null;
+  readonly apps: readonly string[] | null;
+  readonly tools: readonly string[] | null;
+  readonly skills: readonly string[] | null;
+  readonly name: string;
+  readonly supervisor: Supervisor;
+  readonly hub: boolean;
+  readonly spoke: {
+    readonly trust: readonly string[];
+    readonly hub: string | null;
+  } | null;
+  readonly publicUrl: boolean;
+}
+
+export type Step =
+  | {
+      readonly do: "machine";
+      readonly runs: Runs;
+      /** Whether `--data` is a directory other than `$HOME`. */
+      readonly persist: boolean;
+    }
+  | { readonly do: "own"; readonly what: Own }
+  | {
+      readonly do: "up";
+      readonly flags: Flags;
+      readonly trouble: Trouble | null;
+    }
+  | { readonly do: "elsewhere"; readonly hub: string }
+  | { readonly do: "release" }
+  | { readonly do: "code" }
+  | { readonly do: "reboot" }
+  | { readonly do: "login" };
+
+const some = (random: Random, from: readonly string[]) =>
+  from.filter(() => random.chance(0.4));
+
+const listOf = (random: Random, from: readonly string[], named: boolean) =>
+  !named && random.chance(0.3) ? null : some(random, from);
+
+const spokeOf = (random: Random) =>
+  random.chance(0.5)
+    ? {
+        trust: some(random, KEYS),
+        hub: random.pick([null, null, "one", "two"]),
+      }
+    : null;
+
+const fewOf = (random: Random) =>
+  ({
+    agents: random.chance(0.8) ? ["claude"] : [],
+    apps: some(random, APPS.slice(1)),
+    tools: [],
+    skills: [],
+    name: "edge-7",
+    supervisor: "auto",
+    hub: random.chance(0.3),
+    spoke: random.chance(0.3) ? { trust: some(random, KEYS), hub: null } : null,
+    publicUrl: false,
+  }) satisfies Flags;
+
+const manyOf = (random: Random, named: boolean) =>
+  ({
+    agents: listOf(random, AGENTS, named),
+    apps: random.chance(0.6)
+      ? ["t3", ...some(random, APPS.slice(1))]
+      : listOf(random, APPS, named),
+    tools: listOf(random, TOOLS, named),
+    skills: listOf(random, SKILLS, named),
+    name: random.pick(["edge-7", "edge-8"]),
+    supervisor: random.chance(0.6) ? "auto" : random.pick(SUPERVISORS),
+    hub: random.chance(0.3),
+    spoke: spokeOf(random),
+    publicUrl: random.chance(0.2),
+  }) satisfies Flags;
+
+const flagsOf = (random: Random, few: boolean, named: boolean) =>
+  few ? fewOf(random) : manyOf(random, named);
+
+const troubleOf = (random: Random, few: boolean) => {
+  if (random.chance(0.35)) {
+    return null;
+  }
+
+  const kill = random.chance(0.6);
+
+  return {
+    how: kill ? "kill" : "fail",
+    at: 1 + random.int(random.pick(few ? [30, 60] : [50, kill ? 170 : 210])),
+    half: random.chance(0.3),
+  } satisfies Trouble;
+};
+
+const between = (random: Random) =>
+  (random.chance(0.3)
+    ? [{ do: random.pick(["release", "code", "reboot", "login"]) }]
+    : []) satisfies readonly Step[];
+
+const VERSIONS = ["0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0"];
+
+const TREES = ["a", "b", "c", "d", "e"].map((letter) => letter.repeat(40));
+
+const HUBS: ReadonlyMap<string, string> = new Map([
+  ["one", "https://one.example.com"],
+  ["two", "https://two.example.com"],
+]);
+
+const PUBLIC_URL = "https://edge.example.com";
+
+const T3S = [
+  "system:devbox.service",
+  "user:devbox.service",
+  "user:t3code.service",
+];
+
+const DETACHED = "detached";
+
+const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
+
+interface World {
+  readonly runs: Runs;
+  readonly persist: boolean;
+  readonly own: readonly Own[];
+  readonly releases: number;
+  readonly codes: number;
+  readonly login: boolean;
+}
+
+const FIRST: World = {
+  runs: "user",
+  persist: false,
+  own: [],
+  releases: 0,
+  codes: 0,
+  login: false,
+};
+
+const textOf = (file: string) =>
+  existsSync(file) ? readFileSync(file, "utf-8") : "";
+
+const put = (file: string, text: string) => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+};
+
+const ownFiles: Readonly<Record<Own, Readonly<Record<string, string>>>> = {
+  browser: {
+    ".local/bin/agent-browser": "my own agent-browser\n",
+    ".agent-browser/browsers/chrome-1/chrome": "my own chrome\n",
+  },
+  claude: { ".local/bin/claude": "my own claude\n" },
+  herdr: { ".local/bin/herdr": "my own herdr\n" },
+  agents: {
+    ".agents/notes.md": "my own notes\n",
+    ".agents/skills/mine/SKILL.md": "# mine\n",
+  },
+  rex: { ".local/bin/rex": "my own rex\n" },
+  shell: {
+    ".zshrc": `${SOURCED_BY_DEVBOX}\nsource "/old/checkout/zshrc"\nexport MINE=1\n`,
+  },
+  skill: { ".claude/skills/mine/SKILL.md": "# mine\n" },
+  tool: { ".config/mise/conf.d/mine.toml": '[tools]\nuv = "0.9"\n' },
+  unit: {
+    ".config/systemd/user/mine.service": "[Service]\nExecStart=/bin/mine\n",
+    ".config/systemd/user/t3code.service.d/mine.conf": "[Service]\nNice=5\n",
+  },
+};
+
+class Played {
+  readonly m: FakeMachine;
+  readonly data: string;
+  readonly checkout: string;
+  world: World;
+  readonly startedFrom = new Map<string, string>();
+  twoT3s = false;
+  servesToSetUp: boolean[] = [];
+  codes = 0;
+
+  constructor(world: World) {
+    this.world = world;
+    this.m = makeMachine({
+      userBus: world.runs !== "none" || world.login,
+      systemd: world.runs === "system",
+      sudo: world.runs === "system",
+      binaries: new Set(["npm", "gh", "zsh"]),
+      repos: new Map([
+        ["acme/skills", ["one", "two", "three"]],
+        ["edge/kit", ["edge-kit"]],
+      ]),
+    });
+
+    const { m } = this;
+    this.checkout = path.join(m.base, "devbox");
+    this.data = world.persist ? path.join(m.base, "persist") : m.home;
+    m.self = ["/opt/bun", path.join(this.checkout, "packages/cli/src/cli.ts")];
+    mkdirSync(path.join(this.checkout, "apps/hub/out"), { recursive: true });
+    put(path.join(m.etc, "passwd"), "agent:x:1000:1000::/home:/usr/bin/zsh\n");
+    put(path.join(this.data, ".local/bin/mise"), "");
+    put(path.join(m.home, ".capy/dock/credential.json"), "{}");
+
+    for (const what of world.own) {
+      for (const [file, text] of Object.entries(ownFiles[what])) {
+        put(path.join(m.home, file), text);
+      }
+    }
+
+    if (world.own.includes("rex")) {
+      m.rex.installed = "user";
+    }
+
+    if (world.own.includes("unit")) {
+      m.units.set("user:mine.service", { active: true, enabled: true });
+    }
+
+    m.respond = (argv) => {
+      if (argv[0] === "git" && argv[3] === "rev-parse") {
+        return ok(`${TREES[this.world.codes] ?? ""}\n`);
+      }
+
+      return argv[0] === "/opt/bun" ? ok() : undefined;
+    };
+
+    const spent = new Set<string>();
+
+    m.answer = (url, request) => {
+      const hub = [...HUBS].find(([, at]) => url === `${at}/api/enroll/take`);
+
+      if (hub === undefined) {
+        return;
+      }
+
+      if (spent.has(request.body ?? "")) {
+        return { status: 403, body: "{}" };
+      }
+
+      spent.add(request.body ?? "");
+
+      return {
+        status: 200,
+        body: JSON.stringify({
+          name: "edge",
+          token: `made-up-token-${hub[0]}`,
+        }),
+      };
+    };
+
+    this.publish();
+    this.watch();
+  }
+
+  publish() {
+    const version = VERSIONS[this.world.releases] ?? "0.9.0";
+    this.m.latest = version;
+    this.m.boardLatest = version;
+    this.m.capyLatest = version;
+  }
+
+  sourceOf(key: string) {
+    const [scope = "", unit = ""] = key.split(":");
+
+    const file =
+      scope === "system"
+        ? path.join(this.m.etc, "systemd/system", unit)
+        : path.join(this.m.home, ".config/systemd/user", unit);
+
+    const modules = path.join(this.data, ".local/lib/node_modules");
+
+    const program = new Map([
+      ["devbox.service", path.join(modules, "t3/package.json")],
+      ["t3code.service", path.join(modules, "t3/package.json")],
+      [
+        "devbox-board.service",
+        path.join(modules, "@vercel/board/package.json"),
+      ],
+      ["capy-dock.service", path.join(this.m.home, ".capy/bin/capy")],
+    ]).get(unit);
+
+    if (key === DETACHED) {
+      return [
+        "",
+        "",
+        textOf(path.join(modules, "t3/package.json")),
+        this.agentsHere().join(" "),
+      ].join("\n");
+    }
+
+    return [
+      textOf(file),
+      textOf(path.join(`${file}.d`, "devbox.conf")),
+      program === undefined ? "" : textOf(program),
+      T3S.includes(key) ? this.agentsHere().join(" ") : "",
+    ].join("\n");
+  }
+
+  agentsHere() {
+    return AGENTS.filter((agent) =>
+      existsSync(path.join(this.data, ".local/bin", agent))
+    );
+  }
+
+  isStale(key: string, now: string) {
+    const from = this.startedFrom.get(key);
+
+    if (from === undefined) {
+      return false;
+    }
+
+    const [was, is] = [from, now].map((text) => {
+      const lines = text.split("\n");
+
+      return {
+        agents: (lines.at(-1) ?? "").split(" ").filter(Boolean),
+        rest: lines.slice(0, -1),
+      };
+    });
+
+    return (
+      was?.rest.join("\n") !== is?.rest.join("\n") ||
+      (is?.agents ?? []).some((agent) => was?.agents.includes(agent) !== true)
+    );
+  }
+
+  running() {
+    return new Set(
+      [...this.m.units].flatMap(([key, { active }]) => (active ? [key] : []))
+    );
+  }
+
+  serves() {
+    return this.m.processes.filter(({ argv }) => argv.includes("serve"));
+  }
+
+  started(key: string) {
+    this.startedFrom.set(key, this.sourceOf(key));
+
+    if (T3S.includes(key)) {
+      this.countT3s();
+    }
+
+    if (key.endsWith(":devbox.service")) {
+      this.servesToSetUp.push(!this.sourceOf(key).includes("--no-setup"));
+    }
+  }
+
+  countT3s() {
+    const running = this.running();
+    const units = T3S.filter((key) => running.has(key)).length;
+    this.twoT3s ||= units + this.serves().length > 1;
+  }
+
+  watch() {
+    const { host } = this.m;
+
+    this.m.host = {
+      ...host,
+      run: (argv, options) =>
+        Effect.suspend(() => {
+          const before = this.running();
+
+          return Effect.tap(host.run(argv, options), () =>
+            Effect.sync(() => {
+              const words = argv.filter((a) => a !== "sudo" && a !== "-n");
+              const scope = words[1] === "--user" ? "user" : "system";
+
+              const restarted =
+                words[0] === "systemctl" && words.includes("restart")
+                  ? `${scope}:${words.at(-1)}`
+                  : "";
+
+              for (const key of this.running()) {
+                if (!before.has(key) || key === restarted) {
+                  this.started(key);
+                }
+              }
+            })
+          );
+        }),
+      spawnDetached: (argv, options) =>
+        Effect.tap(host.spawnDetached(argv, options), (pid) =>
+          Effect.sync(() => {
+            this.startedFrom.set(String(pid), this.sourceOf(DETACHED));
+            this.countT3s();
+            this.servesToSetUp.push(!argv.includes("--no-setup"));
+          })
+        ),
+    };
+  }
+
+  async serveSetsUp() {
+    const setups = this.servesToSetUp;
+    this.servesToSetUp = [];
+
+    if (setups.at(-1) !== true) {
+      return;
+    }
+
+    const data = absolutePath(this.data);
+
+    await runWith(
+      this.m,
+      postStart(
+        {
+          data,
+          port: 3773,
+          baseDir: absolutePath(path.join(data, ".t3")),
+          workspace: data,
+          host: "0.0.0.0",
+          publicUrl: Option.none(),
+          setup: true,
+        },
+        absolutePath(this.m.home)
+      )
+    );
+  }
+
+  async up(flags: Flags, code: number, trouble?: Trouble) {
+    return await this.upWith(argsOf(flags, this.data, code), trouble);
+  }
+
+  async elsewhere(hub: string) {
+    return await this.upWith([
+      "--data",
+      this.data,
+      "--name",
+      "edge-7",
+      "--spoke",
+      "--hub-url",
+      HUBS.get(hub) ?? "",
+    ]);
+  }
+
+  async upWith(flags: readonly string[], trouble?: Trouble) {
+    const { m } = this;
+    const args = ["up", ...flags];
+    const self = { pid: m.pid, argv: [...m.self, ...args] };
+    m.processes.push(self);
+
+    const ran = await devboxInTrouble(
+      m,
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      args,
+      trouble
+    );
+
+    m.processes = m.processes.filter((p) => p !== self);
+    await this.serveSetsUp();
+
+    return ran;
+  }
+
+  async reboot() {
+    const { m } = this;
+    m.processes = [];
+    m.rex.server = null;
+
+    const enabled = [...m.units].filter(([, unit]) => unit.enabled);
+
+    for (const [key, unit] of m.units) {
+      m.units.set(key, { ...unit, active: false });
+    }
+
+    for (const [key, unit] of enabled) {
+      m.units.set(key, { ...unit, active: true });
+      this.started(key);
+    }
+
+    await this.serveSetsUp();
+  }
+
+  snapshot(flags: Flags) {
+    const { m } = this;
+    const seen = new Map<string, string>();
+
+    const plain = (text: string) =>
+      text.replaceAll(m.base, "").replaceAll(/edge-\d-rex/gu, "edge-rex");
+
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        const at = plain(full);
+
+        if (entry.isSymbolicLink()) {
+          seen.set(at, `link to ${plain(readlinkSync(full))}`);
+        } else if (!entry.isDirectory()) {
+          const text = plain(readFileSync(full, "utf-8"));
+
+          seen.set(
+            at,
+            at.endsWith("/mise/config.toml")
+              ? text.split("\n").toSorted().join("\n")
+              : text
+          );
+        } else if (at !== "/devbox" && entry.name !== ".devbox-logs") {
+          walk(full);
+
+          if (path.basename(dir) === "installs") {
+            seen.set(at, "installed");
+          }
+        }
+      }
+    };
+
+    walk(m.base);
+
+    for (const [key, { active, enabled }] of m.units) {
+      if (active || enabled) {
+        const stale =
+          active &&
+          key !== "user:rex.service" &&
+          this.isStale(key, this.sourceOf(key))
+            ? ", stale"
+            : "";
+
+        seen.set(
+          key,
+          `${active ? "active" : "stopped"}, ${enabled ? "enabled" : "disabled"}${stale}`
+        );
+      }
+    }
+
+    this.serves().forEach(({ pid, argv }, i) => {
+      const stale = this.isStale(String(pid), this.sourceOf(DETACHED));
+
+      seen.set(
+        `detached T3 Code ${i + 1}`,
+        `${plain(argv.join(" "))}${stale ? ", stale" : ""}`
+      );
+    });
+
+    for (const [key, values] of m.git) {
+      seen.set(`git ${key}`, values.join(","));
+    }
+
+    if ([...seen.keys()].some((at) => at.endsWith(":devbox-hub.service"))) {
+      seen.set(
+        "hub page",
+        textOf(path.join(this.checkout, "apps/hub/out/.built"))
+      );
+    }
+
+    for (const skill of m.skills) {
+      seen.set(`skill ${skill}`, m.skillLock.get(skill) ?? "");
+    }
+
+    for (const at of seen.keys()) {
+      if (mayDiffer(at, flags)) {
+        seen.delete(at);
+      }
+    }
+
+    return seen;
+  }
+
+  hasUserUnits() {
+    const dir = path.join(this.m.home, ".config/systemd/user");
+
+    return (
+      existsSync(dir) &&
+      readdirSync(dir).some((name) =>
+        /^(?:t3code|devbox\S*)\.service$/u.test(name)
+      )
+    );
+  }
+
+  async misdirects() {
+    const { m } = this;
+
+    const unit = [m.home, m.etc]
+      .map((root) =>
+        textOf(
+          path.join(
+            root,
+            root === m.etc ? "systemd/system" : ".config/systemd/user",
+            "devbox-spoke.service"
+          )
+        )
+      )
+      .join("");
+
+    const hub = [...HUBS].find(([, url]) => unit.includes(` ${url}`));
+
+    if (hub === undefined) {
+      return null;
+    }
+
+    const [name, url] = hub;
+    const { value } = await runWith(m, tokenFor(url, hubJoinFile(m.home)));
+
+    return Option.exists(value, (text) => text !== `made-up-token-${name}`)
+      ? `the spoke sends hub ${name} another hub's token`
+      : null;
+  }
+
+  lost() {
+    return this.world.own
+      .flatMap((what) => Object.entries(ownFiles[what]))
+      .find(([file, text]) => {
+        const now = textOf(path.join(this.m.home, file));
+
+        return file === ".zshrc"
+          ? !now.includes("export MINE=1\n")
+          : now !== text;
+      })?.[0];
+  }
+
+  end() {
+    rmSync(this.m.base, { force: true, recursive: true });
+  }
+}
+
+const list = (flag: string, words: readonly string[] | null) =>
+  words === null ? [] : [flag, words.join(",") || "none"];
+
+const argsOf = (flags: Flags, data: string, code: number) => {
+  const hub = HUBS.get(flags.spoke?.hub ?? "");
+
+  return [
+    "--data",
+    data,
+    "--name",
+    flags.name,
+    "--supervisor",
+    flags.supervisor,
+    ...list("--agents", flags.agents),
+    ...list("--apps", flags.apps),
+    ...list("--tools", flags.tools),
+    ...list("--skills", flags.skills),
+    ...(flags.hub ? ["--hub"] : []),
+    ...(flags.spoke === null ? [] : ["--spoke"]),
+    ...(flags.spoke?.trust ?? []).map((key) => `--trust=${key}`),
+    ...(hub === undefined ? [] : ["--hub-url", hub, "--join", `code-${code}`]),
+    ...(flags.publicUrl ? ["--public-url", PUBLIC_URL] : []),
+  ];
+};
+
+const mayDiffer = (at: string, flags: Flags) =>
+  [
+    at.endsWith("/.t3/service.env"),
+    at.includes("/.config/devbox/hub-join") && !at.endsWith("/hub-join"),
+    at.endsWith(".tmp"),
+    at.includes("/.t3/") && flags.apps?.includes("t3") !== true,
+    at.endsWith("/.config/devbox/skills.json"),
+    at.endsWith("/.config/devbox/skills-added") && flags.agents?.length === 0,
+    at.endsWith("/.config/devbox/hub-join") &&
+      (flags.spoke?.hub ?? null) === null,
+    at.startsWith("/home/.capy/dock/"),
+    at.startsWith("/home/.capy/dock-install/") &&
+      flags.apps?.includes("capy") === true,
+    at.includes("/.claude/skills/") &&
+      flags.agents?.includes("claude") !== true,
+    /^skill |-skill$/u.test(at) && flags.agents?.length === 0,
+  ].some(Boolean);
+
+const nodeMayStay = (flags: Flags) =>
+  ["board", "agent-browser"].some((app) => flags.apps?.includes(app) === true);
+
+const differs = (
+  got: ReadonlyMap<string, string>,
+  want: ReadonlyMap<string, string>,
+  flags: Flags
+) => {
+  const about = (at: string) =>
+    nodeMayStay(flags) &&
+    /(?:installs\/node|mise\/config\.toml|installed-tools\.json)$/u.test(at);
+
+  for (const [at, text] of got) {
+    if (!about(at) && !want.has(at)) {
+      return `left over: ${at.replace("/persist/", "/home/")}`;
+    }
+
+    if (!about(at) && want.get(at) !== text) {
+      return `differs: ${at.replace("/persist/", "/home/")}${text.includes("stale") ? " is stale" : ""}`;
+    }
+  }
+
+  const missing = [...want.keys()].find((at) => !got.has(at) && !about(at));
+
+  return missing === undefined ? null : `missing: ${missing}`;
+};
+
+const firstLine = (err: string, base: string) =>
+  err
+    .split("\n")
+    .findLast((line) => line.trim() !== "")
+    ?.replaceAll(base, "")
+    .replaceAll(/\d+/gu, "0")
+    .slice(0, 160) ?? "";
+
+const settled = async (played: Played, flags: Flags, code: number) => {
+  const ran = await played.up(flags, code);
+
+  if (ran.code !== 0) {
+    return { why: firstLine(ran.err, played.m.base) };
+  }
+
+  return { seen: played.snapshot(flags) };
+};
+
+const unbroken = async (world: World, flags: Flags) => {
+  const played = new Played(world);
+
+  try {
+    return await settled(played, flags, 0);
+  } finally {
+    played.end();
+  }
+};
+
+const alone = (() => {
+  const known = new Map<string, ReturnType<typeof unbroken>>();
+
+  return async (world: World, flags: Flags) => {
+    const key = JSON.stringify([world, flags]);
+    const found = known.get(key) ?? unbroken(world, flags);
+
+    if (known.size > 500) {
+      known.clear();
+    }
+
+    known.set(key, found);
+
+    return await found;
+  };
+})();
+
+const named = (flags: Flags, moved: boolean) =>
+  ({
+    ...flags,
+    supervisor:
+      moved && flags.supervisor === "auto" ? "system" : flags.supervisor,
+    agents: flags.agents ?? [],
+    apps: flags.apps ?? [],
+    tools: flags.tools ?? [],
+    skills: flags.skills ?? [],
+  }) satisfies Flags;
+
+const falls = async (
+  played: Played,
+  asked: Flags,
+  moved: boolean,
+  code: number
+) => {
+  const flags = named(asked, moved);
+  const want = await alone(played.world, flags);
+
+  if ("why" in want) {
+    return `alone it fails: ${want.why}`;
+  }
+
+  const got = await settled(played, flags, code);
+
+  if ("why" in got) {
+    return `the next run failed: ${got.why}`;
+  }
+
+  if (played.twoT3s) {
+    return "two T3 Codes ran at once";
+  }
+
+  const lost = played.lost();
+
+  if (lost !== undefined) {
+    return `lost the person's own ${lost}`;
+  }
+
+  const differ = differs(got.seen, want.seen, flags);
+
+  if (differ !== null) {
+    return differ;
+  }
+
+  const again = await played.up(flags, code);
+
+  if (again.code !== 0 || !again.err.includes("No changes.")) {
+    return `a second run does not say No changes: ${
+      again.err.split("\n").find((line) => /[✓✔]/u.test(line)) ?? ""
+    }`.replaceAll(played.m.base, "");
+  }
+
+  const after = differs(played.snapshot(flags), got.seen, flags);
+
+  return after === null ? null : `a second run changed the machine, ${after}`;
+};
+
+/**
+ * Whatever a machine went through, the next `devbox up` with nothing going wrong leaves it as that
+ * run alone leaves a machine that has only what the person put there, and the run after it changes
+ * nothing. Only one T3 Code runs at a time, what the person put there stays, and the spoke never
+ * sends a hub the join token of another.
+ *
+ * `mayDiffer` leaves out what docs/apps.md and docs/agents.md say stays or depends on what the
+ * machine chose before: T3 Code's own files once it is dropped, the network choice T3 keeps, the
+ * skills dropped since, Capy's own state, a join token no flag asks for, and the `.tmp` a killed
+ * write leaves. An agent CLI that left is no reason to restart T3 Code. `auto` keeps the scope a
+ * machine was moved to, or got while `sudo` failed, so there the last run names its scope.
+ */
+export const up: Search<Step> = {
+  steps: (random) => {
+    const many = 1 + random.int(3);
+    const runs = random.pick(MACHINES);
+
+    const few = random.chance(0.3);
+
+    const goes = {
+      ...flagsOf(random, few, true),
+      supervisor: random.pick(RUNS_UNDER[runs]),
+    } satisfies Flags;
+
+    const own = OWN.flatMap((what) =>
+      random.chance(0.15) ? [{ what, do: "own" } as const] : []
+    );
+
+    const plain: readonly Step[] = [
+      {
+        runs,
+        do: "machine",
+        persist: random.chance(0.3),
+      },
+      ...own,
+      ...Array.from({ length: many }, (_, i) => [
+        {
+          do: "up",
+          flags:
+            i > 0 && random.chance(0.3) ? goes : flagsOf(random, few, false),
+          trouble: troubleOf(random, few),
+        } as const,
+        ...between(random),
+      ]).flat(),
+    ];
+
+    const end = {
+      do: "up",
+      flags: goes,
+      trouble: troubleOf(random, few),
+    } satisfies Step;
+
+    const ownApps = OWN_APPS.flatMap((what) =>
+      random.chance(0.15) ? [{ what, do: "own" } as const] : []
+    );
+
+    const elsewhere = random.chance(0.2)
+      ? [{ do: "elsewhere", hub: random.pick(["one", "two"]) } as const]
+      : [];
+
+    return [...plain, ...ownApps, ...elsewhere, end];
+  },
+
+  broken: async (steps) => {
+    const last = steps.findLast((step) => step.do === "up");
+
+    if (last === undefined) {
+      return null;
+    }
+
+    const machine = steps.findLast((step) => step.do === "machine");
+
+    const world = {
+      ...FIRST,
+      runs: machine?.runs ?? FIRST.runs,
+      persist: machine?.persist ?? FIRST.persist,
+      own: steps.flatMap((step) => (step.do === "own" ? [step.what] : [])),
+    } satisfies World;
+
+    const played = new Played(world);
+    let code = 0;
+
+    const play = async (step: Step) => {
+      const { m } = played;
+
+      switch (step.do) {
+        case "up": {
+          code += 1;
+
+          const { err } = await played.up(
+            step.flags,
+            code,
+            step.trouble ?? undefined
+          );
+
+          if (!err.includes("joined the hub at")) {
+            code += 1;
+          }
+
+          return await played.misdirects();
+        }
+
+        case "elsewhere": {
+          await played.elsewhere(step.hub);
+
+          return await played.misdirects();
+        }
+
+        case "release": {
+          played.world = {
+            ...played.world,
+            releases: played.world.releases + 1,
+          };
+          played.publish();
+
+          return null;
+        }
+
+        case "code": {
+          played.world = { ...played.world, codes: played.world.codes + 1 };
+
+          return null;
+        }
+
+        case "login": {
+          if (played.world.runs === "none") {
+            m.userBus = true;
+            played.world = { ...played.world, login: true };
+          }
+
+          return null;
+        }
+
+        case "reboot": {
+          await played.reboot();
+
+          return null;
+        }
+
+        case "machine":
+        case "own": {
+          return null;
+        }
+
+        default: {
+          return step satisfies never;
+        }
+      }
+    };
+
+    try {
+      return (
+        (await firstBroken(steps, play)) ??
+        (await falls(
+          played,
+          last.flags,
+          world.runs === "system" && played.hasUserUnits(),
+          code
+        ))
+      );
+    } finally {
+      played.end();
+    }
+  },
+};

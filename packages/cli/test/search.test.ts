@@ -1,0 +1,79 @@
+import { describe, expect, test } from "bun:test";
+
+import { backup } from "./search/backup.ts";
+import { daemon } from "./search/daemon.ts";
+import { fields } from "./search/fields.ts";
+import { redaction } from "./search/redaction.ts";
+import { runs } from "./search/runs.ts";
+import { seeded, tryOut } from "./search/search.ts";
+import type { Search } from "./search/search.ts";
+import { signed } from "./search/signed.ts";
+import { up } from "./search/up.ts";
+
+const countsTo: Search<number> = {
+  steps: (random) => Array.from({ length: 30 }, () => random.int(10)),
+  broken: async (steps) =>
+    await Promise.resolve(
+      steps.filter((step) => step === 7).length >= 2 ? "two sevens" : null
+    ),
+};
+
+const seedsFrom = (count: number) =>
+  Array.from({ length: count }, (_, i) => i + 1);
+
+const foundBy = async <Step>(
+  search: Search<Step>,
+  seeds: readonly number[]
+) => {
+  const found = await Promise.all(
+    seeds.map(async (seed) => await tryOut(search, seed))
+  );
+
+  return found.filter((each) => each !== null);
+};
+
+describe("a search", () => {
+  test("gives a seed the same steps each time, and another seed others", () => {
+    expect(countsTo.steps(seeded(3))).toEqual(countsTo.steps(seeded(3)));
+    expect(countsTo.steps(seeded(3))).not.toEqual(countsTo.steps(seeded(4)));
+  });
+
+  test("leaves out every step the break does not need", async () => {
+    const found = await foundBy(countsTo, seedsFrom(20));
+
+    expect(found.length).toBeGreaterThan(0);
+    expect(new Set(found.map(({ steps }) => steps.join(" ")))).toEqual(
+      new Set(["7 7"])
+    );
+  });
+});
+
+describe("whatever happens in between", () => {
+  test("a machine takes a request once, and only one signed for it, by a hub it trusts, in time", async () => {
+    expect(await foundBy(signed, seedsFrom(150))).toEqual([]);
+  });
+
+  test("a machine does one run a hub asked for at a time, says how each ended, and records no flag of a hub it left", async () => {
+    expect(await foundBy(runs, [1, 7, 98])).toEqual([]);
+  });
+
+  test("devboxd does what daemon.json allows, logs it first, and trusts no key that left", async () => {
+    expect(await foundBy(daemon, [14, 601, 909])).toEqual([]);
+  });
+
+  test("the next devbox up leaves a machine as that run alone does, and the one after changes nothing", async () => {
+    expect(await foundBy(up, seedsFrom(2))).toEqual([]);
+  });
+
+  test("no value a hub sends becomes another word, an option or a second command", async () => {
+    expect(await foundBy(fields, seedsFrom(20))).toEqual([]);
+  });
+
+  test("no secret devboxd knows and no one-time link reaches a hub from a log or a journal", async () => {
+    expect(await foundBy(redaction, seedsFrom(4))).toEqual([]);
+  });
+
+  test("one backup runs at a time, none is stuck behind a dead one, and a restore stays in its folder", async () => {
+    expect(await foundBy(backup, seedsFrom(10))).toEqual([]);
+  });
+});

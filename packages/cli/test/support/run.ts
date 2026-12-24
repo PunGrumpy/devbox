@@ -1,5 +1,7 @@
+import { rmSync } from "node:fs";
+
 import { runDaemon } from "@devbox/daemon/main.ts";
-import { Host } from "@devbox/machine/host.ts";
+import { Host, isWithin } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
@@ -7,12 +9,14 @@ import { T3Process } from "@devbox/machine/t3-process.ts";
 import type { RunningServer } from "@devbox/machine/t3-process.ts";
 import { BunServices } from "@effect/platform-bun";
 import {
+  Clock,
   ConfigProvider,
   Effect,
   Fiber,
   FileSystem,
   Layer,
   Option,
+  PlatformError,
 } from "effect";
 import { constUndefined } from "effect/Function";
 import { TestClock } from "effect/testing";
@@ -143,7 +147,8 @@ export const start = (
   };
 };
 
-const daemonLayer = (
+/** Every service `devboxd` runs with, on the fake machine and the variables in `env`. */
+export const daemonLayer = (
   machine: FakeMachine,
   output: Output["Service"],
   env: Record<string, string> = {}
@@ -282,6 +287,209 @@ export const devboxdKilledAt = async (
   await ended;
 
   return { code, err: said };
+};
+
+/**
+ * What goes wrong once while a command runs. `kill` ends it as `kill -9` would, with no finalizer
+ * run, when it is about to change the machine for the `at`-th time. `fail` has its `at`-th step, a
+ * read or a change, fail: a command exits 1, an HTTP request gets no answer and a write is refused.
+ * With `half` the step gets part of the way first: a file it writes is left empty, as a full disk
+ * or a lost power supply leaves one, a copy holds only its directory, and a command that fails did
+ * its work.
+ */
+export interface Trouble {
+  readonly how: "kill" | "fail";
+  readonly at: number;
+  readonly half: boolean;
+}
+
+const READS = [
+  /^systemctl (?:--user )?(?:is-active|is-enabled|show|show-environment|cat)\b/u,
+  /^git (?:config --global --get-all|-C \S+ rev-parse)/u,
+  /^(?:\S*\/)?npm view/u,
+  /^(?:curl -fsSL https|loginctl show-user|getent|dpkg -s|ps |unshare|true$|node --version)/u,
+  /^\S*(?:capy dock version|rex server status|agent-browser --version)/u,
+];
+
+const readsOnly = (argv: readonly string[]) => {
+  const line = argv.filter((arg) => arg !== "sudo" && arg !== "-n").join(" ");
+
+  return READS.some((read) => read.test(line));
+};
+
+const refused = (method: string, file: string) =>
+  Effect.fail(
+    PlatformError.systemError({
+      method,
+      _tag: "Unknown",
+      module: "FileSystem",
+      description: "no space left on device",
+      pathOrDescriptor: file,
+    })
+  );
+
+const NOW_MS = Date.parse("2026-12-02T10:00:00.000Z");
+
+const atOnce: Clock.Clock = {
+  currentTimeMillisUnsafe: () => NOW_MS,
+  currentTimeMillis: Effect.succeed(NOW_MS),
+  currentTimeNanosUnsafe: () => BigInt(NOW_MS) * 1_000_000n,
+  currentTimeNanos: Effect.succeed(BigInt(NOW_MS) * 1_000_000n),
+  monotonicTimeNanosUnsafe: () => 0n,
+  monotonicTimeNanos: Effect.succeed(0n),
+  sleep: () => Effect.yieldNow,
+};
+
+/**
+ * Runs `devbox` as `devbox` does, on a clock where every wait is over at once, with one thing going
+ * wrong, or nothing. `code` is null when it was killed. `steps` counts the steps `trouble.at` picks
+ * from, so a run with nothing wrong says how many there are.
+ */
+export const devboxInTrouble = async (
+  machine: FakeMachine,
+  env: Record<string, string>,
+  args: readonly string[],
+  trouble?: Trouble
+) => {
+  const { out, err, output } = capture();
+  const killed = Promise.withResolvers<null>();
+  const temporary = new Set<string>();
+  const steps = { fail: 0, kill: 0 };
+  let over = false;
+
+  const step = <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+    broken: Effect.Effect<A, E, R>,
+    half: Effect.Effect<unknown, unknown, R>,
+    changes = true
+  ) =>
+    Effect.suspend(() => {
+      if (over) {
+        return Effect.never;
+      }
+
+      steps.fail += 1;
+      steps.kill += changes ? 1 : 0;
+
+      if (
+        trouble === undefined ||
+        (trouble.how === "kill" && !changes) ||
+        steps[trouble.how] !== trouble.at
+      ) {
+        return effect;
+      }
+
+      const before = trouble.half ? Effect.ignore(half) : Effect.void;
+
+      if (trouble.how === "fail") {
+        return Effect.andThen(before, broken);
+      }
+
+      over = true;
+
+      return Effect.andThen(
+        before,
+        Effect.suspend(() => {
+          killed.resolve(null);
+
+          return Effect.never;
+        })
+      );
+    });
+
+  const change = <A, R>(
+    method: string,
+    file: string,
+    effect: Effect.Effect<A, PlatformError.PlatformError, R>,
+    half: Effect.Effect<unknown, unknown, R> = Effect.void
+  ) => step(effect, refused(method, file), half);
+
+  const { host, http } = machine;
+
+  const disk = Layer.effect(
+    FileSystem.FileSystem,
+    Effect.map(FileSystem.FileSystem, (fs) => ({
+      ...fs,
+      makeDirectory: (dir, options) =>
+        change("makeDirectory", dir, fs.makeDirectory(dir, options)),
+      makeTempDirectoryScoped: (options) =>
+        Effect.tap(fs.makeTempDirectoryScoped(options), (dir) =>
+          Effect.sync(() => temporary.add(dir))
+        ),
+      writeFileString: (file, text, options) =>
+        change(
+          "writeFileString",
+          file,
+          fs.writeFileString(file, text, options),
+          fs.writeFileString(file, "", options)
+        ),
+      chmod: (file, mode) => change("chmod", file, fs.chmod(file, mode)),
+      rename: (from, to) => change("rename", from, fs.rename(from, to)),
+      copy: (from, to, options) =>
+        change(
+          "copy",
+          from,
+          fs.copy(from, to, options),
+          fs.makeDirectory(to, { recursive: true })
+        ),
+      symlink: (from, to) => change("symlink", to, fs.symlink(from, to)),
+      remove: (file, options) =>
+        change("remove", file, fs.remove(file, options)),
+    }))
+  );
+
+  const services = Layer.mergeAll(
+    disk,
+    Layer.succeed(Host, {
+      ...host,
+      run: (argv, options) => {
+        if (options?.cwd !== undefined) {
+          temporary.add(options.cwd);
+        }
+
+        return step(
+          host.run(argv, options),
+          Effect.succeed({ code: 1, stdout: "", stderr: "it failed once" }),
+          readsOnly(argv) ? Effect.void : host.run(argv, options),
+          !readsOnly(argv)
+        );
+      },
+      spawnDetached: (argv, options) =>
+        step(
+          host.spawnDetached(argv, options),
+          host.spawnDetached(argv, options),
+          Effect.void
+        ),
+      stop: (pid) => step(host.stop(pid), host.stop(pid), Effect.void),
+    }),
+    Layer.succeed(Http, {
+      ...http,
+      request: (url, request, timeoutMs) =>
+        step(
+          http.request(url, request, timeoutMs),
+          Effect.succeedNone,
+          http.request(url, request, timeoutMs)
+        ),
+    })
+  ).pipe(Layer.provideMerge(layerFor(env, output, { machine })));
+
+  const code = await Promise.race([
+    killed.promise,
+    Effect.runPromise(
+      runCli(args).pipe(
+        Effect.provide(services),
+        Effect.provideService(Clock.Clock, atOnce)
+      )
+    ),
+  ]);
+
+  for (const dir of temporary) {
+    if (code === null && !isWithin(machine.base, dir)) {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
+
+  return { code, steps, out: out.join(""), err: err.join("") };
 };
 
 /** A `respond` for the fake machine that ends the run where it would run the command `at` names. */
