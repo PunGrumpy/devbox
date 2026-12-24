@@ -86,7 +86,7 @@ export const createHubStore = (
     emit();
   };
 
-  const ask = async () => {
+  const ask: () => Promise<HubState> = async () => {
     const turn = generation;
 
     const signal = AbortSignal.timeout(timeoutMs);
@@ -99,7 +99,7 @@ export const createHubStore = (
     ]);
 
     if (turn !== generation) {
-      return state;
+      return await (inFlight ?? state);
     }
 
     inFlight = null;
