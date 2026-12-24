@@ -339,6 +339,7 @@ const putInPlace = (
       );
 
       if (how === "grown") {
+        // WARNING: rename(2) replaces, so a line another program adds to the shorter file after `classify` read it is lost.
         yield* fs.rename(temp, file.dest);
 
         return "placed" as const;
