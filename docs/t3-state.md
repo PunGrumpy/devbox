@@ -29,7 +29,7 @@ Every command takes `--db <path>` to work on a copy instead of the live database
 
 ## Claude transcripts and memory
 
-Claude Code keeps them in `<home>/projects/<slug>`. The slug is the resolved folder with every character that is not a letter or digit turned into `-`. When a root moves, the files stay under the old slug, so `rename-root --apply` copies them to the new one.
+Claude Code keeps them in `<home>/projects/<slug>`. The slug is the resolved folder with every character that is not a letter or digit turned into `-`. Claude Code cuts one longer than 200 characters and adds a hash of the path. When a root moves, the files stay under the old slug, so `rename-root --apply` copies them to the new one.
 
 - The Claude homes come from `$T3_HOME/userdata/settings.json`, one for each provider instance with the `claudeAgent` driver. T3 Code has an instance named `claudeAgent` whether that file names it or not, so its home counts too. An instance without a `homePath` uses `~/.claude`, or `--claude-home` when you pass it. `doctor` warns when `CLAUDE_CONFIG_DIR` points somewhere else.
 - Files never move from one home to another. The root and every Claude session folder under it are copied. Sessions of other agents are not.
