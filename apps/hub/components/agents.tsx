@@ -107,7 +107,7 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
               tab: "overview",
             })}
           >
-            <Clipped className="max-w-[min(12rem,14cqw)]">
+            <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">
               {agent.machine}
             </Clipped>
           </PageLink>
