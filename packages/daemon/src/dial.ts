@@ -5,7 +5,7 @@ import { HubUrl } from "@devbox/machine/config.ts";
 import { Http } from "@devbox/machine/http.ts";
 import type { Ended } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { newNonce } from "@devbox/machine/signed.ts";
+import { moment, newNonce } from "@devbox/machine/signed.ts";
 import { Down, Heard } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import {
@@ -325,7 +325,7 @@ const session = <RReport, RAnswer>(
 
     const report = Effect.gen(function* () {
       const frame = yield* options.report(hubMs);
-      sentAt = yield* Clock.currentTimeMillis;
+      sentAt = (yield* moment).steady;
       yield* send(frame);
 
       if (options.afterReport !== undefined) {
@@ -371,10 +371,10 @@ const session = <RReport, RAnswer>(
           )
         );
       } else if (Option.isSome(Schema.decodeUnknownOption(Heard)(event.text))) {
-        const now = yield* Clock.currentTimeMillis;
+        const { steady } = yield* moment;
 
         if (sentAt !== null) {
-          hubMs = now - sentAt;
+          hubMs = steady - sentAt;
           sentAt = null;
         }
       } else {
