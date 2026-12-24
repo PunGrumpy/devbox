@@ -301,17 +301,24 @@ export const restore = (text: string, now: number, limit: number) =>
     resumedFrom(saved, now, limit)
   );
 
+/** What the hub keeps between samples, any part of it missing before the first one that keeps it. */
+export type Kept = Partial<Resumed>;
+
 /**
  * Everything a sample takes from the saved text, read in one pass: what `restore` gives as of
- * `now`, undefined when the text is too old for it, and what `keptIn` gives. None when the text
- * does not parse.
+ * `now`, missing when the text is too old for it, and what `keptIn` gives. None when the text does
+ * not parse.
  */
 export const readIn = (text: string, now: number, limit: number) =>
-  Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) => ({
-    resumed: Option.getOrUndefined(resumedFrom(saved, now, limit)),
-    month: saved.month,
-    roster: saved.roster,
-    outages: saved.outages,
-    watched: saved.watched,
-    backups: saved.backups,
-  }));
+  Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) => {
+    const kept: Kept = {
+      ...Option.getOrUndefined(resumedFrom(saved, now, limit)),
+      month: saved.month,
+      roster: saved.roster,
+      outages: saved.outages,
+      watched: saved.watched,
+      backups: saved.backups,
+    };
+
+    return kept;
+  });

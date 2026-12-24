@@ -44,8 +44,8 @@ import {
 } from "./act.ts";
 import { answer } from "./ask.ts";
 import type { Ask, AskContext } from "./ask.ts";
-import { backupTroublesOf, nextBackups } from "./backups.ts";
-import type { Backups, BackupTrouble } from "./backups.ts";
+import { backupTroublesOf } from "./backups.ts";
+import type { BackupTrouble } from "./backups.ts";
 import {
   CLOUDFLARE_PATH,
   cloudflareAsk,
@@ -54,13 +54,14 @@ import {
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareLogin } from "./cloudflare-auth.ts";
 import { cloudflareCommand } from "./cloudflare-command.ts";
+import { nextKept } from "./fold.ts";
 import {
   gateOf,
   githubSignInOf,
   MAX_SIGN_IN_BYTES,
   SIGN_IN_PATH,
 } from "./github.ts";
-import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
+import { HISTORY_LIMIT, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import { latestT3 } from "./latest.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
@@ -75,25 +76,20 @@ import {
   readTokenOf,
 } from "./mcp.ts";
 import type { ReadToken } from "./mcp.ts";
-import { emptyMonth, MONTH_PATH, monthReply, nextMonth } from "./month.ts";
+import { emptyMonth, MONTH_PATH, monthReply } from "./month.ts";
 import type { Month } from "./month.ts";
 import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
-import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
-import type { Ended, Outage, Watched } from "./outages.ts";
-import { nextPrograms } from "./programs.ts";
-import type { Programs } from "./programs.ts";
+import { outagesOf, watchedOf } from "./outages.ts";
+import type { Outage, Watched } from "./outages.ts";
 import { readIn, serialize } from "./saved.ts";
+import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, tunnelOf } from "./tunnel.ts";
-import { loopingOf, nextUnits } from "./units.ts";
-import type { Units } from "./units.ts";
-import { nextUsage } from "./usage.ts";
-import type { Usage } from "./usage.ts";
-import { nextWatch } from "./watch.ts";
-import type { Notice, Watch } from "./watch.ts";
+import { loopingOf } from "./units.ts";
+import type { Notice } from "./watch.ts";
 
 /** A machine as the hub shows it, with the address of its tunnel once it answers. */
 export type HubMachine = Machine & {
@@ -617,24 +613,12 @@ export const hub = Command.make(
 
       const savedText = yield* store.get("hub");
 
-      const kept = Option.getOrUndefined(
+      let kept: Kept = Option.getOrElse(
         Option.flatMap(savedText, (text) =>
           readIn(text, Date.now(), HISTORY_LIMIT)
-        )
+        ),
+        () => ({})
       );
-
-      let roster: Roster = kept?.roster ?? {};
-      const resumed = kept?.resumed;
-
-      let month: Month | undefined = kept?.month;
-      let outages: readonly Ended[] | undefined = kept?.outages;
-      let watchedSince: Watched | undefined = kept?.watched;
-      let history: History | undefined = resumed?.history;
-      let watch: Watch | undefined = resumed?.watch;
-      let programs: Programs | undefined = resumed?.programs;
-      let usage: Usage | undefined = resumed?.usage;
-      let units: Units | undefined = resumed?.units;
-      let backups: Backups | undefined = kept?.backups;
 
       let newest: string | null = null;
       let sendFailed = false;
@@ -664,65 +648,13 @@ export const hub = Command.make(
             newest = Option.getOrElse(yield* latestT3, () => newest);
           }
 
-          const {
-            snapshot,
-            roster: nextRoster,
-            missing,
-          } = rememberPeers(roster, observed);
-
-          const watched = nextWatch(watch, snapshot);
-          const told = nextPrograms(programs, snapshot);
-          const strained = nextUsage(usage, snapshot);
-          const restarted = nextUnits(units, snapshot);
-          const backedUp = nextBackups(backups, snapshot);
-
-          const notices = [
-            ...watched.notices,
-            ...told.notices,
-            ...strained.notices,
-            ...restarted.notices,
-            ...backedUp.notices,
-          ];
-
-          const sampled = nextHistory(history, snapshot);
-
-          const ended = nextOutages(
-            outages,
-            watch,
-            watched.watch,
-            snapshot.generatedAt
+          const { snapshot, roster, missing } = rememberPeers(
+            kept.roster ?? {},
+            observed
           );
 
-          const saved = {
-            roster: nextRoster,
-            history: sampled,
-            watch: watched.watch,
-            programs: told.programs,
-            usage: strained.usage,
-            units: restarted.units,
-            backups: backedUp.backups,
-            month: nextMonth(month, sampled, Date.parse(snapshot.generatedAt)),
-            outages: ended.kept,
-            watched: nextWatched(
-              watchedSince,
-              snapshot.machines,
-              snapshot.generatedAt,
-              ended.cut
-            ),
-          };
-
-          ({
-            roster,
-            history,
-            watch,
-            programs,
-            usage,
-            units,
-            backups,
-            month,
-            outages,
-            watched: watchedSince,
-          } = saved);
+          const { kept: saved, notices } = nextKept(kept, snapshot, roster);
+          kept = saved;
           yield* store
             .put(
               "hub",
@@ -830,7 +762,7 @@ export const hub = Command.make(
             {
               now,
               snapshot,
-              month: month ?? emptyMonth(now),
+              month: kept.month ?? emptyMonth(now),
             },
             asset
           );
