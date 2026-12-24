@@ -852,6 +852,56 @@ describe("the sample each minute", () => {
     }
   );
 
+  test("says nothing of a machine whose old T3 Code another machine still links to", () => {
+    const kv = memoryKv();
+
+    const t3 = {
+      environmentId: "env-new",
+      label: "edge-7",
+      version: null,
+      url: null,
+      latencyMs: 3,
+    };
+
+    const link = {
+      environmentId: "env-old",
+      label: "edge-7",
+      urls: [],
+      access: "",
+      expiresAt: "",
+      status: "unreachable",
+    };
+
+    const full = { ...VITALS, disk: { used: 90, total: 100 } };
+
+    const said = [0, 1, 2, 3, 4, 5].flatMap((minute) =>
+      tick(
+        kv,
+        [
+          reported("edge-7", minuteAt(minute), {
+            ...reportOf("edge-7"),
+            t3,
+            vitals: full,
+          }),
+          reported("edge-8", minuteAt(minute), {
+            ...reportOf("edge-8"),
+            links: [link],
+          }),
+        ],
+        minuteAt(minute)
+      )
+    );
+
+    expect(said).toEqual([
+      expect.objectContaining({
+        kind: "usage",
+        machine: "edge-7",
+        percent: 90,
+      }),
+    ]);
+    expect(served(kv, [], minuteAt(5)).outages).toEqual([]);
+  });
+
   test("a peer that goes offline is announced once it holds for two samples", () => {
     const kv = memoryKv();
 
