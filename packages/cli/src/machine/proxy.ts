@@ -128,6 +128,10 @@ export const proxy = (options: {
         socket.destroy();
       };
 
+      const down = () => {
+        socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
+      };
+
       upgraded.add(socket);
       sent.write(head);
       socket.on("end", gone);
@@ -137,9 +141,7 @@ export const proxy = (options: {
         socket.off("end", gone);
         socket.write(replyHead(reply, headerLines(reply)), "latin1");
         socket.write(first);
-        t3.on("error", () => {
-          socket.destroy();
-        });
+        t3.on("error", gone);
         socket.on("close", () => {
           t3.destroy();
         });
@@ -151,18 +153,16 @@ export const proxy = (options: {
           (line) => !ONE_CONNECTION_ONLY.test(line)
         );
 
+        forward.off("error", down);
+        forward.on("error", gone);
         socket.write(
           replyHead(reply, [...lines, "Connection: close"]),
           "latin1"
         );
-        reply.on("error", () => {
-          socket.destroy();
-        });
+        reply.on("error", gone);
         reply.pipe(socket);
       });
-      forward.on("error", () => {
-        socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
-      });
+      forward.on("error", down);
       socket.on("error", constVoid);
       socket.on("close", () => {
         upgraded.delete(socket);
