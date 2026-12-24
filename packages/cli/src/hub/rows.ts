@@ -66,6 +66,11 @@ interface Piece {
   readonly history: History;
 }
 
+const blankEnd = (texts: readonly string[]) =>
+  texts.length === 0
+    ? 0
+    : Math.min(...texts.map((text) => text.length - text.trimEnd().length));
+
 const cutHours = (history: History, end: number) => {
   const width = widthOf(history);
   const pieces: Piece[] = [];
@@ -75,6 +80,7 @@ const cutHours = (history: History, end: number) => {
   }
 
   const first = end - width + 1;
+  const open = Math.floor((end + 1) / HOUR_MINUTES);
 
   for (
     let hour = Math.floor(first / HOUR_MINUTES);
@@ -82,23 +88,29 @@ const cutHours = (history: History, end: number) => {
     hour += 1
   ) {
     const from = Math.max(0, hour * HOUR_MINUTES - first);
-    const to = Math.min(width, (hour + 1) * HOUR_MINUTES - first);
+    const until = Math.min(width, (hour + 1) * HOUR_MINUTES - first);
 
-    const cutText = (text: string) => {
-      const off = width - text.length;
+    const sampled = Object.entries(history.states).flatMap(([name, states]) => {
+      const off = width - states.length;
 
-      return text.slice(Math.max(0, from - off), Math.max(0, to - off));
-    };
+      const text = states.slice(
+        Math.max(0, from - off),
+        Math.max(0, until - off)
+      );
+
+      return text.trim() === "" ? [] : [[name, text] as const];
+    });
+
+    const blank = hour < open ? blankEnd(sampled.map(([, text]) => text)) : 0;
+
+    const to = until - blank;
+    const names = sampled.map(([name]) => name);
 
     const cut = (series: Series) => {
       const off = width - series.length;
 
       return series.slice(Math.max(0, from - off), Math.max(0, to - off));
     };
-
-    const names = Object.keys(history.states).filter(
-      (name) => cutText(own(history.states, name) ?? "").trim() !== ""
-    );
 
     const usageOf = (name: string) => {
       const usage = own(history.vitals, name);
@@ -125,7 +137,10 @@ const cutHours = (history: History, end: number) => {
       history: {
         ...history,
         states: Object.fromEntries(
-          names.map((name) => [name, cutText(own(history.states, name) ?? "")])
+          sampled.map(([name, text]) => [
+            name,
+            text.slice(0, text.length - blank),
+          ])
         ),
         latency: Object.fromEntries(
           names.flatMap((name) => {
@@ -317,7 +332,9 @@ const movedMonth = (kv: Kv, month: Month | undefined, hour: number) => {
  * minute falls in moved out of it: each finished hour of samples into the day's rows, and each
  * finished hour of the month into the month's rows. A hub that reads what the old one saved whole
  * moves it all out in this one step. The rows are a ring, so the row of an hour a day ago, or of a
- * day a month ago, is the one this overwrites, and nothing has to be deleted.
+ * day a month ago, is the one this overwrites, and nothing has to be deleted. An hour's row ends with
+ * the last minute the hub sampled, so the minutes it could not save never make the row longer than
+ * what it did save.
  */
 export const moveOut = (kv: Kv, kept: Kept, minute: number) => {
   const hour = Math.floor(minute / HOUR_MINUTES);
