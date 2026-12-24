@@ -6,10 +6,12 @@ interface Sleeper {
   readonly wake: () => void;
 }
 
+const TRIES = 5000;
+
 /**
  * A clock at `from` that stands still until a test moves it, so a program can wait an hour, or a
  * computer can sleep through a night, in no time. `skip` moves it by some milliseconds and wakes what
- * was due by then, and `pass` waits after that until the program sleeps again.
+ * was due by then, and `pass` waits after that until the program sleeps again, for some seconds at most.
  */
 export const clockAt = (from: number) => {
   let now = from;
@@ -43,10 +45,10 @@ export const clockAt = (from: number) => {
       }),
   };
 
-  const until: (woken: () => boolean) => Promise<void> = async (woken) => {
-    if (!woken()) {
+  const untilAsleep: (tries: number) => Promise<void> = async (tries) => {
+    if (sleeping.size === 0 && tries > 0) {
       await Bun.sleep(1);
-      await until(woken);
+      await untilAsleep(tries - 1);
     }
   };
 
@@ -67,7 +69,7 @@ export const clockAt = (from: number) => {
     now: () => now,
     pass: async (ms: number) => {
       skip(ms);
-      await until(() => sleeping.size > 0);
+      await untilAsleep(TRIES);
     },
   };
 };

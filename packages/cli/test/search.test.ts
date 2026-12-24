@@ -6,6 +6,8 @@ import { cloudflareLogin } from "./search/cloudflare-login.ts";
 import { cloudflare } from "./search/cloudflare.ts";
 import { daemon } from "./search/daemon.ts";
 import { fields } from "./search/fields.ts";
+import { history } from "./search/history.ts";
+import { hub } from "./search/hub.ts";
 import { redaction } from "./search/redaction.ts";
 import { runs } from "./search/runs.ts";
 import { seeded, tryOut } from "./search/search.ts";
@@ -88,5 +90,9 @@ describe("whatever happens in between", () => {
     expect(await foundBy(cloudflareLogin, seedsFrom(70))).toEqual([]);
   test("a session, the read token and a join token each open their own part of the hub, and nothing else opens any", async () => {
     expect(await foundBy(auth, [2, 5, 6, 16])).toEqual([]);
+  test("the hub on Cloudflare keeps each check once, and says each change that held once", async () => {
+    expect(await foundBy(history, [8, 14, 22, 31, 56, 63])).toEqual([]);
+  test("the hub on a computer keeps each check at its minute, however long it slept or was stopped", async () => {
+    expect(await foundBy(hub, [19, 24, 42])).toEqual([]);
   });
 });

@@ -6,6 +6,8 @@ import { cloudflareLogin } from "./cloudflare-login.ts";
 import { cloudflare } from "./cloudflare.ts";
 import { daemon } from "./daemon.ts";
 import { fields } from "./fields.ts";
+import { history } from "./history.ts";
+import { hub } from "./hub.ts";
 import { redaction } from "./redaction.ts";
 import { runs } from "./runs.ts";
 import { tryOut } from "./search.ts";
@@ -34,6 +36,8 @@ const SEARCHES = new Map<
   ["cloudflare", searching(cloudflare)],
   ["cloudflare-login", searching(cloudflareLogin)],
   ["auth", searching(auth)],
+  ["history", searching(history)],
+  ["hub", searching(hub)],
 ]);
 
 const { positionals, values } = parseArgs({
