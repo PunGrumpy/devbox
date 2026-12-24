@@ -8,7 +8,7 @@ import {
   updateAgents,
 } from "@devbox/machine/agents.ts";
 import { browserLibraries } from "@devbox/machine/browser-libraries.ts";
-import { removeUnchosen } from "@devbox/machine/choice.ts";
+import { recordChosen, removeUnchosen } from "@devbox/machine/choice.ts";
 import { pathsOf } from "@devbox/machine/config.ts";
 import type { ServeConfig } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
@@ -283,10 +283,17 @@ export const removeDroppedTools = (
       (id) => needed.has(id) && !ids.chosen.includes(id)
     );
 
-    const removed = yield* removeUnchosen(
+    const staying = {
+      chosen: normalizeTools([...ids.chosen, ...kept]),
+      before: ids.before,
+    };
+
+    const had = yield* recordChosen(TOOL_REGISTRY, config.data, staying);
+
+    const changes = yield* removeUnchosen(
       TOOL_REGISTRY,
       config.data,
-      { chosen: normalizeTools([...ids.chosen, ...kept]), before: ids.before },
+      staying,
       (id) => removeTool(config.data, home, id),
       (id, error) =>
         out.check(
@@ -298,13 +305,13 @@ export const removeDroppedTools = (
         )
     );
 
-    for (const id of kept.filter((was) => removed.had.includes(was))) {
+    for (const id of kept.filter((was) => had.includes(was))) {
       yield* out.note(
         `kept ${toolName(id)}, no longer chosen: ${needed.get(id) ?? ""}`
       );
     }
 
-    return removed.changes;
+    return changes;
   });
 
 const CAFE = "@gitcafe/cli";

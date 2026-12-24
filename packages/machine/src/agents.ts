@@ -335,14 +335,30 @@ interface Ids {
   readonly before: readonly AgentId[];
 }
 
-/** Notes the chosen agent CLIs as devbox's to take off later, before any is installed. */
+/**
+ * Notes the chosen agent CLIs as devbox's to take off later, before any is installed. One already
+ * in `<data>/.local/bin` that devbox did not put there is the person's, as Claude Code's own
+ * installer leaves it.
+ */
 export const recordChosenAgents = (data: string, ids: Ids) =>
-  recordChosen(REGISTRY, data, ids);
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const present = yield* Effect.filter(ids.chosen, (id) =>
+      fs.exists(agentBin(data, id)).pipe(Effect.orElseSucceed(() => false))
+    );
+
+    yield* recordChosen(REGISTRY, data, ids, present);
+  });
+
+/** The agents a machine had before devbox kept a list: the saved ones, else the defaults where `devbox up` ran before. */
+export const agentsBefore = (saved: Option.Option<AgentIds>, setUp: boolean) =>
+  Option.getOrElse(saved, () => (setUp ? DEFAULT_AGENTS : normalize([])));
 
 /**
  * Takes off each agent CLI the machine has and no longer chooses: `npm rm -g` for one from npm,
  * and the launcher its install script put in `<data>/.local/bin` for the others. Its settings and
- * login, and a copy on PATH that devbox did not install, stay. `before` is what the machine
+ * login, and a copy devbox did not install, stay. `before` is what the machine
  * chose before this run, for a machine with no list of what devbox installed yet. One that fails
  * prints a failed check and the rest go on. Returns how many things changed.
  */
@@ -350,7 +366,7 @@ export const removeDroppedAgents = (data: string, npm: string, ids: Ids) =>
   Effect.gen(function* () {
     const out = yield* Output;
 
-    const removed = yield* removeUnchosen(
+    return yield* removeUnchosen(
       REGISTRY,
       data,
       ids,
@@ -364,6 +380,4 @@ export const removeDroppedAgents = (data: string, npm: string, ids: Ids) =>
             : `${error.message}: ${error.hint}`
         )
     );
-
-    return removed.changes;
   });

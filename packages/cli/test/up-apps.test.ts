@@ -287,6 +287,19 @@ describe("devbox up --apps", () => {
   });
 });
 
+describe("herdr", () => {
+  test("one the person installed before devbox stays once dropped", async () => {
+    const m = makeMachine({ userBus: true });
+    mkdirSync(path.dirname(herdr(m)), { recursive: true });
+    writeFileSync(herdr(m), "mine");
+
+    await up(m, ["--apps", "herdr"]);
+    await up(m, ["--apps", "none"]);
+
+    expect(readFileSync(herdr(m), "utf-8")).toBe("mine");
+  });
+});
+
 describe("Orca", () => {
   test("unticked, its server stops, its unit goes and its directory is deleted", async () => {
     const m = makeMachine({ userBus: true });

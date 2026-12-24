@@ -9,16 +9,15 @@ import type { AppFailed, AppIds } from "@devbox/machine/apps.ts";
 import { ensureBoard, removeBoard } from "@devbox/machine/board.ts";
 import type { BoardPlan } from "@devbox/machine/board.ts";
 import { ensureCapy, removeCapy } from "@devbox/machine/capy.ts";
-import { removeUnchosen } from "@devbox/machine/choice.ts";
-import { ensureHerdr, removeHerdr } from "@devbox/machine/herdr.ts";
+import { recordChosen, removeUnchosen } from "@devbox/machine/choice.ts";
+import { ensureHerdr, herdrBin, removeHerdr } from "@devbox/machine/herdr.ts";
 import type { Host } from "@devbox/machine/host.ts";
 import { ensureOrca, removeOrca } from "@devbox/machine/orca.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { ensureRex, removeRex } from "@devbox/machine/rex.ts";
 import type { RexFailed } from "@devbox/machine/rex.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
-import { Effect, Option } from "effect";
-import type { FileSystem } from "effect";
+import { Effect, FileSystem, Option } from "effect";
 
 interface At {
   readonly name: string;
@@ -80,6 +79,30 @@ const SETUP: Record<AppId, Setup> = {
 };
 
 /**
+ * Notes the chosen apps as devbox's to take off later, before any is installed, and returns what the
+ * machine had. herdr's installer puts it where a person who ran it has it, and one that is there
+ * and devbox did not put there is theirs.
+ */
+export const recordChosenApps = (
+  at: { readonly home: string; readonly data: string },
+  ids: { readonly chosen: AppIds; readonly before: AppIds }
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const herdr = yield* fs
+      .exists(herdrBin(at.home))
+      .pipe(Effect.orElseSucceed(() => false));
+
+    return yield* recordChosen(
+      APP_REGISTRY,
+      at.data,
+      ids,
+      herdr ? ["herdr"] : []
+    );
+  });
+
+/**
  * Takes off each app the machine has and no longer chooses, then sets up each chosen one, after T3
  * Code answers. `had` is what the machine had before this run, as `recordChosen` read it. An app
  * that fails, either way, prints a failed check and the rest go on; the next run tries it again.
@@ -99,15 +122,13 @@ export const ensureApps = (chosen: AppIds, had: readonly AppId[], at: At) =>
             : `${error.message}: ${error.hint}`
         );
 
-    const removed = yield* removeUnchosen(
+    let changes = yield* removeUnchosen(
       APP_REGISTRY,
       at.data,
       { chosen, before: had },
       (id) => SETUP[id].remove(at),
       (id, error) => failed(id, "removed")(error)
     );
-
-    let { changes } = removed;
 
     for (const id of chosen) {
       changes += yield* SETUP[id]
