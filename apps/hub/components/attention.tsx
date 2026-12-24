@@ -48,7 +48,8 @@ const overviewOf = (name: string) =>
 
 /**
  * Update in a row: the button, which asks first, until the hub takes the update, and the answer
- * under the row. When the button goes, focus goes from it to the row's link.
+ * under the row. When the button goes, focus goes from it to the row's link, or to the answer in a
+ * row that has none.
  */
 export const UpdateView = ({
   cells = ROW_CELLS,
@@ -58,18 +59,13 @@ export const UpdateView = ({
   control: MachineActionControl;
 }) => {
   const taken = control.state?.phase === "done" && control.state.ok;
-  const link = useRef<HTMLAnchorElement>(null);
+  const next = useRef<HTMLElement>(null);
 
-  useFocusBack(link, !taken);
+  useFocusBack(next, !taken);
 
   return (
     <>
-      <span
-        className={cells.act}
-        ref={(node) => {
-          link.current = node?.closest("li")?.querySelector("a") ?? null;
-        }}
-      >
+      <span className={cells.act}>
         {taken ? null : (
           <ActionButton
             action="update"
@@ -78,7 +74,13 @@ export const UpdateView = ({
           />
         )}
       </span>
-      <div className={cells.note}>
+      <div
+        className={`${cells.note} outline-none`}
+        ref={(node) => {
+          next.current = node?.closest("li")?.querySelector("a") ?? node;
+        }}
+        tabIndex={-1}
+      >
         <ActionNotice control={control} eligible={["update"]} showLog={false} />
       </div>
     </>

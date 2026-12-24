@@ -207,7 +207,7 @@ const answered = (ok: boolean) =>
     ok,
   }) satisfies MachineActionState;
 
-const focusAfter = async (ok: boolean) => {
+const focusAfter = async (ok: boolean, linked = true) => {
   const list = document.createElement("ul");
   const root = createRoot(list);
 
@@ -215,7 +215,7 @@ const focusAfter = async (ok: boolean) => {
     await act(async () => {
       root.render(
         <li>
-          <a href="#/machines/edge-9">edge-9</a>
+          {linked ? <a href="#/machines/edge-9">edge-9</a> : null}
           <UpdateView control={controlOf(state)} />
         </li>
       );
@@ -229,7 +229,10 @@ const focusAfter = async (ok: boolean) => {
   await show({ action: "update", phase: "sending" });
   await show(answered(ok));
 
-  const focused = document.activeElement?.textContent;
+  const { activeElement } = document;
+
+  const focused =
+    activeElement === document.body ? null : activeElement?.textContent;
 
   await act(async () => {
     root.unmount();
@@ -243,6 +246,10 @@ const focusAfter = async (ok: boolean) => {
 describe("where the keyboard is after Update", () => {
   test("is the row's link once the hub took it and the button is gone", async () => {
     expect(await focusAfter(true)).toBe("edge-9");
+  });
+
+  test("is the answer in a row with no link, as on a machine's Overview", async () => {
+    expect(await focusAfter(true, false)).toContain("edge-9 answered.");
   });
 
   test("is the button again when it failed", async () => {
