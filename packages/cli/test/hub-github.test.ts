@@ -254,6 +254,21 @@ describe("signing in with GitHub", () => {
     expect(await userOf(READY, cookie)).toBeNull();
   });
 
+  test("a GitHub that answers with a page instead of JSON sends the browser back with why, and no session", async () => {
+    const github = fakeGitHub(() => null);
+
+    const { returned, cookie } = await signInAs(
+      gateWith(githubSettings(ORIGIN, [OWNER_ID], github.url.origin)),
+      OWNER_ID
+    );
+
+    expect(returned.status).toBe(302);
+    expect(returned.headers.get("location")).toBe(
+      "/?error=unable_to_get_user_info"
+    );
+    expect(cookie).not.toContain("session");
+  });
+
   test("an id taken off the list is out on the next start", async () => {
     const { cookie } = await signInAs(READY, OWNER_ID);
     const without = gateWith({ ...SETTINGS, HUB_GITHUB_USERS: "17" });
