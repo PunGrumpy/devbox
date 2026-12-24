@@ -23,7 +23,7 @@ devbox up --apps none             # set up no app, not even T3 Code
 
 The next `devbox up` takes a dropped app off: it stops and deletes the app's unit, uninstalls its package or binary, removes its skill from the agents, and deletes what it downloaded, such as agent-browser's Chrome. What you made stays, and `up` prints the command that deletes it: Board's messages, Rex's Tailscale key, the rest of `~/.agent-browser`, and Capy's pairing and worktrees. A removal that fails prints a failed check and does not fail `up`, and the next run tries again.
 
-devbox notes what it installed in `<data>/.config/devbox/installed-apps.json`, and `installed-agents.json`, `installed-tools.json` and `installed-skills.json` beside it, apart from the saved choice. An app leaves that list only once its removal finished, so a run that stops halfway leaves the rest to the next one.
+devbox notes what it installed in `<data>/.config/devbox/installed-apps.json`, and `installed-agents.json`, `installed-tools.json` and `installed-skills.json` beside it, apart from the saved choice. A herdr that was in `~/.local/bin` before devbox set it up is yours, so it is not on that list and stays. An app leaves that list only once its removal finished, so a run that stops halfway leaves the rest to the next one.
 
 `devbox up --rex`, which machines set up before `--apps` still record, saves `rex` the first time, and `t3` beside it on a machine that already has T3 Code, so a later `--apps` can turn Rex off.
 

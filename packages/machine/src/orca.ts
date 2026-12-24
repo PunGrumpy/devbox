@@ -35,6 +35,8 @@ const ARCHES: ReadonlyMap<string, string> = new Map([
 export const orcaDir = (data: string) =>
   path.join(data, ".local", "opt", "orca-server");
 
+const orcaUnpackDir = (data: string) => `${orcaDir(data)}.new`;
+
 export const orcaBin = (data: string) =>
   path.join(orcaDir(data), "bin", "orca-ide");
 
@@ -53,7 +55,8 @@ export const sumOf = (sums: string, file: string) =>
 /**
  * Orca's headless server, from its release tarball into `<data>/.local/opt/orca-server`, kept
  * running by the user unit Orca writes itself. Orca does not update this copy; deleting the
- * directory and running `devbox up` again fetches the latest.
+ * directory and running `devbox up` again fetches the latest. It unpacks beside that directory,
+ * always under one name, so what a killed run left there goes in the next.
  */
 export const ensureOrca = (data: string) =>
   Effect.gen(function* () {
@@ -131,14 +134,16 @@ export const ensureOrca = (data: string) =>
             });
           }
 
-          const parent = path.dirname(orcaDir(data));
+          const unpacked = orcaUnpackDir(data);
 
-          yield* fs.makeDirectory(parent, { recursive: true });
-
-          const unpacked = yield* fs.makeTempDirectoryScoped({
-            directory: parent,
-          });
-
+          yield* fs.remove(unpacked, { force: true, recursive: true });
+          yield* Effect.acquireRelease(
+            fs.makeDirectory(unpacked, { recursive: true }),
+            () =>
+              fs
+                .remove(unpacked, { force: true, recursive: true })
+                .pipe(Effect.ignore)
+          );
           yield* must([
             "tar",
             "-xzf",
@@ -263,6 +268,8 @@ export const removeOrca = (data: string) =>
       changes += 1;
       yield* out.check(true, `stopped Orca's server and removed ${ORCA_UNIT}`);
     }
+
+    yield* fs.remove(orcaUnpackDir(data), { force: true, recursive: true });
 
     if (yield* fs.exists(orcaDir(data))) {
       yield* fs.remove(orcaDir(data), { recursive: true });
