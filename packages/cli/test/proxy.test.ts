@@ -223,4 +223,21 @@ describe("a connection through the proxy", () => {
       client.socket.destroy();
     });
   });
+
+  test("a reply that ends in a reset never looks whole to the client", async () => {
+    await between(async (t3, { port }) => {
+      const client = dial(port, get("/files"));
+      const asked = await t3.asked("/files");
+      asked.socket.write(
+        "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n4\r\nhalf\r\n"
+      );
+      expect(await soon(() => client.text().endsWith("half\r\n"))).toBe(true);
+
+      asked.socket.resetAndDestroy();
+
+      expect(await soon(client.over)).toBe(true);
+      expect(client.text()).toEndWith("4\r\nhalf\r\n");
+      client.socket.destroy();
+    });
+  });
 });
