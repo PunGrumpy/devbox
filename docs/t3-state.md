@@ -33,7 +33,7 @@ Claude Code keeps them in `<home>/projects/<slug>`. The slug is the resolved fol
 
 - The Claude homes come from `$T3_HOME/userdata/settings.json`, one for each provider instance with the `claudeAgent` driver. T3 Code has an instance named `claudeAgent` whether that file names it or not, so its home counts too. An instance without a `homePath` uses `~/.claude`, or `--claude-home` when you pass it. `doctor` warns when `CLAUDE_CONFIG_DIR` points somewhere else.
 - Files never move from one home to another. The root and every Claude session folder under it are copied. Sessions of other agents are not.
-- Slugs come from the real path on this machine, so a symlinked parent gives the slug Claude writes.
+- Slugs come from the real path on this machine, so a symlinked parent gives the slug Claude writes. When the old root now leads to the new one, because you moved the folder and left a symlink, the slug it had before the symlink is copied too.
 - The copy is additive. It never changes or deletes a source file. It skips a file that is already there and the same. It never overwrites a file that differs, and lists it as a conflict at the end. It skips symlinks and counts them.
 - The copy runs after the question and before the database transaction. If the copy fails, the database stays as it was, and running the command again finishes the job.
 - `--db` on a copy is a rehearsal, so no files are copied and a note says so. A `--db` path that names the live database is not a copy.
