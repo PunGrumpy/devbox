@@ -48,6 +48,12 @@ export const STALE_MS = 3 * 60_000;
  */
 export const HALF_GAP_MS = 30_000;
 
+/**
+ * The most requests without an answer on one connection, counting those the agent has yet to read,
+ * so a hung agent holds under 1 MB of devboxd's memory.
+ */
+export const MAX_UNANSWERED = 100;
+
 const LOOK_EVERY_MS = 10_000;
 
 /** The least time between two reports the link asks for, however often the agent comes and goes. */
@@ -181,6 +187,7 @@ const UNREADABLE = "sent a line devboxd cannot read";
 const NO_HELLO = "did not begin with a hello";
 const SECOND_HELLO = "said hello a second time";
 const HALF_TOO_SOON = `sent a half sooner than ${HALF_GAP_MS / 1000} s after its last`;
+const TOO_MANY_UNANSWERED = `left ${MAX_UNANSWERED} requests without an answer`;
 const NOT_FORWARDED = "answered a request devboxd did not forward to it";
 
 const TIMED_OUT: Forwarded = { kind: "timed-out" };
@@ -380,6 +387,7 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
 
     const drop = (c: Connection) => {
       c.over = true;
+      c.out = Buffer.alloc(0);
 
       for (const waiting of c.waiting.values()) {
         Deferred.doneUnsafe(waiting, Effect.succeed({ kind: "dropped" }));
@@ -613,6 +621,10 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
       Effect.suspend(() => {
         const c = current;
 
+        if (c !== null && c.sent.size >= MAX_UNANSWERED) {
+          broke(c, TOO_MANY_UNANSWERED);
+        }
+
         if (c === null || !c.hello || c.over) {
           return Effect.succeed<Forwarded>({ kind: "not-connected" });
         }
@@ -736,14 +748,15 @@ const refusalFor = (user: string, account: Option.Option<Account>) => {
  * which systemd makes, the half the agent sends put in a frame for the hub without a field of it
  * decoded, and the requests devboxd forwards. The first rule an agent breaks closes its connection:
  * a line longer than `MAX_AGENT_LINE_BYTES`, which devboxd stops holding at that length, a line it
- * cannot read, a first line that is not a hello of `AGENT_PROTOCOL`, a second hello, a half
- * sooner than `HALF_GAP_MS` after the last on that connection, and an answer for an id it did not
- * forward on it. One connection at a time: a new one closes the one before. However often the agent
- * comes and goes, the hub gets a half at most once per `HALF_GAP_MS`, the newest one, and the link
- * asks for a report at most once per `REPORT_GAP_MS`. A line about the link is logged only when it
- * differs from the last and was not said in the last `LOG_GAP_MS`, so an agent that dials again
- * every 15 s, or comes and goes as fast as it can, says each line once a minute at most. A user that
- * is not here, or is uid 0, gets no socket, and `missing` says why.
+ * cannot read, a first line that is not a hello of `AGENT_PROTOCOL`, a second hello, a half sooner
+ * than `HALF_GAP_MS` after the last on that connection, an answer for an id it did not forward on
+ * it, and `MAX_UNANSWERED` requests without an answer when one more comes. One connection at a
+ * time: a new one closes the one before. However often the agent comes and goes, the hub gets a
+ * half at most once per `HALF_GAP_MS`, the newest one, and the link asks for a report at most once
+ * per `REPORT_GAP_MS`. A line about the link is logged only when it differs from the last and was
+ * not said in the last `LOG_GAP_MS`, so an agent that dials again every 15 s, or comes and goes as
+ * fast as it can, says each line once a minute at most. A user that is not here, or is uid 0, gets
+ * no socket, and `missing` says why.
  */
 export const carryWorkspace = ({ user, runtime }: Carrying) =>
   Effect.gen(function* () {
