@@ -8,8 +8,8 @@ interface Sleeper {
 
 /**
  * A clock at `from` that stands still until a test moves it, so a program can wait an hour, or a
- * computer can sleep through a night, in no time. `pass` moves it by some milliseconds,
- * wakes what was due by then, and waits until the program sleeps again.
+ * computer can sleep through a night, in no time. `skip` moves it by some milliseconds and wakes what
+ * was due by then, and `pass` waits after that until the program sleeps again.
  */
 export const clockAt = (from: number) => {
   let now = from;
@@ -50,19 +50,23 @@ export const clockAt = (from: number) => {
     }
   };
 
+  const skip = (ms: number) => {
+    now += ms;
+
+    for (const sleeper of sleeping) {
+      if (sleeper.due <= now) {
+        sleeping.delete(sleeper);
+        sleeper.wake();
+      }
+    }
+  };
+
   return {
     clock,
+    skip,
     now: () => now,
     pass: async (ms: number) => {
-      now += ms;
-
-      for (const sleeper of sleeping) {
-        if (sleeper.due <= now) {
-          sleeping.delete(sleeper);
-          sleeper.wake();
-        }
-      }
-
+      skip(ms);
       await until(() => sleeping.size > 0);
     },
   };

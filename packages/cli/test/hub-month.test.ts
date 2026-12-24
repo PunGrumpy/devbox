@@ -19,6 +19,7 @@ import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { clockAt } from "./support/clock.ts";
 import { githubSettings, signedInCookie } from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
+import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
 import { start, statusOf, untilListening } from "./support/run.ts";
@@ -396,27 +397,65 @@ test("the hub on a machine carries its month over a restart, the hours it was aw
   }
 });
 
+const spokeSaysLoad = (m: FakeMachine, load: number) => {
+  m.pages.set(
+    "http://127.0.0.1:3782/api/spoke",
+    JSON.stringify({
+      kind: "computer",
+      vitals: {
+        load,
+        memory: { used: 1, total: 2 },
+        disk: { used: 1, total: 2 },
+      },
+      trusts: [],
+    })
+  );
+};
+
+const savedOn = (m: FakeMachine, now: number) => {
+  const { history, month } = Option.getOrThrow(
+    readIn(readFileSync(stateFile(m.home), "utf-8"), now, HISTORY_LIMIT)
+  );
+
+  const [name = ""] = Object.keys(history?.states ?? {});
+
+  return { states: history?.states[name], load: month?.vitals[name]?.load };
+};
+
+test("the hub started again a minute after its last check keeps every check of the hour, with no minute unknown", async () => {
+  const m = makeMachine();
+  const port = await Effect.runPromise(freePort);
+  const time = clockAt(Date.parse("2026-12-02T10:00:10.000Z"));
+
+  const checkOnce = async (load: number) => {
+    spokeSaysLoad(m, load);
+
+    const hub = start({ HOME: m.home }, ["hub", "--port", String(port)], {
+      clock: time.clock,
+      machine: m,
+    });
+
+    await time.pass(0);
+    await hub.stop();
+    time.skip(MINUTE + 5000);
+  };
+
+  await checkOnce(0.9);
+  await checkOnce(0.1);
+  await checkOnce(0.2);
+
+  expect(savedOn(m, time.now() - MINUTE)).toEqual({
+    states: "111",
+    load: { average: [40], peak: [90] },
+  });
+});
+
 test("the hub on a computer that slept through a night counts no check from before it in the hour it wakes", async () => {
   const m = makeMachine();
   const port = await Effect.runPromise(freePort);
   const time = clockAt(Date.parse("2026-12-02T22:10:00.000Z"));
 
-  const busy = (load: number) => {
-    m.pages.set(
-      "http://127.0.0.1:3782/api/spoke",
-      JSON.stringify({
-        kind: "computer",
-        vitals: {
-          load,
-          memory: { used: 1, total: 2 },
-          disk: { used: 1, total: 2 },
-        },
-        trusts: [],
-      })
-    );
-  };
-
-  busy(0.9);
+  spokeSaysLoad(m, 0.9);
 
   const hub = start({ HOME: m.home }, ["hub", "--port", String(port)], {
     clock: time.clock,
@@ -426,18 +465,13 @@ test("the hub on a computer that slept through a night counts no check from befo
   try {
     await time.pass(0);
     await time.pass(MINUTE);
-    busy(0.1);
+    spokeSaysLoad(m, 0.1);
     await time.pass(8 * HOUR + 20 * MINUTE);
   } finally {
     await hub.stop();
   }
 
-  const kept = Option.getOrThrow(
-    readIn(readFileSync(stateFile(m.home), "utf-8"), time.now(), HISTORY_LIMIT)
-  );
-
-  const [name = ""] = Object.keys(kept.history?.states ?? {});
-
-  expect(kept.month?.vitals[name]?.load).toEqual(hours([90, ...blank(7), 10]));
-  expect(kept.history?.states[name]).toStartWith(`11${" ".repeat(499)}1`);
+  const { load, states } = savedOn(m, time.now());
+  expect(load).toEqual(hours([90, ...blank(7), 10]));
+  expect(states).toStartWith(`11${" ".repeat(499)}1`);
 });
