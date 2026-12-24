@@ -82,9 +82,9 @@ const settle = async <Value>(
 ) => {
   try {
     const response = await asking;
-    const reply = replyOf(
-      (await response.text().catch(unreadable)) ?? ""
-    );
+
+    const reply = replyOf((await response.text().catch(unreadable)) ?? "");
+
     const value = took(response.status, reply);
 
     return value === null
