@@ -544,6 +544,10 @@ const world = () => {
         over = true;
       }
 
+      if (!same(stateOf(live), liveBefore)) {
+        return;
+      }
+
       if (trouble.how === "t3 opens") {
         t3.open = true;
         midway = stateOf(live);
