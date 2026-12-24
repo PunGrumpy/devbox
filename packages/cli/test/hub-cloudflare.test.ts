@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { once } from "node:events";
 import {
+  chmodSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -668,6 +669,37 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
     await runWith(m, bearerOf(account, post));
 
     expect(existsSync(cloudflareFile(m.home))).toBe(false);
+  });
+
+  test("that cannot be saved is not renewed, so its one refresh token still works once the disk does", async () => {
+    const { m, account } = await savedWith(60_000);
+    let spent = false;
+
+    const post: PostForm = () =>
+      Effect.sync(() => {
+        const answer = spent
+          ? { status: 400, body: JSON.stringify({ error: "invalid_grant" }) }
+          : tokenAnswer(NEW_ACCESS, NEW_REFRESH);
+
+        spent = true;
+
+        return answer;
+      });
+
+    chmodSync(stateDir(m.home), 0o500);
+
+    const { value: error } = await runWith(
+      m,
+      Effect.flip(bearerOf(account, post))
+    );
+
+    chmodSync(stateDir(m.home), 0o700);
+
+    expect(error.message).toContain("cannot write");
+
+    const { value: bearer } = await runWith(m, bearerOf(account, post));
+
+    expect(bearer).toBe(NEW_ACCESS);
   });
 });
 
