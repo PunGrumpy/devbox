@@ -7,9 +7,10 @@ import { DateTime, Option } from "effect";
 
 import { nextBackups } from "../src/hub/backups.ts";
 import type { Backups } from "../src/hub/backups.ts";
+import { HISTORY_LIMIT } from "../src/hub/history.ts";
 import { forget, served, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
-import { backupsIn, serialize } from "../src/hub/saved.ts";
+import { readIn, serialize } from "../src/hub/saved.ts";
 import { sentence } from "../src/hub/watch.ts";
 import { memoryKv } from "./support/kv.ts";
 
@@ -91,25 +92,25 @@ const said = (spells: readonly Spell[], from?: Backups) => {
   return { out, backups };
 };
 
-const savedAndRead = (backups: Backups | undefined) =>
-  Option.getOrUndefined(
-    backupsIn(
-      serialize(
-        {
-          history: {
-            sampleSeconds: 60,
-            startedAt: isoAt(0),
-            states: {},
-            latency: {},
-            vitals: {},
-          },
-          watch: { announced: {}, pending: {}, down: {} },
-          backups,
-        },
-        isoAt(0)
-      )
-    )
+const savedAndRead = (backups: Backups | undefined) => {
+  const text = serialize(
+    {
+      history: {
+        sampleSeconds: 60,
+        startedAt: isoAt(0),
+        states: {},
+        latency: {},
+        vitals: {},
+      },
+      watch: { announced: {}, pending: {}, down: {} },
+      backups,
+    },
+    isoAt(0)
   );
+
+  return Option.getOrThrow(readIn(text, Date.parse(isoAt(0)), HISTORY_LIMIT))
+    .backups;
+};
 
 const FAILED = "The last backup on edge-7 failed";
 const STALE = "No backup on edge-7 has worked for 2 days";

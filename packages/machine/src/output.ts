@@ -1,10 +1,18 @@
 import { styleText } from "node:util";
 
 import { BunServices } from "@effect/platform-bun";
-import { Context, Duration, Effect, Layer, Predicate } from "effect";
-import { Prompt } from "effect/cli";
+import {
+  Cause,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Predicate,
+  Runtime,
+} from "effect";
+import { CliError, Prompt } from "effect/cli";
 
-import { Aborted, NotATerminal } from "./errors.ts";
+import { Aborted, hintOf, NotATerminal } from "./errors.ts";
 
 export type Tone =
   | "dim"
@@ -308,3 +316,32 @@ export const formatBytes = (bytes: number) => {
 
 export const plural = (count: number, noun: string) =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+const isHelp = (error: unknown): error is CliError.ShowHelp =>
+  CliError.isCliError(error) && error._tag === "ShowHelp";
+
+/** Runs a command line to its end, prints what stopped it, and gives the code to exit with. */
+export const exitCodeOf = <E extends { readonly message: string }, R>(
+  command: Effect.Effect<unknown, E, R>
+) =>
+  command.pipe(
+    Effect.as(0),
+    Effect.catch((error) =>
+      Effect.gen(function* () {
+        if (isHelp(error)) {
+          return error.errors.length === 0 ? 0 : 2;
+        }
+
+        yield* (yield* Output).error(error.message, hintOf(error));
+
+        return Runtime.getErrorExitCode(error);
+      })
+    ),
+    Effect.catchCause((cause) =>
+      Effect.gen(function* () {
+        yield* (yield* Output).error(String(Cause.squash(cause)));
+
+        return 1;
+      })
+    )
+  );

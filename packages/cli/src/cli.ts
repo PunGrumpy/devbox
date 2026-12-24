@@ -2,23 +2,16 @@
 import { leave } from "@devbox/daemon/leave.ts";
 import { spoke } from "@devbox/daemon/spoke.ts";
 import { workspace } from "@devbox/daemon/workspace.ts";
-import { hintOf } from "@devbox/machine/errors.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { machines } from "@devbox/machine/machines.ts";
-import { Output } from "@devbox/machine/output.ts";
+import { exitCodeOf, Output } from "@devbox/machine/output.ts";
 import { pair } from "@devbox/machine/pair.ts";
 import { T3Process } from "@devbox/machine/t3-process.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Cause, Effect, Layer, Runtime } from "effect";
-import {
-  CliConfig,
-  CliError,
-  CliOutput,
-  Command,
-  GlobalFlag,
-} from "effect/cli";
+import { Effect, Layer } from "effect";
+import { CliConfig, CliOutput, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
 import { backup } from "./backup/command.ts";
@@ -89,30 +82,10 @@ const presenter = Layer.effect(
   })
 );
 
-const isHelp = (error: unknown): error is CliError.ShowHelp =>
-  CliError.isCliError(error) && error._tag === "ShowHelp";
-
 export const runCli = (args: readonly string[]) =>
-  Command.runWith(devbox, { version: packageJson.version })(args).pipe(
-    Effect.as(0),
-    Effect.catch((error) =>
-      Effect.gen(function* () {
-        if (isHelp(error)) {
-          return error.errors.length === 0 ? 0 : 2;
-        }
-
-        yield* (yield* Output).error(error.message, hintOf(error));
-
-        return Runtime.getErrorExitCode(error);
-      })
-    ),
-    Effect.catchCause((cause) =>
-      Effect.gen(function* () {
-        yield* (yield* Output).error(String(Cause.squash(cause)));
-
-        return 1;
-      })
-    ),
+  exitCodeOf(
+    Command.runWith(devbox, { version: packageJson.version })(args)
+  ).pipe(
     Effect.provide(
       Layer.mergeAll(
         presenter,
