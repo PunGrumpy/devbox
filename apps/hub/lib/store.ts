@@ -125,12 +125,8 @@ export const createHubStore = (
   };
 
   const signOut = async () => {
-    generation += 1;
-    inFlight = null;
     await requestLogout(request);
-    state = { snapshot: null, status: "signed-out" };
-    now = Date.now();
-    emit();
+    markSignedOut();
   };
 
   const refreshWhenVisible = () => {
