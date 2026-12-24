@@ -8,13 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
-import type { KeyboardEvent, PropsWithChildren } from "react";
+import type { KeyboardEvent, PropsWithChildren, RefObject } from "react";
 
 import { SystemMark } from "@/components/brand";
 import { CloseIcon, Outline, SearchIcon } from "@/components/icons";
 import type { OutlineName } from "@/components/icons";
 import { Tip } from "@/components/tip";
-import { chordTo } from "@/lib/chords";
+import { chordTo, keyOf } from "@/lib/chords";
 import type { Machine } from "@/lib/machines";
 import { fold, unfold } from "@/lib/morph";
 import type { Route } from "@/lib/route";
@@ -48,25 +48,25 @@ const isField = (target: EventTarget | null) =>
   (target.isContentEditable ||
     ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
 
-const isShown = (element: HTMLElement | null) =>
-  element?.checkVisibility({ visibilityProperty: true }) === true;
-
 const behindDialog = () =>
   document.querySelector("dialog[open]:not(.search)") !== null;
 
-const useSearchKey = (onAsk: (event: globalThis.KeyboardEvent) => void) => {
+/** Runs `onAsk` on / or Ctrl+K, unless a dialog is open or, for /, the person is typing in a field. */
+export const useSearchKey = (
+  onAsk: (event: globalThis.KeyboardEvent) => void
+) => {
   const ask = useEffectEvent(onAsk);
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      const chord =
-        (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
+      const key = keyOf(event);
+      const chord = (event.metaKey || event.ctrlKey) && key === "k";
 
       if (behindDialog()) {
         return;
       }
 
-      if (chord || (event.key === "/" && !isField(event.target))) {
+      if (chord || (key === "/" && !isField(event.target))) {
         ask(event);
       }
     };
@@ -417,21 +417,19 @@ export const Search = ({
   );
 };
 
+interface MenuSearchProps extends PropsWithChildren<SearchProps> {
+  /** The field, for the menu to put the focus in. */
+  input: RefObject<HTMLInputElement | null>;
+}
+
 export const MenuSearch = ({
   children,
+  input,
   machines,
   now,
   onJump,
-}: PropsWithChildren<SearchProps>) => {
+}: MenuSearchProps) => {
   const palette = usePalette(machines, now, onJump, false);
-  const input = useRef<HTMLInputElement>(null);
-
-  useSearchKey((event) => {
-    if (isShown(input.current)) {
-      event.preventDefault();
-      input.current?.select();
-    }
-  });
 
   const searching = palette.query.trim() !== "";
 

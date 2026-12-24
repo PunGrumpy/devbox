@@ -39,7 +39,7 @@ import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { providerBrand, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
-import { chordStep } from "@/lib/chords";
+import { chordStep, keyOf } from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
 import { loadIcons } from "@/lib/icon-store";
 import { INTEGRATIONS } from "@/lib/integrations";
@@ -325,12 +325,14 @@ const useChords = () => {
         return;
       }
 
-      if (event.key === FOLD_KEY && matchMedia(SIDEBAR_SHOWS).matches) {
+      const key = keyOf(event);
+
+      if (key === FOLD_KEY && matchMedia(SIDEBAR_SHOWS).matches) {
         event.preventDefault();
         toggleSide();
       }
 
-      const step = chordStep(chord, event.key, event.timeStamp);
+      const step = chordStep(chord, key, event.timeStamp);
       ({ chord } = step);
 
       if (step.to !== null) {

@@ -4,10 +4,19 @@ import { livePage, machine, step } from "./support/live-page";
 
 const { show } = livePage(1280);
 
-const press = async (key: string, on: Element = document.body) => {
+const press = async (
+  key: string,
+  on: Element = document.body,
+  init: KeyboardEventInit = {}
+) => {
   await step(() => {
     on.dispatchEvent(
-      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key })
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key,
+        ...init,
+      })
     );
   });
 };
@@ -48,6 +57,42 @@ describe("G then a key", () => {
         .querySelector('aside a[href="#/agents"]')
         ?.getAttribute("aria-keyshortcuts")
     ).toBe("G A");
+  });
+});
+
+const searchPanel = () =>
+  document.querySelector<HTMLDialogElement>(
+    'dialog[aria-label="Search machines and pages"]'
+  );
+
+const side = () => document.querySelector<HTMLElement>("[data-side]");
+
+describe("on a Thai layout, the key in the same place", () => {
+  test("opens a page after G", async () => {
+    await show("#/");
+    await press("เ", document.body, { code: "KeyG" });
+    await press("ท", document.body, { code: "KeyM" });
+
+    expect(location.hash).toBe("#/machines");
+  });
+
+  test.each([
+    { code: "Slash", key: "ฝ" },
+    { code: "KeyK", ctrlKey: true, key: "า" },
+  ])("opens search: %o", async ({ key: typed, ...init }) => {
+    await show("#/");
+    await press(typed, document.body, init);
+
+    expect(searchPanel()?.open).toBe(true);
+  });
+
+  test("folds the sidebar away and brings it back", async () => {
+    await show("#/");
+    await press("บ", document.body, { code: "BracketLeft" });
+    expect(side()?.dataset.side).toBe("folded");
+
+    await press("บ", document.body, { code: "BracketLeft" });
+    expect(side()?.dataset.side).toBe("shown");
   });
 });
 

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 import { MenuIcon } from "@/components/icons";
-import { MenuSearch } from "@/components/search";
+import { MenuSearch, useSearchKey } from "@/components/search";
 import { HubFoot, Nav, Wordmark } from "@/components/sidebar";
 import type { FootProps, NavProps } from "@/components/sidebar";
 import type { Route } from "@/lib/route";
@@ -29,7 +30,8 @@ interface MenuProps extends NavProps, FootProps {
 
 /**
  * The phone's shell: a 32 px menu button at the left of the top bar that opens the sidebar over
- * the page, with the same brand row, search, pages and hub foot.
+ * the page, with the same brand row, search, pages and hub foot. The keys that open search open it
+ * too, with its field focused, and then nothing slides.
  */
 export const Menu = ({
   failing,
@@ -42,6 +44,7 @@ export const Menu = ({
   ...nav
 }: MenuProps) => {
   const [open, setOpen] = useState(false);
+  const [byKey, setByKey] = useState(false);
   const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
   const toggle = useRef<HTMLButtonElement>(null);
 
@@ -50,6 +53,19 @@ export const Menu = ({
   }
 
   const panel = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+
+  useSearchKey((event) => {
+    if (!wide) {
+      event.preventDefault();
+      flushSync(() => {
+        setByKey(true);
+        setOpen(true);
+      });
+      field.current?.focus();
+      field.current?.select();
+    }
+  });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -74,6 +90,7 @@ export const Menu = ({
   useEffect(() => {
     const menu = panel.current;
     const button = toggle.current;
+    const from = document.activeElement;
 
     const behind = [...(menu?.parentElement?.children ?? [])].filter(
       (element): element is HTMLElement =>
@@ -90,7 +107,10 @@ export const Menu = ({
       }
 
       if (open && menu?.contains(document.activeElement) === true) {
-        button?.focus();
+        const back =
+          from instanceof HTMLElement && from !== document.body ? from : button;
+
+        back?.focus();
       }
     };
   }, [open]);
@@ -105,8 +125,9 @@ export const Menu = ({
         aria-controls="menu"
         aria-expanded={open}
         aria-label={open ? "Close menu" : "Open menu"}
-        className="menu-toggle side:hidden hover:bg-fg/4 fixed top-3 left-2 z-50 flex size-8 cursor-pointer items-center justify-center rounded-full"
+        className={`menu-toggle side:hidden hover:bg-fg/4 fixed top-3 left-2 z-50 flex size-8 cursor-pointer items-center justify-center rounded-full ${byKey ? "[&_path]:transition-none" : ""}`}
         onClick={() => {
+          setByKey(false);
           setOpen(!open);
         }}
         ref={toggle}
@@ -115,7 +136,7 @@ export const Menu = ({
         <MenuIcon />
       </button>
       <div
-        className="menu side:hidden bg-page fixed inset-0 z-40 flex flex-col"
+        className={`menu side:hidden bg-page fixed inset-0 z-40 flex flex-col ${byKey ? "transition-none" : ""}`}
         data-open={open ? "" : undefined}
         id="menu"
         inert={!open}
@@ -126,10 +147,11 @@ export const Menu = ({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-4">
           <MenuSearch
+            input={field}
             machines={nav.machines}
             now={now}
             onJump={(to) => {
-              close();
+              flushSync(close);
               onJump(to);
             }}
           >
