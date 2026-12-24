@@ -7,13 +7,18 @@ import { Effect, FileSystem, Predicate, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { SqlClient } from "effect/sql";
 
-import { ClaudeFiles, reportConflicts } from "./claude-files.ts";
+import {
+  ClaudeFiles,
+  reportConflicts,
+  TranscriptsParted,
+} from "./claude-files.ts";
 import { CLAUDE_DRIVER } from "./claude-homes.ts";
 import { inMigrate, writeFlags } from "./command.ts";
 import {
   assertEventsEmpty,
   assertSchema,
   BASE_SCHEMA,
+  columnsOf,
   databaseLayer,
   dataVersion,
   resolveProject,
@@ -32,7 +37,36 @@ const Session = Schema.Struct({
   driver: Schema.NullOr(Schema.String),
 });
 
-const Worktree = Schema.Struct({ id: Schema.String, path: Schema.Unknown });
+const Located = Schema.Struct({ id: Schema.String, path: Schema.Unknown });
+
+interface PathColumn {
+  readonly what: string;
+  readonly table: string;
+  readonly id: string;
+  readonly key: string;
+}
+
+const WORKTREES: PathColumn = {
+  what: "worktrees",
+  table: Tables.threads,
+  id: "thread_id",
+  key: "$.worktreePath",
+};
+
+const CHECKPOINTS: readonly PathColumn[] = [
+  {
+    what: "checkpoints",
+    table: Tables.checkpointScopes,
+    id: "scope_id",
+    key: "$.cwd",
+  },
+  {
+    what: "repositories of checkpoints",
+    table: Tables.checkpointScopes,
+    id: "scope_id",
+    key: "$.repositoryPath",
+  },
+];
 
 const inside =
   (root: AbsolutePath) =>
@@ -54,16 +88,30 @@ const sessionsUnder = (root: AbsolutePath) =>
     );
   });
 
-const worktreesUnder = (root: AbsolutePath) =>
+const pathsUnder = (root: AbsolutePath, { table, id, key }: PathColumn) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
-    return yield* sql`SELECT thread_id AS id, json_extract(payload_json, '$.worktreePath') AS path
-    FROM ${sql(Tables.threads)}`.pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Worktree))),
+    return yield* sql`SELECT ${sql(id)} AS id, json_extract(payload_json, ${key}) AS path
+    FROM ${sql(table)}`.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Located))),
       Effect.map(inside(root))
     );
   });
+
+const threadTitles = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  const rows = yield* sql<{
+    session: string;
+    title: string;
+  }>`SELECT json_extract(provider.payload_json, '$.nativeThreadRef.nativeId') AS session, thread.title AS title
+  FROM ${sql(Tables.providerThreads)} provider JOIN ${sql(Tables.threads)} thread ON thread.thread_id = provider.thread_id`.pipe(
+    Effect.orElseSucceed(() => [])
+  );
+
+  return new Map(rows.map(({ session, title }) => [session, title]));
+});
 
 export const renameRoot = Command.make(
   "rename-root",
@@ -93,7 +141,18 @@ export const renameRoot = Command.make(
         }
 
         const readAt = yield* dataVersion;
-        yield* assertSchema(SCHEMA);
+
+        const hasCheckpoints =
+          (yield* columnsOf(Tables.checkpointScopes)).length > 0;
+
+        yield* assertSchema(
+          hasCheckpoints
+            ? {
+                ...SCHEMA,
+                [Tables.checkpointScopes]: ["scope_id", "payload_json"],
+              }
+            : SCHEMA
+        );
         yield* assertEventsEmpty;
         const project = yield* resolveProject(ref);
         const from = absolutePath(project.workspaceRoot);
@@ -117,7 +176,16 @@ export const renameRoot = Command.make(
 
         const moving = yield* sessionsUnder(from);
         const alreadyThere = (yield* sessionsUnder(to)).length;
-        const worktrees = yield* worktreesUnder(from);
+
+        const columns = [WORKTREES, ...(hasCheckpoints ? CHECKPOINTS : [])];
+
+        const located = (yield* Effect.forEach(columns, (column) =>
+          Effect.map(pathsUnder(from, column), (rows) =>
+            rows.map((row) => ({ ...row, column }))
+          )
+        )).flat();
+
+        const worktrees = located.filter(({ column }) => column === WORKTREES);
         const projectId = out.paint("dim", `(${project.projectId})`);
         yield* out.log(`project ${project.title} ${projectId}`);
         yield* out.line();
@@ -159,17 +227,24 @@ export const renameRoot = Command.make(
           {
             readAt,
             change: Change.RenameRoot({ project: project.title, to }),
-            prepare: claudeFiles
-              .apply(copy)
-              .pipe(
-                Effect.flatMap((result) =>
-                  Effect.addFinalizer(() =>
-                    reportConflicts(result).pipe(
-                      Effect.provideService(Output, out)
-                    )
-                  )
-                )
-              ),
+            prepare: Effect.gen(function* () {
+              const result = yield* claudeFiles.apply(copy);
+              yield* Effect.addFinalizer(() =>
+                reportConflicts(result).pipe(Effect.provideService(Output, out))
+              );
+
+              if (result.parted.length > 0) {
+                const titles = yield* threadTitles;
+
+                return yield* new TranscriptsParted({
+                  threads: result.parted.map(({ session, src, dest }) => ({
+                    name: titles.get(session) ?? `session ${session}`,
+                    src,
+                    dest,
+                  })),
+                });
+              }
+            }),
             write: Effect.gen(function* () {
               yield* sql`UPDATE ${sql(Tables.projects)} SET workspace_root = ${to} WHERE project_id = ${project.projectId}`;
 
@@ -179,10 +254,10 @@ export const renameRoot = Command.make(
                 WHERE provider_session_id = ${session.id}`;
               }
 
-              for (const thread of worktrees) {
-                yield* sql`UPDATE ${sql(Tables.threads)}
-                SET payload_json = json_set(payload_json, '$.worktreePath', ${rebase(thread.path, from, to)})
-                WHERE thread_id = ${thread.id}`;
+              for (const { column, id, path } of located) {
+                yield* sql`UPDATE ${sql(column.table)}
+                SET payload_json = json_set(payload_json, ${column.key}, ${rebase(path, from, to)})
+                WHERE ${sql(column.id)} = ${id}`;
               }
             }),
             verify: [
@@ -200,11 +275,11 @@ export const renameRoot = Command.make(
                 expected: 0,
                 actual: Effect.map(sessionsUnder(from), (s) => s.length),
               },
-              {
-                what: "worktrees under the old root",
+              ...columns.map((column) => ({
+                what: `${column.what} under the old root`,
                 expected: 0,
-                actual: Effect.map(worktreesUnder(from), (t) => t.length),
-              },
+                actual: Effect.map(pathsUnder(from, column), (p) => p.length),
+              })),
               {
                 what: "sessions under the new root",
                 expected: moving.length + alreadyThere,

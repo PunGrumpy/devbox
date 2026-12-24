@@ -36,6 +36,40 @@ const NOTHING_CHANGED = "nothing was changed; fix the problem named above";
 const fail = (message: string, hint = NOTHING_CHANGED) =>
   new ClaudeFilesError({ message, hint });
 
+/** A transcript that has turns of its own in the old folder and in the new one. */
+export interface Parted {
+  readonly session: string;
+  readonly src: string;
+  readonly dest: string;
+}
+
+const wentOnInBoth = (transcripts: number) =>
+  `${plural(transcripts, "transcript")} went on in both folders`;
+
+export class TranscriptsParted extends Schema.TaggedError<TranscriptsParted>()(
+  "TranscriptsParted",
+  {
+    threads: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        src: Schema.String,
+        dest: Schema.String,
+      })
+    ),
+  }
+) {
+  override get message() {
+    const threads = this.threads.map(
+      ({ name, src, dest }) => `  ${name}\n    ${src}\n    ${dest}`
+    );
+
+    return `${wentOnInBoth(threads.length)}, so the project was not renamed:\n${threads.join("\n")}`;
+  }
+  get hint() {
+    return "each file has lines the other lacks; move the one Claude should not go on from out of its folder, then run the command again";
+  }
+}
+
 export interface RootMove {
   readonly from: AbsolutePath;
   readonly to: AbsolutePath;
@@ -79,9 +113,12 @@ export interface CopyResult {
   readonly files: number;
   readonly bytes: number;
   readonly conflicts: readonly string[];
+  readonly parted: readonly Parted[];
 }
 
-type Outcome = "copy" | "identical" | "conflict";
+type Outcome = "copy" | "grown" | "there" | "parted" | "conflict";
+
+const TRANSCRIPT = ".jsonl";
 
 const TEMP_SUFFIX = ".devbox-migrate.tmp";
 
@@ -225,6 +262,21 @@ const pathIsBlocked = (fs: FileSystem.FileSystem, file: FileCopy) =>
     return false;
   });
 
+const sessionOf = ({ base, dest }: FileCopy) =>
+  path.basename(path.relative(base, dest).split(path.sep)[1] ?? "", TRANSCRIPT);
+
+const NEWLINE = 10;
+
+const startsWithLines = (longer: Buffer, shorter: Buffer) => {
+  const end = shorter.length;
+
+  const isWholeLines = [shorter[end - 1], longer[end]].some(
+    (byte) => byte === undefined || byte === NEWLINE
+  );
+
+  return isWholeLines && longer.subarray(0, end).equals(shorter);
+};
+
 const classify = (fs: FileSystem.FileSystem, file: FileCopy) =>
   Effect.gen(function* () {
     const source = yield* fs.lstat(file.src);
@@ -246,24 +298,33 @@ const classify = (fs: FileSystem.FileSystem, file: FileCopy) =>
       return result("copy");
     }
 
-    if (
-      existing.value.type !== "File" ||
-      Number(existing.value.size) !== size
-    ) {
+    if (existing.value.type !== "File") {
       return result("conflict");
     }
 
-    const [a, b] = yield* Effect.all([
-      fs.readFile(file.src),
-      fs.readFile(file.dest),
-    ]);
+    const arriving = Buffer.from(yield* fs.readFile(file.src));
+    const there = Buffer.from(yield* fs.readFile(file.dest));
 
-    return result(
-      Buffer.from(a).equals(Buffer.from(b)) ? "identical" : "conflict"
-    );
+    const isTranscript = file.dest.endsWith(TRANSCRIPT);
+
+    if (
+      isTranscript ? startsWithLines(there, arriving) : there.equals(arriving)
+    ) {
+      return result("there");
+    }
+
+    if (startsWithLines(arriving, there)) {
+      return result("grown");
+    }
+
+    return result(isTranscript ? "parted" : "conflict");
   });
 
-const placeWithoutClobber = (fs: FileSystem.FileSystem, file: FileCopy) =>
+const putInPlace = (
+  fs: FileSystem.FileSystem,
+  file: FileCopy,
+  how: "copy" | "grown"
+) =>
   Effect.gen(function* () {
     const source = yield* fs.lstat(file.src);
     yield* fs.makeDirectory(path.dirname(file.dest), { recursive: true });
@@ -280,6 +341,13 @@ const placeWithoutClobber = (fs: FileSystem.FileSystem, file: FileCopy) =>
         Option.getOrElse(source.atime, () => new Date()),
         Option.getOrElse(source.mtime, () => new Date())
       );
+
+      if (how === "grown") {
+        // WARNING: rename(2) replaces, so a line another program adds to the shorter file after `classify` read it is lost.
+        yield* fs.rename(temp, file.dest);
+
+        return "placed" as const;
+      }
 
       return yield* fs.link(temp, file.dest).pipe(
         Effect.as("placed" as const),
@@ -305,6 +373,26 @@ const placeWithoutClobber = (fs: FileSystem.FileSystem, file: FileCopy) =>
     }).pipe(
       Effect.ensuring(fs.remove(temp, { force: true }).pipe(Effect.ignore))
     );
+  });
+
+const carry: (
+  fs: FileSystem.FileSystem,
+  file: FileCopy
+) => Effect.Effect<
+  { outcome: Outcome; size: number },
+  ClaudeFilesError | PlatformError
+> = (fs, file) =>
+  Effect.gen(function* () {
+    const found = yield* classify(fs, file);
+    const { outcome } = found;
+
+    if (outcome !== "copy" && outcome !== "grown") {
+      return found;
+    }
+
+    return (yield* putInPlace(fs, file, outcome)) === "placed"
+      ? found
+      : yield* carry(fs, file);
   });
 
 const placesBeforeLinks = (target: AbsolutePath) =>
@@ -431,18 +519,26 @@ const scan = (homes: readonly ClaudeHome[], moves: readonly SlugMove[]) =>
 
 const tally = (fs: FileSystem.FileSystem, files: readonly FileCopy[]) =>
   Effect.gen(function* () {
-    const count = { copy: 0, identical: 0, conflict: 0, bytes: 0 };
+    const count = {
+      copy: 0,
+      grown: 0,
+      there: 0,
+      parted: 0,
+      conflict: 0,
+      bytes: 0,
+    };
+
     const conflicts: string[] = [];
 
     for (const file of files) {
       const { outcome, size } = yield* classify(fs, file);
       count[outcome] += 1;
 
-      if (outcome === "copy") {
+      if (outcome === "copy" || outcome === "grown") {
         count.bytes += size;
       }
 
-      if (outcome === "conflict") {
+      if (outcome === "conflict" || outcome === "parted") {
         conflicts.push(file.dest);
       }
     }
@@ -533,6 +629,7 @@ export class ClaudeFiles extends Context.Service<
           }
 
           let shown: ClaudeHome | undefined;
+          let parted = 0;
 
           for (const copy of copies) {
             if (copy.home !== shown) {
@@ -543,11 +640,12 @@ export class ClaudeFiles extends Context.Service<
             }
 
             const t = yield* tally(fs, copy.files);
+            parted += t.parted;
             yield* out.line(
               `    ${copy.move.fromSlug} ${out.paint("dim", "->")} ${copy.destDir}`
             );
             yield* out.line(
-              `      ${plural(t.copy, "file")} to copy (${formatBytes(t.bytes)}), ${t.identical} already there, ${plural(t.conflict, "conflict")}, ${plural(copy.skipped, "symlink or special file")} skipped`
+              `      ${plural(t.copy + t.grown, "file")} to copy (${formatBytes(t.bytes)}), ${t.there} already there, ${plural(t.conflicts.length, "conflict")}, ${plural(copy.skipped, "symlink or special file")} skipped`
             );
 
             for (const conflict of t.conflicts) {
@@ -555,6 +653,12 @@ export class ClaudeFiles extends Context.Service<
                 `      ${out.paint("dim", "differs:")} ${conflict}`
               );
             }
+          }
+
+          if (parted > 0) {
+            yield* out.warn(
+              `${wentOnInBoth(parted)}, so --apply will not rename the project`
+            );
           }
         }).pipe(
           Effect.mapError(
@@ -572,35 +676,35 @@ export class ClaudeFiles extends Context.Service<
             )
           );
           const conflicts = new Set<string>();
+          const parted = new Map<string, Parted>();
           const arrived = new Map<string, number>();
           let files = 0;
           let bytes = 0;
 
           if (now.copies.length === 0) {
-            return { files, bytes, conflicts: [] };
+            return { files, bytes, conflicts: [], parted: [] };
           }
 
           yield* Effect.gen(function* () {
             for (const copy of now.copies) {
               for (const file of copy.files) {
-                const { outcome, size } = yield* classify(fs, file);
-
-                if (outcome === "identical") {
-                  arrived.set(file.dest, size);
-                }
+                const { outcome, size } = yield* carry(fs, file);
 
                 if (outcome === "conflict") {
                   conflicts.add(file.dest);
+                } else if (outcome === "parted") {
+                  parted.set(file.dest, {
+                    session: sessionOf(file),
+                    src: file.src,
+                    dest: file.dest,
+                  });
+                } else {
+                  arrived.set(file.dest, size);
                 }
 
-                if (outcome === "copy") {
-                  if ((yield* placeWithoutClobber(fs, file)) === "exists") {
-                    conflicts.add(file.dest);
-                  } else {
-                    arrived.set(file.dest, size);
-                    files += 1;
-                    bytes += size;
-                  }
+                if (outcome === "copy" || outcome === "grown") {
+                  files += 1;
+                  bytes += size;
                 }
               }
             }
@@ -616,7 +720,7 @@ export class ClaudeFiles extends Context.Service<
           const missing = yield* Effect.filter(
             now.copies
               .flatMap((copy) => copy.files)
-              .filter((file) => !conflicts.has(file.dest)),
+              .filter(({ dest }) => !(conflicts.has(dest) || parted.has(dest))),
             (file) =>
               fs.stat(file.dest).pipe(
                 Effect.map(
@@ -636,10 +740,15 @@ export class ClaudeFiles extends Context.Service<
           }
 
           yield* out.log(
-            `copied ${plural(files, "Claude file")} (${formatBytes(bytes)}), ${plural(conflicts.size, "conflict")}`
+            `copied ${plural(files, "Claude file")} (${formatBytes(bytes)}), ${plural(conflicts.size + parted.size, "conflict")}`
           );
 
-          return { files, bytes, conflicts: [...conflicts] };
+          return {
+            files,
+            bytes,
+            conflicts: [...conflicts],
+            parted: [...parted.values()],
+          };
         });
 
       return { plan, show, apply };
@@ -668,7 +777,8 @@ export class ClaudeFiles extends Context.Service<
           out.note(
             "--db points at a copy, so Claude transcripts and memory are not copied"
           ),
-        apply: () => Effect.succeed({ files: 0, bytes: 0, conflicts: [] }),
+        apply: () =>
+          Effect.succeed({ files: 0, bytes: 0, conflicts: [], parted: [] }),
       };
     })
   );

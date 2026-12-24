@@ -14,6 +14,8 @@ export const Tables = {
   projects: "projection_projects",
   threads: "orchestration_v2_projection_threads",
   sessions: "orchestration_v2_projection_provider_sessions",
+  providerThreads: "orchestration_v2_projection_provider_threads",
+  checkpointScopes: "orchestration_v2_projection_checkpoint_scopes",
   events: "orchestration_v2_events",
   scheduledTasks: "scheduled_tasks",
 } as const;
@@ -272,7 +274,8 @@ const stamp = (now: Date) =>
 /**
  * Copies the database with `VACUUM INTO`, which writes a consistent snapshot. Copying a WAL database
  * with `cp` is unsafe. SQLite leaves a half-written copy that opens as an empty database, so the copy
- * takes its name once it is whole.
+ * takes its name once it is whole. Until then it is in a folder only its owner can open, because the
+ * SQLite of macOS refuses a file that is there already, also an empty one made to set who can read it.
  */
 export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
   const sql = yield* SqlClient.SqlClient;
@@ -288,11 +291,12 @@ export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
   }
 
   const partial = `${file}.partial`;
+  const copy = path.join(partial, "copy.sqlite");
 
-  yield* fs.writeFileString(partial, "", { flag: "wx", mode: 0o600 });
+  yield* fs.makeDirectory(partial, { mode: 0o700 });
 
   const bytes = yield* Effect.gen(function* () {
-    yield* sql`VACUUM INTO ${partial}`.pipe(
+    yield* sql`VACUUM INTO ${copy}`.pipe(
       Effect.mapError(
         (error) =>
           new BackupFailed({
@@ -300,7 +304,7 @@ export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
           })
       )
     );
-    const written = Number((yield* fs.stat(partial)).size);
+    const written = Number((yield* fs.stat(copy)).size);
 
     if (written === 0) {
       return yield* new BackupFailed({
@@ -314,16 +318,13 @@ export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
       });
     }
 
-    yield* fs.rename(partial, file);
+    yield* fs.chmod(copy, 0o600);
+    yield* fs.rename(copy, file);
 
     return written;
   }).pipe(
-    Effect.onError(() =>
-      Effect.forEach(
-        [partial, `${partial}-journal`],
-        (left) => fs.remove(left, { force: true }).pipe(Effect.ignore),
-        { discard: true }
-      )
+    Effect.ensuring(
+      fs.remove(partial, { recursive: true, force: true }).pipe(Effect.ignore)
     )
   );
 
