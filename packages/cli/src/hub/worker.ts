@@ -66,7 +66,8 @@ export interface HubState extends Pick<
 }
 
 /** What the hub reads of a request. */
-export type HubAsked = Pick<WorkerRequest, "method" | "text" | "url"> & {
+export type HubAsked = Pick<WorkerRequest, "method" | "url"> & {
+  readonly body: AsyncIterable<Uint8Array> | null;
   readonly headers: Pick<WorkerRequest["headers"], "get">;
 };
 
@@ -128,7 +129,7 @@ const limitOf = (request: HubAsked) => {
 };
 
 const bodyOf = async (request: HubAsked) => {
-  if (request.method === "GET") {
+  if (request.method === "GET" || request.body === null) {
     return "";
   }
 
@@ -138,9 +139,20 @@ const bodyOf = async (request: HubAsked) => {
     return null;
   }
 
-  const text = await request.text();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
 
-  return new TextEncoder().encode(text).length > limit ? null : text;
+  for await (const chunk of request.body) {
+    bytes += chunk.length;
+
+    if (bytes > limit) {
+      return null;
+    }
+
+    chunks.push(chunk);
+  }
+
+  return new TextDecoder().decode(Buffer.concat(chunks));
 };
 
 const read = async (request: HubAsked, readToken: Option.Option<ReadToken>) => {
