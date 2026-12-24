@@ -37,7 +37,11 @@ import { Command } from "effect/cli";
 import { constUndefined } from "effect/Function";
 
 import { runCli } from "../src/cli.ts";
-import { bearerOf, saveCloudflare } from "../src/hub/cloudflare-auth.ts";
+import {
+  bearerOf,
+  forgetCloudflare,
+  saveCloudflare,
+} from "../src/hub/cloudflare-auth.ts";
 import type { CloudflareAccount } from "../src/hub/cloudflare-auth.ts";
 import { saveLogin } from "../src/hub/cloudflare-command.ts";
 import type { Answer, PostForm } from "../src/hub/cloudflare-oauth.ts";
@@ -629,6 +633,41 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
 
     expect(bearers.value).toEqual([NEW_ACCESS, NEW_ACCESS]);
     expect(sent).toHaveLength(1);
+  });
+
+  test("replaced while it is renewed stays replaced", async () => {
+    const { m, account } = await savedWith(60_000);
+
+    const replacement = {
+      ...account,
+      login: { kind: "token", token: CLOUDFLARE_TOKEN },
+    } satisfies CloudflareAccount;
+
+    const post: PostForm = () =>
+      Effect.promise(async () => {
+        await runWith(m, saveCloudflare(replacement));
+
+        return tokenAnswer(NEW_ACCESS, NEW_REFRESH);
+      });
+
+    await runWith(m, bearerOf(account, post));
+
+    expect(savedFile(m)).toEqual(replacement);
+  });
+
+  test("forgotten while it is renewed stays forgotten", async () => {
+    const { m, account } = await savedWith(60_000);
+
+    const post: PostForm = () =>
+      Effect.promise(async () => {
+        await runWith(m, forgetCloudflare);
+
+        return tokenAnswer(NEW_ACCESS, NEW_REFRESH);
+      });
+
+    await runWith(m, bearerOf(account, post));
+
+    expect(existsSync(cloudflareFile(m.home))).toBe(false);
   });
 });
 
