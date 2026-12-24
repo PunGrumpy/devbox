@@ -244,6 +244,60 @@ describe("search from a key", () => {
   });
 });
 
+const field = () =>
+  searchPanel()?.querySelector<HTMLInputElement>("[role=combobox]") ?? null;
+
+const spoken = () => {
+  const id = field()?.getAttribute("aria-activedescendant");
+  const option = id === null ? null : document.querySelector(`[id="${id}"]`);
+
+  return {
+    name: option?.querySelector(".search-title")?.textContent,
+    selected: option?.getAttribute("aria-selected"),
+  };
+};
+
+describe("what a screen reader hears of search", () => {
+  test("the result the arrow keys are on, one of the list the field controls", async () => {
+    await show("#/", fleet);
+    await press("/");
+    expect(spoken()).toEqual({ name: "build-2", selected: "true" });
+
+    await press("ArrowDown", field() ?? undefined);
+    expect(spoken()).toEqual({ name: "edge-7", selected: "true" });
+
+    const list = searchPanel()?.querySelector("[role=listbox]");
+
+    expect(field()?.getAttribute("aria-expanded")).toBe("true");
+    expect(field()?.getAttribute("aria-controls")).toBe(list?.id ?? "");
+    expect(
+      list?.querySelectorAll('[role=option][aria-selected="true"]')
+    ).toHaveLength(1);
+  });
+
+  test("that nothing matched, in a region that was there before", async () => {
+    await show("#/", fleet);
+    await press("/");
+
+    const region = searchPanel()?.querySelector("output");
+    expect(region?.textContent).toBe("");
+
+    await step(() => {
+      const input = field();
+
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(input, "zzz");
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    expect(region?.textContent).toBe("No results for “zzz”");
+    expect(field()?.getAttribute("aria-expanded")).toBe("false");
+    expect(field()?.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+});
+
 const focusedName = () => document.activeElement?.getAttribute("aria-label");
 
 describe("folding the sidebar", () => {

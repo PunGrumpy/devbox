@@ -4,6 +4,7 @@ import {
   Fragment,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -79,12 +80,28 @@ export const useSearchKey = (
   }, []);
 };
 
+const idOf = (list: string, index: number) => `${list}-${index}`;
+
+const listOf = (list: string) =>
+  ({ "aria-label": "Machines and pages", id: list, role: "listbox" }) as const;
+
+const groupOf = (label: string) =>
+  ({ "aria-label": label, role: "group" }) as const;
+
+const optionOf = (list: string, index: number, active: number) =>
+  ({
+    "aria-selected": index === active,
+    id: idOf(list, index),
+    role: "option",
+  }) as const;
+
 const usePalette = (
   machines: readonly Machine[],
   now: number,
   onPick: (to: Route) => void,
   suggests: boolean
 ) => {
+  const list = useId();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
 
@@ -127,8 +144,19 @@ const usePalette = (
   return {
     active,
     found,
-    handleKeyDown,
+    list,
     query,
+    field: {
+      "aria-activedescendant":
+        found.count === 0 ? undefined : idOf(list, active),
+      "aria-autocomplete": "list",
+      "aria-controls": found.count === 0 ? undefined : list,
+      "aria-expanded": found.count > 0,
+      "aria-label": "Search machines and pages",
+      onKeyDown: handleKeyDown,
+      role: "combobox",
+      value: query,
+    } as const,
     onPick: pick,
     onQuery: (value: string) => {
       setQuery(value);
@@ -147,7 +175,7 @@ const PLACES = {
   },
   menu: {
     list: "",
-    none: "text-sm px-3 pt-6",
+    none: "text-sm block px-3 pt-6",
     row: "h-12",
     title: "text-base",
   },
@@ -181,12 +209,13 @@ const Keys = ({ to }: { to: Route }) => {
 
 type ResultsProps = Pick<
   ReturnType<typeof usePalette>,
-  "active" | "found" | "onPick" | "onSelect" | "query"
+  "active" | "found" | "list" | "onPick" | "onSelect" | "query"
 > & { place: keyof typeof PLACES };
 
 const Results = ({
   active,
   found,
+  list,
   onPick,
   onSelect,
   place,
@@ -194,28 +223,28 @@ const Results = ({
 }: ResultsProps) => {
   const classes = PLACES[place];
 
-  if (found.count === 0) {
-    return query.trim() === "" ? null : (
-      <p className={`text-muted ${classes.none}`}>
-        <span>
-          No results for “<span className="text-fg">{query}</span>”
-        </span>
-      </p>
-    );
-  }
+  const none = found.count === 0 && query.trim() !== "";
 
   return (
-    <div className={classes.list}>
-      {found.groups.map(({ hits, key, label }) => (
-        <div key={key}>
-          <p className="text-muted px-3 pt-3 pb-1 text-xs">{label}</p>
-          <ul>
-            {hits.map(({ excerpt, index, key: hit, machine, title, to }) => (
-              <li key={hit}>
+    <>
+      <output className={none ? `text-muted ${classes.none}` : undefined}>
+        {none ? (
+          <span>
+            No results for “<span className="text-fg">{query}</span>”
+          </span>
+        ) : null}
+      </output>
+      {found.count === 0 ? null : (
+        <div {...listOf(list)} className={classes.list}>
+          {found.groups.map(({ hits, key, label }) => (
+            <div {...groupOf(label)} key={key}>
+              <p className="text-muted px-3 pt-3 pb-1 text-xs">{label}</p>
+              {hits.map(({ excerpt, index, key: hit, machine, title, to }) => (
                 <a
-                  aria-current={index === active ? "true" : undefined}
-                  className={`aria-[current=true]:bg-fg/8 rounded-panel flex items-center gap-3 px-3 ${classes.row}`}
+                  {...optionOf(list, index, active)}
+                  className={`aria-selected:bg-fg/8 rounded-panel flex items-center gap-3 px-3 ${classes.row}`}
                   href={hit}
+                  key={hit}
                   onClick={(event) => {
                     event.preventDefault();
                     onPick(to);
@@ -245,12 +274,12 @@ const Results = ({
                   </span>
                   {place === "dialog" ? <Keys to={to} /> : null}
                 </a>
-              </li>
-            ))}
-          </ul>
+              ))}
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+    </>
   );
 };
 
@@ -389,18 +418,16 @@ export const Search = ({
           <div className="flex items-center gap-2 px-4">
             <SearchIcon className="text-muted size-3.5 shrink-0" />
             <input
-              aria-label="Search machines and pages"
+              {...palette.field}
               autoComplete="off"
               className="placeholder:text-muted h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
               onChange={(event) => {
                 palette.onQuery(event.target.value);
               }}
-              onKeyDown={palette.handleKeyDown}
               placeholder="Search"
               ref={input}
               spellCheck={false}
               type="text"
-              value={palette.query}
             />
             <button
               aria-label="Close search"
@@ -441,7 +468,7 @@ export const MenuSearch = ({
       <label className="rounded-panel border-line flex h-8 w-full cursor-text items-center gap-2 border bg-(--fill,var(--surface)) pr-1 pl-3 focus-within:[--fill:var(--hover)]">
         <SearchIcon className="text-muted size-3.5 shrink-0" />
         <input
-          aria-label="Search machines and pages"
+          {...palette.field}
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"
@@ -450,12 +477,10 @@ export const MenuSearch = ({
           onChange={(event) => {
             palette.onQuery(event.target.value);
           }}
-          onKeyDown={palette.handleKeyDown}
           placeholder="Search"
           ref={input}
           spellCheck={false}
           type="text"
-          value={palette.query}
         />
         {searching ? (
           <button
