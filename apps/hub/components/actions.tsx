@@ -26,7 +26,8 @@ import { markSignedOut } from "@/lib/store";
 
 /**
  * What a machine's actions share: which one asks or waits, and how to take it on. `zone` is the
- * Cloudflare zone a question about publishing names.
+ * Cloudflare zone a question about publishing names. `handleGone` gives up the question of an
+ * action a new snapshot took off the page, or the others would wait for its answer for good.
  */
 export const useMachineAction = (name: string, zone: string | null = null) => {
   const [state, setState] = useState<MachineActionState | null>(null);
@@ -115,9 +116,16 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
     }
   };
 
+  const handleGone = useCallback((action: MachineAction) => {
+    setState((now) =>
+      now?.phase === "confirming" && now.action === action ? null : now
+    );
+  }, []);
+
   return {
     handleCancel,
     handleConfirm,
+    handleGone,
     handleTrigger,
     name,
     state,
@@ -267,13 +275,25 @@ interface ActionAskProps {
 }
 
 const ActionAsk = ({ anchor, control, owns, question }: ActionAskProps) => {
-  const { handleCancel, handleConfirm, name, state, zone } = control;
+  const { handleCancel, handleConfirm, handleGone, name, state, zone } =
+    control;
+
   const asking = askingOf(state, owns);
   const [shown, setShown] = useState(asking);
 
   if (asking !== null && asking !== shown) {
     setShown(asking);
   }
+
+  useEffect(
+    () =>
+      asking === null
+        ? undefined
+        : () => {
+            handleGone(asking);
+          },
+    [asking, handleGone]
+  );
 
   const spec = shown === null ? null : HUB_ACTIONS[shown];
 

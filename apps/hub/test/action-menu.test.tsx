@@ -139,19 +139,19 @@ const mount = async (page: ReactNode) => {
   await render(page);
 };
 
+const Card = ({ of }: { of: Machine }) => {
+  const controls = useMachineControls(of, LATEST, CLOUDFLARE);
+
+  return (
+    <>
+      <ActionMenu actions={controls.actions} control={controls.action} />
+      <MachineNotice controls={controls} />
+    </>
+  );
+};
+
 const card = async (m: Machine) => {
-  const Controls = () => {
-    const controls = useMachineControls(m, LATEST, CLOUDFLARE);
-
-    return (
-      <>
-        <ActionMenu actions={controls.actions} control={controls.action} />
-        <MachineNotice controls={controls} />
-      </>
-    );
-  };
-
-  await mount(<Controls />);
+  await mount(<Card of={m} />);
 };
 
 const UPDATE_ITEM = {
@@ -481,6 +481,24 @@ describe("a machine's menu", () => {
 
     expect(trigger().getAttribute("aria-expanded")).toBe("true");
   });
+
+  test("a question goes for good with its action, and the menu's other actions still work", async () => {
+    await card(machine());
+    await choose("Update");
+    await render(<Card of={machine({ settingUp: true })} />);
+
+    expect(question()).toBeNull();
+
+    await render(<Card of={machine()} />);
+
+    expect(question()).toBeNull();
+
+    await choose("Pair this device");
+
+    expect(sent).toEqual([
+      { method: "POST", path: "/api/machines/edge-7/pair" },
+    ]);
+  });
 });
 
 describe("an action that asks from its own button", () => {
@@ -575,5 +593,20 @@ describe("an action that asks from its own button", () => {
       { method: "POST", path: "/api/machines/edge-7/leave" },
       { method: "DELETE", path: "/api/machines/edge-7" },
     ]);
+  });
+
+  test("a removal no longer offered takes its question along, and leaves the next one to press", async () => {
+    await removeSection(true);
+    await press(buttonNamed("Remove from hub"));
+    await render(
+      <RemoveMachine
+        enroll
+        hubKey="hub-key-1"
+        machine={machine({ spoke: "untrusted" })}
+      />
+    );
+
+    expect(question()).toBeNull();
+    expect(buttonNamed("Forget on the hub only").disabled).toBe(false);
   });
 });
