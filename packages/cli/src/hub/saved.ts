@@ -48,27 +48,45 @@ const Series = Schema.declare(
 
 const Hours = Schema.Struct({ average: Series, peak: Series });
 
+/** The day of samples, as the saved text and the rows of finished hours beside it hold it. */
+export const KeptHistory = Schema.Struct({
+  sampleSeconds: Schema.Number,
+  startedAt: Schema.String,
+  states: Schema.Record(Schema.String, Schema.String),
+  latency: Schema.optional(Schema.Record(Schema.String, Series)),
+  vitals: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        load: Series,
+        cpu: Schema.optional(Series),
+        memory: Series,
+        disk: Series,
+        network: Schema.optional(Series),
+      })
+    )
+  ),
+});
+
+/** The month of hours, as the saved text and the rows of finished days beside it hold it. */
+export const KeptMonth = Schema.Struct({
+  hourAt: Schema.String,
+  vitals: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      load: Hours,
+      cpu: Hours,
+      memory: Hours,
+      disk: Hours,
+      network: Hours,
+    })
+  ),
+});
+
 const Saved = Schema.fromJsonString(
   Schema.Struct({
     savedAt: Schema.String,
-    history: Schema.Struct({
-      sampleSeconds: Schema.Number,
-      startedAt: Schema.String,
-      states: Schema.Record(Schema.String, Schema.String),
-      latency: Schema.optional(Schema.Record(Schema.String, Series)),
-      vitals: Schema.optional(
-        Schema.Record(
-          Schema.String,
-          Schema.Struct({
-            load: Series,
-            cpu: Schema.optional(Series),
-            memory: Series,
-            disk: Series,
-            network: Schema.optional(Series),
-          })
-        )
-      ),
-    }),
+    history: KeptHistory,
     watch: Schema.Struct({
       announced: Schema.Record(Schema.String, State),
       pending: Schema.Record(
@@ -92,21 +110,7 @@ const Saved = Schema.fromJsonString(
       Schema.Record(Schema.String, Schema.Record(Schema.String, Counted))
     ),
     backups: Schema.optional(Schema.Record(Schema.String, KeptBackups)),
-    month: Schema.optional(
-      Schema.Struct({
-        hourAt: Schema.String,
-        vitals: Schema.Record(
-          Schema.String,
-          Schema.Struct({
-            load: Hours,
-            cpu: Hours,
-            memory: Hours,
-            disk: Hours,
-            network: Hours,
-          })
-        ),
-      })
-    ),
+    month: Schema.optional(KeptMonth),
     roster: Schema.optional(Roster),
     outages: Schema.optional(
       Schema.Array(
@@ -139,7 +143,8 @@ export interface Resumed {
 export const serialize = (resumed: Resumed, savedAt: string) =>
   `${JSON.stringify({ savedAt, ...resumed })}\n`;
 
-const without = <V>(
+/** `record` with nothing under `name`, in any case, and undefined when it was undefined. */
+export const without = <V>(
   record: Readonly<Record<string, V>> | undefined,
   name: string
 ) =>

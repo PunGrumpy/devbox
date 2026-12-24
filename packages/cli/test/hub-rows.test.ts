@@ -9,10 +9,10 @@ import type { Kv } from "../src/hub/enroll.ts";
 import { nextKept } from "../src/hub/fold.ts";
 import { HISTORY_LIMIT, SAMPLE_MS } from "../src/hub/history.ts";
 import type { History } from "../src/hub/history.ts";
-import { keptIn, readIn, serialize } from "../src/hub/saved.ts";
-import type { Kept, Resumed } from "../src/hub/saved.ts";
 import { forget, served, servedMonth, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
+import { keptIn, readIn, serialize } from "../src/hub/saved.ts";
+import type { Kept, Resumed } from "../src/hub/saved.ts";
 import { sentence } from "../src/hub/watch.ts";
 import type { Notice } from "../src/hub/watch.ts";
 import { MAX_STORED_BYTES, memoryKv, storedSize } from "./support/kv.ts";
@@ -93,7 +93,9 @@ const oldTick = (kv: Kv, attachments: readonly Attachment[], now: number) => {
   );
 
   const received = receivedOf(
-    attachments.flatMap(({ latest }) => (latest === null ? [] : [latest.report])),
+    attachments.flatMap(({ latest }) =>
+      latest === null ? [] : [latest.report]
+    ),
     now
   );
 
@@ -180,6 +182,7 @@ const ranThrough = (
 };
 
 const sampleWith: Sample = (kv, attachments, now) => tick(kv, attachments, now);
+
 const sampleOld: Sample = (kv, attachments, now) =>
   oldTick(kv, attachments, now);
 
@@ -332,6 +335,7 @@ describe("a hub that reads what the hub before it saved whole", () => {
     const upgraded = memoryKv();
     const stayed = memoryKv();
     const { code } = enroll(upgraded, names[0] ?? "", T0 - HOUR);
+
     const { token } = Option.getOrThrow(
       take(upgraded, code, T0 - HOUR, undefined)
     );

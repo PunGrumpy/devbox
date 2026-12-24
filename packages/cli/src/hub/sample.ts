@@ -18,6 +18,7 @@ import { keptLatestT3 } from "./latest.ts";
 import { emptyMonth } from "./month.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
 import type { Signer } from "./relay.ts";
+import { dayAt, forgetRows, monthAt, moveOut } from "./rows.ts";
 import { forgetIn, keptIn, readIn, serialize } from "./saved.ts";
 import { tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
@@ -140,7 +141,12 @@ export const tick = (
     return [];
   }
 
-  const before = readAt(kv, (minute - 1) * SAMPLE_MS) ?? {};
+  const before = moveOut(
+    kv,
+    readAt(kv, (minute - 1) * SAMPLE_MS) ?? {},
+    minute
+  );
+
   const received = receivedOf(withHalves(kv, attachments));
   const at = DateTime.makeUnsafe(now);
   const roster = nextRoster(before.roster, received, at);
@@ -309,11 +315,16 @@ export const forget = (kv: Kv, name: string) => {
   if (Option.isSome(forgotten)) {
     kv.put(SAVED, forgotten.value);
   }
+
+  forgetRows(kv, name);
 };
 
 /** The month of hourly usage, empty while the hub has none. */
-export const servedMonth = (kv: Kv, now: number) =>
-  keptOf(kv)?.month ?? emptyMonth(now);
+export const servedMonth = (kv: Kv, now: number) => {
+  const month = keptOf(kv)?.month;
+
+  return month === undefined ? emptyMonth(now) : monthAt(kv, month);
+};
 
 const noHistory = (startedAt: string) =>
   ({
@@ -340,14 +351,12 @@ export const served = (
 ) => {
   const sampled = sampledMinute(kv);
 
-  const kept = readAt(
-    kv,
-    Option.match(sampled, {
-      onNone: () => now,
-      onSome: (minute) => Math.max(minute * SAMPLE_MS, now - SAMPLE_MS),
-    })
-  );
+  const end = Option.match(sampled, {
+    onNone: () => now,
+    onSome: (minute) => Math.max(minute * SAMPLE_MS, now - SAMPLE_MS),
+  });
 
+  const kept = readAt(kv, end);
   const resumed = Option.isSome(sampled) ? kept : undefined;
 
   const snapshot = fleetSnapshot(
@@ -356,6 +365,11 @@ export const served = (
     signer?.fingerprint,
     kept?.roster
   );
+
+  const history: History =
+    resumed?.history === undefined
+      ? noHistory(snapshot.generatedAt)
+      : dayAt(kv, resumed.history, Math.floor(end / SAMPLE_MS));
 
   return {
     ...snapshot,
@@ -368,7 +382,7 @@ export const served = (
       }),
       ...servedHalfOf(kv, m),
     })),
-    history: resumed?.history ?? noHistory(snapshot.generatedAt),
+    history,
     looping: loopingOf(resumed?.units),
     backupTroubles: backupTroublesOf(resumed?.backups),
     outages: outagesOf(kept?.outages, resumed?.watch, snapshot.machines),
