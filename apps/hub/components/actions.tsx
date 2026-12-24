@@ -17,6 +17,7 @@ import {
   POPUP,
   POPUP_ITEM,
   POPUP_SURFACE,
+  TAP,
 } from "@/components/frame";
 import { CloseIcon, MoreIcon } from "@/components/icons";
 import { RunLog } from "@/components/run-log";
@@ -177,11 +178,9 @@ export const useAnchor = () => {
   return { attach, element, ref };
 };
 
-const CANCEL =
-  "edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-4 py-1 [--fill:var(--page)] transition-[color,background-color,opacity] duration-(--speed-quick)";
+const CANCEL = `edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-4 py-1 [--fill:var(--page)] transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
-const CONFIRM =
-  "bg-fg text-sm text-page cursor-pointer rounded-full px-4 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick)";
+const CONFIRM = `bg-fg text-sm text-page cursor-pointer rounded-full px-4 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 const askingOf = (
   state: MachineActionState | null,
