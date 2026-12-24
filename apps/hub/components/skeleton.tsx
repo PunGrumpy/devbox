@@ -339,12 +339,15 @@ const Content = ({ route }: { route: Route }) => {
   return route.integration === undefined ? <Integrations /> : <Integration />;
 };
 
+const getServerSide = () => null;
+
 /**
  * The page while the hub has not answered once, laid out as the page that comes: the sidebar with
  * its brand, search, pages and the foot, the bar over the page, and grey blocks the size of what
  * the address shows: Home's figures and machines, a list under its tabs, a machine's tab under its
  * name, the integrations in their column, or the map's tiles.
- * A screen reader hears one sentence instead.
+ * A screen reader hears one sentence instead. The HTML from the server names no side, and stays
+ * unpainted on a wide window until the line of script in the layout has read the saved one.
  */
 export const HubSkeleton = () => {
   const route = useSyncExternalStore(
@@ -356,14 +359,14 @@ export const HubSkeleton = () => {
   const side = useSyncExternalStore(
     sidePreference.subscribe,
     sidePreference.get,
-    sidePreference.getServer
+    getServerSide
   );
 
   return (
     <div
       aria-busy="true"
       className="shell min-h-dvh transition-none"
-      data-side={side}
+      data-side={side ?? undefined}
       suppressHydrationWarning
     >
       <output className="sr-only">{waiting(false)}</output>

@@ -79,6 +79,12 @@ describe("the page before the hub has answered", () => {
     }
   );
 
+  test("claims no side in the HTML, which is made before the browser says which one was chosen", () => {
+    localStorage.setItem("devbox.side", "folded");
+
+    expect(renderToStaticMarkup(<HubSkeleton />)).not.toContain("data-side");
+  });
+
   test.each([
     ["overview", 6],
     ["services", 0],

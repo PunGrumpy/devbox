@@ -678,6 +678,10 @@
   }
 
   @media (width >= 60rem) and (pointer: fine) {
+    .shell:not([data-side]) {
+      visibility: hidden;
+    }
+
     .shell[data-side="folded"] {
       grid-template-columns: 0rem minmax(0, 1fr);
 

@@ -36,13 +36,13 @@ export const metadata: Metadata = {
   title: "devbox hub",
 };
 
-const FOLD_BEFORE_PAINT = `try{if(localStorage.getItem("devbox.side")==="folded")document.querySelector(".shell").dataset.side="folded"}catch{}`;
+const SET_SIDE = `let side="shown";try{if(localStorage.getItem("devbox.side")==="folded")side="folded"}catch{}document.querySelector(".shell")?.setAttribute("data-side",side)`;
 
 const RootLayout = ({ children }: PropsWithChildren) => (
   <html className={`${sans.variable} ${mono.variable}`} lang="en">
     <body>
       {children}
-      <script type="module">{FOLD_BEFORE_PAINT}</script>
+      <script type="module">{SET_SIDE}</script>
       {process.env.NODE_ENV === "development" ? <DataToggle /> : null}
     </body>
   </html>
