@@ -8,15 +8,7 @@ import { Output } from "@devbox/machine/output.ts";
 import { moment, newNonce } from "@devbox/machine/signed.ts";
 import { Down, Heard } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
-import {
-  Clock,
-  Effect,
-  FileSystem,
-  Option,
-  Queue,
-  Random,
-  Schema,
-} from "effect";
+import { Effect, FileSystem, Option, Queue, Random, Schema } from "effect";
 
 import type { Pushed } from "./agent-socket.ts";
 
@@ -347,17 +339,17 @@ const session = <RReport, RAnswer>(
       const event = yield* Queue.take(events);
 
       if (event.kind === "ended") {
-        const now = yield* Clock.currentTimeMillis;
+        const { steady } = yield* moment;
 
         return {
           kind: "ended",
           end: event.end,
-          lastedMs: openedAt === undefined ? 0 : now - openedAt,
+          lastedMs: openedAt === undefined ? 0 : steady - openedAt,
         } satisfies Outcome;
       }
 
       if (event.kind === "opened") {
-        openedAt = yield* Clock.currentTimeMillis;
+        openedAt = (yield* moment).steady;
         yield* say(`${options.who}: reporting to ${options.hub}`);
         yield* options.connected?.(true) ?? Effect.void;
         yield* Effect.forkScoped(
