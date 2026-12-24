@@ -8,6 +8,7 @@ import { HubPage } from "@/components/hub";
 import { TopRefresh } from "@/components/pages";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { parseRoute } from "@/lib/route";
+import type { HubStatus } from "@/lib/store";
 
 const machine = (name: string) =>
   ({
@@ -47,13 +48,9 @@ const SNAPSHOT = {
   tailscale: true,
 } satisfies Snapshot;
 
-const at = (address: string) =>
+const at = (address: string, status: HubStatus = "signed-in") =>
   renderToStaticMarkup(
-    <HubPage
-      route={parseRoute(address)}
-      snapshot={SNAPSHOT}
-      status="signed-in"
-    />
+    <HubPage route={parseRoute(address)} snapshot={SNAPSHOT} status={status} />
   );
 
 const textsOf = (html: string, selector: string) => {
@@ -204,6 +201,26 @@ describe("every page", () => {
   ])("at %s offers Add a machine in the top bar: %p", (address, offered) => {
     expect(at(address).includes("Add<span")).toBe(offered);
   });
+});
+
+describe("a hub that stops answering", () => {
+  test.each([
+    "#/",
+    "#/machines",
+    "#/machines/edge-7",
+    "#/machines/edge-7/logs",
+  ])(
+    "at %s says so under the page, with a way to try again, and moves nothing above it",
+    (address) => {
+      const html = at(address, "not-answering");
+
+      expect(textsOf(html, "main").join("")).toMatch(
+        /The hub stopped answering\. What you see is from .+ ago\.Try again$/u
+      );
+      expect(textsOf(html, "output button")).toEqual(["Try again"]);
+      expect(at(address)).not.toContain("The hub stopped answering");
+    }
+  );
 });
 
 describe("the Topology page", () => {
