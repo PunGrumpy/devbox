@@ -38,4 +38,14 @@ describe("slugOf", () => {
       "-Users-me--dot-files-a-b"
     );
   });
+
+  test("cuts a name past 200 characters and ends it with a hash of the path, as Claude Code does", () => {
+    const deep = "/deep-folder".repeat(20);
+    const cut = "-deep-folder".repeat(20).slice(0, 195);
+
+    expect(slugOf(absolutePath(`/work${deep}/é`))).toBe(`-work${cut}-x3y40q`);
+    expect(slugOf(absolutePath(`/${"a".repeat(199)}`))).toBe(
+      `-${"a".repeat(199)}`
+    );
+  });
 });
