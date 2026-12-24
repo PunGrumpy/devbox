@@ -1054,6 +1054,25 @@ describe("a transcript that is in both folders", () => {
   });
 });
 
+test("a memory file cut shorter since the last rename is not taken for the longer one", async () => {
+  const s = session();
+
+  const memory = (root: string) =>
+    path.join(path.dirname(s.transcript(root)), "memory/MEMORY.md");
+
+  putFiles(path.dirname(memory(s.from)), { "MEMORY.md": "keep\nforget\n" });
+  await s.rename(s.to);
+  writeFileSync(memory(s.to), "keep\n");
+  const back = await s.rename(s.from);
+
+  expect(back.code).toBe(0);
+  expect(readFileSync(memory(s.from), "utf-8")).toBe("keep\nforget\n");
+  expect(back.err).toContain("1 file already existed with other content");
+  expect(back.err.lastIndexOf(memory(s.from))).toBeGreaterThan(
+    back.err.indexOf("> Success!")
+  );
+});
+
 const stranded = () => {
   const w = makeWorld();
   const spelled = path.join(w.home, "Developments", "proj");
