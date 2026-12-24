@@ -126,16 +126,22 @@ export const layerFor = (
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnv({ env })))
   );
 
-/** Starts a command that runs until stopped, such as `hub`. */
+/** Starts a command that runs until stopped, such as `hub`, on the time in `options.clock`. */
 export const start = (
   env: Record<string, string>,
   args: readonly string[],
-  options: { machine?: FakeMachine } = {}
+  options: { machine?: FakeMachine; clock?: Clock.Clock } = {}
 ) => {
   const { out, err, output } = capture();
 
+  const program = runCli(args).pipe(
+    Effect.provide(layerFor(env, output, options))
+  );
+
   const fiber = Effect.runFork(
-    runCli(args).pipe(Effect.provide(layerFor(env, output, options)))
+    options.clock === undefined
+      ? program
+      : Effect.provideService(program, Clock.Clock, options.clock)
   );
 
   return {

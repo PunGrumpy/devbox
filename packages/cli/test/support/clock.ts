@@ -1,0 +1,69 @@
+import type { Clock } from "effect";
+import { Duration, Effect } from "effect";
+
+interface Sleeper {
+  readonly due: number;
+  readonly wake: () => void;
+}
+
+/**
+ * A clock at `from` that stands still until a test moves it, so a program can wait an hour, or a
+ * computer can sleep through a night, in no time. `pass` moves it by some milliseconds,
+ * wakes what was due by then, and waits until the program sleeps again.
+ */
+export const clockAt = (from: number) => {
+  let now = from;
+  const sleeping = new Set<Sleeper>();
+
+  const clock: Clock.Clock = {
+    currentTimeMillisUnsafe: () => now,
+    currentTimeMillis: Effect.sync(() => now),
+    currentTimeNanosUnsafe: () => BigInt(now) * 1_000_000n,
+    currentTimeNanos: Effect.sync(() => BigInt(now) * 1_000_000n),
+    monotonicTimeNanosUnsafe: () => BigInt(now) * 1_000_000n,
+    monotonicTimeNanos: Effect.sync(() => BigInt(now) * 1_000_000n),
+    sleep: (duration) =>
+      Effect.callback((resume) => {
+        const sleeper: Sleeper = {
+          due: now + Duration.toMillis(duration),
+          wake: () => {
+            resume(Effect.void);
+          },
+        };
+
+        if (sleeper.due <= now) {
+          sleeper.wake();
+        } else {
+          sleeping.add(sleeper);
+        }
+
+        return Effect.sync(() => {
+          sleeping.delete(sleeper);
+        });
+      }),
+  };
+
+  const until: (woken: () => boolean) => Promise<void> = async (woken) => {
+    if (!woken()) {
+      await Bun.sleep(1);
+      await until(woken);
+    }
+  };
+
+  return {
+    clock,
+    now: () => now,
+    pass: async (ms: number) => {
+      now += ms;
+
+      for (const sleeper of sleeping) {
+        if (sleeper.due <= now) {
+          sleeping.delete(sleeper);
+          sleeper.wake();
+        }
+      }
+
+      await until(() => sleeping.size > 0);
+    },
+  };
+};

@@ -1,20 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import { route } from "../src/hub/api.ts";
 import type { EdgeHub, Routed } from "../src/hub/api.ts";
 import type { Kv } from "../src/hub/enroll.ts";
+import { HISTORY_LIMIT } from "../src/hub/history.ts";
 import type { Caller, HubRequest } from "../src/hub/login.ts";
 import { MONTH_LIMIT, nextMonth } from "../src/hub/month.ts";
 import { forget, servedMonth, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
-import { serialize } from "../src/hub/saved.ts";
+import { readIn, serialize } from "../src/hub/saved.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
+import { clockAt } from "./support/clock.ts";
 import { githubSettings, signedInCookie } from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -392,4 +394,50 @@ test("the hub on a machine carries its month over a restart, the hours it was aw
   } finally {
     await hub.stop();
   }
+});
+
+test("the hub on a computer that slept through a night counts no check from before it in the hour it wakes", async () => {
+  const m = makeMachine();
+  const port = await Effect.runPromise(freePort);
+  const time = clockAt(Date.parse("2026-12-02T22:10:00.000Z"));
+
+  const busy = (load: number) => {
+    m.pages.set(
+      "http://127.0.0.1:3782/api/spoke",
+      JSON.stringify({
+        kind: "computer",
+        vitals: {
+          load,
+          memory: { used: 1, total: 2 },
+          disk: { used: 1, total: 2 },
+        },
+        trusts: [],
+      })
+    );
+  };
+
+  busy(0.9);
+
+  const hub = start({ HOME: m.home }, ["hub", "--port", String(port)], {
+    clock: time.clock,
+    machine: m,
+  });
+
+  try {
+    await time.pass(0);
+    await time.pass(MINUTE);
+    busy(0.1);
+    await time.pass(8 * HOUR + 20 * MINUTE);
+  } finally {
+    await hub.stop();
+  }
+
+  const kept = Option.getOrThrow(
+    readIn(readFileSync(stateFile(m.home), "utf-8"), time.now(), HISTORY_LIMIT)
+  );
+
+  const [name = ""] = Object.keys(kept.history?.states ?? {});
+
+  expect(kept.month?.vitals[name]?.load).toEqual(hours([90, ...blank(7), 10]));
+  expect(kept.history?.states[name]).toStartWith(`11${" ".repeat(499)}1`);
 });
