@@ -81,7 +81,7 @@ export interface CopyResult {
   readonly conflicts: readonly string[];
 }
 
-type Outcome = "copy" | "identical" | "conflict";
+type Outcome = "copy" | "grown" | "there" | "conflict";
 
 const TEMP_SUFFIX = ".devbox-migrate.tmp";
 
@@ -225,6 +225,18 @@ const pathIsBlocked = (fs: FileSystem.FileSystem, file: FileCopy) =>
     return false;
   });
 
+const NEWLINE = 10;
+
+const startsWithLines = (longer: Buffer, shorter: Buffer) => {
+  const end = shorter.length;
+
+  const isWholeLines = [shorter[end - 1], longer[end]].some(
+    (byte) => byte === undefined || byte === NEWLINE
+  );
+
+  return isWholeLines && longer.subarray(0, end).equals(shorter);
+};
+
 const classify = (fs: FileSystem.FileSystem, file: FileCopy) =>
   Effect.gen(function* () {
     const source = yield* fs.lstat(file.src);
@@ -246,24 +258,25 @@ const classify = (fs: FileSystem.FileSystem, file: FileCopy) =>
       return result("copy");
     }
 
-    if (
-      existing.value.type !== "File" ||
-      Number(existing.value.size) !== size
-    ) {
+    if (existing.value.type !== "File") {
       return result("conflict");
     }
 
-    const [a, b] = yield* Effect.all([
-      fs.readFile(file.src),
-      fs.readFile(file.dest),
-    ]);
+    const arriving = Buffer.from(yield* fs.readFile(file.src));
+    const there = Buffer.from(yield* fs.readFile(file.dest));
 
-    return result(
-      Buffer.from(a).equals(Buffer.from(b)) ? "identical" : "conflict"
-    );
+    if (startsWithLines(there, arriving)) {
+      return result("there");
+    }
+
+    return result(startsWithLines(arriving, there) ? "grown" : "conflict");
   });
 
-const placeWithoutClobber = (fs: FileSystem.FileSystem, file: FileCopy) =>
+const putInPlace = (
+  fs: FileSystem.FileSystem,
+  file: FileCopy,
+  how: "copy" | "grown"
+) =>
   Effect.gen(function* () {
     const source = yield* fs.lstat(file.src);
     yield* fs.makeDirectory(path.dirname(file.dest), { recursive: true });
@@ -280,6 +293,12 @@ const placeWithoutClobber = (fs: FileSystem.FileSystem, file: FileCopy) =>
         Option.getOrElse(source.atime, () => new Date()),
         Option.getOrElse(source.mtime, () => new Date())
       );
+
+      if (how === "grown") {
+        yield* fs.rename(temp, file.dest);
+
+        return "placed" as const;
+      }
 
       return yield* fs.link(temp, file.dest).pipe(
         Effect.as("placed" as const),
@@ -305,6 +324,26 @@ const placeWithoutClobber = (fs: FileSystem.FileSystem, file: FileCopy) =>
     }).pipe(
       Effect.ensuring(fs.remove(temp, { force: true }).pipe(Effect.ignore))
     );
+  });
+
+const carry: (
+  fs: FileSystem.FileSystem,
+  file: FileCopy
+) => Effect.Effect<
+  { outcome: Outcome; size: number },
+  ClaudeFilesError | PlatformError
+> = (fs, file) =>
+  Effect.gen(function* () {
+    const found = yield* classify(fs, file);
+    const { outcome } = found;
+
+    if (outcome === "there" || outcome === "conflict") {
+      return found;
+    }
+
+    return (yield* putInPlace(fs, file, outcome)) === "placed"
+      ? found
+      : yield* carry(fs, file);
   });
 
 const placesBeforeLinks = (target: AbsolutePath) =>
@@ -431,14 +470,14 @@ const scan = (homes: readonly ClaudeHome[], moves: readonly SlugMove[]) =>
 
 const tally = (fs: FileSystem.FileSystem, files: readonly FileCopy[]) =>
   Effect.gen(function* () {
-    const count = { copy: 0, identical: 0, conflict: 0, bytes: 0 };
+    const count = { copy: 0, grown: 0, there: 0, conflict: 0, bytes: 0 };
     const conflicts: string[] = [];
 
     for (const file of files) {
       const { outcome, size } = yield* classify(fs, file);
       count[outcome] += 1;
 
-      if (outcome === "copy") {
+      if (outcome === "copy" || outcome === "grown") {
         count.bytes += size;
       }
 
@@ -547,7 +586,7 @@ export class ClaudeFiles extends Context.Service<
               `    ${copy.move.fromSlug} ${out.paint("dim", "->")} ${copy.destDir}`
             );
             yield* out.line(
-              `      ${plural(t.copy, "file")} to copy (${formatBytes(t.bytes)}), ${t.identical} already there, ${plural(t.conflict, "conflict")}, ${plural(copy.skipped, "symlink or special file")} skipped`
+              `      ${plural(t.copy + t.grown, "file")} to copy (${formatBytes(t.bytes)}), ${t.there} already there, ${plural(t.conflict, "conflict")}, ${plural(copy.skipped, "symlink or special file")} skipped`
             );
 
             for (const conflict of t.conflicts) {
@@ -583,24 +622,17 @@ export class ClaudeFiles extends Context.Service<
           yield* Effect.gen(function* () {
             for (const copy of now.copies) {
               for (const file of copy.files) {
-                const { outcome, size } = yield* classify(fs, file);
-
-                if (outcome === "identical") {
-                  arrived.set(file.dest, size);
-                }
+                const { outcome, size } = yield* carry(fs, file);
 
                 if (outcome === "conflict") {
                   conflicts.add(file.dest);
+                } else {
+                  arrived.set(file.dest, size);
                 }
 
-                if (outcome === "copy") {
-                  if ((yield* placeWithoutClobber(fs, file)) === "exists") {
-                    conflicts.add(file.dest);
-                  } else {
-                    arrived.set(file.dest, size);
-                    files += 1;
-                    bytes += size;
-                  }
+                if (outcome === "copy" || outcome === "grown") {
+                  files += 1;
+                  bytes += size;
                 }
               }
             }
