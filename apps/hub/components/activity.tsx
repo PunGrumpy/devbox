@@ -283,7 +283,7 @@ const What = ({ log, onToggle, open, run }: WhatProps) => {
         )}
       </span>
       {last === undefined ? null : (
-        <Clipped className="text-muted max-w-160 pl-4 font-mono text-xs leading-normal">
+        <Clipped className="text-muted max-w-160 pl-4 font-mono text-xs leading-normal @max-6xl:w-0 @max-6xl:min-w-full">
           {last}
         </Clipped>
       )}
