@@ -1,13 +1,15 @@
 import {
   createHash,
+  createHmac,
   createPublicKey,
   randomBytes,
   sign,
+  timingSafeEqual,
   verify,
 } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 
-import { Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 
 export const WINDOW_MS = 60_000;
 
@@ -33,7 +35,9 @@ export const fingerprint = (publicKey: string) =>
 export const publicKeyOf = (privateKey: KeyObject) =>
   String(createPublicKey(privateKey).export({ format: "jwk" }).x);
 
-export const newNonce = () => randomBytes(18).toString("base64url");
+const RANDOM_BYTES = 18;
+
+export const newNonce = () => randomBytes(RANDOM_BYTES).toString("base64url");
 
 /**
  * What a spoke answers, with 409, when a run a hub asked for already goes on its machine: a devbox
@@ -265,19 +269,42 @@ export const unverifiedRequestOf = (body: string) =>
     })
   );
 
-export const MAX_CHALLENGES = 64;
+/**
+ * The challenges of one running spoke: the secret its nonces are made with, and each nonce it took
+ * that is not a minute old yet, with when it was handed out. A nonce carries when it was handed out
+ * and a MAC of that, so the spoke keeps nothing for one nobody has answered, and asking for many
+ * pushes none out.
+ */
+export interface Challenges {
+  readonly secret: Buffer;
+  readonly taken: ReadonlyMap<string, number>;
+}
 
-/** Each nonce a spoke handed out and has not taken, with when, oldest first. */
-export type Challenges = ReadonlyMap<string, number>;
+export const newChallenges = () =>
+  ({ secret: randomBytes(32), taken: new Map() }) satisfies Challenges;
 
-const open = (challenges: Challenges, now: number) =>
-  [...challenges].filter(([, time]) => time >= now - WINDOW_MS);
+const TIME_LENGTH = 9;
+const HEAD_LENGTH = TIME_LENGTH + (RANDOM_BYTES * 4) / 3;
 
-/** The challenges once `nonce` is handed out at `now`, without the oldest past the limit. */
-export const handOut = (challenges: Challenges, nonce: string, now: number) =>
-  new Map(
-    [...open(challenges, now), [nonce, now] as const].slice(-MAX_CHALLENGES)
+const nonceOf = ({ secret }: Challenges, head: string) =>
+  `${head}${createHmac("sha256", secret).update(head).digest("base64url")}`;
+
+/** A new nonce, handed out at `steady` milliseconds of a clock that is never set. */
+export const handOut = (challenges: Challenges, steady: number) =>
+  nonceOf(
+    challenges,
+    `${Math.floor(steady).toString(36).padStart(TIME_LENGTH, "0")}${newNonce()}`
   );
+
+const handedOutAt = (challenges: Challenges, nonce: string) => {
+  const head = nonce.slice(0, HEAD_LENGTH);
+  const made = Buffer.from(nonceOf(challenges, head));
+  const given = Buffer.from(nonce);
+
+  return made.length === given.length && timingSafeEqual(made, given)
+    ? Option.some(Number.parseInt(head.slice(0, TIME_LENGTH), 36))
+    : Option.none();
+};
 
 export type Verdict =
   | {
@@ -309,6 +336,19 @@ const verifies = (publicKey: string, body: string, signature: string) => {
   }
 };
 
+/** One moment on the clock people set, and on one that only counts up. */
+export interface Moment {
+  readonly wall: number;
+  readonly steady: number;
+}
+
+export const moment = Effect.gen(function* () {
+  const wall = yield* Clock.currentTimeMillis;
+  const nanos = yield* Clock.monotonicTimeNanos;
+
+  return { wall, steady: Number(nanos / 1_000_000n) } satisfies Moment;
+});
+
 /**
  * Whether a spoke that trusts `trusted` takes this request at `now`. A request answers one challenge
  * this spoke handed out, and taking it closes that challenge, so it is taken once and by this spoke
@@ -321,7 +361,7 @@ export const verifyRequest = (
     readonly signature: string | undefined;
   },
   trusted: readonly string[],
-  now: number,
+  now: Moment,
   challenges: Challenges
 ) => {
   const publicKey = trusted.find((key) => fingerprint(key) === request.key);
@@ -346,25 +386,31 @@ export const verifyRequest = (
   const { at: sentAt, nonce, do: asked, ...fields } = body.value;
   const at = Date.parse(sentAt);
 
-  if (Number.isNaN(at) || Math.abs(now - at) > WINDOW_MS) {
+  if (Number.isNaN(at) || Math.abs(now.wall - at) > WINDOW_MS) {
     return refuse("the request is too old or too new");
   }
 
-  const handedOut = challenges.get(nonce);
+  const handedOut = handedOutAt(challenges, nonce);
 
-  if (handedOut === undefined) {
+  if (Option.isNone(handedOut) || challenges.taken.has(nonce)) {
     return refuse("this spoke did not hand out that nonce, or already took it");
   }
 
-  if (handedOut < now - WINDOW_MS) {
+  const oldest = now.steady - WINDOW_MS;
+
+  if (handedOut.value < oldest) {
     return refuse("the challenge is too old");
   }
 
   return {
     ok: true,
-    challenges: new Map(
-      open(challenges, now).filter(([handed]) => handed !== nonce)
-    ),
+    challenges: {
+      ...challenges,
+      taken: new Map([
+        ...[...challenges.taken].filter(([, time]) => time >= oldest),
+        [nonce, handedOut.value],
+      ]),
+    },
     do: asked,
     key: publicKey,
     fields,

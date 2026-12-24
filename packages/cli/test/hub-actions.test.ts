@@ -8,7 +8,12 @@ import { MAX_BODY_BYTES as SPOKE_BODY_BYTES } from "@devbox/daemon/spoke.ts";
 import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
 import { OLD_SKILL_IDS } from "@devbox/machine/old-skill-ids.ts";
-import { fingerprint, handOut, verifyRequest } from "@devbox/machine/signed.ts";
+import {
+  fingerprint,
+  handOut,
+  newChallenges,
+  verifyRequest,
+} from "@devbox/machine/signed.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Effect, Schema } from "effect";
 import { constUndefined } from "effect/Function";
@@ -65,6 +70,8 @@ const node = (name: string, ip: string) => ({
 const spokeUrl = (ip: string) => `http://${ip}:${SPOKE_PORT}/api/spoke`;
 const challengeUrl = (ip: string) => `http://${ip}:${SPOKE_PORT}/api/challenge`;
 const challenge = (nonce: string) => JSON.stringify({ nonce });
+const edge8 = newChallenges();
+const EDGE_8_NONCE = handOut(edge8, 0);
 
 const spokeAnswer = (trusted: readonly string[], kind = "computer") =>
   JSON.stringify({ kind, vitals: VITALS, trusts: trusted });
@@ -116,7 +123,7 @@ const tailnet = async () => {
   m.pages.set(spokeUrl("100.64.0.22"), spokeAnswer([fingerprint(key)]));
   m.pages.set(spokeUrl("100.64.0.23"), spokeAnswer(["someone-else"]));
   m.pages.set(spokeUrl("100.64.0.24"), spokeAnswer([fingerprint(key)], "vm"));
-  m.pages.set(challengeUrl("100.64.0.22"), challenge("edge-8-challenge-0001"));
+  m.pages.set(challengeUrl("100.64.0.22"), challenge(EDGE_8_NONCE));
   m.pages.set(challengeUrl("100.64.0.24"), challenge("edge-10-challenge-0001"));
 
   return { m, key };
@@ -379,7 +386,7 @@ describe("devbox hub with spokes", () => {
     expect(sent?.url).toBe(`http://100.64.0.22:${SPOKE_PORT}/api/do`);
     expect(sent?.contentType).toBe("application/json");
     expect(sent?.headers?.["x-devbox-key"]).toBe(fingerprint(key));
-    expect(nonceSent(0)).toBe("edge-8-challenge-0001");
+    expect(nonceSent(0)).toBe(EDGE_8_NONCE);
     expect(JSON.parse(sent?.body ?? "{}")).toMatchObject({ do: "update" });
 
     const verdict = verifyRequest(
@@ -389,8 +396,8 @@ describe("devbox hub with spokes", () => {
         signature: sent?.headers?.["x-devbox-signature"],
       },
       [key],
-      Date.now(),
-      handOut(new Map(), "edge-8-challenge-0001", Date.now())
+      { wall: Date.now(), steady: 0 },
+      edge8
     );
 
     expect(verdict.ok).toBe(true);

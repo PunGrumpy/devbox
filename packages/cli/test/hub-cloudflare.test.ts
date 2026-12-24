@@ -16,7 +16,12 @@ import { hintOf } from "@devbox/machine/errors.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { fingerprint, handOut, verifyRequest } from "@devbox/machine/signed.ts";
+import {
+  fingerprint,
+  handOut,
+  newChallenges,
+  verifyRequest,
+} from "@devbox/machine/signed.ts";
 import { T3Process } from "@devbox/machine/t3-process.ts";
 import { BunServices } from "@effect/platform-bun";
 import {
@@ -819,8 +824,6 @@ const Served = Schema.Struct({
   ),
 });
 
-const Signed = Schema.Struct({ nonce: Schema.String });
-
 const tunnelHub = async (kind: "token" | "oauth") => {
   const cf = makeCloudflare({
     bearer: kind === "token" ? CLOUDFLARE_TOKEN : OAUTH_ACCESS,
@@ -863,13 +866,8 @@ const tunnelHub = async (kind: "token" | "oauth") => {
       trusts: [fingerprint(key)],
     })
   );
-  let nonce = 0;
-
-  const challenge = () => {
-    nonce += 1;
-
-    return `edge-8-challenge-${String(nonce).padStart(4, "0")}`;
-  };
+  const challenges = newChallenges();
+  const challenge = () => handOut(challenges, 0);
 
   m.pages.set(
     `http://100.64.0.22:${SPOKE_PORT}/api/challenge`,
@@ -897,7 +895,16 @@ const tunnelHub = async (kind: "token" | "oauth") => {
 
   await untilListening(hub);
 
-  return { kind, cf, m, key, hub, base, cookie: await signedInCookie(base) };
+  return {
+    kind,
+    cf,
+    m,
+    key,
+    hub,
+    base,
+    challenges,
+    cookie: await signedInCookie(base),
+  };
 };
 
 const byToken = await tunnelHub("token");
@@ -905,7 +912,7 @@ const byOAuth = await tunnelHub("oauth");
 
 for (const running of [byToken, byOAuth]) {
   describe(`devbox hub with a Cloudflare ${running.kind} login`, () => {
-    const { kind, cf, m, key, hub, base, cookie } = running;
+    const { kind, cf, m, key, hub, base, cookie, challenges } = running;
 
     afterAll(async () => {
       await hub.stop();
@@ -953,8 +960,6 @@ for (const running of [byToken, byOAuth]) {
         url: "https://t3-edge-8.example.com",
       });
 
-      const { nonce: sentNonce } = readJson(Signed, sent?.body ?? "{}");
-
       const verdict = verifyRequest(
         {
           body: sent?.body ?? "",
@@ -962,8 +967,8 @@ for (const running of [byToken, byOAuth]) {
           signature: sent?.headers?.["x-devbox-signature"],
         },
         [key],
-        Date.now(),
-        handOut(new Map(), sentNonce, Date.now())
+        { wall: Date.now(), steady: 0 },
+        challenges
       );
 
       expect(verdict).toMatchObject({
