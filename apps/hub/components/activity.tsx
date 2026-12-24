@@ -48,7 +48,8 @@ import { ago } from "@/lib/machines";
 import type { Machine, Run } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 
-const Status = ({ run }: { run: Run }) => (
+/** How a run went, in words beside its mark. */
+export const RunState = ({ run }: { run: Run }) => (
   <span
     className={`flex shrink-0 items-center gap-2 text-sm ${run.status === "failed" ? "text-fg" : "text-muted"}`}
   >
@@ -101,7 +102,7 @@ const RunHow = ({ length, run }: Pick<RunRowProps, "length" | "run">) => (
     {length === null ? null : (
       <span className="text-muted text-sm tabular-nums">{length}</span>
     )}
-    <Status run={run} />
+    <RunState run={run} />
   </span>
 );
 
@@ -326,7 +327,7 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
           <When now={now} run={run} />
         </td>
         <td>
-          <Status run={run} />
+          <RunState run={run} />
         </td>
         <td className="@4xl:min-w-96">
           <What

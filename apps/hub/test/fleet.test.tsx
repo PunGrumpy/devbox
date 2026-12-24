@@ -240,3 +240,36 @@ describe("Home", () => {
     );
   });
 });
+
+const applied = (id: string, status: string) => ({
+  endedAt: hoursAgo(2),
+  startedAt: hoursAgo(2),
+  tail: [],
+  what: "apply",
+  id,
+  status,
+});
+
+const sectionOf = (title: string) =>
+  [...(home()?.querySelectorAll("section") ?? [])].find(
+    (section) => section.querySelector("h2")?.textContent === title
+  );
+
+describe("a machine's last runs", () => {
+  test("say that one failed beside its name, which may be cut short", async () => {
+    await show("#/machines/build-2", [
+      machine("build-2", {
+        runs: [applied("1", "ok"), applied("2", "failed")],
+      }),
+    ]);
+
+    const rows = [...(sectionOf("Last runs")?.querySelectorAll("li") ?? [])];
+    const name = "Changed agents, apps, tools and skills";
+
+    expect(rows.map(({ textContent }) => textContent)).toEqual([
+      `${name}Failed2h ago`,
+      `${name}2h ago`,
+    ]);
+    expect(rows[0]?.querySelector("[data-clipped]")?.textContent).toBe(name);
+  });
+});
