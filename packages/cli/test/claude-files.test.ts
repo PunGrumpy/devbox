@@ -315,6 +315,52 @@ describe("rename-root carries Claude files", () => {
     ).toBe(real);
   });
 
+  test.each([
+    ["no settings.json", null],
+    ["settings.json without instances", {}],
+    [
+      "settings.json that names another",
+      {
+        providerInstances: {
+          claudeAgent_a: {
+            driver: "claudeAgent",
+            config: { homePath: "~/.claude-a" },
+          },
+        },
+      },
+    ],
+  ])("T3 Code's own Claude instance counts with %s", async (_, settings) => {
+    const w = makeWorld();
+    const file = path.join(w.t3, "userdata", "settings.json");
+    const root = path.join(w.home, "proj");
+    const to = path.join(w.home, "moved");
+    const projects = path.join(w.home, ".claude", "projects");
+    rmSync(file);
+
+    if (settings !== null) {
+      writeFileSync(file, JSON.stringify(settings));
+    }
+
+    addProject(w, "p1", "proj", root, [{ cwd: root }]);
+    putFiles(path.join(projects, slug(root)), { "a.jsonl": "x" });
+
+    const r = await runIn(
+      w,
+      "rename-root",
+      "--project",
+      "p1",
+      "--to",
+      to,
+      "--apply",
+      "--yes"
+    );
+
+    expect(r.code).toBe(0);
+    expect(
+      readFileSync(path.join(projects, slug(to), "a.jsonl"), "utf-8")
+    ).toBe("x");
+  });
+
   test("a home without the old slug is skipped quietly; none at all is a WARN", async () => {
     const d = dotfiles();
 
