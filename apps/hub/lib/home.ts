@@ -217,6 +217,8 @@ export interface Figure {
   readonly level: Level;
   /** What the number leaves out, such as which machine it is about. */
   readonly note: string;
+  /** Which of its machine's readings it is, for a figure about one. */
+  readonly reading?: "disk" | "memory";
   readonly to: Route;
   /** What follows the number, such as `of 6 online`. */
   readonly unit: string;
@@ -301,6 +303,7 @@ const fullestFigure = (
       level,
       label: FULLEST[key],
       note: fullest.name,
+      reading: key,
       to: { kind: "machine", name: fullest.name, tab: "overview" },
       unit: `of ${formatGb(fullest.total)} GiB`,
       value: percent,

@@ -27,6 +27,7 @@ import { hrefOf } from "@/lib/route";
 import { whatItIs } from "@/lib/summary";
 import { usageOf } from "@/lib/table";
 import type { Row } from "@/lib/table";
+import { usagePreference } from "@/lib/view";
 
 const ROWS = 12;
 
@@ -273,7 +274,7 @@ const LEVEL_FILL = {
 } satisfies Record<Level, string>;
 
 const FigureCard = ({
-  figure: { fill, label, level, note, to, unit, value },
+  figure: { fill, label, level, note, reading, to, unit, value },
 }: {
   figure: Figure;
 }) => {
@@ -284,6 +285,11 @@ const FigureCard = ({
       <PageLink
         className={`text-muted text-xs ${WHOLE_LINK}`}
         href={hrefOf(to)}
+        onClick={() => {
+          if (reading !== undefined) {
+            usagePreference.choose(reading);
+          }
+        }}
       >
         {label}
       </PageLink>
