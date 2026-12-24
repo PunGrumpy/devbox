@@ -1,8 +1,6 @@
-import {
-  runSearch,
-  searching,
-} from "../../../../packages/cli/test/search/runner";
-import type { Look } from "../../../../packages/cli/test/search/runner";
+import { runSearch } from "../../../../packages/cli/test/search/runner";
+import { searching } from "../../../../packages/cli/test/search/search";
+import type { Look } from "../../../../packages/cli/test/search/search";
 import { addMachine } from "./add-machine";
 import { command } from "./command";
 import { log } from "./log";

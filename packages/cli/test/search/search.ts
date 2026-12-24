@@ -108,6 +108,15 @@ export const tryOut = async <Step>(search: Search<Step>, seed: number) => {
       } satisfies Found<Step>);
 };
 
+/** What one seed of a search finds, or null when its promise held. */
+export type Look = (seed: number) => Promise<Found<unknown> | null>;
+
+/** What looks through one search, whatever its steps are. */
+export const searching =
+  <Step>(search: Search<Step>) =>
+  async (seed: number) =>
+    await tryOut(search, seed);
+
 /** The first `count` seeds. */
 export const seedsFrom = (count: number) =>
   Array.from({ length: count }, (_, i) => i + 1);

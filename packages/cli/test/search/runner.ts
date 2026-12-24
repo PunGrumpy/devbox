@@ -1,18 +1,8 @@
 import { parseArgs } from "node:util";
 
-import { tryOut } from "./search.ts";
-import type { Found, Search } from "./search.ts";
+import type { Look } from "./search.ts";
 
 const MINUTE_MS = 60_000;
-
-/** What one seed of a search finds, or null when its promise held. */
-export type Look = (seed: number) => Promise<Found<unknown> | null>;
-
-/** What looks through one search, whatever its steps are. */
-export const searching =
-  <Step>(search: Search<Step>) =>
-  async (seed: number) =>
-    await tryOut(search, seed);
 
 /**
  * Runs the search the command line names, and prints each way it broke with the first sequence that
