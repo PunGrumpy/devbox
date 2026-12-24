@@ -101,6 +101,13 @@ export const tunnelOf = (tunnels: Tunnels, name: string) => {
   return made?.published === true ? { url: `https://${made.hostname}` } : null;
 };
 
+/** Every hostname the hub made and has not taken down, with the name it was made for. */
+export const madeAt = (tunnels: Tunnels) =>
+  Object.entries(tunnels).map(([name, { hostname }]) => ({
+    name,
+    url: `https://${hostname}`,
+  }));
+
 export type Step =
   | "sign in to Cloudflare"
   | "check the hostname"
@@ -481,3 +488,16 @@ export const unpublish = (job: TunnelJob) =>
       Effect.succeed(asReply(job.name, "Unpublishing")(error))
     )
   );
+
+/**
+ * Deletes at Cloudflare what the hub made for `name`, without asking a machine, which may be gone,
+ * offline or have another name. Without its tunnel the hostname leads nowhere, whatever still runs
+ * on the machine.
+ */
+export const takeDown = (name: string) =>
+  unpublish({
+    name,
+    service: null,
+    others: [],
+    tell: () => Effect.succeed("yes"),
+  });

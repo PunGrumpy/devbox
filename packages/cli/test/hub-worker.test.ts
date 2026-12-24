@@ -525,6 +525,7 @@ describe("the machines the page reads", () => {
       outages: [],
       watched: {},
       key: null,
+      tunnels: [],
       cloudflare: null,
       enroll: true,
     });

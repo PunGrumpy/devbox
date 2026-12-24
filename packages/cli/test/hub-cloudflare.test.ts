@@ -860,6 +860,7 @@ const snapshot = (cloudflare: HubSnapshot["cloudflare"]) =>
     outages: [],
     watched: {},
     key: "made-up-public-key",
+    tunnels: [],
     cloudflare,
   }) satisfies HubSnapshot;
 
