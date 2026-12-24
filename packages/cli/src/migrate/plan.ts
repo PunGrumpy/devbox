@@ -1,5 +1,6 @@
 import { Aborted } from "@devbox/machine/errors.ts";
 import { formatBytes, Output, plural } from "@devbox/machine/output.ts";
+import { assertT3Closed } from "@devbox/machine/t3-process.ts";
 import type { Scope } from "effect";
 import { Data, Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
@@ -86,6 +87,25 @@ export class VerificationFailed extends Schema.TaggedError<VerificationFailed>()
   }
 }
 
+export class ChangedMeanwhile extends Schema.TaggedError<ChangedMeanwhile>()(
+  "ChangedMeanwhile",
+  {}
+) {
+  override get message() {
+    return "the database changed after this command read it, so it was not written";
+  }
+  get hint() {
+    return "run the command again";
+  }
+}
+
+const dataVersion = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const [row] = yield* sql<{ data_version: number }>`PRAGMA data_version`;
+
+  return row?.data_version;
+});
+
 export interface Plan<E, R> {
   readonly change: Change;
   readonly prepare: Effect.Effect<void, E, R | Scope.Scope>;
@@ -113,10 +133,23 @@ export const applyPlan = <E, R>(
         );
       }
 
+      const planned = yield* dataVersion;
+
+      const assertUntouched = Effect.gen(function* () {
+        if (target._tag === "Live") {
+          yield* assertT3Closed;
+        }
+
+        if ((yield* dataVersion) !== planned) {
+          return yield* new ChangedMeanwhile();
+        }
+      });
+
       if (!mode.yes && !(yield* out.confirm(question(plan.change)))) {
         return yield* new Aborted();
       }
 
+      yield* assertUntouched;
       yield* plan.prepare;
       const sql = yield* SqlClient.SqlClient;
 
@@ -134,6 +167,7 @@ export const applyPlan = <E, R>(
           const size = out.paint("dim", `(${formatBytes(saved.bytes)})`);
           yield* out.log(`backup ${saved.path} ${size}`);
           const restore = restoreHint(saved.path, target.path);
+          yield* assertUntouched;
           yield* sql
             .withTransaction(plan.write)
             .pipe(
