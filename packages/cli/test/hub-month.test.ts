@@ -450,6 +450,45 @@ test("the hub started again a minute after its last check keeps every check of t
   });
 });
 
+test("the hub whose first check ends in the minute after it starts counts no check of the hour before", async () => {
+  const m = makeMachine();
+  const port = await Effect.runPromise(freePort);
+  const time = clockAt(Date.parse("2026-12-02T10:59:10.000Z"));
+  let probeMs = 0;
+
+  m.respond = (argv) => {
+    if (argv[0] !== "systemd-detect-virt") {
+      return;
+    }
+
+    time.skip(probeMs);
+
+    return { code: 1, stdout: "", stderr: "" };
+  };
+
+  const checkOnce = async (load: number) => {
+    spokeSaysLoad(m, load);
+
+    const hub = start({ HOME: m.home }, ["hub", "--port", String(port)], {
+      clock: time.clock,
+      machine: m,
+    });
+
+    await time.pass(0);
+    await hub.stop();
+  };
+
+  await checkOnce(0.9);
+  time.skip(5 * MINUTE + 48_000);
+  probeMs = 5000;
+  await checkOnce(0.1);
+
+  expect(savedOn(m, time.now() - MINUTE)).toEqual({
+    states: "1     1",
+    load: { average: [90, 10], peak: [90, 10] },
+  });
+});
+
 test("the hub on a computer that slept through a night counts no check from before it in the hour it wakes", async () => {
   const m = makeMachine();
   const port = await Effect.runPromise(freePort);
