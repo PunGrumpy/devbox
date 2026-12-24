@@ -28,6 +28,7 @@ import { emptyMonth } from "../src/hub/month.ts";
 import {
   CLIENT_ID,
   CLIENT_SECRET,
+  fakeGitHub,
   githubSettings,
   OWNER_ID,
   SIGN_IN_SECRETS,
@@ -376,6 +377,25 @@ describe("signing in with GitHub", () => {
     } finally {
       setSystemTime();
     }
+  });
+
+  test("two accounts with one email are each signed in as themselves", async () => {
+    const github = fakeGitHub((id) => ({
+      login: `user-${id}`,
+      email: "shared@example.com",
+    }));
+
+    const gate = gateWith(
+      githubSettings(ORIGIN, [17, OWNER_ID], github.url.origin)
+    );
+
+    const first = await signInAs(gate, 17);
+    const second = await signInAs(gate, OWNER_ID);
+
+    expect(await userOf(gate, first.cookie)).toMatchObject({ id: "17" });
+    expect(await userOf(gate, second.cookie)).toMatchObject({
+      id: String(OWNER_ID),
+    });
   });
 
   test("a hub run with NODE_ENV=production keeps no shared count of sign-ins that locks people out", () => {
