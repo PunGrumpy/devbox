@@ -78,4 +78,38 @@ describe("the page before the hub has answered", () => {
       ).not.toBeNull();
     }
   );
+
+  test.each([
+    ["overview", 6],
+    ["services", 0],
+    ["processes", 0],
+    ["logs", 0],
+    ["workspace", 0],
+  ])("on a machine's %s tab, draws %i readings", async (tab, readings) => {
+    const page = await opened(`#/machines/edge-7/${tab}`);
+
+    expect(page.querySelectorAll(".grid-cols-3 > *")).toHaveLength(readings);
+  });
+
+  test.each([
+    ["machines", 2],
+    ["agents", 1],
+    ["activity", 1],
+  ])("over the %s list, draws %i controls", async (list, controls) => {
+    const page = await opened(`#/${list}`);
+
+    expect(page.querySelectorAll(".min-h-8 > .rounded-full")).toHaveLength(
+      controls
+    );
+  });
+
+  test.each([
+    ["#/integrations", ".max-w-\\(--measure\\)"],
+    ["#/integrations/cloudflare", ".max-w-\\(--measure\\)"],
+    ["#/topology", ".topology-switch"],
+  ])("lays %s out as the page does", async (address, column) => {
+    const page = await opened(address);
+
+    expect(page.querySelector(column)).not.toBeNull();
+  });
 });
