@@ -275,6 +275,19 @@ describe("createHubStore", () => {
     });
   });
 
+  test("a page that signed out stays signed out when the hub then fails to answer", async () => {
+    const store = createHubStore((url) =>
+      url === "/api/logout"
+        ? new Response(null, { status: 204 })
+        : new Response(null, { status: 502 })
+    );
+
+    await store.signOut();
+    await store.refreshAfterChange();
+
+    expect(store.getHubState().status).toBe("signed-out");
+  });
+
   test("a hub that never answers counts as not answering after the timeout, and keeps the last snapshot", async () => {
     let answered = false;
 
