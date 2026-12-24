@@ -501,6 +501,13 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   const page = () => {
+    if (
+      machines.length === 0 &&
+      ["activity", "agents", "topology"].includes(route.kind)
+    ) {
+      return <NoMachines />;
+    }
+
     if (route.kind === "machines") {
       return <MachineList {...panel} rows={fleet.rows} state={route.state} />;
     }
@@ -532,11 +539,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     }
 
     if (route.kind === "topology") {
-      return machines.length === 0 ? (
-        <NoMachines />
-      ) : (
-        <Topology machines={machines} />
-      );
+      return <Topology machines={machines} />;
     }
 
     return (

@@ -223,18 +223,23 @@ describe("a hub that stops answering", () => {
   );
 });
 
-describe("the Topology page", () => {
-  test("with no machines offers to add one, as Home does", () => {
+describe("a hub with no machines", () => {
+  test.each([
+    ["#/topology", "Topology"],
+    ["#/agents", "Agents"],
+    ["#/activity", "Activity"],
+  ])("at %s offers to add one, as Home does", (address, title) => {
     const html = renderToStaticMarkup(
       <HubPage
-        route={parseRoute("#/topology")}
+        route={parseRoute(address)}
         snapshot={{ ...SNAPSHOT, machines: [] }}
         status="signed-in"
       />
     );
 
-    expect(headings(html)).toEqual(["Topology"]);
+    expect(headings(html)).toEqual([title]);
     expect(html).toContain("No machines yet.");
+    expect(textsOf(html, "main section button")).toContain("Add a machine");
   });
 });
 
