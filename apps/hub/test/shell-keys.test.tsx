@@ -63,19 +63,31 @@ const key = async (pressed: string) => {
 
 const peek = () => document.querySelector('aside[aria-label^="Peek at"]');
 
+const fleet = [machine("build-2"), machine("edge-7"), machine("lab-3")];
+
+const row = (name: string) => {
+  const link = [
+    ...document.querySelectorAll<HTMLElement>("table a[data-row]"),
+  ].find(({ textContent }) => textContent === name);
+
+  if (link === undefined) {
+    throw new Error(`no row for ${name}`);
+  }
+
+  return link;
+};
+
+const focusRow = async (name: string) => {
+  await show("#/machines", fleet);
+
+  await step(() => {
+    row(name).focus();
+  });
+};
+
 describe("the machine table", () => {
-  const fleet = [machine("build-2"), machine("edge-7"), machine("lab-3")];
-
-  const focusFirst = async () => {
-    await show("#/machines", fleet);
-
-    await step(() => {
-      document.querySelector<HTMLElement>("table a[data-row]")?.focus();
-    });
-  };
-
   test("moves between machines with J and K", async () => {
-    await focusFirst();
+    await focusRow("build-2");
     await key("j");
     expect(document.activeElement?.textContent).toBe("edge-7");
 
@@ -84,7 +96,7 @@ describe("the machine table", () => {
   });
 
   test("peeks at the machine on Space, follows the row, and closes on Space or Escape", async () => {
-    await focusFirst();
+    await focusRow("build-2");
     expect(peek()).toBeNull();
 
     await key(" ");
@@ -103,7 +115,7 @@ describe("the machine table", () => {
   });
 
   test("closes the peek when focus leaves the table", async () => {
-    await focusFirst();
+    await focusRow("build-2");
     await key(" ");
 
     await step(() => {
@@ -111,5 +123,43 @@ describe("the machine table", () => {
     });
 
     expect(peek()).toBeNull();
+  });
+});
+
+describe("a page that opens", () => {
+  test("takes the focus its last page lost, and Back returns it to the row it left", async () => {
+    await show("#/machines", fleet);
+    expect(document.activeElement).toBe(document.body);
+
+    await focusRow("edge-7");
+    await show("#/machines/edge-7", fleet);
+    expect(document.activeElement?.id).toBe("content");
+
+    await show("#/machines", fleet);
+    expect(document.activeElement).toBe(row("edge-7"));
+  });
+
+  test("leaves the focus on the sidebar's link that opened it", async () => {
+    await show("#/machines/edge-7", fleet);
+
+    const link = document.querySelector<HTMLElement>('aside a[href="#/"]');
+
+    await step(() => {
+      link?.focus();
+    });
+    await show("#/", fleet);
+
+    expect(link).not.toBeNull();
+    expect(document.activeElement).toBe(link);
+  });
+
+  test.each([
+    ["#/", "Home · devbox hub"],
+    ["#/machines/edge-7/logs", "edge-7 · devbox hub"],
+    ["#/integrations/mcp", "MCP · devbox hub"],
+  ])("at %s names itself in the window's title, %s", async (address, title) => {
+    await show(address, fleet);
+
+    expect(document.title).toBe(title);
   });
 });

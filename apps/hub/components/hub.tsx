@@ -347,7 +347,7 @@ const useChords = () => {
   }, []);
 };
 
-const useScrollOnRoute = (route: Route) => {
+const usePlaceOnRoute = (route: Route) => {
   const last = useRef<Route | null>(null);
 
   useLayoutEffect(() => {
@@ -371,6 +371,14 @@ const useScrollOnRoute = (route: Route) => {
       window.scrollTo(0, 0);
     } else {
       row.scrollIntoView({ block: "center" });
+    }
+
+    if (left !== null && document.activeElement === document.body) {
+      const place =
+        row?.querySelector("a") ??
+        document.querySelector<HTMLElement>(`#${CONTENT}`);
+
+      place?.focus({ preventScroll: true });
     }
   }, [route]);
 };
@@ -437,8 +445,14 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       ? machineNamed(machines, route.machine)
       : viewing;
 
-  useScrollOnRoute(route);
+  usePlaceOnRoute(route);
   useChords();
+
+  const title = `${stepsOf(route, viewing).at(-1)?.label} · devbox hub`;
+
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
 
   useLayoutEffect(() => {
     router.tidy(route);
