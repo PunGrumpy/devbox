@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { attention, keyOf, saidOf, worstOf } from "@/lib/attention";
+import { isSampled, snapshotSchema } from "@/lib/machines";
 import type { Host, Machine, Run, Snapshot } from "@/lib/machines";
 
 const GB = 1024 ** 3;
@@ -995,3 +996,17 @@ describe("a disk that fills", () => {
     expect(filling(ramp(90, 80))).toEqual([]);
   });
 });
+
+test.each(["constructor", "toString", "__proto__"])(
+  "a machine named %s does not break the page before its first sample",
+  (name) => {
+    const parsed = snapshotSchema.parse({
+      ...snapshot([machine(name)]),
+      backupTroubles: {},
+      watched: {},
+    });
+
+    expect(attention(parsed, NOW)).toEqual([]);
+    expect(isSampled(parsed.history.states[name] ?? "")).toBe(false);
+  }
+);
