@@ -6,7 +6,7 @@ import { Output } from "@devbox/machine/output.ts";
 import { writeWhole } from "@devbox/machine/write-whole.ts";
 import { Data, Effect, FileSystem, Option } from "effect";
 
-import { instructionsLink } from "./instructions.ts";
+import { instructionsLink, textThere } from "./instructions.ts";
 
 const ZSH = "/usr/bin/zsh";
 export const SHELL_DIR = fileURLToPath(new URL("../../shell", import.meta.url));
@@ -85,7 +85,7 @@ const placeFile = (home: string, dir: string, file: ShellFile) =>
 
     const now = {
       target: yield* fs.readLink(homePath).pipe(Effect.option),
-      text: yield* fs.readFileString(homePath).pipe(Effect.option),
+      text: yield* textThere(homePath),
     };
 
     const source = { path: sourcePath, text: text.value };

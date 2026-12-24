@@ -1,8 +1,12 @@
 import http from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
 import net from "node:net";
+import { PassThrough } from "node:stream";
+import type { Duplex } from "node:stream";
 
+import { listen } from "@devbox/machine/listen.ts";
 import { Effect, Option, Schema } from "effect";
+import { constVoid } from "effect/Function";
 
 /** T3 Code builds its OAuth issuer from Host and honours X-Forwarded-Proto but not X-Forwarded-Host. */
 export const rewriteHeaders = (
@@ -48,84 +52,122 @@ export const freePort = Effect.callback<number>((resume) => {
   });
 });
 
+const ONE_CONNECTION_ONLY = /^(?:connection|keep-alive|transfer-encoding):/iu;
+
+const headerLines = ({ rawHeaders }: http.IncomingMessage) =>
+  Array.from(
+    { length: rawHeaders.length / 2 },
+    (_, i) => `${rawHeaders[i * 2]}: ${rawHeaders[i * 2 + 1]}`
+  );
+
+const replyHead = (reply: http.IncomingMessage, lines: readonly string[]) =>
+  [
+    `HTTP/1.1 ${reply.statusCode} ${reply.statusMessage}`,
+    ...lines,
+    "",
+    "",
+  ].join("\r\n");
+
 export const proxy = (options: {
   readonly host: string;
   readonly port: number;
   readonly upstream: number;
   readonly publicUrl: string;
 }) =>
-  Effect.acquireRelease(
-    Effect.callback<http.Server>((resume) => {
-      const { upstream, publicUrl } = options;
+  Effect.gen(function* () {
+    const { host, port, upstream, publicUrl } = options;
+    const upgraded = new Set<Duplex>();
 
-      const server = http.createServer((req, res) => {
-        const forward = http.request(
-          {
-            host: "127.0.0.1",
-            port: upstream,
-            method: req.method,
-            path: req.url,
-            headers: rewriteHeaders(req.headers, publicUrl),
-          },
-          (reply) => {
-            res.writeHead(reply.statusCode ?? 502, reply.rawHeaders);
-            reply.pipe(res);
-          }
+    const toT3 = (req: http.IncomingMessage) =>
+      http.request({
+        host: "127.0.0.1",
+        port: upstream,
+        method: req.method,
+        path: req.url,
+        headers: rewriteHeaders(req.headers, publicUrl),
+      });
+
+    const server = yield* listen(host, port, (req, res) => {
+      const forward = toT3(req);
+
+      forward.on("response", (reply) => {
+        res.writeHead(reply.statusCode ?? 502, reply.rawHeaders);
+        res.flushHeaders();
+        reply.on("error", () => {
+          res.destroy();
+        });
+        reply.pipe(res);
+      });
+      forward.on("error", () => {
+        if (res.headersSent) {
+          res.destroy();
+        } else {
+          res.writeHead(502);
+          res.end();
+        }
+      });
+      res.on("close", () => {
+        forward.destroy();
+      });
+      req.pipe(forward);
+    });
+
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        for (const socket of upgraded) {
+          socket.destroy();
+        }
+      })
+    );
+
+    server.on("upgrade", (req, socket, head) => {
+      const forward = toT3(req);
+      const sent = new PassThrough();
+
+      const gone = () => {
+        socket.destroy();
+      };
+
+      const down = () => {
+        socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
+      };
+
+      upgraded.add(socket);
+      sent.write(head);
+      socket.on("end", gone);
+      socket.pipe(sent);
+
+      forward.on("upgrade", (reply, t3, first) => {
+        socket.off("end", gone);
+        socket.write(replyHead(reply, headerLines(reply)), "latin1");
+        socket.write(first);
+        t3.on("error", gone);
+        socket.on("close", () => {
+          t3.destroy();
+        });
+        t3.pipe(socket);
+        sent.pipe(t3);
+      });
+      forward.on("response", (reply) => {
+        const lines = headerLines(reply).filter(
+          (line) => !ONE_CONNECTION_ONLY.test(line)
         );
 
-        forward.on("error", () => {
-          if (!res.headersSent) {
-            res.writeHead(502);
-          }
-
-          res.end();
-        });
-        req.on("error", () => {
-          forward.destroy();
-        });
-        req.pipe(forward);
+        forward.off("error", down);
+        forward.on("error", gone);
+        socket.write(
+          replyHead(reply, [...lines, "Connection: close"]),
+          "latin1"
+        );
+        reply.on("error", gone);
+        reply.pipe(socket);
       });
-
-      server.on("upgrade", (req, socket, head) => {
-        const forward = net.connect(upstream, "127.0.0.1", () => {
-          const lines = [`${req.method} ${req.url} HTTP/1.1`];
-
-          for (const [key, value] of Object.entries(
-            rewriteHeaders(req.headers, publicUrl)
-          )) {
-            for (const v of [value ?? []].flat()) {
-              lines.push(`${key}: ${v}`);
-            }
-          }
-
-          forward.write(`${lines.join("\r\n")}\r\n\r\n`);
-          forward.write(head);
-          forward.pipe(socket).pipe(forward);
-        });
-
-        forward.on("error", () => {
-          if (forward.connecting) {
-            socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
-          } else {
-            socket.destroy();
-          }
-        });
-        socket.on("error", () => {
-          forward.destroy();
-        });
+      forward.on("error", down);
+      socket.on("error", constVoid);
+      socket.on("close", () => {
+        upgraded.delete(socket);
+        forward.destroy();
       });
-      server.once("error", (error) => {
-        resume(Effect.die(error));
-      });
-      server.listen(options.port, options.host, () => {
-        resume(Effect.succeed(server));
-      });
-    }),
-    (server) =>
-      Effect.callback((resume) => {
-        server.closeAllConnections();
-        server.close(() => {
-          resume(Effect.void);
-        });
-      })
-  );
+      forward.end();
+    });
+  });

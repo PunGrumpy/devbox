@@ -350,6 +350,36 @@ const spokeOn = async (m: FakeMachine) => {
   return { spoke, base: `http://127.0.0.1:${port}` };
 };
 
+describe("an update that could not install devbox's new dependencies", () => {
+  test("leaves them to the next update, though a devbox up ran in between", async () => {
+    const { m, code } = onCode({ userBus: true });
+    await up(m, "--no-setup");
+    code.upstream = NEW;
+    const answers = m.respond;
+    let installs = 0;
+
+    m.respond = (argv, env) => {
+      if (argv[1] !== "install" || argv[0] !== "/opt/bun") {
+        return answers(argv, env);
+      }
+
+      installs += 1;
+
+      return { code: installs === 1 ? 1 : 0, stdout: "", stderr: "" };
+    };
+
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const failed = await devbox(env, ["update"], { machine: m });
+    expect(failed.err).toContain("dependencies did not install");
+    const between = await up(m, "--no-setup");
+    expect(between.code).toBe(0);
+
+    await devbox(env, ["update"], { machine: m });
+
+    expect(installs).toBe(2);
+  });
+});
+
 describe("an update the hub asks for, on new devbox code", () => {
   test("the run pulls new code, its devbox up restarts the spoke that started it into a unit that keeps KillMode=process, which spares the run, and the next spoke reports how it ended", async () => {
     const { m, code } = onCode({ userBus: true });

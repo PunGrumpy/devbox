@@ -8,11 +8,14 @@ export const OWED_T3 = "t3";
 /** What `owedFile` calls the setup that runs after T3 Code starts. */
 export const OWED_SETUP = "setup";
 
+/** What `owedFile` calls the dependencies of the devbox code a `devbox update` pulls. */
+export const OWED_DEPENDENCIES = "dependencies";
+
 /**
- * What a `devbox up` has begun and not finished, one name a line: a unit whose file or program it
- * changes and has yet to restart, `OWED_T3` and `OWED_SETUP`. It is written before the change and
- * loses a name once that is done, so when a run stops between the two, the next one, which finds
- * the change in place, still restarts what runs from before it.
+ * What a `devbox up` or a `devbox update` has begun and not finished, one name a line: a unit whose
+ * file or program it changes and has yet to restart, `OWED_T3`, `OWED_SETUP` and
+ * `OWED_DEPENDENCIES`. It is written before the change and loses a name once that is done, so when a
+ * run stops between the two, the next one, which finds the change in place, still finishes it.
  */
 export const owedFile = (home: string) =>
   path.join(home, ".config", "devbox", "owed");

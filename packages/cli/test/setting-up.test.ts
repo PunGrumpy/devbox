@@ -8,14 +8,22 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { absolutePath } from "@devbox/machine/paths.ts";
 import { setupMarker } from "@devbox/machine/setting-up.ts";
+import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
+import { normalizeTools } from "@devbox/machine/tools.ts";
 import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
+import {
+  installSkills,
+  installTools,
+  removeDroppedTools,
+} from "../src/machine/setup.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { devbox, poll, start } from "./support/run.ts";
+import { devbox, poll, runWith, start } from "./support/run.ts";
 
 const Marker = Schema.Struct({
   pid: Schema.Number,
@@ -153,6 +161,74 @@ describe("a machine setting itself up", () => {
     }
   });
 
+  test("a serve that starts while another process sets the machine up notes itself once it takes over", async () => {
+    const m = makeMachine({
+      userBus: true,
+      binaries: new Set(["apt-get", "gh", "zsh"]),
+    });
+
+    const argv = [...SERVE, "--data", m.home];
+    m.processes.push({ argv, pid: m.pid }, { pid: 5555, argv: SERVE });
+    noteBy(m.home, 5555, SERVE);
+    put(path.join(m.home, ".local/bin/mise"));
+    const t3 = path.join(m.home, ".local/bin/t3");
+    put(t3, "#!/bin/sh\nexit 0\n");
+    chmodSync(t3, 0o755);
+    const seen: string[] = [];
+
+    m.respond = (ran) => {
+      if (ran[0] === "dpkg") {
+        m.processes = m.processes.filter(({ pid }) => pid !== 5555);
+      } else if (ran[0]?.endsWith("/mise") === true && ran[1] === "use") {
+        seen.push(readFileSync(setupMarker(m.home), "utf-8"));
+      }
+    };
+
+    const serve = start({ HOME: m.home }, ["serve", "--data", m.home], {
+      machine: m,
+    });
+
+    try {
+      await poll(
+        () => (serve.err().includes("setup: done") ? true : undefined),
+        100,
+        50
+      );
+      expect(
+        new Set(
+          seen.map(
+            (text) => Schema.decodeUnknownSync(Marker)(JSON.parse(text)).pid
+          )
+        )
+      ).toEqual(new Set([m.pid]));
+    } finally {
+      await serve.stop();
+    }
+  });
+
+  test("a setup that only gets to add skills after another process is done notes itself while it adds them", async () => {
+    const m = makeMachine({ userBus: true });
+    m.processes.push({ pid: m.pid, argv: SERVE });
+    noteBy(m.home, 5555, SERVE);
+    const seen: string[] = [];
+
+    m.respond = (ran) => {
+      if (ran[0] === "npx") {
+        seen.push(readFileSync(setupMarker(m.home), "utf-8"));
+      }
+    };
+
+    const refs = normalizeRefs([
+      { repo: "mattpocock/skills", skill: "grilling" },
+    ]);
+
+    await runWith(m, installSkills(m.home, {}, ["claude-code"], refs));
+
+    expect(
+      seen.map((text) => Schema.decodeUnknownSync(Marker)(JSON.parse(text)).pid)
+    ).toEqual([m.pid]);
+  });
+
   test("a tool chosen while another process sets the machine up is left to that process, so two `mise use` never run at once", async () => {
     const m = makeMachine({ userBus: true });
     put(path.join(m.home, ".local/bin/mise"));
@@ -206,5 +282,90 @@ describe("a machine setting itself up", () => {
     m.processes = m.processes.filter(({ pid }) => pid !== 5555);
     await devbox(env, base, { machine: m });
     expect(m.skills.has("craft-design-engineering")).toBe(true);
+  });
+
+  test("a tool dropped while another process still installs it comes off once that process is done", async () => {
+    const m = makeMachine({ userBus: true });
+    put(path.join(m.home, ".local/bin/mise"));
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const base = ["up", "--agents", "none"];
+    await devbox(env, [...base, "--tools", "node,go"], { machine: m });
+    noteBy(m.home, 5555, SERVE);
+    m.processes.push({ pid: 5555, argv: SERVE });
+
+    const busy = await devbox(env, [...base, "--tools", "node"], {
+      machine: m,
+    });
+
+    m.processes = m.processes.filter(({ pid }) => pid !== 5555);
+    await runWith(
+      m,
+      installTools(m.home, m.home, env, normalizeTools(["node", "go"]))
+    );
+    await devbox(env, base, { machine: m });
+
+    expect([...m.mise].filter((spec) => /^(?:go|node)@/u.test(spec))).toEqual([
+      "node@lts",
+    ]);
+    expect(busy.code).toBe(0);
+    expect(busy.err).toMatch(
+      /Go is not removed\. The next devbox up tries again.*process 5555 is still setting this machine up/u
+    );
+  });
+
+  test("a skill dropped while another process still adds it comes off once that process is done", async () => {
+    const m = makeMachine({ userBus: true });
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const base = ["up", "--agents", "claude", "--tools", "none"];
+
+    const refs = normalizeRefs([
+      { repo: "mattpocock/skills", skill: "grilling" },
+    ]);
+
+    await devbox(env, [...base, "--skills", "grilling"], { machine: m });
+    noteBy(m.home, 5555, SERVE);
+    m.processes.push({ pid: 5555, argv: SERVE });
+
+    const busy = await devbox(env, [...base, "--skills", "none"], {
+      machine: m,
+    });
+
+    m.processes = m.processes.filter(({ pid }) => pid !== 5555);
+    await runWith(m, installSkills(m.home, env, ["claude-code"], refs));
+    await devbox(env, base, { machine: m });
+
+    expect(m.skills.has("grilling")).toBe(false);
+    expect(busy.code).toBe(0);
+    expect(busy.err).toMatch(
+      /grilling is not removed\. The next devbox up tries again.*process 5555 is still setting this machine up/u
+    );
+  });
+
+  test("the note a killed run left under the id and command line this run has now does not keep a dropped tool on", async () => {
+    const m = makeMachine({ userBus: true });
+    put(path.join(m.home, ".local/bin/mise"));
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const base = ["up", "--agents", "none"];
+    await devbox(env, [...base, "--tools", "node,go"], { machine: m });
+    m.processes.push({ pid: m.pid, argv: [...SELF, "up"] });
+    noteBy(m.home, m.pid, [...SELF, "up"]);
+
+    const config = { data: absolutePath(m.home), setup: true };
+
+    await runWith(
+      m,
+      removeDroppedTools(
+        config,
+        m.home,
+        {
+          chosen: normalizeTools(["node"]),
+          before: normalizeTools(["node", "go"]),
+        },
+        new Map(),
+        false
+      )
+    );
+
+    expect([...m.mise]).not.toContain("go@latest");
   });
 });

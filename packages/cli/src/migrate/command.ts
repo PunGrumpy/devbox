@@ -1,5 +1,6 @@
+import { UsageError } from "@devbox/machine/errors.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { SqlError } from "effect/sql";
 
@@ -50,6 +51,11 @@ export const inMigrate = <A, E, R>(
     yield* out.line(
       `${out.paint("bold", "devbox")} ${out.paint("dim", packageJson.version)}`
     );
+
+    if (Option.contains(flags.claudeHome, "")) {
+      return yield* new UsageError({ message: "--claude-home is empty" });
+    }
+
     const target = yield* resolveTarget(flags.db);
     const homes = ClaudeHomes.layer(flags.claudeHome);
 

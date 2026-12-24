@@ -693,6 +693,28 @@ describe("rename-root", () => {
     expect(rootOf(f.db, ALPHA)).toBe(ALPHA_ROOT);
   });
 
+  test("an empty --claude-home is a usage error, not the folder the shell is in", async () => {
+    const f = makeFixture();
+
+    const r = await migrate(
+      f.env,
+      "--db",
+      f.db,
+      "--claude-home",
+      "",
+      "rename-root",
+      "--project",
+      ALPHA,
+      "--to",
+      "/Users/me/Projects/alpha",
+      "--apply",
+      "--yes"
+    );
+
+    expect(r.code).toBe(2);
+    expect(rootOf(f.db, ALPHA)).toBe(ALPHA_ROOT);
+  });
+
   test("refuses when the sessions table is gone", async () => {
     const f = makeFixture({ dropSessions: true });
 
