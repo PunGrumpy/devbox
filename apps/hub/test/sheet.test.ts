@@ -237,6 +237,21 @@ describe("the sheet", () => {
     }
   });
 
+  test("an older try that failed says nothing while a newer one for the same name goes", () => {
+    const again = after(
+      { ask: 1, type: "minting" },
+      { type: "name", value: "edge-" },
+      { type: "name", value: "edge-7" },
+      { ask: 2, type: "minting" },
+      { ask: 1, message: "late", name: "edge-7", type: "failed" }
+    );
+
+    expect(failureOf(again)).toBeNull();
+    expect(
+      mintedOf(sheetReducer(again, { ask: 2, minted: MINTED, type: "minted" }))
+    ).toEqual(MINTED);
+  });
+
   test("a name typed with spaces around it keeps the code made for it", () => {
     expect(
       commandOf(after({ type: "name", value: " edge-7 " }, ...MINT), true)
