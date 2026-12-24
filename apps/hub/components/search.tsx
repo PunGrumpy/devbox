@@ -377,7 +377,10 @@ export const Search = ({
 
           if (trigger.current) {
             trigger.current.style.visibility = "";
-            trigger.current.focus({ preventScroll: true });
+
+            if (shown === "moving") {
+              trigger.current.focus({ preventScroll: true });
+            }
           }
         }}
         ref={dialog}
@@ -460,6 +463,7 @@ export const MenuSearch = ({
             className="text-muted grid size-7 shrink-0 cursor-pointer place-items-center rounded-full"
             onClick={() => {
               palette.onQuery("");
+              input.current?.focus();
             }}
             type="button"
           >

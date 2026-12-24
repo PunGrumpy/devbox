@@ -405,12 +405,33 @@ interface HubContentProps {
   status: HubStatus;
 }
 
+const useFocusOnFold = (side: "folded" | "shown") => {
+  useLayoutEffect(() => {
+    const [inSidebar, inBar] = document.querySelectorAll<HTMLElement>(
+      `[aria-keyshortcuts="${FOLD_KEY}"]`
+    );
+
+    const focused = document.activeElement;
+
+    if (side === "shown" && focused === inBar) {
+      inSidebar?.focus();
+    } else if (
+      side === "folded" &&
+      inSidebar?.closest(".side")?.contains(focused) === true
+    ) {
+      inBar?.focus();
+    }
+  }, [side]);
+};
+
 const Shell = ({ children }: PropsWithChildren) => {
   const side = useSyncExternalStore(
     sidePreference.subscribe,
     sidePreference.get,
     sidePreference.getServer
   );
+
+  useFocusOnFold(side);
 
   return (
     <div className="group/shell shell min-h-dvh" data-side={side}>

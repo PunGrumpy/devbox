@@ -208,3 +208,76 @@ describe("a page that opens", () => {
     expect(document.title).toBe(title);
   });
 });
+
+describe("search from a key", () => {
+  test("gives the focus back to the row it was opened from", async () => {
+    await focusRow("edge-7");
+    await key("/");
+    expect(searchPanel()?.open).toBe(true);
+
+    await step(() => {
+      searchPanel()?.dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+
+    expect(searchPanel()?.open).toBe(false);
+    expect(document.activeElement).toBe(row("edge-7"));
+  });
+
+  test("gives it back to its own button when that opened it", async () => {
+    await show("#/machines", fleet);
+
+    const button = document.querySelector<HTMLElement>(
+      'aside button[aria-label="Search"]'
+    );
+
+    await step(() => {
+      button?.click();
+    });
+    expect(searchPanel()?.open).toBe(true);
+
+    await step(() => {
+      searchPanel()?.dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+
+    expect(button).not.toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+});
+
+const focusedName = () => document.activeElement?.getAttribute("aria-label");
+
+describe("folding the sidebar", () => {
+  test.each([
+    ["its button", 'button[aria-label="Hide sidebar"]'],
+    ["a page in it", 'nav a[href="#/agents"]'],
+  ])(
+    "from %s leaves the focus on the button that brings it back",
+    async (_, from) => {
+      await show("#/");
+
+      await step(() => {
+        document.querySelector<HTMLElement>(`aside ${from}`)?.focus();
+      });
+      await key("[");
+
+      expect(side()?.dataset.side).toBe("folded");
+      expect(document.activeElement?.closest("main")).not.toBeNull();
+      expect(focusedName()).toBe("Show sidebar");
+
+      await key("[");
+
+      expect(side()?.dataset.side).toBe("shown");
+      expect(document.activeElement?.closest("aside")).not.toBeNull();
+      expect(focusedName()).toBe("Hide sidebar");
+    }
+  );
+
+  test("leaves the focus alone when it is on the page", async () => {
+    await focusRow("edge-7");
+    await key("[");
+    expect(document.activeElement).toBe(row("edge-7"));
+
+    await key("[");
+    expect(document.activeElement).toBe(row("edge-7"));
+  });
+});

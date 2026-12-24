@@ -662,7 +662,7 @@
     height: 100dvh;
     transition:
       translate var(--speed-side) var(--ease-drawer),
-      visibility var(--speed-side);
+      visibility var(--side-hides, 0s);
   }
 
   .sheet {
@@ -675,6 +675,7 @@
 
   @media (width >= 60rem) and (pointer: fine) {
     .shell[data-side="folded"] {
+      --side-hides: var(--speed-side);
       grid-template-columns: 0rem minmax(0, 1fr);
 
       & > .sheet {
