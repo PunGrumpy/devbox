@@ -1,3 +1,7 @@
 [test]
 root = "test"
-preload = ["./test/support/tmp.ts", "./test/support/no-network.ts"]
+preload = [
+  "./test/support/tmp.ts",
+  "./test/support/no-agent-env.ts",
+  "./test/support/no-network.ts",
+]

@@ -1,4 +1,3 @@
-import { okBody } from "@devbox/machine/http.ts";
 import type { Inventory } from "@devbox/machine/inventory.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
 import {
@@ -47,7 +46,13 @@ import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
 import { searchSkills, SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
-import { loadTunnels, publish, TUNNEL_MS, unpublish } from "./tunnel.ts";
+import {
+  loadTunnels,
+  publish,
+  tookOf,
+  TUNNEL_MS,
+  unpublish,
+} from "./tunnel.ts";
 import type { TunnelJob } from "./tunnel.ts";
 
 /** What the hub on Cloudflare knows when it answers a request. */
@@ -423,10 +428,13 @@ const tunnelling = (tunneling: Tunneling, edge: Edge) => {
             edge.now
           )
       ).pipe(
-        Effect.map(
-          (told) =>
-            told.kind === "answered" && Option.isSome(okBody(told.answer))
-        )
+        Effect.map((told) => {
+          if (told.kind === "answered") {
+            return tookOf(told.answer);
+          }
+
+          return told.sent ? "unknown" : "no";
+        })
       ),
   };
 

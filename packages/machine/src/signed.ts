@@ -52,6 +52,9 @@ export const NOT_RECORDED =
 /** What a spoke answers, with 403, to a key it does not trust, as after that hub's leave. */
 export const NOT_TRUSTED = "this spoke does not trust that key";
 
+/** What a spoke answers, with 403, to a request signed more than `WINDOW_MS` from its own clock. */
+export const NOT_IN_TIME = "the request is too old or too new";
+
 export const KEY_HEADER = "x-devbox-key";
 export const SIGNATURE_HEADER = "x-devbox-signature";
 
@@ -387,7 +390,7 @@ export const verifyRequest = (
   const at = Date.parse(sentAt);
 
   if (Number.isNaN(at) || Math.abs(now.wall - at) > WINDOW_MS) {
-    return refuse("the request is too old or too new");
+    return refuse(NOT_IN_TIME);
   }
 
   const handedOut = handedOutAt(challenges, nonce);

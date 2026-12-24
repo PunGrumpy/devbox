@@ -29,6 +29,7 @@ import {
   NO_PACKAGE_MANAGER,
   NO_UNATTENDED,
   NO_WORKSPACE,
+  NOT_IN_TIME,
   NOT_RECORDED,
   NOT_TRUSTED,
   notAllowed,
@@ -108,6 +109,18 @@ export const NO_LOGIN = refuse(
 /** Publishing a machine or taking it off the internet, which needs a Cloudflare login. */
 export const TUNNELS: ReadonlySet<Action> = new Set(["tunnel", "untunnel"]);
 
+/** Whether two spellings name one machine. The hub tells machines apart without case. */
+export const sameMachine = (name: string, other: string) =>
+  name.toLowerCase() === other.toLowerCase();
+
+const machinesNamed = (snapshot: Admitting, name: string) => {
+  const spelled = snapshot.machines.filter((m) => m.name === name);
+
+  return spelled.length > 0
+    ? spelled
+    : snapshot.machines.filter((m) => sameMachine(m.name, name));
+};
+
 /** The machines an admission looks in, and the Cloudflare login a tunnel needs. */
 export type Admitting = Omit<Snapshot, "machines"> & {
   readonly machines: readonly (Machine & {
@@ -131,7 +144,8 @@ export const admitMachine = <A extends Action>(
   wanted: Wanted<A>,
   snapshot: Admitting
 ) => {
-  const named = snapshot.machines.filter((m) => m.name === wanted.name);
+  const named =
+    wanted.name === undefined ? [] : machinesNamed(snapshot, wanted.name);
 
   if (named.length === 0) {
     return refuse(404, "No machine has that name.");
@@ -560,6 +574,35 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
   },
 };
 
+const MAY_HAVE_RUN =
+  "it may have acted on the request. Activity on its page shows whether a run started.";
+
+const MAY_HAVE: Partial<Record<Action, string>> = {
+  update: MAY_HAVE_RUN,
+  apply: MAY_HAVE_RUN,
+  install: MAY_HAVE_RUN,
+  tunnel: MAY_HAVE_RUN,
+  untunnel: MAY_HAVE_RUN,
+  leave: "it may have left this hub. Try again to make sure.",
+  "restart-unit":
+    "it may have restarted the unit. Read its journal before you try again.",
+  reboot: "it may be rebooting. It shows as offline until it is back.",
+  updates: `it may have started its security updates. The journal of ${UPDATES_UNIT} on it shows whether it did.`,
+};
+
+/**
+ * What a page reads when no answer came to the signed request, which the machine may have taken:
+ * `why`, such as `edge-7 did not answer`, and what may have come of it. Only an action that
+ * changes nothing is safe to just try again.
+ */
+export const lost = (action: Action, why: string) => {
+  const mayHave = MAY_HAVE[action];
+
+  return mayHave === undefined
+    ? `${why}. Try again.`
+    : `${why}, and ${mayHave}`;
+};
+
 const Refused = Schema.fromJsonString(Schema.Struct({ error: Schema.String }));
 
 const UNKNOWN_TO_AN_OLDER_SPOKE = "this spoke does not do that";
@@ -632,6 +675,13 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: BAD_GATEWAY,
     say: (name) =>
       `${name} did not take this hub's signature. Check that its clock is right, then try again.`,
+  },
+  {
+    status: FORBIDDEN,
+    is: saying(NOT_IN_TIME),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name}'s clock and this hub's are more than a minute apart. Set the one that is wrong, then try again.`,
   },
   {
     status: FORBIDDEN,

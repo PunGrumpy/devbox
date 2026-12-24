@@ -131,8 +131,14 @@ const tailnet = async () => {
 
 const OLD_TOKEN = "made-up-old-login-token-0123456789abcdefghij";
 
-const startHub = async () => {
+const startHub = async (alsoTrustedAt: readonly string[] = []) => {
   const { m, key } = await tailnet();
+
+  for (const address of alsoTrustedAt) {
+    m.pages.set(spokeUrl(address), spokeAnswer([fingerprint(key)]));
+    m.pages.set(challengeUrl(address), challenge("edge-7-challenge-0001"));
+  }
+
   const port = await Effect.runPromise(freePort);
   const empty = mkdtempSync(path.join(tmpdir(), "devbox-hub-ui-"));
   const base = `http://127.0.0.1:${port}`;
@@ -428,13 +434,45 @@ describe("devbox hub with spokes", () => {
     expect(m.posts).toHaveLength(before);
   });
 
-  test("when the spoke refuses or does not answer: 502", async () => {
+  test("when the spoke refuses: 502", async () => {
     m.answerPost = (posted) =>
-      posted.url.includes("100.64.0.24") ? false : undefined;
+      posted.url.includes("100.64.0.24")
+        ? { status: 500, body: JSON.stringify({ error: "made-up trouble" }) }
+        : undefined;
     const response = await ask("edge-10");
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({
       error: "edge-10 did not take the update.",
+    });
+  });
+
+  test("when the spoke does not answer: 502 that says it may have acted", async () => {
+    m.answerPost = () => false;
+    const response = await ask("edge-10");
+    const pairing = await ask("edge-10", {}, "pair");
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error:
+        "edge-10 did not answer, and it may have acted on the request. Activity on its page shows whether a run started.",
+    });
+    expect(pairing.status).toBe(502);
+    expect(await pairing.json()).toEqual({
+      error: "edge-10 did not answer. Try again.",
+    });
+  });
+
+  test("a spoke whose clock is more than a minute off: 502 that says to set the clock", async () => {
+    m.answerPost = () => ({
+      status: 403,
+      body: JSON.stringify({ error: "the request is too old or too new" }),
+    });
+    const response = await ask("edge-10");
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error:
+        "edge-10's clock and this hub's are more than a minute apart. Set the one that is wrong, then try again.",
     });
   });
 
@@ -463,7 +501,10 @@ describe("devbox hub with spokes", () => {
   });
 
   test("a pairing request the spoke refuses, or answers without a link: 502", async () => {
-    m.answerPost = () => false;
+    m.answerPost = () => ({
+      status: 502,
+      body: JSON.stringify({ error: "devbox pair gave no pairing link" }),
+    });
     const refused = await ask("edge-10", {}, "pair");
     expect(refused.status).toBe(502);
     expect(await refused.json()).toEqual({
@@ -1076,6 +1117,24 @@ describe("devbox hub with spokes", () => {
       await statusOf(fetch(`${base}/api/machines`, { headers: owner }))
     ).toBe(200);
   });
+});
+
+test("a machine that answers at two addresses is asked at one, though its answer is lost", async () => {
+  const { m, base, hub, owner } = await startHub(["100.64.0.21", "127.0.0.1"]);
+  m.answerPost = () => false;
+
+  const status = await statusOf(
+    fetch(`${base}/api/machines/edge-7/update`, {
+      method: "POST",
+      headers: owner,
+    })
+  );
+
+  await hub.stop();
+  expect(status).toBe(502);
+  expect(m.posts.map(({ url }) => url)).toEqual([
+    `http://100.64.0.21:${SPOKE_PORT}/api/do`,
+  ]);
 });
 
 test("devbox machines has no hub key, so it says nothing about trust", async () => {

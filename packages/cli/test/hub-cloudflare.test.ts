@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { once } from "node:events";
 import {
+  chmodSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -37,7 +38,11 @@ import { Command } from "effect/cli";
 import { constUndefined } from "effect/Function";
 
 import { runCli } from "../src/cli.ts";
-import { bearerOf, saveCloudflare } from "../src/hub/cloudflare-auth.ts";
+import {
+  bearerOf,
+  forgetCloudflare,
+  saveCloudflare,
+} from "../src/hub/cloudflare-auth.ts";
 import type { CloudflareAccount } from "../src/hub/cloudflare-auth.ts";
 import { saveLogin } from "../src/hub/cloudflare-command.ts";
 import type { Answer, PostForm } from "../src/hub/cloudflare-oauth.ts";
@@ -282,6 +287,13 @@ const RenewedLogin = Schema.Struct({
   login: Schema.Struct({ expiresAt: Schema.String }),
 });
 
+const madeFor = (name: string, published: boolean) => ({
+  published,
+  hostname: `t3-${name}.example.com`,
+  accountId: ACCOUNT.id,
+  zoneId: ZONE.id,
+});
+
 describe("devbox hub cloudflare", () => {
   test("token reads the token from stdin, checks it, and saves it for this user alone", async () => {
     const { m, cf } = withCloudflare();
@@ -446,6 +458,28 @@ describe("devbox hub cloudflare", () => {
     expect(again.out).toBe("No Cloudflare login was saved.\n");
   });
 
+  test("logout names the machines that are public, and none whose publish stopped half way", async () => {
+    const { m } = withCloudflare();
+    await saveToken(m);
+
+    writeFileSync(
+      tunnelsFile(m.home),
+      JSON.stringify({
+        "edge-7": madeFor("edge-7", true),
+        "edge-8": madeFor("edge-8", false),
+      })
+    );
+
+    const { err } = await devbox(
+      { HOME: m.home },
+      ["hub", "cloudflare", "logout"],
+      { machine: m }
+    );
+
+    expect(err).toContain("edge-7");
+    expect(err).not.toContain("edge-8");
+  });
+
   test("a token Cloudflare refuses is not saved, and the error quotes Cloudflare, never the token", async () => {
     const { m, cf } = withCloudflare();
     cf.refuse = () => `Invalid API Token ${CLOUDFLARE_TOKEN}`;
@@ -530,6 +564,54 @@ describe("devbox hub cloudflare", () => {
     expect(
       `${accounts.err}${zones.err}${unknown.err}${picked.err}`
     ).not.toContain(CLOUDFLARE_TOKEN);
+  });
+});
+
+const many = (what: string) =>
+  Array.from({ length: 120 }, (_, i) => ({
+    id: `${what}-${i}`,
+    name: `${what}-${i}.example.com`,
+  }));
+
+describe("a login that sees more than Cloudflare lists at once", () => {
+  test("finds the account and the zone it is asked for, wherever they are in the list", async () => {
+    const { m } = withCloudflare(
+      makeCloudflare({
+        accounts: many("account"),
+        zones: many("zone").map((zone) => ({
+          ...zone,
+          account: "account-119",
+        })),
+      })
+    );
+
+    const { code, err } = await saveToken(m, [
+      "--account",
+      "account-119",
+      "--zone",
+      "zone-100.example.com",
+    ]);
+
+    expect(err).not.toContain("sees no");
+    expect(code).toBe(0);
+    expect(savedFile(m)).toMatchObject({
+      accountId: "account-119",
+      zoneId: "zone-100",
+    });
+  });
+
+  test("with exactly one full list, still ends", async () => {
+    const { m } = withCloudflare(
+      makeCloudflare({
+        zones: many("zone")
+          .slice(0, 50)
+          .map((zone) => ({ ...zone, account: ACCOUNT.id })),
+      })
+    );
+
+    const { code } = await saveToken(m, ["--zone", "zone-49.example.com"]);
+
+    expect(code).toBe(0);
   });
 });
 
@@ -629,6 +711,89 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
 
     expect(bearers.value).toEqual([NEW_ACCESS, NEW_ACCESS]);
     expect(sent).toHaveLength(1);
+  });
+
+  test("replaced while it is renewed stays replaced", async () => {
+    const { m, account } = await savedWith(60_000);
+
+    const replacement = {
+      ...account,
+      login: { kind: "token", token: CLOUDFLARE_TOKEN },
+    } satisfies CloudflareAccount;
+
+    const post: PostForm = () =>
+      Effect.promise(async () => {
+        await runWith(m, saveCloudflare(replacement));
+
+        return tokenAnswer(NEW_ACCESS, NEW_REFRESH);
+      });
+
+    await runWith(m, bearerOf(account, post));
+
+    expect(savedFile(m)).toEqual(replacement);
+  });
+
+  test("forgotten while it is renewed stays forgotten", async () => {
+    const { m, account } = await savedWith(60_000);
+
+    const post: PostForm = () =>
+      Effect.promise(async () => {
+        await runWith(m, forgetCloudflare);
+
+        return tokenAnswer(NEW_ACCESS, NEW_REFRESH);
+      });
+
+    await runWith(m, bearerOf(account, post));
+
+    expect(existsSync(cloudflareFile(m.home))).toBe(false);
+  });
+
+  test("that cannot be saved is not renewed, so its one refresh token still works once the disk does", async () => {
+    const { m, account } = await savedWith(60_000);
+    let spent = false;
+
+    const post: PostForm = () =>
+      Effect.sync(() => {
+        const answer = spent
+          ? { status: 400, body: JSON.stringify({ error: "invalid_grant" }) }
+          : tokenAnswer(NEW_ACCESS, NEW_REFRESH);
+
+        spent = true;
+
+        return answer;
+      });
+
+    chmodSync(stateDir(m.home), 0o500);
+
+    const { value: error } = await runWith(
+      m,
+      Effect.flip(bearerOf(account, post))
+    );
+
+    chmodSync(stateDir(m.home), 0o700);
+
+    expect(error.message).toContain("cannot write");
+
+    const { value: bearer } = await runWith(m, bearerOf(account, post));
+
+    expect(bearer).toBe(NEW_ACCESS);
+  });
+
+  test("saved twice at once is saved both times, and is whole", async () => {
+    const m = makeMachine();
+    const accounts = [oauthAccount(1000), oauthAccount(2000)] as const;
+
+    await runWith(
+      m,
+      Effect.all(accounts.map(saveCloudflare), { concurrency: "unbounded" })
+    );
+
+    expect(
+      accounts.map(
+        (account) => `${JSON.stringify(account, null, 2)}
+`
+      )
+    ).toContain(savedText(m));
   });
 });
 
@@ -1110,6 +1275,21 @@ for (const running of [byToken, byOAuth]) {
 
       expect([again.status, last.status]).toEqual([204, 202]);
       expect([NOT_PUBLISHED, PUBLISHED]).toContainEqual(await ended());
+    });
+
+    test("when the spoke's answer to a publish is lost, the machine may be public: it shows as public until it is unpublished", async () => {
+      expect(await statusOf(tunnel("DELETE"))).toBe(204);
+      const { answerPost } = m;
+      m.answerPost = () => false;
+      const response = await tunnel("POST");
+      m.answerPost = answerPost;
+      expect(await tunnelOf("edge-8")).toEqual({
+        url: "https://t3-edge-8.example.com",
+      });
+      expect(response.status).toBe(502);
+      expect(await response.text()).toContain("may be public");
+      expect(await statusOf(tunnel("DELETE"))).toBe(204);
+      expect(await tunnelOf("edge-8")).toBeNull();
     });
 
     test("a machine without a spoke that trusts the hub: 409, and Cloudflare is not asked", async () => {

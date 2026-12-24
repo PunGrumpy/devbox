@@ -126,20 +126,22 @@ const startedUps = (m: Machine) =>
     )
     .map((argv) => argv.slice(SELF.length + 2));
 
+const noRoom = (file: string) =>
+  Effect.fail(
+    PlatformError.systemError({
+      _tag: "Unknown",
+      module: "FileSystem",
+      method: "writeFileString",
+      pathOrDescriptor: file,
+      description: "ENOSPC: no space left on device",
+    })
+  );
+
 const fullDisk = Layer.effect(
   FileSystem.FileSystem,
   Effect.map(FileSystem.FileSystem, (fs) => ({
     ...fs,
-    writeFileString: (file: string) =>
-      Effect.fail(
-        PlatformError.systemError({
-          _tag: "Unknown",
-          module: "FileSystem",
-          method: "writeFileString",
-          pathOrDescriptor: file,
-          description: "ENOSPC: no space left on device",
-        })
-      ),
+    writeFileString: noRoom,
   }))
 ).pipe(Layer.provideMerge(BunServices.layer));
 
@@ -293,6 +295,65 @@ describe("a hub that asks a spoke to leave", () => {
     expect(untrusted).toEqual([KEY]);
     expect(startedUps(m)).toEqual([[...recorded(m)]]);
     expect(existsSync(joinFile(m))).toBe(false);
+  });
+
+  test("says it left when the disk fills once the hub is forgotten, though it cannot run devbox up", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`);
+    recordHubUrl(m);
+    const untrusted: string[] = [];
+    let recordKept = false;
+
+    const fillsUp = Layer.effect(
+      FileSystem.FileSystem,
+      Effect.map(FileSystem.FileSystem, (fs) => ({
+        ...fs,
+        rename: (from: string, to: string) =>
+          fs.rename(from, to).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                recordKept = true;
+              })
+            )
+          ),
+        writeFileString: (file: string, text: string) =>
+          recordKept ? noRoom(file) : fs.writeFileString(file, text),
+      }))
+    ).pipe(Layer.provideMerge(BunServices.layer));
+
+    const reply = await Effect.runPromise(
+      Effect.gen(function* () {
+        const actions = yield* actionsHere({
+          home: m.home,
+          who: "spoke",
+          untrust: (key) => {
+            untrusted.push(key);
+          },
+        });
+
+        return yield* (
+          actions.get("leave")?.({
+            key: KEY,
+            fields: {},
+            via: "socket",
+            hubUrl: Option.some(HUB),
+          }) ?? Effect.die("no spoke action is called leave")
+        );
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.succeed(Output, capture().output),
+            machineLayer(m),
+            fillsUp
+          )
+        )
+      )
+    );
+
+    expect(untrusted).toEqual([KEY]);
+    expect(recorded(m)).not.toContain(`--trust=${KEY}`);
+    expect(existsSync(joinFile(m))).toBe(false);
+    expect(startedUps(m)).toEqual([]);
+    expect(reply).toEqual({ status: 200, body: { left: true } });
   });
 
   test("while a devbox up runs, it changes nothing and still trusts the hub", async () => {

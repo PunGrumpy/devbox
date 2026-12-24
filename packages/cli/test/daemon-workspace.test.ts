@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 
 import {
@@ -55,6 +61,7 @@ const rootMachine = ({ runtime = true } = {}) => {
 
   if (runtime) {
     mkdirSync(runtimeOf(m), { recursive: true });
+    chmodSync(runtimeOf(m), 0o755);
   }
 
   return m;

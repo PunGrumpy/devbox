@@ -69,8 +69,9 @@ export const loadCloudflare = Effect.gen(function* () {
 const asCloudflareFailed = ({ message }: { readonly message: string }) =>
   new CloudflareFailed({ message });
 
-/** Writes the login for this user alone, so no reader ever sees a half written or open file. */
-export const saveCloudflare = (account: CloudflareAccount) =>
+const writing = Semaphore.makeUnsafe(1);
+
+const write = (account: CloudflareAccount) =>
   Effect.gen(function* () {
     yield* (yield* HubStore).put(
       "cloudflare",
@@ -78,10 +79,32 @@ export const saveCloudflare = (account: CloudflareAccount) =>
     );
   }).pipe(Effect.mapError(asCloudflareFailed));
 
+/** Writes the login for this user alone, so no reader ever sees a half written or open file. */
+export const saveCloudflare = (account: CloudflareAccount) =>
+  writing.withPermits(1)(write(account));
+
 /** Deletes the saved login. Whether there was one to delete. */
-export const forgetCloudflare = Effect.gen(function* () {
-  return yield* (yield* HubStore).remove("cloudflare");
-}).pipe(Effect.mapError(asCloudflareFailed));
+export const forgetCloudflare = writing.withPermits(1)(
+  Effect.gen(function* () {
+    return yield* (yield* HubStore).remove("cloudflare");
+  }).pipe(Effect.mapError(asCloudflareFailed))
+);
+
+const writeInPlaceOf = (login: OAuthLogin, account: CloudflareAccount) =>
+  writing.withPermits(1)(
+    Effect.gen(function* () {
+      const isStillSaved = Option.exists(
+        yield* loadCloudflare,
+        (saved) =>
+          saved.login.kind === "oauth" &&
+          saved.login.refreshToken === login.refreshToken
+      );
+
+      if (isStillSaved) {
+        yield* write(account);
+      }
+    })
+  );
 
 const RENEW_BEFORE_MS = 5 * 60 * 1000;
 
@@ -92,7 +115,9 @@ const renewing = Semaphore.makeUnsafe(1);
 
 /**
  * The bearer to call Cloudflare with. An OAuth login close to its end is renewed with `post` and
- * saved first. A refusal says to sign in again, and never holds a token.
+ * saved first, unless another login took its place or it was forgotten in the meantime. The login is
+ * written once before it is renewed too, since a refresh token may work only once and a disk that
+ * takes no write would lose the new one. A refusal says to sign in again, and never holds a token.
  */
 export const bearerOf = (
   account: CloudflareAccount,
@@ -123,6 +148,8 @@ export const bearerOf = (
           return current.accessToken;
         }
 
+        yield* writeInPlaceOf(current, saved);
+
         const tokens = yield* renew(post, current).pipe(
           Effect.mapError(
             (error) =>
@@ -135,7 +162,7 @@ export const bearerOf = (
           )
         );
 
-        yield* saveCloudflare({
+        yield* writeInPlaceOf(current, {
           ...saved,
           login: { ...current, ...tokens },
         });

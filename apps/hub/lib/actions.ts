@@ -144,23 +144,16 @@ const stepFailure = (
   reply: ActionReply,
   fallback: string
 ) => {
-  const step = reply.step?.trim() ?? "";
-
-  if (step !== "") {
-    return `${verb} ${name} failed at ${trimStop(step)}.`;
-  }
-
   const error = reply.error?.trim() ?? "";
-
-  if (error === "") {
-    return fallback;
-  }
 
   if (SENTENCE_START.test(error) && error.includes(" ")) {
     return SENTENCE_END.test(error) ? error : `${error}.`;
   }
 
-  return `${verb} ${name} failed at ${trimStop(error)}.`;
+  const step = reply.step?.trim() ?? "";
+  const at = step === "" ? error : step;
+
+  return at === "" ? fallback : `${verb} ${name} failed at ${trimStop(at)}.`;
 };
 
 const ok: (message: string, url?: string | null) => ActionOutcome = (
@@ -325,7 +318,10 @@ const sentenceOf = (text: string | null | undefined, fallback: string) => {
 const SHARED_REPLIES = new Map<number, ReplyHandler>([
   [
     HTTP_GATEWAY_TIMEOUT,
-    (name) => fail(`${name} did not answer in time. Try again.`),
+    (name, reply) =>
+      fail(
+        sentenceOf(reply.error, `${name} did not answer in time. Try again.`)
+      ),
   ],
   [HTTP_NOT_FOUND, (name) => fail(`The hub no longer lists ${name}.`)],
   [HTTP_UNAUTHORIZED, () => fail("Your session ended. Sign in again.", true)],
@@ -389,7 +385,13 @@ export const HUB_ACTIONS = {
       [HTTP_ACCEPTED, applyAccepted],
       [
         HTTP_BAD_GATEWAY,
-        (name) => fail(`${name} refused the change or did not answer.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} refused the change or did not answer.`
+            )
+          ),
       ],
       [
         HTTP_BAD_REQUEST,
@@ -408,7 +410,11 @@ export const HUB_ACTIONS = {
             )
           ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the change.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the change.")),
+      ],
       [HTTP_OK, applyAccepted],
       [HTTP_TOO_LARGE, () => fail("The hub did not accept those choices.")],
     ]),
@@ -515,14 +521,29 @@ export const HUB_ACTIONS = {
     replies: new Map<number, ReplyHandler>([
       [
         HTTP_BAD_GATEWAY,
-        (name) =>
-          fail(`${name} refused the pairing request or did not answer.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} refused the pairing request or did not answer.`
+            )
+          ),
       ],
       [
         HTTP_CONFLICT,
-        (name) => fail(`${name} does not trust this hub for pairing.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} does not trust this hub for pairing.`
+            )
+          ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the pairing request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the pairing request.")),
+      ],
       [
         HTTP_OK,
         (_name, reply) => {
@@ -572,7 +593,13 @@ export const HUB_ACTIONS = {
       ],
       [
         HTTP_CONFLICT,
-        (name) => fail(`${name} is not ready to be published from this hub.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} is not ready to be published from this hub.`
+            )
+          ),
       ],
       [HTTP_FORBIDDEN, () => fail("The hub refused the publish request.")],
     ]),
@@ -652,7 +679,13 @@ export const HUB_ACTIONS = {
       ],
       [
         HTTP_CONFLICT,
-        (name) => fail(`${name} is not ready to be unpublished from this hub.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} is not ready to be unpublished from this hub.`
+            )
+          ),
       ],
       [HTTP_FORBIDDEN, () => fail("The hub refused the unpublish request.")],
       [HTTP_NO_CONTENT, (name) => ok(`Asked ${name} to leave the internet.`)],
@@ -672,7 +705,13 @@ export const HUB_ACTIONS = {
       [HTTP_ACCEPTED, updateAccepted],
       [
         HTTP_BAD_GATEWAY,
-        (name) => fail(`${name} refused the update or did not answer.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} refused the update or did not answer.`
+            )
+          ),
       ],
       [
         HTTP_CONFLICT,
@@ -684,7 +723,11 @@ export const HUB_ACTIONS = {
             )
           ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the update request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the update request.")),
+      ],
       [HTTP_OK, updateAccepted],
     ]),
     sending: (name) => `Asking ${name} to update…`,
@@ -733,7 +776,9 @@ export const describeActionReply = (
     return handler(name, reply);
   }
 
-  return fail(`The hub answered with status ${status}.`);
+  return fail(
+    sentenceOf(reply.error, `The hub answered with status ${status}.`)
+  );
 };
 
 interface ApplyRequest {
