@@ -22,7 +22,7 @@ const SECRETS = {
   HUB_KEY: HUB_KEY.export({ format: "pem", type: "pkcs8" }),
 };
 
-const reportWith = (load: number) =>
+const reportWith = (load: number, system = "linux") =>
   JSON.stringify({
     name: "edge-7",
     trusts: [fingerprint(PUBLIC_KEY)],
@@ -35,7 +35,7 @@ const reportWith = (load: number) =>
       network: null,
     },
     t3: null,
-    platform: "linux",
+    platform: system,
     links: [],
     tailnet: null,
   } satisfies Report);
@@ -179,5 +179,29 @@ describe("a socket the hub closed whose machine has yet to answer the close", ()
     removed.say(hostFrame(false));
 
     expect(await hub.rows()).toEqual([]);
+  });
+});
+
+describe("a report the hub can read and not keep on the socket", () => {
+  test("ends that socket with the reason, and leaves the machine's place and every other machine as they were", async () => {
+    const hub = hubWithPage();
+    const token = await hub.joinAs("edge-7");
+    const end = await hub.dial(token);
+    const other = await hub.dial(await hub.joinAs("edge-8"));
+    other.say(reportWith(0.2));
+
+    end.say(reportWith(0.1, `\u2714${"x".repeat(9000)}`));
+
+    expect(hub.uncaught).toEqual([]);
+    expect(end.closing()).toEqual({
+      code: 1009,
+      reason: "A frame is not that long.",
+    });
+    expect(other.closing()).toBeNull();
+    expect(await hub.rows()).toMatchObject([{ name: "edge-8", load: 0.2 }]);
+
+    const again = await hub.dial(token);
+    again.say(reportWith(0.1));
+    expect(await hub.rows()).toHaveLength(2);
   });
 });
