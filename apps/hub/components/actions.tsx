@@ -17,6 +17,7 @@ import {
   POPUP,
   POPUP_ITEM,
   POPUP_SURFACE,
+  TAP,
 } from "@/components/frame";
 import { CloseIcon, MoreIcon } from "@/components/icons";
 import { RunLog } from "@/components/run-log";
@@ -177,11 +178,9 @@ export const useAnchor = () => {
   return { attach, element, ref };
 };
 
-const CANCEL =
-  "edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-4 py-1 [--fill:var(--page)] transition-[color,background-color,opacity] duration-(--speed-quick)";
+const CANCEL = `edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-4 py-1 [--fill:var(--page)] transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
-const CONFIRM =
-  "bg-fg text-sm text-page cursor-pointer rounded-full px-4 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick)";
+const CONFIRM = `bg-fg text-sm text-page cursor-pointer rounded-full px-4 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 const askingOf = (
   state: MachineActionState | null,
@@ -595,6 +594,22 @@ export const ActionNotice = ({
   );
 };
 
+interface RunOnProps {
+  command: string;
+  name: string;
+}
+
+/** A command to run on a machine, in the middle of a sentence. Pressing the command copies it. */
+export const RunOn = ({ command, name }: RunOnProps) => (
+  <>
+    Run{" "}
+    <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
+      <CopyLink text={command} />
+    </span>{" "}
+    on {name}
+  </>
+);
+
 interface UntrustedNoteProps {
   hubKey: string | null;
   name: string;
@@ -609,11 +624,8 @@ export const UntrustedNote = ({ hubKey, name, show }: UntrustedNoteProps) => {
   return (
     <>
       {" "}
-      Run{" "}
-      <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
-        <CopyLink text={trustCommand(hubKey)} />
-      </span>{" "}
-      on {name} to update it from here.
+      <RunOn command={trustCommand(hubKey)} name={name} /> to update it from
+      here.
     </>
   );
 };
