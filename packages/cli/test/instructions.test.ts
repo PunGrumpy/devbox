@@ -156,6 +156,17 @@ describe("linkInstructions", () => {
     expect(err).toContain(`left ${file(".claude")} alone`);
   });
 
+  test("leaves a CLAUDE.md it cannot read alone while the rules are empty too", async () => {
+    const { run, file, put, source } = machine();
+    writeFileSync(source, "");
+    put(".claude", "mine\n");
+    chmodSync(file(".claude"), 0);
+    await run();
+    expect(lstatSync(file(".claude")).isSymbolicLink()).toBe(false);
+    chmodSync(file(".claude"), 0o600);
+    expect(readFileSync(file(".claude"), "utf-8")).toBe("mine\n");
+  });
+
   test("replaces a regular file that is an exact copy of AGENTS.md", async () => {
     const { run, file, put, source } = machine();
     put(".claude", "# Rules\n\n- Reply in Thai.\n");
