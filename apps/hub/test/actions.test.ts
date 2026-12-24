@@ -1271,7 +1271,13 @@ describe("describeActionReply for a machine the hub speaks of", () => {
   const CLOCK =
     "edge-7's clock and this hub's are more than a minute apart. Set the one that is wrong, then try again.";
 
+  const READS_ONLY =
+    "edge-7 lets this hub read its workspace's log and board, and ask nothing else of it. Root on edge-7 allows the rest with devboxd enroll --ops workspace.";
+
   test.each([
+    ["update", 403, READS_ONLY],
+    ["apply", 403, READS_ONLY],
+    ["pair", 403, READS_ONLY],
     ["update", 504, MAY_HAVE],
     ["update", 502, MAY_HAVE],
     ["apply", 504, MAY_HAVE],
