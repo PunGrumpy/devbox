@@ -302,7 +302,7 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
             "cache-control": "no-store",
             "content-type": "application/json; charset=utf-8",
           },
-          body: `${JSON.stringify(served(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved), null, 2)}\n`,
+          body: `${JSON.stringify(served(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved))}\n`,
         } satisfies Reply)
       : onlyGet;
   }

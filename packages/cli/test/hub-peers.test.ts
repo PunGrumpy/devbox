@@ -116,7 +116,7 @@ const hubWithPage = () => {
     return readJson(Shown, await got.text()).machines;
   };
 
-  return { ...hub, joinAs, shown };
+  return { ...hub, joinAs, page, shown };
 };
 
 describe("a report that lists every device on a tailnet of 300", () => {
@@ -153,6 +153,20 @@ describe("a report that lists every device on a tailnet of 300", () => {
     expect(end.closing()).toBeNull();
     expect(machines).toHaveLength(300);
     expect(hub.uncaught).toEqual([]);
+  });
+});
+
+describe("the machines the page is sent", () => {
+  test("come as one line that parses to what the hub shows", async () => {
+    const hub = hubWithPage();
+    const end = await hub.joinAs("edge-7");
+    const peers = peerNames(299, 12).map((name) => peerAt(name));
+    end.say(frameFor(reportWith("edge-7", peers)));
+    const got = await hub.page("GET", "/api/machines");
+    const body = await got.text();
+
+    expect(body.split("\n")).toHaveLength(2);
+    expect(readJson(Shown, body).machines).toHaveLength(300);
   });
 });
 
