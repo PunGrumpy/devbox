@@ -8,7 +8,7 @@ import type {
 import { Http } from "@devbox/machine/http.ts";
 import { Effect, Option, Result, Schema, Semaphore } from "effect";
 
-import { answerRequest, heard, MAX_BODY_BYTES } from "./api.ts";
+import { answerRequest, heard, MAX_BODY_BYTES, TOO_LONG_FRAME } from "./api.ts";
 import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
 import { stillJoined } from "./enroll.ts";
@@ -32,8 +32,46 @@ import {
 import { sealerOf } from "./sealed.ts";
 import type { Notice } from "./watch.ts";
 
-interface Env {
-  readonly HUB: DurableObjectNamespace;
+/** What the hub uses of a socket a machine holds. */
+export type HubSocket = Pick<
+  WorkerSocket,
+  | "close"
+  | "deserializeAttachment"
+  | "readyState"
+  | "send"
+  | "serializeAttachment"
+>;
+
+type Stored = string | number | boolean | object;
+
+/** What the hub uses of its Durable Object. */
+export interface HubState extends Pick<
+  DurableObjectState,
+  "blockConcurrencyWhile" | "waitUntil"
+> {
+  readonly storage: {
+    readonly kv: {
+      readonly get: (key: string) => Stored | undefined;
+      readonly put: (key: string, value: string) => void;
+      readonly delete: (key: string) => void;
+      readonly list: (options: {
+        readonly prefix: string;
+      }) => Iterable<[string, Stored]>;
+    };
+    readonly getAlarm: () => Promise<number | null>;
+    readonly setAlarm: (at: number) => Promise<void>;
+  };
+  readonly acceptWebSocket: (socket: HubSocket, tags: string[]) => void;
+  readonly getWebSockets: (tag?: string) => readonly HubSocket[];
+}
+
+/** What the hub reads of a request. */
+export type HubAsked = Pick<WorkerRequest, "method" | "url"> & {
+  readonly body: AsyncIterable<Uint8Array> | null;
+  readonly headers: Pick<WorkerRequest["headers"], "get">;
+};
+
+export interface HubEnv {
   readonly HUB_KEY?: string;
   readonly HUB_STORE_KEY?: string;
   readonly HUB_READ_TOKEN?: string;
@@ -50,7 +88,7 @@ interface Env {
   readonly HUB_T3_REGISTRY?: string;
 }
 
-const gateFor = (env: Env) => {
+const gateFor = (env: HubEnv) => {
   const signIn = githubSignInOf(env);
 
   if (Result.isFailure(signIn)) {
@@ -60,7 +98,7 @@ const gateFor = (env: Env) => {
   return gateOf(Result.getSuccess(signIn));
 };
 
-const readTokenFor = (env: Env) => {
+const readTokenFor = (env: HubEnv) => {
   const token = readTokenOf(env.HUB_READ_TOKEN);
 
   if (Result.isFailure(token)) {
@@ -80,7 +118,7 @@ declare global {
 
 const tagOf = (name: string) => name.toLowerCase();
 
-const limitOf = (request: WorkerRequest) => {
+const limitOf = (request: HubAsked) => {
   if (isMcp(request)) {
     return MAX_MCP_BYTES;
   }
@@ -90,8 +128,8 @@ const limitOf = (request: WorkerRequest) => {
     : MAX_BODY_BYTES;
 };
 
-const bodyOf = async (request: WorkerRequest) => {
-  if (request.method === "GET") {
+const bodyOf = async (request: HubAsked) => {
+  if (request.method === "GET" || request.body === null) {
     return "";
   }
 
@@ -101,15 +139,23 @@ const bodyOf = async (request: WorkerRequest) => {
     return null;
   }
 
-  const text = await request.text();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
 
-  return new TextEncoder().encode(text).length > limit ? null : text;
+  for await (const chunk of request.body) {
+    bytes += chunk.length;
+
+    if (bytes > limit) {
+      return null;
+    }
+
+    chunks.push(chunk);
+  }
+
+  return new TextDecoder().decode(Buffer.concat(chunks));
 };
 
-const read = async (
-  request: WorkerRequest,
-  readToken: Option.Option<ReadToken>
-) => {
+const read = async (request: HubAsked, readToken: Option.Option<ReadToken>) => {
   const header = (name: string) => request.headers.get(name) ?? undefined;
 
   const unread =
@@ -143,7 +189,7 @@ const responseOf = (reply: Reply) =>
 
 const textOf = Schema.decodeUnknownOption(Schema.String);
 
-const kvOf = (state: DurableObjectState) => {
+const kvOf = (state: HubState) => {
   const { kv } = state.storage;
 
   const text: Kv = {
@@ -163,10 +209,23 @@ const kvOf = (state: DurableObjectState) => {
   return text;
 };
 
-const attachmentOf = (socket: WorkerSocket) =>
+// WARNING: Workers list a socket the hub closed, and deliver what it sends, until its machine answers.
+const isOpen = (socket: HubSocket) => socket.readyState === WebSocket.OPEN;
+
+const attachmentOf = (socket: HubSocket) =>
   Schema.decodeUnknownOption(Attachment)(socket.deserializeAttachment());
 
-const sent = async (env: Env, notices: readonly Notice[]) => {
+const keepOn = (socket: HubSocket, attachment: Attachment) => {
+  try {
+    socket.serializeAttachment(attachment);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const sent = async (env: HubEnv, notices: readonly Notice[]) => {
   const hooked = hookOf(
     env.DEVBOX_HUB_NOTIFY,
     env.DEVBOX_HUB_NOTIFY_SECRET,
@@ -197,15 +256,17 @@ const sent = async (env: Env, notices: readonly Notice[]) => {
  * Cloudflare login and what it publishes.
  */
 export class Hub {
-  readonly #state: DurableObjectState;
-  readonly #env: Env;
+  readonly #state: HubState;
+  readonly #env: HubEnv;
   readonly #kv: Kv;
   readonly #calls = new Calls();
   readonly #edge: Edge;
   readonly #gate: Gate;
+  readonly #now: () => number;
 
-  constructor(state: DurableObjectState, env: Env) {
+  constructor(state: HubState, env: HubEnv, now: () => number = Date.now) {
     this.#state = state;
+    this.#now = now;
     this.#env = env;
     this.#gate = gateFor(env);
     this.#kv = kvOf(state);
@@ -216,33 +277,34 @@ export class Hub {
       kv: this.#kv,
       attachments: () => this.#attachments(),
       calls: this.#calls,
-      linesOf: (name) => state.getWebSockets(tagOf(name)),
+      linesOf: (name) => this.#open(tagOf(name)),
       close: (name) => {
-        for (const socket of state.getWebSockets(tagOf(name))) {
-          this.#calls.drop(socket);
-          socket.close(1000, "This machine left the hub.");
+        for (const socket of this.#open(tagOf(name))) {
+          this.#end(socket, 1000, "This machine left the hub.");
         }
       },
       tunnels: Semaphore.makeUnsafe(1),
-      now: Date.now,
+      now,
     };
     void state.blockConcurrencyWhile(async () => {
       if ((await state.storage.getAlarm()) === null) {
-        await state.storage.setAlarm(nextSampleAt(Date.now()));
+        await state.storage.setAlarm(nextSampleAt(now()));
       }
     });
+  }
+
+  #open(tag?: string) {
+    return this.#state.getWebSockets(tag).filter(isOpen);
   }
 
   #attachments() {
     return stillJoined(
       this.#kv,
-      this.#state
-        .getWebSockets()
-        .flatMap((socket) => Option.toArray(attachmentOf(socket)))
+      this.#open().flatMap((socket) => Option.toArray(attachmentOf(socket)))
     );
   }
 
-  async fetch(request: WorkerRequest) {
+  async fetch(request: HubAsked) {
     const gated = await this.#gate(await read(request, this.#edge.readToken));
 
     if (gated instanceof Response) {
@@ -259,9 +321,8 @@ export class Hub {
   }
 
   #accept(name: string) {
-    for (const older of this.#state.getWebSockets(tagOf(name))) {
-      this.#calls.drop(older);
-      older.close(4000, "A newer connection took this machine's place.");
+    for (const older of this.#open(tagOf(name))) {
+      this.#end(older, 4000, "A newer connection took this machine's place.");
     }
 
     const { 0: client, 1: server } = new WebSocketPair();
@@ -271,26 +332,33 @@ export class Hub {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(socket: WorkerSocket, frame: string | ArrayBuffer) {
+  webSocketMessage(socket: HubSocket, frame: string | ArrayBuffer) {
+    if (!isOpen(socket)) {
+      return;
+    }
+
     const attachment = attachmentOf(socket);
 
     if (Option.isNone(attachment)) {
-      socket.close(1011, "The hub lost track of this socket.");
+      this.#end(socket, 1011, "The hub lost track of this socket.");
 
       return;
     }
 
     if (frame instanceof ArrayBuffer) {
-      socket.close(1003, "Send text frames.");
+      this.#end(socket, 1003, "Send text frames.");
 
       return;
     }
 
-    const meant = heard(attachment.value, frame, Date.now());
+    const meant = heard(attachment.value, frame, this.#now());
 
     if (meant.kind === "report") {
-      socket.serializeAttachment(meant.attachment);
-      socket.send(meant.reply);
+      if (keepOn(socket, meant.attachment)) {
+        socket.send(meant.reply);
+      } else {
+        this.#end(socket, TOO_LONG_FRAME.code, TOO_LONG_FRAME.reason);
+      }
     } else if (meant.kind === "host") {
       keepHost(this.#kv, attachment.value.name, meant.host, meant.receivedAt);
     } else if (meant.kind === "half") {
@@ -300,21 +368,25 @@ export class Hub {
     } else if (meant.kind === "answer") {
       this.#calls.answer(socket, meant.answer);
     } else if (meant.kind === "refused") {
-      this.#calls.drop(socket);
-      socket.close(meant.code, meant.reason);
+      this.#end(socket, meant.code, meant.reason);
     }
   }
 
-  webSocketClose(socket: WorkerSocket) {
+  #end(socket: HubSocket, code: number, reason: string) {
+    this.#calls.drop(socket);
+    socket.close(code, reason);
+  }
+
+  webSocketClose(socket: HubSocket) {
     this.#calls.drop(socket);
   }
 
-  webSocketError(socket: WorkerSocket) {
+  webSocketError(socket: HubSocket) {
     this.#calls.drop(socket);
   }
 
   async alarm() {
-    const now = Date.now();
+    const now = this.#now();
     const notices = tick(this.#kv, this.#attachments(), now);
     await this.#state.storage.setAlarm(nextSampleAt(now));
 
@@ -328,6 +400,10 @@ export class Hub {
       )
     );
   }
+}
+
+interface Env extends HubEnv {
+  readonly HUB: DurableObjectNamespace;
 }
 
 export default {

@@ -7,23 +7,21 @@ import { Inventory } from "@devbox/machine/inventory.ts";
 import { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { DateTime, Option, Schema } from "effect";
 
-import { backupTroublesOf, nextBackups } from "./backups.ts";
+import { backupTroublesOf } from "./backups.ts";
 import { revoke, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
-import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
+import { nextKept } from "./fold.ts";
+import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubMachine, HubSnapshot } from "./hub.ts";
 import { keptLatestT3 } from "./latest.ts";
-import { emptyMonth, nextMonth } from "./month.ts";
-import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
-import { nextPrograms } from "./programs.ts";
+import { emptyMonth } from "./month.ts";
+import { outagesOf, watchedOf } from "./outages.ts";
 import type { Signer } from "./relay.ts";
 import { forgetIn, keptIn, readIn, serialize } from "./saved.ts";
 import { tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
-import { loopingOf, nextUnits } from "./units.ts";
-import { nextUsage } from "./usage.ts";
-import { nextWatch } from "./watch.ts";
+import { loopingOf } from "./units.ts";
 
 /** What the hub keeps on a spoke's socket: the machine it was enrolled as, and its latest report. */
 export const Attachment = Schema.Struct({
@@ -72,7 +70,6 @@ export interface Saved {
 
 const NOTHING_SAVED: Saved = { tunnels: {}, cloudflare: null };
 
-const SAMPLE_MS = SAMPLE_SECONDS * 1000;
 const SAMPLED = "sampled";
 const SAVED = "saved";
 const HOST = "host:";
@@ -143,58 +140,21 @@ export const tick = (
     return [];
   }
 
-  const kept = readAt(kv, (minute - 1) * SAMPLE_MS);
-  const resumed = kept?.resumed;
+  const before = readAt(kv, (minute - 1) * SAMPLE_MS) ?? {};
   const received = receivedOf(withHalves(kv, attachments));
   const at = DateTime.makeUnsafe(now);
-  const roster = nextRoster(kept?.roster, received, at);
-  const snapshot = fleetSnapshot(received, at, undefined, roster);
-  const watched = nextWatch(resumed?.watch, snapshot);
-  const told = nextPrograms(resumed?.programs, snapshot);
-  const strained = nextUsage(resumed?.usage, snapshot);
-  const restarted = nextUnits(resumed?.units, snapshot);
-  const backedUp = nextBackups(kept?.backups, snapshot);
-  const history = nextHistory(resumed?.history, snapshot);
+  const roster = nextRoster(before.roster, received, at);
 
-  const ended = nextOutages(
-    kept?.outages,
-    resumed?.watch,
-    watched.watch,
-    snapshot.generatedAt
+  const { kept, notices } = nextKept(
+    before,
+    fleetSnapshot(received, at, undefined, roster),
+    roster
   );
 
-  kv.put(
-    SAVED,
-    serialize(
-      {
-        history,
-        roster,
-        watch: watched.watch,
-        programs: told.programs,
-        usage: strained.usage,
-        units: restarted.units,
-        backups: backedUp.backups,
-        month: nextMonth(kept?.month, history, now),
-        outages: ended.kept,
-        watched: nextWatched(
-          kept?.watched,
-          snapshot.machines,
-          snapshot.generatedAt,
-          ended.cut
-        ),
-      },
-      new Date(minute * SAMPLE_MS).toISOString()
-    )
-  );
+  kv.put(SAVED, serialize(kept, new Date(minute * SAMPLE_MS).toISOString()));
   kv.put(SAMPLED, String(minute));
 
-  return [
-    ...watched.notices,
-    ...told.notices,
-    ...strained.notices,
-    ...restarted.notices,
-    ...backedUp.notices,
-  ];
+  return notices;
 };
 
 const hostKey = (name: string) => `${HOST}${name.toLowerCase()}`;
@@ -388,7 +348,7 @@ export const served = (
     })
   );
 
-  const resumed = Option.isSome(sampled) ? kept?.resumed : undefined;
+  const resumed = Option.isSome(sampled) ? kept : undefined;
 
   const snapshot = fleetSnapshot(
     receivedOf(withHalves(kv, attachments)),
@@ -410,9 +370,7 @@ export const served = (
     })),
     history: resumed?.history ?? noHistory(snapshot.generatedAt),
     looping: loopingOf(resumed?.units),
-    backupTroubles: backupTroublesOf(
-      Option.isSome(sampled) ? kept?.backups : undefined
-    ),
+    backupTroubles: backupTroublesOf(resumed?.backups),
     outages: outagesOf(kept?.outages, resumed?.watch, snapshot.machines),
     watched: watchedOf(kept?.watched, snapshot.machines),
     latest: { t3: keptLatestT3(kv) },

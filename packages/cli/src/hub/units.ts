@@ -1,5 +1,7 @@
 import type { Snapshot } from "@devbox/machine/snapshot.ts";
 
+import { own } from "./own.ts";
+
 /** What the hub keeps about one unit between samples. */
 export interface Counted {
   /** Its restart counter as last seen. */
@@ -104,7 +106,7 @@ export const nextUnits = (previous: Units | undefined, snapshot: Snapshot) => {
       .filter(({ restarts }) => Number.isInteger(restarts) && restarts >= 0)
       .slice(0, UNITS_READ);
 
-    const before = previous?.[name] ?? {};
+    const before = own(previous, name) ?? {};
     const now: Record<string, Counted> = {};
     const named = new Set(reported.map(({ unit }) => unit));
     const states = new Map(reported.map(({ unit, active }) => [unit, active]));
@@ -117,7 +119,7 @@ export const nextUnits = (previous: Units | undefined, snapshot: Snapshot) => {
     ]);
 
     for (const [unit, counter] of counters) {
-      const kept = before[unit];
+      const kept = own(before, unit);
 
       const next =
         kept === undefined

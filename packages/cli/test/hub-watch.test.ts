@@ -772,6 +772,32 @@ describe("devbox hub over a restart", () => {
     expect(json.watched).toEqual({ "edge-7": json.generatedAt });
   });
 
+  test("it goes on serving the outages of a machine it remembers while Tailscale is unavailable", async () => {
+    const m = onlineComputer({ a: node("edge-8", "100.64.0.22") });
+    m.pages.set(
+      "http://100.64.0.22:3773/.well-known/t3/environment",
+      JSON.stringify({ environmentId: "env-8", label: "edge-8" })
+    );
+    const first = await running(m);
+    await first.hub.stop();
+
+    const file = readFileSync(stateFile(m.home), "utf-8");
+    const since = first.json.generatedAt;
+    const ended = { since, machine: "edge-8", until: since };
+    writeFileSync(
+      stateFile(m.home),
+      file.replace('"outages":[]', `"outages":[${JSON.stringify(ended)}]`)
+    );
+
+    m.binaries.delete("tailscale");
+    const down = await running(m);
+    await down.hub.stop();
+    expect(readJson(ServedOutages, down.text).outages).toEqual([ended]);
+    expect(readJson(ServedWatched, down.text).watched).toMatchObject({
+      "edge-8": since,
+    });
+  });
+
   test("it serves no outage of a machine it no longer lists", async () => {
     const m = onlineComputer();
     const hour = 60 * 60 * 1000;

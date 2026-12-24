@@ -84,7 +84,7 @@ Whoever holds the token can read every machine's services, and every journal a m
 
 ## What the hub keeps
 
-The hub saves its history to `~/.local/state/devbox/hub.json` after every check and takes it up again when it starts. The time it was down shows as unknown. Under each machine the page says how much of the last 24 hours it was online, and names a newer T3 Code when the nightly channel has one.
+The hub saves its history to `~/.local/state/devbox/hub.json` after every check and takes it up again when it starts. The time it was down, or its computer slept, shows as unknown. Under each machine the page says how much of the last 24 hours it was online, and names a newer T3 Code when the nightly channel has one.
 
 A machine's page says beside its state how long it has been up since it booted, as in `Up 12d`, which its spoke reads from `/proc/stat` on Linux and `sysctl kern.boottime` on macOS.
 

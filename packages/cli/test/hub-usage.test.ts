@@ -90,6 +90,16 @@ const CASES: [string, Poll[], (readonly [number, string])[]][] = [
     ],
   ],
   [
+    "a disk that goes back and forth over 95% is said once it has held over 80% for two samples",
+    [
+      on7({ disk: 95 }),
+      on7({ disk: 94 }),
+      on7({ disk: 95 }),
+      on7({ disk: 94 }),
+    ],
+    [[1, "The disk on edge-7 is 94% full"]],
+  ],
+  [
     "a disk that sits on the line is said once",
     [
       ...times(2, { disk: 80 }),

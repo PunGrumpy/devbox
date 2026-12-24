@@ -322,28 +322,35 @@ const outageSchema = z.object({
   until: z.string().nullable(),
 });
 
+// WARNING: A plain object answers for a machine named "constructor" with what every object inherits.
+const byName = <S extends z.ZodType>(each: S) =>
+  z.record(z.string(), each).transform((record) => {
+    Object.setPrototypeOf(record, null);
+
+    return record;
+  });
+
 export const snapshotSchema = z.object({
   /**
    * What the hub finds wrong with each machine's backups, for the machines where something is.
    * Undefined from a hub too old to judge them.
    */
-  backupTroubles: z
-    .record(z.string(), z.enum(["failed", "stale"]))
+  backupTroubles: byName(z.enum(["failed", "stale"]))
     .optional()
     .catch(undefined),
   cloudflare: cloudflareSchema.nullable().default(null),
   enroll: z.boolean().default(false),
   generatedAt: z.string(),
   history: z.object({
-    latency: z.record(z.string(), seriesSchema).default({}),
+    latency: byName(seriesSchema).prefault({}),
     sampleSeconds: z.number().positive(),
     startedAt: z.string(),
-    states: z.record(z.string(), z.string().transform(onlineOnly)),
-    vitals: z.record(z.string(), usageHistorySchema).default({}),
+    states: byName(z.string().transform(onlineOnly)),
+    vitals: byName(usageHistorySchema).prefault({}),
   }),
   key: z.string().nullable().default(null),
   latest: z.object({ t3: z.string().nullable() }).catch({ t3: null }),
-  looping: z.record(z.string(), z.array(z.string())).catch({}),
+  looping: byName(z.array(z.string())).catch({}),
   machines: z.array(machineSchema),
   /**
    * The outages of the last 30 days, open ones first, newest first. Undefined from a hub too old to
@@ -355,7 +362,7 @@ export const snapshotSchema = z.object({
    * Since when the hub has watched each machine for outages, by the machine's name. Undefined from
    * a hub too old to send it, which cannot tell a day it did not watch from a day with no outage.
    */
-  watched: z.record(z.string(), z.string()).optional().catch(undefined),
+  watched: byName(z.string()).optional().catch(undefined),
 });
 
 export type Cloudflare = z.infer<typeof cloudflareSchema>;

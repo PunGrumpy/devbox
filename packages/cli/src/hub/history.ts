@@ -4,6 +4,8 @@ import type {
   Vitals,
 } from "@devbox/machine/snapshot.ts";
 
+import { own } from "./own.ts";
+
 /** One value per sample, newest last, null where there was none. */
 export type Series = readonly (number | null)[];
 
@@ -35,6 +37,8 @@ export interface History {
 }
 
 export const SAMPLE_SECONDS = 60;
+
+export const SAMPLE_MS = SAMPLE_SECONDS * 1000;
 
 /** 24 hours of samples. */
 export const HISTORY_LIMIT = 1440;
@@ -111,21 +115,13 @@ export const nextHistory = (
   snapshot: Snapshot
 ) => {
   const before = previous?.states ?? {};
-  const beforeLatency = previous?.latency ?? {};
-  const beforeVitals = previous?.vitals ?? {};
 
   const width = Math.max(
     0,
     ...Object.values(before).map((states) => states.length)
   );
 
-  const now = new Map<string, ReturnType<typeof sampleOf>>();
-
-  for (const m of snapshot.machines) {
-    if (!now.has(m.name)) {
-      now.set(m.name, sampleOf(m));
-    }
-  }
+  const now = new Map(snapshot.machines.map((m) => [m.name, sampleOf(m)]));
 
   const states: Record<string, string> = {};
   const latency: Record<string, Series> = {};
@@ -135,7 +131,7 @@ export const nextHistory = (
     const sample = now.get(name) ?? MISSING;
 
     const next =
-      `${(before[name] ?? "").padStart(width, UNKNOWN)}${sample.state}`.slice(
+      `${(own(before, name) ?? "").padStart(width, UNKNOWN)}${sample.state}`.slice(
         -HISTORY_LIMIT
       );
 
@@ -143,9 +139,13 @@ export const nextHistory = (
       continue;
     }
 
-    const prior = beforeVitals[name] ?? UNSEEN;
+    const prior = own(previous?.vitals, name) ?? UNSEEN;
     states[name] = next;
-    latency[name] = aligned(beforeLatency[name] ?? [], width, sample.latency);
+    latency[name] = aligned(
+      own(previous?.latency, name) ?? [],
+      width,
+      sample.latency
+    );
     vitals[name] = {
       load: aligned(prior.load, width, sample.usage.load),
       cpu: aligned(prior.cpu, width, sample.usage.cpu),
