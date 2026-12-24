@@ -28,6 +28,7 @@
     "./inventory.ts": "./src/inventory.ts",
     "./listen.ts": "./src/listen.ts",
     "./locations.ts": "./src/locations.ts",
+    "./lock.ts": "./src/lock.ts",
     "./machines.ts": "./src/machines.ts",
     "./old-skill-ids.ts": "./src/old-skill-ids.ts",
     "./orca.ts": "./src/orca.ts",

@@ -100,7 +100,7 @@ Something the machine has and no longer chose is listed in a quiet line, `Still 
 
 Nothing is called missing while the machine is working on it: from **Apply** until its run ends, while its newest run goes, and while it still sets itself up after that. A run ends ok once T3 Code answers, but T3 Code's setup goes on installing the tools, browser libraries and skills.
 
-`devbox serve`, or the `devbox up` that runs the setup itself, notes the process that does it in `<data>/.devbox-logs/setup.json`, by its id and its command line, and removes the note when it is done. The spoke reports `settingUp` while a process with that id and that command line still runs, so a note left behind by a crash, or one whose id another program took since, says nothing.
+`devbox serve`, or the `devbox up` that runs the setup itself, notes the process that does it in `<data>/.devbox-logs/setup.json`, by its id and its command line, and removes the note when it is done. Of processes that start at the same moment, the one that takes the lock on `setup.json.lock` first writes the note. The spoke reports `settingUp` while a process with that id and that command line still runs, so a note left behind by a crash, or one whose id another program took since, says nothing.
 
 Meanwhile the list shows no mark, Setup says `edge-7 is still setting itself up.`, and Apply stays off until the ticks change. A `devbox up` that adds tools or skills meanwhile leaves them to that process, so two `mise use` or two `npx skills add` never run at once, and says to run it again if one is still missing once the setup is done. One that drops a tool or skill leaves it on, since that process may still be about to install it, and the next `devbox up` after the setup takes it off.
 
