@@ -678,6 +678,10 @@ const silence = (m: FakeMachine, silent: boolean) =>
       if (socket !== undefined) {
         socket.silent = silent;
       }
+
+      if (!silent) {
+        socket?.pong();
+      }
     })
   );
 

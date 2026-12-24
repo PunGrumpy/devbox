@@ -54,6 +54,8 @@ export interface FakeSocket {
    * each at once, as Cloudflare does for every hub.
    */
   silent: boolean;
+  /** Answers a ping it left, as a hub that was slow does. */
+  readonly pong: () => void;
   onSent: (text: string) => void;
   readonly open: () => void;
   readonly frame: (text: string) => void;
@@ -1540,6 +1542,9 @@ const fakeSocket = (
     onSent: constUndefined,
     open: listener.opened,
     frame: listener.frame,
+    pong: () => {
+      listener.ponged?.();
+    },
     end: (end) => {
       if (!ended) {
         ended = true;
@@ -1887,6 +1892,11 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
           send: (text) => {
             socket.sent.push(text);
             socket.onSent(text);
+          },
+          ping: () => {
+            if (!socket.silent) {
+              socket.pong();
+            }
           },
           close: () => {
             socket.closed = true;
