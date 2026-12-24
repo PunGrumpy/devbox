@@ -314,6 +314,8 @@ const withDatabase = <A>(file: string, ask: (db: Database) => A) => {
   const db = new Database(file, { strict: true });
 
   try {
+    db.run("PRAGMA synchronous = OFF");
+
     return ask(db);
   } finally {
     db.close();
