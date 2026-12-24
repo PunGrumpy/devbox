@@ -278,6 +278,8 @@ export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
 
   const partial = `${file}.partial`;
 
+  yield* fs.writeFileString(partial, "", { flag: "wx", mode: 0o600 });
+
   const bytes = yield* Effect.gen(function* () {
     yield* sql`VACUUM INTO ${partial}`.pipe(
       Effect.mapError(
