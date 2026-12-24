@@ -987,6 +987,7 @@ const Served = Schema.Struct({
   machines: Schema.Array(
     Schema.Struct({ name: Schema.String, tunnel: Schema.Unknown })
   ),
+  tunnels: Schema.optionalKey(Schema.Unknown),
 });
 
 const tunnelHub = async (kind: "token" | "oauth") => {
@@ -1097,6 +1098,12 @@ for (const running of [byToken, byOAuth]) {
       const { snapshot: seen } = await machines();
 
       return seen.machines.find((x) => x.name === name)?.tunnel;
+    };
+
+    const listed = async () => {
+      const { snapshot: seen } = await machines();
+
+      return seen.tunnels;
     };
 
     const tunnel = async (method: string, name = "edge-8") =>
@@ -1290,6 +1297,25 @@ for (const running of [byToken, byOAuth]) {
       expect(await response.text()).toContain("may be public");
       expect(await statusOf(tunnel("DELETE"))).toBe(204);
       expect(await tunnelOf("edge-8")).toBeNull();
+    });
+
+    test("what the hub made is listed until it is taken down at Cloudflare, which asks no machine", async () => {
+      expect(await statusOf(tunnel("POST"))).toBe(202);
+      expect(await listed()).toEqual([
+        { name: "edge-8", url: "https://t3-edge-8.example.com" },
+      ]);
+
+      const before = m.posts.length;
+
+      const taken = fetch(`${base}/api/cloudflare/tunnels/edge-8`, {
+        method: "DELETE",
+        headers: owner,
+      });
+
+      expect(await statusOf(taken)).toBe(204);
+      expect(m.posts).toHaveLength(before);
+      expect(await ended()).toEqual(NOT_PUBLISHED);
+      expect(await listed()).toEqual([]);
     });
 
     test("a machine without a spoke that trusts the hub: 409, and Cloudflare is not asked", async () => {
