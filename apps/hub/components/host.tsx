@@ -9,15 +9,15 @@ import {
 } from "@/components/actions";
 import { BrandTile } from "@/components/brand";
 import { Command } from "@/components/command";
-import { EmptyCard, PANEL, Panel, UNDERLINED_LINK } from "@/components/frame";
+import { EmptyCard, PANEL, UNDERLINED_LINK } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
 import { ChevronIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { FrameTable, Notice, TabSection } from "@/components/tab-parts";
+import { exactTime } from "@/lib/activity";
 import { serviceBrand } from "@/lib/brands";
-import { countText } from "@/lib/count";
 import { cpuGauge } from "@/lib/gauge";
 import {
   allowedOps,
@@ -40,7 +40,7 @@ import {
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
-import type { DaemonHub, ProcessSort, RootOp, UpdatesView } from "@/lib/host";
+import type { DaemonHub, ProcessSort, RootOp } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { listedSockets } from "@/lib/services";
@@ -378,43 +378,10 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
   );
 };
 
-const updateFacts = (updates: UpdatesView, host: Host) => [
-  { term: "Waiting", value: countText(host.updates?.pending ?? 0) },
-  {
-    term: "For security",
-    value: updates.security === 0 ? "None" : countText(updates.security),
-  },
-  {
-    term: "Reboot",
-    value: updates.reboot ? "Required to finish" : "Not needed",
-  },
-  { term: "Last checked", value: updates.checkedOn },
-];
-
-const UpdateFacts = ({
-  host,
-  updates,
-}: {
-  host: Host;
-  updates: UpdatesView;
-}) => (
-  <Panel title="What waits">
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 @2xl:grid-cols-4">
-      {updateFacts(updates, host).map(({ term, value }) => (
-        <div className="flex min-w-0 flex-col gap-1" key={term}>
-          <dt className="text-muted text-xs">{term}</dt>
-          <dd className="text-fg text-sm tabular-nums">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  </Panel>
-);
-
 /**
  * What waits to be installed on a host, as ServerOS's Updates tab says it: a status card with how
- * many updates wait, how many fix security and whether a reboot is required, and Install security
- * updates at its right where the machine allows it, behind a question. Under it, a panel with each
- * of those and when devboxd last looked.
+ * many updates wait, how many fix security, whether a reboot is required and when devboxd last
+ * looked, and Install security updates at its right where the machine allows it, behind a question.
  */
 export const Updates = ({
   host,
@@ -448,11 +415,19 @@ export const Updates = ({
             {updates === null ? "Not known" : updates.headline}
           </h2>
           <p className="text-muted text-sm leading-normal">
-            {updates === null
-              ? `The daemon on ${machine.name} could not tell what its package manager has to install.`
-              : [updates.sentence, updates.checked]
-                  .filter((part) => part !== "")
-                  .join(" · ")}
+            {updates === null ? (
+              `The daemon on ${machine.name} could not tell what its package manager has to install.`
+            ) : (
+              <>
+                {`${updates.sentence} · `}
+                <time
+                  dateTime={updates.checkedAt}
+                  title={exactTime(updates.checkedAt)}
+                >
+                  {updates.checked}
+                </time>
+              </>
+            )}
           </p>
         </div>
         {allowed ? (
@@ -480,7 +455,6 @@ export const Updates = ({
       <Notice>
         <OpsNote hub={hub} machine={machine} ops={["updates"]} />
       </Notice>
-      {updates === null ? null : <UpdateFacts host={host} updates={updates} />}
     </section>
   );
 };

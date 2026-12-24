@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { exactTime } from "@/lib/activity";
 import {
   allowedOps,
   BUSIEST,
@@ -264,11 +265,34 @@ describe("what a host shows of its disks, ports and updates", () => {
     expect(updatesOf(HOST, NOW)).toMatchObject({
       checked: "Checked 3h ago",
       headline: "12 updates waiting",
-      reboot: true,
-      security: 3,
       sentence: "3 for security, a reboot is required",
     });
     expect(updatesOf({ updates: null }, NOW)).toBeNull();
+  });
+
+  test("says so where no update is for security and no reboot is needed", () => {
+    const updates = {
+      checkedAt: "2026-12-09T09:00:00.000Z",
+      pending: 2,
+      rebootRequired: false,
+      security: 0,
+    };
+
+    expect(updatesOf({ updates }, NOW)?.sentence).toBe(
+      "None for security, no reboot needed"
+    );
+    expect(
+      updatesOf({ updates: { ...updates, pending: 0 } }, NOW)
+    ).toMatchObject({
+      headline: "Up to date",
+      sentence: "No reboot needed",
+    });
+    expect(
+      updatesOf(
+        { updates: { ...updates, pending: 0, rebootRequired: true } },
+        NOW
+      )?.sentence
+    ).toBe("A reboot is required");
   });
 
   test("writes a thousand updates and more with a comma", () => {
@@ -409,6 +433,14 @@ describe("how old a host is", () => {
     expect(staleNote(receivedBefore(25 * 60_000), NOW)).toStartWith(
       "The daemon on edge-7 has sent nothing new for 25m, though it reports each minute. What follows is what it sent at "
     );
+  });
+
+  test("writes when it was received as the page writes every exact time", () => {
+    const receivedAt = "2026-12-09T09:00:00.000Z";
+
+    expect(
+      staleNote({ ...MACHINE, host: { ...HOST, receivedAt } }, NOW)
+    ).toEndWith(` What follows is what it sent at ${exactTime(receivedAt)}.`);
   });
 
   test("says plainly when the hub received it on an offline machine, however new", () => {

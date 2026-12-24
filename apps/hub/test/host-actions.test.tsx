@@ -5,6 +5,7 @@ import { act } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
+import { exactTime } from "@/lib/activity";
 import { daemonHubOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
@@ -238,6 +239,17 @@ describe("the Services tab", () => {
 });
 
 describe("the Updates tab", () => {
+  test("says each thing the machine told once, and holds the exact time it looked", async () => {
+    await updates(machine());
+
+    expect(text()).toBe(
+      "Updates: 4 updates waiting2 for security, no reboot needed · Checked 1h agoInstall security updates"
+    );
+    expect(document.querySelector("time")?.title).toBe(
+      exactTime("2026-12-09T11:00:00.000Z")
+    );
+  });
+
   test("offers Install security updates where the machine allows it", async () => {
     await updates(machine());
 
