@@ -31,7 +31,7 @@ const CHOSEN = {
 
 type Ends = "failed" | "ok";
 
-export type SetupStep =
+type SetupStep =
   | { readonly do: "tick"; readonly tool: ToolId }
   | { readonly do: "apply" }
   | { readonly do: "answer"; readonly works: boolean }

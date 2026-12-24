@@ -13,7 +13,7 @@ const START = Date.parse("2026-12-02T10:00:00Z");
 
 type Answers = "failed" | "lost" | "ok" | "unreadable";
 
-export type StoreStep =
+type StoreStep =
   | { readonly do: "refresh" }
   | { readonly do: "change" }
   | { readonly do: "sign-out" }

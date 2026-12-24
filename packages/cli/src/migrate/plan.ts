@@ -93,7 +93,7 @@ export class VerificationFailed extends Schema.TaggedError<VerificationFailed>()
   }
 }
 
-export class ChangedMeanwhile extends Schema.TaggedError<ChangedMeanwhile>()(
+class ChangedMeanwhile extends Schema.TaggedError<ChangedMeanwhile>()(
   "ChangedMeanwhile",
   {}
 ) {

@@ -339,8 +339,7 @@ export const plain = (text: string) =>
     ""
   );
 
-/** A line as its last redraw that says something left it. */
-export interface StandingLine {
+interface StandingLine {
   readonly text: string;
   /** Whether a redraw before that one begins a private key it does not end. */
   readonly opensBefore: boolean;

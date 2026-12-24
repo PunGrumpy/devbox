@@ -22,8 +22,7 @@ export const ORIGIN = "https://hub.example.com";
 
 const NO_REGISTRY = "http://127.0.0.1:1/t3";
 
-/** Why the hub closed a socket. */
-export interface Closing {
+interface Closing {
   readonly code: number;
   readonly reason: string;
 }

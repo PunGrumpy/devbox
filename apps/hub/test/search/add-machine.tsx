@@ -41,7 +41,7 @@ const TARGET = {
   user: "pun",
 } satisfies TargetFields;
 
-export type AddMachineStep =
+type AddMachineStep =
   | { readonly do: "hub"; readonly mints: boolean }
   | { readonly do: "name"; readonly name: string }
   | { readonly do: "way"; readonly way: Way }

@@ -7,7 +7,7 @@ import type {
   Search,
 } from "../../../../packages/cli/test/search/search";
 
-export type LogStep =
+type LogStep =
   | { readonly do: "prints"; readonly text: string }
   | { readonly do: "ends"; readonly status: string }
   | { readonly do: "reads"; readonly most: number }

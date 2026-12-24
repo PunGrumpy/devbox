@@ -89,7 +89,7 @@ const PLAIN = {
   user: "pun",
 } satisfies Record<Field, string>;
 
-export type CommandStep =
+type CommandStep =
   | { readonly field: Field; readonly text: string }
   | { readonly tick: string };
 

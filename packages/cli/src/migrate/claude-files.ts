@@ -36,8 +36,7 @@ const NOTHING_CHANGED = "nothing was changed; fix the problem named above";
 const fail = (message: string, hint = NOTHING_CHANGED) =>
   new ClaudeFilesError({ message, hint });
 
-/** A transcript that has turns of its own in the old folder and in the new one. */
-export interface Parted {
+interface Parted {
   readonly session: string;
   readonly src: string;
   readonly dest: string;

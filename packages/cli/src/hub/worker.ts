@@ -65,8 +65,7 @@ export interface HubState extends Pick<
   readonly getWebSockets: (tag?: string) => readonly HubSocket[];
 }
 
-/** What the hub reads of a request. */
-export type HubAsked = Pick<WorkerRequest, "method" | "url"> & {
+type HubAsked = Pick<WorkerRequest, "method" | "url"> & {
   readonly body: AsyncIterable<Uint8Array> | null;
   readonly headers: Pick<WorkerRequest["headers"], "get">;
 };

@@ -74,8 +74,7 @@ const exchange = async (asked: Request) => {
     : Response.json({ error: "bad_verification_code" });
 };
 
-/** What the fake GitHub says of an account. */
-export interface GitHubAccount {
+interface GitHubAccount {
   readonly login: string;
   readonly email: string;
 }
@@ -147,8 +146,7 @@ export const fakeGitHub = (accountOf: AccountOf) => {
   return server;
 };
 
-/** The fake GitHub every test and smoke signs in with. */
-export const FAKE_GITHUB = fakeGitHub(madeUpAccount).url.origin;
+const FAKE_GITHUB = fakeGitHub(madeUpAccount).url.origin;
 
 /** The settings that point a hub opened at `hubUrl` at a fake GitHub, allowing `users`. */
 export const githubSettings = (

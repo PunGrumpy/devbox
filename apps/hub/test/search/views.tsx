@@ -65,8 +65,7 @@ type Json =
   | readonly Json[]
   | { readonly [key: string]: Json };
 
-/** One thing the hub says of a machine, or of all of them, as the JSON it sends. */
-export type ViewStep =
+type ViewStep =
   | {
       readonly about: "machine";
       readonly fields: Readonly<Record<string, Json>>;
