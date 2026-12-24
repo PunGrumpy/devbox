@@ -4,7 +4,10 @@ import { BARE_METAL, merge, T3Link, Tailnet } from "./snapshot.ts";
 import type { Seen, Snapshot } from "./snapshot.ts";
 import { Daemon, dnsKey, SpokeFields, WorkspaceStatus } from "./vitals.ts";
 
-const Peer = Schema.Struct({ name: Schema.String, ...Tailnet.fields });
+/** One device a spoke sees on its tailnet: its name and where the tailnet says it is. */
+export const Peer = Schema.Struct({ name: Schema.String, ...Tailnet.fields });
+
+export type Peer = typeof Peer.Type;
 
 /** What one spoke tells the hub about itself and the tailnet it sees. */
 export const ReportFields = Schema.Struct({
@@ -199,7 +202,7 @@ const reported = (report: Report) =>
     workspace: report.workspace,
   }) satisfies Seen;
 
-const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>
+const rostered = ({ name, ...tailscale }: Peer) =>
   ({
     name,
     tailscale,
@@ -214,11 +217,7 @@ const rostered = ({ name, ...tailscale }: typeof Peer.Type) =>
 const asOffline = (tailnet: Known["tailnet"]) =>
   tailnet === null ? null : { ...tailnet, online: false, lastSeen: null };
 
-const remembered = (
-  name: string,
-  known: Known,
-  peer: typeof Peer.Type | undefined
-) =>
+const remembered = (name: string, known: Known, peer: Peer | undefined) =>
   ({
     name,
     here: false,
@@ -236,7 +235,7 @@ const remembered = (
   }) satisfies Seen;
 
 const seenFrom = (reports: readonly Report[], roster: Roster) => {
-  const peers = new Map<string, typeof Peer.Type>();
+  const peers = new Map<string, Peer>();
 
   for (const peer of reports.flatMap((r) => r.tailnet?.peers ?? [])) {
     if (!peers.has(keyOf(peer.name))) {

@@ -25,6 +25,7 @@ import {
   Attachment,
   keepHalf,
   keepHost,
+  keepPeers,
   nextSampleAt,
   passOverHalf,
   tick,
@@ -401,6 +402,9 @@ export class Hub {
 
     if (meant.kind === "report") {
       if (keepOn(socket, meant.attachment)) {
+        this.#stored(() => {
+          keepPeers(this.#kv, meant.peers, this.#now());
+        });
         this.#state.waitUntil(this.#keepAlarm());
         socket.send(meant.reply);
       } else {

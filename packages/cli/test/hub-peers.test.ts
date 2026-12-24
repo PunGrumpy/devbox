@@ -1,19 +1,20 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 
-import type { Report } from "@devbox/machine/fleet.ts";
+import type { Peer, Report } from "@devbox/machine/fleet.ts";
 import { Report as ReportFrame } from "@devbox/machine/fleet.ts";
-import type { Tailnet } from "@devbox/machine/snapshot.ts";
-import { MAX_FRAME_BYTES, MAX_HOST_FRAME_BYTES } from "@devbox/machine/wire.ts";
+import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Schema } from "effect";
 
-import { heard } from "../src/hub/api.ts";
-import { served } from "../src/hub/sample.ts";
+import { heard, MAX_REPORT_BYTES } from "../src/hub/api.ts";
+import type { Kv } from "../src/hub/enroll.ts";
+import { keepPeers, served } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { durableObject, ORIGIN, pageCookie } from "./support/durable-object.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
 
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
+const MINUTE = 60_000;
 
 const VITALS = {
   load: 0.12,
@@ -36,11 +37,9 @@ const peerAt = (name: string, online = true) =>
     dns: `${name}.tail1234.ts.net`,
     os: "linux",
     lastSeen: null,
-  }) satisfies Tailnet & { readonly name: string };
+  }) satisfies Peer;
 
-type Device = ReturnType<typeof peerAt>;
-
-const reportWith = (name: string, peers: readonly Device[], from = {}) =>
+const reportWith = (name: string, peers: readonly Peer[], from = {}) =>
   ({
     ...from,
     name,
@@ -192,7 +191,7 @@ describe("a report longer than the hub reads", () => {
     const peers = peerNames(4000, 63).map((name) => peerAt(name));
     const frame = frameFor(reportWith("edge-8", peers));
 
-    expect(frame.length).toBeGreaterThan(MAX_HOST_FRAME_BYTES);
+    expect(frame.length).toBeGreaterThan(MAX_REPORT_BYTES);
     loud.say(frame);
 
     expect(loud.closing()).toMatchObject({ code: 1009 });
@@ -203,14 +202,85 @@ describe("a report longer than the hub reads", () => {
   });
 });
 
-const attachedWith = (name: string, peers: readonly Device[], at: number) =>
+const attachedWith = (name: string, peers: readonly Peer[], at: number) =>
   ({
     name,
     latest: { report: reportWith(name, peers), receivedAt: at },
   }) satisfies Attachment;
 
-describe("the devices a report listed", () => {
-  test("show on the page beside the machine that listed them", () => {
+const counting = () => {
+  const kept = memoryKv();
+  let rows = 0;
+
+  const kv: Kv = {
+    ...kept,
+    put: (key, value) => {
+      rows += 1;
+      kept.put(key, value);
+    },
+  };
+
+  return { kv, rows: () => rows };
+};
+
+describe("the devices the hub keeps in one table", () => {
+  test("show the page what the reports themselves showed", () => {
+    const peers = peerNames(299, 12).map((name) => peerAt(name));
+    const whole = memoryKv();
+    const split = memoryKv();
+    keepPeers(split, peers, NOW);
+
+    const fromReports = served(
+      whole,
+      [attachedWith("edge-7", peers, NOW)],
+      NOW
+    );
+
+    const fromTable = served(split, [attachedWith("edge-7", [], NOW)], NOW);
+
+    expect(fromTable.machines).toEqual(fromReports.machines);
+  });
+
+  test("are written twice in a minute of reports from 240 machines", () => {
+    const peers = peerNames(299, 12).map((name) => peerAt(name));
+    const { kv, rows } = counting();
+
+    for (let index = 0; index < 240; index += 1) {
+      keepPeers(kv, peers, NOW + Math.floor((index * MINUTE) / 240));
+    }
+
+    expect(rows()).toBe(2);
+  });
+
+  test("let a device nobody lists go after 150 seconds", () => {
+    const kv = memoryKv();
+    keepPeers(kv, [peerAt("left-the-tailnet")], NOW);
+    keepPeers(kv, [], NOW + 149_000);
+
+    expect(
+      served(kv, [attachedWith("edge-7", [], NOW + 149_000)], NOW + 149_000)
+        .machines
+    ).toHaveLength(2);
+
+    keepPeers(kv, [], NOW + 151_000);
+
+    expect(
+      served(kv, [attachedWith("edge-7", [], NOW + 151_000)], NOW + 151_000)
+        .machines
+    ).toHaveLength(1);
+  });
+
+  test("hold no more than a thousand, and no name longer than Tailscale's", () => {
+    const kv = memoryKv();
+    const many = peerNames(4000, 12).map((name) => peerAt(name));
+    keepPeers(kv, [...many, peerAt("e".repeat(254))], NOW);
+
+    expect(
+      served(kv, [attachedWith("edge-7", [], NOW)], NOW).machines
+    ).toHaveLength(1001);
+  });
+
+  test("leave the devices a socket from before the upgrade lists", () => {
     const peers = peerNames(3, 12).map((name) => peerAt(name));
 
     expect(

@@ -51,7 +51,10 @@ export const FromSpoke = Schema.fromJsonString(
 
 export type FromSpoke = typeof FromSpoke.Type;
 
-/** The most of one frame the hub reads, but for a `HostFrame`. */
+/**
+ * The most of one frame a hub reads, but for a report, a `HostFrame` or a `WorkspaceFrame`. A
+ * spoke keeps its report under this, so a hub too old to read a longer one still keeps it.
+ */
 export const MAX_FRAME_BYTES = 12 * 1024;
 
 /**
@@ -138,8 +141,9 @@ export const storedBytes = (text: string) => {
 };
 
 /**
- * Whether the hub can read a report frame and keep it on the spoke's socket, with room left for
- * the name it is kept under and when it came.
+ * Whether a hub too old to take a longer report can read this report frame and keep it on the
+ * spoke's socket, with room left for the name it is kept under and when it came. A hub that reads
+ * a longer one keeps the tailnet's devices in its own storage, so a report over this still counts.
  */
 export const keepable = (frame: string) =>
   new TextEncoder().encode(frame).length <= MAX_FRAME_BYTES &&
