@@ -40,7 +40,7 @@ import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line, Signer } from "../src/hub/relay.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { NOT_SET_UP, SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
-import { makeMachine } from "./support/host.ts";
+import { makeMachine, ok } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
@@ -49,8 +49,6 @@ import { runWith } from "./support/run.ts";
 const HUB_KEY = generateKeyPairSync("ed25519").privateKey;
 const OTHER_KEY = generateKeyPairSync("ed25519").privateKey;
 const TRUSTED = publicKeyOf(HUB_KEY);
-
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" });
 
 const ErrorSaid = Schema.Struct({ error: Schema.String });
 

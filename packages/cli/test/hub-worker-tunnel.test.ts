@@ -34,6 +34,7 @@ import type { Call, FakeCloudflare } from "./support/cloudflare.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
+import { statusOf } from "./support/run.ts";
 
 const STORE_KEY = "made-up-store-key-0123456789abcdefghijklmnop";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
@@ -245,12 +246,6 @@ const loginOf = async (hub: Hub) => {
   const { cloudflare } = await shown(hub);
 
   return cloudflare;
-};
-
-const statusOf = async (reply: Promise<Reply>) => {
-  const { status } = await reply;
-
-  return status;
 };
 
 const connect = async (hub: Hub) =>

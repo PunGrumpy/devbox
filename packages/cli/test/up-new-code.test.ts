@@ -2,19 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Ran } from "@devbox/machine/host.ts";
 import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
 import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
-import { endRun, makeMachine } from "./support/host.ts";
+import { endRun, makeMachine, ok } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { devbox, killedAt, poll, start, withT3 } from "./support/run.ts";
-
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
 const OLD = "1".repeat(40);
 const NEW = "2".repeat(40);

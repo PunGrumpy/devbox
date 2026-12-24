@@ -9,12 +9,11 @@ import {
 import path from "node:path";
 
 import { halfHere } from "@devbox/daemon/report.ts";
-import type { Ran } from "@devbox/machine/host.ts";
 import { recordingExit } from "@devbox/machine/host.ts";
 import { WorkspaceFrame } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
-import { makeMachine, SELF } from "./support/host.ts";
+import { makeMachine, ok, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, runWith, withT3 } from "./support/run.ts";
@@ -38,8 +37,6 @@ const QUIET = [
   "none",
   "--no-setup",
 ];
-
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
 const env = (m: FakeMachine) => ({ HOME: m.home, PATH: "/usr/bin:/bin" });
 

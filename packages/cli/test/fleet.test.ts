@@ -7,11 +7,10 @@ import {
   Roster,
 } from "@devbox/machine/fleet.ts";
 import type { Received } from "@devbox/machine/fleet.ts";
-import type { Ran } from "@devbox/machine/host.ts";
 import type { MachineState } from "@devbox/machine/snapshot.ts";
 import { DateTime, Option, Schema } from "effect";
 
-import { makeMachine } from "./support/host.ts";
+import { makeMachine, ok } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox } from "./support/run.ts";
 
@@ -677,8 +676,6 @@ describe("the machines the hub remembers", () => {
     expect(nextRoster(after, received, NOW)).toEqual(after);
   });
 });
-
-const ok = (stdout: string) => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
 const node = (name: string, ip: string) => ({
   HostName: name,

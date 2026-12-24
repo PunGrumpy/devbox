@@ -256,7 +256,9 @@ export interface FakeMachine {
 const upTo = (text: string, limit: number) =>
   Buffer.from(text).subarray(0, limit).toString();
 
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
+/** What a command that worked, and wrote `stdout`, answers. */
+export const ok = (stdout = "") =>
+  ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
 const fail = (code = 1, stderr = "") =>
   ({ code, stderr, stdout: "" }) satisfies Ran;

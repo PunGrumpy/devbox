@@ -13,7 +13,7 @@ import { ConfigProvider, DateTime, Effect, Fiber, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { freePort } from "../src/machine/proxy.ts";
-import { makeMachine } from "./support/host.ts";
+import { makeMachine, ok } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { fakeRex, RECONNECT_TOKEN, serveRex } from "./support/rex.ts";
@@ -318,8 +318,6 @@ describe("reading a Rex server", () => {
     ).toBeNull();
   });
 });
-
-const ok = (stdout: string) => ({ stdout, code: 0, stderr: "" });
 
 const node = (name: string, ip: string) => ({
   HostName: name,

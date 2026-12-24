@@ -23,7 +23,13 @@ import { endRun, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start, textOf, waitForSpoke } from "./support/run.ts";
+import {
+  devbox,
+  start,
+  statusOf,
+  textOf,
+  waitForSpoke,
+} from "./support/run.ts";
 import { REFUSED_SKILLS } from "./support/skills.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
@@ -461,12 +467,6 @@ const ask = async (base: string, action: Do, fields: Fields) => {
     headers: { "content-type": "application/json", ...request.headers },
     body: request.body,
   });
-};
-
-const statusOf = async (response: Promise<Response>) => {
-  const answered = await response;
-
-  return answered.status;
 };
 
 const reportOf = async (base: string) =>

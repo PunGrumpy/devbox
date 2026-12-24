@@ -12,10 +12,9 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import type { Ran } from "@devbox/machine/host.ts";
 import { Schema } from "effect";
 
-import { makeMachine } from "./support/host.ts";
+import { makeMachine, ok } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, withT3 } from "./support/run.ts";
@@ -27,8 +26,6 @@ const MachineRecordSchema = Schema.Struct({
 const TOKEN = Buffer.from(
   JSON.stringify({ a: "made-up", t: "made-up", s: "made-up" })
 ).toString("base64");
-
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
 const machine = (
   options: { token?: boolean; overrides?: Partial<FakeMachine> } = {}
