@@ -56,4 +56,8 @@ describe("a disk with no room for the backup", () => {
     expect(readFileSync(f.db).equals(before)).toBe(true);
     expect(readdirSync(f.backups)).toEqual([]);
   });
+
+  test("is named as the reason", () => {
+    expect(r.err).toMatch(/Error: backup to .* failed: .*disk/u);
+  });
 });
