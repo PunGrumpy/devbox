@@ -20,6 +20,7 @@ import type {
   SkillRefs,
   SkillsFlag,
 } from "./skill-refs.ts";
+import { writeWhole } from "./write-whole.ts";
 
 /** A repo `npx skills` adds from, and the skills in it. No skills adds every one, or for a repo `skills` cannot list, the one named after it. */
 export interface SkillSource {
@@ -321,8 +322,7 @@ const writeInstalled = (data: string, refs: SkillRefs) =>
     const current = yield* fs.readFileString(file).pipe(Effect.option);
 
     if (!Option.contains(current, content)) {
-      yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-      yield* fs.writeFileString(file, content);
+      yield* writeWhole(file, content);
     }
   });
 
