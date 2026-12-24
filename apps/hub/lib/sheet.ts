@@ -439,6 +439,7 @@ const BACK_FROM: ReadonlySet<Phase["kind"]> = new Set([
   "joined",
   "watching",
   "arrived",
+  "expired",
 ]);
 
 const reported = (sheet: Sheet, event: ReportEvent) => {
