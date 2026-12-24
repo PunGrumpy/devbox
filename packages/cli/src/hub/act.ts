@@ -561,6 +561,35 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
   },
 };
 
+const MAY_HAVE_RUN =
+  "it may have acted on the request. Activity on its page shows whether a run started.";
+
+const MAY_HAVE: Partial<Record<Action, string>> = {
+  update: MAY_HAVE_RUN,
+  apply: MAY_HAVE_RUN,
+  install: MAY_HAVE_RUN,
+  tunnel: MAY_HAVE_RUN,
+  untunnel: MAY_HAVE_RUN,
+  leave: "it may have left this hub. Try again to make sure.",
+  "restart-unit":
+    "it may have restarted the unit. Read its journal before you try again.",
+  reboot: "it may be rebooting. It shows as offline until it is back.",
+  updates: `it may have started its security updates. The journal of ${UPDATES_UNIT} on it shows whether it did.`,
+};
+
+/**
+ * What a page reads when no answer came to the signed request, which the machine may have taken:
+ * `why`, such as `edge-7 did not answer`, and what may have come of it. Only an action that
+ * changes nothing is safe to just try again.
+ */
+export const lost = (action: Action, why: string) => {
+  const mayHave = MAY_HAVE[action];
+
+  return mayHave === undefined
+    ? `${why}. Try again.`
+    : `${why}, and ${mayHave}`;
+};
+
 const Refused = Schema.fromJsonString(Schema.Struct({ error: Schema.String }));
 
 const UNKNOWN_TO_AN_OLDER_SPOKE = "this spoke does not do that";

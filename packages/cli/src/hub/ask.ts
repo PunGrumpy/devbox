@@ -7,10 +7,11 @@ import type { Machine } from "@devbox/machine/snapshot.ts";
 import { Effect, Option, Schema } from "effect";
 import type { Semaphore } from "effect";
 
-import { SPOKE_ACTIONS, spokeReply } from "./act.ts";
+import { lost, SPOKE_ACTIONS, spokeReply } from "./act.ts";
 import type { Action, SpokeAction } from "./act.ts";
 import { answerCloudflare } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
+import { refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
 import type { HubSecrets } from "./secrets.ts";
 import { searchSkills } from "./skills.ts";
@@ -47,7 +48,10 @@ const spokeAnswers = (action: SpokeAction) =>
         spokePort,
         SPOKE_ACTIONS[action].timeoutMs
       ),
-      ({ answered }) => spokeReply(action, machine.name, answered)
+      ({ sent, answered }) =>
+        sent && Option.isNone(answered)
+          ? refuse(502, lost(action, `${machine.name} did not answer`))
+          : spokeReply(action, machine.name, answered)
     )) satisfies Run;
 
 const tunnelJob = (machine: Machine, context: AskContext) =>

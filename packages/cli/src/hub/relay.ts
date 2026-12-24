@@ -14,7 +14,7 @@ import type { Do, Fields } from "@devbox/machine/signed.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
-import { SPOKE_ACTIONS, spokeReply } from "./act.ts";
+import { lost, SPOKE_ACTIONS, spokeReply } from "./act.ts";
 import type { SpokeAction } from "./act.ts";
 import { refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
@@ -148,12 +148,13 @@ export class Calls {
 const CHALLENGE_MS = 5000;
 
 const unanswered = (
+  asked: Exclude<Asked, { kind: "answered" }>,
   name: string,
-  asked: Exclude<Asked, { kind: "answered" }>
+  said: (why: string) => string
 ) =>
   asked.kind === "timeout"
-    ? refuse(504, `${name} did not answer in time. Try again.`)
-    : refuse(502, `${name} went away before it answered. Try again.`);
+    ? refuse(504, said(`${name} did not answer in time`))
+    : refuse(502, said(`${name} went away before it answered`));
 
 const nonceOf = (up: Up) =>
   "nonce" in up ? Schema.decodeUnknownOption(Nonce)(up.nonce) : Option.none();
@@ -219,7 +220,7 @@ export const tell = async (
     return {
       kind: "unanswered",
       sent: false,
-      reply: unanswered(name, challenged),
+      reply: unanswered(challenged, name, (why) => `${why}. Try again.`),
     } satisfies Told;
   }
 
@@ -257,7 +258,7 @@ export const tell = async (
     return {
       kind: "unanswered",
       sent: true,
-      reply: unanswered(name, done),
+      reply: unanswered(done, name, (why) => lost(action, why)),
     } satisfies Told;
   }
 
