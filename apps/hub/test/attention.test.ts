@@ -932,6 +932,44 @@ const filling = (disk: readonly (number | null)[], now = 50) => {
 };
 
 describe("a disk that fills", () => {
+  test("is worked out once for a snapshot, however often the clock asks, and again for the next", () => {
+    const shot = snapshot([machine("edge-7")]);
+    let reads = 0;
+
+    const taken = () => ({
+      ...shot,
+      history: {
+        ...shot.history,
+        vitals: {
+          "edge-7": {
+            cpu: [],
+            get disk() {
+              reads += 1;
+
+              return ramp(76, 80);
+            },
+            load: [],
+            memory: [],
+            network: [],
+          },
+        },
+      },
+    });
+
+    const first = taken();
+
+    const kinds = [NOW, NOW + 1000, NOW + 2000].map((now) =>
+      attention(first, now).map(({ kind }) => kind)
+    );
+
+    expect(kinds).toEqual([["filling"], ["filling"], ["filling"]]);
+    expect(reads).toBe(1);
+
+    attention(taken(), NOW);
+
+    expect(reads).toBe(2);
+  });
+
   test("says when it will be full, as a warning, once a line through the day reaches 100% within two weeks", () => {
     expect(filling(ramp(76, 80))).toEqual([
       {

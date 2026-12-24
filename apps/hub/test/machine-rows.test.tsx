@@ -1,5 +1,7 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { MachineTable } from "@/components/table";
@@ -7,6 +9,16 @@ import { attention, worstOf } from "@/lib/attention";
 import { loadIcons } from "@/lib/icon-store";
 import type { Machine } from "@/lib/machines";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
+
+GlobalRegistrator.register({ url: "https://hub.example.com/" });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const GB = 1024 ** 3;
@@ -84,7 +96,7 @@ const vitals = (load: number, diskGb: number) => ({
   network: null,
 });
 
-const marksOf = (machines: readonly Machine[]) =>
+const marksOf = (machines: readonly Machine[], now = NOW) =>
   worstOf(
     attention(
       {
@@ -98,7 +110,7 @@ const marksOf = (machines: readonly Machine[]) =>
         machines: [...machines],
         tailscale: true,
       },
-      NOW
+      now
     )
   );
 
@@ -311,5 +323,80 @@ describe("a machine's row in the table", () => {
 
     expect(text).toContain("Setting up…");
     expect(text).toContain("Offline");
+  });
+});
+
+const HOUR = 3_600_000;
+
+describe("the table as the clock ticks", () => {
+  test("draws again only the row that now says something else", async () => {
+    const machines = [
+      machine("edge-7"),
+      machine("edge-15", {
+        lastHeard: "2026-12-02T08:00:00Z",
+        state: "offline",
+      }),
+    ];
+
+    const drawn: string[] = [];
+
+    const watched = tableRows({ machines }, NOW).map((row) => ({
+      ...row,
+      get month() {
+        drawn.push(row.machine.name);
+
+        return row.month;
+      },
+    }));
+
+    const host = document.createElement("div");
+    const root = createRoot(host);
+
+    const show = async (now: number) => {
+      drawn.length = 0;
+      await act(async () => {
+        root.render(
+          <MachineTable
+            marks={marksOf(machines, now)}
+            now={now}
+            onSort={() => {
+              throw new Error("nothing sorts in this test");
+            }}
+            rows={watched}
+            sort={DEFAULT_SORT}
+          />
+        );
+        await Promise.resolve();
+      });
+
+      const row = host.querySelector("tbody tr:last-child");
+
+      return {
+        drawn: [...drawn],
+        label: row?.querySelector("a")?.getAttribute("aria-label"),
+        state: row?.querySelector("td")?.textContent,
+      };
+    };
+
+    const first = await show(NOW);
+    const second = await show(NOW + 1000);
+    const hour = await show(NOW + HOUR);
+
+    await act(async () => {
+      root.unmount();
+      await Promise.resolve();
+    });
+
+    expect(first).toEqual({
+      drawn: ["edge-7", "edge-15"],
+      label: "edge-15, warning, Offline for 2h",
+      state: "Offline2h ago",
+    });
+    expect(second).toEqual({ ...first, drawn: [] });
+    expect(hour).toEqual({
+      drawn: ["edge-15"],
+      label: "edge-15, warning, Offline for 3h",
+      state: "Offline3h ago",
+    });
   });
 });

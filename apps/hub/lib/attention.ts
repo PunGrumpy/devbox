@@ -281,11 +281,34 @@ const vitals = (machine: Machine) => {
 
 const URGENT_DAYS = 3;
 
-const filling = (machine: Machine, history: Snapshot["history"]) => {
-  const forecast = diskForecast(
-    history.vitals[machine.name]?.disk ?? [],
-    history.sampleSeconds
+type History = Snapshot["history"];
+
+const forecasts = new WeakMap<
+  History,
+  Map<string, ReturnType<typeof diskForecast>>
+>();
+
+const forecastsOf = (history: History) => {
+  const known = forecasts.get(history);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const worked = new Map(
+    Object.entries(history.vitals).map(([name, { disk }]) => [
+      name,
+      diskForecast(disk, history.sampleSeconds),
+    ])
   );
+
+  forecasts.set(history, worked);
+
+  return worked;
+};
+
+const filling = (machine: Machine, history: History) => {
+  const forecast = forecastsOf(history).get(machine.name) ?? null;
 
   if (forecast === null) {
     return [];
