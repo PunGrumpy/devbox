@@ -1,9 +1,10 @@
 import { DateTime, Effect, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
-import { Port } from "./config.ts";
+import { Port, t3EnvHere } from "./config.ts";
 import { Host } from "./host.ts";
 import { Http } from "./http.ts";
+import { Locations } from "./locations.ts";
 import { Output } from "./output.ts";
 import type { Column } from "./output.ts";
 import { rexAt } from "./rex-client.ts";
@@ -274,8 +275,11 @@ const t3Binary = (flag: Option.Option<string>) =>
     return Option.fromUndefinedOr(running?.argv[0]);
   });
 
+// WARNING: npm's `t3` first downloads a T3 Code it does not find, and a timeout that stops it leaves the unfinished copy on the disk.
+const NO_DOWNLOADS = { T3CODE_RELEASE_BASE_URL: "http://127.0.0.1:9" };
+
 /** The links T3 Code lists here, through the `t3` in `flag` or the one found on this machine. */
-export const linksOf = (flag: Option.Option<string>) =>
+export const linksOf = (flag: Option.Option<string>, home: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const bin = yield* t3Binary(flag);
@@ -285,6 +289,7 @@ export const linksOf = (flag: Option.Option<string>) =>
     }
 
     const ran = yield* host.run([bin.value, "environment", "list", "--json"], {
+      env: { ...(yield* t3EnvHere(home)), ...NO_DOWNLOADS },
       timeoutMs: 10_000,
     });
 
@@ -301,6 +306,8 @@ export const linksOf = (flag: Option.Option<string>) =>
   });
 
 export interface SnapshotOptions {
+  /** The home directory whose machine.json says where T3 Code keeps its data here. */
+  readonly home: string;
   readonly t3: Option.Option<string>;
   readonly t3Port: number;
   readonly spokePort: number;
@@ -309,6 +316,7 @@ export interface SnapshotOptions {
 }
 
 export const takeSnapshot = ({
+  home,
   t3,
   t3Port,
   spokePort,
@@ -336,7 +344,7 @@ export const takeSnapshot = ({
         Effect.forEach(listed, (node) => probe(node, t3Port, spokePort), {
           concurrency: "unbounded",
         }),
-        linksOf(t3),
+        linksOf(t3, home),
         Effect.map(
           host.run(["systemd-detect-virt"], { timeoutMs: 3000 }),
           (ran) =>
@@ -430,7 +438,8 @@ export const machines = Command.make(
   ({ json, t3, t3Port, spokePort }) =>
     Effect.gen(function* () {
       const out = yield* Output;
-      const snapshot = yield* takeSnapshot({ t3, t3Port, spokePort });
+      const { home } = yield* Locations;
+      const snapshot = yield* takeSnapshot({ home, t3, t3Port, spokePort });
 
       if (json) {
         return yield* out.json(snapshot);

@@ -832,6 +832,11 @@ const apply = (
         Detached: () => Effect.void,
       });
 
+    const t3Env = {
+      ...processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+      T3CODE_HOME: config.baseDir,
+    };
+
     const uninstallT3Service = (dropIn: string, refused: string) =>
       Effect.gen(function* () {
         const uninstalled = yield* must(
@@ -842,9 +847,7 @@ const apply = (
             "--base-dir",
             config.baseDir,
           ],
-          {
-            env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-          }
+          { env: t3Env }
         );
 
         const stays = yield* fs
@@ -1043,12 +1046,7 @@ const apply = (
                       "--base-dir",
                       config.baseDir,
                     ],
-                    {
-                      env: processEnv(
-                        settingsFor(config.data),
-                        process.env.PATH ?? ""
-                      ),
-                    }
+                    { env: t3Env }
                   ),
                   must(systemctl("user", ["daemon-reload"])),
                   must(systemctl("user", ["restart", T3_UNIT])),

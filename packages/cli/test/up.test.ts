@@ -999,6 +999,21 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     expect(serviceInstalls(m)).toEqual([]);
   });
 
+  test("npm's `t3` downloads T3 Code to the base dir, not to a second copy under ~/.t3", async () => {
+    const m = makeMachine({ userBus: true });
+    const args = ["--no-setup", "--base-dir", path.join(m.base, "t3-base")];
+    await up(m, ...args);
+    await up(m, ...args, "--public-url", "https://edge-7.example.com");
+    expect(
+      m.runs.flatMap(({ argv, env }) =>
+        argv[1] === "service" ? [[argv[2], env?.T3CODE_HOME]] : []
+      )
+    ).toEqual([
+      ["install", path.join(m.base, "t3-base")],
+      ["uninstall", path.join(m.base, "t3-base")],
+    ]);
+  });
+
   test("adding --public-url hands T3's service back with `t3 service uninstall`, so one T3 Code runs", async () => {
     const m = makeMachine({ userBus: true });
     const first = await up(m, "--no-setup");

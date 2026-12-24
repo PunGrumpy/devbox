@@ -8,7 +8,7 @@ import { AGENTS } from "./agent-list.ts";
 import { agentsFile, parseAgentsFlag } from "./agents.ts";
 import type { AgentChoice, AgentsFlag } from "./agents.ts";
 import { APP_IDS } from "./app-list.ts";
-import { appsFile, parseAppsFlag, t3PackageFile } from "./apps.ts";
+import { appsFile, parseAppsFlag, t3Here, t3PackageFile } from "./apps.ts";
 import type { AppChoice, AppsFlag } from "./apps.ts";
 import { UsageError } from "./errors.ts";
 import { absolutePath } from "./paths.ts";
@@ -489,6 +489,34 @@ export const lastSetUp = (home: string) =>
         up === undefined ? Option.none() : Option.some({ data, up })
       )
     );
+  });
+
+const T3SetUp = Schema.fromJsonString(
+  Schema.Struct({ data: Schema.String, baseDir: Schema.String })
+);
+
+/**
+ * What to run T3's command line with, so that it works on the T3 Code devbox installed here and
+ * not on one in T3's own default place. Empty when devbox installed none.
+ */
+export const t3EnvHere = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs
+      .readFileString(machineFile(home))
+      .pipe(Effect.option);
+
+    const setUp = Option.getOrNull(
+      Option.flatMap(text, Schema.decodeUnknownOption(T3SetUp))
+    );
+
+    const env: Readonly<Record<string, string>> =
+      setUp === null || (yield* t3Here(setUp.data)) === "none"
+        ? {}
+        : { T3CODE_HOME: setUp.baseDir };
+
+    return env;
   });
 
 const Recorded = Schema.fromJsonString(

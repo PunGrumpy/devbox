@@ -225,7 +225,10 @@ export interface FakeMachine {
   capyLatest: string | null;
   /** Another program answers on Board's port, so `vb serve` exits as soon as it starts. */
   boardPortHeld: boolean;
-  respond: (argv: readonly string[]) => Ran | undefined;
+  respond: (
+    argv: readonly string[],
+    env?: Readonly<Record<string, string>>
+  ) => Ran | undefined;
   /** The id of the process under test. A test lists it in `processes` to model it as running. */
   pid: number;
   nextPid: number;
@@ -1654,7 +1657,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     env?: Readonly<Record<string, string>>
   ) => Ran = (argv, stdin, own = {}) => {
     const env = { ...machine.env, ...own };
-    const custom = machine.respond(argv);
+    const custom = machine.respond(argv, env);
 
     if (custom) {
       return custom;
