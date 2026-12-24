@@ -49,6 +49,11 @@ export interface FakeSocket {
   readonly sent: string[];
   /** Whether the code under test closed it. */
   closed: boolean;
+  /**
+   * Whether it answers no ping, as when the network lost it without a word. By default it answers
+   * each at once, as Cloudflare does for every hub.
+   */
+  silent: boolean;
   onSent: (text: string) => void;
   readonly open: () => void;
   readonly frame: (text: string) => void;
@@ -1531,6 +1536,7 @@ const fakeSocket = (
     headers,
     sent: [],
     closed: false,
+    silent: false,
     onSent: constUndefined,
     open: listener.opened,
     frame: listener.frame,
