@@ -8,6 +8,7 @@ import {
   arrivalOf,
   failureOf,
   getsOf,
+  installerOf,
   mintedOf,
   runOf,
   sheetReducer,
@@ -611,6 +612,15 @@ describe("installing from one of your machines", () => {
         expect(sheetReducer(sheet, event)).toBe(sheet);
       }
     }
+  });
+
+  test("an install keeps its way and its installer while that machine is out of the list", () => {
+    for (const sheet of [fromAMachine({ type: "starting" }), running()]) {
+      expect(wayOf(sheet, [])).toBe("install");
+      expect(installerOf(sheet, [])).toBe("edge-1");
+    }
+
+    expect(installerOf(running(), ["edge-2"])).toBe("edge-1");
   });
 
   test("a read that failed is counted and said, and the next one that works clears it", () => {
