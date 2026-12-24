@@ -175,57 +175,44 @@ const LOGOUT_PATH = "/api/logout";
 
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 
-const Profile = Schema.Struct({
-  id: Schema.Number,
-  login: Schema.String,
-  name: Schema.NullOr(Schema.String),
-  email: Schema.NullOr(Schema.String),
-  avatar_url: Schema.String,
-});
-
-const Emails = Schema.Array(
+const Profile = Schema.fromJsonString(
   Schema.Struct({
-    email: Schema.String,
-    primary: Schema.Boolean,
-    verified: Schema.Boolean,
+    id: Schema.Number,
+    login: Schema.String,
+    name: Schema.NullOr(Schema.String),
+    avatar_url: Schema.String,
   })
 );
 
 const Subject = Schema.Struct({ id: Schema.String });
 
-const asJson = async (response: Response) =>
-  response.ok ? await response.json() : null;
+const okText = async (response: Response) =>
+  response.ok ? await response.text() : "";
 
 const userInfoOf = async (hosts: GitHubHosts, accessToken: string) => {
-  const get = async (pathname: string) =>
-    await fetch(`${hosts.api}${pathname}`, {
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: `Bearer ${accessToken}`,
-        "user-agent": "devbox-hub",
-      },
-    }).then(asJson);
+  const answered = await fetch(`${hosts.api}/user`, {
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: `Bearer ${accessToken}`,
+      "user-agent": "devbox-hub",
+    },
+  })
+    .then(okText)
+    .catch(() => "");
 
-  const profile = Schema.decodeUnknownOption(Profile)(await get("/user"));
+  const profile = Schema.decodeUnknownOption(Profile)(answered);
 
   if (Option.isNone(profile)) {
     return null;
   }
 
-  const emails = Option.getOrElse(
-    Schema.decodeUnknownOption(Emails)(await get("/user/emails")),
-    () => []
-  );
-
-  const { id, login, name, email, avatar_url: image } = profile.value;
-  const primary = emails.find((e) => e.primary) ?? emails[0];
-  const address = email ?? primary?.email;
+  const { id, login, name, avatar_url: image } = profile.value;
 
   return {
     id: String(id),
     name: name ?? login,
-    email: address,
-    emailVerified: emails.some((e) => e.email === address && e.verified),
+    email: `${id}@github.invalid`,
+    emailVerified: false,
     login,
     image,
   };
@@ -253,8 +240,9 @@ const authFor = (signIn: GitHubSignIn) =>
             clientSecret: signIn.clientSecret,
             authorizationUrl: `${signIn.hosts.web}/login/oauth/authorize`,
             tokenUrl: `${signIn.hosts.web}/login/oauth/access_token`,
-            scopes: ["read:user", "user:email"],
+            scopes: ["read:user"],
             pkce: true,
+            overrideUserInfo: true,
             getUserInfo: async ({ accessToken }) =>
               accessToken === undefined
                 ? null
@@ -289,6 +277,7 @@ const authFor = (signIn: GitHubSignIn) =>
     },
     session: {
       expiresIn: SESSION_SECONDS,
+      disableSessionRefresh: true,
       cookieCache: {
         enabled: true,
         maxAge: SESSION_SECONDS,
@@ -421,9 +410,12 @@ const callerOf = async (
 
 /**
  * The gate for the hub, set up for GitHub sign-in or not. A session is a cookie sealed with a key
- * made from the OAuth app's client secret, so the hub keeps no sessions and a new client secret
- * ends them all. The session cookies are `SameSite=Strict`. Only the OAuth state cookie is `Lax`,
- * because it has to come back on the navigation from GitHub's site.
+ * made from the OAuth app's client secret, so the hub saves no session and a new client secret ends
+ * them all. While the hub runs, Better Auth also has each one in memory. It never renews it there, so
+ * a copied token ends after 7 days too. The session cookies are `SameSite=Strict`. Only the OAuth
+ * state cookie is `Lax`, because it has to come back on the navigation from GitHub's site. Better Auth
+ * takes two accounts with one email for one person, so the hub gives each account an email made of its
+ * id, and never asks GitHub for the real one.
  */
 export const gateOf = (signIn: Option.Option<GitHubSignIn>) => {
   if (Option.isNone(signIn)) {

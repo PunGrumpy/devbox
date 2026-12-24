@@ -10,7 +10,12 @@ export class ListenFailed extends Schema.TaggedError<ListenFailed>()(
   }
 ) {}
 
-/** An HTTP server on `host:port` for as long as the scope lasts. */
+const BASE = "http://localhost";
+
+/**
+ * An HTTP server on `host:port` for as long as the scope lasts. It answers 400 itself to a request
+ * for what is no URL, such as `//`, so `handle` can parse the address of any request it gets.
+ */
 export const listen = (
   host: string,
   port: number,
@@ -18,7 +23,15 @@ export const listen = (
 ) =>
   Effect.acquireRelease(
     Effect.callback<http.Server, ListenFailed>((resume) => {
-      const server = http.createServer(handle);
+      const server = http.createServer((req, res) => {
+        if (URL.canParse(req.url ?? "/", BASE)) {
+          handle(req, res);
+        } else {
+          res.writeHead(400, { connection: "close" });
+          res.end();
+        }
+      });
+
       server.once("error", (error: NodeJS.ErrnoException) => {
         resume(
           Effect.fail(

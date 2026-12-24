@@ -69,22 +69,43 @@ const exchange = async (asked: Request) => {
     ? Response.json({
         access_token: accessTokenOf(id),
         token_type: "bearer",
-        scope: "read:user,user:email",
+        scope: "read:user",
       })
     : Response.json({ error: "bad_verification_code" });
 };
 
-const api = (asked: Request, pathname: string) => {
+/** What the fake GitHub says of an account. */
+export interface GitHubAccount {
+  readonly login: string;
+  readonly email: string;
+}
+
+type AccountOf = (id: number) => GitHubAccount | null;
+
+const madeUpAccount = ((id) => ({
+  login: `user-${id}`,
+  email: `user-${id}@example.com`,
+})) satisfies AccountOf;
+
+const api = (asked: Request, pathname: string, accountOf: AccountOf) => {
   const id = idOf(asked.headers.get("authorization"), `Bearer ${ACCESS_TOKEN}`);
 
   if (!Number.isInteger(id)) {
     return new Response(null, { status: 401 });
   }
 
+  const account = accountOf(id);
+
+  if (account === null) {
+    return new Response("<!doctype html>GitHub is having a problem");
+  }
+
+  const { email, login } = account;
+
   if (pathname === "/user") {
     return Response.json({
       id,
-      login: `user-${id}`,
+      login,
       name: "Made Up",
       email: null,
       avatar_url: "https://example.com/avatar.png",
@@ -92,50 +113,55 @@ const api = (asked: Request, pathname: string) => {
   }
 
   return pathname === "/user/emails"
-    ? Response.json([
-        { email: `user-${id}@example.com`, primary: true, verified: true },
-      ])
+    ? Response.json([{ email, primary: true, verified: true }])
     : new Response(null, { status: 404 });
 };
 
-const server = Bun.serve({
-  hostname: "127.0.0.1",
-  port: 0,
-  fetch: async (asked) => {
-    const url = new URL(asked.url);
-
-    if (url.pathname === "/login/oauth/authorize") {
-      return authorize(url);
-    }
-
-    if (url.pathname === "/login/oauth/access_token") {
-      return await exchange(asked);
-    }
-
-    return api(asked, url.pathname);
-  },
-});
-
-server.unref();
-
 /**
- * The fake GitHub every test and smoke signs in with, on loopback. It answers GitHub's authorize
- * page, its token exchange and the two API calls the hub makes. Its authorize page signs in the user
- * whose id the address names in `as`, which the real one never reads.
+ * A fake GitHub on loopback, with what it says of each account, or null for an account whose page
+ * is an error in HTML. It answers GitHub's authorize page, its token exchange and what it says of an
+ * account. Its authorize page signs in the user whose id the address names in `as`, which the real
+ * one never reads.
  */
-export const FAKE_GITHUB = server.url.origin;
+export const fakeGitHub = (accountOf: AccountOf) => {
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (asked) => {
+      const url = new URL(asked.url);
 
-/** The settings that point a hub opened at `hubUrl` at the fake GitHub, allowing `users`. */
+      if (url.pathname === "/login/oauth/authorize") {
+        return authorize(url);
+      }
+
+      if (url.pathname === "/login/oauth/access_token") {
+        return await exchange(asked);
+      }
+
+      return api(asked, url.pathname, accountOf);
+    },
+  });
+
+  server.unref();
+
+  return server;
+};
+
+/** The fake GitHub every test and smoke signs in with. */
+export const FAKE_GITHUB = fakeGitHub(madeUpAccount).url.origin;
+
+/** The settings that point a hub opened at `hubUrl` at a fake GitHub, allowing `users`. */
 export const githubSettings = (
   hubUrl: string,
-  users: readonly number[] = [OWNER_ID]
+  users: readonly number[] = [OWNER_ID],
+  github: string = FAKE_GITHUB
 ) => ({
   HUB_GITHUB_USERS: users.join(","),
   GITHUB_CLIENT_ID: CLIENT_ID,
   GITHUB_CLIENT_SECRET: CLIENT_SECRET,
   HUB_URL: hubUrl,
-  HUB_GITHUB_URL: FAKE_GITHUB,
-  HUB_GITHUB_API_URL: FAKE_GITHUB,
+  HUB_GITHUB_URL: github,
+  HUB_GITHUB_API_URL: github,
 });
 
 /** Sends a request to a hub, by path, and gives its response without following a redirect. */
