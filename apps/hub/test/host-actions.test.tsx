@@ -78,6 +78,18 @@ interface Answer {
 
 let answer: Answer = ACCEPTED;
 
+let held = Promise.resolve(true);
+
+const hold = () => {
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+
+  held = promise;
+
+  return () => {
+    resolve(true);
+  };
+};
+
 const step = async (run: () => void) => {
   await act(async () => {
     run();
@@ -94,12 +106,12 @@ GlobalRegistrator.register({
 
           sent.push(`${request.method} ${url.pathname}${url.search}`);
 
-          return await Promise.resolve(
-            new window.Response(JSON.stringify(answer.body), {
-              headers: { "content-type": "application/json" },
-              status: answer.status,
-            })
-          );
+          await held;
+
+          return new window.Response(JSON.stringify(answer.body), {
+            headers: { "content-type": "application/json" },
+            status: answer.status,
+          });
         },
       },
     },
@@ -121,6 +133,7 @@ afterEach(async () => {
   root = null;
   sent.length = 0;
   answer = ACCEPTED;
+  held = Promise.resolve(true);
   document.body.replaceChildren();
 });
 
@@ -425,6 +438,56 @@ describe("the Logs tab's journal", () => {
       `${JOURNAL}?lines=200&unit=ssh.service`,
       `${JOURNAL}?lines=200&unit=ssh.service`,
     ]);
+  });
+});
+
+const journalOf = (unit: string, line: string) =>
+  ({ body: { cut: false, lines: [line], unit }, status: 200 }) satisfies Answer;
+
+describe("a journal read again", () => {
+  test("keeps the lines on the page and focus on the button until the new lines come", async () => {
+    answer = journalOf("ssh.service", "an old line");
+    await logs(machine(), "ssh.service");
+    await settle();
+
+    const [again] = labelled("Read again");
+
+    if (again instanceof HTMLElement) {
+      again.focus();
+    }
+
+    const release = hold();
+
+    answer = journalOf("ssh.service", "a new line");
+    await press(again);
+
+    expect(text()).toContain("an old line");
+    expect(again?.getAttribute("aria-busy")).toBe("true");
+    expect(again?.hasAttribute("disabled")).toBe(false);
+    expect(document.activeElement).toBe(again ?? null);
+
+    await press(again);
+    release();
+    await settle();
+
+    expect(text()).toContain("a new line");
+    expect(text()).not.toContain("an old line");
+    expect(sent).toHaveLength(2);
+  });
+
+  test("never stands under another unit's name while that one is read", async () => {
+    answer = journalOf("ssh.service", "a line of ssh");
+    await logs(machine(), "ssh.service");
+    await settle();
+    hold();
+    await step(() => {
+      root?.render(
+        <Journal host={HOST} machine={machine()} unit="nginx.service" />
+      );
+    });
+
+    expect(text()).toContain("Reading the journal of nginx.service…");
+    expect(text()).not.toContain("a line of ssh");
   });
 });
 

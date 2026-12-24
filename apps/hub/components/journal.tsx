@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { ACTION, EmptyCard } from "@/components/frame";
+import { ACTION, BusyLabel, EmptyCard } from "@/components/frame";
 import { OpsNote } from "@/components/host";
 import { LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
@@ -18,19 +18,24 @@ import { router } from "@/lib/route";
 import { serviceRows } from "@/lib/services";
 import { markSignedOut } from "@/lib/store";
 
+interface Asked {
+  readonly lines: number;
+  readonly machine: string;
+  readonly turn: number;
+  readonly unit: string;
+}
+
 type Read =
   | {
+      readonly asked: Asked;
       readonly journal: JournalAnswer;
-      readonly key: string;
       readonly phase: "read";
     }
   | {
-      readonly key: string;
+      readonly asked: Asked;
       readonly message: string;
       readonly phase: "refused";
     };
-
-const READING = { phase: "reading" } as const;
 
 const useJournal = (
   name: string,
@@ -39,41 +44,44 @@ const useJournal = (
   turn: number
 ) => {
   const [read, setRead] = useState<Read | null>(null);
-  const key = unit === null ? null : `${name}\n${unit}\n${lines}\n${turn}`;
 
   useEffect(() => {
     let live = true;
 
-    const ask = async (wanted: string, asked: string) => {
-      const outcome = await requestJournal(name, wanted, lines);
+    const ask = async (asked: Asked) => {
+      const outcome = await requestJournal(name, asked.unit, lines);
 
       if (!live) {
         return;
       }
 
       if (outcome.ok) {
-        setRead({ journal: outcome.value, key: asked, phase: "read" });
+        setRead({ asked, journal: outcome.value, phase: "read" });
       } else if (outcome.signedOut) {
         markSignedOut();
       } else {
-        setRead({ key: asked, message: outcome.message, phase: "refused" });
+        setRead({ asked, message: outcome.message, phase: "refused" });
       }
     };
 
-    if (unit !== null && key !== null) {
-      void ask(unit, key);
+    if (unit !== null) {
+      void ask({ machine: name, lines, turn, unit });
     }
 
     return () => {
       live = false;
     };
-  }, [key, lines, name, unit]);
+  }, [lines, name, turn, unit]);
 
-  if (key === null) {
-    return null;
-  }
+  const last =
+    read?.asked.machine === name && read.asked.unit === unit ? read : null;
 
-  return read?.key === key ? read : READING;
+  return {
+    last,
+    reading:
+      unit !== null &&
+      (last?.asked.lines !== lines || last.asked.turn !== turn),
+  };
 };
 
 interface JournalProps {
@@ -97,11 +105,9 @@ const unitsOf = (host: Host, chosen: string | null) => {
 };
 
 const Answer = ({
-  lines,
   machine,
   read,
 }: {
-  lines: number;
   machine: string;
   read: Extract<Read, { phase: "read" }>;
 }) =>
@@ -123,7 +129,7 @@ const Answer = ({
         }
       />
       <p aria-live="polite" className="text-muted text-sm">
-        {journalNote(read.journal, lines)}
+        {journalNote(read.journal, read.asked.lines)}
       </p>
     </>
   );
@@ -133,8 +139,8 @@ const Answer = ({
  * address, so a row's Logs link on the Services tab, or the note after Install security updates,
  * opens it here; any name the hub reads is read, listed among the services or not, since the hub
  * checks it again. The person picks another from the services, failed first, and reads the same
- * one again with Read again. It says how many lines came, when the machine cut them, and when the
- * machine has no journal for the unit.
+ * one again with Read again, which keeps the last lines until the new ones come. It says how many
+ * lines came, when the machine cut them, and when the machine has no journal for the unit.
  */
 export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
   const [lines, setLines] = useState<number>(JOURNAL_LINES[1]);
@@ -142,7 +148,13 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
   const allowed = allowedOps(machine).has("journal");
   const chosen = unit !== undefined && canReadJournal(unit) ? unit : null;
   const units = unitsOf(host, chosen);
-  const read = useJournal(machine.name, allowed ? chosen : null, lines, turn);
+
+  const { last, reading } = useJournal(
+    machine.name,
+    allowed ? chosen : null,
+    lines,
+    turn
+  );
 
   if (!allowed) {
     return (
@@ -199,14 +211,16 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
           />
           {chosen === null ? null : (
             <button
+              aria-busy={reading}
               className={ACTION}
-              disabled={read?.phase === "reading"}
               onClick={() => {
-                setTurn((last) => last + 1);
+                if (!reading) {
+                  setTurn(turn + 1);
+                }
               }}
               type="button"
             >
-              Read again
+              <BusyLabel busy={reading} idle="Read again" working="Reading…" />
             </button>
           )}
         </>
@@ -221,22 +235,22 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
             : `The hub reads the journal of a unit whose name ends in .service, of letters, digits and @ _ . : -, and ${unit} is not one.`}
         </EmptyCard>
       ) : null}
-      {read?.phase === "refused" ? (
+      {last?.phase === "refused" ? (
         <p
           className="text-fg flex items-start gap-3 text-sm leading-normal"
           role="alert"
         >
           <SeverityMark severity="urgent" />
-          <span className="min-w-0 flex-1">{read.message}</span>
+          <span className="min-w-0 flex-1">{last.message}</span>
         </p>
       ) : null}
-      {read?.phase === "reading" ? (
+      {reading && last === null ? (
         <p aria-live="polite" className="text-muted text-sm">
           {`Reading the journal of ${chosen ?? ""}…`}
         </p>
       ) : null}
-      {read?.phase === "read" ? (
-        <Answer lines={lines} machine={machine.name} read={read} />
+      {last?.phase === "read" ? (
+        <Answer machine={machine.name} read={last} />
       ) : null}
     </TabSection>
   );
