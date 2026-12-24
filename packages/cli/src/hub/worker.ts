@@ -197,6 +197,9 @@ const kvOf = (state: HubState) => {
   return text;
 };
 
+// WARNING: Workers list a socket the hub closed, and deliver what it sends, until its machine answers.
+const isOpen = (socket: HubSocket) => socket.readyState === WebSocket.OPEN;
+
 const attachmentOf = (socket: HubSocket) =>
   Schema.decodeUnknownOption(Attachment)(socket.deserializeAttachment());
 
@@ -252,9 +255,9 @@ export class Hub {
       kv: this.#kv,
       attachments: () => this.#attachments(),
       calls: this.#calls,
-      linesOf: (name) => state.getWebSockets(tagOf(name)),
+      linesOf: (name) => this.#open(tagOf(name)),
       close: (name) => {
-        for (const socket of state.getWebSockets(tagOf(name))) {
+        for (const socket of this.#open(tagOf(name))) {
           this.#calls.drop(socket);
           socket.close(1000, "This machine left the hub.");
         }
@@ -269,12 +272,14 @@ export class Hub {
     });
   }
 
+  #open(tag?: string) {
+    return this.#state.getWebSockets(tag).filter(isOpen);
+  }
+
   #attachments() {
     return stillJoined(
       this.#kv,
-      this.#state
-        .getWebSockets()
-        .flatMap((socket) => Option.toArray(attachmentOf(socket)))
+      this.#open().flatMap((socket) => Option.toArray(attachmentOf(socket)))
     );
   }
 
@@ -295,7 +300,7 @@ export class Hub {
   }
 
   #accept(name: string) {
-    for (const older of this.#state.getWebSockets(tagOf(name))) {
+    for (const older of this.#open(tagOf(name))) {
       this.#calls.drop(older);
       older.close(4000, "A newer connection took this machine's place.");
     }
@@ -308,6 +313,10 @@ export class Hub {
   }
 
   webSocketMessage(socket: HubSocket, frame: string | ArrayBuffer) {
+    if (!isOpen(socket)) {
+      return;
+    }
+
     const attachment = attachmentOf(socket);
 
     if (Option.isNone(attachment)) {
