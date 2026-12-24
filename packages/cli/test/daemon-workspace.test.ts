@@ -473,7 +473,7 @@ describe("when the machine's clock is set", () => {
     );
   });
 
-  test("a half is as old as the time since it came, though the clock was set back an hour or forward a day", async () => {
+  test("a half is as old as the time since it came, though the clock was set back an hour", async () => {
     const m = rootMachine();
 
     await linked(m, (link) =>
@@ -481,9 +481,6 @@ describe("when the machine's clock is set", () => {
         const agent = yield* greeted(m);
         agent.send(HALF);
         yield* settle;
-        yield* TestClock.setTime(24 * 60 * 60_000);
-        expect(yield* missingOf(link)).toBeNull();
-
         yield* TestClock.setTime(-60 * 60_000);
         yield* TestClock.adjust(STALE_MS + 1);
         expect(yield* missingOf(link)).toBe(

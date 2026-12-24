@@ -342,12 +342,14 @@ export interface Moment {
   readonly steady: number;
 }
 
-export const moment = Effect.gen(function* () {
-  const wall = yield* Clock.currentTimeMillis;
-  const nanos = yield* Clock.monotonicTimeNanos;
+/** The moment it is now on `clock`. */
+export const momentOn = (clock: Clock.Clock) =>
+  ({
+    wall: clock.currentTimeMillisUnsafe(),
+    steady: Number(clock.monotonicTimeNanosUnsafe() / 1_000_000n),
+  }) satisfies Moment;
 
-  return { wall, steady: Number(nanos / 1_000_000n) } satisfies Moment;
-});
+export const moment = Effect.map(Clock.Clock, momentOn);
 
 /**
  * Whether a spoke that trusts `trusted` takes this request at `now`. A request answers one challenge

@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { newNonce } from "@devbox/machine/signed.ts";
+import { momentOn, newNonce } from "@devbox/machine/signed.ts";
+import type { Moment } from "@devbox/machine/signed.ts";
 import type { WorkspaceStatus } from "@devbox/machine/vitals.ts";
 import {
   AGENT_PROTOCOL,
@@ -91,18 +92,18 @@ export interface Link {
 type Why =
   | { readonly kind: "waiting" }
   | { readonly kind: "refused"; readonly missing: string }
-  | { readonly kind: "connected"; readonly at: number }
-  | { readonly kind: "gone"; readonly at: number }
-  | { readonly kind: "closed"; readonly at: number; readonly broke: string }
+  | { readonly kind: "connected"; readonly at: Moment }
+  | { readonly kind: "gone"; readonly at: Moment }
+  | { readonly kind: "closed"; readonly at: Moment; readonly broke: string }
   | { readonly kind: "protocol"; readonly theirs: number };
 
 interface Heard {
   why: Why;
-  heardAt: number | null;
+  heardAt: Moment | null;
   halfTooLong: boolean;
 }
 
-const iso = (ms: number) => new Date(ms).toISOString();
+const iso = ({ wall }: Moment) => new Date(wall).toISOString();
 
 const protocolSaid = (user: string, theirs: number) =>
   `the workspace agent speaks protocol ${theirs} and devboxd speaks ${AGENT_PROTOCOL}: ${
@@ -111,21 +112,21 @@ const protocolSaid = (user: string, theirs: number) =>
       : "update devboxd with daemon.sh"
   }`;
 
-const connectedMissing = (heard: Heard, at: number, now: number) => {
+const connectedMissing = (heard: Heard, at: Moment, now: Moment) => {
   if (heard.halfTooLong) {
     return "the workspace agent's half is longer than the hub takes";
   }
 
-  if (heard.heardAt !== null && now - heard.heardAt <= STALE_MS) {
+  if (heard.heardAt !== null && now.steady - heard.heardAt.steady <= STALE_MS) {
     return null;
   }
 
-  return heard.heardAt === null || heard.heardAt < at
+  return heard.heardAt === null || heard.heardAt.steady < at.steady
     ? `the workspace agent connected at ${iso(at)} and has sent no half since`
     : `the workspace agent has sent no half since ${iso(heard.heardAt)}`;
 };
 
-const missingOf = (user: string, heard: Heard, now: number) => {
+const missingOf = (user: string, heard: Heard, now: Moment) => {
   const { why } = heard;
 
   switch (why.kind) {
@@ -226,7 +227,7 @@ const gated = (gapMs: number, send: () => void) =>
     let sentAt: number | null = null;
     let held = false;
 
-    const now = () => clock.currentTimeMillisUnsafe();
+    const now = () => momentOn(clock).steady;
 
     const fire = () => {
       sentAt = now();
@@ -277,7 +278,7 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
       )
     );
 
-    const now = () => clock.currentTimeMillisUnsafe();
+    const now = () => momentOn(clock);
     let newestHalf = "";
 
     const sendHalf = yield* gated(HALF_GAP_MS, () => {
@@ -297,7 +298,7 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
       halfTooLong: false,
     };
 
-    const statusAt = (at: number) =>
+    const statusAt = (at: Moment) =>
       ({
         user,
         heardAt: heard.heardAt === null ? null : iso(heard.heardAt),
@@ -313,7 +314,7 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     let next = 0;
 
     const say = (line: string) => {
-      const at = now();
+      const at = now().steady;
 
       if (at - windowAt >= LOG_GAP_MS) {
         windowAt = at;
@@ -416,13 +417,13 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     const halfCame = (c: Connection, read: AgentLine) => {
       const at = now();
 
-      if (c.halfAt !== null && at - c.halfAt < HALF_GAP_MS) {
+      if (c.halfAt !== null && at.steady - c.halfAt < HALF_GAP_MS) {
         broke(c, HALF_TOO_SOON);
 
         return;
       }
 
-      c.halfAt = at;
+      c.halfAt = at.steady;
 
       if (read.kind === "half") {
         heard.heardAt = at;
