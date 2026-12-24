@@ -844,11 +844,11 @@ describe("the sample each minute", () => {
         tick(kv, sockets(minuteAt(minute)), minuteAt(minute))
       );
 
-      const { states } = served(kv, [], minuteAt(2)).history;
-
       expect(said).toEqual([]);
-      expect(states["edge-7"]).toBe("111");
-      expect(states["edge-8"]).toBe("111");
+      expect(served(kv, [], minuteAt(2)).history.states).toMatchObject({
+        "edge-7": "111",
+        "edge-8": "111",
+      });
     }
   );
 
