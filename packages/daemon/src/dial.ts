@@ -317,7 +317,12 @@ const session = <RReport, RAnswer>(
 
     const report = Effect.gen(function* () {
       const frame = yield* options.report(hubMs);
-      sentAt = (yield* moment).steady;
+      const { steady } = yield* moment;
+
+      if (sentAt === null || steady - sentAt >= REPORT_MS) {
+        sentAt = steady;
+      }
+
       yield* send(frame);
 
       if (options.afterReport !== undefined) {
@@ -440,10 +445,10 @@ const afterDial = (
 /**
  * Holds one socket to the hub for as long as it runs: a report when it opens and each minute
  * after, and an answer to each frame the hub sends. Each report carries how long the hub took to
- * answer the last one it answered on that socket, timed from when it was sent. After the first
- * report, what `pushed` gives goes out as it comes, until the socket drops. A dropped socket is
- * dialed again, sooner at first and later each time it fails. A line is said only when it differs
- * from the last.
+ * answer the last one it answered on that socket, timed from when it was sent. A report sent less
+ * than a minute after one the hub has yet to answer is not timed. After the first report, what
+ * `pushed` gives goes out as it comes, until the socket drops. A dropped socket is dialed again,
+ * sooner at first and later each time it fails. A line is said only when it differs from the last.
  */
 export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
   Effect.gen(function* () {
