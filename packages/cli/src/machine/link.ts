@@ -3,6 +3,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { Pairing, pairingUrl } from "@devbox/machine/pair.ts";
+import { shellQuote } from "@devbox/machine/settings.ts";
 import { Data, Effect, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
@@ -24,8 +25,6 @@ export class LinkFailed extends Schema.TaggedError<LinkFailed>()("LinkFailed", {
 
 export const appLink = (url: string) =>
   `t3code://pair?pairingUrl=${encodeURIComponent(url)}`;
-
-const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 type AppRoute = Data.TaggedEnum<{
   Clipboard: {};
