@@ -35,7 +35,9 @@ Claude Code keeps them in `<home>/projects/<slug>`. The slug is the resolved fol
 - Files never move from one home to another. The root and every Claude session folder under it are copied. Sessions of other agents are not.
 - Slugs come from the real path on this machine, so a symlinked parent gives the slug Claude writes. When the old root now leads to the new one, because you moved the folder and left a symlink, the slug it had before the symlink is copied too.
 - The copy is additive. It never changes or deletes a source file. It skips symlinks and counts them.
-- When a file is already there, no line of it is lost. If one of the two files starts with every line of the other, the new folder gets the longer one. That is what a transcript looks like after a rename, a few more turns and a rename back. Files that differ in any other way are left as they are and listed as conflicts at the end.
+- When a file is already there, no line of it is lost. If one of the two files starts with every line of the other, the new folder gets the longer one. That is what a transcript looks like after a rename, a few more turns and a rename back.
+- When the talk went on in both folders, each transcript has lines the other lacks, and Claude Code can go on from only one. `rename-root` then changes neither file, names the thread and both files, and stops with 1 before it writes to the database. Move the one you do not want out of its folder and run the command again.
+- Any other file that differs, such as a memory file, stays as it is in the new folder and is listed as a conflict at the end. So is a file that a symlink stands in the way of.
 - The copy runs after the question and before the database transaction. If the copy fails, the database stays as it was, and running the command again finishes the job.
 - `--db` on a copy is a rehearsal, so no files are copied and a note says so. A `--db` path that names the live database is not a copy.
 

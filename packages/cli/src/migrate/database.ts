@@ -14,6 +14,7 @@ export const Tables = {
   projects: "projection_projects",
   threads: "orchestration_v2_projection_threads",
   sessions: "orchestration_v2_projection_provider_sessions",
+  providerThreads: "orchestration_v2_projection_provider_threads",
   checkpointScopes: "orchestration_v2_projection_checkpoint_scopes",
   events: "orchestration_v2_events",
   scheduledTasks: "scheduled_tasks",

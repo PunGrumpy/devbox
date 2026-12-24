@@ -7,7 +7,11 @@ import { Effect, FileSystem, Predicate, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { SqlClient } from "effect/sql";
 
-import { ClaudeFiles, reportConflicts } from "./claude-files.ts";
+import {
+  ClaudeFiles,
+  reportConflicts,
+  TranscriptsParted,
+} from "./claude-files.ts";
 import { CLAUDE_DRIVER } from "./claude-homes.ts";
 import { inMigrate, writeFlags } from "./command.ts";
 import {
@@ -94,6 +98,20 @@ const pathsUnder = (root: AbsolutePath, { table, id, key }: PathColumn) =>
       Effect.map(inside(root))
     );
   });
+
+const threadTitles = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  const rows = yield* sql<{
+    session: string;
+    title: string;
+  }>`SELECT json_extract(provider.payload_json, '$.nativeThreadRef.nativeId') AS session, thread.title AS title
+  FROM ${sql(Tables.providerThreads)} provider JOIN ${sql(Tables.threads)} thread ON thread.thread_id = provider.thread_id`.pipe(
+    Effect.orElseSucceed(() => [])
+  );
+
+  return new Map(rows.map(({ session, title }) => [session, title]));
+});
 
 export const renameRoot = Command.make(
   "rename-root",
@@ -209,17 +227,24 @@ export const renameRoot = Command.make(
           {
             readAt,
             change: Change.RenameRoot({ project: project.title, to }),
-            prepare: claudeFiles
-              .apply(copy)
-              .pipe(
-                Effect.flatMap((result) =>
-                  Effect.addFinalizer(() =>
-                    reportConflicts(result).pipe(
-                      Effect.provideService(Output, out)
-                    )
-                  )
-                )
-              ),
+            prepare: Effect.gen(function* () {
+              const result = yield* claudeFiles.apply(copy);
+              yield* Effect.addFinalizer(() =>
+                reportConflicts(result).pipe(Effect.provideService(Output, out))
+              );
+
+              if (result.parted.length > 0) {
+                const titles = yield* threadTitles;
+
+                return yield* new TranscriptsParted({
+                  threads: result.parted.map(({ session, src, dest }) => ({
+                    name: titles.get(session) ?? `session ${session}`,
+                    src,
+                    dest,
+                  })),
+                });
+              }
+            }),
             write: Effect.gen(function* () {
               yield* sql`UPDATE ${sql(Tables.projects)} SET workspace_root = ${to} WHERE project_id = ${project.projectId}`;
 
