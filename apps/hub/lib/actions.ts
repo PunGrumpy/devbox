@@ -136,23 +136,16 @@ const stepFailure = (
   reply: ActionReply,
   fallback: string
 ) => {
-  const step = reply.step?.trim() ?? "";
-
-  if (step !== "") {
-    return `${verb} ${name} failed at ${trimStop(step)}.`;
-  }
-
   const error = reply.error?.trim() ?? "";
-
-  if (error === "") {
-    return fallback;
-  }
 
   if (SENTENCE_START.test(error) && error.includes(" ")) {
     return SENTENCE_END.test(error) ? error : `${error}.`;
   }
 
-  return `${verb} ${name} failed at ${trimStop(error)}.`;
+  const step = reply.step?.trim() ?? "";
+  const at = step === "" ? error : step;
+
+  return at === "" ? fallback : `${verb} ${name} failed at ${trimStop(at)}.`;
 };
 
 const ok: (message: string, url?: string | null) => ActionOutcome = (
@@ -555,7 +548,13 @@ export const HUB_ACTIONS = {
       ],
       [
         HTTP_CONFLICT,
-        (name) => fail(`${name} is not ready to be published from this hub.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} is not ready to be published from this hub.`
+            )
+          ),
       ],
       [HTTP_FORBIDDEN, () => fail("The hub refused the publish request.")],
     ]),
@@ -630,7 +629,13 @@ export const HUB_ACTIONS = {
       ],
       [
         HTTP_CONFLICT,
-        (name) => fail(`${name} is not ready to be unpublished from this hub.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} is not ready to be unpublished from this hub.`
+            )
+          ),
       ],
       [HTTP_FORBIDDEN, () => fail("The hub refused the unpublish request.")],
       [HTTP_NO_CONTENT, (name) => ok(`Asked ${name} to leave the internet.`)],
