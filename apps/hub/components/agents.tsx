@@ -54,7 +54,7 @@ const NONE = {
   working: "No agent is working.",
 } satisfies Record<AgentStatus, string>;
 
-const HEADS = ["Agent", "Project", "Machine", "Where", "Status"] as const;
+const HEADS = ["Agent", "Status", "Project", "Machine"] as const;
 
 const statusHref = (machine: string | null, key: AgentStatus | "all") =>
   key === "all"
@@ -83,12 +83,20 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
           <Clipped className="max-w-48">{name}</Clipped>
         </span>
       </td>
+      <td>
+        <span
+          className={`flex items-center gap-2 ${status === "blocked" || status === "failed" ? "text-fg" : "text-muted"}`}
+        >
+          <AgentMark status={status} />
+          {STATUS_LABEL[status]}
+        </span>
+      </td>
       <td className="text-muted">
         <Clipped className="max-w-[min(20rem,22cqw)]">
           {session.label ?? "A session with no name"}
         </Clipped>
       </td>
-      <td>
+      <td className="w-full">
         <span className="flex items-center gap-2">
           {machine === undefined ? null : <SystemMark machine={machine} />}
           <PageLink
@@ -103,15 +111,6 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
               {agent.machine}
             </Clipped>
           </PageLink>
-        </span>
-      </td>
-      <td className="text-muted">Rex</td>
-      <td className="w-full">
-        <span
-          className={`flex items-center gap-2 ${status === "blocked" || status === "failed" ? "text-fg" : "text-muted"}`}
-        >
-          <AgentMark status={status} />
-          {STATUS_LABEL[status]}
         </span>
       </td>
     </tr>

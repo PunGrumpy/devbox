@@ -109,10 +109,13 @@ const textsOf = (html: string, selector: string) => {
 
 const tabsOf = (html: string) => textsOf(html, "nav a");
 
-const statusesOf = (html: string) => textsOf(html, "tbody td:nth-child(5)");
+const statusesOf = (html: string) => textsOf(html, "tbody td:nth-child(2)");
 
-const rowOf = (html: string, text: string) =>
-  `<tr${html.split("<tr").find((row) => row.includes(text)) ?? ""}`;
+const rowOf = (html: string, text: string) => {
+  const row = html.split("<tr").find((each) => each.includes(text)) ?? "";
+
+  return `<tr${row.split("</tr>")[0] ?? ""}`;
+};
 
 const cellsOf = (row: string) =>
   row
@@ -143,25 +146,23 @@ describe("the Agents page", () => {
     ]);
   });
 
-  test("heads its columns Agent, Project, Machine, Where and Status", () => {
+  test("heads its columns with the agent and its status first, which is what a phone shows of them", () => {
     expect(textsOf(page(fleet), 'th[scope="col"]')).toEqual([
       "Agent",
+      "Status",
       "Project",
       "Machine",
-      "Where",
-      "Status",
     ]);
   });
 
-  test("each row says the agent's name, its session, the machine, which it links to, where it runs and how it is doing", () => {
+  test("each row says the agent's name, how it is doing, its session and the machine, which it links to", () => {
     const row = rowOf(page(fleet), "Codex");
 
-    expect(cellsOf(row.slice(0, row.indexOf("</tr>")))).toEqual([
+    expect(cellsOf(row)).toEqual([
       "Codex",
+      "Waiting for you",
       "api refactor",
       "edge-7",
-      "Rex",
-      "Waiting for you",
     ]);
     expect(row).toContain('href="#/machines/edge-7"');
   });
@@ -207,14 +208,8 @@ describe("the Agents page", () => {
   test("marks an agent waiting for you and one that failed with Rex's danger dot, and tells them apart in words", () => {
     const html = page(fleet);
 
-    const markOf = (session: string) => {
-      const row = rowOf(html, session);
-
-      return row.slice(
-        row.lastIndexOf("<td"),
-        row.indexOf("</td>", row.lastIndexOf("<td"))
-      );
-    };
+    const markOf = (session: string) =>
+      `<td${rowOf(html, session).split("<td")[2] ?? ""}`;
 
     expect(markOf("api refactor")).toContain("bg-destructive");
     expect(markOf("migrations")).toContain("bg-destructive");

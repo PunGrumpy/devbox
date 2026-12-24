@@ -218,7 +218,7 @@ const NONE = {
 
 const EVERY_RUN = hrefOf({ kind: "activity", status: "all" });
 
-const HEADS = ["When", "What", "Machine", "Took", "State"] as const;
+const HEADS = ["When", "State", "What", "Machine", "Took"] as const;
 
 const When = ({ now, run }: { now: number; run: Run }) => {
   const clock = runClock(run, now);
@@ -309,6 +309,9 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
         <td>
           <When now={now} run={run} />
         </td>
+        <td>
+          <Status run={run} />
+        </td>
         <td className="@4xl:min-w-96">
           <What
             log={log}
@@ -330,9 +333,8 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
             </PageLink>
           </span>
         </td>
-        <td className="text-muted tabular-nums">{length ?? <Unknown />}</td>
-        <td className="w-full">
-          <Status run={run} />
+        <td className="text-muted w-full tabular-nums">
+          {length ?? <Unknown />}
         </td>
       </tr>
       {open ? (

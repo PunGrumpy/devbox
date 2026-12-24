@@ -182,13 +182,13 @@ describe("the Activity page", () => {
     );
   });
 
-  test("heads its columns When, What, Machine, Took and State", () => {
+  test("heads its columns with when a run started and its state first, which is what a phone shows of them", () => {
     expect(textsOf(page(fleet), 'th[scope="col"]')).toEqual([
       "When",
+      "State",
       "What",
       "Machine",
       "Took",
-      "State",
     ]);
   });
 
