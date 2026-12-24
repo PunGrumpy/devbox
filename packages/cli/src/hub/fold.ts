@@ -6,6 +6,7 @@ import { nextHistory } from "./history.ts";
 import { nextMonth } from "./month.ts";
 import { nextOutages, nextWatched } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
+import { respelled } from "./saved.ts";
 import type { Kept, Resumed } from "./saved.ts";
 import { nextUnits } from "./units.ts";
 import { nextUsage } from "./usage.ts";
@@ -31,8 +32,15 @@ const firstOfEach = ({ machines }: Snapshot) => {
  * as a machine and a link to the T3 Code it had before. What the hub keeps goes by name, so it takes
  * the first of them, which the snapshot puts there as the most alive.
  */
-export const nextKept = (before: Kept, listed: Snapshot, roster: Roster) => {
-  const snapshot = { ...listed, machines: firstOfEach(listed) };
+export const nextKept = (last: Kept, listed: Snapshot, roster: Roster) => {
+  const machines = firstOfEach(listed);
+  const snapshot = { ...listed, machines };
+
+  const before = respelled(
+    last,
+    machines.map(({ name }) => name)
+  );
+
   const at = snapshot.generatedAt;
   const { notices: changes, watch } = nextWatch(before.watch, snapshot);
   const told = nextPrograms(before.programs, snapshot);
@@ -53,7 +61,7 @@ export const nextKept = (before: Kept, listed: Snapshot, roster: Roster) => {
       backups: backedUp.backups,
       month: nextMonth(before.month, history, Date.parse(at)),
       outages: ended.kept,
-      watched: nextWatched(before.watched, snapshot.machines, at, ended.cut),
+      watched: nextWatched(before.watched, machines, at, ended.cut),
     } satisfies Resumed,
     notices: [
       ...changes,

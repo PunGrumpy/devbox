@@ -322,3 +322,43 @@ export const readIn = (text: string, now: number, limit: number) =>
 
     return kept;
   });
+
+/**
+ * `kept` with what it holds of each of `names` under that spelling. A machine's name is the same in
+ * any case, so one that joined again under another keeps its samples, and what was said about it.
+ */
+export const respelled = (kept: Kept, names: readonly string[]) => {
+  const spelled = new Map(names.map((name) => [name.toLowerCase(), name]));
+
+  const each = <V>(record: Readonly<Record<string, V>> = {}) => {
+    const entries = Object.entries(record);
+
+    return Object.fromEntries([
+      ...entries.map(
+        ([name, value]) =>
+          [spelled.get(name.toLowerCase()) ?? name, value] as const
+      ),
+      ...entries.filter(([name]) => spelled.get(name.toLowerCase()) === name),
+    ]);
+  };
+
+  return {
+    ...kept,
+    history: kept.history && {
+      ...kept.history,
+      states: each(kept.history.states),
+      latency: each(kept.history.latency),
+      vitals: each(kept.history.vitals),
+    },
+    watch: kept.watch && {
+      announced: each(kept.watch.announced),
+      pending: each(kept.watch.pending),
+      down: each(kept.watch.down),
+    },
+    programs: each(kept.programs),
+    usage: each(kept.usage),
+    units: each(kept.units),
+    backups: each(kept.backups),
+    month: kept.month && { ...kept.month, vitals: each(kept.month.vitals) },
+  } satisfies Kept;
+};
