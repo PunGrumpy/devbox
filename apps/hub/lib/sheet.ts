@@ -163,10 +163,6 @@ export const startSheet = (name: string, installer = "") => {
   return sheet;
 };
 
-/** The way the sheet takes: the one chosen, or pasting on the machine when none of yours can install. */
-export const wayOf = (sheet: Sheet, installers: readonly string[]) =>
-  installers.length === 0 ? ("paste" satisfies Way) : sheet.way;
-
 /** The phases in which an install has a run and a log to show. */
 export type Progress = Exclude<
   Phase,
@@ -189,6 +185,16 @@ const PROGRESS: ReadonlySet<Phase["kind"]> = new Set([
 /** Whether the dialog shows an install's progress rather than the button that starts one. */
 export const hasProgress = (phase: Phase): phase is Progress =>
   PROGRESS.has(phase.kind);
+
+/**
+ * The way the sheet takes: the one chosen, or pasting on the machine when none of yours can install.
+ * An install under way keeps its way, also while the machine that runs it is out of the list.
+ */
+export const wayOf = ({ phase, way }: Sheet, installers: readonly string[]) => {
+  const underWay = phase.kind === "starting" || hasProgress(phase);
+
+  return installers.length === 0 && !underWay ? ("paste" satisfies Way) : way;
+};
 
 const EDITABLE: ReadonlySet<Phase["kind"]> = new Set([
   "editing",
@@ -576,12 +582,17 @@ export type Run =
 
 /**
  * The machine that installs: the one picked, while it can, or else the first that can, which is the
- * hub's own machine when it can. Empty when none can.
+ * hub's own machine when it can. A run belongs to the machine that started it.
  */
-export const installerOf = (sheet: Sheet, installers: readonly string[]) =>
-  installers.includes(sheet.installer)
+export const installerOf = (sheet: Sheet, installers: readonly string[]) => {
+  if (hasProgress(sheet.phase)) {
+    return sheet.phase.job.installer;
+  }
+
+  return installers.includes(sheet.installer)
     ? sheet.installer
-    : (installers[0] ?? "");
+    : (installers[0] ?? sheet.installer);
+};
 
 const installRun = (sheet: Sheet, installers: readonly string[]) => {
   const target = targetOf(sheet);
