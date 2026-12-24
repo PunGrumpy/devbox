@@ -84,6 +84,10 @@ describe("a hub that says nothing until the page gives up", () => {
       "forget",
       "The hub did not answer in time, and it may have forgotten edge-7. Try again to make sure.",
     ],
+    [
+      "take-down",
+      "The hub did not answer in time, and it may have taken down the address of edge-7. Try again to make sure.",
+    ],
     ["pair", AGAIN],
   ] as const)(
     "ends a press of %s, which says what may have happened",

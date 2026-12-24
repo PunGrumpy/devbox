@@ -672,6 +672,8 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `This deletes the address and the tunnel of ${name} at Cloudflare, so the address leads nowhere. ${name} is not told, and keeps trying the tunnel. While ${name} takes requests from this hub, use Unpublish on its own page.`,
     label: "Unpublish at Cloudflare only",
+    mayHave: (name) =>
+      `it may have taken down the address of ${name}. Try again to make sure.`,
     method: "DELETE",
     path: (name) => `/api/cloudflare/tunnels/${encodeURIComponent(name)}`,
     replies: new Map<number, ReplyHandler>([

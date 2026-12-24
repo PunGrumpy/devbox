@@ -23,6 +23,7 @@ export const WAIT_MS = {
   remove: SHORT_MS,
   "restart-unit": LONG_MS,
   "sign-in": SHORT_MS,
+  "take-down": TUNNEL_MS,
   unpublish: TUNNEL_MS,
   update: SHORT_MS,
   updates: LONG_MS,
