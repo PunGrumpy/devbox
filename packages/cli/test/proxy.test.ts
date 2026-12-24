@@ -321,6 +321,23 @@ describe("a connection through the proxy", () => {
     });
   });
 
+  test("a refusal T3 Code breaks off is cut for the client too, with nothing added to it", async () => {
+    await between(async (t3, { port }) => {
+      const client = dial(port, handshake("/ws"));
+      const asked = await t3.asked("/ws");
+      asked.socket.write(
+        "HTTP/1.1 401 Unauthorized\r\ncontent-length: 100\r\n\r\nhalf"
+      );
+      expect(await soon(() => client.text().endsWith("half"))).toBe(true);
+
+      asked.socket.resetAndDestroy();
+
+      expect(await soon(client.over)).toBe(true);
+      expect(client.text()).toEndWith("half");
+      client.socket.destroy();
+    });
+  });
+
   test("a WebSocket whose client leaves before T3 Code answers ends at T3 Code", async () => {
     await between(async (t3, { port }) => {
       const client = dial(port, handshake("/ws"));
@@ -334,14 +351,14 @@ describe("a connection through the proxy", () => {
 
   test("what a client sends before T3 Code takes its WebSocket still reaches T3 Code", async () => {
     await between(async (t3, { port }) => {
-      const client = dial(port, handshake("/ws"));
+      const client = dial(port, `${handshake("/ws")}very `);
       const asked = await t3.asked("/ws");
       client.socket.write("early");
       asked.socket.write(
         "HTTP/1.1 101 Switching Protocols\r\nconnection: Upgrade\r\nupgrade: websocket\r\n\r\nhello"
       );
 
-      expect(await soon(() => asked.text().endsWith("early"))).toBe(true);
+      expect(await soon(() => asked.text().endsWith("very early"))).toBe(true);
       expect(await soon(() => client.text().endsWith("hello"))).toBe(true);
       client.socket.destroy();
     });
