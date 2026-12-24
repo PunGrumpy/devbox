@@ -28,36 +28,42 @@ const SCHEMA = {
 
 const Session = Schema.Struct({
   id: Schema.String,
-  cwd: Schema.Unknown,
+  path: Schema.Unknown,
   driver: Schema.NullOr(Schema.String),
 });
 
-interface Session {
-  readonly id: string;
-  readonly cwd: string;
-  readonly driver: string | null;
-}
+const Worktree = Schema.Struct({ id: Schema.String, path: Schema.Unknown });
 
-const sessions = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-
-  const rows =
-    yield* sql`SELECT provider_session_id AS id, json_extract(payload_json, '$.cwd') AS cwd, driver
-    FROM ${sql(Tables.sessions)}`.pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Session)))
+const inside =
+  (root: AbsolutePath) =>
+  <Row extends { readonly path: unknown }>(rows: readonly Row[]) =>
+    rows.flatMap((row) =>
+      Predicate.isString(row.path) && isUnderRoot(row.path, root)
+        ? [{ ...row, path: row.path }]
+        : []
     );
 
-  return rows.flatMap((row) =>
-    Predicate.isString(row.cwd)
-      ? [{ ...row, cwd: row.cwd } satisfies Session]
-      : []
-  );
-});
+const sessionsUnder = (root: AbsolutePath) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
 
-const under = (root: AbsolutePath) =>
-  Effect.map(sessions, (all) =>
-    all.filter((session) => isUnderRoot(session.cwd, root))
-  );
+    return yield* sql`SELECT provider_session_id AS id, json_extract(payload_json, '$.cwd') AS path, driver
+    FROM ${sql(Tables.sessions)}`.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Session))),
+      Effect.map(inside(root))
+    );
+  });
+
+const worktreesUnder = (root: AbsolutePath) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+
+    return yield* sql`SELECT thread_id AS id, json_extract(payload_json, '$.worktreePath') AS path
+    FROM ${sql(Tables.threads)}`.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Worktree))),
+      Effect.map(inside(root))
+    );
+  });
 
 export const renameRoot = Command.make(
   "rename-root",
@@ -109,8 +115,9 @@ export const renameRoot = Command.make(
           yield* out.warn(`${to} does not exist on this machine`);
         }
 
-        const moving = yield* under(from);
-        const alreadyThere = (yield* under(to)).length;
+        const moving = yield* sessionsUnder(from);
+        const alreadyThere = (yield* sessionsUnder(to)).length;
+        const worktrees = yield* worktreesUnder(from);
         const projectId = out.paint("dim", `(${project.projectId})`);
         yield* out.log(`project ${project.title} ${projectId}`);
         yield* out.line();
@@ -125,12 +132,20 @@ export const renameRoot = Command.make(
             "sessions",
             `${plural(moving.length, "session")} with cwd under the old root${alreadyNote}`,
           ],
+          ...(worktrees.length === 0
+            ? []
+            : [
+                [
+                  "worktrees",
+                  `${plural(worktrees.length, "thread")} with a worktree under the old root`,
+                ] as const,
+              ]),
         ]);
         yield* out.line();
 
         const cwds = [
           ...new Set(
-            moving.filter((s) => s.driver === CLAUDE_DRIVER).map((s) => s.cwd)
+            moving.filter((s) => s.driver === CLAUDE_DRIVER).map((s) => s.path)
           ),
         ];
 
@@ -160,8 +175,14 @@ export const renameRoot = Command.make(
 
               for (const session of moving) {
                 yield* sql`UPDATE ${sql(Tables.sessions)}
-                SET payload_json = json_set(payload_json, '$.cwd', ${rebase(session.cwd, from, to)})
+                SET payload_json = json_set(payload_json, '$.cwd', ${rebase(session.path, from, to)})
                 WHERE provider_session_id = ${session.id}`;
+              }
+
+              for (const thread of worktrees) {
+                yield* sql`UPDATE ${sql(Tables.threads)}
+                SET payload_json = json_set(payload_json, '$.worktreePath', ${rebase(thread.path, from, to)})
+                WHERE thread_id = ${thread.id}`;
               }
             }),
             verify: [
@@ -177,12 +198,17 @@ export const renameRoot = Command.make(
               {
                 what: "sessions under the old root",
                 expected: 0,
-                actual: Effect.map(under(from), (s) => s.length),
+                actual: Effect.map(sessionsUnder(from), (s) => s.length),
+              },
+              {
+                what: "worktrees under the old root",
+                expected: 0,
+                actual: Effect.map(worktreesUnder(from), (t) => t.length),
               },
               {
                 what: "sessions under the new root",
                 expected: moving.length + alreadyThere,
-                actual: Effect.map(under(to), (s) => s.length),
+                actual: Effect.map(sessionsUnder(to), (s) => s.length),
               },
             ],
           }
