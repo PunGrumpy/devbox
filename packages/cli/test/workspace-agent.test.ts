@@ -671,6 +671,39 @@ describe("when the connection to devboxd drops", () => {
     );
   });
 
+  test("a connection that lasted a minute counts as one, though the clock was set back meanwhile", async () => {
+    const m = setUpMachine();
+    const socket = socketIn();
+    let keep = false;
+
+    const devboxd = devboxdAt(socket, (connection) => {
+      if (!keep) {
+        connection.close();
+      }
+    });
+
+    const dialed = () => devboxd.connections.length;
+
+    await withAgent(m, socket, () =>
+      Effect.gen(function* () {
+        yield* waitFor(() => devboxd.connections[0]);
+        yield* settle;
+        yield* growsAt(1000, dialed);
+
+        keep = true;
+        yield* growsAt(2000, dialed);
+        yield* TestClock.setTime(-60 * HALF_MS);
+        yield* TestClock.adjust(HALF_MS);
+        yield* settle;
+        devboxd.connections[2]?.close();
+        yield* settle;
+
+        expect(yield* growsAt(1000, dialed)).toBe(0);
+        expect(dialed()).toBe(4);
+      })
+    );
+  });
+
   test("with no devboxd listening it dials again until one does", async () => {
     const m = setUpMachine();
     const socket = socketIn();

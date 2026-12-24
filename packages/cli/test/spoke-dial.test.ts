@@ -741,6 +741,35 @@ describe("how a spoke holds its socket", () => {
     expect(err.split(`cannot reach the hub at ${HUB}`)).toHaveLength(2);
   });
 
+  test("a socket that held for a minute is dialed again within a second, though the clock was set back meanwhile", async () => {
+    const m = makeMachine();
+    saveJoinToken(m);
+    m.onDial = (socket) => {
+      if (m.sockets.length <= 5) {
+        socket.end({ kind: "unreachable" });
+      } else {
+        socket.open();
+      }
+    };
+
+    await onTestClock(m, () =>
+      Effect.gen(function* () {
+        yield* after(MOST_WAIT_MS);
+        expect(m.sockets).toHaveLength(6);
+
+        yield* TestClock.setTime(-60 * 60_000);
+        yield* after(90_000);
+        yield* asClockTick(
+          Effect.sync(() => {
+            m.sockets[5]?.end({ kind: "closed", code: 1006, reason: "" });
+          })
+        );
+        yield* after(1000);
+        expect(m.sockets).toHaveLength(7);
+      })
+    );
+  });
+
   test("a socket replaced by a newer one waits five minutes before it dials again, and says so once each time", async () => {
     const m = makeMachine();
     saveJoinToken(m);
