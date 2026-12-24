@@ -268,4 +268,21 @@ describe("a connection through the proxy", () => {
       ).toBe(true);
     });
   });
+
+  test("a client sees that T3 Code answered before the first byte of the body comes", async () => {
+    await between(async (t3, { port }) => {
+      const client = dial(port, get("/mcp"));
+      const asked = await t3.asked("/mcp");
+      asked.socket.write(
+        "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n"
+      );
+
+      expect(
+        await soon(() =>
+          client.text().includes("content-type: text/event-stream")
+        )
+      ).toBe(true);
+      client.socket.destroy();
+    });
+  });
 });
