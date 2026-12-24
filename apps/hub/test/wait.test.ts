@@ -24,6 +24,19 @@ const silent: FetchLike = async (_url, init) => {
   return await promise;
 };
 
+const cutShort = (status: number) =>
+  (() =>
+    new Response(
+      new ReadableStream({
+        start: (body) => {
+          body.error(
+            new DOMException("The operation timed out.", "TimeoutError")
+          );
+        },
+      }),
+      { status }
+    )) satisfies FetchLike;
+
 const afterItsTime = async <Answer>(
   ask: (request: FetchLike) => Promise<Answer>
 ) => {
@@ -131,6 +144,35 @@ describe("a hub that says nothing until the page gives up", () => {
     expect(
       await afterItsTime(async (r) => await requestBoard("edge-7", r))
     ).toMatchObject(late);
+  });
+
+  test("says the same of an answer that stops half way, and not that the machine gave none", async () => {
+    const run = { installer: "edge-7", run: "run-1" };
+    const late = "The hub did not answer in time.";
+
+    expect(await requestInstall(INSTALL, cutShort(202))).toMatchObject({
+      message: RUN,
+      ok: false,
+    });
+    expect(
+      await requestJournal("edge-7", "ssh.service", 100, cutShort(200))
+    ).toMatchObject({ message: AGAIN, ok: false });
+    expect(await requestAction("pair", "edge-7", cutShort(200))).toMatchObject({
+      message: AGAIN,
+      ok: false,
+    });
+    expect(await requestEnroll("edge-9", cutShort(201))).toMatchObject({
+      message: AGAIN,
+      ok: false,
+    });
+    expect(await requestLog(run, 0, cutShort(200))).toMatchObject({
+      message: late,
+      ok: false,
+    });
+    expect(await requestBoard("edge-7", cutShort(200))).toMatchObject({
+      message: late,
+      ok: false,
+    });
   });
 
   test("does not hold back the way to sign in", async () => {
