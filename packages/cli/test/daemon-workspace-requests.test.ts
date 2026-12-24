@@ -396,15 +396,16 @@ describe("a workspace request devboxd forwards", () => {
 
     await onMachine(m, {}, ({ answer }) =>
       Effect.gen(function* () {
-        yield* agentAnswering(m, () => null);
+        const fake = yield* agentAnswering(m, () => null);
 
         for (const [op, ms] of [
           ["apply", 4000],
           ["board", 7000],
           ["pair", 28_000],
         ] as const) {
+          const sent = fake.lines.length;
           const asked = yield* Effect.forkChild(asking(answer, op));
-          yield* settle;
+          yield* waitFor(() => fake.lines[sent]);
           yield* TestClock.adjust(ms - 1);
           yield* settle;
           expect(asked.pollUnsafe()).toBeUndefined();

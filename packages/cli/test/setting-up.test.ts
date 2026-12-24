@@ -134,7 +134,11 @@ describe("a machine setting itself up", () => {
 
     try {
       await poll(
-        () => (serve.err().includes("setup: done") ? true : undefined),
+        () =>
+          serve.err().includes("setup: done") &&
+          !existsSync(setupMarker(m.home))
+            ? true
+            : undefined,
         100,
         50
       );
