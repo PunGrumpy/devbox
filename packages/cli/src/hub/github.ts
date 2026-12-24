@@ -238,6 +238,7 @@ const authFor = (signIn: GitHubSignIn) =>
             tokenUrl: `${signIn.hosts.web}/login/oauth/access_token`,
             scopes: ["read:user"],
             pkce: true,
+            overrideUserInfo: true,
             getUserInfo: async ({ accessToken }) =>
               accessToken === undefined
                 ? null
