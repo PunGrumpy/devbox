@@ -75,6 +75,13 @@ const levelOf = (rule: Rule, percent: number, said: Level) => {
 
 const OK: Told = { said: "ok" };
 
+const isPast = (from: Level, seen: Level, to: Level) => {
+  const far = RANK[seen] - RANK[from];
+  const near = RANK[to] - RANK[from];
+
+  return far * near > 0 && Math.abs(far) >= Math.abs(near);
+};
+
 const nextTold = (rule: Rule, before: Told, percent: number) => {
   const level = levelOf(rule, percent, before.said);
 
@@ -83,7 +90,10 @@ const nextTold = (rule: Rule, before: Told, percent: number) => {
   }
 
   const samples =
-    before.pending?.level === level ? before.pending.samples + 1 : 1;
+    before.pending !== undefined &&
+    isPast(before.said, before.pending.level, level)
+      ? before.pending.samples + 1
+      : 1;
 
   if (samples < rule.hold) {
     return {
@@ -105,9 +115,10 @@ interface Known {
 /**
  * A reading that rises a level is said once it has held there, and said again when it is back to
  * ok. A level already said holds until the reading is 5 points under where it starts, so a
- * reading that sits on the line is said once. A machine that reports no vitals keeps what was
- * said about it, and so does one missing from a sample, so neither is said twice when it answers
- * again.
+ * reading that sits on the line is said once. A sample at a level further off counts for the level
+ * short of it too, so a disk that reads 95% and 94% in turn has held over 80%. A machine that
+ * reports no vitals keeps what was said about it, and so does one missing from a sample, so neither
+ * is said twice when it answers again.
  */
 export const nextUsage = (previous: Usage | undefined, snapshot: Snapshot) => {
   const usage: Known = { ...previous };
