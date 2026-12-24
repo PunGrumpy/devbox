@@ -1112,6 +1112,21 @@ for (const running of [byToken, byOAuth]) {
       expect([NOT_PUBLISHED, PUBLISHED]).toContainEqual(await ended());
     });
 
+    test("when the spoke's answer to a publish is lost, the machine may be public: it shows as public until it is unpublished", async () => {
+      expect(await statusOf(tunnel("DELETE"))).toBe(204);
+      const { answerPost } = m;
+      m.answerPost = () => false;
+      const response = await tunnel("POST");
+      m.answerPost = answerPost;
+      expect(await tunnelOf("edge-8")).toEqual({
+        url: "https://t3-edge-8.example.com",
+      });
+      expect(response.status).toBe(502);
+      expect(await response.text()).toContain("may be public");
+      expect(await statusOf(tunnel("DELETE"))).toBe(204);
+      expect(await tunnelOf("edge-8")).toBeNull();
+    });
+
     test("a machine without a spoke that trusts the hub: 409, and Cloudflare is not asked", async () => {
       const from = cf.calls.length;
       expect(await statusOf(tunnel("POST", "edge-7"))).toBe(409);
