@@ -438,6 +438,20 @@ describe("devbox hub with spokes", () => {
     });
   });
 
+  test("a spoke whose clock is more than a minute off: 502 that says to set the clock", async () => {
+    m.answerPost = () => ({
+      status: 403,
+      body: JSON.stringify({ error: "the request is too old or too new" }),
+    });
+    const response = await ask("edge-10");
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error:
+        "edge-10's clock and this hub's are more than a minute apart. Set the one that is wrong, then try again.",
+    });
+  });
+
   test("a pairing request: 200 with the spoke's link, never stored or logged", async () => {
     const before = m.posts.length;
     m.answerPost = (posted) =>
