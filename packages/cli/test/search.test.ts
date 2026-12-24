@@ -88,8 +88,10 @@ describe("whatever happens in between", () => {
     expect(await foundBy(backup, seedsFrom(10))).toEqual([]);
   });
 
-  test("no machine is public without its WAF rule or without the hub showing it, and a publish that stopped half way is finished or undone by the next ask", async () => {
-    expect(await foundBy(cloudflare, [1, 11, 195, 248])).toEqual([]);
+  test("no machine is public without its WAF rule, the hub lists all it made at Cloudflare until that is gone, and a publish that stopped half way is finished or undone by the next ask", async () => {
+    expect(
+      await foundBy(cloudflare, [27, 40, 46, 49, 59, 74, 81, 88, 137, 376])
+    ).toEqual([]);
   });
 
   test("the hub keeps the Cloudflare login its owner saved last or none, and renews it once", async () => {

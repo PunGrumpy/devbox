@@ -12,7 +12,6 @@ import type { Do } from "@devbox/machine/signed.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
-import { constVoid } from "effect/Function";
 
 import { answerRequest } from "../../src/hub/api.ts";
 import type { Edge } from "../../src/hub/api.ts";
@@ -22,12 +21,7 @@ import { Calls, signerOf } from "../../src/hub/relay.ts";
 import type { Line } from "../../src/hub/relay.ts";
 import type { Attachment } from "../../src/hub/sample.ts";
 import { sealerOf } from "../../src/hub/sealed.ts";
-import {
-  hostnameOf,
-  RECORD_COMMENT,
-  ruleRef,
-  tunnelName,
-} from "../../src/hub/tunnel.ts";
+import { hostnameOf, ruleRef, tunnelName } from "../../src/hub/tunnel.ts";
 import { SIGNED_IN } from "../support/callers.ts";
 import { makeCloudflare, ZONE } from "../support/cloudflare.ts";
 import type { FakeCloudflare } from "../support/cloudflare.ts";
@@ -39,7 +33,7 @@ const API = "https://api.cloudflare.com/client/v4";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
 const HOSTABLE = ["edge-7", "Edge.7", "edge-8", "東7"] as const;
 
-const NAMES = [...HOSTABLE, "東京"] as const;
+const NAMES = [...HOSTABLE, "東京", "Edge-7"] as const;
 
 const ZONES = [
   ZONE,
@@ -77,7 +71,7 @@ interface Trouble {
   readonly how: (typeof TROUBLES)[number];
 }
 
-const ASKS = ["publish", "unpublish"] as const;
+const ASKS = ["publish", "unpublish", "take down"] as const;
 
 type Ask = (typeof ASKS)[number];
 
@@ -99,6 +93,7 @@ type Step =
   | { readonly do: "connect"; readonly login: number }
   | { readonly do: "disconnect" }
   | { readonly do: "leave"; readonly machine: number }
+  | { readonly do: "forget"; readonly machine: number }
   | { readonly do: "join"; readonly machine: number }
   | {
       readonly do: "owner makes";
@@ -108,6 +103,11 @@ type Step =
   | {
       readonly do: "owner deletes";
       readonly thing: (typeof THINGS)[number];
+      readonly machine: number;
+      readonly zone: number;
+    }
+  | {
+      readonly do: "owner turns off";
       readonly machine: number;
       readonly zone: number;
     };
@@ -120,16 +120,22 @@ const KINDS = [
   "unpublish",
   "unpublish",
   "unpublish",
+  "take down",
+  "take down",
   "both",
   "connect",
   "connect",
   "connect",
   "disconnect",
   "leave",
+  "forget",
+  "forget",
   "join",
   "join",
   "owner makes",
   "owner deletes",
+  "owner turns off",
+  "owner turns off",
 ] as const satisfies readonly Step["do"][];
 
 const troubleOf = (random: Random) =>
@@ -137,34 +143,40 @@ const troubleOf = (random: Random) =>
     ? ({ at: random.int(14), how: random.pick(TROUBLES) } satisfies Trouble)
     : null;
 
-const machineOf = (random: Random) => random.pick([0, 0, 0, 1, 1, 2, 3, 4]);
+const machineOf = (random: Random) => random.pick([0, 0, 0, 1, 1, 2, 3, 4, 5]);
 
 const loginOf = (random: Random) => (random.chance(0.7) ? 0 : 1);
 
+const asking = (what: Ask) => (random: Random) =>
+  ({
+    do: what,
+    machine: machineOf(random),
+    trouble: troubleOf(random),
+  }) satisfies Step;
+
 const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
-  publish: (random) => ({
-    do: "publish",
-    machine: machineOf(random),
-    trouble: troubleOf(random),
-  }),
-  unpublish: (random) => ({
-    do: "unpublish",
-    machine: machineOf(random),
-    trouble: troubleOf(random),
-  }),
-  both: (random) => ({
-    do: "both",
-    asks: [0, 1].map(() => ({
-      do: random.pick(ASKS),
-      machine: machineOf(random),
-    })),
-  }),
+  publish: asking("publish"),
+  unpublish: asking("unpublish"),
+  "take down": asking("take down"),
+  both: (random) => {
+    const machine = machineOf(random);
+    const other = random.chance(0.5) ? machine : machineOf(random);
+
+    return {
+      do: "both",
+      asks: [machine, other].map((each) => ({
+        do: random.pick(ASKS),
+        machine: each,
+      })),
+    };
+  },
   connect: (random) => ({ do: "connect", login: loginOf(random) }),
   disconnect: () => ({ do: "disconnect" }),
   leave: (random) => ({ do: "leave", machine: machineOf(random) }),
+  forget: (random) => ({ do: "forget", machine: machineOf(random) }),
   join: (random) => ({
     do: "join",
-    machine: random.chance(0.7) ? 1 : machineOf(random),
+    machine: random.chance(0.7) ? random.pick([1, 5]) : machineOf(random),
   }),
   "owner makes": (random) => ({
     do: "owner makes",
@@ -176,6 +188,11 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
     thing: random.pick(THINGS),
     machine: machineOf(random),
     zone: random.int(ZONES.length),
+  }),
+  "owner turns off": (random) => ({
+    do: "owner turns off",
+    machine: machineOf(random),
+    zone: loginOf(random),
   }),
 };
 
@@ -203,11 +220,16 @@ const Shown = Schema.fromJsonString(
         tunnel: Schema.NullOr(Schema.Struct({ url: Schema.String })),
       })
     ),
+    tunnels: Schema.Array(
+      Schema.Struct({ name: Schema.String, url: Schema.String })
+    ),
   })
 );
 
+const machineNamed = (name: string) => name.toLowerCase();
+
 const serviceOf = (name: string) =>
-  `http://m-${Buffer.from(name).toString("hex")}.tail1234.ts.net:3773`;
+  `http://m-${Buffer.from(machineNamed(name)).toString("hex")}.tail1234.ts.net:3773`;
 
 const reporting = (name: string) =>
   ({
@@ -249,10 +271,23 @@ const rulesOf = (cf: FakeCloudflare) => cf.ruleset?.rules ?? [];
 const secretIn = (text: string) =>
   text.includes(TOKEN) || LOGINS.some(({ token }) => text.includes(token));
 
-const urlOf = (name: string, last: string) =>
-  `/api/machines/${encodeURIComponent(name)}/${last}`;
+const urlOf = (name: string) => `/api/machines/${encodeURIComponent(name)}`;
 
 const nameAt = (at: number) => NAMES[at] ?? NAMES[0];
+
+const zoneAt = (at: number) => ZONES[at]?.name ?? "";
+
+const thingsFor = (name: string, zone: string) => [
+  tunnelName(name),
+  hostnameOf(name, zone),
+  `${ruleRef(name)} in ${zone}`,
+];
+
+interface Asked {
+  readonly name: string;
+  readonly what: Ask;
+  readonly reply: Reply | null;
+}
 
 const world = () => {
   const kv = memoryKv();
@@ -265,7 +300,12 @@ const world = () => {
   });
 
   const clouds = [first, second] as const;
-  const joined = new Set<string>(["edge-7", "edge-8", "東7", "東京"]);
+
+  const joined = new Map<string, string>(
+    ["edge-7", "edge-8", "東7", "東京"].map((name) => [name, name])
+  );
+
+  const forgotten = new Set<string>();
   const running = new Map<string, string>();
   const unguarded = new Set<string>();
   const late: (() => void)[] = [];
@@ -301,8 +341,9 @@ const world = () => {
     });
 
   const isGuarded = (zone: number, hostname: string) =>
-    (clouds[zone]?.ruleset?.rules ?? []).some((rule) =>
-      rule.expression.includes(`"${hostname}"`)
+    (clouds[zone]?.ruleset?.rules ?? []).some(
+      (rule) =>
+        rule.enabled !== false && rule.expression.includes(`"${hostname}"`)
     );
 
   const look = () => {
@@ -525,14 +566,21 @@ const world = () => {
       signer: SIGNER,
       sealer: SEALER,
       readToken: Option.none(),
-      attachments: () => [...joined].map(reporting),
-      linesOf: (name) => {
+      attachments: () => [...joined.values()].map(reporting),
+      linesOf: (named) => {
+        const name = machineNamed(named);
         const line = lines.get(name) ?? lineOf(name);
         lines.set(name, line);
 
         return joined.has(name) ? [line] : [];
       },
-      close: constVoid,
+      close: (named) => {
+        const name = machineNamed(named);
+
+        if (joined.delete(name)) {
+          forgotten.add(name);
+        }
+      },
       tunnels: Semaphore.makeUnsafe(1),
       now: () => NOW,
     };
@@ -564,7 +612,7 @@ const world = () => {
                 )
               : undefined
           )
-        ),
+        ).pipe(Effect.tap(Effect.yieldNow)),
       fetchText: () => Effect.succeedNone,
       post: () => Effect.succeedNone,
       dial: () => Effect.die("the hub on Cloudflare dials nothing"),
@@ -600,11 +648,21 @@ const world = () => {
   const shown = async () => {
     const reply = await page("GET", "/api/machines");
 
-    return Schema.decodeUnknownSync(Shown)(String(reply?.body)).machines;
+    return Schema.decodeUnknownSync(Shown)(String(reply?.body));
+  };
+
+  const join = (name: string) => {
+    joined.set(machineNamed(name), name);
+    forgotten.delete(machineNamed(name));
   };
 
   const tunnel = async (name: string, what: Ask) =>
-    await page(what === "publish" ? "POST" : "DELETE", urlOf(name, "tunnel"));
+    await page(
+      what === "publish" ? "POST" : "DELETE",
+      what === "take down"
+        ? `/api/cloudflare/tunnels/${encodeURIComponent(name)}`
+        : `${urlOf(name)}/tunnel`
+    );
 
   const connect = async (login: number) =>
     await page(
@@ -621,35 +679,52 @@ const world = () => {
       ])
     );
 
-  const devboxMade = (name: string) =>
-    [
-      clouds.some((cf) => rulesOf(cf).some((r) => r.ref === ruleRef(name))),
-      live().some((t) => t.name === tunnelName(name)),
-      clouds.some((cf, i) =>
-        cf.records.some(
-          (r) =>
-            r.comment === RECORD_COMMENT &&
-            r.name === hostnameOf(name, ZONES[i]?.name ?? "")
-        )
-      ),
-    ].some(Boolean);
+  const things = () => [
+    ...live().map((t) => ({ thing: t.name, by: "devbox" })),
+    ...clouds.flatMap((cf, i) => [
+      ...cf.records.map((r) => ({ thing: r.name, by: r.comment })),
+      ...rulesOf(cf).map((r) => ({
+        thing: `${r.ref} in ${zoneAt(i)}`,
+        by: r.description,
+      })),
+    ]),
+  ];
 
-  const twice = () => {
-    const made = [
-      ...live().map((t) => t.name),
-      ...clouds.flatMap((cf, i) => [
-        ...cf.records.map((r) => r.name),
-        ...rulesOf(cf).map((r) => `${i} ${r.ref}`),
-      ]),
-    ];
+  const devboxMade = () =>
+    things().flatMap(({ thing, by }) => (by === "the owner's" ? [] : [thing]));
+
+  const isLeft = async (name: string) => {
+    const made = new Set(devboxMade());
+    const { tunnels } = await shown();
+
+    return (
+      ZONES.some((zone) =>
+        thingsFor(name, zone.name).some((thing) => made.has(thing))
+      ) || tunnels.some((t) => machineNamed(t.name) === machineNamed(name))
+    );
+  };
+
+  const isTwice = () => {
+    const made = things().map(({ thing }) => thing);
 
     return new Set(made).size < made.length;
+  };
+
+  const everything = async () => {
+    const { tunnels } = await shown();
+
+    return JSON.stringify([
+      clouds.map((cf) => [cf.records, rulesOf(cf)]),
+      live(),
+      [...first.ingress],
+      tunnels,
+    ]);
   };
 
   const owner = {
     makes: (name: string, zone: number) => {
       const cf = clouds[zone];
-      const hostname = hostnameOf(name, ZONES[zone]?.name ?? "");
+      const hostname = hostnameOf(name, zoneAt(zone));
       ownerThings += 1;
 
       cf?.ruleset?.rules.push({
@@ -673,7 +748,7 @@ const world = () => {
     },
     deletes: (thing: (typeof THINGS)[number], name: string, zone: number) => {
       const cf: FakeCloudflare = clouds[zone] ?? first;
-      const hostname = hostnameOf(name, ZONES[zone]?.name ?? "");
+      const hostname = hostnameOf(name, zoneAt(zone));
 
       if (thing === "record") {
         cf.records = cf.records.filter((r) => r.name !== hostname);
@@ -694,6 +769,14 @@ const world = () => {
         unguarded.add(hostname);
       }
     },
+    turnsOff: (name: string, zone: number) => {
+      for (const rule of rulesOf(clouds[zone] ?? first)) {
+        if (rule.ref === ruleRef(name)) {
+          Object.assign(rule, { enabled: false });
+          unguarded.add(hostnameOf(name, zoneAt(zone)));
+        }
+      }
+    },
   };
 
   const check = async () => {
@@ -703,7 +786,7 @@ const world = () => {
       return broken;
     }
 
-    if (twice()) {
+    if (isTwice()) {
       return "Cloudflare holds a thing devbox made twice";
     }
 
@@ -711,16 +794,27 @@ const world = () => {
       return "the hub keeps a secret unsealed";
     }
 
-    const machines = await shown();
+    const { machines, tunnels } = await shown();
+
+    const listed = new Set(
+      tunnels.flatMap(({ name, url }) =>
+        thingsFor(name, url.slice(url.indexOf(".") + 1))
+      )
+    );
+
+    if (devboxMade().some((thing) => !listed.has(thing))) {
+      return "the hub does not list something it made at Cloudflare";
+    }
 
     for (const { name, hostname, service } of answering()) {
-      if (!joined.has(name)) {
+      if (!joined.has(name) && !forgotten.has(name)) {
         return "a machine left the hub and is still public";
       }
 
       if (
-        machines.find((m) => m.name === name)?.tunnel?.url !==
-        `https://${hostname}`
+        joined.has(name) &&
+        machines.find((m) => machineNamed(m.name) === name)?.tunnel?.url !==
+          `https://${hostname}`
       ) {
         return "a machine is public and the hub does not show it";
       }
@@ -745,12 +839,44 @@ const world = () => {
   const others = (names: readonly string[]) =>
     JSON.stringify(answering().filter(({ name }) => !names.includes(name)));
 
+  const isUp = (name: string) =>
+    answering().some(({ hostname }) =>
+      ZONES.some((zone) => hostname === hostnameOf(name, zone.name))
+    );
+
+  const saidWrongly = async ({ name, what, reply }: Asked, before: string) => {
+    if (reply?.status === 202 && !isUp(name)) {
+      return "a publish that answered 202 left the hostname dead";
+    }
+
+    if (what === "publish" && reply?.status === 204) {
+      return "a publish answered as an unpublish";
+    }
+
+    if (reply?.status === 204 && (isUp(name) || (await isLeft(name)))) {
+      return "an unpublish that answered 204 left something behind";
+    }
+
+    if (reply?.status === 409 && (await everything()) !== before) {
+      return "an ask the hub refused changed something";
+    }
+
+    if (reply?.status === 202 || reply?.status === 204) {
+      for (const zone of ZONES) {
+        unguarded.delete(hostnameOf(name, zone.name));
+      }
+    }
+
+    return null;
+  };
+
   const asked = async (
     asks: readonly { readonly name: string; readonly what: Ask }[],
     wrong: Trouble | null
   ) => {
-    const names = asks.map(({ name }) => name);
+    const names = asks.map(({ name }) => machineNamed(name));
     const before = others(names);
+    const all = await everything();
     const theirs = owned();
     trouble = wrong;
     steps = 0;
@@ -763,26 +889,20 @@ const world = () => {
       }))
     );
 
-    const [only] = replies;
+    if (
+      wrong === null &&
+      replies.some((a) => a.what === "publish" && a.reply?.status === 502)
+    ) {
+      return "a publish failed though nothing went wrong";
+    }
 
-    if (replies.length === 1 && only !== undefined) {
-      const { name, what, reply } = only;
-      const up = answering().find((a) => a.name === name);
+    const [only, other] = replies;
 
-      if (reply?.status === 202 && up === undefined) {
-        return "a publish that answered 202 left the hostname dead";
-      }
+    if (only !== undefined && other === undefined) {
+      const wrongly = await saidWrongly(only, all);
 
-      if (reply?.status === 202 && up !== undefined) {
-        unguarded.delete(up.hostname);
-      }
-
-      if (reply?.status === 204 && (up !== undefined || devboxMade(name))) {
-        return "an unpublish that answered 204 left something behind";
-      }
-
-      if (what === "publish" && reply?.status === 204) {
-        return "a publish answered as an unpublish";
+      if (wrongly !== null) {
+        return wrongly;
       }
     }
 
@@ -798,7 +918,8 @@ const world = () => {
   const play = async (step: Step) => {
     switch (step.do) {
       case "publish":
-      case "unpublish": {
+      case "unpublish":
+      case "take down": {
         return await asked(
           [{ name: nameAt(step.machine), what: step.do }],
           step.trouble
@@ -825,13 +946,19 @@ const world = () => {
       }
 
       case "leave": {
-        await page("POST", urlOf(nameAt(step.machine), "leave"));
+        await page("POST", `${urlOf(nameAt(step.machine))}/leave`);
+
+        return null;
+      }
+
+      case "forget": {
+        await page("DELETE", urlOf(nameAt(step.machine)));
 
         return null;
       }
 
       case "join": {
-        joined.add(nameAt(step.machine));
+        join(nameAt(step.machine));
 
         return null;
       }
@@ -848,62 +975,66 @@ const world = () => {
         return null;
       }
 
+      case "owner turns off": {
+        owner.turnsOff(nameAt(step.machine), step.zone);
+
+        return null;
+      }
+
       default: {
         return step satisfies never;
       }
     }
   };
 
-  const remembered = () =>
-    Option.match(
-      Schema.decodeUnknownOption(
-        Schema.fromJsonString(
-          Schema.Record(Schema.String, Schema.Struct({ zoneId: Schema.String }))
-        )
-      )(kv.get("store:tunnels")),
-      { onNone: () => [], onSome: (made) => Object.entries(made) }
-    );
-
   const recover = async () => {
     settle();
+    const { tunnels } = await shown();
 
-    for (const name of NAMES) {
-      joined.add(name);
-    }
+    const down = await firstBroken(tunnels, async ({ name, url }) => {
+      await connect(ZONES.findIndex((zone) => url.endsWith(`.${zone.name}`)));
 
-    const down = await firstBroken(remembered(), async ([name, { zoneId }]) => {
-      await connect(ZONES.findIndex(({ id }) => id === zoneId));
-      const reply = await tunnel(name, "unpublish");
+      const reply = await tunnel(
+        name,
+        joined.has(machineNamed(name)) ? "unpublish" : "take down"
+      );
 
       return reply?.status === 204
         ? null
-        : "a machine cannot be taken off the internet";
+        : "a hostname the hub lists cannot be taken down";
     });
 
     if (down !== null) {
       return down;
     }
 
-    if (NAMES.some(devboxMade)) {
-      return "something devbox made is left after every machine was unpublished";
+    if (devboxMade().length > 0) {
+      return "something devbox made is left after every hostname was taken down";
     }
 
     await connect(0);
 
     return await firstBroken(HOSTABLE, async (name) => {
       joined.clear();
-      joined.add(name);
+      join(name);
 
       const isTaken = first.records.some(
         (r) => r.name === hostnameOf(name, ZONE.name)
       );
 
+      const expected = isTaken ? 409 : 202;
       const up = await tunnel(name, "publish");
-      await tunnel(name, "unpublish");
+      join(name.toUpperCase());
+      const again = await tunnel(name.toUpperCase(), "publish");
+      await tunnel(name.toUpperCase(), "unpublish");
 
-      return up?.status === (isTaken ? 409 : 202)
+      if (up?.status !== expected) {
+        return "a machine cannot be published again";
+      }
+
+      return again?.status === expected && !(await isLeft(name))
         ? null
-        : "a machine cannot be published again";
+        : "a machine that joined again in another case is not the same one";
     });
   };
 
@@ -912,8 +1043,9 @@ const world = () => {
 
 /**
  * Whatever Cloudflare, the machine or the hub does half way, a hostname never answers without its
- * WAF rule or for another machine, the hub shows every machine that is public, nothing the owner
- * made changes, no secret is said, and a later ask finishes the job.
+ * WAF rule or for another machine, the hub shows every machine that is public and lists all it made
+ * until that is deleted, an ask it refuses and what the owner made stay as they were, no secret is
+ * said, and a later ask finishes the job, whether or not the machine is still there.
  */
 export const cloudflare: Search<Step> = {
   steps: (random) => [
