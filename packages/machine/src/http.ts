@@ -36,6 +36,8 @@ export type Ended =
 export interface Listener {
   readonly opened: () => void;
   readonly frame: (text: string) => void;
+  /** The other side answered a ping. */
+  readonly ponged?: () => void;
   readonly ended: (end: Ended) => void;
 }
 
@@ -46,6 +48,8 @@ export interface Dialed {
 
 export interface Line {
   readonly send: (text: string) => void;
+  /** Asks the other side's server for a pong, once the socket is open. */
+  readonly ping: () => void;
   readonly close: () => void;
 }
 
@@ -213,6 +217,9 @@ export class Http extends Context.Service<
         socket.addEventListener("message", (event) => {
           Option.map(textOf(event.data), listener.frame);
         });
+        socket.addEventListener("pong", () => {
+          listener.ponged?.();
+        });
         socket.addEventListener("error", (event) => {
           const refused = REFUSED.exec(event.message)?.groups?.status;
           status = refused === undefined ? status : Number(refused);
@@ -242,6 +249,9 @@ export class Http extends Context.Service<
         return {
           send: (text) => {
             socket.send(text);
+          },
+          ping: () => {
+            socket.ping();
           },
           close: () => {
             clearTimeout(timer);

@@ -86,3 +86,59 @@ describe("Http.fetchText", () => {
     }
   });
 });
+
+describe("Http.dial", () => {
+  test("a ping is answered by the other side's server, with nothing said to its code", async () => {
+    const said: unknown[] = [];
+
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (req, self) =>
+        self.upgrade(req) ? undefined : new Response("not a socket"),
+      websocket: {
+        message: (_, text) => {
+          said.push(text);
+        },
+      },
+    });
+
+    const opened = Promise.withResolvers<null>();
+    const ponged = Promise.withResolvers<null>();
+
+    const line = await Effect.runPromise(
+      Effect.gen(function* () {
+        const http = yield* Http;
+
+        return yield* http.dial(
+          `ws://127.0.0.1:${server.port}`,
+          {},
+          {
+            opened: () => {
+              opened.resolve(null);
+            },
+            frame: (text) => {
+              said.push(text);
+            },
+            ponged: () => {
+              ponged.resolve(null);
+            },
+            ended: () => {
+              ponged.reject(new Error("the socket ended"));
+            },
+          }
+        );
+      }).pipe(Effect.provide(Http.layer))
+    );
+
+    try {
+      await opened.promise;
+      line.ping();
+      await ponged.promise;
+      expect(said).toEqual([]);
+    } finally {
+      line.close();
+      await server.stop(true);
+    }
+  });
+});

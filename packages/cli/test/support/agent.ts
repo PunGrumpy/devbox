@@ -25,6 +25,9 @@ export interface FakeAgent {
   readonly closed: () => boolean;
   readonly send: (text: string) => void;
   readonly sendRaw: (bytes: Uint8Array) => void;
+  /** Stops reading what devboxd sends, as a hung agent does, until `resume`. */
+  readonly pause: () => void;
+  readonly resume: () => void;
   readonly close: () => void;
 }
 
@@ -84,6 +87,12 @@ export const connectAgent = async (
     closed: () => closed,
     send: (text) => {
       sendRaw(Buffer.from(`${text}\n`));
+    },
+    pause: () => {
+      s.pause();
+    },
+    resume: () => {
+      s.resume();
     },
     close: () => {
       s.end();

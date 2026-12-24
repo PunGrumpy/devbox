@@ -670,6 +670,21 @@ const onTestClock = async (
 
 const after = (ms: number) => TestClock.adjust(ms);
 
+const silence = (m: FakeMachine, silent: boolean) =>
+  asClockTick(
+    Effect.sync(() => {
+      const socket = m.sockets.at(-1);
+
+      if (socket !== undefined) {
+        socket.silent = silent;
+      }
+
+      if (!silent) {
+        socket?.pong();
+      }
+    })
+  );
+
 describe("how a spoke holds its socket", () => {
   test("it reports when the socket opens and each minute after", async () => {
     const m = makeMachine();
@@ -771,6 +786,114 @@ describe("how a spoke holds its socket", () => {
         expect(m.sockets).toHaveLength(7);
       })
     );
+  });
+
+  test("a socket that went silent after it answered is closed and dialed again within three minutes and a second", async () => {
+    const m = openedMachine();
+
+    const { err } = await onTestClock(m, () =>
+      Effect.gen(function* () {
+        yield* after(60_000);
+        yield* silence(m, true);
+        yield* after(3 * 60_000);
+        expect(m.sockets).toHaveLength(1);
+        expect(m.sockets[0]?.closed).toBe(true);
+        yield* after(1000);
+        expect(m.sockets).toHaveLength(2);
+        expect(m.sockets[1]?.sent).toEqual(["made-up-report"]);
+      })
+    );
+
+    expect(err).toContain(
+      `spoke: lost the hub at ${HUB} (1006), dialing again`
+    );
+  });
+
+  test("a machine whose reports take 5 s to make dials a lost hub again within three and a half minutes of its last report, too soon for a notice", async () => {
+    const m = openedMachine();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* after(785_000);
+          expect(m.sockets[0]?.sent).toHaveLength(13);
+          yield* after(56_000);
+          yield* silence(m, true);
+          yield* after(3.5 * 60_000 - 56_000);
+          expect(m.sockets).toHaveLength(2);
+        }),
+      () => Effect.as(Effect.sleep(5000), "made-up-report")
+    );
+  });
+
+  test("a hub that is slow for two minutes, time and again, keeps its socket", async () => {
+    const m = openedMachine();
+
+    const slowOnce = Effect.gen(function* () {
+      yield* silence(m, true);
+      yield* after(2 * 60_000);
+      yield* silence(m, false);
+      yield* after(60_000);
+    });
+
+    await onTestClock(m, () => Effect.repeat(slowOnce, { times: 9 }));
+
+    expect(m.sockets).toHaveLength(1);
+  });
+
+  test("a hub that answers no report, as an older one does, keeps its socket", async () => {
+    const m = openedMachine();
+
+    await onTestClock(m, () => after(60 * 60_000));
+
+    expect(m.sockets).toHaveLength(1);
+  });
+
+  test("a socket that never answered a ping is not taken for a dead one", async () => {
+    const m = makeMachine();
+    saveJoinToken(m);
+    m.onDial = (socket) => {
+      socket.silent = true;
+      socket.open();
+    };
+
+    await onTestClock(m, () => after(60 * 60_000));
+
+    expect(m.sockets).toHaveLength(1);
+  });
+
+  test("a hub that stops answering pings but still answers reports keeps its socket", async () => {
+    const m = openedMachine();
+
+    await onTestClock(m, () =>
+      Effect.gen(function* () {
+        yield* after(1000);
+        yield* silence(m, true);
+        yield* Effect.repeat(Effect.andThen(answer(m, HEARD), after(60_000)), {
+          times: 59,
+        });
+      })
+    );
+
+    expect(m.sockets).toHaveLength(1);
+  });
+
+  test("a hub that goes silent on every socket is dialed no more than once in three minutes", async () => {
+    const m = makeMachine();
+    saveJoinToken(m);
+    m.onDial = (socket) => {
+      socket.onSent = () => {
+        socket.silent = true;
+      };
+
+      socket.open();
+    };
+
+    await onTestClock(m, () => after(60 * 60_000));
+
+    expect(m.sockets.length).toBeGreaterThan(10);
+    expect(m.sockets.length).toBeLessThanOrEqual(20);
   });
 
   test("a request still going when the socket drops goes to its end, and holds up no dial", async () => {

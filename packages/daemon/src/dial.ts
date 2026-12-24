@@ -217,6 +217,10 @@ export const joinHub = (hub: string, code: string, file: string) =>
 
 const REPORT_MS = 60_000;
 
+const MOST_UNANSWERED_PINGS = 2;
+
+const SILENT: Ended = { kind: "closed", code: 1006, reason: "" };
+
 /** The longest a spoke waits before it dials again. */
 export const MOST_WAIT_MS = 5 * 60_000;
 
@@ -285,6 +289,7 @@ const session = <RReport, RAnswer>(
     const http = yield* Http;
     const events = yield* Queue.unbounded<Event>();
     const url = `${options.hub.replace(/^http/u, "ws")}/api/spoke`;
+    let unansweredPings: number | undefined;
 
     const line = yield* Effect.acquireRelease(
       http.dial(
@@ -295,7 +300,14 @@ const session = <RReport, RAnswer>(
             Queue.offerUnsafe(events, { kind: "opened" });
           },
           frame: (text) => {
+            if (unansweredPings !== undefined) {
+              unansweredPings = 0;
+            }
+
             Queue.offerUnsafe(events, { kind: "frame", text });
+          },
+          ponged: () => {
+            unansweredPings = 0;
           },
           ended: (end) => {
             Queue.offerUnsafe(events, { kind: "ended", end });
@@ -331,8 +343,24 @@ const session = <RReport, RAnswer>(
       }
     });
 
+    const ping = Effect.suspend(() => {
+      if (unansweredPings === MOST_UNANSWERED_PINGS) {
+        Queue.offerUnsafe(events, { kind: "ended", end: SILENT });
+
+        return Effect.never;
+      }
+
+      if (unansweredPings !== undefined) {
+        unansweredPings += 1;
+      }
+
+      line.ping();
+
+      return Effect.void;
+    });
+
     const reporting = Effect.forever(
-      Effect.sleep(REPORT_MS).pipe(Effect.andThen(report))
+      Effect.sleep(REPORT_MS).pipe(Effect.andThen(ping), Effect.andThen(report))
     );
 
     const pushing = Effect.forever(
@@ -359,7 +387,8 @@ const session = <RReport, RAnswer>(
         yield* say(`${options.who}: reporting to ${options.hub}`);
         yield* options.connected?.(true) ?? Effect.void;
         yield* Effect.forkScoped(
-          report.pipe(
+          ping.pipe(
+            Effect.andThen(report),
             Effect.andThen(
               Effect.all([reporting, pushing], {
                 concurrency: 2,
@@ -444,14 +473,16 @@ const afterDial = (
 };
 
 /**
- * Holds one socket to the hub for as long as it runs: a report when it opens and each minute
- * after, and an answer to each frame the hub sends. Each report carries how long the hub took to
- * answer the last one it answered on that socket, timed from when it was sent. The hub answers in
- * the order the reports came, so an answer is for the oldest one still without, and one without for
- * a minute is given up on. After the first report, what `pushed` gives goes out as it comes, until
- * the socket drops. A dropped socket is dialed again, sooner at first and later each time it fails,
- * while the requests that came over it go on to their end. A line is said only when it differs from
- * the last.
+ * Holds one socket to the hub for as long as it runs: a report when it opens and each minute after,
+ * and an answer to each frame the hub sends. Each report carries how long the hub took to answer
+ * the last one it answered on that socket, timed from when it was sent. The hub answers in the
+ * order the reports came, so an answer is for the oldest one still without, and one without for a
+ * minute is given up on. After the first report, what `pushed` gives goes out as it comes, until
+ * the socket drops. It also pings the hub each minute, just before it makes the report, which the
+ * hub's server answers whatever the hub's version. Once it has answered on a socket, two pings in a
+ * row with nothing back mean the network lost that socket, which then counts as dropped. A dropped
+ * socket is dialed again, sooner at first and later each time it fails, while the requests that
+ * came over it go on to their end. A line is said only when it differs from the last.
  */
 export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
   Effect.gen(function* () {
