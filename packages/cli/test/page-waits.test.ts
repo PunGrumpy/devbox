@@ -79,7 +79,11 @@ const memoryStore = () => {
   });
 };
 
-const slowestHere = async (asked: Ask, before: readonly Ask[] = []) => {
+const slowestHere = async (
+  asked: Ask,
+  before: readonly Ask[] = [],
+  answers = (url: string) => url.includes(LOOPBACK)
+) => {
   const cf = makeCloudflare();
   const challenges = newChallenges();
   let waited = 0;
@@ -97,7 +101,7 @@ const slowestHere = async (asked: Ask, before: readonly Ask[] = []) => {
       Effect.sync(() => {
         waited += timeoutMs;
 
-        return url.includes(LOOPBACK)
+        return answers(url)
           ? Option.some({ status: 202, body: "{}" })
           : Option.none();
       }),
@@ -133,6 +137,9 @@ const slowestHere = async (asked: Ask, before: readonly Ask[] = []) => {
     }).pipe(Effect.provide(layers))
   );
 };
+
+const slowestDone = async (asked: Ask, before: readonly Ask[] = []) =>
+  await slowestHere(asked, before, () => true);
 
 class SlowCalls extends Calls {
   waited = 0;
@@ -202,14 +209,22 @@ describe("how long the page waits for the hub", () => {
     }
   );
 
-  test("publish and unpublish end on the page only after every step has run out of time", async () => {
-    const publish = await slowestHere(asking("tunnel"));
-    const unpublish = await slowestHere(asking("untunnel"), [asking("tunnel")]);
+  test("publish, unpublish and a take-down end on the page only after every step has run out of time", async () => {
+    const published = [asking("tunnel")];
+    const publish = await slowestDone(asking("tunnel"));
+    const unpublish = await slowestDone(asking("untunnel"), published);
+
+    const takeDown = await slowestDone(
+      { ask: "take-down", name: "edge-7" },
+      published
+    );
 
     expect(publish).toBeGreaterThan(200_000);
     expect(unpublish).toBeGreaterThan(200_000);
+    expect(takeDown).toBeGreaterThan(100_000);
     expect(WAIT_MS.publish).toBeGreaterThan(publish + RENEW_LOGIN_MS);
     expect(WAIT_MS.unpublish).toBeGreaterThan(unpublish + RENEW_LOGIN_MS);
+    expect(WAIT_MS["take-down"]).toBeGreaterThan(takeDown + RENEW_LOGIN_MS);
   });
 
   test("connecting a Cloudflare login ends on the page only after Cloudflare has run out of time", async () => {
