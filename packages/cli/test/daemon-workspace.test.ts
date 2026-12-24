@@ -10,6 +10,8 @@ import path from "node:path";
 
 import {
   carryWorkspace,
+  HALF_GAP_MS,
+  STALE_MS,
   workspaceSocketIn,
   workspaceStateIn,
 } from "@devbox/daemon/agent-socket.ts";
@@ -419,6 +421,71 @@ describe("the half", () => {
 
         yield* TestClock.adjust(1);
 
+        expect(yield* missingOf(link)).toBe(
+          `the workspace agent has sent no half since ${new Date(0).toISOString()}`
+        );
+      })
+    );
+  });
+});
+
+describe("when the machine's clock is set", () => {
+  test("a half on a new connection goes to the hub once 30 s have passed since the last sent, though the clock was set back an hour", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const seen = yield* collecting(link);
+        const first = yield* greeted(m);
+        first.send(halfOf(1));
+        yield* settle;
+        first.close();
+        yield* settle;
+        yield* TestClock.setTime(-60 * 60_000);
+
+        const second = yield* greeted(m);
+        second.send(halfOf(2));
+        yield* settle;
+        yield* TestClock.adjust(HALF_GAP_MS);
+        yield* settle;
+
+        expect(framesIn(seen)).toEqual([halfOf(1), halfOf(2)]);
+      })
+    );
+  });
+
+  test("an agent that sends its half each minute keeps its connection, though the clock was set back in between", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.send(halfOf(1));
+        yield* settle;
+        yield* TestClock.adjust(60_000);
+        yield* TestClock.setTime(-60 * 60_000);
+        agent.send(halfOf(2));
+        yield* settle;
+
+        expect(agent.closed()).toBe(false);
+        expect(yield* missingOf(link)).toBeNull();
+      })
+    );
+  });
+
+  test("a half is as old as the time since it came, though the clock was set back an hour or forward a day", async () => {
+    const m = rootMachine();
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.send(HALF);
+        yield* settle;
+        yield* TestClock.setTime(24 * 60 * 60_000);
+        expect(yield* missingOf(link)).toBeNull();
+
+        yield* TestClock.setTime(-60 * 60_000);
+        yield* TestClock.adjust(STALE_MS + 1);
         expect(yield* missingOf(link)).toBe(
           `the workspace agent has sent no half since ${new Date(0).toISOString()}`
         );
