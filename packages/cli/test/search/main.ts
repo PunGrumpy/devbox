@@ -1,6 +1,8 @@
 import { parseArgs } from "node:util";
 
 import { backup } from "./backup.ts";
+import { cloudflareLogin } from "./cloudflare-login.ts";
+import { cloudflare } from "./cloudflare.ts";
 import { daemon } from "./daemon.ts";
 import { fields } from "./fields.ts";
 import { redaction } from "./redaction.ts";
@@ -28,6 +30,8 @@ const SEARCHES = new Map<
   ["fields", searching(fields)],
   ["redaction", searching(redaction)],
   ["backup", searching(backup)],
+  ["cloudflare", searching(cloudflare)],
+  ["cloudflare-login", searching(cloudflareLogin)],
 ]);
 
 const { positionals, values } = parseArgs({
