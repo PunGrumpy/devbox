@@ -1,6 +1,3 @@
-import { createHash } from "node:crypto";
-
-import { HubUrl } from "@devbox/machine/config.ts";
 import {
   daemonConfigFile,
   daemonJoinFile,
@@ -10,7 +7,7 @@ import {
 import { Output } from "@devbox/machine/output.ts";
 import { Effect, FileSystem, Option, Redacted, Schema } from "effect";
 
-import { readToken, tradeCode, writeSecret } from "./dial.ts";
+import { readToken, sha256, Traded, tradeCode, writeSecret } from "./dial.ts";
 import { sameOrigin } from "./leave.ts";
 import {
   aloneWithSettings,
@@ -21,17 +18,6 @@ import {
 } from "./settings.ts";
 import { ServiceError, settleFile } from "./unit.ts";
 import type { Places } from "./unit.ts";
-
-const Traded = Schema.fromJsonString(
-  Schema.Struct({
-    hub: HubUrl,
-    codeSha256: Schema.String,
-    tokenSha256: Schema.String,
-  })
-);
-
-const sha256 = (text: string) =>
-  createHash("sha256").update(text).digest("base64url");
 
 /** The join token devboxd holds, the hub it came from, and the code it was traded for, where known. */
 export interface Held {
