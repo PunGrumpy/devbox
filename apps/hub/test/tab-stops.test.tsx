@@ -44,3 +44,14 @@ test("a panel with nothing in it to press is a stop itself, until it has somethi
 
   expect(panel().tabIndex).toBe(-1);
 });
+
+test("a panel that has the keyboard keeps it when something to press arrives", async () => {
+  await show("#/machines/edge-7/activity");
+  panel().focus();
+  expect(document.activeElement).toBe(panel());
+
+  await show("#/machines/edge-7/activity", [machine("edge-7", { runs })]);
+
+  expect(panel().hasAttribute("tabindex")).toBe(true);
+  expect(document.activeElement).toBe(panel());
+});

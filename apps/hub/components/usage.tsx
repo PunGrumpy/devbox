@@ -256,7 +256,7 @@ const Instrument = ({ machine, readings, times, words }: InstrumentProps) => {
         className={`grid gap-x-8 gap-y-6 p-4 ${beside === null ? "" : "@3xl:grid-cols-[minmax(0,1fr)_17rem]"}`}
         id={`${id}-panel`}
         role="tabpanel"
-        tabIndex={trace === null ? 0 : undefined}
+        tabIndex={trace === null ? 0 : -1}
       >
         <div className="text-muted min-h-70 min-w-0 text-sm">
           {trace === null ? (

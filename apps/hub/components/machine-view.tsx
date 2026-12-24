@@ -511,7 +511,7 @@ const TabPanel = ({ children, ids, shown }: PanelProps) => {
       id={ids.panel}
       ref={panel}
       role="tabpanel"
-      tabIndex={empty ? 0 : undefined}
+      tabIndex={empty ? 0 : -1}
     >
       {children}
     </section>
