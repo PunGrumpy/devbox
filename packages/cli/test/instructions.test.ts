@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -143,6 +144,16 @@ describe("linkInstructions", () => {
     await run();
     writeFileSync(source, "new rule\n");
     expect(readFileSync(file(".claude"), "utf-8")).toBe("new rule\n");
+  });
+
+  test("leaves a CLAUDE.md it cannot read alone, as one sudo wrote", async () => {
+    const { run, file, put } = machine();
+    put(".claude", "mine\n");
+    chmodSync(file(".claude"), 0);
+    const { err } = await run();
+    chmodSync(file(".claude"), 0o600);
+    expect(readFileSync(file(".claude"), "utf-8")).toBe("mine\n");
+    expect(err).toContain(`left ${file(".claude")} alone`);
   });
 
   test("replaces a regular file that is an exact copy of AGENTS.md", async () => {
