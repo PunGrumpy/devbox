@@ -3,15 +3,27 @@ import { generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { actionsHere } from "@devbox/daemon/actions.ts";
+import { forgetHub } from "@devbox/daemon/leave.ts";
+import { Output } from "@devbox/machine/output.ts";
 import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
 import type { Do } from "@devbox/machine/signed.ts";
-import { Effect, Schema } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import {
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  PlatformError,
+  Schema,
+} from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start, withT3 } from "./support/run.ts";
+import { capture, devbox, machineLayer, start, withT3 } from "./support/run.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
 
@@ -114,6 +126,23 @@ const startedUps = (m: Machine) =>
     )
     .map((argv) => argv.slice(SELF.length + 2));
 
+const fullDisk = Layer.effect(
+  FileSystem.FileSystem,
+  Effect.map(FileSystem.FileSystem, (fs) => ({
+    ...fs,
+    writeFileString: (file: string) =>
+      Effect.fail(
+        PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "writeFileString",
+          pathOrDescriptor: file,
+          description: "ENOSPC: no space left on device",
+        })
+      ),
+  }))
+).pipe(Layer.provideMerge(BunServices.layer));
+
 describe("a hub that asks a spoke to leave", () => {
   test("is no longer trusted, recorded or kept by a spoke unit, and T3 Code stays", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`);
@@ -166,6 +195,106 @@ describe("a hub that asks a spoke to leave", () => {
     }
   });
 
+  test("stays left when the devbox up of the leave failed and the spoke starts again", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`, `--trust=${OTHER}`);
+    const first = await running(m, [KEY, OTHER]);
+    expect(await ask(first.base, "leave")).toBe(202);
+    endRun(m, 1);
+    await first.spoke.stop();
+    expect(readFileSync(spokeUnit(m), "utf-8")).toContain(KEY);
+
+    const { spoke, base } = await running(m, [KEY, OTHER]);
+
+    try {
+      expect(spoke.err()).toContain("taking requests from 1 hub key");
+      expect(await ask(base, "update")).toBe(403);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("keeps its join token when the disk has no room to drop its flags", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`);
+    recordHubUrl(m);
+    const before = recorded(m);
+
+    const forgot = await Effect.runPromise(
+      forgetHub(m.home, before, { key: KEY, hubUrl: Option.some(HUB) }).pipe(
+        Effect.option,
+        Effect.provide(Layer.merge(machineLayer(m), fullDisk))
+      )
+    );
+
+    expect(Option.isNone(forgot)).toBe(true);
+    expect(recorded(m)).toEqual(before);
+    expect(readFileSync(joinFile(m), "utf-8").trim()).toBe(JOIN_TOKEN);
+  });
+
+  test("starts devbox up though the socket it came over drops once the key is forgotten", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`);
+    recordHubUrl(m);
+    const forgotten = Promise.withResolvers<null>();
+    const untrusted: string[] = [];
+
+    const slowDisk = Layer.effect(
+      FileSystem.FileSystem,
+      Effect.map(FileSystem.FileSystem, (fs) => ({
+        ...fs,
+        rename: (from: string, to: string) =>
+          fs.rename(from, to).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                forgotten.resolve(null);
+              })
+            ),
+            Effect.andThen(Effect.sleep("20 millis"))
+          ),
+      }))
+    ).pipe(Layer.provideMerge(BunServices.layer));
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const actions = yield* actionsHere({
+          home: m.home,
+          who: "spoke",
+          untrust: (key) => {
+            untrusted.push(key);
+          },
+        });
+
+        const leave = actions.get("leave");
+
+        if (leave === undefined) {
+          return;
+        }
+
+        const asked = yield* Effect.forkChild(
+          leave({
+            key: KEY,
+            fields: {},
+            via: "socket",
+            hubUrl: Option.some(HUB),
+          })
+        );
+
+        yield* Effect.promise(async () => await forgotten.promise);
+        yield* Fiber.interrupt(asked);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.succeed(Output, capture().output),
+            machineLayer(m),
+            slowDisk
+          )
+        )
+      )
+    );
+
+    expect(untrusted).toEqual([KEY]);
+    expect(startedUps(m)).toEqual([[...recorded(m)]]);
+    expect(existsSync(joinFile(m))).toBe(false);
+  });
+
   test("while a devbox up runs, it changes nothing and still trusts the hub", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`);
     const before = readFileSync(machineFile(m), "utf-8");
@@ -204,6 +333,50 @@ describe("devbox leave", () => {
     expect(flags.join(" ")).not.toMatch(/--trust|--hub-url|--spoke/u);
     expect(m.calls).toContainEqual([...SELF, "up", ...flags]);
     expect(`${r.out}${r.err}`).not.toContain(JOIN_TOKEN);
+  });
+
+  test("runs devbox up again while the spoke's unit still names the hub", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`, `--trust=${OTHER}`);
+    m.respond = (argv) =>
+      argv[SELF.length] === "up"
+        ? { code: 1, stdout: "", stderr: "" }
+        : undefined;
+
+    const leave = async () =>
+      await devbox({ HOME: m.home }, ["leave", `--trust=${KEY}`], {
+        machine: m,
+      });
+
+    const first = await leave();
+    expect(first.code).toBe(1);
+    const again = await leave();
+    expect(again.code).toBe(1);
+    expect(again.err).not.toContain("already does not trust that hub");
+
+    expect(m.calls.filter((argv) => argv[SELF.length] === "up")).toEqual([
+      [...SELF, "up", ...recorded(m)],
+      [...SELF, "up", ...recorded(m)],
+    ]);
+  });
+
+  test("while a run a hub asked for goes, it changes nothing", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`, `--trust=${OTHER}`);
+    const before = readFileSync(machineFile(m), "utf-8");
+    const { spoke, base } = await running(m, [KEY, OTHER]);
+
+    try {
+      expect(await ask(base, "update")).toBe(202);
+    } finally {
+      await spoke.stop();
+    }
+
+    const r = await devbox({ HOME: m.home }, ["leave", `--trust=${OTHER}`], {
+      machine: m,
+    });
+
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("a run a hub asked for is still going here");
+    expect(readFileSync(machineFile(m), "utf-8")).toBe(before);
   });
 
   test("run again, it says the machine already left and runs nothing", async () => {
