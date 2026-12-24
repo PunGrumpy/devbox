@@ -373,7 +373,7 @@ const useScrollOnRoute = (route: Route) => {
 
 const StillSignedIn = ({ onAgain }: { onAgain: () => Promise<void> }) => (
   <div
-    className="edge rounded-panel flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]"
+    className="edge rounded-panel side:mx-6 side:mt-6 mx-4 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]"
     role="alert"
   >
     <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-4">
@@ -546,8 +546,8 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           {route.kind === "machine" ? null : <AddMachineButton />}
         </div>
       </div>
+      {stillIn ? <StillSignedIn onAgain={leave} /> : null}
       <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
-        {stillIn ? <StillSignedIn onAgain={leave} /> : null}
         {status === "not-answering" ? (
           <Stale checked={ago(snapshot.generatedAt, now)} />
         ) : null}
