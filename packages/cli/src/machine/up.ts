@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { hubJoinFile, joinHub } from "@devbox/daemon/dial.ts";
 import { anotherRunning, runsDir } from "@devbox/daemon/runs.ts";
+import type { AgentId } from "@devbox/machine/agent-list.ts";
 import {
   AgentInstallFailed,
   agentBin,
@@ -12,6 +13,7 @@ import {
   loginHint,
   presentAgents,
   readSavedAgents,
+  recordChosenAgents,
   removeDroppedAgents,
   skillsAgentsOf,
 } from "@devbox/machine/agents.ts";
@@ -52,10 +54,12 @@ import {
   systemctl,
 } from "@devbox/machine/settings.ts";
 import { refText } from "@devbox/machine/skill-refs.ts";
+import type { SkillRefs } from "@devbox/machine/skill-refs.ts";
 import {
   chooseSkills,
   hadEverySkill,
   readSavedSkills,
+  recordChosenSkills,
   skillsBefore,
 } from "@devbox/machine/skills.ts";
 import type { SkillChoice } from "@devbox/machine/skills.ts";
@@ -64,9 +68,11 @@ import {
   chooseTools,
   miseGlobalConfig,
   readSavedTools,
+  TOOL_REGISTRY,
   toolsBefore,
   toolsOnDisk,
 } from "@devbox/machine/tools.ts";
+import type { ToolIds } from "@devbox/machine/tools.ts";
 import {
   cloudflaredPath,
   TUNNEL_UNIT,
@@ -1208,6 +1214,32 @@ const keepTheAgent = (carried: boolean, asked: MachineConfig) =>
     }
   });
 
+const recordBeforeInstalling = (
+  config: MachineConfig,
+  before: {
+    readonly agents: readonly AgentId[];
+    readonly tools: ToolIds;
+    readonly skills: SkillRefs;
+  }
+) =>
+  Effect.gen(function* () {
+    yield* recordChosenAgents(config.data, {
+      chosen: config.agents.ids,
+      before: before.agents,
+    });
+
+    if (config.setup) {
+      yield* recordChosen(TOOL_REGISTRY, config.data, {
+        chosen: config.tools.ids,
+        before: before.tools,
+      });
+      yield* recordChosenSkills(config.data, {
+        chosen: config.skills.refs,
+        before: before.skills,
+      });
+    }
+  });
+
 export const up = Command.make("up", upFlags, (flags) =>
   Effect.gen(function* () {
     const { home } = yield* Locations;
@@ -1340,6 +1372,15 @@ export const up = Command.make("up", upFlags, (flags) =>
     const appsHad = yield* recordChosen(APP_REGISTRY, config.data, {
       chosen: apps.ids,
       before: appsBefore(savedApps, flags.rex),
+    });
+
+    const agentsHad = Option.getOrElse(saved, () => []);
+    const skillsHad = skillsBefore(savedSkills, hadAllSkills);
+
+    yield* recordBeforeInstalling(config, {
+      agents: agentsHad,
+      tools: toolsHad,
+      skills: skillsHad,
     });
 
     const npm = yield* resolveNpm(config, home);
@@ -1498,7 +1539,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       skillsAgentsOf(agents.ids),
       {
         chosen: skills.refs,
-        before: skillsBefore(savedSkills, hadAllSkills),
+        before: skillsHad,
       }
     );
 
@@ -1511,7 +1552,7 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
       chosen: agents.ids,
-      before: Option.getOrElse(saved, () => []),
+      before: agentsHad,
     });
 
     const appChanges = yield* ensureApps(apps.ids, appsHad, {

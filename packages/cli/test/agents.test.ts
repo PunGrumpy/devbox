@@ -247,6 +247,33 @@ describe("--agents", () => {
     expect(existsSync(binOf(m, "codex"))).toBe(false);
   });
 
+  test("an agent a run installed before it failed comes off once dropped", async () => {
+    const m = makeMachine({ userBus: true });
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const drop = ["up", ...withT3(["--agents", "claude"])];
+    await devbox(env, drop, { machine: m });
+
+    m.respond = (argv) =>
+      argv.includes("restart")
+        ? { code: 1, stdout: "", stderr: "Job canceled" }
+        : undefined;
+
+    const failed = await devbox(
+      env,
+      ["up", ...withT3(["--agents", "claude,codex"])],
+      { machine: m }
+    );
+
+    expect(failed.code).toBe(1);
+    expect(existsSync(binOf(m, "codex"))).toBe(true);
+
+    m.respond = () => {};
+
+    await devbox(env, drop, { machine: m });
+
+    expect(existsSync(binOf(m, "codex"))).toBe(false);
+  });
+
   test("an agent on PATH that devbox did not install stays", async () => {
     const m = makeMachine();
     m.binaries.add("opencode");

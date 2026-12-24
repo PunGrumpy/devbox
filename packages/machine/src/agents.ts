@@ -17,6 +17,7 @@ import {
   parseIdsFlag,
   pickIds,
   readSavedIds,
+  recordChosen,
   removeUnchosen,
 } from "./choice.ts";
 import type { Registry } from "./choice.ts";
@@ -329,6 +330,15 @@ const removeAgent = (data: string, npm: string, id: AgentId) =>
     return 1;
   });
 
+interface Ids {
+  readonly chosen: AgentIds;
+  readonly before: readonly AgentId[];
+}
+
+/** Notes the chosen agent CLIs as devbox's to take off later, before any is installed. */
+export const recordChosenAgents = (data: string, ids: Ids) =>
+  recordChosen(REGISTRY, data, ids);
+
 /**
  * Takes off each agent CLI the machine has and no longer chooses: `npm rm -g` for one from npm,
  * and the launcher its install script put in `<data>/.local/bin` for the others. Its settings and
@@ -336,11 +346,7 @@ const removeAgent = (data: string, npm: string, id: AgentId) =>
  * chose before this run, for a machine with no list of what devbox installed yet. One that fails
  * prints a failed check and the rest go on. Returns how many things changed.
  */
-export const removeDroppedAgents = (
-  data: string,
-  npm: string,
-  ids: { readonly chosen: AgentIds; readonly before: readonly AgentId[] }
-) =>
+export const removeDroppedAgents = (data: string, npm: string, ids: Ids) =>
   Effect.gen(function* () {
     const out = yield* Output;
 
