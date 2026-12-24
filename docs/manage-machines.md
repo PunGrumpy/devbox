@@ -82,7 +82,7 @@ When the machine is offline or no longer takes the hub's requests, a hub on Clou
 devbox leave --trust=<hub key> --hub-url https://hub.example.com
 ```
 
-The page shows that command with the key and the address filled in. `devbox leave` does on the machine what a leave from the hub does, and says so when there is nothing left to do. After a run that failed it runs `devbox up` again. On a hub on a machine, leave out `--hub-url`.
+The page shows that command with the key and the address filled in. `devbox leave` does on the machine what a leave from the hub does, and says so when there is nothing left to do. While a run a hub asked for goes, it changes nothing and says to run it again when that run ends. After a run that failed it runs `devbox up` again. On a hub on a machine, leave out `--hub-url`.
 
 ## When a machine does not have what it chose
 
