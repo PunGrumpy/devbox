@@ -1,0 +1,237 @@
+import { Http } from "@devbox/machine/http.ts";
+import {
+  fingerprint,
+  handOut,
+  newChallenges,
+  publicKeyOf,
+} from "@devbox/machine/signed.ts";
+import { Down } from "@devbox/machine/wire.ts";
+import type { Up } from "@devbox/machine/wire.ts";
+import { Effect, Layer, Option, Schema, Semaphore } from "effect";
+
+import { answerRequest } from "../../src/hub/api.ts";
+import type { Kv } from "../../src/hub/enroll.ts";
+import { route } from "../../src/hub/hub.ts";
+import type { Asset, HubMachine, HubSnapshot } from "../../src/hub/hub.ts";
+import type { HubRequest, Received, Reply } from "../../src/hub/login.ts";
+import { answerMcp, isMcp } from "../../src/hub/mcp.ts";
+import type { ReadToken } from "../../src/hub/mcp.ts";
+import { emptyMonth } from "../../src/hub/month.ts";
+import { Calls, signerOf } from "../../src/hub/relay.ts";
+import type { Line } from "../../src/hub/relay.ts";
+import type { Attachment } from "../../src/hub/sample.ts";
+import { keyFrom } from "../search/keys.ts";
+import { readJson } from "./json.ts";
+
+/** The one machine these hubs know, which trusts them. */
+export const KNOWN_MACHINE = "edge-7";
+
+const SIGNER = Option.getOrThrow(
+  signerOf(keyFrom(7).export({ format: "pem", type: "pkcs8" }))
+);
+
+const VITALS = {
+  load: 0.12,
+  memory: { used: 5_100_000_000, total: 16_000_000_000 },
+  disk: { used: 61, total: 100 },
+  cpu: 23.5,
+  network: null,
+};
+
+const TAILNET = {
+  ip: "100.64.0.21",
+  dns: "edge-7.tail1234.ts.net",
+  os: "linux",
+  online: true,
+  lastSeen: null,
+};
+
+const reporting = (receivedAt: number) =>
+  ({
+    name: KNOWN_MACHINE,
+    latest: {
+      receivedAt,
+      report: {
+        name: KNOWN_MACHINE,
+        trusts: [fingerprint(publicKeyOf(keyFrom(7)))],
+        kind: "vm",
+        vitals: VITALS,
+        t3: null,
+        platform: "linux",
+        links: [],
+        tailnet: { self: TAILNET, peers: [] },
+      },
+    },
+  }) satisfies Attachment;
+
+const MACHINE = {
+  name: KNOWN_MACHINE,
+  here: false,
+  kind: "vm",
+  state: "online",
+  tailscale: TAILNET,
+  latencyMs: null,
+  t3: null,
+  vitals: VITALS,
+  spoke: "trusted",
+  rex: null,
+  apps: [],
+  chosen: null,
+  installed: null,
+  settingUp: false,
+  backup: null,
+  units: null,
+  devbox: null,
+  runs: null,
+  lastHeard: null,
+  tunnel: null,
+} satisfies HubMachine;
+
+const snapshotAt = (now: number) =>
+  ({
+    generatedAt: new Date(now).toISOString(),
+    tailscale: true,
+    machines: [MACHINE],
+    history: {
+      sampleSeconds: 60,
+      startedAt: new Date(now).toISOString(),
+      states: {},
+      latency: {},
+      vitals: {},
+    },
+    latest: { t3: null },
+    looping: {},
+    backupTroubles: {},
+    outages: [],
+    watched: {},
+    key: SIGNER.key,
+    cloudflare: null,
+  }) satisfies HubSnapshot;
+
+const noHttp = Layer.succeed(Http, {
+  request: () => Effect.succeed(Option.none()),
+  fetchText: () => Effect.succeed(Option.none()),
+  post: () => Effect.succeed(Option.none()),
+  dial: () => Effect.die("a hub dials nothing for a request"),
+});
+
+const Does = Schema.Struct({ do: Schema.String });
+
+/** What a hub made of a request once the gate let it on. */
+export interface Answered {
+  readonly reply: Reply;
+  /** The machine whose socket the hub took, if it took one. */
+  readonly accepted: string | null;
+}
+
+/** Answers a request the gate said the caller of. */
+export type Hub = (request: HubRequest) => Promise<Answered>;
+
+/** The hub on Cloudflare over `kv`. Each action it signs for the machine goes in `asked`. */
+export const workerHub = (
+  kv: Kv,
+  readToken: Option.Option<ReadToken>,
+  asked: string[]
+) => {
+  const calls = new Calls();
+  const challenges = newChallenges();
+
+  const upFor = (down: Down) => {
+    if (down.ask === "challenge") {
+      return {
+        id: down.id,
+        nonce: handOut(challenges, Date.now()),
+      } satisfies Up;
+    }
+
+    asked.push(readJson(Does, down.body).do);
+
+    return { id: down.id, status: 200, body: "{}" } satisfies Up;
+  };
+
+  const line: Line = {
+    send: (text) => {
+      calls.answer(line, upFor(Schema.decodeUnknownSync(Down)(text)));
+    },
+  };
+
+  return (async (request) => {
+    const answered = await Effect.runPromise(
+      answerRequest(request, {
+        kv,
+        calls,
+        readToken,
+        signer: SIGNER,
+        sealer: Option.none(),
+        attachments: () => [reporting(Date.now())],
+        linesOf: (name) => (name === KNOWN_MACHINE ? [line] : []),
+        close: () => {
+          asked.push("close");
+        },
+        tunnels: Semaphore.makeUnsafe(1),
+        now: Date.now,
+      }).pipe(Effect.provide(noHttp))
+    );
+
+    return "accept" in answered
+      ? {
+          accepted: answered.accept,
+          reply: { status: 101, headers: {}, body: "" },
+        }
+      : { accepted: null, reply: answered };
+  }) satisfies Hub;
+};
+
+/** `devbox hub` with the page's files from `asset`. Each action it would sign goes in `asked`. */
+export const machineHub = (
+  readToken: Option.Option<ReadToken>,
+  asked: string[],
+  asset: (pathname: string) => Asset | undefined
+) => {
+  const ask = (action: string) => {
+    asked.push(action);
+
+    return { status: 202, headers: {}, body: "" } satisfies Reply;
+  };
+
+  return (async (request) => {
+    const now = Date.now();
+    const snapshot = snapshotAt(now);
+
+    if (isMcp(request)) {
+      const reply = await Effect.runPromise(
+        answerMcp(request, readToken, {
+          snapshot: Effect.succeed(snapshot),
+          journal: () => Effect.sync(() => ask("journal")),
+        })
+      );
+
+      return { reply, accepted: null };
+    }
+
+    const routed = route(
+      request,
+      { now, snapshot, month: emptyMonth(now) },
+      asset
+    );
+
+    return {
+      accepted: null,
+      reply: "status" in routed ? routed : ask(routed.ask),
+    };
+  }) satisfies Hub;
+};
+
+/** A request as a hub receives it, from a browser that opened the hub at its own address. */
+export const received = (
+  method: string,
+  url: string,
+  headers: Received["headers"] = {},
+  body: Received["body"] = ""
+) =>
+  ({
+    method,
+    url,
+    body,
+    headers: { host: "hub.example.com", ...headers },
+  }) satisfies Received;
