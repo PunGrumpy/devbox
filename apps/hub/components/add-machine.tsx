@@ -459,6 +459,7 @@ interface ArrivalStepProps {
  */
 export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
   const arrival = arrivalOf(sheet);
+  const leads = arrival.kind === "arrived" || arrival.kind === "unsure";
 
   return (
     <Step number={2} title="It reports to this hub">
@@ -476,11 +477,11 @@ export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
           </span>
         ) : null}
       </output>
-      {arrival.kind === "arrived" || arrival.kind === "unsure" ? (
+      {leads || sheet.phase.kind === "waiting" ? (
         <NextSteps
           again="Add another machine"
           dispatch={dispatch}
-          to={arrival.name}
+          to={leads ? arrival.name : null}
         />
       ) : null}
     </Step>
