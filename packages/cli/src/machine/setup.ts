@@ -560,6 +560,7 @@ export const removeDroppedSkills = (
     );
   });
 
+/** Links the instructions into each Claude home. Whether each link it had to make is made. */
 export const linkInstructions = (
   config: Pick<ServeConfig, "data" | "baseDir">,
   home: string,
@@ -572,7 +573,7 @@ export const linkInstructions = (
     const text = yield* fs.readFileString(sourcePath).pipe(Effect.option);
 
     if (Option.isNone(text)) {
-      return;
+      return true;
     }
 
     const source = { path: sourcePath, text: text.value };
@@ -580,6 +581,8 @@ export const linkInstructions = (
     const settings = yield* fs
       .readFileString(t3SettingsPath(config.baseDir))
       .pipe(Effect.option);
+
+    let placed = true;
 
     const linked = yield* Effect.filter(
       claudeHomes(settings, home, config.data),
@@ -609,7 +612,13 @@ export const linkInstructions = (
                 Effect.andThen(fs.remove(linkPath, { force: true })),
                 Effect.andThen(fs.symlink(sourcePath, linkPath)),
                 Effect.as(true),
-                Effect.orElseSucceed(() => false)
+                Effect.catch(() =>
+                  Effect.sync(() => {
+                    placed = false;
+
+                    return false;
+                  })
+                )
               ),
           });
         })
@@ -620,6 +629,8 @@ export const linkInstructions = (
         ? "instructions: up to date"
         : `instructions: linked CLAUDE.md in ${linked.join(", ")}`
     );
+
+    return placed;
   });
 
 const heldSkills = (dir: string) =>
@@ -755,6 +766,10 @@ export const linkAddedSkills = (
     ? Effect.succeed(0)
     : linkSkills(config, home);
 
+/**
+ * The setup that runs after T3 Code starts. Whether each file it had to write is written: nothing
+ * else writes those, so `devbox up` runs the setup again when one is not.
+ */
 export const postStart = (config: ServeConfig, home: string) =>
   Effect.gen(function* () {
     const out = yield* Output;
@@ -768,7 +783,7 @@ export const postStart = (config: ServeConfig, home: string) =>
       yield* currentTools(config.data)
     );
     yield* cafe(config.data, env);
-    yield* setupShell(home);
+    let placed = yield* setupShell(home);
     const ids = yield* currentAgents(config.data);
     const host = yield* Host;
     yield* updateAgents(
@@ -784,9 +799,11 @@ export const postStart = (config: ServeConfig, home: string) =>
     );
 
     if (ids.includes("claude")) {
-      yield* linkInstructions(config, home);
+      placed = (yield* linkInstructions(config, home)) && placed;
       yield* linkSkills(config, home);
     }
 
     yield* out.log("setup: done");
+
+    return placed;
   });

@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  rmdirSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -948,6 +949,21 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     const again = await up(m, "--apps", "t3");
 
     expect(next.err).toContain("setup: done");
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("a setup that could not place a file of the shell's runs again in the next run", async () => {
+    const m = makeMachine({ userBus: true });
+    const starship = path.join(m.home, ".config/starship.toml");
+    mkdirSync(starship, { recursive: true });
+    const stuck = await up(m);
+    rmdirSync(starship);
+
+    const next = await up(m);
+    const again = await up(m);
+
+    expect(stuck.err).toContain(`shell: cannot link ${starship}`);
+    expect(next.err).toContain(`shell: linked ${starship}`);
     expect(again.err).toContain("No changes.");
   });
 
