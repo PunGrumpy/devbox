@@ -44,6 +44,13 @@ import type { MachineConfig } from "@devbox/machine/config.ts";
 import { checkoutOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
+import {
+  OWED_SETUP,
+  OWED_T3,
+  readOwed,
+  settle,
+  writeOwed,
+} from "@devbox/machine/owed.ts";
 import { whileSettingUp } from "@devbox/machine/setting-up.ts";
 import {
   gitEntries,
@@ -104,7 +111,7 @@ import { Command } from "effect/cli";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { resticRepositoryOf } from "../backup/config.ts";
-import { ensureApps, recordChosenApps } from "./ensure-apps.ts";
+import { ensureApps, OWED_APPS, recordChosenApps } from "./ensure-apps.ts";
 import {
   BackupFact,
   Change,
@@ -371,6 +378,7 @@ const gather = (
       )
     );
 
+    const owed = yield* readOwed(ctx.home);
     const already = yield* installedHere(ctx, config.baseDir);
 
     const supervisor = yield* resolveSupervisor(config, ctx, sudo, already);
@@ -535,7 +543,9 @@ const gather = (
                         ),
                       ]),
                       ([active, enabled]) => ({
-                        active: !STOPPED.has(active.stdout.trim()),
+                        active:
+                          !STOPPED.has(active.stdout.trim()) &&
+                          !owed.has(BACKUP_TIMER),
                         enabled: enabled.stdout.trim() === "enabled",
                       })
                     ),
@@ -557,7 +567,8 @@ const gather = (
 
     const running = (unit: string) =>
       Supervisor.$match(supervisor, {
-        Systemd: ({ scope }) => unitRunning(scope, unit),
+        Systemd: ({ scope }) =>
+          Effect.map(unitRunning(scope, unit), (on) => on && !owed.has(unit)),
         Detached: () => Effect.succeed(false),
       });
 
@@ -628,6 +639,7 @@ const gather = (
       workspace,
       tunnel,
       agents,
+      restartOwed: owed.has(OWED_T3),
       t3: { installed, latest },
       linger: lingering,
     } satisfies Facts;
@@ -707,6 +719,20 @@ const describe = (change: Change) =>
 
 const fsFailed = (error: { readonly message: string }) =>
   new UpFailed({ message: error.message });
+
+const STARTS: Partial<Record<Change["_tag"], string>> = {
+  Start: OWED_T3,
+  RemoveT3: OWED_T3,
+  EnableHub: HUB_UNIT,
+  EnableSpoke: SPOKE_UNIT,
+  EnableTunnel: TUNNEL_UNIT,
+  EnableTimer: BACKUP_TIMER,
+};
+
+const startedBy = (change: Change) =>
+  Option.fromUndefinedOr(
+    Change.$is("Restart")(change) ? change.unit : STARTS[change._tag]
+  );
 
 const apply = (
   change: Change,
@@ -1111,8 +1137,45 @@ const apply = (
             .pipe(Effect.ignore);
         }),
     });
+    yield* Effect.forEach(
+      Option.toArray(startedBy(change)),
+      (name) => settle(ctx.home, name),
+      { discard: true }
+    );
     yield* out.check(true, describe(change));
   });
+
+const oweChanges = (
+  home: string,
+  config: MachineConfig,
+  changes: readonly Change[],
+  facts: Facts
+) =>
+  Effect.gen(function* () {
+    const before = yield* readOwed(home);
+    const apps = new Set(Object.values(OWED_APPS));
+
+    const starts = changes.flatMap((change) =>
+      Option.toArray(startedBy(change))
+    );
+
+    const setup =
+      config.setup &&
+      T3Runner.$is("T3Service")(facts.runner) &&
+      (starts.includes(OWED_T3) || before.has(OWED_SETUP));
+
+    const kept = [...before].filter((name) => apps.has(name));
+
+    yield* writeOwed(
+      home,
+      new Set([...kept, ...starts, ...(setup ? [OWED_SETUP] : [])])
+    );
+
+    return {
+      setup,
+      changes: setup && !starts.includes(OWED_T3) ? 1 : 0,
+    };
+  }).pipe(Effect.mapError(fsFailed));
 
 const keptBaseDir = (baseDir: string) =>
   Effect.gen(function* () {
@@ -1415,6 +1478,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       yield* out.note(`skipped ${skip.what}: ${skip.why}`);
     }
 
+    const owed = yield* oweChanges(home, config, changes, facts);
     let t3Stuck = Option.none<AppFailed>();
 
     for (const change of changes) {
@@ -1502,12 +1566,13 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     const setUpNow = T3Runner.$match(facts.runner, {
       Devbox: () => false,
-      T3Service: () => started,
+      T3Service: () => owed.setup,
       Off: () => true,
     });
 
     if (setUpNow && config.setup) {
       yield* whileSettingUp(config.data, postStart(config, home));
+      yield* settle(home, OWED_SETUP);
     }
 
     const setUpThisRun = started || setUpNow;
@@ -1569,6 +1634,7 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     const nothing =
       changes.length +
+        owed.changes +
         appChanges +
         toolChanges +
         toolRemovals +

@@ -6,14 +6,15 @@ import { appName } from "@devbox/machine/app-list.ts";
 import type { AppId } from "@devbox/machine/app-list.ts";
 import { APP_REGISTRY } from "@devbox/machine/apps.ts";
 import type { AppFailed, AppIds } from "@devbox/machine/apps.ts";
-import { ensureBoard, removeBoard } from "@devbox/machine/board.ts";
+import { BOARD_UNIT, ensureBoard, removeBoard } from "@devbox/machine/board.ts";
 import type { BoardPlan } from "@devbox/machine/board.ts";
-import { ensureCapy, removeCapy } from "@devbox/machine/capy.ts";
+import { CAPY_UNIT, ensureCapy, removeCapy } from "@devbox/machine/capy.ts";
 import { recordChosen, removeUnchosen } from "@devbox/machine/choice.ts";
 import { ensureHerdr, herdrBin, removeHerdr } from "@devbox/machine/herdr.ts";
 import type { Host } from "@devbox/machine/host.ts";
 import { ensureOrca, removeOrca } from "@devbox/machine/orca.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { settle } from "@devbox/machine/owed.ts";
 import { ensureRex, removeRex } from "@devbox/machine/rex.ts";
 import type { RexFailed } from "@devbox/machine/rex.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
@@ -78,6 +79,12 @@ const SETUP: Record<AppId, Setup> = {
   },
 };
 
+/** The unit `owedFile` may name for an app, until the app is set up or taken off. */
+export const OWED_APPS: Partial<Record<AppId, string>> = {
+  board: BOARD_UNIT,
+  capy: CAPY_UNIT,
+};
+
 /**
  * Notes the chosen apps as devbox's to take off later, before any is installed, and returns what the
  * machine had. herdr's installer puts it where a person who ran it has it, and one that is there
@@ -126,7 +133,10 @@ export const ensureApps = (chosen: AppIds, had: readonly AppId[], at: At) =>
       APP_REGISTRY,
       at.data,
       { chosen, before: had },
-      (id) => SETUP[id].remove(at),
+      (id) =>
+        Effect.tap(SETUP[id].remove(at), () =>
+          settle(at.home, OWED_APPS[id] ?? "")
+        ),
       (id, error) => failed(id, "removed")(error)
     );
 

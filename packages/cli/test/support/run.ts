@@ -14,6 +14,7 @@ import {
   Layer,
   Option,
 } from "effect";
+import { constUndefined } from "effect/Function";
 import { TestClock } from "effect/testing";
 
 import { runCli } from "../../src/cli.ts";
@@ -281,6 +282,20 @@ export const devboxdKilledAt = async (
 
   return { code, err: said };
 };
+
+/** A `respond` for the fake machine that ends the run where it would run the command `at` names. */
+export const killedAt =
+  (
+    at: (argv: readonly string[]) => boolean,
+    respond: FakeMachine["respond"] = constUndefined
+  ) =>
+  (argv: readonly string[]) => {
+    if (at(argv)) {
+      throw new Error("killed");
+    }
+
+    return respond(argv);
+  };
 
 /** Starts `devboxd` with `args` on the fake machine, to run until stopped. */
 export const startDevboxd = (machine: FakeMachine, args: readonly string[]) => {
