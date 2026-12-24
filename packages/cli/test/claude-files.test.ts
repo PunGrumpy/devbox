@@ -77,6 +77,12 @@ const removeAll = (...dirs: readonly string[]) => {
 
 const OLD = new Date("2020-01-02T03:04:05Z");
 
+const rootIn = (world: World) =>
+  query<{ r: string }>(
+    world.db,
+    "SELECT workspace_root AS r FROM projection_projects"
+  )[0]?.r;
+
 const dotfiles = () => {
   const w = makeWorld();
   const root = path.join(w.home, ".dotfiles");
@@ -123,13 +129,7 @@ const dotfiles = () => {
   const rename = async (...extra: string[]) =>
     await runIn(w, "rename-root", "--project", "p1", "--to", to, ...extra);
 
-  const currentRoot = () =>
-    query<{ r: string }>(
-      w.db,
-      "SELECT workspace_root AS r FROM projection_projects"
-    )[0]?.r;
-
-  return { w, root, to, from, dest, rename, workspaceRoot: currentRoot };
+  return { w, root, to, from, dest, rename, workspaceRoot: () => rootIn(w) };
 };
 
 describe("rename-root carries Claude files", () => {
@@ -939,6 +939,137 @@ describe("rename-root carries Claude files", () => {
       expect(retry.code).toBe(0);
       expect(d.workspaceRoot()).toBe(d.to);
     }
+  );
+});
+
+const session = () => {
+  const w = makeWorld();
+  const from = path.join(w.home, "one");
+  const to = path.join(w.home, "two");
+  addProject(w, "p1", "proj", from, [{ cwd: from }]);
+
+  const plan = async (root: string, ...extra: readonly string[]) =>
+    await runIn(w, "rename-root", "--project", "p1", "--to", root, ...extra);
+
+  const rename = async (root: string) => await plan(root, "--apply", "--yes");
+
+  const transcript = (root: string) =>
+    path.join(w.homes.a, "projects", slug(root), "s1.jsonl");
+
+  const says = (root: string, ...lines: readonly string[]) => {
+    putFiles(path.dirname(transcript(root)), {
+      "s1.jsonl": lines.map((line) => `${line}\n`).join(""),
+    });
+  };
+
+  const read = (root: string) => readFileSync(transcript(root), "utf-8");
+
+  return { w, from, to, plan, rename, transcript, says, read };
+};
+
+describe("a transcript that is in both folders", () => {
+  test("goes back with the turns it got after the rename", async () => {
+    const s = session();
+    s.says(s.from, "turn 1");
+    const there = await s.rename(s.to);
+    s.says(s.to, "turn 1", "turn 2");
+    utimesSync(s.transcript(s.to), OLD, OLD);
+    const back = await s.rename(s.from);
+
+    expect([there.code, back.code]).toEqual([0, 0]);
+    expect(rootIn(s.w)).toBe(s.from);
+    expect(s.read(s.from)).toBe("turn 1\nturn 2\n");
+    expect(lstatSync(s.transcript(s.from)).mtimeMs).toBe(OLD.getTime());
+    expect(s.read(s.to)).toBe("turn 1\nturn 2\n");
+    expect(back.err).not.toContain("already existed");
+  });
+
+  test("keeps the turns only the new folder has", async () => {
+    const s = session();
+    s.says(s.from, "turn 1");
+    s.says(s.to, "turn 1", "turn 2");
+    const r = await s.rename(s.to);
+
+    expect(r.code).toBe(0);
+    expect(s.read(s.to)).toBe("turn 1\nturn 2\n");
+    expect(r.err).not.toContain("already existed");
+  });
+
+  test.each([
+    [
+      "a turn of its own",
+      ["turn 1", "turn 2 here"],
+      ["turn 1", "turn 2 there"],
+    ],
+    ["a last turn that only starts the same", ["turn 1"], ["turn 10"]],
+  ])(
+    "stops the rename and names the thread when each has %s",
+    async (_, here, there) => {
+      const s = session();
+      s.says(s.from, ...here);
+      s.says(s.to, ...there);
+      const db = new Database(s.w.db, { strict: true });
+      db.run(
+        `INSERT INTO orchestration_v2_projection_threads (thread_id, project_id, title, payload_json) VALUES ('t1', 'p1', 'Fix the build', '{}')`
+      );
+      db.run(
+        `CREATE TABLE orchestration_v2_projection_provider_threads (provider_thread_id TEXT PRIMARY KEY, thread_id TEXT, payload_json TEXT NOT NULL)`
+      );
+      db.run(
+        `INSERT INTO orchestration_v2_projection_provider_threads VALUES ('pt1', 't1', '{"nativeThreadRef":{"nativeId":"s1"}}')`
+      );
+      db.close();
+      const kept = [s.read(s.from), s.read(s.to)];
+      const r = await s.rename(s.to);
+
+      expect(r.code).toBe(1);
+      expect(r.err).not.toContain("Success");
+      expect(r.err).toContain("Fix the build");
+      expect(r.err).toContain(s.transcript(s.from));
+      expect(r.err).toContain(s.transcript(s.to));
+      expect(rootIn(s.w)).toBe(s.from);
+      expect([s.read(s.from), s.read(s.to)]).toEqual(kept);
+
+      renameSync(s.transcript(s.to), path.join(s.w.base, "set-aside.jsonl"));
+      const again = await s.rename(s.to);
+
+      expect(again.code).toBe(0);
+      expect(rootIn(s.w)).toBe(s.to);
+      expect(s.read(s.to)).toBe(s.read(s.from));
+    }
+  );
+
+  test("is told of by a dry run, and stops the rename also when T3 Code has no title for it", async () => {
+    const s = session();
+    s.says(s.from, "turn 1", "turn 2 here");
+    s.says(s.to, "turn 1", "turn 2 there");
+    const dry = await s.plan(s.to);
+    const r = await s.rename(s.to);
+
+    expect(dry.code).toBe(0);
+    expect(dry.err).toContain("1 transcript went on in both folders");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(s.transcript(s.to));
+    expect(rootIn(s.w)).toBe(s.from);
+  });
+});
+
+test("a memory file cut shorter since the last rename is not taken for the longer one", async () => {
+  const s = session();
+
+  const memory = (root: string) =>
+    path.join(path.dirname(s.transcript(root)), "memory/MEMORY.md");
+
+  putFiles(path.dirname(memory(s.from)), { "MEMORY.md": "keep\nforget\n" });
+  await s.rename(s.to);
+  writeFileSync(memory(s.to), "keep\n");
+  const back = await s.rename(s.from);
+
+  expect(back.code).toBe(0);
+  expect(readFileSync(memory(s.from), "utf-8")).toBe("keep\nforget\n");
+  expect(back.err).toContain("1 file already existed with other content");
+  expect(back.err.lastIndexOf(memory(s.from))).toBeGreaterThan(
+    back.err.indexOf("> Success!")
   );
 });
 
