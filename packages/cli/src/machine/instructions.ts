@@ -91,8 +91,9 @@ export interface InstructionsSource {
 }
 
 /**
- * What `file` says, and none when there is no such file. One devbox may not read, such as one sudo
- * wrote, says nothing: devbox did not write it, so it is not one to replace.
+ * What `file` says, and none when there is no such file. For one devbox may not read, such as one
+ * sudo wrote, it is the error: devbox did not write that file, and the error is no copy of a source,
+ * even an empty one, so nothing replaces it.
  */
 export const textThere = (file: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
@@ -101,7 +102,7 @@ export const textThere = (file: string) =>
       Effect.catch((error) =>
         Effect.succeed(
           error.reason._tag === "PermissionDenied"
-            ? Option.some("")
+            ? Option.some(error.message)
             : Option.none()
         )
       )
