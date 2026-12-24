@@ -629,8 +629,8 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
 
     return {
       forward,
-      status: Effect.sync(() => statusAt(now())),
       pushed,
+      status: Effect.sync(() => statusAt(now())),
     } satisfies Link;
   });
 
