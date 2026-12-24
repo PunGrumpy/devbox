@@ -5,6 +5,7 @@ import { Effect, FileSystem, Option, Schema } from "effect";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
+import { owe, readOwed, settle } from "./owed.ts";
 import { shellQuote } from "./settings.ts";
 import { runSystemctl, userManagerAnswers, userManagerEnv } from "./systemd.ts";
 import { rexDevice } from "./vitals.ts";
@@ -13,6 +14,9 @@ export class RexFailed extends Schema.TaggedError<RexFailed>()("RexFailed", {
   message: Schema.String,
   hint: Schema.optional(Schema.String),
 }) {}
+
+/** The unit that runs Rex Server, which `rex server install` writes and its socket starts. */
+export const REX_SERVICE = "rex.service";
 
 export const REX_INSTALLER = "https://pkgs.superlogical.com/rex/install.sh";
 
@@ -93,6 +97,81 @@ const settling = (tailscale: Option.Option<Tailscale>) =>
       (t.state === "needs_login" && t.auth_url === undefined)
   );
 
+const mustWith =
+  (userEnv: Readonly<Record<string, string>>) =>
+  (argv: readonly string[], options: RunOptions = {}) =>
+    Effect.gen(function* () {
+      const host = yield* Host;
+
+      const r = yield* host.run(argv, {
+        ...options,
+        env: { ...userEnv, ...options.env },
+      });
+
+      return r.code === 0
+        ? r
+        : yield* new RexFailed({
+            message: `${argv.join(" ")} exited with ${r.code}`,
+            hint: r.stderr.trim() || undefined,
+          });
+    });
+
+const joinAtStart = (
+  device: string,
+  home: string,
+  userEnv: Readonly<Record<string, string>>
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const must = mustWith(userEnv);
+    const unit = yield* must(["systemctl", "--user", "cat", "rex.service"]);
+
+    const dropIn = rexDropInPath(home);
+    const theirs = fragmentsOf(unit.stdout).filter((f) => f.path !== dropIn);
+    const exec = execOf(theirs);
+
+    if (Option.isNone(exec)) {
+      return yield* new RexFailed({
+        message: "rex.service has no ExecStart",
+        hint: "run `systemctl --user cat rex.service` to see it",
+      });
+    }
+
+    const own = theirs.slice(1).find((f) => execLines(f).length > 0);
+
+    if (exec.value.split(/\s+/u).includes("--tailscale")) {
+      yield* out.log("rex.service already starts Rex Server with --tailscale");
+
+      return 0;
+    }
+
+    if (own !== undefined) {
+      yield* out.note(
+        `skipped ${dropIn}: ${own.path} sets ExecStart, so add --tailscale --tailscale-hostname ${device} there to keep Tailscale on after a restart`
+      );
+
+      return 0;
+    }
+
+    const content = rexDropInFile(exec.value, device);
+    const current = yield* fs.readFileString(dropIn).pipe(Effect.option);
+
+    if (Option.contains(current, content)) {
+      return 0;
+    }
+
+    yield* fs.makeDirectory(path.dirname(dropIn), { recursive: true });
+    yield* fs.writeFileString(dropIn, content);
+    yield* must(["systemctl", "--user", "daemon-reload"]);
+    yield* out.check(
+      true,
+      `wrote ${dropIn}, so Rex Server joins the tailnet each time it starts`
+    );
+
+    return 1;
+  });
+
 export const ensureRex = (name: string, home: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -107,17 +186,7 @@ export const ensureRex = (name: string, home: string) =>
     const exists = (file: string) =>
       fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
-    const must = (argv: readonly string[], options?: RunOptions) =>
-      Effect.flatMap(run(argv, options), (r) =>
-        r.code === 0
-          ? Effect.succeed(r)
-          : Effect.fail(
-              new RexFailed({
-                message: `${argv.join(" ")} exited with ${r.code}`,
-                hint: r.stderr.trim() || undefined,
-              })
-            )
-      );
+    const must = mustWith(userEnv);
 
     const skip = (why: string) =>
       Effect.as(out.note(`skipped Rex Server: ${why}`), 0);
@@ -177,7 +246,9 @@ export const ensureRex = (name: string, home: string) =>
 
     const before = yield* status;
 
-    if (!onTailnet(before)) {
+    if (!onTailnet(before) || (yield* readOwed(home)).has(REX_SERVICE)) {
+      yield* owe(home, REX_SERVICE);
+
       const enabled = yield* Effect.forEach(
         ["rex.socket", "rex.service"],
         (unit) =>
@@ -196,58 +267,27 @@ export const ensureRex = (name: string, home: string) =>
         );
       }
 
-      const key = rexKeyFile(home);
+      if (!onTailnet(before)) {
+        const key = rexKeyFile(home);
 
-      yield* must([
-        rex,
-        "server",
-        "tailscale",
-        "on",
-        "--hostname",
-        device,
-        ...((yield* exists(key)) ? ["--auth-key-file", key] : []),
-      ]);
-      changes += 1;
-      yield* out.check(true, `turned on Tailscale in Rex Server as ${device}`);
-
-      const unit = yield* must(["systemctl", "--user", "cat", "rex.service"]);
-
-      const dropIn = rexDropInPath(home);
-      const theirs = fragmentsOf(unit.stdout).filter((f) => f.path !== dropIn);
-      const exec = execOf(theirs);
-
-      if (Option.isNone(exec)) {
-        return yield* new RexFailed({
-          message: "rex.service has no ExecStart",
-          hint: "run `systemctl --user cat rex.service` to see it",
-        });
-      }
-
-      const own = theirs.slice(1).find((f) => execLines(f).length > 0);
-
-      if (exec.value.split(/\s+/u).includes("--tailscale")) {
-        yield* out.log(
-          "rex.service already starts Rex Server with --tailscale"
-        );
-      } else if (own === undefined) {
-        const content = rexDropInFile(exec.value, device);
-        const current = yield* fs.readFileString(dropIn).pipe(Effect.option);
-
-        if (!Option.contains(current, content)) {
-          yield* fs.makeDirectory(path.dirname(dropIn), { recursive: true });
-          yield* fs.writeFileString(dropIn, content);
-          yield* must(["systemctl", "--user", "daemon-reload"]);
-          changes += 1;
-          yield* out.check(
-            true,
-            `wrote ${dropIn}, so Rex Server joins the tailnet each time it starts`
-          );
-        }
-      } else {
-        yield* out.note(
-          `skipped ${dropIn}: ${own.path} sets ExecStart, so add --tailscale --tailscale-hostname ${device} there to keep Tailscale on after a restart`
+        yield* must([
+          rex,
+          "server",
+          "tailscale",
+          "on",
+          "--hostname",
+          device,
+          ...((yield* exists(key)) ? ["--auth-key-file", key] : []),
+        ]);
+        changes += 1;
+        yield* out.check(
+          true,
+          `turned on Tailscale in Rex Server as ${device}`
         );
       }
+
+      changes += yield* joinAtStart(device, home, userEnv);
+      yield* settle(home, REX_SERVICE);
     }
 
     let after = yield* status;
@@ -288,9 +328,6 @@ export const ensureRex = (name: string, home: string) =>
       Effect.fail(new RexFailed({ message: error.message }))
     )
   );
-
-/** The unit that runs Rex Server, which `rex server install` writes and its socket starts. */
-export const REX_SERVICE = "rex.service";
 
 const REX_UNITS = ["rex.socket", REX_SERVICE] as const;
 

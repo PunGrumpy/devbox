@@ -15,7 +15,7 @@ import type { Host } from "@devbox/machine/host.ts";
 import { ensureOrca, removeOrca } from "@devbox/machine/orca.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { settle } from "@devbox/machine/owed.ts";
-import { ensureRex, removeRex } from "@devbox/machine/rex.ts";
+import { ensureRex, removeRex, REX_SERVICE } from "@devbox/machine/rex.ts";
 import type { RexFailed } from "@devbox/machine/rex.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import { Effect, FileSystem, Option } from "effect";
@@ -83,6 +83,7 @@ const SETUP: Record<AppId, Setup> = {
 export const OWED_APPS: Partial<Record<AppId, string>> = {
   board: BOARD_UNIT,
   capy: CAPY_UNIT,
+  rex: REX_SERVICE,
 };
 
 /**
