@@ -586,6 +586,27 @@ export const untilListening = async (hub: { readonly err: () => string }) => {
   await poll(() => (hub.err().includes("hub:") ? true : undefined), 100, 20);
 };
 
+/** Waits, for two seconds at most, until a spoke started with `start` says it takes requests. */
+export const waitForSpoke = async (spoke: { readonly err: () => string }) => {
+  await poll(
+    () => (spoke.err().includes("spoke:") ? true : undefined),
+    100,
+    20
+  );
+};
+
+/** The first thing `look` finds, asked for two seconds at most. Finding nothing fails the test. */
+export const waitFor = <T>(look: () => T | undefined) =>
+  Effect.promise(async () => {
+    const found = await poll(look, 400, 5);
+
+    if (found === undefined) {
+      throw new Error("waited two seconds and it did not happen");
+    }
+
+    return found;
+  });
+
 /** The status of a response or a hub reply, once it comes. */
 export const statusOf = async (
   response: Promise<{ readonly status: number }>

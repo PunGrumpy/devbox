@@ -33,7 +33,7 @@ import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, poll, runWith, withT3 } from "./support/run.ts";
+import { devbox, runWith, waitFor, withT3 } from "./support/run.ts";
 
 const hubKey = dashedHubKey();
 const KEY = publicKeyOf(hubKey);
@@ -129,19 +129,6 @@ const setUpMachine = (up: readonly string[] = ["--name", "edge-7"]) => {
 
   return m;
 };
-
-const until = async <T>(look: () => T | undefined) => {
-  const found = await poll(look, 400, 5);
-
-  if (found === undefined) {
-    throw new Error("waited two seconds and it did not happen");
-  }
-
-  return found;
-};
-
-const waitFor = <T>(look: () => T | undefined) =>
-  Effect.promise(async () => await until(look));
 
 const settle = Effect.promise(async () => {
   await Bun.sleep(20);

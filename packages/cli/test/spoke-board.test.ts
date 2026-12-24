@@ -13,20 +13,11 @@ import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { start } from "./support/run.ts";
+import { start, waitForSpoke } from "./support/run.ts";
 
 const hubKey = dashedHubKey();
 const KEY = publicKeyOf(hubKey);
 const TOKEN = "made-up-board-token-0123456789";
-
-const waitForSpoke = async (err: () => string, attempts = 100) => {
-  if (attempts <= 0 || err().includes("spoke:")) {
-    return;
-  }
-
-  await Bun.sleep(20);
-  await waitForSpoke(err, attempts - 1);
-};
 
 const withSpoke = async (
   m: FakeMachine,
@@ -40,7 +31,7 @@ const withSpoke = async (
     { machine: m }
   );
 
-  await waitForSpoke(() => spoke.err());
+  await waitForSpoke(spoke);
 
   try {
     await check(`http://127.0.0.1:${port}`);

@@ -29,7 +29,7 @@ import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { PASSWD, writeRoot } from "./support/proc.ts";
-import { poll, runWith } from "./support/run.ts";
+import { runWith, waitFor } from "./support/run.ts";
 import type { Provided } from "./support/run.ts";
 
 const USER = "edge";
@@ -178,19 +178,6 @@ const onMachine = async (
       })
     ).pipe(Effect.provide(TestClock.layer()))
   );
-
-const until = async <T>(look: () => T | undefined) => {
-  const found = await poll(look, 400, 5);
-
-  if (found === undefined) {
-    throw new Error("waited two seconds and it did not happen");
-  }
-
-  return found;
-};
-
-const waitFor = <T>(look: () => T | undefined) =>
-  Effect.promise(async () => await until(look));
 
 const settle = Effect.promise(async () => {
   await Bun.sleep(30);

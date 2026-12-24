@@ -14,7 +14,7 @@ import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start, withT3 } from "./support/run.ts";
+import { devbox, start, waitForSpoke, withT3 } from "./support/run.ts";
 import { REFUSED_SKILLS } from "./support/skills.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
@@ -200,15 +200,6 @@ describe("what an apply may ask for", () => {
   });
 });
 
-const waitForSpoke = async (err: () => string, attempts = 100) => {
-  if (attempts <= 0 || err().includes("spoke:")) {
-    return;
-  }
-
-  await Bun.sleep(20);
-  await waitForSpoke(err, attempts - 1);
-};
-
 const up = async (m: FakeMachine, ...args: readonly string[]) =>
   await devbox(
     { HOME: m.home, PATH: "/usr/bin:/bin" },
@@ -262,7 +253,7 @@ const running = async (m: FakeMachine) => {
     { machine: m }
   );
 
-  await waitForSpoke(() => spoke.err());
+  await waitForSpoke(spoke);
 
   return { spoke, base: `http://127.0.0.1:${port}` };
 };

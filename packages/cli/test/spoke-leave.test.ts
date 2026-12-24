@@ -23,7 +23,14 @@ import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { capture, devbox, machineLayer, start, withT3 } from "./support/run.ts";
+import {
+  capture,
+  devbox,
+  machineLayer,
+  start,
+  waitForSpoke,
+  withT3,
+} from "./support/run.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
 
@@ -71,15 +78,6 @@ const setUp = async (...flags: readonly string[]) => {
   return m;
 };
 
-const waitForSpoke = async (err: () => string, attempts = 100) => {
-  if (attempts <= 0 || err().includes("spoke:")) {
-    return;
-  }
-
-  await Bun.sleep(20);
-  await waitForSpoke(err, attempts - 1);
-};
-
 const running = async (m: Machine, keys: readonly string[]) => {
   const port = await Effect.runPromise(freePort);
 
@@ -89,7 +87,7 @@ const running = async (m: Machine, keys: readonly string[]) => {
     { machine: m }
   );
 
-  await waitForSpoke(() => spoke.err());
+  await waitForSpoke(spoke);
 
   return { spoke, base: `http://127.0.0.1:${port}` };
 };

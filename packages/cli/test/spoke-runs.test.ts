@@ -25,7 +25,7 @@ import { endRun, makeMachine, REX_LOGIN } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { machineLayer, start } from "./support/run.ts";
+import { machineLayer, start, waitForSpoke } from "./support/run.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 
@@ -60,15 +60,6 @@ const setUpMachine = () => {
   return m;
 };
 
-const waitForSpoke = async (err: () => string, attempts = 100) => {
-  if (attempts <= 0 || err().includes("spoke:")) {
-    return;
-  }
-
-  await Bun.sleep(20);
-  await waitForSpoke(err, attempts - 1);
-};
-
 const running = async (m: FakeMachine) => {
   const port = await Effect.runPromise(freePort);
 
@@ -78,7 +69,7 @@ const running = async (m: FakeMachine) => {
     { machine: m }
   );
 
-  await waitForSpoke(() => spoke.err());
+  await waitForSpoke(spoke);
 
   return { spoke, base: `http://127.0.0.1:${port}` };
 };
