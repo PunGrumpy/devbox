@@ -85,7 +85,7 @@ const Platform = ({ machine }: { machine: Machine }) => {
   const brand = systemBrand(machine);
 
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex w-fit items-center gap-2">
       <SystemMark machine={machine} />
       {brand === null ? <Unknown /> : brand.name.split(" ")[0]}
     </span>
@@ -98,7 +98,7 @@ const Days = ({ row: { month } }: { row: Row }) => {
   }
 
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex w-fit items-center gap-2">
       <ChartPeek
         className="flex items-center py-1"
         focusable={false}
@@ -126,7 +126,7 @@ const CELLS = {
   disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
   memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
   state: ({ now, row: { held, machine } }) => (
-    <span className="flex items-center gap-2">
+    <span className="flex w-fit items-center gap-2">
       <StateText held={held} machine={machine} now={now} />
     </span>
   ),
@@ -193,7 +193,7 @@ const NameCell = ({
       className={`${PINNED} font-normal group-hover:bg-[color-mix(in_srgb,var(--fg)_6%,var(--page))]`}
       scope="row"
     >
-      <span className="flex items-center gap-3">
+      <span className="flex w-fit items-center gap-3">
         {marked ? (
           <span className="grid w-2 shrink-0 place-items-center">
             {mark === null ? null : <SeverityMark severity={mark.severity} />}
@@ -422,7 +422,7 @@ export const MachineTable = ({
             })}
           </tr>
         </thead>
-        <tbody ref={body}>
+        <tbody data-rests ref={body}>
           {sorted.map((row) => {
             const { machine } = row;
 

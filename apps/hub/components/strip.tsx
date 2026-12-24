@@ -18,15 +18,61 @@ interface DaysProps {
   shown?: number | null;
 }
 
-/** The last 30 days in a table row: a bar a day, a day with an outage in the warning tone. */
+const BAR = 4;
+const STEP = BAR + 1;
+const TALL = 16;
+const WIDE = DAYS * STEP - 1;
+
+const MARKS = [
+  { className: "fill-muted/35", from: 0, state: "up" },
+  { className: "fill-severity-warning", from: 0, state: "down" },
+  { className: "fill-line", from: TALL - 1, state: "none" },
+] as const satisfies readonly {
+  className: string;
+  from: number;
+  state: DayState;
+}[];
+
+const barsOf = (
+  days: readonly UptimeDay[],
+  { from, state }: (typeof MARKS)[number]
+) =>
+  days
+    .map((day, at) =>
+      day.state === state ? `M${at * STEP} ${from}h${BAR}V${TALL}h-${BAR}z` : ""
+    )
+    .join("");
+
+/**
+ * The last 30 days in a table row: a bar a day, a day with an outage in the warning tone. One path
+ * draws every bar of a tone, because a box for each would be a third of what a long table lays out.
+ */
 export const MiniDays = ({ days, shown = null }: DaysProps) => (
-  <span aria-hidden="true" className="inline-flex gap-px align-middle">
-    {days.map(({ state }, day) => (
-      <span
-        className={`h-4 w-1 ${DAY_CLASS[state]} ${ringed(day, shown)}`}
-        key={DAY_IDS[day]}
-      />
-    ))}
+  <span aria-hidden="true" className="inline-flex align-middle">
+    <svg
+      aria-hidden="true"
+      className="overflow-visible [shape-rendering:crispEdges]"
+      height={TALL}
+      viewBox={`0 0 ${WIDE} ${TALL}`}
+      width={WIDE}
+    >
+      {MARKS.map((mark) => {
+        const bars = barsOf(days, mark);
+
+        return bars === "" ? null : (
+          <path className={mark.className} d={bars} key={mark.state} />
+        );
+      })}
+      {shown === null ? null : (
+        <rect
+          className="stroke-fg fill-none"
+          height={TALL + 3}
+          width={BAR + 3}
+          x={shown * STEP - 1.5}
+          y={-1.5}
+        />
+      )}
+    </svg>
   </span>
 );
 

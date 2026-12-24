@@ -143,7 +143,10 @@ const MachineRow = ({
   const hasButton = doing !== null && saidOf(doing).action.kind !== "link";
 
   return (
-    <li className="hover:bg-fg/4 rounded-panel relative grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]">
+    <li
+      className="hover:bg-fg/4 rounded-panel relative grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
+      data-rests
+    >
       <div className="flex min-w-0 items-center gap-3">
         <SystemMark className="size-5 shrink-0" machine={machine} />
         <div className="min-w-0 flex-1">

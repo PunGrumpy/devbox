@@ -175,8 +175,21 @@ describe("the machine list's last 30 days", () => {
   test("show a bar a day, a day with an outage in the warning tone, and the share up after them", () => {
     const [days = ""] = cellsIn(html, "days");
 
-    expect(days.match(/<span class="h-4 w-1 /gu)).toHaveLength(30);
-    expect(days.match(/bg-severity-warning/gu)).toHaveLength(1);
+    const barsIn = (tone: string) => {
+      const [, bars = ""] =
+        new RegExp(`class="${tone}" d="(?<bars>[^"]*)"`, "u").exec(days) ?? [];
+
+      return [...bars.matchAll(/M(?<left>\d+) 0h4V16h-4z/gu)].map(
+        ({ groups }) => Number(groups?.left) / 5
+      );
+    };
+
+    const down = barsIn("fill-severity-warning");
+
+    expect(down).toEqual([17]);
+    expect(
+      [...barsIn("fill-muted/35"), ...down].toSorted((a, b) => a - b)
+    ).toEqual(Array.from({ length: 30 }, (_, day) => day));
     expect(cellsIn(html, "days").map(textOf)).toEqual(["99.86%", "99.30%"]);
   });
 

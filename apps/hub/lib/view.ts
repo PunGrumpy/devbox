@@ -1,4 +1,5 @@
 import { READINGS } from "@/lib/readings";
+import { restWhile } from "@/lib/rest";
 import { SPANS } from "@/lib/usage";
 
 /**
@@ -121,6 +122,10 @@ export const sidePeek = {
 
 /** Folds the sidebar away when it shows, and shows it when it is folded. */
 export const toggleSide = () => {
-  sidePeek.set(null);
-  sidePreference.choose(sidePreference.get() === "folded" ? "shown" : "folded");
+  void restWhile(() => {
+    sidePeek.set(null);
+    sidePreference.choose(
+      sidePreference.get() === "folded" ? "shown" : "folded"
+    );
+  });
 };
