@@ -131,6 +131,20 @@ describe("how the page reads", () => {
     expect(text).toContain("A picture of the hub.");
   });
 
+  test("draws the hub with the words the hub uses for a tab and a finished run", () => {
+    const words = [...page.querySelectorAll("[data-mock] :is(p, span)")].map(
+      ({ textContent }) => textContent
+    );
+
+    expect(words).toContain("Workspace");
+    expect(words).toContain("Done");
+    expect(words).not.toContain("Setup");
+    expect(words).not.toContain("Finished");
+    expect(page.querySelector("[data-mock] + .sr-only")?.textContent).toMatch(
+      /\bWorkspace\b.*\bdone\b/su
+    );
+  });
+
   test("draws the hub window at its end state before script runs", () => {
     expect(page.querySelector<HTMLElement>("[data-phase]")?.dataset.phase).toBe(
       "finished"

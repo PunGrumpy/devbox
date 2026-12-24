@@ -89,7 +89,7 @@ const Row = ({ children, label }: { children: ReactNode; label: string }) => (
   </div>
 );
 
-const Setup = ({ phase }: { phase: Phase }) => {
+const Workspace = ({ phase }: { phase: Phase }) => {
   const ticked = reached(phase, "ticked");
   const applied = reached(phase, "running");
   const installed = reached(phase, "finished");
@@ -97,7 +97,7 @@ const Setup = ({ phase }: { phase: Phase }) => {
   return (
     <section className="min-w-0">
       <div className="flex h-8 items-center justify-between">
-        <p className="text-fg text-sm font-medium">Setup</p>
+        <p className="text-fg text-sm font-medium">Workspace</p>
         <span
           className={`flex h-7 w-16 items-center justify-center rounded-full text-xs font-medium transition-colors duration-200 ${ticked && !applied ? "bg-fg text-page" : "text-muted ring-line ring-1 ring-inset"}`}
         >
@@ -177,7 +177,7 @@ const Activity = ({ phase }: { phase: Phase }) => (
           detail="Added Board"
           state={reached(phase, "finished") ? "finished" : "running"}
           title="Changed agents, apps, tools and skills"
-          when="Finished"
+          when="Done"
         />
       </div>
       <Run
@@ -234,7 +234,7 @@ export const HubWindow = () => {
             ))}
           </dl>
           <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-8">
-            <Setup phase={phase} />
+            <Workspace phase={phase} />
             <Activity phase={phase} />
           </div>
         </div>
