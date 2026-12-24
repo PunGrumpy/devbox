@@ -275,6 +275,41 @@ describe("createHubStore", () => {
     });
   });
 
+  test.each([
+    ["refuses", () => new Response(null, { status: 500 })],
+    [
+      "cannot be reached",
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+  ] as const)(
+    "a hub that %s when you sign out leaves you signed in, and signOut says so",
+    async (_, logout) => {
+      const store = createHubStore((url) =>
+        url === "/api/logout"
+          ? logout()
+          : Response.json(sampleSnapshot, { status: 200 })
+      );
+
+      expect(await store.signOut()).toBe(false);
+      expect(store.getHubState().status).toBe("signed-in");
+    }
+  );
+
+  test("a sign-out whose answer was lost still signs the page out", async () => {
+    const store = createHubStore((url) => {
+      if (url === "/api/logout") {
+        throw new TypeError("Failed to fetch");
+      }
+
+      return new Response(null, { status: 401 });
+    });
+
+    expect(await store.signOut()).toBe(true);
+    expect(store.getHubState().status).toBe("signed-out");
+  });
+
   test("a page that signed out stays signed out when the hub then fails to answer", async () => {
     const store = createHubStore((url) =>
       url === "/api/logout"

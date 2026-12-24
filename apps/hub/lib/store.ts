@@ -132,8 +132,15 @@ export const createHubStore = (
   };
 
   const signOut = async () => {
-    await requestLogout(request);
-    markSignedOut();
+    if (await requestLogout(request)) {
+      markSignedOut();
+
+      return true;
+    }
+
+    const { status } = await refreshAfterChange();
+
+    return status === "signed-out";
   };
 
   const refreshWhenVisible = () => {
@@ -198,6 +205,7 @@ export const { refreshAfterChange } = defaultStore;
 
 export const { markSignedOut } = defaultStore;
 
+/** Signs this browser out, and says whether it is. */
 export const { signOut } = defaultStore;
 
 export const { subscribe } = defaultStore;

@@ -87,10 +87,6 @@ const createWorld = () => {
     async (path) => {
       const { promise, resolve } = Promise.withResolvers<Response>();
 
-      if (path === "/api/logout") {
-        signedIn = false;
-      }
-
       asked = [...asked, { reply: resolve, path, signedIn, version }];
 
       return await promise;
@@ -121,8 +117,7 @@ const createWorld = () => {
   };
 
   const signOut = async () => {
-    await store.signOut();
-    left = true;
+    left = await store.signOut();
   };
 
   const answer = (at: number, answers: Answers) => {
@@ -130,6 +125,7 @@ const createWorld = () => {
 
     if (one !== undefined) {
       asked = asked.toSpliced(at, 1);
+      signedIn &&= one.path !== "/api/logout" || answers === "failed";
       one.reply(replyTo(one, answers));
     }
   };
@@ -248,7 +244,7 @@ const atRest = ({
 /**
  * The page's one copy of what the hub said, with refreshes, changes and a sign-out whose answers
  * come in any order, fail, or cannot be read. Whatever happens: a newer list never gives way to an
- * older one, a page that signed out stays out, no refresh hangs, and once every answer is in the
+ * older one, a page that signed out stays out, one the hub kept signed in stays in, no refresh hangs, and once every answer is in the
  * page shows what the last change made.
  */
 export const store: Search<StoreStep> = {
