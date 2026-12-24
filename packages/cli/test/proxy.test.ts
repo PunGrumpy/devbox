@@ -320,4 +320,28 @@ describe("a connection through the proxy", () => {
       client.socket.destroy();
     });
   });
+
+  test("stops while a WebSocket client that went to sleep holds its connection", async () => {
+    const t3 = await bareT3();
+    const behind = await proxyTo(t3.port, PUBLIC);
+    const client = dial(behind.port, handshake("/ws"));
+    const asked = await t3.asked("/ws");
+    asked.socket.write(
+      "HTTP/1.1 101 Switching Protocols\r\nconnection: Upgrade\r\nupgrade: websocket\r\n\r\n"
+    );
+    expect(await soon(() => client.text().endsWith("\r\n\r\n"))).toBe(true);
+
+    const stopping = behind.stop().then(() => "stopped");
+
+    const first = await Promise.race([
+      stopping,
+      Bun.sleep(1000).then(() => "still stopping"),
+    ]);
+
+    expect(first).toBe("stopped");
+    expect(await soon(asked.over)).toBe(true);
+    client.socket.destroy();
+    t3.die();
+    await stopping;
+  });
 });
