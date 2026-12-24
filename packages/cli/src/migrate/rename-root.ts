@@ -14,6 +14,7 @@ import {
   assertEventsEmpty,
   assertSchema,
   BASE_SCHEMA,
+  columnsOf,
   databaseLayer,
   dataVersion,
   resolveProject,
@@ -32,7 +33,36 @@ const Session = Schema.Struct({
   driver: Schema.NullOr(Schema.String),
 });
 
-const Worktree = Schema.Struct({ id: Schema.String, path: Schema.Unknown });
+const Located = Schema.Struct({ id: Schema.String, path: Schema.Unknown });
+
+interface PathColumn {
+  readonly what: string;
+  readonly table: string;
+  readonly id: string;
+  readonly key: string;
+}
+
+const WORKTREES: PathColumn = {
+  what: "worktrees",
+  table: Tables.threads,
+  id: "thread_id",
+  key: "$.worktreePath",
+};
+
+const CHECKPOINTS: readonly PathColumn[] = [
+  {
+    what: "checkpoints",
+    table: Tables.checkpointScopes,
+    id: "scope_id",
+    key: "$.cwd",
+  },
+  {
+    what: "repositories of checkpoints",
+    table: Tables.checkpointScopes,
+    id: "scope_id",
+    key: "$.repositoryPath",
+  },
+];
 
 const inside =
   (root: AbsolutePath) =>
@@ -54,13 +84,13 @@ const sessionsUnder = (root: AbsolutePath) =>
     );
   });
 
-const worktreesUnder = (root: AbsolutePath) =>
+const pathsUnder = (root: AbsolutePath, { table, id, key }: PathColumn) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
-    return yield* sql`SELECT thread_id AS id, json_extract(payload_json, '$.worktreePath') AS path
-    FROM ${sql(Tables.threads)}`.pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Worktree))),
+    return yield* sql`SELECT ${sql(id)} AS id, json_extract(payload_json, ${key}) AS path
+    FROM ${sql(table)}`.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Located))),
       Effect.map(inside(root))
     );
   });
@@ -93,7 +123,18 @@ export const renameRoot = Command.make(
         }
 
         const readAt = yield* dataVersion;
-        yield* assertSchema(SCHEMA);
+
+        const hasCheckpoints =
+          (yield* columnsOf(Tables.checkpointScopes)).length > 0;
+
+        yield* assertSchema(
+          hasCheckpoints
+            ? {
+                ...SCHEMA,
+                [Tables.checkpointScopes]: ["scope_id", "payload_json"],
+              }
+            : SCHEMA
+        );
         yield* assertEventsEmpty;
         const project = yield* resolveProject(ref);
         const from = absolutePath(project.workspaceRoot);
@@ -117,7 +158,16 @@ export const renameRoot = Command.make(
 
         const moving = yield* sessionsUnder(from);
         const alreadyThere = (yield* sessionsUnder(to)).length;
-        const worktrees = yield* worktreesUnder(from);
+
+        const columns = [WORKTREES, ...(hasCheckpoints ? CHECKPOINTS : [])];
+
+        const located = (yield* Effect.forEach(columns, (column) =>
+          Effect.map(pathsUnder(from, column), (rows) =>
+            rows.map((row) => ({ ...row, column }))
+          )
+        )).flat();
+
+        const worktrees = located.filter(({ column }) => column === WORKTREES);
         const projectId = out.paint("dim", `(${project.projectId})`);
         yield* out.log(`project ${project.title} ${projectId}`);
         yield* out.line();
@@ -179,10 +229,10 @@ export const renameRoot = Command.make(
                 WHERE provider_session_id = ${session.id}`;
               }
 
-              for (const thread of worktrees) {
-                yield* sql`UPDATE ${sql(Tables.threads)}
-                SET payload_json = json_set(payload_json, '$.worktreePath', ${rebase(thread.path, from, to)})
-                WHERE thread_id = ${thread.id}`;
+              for (const { column, id, path } of located) {
+                yield* sql`UPDATE ${sql(column.table)}
+                SET payload_json = json_set(payload_json, ${column.key}, ${rebase(path, from, to)})
+                WHERE ${sql(column.id)} = ${id}`;
               }
             }),
             verify: [
@@ -200,11 +250,11 @@ export const renameRoot = Command.make(
                 expected: 0,
                 actual: Effect.map(sessionsUnder(from), (s) => s.length),
               },
-              {
-                what: "worktrees under the old root",
+              ...columns.map((column) => ({
+                what: `${column.what} under the old root`,
                 expected: 0,
-                actual: Effect.map(worktreesUnder(from), (t) => t.length),
-              },
+                actual: Effect.map(pathsUnder(from, column), (p) => p.length),
+              })),
               {
                 what: "sessions under the new root",
                 expected: moving.length + alreadyThere,

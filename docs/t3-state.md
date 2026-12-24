@@ -13,7 +13,7 @@ devbox migrate rename-root --project alpha --to ~/Projects/alpha --apply
 | --- | --- |
 | `doctor [--json] [--check]` | Nothing. It reports whether T3 Code is running, the schema, the event log, each project with its thread count and whether its root exists, mismatches between a thread's column and its payload, session folders missing on disk, and Claude memory left under a symlinked spelling of a project's path. `--check` adds `PRAGMA quick_check`, which reads the whole file. |
 | `move-threads --to <project> --from <project>... [--thread <id>]` | The project of each thread, in its column and in its payload. Scheduled tasks on the source projects stay where they are, with a warning. |
-| `rename-root --project <project> --to <path>` | The project's workspace root, the folder of every provider session at or under the old root, and the worktree of every thread under it. With `--apply` it also copies the root's Claude transcripts and memory. |
+| `rename-root --project <project> --to <path>` | The project's workspace root, and every folder at or under the old root that T3 Code keeps for a provider session, a thread's worktree or a checkpoint. T3 Code shows and restores the changes of earlier turns from the checkpoints. With `--apply` it also copies the root's Claude transcripts and memory. |
 
 Name a project by its id or its title. A title that two live projects share is an error that lists both ids.
 
