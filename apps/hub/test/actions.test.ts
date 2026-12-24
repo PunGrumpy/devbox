@@ -672,6 +672,29 @@ describe("describeActionReply for unpublish", () => {
   });
 });
 
+describe("when the hub says why it did not publish or unpublish", () => {
+  test("a 409 shows the reason, which names what to do", () => {
+    const error =
+      "Edge.7 and edge-7 would share t3-edge-7.example.com. Rename one of them.";
+
+    expect(
+      describeActionReply("publish", "Edge.7", 409, { error }).message
+    ).toBe(error);
+    expect(
+      describeActionReply("unpublish", "Edge.7", 409, { error }).message
+    ).toBe(error);
+  });
+
+  test("a 502 shows what Cloudflare or the machine said, not only the step", () => {
+    const step = "hand the tunnel to the machine";
+    const error = `Publishing edge-7 stopped when devbox tried to ${step}: edge-7 did not answer, so it may be public at https://t3-edge-7.example.com. Unpublish it if it should not be`;
+
+    expect(
+      describeActionReply("publish", "edge-7", 502, { error, step }).message
+    ).toBe(`${error}.`);
+  });
+});
+
 const failingRequest: FetchLike = () => {
   throw new Error("offline");
 };
