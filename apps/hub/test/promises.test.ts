@@ -45,6 +45,6 @@ describe("whatever order things happen in", () => {
   });
 
   test("every page draws what a hub sends, worst trouble first, in one order", async () => {
-    expect(await foundBy(views, [2, 3, 12, 31])).toEqual([]);
+    expect(await foundBy(views, [2, 3, 4, 12, 31])).toEqual([]);
   });
 });

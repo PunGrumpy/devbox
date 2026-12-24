@@ -489,13 +489,13 @@ const brokenLists = (snapshot: Snapshot) => {
     return "a run is in no day of Activity";
   }
 
-  return machines.every(({ name }) =>
-    search(machines, name, NOW).groups.some(({ hits }) =>
-      hits.some(({ machine }) => machine?.name === name)
-    )
-  )
+  return machines.every(({ name }) => {
+    const [first] = search(machines, name, NOW).groups;
+
+    return first?.hits[0]?.machine?.name.toLowerCase() === name.toLowerCase();
+  })
     ? null
-    : "search does not find a machine by its own name";
+    : "Enter does not open the machine whose name was typed";
 };
 
 const brokenBy = (steps: readonly ViewStep[]) => {
