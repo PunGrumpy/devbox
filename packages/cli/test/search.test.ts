@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { auth } from "./search/auth.ts";
 import { actions } from "./search/actions.ts";
+import { auth } from "./search/auth.ts";
 import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
 import { cloudflare } from "./search/cloudflare.ts";
@@ -93,20 +93,33 @@ describe("whatever happens in between", () => {
 
   test("the hub keeps the Cloudflare login its owner saved last or none, and renews it once", async () => {
     expect(await foundBy(cloudflareLogin, seedsFrom(70))).toEqual([]);
+  });
+
   test("a session, the read token and a join token each open their own part of the hub, and nothing else opens any", async () => {
     expect(await foundBy(auth, [2, 5, 6, 16])).toEqual([]);
+  });
+
   test("the hub on Cloudflare keeps each check once, and says each change that held once", async () => {
     expect(await foundBy(history, [8, 14, 22, 31, 56, 63])).toEqual([]);
+  });
+
   test("the hub on a computer keeps each check at its minute, however long it slept or was stopped", async () => {
     expect(await foundBy(hub, [19, 24, 42])).toEqual([]);
+  });
+
   test("a code joins one machine once, and what the hub says and asks of a name is of its machine alone", async () => {
     expect(await foundBy(worker, seedsFrom(4))).toEqual([]);
+  });
+
   test("a page's answer is its own press's, each press gets one, and none says that what ran did not", async () => {
     expect(await foundBy(actions, [1, 4, 138])).toEqual([]);
+  });
+
   test("the workspace's agent, devboxd and the hub hear from each other in time, each request gets its one answer, and a broken rule closes the socket", async () => {
     expect(
       await foundBy(workspace, [10, 25, 36, 37, 58, 101, 311, 344, 714])
     ).toEqual([]);
+  });
 
   test("a client reads what T3 Code wrote as it writes it, and whichever side goes, the other is told", async () => {
     expect(await foundBy(proxy, [1, 3, 4, 128])).toEqual([]);

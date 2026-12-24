@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 
-import { auth } from "./auth.ts";
 import { actions } from "./actions.ts";
+import { auth } from "./auth.ts";
 import { backup } from "./backup.ts";
 import { cloudflareLogin } from "./cloudflare-login.ts";
 import { cloudflare } from "./cloudflare.ts";
