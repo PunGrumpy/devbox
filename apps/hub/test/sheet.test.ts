@@ -816,6 +816,40 @@ describe("watching for a pasted machine", () => {
     ).toEqual({ kind: "expired", watch: null });
   });
 
+  test("the command stays on show when a machine that could install comes back, and once the new one arrives", () => {
+    const pasted = after({ type: "way", value: "install" }, ...MINT);
+    const watching = sheetReducer(pasted, { machines: [], type: "copied" });
+
+    const arrived = sheetReducer(watching, {
+      machines: [EDGE_7],
+      type: "listed",
+    });
+
+    expect(arrived.phase.kind).toBe("arrived");
+
+    for (const sheet of [pasted, watching, arrived]) {
+      expect(wayOf(sheet, [])).toBe("paste");
+      expect(wayOf(sheet, ["edge-7"])).toBe("paste");
+    }
+  });
+
+  test("a pasted machine that arrives while the person looks at Over SSH leaves no Install to press", () => {
+    const looking = copied(
+      { code: MINTED.code, type: "expired" },
+      { type: "way", value: "install" }
+    );
+
+    expect(wayOf(looking, ["edge-1"])).toBe("install");
+
+    const arrived = sheetReducer(looking, {
+      machines: [INSTALLER, EDGE_7],
+      type: "listed",
+    });
+
+    expect(arrived.phase.kind).toBe("arrived");
+    expect(wayOf(arrived, ["edge-1", "edge-7"])).toBe("paste");
+  });
+
   test("Add another machine still starts over once the code ran out", () => {
     const expired = after(
       ...MINT,
