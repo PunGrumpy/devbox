@@ -13,10 +13,10 @@ import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
 import { stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
-import { gateOf, githubSignInOf } from "./github.ts";
+import { gateOf, githubSignInOf, responseOf } from "./github.ts";
 import type { Gate } from "./github.ts";
 import { askLatestT3 } from "./latest.ts";
-import type { Received, Reply } from "./login.ts";
+import type { Received } from "./login.ts";
 import { isMcp, MAX_MCP_BYTES, opensMcp, readTokenOf } from "./mcp.ts";
 import type { ReadToken } from "./mcp.ts";
 import { hookOf, notify } from "./notify.ts";
@@ -180,12 +180,6 @@ const read = async (request: HubAsked, readToken: Option.Option<ReadToken>) => {
     body: unread ? "" : await bodyOf(request),
   } satisfies Received;
 };
-
-const responseOf = (reply: Reply) =>
-  new Response(reply.body === "" ? null : reply.body, {
-    status: reply.status,
-    headers: reply.headers,
-  });
 
 const textOf = Schema.decodeUnknownOption(Schema.String);
 

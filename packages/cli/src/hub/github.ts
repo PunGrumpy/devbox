@@ -294,7 +294,8 @@ const authFor = (signIn: GitHubSignIn) =>
     },
   });
 
-const responseOf = (reply: Reply) =>
+/** `reply` as the response a Worker or the sign-in gives. */
+export const responseOf = (reply: Reply) =>
   new Response(reply.body === "" ? null : reply.body, {
     status: reply.status,
     headers: reply.headers,
