@@ -6,6 +6,7 @@ import {
   carryWorkspace,
   HALF_GAP_MS,
   LOG_GAP_MS,
+  LOOK_EVERY_MS,
   workspaceSocketIn,
   workspaceStateIn,
 } from "@devbox/daemon/agent-socket.ts";
@@ -17,6 +18,7 @@ import {
   HALF_MS,
   MOST_WAIT_MS as AGENT_MOST_WAIT_MS,
 } from "@devbox/daemon/workspace.ts";
+import { Output } from "@devbox/machine/output.ts";
 import {
   KEY_HEADER,
   publicKeyOf,
@@ -294,12 +296,10 @@ const play = async (steps: readonly Step[]) => {
   mkdirSync(runtime, { recursive: true });
 
   const clocks = makeClocks(START);
-  const { err, output } = capture();
+  const { output } = capture();
   const heard = new Map<Connection, Heard>();
   const asks: Asked[] = [];
   const saidAt = new Map<string, number>();
-  let read = 0;
-  let writtenAt = 0;
   let halves: Halves = newHalves();
   let newest: Connection | null = null;
   let truth: boolean | null = null;
@@ -593,23 +593,17 @@ const play = async (steps: readonly Step[]) => {
     readFileSync(stateFile, "utf-8") ===
       `${JSON.stringify(Effect.runSync(link.status))}\n`;
 
-  const checkLog = (link: Link, at: number) => {
-    const lines = err.slice(read);
-    read = err.length;
+  const logged = (line: string) => {
+    if (line.startsWith("devboxd: ") && line.includes("workspace")) {
+      const at = clocks.steady();
+      const before = saidAt.get(line);
 
-    for (const line of lines) {
-      if (line.includes("devboxd: ") && line.includes("workspace")) {
-        const before = saidAt.get(line);
-
-        if (before !== undefined && at - before < LOG_GAP_MS) {
-          breaks("devboxd logged a line about the agent twice in a minute");
-        }
-
-        saidAt.set(line, writtenAt);
+      if (before !== undefined && at - before < LOG_GAP_MS) {
+        breaks("devboxd logged a line about the agent twice in a minute");
       }
-    }
 
-    writtenAt = isWritten(link) ? at : writtenAt;
+      saidAt.set(line, at);
+    }
   };
 
   const checkHub = (on: Held, at: number) => {
@@ -716,8 +710,6 @@ const play = async (steps: readonly Step[]) => {
     }
 
     if (devboxd !== null) {
-      checkLog(devboxd.link, at);
-
       if (held !== null) {
         checkHub(held, at);
       } else if (dialDue !== null && at - dialDue.at > dialDue.most) {
@@ -748,7 +740,16 @@ const play = async (steps: readonly Step[]) => {
     check();
   };
 
-  const services = daemonLayer(machine, output, { HOME: machine.home });
+  const listening = Output.of({
+    ...output,
+    log: (line) => {
+      logged(line);
+
+      return output.log(line);
+    },
+  });
+
+  const services = daemonLayer(machine, listening, { HOME: machine.home });
 
   const run = <A, E>(
     program: Effect.Effect<A, E, Layer.Success<typeof services>>
@@ -809,8 +810,6 @@ const play = async (steps: readonly Step[]) => {
     }
 
     stopping = false;
-    read = err.length;
-    writtenAt = clocks.steady();
     halves = newHalves();
     got = NO_HALF;
     newest = null;
@@ -1048,11 +1047,19 @@ const play = async (steps: readonly Step[]) => {
     }
 
     const { link } = devboxd;
+
+    const written = async () =>
+      (await poll(() => (isWritten(link) ? true : undefined), 400, 5)) === true;
+
     await clocks.pass(TOLD_WITHIN_MS, settle);
 
-    if (
-      (await poll(() => (isWritten(link) ? true : undefined), 400, 5)) !== true
-    ) {
+    if (await written()) {
+      return;
+    }
+
+    await clocks.pass(LOOK_EVERY_MS, settle);
+
+    if (!(await written())) {
       breaks("workspace.state says something else than the report");
     }
   };
