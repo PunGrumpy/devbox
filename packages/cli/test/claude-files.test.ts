@@ -948,17 +948,10 @@ const session = () => {
   const to = path.join(w.home, "two");
   addProject(w, "p1", "proj", from, [{ cwd: from }]);
 
-  const rename = async (root: string) =>
-    await runIn(
-      w,
-      "rename-root",
-      "--project",
-      "p1",
-      "--to",
-      root,
-      "--apply",
-      "--yes"
-    );
+  const plan = async (root: string, ...extra: readonly string[]) =>
+    await runIn(w, "rename-root", "--project", "p1", "--to", root, ...extra);
+
+  const rename = async (root: string) => await plan(root, "--apply", "--yes");
 
   const transcript = (root: string) =>
     path.join(w.homes.a, "projects", slug(root), "s1.jsonl");
@@ -971,7 +964,7 @@ const session = () => {
 
   const read = (root: string) => readFileSync(transcript(root), "utf-8");
 
-  return { w, from, to, rename, transcript, says, read };
+  return { w, from, to, plan, rename, transcript, says, read };
 };
 
 describe("a transcript that is in both folders", () => {
@@ -1000,6 +993,64 @@ describe("a transcript that is in both folders", () => {
     expect(r.code).toBe(0);
     expect(s.read(s.to)).toBe("turn 1\nturn 2\n");
     expect(r.err).not.toContain("already existed");
+  });
+
+  test.each([
+    [
+      "a turn of its own",
+      ["turn 1", "turn 2 here"],
+      ["turn 1", "turn 2 there"],
+    ],
+    ["a last turn that only starts the same", ["turn 1"], ["turn 10"]],
+  ])(
+    "stops the rename and names the thread when each has %s",
+    async (_, here, there) => {
+      const s = session();
+      s.says(s.from, ...here);
+      s.says(s.to, ...there);
+      const db = new Database(s.w.db, { strict: true });
+      db.run(
+        `INSERT INTO orchestration_v2_projection_threads (thread_id, project_id, title, payload_json) VALUES ('t1', 'p1', 'Fix the build', '{}')`
+      );
+      db.run(
+        `CREATE TABLE orchestration_v2_projection_provider_threads (provider_thread_id TEXT PRIMARY KEY, thread_id TEXT, payload_json TEXT NOT NULL)`
+      );
+      db.run(
+        `INSERT INTO orchestration_v2_projection_provider_threads VALUES ('pt1', 't1', '{"nativeThreadRef":{"nativeId":"s1"}}')`
+      );
+      db.close();
+      const kept = [s.read(s.from), s.read(s.to)];
+      const r = await s.rename(s.to);
+
+      expect(r.code).toBe(1);
+      expect(r.err).not.toContain("Success");
+      expect(r.err).toContain("Fix the build");
+      expect(r.err).toContain(s.transcript(s.from));
+      expect(r.err).toContain(s.transcript(s.to));
+      expect(rootIn(s.w)).toBe(s.from);
+      expect([s.read(s.from), s.read(s.to)]).toEqual(kept);
+
+      renameSync(s.transcript(s.to), path.join(s.w.base, "set-aside.jsonl"));
+      const again = await s.rename(s.to);
+
+      expect(again.code).toBe(0);
+      expect(rootIn(s.w)).toBe(s.to);
+      expect(s.read(s.to)).toBe(s.read(s.from));
+    }
+  );
+
+  test("is told of by a dry run, and stops the rename also when T3 Code has no title for it", async () => {
+    const s = session();
+    s.says(s.from, "turn 1", "turn 2 here");
+    s.says(s.to, "turn 1", "turn 2 there");
+    const dry = await s.plan(s.to);
+    const r = await s.rename(s.to);
+
+    expect(dry.code).toBe(0);
+    expect(dry.err).toContain("1 transcript went on in both folders");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(s.transcript(s.to));
+    expect(rootIn(s.w)).toBe(s.from);
   });
 });
 
