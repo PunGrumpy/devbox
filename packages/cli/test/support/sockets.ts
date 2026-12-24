@@ -88,12 +88,19 @@ export const bareT3 = async (at = 0) => {
   return { port, ends, asked, die };
 };
 
-/** The real proxy in front of `upstream`, until `stop` ends. */
+/**
+ * The real proxy in front of `upstream`, until `stop` ends. When another process took the port since
+ * it was found free, it tries another one.
+ */
 export const proxyTo = async (upstream: number, publicUrl: string) => {
   const scope = await Effect.runPromise(Scope.make());
-  const port = await Effect.runPromise(freePort);
-  await Effect.runPromise(
-    proxy({ host: "127.0.0.1", port, upstream, publicUrl }).pipe(
+
+  const port = await Effect.runPromise(
+    freePort.pipe(
+      Effect.tap((free) =>
+        proxy({ host: "127.0.0.1", port: free, upstream, publicUrl })
+      ),
+      Effect.retry({ times: 5 }),
       Scope.provide(scope)
     )
   );
