@@ -126,3 +126,28 @@ test("only its owner can read a backup, which holds every thread", async () => {
   expect(r.code).toBe(0);
   expect(modes).toEqual([0o600]);
 });
+
+test("two writes in the same second each keep their own backup", async () => {
+  const f = makeFixture();
+
+  const back = [
+    "move-threads",
+    "--db",
+    f.db,
+    "--to",
+    BETA,
+    "--from",
+    ALPHA,
+    "--apply",
+    "--yes",
+  ];
+
+  const codes = [
+    await migrate(f.env, ...moveBeta(f).slice(1)),
+    await migrate(f.env, ...back),
+    await migrate(f.env, ...moveBeta(f).slice(1)),
+  ].map(({ code }) => code);
+
+  expect(codes).toEqual([0, 0, 0]);
+  expect(readdirSync(f.backups)).toHaveLength(3);
+});
