@@ -39,8 +39,8 @@ const MINTED = {
 };
 
 const MINT: readonly SheetEvent[] = [
-  { type: "minting" },
-  { minted: MINTED, type: "minted" },
+  { ask: 1, type: "minting" },
+  { ask: 1, minted: MINTED, type: "minted" },
 ];
 
 const play = (start: Sheet, events: readonly SheetEvent[]) => {
@@ -219,18 +219,18 @@ describe("the sheet", () => {
 
   test("a late answer for an older name leaves the code still being made to arrive", () => {
     const asked = after(
-      { type: "minting" },
+      { ask: 1, type: "minting" },
       { type: "name", value: "edge-8" },
-      { type: "minting" }
+      { ask: 2, type: "minting" }
     );
 
     for (const late of [
-      { minted: MINTED, type: "minted" },
-      { message: "late", name: "edge-7", type: "failed" },
+      { ask: 1, minted: MINTED, type: "minted" },
+      { ask: 1, message: "late", type: "failed" },
     ] as const) {
       const answered = play(asked, [
         late,
-        { minted: { ...MINTED, name: "edge-8" }, type: "minted" },
+        { ask: 2, minted: { ...MINTED, name: "edge-8" }, type: "minted" },
       ]);
 
       expect(mintedOf(answered)?.name).toBe("edge-8");
@@ -243,7 +243,7 @@ describe("the sheet", () => {
       { type: "name", value: "edge-" },
       { type: "name", value: "edge-7" },
       { ask: 2, type: "minting" },
-      { ask: 1, message: "late", name: "edge-7", type: "failed" }
+      { ask: 1, message: "late", type: "failed" }
     );
 
     expect(failureOf(again)).toBeNull();
@@ -263,7 +263,7 @@ describe("the sheet", () => {
 
     expect(expired.phase).toEqual({ kind: "expired", watch: null });
     expect(runOf(expired, KEY, true)).toEqual({ kind: "mint" });
-    expect(sheetReducer(expired, { type: "minting" }).phase.kind).toBe(
+    expect(sheetReducer(expired, { ask: 1, type: "minting" }).phase.kind).toBe(
       "minting"
     );
     expect(
@@ -285,13 +285,13 @@ describe("the sheet", () => {
 
   test("a failure shows until the next try", () => {
     const failed = after(
-      { type: "minting" },
-      { message: "The hub is not answering.", name: "edge-7", type: "failed" }
+      { ask: 1, type: "minting" },
+      { ask: 1, message: "The hub is not answering.", type: "failed" }
     );
 
     expect(failureOf(failed)).toBe("The hub is not answering.");
 
-    const again = sheetReducer(failed, { type: "minting" });
+    const again = sheetReducer(failed, { ask: 1, type: "minting" });
 
     expect(failureOf(again)).toBeNull();
     expect(again.phase.kind).toBe("minting");
@@ -301,8 +301,8 @@ describe("the sheet", () => {
     const editing = after();
 
     for (const event of [
-      { minted: MINTED, type: "minted" },
-      { message: "late", name: "edge-7", type: "failed" },
+      { ask: 1, minted: MINTED, type: "minted" },
+      { ask: 1, message: "late", type: "failed" },
       { job: JOB, machines: [], type: "started" },
       { message: "late", type: "refused" },
       { chunk: chunk({ lines: ["late"] }), type: "logged" },
@@ -601,7 +601,7 @@ describe("installing from one of your machines", () => {
 
       expect(starting.phase.kind).toBe("starting");
       expect(
-        play(starting, [{ minted: MINTED, type: "minted" }]).phase.kind
+        play(starting, [{ ask: 1, minted: MINTED, type: "minted" }]).phase.kind
       ).toBe("starting");
       expect(
         play(starting, [{ job: JOB, machines: [], type: "started" }]).phase.kind
@@ -725,7 +725,7 @@ describe("watching for a pasted machine", () => {
   });
 
   test("there is nothing to watch for while the code is still being made", () => {
-    const minting = after({ type: "minting" });
+    const minting = after({ ask: 1, type: "minting" });
 
     expect(sheetReducer(minting, { machines: [], type: "copied" })).toBe(
       minting
@@ -793,7 +793,7 @@ describe("watching for a pasted machine", () => {
       watch: { name: "edge-7", report: "none" },
     });
     expect(runOf(expired, KEY, true)).toEqual({ kind: "mint" });
-    expect(sheetReducer(expired, { type: "minting" }).phase.kind).toBe(
+    expect(sheetReducer(expired, { ask: 1, type: "minting" }).phase.kind).toBe(
       "minting"
     );
     expect(copied({ code: "an-older-code", type: "expired" }).phase.kind).toBe(

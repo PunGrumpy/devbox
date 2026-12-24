@@ -60,7 +60,7 @@ interface Watch {
  */
 export type Phase =
   | { readonly kind: "editing"; readonly failure: string | null }
-  | { readonly kind: "minting"; readonly name: string }
+  | { readonly kind: "minting"; readonly ask: number }
   | { readonly kind: "minted"; readonly minted: Minted }
   | {
       readonly kind: "watching";
@@ -113,15 +113,19 @@ type EditEvent =
   | { readonly type: "tick"; readonly tick: Tick }
   | { readonly type: "defaults" };
 
-/** How making a command's one-time code goes. */
+/** How making a command's one-time code goes. `ask` tells one try from the next, whose answers may come in any order. */
 type MintEvent =
-  | { readonly type: "minting" }
-  | { readonly type: "minted"; readonly minted: Minted }
+  | { readonly type: "minting"; readonly ask: number }
+  | {
+      readonly type: "minted";
+      readonly ask: number;
+      readonly minted: Minted;
+    }
   | { readonly type: "expired"; readonly code: string }
   | {
       readonly type: "failed";
+      readonly ask: number;
       readonly message: string;
-      readonly name: string;
     };
 
 /** How the page hears from the new machine, whichever way it got devbox. */
@@ -264,12 +268,14 @@ const minting = (sheet: Sheet, event: MintEvent) => {
   switch (event.type) {
     case "minting": {
       return phase.kind === "editing" || phase.kind === "expired"
-        ? withPhase(sheet, { kind: "minting", name: sheet.name.trim() })
+        ? withPhase(sheet, { ask: event.ask, kind: "minting" })
         : sheet;
     }
 
     case "minted": {
-      return phase.kind === "minting" && phase.name === event.minted.name
+      return phase.kind === "minting" &&
+        phase.ask === event.ask &&
+        event.minted.name === sheet.name.trim()
         ? withPhase(sheet, { kind: "minted", minted: event.minted })
         : sheet;
     }
@@ -285,7 +291,7 @@ const minting = (sheet: Sheet, event: MintEvent) => {
     }
 
     case "failed": {
-      return phase.kind === "minting" && phase.name === event.name
+      return phase.kind === "minting" && phase.ask === event.ask
         ? withPhase(sheet, { failure: event.message, kind: "editing" })
         : sheet;
     }

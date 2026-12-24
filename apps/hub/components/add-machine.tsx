@@ -671,6 +671,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
     ({ installer, name }) => startSheet(name, installer)
   );
 
+  const asks = useRef(0);
   const [triedIn, setTriedIn] = useState<Way | null>(null);
   const run = runOf(sheet, hubKey, enroll, installers);
   const problems = run.kind === "fix" ? run.problems : {};
@@ -700,7 +701,9 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
 
   const mint = async () => {
     const name = sheet.name.trim();
-    dispatch({ type: "minting" });
+    asks.current += 1;
+    const ask = asks.current;
+    dispatch({ ask, type: "minting" });
 
     const outcome = await requestEnroll(name);
 
@@ -708,13 +711,14 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
       const { code, expiresAt } = outcome;
 
       dispatch({
+        ask,
         minted: { code, expiresAt, name, url: window.location.origin },
         type: "minted",
       });
     } else if (outcome.signedOut) {
       markSignedOut();
     } else {
-      dispatch({ name, message: outcome.message, type: "failed" });
+      dispatch({ ask, message: outcome.message, type: "failed" });
     }
   };
 

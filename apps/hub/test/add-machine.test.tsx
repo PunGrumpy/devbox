@@ -306,8 +306,8 @@ const MINTED = {
 };
 
 const MINT: readonly SheetEvent[] = [
-  { type: "minting" },
-  { minted: MINTED, type: "minted" },
+  { ask: 1, type: "minting" },
+  { ask: 1, minted: MINTED, type: "minted" },
 ];
 
 const pasted = (at: Sheet, enroll = true) => {
