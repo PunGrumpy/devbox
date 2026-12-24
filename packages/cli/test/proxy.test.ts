@@ -321,6 +321,32 @@ describe("a connection through the proxy", () => {
     });
   });
 
+  test("a WebSocket whose client leaves before T3 Code answers ends at T3 Code", async () => {
+    await between(async (t3, { port }) => {
+      const client = dial(port, handshake("/ws"));
+      const asked = await t3.asked("/ws");
+
+      client.socket.destroy();
+
+      expect(await soon(asked.over)).toBe(true);
+    });
+  });
+
+  test("what a client sends before T3 Code takes its WebSocket still reaches T3 Code", async () => {
+    await between(async (t3, { port }) => {
+      const client = dial(port, handshake("/ws"));
+      const asked = await t3.asked("/ws");
+      client.socket.write("early");
+      asked.socket.write(
+        "HTTP/1.1 101 Switching Protocols\r\nconnection: Upgrade\r\nupgrade: websocket\r\n\r\nhello"
+      );
+
+      expect(await soon(() => asked.text().endsWith("early"))).toBe(true);
+      expect(await soon(() => client.text().endsWith("hello"))).toBe(true);
+      client.socket.destroy();
+    });
+  });
+
   test("stops while a WebSocket client that went to sleep holds its connection", async () => {
     const t3 = await bareT3();
     const behind = await proxyTo(t3.port, PUBLIC);
