@@ -24,7 +24,7 @@ Every command takes `--db <path>` to work on a copy instead of the live database
 - A command is a dry run unless you pass `--apply`. With `--apply` it asks `(y/N)` first. `--yes` skips the question. Without a terminal, `--apply` needs `--yes`.
 - A write on the live database stops while T3 Code runs, also when T3 Code starts while the question waits or the files are copied. It stops too when anything changed the database since the command read it. It finds T3 Code through `server-runtime.json`, then through the process list on Linux and macOS. Dry runs and `doctor` open the database read-only, so they are safe while T3 Code runs.
 - It checks that the tables and columns it touches exist and that `orchestration_v2_events` is empty. Once T3 Code keeps an event log, edits to its projections stop lasting.
-- It backs up the database first with `VACUUM INTO`, to `~/.t3/backups/statev2-<stamp>.sqlite` or to `$T3_BACKUP_DIR`. Only you can read it. The copy ends in `.partial` until it is whole, so a run that was killed leaves no half backup under the name of a good one. Delete a `.partial` file when you see one.
+- It backs up the database first with `VACUUM INTO`, to `~/.t3/backups/statev2-<stamp>.sqlite` or to `$T3_BACKUP_DIR`. Only you can read it. The copy is in a folder that ends in `.partial` until it is whole, so a run that was killed leaves no half backup under the name of a good one. Delete a `.partial` folder when you see one.
 - It writes in one transaction. Then it checks the row counts and that `PRAGMA quick_check` reads the same as before. On a mismatch it prints the command that restores the backup.
 
 ## Claude transcripts and memory
