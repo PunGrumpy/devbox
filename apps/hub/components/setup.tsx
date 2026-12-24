@@ -2,7 +2,7 @@
 
 import { useReducer } from "react";
 
-import { UntrustedNote } from "@/components/actions";
+import { RunOn, UntrustedNote } from "@/components/actions";
 import { IconTile } from "@/components/brand";
 import {
   BusyLabel,
@@ -50,10 +50,9 @@ const noteOf = (machine: Machine, drift: Drift | null, tick: Tick) => {
   return drift === null ? null : missingNote(machine, drift, tick);
 };
 
-const unknownSentence = ({ name, spoke }: Machine) =>
-  spoke === null
-    ? `${name}'s agents, apps, tools and skills show here once its daemon answers the hub.`
-    : `${name} runs an older devbox. Update it, then its agents, apps, tools and skills show here.`;
+const UpdateIt = ({ name }: { name: string }) => (
+  <RunOn command="devbox update" name={name} />
+);
 
 /**
  * One request to a machine to set itself up with a spec, followed until its run ends. `state`
@@ -218,16 +217,34 @@ export const SetupSection = ({
   const { apply, dispatch, state } = setup;
   const ticks = ticksOf(state, chosenSpec(machine));
 
+  const trust = (
+    <UntrustedNote
+      hubKey={hubKey}
+      name={machine.name}
+      show={machine.spoke !== "trusted"}
+    />
+  );
+
   if (ticks === null) {
     return (
       <Frame title="Workspace">
-        <EmptyCard>{unknownSentence(machine)}</EmptyCard>
+        <EmptyCard>
+          {machine.spoke === null ? (
+            `${machine.name}'s agents, apps, tools and skills show here once its daemon answers the hub.`
+          ) : (
+            <p className="max-w-(--measure)">
+              {machine.name} runs an older devbox.{" "}
+              <UpdateIt name={machine.name} />, then its agents, apps, tools and
+              skills show here.
+              {trust}
+            </p>
+          )}
+        </EmptyCard>
       </Frame>
     );
   }
 
   const status = setupStatus(machine, state);
-  const untrusted = machine.spoke !== "trusted";
   const drift = shownDrift(machine, state);
   const said = drift === null ? null : driftSentences(machine, drift);
   const spec = shownTicks(machine, ticks);
@@ -265,7 +282,11 @@ export const SetupSection = ({
           />
         ) : (
           <EmptyCard>
-            {`${machine.name} runs a devbox from before skills were named by repo. Update it, then its skills can be chosen here.`}
+            <p>
+              {machine.name} runs a devbox from before skills were named by
+              repo. <UpdateIt name={machine.name} />, then its skills can be
+              chosen here.
+            </p>
           </EmptyCard>
         )}
       </Frame>
@@ -275,14 +296,10 @@ export const SetupSection = ({
             note={
               <p>
                 {removalSentence(machine, ticks)}
-                {untrusted
-                  ? ` Apply is off because ${machine.name} does not trust this hub yet.`
-                  : null}
-                <UntrustedNote
-                  hubKey={hubKey}
-                  name={machine.name}
-                  show={untrusted}
-                />
+                {machine.spoke === "trusted"
+                  ? null
+                  : ` Apply is off because ${machine.name} does not trust this hub yet.`}
+                {trust}
               </p>
             }
           >
@@ -306,7 +323,9 @@ export const SetupSection = ({
         <div className="flex flex-col gap-3 p-4 [&:not(:has(>:not(:empty)))]:hidden">
           {isT3Locked(machine) ? (
             <p className="text-fg max-w-(--measure) text-sm">
-              {`${machine.name} runs a devbox from before T3 Code was one of its apps. Update it, then T3 Code can be unticked here.`}
+              {machine.name} runs a devbox from before T3 Code was one of its
+              apps. <UpdateIt name={machine.name} />, then T3 Code can be
+              unticked here.
             </p>
           ) : null}
           {said === null || said.missing === null ? null : (

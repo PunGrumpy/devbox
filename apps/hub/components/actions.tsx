@@ -595,6 +595,22 @@ export const ActionNotice = ({
   );
 };
 
+interface RunOnProps {
+  command: string;
+  name: string;
+}
+
+/** A command to run on a machine, in the middle of a sentence. Pressing the command copies it. */
+export const RunOn = ({ command, name }: RunOnProps) => (
+  <>
+    Run{" "}
+    <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
+      <CopyLink text={command} />
+    </span>{" "}
+    on {name}
+  </>
+);
+
 interface UntrustedNoteProps {
   hubKey: string | null;
   name: string;
@@ -609,11 +625,8 @@ export const UntrustedNote = ({ hubKey, name, show }: UntrustedNoteProps) => {
   return (
     <>
       {" "}
-      Run{" "}
-      <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
-        <CopyLink text={trustCommand(hubKey)} />
-      </span>{" "}
-      on {name} to update it from here.
+      <RunOn command={trustCommand(hubKey)} name={name} /> to update it from
+      here.
     </>
   );
 };

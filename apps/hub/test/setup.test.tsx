@@ -186,6 +186,12 @@ const Section = ({ fleet, m }: { fleet: readonly SkillRef[]; m: Machine }) => (
 const render = (m: Machine, fleet = NO_SKILLS) =>
   renderToStaticMarkup(<Section fleet={fleet} m={m} />);
 
+const textOf = (html: string) =>
+  html
+    .split(/[<>]/u)
+    .filter((_, i) => i % 2 === 0)
+    .join("");
+
 describe("SetupSection", () => {
   test("ticks what the machine has, one button per chip, and Apply off until something changes", () => {
     const html = render(machine());
@@ -247,8 +253,8 @@ describe("SetupSection", () => {
       )?.[0];
 
     expect(chip).toContain("update devbox first");
-    expect(html).toContain(
-      "edge-7 runs a devbox from before T3 Code was one of its apps. Update it, then T3 Code can be unticked here."
+    expect(textOf(html)).toContain(
+      "edge-7 runs a devbox from before T3 Code was one of its apps. Run devbox update on edge-7, then T3 Code can be unticked here."
     );
 
     const state = after([ADD_HERDR]);
@@ -260,9 +266,28 @@ describe("SetupSection", () => {
   test("a machine on an older devbox gets a sentence to update it, and no form", () => {
     const html = render(machine({ chosen: null }));
 
-    expect(html).toContain("edge-7 runs an older devbox. Update it");
+    expect(textOf(html)).toContain(
+      "edge-7 runs an older devbox. Run devbox update on edge-7, then its agents, apps, tools and skills show here."
+    );
+    expect(html).not.toContain("--trust");
     expect(html).not.toContain("aria-pressed");
     expect(html).not.toContain("<form");
+  });
+
+  test("a machine on an older devbox that does not trust the hub also says how to trust it", () => {
+    const text = textOf(render(machine({ chosen: null, spoke: "untrusted" })));
+
+    expect(text).toContain("Run devbox update on edge-7, then");
+    expect(text).toContain(
+      "Run devbox up --spoke --trust=-pub-key-123 on edge-7 to update it from here."
+    );
+  });
+
+  test("a machine whose daemon has not answered gets no command, since the hub cannot tell what it lacks", () => {
+    const text = textOf(render(machine({ chosen: null, spoke: null })));
+
+    expect(text).toContain("once its daemon answers the hub.");
+    expect(text).not.toContain("Run devbox");
   });
 
   test("a machine that does not trust the hub says how to trust it", () => {
@@ -366,12 +391,6 @@ const TICK_GRILL_ME: SetupEvent = {
 const SAYS_NO_SKILLS = machine({ chosen: { ...HAS, skills: null } });
 
 const skillsOf = (html: string) => html.slice(html.indexOf(">Skills<"));
-
-const textOf = (html: string) =>
-  html
-    .split(/[<>]/u)
-    .filter((_, i) => i % 2 === 0)
-    .join("");
 
 const rowsOf = (html: string) =>
   skillsOf(html)
@@ -492,8 +511,8 @@ describe("the skills in the Setup section", () => {
     const html = render(SAYS_NO_SKILLS, [GRILL_ME]);
     const skills = skillsOf(html);
 
-    expect(skills).toContain(
-      "edge-7 runs a devbox from before skills were named by repo. Update it, then its skills can be chosen here."
+    expect(textOf(`<h2${skills}`)).toContain(
+      "edge-7 runs a devbox from before skills were named by repo. Run devbox update on edge-7, then its skills can be chosen here."
     );
     expect(skills).not.toContain("aria-pressed");
     expect(skills).not.toContain("grill-me");
