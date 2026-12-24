@@ -100,6 +100,27 @@ describe("devbox update", () => {
     expect(ran.err).toContain("pinned versions untouched");
   });
 
+  test("runs devbox up without a hub the machine left while the tools updated", async () => {
+    const { m, mise, up } = boxWith();
+    const left = up.filter((arg) => arg !== "--spoke");
+
+    m.respond = (argv) => {
+      if (argv[0] === mise && argv[1] === "upgrade") {
+        writeFileSync(
+          path.join(m.home, ".config", "devbox", "machine.json"),
+          JSON.stringify({ data: path.join(m.home, "data"), up: left })
+        );
+      }
+
+      return ok;
+    };
+
+    const ran = await devbox({ HOME: m.home }, ["update"], { machine: m });
+
+    expect(ran.code).toBe(0);
+    expect(m.calls.at(-1)).toEqual([...SELF, "up", ...left]);
+  });
+
   test("never asks mise to move a tool past its configured version", async () => {
     const { m } = boxWith();
 

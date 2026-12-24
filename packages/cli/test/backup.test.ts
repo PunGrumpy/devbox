@@ -379,6 +379,7 @@ describe("devbox backup run", () => {
     expect(first.code).toBe(0);
     const stage = path.join(stateDir(m), "sqlite");
     expect(resticCalls(m)).toEqual([
+      ["restic", "unlock"],
       ["restic", "cat", "config"],
       ["restic", "init"],
       [
@@ -420,6 +421,7 @@ describe("devbox backup run", () => {
     const second = await backup(m, "run");
     expect(second.code).toBe(0);
     expect(resticCalls(m).map((c) => c[1])).toEqual([
+      "unlock",
       "cat",
       "backup",
       "forget",
@@ -461,7 +463,7 @@ describe("devbox backup run", () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain("restic cannot open the repository (exit 12)");
     expect(r.err).toContain("wrong password");
-    expect(resticCalls(m).map((c) => c[1])).toEqual(["cat"]);
+    expect(resticCalls(m).map((c) => c[1])).toEqual(["unlock", "cat"]);
   });
 
   test("a failed backup skips the prune", async () => {
@@ -473,7 +475,12 @@ describe("devbox backup run", () => {
         : original(argv);
     const r = await backup(m, "run");
     expect(r.code).toBe(1);
-    expect(resticCalls(m).map((c) => c[1])).toEqual(["cat", "init", "backup"]);
+    expect(resticCalls(m).map((c) => c[1])).toEqual([
+      "unlock",
+      "cat",
+      "init",
+      "backup",
+    ]);
   });
 
   test("a database too busy for .backup is snapshotted with VACUUM INTO instead", async () => {
@@ -604,6 +611,88 @@ describe("devbox backup run", () => {
     }
   );
 
+  test("a run that saw a stale lock does not take it from the run that got there first", async () => {
+    const { m } = fixture();
+    write(path.join(stateDir(m), "lock"), "4242\n");
+    const looked = Promise.withResolvers<boolean>();
+    const began = Promise.withResolvers<boolean>();
+
+    m.processes.push(
+      { pid: 5001, argv: ["devbox", "backup", "run"] },
+      { pid: 5002, argv: ["devbox", "backup", "run"] },
+      { pid: process.pid, argv: ["devbox", "backup", "run"] }
+    );
+
+    const late: typeof m.host = {
+      ...m.host,
+      pid: 5002,
+      processes: Effect.promise(async () => {
+        const seen = [...m.processes];
+        looked.resolve(true);
+        await began.promise;
+
+        return seen;
+      }),
+    };
+
+    const first: typeof m.host = {
+      ...m.host,
+      pid: 5001,
+      run: (argv, options) =>
+        argv[1] === "backup"
+          ? Effect.suspend(() => {
+              began.resolve(true);
+
+              return Effect.never;
+            })
+          : m.host.run(argv, options),
+    };
+
+    const refused = backup({ ...m, host: late }, "run");
+    await looked.promise;
+
+    const running = start(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["backup", "run"],
+      { machine: { ...m, host: first } }
+    );
+
+    expect(await refused).toMatchObject({ code: 1 });
+    expect(resticCalls(m).map((argv) => argv[1])).not.toContain("backup");
+    await running.stop();
+    expect(readdirSync(stateDir(m))).not.toContain("lock");
+  });
+
+  test("a lock that names this run's own pid, as after a restart, is stale", async () => {
+    const { m } = fixture();
+    m.processes.push({ pid: m.host.pid, argv: ["devbox", "backup", "run"] });
+    write(path.join(stateDir(m), "lock"), `${m.host.pid}\n`);
+
+    expect(await backup(m, "run")).toMatchObject({ code: 0 });
+  });
+
+  test.each([
+    [["/usr/bin/python3", "serve.py", "backup"]],
+    [["restic", "backup", "/srv"]],
+    [["bun", "/opt/devbox/packages/cli/src/cli.ts", "backup", "restore", "/a"]],
+  ])("a lock whose pid now belongs to %p is stale", async (argv) => {
+    const { m } = fixture();
+    m.processes.push({ argv, pid: 4242 });
+    write(path.join(stateDir(m), "lock"), "4242\n");
+
+    expect(await backup(m, "run")).toMatchObject({ code: 0 });
+  });
+
+  test("an empty lock from a clock that was ahead is stale", async () => {
+    const { m } = fixture();
+    const lock = path.join(stateDir(m), "lock");
+    write(lock, "");
+    const ahead = new Date(Date.now() + 86_400_000);
+    utimesSync(lock, ahead, ahead);
+
+    expect(await backup(m, "run")).toMatchObject({ code: 0 });
+  });
+
   test("the lock is released when the run fails", async () => {
     const { m } = fixture();
     const original = m.respond;
@@ -613,6 +702,52 @@ describe("devbox backup run", () => {
         : original(argv);
     await backup(m, "run");
     expect(existsSync(path.join(stateDir(m), "lock"))).toBe(false);
+  });
+});
+
+const lockedByKilledRestic = async () => {
+  const { m } = fixture();
+  await backup(m, "run");
+  const { respond } = m;
+  let held = true;
+
+  m.respond = (argv) => {
+    if (argv[0] !== "restic") {
+      return respond(argv);
+    }
+
+    held &&= argv[1] !== "unlock";
+
+    return held
+      ? {
+          code: 11,
+          stdout: "",
+          stderr: "repository is already locked exclusively by PID 4242",
+        }
+      : respond(argv);
+  };
+
+  return m;
+};
+
+describe("after restic was killed part way and left its lock in the repository", () => {
+  test("the next run backs up and prunes", async () => {
+    const m = await lockedByKilledRestic();
+    m.calls.length = 0;
+
+    expect(await backup(m, "run")).toMatchObject({ code: 0 });
+    expect(resticCalls(m).map((argv) => argv[1])).toEqual([
+      "unlock",
+      "cat",
+      "backup",
+      "forget",
+    ]);
+  });
+
+  test("the next verify checks the repository", async () => {
+    expect(await backup(await lockedByKilledRestic(), "verify")).toMatchObject({
+      code: 0,
+    });
   });
 });
 
@@ -832,7 +967,10 @@ describe("devbox backup verify", () => {
     ]);
     expect(restore.at(-2)).toBe("--include");
     expect(restore.at(-1)).toBe(path.join(stateDir(m), "sqlite"));
-    expect(resticCalls(m)[0]).toEqual(["restic", "check"]);
+    expect(resticCalls(m).slice(0, 2)).toEqual([
+      ["restic", "unlock"],
+      ["restic", "check"],
+    ]);
     const target = restore.at(8);
     expect(target).toBeDefined();
 
@@ -852,7 +990,11 @@ describe("devbox backup verify", () => {
     expect(r.code).toBe(0);
     expect(r.err).toContain("holds no sqlite file");
     expect(r.err).toContain("verify ok");
-    expect(resticCalls(m).map((c) => c[1])).toEqual(["check", "restore"]);
+    expect(resticCalls(m).map((c) => c[1])).toEqual([
+      "unlock",
+      "check",
+      "restore",
+    ]);
   });
 
   test("fails when the repository holds no snapshot", async () => {

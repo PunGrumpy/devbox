@@ -46,8 +46,9 @@ The repository is useless without the password. If the only copy sits on the mac
 - Writes `.manifest.json` next to the snapshots. It lists each snapshot's source name, source path and path inside the source, so a restore does not depend on the current `sources` file.
 - If `.backup` does not finish in two minutes, because the database is written too often, it uses `VACUUM INTO` instead.
 - Runs `restic backup --tag agent-backup --exclude-caches` with those exclusions and your `excludes` file, then `restic forget --prune` to keep 7 daily, 4 weekly and 6 monthly snapshots. `forget` and `restore` only look at snapshots of this machine. The machine name is the host name. Set `RESTIC_HOST` in `env` to change it.
+- Runs `restic unlock` first, as `devbox backup verify` does. It takes away the lock of a restic that was killed, which would stop every later run, and leaves the lock of one still running.
 - Creates the repository only when restic says it does not exist.
-- Takes a lock, so two runs never overlap. A lock counts only while its process is a `devbox backup` run. A lock file that is empty or unreadable counts for 10 seconds, then it is stale.
+- Takes a lock, so two runs never overlap. A lock counts only while its process is a `devbox backup` run. The lock is a folder that names the run's process, and a stale one gives way to the next run. A lock file from an older devbox still counts: one that is empty or unreadable for 10 seconds, then it is stale.
 
 `excludes` is a restic exclude file. restic expands `$HOME` in it. `env` is read by `devbox` and its values are never printed.
 
