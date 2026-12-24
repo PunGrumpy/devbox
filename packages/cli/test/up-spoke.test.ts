@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -34,6 +35,7 @@ const up = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
   );
 
 const HUB = "https://hub.example.com";
+const OTHER_HUB = "https://other-hub.example.com";
 const CODE = "made-up-join-code-4711";
 const JOIN_TOKEN = "made-up-join-token-0123456789";
 
@@ -225,6 +227,20 @@ describe("devbox up --spoke", () => {
     }
   });
 
+  test("the same command run twice spends its code once, and the second run changes nothing", async () => {
+    const m = makeMachine({ userBus: true });
+    hubThatTakes(m);
+    const flags = ["--spoke", "--hub-url", HUB, "--join", CODE];
+    await up(m, ...flags);
+
+    const again = await up(m, ...flags);
+
+    expect(again.code).toBe(0);
+    expect(again.err).toContain(`this code already joined the hub at ${HUB}`);
+    expect(again.err).toContain("No changes.");
+    expect(readFileSync(joinFile(m), "utf-8")).toBe(JOIN_TOKEN);
+  });
+
   test("the code can come in DEVBOX_JOIN instead, so no process list shows it", async () => {
     const m = makeMachine({ userBus: true });
     hubThatTakes(m);
@@ -300,6 +316,43 @@ describe("devbox up --spoke", () => {
     const r = await up(m, "--spoke", "--hub-url", HUB);
     expect(r.code).toBe(0);
     expect(m.requests).toEqual([]);
+  });
+
+  test("one hub's join token is not kept for another hub, and nothing changes", async () => {
+    const m = makeMachine({ userBus: true });
+    hubThatTakes(m);
+    await up(m, "--spoke", "--hub-url", HUB, "--join", CODE);
+    const unit = readFileSync(unitPath(m), "utf-8");
+    const flags = recorded(m);
+
+    const r = await up(m, "--spoke", "--hub-url", OTHER_HUB);
+
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain(OTHER_HUB);
+    expect(r.err).toContain("--join");
+    expect(r.err).not.toContain(JOIN_TOKEN);
+    expect(readFileSync(unitPath(m), "utf-8")).toBe(unit);
+    expect(recorded(m)).toEqual(flags);
+    expect(readFileSync(joinFile(m), "utf-8")).toBe(JOIN_TOKEN);
+  });
+
+  test("a join token with no record beside it is the recorded flags' hub's, and no other's", async () => {
+    const m = makeMachine({ userBus: true });
+    hubThatTakes(m);
+    await up(m, "--spoke", "--hub-url", HUB, "--join", CODE);
+    rmSync(`${joinFile(m)}-traded`);
+
+    const elsewhere = await up(m, "--spoke", "--hub-url", OTHER_HUB);
+    expect(elsewhere.code).not.toBe(0);
+    expect(readFileSync(unitPath(m), "utf-8")).not.toContain(OTHER_HUB);
+
+    const same = await up(m, "--spoke", "--hub-url", HUB);
+    expect(same.code).toBe(0);
+    expect(same.err).toContain("No changes.");
+
+    await up(m, "--spoke");
+    const unknown = await up(m, "--spoke", "--hub-url", OTHER_HUB);
+    expect(unknown.code).not.toBe(0);
   });
 
   test("--hub-url needs --spoke, --join needs --hub-url, and the hub is https", async () => {

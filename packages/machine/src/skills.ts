@@ -20,6 +20,7 @@ import type {
   SkillRefs,
   SkillsFlag,
 } from "./skill-refs.ts";
+import { writeWhole } from "./write-whole.ts";
 
 /** A repo `npx skills` adds from, and the skills in it. No skills adds every one, or for a repo `skills` cannot list, the one named after it. */
 export interface SkillSource {
@@ -321,8 +322,7 @@ const writeInstalled = (data: string, refs: SkillRefs) =>
     const current = yield* fs.readFileString(file).pipe(Effect.option);
 
     if (!Option.contains(current, content)) {
-      yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-      yield* fs.writeFileString(file, content);
+      yield* writeWhole(file, content);
     }
   });
 
@@ -441,12 +441,7 @@ export const readAddedSkills = (data: string) =>
     };
   });
 
-/** Records that `refs` were added for `agents`, and nothing else. */
-export const writeAddedSkills = (
-  data: string,
-  agents: string,
-  refs: readonly SkillRef[]
-) =>
+const saveAdded = (data: string, agents: string, refs: readonly SkillRef[]) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const file = skillsAddedFile(data);
@@ -456,4 +451,25 @@ export const writeAddedSkills = (
       file,
       [AGENTS_LINE + agents, ...refs.map(refText), ""].join("\n")
     );
-  }).pipe(Effect.ignore);
+  });
+
+/** Records that `refs` were added for `agents`, and nothing else. */
+export const writeAddedSkills = (
+  data: string,
+  agents: string,
+  refs: readonly SkillRef[]
+) => saveAdded(data, agents, refs).pipe(Effect.ignore);
+
+/**
+ * Takes what `refs` cover out of `skillsAddedFile`. Run it before they come off the machine, and
+ * leave them on when it fails: a file that still named them would keep them from going back on.
+ */
+export const forgetAddedSkills = (data: string, refs: readonly SkillRef[]) =>
+  Effect.gen(function* () {
+    const added = yield* readAddedSkills(data);
+    const left = added.refs.filter((ref) => !covers(refs, ref));
+
+    if (added.agents !== null && left.length < added.refs.length) {
+      yield* saveAdded(data, added.agents, left);
+    }
+  });

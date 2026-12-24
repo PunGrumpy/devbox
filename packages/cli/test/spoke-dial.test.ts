@@ -7,6 +7,8 @@ import {
   hubJoinFile,
   MOST_WAIT_MS,
   REPLACED,
+  sha256,
+  tradedFile,
 } from "@devbox/daemon/dial.ts";
 import { AGENT_IDS, AGENTS } from "@devbox/machine/agent-list.ts";
 import { APPS } from "@devbox/machine/app-list.ts";
@@ -47,6 +49,17 @@ const saveJoinToken = (m: FakeMachine, token = JOIN_TOKEN) => {
   writeFileSync(path.join(dir, "hub-join"), `${token}\n`, {
     mode: 0o600,
   });
+};
+
+const recordTrade = (m: FakeMachine, hub: string, token: string) => {
+  writeFileSync(
+    tradedFile(hubJoinFile(m.home)),
+    JSON.stringify({
+      hub,
+      codeSha256: sha256("made-up-code"),
+      tokenSha256: sha256(token),
+    })
+  );
 };
 
 const recordSetUp = (m: FakeMachine) => {
@@ -780,6 +793,31 @@ describe("how a spoke holds its socket", () => {
     );
 
     expect(err.split("no join token")).toHaveLength(2);
+  });
+
+  test.each([
+    ["another hub gave", "https://other-hub.example.com", JOIN_TOKEN],
+    ["its record does not belong to", HUB, NEWER_JOIN_TOKEN],
+  ])("it never sends its hub a token %s", async (_, hub, token) => {
+    const m = makeMachine();
+    saveJoinToken(m);
+    recordTrade(m, hub, token);
+
+    const { err } = await onTestClock(m, () => after(2 * MOST_WAIT_MS));
+
+    expect(m.sockets).toEqual([]);
+    expect(err).toContain(`--hub-url ${HUB} --join <code>`);
+    expect(err).not.toContain(JOIN_TOKEN);
+  });
+
+  test("it sends its hub the token that hub gave", async () => {
+    const m = makeMachine();
+    saveJoinToken(m);
+    recordTrade(m, HUB, JOIN_TOKEN);
+
+    await onTestClock(m, () => after(1));
+
+    expect(m.sockets).toHaveLength(1);
   });
 });
 

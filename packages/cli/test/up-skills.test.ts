@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -270,6 +271,38 @@ describe("devbox up --skills", () => {
 
     const again = await up(m, []);
     expect(again.err).toContain("No changes.");
+    expect([...m.skills]).toEqual(["two"]);
+  });
+
+  test("a skill dropped while no agent takes skills goes back on once an agent and it are chosen again", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills@one"]);
+    await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["up", "--agents", "none", "--skills", "acme/skills@two"],
+      { machine: m }
+    );
+    expect([...m.skills]).toEqual([]);
+
+    const r = await up(m, ["--skills", "acme/skills@one"]);
+    expect(r.err).toContain("skills: added acme/skills@one");
+    expect([...m.skills]).toEqual(["one"]);
+  });
+
+  test("a whole repo stays on while devbox cannot write down that its skills come off, and the next run narrows it", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills"]);
+    const note = configFile(m, "skills-added");
+    chmodSync(note, 0o444);
+
+    const r = await up(m, ["--skills", "acme/skills@two"]);
+    expect(r.err).toContain(
+      "acme/skills is not removed. The next devbox up tries again"
+    );
+    expect(m.skills.has("two")).toBe(true);
+
+    chmodSync(note, 0o644);
+    await up(m, ["--skills", "acme/skills@two"]);
     expect([...m.skills]).toEqual(["two"]);
   });
 
