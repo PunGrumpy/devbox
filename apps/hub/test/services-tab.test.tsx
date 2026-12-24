@@ -351,3 +351,54 @@ describe("the filter and search above the table", () => {
     expect(text()).toContain("No service matches.");
   });
 });
+
+const headOf = (title: string) =>
+  [...document.querySelectorAll("h2")].find(
+    ({ textContent }) => textContent === title
+  )?.parentElement?.textContent;
+
+const LISTED = [
+  service({ cpu: 1, memory: MIB, ports: [], unit: "a.service" }),
+  service({ cpu: 1, memory: MIB, ports: [], unit: "b.service" }),
+];
+
+describe("the head of a section", () => {
+  test("leaves the number of services to the filter under it", async () => {
+    await services(machine({ services: LISTED }));
+
+    expect(headOf("Services")).toBe("ServicesLast report 30s ago");
+    expect(text()).toContain("All2");
+  });
+
+  test("still says what a daemon too old to send usage leaves out", async () => {
+    await services(machine({ services: [service({ unit: "a.service" })] }));
+
+    expect(headOf("Services")).toContain(
+      "This daemon is too old to send each service's CPU, memory and ports."
+    );
+  });
+
+  test("leaves when a stopped daemon last reported to the note above it", async () => {
+    await services(
+      machine({
+        receivedAt: new Date(NOW - 20 * 60_000).toISOString(),
+        services: LISTED,
+      })
+    );
+
+    expect(headOf("Services")).toBe("Services");
+  });
+
+  test("counts the listening ports, which nothing else on the tab does", async () => {
+    await network(
+      machine({
+        ports: [
+          { address: "*", port: 22, process: "sshd", protocol: "tcp" },
+          { address: "*", port: 80, process: "caddy", protocol: "tcp" },
+        ],
+      })
+    );
+
+    expect(headOf("Listening ports")).toBe("Listening ports2");
+  });
+});

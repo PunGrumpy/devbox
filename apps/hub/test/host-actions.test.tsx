@@ -276,6 +276,11 @@ describe("the Logs tab", () => {
     await logs(machine());
 
     expect(text()).toContain("Pick a service");
+    expect(text().match(/to read its journal/gu)).toHaveLength(1);
+    expect(text()).toContain("press Logs on a row of the Services tab");
+    expect(
+      document.querySelector("h2")?.parentElement?.textContent
+    ).not.toContain("to read its journal");
     expect(text()).not.toContain("so the hub");
   });
 

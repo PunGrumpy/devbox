@@ -18,6 +18,7 @@ import { Clipped } from "@/components/popover";
 import { FrameTable, Notice, TabSection } from "@/components/tab-parts";
 import { exactTime } from "@/lib/activity";
 import { serviceBrand } from "@/lib/brands";
+import { countText } from "@/lib/count";
 import { cpuGauge } from "@/lib/gauge";
 import {
   allowedOps,
@@ -306,7 +307,7 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
 
   return (
     <TabSection
-      meta={listed ? countWords(ports.length, "listening port") : undefined}
+      meta={ports.length === 0 ? undefined : countText(ports.length)}
       title="Listening ports"
     >
       {ports.length === 0 ? (

@@ -37,6 +37,7 @@ import {
   canReadJournal,
   canRestart,
   restartQuestion,
+  staleNote,
 } from "@/lib/host";
 import type { DaemonHub, Service } from "@/lib/host";
 import { ago } from "@/lib/machines";
@@ -561,11 +562,11 @@ const NoT3 = ({ host, machine }: { host: Host; machine: Machine }) =>
   );
 
 /**
- * Every system service a host reports, as ServerOS lists them: a title line with how many there
- * are and when devboxd last reported, a filter by how each stands with its counts, then a search
- * and a sort, over a framed table. A row shows the service's logo, name and kind, its state, its
- * CPU on a gauge and its memory against the machine's, how long it has run and the ports it
- * listens on. Its chevron opens what systemd says of it, with its journal and a restart behind a
+ * Every system service a host reports, as ServerOS lists them: a title line with when devboxd
+ * last reported, unless the note over the tab says it, a filter by how each stands with its counts,
+ * then a search and a sort, over a framed table. A row shows the service's logo, name and kind, its
+ * state, its CPU on a gauge and its memory against the machine's, how long it has run and the ports
+ * it listens on. Its chevron opens what systemd says of it, with its journal and a restart behind a
  * question that names the unit, where the machine allows them, and its answer stands under that row,
  * or above the table once the filter leaves the row out. Under the table, a machine without T3 Code
  * says so.
@@ -629,8 +630,12 @@ export const Services = ({
   return (
     <>
       <TabSection
-        action={`Last report ${ago(host.receivedAt, now)}`}
-        meta={servicesNote(counts.all, usage, ports)}
+        action={
+          staleNote(machine, now) === null
+            ? `Last report ${ago(host.receivedAt, now)}`
+            : undefined
+        }
+        meta={servicesNote(usage, ports)}
         title="Services"
       >
         <FilterRow
