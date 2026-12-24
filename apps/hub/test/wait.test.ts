@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { setImmediate as settled } from "node:timers/promises";
 
 import {
@@ -12,6 +12,7 @@ import type { FetchLike } from "@/lib/auth";
 import { requestBoard } from "@/lib/board";
 import { requestInstall, requestLog } from "@/lib/install";
 import { requestJournal, requestRestart } from "@/lib/ops";
+import { WAIT_MS } from "@/lib/wait";
 
 const silent: FetchLike = async (_url, init) => {
   const { promise } = Promise.withResolvers<Response>();
@@ -85,7 +86,7 @@ describe("a hub that says nothing until the page gives up", () => {
   test.each<
     readonly [
       string,
-      (request: FetchLike) => Promise<{ readonly message?: string }>,
+      (request: FetchLike) => Promise<{ readonly ok: boolean }>,
       string,
     ]
   >([
@@ -137,5 +138,36 @@ describe("a hub that says nothing until the page gives up", () => {
       signIn: "ready",
       user: null,
     });
+  });
+
+  test("gives each request the time that is its own", async () => {
+    const run = { installer: "edge-7", run: "run-1" };
+    const timers = spyOn(AbortSignal, "timeout");
+
+    try {
+      await requestAction("publish", "edge-7", silent);
+      await requestAction("pair", "edge-7", silent);
+      await requestApply("edge-7", SPEC, silent);
+      await requestInstall(INSTALL, silent);
+      await requestRestart("edge-7", "ssh.service", silent);
+      await requestJournal("edge-7", "ssh.service", 100, silent);
+      await requestLog(run, 0, silent);
+      await requestBoard("edge-7", silent);
+      await requestEnroll("edge-9", silent);
+
+      expect(timers.mock.calls.map(([ms]) => ms)).toEqual([
+        WAIT_MS.publish,
+        WAIT_MS.pair,
+        WAIT_MS.apply,
+        WAIT_MS.install,
+        WAIT_MS["restart-unit"],
+        WAIT_MS.journal,
+        WAIT_MS.log,
+        WAIT_MS.board,
+        WAIT_MS.enroll,
+      ]);
+    } finally {
+      timers.mockRestore();
+    }
   });
 });

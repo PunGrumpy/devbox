@@ -7,6 +7,7 @@ import { t3Answers } from "@/lib/machines";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import type { SkillRef } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
+import { gaveUp, late, mayHaveRun, noAnswer, WAIT_MS } from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
@@ -183,6 +184,8 @@ interface ActionSpec {
   readonly busyLabel: string;
   readonly confirm: ((name: string, zone: string | null) => string) | null;
   readonly label: string;
+  /** What may have come of a request the hub never answered, or null when it changes nothing. */
+  readonly mayHave: ((name: string) => string) | null;
   readonly method: "DELETE" | "POST" | "PUT";
   readonly path: (name: string) => string;
   readonly replies: ReadonlyMap<number, ReplyHandler>;
@@ -372,6 +375,7 @@ export const HUB_ACTIONS = {
     busyLabel: "Applying…",
     confirm: null,
     label: "Apply",
+    mayHave: mayHaveRun,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/apply`,
     replies: new Map<number, ReplyHandler>([
@@ -408,6 +412,7 @@ export const HUB_ACTIONS = {
     busyLabel: "Connecting…",
     confirm: null,
     label: "Connect",
+    mayHave: () => "it may have saved the token. Try again to make sure.",
     method: "PUT",
     path: () => "/api/cloudflare",
     replies: new Map<number, ReplyHandler>([
@@ -466,6 +471,8 @@ export const HUB_ACTIONS = {
     confirm: () =>
       "Machines that are public stay public, but the hub can no longer publish or unpublish.",
     label: "Disconnect",
+    mayHave: () =>
+      "it may have forgotten its Cloudflare login. Try again to make sure.",
     method: "DELETE",
     path: () => "/api/cloudflare",
     replies: new Map<number, ReplyHandler>([
@@ -481,6 +488,7 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `The hub forgets ${name}, its history and its join token. ${name} is not told, and keeps trusting this hub until you run the command on it.`,
     label: "Forget on the hub only",
+    mayHave: (name) => `it may have forgotten ${name}. Try again to make sure.`,
     method: "DELETE",
     path: (name) => `/api/machines/${encodeURIComponent(name)}`,
     replies: new Map<number, ReplyHandler>([
@@ -494,6 +502,7 @@ export const HUB_ACTIONS = {
     busyLabel: "Pairing…",
     confirm: null,
     label: "Pair this device",
+    mayHave: null,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/pair`,
     replies: new Map<number, ReplyHandler>([
@@ -526,6 +535,7 @@ export const HUB_ACTIONS = {
     confirm: (name, zone) =>
       `This puts T3 Code on ${name} on the internet at ${tunnelHostname(name, zone ?? "")}. Its sign-in page becomes public.`,
     label: "Publish",
+    mayHave: mayHaveRun,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/tunnel`,
     replies: new Map<number, ReplyHandler>([
@@ -567,6 +577,8 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `Reboot ${name}? Every program on it stops, agent sessions included, and it is offline until it starts again.`,
     label: "Reboot",
+    mayHave: (name) =>
+      `${name} may be rebooting. It shows as offline until it is back.`,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/reboot`,
     replies: new Map<number, ReplyHandler>([
@@ -587,6 +599,8 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `${name} stops trusting this hub and forgets its join token, and its daemon stops once no hub is left. Its agents, apps, tools, skills and files stay on ${name}.`,
     label: "Remove from hub",
+    mayHave: (name) =>
+      `${name} may have left this hub. Try again to make sure.`,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/leave`,
     replies: new Map<number, ReplyHandler>([
@@ -613,6 +627,7 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `This takes ${name} off the internet. Devices paired through that address stop working.`,
     label: "Unpublish",
+    mayHave: mayHaveRun,
     method: "DELETE",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/tunnel`,
     replies: new Map<number, ReplyHandler>([
@@ -643,6 +658,7 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `This restarts T3 Code on ${name} and stops the agents running there.`,
     label: "Update",
+    mayHave: mayHaveRun,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/update`,
     replies: new Map<number, ReplyHandler>([
@@ -672,6 +688,8 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `Install security updates on ${name}? A service they touch may restart while they install.`,
     label: "Install security updates",
+    mayHave: (name) =>
+      `${name} may have started its security updates. The journal of devbox-updates.service on it shows whether it did.`,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/updates`,
     replies: new Map<number, ReplyHandler>([
@@ -731,7 +749,12 @@ const send = async (
   body?: ApplyRequest | ConnectRequest
 ) => {
   const spec = HUB_ACTIONS[action];
-  const init: RequestInit = { cache: "no-store", method: spec.method };
+
+  const init: RequestInit = {
+    cache: "no-store",
+    method: spec.method,
+    signal: AbortSignal.timeout(WAIT_MS[action]),
+  };
 
   if (body !== undefined) {
     init.body = JSON.stringify(body);
@@ -755,8 +778,10 @@ const send = async (
       response.status,
       parsed.success ? parsed.data : {}
     );
-  } catch {
-    return describeActionReply(action, name, null);
+  } catch (error) {
+    return gaveUp(error)
+      ? fail(late(spec.mayHave?.(name)))
+      : describeActionReply(action, name, null);
   }
 };
 
@@ -806,6 +831,7 @@ export const requestEnroll = async (
       cache: "no-store",
       headers: { "content-type": "application/json" },
       method: "POST",
+      signal: AbortSignal.timeout(WAIT_MS.enroll),
     });
 
     if (response.status === HTTP_UNAUTHORIZED) {
@@ -827,8 +853,8 @@ export const requestEnroll = async (
     }
 
     return { ...enrolled.data, ok: true } satisfies EnrollOutcome;
-  } catch {
-    return notEnrolled("The hub is not answering.");
+  } catch (error) {
+    return notEnrolled(noAnswer(error));
   }
 };
 

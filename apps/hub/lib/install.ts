@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { FetchLike } from "@/lib/auth";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
+import { late, LATE_READ, mayHaveRun, noAnswer, WAIT_MS } from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
@@ -245,6 +246,7 @@ export const requestInstall = async (
       cache: "no-store",
       headers: { "content-type": "application/json" },
       method: "POST",
+      signal: AbortSignal.timeout(WAIT_MS.install),
     });
 
     if (response.status === HTTP_UNAUTHORIZED) {
@@ -264,8 +266,10 @@ export const requestInstall = async (
         fallbackOf(response.status, installer)
       )
     ) satisfies Started;
-  } catch {
-    return failed("The hub is not answering.") satisfies Started;
+  } catch (error) {
+    return failed(
+      noAnswer(error, late(mayHaveRun(installer)))
+    ) satisfies Started;
   }
 };
 
@@ -280,7 +284,7 @@ export const requestLog = async (
   try {
     const response = await request(
       `${machinePath(job.installer, "log")}?${query.toString()}`,
-      { cache: "no-store" }
+      { cache: "no-store", signal: AbortSignal.timeout(WAIT_MS.log) }
     );
 
     if (response.status === HTTP_UNAUTHORIZED) {
@@ -300,7 +304,7 @@ export const requestLog = async (
         fallbackOf(response.status, job.installer)
       )
     ) satisfies Read;
-  } catch {
-    return failed("The hub is not answering.") satisfies Read;
+  } catch (error) {
+    return failed(noAnswer(error, LATE_READ)) satisfies Read;
   }
 };
