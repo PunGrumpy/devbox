@@ -22,7 +22,6 @@ import { Output } from "@devbox/machine/output.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { dnsKey } from "@devbox/machine/vitals.ts";
 import {
-  Clock,
   Config,
   DateTime,
   Effect,
@@ -613,17 +612,20 @@ export const hub = Command.make(
       const token = yield* readToken;
 
       const savedText = yield* store.get("hub");
-      const startedAt = yield* Clock.currentTimeMillis;
 
-      let kept: Kept = Option.getOrElse(
-        Option.flatMap(savedText, (text) =>
-          readIn(text, startedAt - SAMPLE_MS, HISTORY_LIMIT)
-        ),
-        () => ({})
-      );
+      const resumedAt = (at: number) => {
+        const resumed: Kept = Option.getOrElse(
+          Option.flatMap(savedText, (text) =>
+            readIn(text, at - SAMPLE_MS, HISTORY_LIMIT)
+          ),
+          () => ({})
+        );
 
-      let sampledAt = startedAt;
+        return resumed;
+      };
 
+      let kept: Kept = {};
+      let sampledAt: number | null = null;
       let newest: string | null = null;
       let sendFailed = false;
 
@@ -652,18 +654,19 @@ export const hub = Command.make(
             newest = Option.getOrElse(yield* latestT3, () => newest);
           }
 
+          const at = Date.parse(observed.generatedAt);
+
+          const before =
+            sampledAt === null
+              ? resumedAt(at)
+              : caughtUp(kept, sampledAt, at, HISTORY_LIMIT);
+
           const { snapshot, roster, missing } = rememberPeers(
-            kept.roster ?? {},
+            before.roster ?? {},
             observed
           );
 
-          const at = Date.parse(snapshot.generatedAt);
-
-          const { kept: saved, notices } = nextKept(
-            caughtUp(kept, sampledAt, at, HISTORY_LIMIT),
-            snapshot,
-            roster
-          );
+          const { kept: saved, notices } = nextKept(before, snapshot, roster);
 
           kept = saved;
           sampledAt = at;
