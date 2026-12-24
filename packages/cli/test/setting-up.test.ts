@@ -9,13 +9,16 @@ import {
 import path from "node:path";
 
 import { setupMarker } from "@devbox/machine/setting-up.ts";
+import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
+import { normalizeTools } from "@devbox/machine/tools.ts";
 import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
+import { installSkills, installTools } from "../src/machine/setup.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { devbox, poll, start } from "./support/run.ts";
+import { devbox, poll, runWith, start } from "./support/run.ts";
 
 const Marker = Schema.Struct({
   pid: Schema.Number,
@@ -251,5 +254,62 @@ describe("a machine setting itself up", () => {
     m.processes = m.processes.filter(({ pid }) => pid !== 5555);
     await devbox(env, base, { machine: m });
     expect(m.skills.has("craft-design-engineering")).toBe(true);
+  });
+
+  test("a tool dropped while another process still installs it comes off once that process is done", async () => {
+    const m = makeMachine({ userBus: true });
+    put(path.join(m.home, ".local/bin/mise"));
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const base = ["up", "--agents", "none"];
+    await devbox(env, [...base, "--tools", "node,go"], { machine: m });
+    noteBy(m.home, 5555, SERVE);
+    m.processes.push({ pid: 5555, argv: SERVE });
+
+    const busy = await devbox(env, [...base, "--tools", "node"], {
+      machine: m,
+    });
+
+    m.processes = m.processes.filter(({ pid }) => pid !== 5555);
+    await runWith(
+      m,
+      installTools(m.home, m.home, env, normalizeTools(["node", "go"]))
+    );
+    await devbox(env, base, { machine: m });
+
+    expect([...m.mise].filter((spec) => /^(?:go|node)@/u.test(spec))).toEqual([
+      "node@lts",
+    ]);
+    expect(busy.code).toBe(0);
+    expect(busy.err).toMatch(
+      /Go is not removed\. The next devbox up tries again.*process 5555 is still setting this machine up/u
+    );
+  });
+
+  test("a skill dropped while another process still adds it comes off once that process is done", async () => {
+    const m = makeMachine({ userBus: true });
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const base = ["up", "--agents", "claude", "--tools", "none"];
+
+    const refs = normalizeRefs([
+      { repo: "mattpocock/skills", skill: "grilling" },
+    ]);
+
+    await devbox(env, [...base, "--skills", "grilling"], { machine: m });
+    noteBy(m.home, 5555, SERVE);
+    m.processes.push({ pid: 5555, argv: SERVE });
+
+    const busy = await devbox(env, [...base, "--skills", "none"], {
+      machine: m,
+    });
+
+    m.processes = m.processes.filter(({ pid }) => pid !== 5555);
+    await runWith(m, installSkills(m.home, env, ["claude-code"], refs));
+    await devbox(env, base, { machine: m });
+
+    expect(m.skills.has("grilling")).toBe(false);
+    expect(busy.code).toBe(0);
+    expect(busy.err).toMatch(
+      /grilling is not removed\. The next devbox up tries again.*process 5555 is still setting this machine up/u
+    );
   });
 });
