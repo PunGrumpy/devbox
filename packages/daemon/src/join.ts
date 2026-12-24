@@ -7,7 +7,14 @@ import {
 import { Output } from "@devbox/machine/output.ts";
 import { Effect, FileSystem, Option, Redacted, Schema } from "effect";
 
-import { readToken, sha256, Traded, tradeCode, writeSecret } from "./dial.ts";
+import {
+  readToken,
+  sha256,
+  Traded,
+  tradeCode,
+  tradeOf,
+  writeSecret,
+} from "./dial.ts";
 import { sameOrigin } from "./leave.ts";
 import {
   aloneWithSettings,
@@ -33,29 +40,15 @@ export interface Held {
  */
 export const heldJoin = ({ etc, state }: Places) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     const token = yield* readToken(daemonJoinFile(state));
 
-    const text = yield* fs.readFileString(daemonTradedFile(state)).pipe(
-      Effect.asSome,
-      Effect.catchIf(
-        ({ reason }) => reason._tag === "NotFound",
-        () => Effect.succeedNone
-      ),
-      Effect.orElseSucceed(() => Option.some(""))
-    );
-
-    const traded = Option.filter(
-      Option.flatMap(text, Schema.decodeUnknownOption(Traded)),
-      ({ tokenSha256 }) =>
-        Option.exists(token, (held) => sha256(held) === tokenSha256)
-    );
+    const { recorded, traded } = yield* tradeOf(daemonTradedFile(state), token);
 
     const held: Held = {
       token,
-      hub: Option.isNone(text)
-        ? yield* hubNamedIn(etc)
-        : Option.map(traded, ({ hub }) => hub),
+      hub: recorded
+        ? Option.map(traded, ({ hub }) => hub)
+        : yield* hubNamedIn(etc),
       codeHash: Option.map(traded, ({ codeSha256 }) => codeSha256),
     };
 
