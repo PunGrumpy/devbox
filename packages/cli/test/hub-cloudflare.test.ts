@@ -778,6 +778,23 @@ describe("an OAuth login the hub calls Cloudflare with", () => {
 
     expect(bearer).toBe(NEW_ACCESS);
   });
+
+  test("saved twice at once is saved both times, and is whole", async () => {
+    const m = makeMachine();
+    const accounts = [oauthAccount(1000), oauthAccount(2000)] as const;
+
+    await runWith(
+      m,
+      Effect.all(accounts.map(saveCloudflare), { concurrency: "unbounded" })
+    );
+
+    expect(
+      accounts.map(
+        (account) => `${JSON.stringify(account, null, 2)}
+`
+      )
+    ).toContain(savedText(m));
+  });
 });
 
 const SESSION = "devbox.session_token=made-up-session";
