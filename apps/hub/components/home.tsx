@@ -24,6 +24,7 @@ import type { Card, Figure, Last } from "@/lib/home";
 import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
+import { anchorOf } from "@/lib/search";
 import { whatItIs } from "@/lib/summary";
 import { usageOf } from "@/lib/table";
 import type { Row } from "@/lib/table";
@@ -85,7 +86,9 @@ const Readings = ({ day, machine }: Pick<Row, "day" | "machine">) =>
       >
         {`${label} `}
         {day === undefined ? null : <Spark values={day[key]} />}
-        <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
+        <span
+          className={`min-w-[4ch] text-right tabular-nums ${LEVEL_TEXT[meter.level]}`}
+        >
           {meter.percent}
         </span>
         {word === null ? null : <span className="sr-only">{`, ${word}`}</span>}
@@ -146,6 +149,7 @@ const MachineRow = ({
     <li
       className="hover:bg-fg/4 rounded-panel relative grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
       data-rests
+      id={anchorOf(machine.name)}
     >
       <div className="flex min-w-0 items-center gap-3">
         <SystemMark className="size-5 shrink-0" machine={machine} />

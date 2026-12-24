@@ -1,8 +1,11 @@
 "use client";
 
+import { useRef } from "react";
+
 import {
   ActionButton,
   ActionNotice,
+  useFocusBack,
   useMachineAction,
 } from "@/components/actions";
 import type { MachineActionControl } from "@/components/actions";
@@ -43,29 +46,44 @@ const ROW_CELLS: ActionCells = {
 const overviewOf = (name: string) =>
   hrefOf({ kind: "machine", tab: "overview", name });
 
-/** Update in a row: the button, which asks first, until the hub takes the update, and the answer under the row. */
+/**
+ * Update in a row: the button, which asks first, until the hub takes the update, and the answer
+ * under the row. When the button goes, focus goes from it to the row's link.
+ */
 export const UpdateView = ({
   cells = ROW_CELLS,
   control,
 }: {
   cells?: ActionCells;
   control: MachineActionControl;
-}) => (
-  <>
-    <span className={cells.act}>
-      {control.state?.phase === "done" && control.state.ok ? null : (
-        <ActionButton
-          action="update"
-          className={cells.button}
-          control={control}
-        />
-      )}
-    </span>
-    <div className={cells.note}>
-      <ActionNotice control={control} eligible={["update"]} showLog={false} />
-    </div>
-  </>
-);
+}) => {
+  const taken = control.state?.phase === "done" && control.state.ok;
+  const link = useRef<HTMLAnchorElement>(null);
+
+  useFocusBack(link, !taken);
+
+  return (
+    <>
+      <span
+        className={cells.act}
+        ref={(node) => {
+          link.current = node?.closest("li")?.querySelector("a") ?? null;
+        }}
+      >
+        {taken ? null : (
+          <ActionButton
+            action="update"
+            className={cells.button}
+            control={control}
+          />
+        )}
+      </span>
+      <div className={cells.note}>
+        <ActionNotice control={control} eligible={["update"]} showLog={false} />
+      </div>
+    </>
+  );
+};
 
 interface UpdateActionProps {
   cells?: ActionCells;
