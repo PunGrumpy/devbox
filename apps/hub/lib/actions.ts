@@ -399,7 +399,11 @@ export const HUB_ACTIONS = {
             )
           ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the change.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the change.")),
+      ],
       [HTTP_OK, applyAccepted],
       [HTTP_TOO_LARGE, () => fail("The hub did not accept those choices.")],
     ]),
@@ -519,7 +523,11 @@ export const HUB_ACTIONS = {
             )
           ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the pairing request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the pairing request.")),
+      ],
       [
         HTTP_OK,
         (_name, reply) => {
@@ -692,7 +700,11 @@ export const HUB_ACTIONS = {
             )
           ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the update request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the update request.")),
+      ],
       [HTTP_OK, updateAccepted],
     ]),
     sending: (name) => `Asking ${name} to update…`,
