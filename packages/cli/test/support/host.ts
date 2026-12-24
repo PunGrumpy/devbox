@@ -611,6 +611,15 @@ const disable = (
   return ok();
 };
 
+const enabledIn = (m: Machine, scope: "system" | "user") =>
+  [...m.units]
+    .flatMap(([key, { enabled }]) =>
+      enabled && key.startsWith(`${scope}:`)
+        ? [`${key.slice(scope.length + 1)} enabled enabled\n`]
+        : []
+    )
+    .join("");
+
 const activeStateOf = (state: UnitState | undefined) => {
   if (state?.active === true) {
     return "active";
@@ -627,6 +636,10 @@ const unitVerb = (
 ) => {
   const key = `${scope}:${unit}`;
   const state = m.units.get(key) ?? { active: false, enabled: false };
+
+  if (verb === "list-unit-files") {
+    return ok(enabledIn(m, scope));
+  }
 
   if (verb === "is-active") {
     return ok(`${activeStateOf(state)}\n`);

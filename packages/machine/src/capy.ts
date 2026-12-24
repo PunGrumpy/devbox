@@ -50,6 +50,14 @@ export const capyCredential = (home: string) =>
 export const capyUnitFile = (home: string) =>
   path.join(home, ".config", "systemd", "user", CAPY_UNIT);
 
+/** What taking Capy off removes or stops. */
+export const capyParts = (home: string) => [
+  capyBin(home),
+  capyInstalls(home),
+  CAPY_UNIT,
+  capyUnitFile(home),
+];
+
 const said = (ran: Ran) => ran.stderr.trim() || ran.stdout.trim() || undefined;
 
 const exited = (what: string, ran: Ran) =>
@@ -226,7 +234,7 @@ export const ensureCapy = (home: string) =>
  * and a note says how to revoke the one and delete both. The unit is a user unit, so a machine
  * whose user manager does not answer this run keeps the dock, and the next run tries again.
  */
-export const removeCapy = (home: string) =>
+export const removeCapy = (home: string, own: ReadonlySet<string>) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -234,7 +242,15 @@ export const removeCapy = (home: string) =>
     const bin = capyBin(home);
     let changes = 0;
 
-    if ((yield* fs.exists(bin)) && (yield* fs.exists(capyUnitFile(home)))) {
+    const ownService = [CAPY_UNIT, capyUnitFile(home)].some((part) =>
+      own.has(part)
+    );
+
+    if (
+      !ownService &&
+      (yield* fs.exists(bin)) &&
+      (yield* fs.exists(capyUnitFile(home)))
+    ) {
       if (!(yield* userManagerAnswers())) {
         return yield* new AppFailed({
           id: "capy",
@@ -256,7 +272,10 @@ export const removeCapy = (home: string) =>
       yield* out.check(true, `stopped Capy Dock and removed ${CAPY_UNIT}`);
     }
 
-    const installed = [bin, capyInstalls(home)];
+    const installed = [bin, capyInstalls(home)].filter(
+      (target) => !own.has(target)
+    );
+
     let removed = false;
 
     for (const target of installed) {
