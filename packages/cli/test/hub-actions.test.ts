@@ -131,8 +131,14 @@ const tailnet = async () => {
 
 const OLD_TOKEN = "made-up-old-login-token-0123456789abcdefghij";
 
-const startHub = async () => {
+const startHub = async (alsoTrustedAt: readonly string[] = []) => {
   const { m, key } = await tailnet();
+
+  for (const address of alsoTrustedAt) {
+    m.pages.set(spokeUrl(address), spokeAnswer([fingerprint(key)]));
+    m.pages.set(challengeUrl(address), challenge("edge-7-challenge-0001"));
+  }
+
   const port = await Effect.runPromise(freePort);
   const empty = mkdtempSync(path.join(tmpdir(), "devbox-hub-ui-"));
   const base = `http://127.0.0.1:${port}`;
@@ -1090,6 +1096,24 @@ describe("devbox hub with spokes", () => {
       await statusOf(fetch(`${base}/api/machines`, { headers: owner }))
     ).toBe(200);
   });
+});
+
+test("a machine that answers at two addresses is asked at one, though its answer is lost", async () => {
+  const { m, base, hub, owner } = await startHub(["100.64.0.21", "127.0.0.1"]);
+  m.answerPost = () => false;
+
+  const status = await statusOf(
+    fetch(`${base}/api/machines/edge-7/update`, {
+      method: "POST",
+      headers: owner,
+    })
+  );
+
+  await hub.stop();
+  expect(status).toBe(502);
+  expect(m.posts.map(({ url }) => url)).toEqual([
+    `http://100.64.0.21:${SPOKE_PORT}/api/do`,
+  ]);
 });
 
 test("devbox machines has no hub key, so it says nothing about trust", async () => {
