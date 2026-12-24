@@ -13,7 +13,7 @@ import { Schema } from "effect";
 import { makeMachine, REX_LOGIN } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, killedAt } from "./support/run.ts";
 
 const INSTALLER = "https://pkgs.superlogical.com/rex/install.sh";
 const KEY = "tskey-auth-made-up-0000";
@@ -112,6 +112,30 @@ describe("devbox up --rex", () => {
     ]);
     expect(m.rex.starts).toBe(starts);
     expect(again.err).toContain(REX_LOGIN);
+  });
+
+  test("a run that turned Tailscale on and stopped before the drop-in leaves the drop-in to a later run, whatever one killed in between chose", async () => {
+    const m = makeMachine({ userBus: true });
+    m.respond = (argv) =>
+      argv.join(" ") === "systemctl --user cat rex.service"
+        ? { code: 1, stdout: "", stderr: "Transport endpoint is not connected" }
+        : undefined;
+
+    const stopped = await up(m, "--apps", "rex", "--name", "edge-7");
+    expect(stopped.err).toContain("turned on Tailscale in Rex Server");
+    expect(existsSync(dropIn(m))).toBe(false);
+
+    m.respond = killedAt((argv) => argv[2] === "disable");
+    await up(m, "--apps", "none", "--name", "edge-7").catch(() => null);
+    m.respond = () => {};
+
+    const r = await up(m, "--apps", "rex", "--name", "edge-7");
+    expect(r.err).toContain(`wrote ${dropIn(m)}`);
+    expect(r.err).not.toContain("turned on Tailscale");
+    expect(existsSync(dropIn(m))).toBe(true);
+
+    const again = await up(m, "--apps", "rex", "--name", "edge-7");
+    expect(again.err).toContain("No changes.");
   });
 
   test("the device takes the first label of the machine's name", async () => {

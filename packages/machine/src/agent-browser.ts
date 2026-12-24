@@ -39,7 +39,17 @@ const CHROME_IN_VERSION = [
   "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
 ];
 
-/** Which agents the skill went to, so the next run adds it only when that list changes. */
+/** What taking agent-browser off removes, besides its skill. */
+export const agentBrowserParts = (at: {
+  readonly home: string;
+  readonly data: string;
+}) => [agentBrowserBin(at.data), agentBrowserBrowsers(at.home)];
+
+/**
+ * Which agents the skill went to, so the next run adds it only when that list changes. It names none
+ * while the skill is being added or taken off, so after a run that stops there the skill still comes
+ * off, and still goes back on.
+ */
 export const agentBrowserSkillStamp = (data: string) =>
   path.join(data, ".config", "devbox", "agent-browser-skill");
 
@@ -51,6 +61,27 @@ interface At {
   readonly skillAgents: readonly string[];
   readonly setup: boolean;
 }
+
+const must = (argv: readonly string[], options?: RunOptions) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const ran = yield* host.run(argv, options);
+
+    if (ran.code !== 0) {
+      return yield* new AppFailed({
+        id: "agent-browser",
+        message: `${argv.join(" ")} exited with ${ran.code}`,
+        hint: ran.stderr.trim() || undefined,
+      });
+    }
+
+    return ran;
+  });
+
+const exists = (file: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(file)).pipe(
+    Effect.orElseSucceed(() => false)
+  );
 
 /**
  * agent-browser from npm into `<data>/.local`, its skill for the chosen agents, and its Chrome for
@@ -65,22 +96,6 @@ export const ensureAgentBrowser = (at: At) =>
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
-
-    const must = (argv: readonly string[], options?: RunOptions) =>
-      Effect.flatMap(host.run(argv, options), (r) =>
-        r.code === 0
-          ? Effect.succeed(r)
-          : Effect.fail(
-              new AppFailed({
-                id: "agent-browser",
-                message: `${argv.join(" ")} exited with ${r.code}`,
-                hint: r.stderr.trim() || undefined,
-              })
-            )
-      );
-
-    const exists = (file: string) =>
-      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
     const located = Effect.gen(function* () {
       if (yield* host.which("agent-browser")) {
@@ -162,6 +177,10 @@ export const ensureAgentBrowser = (at: At) =>
         wanted
       )
     ) {
+      yield* fs.makeDirectory(path.dirname(agentBrowserSkillStamp(at.data)), {
+        recursive: true,
+      });
+      yield* fs.writeFileString(agentBrowserSkillStamp(at.data), "\n");
       yield* Effect.scoped(
         Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
           must(skillsAddArgs(AGENT_BROWSER_SKILL, at.skillAgents), {
@@ -171,9 +190,6 @@ export const ensureAgentBrowser = (at: At) =>
           })
         )
       );
-      yield* fs.makeDirectory(path.dirname(agentBrowserSkillStamp(at.data)), {
-        recursive: true,
-      });
       yield* fs.writeFileString(agentBrowserSkillStamp(at.data), `${wanted}\n`);
       changes += 1;
       yield* out.check(true, `added agent-browser's skill for ${wanted}`);
@@ -238,36 +254,25 @@ export const agentBrowserHome = (home: string) =>
  * user's, so it stays, with a line that says how to delete it. Each step runs only when what it
  * removes is there. Returns how many things changed.
  */
-export const removeAgentBrowser = (at: {
-  readonly home: string;
-  readonly data: string;
-  readonly npm: string;
-}) =>
+export const removeAgentBrowser = (
+  at: {
+    readonly home: string;
+    readonly data: string;
+    readonly npm: string;
+  },
+  own: ReadonlySet<string>
+) =>
   Effect.gen(function* () {
-    const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
 
-    const must = (argv: readonly string[], options?: RunOptions) =>
-      Effect.flatMap(host.run(argv, options), (r) =>
-        r.code === 0
-          ? Effect.void
-          : Effect.fail(
-              new AppFailed({
-                id: "agent-browser",
-                message: `${argv.join(" ")} exited with ${r.code}`,
-                hint: r.stderr.trim() || undefined,
-              })
-            )
-      );
-
-    const exists = (file: string) =>
-      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+    const installed = (part: string) =>
+      own.has(part) ? Effect.succeed(false) : exists(part);
 
     let changes = 0;
 
-    if (yield* exists(agentBrowserBin(at.data))) {
+    if (yield* installed(agentBrowserBin(at.data))) {
       yield* must(
         [
           at.npm,
@@ -287,6 +292,7 @@ export const removeAgentBrowser = (at: {
     }
 
     if (yield* exists(agentBrowserSkillStamp(at.data))) {
+      yield* fs.writeFileString(agentBrowserSkillStamp(at.data), "\n");
       yield* Effect.scoped(
         Effect.flatMap(fs.makeTempDirectoryScoped(), (cwd) =>
           must(skillsRemoveArgs(SKILLS_IN_AGENT_BROWSER_REPO), {
@@ -301,7 +307,7 @@ export const removeAgentBrowser = (at: {
       yield* out.check(true, "removed agent-browser's skill from your agents");
     }
 
-    if (yield* exists(agentBrowserBrowsers(at.home))) {
+    if (yield* installed(agentBrowserBrowsers(at.home))) {
       yield* fs.remove(agentBrowserBrowsers(at.home), { recursive: true });
       changes += 1;
       yield* out.check(

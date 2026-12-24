@@ -12,14 +12,7 @@ import type {
 import { Effect, Option, Schema } from "effect";
 
 import { HISTORY_LIMIT, nextHistory } from "../src/hub/history.ts";
-import {
-  forgetIn,
-  outagesIn,
-  restore,
-  rosterIn,
-  serialize,
-  watchedIn,
-} from "../src/hub/saved.ts";
+import { forgetIn, readIn, restore, serialize } from "../src/hub/saved.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { githubSettings, signedInCookie } from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
@@ -583,6 +576,11 @@ describe("history", () => {
     expect(Object.keys(next.vitals)).toEqual(["a"]);
   });
 
+  const readKept = (text: string) =>
+    Option.getOrThrow(
+      readIn(text, Date.parse(T0) + 2 * 24 * 60 * 60 * 1000, HISTORY_LIMIT)
+    );
+
   const saved = () =>
     serialize(
       {
@@ -661,12 +659,10 @@ describe("history", () => {
 
     const twoDaysOn = Date.parse(T0) + 2 * 24 * 60 * 60 * 1000;
     expect(restore(text, twoDaysOn, HISTORY_LIMIT)).toEqual(Option.none());
-    expect(rosterIn(text)).toEqual(
-      Option.some({ "edge-7": edge, "edge-8": edge })
-    );
-    expect(Option.flatMap(forgetIn(text, "EDGE-7"), rosterIn)).toEqual(
-      Option.some({ "edge-8": edge })
-    );
+    expect(readKept(text).roster).toEqual({ "edge-7": edge, "edge-8": edge });
+    expect(
+      readKept(Option.getOrThrow(forgetIn(text, "EDGE-7"))).roster
+    ).toEqual({ "edge-8": edge });
   });
 
   test("keeps the ended outages however long ago it was saved, and forgets a machine's without regard to case", () => {
@@ -701,14 +697,14 @@ describe("history", () => {
 
     const twoDaysOn = Date.parse(T0) + 2 * 24 * 60 * 60 * 1000;
     expect(restore(text, twoDaysOn, HISTORY_LIMIT)).toEqual(Option.none());
-    expect(outagesIn(text)).toEqual(Option.some(outages));
-    expect(Option.flatMap(forgetIn(text, "EDGE-7"), outagesIn)).toEqual(
-      Option.some([edge8])
-    );
+    expect(readKept(text).outages).toEqual(outages);
+    expect(
+      readKept(Option.getOrThrow(forgetIn(text, "EDGE-7"))).outages
+    ).toEqual([edge8]);
   });
 
   test("reads no outages from a text saved before the hub kept them", () => {
-    expect(outagesIn(saved())).toEqual(Option.none());
+    expect(readKept(saved()).outages).toBeUndefined();
   });
 
   test("keeps since when each machine was watched however long ago it was saved, and forgets a machine's without regard to case", () => {
@@ -734,14 +730,14 @@ describe("history", () => {
 
     const twoDaysOn = Date.parse(T0) + 2 * 24 * 60 * 60 * 1000;
     expect(restore(text, twoDaysOn, HISTORY_LIMIT)).toEqual(Option.none());
-    expect(watchedIn(text)).toEqual(Option.some(watched));
-    expect(Option.flatMap(forgetIn(text, "EDGE-7"), watchedIn)).toEqual(
-      Option.some({ "edge-8": "2026-11-20T09:30:00.000Z" })
-    );
+    expect(readKept(text).watched).toEqual(watched);
+    expect(
+      readKept(Option.getOrThrow(forgetIn(text, "EDGE-7"))).watched
+    ).toEqual({ "edge-8": "2026-11-20T09:30:00.000Z" });
   });
 
   test("reads no watched times from a text saved before the hub kept them", () => {
-    expect(watchedIn(saved())).toEqual(Option.none());
+    expect(readKept(saved()).watched).toBeUndefined();
   });
 
   test("a forgotten machine leaves no usage behind", () => {

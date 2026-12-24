@@ -35,6 +35,8 @@ const ARCHES: ReadonlyMap<string, string> = new Map([
 export const orcaDir = (data: string) =>
   path.join(data, ".local", "opt", "orca-server");
 
+const orcaUnpackDir = (data: string) => `${orcaDir(data)}.new`;
+
 export const orcaBin = (data: string) =>
   path.join(orcaDir(data), "bin", "orca-ide");
 
@@ -53,7 +55,8 @@ export const sumOf = (sums: string, file: string) =>
 /**
  * Orca's headless server, from its release tarball into `<data>/.local/opt/orca-server`, kept
  * running by the user unit Orca writes itself. Orca does not update this copy; deleting the
- * directory and running `devbox up` again fetches the latest.
+ * directory and running `devbox up` again fetches the latest. It unpacks beside that directory,
+ * always under one name, so what a killed run left there goes in the next.
  */
 export const ensureOrca = (data: string) =>
   Effect.gen(function* () {
@@ -131,14 +134,16 @@ export const ensureOrca = (data: string) =>
             });
           }
 
-          const parent = path.dirname(orcaDir(data));
+          const unpacked = orcaUnpackDir(data);
 
-          yield* fs.makeDirectory(parent, { recursive: true });
-
-          const unpacked = yield* fs.makeTempDirectoryScoped({
-            directory: parent,
-          });
-
+          yield* fs.remove(unpacked, { force: true, recursive: true });
+          yield* Effect.acquireRelease(
+            fs.makeDirectory(unpacked, { recursive: true }),
+            () =>
+              fs
+                .remove(unpacked, { force: true, recursive: true })
+                .pipe(Effect.ignore)
+          );
           yield* must([
             "tar",
             "-xzf",
@@ -216,7 +221,7 @@ export const ensureOrca = (data: string) =>
  * Each step runs only when what it removes is there. Orca's unit is a user unit, so a machine
  * whose user manager does not answer this run keeps it, and the next run tries again.
  */
-export const removeOrca = (data: string) =>
+export const removeOrca = (data: string, own: ReadonlySet<string>) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -247,7 +252,7 @@ export const removeOrca = (data: string) =>
         enabled.stdout.trim() === "enabled" || active.stdout.trim() === "active"
     );
 
-    if (installed && (yield* serving)) {
+    if (installed && !own.has(ORCA_UNIT) && (yield* serving)) {
       const ran = yield* host.run([bin, "serve", "service", "uninstall"], {
         env: yield* userManagerEnv,
       });
@@ -263,6 +268,8 @@ export const removeOrca = (data: string) =>
       changes += 1;
       yield* out.check(true, `stopped Orca's server and removed ${ORCA_UNIT}`);
     }
+
+    yield* fs.remove(orcaUnpackDir(data), { force: true, recursive: true });
 
     if (yield* fs.exists(orcaDir(data))) {
       yield* fs.remove(orcaDir(data), { recursive: true });

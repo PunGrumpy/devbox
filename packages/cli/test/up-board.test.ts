@@ -10,7 +10,7 @@ import path from "node:path";
 
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, killedAt } from "./support/run.ts";
 
 const BOARD_URL = "http://127.0.0.1:4100/api/board";
 
@@ -384,6 +384,38 @@ describe("Board", () => {
     expect(restarts(m, before)).toHaveLength(1);
   });
 
+  test("a run killed after it updated Board leaves the restart to the next run", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "t3,board"]);
+    m.boardLatest = "0.58.0";
+    m.respond = killedAt((argv) => argv[2] === "daemon-reload");
+    await up(m, []).catch(() => null);
+    m.respond = () => {};
+
+    const before = m.calls.length;
+    await up(m, []);
+    const again = await up(m, []);
+
+    expect(restarts(m, before)).toHaveLength(1);
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("a run killed before it took Board off leaves the restart an earlier run owed to the next run", async () => {
+    const m = makeMachine({ userBus: true });
+    await up(m, ["--apps", "t3,board"]);
+    m.boardLatest = "0.58.0";
+    m.respond = killedAt((argv) => argv[2] === "daemon-reload");
+    await up(m, []).catch(() => null);
+    m.respond = killedAt((argv) => argv[2] === "disable");
+    await up(m, ["--apps", "t3"]).catch(() => null);
+    m.respond = () => {};
+
+    const before = m.calls.length;
+    await up(m, ["--apps", "t3,board"]);
+
+    expect(restarts(m, before)).toHaveLength(1);
+  });
+
   test("npm not answering keeps the installed Board, and with none installed is a failed check", async () => {
     const m = makeMachine({ userBus: true });
     await up(m, ["--apps", "t3,board"]);
@@ -503,6 +535,49 @@ describe("Board", () => {
     ).not.toContain("BOARD_URL");
   });
 
+  test("unticked after a run that added its skill and failed right there, the skill comes off too", async () => {
+    const m = makeMachine({ userBus: true });
+    m.respond = (argv) => {
+      if (argv[0] !== "npx" || argv[3] !== "add") {
+        return;
+      }
+
+      m.skills.add("board");
+
+      return { code: 1, stdout: "", stderr: "skills: connection reset" };
+    };
+
+    const stopped = await upForClaude(m, "t3,board");
+    expect(stopped.err).toContain("skills: connection reset");
+    expect(m.skills.has("board")).toBe(true);
+    m.respond = () => {};
+
+    await upForClaude(m, "t3");
+    expect(m.skills.has("board")).toBe(false);
+  });
+
+  test("ticked again after a run that took its skill off and failed right there, the skill goes back on", async () => {
+    const m = makeMachine({ userBus: true });
+    await upForClaude(m, "t3,board");
+    m.respond = (argv) => {
+      if (argv[0] !== "npx" || argv[3] !== "remove") {
+        return;
+      }
+
+      m.skills.delete("board");
+
+      return { code: 1, stdout: "", stderr: "skills: lock held" };
+    };
+
+    const stopped = await upForClaude(m, "t3");
+    expect(stopped.err).toContain("skills: lock held");
+    expect(m.skills.has("board")).toBe(false);
+    m.respond = () => {};
+
+    await upForClaude(m, "t3,board");
+    expect(m.skills.has("board")).toBe(true);
+  });
+
   test("unticked, Board comes off the machine and its messages stay, and the run after changes nothing", async () => {
     const m = makeMachine({ userBus: true });
 
@@ -543,6 +618,23 @@ describe("Board", () => {
     expect(again.code).toBe(0);
     expect(again.err).toContain("No changes.");
     expect(again.err).not.toContain("Board");
+  });
+
+  test("unticked, a Board the person installed stays, and the unit devbox gave it goes", async () => {
+    const m = makeMachine({ userBus: true });
+    const pkg = path.join(m.home, ".local/lib/node_modules/@vercel/board");
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(
+      path.join(pkg, "package.json"),
+      JSON.stringify({ version: "0.1.0" })
+    );
+
+    await up(m, ["--apps", "board"]);
+    expect(existsSync(unitPath(m))).toBe(true);
+    await up(m, ["--apps", "none"]);
+
+    expect(existsSync(unitPath(m))).toBe(false);
+    expect(existsSync(path.join(pkg, "package.json"))).toBe(true);
   });
 
   test("unticked where it ran as a system unit, its unit comes off through sudo", async () => {

@@ -90,6 +90,32 @@ const capped = async (response: Response) => {
   return Option.some(Buffer.concat(chunks).toString("utf-8"));
 };
 
+const request = (
+  url: string,
+  { method, headers = {}, body }: Request,
+  timeoutMs: number
+) =>
+  Effect.promise(async () => {
+    try {
+      const response = await fetch(url, {
+        method,
+        headers,
+        body,
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+
+      const answer = await capped(response);
+
+      return Option.map(answer, (text) => ({
+        status: response.status,
+        body: text,
+      }));
+    } catch {
+      return Option.none();
+    }
+  });
+
 export class Http extends Context.Service<
   Http,
   {
@@ -129,6 +155,7 @@ export class Http extends Context.Service<
   }
 >()("devbox/machine/Http") {
   static readonly layer = Layer.succeed(Http, {
+    request,
     fetchText: (url, timeoutMs) =>
       Effect.promise(async () => {
         const started = performance.now();
@@ -154,47 +181,15 @@ export class Http extends Context.Service<
         }
       }),
     post: (url, { body, contentType, headers = {} }, timeoutMs) =>
-      Effect.promise(async () => {
-        try {
-          const response = await fetch(url, {
-            body,
-            method: "POST",
-            headers: { ...headers, "content-type": contentType },
-            redirect: "manual",
-            signal: AbortSignal.timeout(timeoutMs),
-          });
-
-          const answer = await capped(response);
-
-          return Option.map(answer, (text) => ({
-            status: response.status,
-            body: text,
-          }));
-        } catch {
-          return Option.none();
-        }
-      }),
-    request: (url, { method, headers = {}, body }, timeoutMs) =>
-      Effect.promise(async () => {
-        try {
-          const response = await fetch(url, {
-            method,
-            headers,
-            body,
-            redirect: "manual",
-            signal: AbortSignal.timeout(timeoutMs),
-          });
-
-          const answer = await capped(response);
-
-          return Option.map(answer, (text) => ({
-            status: response.status,
-            body: text,
-          }));
-        } catch {
-          return Option.none();
-        }
-      }),
+      request(
+        url,
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": contentType },
+          body,
+        },
+        timeoutMs
+      ),
     dial: (url, { headers, protocol }, listener) =>
       Effect.sync(() => {
         const socket = new WebSocket(url, {

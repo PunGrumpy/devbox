@@ -396,6 +396,36 @@ describe("T3 Code unticked", () => {
     expect(again.err).not.toContain(SESSIONS);
   });
 
+  test("the drop-in of a run whose `t3 service install` failed goes too", async () => {
+    const m = makeMachine({ userBus: true });
+
+    const dropIn = path.join(
+      m.home,
+      ".config/systemd/user/t3code.service.d/devbox.conf"
+    );
+
+    m.respond = (argv) =>
+      argv.slice(1, 3).join(" ") === "service install"
+        ? { code: 1, stdout: "", stderr: "t3: no space left" }
+        : undefined;
+
+    const stopped = await up(m, ["--apps", "t3"]);
+    expect(stopped.code).toBe(1);
+    expect(existsSync(dropIn)).toBe(true);
+
+    m.respond = () => {};
+
+    const r = await up(m, ["--apps", "none"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      `removed ${dropIn}, because t3code.service is not here`
+    );
+    expect(existsSync(dropIn)).toBe(false);
+
+    const again = await up(m, ["--apps", "none"]);
+    expect(again.err).toContain("No changes.");
+  });
+
   test("where devbox runs T3 Code as a system unit, the unit and the package go", async () => {
     const m = makeMachine({ systemd: true, sudo: true });
     await up(m, ["--apps", "t3"]);
