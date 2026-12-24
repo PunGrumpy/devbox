@@ -120,7 +120,7 @@ const read =
       })
     );
 
-const PER_PAGE = "50";
+const PER_PAGE = 50;
 
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
 
@@ -184,6 +184,27 @@ const tunnels = (accountId: string) => `/accounts/${accountId}/cfd_tunnel`;
 export const cloudflareApi = (bearer: string) => {
   const ask = (request: CloudflareRequest) => call(bearer, request);
 
+  const everyPage: (
+    path: string,
+    query?: Readonly<Record<string, string>>,
+    page?: number
+  ) => Effect.Effect<readonly Named[], CloudflareRefused, Http> = (
+    path,
+    query = {},
+    page = 1
+  ) =>
+    Effect.gen(function* () {
+      const found = yield* ask({
+        path,
+        method: "GET",
+        query: { ...query, page: String(page), per_page: String(PER_PAGE) },
+      }).pipe(read(Schema.Array(Named)));
+
+      return found.length < PER_PAGE
+        ? found
+        : [...found, ...(yield* everyPage(path, query, page + 1))];
+    });
+
   return {
     verify: (accountId: string) =>
       ask({ method: "GET", path: "/user/tokens/verify" }).pipe(
@@ -192,17 +213,9 @@ export const cloudflareApi = (bearer: string) => {
         ),
         read(Verified)
       ),
-    accounts: ask({
-      method: "GET",
-      path: "/accounts",
-      query: { per_page: PER_PAGE },
-    }).pipe(read(Schema.Array(Named))),
+    accounts: everyPage("/accounts"),
     zones: (accountId: string) =>
-      ask({
-        method: "GET",
-        path: "/zones",
-        query: { "account.id": accountId, per_page: PER_PAGE },
-      }).pipe(read(Schema.Array(Named))),
+      everyPage("/zones", { "account.id": accountId }),
 
     firewall: (zoneId: string) =>
       ask({
@@ -291,7 +304,7 @@ export const cloudflareApi = (bearer: string) => {
       ask({
         method: "GET",
         path: `/zones/${zoneId}/dns_records`,
-        query: { "name.exact": hostname, per_page: PER_PAGE },
+        query: { "name.exact": hostname, per_page: String(PER_PAGE) },
       }).pipe(read(Schema.Array(DnsRecord))),
     createRecord: (
       zoneId: string,
