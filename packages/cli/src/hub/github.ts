@@ -289,6 +289,8 @@ const authFor = (signIn: GitHubSignIn) =>
     },
     session: {
       expiresIn: SESSION_SECONDS,
+      // Better Auth also keeps sessions in memory, and renews one when only its token comes back.
+      disableSessionRefresh: true,
       cookieCache: {
         enabled: true,
         maxAge: SESSION_SECONDS,

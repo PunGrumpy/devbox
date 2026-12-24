@@ -356,6 +356,28 @@ describe("signing in with GitHub", () => {
     }
   });
 
+  test("a copy of the session's token alone does not keep it alive past its 7 days", async () => {
+    const { cookie } = await signInAs(READY, OWNER_ID);
+    const signedInAt = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+
+    const token = cookie
+      .split("; ")
+      .filter((each) => each.includes("session_token"))
+      .join("; ");
+
+    try {
+      setSystemTime(new Date(signedInAt + 5 * day));
+      expect(await statusOf(READY, { cookie: token })).toBe(200);
+
+      setSystemTime(new Date(signedInAt + 8 * day));
+      expect(await statusOf(READY, { cookie: token })).toBe(401);
+      expect(await statusOf(READY, { cookie })).toBe(401);
+    } finally {
+      setSystemTime();
+    }
+  });
+
   test("a hub run with NODE_ENV=production keeps no shared count of sign-ins that locks people out", () => {
     expect(production.code).toBe(0);
 
