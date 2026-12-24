@@ -8,12 +8,14 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { Host } from "@devbox/machine/host.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { setupMarker } from "@devbox/machine/setting-up.ts";
 import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
 import { normalizeTools } from "@devbox/machine/tools.ts";
 import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
+import { constVoid } from "effect/Function";
 
 import { freePort } from "../src/machine/proxy.ts";
 import {
@@ -256,6 +258,49 @@ describe("a machine setting itself up", () => {
     expect(after.err).toContain("tools: Python, Go");
     expect(m.mise.has("python@latest")).toBe(true);
   });
+
+  test.each([
+    ["no note", constVoid],
+    [
+      "the note a killed run left",
+      (m: FakeMachine) => {
+        noteBy(m.home, 5555, SERVE);
+      },
+    ],
+  ])(
+    "of three processes that start to install tools at the same moment, with %s there, one does",
+    async (_, before) => {
+      const m = makeMachine({ userBus: true });
+      const pids = [5001, 5002, 5003];
+      put(path.join(m.home, ".local/bin/mise"));
+      m.processes.push(...pids.map((pid) => ({ pid, argv: SERVE })));
+      before(m);
+
+      const { value, err } = await runWith(
+        m,
+        Effect.forEach(
+          pids,
+          (pid) =>
+            installTools(m.home, m.home, {}, normalizeTools(["go"])).pipe(
+              Effect.provideService(Host, { ...m.host, pid })
+            ),
+          { concurrency: "unbounded" }
+        )
+      );
+
+      const installs = m.calls.filter(
+        (ran) => ran[1] === "use" && ran.at(-1) === "go@latest"
+      );
+
+      expect(installs).toHaveLength(1);
+      expect(value.filter(Boolean)).toHaveLength(1);
+      expect(
+        err.split(
+          `process ${pids[value.indexOf(true)]} is still setting this machine up`
+        )
+      ).toHaveLength(3);
+    }
+  );
 
   test("a skill chosen while another process sets the machine up waits for the next run, so two `skills add` never run at once", async () => {
     const m = makeMachine({ userBus: true });
