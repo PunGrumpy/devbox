@@ -7,7 +7,7 @@ import type { AbsolutePath } from "@devbox/machine/paths.ts";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { Data, Effect, Equal, FileSystem, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
-import type { Statement } from "effect/sql";
+import type { SqlError, Statement } from "effect/sql";
 
 export const Tables = {
   projects: "projection_projects",
@@ -122,6 +122,21 @@ export class BackupFailed extends Schema.TaggedError<BackupFailed>()(
     message: Schema.String,
   }
 ) {}
+
+export class DatabaseFailed extends Schema.TaggedError<DatabaseFailed>()(
+  "DatabaseFailed",
+  {
+    reason: Schema.String,
+  }
+) {
+  override get message() {
+    return `the database could not be used: ${this.reason}`;
+  }
+}
+
+/** What SQLite said, which the message of a `SqlError` leaves out. */
+export const sqliteReason = ({ reason, message }: SqlError.SqlError) =>
+  reason.cause instanceof Error ? reason.cause.message : message;
 
 export const resolveTarget = Effect.fn("resolveTarget")(function* (
   db: Option.Option<string>
@@ -263,7 +278,14 @@ export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
   const partial = `${file}.partial`;
 
   const bytes = yield* Effect.gen(function* () {
-    yield* sql`VACUUM INTO ${partial}`;
+    yield* sql`VACUUM INTO ${partial}`.pipe(
+      Effect.mapError(
+        (error) =>
+          new BackupFailed({
+            message: `backup to ${file} failed: ${sqliteReason(error)}`,
+          })
+      )
+    );
     const written = Number((yield* fs.stat(partial)).size);
 
     if (written === 0) {

@@ -5,7 +5,7 @@ import { Data, Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import type { SqlError } from "effect/sql";
 
-import { backup, quickCheck, restoreHint } from "./database.ts";
+import { backup, quickCheck, restoreHint, sqliteReason } from "./database.ts";
 import type { DbTarget } from "./database.ts";
 
 export type Change = Data.TaggedEnum<{
@@ -138,7 +138,8 @@ export const applyPlan = <E, R>(
             .withTransaction(plan.write)
             .pipe(
               Effect.mapError(
-                (error) => new WriteFailed({ reason: error.message, restore })
+                (error) =>
+                  new WriteFailed({ restore, reason: sqliteReason(error) })
               )
             );
 
