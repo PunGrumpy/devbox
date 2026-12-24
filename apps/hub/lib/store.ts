@@ -108,7 +108,7 @@ export const createHubStore = (
       state = { snapshot: null, status: "signed-out" };
     } else if (result.kind === "ok") {
       state = { snapshot: result.snapshot, status: "signed-in" };
-    } else {
+    } else if (state.status !== "signed-out") {
       state = { snapshot: state.snapshot, status: "not-answering" };
     }
 
