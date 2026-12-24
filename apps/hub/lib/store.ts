@@ -124,6 +124,13 @@ export const createHubStore = (
     return await inFlight;
   };
 
+  const refreshAfterChange = async () => {
+    generation += 1;
+    inFlight = null;
+
+    return await refresh();
+  };
+
   const signOut = async () => {
     await requestLogout(request);
     markSignedOut();
@@ -176,6 +183,7 @@ export const createHubStore = (
     getNow,
     markSignedOut,
     refresh,
+    refreshAfterChange,
     signOut,
     subscribe,
   };
@@ -184,6 +192,9 @@ export const createHubStore = (
 const defaultStore = createHubStore();
 
 export const { refresh } = defaultStore;
+
+/** Asks the hub anew once something changed, and drops an answer still on its way from before. */
+export const { refreshAfterChange } = defaultStore;
 
 export const { markSignedOut } = defaultStore;
 
