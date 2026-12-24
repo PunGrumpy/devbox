@@ -7,6 +7,7 @@ import type { Root } from "react-dom/client";
 import { HubPage } from "@/components/hub";
 import type { Machine, Outage, Snapshot } from "@/lib/machines";
 import { parseRoute } from "@/lib/route";
+import type { HubStatus } from "@/lib/store";
 
 /** A machine online with nothing to say of it, changed by `over`. */
 export const machine = (name: string, over: Partial<Machine> = {}) =>
@@ -57,7 +58,7 @@ export const step = async (run: () => void) => {
 
 /**
  * The whole page in a window `width` pixels wide, signed in to a hub with one machine, edge-7, or
- * with `machines` and their `outages`.
+ * with `machines` and their `outages`, or as `status` says the hub stands.
  * Every request it makes is answered 503 inside the window, so nothing leaves the test.
  */
 export const livePage = (width: number) => {
@@ -97,7 +98,8 @@ export const livePage = (width: number) => {
   const show = async (
     address: string,
     machines: readonly Machine[] = SNAPSHOT.machines,
-    outages: readonly Outage[] = []
+    outages: readonly Outage[] = [],
+    status: HubStatus = "signed-in"
   ) => {
     if (root === null) {
       const { createRoot } = await import("react-dom/client");
@@ -118,7 +120,7 @@ export const livePage = (width: number) => {
             machines: [...machines],
             outages: [...outages],
           }}
-          status="signed-in"
+          status={status}
         />
       );
     });
