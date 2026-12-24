@@ -583,7 +583,8 @@ export const HALF_UNREADABLE =
 const refused = (code: number, reason: string) =>
   ({ kind: "refused", code, reason }) satisfies Heard;
 
-const tooLongFrame = refused(1009, "A frame is not that long.");
+/** What the hub does with a frame longer than it reads, or a report longer than a socket keeps. */
+export const TOO_LONG_FRAME = refused(1009, "A frame is not that long.");
 
 const passedOver = (why: string) =>
   ({ kind: "half-passed-over", why }) satisfies Heard;
@@ -635,7 +636,7 @@ export const heard = (attachment: Attachment, frame: string, now: number) => {
   if (bytes > MAX_HOST_FRAME_BYTES) {
     return frame.startsWith(HOST_FRAME_START)
       ? ({ kind: "ignored" } satisfies Heard)
-      : tooLongFrame;
+      : TOO_LONG_FRAME;
   }
 
   const kept = Schema.decodeUnknownOption(KeptKind)(frame);
@@ -647,7 +648,7 @@ export const heard = (attachment: Attachment, frame: string, now: number) => {
   }
 
   if (bytes > MAX_FRAME_BYTES) {
-    return tooLongFrame;
+    return TOO_LONG_FRAME;
   }
 
   return Option.match(Schema.decodeUnknownOption(FromSpoke)(frame), {

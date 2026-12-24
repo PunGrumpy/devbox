@@ -8,7 +8,7 @@ import type {
 import { Http } from "@devbox/machine/http.ts";
 import { Effect, Option, Result, Schema, Semaphore } from "effect";
 
-import { answerRequest, heard, MAX_BODY_BYTES } from "./api.ts";
+import { answerRequest, heard, MAX_BODY_BYTES, TOO_LONG_FRAME } from "./api.ts";
 import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
 import { stillJoined } from "./enroll.ts";
@@ -203,6 +203,16 @@ const isOpen = (socket: HubSocket) => socket.readyState === WebSocket.OPEN;
 const attachmentOf = (socket: HubSocket) =>
   Schema.decodeUnknownOption(Attachment)(socket.deserializeAttachment());
 
+const keepOn = (socket: HubSocket, attachment: Attachment) => {
+  try {
+    socket.serializeAttachment(attachment);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const sent = async (env: HubEnv, notices: readonly Notice[]) => {
   const hooked = hookOf(
     env.DEVBOX_HUB_NOTIFY,
@@ -334,8 +344,11 @@ export class Hub {
     const meant = heard(attachment.value, frame, this.#now());
 
     if (meant.kind === "report") {
-      socket.serializeAttachment(meant.attachment);
-      socket.send(meant.reply);
+      if (keepOn(socket, meant.attachment)) {
+        socket.send(meant.reply);
+      } else {
+        this.#refuse(socket, TOO_LONG_FRAME);
+      }
     } else if (meant.kind === "host") {
       keepHost(this.#kv, attachment.value.name, meant.host, meant.receivedAt);
     } else if (meant.kind === "half") {
@@ -345,9 +358,13 @@ export class Hub {
     } else if (meant.kind === "answer") {
       this.#calls.answer(socket, meant.answer);
     } else if (meant.kind === "refused") {
-      this.#calls.drop(socket);
-      socket.close(meant.code, meant.reason);
+      this.#refuse(socket, meant);
     }
+  }
+
+  #refuse(socket: HubSocket, { code, reason }: typeof TOO_LONG_FRAME) {
+    this.#calls.drop(socket);
+    socket.close(code, reason);
   }
 
   webSocketClose(socket: HubSocket) {
