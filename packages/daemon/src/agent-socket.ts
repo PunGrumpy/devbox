@@ -330,21 +330,21 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     let fine = false;
     let written = "";
     let said: string | undefined;
-    let windowAt = 0;
-    const saidInWindow = new Set<string>();
+    const saidAt = new Map<string, number>();
     let next = 0;
 
     const say = (line: string) => {
       const at = now().steady;
 
-      if (at - windowAt >= LOG_GAP_MS) {
-        windowAt = at;
-        saidInWindow.clear();
+      for (const [before, when] of saidAt) {
+        if (at - when >= LOG_GAP_MS) {
+          saidAt.delete(before);
+        }
       }
 
-      if (line !== said && !saidInWindow.has(line)) {
+      if (line !== said && !saidAt.has(line)) {
         said = line;
-        saidInWindow.add(line);
+        saidAt.set(line, at);
         Queue.offerUnsafe(chores, out.log(`devboxd: ${line}`));
       }
     };
