@@ -24,6 +24,7 @@ import {
   tick,
 } from "../src/hub/sample.ts";
 import type { Served } from "../src/hub/sample.ts";
+import { sentence } from "../src/hub/watch.ts";
 import { NOT_SET_UP, SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -892,13 +893,7 @@ describe("the sample each minute", () => {
       )
     );
 
-    expect(said).toEqual([
-      expect.objectContaining({
-        kind: "usage",
-        machine: "edge-7",
-        percent: 90,
-      }),
-    ]);
+    expect(said.map(sentence)).toEqual(["The disk on edge-7 is 90% full"]);
     expect(served(kv, [], minuteAt(5)).outages).toEqual([]);
   });
 

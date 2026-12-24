@@ -1,5 +1,5 @@
 import type { Roster } from "@devbox/machine/fleet.ts";
-import type { Snapshot } from "@devbox/machine/snapshot.ts";
+import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 
 import { nextBackups } from "./backups.ts";
 import { nextHistory } from "./history.ts";
@@ -11,11 +11,28 @@ import { nextUnits } from "./units.ts";
 import { nextUsage } from "./usage.ts";
 import { nextWatch } from "./watch.ts";
 
+const firstOfEach = ({ machines }: Snapshot) => {
+  const first = new Map<string, Machine>();
+
+  for (const machine of machines) {
+    const key = machine.name.toLowerCase();
+
+    if (!first.has(key)) {
+      first.set(key, machine);
+    }
+  }
+
+  return [...first.values()];
+};
+
 /**
- * What the hub keeps once it has taken `snapshot` as its next sample, with the machines it now
- * remembers as `roster`, and the notices that sample brings.
+ * What the hub keeps once it has taken `listed` as its next sample, with the machines it now
+ * remembers as `roster`, and the notices that sample brings. A snapshot can list a name twice, such
+ * as a machine and a link to the T3 Code it had before. What the hub keeps goes by name, so it takes
+ * the first of them, which the snapshot puts there as the most alive.
  */
-export const nextKept = (before: Kept, snapshot: Snapshot, roster: Roster) => {
+export const nextKept = (before: Kept, listed: Snapshot, roster: Roster) => {
+  const snapshot = { ...listed, machines: firstOfEach(listed) };
   const at = snapshot.generatedAt;
   const { notices: changes, watch } = nextWatch(before.watch, snapshot);
   const told = nextPrograms(before.programs, snapshot);

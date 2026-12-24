@@ -119,13 +119,7 @@ export const nextHistory = (
     ...Object.values(before).map((states) => states.length)
   );
 
-  const now = new Map<string, ReturnType<typeof sampleOf>>();
-
-  for (const m of snapshot.machines) {
-    if (!now.has(m.name)) {
-      now.set(m.name, sampleOf(m));
-    }
-  }
+  const now = new Map(snapshot.machines.map((m) => [m.name, sampleOf(m)]));
 
   const states: Record<string, string> = {};
   const latency: Record<string, Series> = {};
