@@ -848,6 +848,34 @@ describe("a request devboxd forwards", () => {
     );
   });
 
+  test("an agent that reads late gets every line whole, in order, though the socket took only part of them at first", async () => {
+    const m = rootMachine();
+
+    const bodies = Array.from({ length: 90 }, (_, i) =>
+      JSON.stringify({ i, pad: "x".repeat(8000) })
+    );
+
+    await linked(m, (link) =>
+      Effect.gen(function* () {
+        const agent = yield* greeted(m);
+        agent.pause();
+        yield* Effect.forEach(bodies, (body) => forwarding(link, body));
+        yield* settle;
+        expect(agent.lines).toEqual([]);
+        agent.resume();
+        yield* waitFor(() =>
+          agent.lines.length === bodies.length ? true : undefined
+        );
+
+        expect(
+          agent.lines.map(
+            (line) => Schema.decodeUnknownSync(ToAgent)(line).body
+          )
+        ).toEqual(bodies);
+      })
+    );
+  });
+
   test("an answer whose status is outside 100 to 599 is a bad status", async () => {
     const m = rootMachine();
 
