@@ -280,8 +280,7 @@ export class Hub {
       linesOf: (name) => this.#open(tagOf(name)),
       close: (name) => {
         for (const socket of this.#open(tagOf(name))) {
-          this.#calls.drop(socket);
-          socket.close(1000, "This machine left the hub.");
+          this.#end(socket, 1000, "This machine left the hub.");
         }
       },
       tunnels: Semaphore.makeUnsafe(1),
@@ -323,8 +322,7 @@ export class Hub {
 
   #accept(name: string) {
     for (const older of this.#open(tagOf(name))) {
-      this.#calls.drop(older);
-      older.close(4000, "A newer connection took this machine's place.");
+      this.#end(older, 4000, "A newer connection took this machine's place.");
     }
 
     const { 0: client, 1: server } = new WebSocketPair();
@@ -342,13 +340,13 @@ export class Hub {
     const attachment = attachmentOf(socket);
 
     if (Option.isNone(attachment)) {
-      socket.close(1011, "The hub lost track of this socket.");
+      this.#end(socket, 1011, "The hub lost track of this socket.");
 
       return;
     }
 
     if (frame instanceof ArrayBuffer) {
-      socket.close(1003, "Send text frames.");
+      this.#end(socket, 1003, "Send text frames.");
 
       return;
     }
@@ -359,7 +357,7 @@ export class Hub {
       if (keepOn(socket, meant.attachment)) {
         socket.send(meant.reply);
       } else {
-        this.#refuse(socket, TOO_LONG_FRAME);
+        this.#end(socket, TOO_LONG_FRAME.code, TOO_LONG_FRAME.reason);
       }
     } else if (meant.kind === "host") {
       keepHost(this.#kv, attachment.value.name, meant.host, meant.receivedAt);
@@ -370,11 +368,11 @@ export class Hub {
     } else if (meant.kind === "answer") {
       this.#calls.answer(socket, meant.answer);
     } else if (meant.kind === "refused") {
-      this.#refuse(socket, meant);
+      this.#end(socket, meant.code, meant.reason);
     }
   }
 
-  #refuse(socket: HubSocket, { code, reason }: typeof TOO_LONG_FRAME) {
+  #end(socket: HubSocket, code: number, reason: string) {
     this.#calls.drop(socket);
     socket.close(code, reason);
   }
