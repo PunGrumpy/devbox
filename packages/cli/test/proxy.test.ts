@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Effect, Exit, Scope } from "effect";
 
 import { freePort, proxy, rewriteHeaders } from "../src/machine/proxy.ts";
+import { bareT3, dial, proxyTo, soon } from "./support/sockets.ts";
 
 describe("rewriteHeaders", () => {
   const PUBLIC = "https://edge-7.example.com";
@@ -182,5 +183,44 @@ describe("the in-process proxy", () => {
     const res = await fetch(`http://127.0.0.1:${port2}/`);
     expect(res.status).toBe(502);
     await Effect.runPromise(Scope.close(scope2, Exit.void));
+  });
+});
+
+const PUBLIC = "https://edge-7.example.com";
+
+const get = (path: string) =>
+  `GET ${path} HTTP/1.1\r\nhost: 10.0.0.1:3773\r\nx-forwarded-proto: https\r\n\r\n`;
+
+const between = async (
+  run: (
+    t3: Awaited<ReturnType<typeof bareT3>>,
+    behind: Awaited<ReturnType<typeof proxyTo>>
+  ) => Promise<void>
+) => {
+  const t3 = await bareT3();
+  const behind = await proxyTo(t3.port, PUBLIC);
+
+  try {
+    await run(t3, behind);
+  } finally {
+    t3.die();
+    await behind.stop();
+  }
+};
+
+describe("a connection through the proxy", () => {
+  test("a reply T3 Code dies in the middle of is cut for the client too, not left open", async () => {
+    await between(async (t3, { port }) => {
+      const client = dial(port, get("/files"));
+      const asked = await t3.asked("/files");
+      asked.socket.write("HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\nhalf");
+      expect(await soon(() => client.text().endsWith("half"))).toBe(true);
+
+      asked.socket.destroy();
+
+      expect(await soon(client.over)).toBe(true);
+      expect(client.text()).toEndWith("half");
+      client.socket.destroy();
+    });
   });
 });
