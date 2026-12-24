@@ -809,6 +809,24 @@ describe("how a spoke holds its socket", () => {
     );
   });
 
+  test("a machine whose reports take 5 s to make dials a lost hub again within three and a half minutes of its last report, too soon for a notice", async () => {
+    const m = openedMachine();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* after(785_000);
+          expect(m.sockets[0]?.sent).toHaveLength(13);
+          yield* after(56_000);
+          yield* silence(m, true);
+          yield* after(3.5 * 60_000 - 56_000);
+          expect(m.sockets).toHaveLength(2);
+        }),
+      () => Effect.as(Effect.sleep(5000), "made-up-report")
+    );
+  });
+
   test("a hub that is slow for two minutes, time and again, keeps its socket", async () => {
     const m = openedMachine();
 
