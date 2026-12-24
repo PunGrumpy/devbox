@@ -10,6 +10,7 @@ import {
   sha256,
   tradedFile,
 } from "@devbox/daemon/dial.ts";
+import { daemonReport } from "@devbox/daemon/main.ts";
 import { AGENT_IDS, AGENTS } from "@devbox/machine/agent-list.ts";
 import { APPS } from "@devbox/machine/app-list.ts";
 import { RUN_ID } from "@devbox/machine/fields.ts";
@@ -34,7 +35,7 @@ import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine, FakeSocket } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { poll, runWith, start } from "./support/run.ts";
+import { machineLayer, poll, runWith, start } from "./support/run.ts";
 
 const HUB = "https://hub.example.com";
 const JOIN_TOKEN = "made-up-join-token-0123456789";
@@ -920,6 +921,27 @@ describe("how a spoke times the hub", () => {
     );
 
     expect(hubMsSent(m)).toEqual([null, null]);
+  });
+
+  test("a clock set back while the hub answers does not stop the reports, and the time is still right", async () => {
+    const m = openedMachine();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* after(24);
+          yield* TestClock.setTime(-5000);
+          yield* answer(m, HEARD);
+          yield* after(3 * 60_000);
+        }),
+      (hubMs) =>
+        daemonReport({ name: "edge-7", kind: "vm", trusts: [] }, hubMs).pipe(
+          Effect.provide(machineLayer(m))
+        )
+    );
+
+    expect(hubMsSent(m).slice(0, 3)).toEqual([null, 25, 25]);
   });
 
   test("a socket dialed again starts with no time, though the one before was answered", async () => {
