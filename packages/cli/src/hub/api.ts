@@ -13,7 +13,13 @@ import type { Up, WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
 
-import { admit, admitMachine, fieldsFor, machineAction } from "./act.ts";
+import {
+  admit,
+  admitMachine,
+  decodedName,
+  fieldsFor,
+  machineAction,
+} from "./act.ts";
 import type { Action } from "./act.ts";
 import {
   answerCloudflare,
@@ -252,8 +258,6 @@ const acting = (
 };
 
 const MACHINE = /^\/api\/machines\/(?<name>[^/]+)$/u;
-
-const decodedName = Option.liftThrowable(decodeURIComponent);
 
 const forgetting = (pathname: string) => {
   const raw = MACHINE.exec(pathname)?.groups?.name;

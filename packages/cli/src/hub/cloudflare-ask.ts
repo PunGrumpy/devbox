@@ -1,6 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import type { Semaphore } from "effect";
 
+import { decodedName } from "./act.ts";
 import { forgetCloudflare } from "./cloudflare-auth.ts";
 import { ApiToken, saveToken } from "./cloudflare.ts";
 import type { PickOne } from "./cloudflare.ts";
@@ -38,14 +39,12 @@ const Connect = Schema.fromJsonString(
   })
 );
 
-const decoded = Option.liftThrowable(decodeURIComponent);
-
 const takeDownAsk = (method: string, raw: string) => {
   if (method !== "DELETE") {
     return refuse(405, "Use DELETE.", { allow: "DELETE" });
   }
 
-  return Option.match(decoded(raw), {
+  return Option.match(decodedName(raw), {
     onNone: () => refuse(404, "No machine has that name."),
     onSome: (name) => ({ ask: "take-down", name }) satisfies CloudflareAsk,
   });

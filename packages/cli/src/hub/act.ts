@@ -77,7 +77,8 @@ const PATHS: MethodsByPath = {
 const MACHINE_PATH =
   /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal)$/u;
 
-const decoded = Option.liftThrowable(decodeURIComponent);
+/** The name in a part of an address, or nothing when the part is not one a browser writes. */
+export const decodedName = Option.liftThrowable(decodeURIComponent);
 
 /**
  * The machine a path names, the action its method asks for (undefined for a method the path does
@@ -95,7 +96,7 @@ export const machineAction = (pathname: string, method: string) => {
   const allow = Object.keys(methods).join(", ");
 
   return {
-    name: Option.getOrUndefined(decoded(groups.name)),
+    name: Option.getOrUndefined(decodedName(groups.name)),
     action,
     allow,
   };
